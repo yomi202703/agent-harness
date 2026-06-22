@@ -1,4 +1,0 @@
-# file: ~/.claude/skills/xlsx-router/scripts/xlsx_primitives.py
-# hypothesis_version: 6.141.1
-
-[' / ', '_', '_+', 'b', 'col', 'd', 'e', 'month', 'n', 'o', 's', 'workbook', 'year']
