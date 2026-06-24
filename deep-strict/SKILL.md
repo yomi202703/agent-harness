@@ -1,13 +1,21 @@
 ---
 name: deep-strict
-description: 結論を後で再現・検証する必要がある重い web 調査。atomic claim 単位で独立 source 数を満たすまで裏取り (WebFetch 上限なし)、fact-checker による反対論サーチ、PROMOTE/HOLD/contested の confidence tier 付き構造化出力、~/.claude/plans/ に再現性ログを自動保存。技術選定・セキュリティ判断・論文ベースの設計決定など、後日「なぜこう判断したか」を辿る必要がある時に呼ぶ。
+description: 結論を後で再現・検証する必要がある重い web 調査。atomic claim 単位で独立 source 数を満たすまで裏取り (WebFetch 上限なし)、fact-checker による反対論サーチ、PROMOTE/HOLD/contested の confidence tier 付き構造化出力。run が成果物を動かす判断を生んだ時だけ消費側リポの decisions に結論を残す(常時ログは取らない)。技術選定・セキュリティ判断・論文ベースの設計決定など、後日「なぜこう判断したか」を辿る必要がある時に呼ぶ。
 ---
 
 # deep-strict
 
-固定パイプライン: **Phase 1a → 1b → 1c → 2 → 3 → 3.5 → 4 + 再現性ログ**。
+固定パイプライン: **Phase 1a → 1b → 1c → 2 → 3 → 3.5 → 4**。
 
 WebFetch は claim 駆動（上限なし）。WebSearch も新規 URL 率 < 30% になるまで自由。判断は捏造で埋めず、`contested` / `single-source` / `unverified` タグで明示する。
+
+## 学術トピック判定（OpenAlex 起動条件）
+
+論文・研究ベースのトピック（手法 / ベンチ / 理論 / サーベイ等、査読・arxiv が一次ソースになる種類）でのみ、Phase 1a・3 で OpenAlex (`api.openalex.org`) を WebFetch で叩く。技術選定・製品比較など査読文献が一次にならない種類では起動しない。迷ったら起動しない。
+
+素の HTTP GET で JSON が返るので新規ツール不要。全 URL に `&mailto=redacted@example.com`（polite pool）を付ける。
+
+**但し書き（実走確認 2026-06）**: 発表 1〜4 ヶ月の preprint は OpenAlex 未索引・低適合で空振りする（cited_by=0 ばかり）。直近 preprint 中心のトピックでは WebSearch/arxiv を主、OpenAlex は補助に留める。citation graph が効くのは索引済みの枯れた文献のみ。
 
 ## Phase 1a — 並列メタスイープ
 
@@ -17,17 +25,37 @@ Agent ツールで Explore 型 subagent を複数本並列起動。各 subagent 
 WebSearchして「{クエリ}」。URL / title / 1行 snippet の表だけ返す。
 ```
 
+### Step 0 — 語彙ブートストラップ（ジャーゴン既知ならスキップ）
+
+精密クエリは「正しい術語を知っている」前提に立つ。知らなければ初手が外れ精度が運任せになる。先に広域検索を 1 本撃ち、術語を拾ってから本スイープを組む:
+
+```
+WebSearchして「{トピックの素朴な言い換え}」。URL / title だけ 15-20 件返す。
+```
+
+戻ったタイトルから分野の用語（手法名・略語・タスク名・ベンチ名）を抽出し、以降のクエリに使う。
+
+### Step 1 — 精密スイープ（並列）
+
 クエリ設計:
-- 時間アンカー: literal 2026-MM（"X 2026年5月" / "X May 2026" / "X 2026-05"）。
-- 軸を変える:
-  - 鮮度狙い: "X 2026年5月"
-  - 視点違い: "X vs alternatives" / "X benchmark"
-  - 否定形/限界: "X failure" / "X limitations" / "X 批判"
-- 言語: 日本固有 = 日本語必須 / 学術・OSS・海外発 = 英語優先 / 両方該当 = 各軸を両言語
+- **2 軸に割る（年トークンで標準解を隠さないため）**:
+  - 鮮度軸（日付つき, literal 2026-MM。"X 2026年5月" / "X May 2026"）: 最新を狙う。
+  - canonical 軸（日付なし, "X method" / "X survey" / "X baseline"）: 基礎・標準・既存ベースラインを狙う。手法列挙や標準/古典を含む問いでは答えの一部が 2026 以前にあるため必須。
+- 各軸で視点を変える: "X vs alternatives" / "X benchmark"（視点違い）、"X failure" / "X limitations" / "X 批判"（否定・限界）。
+- **言語ゲート**:
+  - 論文・研究ベース（OpenAlex 判定と同じ）: 英語一択。JP は撃たない（一般記事ノイズになるだけ）。
+  - 日本固有（国内制度・事情・邦文一次資料）: JP をフル軸で必須。
+  - どちらでもない（海外発だが国内議論もある等）: 英語フル + JP 確認 1 本。
 
 subagent 戻り値を本体 context に集約。
 
-**Checkpoint**: 「検索クエリは網羅的か？欠けた軸はないか？」を自問し、欠けがあれば Phase 1a を 1 度だけ追補。
+**学術トピックなら追加軸（OpenAlex 発見）**: 次の WebFetch を 1〜2 本足す。日付フィルタで時間アンカーが正確に効く。
+```
+https://api.openalex.org/works?search={topic}&filter=from_publication_date:2026-01-01&sort=publication_date:desc&per_page=10&mailto=redacted@example.com
+```
+戻り値から `title` / `id` / `doi` / `publication_date` / `cited_by_count` を拾い、他の検索結果と同じバッファに入れる。
+
+**Checkpoint**: 鮮度・canonical 両軸を撃ったか／収穫した用語で組んだか／言語配分は適切か（論文なのに JP を撃っていないか・日本固有なのに英語偏り）を自問し、欠けがあれば 1 度だけ追補。
 
 ## Phase 1b — アンカー fetch（条件付き、最大 1 件）
 
@@ -47,12 +75,12 @@ subagent 戻り値を本体 context に集約。
 3. 主張が誇張・未実装・不正確である可能性
 4. 立場が異なる複数視点
 
-WebSearch を以下のクエリで両言語(日+英)で実施 (YYYY-MM は literal 2026-MM、現在月で展開):
+WebSearch を以下のクエリで実施（言語は Phase 1a の言語ゲートに従う＝論文・研究ベースは英語一択、日本固有は JP、grey は両方。YYYY-MM は literal 2026-MM、現在月で展開）:
 - "{topic} criticism 2026-MM"
 - "{topic} limitations 2026-MM"
 - "{topic} failed cases 2026-MM"
 - "{topic} alternative beats 2026-MM"
-- 「{topic} 批判 2026年MM月」「{topic} 限界 2026年MM月」
+- （日本固有 / grey のみ）「{topic} 批判 2026年MM月」「{topic} 限界 2026年MM月」
 
 URL / title / 1行 snippet の表だけ返す。賛成・反対・不明を区別。最低 8 件。
 肯定情報と否定情報の両方を集めてよい。事実検証が目的。
@@ -69,7 +97,7 @@ Phase 1 結果を見て自問:
 
 未知語を **網羅列挙** し、各項目が解決するまで WebSearch を追加。本数は内容駆動。並列実行可。
 
-クエリには Phase 1a と同様に literal 2026-MM を必ず付ける。日付付きで結果が空 or 不十分な場合のみ、同クエリを日付なしで再実行する fallback を許可。
+未知語解決は定義取得が目的なので、**canonical 軸（日付なし）を既定**にする（1a の鮮度軸と逆）。新語で定義が出ないときだけ literal 2026-MM を付けて鮮度軸へ。
 
 **Checkpoint**: 未解決語をリストアップして「これは本当に既知か、雰囲気で既知扱いしていないか」を再自問。
 
@@ -108,6 +136,15 @@ for each claim in atomic_claims:
 2. 当事者発信（GitHub 紐付き個人ブログ）
 3. 公式リリースノート
 4. 著名な独立メディア
+
+**学術なら独立性補強（OpenAlex 被引用）**: high/medium の論文 claim は OpenAlex で当該 work を引き、citing works を独立 source 候補にする。
+```
+https://api.openalex.org/works?filter=doi:{doi}&mailto=redacted@example.com   # cited_by_count / cited_by_api_url
+{cited_by_api_url}&per_page=5&mailto=redacted@example.com                       # citing works
+```
+著者・組織が異なる citing works のみ独立に数える（自己引用は除外＝Phase 3 Step 1 の独立定義）。
+
+**ガード**: 被引用数は人気であって正しさではない。これで Phase 1c の反対論を却下しない。独立 source の有無の補強のみに使い、真偽判定には使わない。
 
 **Checkpoint**: 各 claim の supporting_sources が本当に独立か（同じ著者 / 同じ組織の連投ではないか）を再自問。
 
@@ -148,7 +185,14 @@ Phase 1c で拾った反対論のうち、本文で却下したものと採用�
 - contested: 賛否両方の primary source が存在、結論保留
 - single-source: 必要 source 数に達していない
 - unverified: primary source が取れなかった
+
+## Retry Queue（取得できれば結論を上げられる未取得物）
+| 対象 (URL / 検索語) | 失敗理由 | 取れると何が上がるか |
+|---|---|---|
+| <URL or 検索ターゲット> | fetch×3 / redirect / paywall・login / 検索0件 / primary 不在 | <例: C3 single-source→confirmed / 未読 anchor> |
 ```
+
+`single-source` / `unverified` / `contested` の claim は「何を取れば解消するか」を 1 行ずつ Retry Queue に残す（空なら「なし」）。
 
 ## 失敗時
 
@@ -158,6 +202,7 @@ Phase 1c で拾った反対論のうち、本文で却下したものと採用�
 - WebFetch エラー 3 回連続: 当該ソースは snippet で代替
 - Phase 2 で用語が依然不明: 「未解決」と明記
 - claim が裏取れない: `unverified` タグで明記、削除しない
+- 上記の各取得失敗は Retry Queue（Phase 4）に 1 行記録する — 後で手動取得 / 再走する用
 
 ## 打ち止め
 
@@ -165,29 +210,18 @@ Phase 1c で拾った反対論のうち、本文で却下したものと採用�
 - Phase 3.5 ゲートを通過、または
 - 残った claim に `contested` / `single-source` / `unverified` タグが明示済み
 
-## 再現性ログ（必須）
+## 結論の記録（run が判断を生んだ時だけ）
 
-セッション完了時に以下を `~/.claude/plans/deep-run-<short-slug>.md` に自動保存:
+常時ログは取らない（`~/.claude/plans/` への自動保存は廃止）。理由: ephemeral fact の run はログが鮮度で腐り、検証時も結局その場で検索し直すので「参照源」として働かない。価値が出るのは結論が durable な成果物（スキル / 設計 / 技術選定）を動かした時だけで、それは本来 decisions（なぜその選択をしたか＋何が起きたか）に属する。
 
-```markdown
-# deep-strict run <YYYY-MM-DD>
+判定: この run の結論が成果物を変える/作る判断を生んだか。
 
-## Topic
-<元のトピック>
-
-## Phases
-- Phase 1a queries: [...]
-- Phase 1c (fact-checker) queries: [...]
-- Phase 2 unknown terms resolved: [...]
-- Phase 3 fetched URLs: [URL, primary/secondary, date]
-
-## Claim Table
-<Phase 4 と同じ表>
-
-## Decisions
-- 採用: なぜ
-- 却下: なぜ
-- contested: なぜ未確定
-```
-
-後日 deep-strict の結論を検証 / 反証 / 再走するときの参照源。
+- 生んでいない（純粋な事実確認・調べ物で終わる）→ 何も残さない。Phase 4 の構造化出力を会話で返して終了。
+- 生んだ → その判断を消費する側のリポの decisions ledger に 1 エントリ追記する:
+  ```markdown
+  ## <YYYY-MM-DD> <一行の結論>
+  - 根拠: 効いた claim と confidence（例 C2 confirmed: vLLM #40080 解決）
+  - 影響: どの成果物の何が変わるか
+  - 残り: contested / unverified が残るなら何を取れば解消するか（なければ省略）
+  ```
+  消費側に decisions が無ければ最小の append-only ledger（`_dev/decisions.md`）を1つ作って入れる。Phase 4 の Claim Table / Retry Queue 全文は会話側に出すだけで、decisions には結論と効いた claim だけを落とす（生ログを移植しない）。
