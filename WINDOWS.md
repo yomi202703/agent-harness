@@ -28,7 +28,6 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 - ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 
 Windows で動かない(降りてくるが起動しないこと)
-- atlas — osascript/AppleScript で ChatGPT Atlas を駆動(Mac 専用)。
 - claude-desktop — macOS Accessibility API / pyobjc(Mac 専用)。
 - antigravity — `open -a` + Mac アプリへの CDP(Mac 専用)。
 - recall — `~/Projects/recall` を絶対パス参照(別マシン固定。recall 本体を用意し
