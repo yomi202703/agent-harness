@@ -26,10 +26,10 @@ Ask the questions one at a time. For each, provide your recommended answer. If a
 
 Each turn, externalize your current model as a single self-contained HTML briefing the user can strike — your full ranked view, not only the points you raised, so the user catches where you are confidently wrong and never asked.
 
-- Premise on throughline's render discipline (single self-contained HTML, plain language, `.lavish/` home, file:// openable); draw a different genre on it — throughline describes how a mechanism works now, this decides what to build.
+- Follow html-deck's deck discipline for the content (distill until obvious, rank so ordering carries priority, surface all but emphasize few, plain language, do not flood) and throughline's conventions for the shell (single self-contained HTML, `.lavish/` home, file:// openable). This is its own genre — a planning decision, not html-deck's judgment table nor throughline's dataflow view.
 - Template = `templates/briefing.html`; filled reference = `templates/briefing.example.html` — fill the skeleton, do not copy the reference wholesale.
 - The page carries: the single decision to make; 決着済み (locked — resolved points move here each turn, not re-litigated); an importance-ranked map of the open points, each with your recommended answer; where you are most likely wrong; open forks needing a terminal call.
-- Surface every uncertainty that bears on rework; rank by importance rather than cutting — a flat list buries the load-bearing fork. Decide trivial reversible ones yourself and note them low and visible. The test is whether getting it wrong causes rework, not whether the page is long.
+- Surface every uncertainty that bears on rework and rank it; decide trivial reversible ones yourself and note them low. The test for which is whether getting it wrong causes rework, not whether the page is long.
 - One axis — your importance. Do not manufacture other metrics; you expose your weighting, the human judges and re-ranks.
 - It is a living doc tightened each turn toward convergence, not a one-shot spec.
 
