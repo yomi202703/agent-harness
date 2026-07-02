@@ -4,8 +4,7 @@ do: encode the four ROI/targeting findings (foundation.md) into the teardown ski
 output path: ~/.claude/skills/teardown/reference/targeting.md + edited ~/.claude/skills/teardown/SKILL.md
 
 ## Active
-- P0 draft reference/targeting.md from foundation.md findings 1–4, skill-shape voice
-- P1 add the SKILL.md reference line; verify skill-shape ship gate (no emphasis, no hard-wrap, forward voice)
+- (none — completed 2026-07-03, see decisions.md)
 
 ## Deferred
 - (none)

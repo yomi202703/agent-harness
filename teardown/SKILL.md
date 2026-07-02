@@ -32,7 +32,7 @@ The main fuel is your own bugfix events, captured right after the fix while fail
 
 ## Mode: mechanism — how the app works
 
-0. Before touching the target, grep `sources.md` (and `scar-inbox/`, `classes/` occurrences) for the app/repo name. If prior runs exist, state what they covered and scope this run to the delta — the run's `sources.md` line must name the delta explicitly ("whole-app minus notify.cjs"). A run that cannot name its delta is a re-mine; stop.
+0. Before touching the target, grep `sources.md` (and `scar-inbox/`, `classes/` occurrences) for the app/repo name. If prior runs exist, state what they covered and scope this run to the delta — the run's `sources.md` line must name the delta explicitly ("whole-app minus notify.cjs"). A run that cannot name its delta is a re-mine; stop. Then read `reference/targeting.md` — where mining yields (namespace anchors, evidence-type ROI), the per-subsystem stop condition, and dedup-before-authoring — before choosing what to grep.
 1. Locate everything the app owns: bundle, `~/.<app>`, `~/Library/Application Support/<bundle-id>`, `~/Library/{Logs,Caches}`, config/plugin drop dirs. `find ~ -iname "*<name>*"` opens it.
 2. Identify the stack from `.app/Contents/MacOS/*` + `Info.plist` (Tauri binary vs Electron `Resources/app.asar` vs script). Note bundle id, version, URL schemes.
 3. Trace the dataflow source→output. For a terminal/agent app: PTY spawn + injected env → shell integration (OSC seqs) → state files / drop dirs / DB → the UI that renders them. Name the correlation key that ties an out-of-band signal back to a pane/session.
