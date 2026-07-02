@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>失敗パターン辞書 — この仕組みはどう動くか</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;--ok:#2c7a4b;
+    --src:#1f2429;--gen:#2d6cdf;--ship:#6b727b;--human:#2c7a4b;--note:#7a3ea8;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  main{max-width:900px;margin:0 auto;padding:16px 24px 56px}
+  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
+    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:18px}
+  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
+  .lead{font-size:14px;color:#3a3f45;margin:0 0 16px}
+  h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink)}
+
+  .board{border:1px solid var(--line);border-radius:12px;background:#fdfefe;padding:14px 14px 4px;margin:0 0 8px}
+  .frame-cap{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:flex-start;
+    background:#f4f7fa;border:1px dashed #c3d0dc;border-radius:9px;padding:8px 12px}
+  .frame-cap.top{margin:0 0 14px} .frame-cap.bottom{margin:12px 0 10px}
+  .frame-cap .fl{font-size:10px;font-weight:700;letter-spacing:.05em;color:#8a929b;white-space:nowrap;padding-top:2px}
+  .wp{font-size:12px;color:#3a3f45}
+  .wp b{font-weight:700} .wp .m{color:var(--muted)}
+
+  .rail{display:flex;align-items:flex-start;gap:0}
+  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+  .node{border:1px solid var(--line);border-top:3px solid var(--line);border-radius:9px;background:var(--card);
+    padding:8px 11px;min-height:62px}
+  .node .lab{font-size:11px;font-weight:700;color:#fff;border-radius:7px;padding:1px 8px;display:inline-block;margin-bottom:5px}
+  .node .core{font-size:12.5px;font-weight:600}
+  .node.src{border-top-color:var(--src)} .node.src .lab{background:var(--src)}
+  .node.gen{border-top-color:var(--gen)} .node.gen .lab{background:var(--gen)}
+  .node.ship{border-top-color:var(--ship)} .node.ship .lab{background:var(--ship)}
+  .node.human{border-top-color:var(--human)} .node.human .lab{background:var(--human)}
+  .src-rows{display:flex;flex-direction:column;gap:3px;margin-top:2px}
+  .src-rows .r{font-size:11.5px;border-left:2px solid var(--src);padding:1px 0 1px 7px;color:#3a3f45}
+  .src-rows .merge{font-size:10.5px;color:var(--muted);margin-top:1px}
+
+  .edge{flex:0 0 clamp(52px,8vw,84px);display:flex;flex-direction:column;align-items:center;margin-top:12px}
+  .edge .verb{font-size:10.5px;color:var(--muted);text-align:center;line-height:1.3;margin-bottom:3px;min-height:28px}
+  .edge .arw{font-size:19px;color:var(--gen);line-height:1}
+
+  .pin{position:relative;margin:14px 6px 0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
+  .pin::before{content:"";position:absolute;top:-11px;left:18px;width:2px;height:11px;background:var(--line)}
+  .pin .tag{font-size:9px;font-weight:700;letter-spacing:.05em;color:#fff;background:#9aa2ab;border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:1px}
+  .pin .pt{font-weight:700;font-size:12px} .pin .pd{color:var(--muted);font-size:11.5px;margin-top:2px}
+
+  .branch{position:relative;margin:12px 6px 0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
+    padding:6px 10px;font-size:11.5px;color:var(--note)}
+  .branch::before{content:"";position:absolute;top:-13px;left:18px;width:2px;height:13px;background:#d9c8ec}
+
+  @media(max-width:760px){
+    .rail{flex-direction:column;align-items:stretch}
+    .col{flex:none}
+    .edge{flex:none;flex-direction:row;justify-content:center;gap:8px;margin:2px 0}
+    .edge .verb{min-height:0} .edge .arw{transform:rotate(90deg)}
+  }
+
+  details.why{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
+  details.why>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--accent);list-style:none;user-select:none}
+  details.why>summary::-webkit-details-marker{display:none}
+  details.why>summary::before{content:"\25b8 背景"}
+  details.why[open]>summary::before{content:"\25be 背景"}
+  details.why>summary span{display:none}
+  details.why .wb{font-size:12px;color:#3a3f45;margin-top:6px;line-height:1.55}
+
+  .pr{margin:10px 0 14px}
+  .pr .ph{font-size:11px;font-weight:700;color:#fff;background:var(--note);border-radius:7px;padding:1px 9px;display:inline-block;margin-bottom:6px}
+  .pr .pm{font-size:12px;color:var(--muted);margin:0 0 6px}
+  .pr pre{margin:0;background:#1f2429;color:#e6e9ec;border:1px solid #2c333a;border-radius:9px;
+    padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;
+    white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+  code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  footer{max-width:900px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>失敗パターン辞書 — この仕組みはどう動くか</h1>
+  <div class="sub">状態の羅列でなく「今こう動く」を1枚の図で。決まりは図に溶かし、駆動プロンプトは下に全文そのまま。</div>
+</header>
+<main>
+  <div class="stamp">
+    <span>ソースの版 <span class="rev">ecb056ef9358</span></span><span>2026-07-02 時点</span>
+    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+  </div>
+
+  <div class="lead">やること = 過去に踏んだ「壊れ方」を再利用できる型として貯め、次に自分のコードをコミットする直前に「この形には手当てが要る」箇所の抜けを突き止める。実装の正は指示ファイルと辞書の側にあり、これはそこから起こした説明。</div>
+
+  <h2>データの流れ(決まりは図に注釈で溶かした)</h2>
+  <div class="board">
+    <div class="frame-cap top">
+      <span class="fl">図全体の前提</span>
+      <span class="wp"><b>読むのは一次資料。</b> <span class="m">ファイル・取り出した文字列・データベースを自分で開いて確かめる。切れ端ひとつで結論しない。</span></span>
+    </div>
+
+    <div class="rail">
+      <div class="col">
+        <div class="node src"><span class="lab">① 源(これが正)</span>
+          <div class="src-rows">
+            <div class="r">自分が直したバグの記録 — 症状・原因・当てた手当て</div>
+            <div class="r">解体した見慣れないアプリ — 中の作りと守りのあと</div>
+            <div class="merge">↳ この2つを束ねて「壊れ方の観察材料」に</div>
+          </div>
+        </div>
+      </div>
+      <div class="edge"><span class="verb">記録して下書きに</span><span class="arw">▶</span></div>
+      <div class="col">
+        <div class="node gen"><span class="lab">② 加工:候補化</span>
+          <div class="core">四つのやり方で「失敗の型」の下書きを起こし、仮置き場にためる</div>
+        </div>
+        <div class="pin"><span class="tag">決まり</span><span class="pt">証拠の強さで格付けする</span>
+          <div class="pd">自分のバグ修正から起こした型が最も信頼でき、他人のアプリのバイナリから拾った断片は最も弱い。弱い出所は優先度を下げて記録する。
+          <details class="why"><summary><span>背景</span></summary>
+            <div class="wb">昔はコメント漁りを主な燃料にしていたが、それでは「誰かが注釈した失敗」しか拾えず薄い。主軸を自分の実バグ修正に移し、他は補助と語彙集めに格下げした。だから同じ辞書に載っても出所ごとに信頼度の重みが違う。</div></details></div>
+        </div>
+        <div class="pin"><span class="tag">決まり</span><span class="pt">同じ対象を二度掘らない</span>
+          <div class="pd">取りかかる前に過去の記録を引き、既に見た範囲との差分だけに絞る。差分を名指せない回は掘り直しとみなして止める。</div>
+        </div>
+      </div>
+      <div class="edge"><span class="verb">五つの条件の関門を通す</span><span class="arw">▶</span></div>
+      <div class="col">
+        <div class="node ship"><span class="lab">③ 出力:正式な辞書</span>
+          <div class="core">関門を通った型だけを、いつでも引ける正式な辞書に載せる</div>
+        </div>
+        <div class="pin"><span class="tag">決まり</span><span class="pt">載せる判定は、生成の記憶を持たない独立の反証パスで</span>
+          <div class="pd">起こした本人が確認しても盲点は同じで素通りする。だから記憶のない別の視点(できれば別モデル)が、証拠そのものに照らして各条件を反証しにいく。証拠が支えなければ却下側に倒す。一つでも欠ければ下書きに留め置き、何が揃えば載るかを添える。
+          <details class="why"><summary><span>背景</span></summary>
+            <div class="wb">作る側も確認する側も使う側も機械なので、生成者と盲点を共有した確認は検問にならず、その上に人の click を足しても儀式にすぎない。確認が唯一担えるのは「誤りの非相関化」で、それに要るのは独立性であって人間ではない。エコーチェンバー化を防ぐのは確認の click ではなく、各エントリを実インシデントに接地させる要件の方。人が本当に効くのは検問ではなく、実バグを注ぐ入口と、所見を実コードに効かせる出口の2点。</div></details></div>
+        </div>
+      </div>
+      <div class="edge"><span class="verb">自分のコードに当てる</span><span class="arw">▶</span></div>
+      <div class="col">
+        <div class="node human"><span class="lab">④ 受け手</span>
+          <div class="core">あなた。コミット直前の点検で、辞書が「この形には手当てが要る」と言う箇所の抜けを突く</div>
+        </div>
+        <div class="branch">↺ 点検で出た新しいバグは、その場の記録に足され、一般化できれば辞書へ載る — 自分のバグが辞書の型になって戻るループ</div>
+      </div>
+    </div>
+
+    <div class="frame-cap bottom">
+      <span class="fl">図全体の総括</span>
+      <span class="wp"><b>これは窓であって正本ではない。</b> <span class="m">正は指示ファイルと辞書の側にある。辞書そのものは履歴の残る独立した版管理下に置かれ、誤って載せたものは取り消せる。</span></span>
+    </div>
+  </div>
+
+  <h2>これを動かしているプロンプト(全文・逐語)</h2>
+  <p class="pm" style="margin:0 0 8px;font-size:12px;color:#6b727b">下は要約でなく、上の図を駆動する指示の本文そのまま。一字一句が挙動 ── ここだけは平易化せず無改変で載せる。2つある:「② 候補化」の四つのやり方を駆動する本体と、「②→③ の関門」を駆動する採否規準。</p>
+  <div class="pr">
+    <span class="ph">① 源 → ② 候補化 → ④ 受け手 を駆動 — 解体と辞書化の指示(全文)</span>
+    <pre>---
+name: teardown
+description: Build and spend a cross-project failure-pattern ("scar") dictionary at ~/.claude/scar-dict/ to catch missing guards in your own code. Not a linter, and not comment-grep-as-primary — the main fuel is your own bugfix events (a repo's bugs/+decisions ledger, git bugfix/revert commits), and the payoff is matching entries against your own diff at the "before marking a change done" checkpoint, the cross-project sibling of a repo's bugs/ registry. Four modes. capture — turn bugfix events into scar entries. audit — check a repo/diff for places a known failure's trigger is present but its guard is missing. mechanism — reverse-engineer a local app/.app/CLI/binary end-to-end from primary sources: dataflow source→output, cross-file/env contracts, storage, and comparison to another app. scars — comment/binary-strings mining, bootstrap and vocabulary only. Not for judging whether a fix is correct, not a general code reviewer. Use when pointed at a local app/repo/diff to understand it, compare it, extract failure patterns, or audit your own code. Triggers — "/teardown", "解析して", "scar", "失敗パターン辞書", "audit my diff".
+---
+
+Reverse-engineer local software from primary sources, and harvest its failure scars into a durable cross-project dictionary. Read the files, `strings` the binary, query the DB yourself; do not conclude from one snippet.
+
+The demand side (audit) spends the dictionary on your own code — that is the point. The supply side fills it: capture (primary — your own bugfix events) and scars (bootstrap — comment mining). mechanism reverse-engineers an unfamiliar app and surfaces where its scars live. Weight effort toward capture and audit.
+
+The dictionary lives at `~/.claude/scar-dict/`: README index, `schema.md` (the entry contract — fields, supply tiers, source_weight, admission gate, guard-invariant dedup, emergent taxonomy), `classes/*.md` promoted ledgers, `scar-inbox/` candidates, `scar-archive/` frozen, `sources.md` provenance. Read `schema.md` before writing any entry.
+
+## Mode: audit — spend the dictionary on my own code
+
+Find where your code is missing a guard the corpus says this shape of code needs. Post-hoc by design: run against real code, not at plan time. The one cheap pre-emptive use is pulling a single failure_class's entries when a change's shape is just decided (e.g. a hook that writes a state file).
+
+1. Scope the target: a repo, a subsystem, or a diff. A diff is the sweet spot — small surface, concrete triggers.
+2. Read the code's shape and select relevant entries by domain_tags; do not dump all classes. Writes state files → atomicity-io, unbounded-hang; renders out-of-band signals → correlation-identity, stale-cache; spawns/patches → resource-cleanup.
+3. For each candidate entry, read the actual lines: is the trigger condition present and the guard absent or partial? A present, correct guard is a pass. Do not conclude from a grep hit.
+4. Report each finding as `&lt;file:line&gt; — &lt;entry-id&gt; — trigger present, guard missing/partial → risk of &lt;symptom&gt;. Fix: &lt;guard&gt;.`, ranked by trigger reachability. State what you checked and found clean, so "no findings" means checked, not skipped.
+5. Do not edit the user's code from audit — report, let them fix. A finding whose trigger truly cannot occur here is dropped with that reason, not padded into the list.
+6. This is the same checkpoint as a repo's `bugs/README.md` ritual; consult scar-dict alongside it. A confirmed new bug earns a bugs/ entry + decisions note per repo governance, and if generalizable a scar-dict promotion — the loop where your own bug becomes a corpus pattern.
+
+## Mode: capture — bugfix events into entries
+
+The main fuel is your own bugfix events, captured right after the fix while failure_class/trigger/symptom/guard are still exact. Sources best first: a repo's `bugs/` + `decisions` ledger (症状/原因/ガード/再発チェック maps onto trigger/bad_assumption/guard/detector_hint); git `bugfix`/`revert`/`hotfix` commits with their diff, regression test, and failure log; CI-red→green commit pairs. When a repo isn't under git, its bugs/ + decisions is the bugfix-event source.
+
+1. Read the source as primary material — the bug note, fix diff, test — not a commit subject.
+2. Normalize each into an entry per `schema.md`: generalized_rule as When/Avoid/Require/Check, applicability and non_applicability both filled.
+3. Apply the admission gate and guard-invariant dedup from `schema.md` before writing.
+4. Write candidates to `scar-inbox/YYYY-MM-DD-&lt;slug&gt;.md`; promote to `classes/` only after the independent adversarial review in `schema.md`, run by a fresh-context subagent per `reference/review-pass.md` (not a human click). The reviewer reports UPHOLD/REFUTE per entry; you apply outcomes (archive refuted, keep upheld). An already-reviewed source (a repo's own bugs/, which the human lived) may promote directly — say so.
+5. On promote: append to `classes/&lt;class&gt;.md`, set source_type + source_weight, update the README index, append one line to `sources.md`.
+
+## Mode: mechanism — how the app works
+
+0. Before touching the target, grep `sources.md` (and `scar-inbox/`, `classes/` occurrences) for the app/repo name. If prior runs exist, state what they covered and scope this run to the delta — the run's `sources.md` line must name the delta explicitly ("whole-app minus notify.cjs"). A run that cannot name its delta is a re-mine; stop.
+1. Locate everything the app owns: bundle, `~/.&lt;app&gt;`, `~/Library/Application Support/&lt;bundle-id&gt;`, `~/Library/{Logs,Caches}`, config/plugin drop dirs. `find ~ -iname "*&lt;name&gt;*"` opens it.
+2. Identify the stack from `.app/Contents/MacOS/*` + `Info.plist` (Tauri binary vs Electron `Resources/app.asar` vs script). Note bundle id, version, URL schemes.
+3. Trace the dataflow source→output. For a terminal/agent app: PTY spawn + injected env → shell integration (OSC seqs) → state files / drop dirs / DB → the UI that renders them. Name the correlation key that ties an out-of-band signal back to a pane/session.
+4. Surface the cross-file/cross-process contracts — literals two components redefine independently (env names, paths, ports); these are the silent breakage points.
+5. Read the storage: `sqlite3 &lt;db&gt; .schema`, config files, encrypted blobs (name them, do not crack them).
+6. When comparing to another app, map both onto the same axes (signal source, correlation key, delivery, integration depth, unique features) and state what is shared vs different without inflating either side.
+
+Binary strings protocol: dump once to the scratchpad (`strings -n 6 &lt;bin&gt; &gt; &lt;scratch&gt;/strings.txt`), then grep the file — never re-run strings per question. Filter the known noise floors before reading: `grep -v 'sha256-'` (CSP hashes), drop lines &gt;400 chars (minified/bundled JS), drop long base64 runs. Anchor searches to identifiers you already have (env prefix, bundle id, table names) rather than generic tokens like port digits or "localhost" — generic-token greps into a bundled-JS binary return noise, not contracts.
+
+Output a plain-language teardown at general-engineer level. Persist to `~/.claude/scar-dict/mechanisms/&lt;app&gt;.md` only if the user wants it kept.
+
+### Mechanism → scar handoff
+
+A mechanism run ends with a "scar sites" block: each surfaced guard comment / recovery string, tagged with its suggested source_type from the table below. This block is the input contract for a follow-up scars/capture run — do not normalize entries inside mechanism mode.
+
+| evidence found | source_type | weight |
+|---|---|---:|
+| guard comment in an app of your own stack | framework_pitfall | 0.5 |
+| guard comment in an unrelated local app's source | random_app_comment | 0.25 |
+| verbatim guard comment recovered from a binary | binary_strings (note "full comment"; framework_pitfall 0.5 if same-stack) | 0.1–0.5 |
+| bare log/marker string from a binary | binary_strings | 0.1 |
+
+## Mode: scars — mine comments (bootstrap only)
+
+Comment mining finds only failures someone annotated, so it seeds the dict, harvests existing guard comments in your own code, and grows the lexicon; capture is the staple. Mined external/binary entries carry low source_weight and land in `scar-inbox/` unless from your own code.
+
+0. Same re-mine guard as mechanism: grep `sources.md` for the target first; scope to the named delta or stop.
+1. Run `mine-scars.sh &lt;path&gt; [ctx]`: source trees yield first-party comments + guarded code (vendor/build/minified excluded); `.app`/binaries fall back to `strings` (first-party vs vendored is not separable in a binary — tag provenance accordingly). Lexicon is `scar-lexicon.txt`, bilingual.
+2. Read each hit as primary source; the raw comment is a candidate, not an entry. Discard license headers, vendored-dep comments, and TODO-without-a-failure; keep anything encoding "did X → broke as Y → guarded with Z".
+3. Normalize, dedup, and admit per `schema.md`; write to `scar-inbox/`.
+
+After a run, re-read the source for scars you found by reading that the lexicon did not match, and append each missing term to `scar-lexicon.txt` with a dated `# +YYYY-MM-DD from &lt;app&gt;` comment. Only add terms. If you bounded coverage (sampled files, capped hits), say so in the run summary.
+
+## Guardrails
+
+- Read-only on the analyzed app: read files, `strings`, `sqlite3 .schema` only. Never modify, run, or fix the target. Name encrypted blobs; do not decrypt.
+- Truth is the entry plus its verbatim occurrence; keep the verbatim comment so the scar can be re-verified.
+- Mine and classify from primary sources yourself. Delegate to subagents only for breadth (many repos at once), not judgment.</pre>
+  </div>
+  <div class="pr">
+    <span class="ph">②→③ の関門を駆動 — 採否の規準と昇格レビュー(全文)</span>
+    <p class="pm">下書きを正式な辞書に載せてよいかを判定する規準。上の指示が「apply the admission gate」と指す先の本体。</p>
+    <pre>## Admission policy (the gate — apply at capture, before scaling)
+
+Structure (the class taxonomy) is deferred until entries accrue — you can't
+bucket data you haven't seen, and pre-declared buckets force bad fits. But the
+admission gate is NOT deferred: it must be on before ingestion scales, or a full
+dict is just a full pile of junk that's expensive to re-judge retroactively.
+
+An entry is admitted only if ALL hold:
+1. Actionable — has a concrete `guard` + a `detector_hint`. Kills "be careful
+   about races"-type sermons.
+2. Bounded — both `applicability` AND `non_applicability` are non-empty and
+   distinguishable. If you can't say where it does NOT fire, it's a truism.
+3. Grounded — backed by a real incident (`provenance`). Sole exception: a
+   `latent` entry pointing at a real design-contract gap, explicitly tagged.
+4. Right grain — passes the grain test (a future diff elsewhere can be judged
+   apply/not). Not app-locked, not universe-locked.
+5. Not subsumed — no existing entry's guard invariant already covers it (dedup).
+
+Do NOT admit (route elsewhere or drop): pure lint rules (→ `detector_hint`,
+separate namespace), CVEs unless you touch that boundary (separate layer),
+style/preference, "good practice" with no failure story, one-off app bugs whose
+guard doesn't transfer.
+
+## Promotion review (what "review" operationally means)
+
+Every party here is an LLM: generator, reviewer, and audit consumer. So review
+buys nothing when the reviewer shares the generator's blind spots — a human
+click on top of that is theater, not a check. The real defenses are elsewhere:
+provenance grounding (below) stops echo-chamber junk, and the audit consumer
+downstream prunes what never fires. Review's one irreplaceable job is error
+decorrelation, and that needs independence, not a human.
+
+To promote, run an independent adversarial pass: a reviewer with NO memory of
+generating the candidate (a fresh context, ideally a different model) that tries
+to REFUTE each entry against its verbatim occurrence — is the guard actually
+present in the evidence, is the grain right, is it already subsumed. Default to
+refuted when the occurrence doesn't support the claim. Write the gate verdict
+into the entry's note: one line per admission criterion (actionable / bounded /
+grounded / grain / not-subsumed), each answered against the verbatim occurrence,
+not the candidate's own summary. Any entry failing a criterion stays in inbox
+with a promote-trigger. For non-own_* sources, cap confidence at medium and set
+weight from the tier table (see the mechanism→scar handoff table in the teardown
+skill); only an own_* re-sighting may raise them.
+
+Where a human is actually load-bearing — two points, both outside this gate:
+- upstream: seeding real incidents. The human lived the bug; own_bugfix /
+  own_revert provenance is ground truth an LLM only reconstructs. This is what
+  keeps the corpus anchored to a real world, not the promotion click.
+- downstream: acting on an audit finding in real code. The finding is a
+  recommendation; the human decides the fix. An entry that never earns a fix
+  there is dead weight and gets archived — the forcing function that keeps the
+  dict honest.
+Residual insurance, not required: same-model-family reviewers still share some
+blind spots, so an occasional human or cross-family reviewer decorrelates
+further. Treat it as a spot check, not a gate.</pre>
+  </div>
+</main>
+<footer>
+  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>ecb056ef9358</code>、違えば作り直す。
+</footer>
+</body>
+</html>

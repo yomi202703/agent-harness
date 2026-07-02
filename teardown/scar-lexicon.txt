@@ -1,0 +1,104 @@
+# scar-lexicon — failure-vocabulary for scar mining (mode B).
+# One regex-ish term per line. Lines starting with # are ignored.
+# These are the words that mark a comment as a "scar": a defensive measure
+# that references a past failure. Grep matches case-insensitively.
+# Self-improving: the completeness-critic pass appends new terms it finds by
+# reading (with a dated provenance comment). Do not delete terms; only add.
+
+# --- silent failure / swallowed error ---
+silently
+no-?op
+swallow
+without (a |an )?error
+returns? (early|silently)
+looked? dim
+dead-?end
+
+# --- ordering / concurrency ---
+race
+deadlock
+must not run
+out of order
+before the
+after the
+deferred
+
+# --- unbounded / hang ---
+forever
+block(s|ed)? forever
+infinit
+unbounded
+runaway
+never (returns?|EOFs?|closes?)
+
+# --- platform / environment assumptions ---
+on windows
+on macos
+on android
+on linux
+on wsl
+EEXIST
+EPERM
+EACCES
+ENOENT
+path_helper
+depending on
+
+# --- fallback / compat shims ---
+fall ?back
+work ?around
+compat
+older (version|clients?)
+newer (version|payloads?)
+
+# --- stale state / cache ---
+stale
+invalidate
+cache (miss|lock)
+poisoned
+write ?back
+
+# --- causal tells (a past incident is being explained) ---
+caused
+used to
+previously
+otherwise
+would (race|block|fail|break|blow|hang|leak|drop|dead)
+so that
+because
+we need to
+we still need
+turns out
+gotcha
+HACK
+FIXME
+XXX
+
+# --- Japanese failure vocabulary (bilingual corpora) ---
+原因
+バグ
+不具合
+防ぐ
+防止
+回避
+誤(点灯|マッチ|判定|検知|動作)?
+二重
+重複
+消えない
+消えず
+残る
+残っ
+取りこぼし
+漏れ
+壊れる
+壊す
+無言
+無限
+競合
+順序
+再発
+だと.*壊
+しないと
+してしまう
+古い
+効かない
