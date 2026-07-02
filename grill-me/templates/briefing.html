@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<!--
+  grill-me BRIEFING TEMPLATE — 決定のための生きた一枚(意思決定ブリーフィング)。
+  目的 = 出戻りの最小化。作る前に、AIの現在のモデルと重要度を反証可能な一枚に外化し、人が刺す。
+  一気書きの設計書でなく、毎ターン詰めて収束させる。描画(CSS)は触らない ── 中身(<main>)だけ差し替える。
+
+  描画規律は throughline に属す(単一HTML・自己完結・file:// で開ける・平易語/CSS様式は触らない)。
+  ここはそれを前提に「別ジャンル=決定のための思考の外化」を描く。throughline=記述(今どう動く)、これ=決定(何を決めるか)。
+
+  埋めるもの:
+  - <title> / h1                : 何を決めるか(一文)
+  - .decide                     : 今日その人が決める一点。資料は決定のためにある。
+  - §1 .locked                  : 決着済み(再燃させない)。毎ターン収束していく所。✓ 行を並べる。
+  - §2 .map                     : 論点マップ = 開いている点を AIの重要度で高い順に。各行に推し(.rec)。
+                                 これが核。人は順位を刺す(重い/軽いを直す)。バーは重要度一本のみ。
+  - §3 .strike                  : 刺してほしい = AI自身の低確信・最も間違っていそうな所。盲点は質問に出ない、だから晒す。
+  - §4 .fork(任意)             : 終端の号令が要る分岐。AIの推しつき。
+
+  規律(北極星 = 出戻り最小化):
+  - 気になる不確実は全部出す(隠さない)。削るのでなく、AIの重要度でランク付けする(ランクが削るの代わり)。
+  - 些末で可逆な物だけ、聞かず自分で決めて低く可視に記す(物差し=間違えたら出戻るか)。
+  - 選択肢は重複/劣位を畳んで本当に違う物だけ+自由記述の逃げ道。上限で切らない。
+  - 継ぎ目・不確実を晒す(清書して権威づけない)。具体で書く(散文で覆わない)。一画面に収める。
+  - 指標を何本も作らない。判断は人。AIは重み付けを晒すだけ。
+
+  ライフサイクル: active な間は対象リポの `.lavish/decision-<slug>.html` に住む(更新され続け・戻れる)。
+  決着(分岐が全部解け+人の終端の号令)で引退 → 既定=narrative/ に凍結(〜90%スナップショット、上書き禁止)。
+  残り10%は使って磨き、発見は前方(throughline の logic-* と decisions)へ流す。
+  下は形を示す例 ── 実際の決定に丸ごと置き換える。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>(何を決めるか) — 意思決定ブリーフィング</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
+    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;--imp:#2d6cdf;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  main{max-width:860px;margin:0 auto;padding:16px 24px 56px}
+  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:9px 13px;font-size:13px;margin-bottom:16px}
+  .decide b{color:#8a6d1a}
+  h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:8px}
+  h2 .n{font-size:10.5px;color:var(--muted);font-weight:600}
+
+  .locked{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:9px;background:var(--okbg);padding:8px 13px}
+  .locked .l{font-size:12.5px;color:#2a4a38;padding:3px 0;border-top:1px dashed #cfe3d7}
+  .locked .l:first-child{border-top:0} .locked .l b{color:var(--ok)}
+
+  .map{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+  .mrow{display:grid;grid-template-columns:26px 1fr 150px;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
+  .mrow:first-child{border-top:0}
+  .rk{font-size:15px;font-weight:800;color:var(--muted);text-align:center}
+  .mt{font-size:13px} .mt b{font-weight:700}
+  .mt .rec{color:var(--accent);font-size:11.5px;margin-top:2px} .mt .rec b{color:var(--accent)}
+  .barwrap{display:flex;align-items:center;gap:8px}
+  .track{flex:1;height:9px;background:#eef1f4;border-radius:5px;overflow:hidden}
+  .fill{height:100%;border-radius:5px;background:var(--imp)}
+  .pct{flex:0 0 26px;font-size:11px;font-weight:700;color:var(--imp);text-align:right}
+
+  .strike{border:1px solid var(--hotline);border-left:4px solid var(--hot);border-radius:9px;background:var(--hotbg);padding:9px 13px;font-size:12.5px;color:#7a3a30}
+  .strike b{color:var(--hot)}
+  .fork{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 13px}
+  .fork .f{padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px} .fork .f:last-child{border-bottom:0}
+  .fork .q{font-weight:700} .fork .opt{color:#3a3f45;font-size:12.5px;margin-top:2px}
+  .fork .mine{color:var(--accent);font-weight:700}
+  footer{max-width:860px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>(何を決めるか) — 意思決定ブリーフィング</h1>
+  <div class="sub">一気書きの設計書でなく、毎ターン詰める生きた資料。あなたが決めるための一枚 ── 決着済みは畳み、今決める所を私の重要度順+推しつきで。目的は出戻りの最小化。</div>
+</header>
+<main>
+  <!-- ▼▼▼ ここから下(本文)を実際の決定に置き換える ▼▼▼ -->
+  <div class="decide"><b>今日あなたが決めること:</b> (一点に絞った、その人が今出す終端の号令)。</div>
+
+  <h2><span>決着済み(再燃させない)</span><span class="n">§1 / 進行形で収束</span></h2>
+  <div class="locked">
+    <div class="l"><b>✓</b> (もう決まって蒸し返さない事項を一行で。毎ターン、解けた分岐がここへ移る)</div>
+    <div class="l"><b>✓</b> (同上)</div>
+  </div>
+
+  <h2><span>今回決めること(私の重要度・高い順)</span><span class="n">§2 / 順位を刺せ</span></h2>
+  <div class="map">
+    <div class="mrow"><div class="rk">①</div>
+      <div class="mt"><b>(開いている論点)</b>
+        <div class="rec">推し = <b>(私の推し)</b>。(一行の理由)</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:90%"></div></div><span class="pct">90</span></div></div>
+    <div class="mrow"><div class="rk">②</div>
+      <div class="mt"><b>(次の論点)</b>
+        <div class="rec">推し = <b>(推し)</b>。(理由)</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:70%"></div></div><span class="pct">70</span></div></div>
+    <div class="mrow"><div class="rk">③</div>
+      <div class="mt"><b>(些末で可逆な物は低く。聞かず自分で決めた事はここに可視で置く)</b>
+        <div class="rec">推し = <b>(自分で決めた既定)</b>。(間違えても安く戻せる旨)</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:28%"></div></div><span class="pct">28</span></div></div>
+  </div>
+
+  <h2><span>刺してほしい</span><span class="n">§3 / 私の盲点はここに出ない</span></h2>
+  <div class="strike">
+    ↓ <b>①</b> (私が自信を持って決めているが間違っている確率が高い所。順位の歪みや置いた仮定を名指しで晒す)。<b>②</b> (もう一点)。
+  </div>
+
+  <h2><span>開いた分岐(あなたが決める)</span><span class="n">§4 / 私の推しつき・任意</span></h2>
+  <div class="fork">
+    <div class="f"><div class="q">(終端の号令が要る問い)</div>
+      <div class="opt">推し = <span class="mine">(私の推し)</span>。(一行の理由。選択肢は重複を畳み、上限で切らない+自由記述可)</div></div>
+  </div>
+  <!-- ▲▲▲ ここまで差し替え ▲▲▲ -->
+</main>
+<footer>
+  これは決定のための生きた資料であって正本ではない。清書していない ── 重み付けの歪みが見えるのは意図的。目的=出戻り最小化。決着(分岐解決+終端の号令)で引退し、既定は narrative へ凍結。
+</footer>
+</body>
+</html>
