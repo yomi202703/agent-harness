@@ -4,8 +4,9 @@
   文字で覆わず、構造は図で見せる。描画(CSS)は触らない ── 中身(<main> の board と .pr)だけ差し替える。
 
   作りの要:
-  - 主図は横一列の流れ図(源 → 加工 → 出力 → 受け手)。段=ノード、段の間=ラベル付き矢印。
-  - 設計の決まりは別セクションにしない。位置に紐づく決まりは、その段の下にピン留め注釈(.pin)として溶かす。
+  - 主図は縦一列の流れ図(上から 源 → 加工 → 出力 → 受け手)。段=ノード、段の間=ラベル付き下向き矢印。
+    横一列は5段+ピンで幅が破綻した(各段が細い塔になり文字が縦に潰れる)ため縦に確定。
+  - 設計の決まりは別セクションにしない。位置に紐づく決まりは、その段の右にピン留め注釈(.pin)として溶かす。
     図全体にかかる決まりは外枠キャプション(.frame-cap top/bottom)へ。文字カードの羅列に戻さない。
   - 座標は手書きしない。矢印も整列も CSS 任せ ── 埋めるのはノードの語・矢印の動詞・どの段に何の注釈が付くか。
 
@@ -17,7 +18,7 @@
                                  .edge .verb に「何が起きるか」の動詞。色は src/gen/ship/human。
   - 段の注釈(.pin)             : その段に紐づく設計の決まり。名前+一行。任意で背景トグル。
   - 全体注釈(.frame-cap)        : 図全体にかかる決まり(源が一本/これは窓であって正本でない 等)。上=前提、下=総括。
-  - 分岐/ループ(.branch)        : フィードバックや作り直しの線があれば、関係する段の下に一本。
+  - 分岐/ループ(.branch)        : フィードバックや作り直しの線があれば、関係する段の右(注釈の列)に一本。
   - プロンプト全文(.pr)         : 仕組みを駆動するプロンプトファイルの本文を逐語で全文。要約しない。
                                  複数あれば .pr ブロックを複製し、どの段を駆動するか .ph に書く。
   - 背景トグル(details.why)     : 任意。ある決まりが「過去にこう決めたから今こう」な時、その背景を畳んで添える。
@@ -50,7 +51,7 @@
   .lead{font-size:14px;color:#3a3f45;margin:0 0 16px}
   h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink)}
 
-  /* ── 主図: 外枠 + 横一列の流れ + 段に溶かした注釈 ── */
+  /* ── 主図: 外枠 + 縦一列の流れ + 段の右に溶かした注釈 ── */
   .board{border:1px solid var(--line);border-radius:12px;background:#fdfefe;padding:14px 14px 4px;margin:0 0 8px}
   .frame-cap{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:flex-start;
     background:#f4f7fa;border:1px dashed #c3d0dc;border-radius:9px;padding:8px 12px}
@@ -59,8 +60,9 @@
   .wp{font-size:12px;color:#3a3f45}
   .wp b{font-weight:700} .wp .m{color:var(--muted)}
 
-  .rail{display:flex;align-items:flex-start;gap:0}
-  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+  .rail{display:flex;flex-direction:column}
+  .col{display:grid;grid-template-columns:minmax(240px,300px) 1fr;column-gap:18px;row-gap:10px;align-items:start}
+  .col>.node{grid-column:1}
   .node{border:1px solid var(--line);border-top:3px solid var(--line);border-radius:9px;background:var(--card);
     padding:8px 11px;min-height:62px}
   .node .lab{font-size:11px;font-weight:700;color:#fff;border-radius:7px;padding:1px 8px;display:inline-block;margin-bottom:5px}
@@ -73,26 +75,26 @@
   .src-rows .r{font-size:11.5px;border-left:2px solid var(--src);padding:1px 0 1px 7px;color:#3a3f45}
   .src-rows .merge{font-size:10.5px;color:var(--muted);margin-top:1px}
 
-  .edge{flex:0 0 clamp(52px,8vw,84px);display:flex;flex-direction:column;align-items:center;margin-top:12px}
-  .edge .verb{font-size:10.5px;color:var(--muted);text-align:center;line-height:1.3;margin-bottom:3px;min-height:28px}
-  .edge .arw{font-size:19px;color:var(--gen);line-height:1}
+  .edge{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;margin:8px 0 8px 14px}
+  .edge .verb{font-size:10.5px;color:var(--muted);line-height:1.3}
+  .edge .arw{font-size:19px;color:var(--gen);line-height:1;transform:rotate(90deg)}
 
-  /* 段に溶かした決まり(注釈ピン): ノードの下に、上向きの細い接続で吊るす */
-  .pin{position:relative;margin:14px 6px 0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
-  .pin::before{content:"";position:absolute;top:-11px;left:18px;width:2px;height:11px;background:var(--line)}
+  /* 段に溶かした決まり(注釈ピン): ノードの右に、横向きの細い接続で添える */
+  .pin{position:relative;grid-column:2;margin:0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
+  .pin::before{content:"";position:absolute;top:15px;left:-18px;width:18px;height:2px;background:var(--line)}
   .pin .tag{font-size:9px;font-weight:700;letter-spacing:.05em;color:#fff;background:#9aa2ab;border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:1px}
   .pin .pt{font-weight:700;font-size:12px} .pin .pd{color:var(--muted);font-size:11.5px;margin-top:2px}
 
   /* 分岐/ループ(作り直しの線など) */
-  .branch{position:relative;margin:12px 6px 0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
+  .branch{position:relative;grid-column:2;margin:0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
     padding:6px 10px;font-size:11.5px;color:var(--note)}
-  .branch::before{content:"";position:absolute;top:-13px;left:18px;width:2px;height:13px;background:#d9c8ec}
+  .branch::before{content:"";position:absolute;top:13px;left:-18px;width:18px;height:2px;background:#d9c8ec}
 
   @media(max-width:760px){
-    .rail{flex-direction:column;align-items:stretch}
-    .col{flex:none}
-    .edge{flex:none;flex-direction:row;justify-content:center;gap:8px;margin:2px 0}
-    .edge .verb{min-height:0} .edge .arw{transform:rotate(90deg)}
+    .col{grid-template-columns:1fr}
+    .col>.node,.pin,.branch{grid-column:1}
+    .pin::before,.branch::before{display:none}
+    .edge{margin-left:0;justify-content:center;flex-direction:row}
   }
 
   details.why{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}

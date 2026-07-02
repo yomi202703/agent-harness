@@ -34,8 +34,9 @@
   .wp{font-size:12px;color:#3a3f45}
   .wp b{font-weight:700} .wp .m{color:var(--muted)}
 
-  .rail{display:flex;align-items:flex-start;gap:0}
-  .col{flex:1 1 0;min-width:0;display:flex;flex-direction:column}
+  .rail{display:flex;flex-direction:column}
+  .col{display:grid;grid-template-columns:minmax(240px,300px) 1fr;column-gap:18px;row-gap:10px;align-items:start}
+  .col>.node{grid-column:1}
   .node{border:1px solid var(--line);border-top:3px solid var(--line);border-radius:9px;background:var(--card);
     padding:8px 11px;min-height:62px}
   .node .lab{font-size:11px;font-weight:700;color:#fff;border-radius:7px;padding:1px 8px;display:inline-block;margin-bottom:5px}
@@ -48,24 +49,24 @@
   .src-rows .r{font-size:11.5px;border-left:2px solid var(--src);padding:1px 0 1px 7px;color:#3a3f45}
   .src-rows .merge{font-size:10.5px;color:var(--muted);margin-top:1px}
 
-  .edge{flex:0 0 clamp(52px,8vw,84px);display:flex;flex-direction:column;align-items:center;margin-top:12px}
-  .edge .verb{font-size:10.5px;color:var(--muted);text-align:center;line-height:1.3;margin-bottom:3px;min-height:28px}
-  .edge .arw{font-size:19px;color:var(--gen);line-height:1}
+  .edge{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;margin:8px 0 8px 14px}
+  .edge .verb{font-size:10.5px;color:var(--muted);line-height:1.3}
+  .edge .arw{font-size:19px;color:var(--gen);line-height:1;transform:rotate(90deg)}
 
-  .pin{position:relative;margin:14px 6px 0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
-  .pin::before{content:"";position:absolute;top:-11px;left:18px;width:2px;height:11px;background:var(--line)}
+  .pin{position:relative;grid-column:2;margin:0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
+  .pin::before{content:"";position:absolute;top:15px;left:-18px;width:18px;height:2px;background:var(--line)}
   .pin .tag{font-size:9px;font-weight:700;letter-spacing:.05em;color:#fff;background:#9aa2ab;border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:1px}
   .pin .pt{font-weight:700;font-size:12px} .pin .pd{color:var(--muted);font-size:11.5px;margin-top:2px}
 
-  .branch{position:relative;margin:12px 6px 0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
+  .branch{position:relative;grid-column:2;margin:0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
     padding:6px 10px;font-size:11.5px;color:var(--note)}
-  .branch::before{content:"";position:absolute;top:-13px;left:18px;width:2px;height:13px;background:#d9c8ec}
+  .branch::before{content:"";position:absolute;top:13px;left:-18px;width:18px;height:2px;background:#d9c8ec}
 
   @media(max-width:760px){
-    .rail{flex-direction:column;align-items:stretch}
-    .col{flex:none}
-    .edge{flex:none;flex-direction:row;justify-content:center;gap:8px;margin:2px 0}
-    .edge .verb{min-height:0} .edge .arw{transform:rotate(90deg)}
+    .col{grid-template-columns:1fr}
+    .col>.node,.pin,.branch{grid-column:1}
+    .pin::before,.branch::before{display:none}
+    .edge{margin-left:0;justify-content:center;flex-direction:row}
   }
 
   details.why{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
@@ -93,7 +94,7 @@
 </header>
 <main>
   <div class="stamp">
-    <span>ソースの版 <span class="rev">f6e4ff80263f</span></span><span>2026-07-02 時点</span>
+    <span>ソースの版 <span class="rev">8917ff76717e</span></span><span>2026-07-02 時点</span>
     <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
   </div>
 
@@ -178,7 +179,7 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
 
 ## 出力(1枚を最新化する)
 
-- 問い = 今どう動くか。源 = 今のコード/設計/プロンプト(台帳ではなくコードを読んで起こす)。形 = 1枚の流れ図(源→加工→出力→受け手)。設計の決まりは別立てにせず図に注釈で溶かす ── 段に紐づく決まりはその段の下にピン留め、全体にかかる決まりは図の外枠。駆動プロンプトは全文。文字で覆わず構造は図で見せる。
+- 問い = 今どう動くか。源 = 今のコード/設計/プロンプト(台帳ではなくコードを読んで起こす)。形 = 上から下へ縦一列の流れ図(源→加工→出力→受け手)。設計の決まりは別立てにせず図に注釈で溶かす ── 段に紐づく決まりはその段の右にピン留め、全体にかかる決まりは図の外枠。駆動プロンプトは全文。文字で覆わず構造は図で見せる。
 - template = templates/logic.html。お手本 = `.lavish/logic-throughline.html`(throughline 自身の埋め済み view)。
 - view≠真実(生成物)・単一HTML・file:// で開ける・描画には触れない。更新 = ソースを見て作り直し上書き。
 
@@ -208,15 +209,13 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
 
 ## 切り分け(throughline / grill-me)
 
-- throughline = 記述。「既存の仕組みが今どう動くか」。源 = 既存のコード/設計/プロンプトを読み取って映す。
-- 単一HTMLの描画規律はここに属す ── 自己完結・家は `.lavish/`・鮮度=中身のハッシュ・地の文は平易語で逐語ブロックだけ例外・CSS様式は触らない。他 skill はこの規律を前提にできる。
-- grill-me = 決定。「作る前に認識を合わせる」問診/計画のループ。源 = 設計対話と AI 自身のモデル・重要度。別ジャンル(意思決定ブリーフィング = 何を決めるか + 重要度順 + 決着/未決)を吐き、描画は上の規律を前提にする。
-- 境界: throughline は記述(既存の仕組み)、grill-me は決定(これから作る物)。throughline に決定ブリーフィングを混ぜない・grill-me に仕組み説明を混ぜない。描画規律は共有、ジャンルは各自。
+- throughline = 記述(既存の仕組みが今どう動くか)、grill-me = 決定(作る前に何を決めるか)。この view に決定・計画の内容を混ぜない ── それは grill-me のジャンル。
+- 単一HTMLの描画規律(自己完結・`.lavish/` の家・鮮度=中身のハッシュ・平易語で逐語ブロックだけ例外・CSS様式は触らない)はここに属し、grill-me はこれを前提にする。
 </pre>
   </div>
 </main>
 <footer>
-  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>f6e4ff80263f</code>、違えば作り直す。
+  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>8917ff76717e</code>、違えば作り直す。
 </footer>
 </body>
 </html>
