@@ -74,8 +74,8 @@ UI = {
     "src_live": "ライブ（最新）",
     "src_snapshot": "スナップショット（凍結）",
     "who_dev": "開発者",
-    "role_proposer": "提案器(Claude)",
-    "role_production": "本番判定器(Gemma)",
+    "role_run1": "本番判定器(Gemma) 走行1",
+    "role_run2": "本番判定器(Gemma) 走行2",
     "dev_header": "開発者診断 — すべての判定器が見えます",
     "dev_keyhint": "j / k または ↑↓ で移動",
     "dev_select": "ユニットを選んでください",
@@ -322,7 +322,7 @@ async function select(key){
   document.getElementById('judges').innerHTML='<h3>'+L.judges+'</h3>'+d.axes.map(a=>
     '<div class="axis'+(a.divergence?' diverge':'')+'"><h4>'+esc(a.label)+
     (a.divergence?' <span class=tag>'+L.divergence+'</span>':'')+'</h4>'+
-    renderJudge(L.role_proposer,a.judges.proposer)+renderJudge(L.role_production,a.judges.production)+'</div>'
+    renderJudge(L.role_run1,a.judges.run1)+renderJudge(L.role_run2,a.judges.run2)+'</div>'
   ).join('');
 }
 function move(d){
@@ -450,7 +450,7 @@ class H(BaseHTTPRequestHandler):
             "search": UI["dev_search"], "only_div": UI["dev_only_div"], "count": UI["dev_count"],
             "nav_eval": UI["nav_eval"], "title": UI["title"],
             "nav_gtmanage": UI["nav_gt_manage"],
-            "role_proposer": UI["role_proposer"], "role_production": UI["role_production"],
+            "role_run1": UI["role_run1"], "role_run2": UI["role_run2"],
         }
         return (
             DIAG_HTML
@@ -475,7 +475,8 @@ class H(BaseHTTPRequestHandler):
         stale = STORE.stale_gold(CONTRACT["version"]["criterion"])
         agree = miss = 0
         for r in gold:
-            prod = ADAPTER.judges(r["unit_key"], r["axis_key"]).get("production") or {}
+            # run1 is the canonical run for eval; flutter across runs is P3's business.
+            prod = ADAPTER.judges(r["unit_key"], r["axis_key"]).get("run1") or {}
             if prod.get("verdict") == r["verdict"]:
                 agree += 1
             else:

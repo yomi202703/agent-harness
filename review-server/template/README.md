@@ -35,5 +35,5 @@ The judgment vocabulary/axes come from the contract (above). The surface's fixed
 - (`/aggregate`: raw divergence list; unlinked from the nav — superseded by the `/diag` Problems pane, retained for now.)
 
 ## Not built (host adds per campaign)
-- The anchored/ratify GT surface (fast silver path): `store.py` accepts `provenance="anchored"`; add a surface that shows the proposer reason. It can never produce gold/holdout (enforced).
+- The anchored/ratify GT surface (fast silver path): `store.py` accepts `provenance="anchored"`; add a surface that shows the machine verdict + reason being ratified. It can never produce gold/holdout (enforced).
 - Real auth, multi-reviewer aggregation, cross-unit cluster review unit (re-key via `contract.unit`).

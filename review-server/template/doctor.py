@@ -65,7 +65,7 @@ try:
         inp = A.unit_input(k)
         check("adapter.unit_input() -> {text,evidence}", "text" in inp and "evidence" in inp)
         j = A.judges(k, contract["axes"][0]["key"])
-        check("adapter.judges() -> {proposer,production}", "proposer" in j and "production" in j)
+        check("adapter.judges() -> {run1,run2}", "run1" in j and "run2" in j)
 except Exception as e:  # noqa: BLE001
     check("data.py adapter imports + answers", False, repr(e))
 
