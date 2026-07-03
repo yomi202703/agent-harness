@@ -232,7 +232,7 @@
     pre.replaceWith(ta);
     var idle = '編集可 — Cmd+S で ' + src + ' に保存';
     badge.textContent = idle;
-    function fit(){ ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }
+    function fit(){ var y = window.scrollY; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; window.scrollTo(0, y); }
     fit(); ta.addEventListener('input', fit);
     function flash(msg, bad){
       badge.textContent = msg; badge.classList.toggle('off', !!bad);

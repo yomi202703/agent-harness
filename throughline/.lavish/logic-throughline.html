@@ -100,7 +100,7 @@
 </header>
 <main>
   <div class="stamp">
-    <span>ソースの版 <span class="rev">0577c47337fa</span></span><span>2026-07-03 時点</span>
+    <span>ソースの版 <span class="rev">ac3a1c692bea</span></span><span>2026-07-03 時点</span>
     <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
   </div>
 
@@ -252,7 +252,7 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
     pre.replaceWith(ta);
     var idle = '編集可 — Cmd+S で ' + src + ' に保存';
     badge.textContent = idle;
-    function fit(){ ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; }
+    function fit(){ var y = window.scrollY; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; window.scrollTo(0, y); }
     fit(); ta.addEventListener('input', fit);
     function flash(msg, bad){
       badge.textContent = msg; badge.classList.toggle('off', !!bad);
@@ -274,7 +274,7 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
 })();
 </script>
 <footer>
-  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>0577c47337fa</code>、違えば作り直す。
+  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>ac3a1c692bea</code>、違えば作り直す。
 </footer>
 </body>
 </html>
