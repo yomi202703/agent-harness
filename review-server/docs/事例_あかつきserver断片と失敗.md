@@ -1,6 +1,6 @@
 # 事例 — あかつき server 断片と失敗（review-server の元ネタ）
 
-review-server スキルのゲート S1–S11 は、すべて lab_akatsuki_pipeline で実際に払った授業料の反転。
+review-server スキルのゲート S1–S12 は、すべて lab_akatsuki_pipeline で実際に払った授業料の反転。
 ここはその一次資料(decisions 台帳・コード)の記録。抽象論は SKILL.md、こちらは具体。
 あかつきは「畳むべき sprawl の実例」であって、複写すべきテンプレではない。
 

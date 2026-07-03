@@ -29,9 +29,5 @@
       "isolation": "screening",
       "_comment": "Second axis so the developer surface shows the config-driven, multi-axis case. Adapt or delete per domain."
     }
-  ],
-  "roles": {
-    "developer": { "needs_password": true },
-    "reviewer": { "needs_password": false }
-  }
+  ]
 }
