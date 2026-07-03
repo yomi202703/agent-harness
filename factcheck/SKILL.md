@@ -14,7 +14,7 @@ The shared invariants live in review-server (S1–S12); re-owning them here re-c
 - S6 append-only tiered GT — the package produces provenance=blind only (gold-eligible on the dev side); it never assigns gold itself. Gold promotion happens dev-side after independent blind re-confirmation.
 
 ## Owns the blind-handover discipline
-- Firewall by absence. The package contains no machine answers and no `judges()` code; there is no reveal path. Human ⇔ proposer(Claude) ⇔ production(Gemma) comparison reassembles on the dev `/diag` after the GT flows back (S9).
+- Firewall by absence. The package contains no machine answers and no `judges()` code; there is no reveal path. Human ⇔ production-judge comparison (across its K runs) reassembles on the dev `/diag` after the GT flows back (S9).
 - Independent verdict, not agree-toggle (S11). The reviewer judges the case by confronting the evidence, never "agree/disagree with the machine's verdict" — that is the anchored ratify path (provenance=anchored → silver), a different surface. Showing the reviewer their own prior verdict (progress, revision) is fine; it is their own work, not machine output.
 - Reviewer-minimal surface. Show only what the reviewer does: judge + reason + evidence, and their own progress. Verdicts persist internally on commit; there is no export button on the reviewer surface, since collecting the GT back is an operator action. After commit, advance straight to the next unit.
 - One verified distribution (S10). `build_package.py` is the operator's packaging step; a doctor preflight validates the receiving side with the real parser before the handoff is done.
