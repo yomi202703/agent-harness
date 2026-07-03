@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!--
   grill-me BRIEFING お手本(満タンの実物)── 対象=この skill 自身(grill-me/lavish)の設計決定。
-  骨組み = templates/briefing.html。密度・声・重要度バー・決着/未決の見え方はこれを見る(丸ごとコピーしない)。
+  骨組み = templates/briefing.html。密度・声・重要度順位・決着/未決の見え方はこれを見る(丸ごとコピーしない)。
   これは 2026-07-03 の設計会話が〜90%で決着した時点のスナップショット。残り10%は使って磨く。
 -->
 <html lang="ja">
@@ -11,7 +11,7 @@
 <title>grill-me を統合計画者として建てる — 意思決定ブリーフィング</title>
 <style>
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
-    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;--imp:#2d6cdf;}
+    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
     color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
@@ -27,15 +27,11 @@
   .locked .l{font-size:12.5px;color:#2a4a38;padding:3px 0;border-top:1px dashed #cfe3d7}
   .locked .l:first-child{border-top:0} .locked .l b{color:var(--ok)}
   .map{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
-  .mrow{display:grid;grid-template-columns:26px 1fr 150px;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
+  .mrow{display:grid;grid-template-columns:26px 1fr;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
   .mrow:first-child{border-top:0}
   .rk{font-size:15px;font-weight:800;color:var(--muted);text-align:center}
   .mt{font-size:13px} .mt b{font-weight:700}
   .mt .rec{color:var(--accent);font-size:11.5px;margin-top:2px} .mt .rec b{color:var(--accent)}
-  .barwrap{display:flex;align-items:center;gap:8px}
-  .track{flex:1;height:9px;background:#eef1f4;border-radius:5px;overflow:hidden}
-  .fill{height:100%;border-radius:5px;background:var(--imp)}
-  .pct{flex:0 0 26px;font-size:11px;font-weight:700;color:var(--imp);text-align:right}
   .strike{border:1px solid var(--hotline);border-left:4px solid var(--hot);border-radius:9px;background:var(--hotbg);padding:9px 13px;font-size:12.5px;color:#7a3a30}
   .strike b{color:var(--hot)}
   .fork{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 13px}
@@ -68,25 +64,21 @@
   <div class="map">
     <div class="mrow"><div class="rk">①</div>
       <div class="mt"><b>骨組み template を検証済み prototype から結晶させる</b>
-        <div class="rec">推し = <b>本セッションで6回回した prototype を briefing.html に固定</b>。使って磨いた10%を durable に残す。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:88%"></div></div><span class="pct">88</span></div></div>
+        <div class="rec">推し = <b>本セッションで6回回した prototype を briefing.html に固定</b>。使って磨いた10%を durable に残す。</div></div></div>
     <div class="mrow"><div class="rk">②</div>
       <div class="mt"><b>grill-me SKILL 本文を統合計画者の挙動に更新</b>
-        <div class="rec">推し = <b>gate→grill は残し、毎ターン生きたブリーフィングを吐く/throughline 描画規律を前提にする を追記</b>。一問一答は「刺してほしい」欄になる。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:80%"></div></div><span class="pct">80</span></div></div>
+        <div class="rec">推し = <b>gate→grill は残し、毎ターン生きたブリーフィングを吐く/throughline 描画規律を前提にする を追記</b>。一問一答は「刺してほしい」欄になる。</div></div></div>
     <div class="mrow"><div class="rk">③</div>
       <div class="mt"><b>使って回し、最後の10%を経験で埋める</b>
-        <div class="rec">推し = <b>実タスクで briefing を出し、崩れ・過不足を直す</b>。熟議でなく使用が埋める段。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:72%"></div></div><span class="pct">72</span></div></div>
+        <div class="rec">推し = <b>実タスクで briefing を出し、崩れ・過不足を直す</b>。熟議でなく使用が埋める段。</div></div></div>
     <div class="mrow"><div class="rk">④</div>
       <div class="mt"><b>narrative 凍結の物理配線(決着時にスナップショットを落とす)</b>
-        <div class="rec">推し = <b>後回し・可逆</b>。まず active/更新が回ってから、引退の落とし先を実装。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:34%"></div></div><span class="pct">34</span></div></div>
+        <div class="rec">推し = <b>後回し・可逆</b>。まず active/更新が回ってから、引退の落とし先を実装。</div></div></div>
   </div>
 
   <h2><span>刺してほしい</span><span class="n">§3 / 私の盲点はここに出ない</span></h2>
   <div class="strike">
-    ↓ <b>①</b> §2 の順位、特に「SKILL 本文更新(80)」を「使って回す(72)」より上に置いたが、逆かもしれない ── 本文を先に固めるより、荒い挙動で回して本文を後追いさせる方が使用駆動の思想に合う可能性。<b>②</b> briefing テンプレを prototype から起こす時、私が prototype 固有の中身を残留させる恐れ(お手本は丸ごと写さない規律)。
+    ↓ <b>①</b> §2 の順位、特に「SKILL 本文更新(②)」を「使って回す(③)」より上に置いたが、逆かもしれない ── 本文を先に固めるより、荒い挙動で回して本文を後追いさせる方が使用駆動の思想に合う可能性。<b>②</b> briefing テンプレを prototype から起こす時、私が prototype 固有の中身を残留させる恐れ(お手本は丸ごと写さない規律)。
   </div>
 
   <h2><span>開いた分岐(残り10%で決める)</span><span class="n">§4 / 私の推しつき</span></h2>

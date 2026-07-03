@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Minimal dependency-free Chrome DevTools Protocol client for chatgpt.com.
 
-Shares ONE dedicated Chrome instance with the gemini-web skill (same debug port
-and --user-data-dir), so the two AI surfaces live as two tabs in a single
-signed-in browser. Plain Chrome exposes a real debug port — attach over the WS and
+Targets ONE dedicated debug Chrome instance (fixed debug port and
+--user-data-dir). Plain Chrome exposes a real debug port — attach over the WS and
 drive the renderer directly.
 """
 import json, os, socket, base64, struct, urllib.request

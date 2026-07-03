@@ -6,9 +6,10 @@ Usage:
     python3 ask.py --new "your prompt"     # start a fresh chat first
     python3 ask.py --timeout 300 "..."     # max seconds to wait for the reply
 
-Shares ONE dedicated Chrome instance with gemini-web (port 9333, profile
-~/.gemini-chrome): two AI tabs in a single signed-in browser, no API cost, no
-AppleScript. Side effects are real: runs ChatGPT on the user's signed-in account.
+Runs in a dedicated debug Chrome (port 9333, profile ~/.gemini-chrome — the
+profile name is a relic of the retired gemini-web skill, kept for its sign-in):
+no API cost, no AppleScript. Side effects are real: runs ChatGPT on the user's
+signed-in account.
 
 Exit codes: 0 ok | 1 not reachable | 3 not signed in / blocked (see SKILL.md).
 """
@@ -44,7 +45,7 @@ def _find_chrome():
 
 
 CHROME = _find_chrome()
-PROFILE = os.path.expanduser("~/.gemini-chrome")  # shared with gemini-web
+PROFILE = os.path.expanduser("~/.gemini-chrome")  # legacy name; holds the sign-in
 APP_URL = "https://chatgpt.com/"
 
 # ChatGPT selectors.
@@ -138,27 +139,44 @@ def poll_reply(ws, target, base, timeout):
     return (txt or last).strip()
 
 
+# Autolaunch is OFF by default: the skill never spawns Chrome as a side effect
+# of asking. Launch happens ONLY on an explicit trigger — `ask.py up`, or the
+# env override CHATGPT_WEB_AUTOLAUNCH=1. This is why a killed Chrome stays dead.
+AUTOLAUNCH = os.environ.get("CHATGPT_WEB_AUTOLAUNCH") == "1"
+
+
+def launch_chrome():
+    """Spawn the shared debug Chrome and wait for the port. Explicit trigger only."""
+    os.makedirs(PROFILE, exist_ok=True)
+    subprocess.Popen(
+        [CHROME, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE}",
+         "--no-first-run", "--no-default-browser-check", APP_URL],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    for _ in range(40):
+        time.sleep(1)
+        if port_alive():
+            return True
+    return False
+
+
 def ensure_chrome():
-    """Ensure the shared debug Chrome is up with a ChatGPT tab; return target."""
+    """Attach to the shared debug Chrome (with a ChatGPT tab); return target.
+
+    Does NOT launch Chrome unless autolaunch is explicitly enabled. If Chrome is
+    down and autolaunch is off, returns None and the caller reports how to start it.
+    """
     if not port_alive():
-        os.makedirs(PROFILE, exist_ok=True)
-        subprocess.Popen(
-            [CHROME, f"--remote-debugging-port={PORT}", f"--user-data-dir={PROFILE}",
-             "--no-first-run", "--no-default-browser-check", APP_URL],
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        for _ in range(40):
-            time.sleep(1)
-            if port_alive():
-                break
-        else:
+        if not AUTOLAUNCH:
+            return None
+        if not launch_chrome():
             return None
     opened = False
     for _ in range(30):
         t = chatgpt_target()
         if t:
             return t
-        # instance is up (maybe only a gemini tab): open a chatgpt tab once
+        # instance is up but no chatgpt tab: open one once
         if not opened:
             try:
                 new_tab(APP_URL)
@@ -176,13 +194,25 @@ def main():
         if args[0] == "--new": new = True; args.pop(0)
         elif args[0] == "--timeout": args.pop(0); timeout = int(args.pop(0))
         else: break
+    if args and args[0] == "up":
+        if port_alive():
+            print(f"already up on CDP port {PORT}"); sys.exit(0)
+        print("launching dedicated Chrome ...", file=sys.stderr)
+        sys.exit(0 if launch_chrome() else 1)
     if not args:
-        print('usage: ask.py [--new] [--timeout N] "prompt"', file=sys.stderr); sys.exit(2)
+        print('usage: ask.py up | [--new] [--timeout N] "prompt"', file=sys.stderr); sys.exit(2)
     prompt = args[0]
 
     target = ensure_chrome()
     if not target:
-        print(f"ERROR: dedicated Chrome not reachable on CDP port {PORT}", file=sys.stderr)
+        if not port_alive():
+            print(f"ERROR: dedicated Chrome is down (CDP port {PORT}). Autolaunch is off, "
+                  "so it will NOT start on its own.\n"
+                  "  start it explicitly:  python3 scripts/ask.py up\n"
+                  "  or opt into autostart: export CHATGPT_WEB_AUTOLAUNCH=1",
+                  file=sys.stderr)
+        else:
+            print(f"ERROR: Chrome up on port {PORT} but no usable ChatGPT tab.", file=sys.stderr)
         sys.exit(1)
 
     ws = WS(target["webSocketDebuggerUrl"])

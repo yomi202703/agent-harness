@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>逐語プロンプトの live 同期・書き戻しを作るか — 意思決定ブリーフィング</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
+    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;--imp:#2d6cdf;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  main{max-width:860px;margin:0 auto;padding:16px 24px 56px}
+  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:9px 13px;font-size:13px;margin-bottom:16px}
+  .decide b{color:#8a6d1a}
+  h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:8px}
+  h2 .n{font-size:10.5px;color:var(--muted);font-weight:600}
+
+  .locked{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:9px;background:var(--okbg);padding:8px 13px}
+  .locked .l{font-size:12.5px;color:#2a4a38;padding:3px 0;border-top:1px dashed #cfe3d7}
+  .locked .l:first-child{border-top:0} .locked .l b{color:var(--ok)}
+
+  .map{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
+  .mrow{display:grid;grid-template-columns:26px 1fr 150px;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
+  .mrow:first-child{border-top:0}
+  .rk{font-size:15px;font-weight:800;color:var(--muted);text-align:center}
+  .mt{font-size:13px} .mt b{font-weight:700}
+  .mt .rec{color:var(--accent);font-size:11.5px;margin-top:2px} .mt .rec b{color:var(--accent)}
+  .barwrap{display:flex;align-items:center;gap:8px}
+  .track{flex:1;height:9px;background:#eef1f4;border-radius:5px;overflow:hidden}
+  .fill{height:100%;border-radius:5px;background:var(--imp)}
+  .pct{flex:0 0 26px;font-size:11px;font-weight:700;color:var(--imp);text-align:right}
+
+  .strike{border:1px solid var(--hotline);border-left:4px solid var(--hot);border-radius:9px;background:var(--hotbg);padding:9px 13px;font-size:12.5px;color:#7a3a30}
+  .strike b{color:var(--hot)}
+  .fork{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 13px}
+  .fork .f{padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px} .fork .f:last-child{border-bottom:0}
+  .fork .q{font-weight:700} .fork .opt{color:#3a3f45;font-size:12.5px;margin-top:2px}
+  .fork .mine{color:var(--accent);font-weight:700}
+  footer{max-width:860px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>逐語プロンプトの live 同期・書き戻しを作るか — 意思決定ブリーフィング</h1>
+  <div class="sub">一気書きの設計書でなく、毎ターン詰める生きた資料。決着済みは畳み、今決める所を私の重要度順+推しつきで。目的は出戻りの最小化。</div>
+</header>
+<main>
+  <div class="decide"><b>今日あなたが決めること:</b> 終端の号令 — この設計(A: 保存サーバー、下記の形)で作り始めてよいか。最初の一歩は lab_akatsuki_pipeline の view 一枚での端から端までの試験。</div>
+
+  <h2><span>決着済み(再燃させない)</span><span class="n">§1 / 進行形で収束</span></h2>
+  <div class="locked">
+    <div class="l"><b>✓</b> ゲート通過。引き金 = プロンプト磨きのループ(AI が書く → 人が直す)で、直すたびに HTML → .md の面移動を強いられる手間。観測可能な変化 = 磨きが view の中で完結し面移動が消える。書く方向が本命で、読む方向(live 同期)は書き戻しの副産物としてほぼ無料で付いてくる。</div>
+    <div class="l"><b>✓</b> 実現ルート = A: 保存サーバー(オーナー承認)。小さな localhost サーバーが view を配り、Cmd+S を受けて元の .md を置換。B(ブラウザ書き込み API)はセッションごとの儀式で却下、C(エディタジャンプ)は面移動が残るので却下。</div>
+    <div class="l"><b>✓</b> 最リスク仮定は事実で解消: lab_akatsuki_pipeline に `.lavish/serve.sh`(:8078 で localhost 配信)が既にあり、view を localhost で開く運用は現に回っている。保存サーバーは serve.sh の中身(素の配信)を「配信+保存」の数十行 Python に差し替えるだけ — URL も集約ページ(:8076)との連携も不変。</div>
+    <div class="l"><b>✓</b> 再生成と衝突しない構造: 書き戻し先はソースの .md なので、view を焼き直しても .md から読み直す = 編集は生き残る。真実は .md のままで view≠真実も壊れない。</div>
+    <div class="l"><b>✓</b> 編集可能にしてよいのは逐語プロンプトブロックだけ。散文は生成物で、編集しても次の焼き直しで消える — 構造が境界を決めている。</div>
+    <div class="l"><b>✓</b> 安全装置2つ: (1) 保存サーバー不達ならブロックは読み取り専用+「停止中」表示(編集したのに保存できない事故を塞ぐ)。(2) 既存の鮮度ハッシュを楽観ロックに転用 — 保存時に読んだ時のハッシュを添え、ディスクと違えば拒否して再読込(相手の変更を潰さない)。保存はファイル丸ごと置換、差分併合は作らない。</div>
+  </div>
+
+  <h2><span>今回決めること(私の重要度・高い順)</span><span class="n">§2 / 順位を刺せ</span></h2>
+  <div class="map">
+    <div class="mrow"><div class="rk">①</div>
+      <div class="mt"><b>最初の一歩の形: lab_akatsuki_pipeline の view 一枚(逐語ブロック1個)で端から端まで通してから一般化する</b>
+        <div class="rec">推し = <b>serve.sh の中身を「配信+保存」の Python に差し替え、logic view 1枚の逐語ブロック1個に元 .md への紐付けを刻み、編集→Cmd+S→.md 反映→焼き直しでも編集が残る、を実際に確認</b>。通ったら throughline の骨組みテンプレート・serve 規約・SKILL に一般化(そこは第二歩)。</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:85%"></div></div><span class="pct">85</span></div></div>
+    <div class="mrow"><div class="rk">②</div>
+      <div class="mt"><b>保存サーバーの置き方: 各 repo の serve.sh が呼ぶ共通スクリプト1本(throughline が持つ)か、repo ごとのコピーか</b>
+        <div class="rec">推し = <b>共通スクリプト1本を throughline のテンプレートに置き、各 repo の serve.sh はそれを呼ぶだけ</b>。書ける範囲はその repo のルート配下の .md のみに制限(view に刻んだ相対パス以外へ書かない)。集約ページ(:8076)は読むだけの設計なので相乗りさせない。</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:60%"></div></div><span class="pct">60</span></div></div>
+    <div class="mrow"><div class="rk">③</div>
+      <div class="mt"><b>ジャンル境界の明文化: 編集面を持った throughline は「読むだけの派生ビュー」でなくなる — SKILL とグローバル規約の一文を直す必要</b>
+        <div class="rec">推し = <b>「view は読むだけ。例外は逐語プロンプトブロックのみ — そこは真実(.md)への窓であり編集ハンドル」と一行で明記</b>。一般化(第二歩)のタイミングで書く。</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:45%"></div></div><span class="pct">45</span></div></div>
+    <div class="mrow"><div class="rk">④</div>
+      <div class="mt"><b>聞かずに自分で決めた(可逆・低リスク)</b>
+        <div class="rec">編集部品は素の textarea を逐語ブロックの見た目に寄せる(contenteditable は改行の往復が壊れやすい)。逐語ブロックに元 .md への相対パスとハッシュを生成時に刻む。ポートは既存の :8078 のまま。間違えても安く戻せる。</div></div>
+      <div class="barwrap"><div class="track"><div class="fill" style="width:20%"></div></div><span class="pct">20</span></div></div>
+  </div>
+
+  <h2><span>刺してほしい</span><span class="n">§3 / 私の盲点はここに出ない</span></h2>
+  <div class="strike">
+    ↓ <b>①</b> 私は「逐語ブロック=ファイル全文の 1:1」を前提に丸ごと置換で設計したが、既存 view の逐語ブロックが .md の一部だけを載せていたらこの前提が崩れる(部分置換は途端に難しくなる) — 試験台の view で最初に確認する。<b>②</b> プロンプトが .md でなくコード内の文字列リテラルに住んでいる repo では、この仕組みは書き戻せない(対象はあくまで「プロンプトがファイルとして独立している」場合のみ)。あなたの磨きたいプロンプトが本当に .md 単体ファイルかは試験台選びで効く。
+  </div>
+
+  <h2><span>開いた分岐(あなたが決める)</span><span class="n">§4 / 私の推しつき</span></h2>
+  <div class="fork">
+    <div class="f"><div class="q">終端の号令: この形で作り始めるか(最初の一歩 = akatsuki の view 一枚での端から端までの試験)</div>
+      <div class="opt">推し = <span class="mine">作る</span>。分岐は出尽くし、残る不確実は使ってみないと見えない類のもの。</div></div>
+    <div class="f"><div class="q">対象範囲: throughline の logic view のみか、grill-me のブリーフィングにも将来広げるか</div>
+      <div class="opt">推し = <span class="mine">今回は logic view の逐語ブロックのみ</span>。ブリーフィングへの刺しは別ジャンル(散文=生成物への編集)で、同じ仕組みでは編集が焼き直しで消える — 欲しくなったら別決定として立てる。</div></div>
+  </div>
+</main>
+<footer>
+  これは決定のための生きた資料であって正本ではない。清書していない ── 重み付けの歪みが見えるのは意図的。目的=出戻り最小化。決着(分岐解決+終端の号令)で引退し、既定は narrative へ凍結。
+</footer>
+</body>
+</html>

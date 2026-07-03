@@ -46,7 +46,8 @@ When you want to inspect the repo, output EXACTLY ONE fenced code block tagged \
 Rules: paths are relative to the repo root and must stay inside it; ask only for \
 what you need (<= 8 items per turn); prefer line ranges for large files. I will \
 reply with the contents. When you are not fetching, just talk normally (no fetch \
-block). When you have a fix, give a unified diff or the full updated file."""
+block). When you have a fix, give a unified diff or the full updated file. \
+Reason and answer in English, even if the task text below is in another language."""
 
 
 def repo_root(p):
@@ -218,7 +219,8 @@ def run_commands(root, lines):
 def connect():
     target = ensure_chrome()
     if not target:
-        sys.exit("ERROR: dedicated Chrome not reachable (see chatgpt-web SKILL.md)")
+        sys.exit("ERROR: dedicated Chrome is down; autolaunch is off. Start it first: "
+                 "python3 scripts/ask.py up  (or export CHATGPT_WEB_AUTOLAUNCH=1)")
     ws = WS(target["webSocketDebuggerUrl"])
     ws.cmd("Runtime.enable")
     return ws, target

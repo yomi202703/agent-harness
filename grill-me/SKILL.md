@@ -30,12 +30,14 @@ Each turn, externalize your current model as a single self-contained HTML briefi
 - Template = `templates/briefing.html`; filled reference = `templates/briefing.example.html` — fill the skeleton, do not copy the reference wholesale.
 - The page carries: the single decision to make; 決着済み (locked — resolved points move here each turn, not re-litigated); an importance-ranked map of the open points, each with your recommended answer; where you are most likely wrong; open forks needing a terminal call.
 - Surface every uncertainty that bears on rework and rank it; decide trivial reversible ones yourself and note them low. The test for which is whether getting it wrong causes rework, not whether the page is long.
-- One axis — your importance. Do not manufacture other metrics; you expose your weighting, the human judges and re-ranks.
+- One axis — your importance, expressed as rank order only (①②③). No numeric scores or bars: the gaps they imply are fabricated precision. You expose your weighting, the human judges and re-ranks.
 - It is a living doc tightened each turn toward convergence, not a one-shot spec.
+- Stamp `data-strikes` on `<main>` with the repo-root-relative path `.lavish/decision-<slug>.strikes.md` and create that file empty alongside the briefing; served via throughline's serve.py, the page grows strike controls that save there. Never make the briefing body editable — the strikes file is the only side the human writes.
+- At each turn start, read the strikes file if present and non-empty: fold every strike into the model (re-rank, lock, or contest with reasons), then rewrite the file to empty. Strikes in chat and strikes in the file are equal inputs.
 
 ## Lifecycle: where the briefing lives and when it settles
 
 - While the decision is open, write the briefing to the target repo's `.lavish/decision-<slug>.html`, updated each turn — the same slot as throughline's `logic-<slug>.html`, by prefix.
 - Settle = open forks resolved plus the user's terminal call (build / drop / defer); that point is ~90%, the rest only use reveals.
-- At settle, retire it from `.lavish/`: freeze to `narrative/` as a snapshot, append-only. Feed later use-findings forward into throughline's logic view and the decisions ledger, not into the frozen snapshot.
+- At settle, retire it from `.lavish/`: freeze to `narrative/` as a snapshot, append-only. Delete the strikes file (already folded). Feed later use-findings forward into throughline's logic view and the decisions ledger, not into the frozen snapshot.
 - Reserve the heavy briefing for nontrivial planning; do not force it on trivial or reversible tasks.
