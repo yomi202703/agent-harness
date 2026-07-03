@@ -6,7 +6,7 @@
 <title>Claude提案者段を前提から外すか — 意思決定ブリーフィング</title>
 <style>
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
-    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;--imp:#2d6cdf;}
+    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
     color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
@@ -22,15 +22,11 @@
   .locked .l{font-size:12.5px;color:#2a4a38;padding:3px 0;border-top:1px dashed #cfe3d7}
   .locked .l:first-child{border-top:0} .locked .l b{color:var(--ok)}
   .map{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
-  .mrow{display:grid;grid-template-columns:26px 1fr 150px;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
+  .mrow{display:grid;grid-template-columns:26px 1fr;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
   .mrow:first-child{border-top:0}
   .rk{font-size:15px;font-weight:800;color:var(--muted);text-align:center}
   .mt{font-size:13px} .mt b{font-weight:700}
   .mt .rec{color:var(--accent);font-size:11.5px;margin-top:2px} .mt .rec b{color:var(--accent)}
-  .barwrap{display:flex;align-items:center;gap:8px}
-  .track{flex:1;height:9px;background:#eef1f4;border-radius:5px;overflow:hidden}
-  .fill{height:100%;border-radius:5px;background:var(--imp)}
-  .pct{flex:0 0 26px;font-size:11px;font-weight:700;color:var(--imp);text-align:right}
   .strike{border:1px solid var(--hotline);border-left:4px solid var(--hot);border-radius:9px;background:var(--hotbg);padding:9px 13px;font-size:12.5px;color:#7a3a30}
   .strike b{color:var(--hot)}
   .fork{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 13px}
@@ -46,7 +42,7 @@
   <div class="sub">別pjで「Claude仮GT作りが重すぎる。人間が気合いで見る方が効率的では」という体験から出た、judge-loop/review-serverの設計改訂フォーク。毎ターン詰める生きた一枚。</div>
 </header>
 <main>
-  <div class="decide"><b>今日あなたが決めること:</b> 直す本丸を「提案者段の削除」から<b>「SETTLE前は仮GT(bronze含む)を作らない時間ゲート」</b>に置き換えることに合意するか。提案者段そのものは前提→CHOICEへ降格(削除しない)。</div>
+  <div class="decide"><b>今日あなたが決めること:</b> 終端の号令 — <b>提案者仮GT段の撤去(won't do記録)+時間ゲート明文化</b>の形でjudge-loop/review-serverの文書改訂に進んでよいか。</div>
 
   <h2><span>決着済み(再燃させない)</span><span class="n">§1 / 進行形で収束</span></h2>
   <div class="locked">
@@ -54,6 +50,7 @@
     <div class="l"><b>✓</b> 別pjの難しさの型 = <b>A型が主(基準が揺れまくり)+B型も実在(cost performance悪・再回転)</b>。ClaudeがGemmaより精度が低い場面も多々あった(オーナー回答)。</div>
     <div class="l"><b>✓</b> ゆえに診断確定: 痛みの主因は「SETTLE前のGT投資」— 方法論が既に禁じている失敗(P0u「GT/基準投資の前に」・S5「GTに投資するな」)が、premise文言(「開発者は提案者GTに対して保存する」)によって day-1 から誘発されていた。提案者を外しても基準の揺れは消えない。</div>
     <div class="l"><b>✓</b> 「ClaudeがGemmaより低精度」の正体 = プロンプト投資の非対称、正確には<b>PoC段階の要件更新に仮GTプロンプトが追従できない</b>(オーナー回答)。= F2(契約複製ドリフト)のプロジェクト内再演。設計欠陥でなくアーティファクト — 「削除」の根拠にはならず、「立てるならS2で縛る(判定器と同じ契約源から生成)」の根拠になる。</div>
+    <div class="l"><b>✓</b> オーナーの決定打(私は②CHOICE降格案を撤回): <b>提案者仮GTの価値の窓は構造的に開かない</b>。基準は揺れ続ける(spiral・S6 stale・W7 frontierは全部その前提の産物)ので、揺れが収まる頃には人間GTが貯まりGemmaも磨かれており、Claude仮GTの出番が無い。S2縛り案も「契約改訂ごとにClaude全件再実行」の恒久コスト化 = 再回転の痛みの制度化。ゆえにCHOICEでなくwon't do(台帳記録)。</div>
     <div class="l"><b>✓</b> 文書ドリフト一掃は完了(1f6737e)。</div>
   </div>
 
@@ -61,39 +58,33 @@
   <div class="map">
     <div class="mrow"><div class="rk">①</div>
       <div class="mt"><b>本丸の据え直し: 「提案者削除」でなく「SETTLE前・仮GT禁止の時間ゲート」を明文化</b>
-        <div class="rec">推し = <b>合意して明文化</b>。SETTLE前のClaudeの仕事は仮GTでなく「基準を炙り出す挑発(スパイク出力への反応集め)」。判定表(GT形式)を作るのはSETTLE後。G7(unit依存インフラはSETTLE待ち)の系だが、GTについて明示されていないのが穴。あなたの再回転の痛みはこの穴の実測。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:95%"></div></div><span class="pct">95</span></div></div>
+        <div class="rec">推し = <b>合意して明文化</b>。SETTLE前のClaudeの仕事は仮GTでなく「基準を炙り出す挑発(スパイク出力への反応集め)」。判定表(GT形式)を作るのはSETTLE後。G7(unit依存インフラはSETTLE待ち)の系だが、GTについて明示されていないのが穴。あなたの再回転の痛みはこの穴の実測。</div></div></div>
     <div class="mrow"><div class="rk">②</div>
-      <div class="mt"><b>提案者段の地位(SETTLE後): 前提→CHOICEに降格</b>
-        <div class="rec">推し = <b>降格+S2縛り</b>。判断則: 人間判定が安い/件数が体力圏内→提案者なしで直接blind。件数大×人間判定重い→提案者を立ててよいが、そのプロンプトは判定器と同じ契約単一ソースから生成(S2) — 手書き並行維持がPoC追従不能の正体だったため。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:85%"></div></div><span class="pct">85</span></div></div>
+      <div class="mt"><b>提案者段の処遇: 前提から撤去し、won't doとして台帳記録(CHOICE化もしない)</b>
+        <div class="rec">推し = <b>撤去+won't do記録</b>(オーナーの論を受けて当初のCHOICE降格案から改訂)。理由は台帳に: 価値の窓が構造的に開かない+S2縛りは再回転コストの恒久化。将来の再提案はこのエントリが防ぐ。Claudeの常設役割はSETTLE前=挑発(スパイク/consultant軸提案)、SETTLE後=commit後セカンドオピニオンの2つに純化。</div></div></div>
     <div class="mrow"><div class="rk">③</div>
-      <div class="mt"><b>提案者なしの時の優先順位シグナル</b>
-        <div class="rec">推し = <b>Gemma K-runゆらぎ+オーナーフラグ</b>(既存P3ハーネス、新規建造ゼロ)。Claude⇔Gemma乖離より質は落ちるかもしれないが、提案者の精度が信用できない環境では乖離キュー自体が汚染されるので、むしろ安全。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:70%"></div></div><span class="pct">70</span></div></div>
+      <div class="mt"><b>乖離キュー(S4)の再定義 — 提案者⇔本番の対を何に置き換えるか</b>
+        <div class="rec">推し = <b>Gemma K-runゆらぎ+オーナーフラグ、GT流入後は人間⇔判定器不一致</b>(既存P3ハーネス、新規建造ゼロ)。review-server templateは元々judge非依存(judges()の返す物を並べるだけ)なのでコード改修ほぼ不要、demo fixtureの「proposer」名の整理だけ。</div></div></div>
     <div class="mrow"><div class="rk">④</div>
       <div class="mt"><b>「参考意見としてのClaude」の置き場 — /consultantはスコープ違い</b>
-        <div class="rec">推し = <b>consultantは拡張しない</b>。consultantは軸(何を判定すべきか)の提案役。ユニット単位の意見は「自分の判定をcommitしてから聞く」規律をP2に一行で足りる。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:55%"></div></div><span class="pct">55</span></div></div>
+        <div class="rec">推し = <b>consultantは拡張しない</b>。consultantは軸(何を判定すべきか)の提案役。ユニット単位の意見は「自分の判定をcommitしてから聞く」規律をP2に一行で足りる。</div></div></div>
     <div class="mrow"><div class="rk">⑤</div>
       <div class="mt"><b>個人pjのblind順序規律(/diagで見る前にfactcheck形式で判定)を文書化</b>
-        <div class="rec">推し = <b>する</b>。一行で出戻り防止効果大。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:50%"></div></div><span class="pct">50</span></div></div>
+        <div class="rec">推し = <b>する</b>。一行で出戻り防止効果大。</div></div></div>
     <div class="mrow"><div class="rk">⑥</div>
       <div class="mt"><b>L2/L3(自律軸)への波及 — 影響なしと私は判断(可逆)</b>
-        <div class="rec">推し = <b>無改変</b>。L2仲裁は開発ペーシング機構でGT生成段とは別物。</div></div>
-      <div class="barwrap"><div class="track"><div class="fill" style="width:25%"></div></div><span class="pct">25</span></div></div>
+        <div class="rec">推し = <b>無改変</b>。L2仲裁は開発ペーシング機構でGT生成段とは別物。</div></div></div>
   </div>
 
   <h2><span>刺してほしい</span><span class="n">§3 / 私の盲点はここに出ない</span></h2>
   <div class="strike">
-    ↓ <b>①</b> 私の②の推し「S2縛りで提案者を残せる」は、<b>PoC段階では契約単一ソース自体がまだ存在しない</b>(P1前)という矛盾を抱える — SETTLE前に契約が無いなら、S2で縛った提案者も立てられない。つまり実質「PoC中は提案者不可能」であり、私はそれを時間ゲート(①)で言い換えているだけかもしれない。過剰な建て付けなら刺してほしい。<b>②</b> Gemma flutterが優先順位シグナルとして十分かは未検証のまま残る(次pjでの実測待ち)。
+    ↓ <b>①</b> 撤去後の唯一の残存リスク: <b>コールドスタート大規模案件</b>(数千件・人間GTゼロ・Gemma未調整)では、Claude zero-shotの一括読みが最初のトリアージとして最速である可能性が残る — ただしその段階は基準未settleなので時間ゲートが先に効き、出力は「GT形式」でなく「スパイク分布」として扱えば矛盾しない、が私の整理。ここが甘ければ刺して。<b>②</b> Gemma flutterが優先順位シグナルとして十分かは未検証(次pjでの実測待ち — won't doの再審トリガではなく、③の調整項)。
   </div>
 
   <h2><span>開いた分岐(あなたが決める)</span><span class="n">§4 / 私の推しつき</span></h2>
   <div class="fork">
-    <div class="f"><div class="q">終端の号令: ①+②の形(時間ゲート明文化+CHOICE降格)で文書改訂に進む / 提案者は完全削除 / Deferred(トリガ=次のno-GT pj立ち上げ)</div>
-      <div class="opt">推し = <span class="mine">①+②で文書改訂</span>。改訂先: judge-loop Premises(7行目の提案者GT文言)+P0u/P2、review-server SKILL冒頭とS4/W4。§3①②の答え次第で②の判断則の文言を調整。</div></div>
+    <div class="f"><div class="q">終端の号令: この形(提案者仮GT撤去=won't do+時間ゲート明文化+S4再定義+規律2行)で文書改訂に進むか</div>
+      <div class="opt">推し = <span class="mine">進む</span>。改訂先: judge-loop Premises 7行目・G3の提案者文言・P2、review-server 冒頭/S4/W4、両_dev台帳にwon't doエントリ、template demo fixtureのproposer名整理。号令が出たらこのブリーフィングはnarrativeへ凍結。</div></div>
   </div>
 </main>
 <footer>
