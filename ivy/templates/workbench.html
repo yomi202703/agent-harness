@@ -103,8 +103,10 @@
     font-size:12.5px;cursor:pointer;font-family:inherit}
 
   /* ── 右 grill ペイン ── */
-  .grill-select{margin:8px 10px;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);
-    border-radius:6px;font-family:inherit}
+  .grill-select{flex:1;min-width:0;margin-left:10px;font-size:12.5px;padding:3px 6px;
+    border:1px solid var(--line);border-radius:6px;font-family:inherit}
+  .attach-btn{align-self:flex-start;margin-bottom:6px;background:var(--card);border:1px solid var(--line);
+    color:var(--muted);border-radius:6px;padding:2px 10px;font-size:11.5px;cursor:pointer;font-family:inherit}
   .grill-body{flex:1;min-height:0}
   .grill-iframe{width:100%;height:100%;border:0;display:block}
   .grill-empty{padding:16px;color:var(--muted);font-size:12.5px}
@@ -173,8 +175,8 @@
     <div id="right">
       <div class="pane-head" data-k="右:grill">
         <span class="pane-title">grill</span>
+        <select id="grillSelect" class="grill-select"></select>
       </div>
-      <select id="grillSelect" class="grill-select"></select>
       <div id="grillBody" class="grill-body"></div>
     </div>
   </div>
@@ -378,7 +380,9 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
     if (!raw || !raw.tabs || !raw.tabs.length) return;
-    raw.tabs.forEach(function(t){ tabs.push(t); renderTabBody(t); });
+    // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)
+    raw.tabs.filter(function(t){ return t.type !== 'view'; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
+    if (!tabs.length) return;
     activeIndex = Math.min(raw.active, tabs.length - 1);
     renderTabbar(); showActive();
   }
@@ -428,22 +432,11 @@
       repoNoticeEl.appendChild(hint);
     }
   }
-  function closeAllViewTabs(){
-    for (var i = tabs.length - 1; i >= 0; i--) { if (tabs[i].type === 'view') closeTab(i); }
-  }
-  function syncRepoTabs(repo){
-    closeAllViewTabs();
-    if (!repo) return;
-    var live = repo.views.filter(function(v){ return v.url; });
-    live.forEach(function(v){ openTab({type: 'view', title: v.name, key: v.url, url: v.url}); });
-    if (live.length) { activeIndex = tabs.length - live.length; renderTabbar(); showActive(); saveTabs(); }
-  }
   function selectRepo(path){
     repoSelectEl.value = path;
     var repo = currentRepo();
     renderRepoNotice(repo);
-    syncRepoTabs(repo);
-    renderGrillForRepo(repo);
+    renderGrillForRepo(repo);   // view はタブに開かず右の選択 box に入るだけ(owner 刺し 2026-07-07)
     loadRoot(repo ? repo.path : null);
   }
   function loadRepos(){
@@ -504,6 +497,12 @@
         var label2 = document.createElement('span'); label2.textContent = ent.name;
         row.appendChild(label2);
         row.addEventListener('click', function(){ openFile(ent.full, ent.name); });
+        // 左サイドバーから自由記述へ引っ張って添付できる(owner 刺し 2026-07-07)
+        row.draggable = true;
+        row.addEventListener('dragstart', function(e){
+          e.dataTransfer.setData('application/x-ivy-path', ent.full);
+          e.dataTransfer.setData('text/plain', ent.full);
+        });
       }
       wrap.appendChild(row);
     });
@@ -530,15 +529,16 @@
     ifr.src = bust(url);
     grillBodyEl.appendChild(ifr);
   }
-  /* grill は選択 repo の decision-* だけ(別 repo の決定を混ぜない ── owner 刺し 2026-07-07) */
+  /* 右ペイン = 選択 repo の全 live view(選択 box で切替・別 repo は混ぜない ── owner 刺し 2026-07-07)。
+     既定は decision-* 優先。 */
   function renderGrillForRepo(repo){
     var opts = [];
     if (repo) repo.views.forEach(function(v){
-      if (v.url && v.name.indexOf('decision-') === 0) opts.push({name: v.name, url: v.url});
+      if (v.url) opts.push({name: v.name, url: v.url});
     });
     if (!opts.length) {
       grillSelectEl.style.display = 'none';
-      grillBodyEl.innerHTML = '<div class="grill-empty">この repo に開いている決定ブリーフィングは無い</div>';
+      grillBodyEl.innerHTML = '<div class="grill-empty">この repo に生きた view が無い(server 停止中か未生成)</div>';
       return;
     }
     grillSelectEl.style.display = '';
@@ -548,8 +548,9 @@
       grillSelectEl.appendChild(op);
     });
     grillSelectEl.onchange = function(){ showGrill(grillSelectEl.value); };
-    grillSelectEl.value = opts[0].url;
-    showGrill(opts[0].url);
+    var def = opts.filter(function(o){ return o.name.indexOf('decision-') === 0; })[0] || opts[0];
+    grillSelectEl.value = def.url;
+    showGrill(def.url);
   }
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
@@ -732,40 +733,70 @@
 })();
 </script>
 <script>
-/* 画像 D&D — <main> 全体で受け、刺し層の自由記述 textarea(canonical の freeTa と同一 DOM 要素)へ
-   Markdown 画像リンクを追記する。刺し層が無効(未初期化 / file:// 等)なら textarea.sfree が
-   存在しないので何もしない。canonical の <script>(上)は逐語コピーの対象外のため、ここは独立させる。 */
+/* 添付 — 3経路とも自由記述へ挿入(owner 刺し 2026-07-07): (1)左サイドバーの Files から D&D =
+   ローカルパスの参照を直挿し(アップロード不要) (2)OS からのファイル D&D = /api/upload に保存して
+   相対リンク挿入(画像以外も可) (3)自由記述パネルの 📎 ボタン = ファイル選択ダイアログ → (2)と同経路。
+   刺し層が無効(未初期化 / file:// 等)なら textarea.sfree が無いので何もしない。 */
 (function(){
   var mainEl = document.querySelector('main[data-strikes]');
   if (!mainEl) return;
+  var IMG = /\.(png|jpe?g|gif|svg|webp)$/i;
+  function freeTaEl(){ return mainEl.querySelector('textarea.sfree'); }
+  function appendRef(text){
+    var freeTa = freeTaEl(); if (!freeTa) return;
+    freeTa.value += text;
+    freeTa.dispatchEvent(new Event('input'));  // 刺し層の draft() を発火し localStorage に持続させる
+    var wrap = freeTa.closest('.free-wrap');
+    if (wrap) wrap.classList.add('show');      // 添付先が見えるようパネルを開く
+    var badge = document.querySelector('.strike-save');
+    if (badge) { badge.textContent = '添付した — 送信で刺しに含まれる'; badge.style.display = ''; }
+  }
+  function uploadFile(f){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+      fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: f.name, data_b64: b64})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          appendRef('\n' + (IMG.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')'));
+        })
+        .catch(function(){});
+    };
+    reader.readAsDataURL(f);
+  }
   mainEl.addEventListener('dragover', function(e){ e.preventDefault(); });
   mainEl.addEventListener('drop', function(e){
     e.preventDefault();
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    var freeTa = mainEl.querySelector('textarea.sfree');
-    if (!freeTa) return; // 刺し層が無効
-    var badge = document.querySelector('.strike-save');
+    if (!freeTaEl()) return; // 刺し層が無効
+    var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');
+    if (ivyPath) {  // Files ツリーからの内部 D&D — パス参照を直挿し
+      appendRef('\n' + (IMG.test(ivyPath) ? '![添付](' + ivyPath + ')' : '[添付](' + ivyPath + ')'));
+      return;
+    }
     var files = (e.dataTransfer && e.dataTransfer.files) || [];
-    Array.prototype.forEach.call(files, function(f){
-      if (!/^image\//.test(f.type)) return;
-      var reader = new FileReader();
-      reader.onload = function(){
-        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
-        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({name: f.name, data_b64: b64})})
-          .then(function(r){ return r.json(); })
-          .then(function(j){
-            freeTa.value += '\n![添付](' + j.rel + ')';
-            freeTa.dispatchEvent(new Event('input'));  // 刺し層の draft() を発火し localStorage に持続させる
-            var wrap = freeTa.closest('.free-wrap');
-            if (wrap) wrap.classList.add('show');      // 添付先が見えるようパネルを開く
-            if (badge) badge.textContent = '画像を添付した — 送信で刺しに含まれる';
-          })
-          .catch(function(){});
-      };
-      reader.readAsDataURL(f);
-    });
+    Array.prototype.forEach.call(files, uploadFile);
   });
+  // 📎 添付ボタン(自由記述パネル内・刺し層 init 後に生える free-wrap を待って挿す)
+  var picker = document.createElement('input');
+  picker.type = 'file'; picker.multiple = true; picker.style.display = 'none';
+  document.body.appendChild(picker);
+  picker.addEventListener('change', function(){
+    Array.prototype.forEach.call(picker.files, uploadFile);
+    picker.value = '';
+  });
+  var tries = 0;
+  var t = setInterval(function(){
+    var wrap = document.querySelector('.free-wrap');
+    if (wrap) {
+      clearInterval(t);
+      var att = document.createElement('button');
+      att.type = 'button'; att.className = 'attach-btn'; att.textContent = '📎 添付';
+      att.addEventListener('click', function(){ picker.click(); });
+      wrap.insertBefore(att, wrap.querySelector('textarea.sfree'));
+    } else if (++tries > 40) { clearInterval(t); }  // 刺し層が立たないページでは諦める
+  }, 250);
 })();
 </script>
 </body>
