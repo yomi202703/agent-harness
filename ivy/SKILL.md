@@ -9,6 +9,7 @@ Ivy は「1つになった後」の器。今どう動くかの図(logic)・進�
 - 起動: `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` → http://localhost:8090/(既定)。cwd を .ivy に固定してから立てること(ROOT ずれ防止)。8076 は集約 home 専用、8077〜8082 は各 repo の view server が使用中。
 - 形: 中:右 = 1:2 固定(右=grill 常設)。左バーは overlay(左上 ☰ で開閉・中身の上に被さる)、ヘッダの repo 選択に同期(既定 = ivy 自身・dogfooding 中)。Views(その repo の view ── live は開ける、停止中は起動ヒント、ゼロなら生成を促すボタン)+ Files(その repo のツリー)。中 = タブ(view/html=iframe・md/code=native・画像・その他=外部アプリで開くボタン)。右 = grill(decision-* を選択・既定は ivy 自身の木)。
 - 送信 = 右上の1個だけ。workbench と開いている全 view へ ivy:send を撒き、書いた分だけ各 strikes へ届く(空の view は黙る)。workbench への刺しは ⌥クリック(strikes = .ivy/workbench.strikes.md)、view へはノートに直接書き込み。画像は D&D。
+- queue の木(TODO の面): dogfooding の木は ivy/TODO.md と同期する ── root = TODO 項目、青 = この phase の開いた問い、橙 = Deferred(トリガ明記)、緑 = 決着の履歴(畳まない)。真実は TODO.md で、木上の回答は畳み時に TODO/decisions へ書き戻す。完了したら次の root を開く。作業中に浮上した問いは root 下に追加し、作業項目なら TODO へも起票する。この木は凍結しない(凍結は単発の決定ブリーフィングの終端)。全緑で放置は木の失敗 ── 畳むたびに「実態に対して開くべき問いが残っていないか」を検める。
 - 生成促しボタンで起きたら: その場で勝手に焼かず、相手 repo の TODO.md に1行起票する(無ければ TODO.md を作る)。畳みの返答にその旨を書く ── 冗長な代行より相手 stream の queue に残すのが正(owner 刺し 2026-07-07)。
 - workbench を焼いた/立てたら watcher を background で起動する: repo ルートで `while [ ! -s .ivy/workbench.strikes.md ]; do sleep 2; done`(非空= exit =起床)。起きたら刺しを畳み、strikes を 0 バイトに戻す(1 バイトの改行残りでも watcher が誤起床する)。
 

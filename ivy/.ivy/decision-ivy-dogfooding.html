@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ivy dogfooding — 問いの木</title>
+<title>ivy — TODO の木</title>
 <style>
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
     --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
@@ -28,6 +28,9 @@
   .node.root{border-left:4px solid #6b727b;background:#f6f7f9}
   .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
   .node.open{border-left:4px solid var(--accent)}
+  .node.defer{border-left:4px solid #d97706;background:#fdf6ec;color:#7a5a1e}
+  .node.defer .q{color:#8a6516}
+  .node.defer .trigger{font-size:11px;color:#a07a2a;margin-top:2px}
   .node .q{font-weight:400}
   .node.open .q{color:#1c4fae}
   .node .a{margin-top:3px;font-size:12px;color:#2a4a38}
@@ -58,64 +61,31 @@
 </style>
 </head>
 <body>
-<main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md">
+<main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
+  <div class="legend" data-k="凡例"><span class="o">青</span> = 開いた問い(この phase でやる) / <span class="g">緑</span> = 決着(履歴) / <span style="color:#d97706;font-weight:400">橙</span> = Deferred(トリガ待ち・この phase ではやらない)。この木は TODO.md と同期する面 ── 真実は TODO.md、完了で次の root が開く。凍結しない。</div>
 
-  <div class="node root" data-k="根:dogfooding">
-    <div class="q">dogfooding の進め方 ── workbench を ivy 自身の仕事場として乾かす</div>
-    <div class="from">← owner 刺し 2026-07-07「別repoに展開するには早すぎる。まずは ivy skill 自体に適用するべき」</div>
+  <div class="node root" data-k="根:TODO-Active">
+    <div class="q">TODO Active ── この phase の実行キュー</div>
+    <div class="from">← ivy/TODO.md(owner 設計 2026-07-07「todo を tree の root として grill し、実装。完了したら次の todo が開く」)</div>
   </div>
   <div class="kids">
-    <div class="node done" data-k="A-既定repo">
-      <div class="q">Q. 既定の repo はどこか</div>
-      <div class="a">A. <span class="you">owner</span>「そもそもなんで lab_akatsuki を採用したのかが疑問」→ 既定 = ivy 自身に変更(lab が先頭だったのは view 数降順ソートの副作用)。</div>
+    <div class="node open" data-k="O-doctrine反映">
+      <div class="q">Q. doctrine 反映(owner ratify 案件)── file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に書く</div>
+      <div class="opt">(a) 私が文言を起草して次の畳みで ratify に出す / (b) dogfooding が乾いてから / (c) 個別に小出し(まず file:// 廃止だけ)</div>
     </div>
-    <div class="node done" data-k="A-乾き条件">
-      <div class="q">Q. 何ができたら別 repo に開放するか(dogfooding の乾き条件)</div>
-      <div class="a">A. <span class="you">owner</span>「grillが完了し走り切ったら。まだ不足した機能が山ほどある。todoが横断展開以外なくなったら」→ 乾き = この grill の完走 + TODO に横断展開以外が残っていない状態。</div>
+    <div class="node open" data-k="O-P2束の順番">
+      <div class="q">Q. 残る P2 束の順番 ── アプリ内 skill 実行 / prompts 編集 / xlsx・pdf native / 鮮度の再設計</div>
+      <div class="opt">(a) この順のまま / (b) 鮮度を先に(⚠旧世代の運用が今動いているので) / (c) どれも保留して genre の残り(下の root)を先に</div>
     </div>
-    <div class="node done" data-k="A-commit規約">
-      <div class="q">Q. P1 成果物(未コミット)の commit 時期</div>
-      <div class="a">A. <span class="you">owner</span>「成果物更新のたびにcommitという設計にしましょう。つまりドキュメント更新とcommitを同じにします」→ 規約化・即時適用(この畳みから)。</div>
-    </div>
-    <div class="node done" data-k="A-送信一本化">
-      <div class="q">Q. 送信の形(右上一括 vs view 右下)</div>
-      <div class="a">A. <span class="you">owner</span>「右上の送信が必要ない。理想としては、開いてるhtml + 自由記述文をまとめてpoll送信したい」→ view の右下送信1個に一本化。送信成功が親へ通知し、workbench の自由記述が相乗りで流れる。</div>
-    </div>
-    <div class="node done" data-k="A-repoスコープ徹底">
-      <div class="q">Q. grill/タブの repo スコープ</div>
-      <div class="a">A. <span class="you">owner</span>「akatsukiとivyはgrillのhtmlという観点では同じだが、全然違うrepo。間違っています」→ grill の選択肢もタブも選択 repo の view だけに限定。repo を選ぶとその live view がタブに自動で開く。左バーの Views 一覧は廃止。</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:次に磨く">
-    <div class="q">P2 の順番 ── 次に磨くのはどれか</div>
-    <div class="from">← TODO の P2 群</div>
-  </div>
-  <div class="kids">
-    <div class="node done" data-k="A-P2順番">
-      <div class="q">Q. P2 の先頭は?</div>
-      <div class="a">A. <span class="you">owner</span>「これは任せます。あなたが思うような方向で。/implementsを積極的に採用してほしい」→ 採択順(agent 判断): ①刺し層コピーの共通化(今日だけで5枚の機械同期が3回 ── 最痛)②旧世代 view の検出と ⚠ ③横断 strikes watcher ④doctrine 反映。実装は /implement で委譲。</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:全repo規約">
-    <div class="q">全 repo 規約(owner 刺しから昇格)</div>
-    <div class="from">← owner 刺し 2026-07-07</div>
-  </div>
-  <div class="kids">
-    <div class="node done" data-k="A-bugs全repo">
-      <div class="q">Q. bugs/ 全 repo 必須を global CLAUDE.md にどう入れるか</div>
-      <div class="a">A. <span class="you">owner</span>「これはまだ考える必要ない後回し案件です。todoに溜めておいてください」→ TODO Deferred へ(トリガ = owner が再開を号令)。</div>
-    </div>
-    <div class="node done" data-k="A-docs同時更新">
-      <div class="q">Q. 「機構更新 = 関連ドキュメント同時更新」の規約化の置き場</div>
-      <div class="a">A. <span class="you">owner</span>「これもtodoとして残しておいて」→ TODO Deferred へ。なお commit 規約(成果物更新=commit)が先に立ったので、実務上はその一部として回る。</div>
+    <div class="node open" data-k="O-rebake-decision対応">
+      <div class="q">Q. rebake.py を decision view(.stamp なし)にも通す ── 今は logic view 前提</div>
+      <div class="opt">(a) 次の /implement で小さく直す / (b) 実害が出たら / (c) decision は畳み時置換で恒久運用(直さない)</div>
     </div>
   </div>
 
   <div class="node root" data-k="根:genreの残り">
     <div class="q">genre の残り ── 第一陣(logic/decision/review/editor/prompts)のうち未着手のもの</div>
-    <div class="from">← owner 2026-07-07「全部緑になるなんてありえない。throughline も reviewserver html もないのに」── 木が実態より閉じていた</div>
+    <div class="from">← owner「全部緑になるなんてありえない。throughline も reviewserver html もないのに」── 木が実態より閉じていた</div>
   </div>
   <div class="kids">
     <div class="node open" data-k="O-ivy自身のlogic図">
@@ -128,7 +98,45 @@
     </div>
     <div class="node open" data-k="O-不足機能の洗い出し">
       <div class="q">Q. 「まだ不足した機能が山ほどある」の具体化 ── 何が欠けているか(自由記述に列挙してもらえれば私が枝に起こす)</div>
-      <div class="opt">私から見えている候補: タブの復元性強化 / md 編集(いまは閲覧のみ) / xlsx・pdf native / アプリ内 skill 実行 / 鮮度表示。あなたの体感の欠けはこれと別のはず</div>
+      <div class="opt">私から見えている候補: md 編集(いまは閲覧のみ) / xlsx・pdf native / アプリ内 skill 実行 / 鮮度表示 / タブ復元の強化。あなたの体感の欠けはこれと別のはず</div>
+    </div>
+  </div>
+
+  <div class="node root" data-k="根:Deferred">
+    <div class="q">Deferred ── この phase ではやらない(トリガ待ち・橙)</div>
+    <div class="from">← ivy/TODO.md Deferred(トリガが満ちたら青い問いとしてこの木に開く)</div>
+  </div>
+  <div class="kids">
+    <div class="node defer" data-k="D-bugs全repo">
+      <div class="q">bugs/ 全 repo 必須の global 反映</div>
+      <div class="trigger">トリガ: owner が再開を号令したら(owner「まだ考える必要ない後回し案件」)</div>
+    </div>
+    <div class="node defer" data-k="D-docs同時更新">
+      <div class="q">「機構更新=関連ドキュメント同時更新」の規約化の置き場</div>
+      <div class="trigger">トリガ: owner が置き場を決めたら(実務は commit 規約で回っている)</div>
+    </div>
+    <div class="node defer" data-k="D-reposhape">
+      <div class="q">repo-shape を磨く</div>
+      <div class="trigger">トリガ: owner が号令したら</div>
+    </div>
+    <div class="node defer" data-k="D-別repo開放">
+      <div class="q">別 repo への開放(横断展開)</div>
+      <div class="trigger">トリガ: 乾き条件 = この木の Active が完走 + TODO が横断展開以外空</div>
+    </div>
+    <div class="node defer" data-k="D-物理移行">
+      <div class="q">throughline/grill-me のコード移設 + .lavish→.ivy 改名(合成モデル再設計を伴う)</div>
+      <div class="trigger">トリガ: owner が物理統合を号令し、専用 grill を切ったら</div>
+    </div>
+  </div>
+
+  <div class="node root" data-k="根:履歴">
+    <div class="q">決着済み(履歴 ── 畳まない)</div>
+    <div class="from">← 2026-07-07 の dogfooding grill 一巡(8問)</div>
+  </div>
+  <div class="kids">
+    <div class="node done" data-k="A-履歴要約">
+      <div class="q">一巡目の決着(詳細は _dev/decisions.md 2026-07-07)</div>
+      <div class="a">✓ 既定repo=ivy(dogfooding) ✓ 乾き条件=grill完走+TODOが横断展開以外空 ✓ commit規約=成果物更新のたび ✓ 送信=view右下1個+自由記述相乗り ✓ repoスコープ徹底(タブ・grillとも) ✓ P2順番=agent委任(共通化→⚠→横断watcher→doctrine ── 前3つ実装済み) ✓ bugs全repo/docs同時更新=Deferredへ</div>
     </div>
   </div>
 </main>
