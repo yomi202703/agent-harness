@@ -3,6 +3,8 @@ name: grill-me
 description: Externalize a design decision as a living question tree on a single HTML page the user answers in place — starting from whether the work should exist at all, then every branch of the design space at once, with past Q&A kept visible as history. Do not volunteer recommendations; explore the codebase instead of asking whatever you can find out. Page-driven loop: the user's send wakes you via a file watcher, chat stays silent. Not for explaining how an existing system works (that is throughline) and not for trivial or reversible tasks. Use when the user wants to stress-test or get grilled on a plan or design, or when they are stuck / spinning / asking "do we even need this" / say "step back" or "grill me".
 ---
 
+> 権威の優先(2026-07-07 決定・ivy/_dev/decisions.md): render/serve 機構の権威は ivy。この skill が持つのは方法論(gate 先行・履歴付き問いの木・推し禁止・沈黙 page loop)だけ。ivy 管理下の repo(`.ivy/` と workbench :8090 を持つ)で grill する時は、briefing を `.ivy/decision-<slug>.html` に置き ivy の serve(:8090)越しに配信・検証する ── 本文中の `.lavish`/`serve.sh`/file:// の記述は ivy 未導入 repo 向けの legacy。file:// は有効な配信モードではない(配信されない view は赤バナー)。機構の重複(briefing.html/serve.py)は /skill-shape で ivy へ畳んで捨てる予定。
+
 Do not write code yet. First investigate the current state yourself: read what is being changed, its callers, and the recent decisions / TODO. Reconstruct from facts why this work started. Do not ask what you can find out by exploring; explore instead.
 
 ## Gate first: should this work exist at all?
