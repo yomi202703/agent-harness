@@ -139,6 +139,9 @@
   .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
   .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
   .send:active{transform:translateY(1px)}
+  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
+    padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
+  @media print{.poll-dead,.strike-save,.send,.anno-ui,.sfree{display:none}}
 
   code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
   footer{max-width:900px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
@@ -277,13 +280,22 @@
    serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
    どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
    下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
+   poll 不能(file:// / serve 不達 / strikes 404)は上部の赤バナーで明示する ── 無音で読むだけに落ちない。
    逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
 (function(){
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
   var main = document.querySelector('main[data-strikes]');
-  if (!main) return;
+  if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
+    var d = document.querySelector('.poll-dead');
+    if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
+    d.textContent = '⚠ poll 不能 — ' + msg;
+  }
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    dead('file:// で開いている。repo で sh .lavish/serve.sh を実行し、localhost から開き直すと送信できる');
+    return;
+  }
   var DKEY = 'anno-draft:' + location.pathname;
   var badge = document.createElement('div');
   badge.className = 'strike-save';
@@ -291,9 +303,14 @@
   var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
 
   fetch('/file?src=' + encodeURIComponent(src))
-    .then(function(r){ if (!r.ok) throw 0; return r.json(); })
+    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
-    .catch(function(){ badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); });
+    .catch(function(st){
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off');
+      dead(st === 404
+        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .lavish でなく repo ルートがずれている。sh .lavish/serve.sh で立て直す'
+        : '保存サーバーに届かない。repo で sh .lavish/serve.sh を実行してから開き直す');
+    });
 
   function parse(text){
     var st = {rows: {}, free: ''};
@@ -390,10 +407,14 @@
     if (r && r.ok) {
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
+      var d = document.querySelector('.poll-dead'); if (d) d.remove();
       flash('送信した — agent が起きて直す。ページが変わったら Cmd-R');
     }
     else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
-    else { flash('送信失敗 — サーバーに届かない', true); }
+    else {
+      flash('送信失敗 — サーバーに届かない', true);
+      dead('送信がサーバーに届かない。serve が落ちている。sh .lavish/serve.sh で立て直して再送(入力は下書きとして自動保持済み)');
+    }
   }
 })();
 </script>

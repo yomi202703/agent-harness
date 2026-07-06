@@ -20,6 +20,19 @@ def main():
     root = os.path.dirname(os.path.dirname(view))  # .lavish の親
     t = open(view, encoding="utf-8").read()
 
+    # 0. strikes 保証 — data-strikes の空ファイルが無いと /file 404 で poll が立たない(serve.py は新規作成しない)
+    strikes = ""
+    ms = re.search(r'<main data-strikes="(?P<s>[^"]+)"', t)
+    if ms:
+        if ms.group("s").startswith("("):
+            sys.exit("main の data-strikes が未差し替え ── repo ルート相対の .strikes.md を刻んでから")
+        sp = os.path.join(root, ms.group("s"))
+        if not os.path.isfile(sp):
+            open(sp, "w", encoding="utf-8").close()
+            strikes = " / 空 strikes を作成 " + ms.group("s")
+        else:
+            strikes = " / strikes 実在 " + ms.group("s")
+
     # 1. 逐語ブロック差し替え
     def repl_pr(m):
         path = os.path.join(root, m.group("src"))
@@ -47,7 +60,7 @@ def main():
     t = re.sub(r"\d{4}-\d{2}-\d{2} 時点", today + " 時点", t)
 
     open(view, "w", encoding="utf-8").write(t)
-    print(f"rebake: 逐語 {n} ブロック / 版 {old} → {new} / {today} 時点 / {os.path.relpath(view, root)}")
+    print(f"rebake: 逐語 {n} ブロック / 版 {old} → {new} / {today} 時点 / {os.path.relpath(view, root)}{strikes}")
 
 
 if __name__ == "__main__":
