@@ -3,16 +3,18 @@
 do: 統合ワークベンチ Ivy を建てる。P0・P1 done、dogfooding 中(ivy 自身が既定 repo)。
 output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decisions.md、設計は _dev/architecture.md。
 
-## Active(= queue の木 .ivy/decision-ivy-dogfooding.html の青と1:1・回答待ち)
-- P2' doctrine 反映(owner ratify): file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に。
-- P2' アプリ内 skill 実行・prompts 編集・xlsx/pdf native・鮮度の再設計(順番は木の O-P2束の順番で決める)。
-- P2'' rebake.py を decision view(.stamp なし)にも通す(現状は logic view 前提 ── decision の刺し層同期は畳み時の直接置換)。
-- genre の残り: ivy 自身の logic 図(throughline)・review genre の第一歩・不足機能の洗い出し(木の同名 root で回答待ち)。
-- fold-worker 化: watcher の起床先を常駐 session から使い捨て headless run(claude -p・sonnet/opus)へ ── token 浪費の根治(_dev/decisions.md 2026-07-07 反省会)。
+## Active(優先順・queue の木 3巡目で owner 確定)
+- P0 fold-worker 化: watcher の起床先を常駐 session から使い捨て headless run(claude -p・sonnet/opus)へ(owner「最優先」)。今日の起床漏れ(bugs/2026-07-07_watcher-wake-silent.md)の恒久解も兼ねる。
+- P0 rebake.py を decision view(.stamp なし)にも通す(owner「優先度高め」)。
+- P1 ivy 自身の logic 図を焼く(owner「早めに。終わってようやく throughline の上位互換化が可能」)。
+- P1 doctrine 反映(owner ratify): file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に。
+- P2 repo-shape を磨く(Deferred から昇格・owner「先にやるべきかも」)。
+- P2 添付の直し2件: OS D&D で拾えるが box に落とせない / xlsx・pdf 等をダブルクリックで外部アプリ(open)で開く。
 
 ## Deferred
-- bugs/ 全 repo 必須の global 反映(owner「まだ考える必要ない後回し案件。todoに溜めて」)。[owner が再開を号令したら]
-- 「機構更新=関連ドキュメント同時更新」の規約化の置き場(owner「todoとして残して」。実務は commit 規約で回っている)。[owner が置き場を決めたら]
-- repo-shape を磨く(owner「今後磨きたいが今は todo で OK」)。[owner が号令したら]
-- 別 repo への開放(乾き条件 = dogfooding grill 完走 + TODO が横断展開以外空)。[乾き条件が満ちたら]
-- 物理 fold + SKILL.md 整形(方向確定 2026-07-07・decisions.md): grill-me を ivy へ吸収 ── 機構(briefing.html/serve.py の重複)は畳んで捨て・方法論は ivy の decision genre doctrine へ。ivy/throughline/grill-me の肥大 SKILL.md を ai-wiki 型(薄い root + `reference/` 分岐)に /skill-shape で整形。実行詳細 = L1 strike-layer 所有権 / 第三 repo の serve。[着手は現 Active 消化後・doctrine 反映と同時に整合]
+- review genre(判定結果一覧・1ページ)の設計 grill。[logic 図完了後に owner が grill を切る(owner「あとで grill 対象に」)]
+- xlsx/pdf のページ内表示。[外部アプリで開く運用で不足が出たら(owner「もっと後回し」)]
+- bugs/ 全 repo 必須の global 反映。[owner が再開を号令したら]
+- 「機構更新=関連ドキュメント同時更新」の規約化の置き場。[owner が置き場を決めたら]
+- 別 repo への開放(乾き条件 = Active 完走 + TODO が横断展開以外空)。[乾き条件が満ちたら]
+- 物理 fold(ivy 自蔵化): throughline/grill-me のコード取り込み・参照切り + SKILL.md の ai-wiki 型整形(方向確定 = decision-physical-fold・_dev/decisions.md 2026-07-07)。[logic 図(③)完了後]

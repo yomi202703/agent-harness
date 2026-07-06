@@ -62,85 +62,86 @@
 </head>
 <body>
 <main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
-  <div class="legend" data-k="凡例"><span class="o">青</span> = 開いた問い(この phase でやる) / <span class="g">緑</span> = 決着(履歴) / <span style="color:#d97706;font-weight:400">橙</span> = Deferred(トリガ待ち・この phase ではやらない)。この木は TODO.md と同期する面 ── 真実は TODO.md、完了で次の root が開く。凍結しない。</div>
-
-  <div class="node root" data-k="根:TODO-Active">
-    <div class="q">TODO Active ── この phase の実行キュー</div>
-    <div class="from">← ivy/TODO.md(owner 設計 2026-07-07「todo を tree の root として grill し、実装。完了したら次の todo が開く」)</div>
+  <div class="node root" data-k="根:履歴">
+    <div class="q">決着済み ── これまでに決まったこと(平易に)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-doctrine反映">
-      <div class="q">Q. doctrine 反映(owner ratify 案件)── file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に書く</div>
-      <div class="opt">(a) 私が文言を起草して次の畳みで ratify に出す / (b) dogfooding が乾いてから / (c) 個別に小出し(まず file:// 廃止だけ)</div>
+    <div class="node done" data-k="A-これまでの決着">
+      <div class="q">土台(1〜2巡目)</div>
+      <div class="a">まず ivy 自身をこのワークベンチで運用して磨く(他プロジェクトへの広げるのはその後)。画面は中央のタブ(ファイルを開く)と右の質問ページで 1:2。送信ボタンは各ページ右下に1つ ── 押すと書いた内容がファイルに入り、AI が起きてページに反映する。成果物を更新するたびに commit する。</div>
     </div>
-    <div class="node open" data-k="O-P2束の順番">
-      <div class="q">Q. 残る P2 束の順番 ── アプリ内 skill 実行 / prompts 編集 / xlsx・pdf native / 鮮度の再設計</div>
-      <div class="opt">(a) この順のまま / (b) 鮮度を先に(⚠旧世代の運用が今動いているので) / (c) どれも保留して genre の残り(下の root)を先に</div>
+    <div class="node done" data-k="A-今回の決着">
+      <div class="q">3巡目(この畳み)</div>
+      <div class="a">・仕事の順番が決まった(下の実行キュー)。<span class="you">fold-worker が最優先</span><br>
+      ・プロンプト編集機能は作らない ── <span class="you">「今のところ readonly で十分。自由記述が機能しているから」</span><br>
+      ・xlsx をページ内で表示するのは後回し ── <span class="you">「現在の 1:2 画面では非常に見づらい」</span>。代わりにダブルクリックで Mac のアプリで開く(実行キュー⑥)<br>
+      ・「不足機能の洗い出し」はここまでで十分、と閉じた<br>
+      ・今日 poll が沈黙した障害: 送信は届いていたが、見張り役の終了が AI に通知されない起動方法だった。起動方法を直した(bugs/ に記録)</div>
+    </div>
+    <div class="node done" data-k="A-genreとは">
+      <div class="q">Q. genre とは何か(owner「まだあまり理解していない。回答はこの html 上に」)</div>
+      <div class="a">このワークベンチで開く「ページの種類」のこと。今あるのは2種類 ── ①仕組みの図(いまどう動いているかの説明。この repo にはまだ無い ── 実行キュー③で作る)と ②決めごとの質問ページ(いま見ているこの木)。予定がもう1種類 ── ③判定結果の一覧ページ(あなたの言う「判定結果一覧リスト! の1ページ」)。種類ごとに違うのは中身の見せ方と畳み方だけで、開き方・クリックで刺す・右下で送信、という器の操作は全部同じ。</div>
+    </div>
+  </div>
+
+  <div class="node root" data-k="根:実行キュー">
+    <div class="q">実行キュー(優先順・TODO.md と同期)</div>
+    <div class="from">← 3巡目の owner 回答で順番確定</div>
+  </div>
+  <div class="kids">
+    <div class="node open" data-k="O-fold-worker">
+      <div class="q">① fold-worker 化 ── 刺しが来たら、常駐の会話でなく使い捨ての小さな実行体が起きて畳んで死ぬ(token 浪費と起床漏れの根治)</div>
+      <div class="a"><span class="you">「これ最優先ですね」</span></div>
     </div>
     <div class="node open" data-k="O-rebake-decision対応">
-      <div class="q">Q. rebake.py を decision view(.stamp なし)にも通す ── 今は logic view 前提</div>
-      <div class="opt">(a) 次の /implement で小さく直す / (b) 実害が出たら / (c) decision は畳み時置換で恒久運用(直さない)</div>
+      <div class="q">② rebake(機械焼き直し)を決めごとページにも通す ── 今は仕組み図しか通らない</div>
+      <div class="a"><span class="you">「優先度高めに修正して欲しいです」</span></div>
     </div>
-    <div class="node open" data-k="O-fold-worker">
-      <div class="q">Q. fold-worker 化 ── watcher の起床先を常駐 session から使い捨て headless run(claude -p)へ。畳みごとにミニマム文脈で走って死ぬ(token 浪費の根治・反省会 2026-07-07)</div>
-      <div class="opt">(a) 次の実装の先頭に(モデルは sonnet 既定・判断が要る畳みは opus へ自動エスカレーション) / (b) doctrine 反映など既存 Active の後 / (c) まず半自動(watcher は通知だけ・人が worker を蹴る)で試す</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:genreの残り">
-    <div class="q">genre の残り ── 第一陣(logic/decision/review/editor/prompts)のうち未着手のもの</div>
-    <div class="from">← owner「全部緑になるなんてありえない。throughline も reviewserver html もないのに」── 木が実態より閉じていた</div>
-  </div>
-  <div class="kids">
     <div class="node open" data-k="O-ivy自身のlogic図">
-      <div class="q">Q. ivy 自身の logic 図(throughline genre)をいつ焼くか ── dogfooding なのに ivy の仕組み図が無い</div>
-      <div class="opt">(a) 今焼く(ivy-serve の口・workbench・poll ループ・strike-layer 単一ソースの図) / (b) UI がもう少し乾いてから / (c) 図は不要(コード+STATUS で足りる)</div>
+      <div class="q">③ ivy 自身の仕組み図を焼く</div>
+      <div class="a"><span class="you">「早めに。これがやり終えてようやく throughline の上位互換化が可能になる」</span></div>
     </div>
-    <div class="node open" data-k="O-review-genre">
-      <div class="q">Q. review genre(判定レビュー)の第一歩 ── reviewserver 廃止で poll 一本化した後、その用途の view はまだ何も無い</div>
-      <div class="opt">(a) 薄い試作を今作る(一覧+per-item 刺し) / (b) 実需(判定レビューの案件)が来た時に作る / (c) 設計の grill だけ先に切る</div>
+    <div class="node open" data-k="O-doctrine反映">
+      <div class="q">④ 決まりごとの明文化(owner ratify)── file:// 廃止・lavish→ivy を global CLAUDE.md と各 skill に書く</div>
+      <div class="a"><span class="you">「これらが次やるべきタスクですね」</span></div>
     </div>
-    <div class="node open" data-k="O-不足機能の洗い出し">
-      <div class="q">Q. 「まだ不足した機能が山ほどある」の具体化 ── 何が欠けているか(自由記述に列挙してもらえれば私が枝に起こす)</div>
-      <div class="opt">私から見えている候補: md 編集(いまは閲覧のみ) / xlsx・pdf native / アプリ内 skill 実行 / 鮮度表示 / タブ復元の強化。あなたの体感の欠けはこれと別のはず</div>
+    <div class="node open" data-k="O-reposhape">
+      <div class="q">⑤ repo-shape を磨く(トリガ待ちから昇格)</div>
+      <div class="a"><span class="you">「これ先にやるべきかもしれませんね」</span></div>
+    </div>
+    <div class="node open" data-k="O-DnD完成">
+      <div class="q">⑥ 添付の直し2件 ── (1)ファイルの D&D が不完全: 拾えるが box に落とせない(+ボタンは出る) (2)xlsx/pdf 等はダブルクリックで Mac のアプリで開けるように</div>
+      <div class="from">← 3巡目の自由記述(2件とも)</div>
     </div>
   </div>
 
   <div class="node root" data-k="根:Deferred">
-    <div class="q">Deferred ── この phase ではやらない(トリガ待ち・橙)</div>
-    <div class="from">← ivy/TODO.md Deferred(トリガが満ちたら青い問いとしてこの木に開く)</div>
+    <div class="q">トリガ待ち(この phase ではやらない・橙)</div>
   </div>
   <div class="kids">
+    <div class="node defer" data-k="D-review-genre">
+      <div class="q">判定結果一覧のページ(genre ③)── 1ページの一覧で十分、という方向だけ確定</div>
+      <div class="trigger">トリガ: owner「まあこれはちょっとあとでいいかも。あとで grill 対象にしましょう」── 仕組み図(③)が済んだら grill を切る</div>
+    </div>
+    <div class="node defer" data-k="D-xlsx-native">
+      <div class="q">xlsx/pdf をページ内で表示する</div>
+      <div class="trigger">トリガ: 外部アプリで開く運用(実行キュー⑥)で不足が出たら(owner「もっと後回しで良さそう」)</div>
+    </div>
     <div class="node defer" data-k="D-bugs全repo">
-      <div class="q">bugs/ 全 repo 必須の global 反映</div>
-      <div class="trigger">トリガ: owner が再開を号令したら(owner「まだ考える必要ない後回し案件」)</div>
+      <div class="q">bugs/ 台帳を全 repo 必須にする(global 反映)</div>
+      <div class="trigger">トリガ: owner が再開を号令したら</div>
     </div>
     <div class="node defer" data-k="D-docs同時更新">
-      <div class="q">「機構更新=関連ドキュメント同時更新」の規約化の置き場</div>
+      <div class="q">「機構更新=関連ドキュメント同時更新」の規約の置き場</div>
       <div class="trigger">トリガ: owner が置き場を決めたら(実務は commit 規約で回っている)</div>
-    </div>
-    <div class="node defer" data-k="D-reposhape">
-      <div class="q">repo-shape を磨く</div>
-      <div class="trigger">トリガ: owner が号令したら</div>
     </div>
     <div class="node defer" data-k="D-別repo開放">
       <div class="q">別 repo への開放(横断展開)</div>
-      <div class="trigger">トリガ: 乾き条件 = この木の Active が完走 + TODO が横断展開以外空</div>
+      <div class="trigger">トリガ: 実行キューが完走し、TODO が横断展開以外空になったら</div>
     </div>
     <div class="node defer" data-k="D-物理移行">
-      <div class="q">throughline/grill-me のコード移設 + .lavish→.ivy 改名(合成モデル再設計を伴う)</div>
-      <div class="trigger">トリガ: owner が物理統合を号令し、専用 grill を切ったら</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:履歴">
-    <div class="q">決着済み(履歴 ── 畳まない)</div>
-    <div class="from">← 2026-07-07 の dogfooding grill 一巡(8問)</div>
-  </div>
-  <div class="kids">
-    <div class="node done" data-k="A-履歴要約">
-      <div class="q">一巡目の決着(詳細は _dev/decisions.md 2026-07-07)</div>
-      <div class="a">✓ 既定repo=ivy(dogfooding) ✓ 乾き条件=grill完走+TODOが横断展開以外空 ✓ commit規約=成果物更新のたび ✓ 送信=view右下1個+自由記述相乗り ✓ repoスコープ徹底(タブ・grillとも) ✓ P2順番=agent委任(共通化→⚠→横断watcher→doctrine ── 前3つ実装済み) ✓ bugs全repo/docs同時更新=Deferredへ</div>
+      <div class="q">throughline/grill-me のコードを ivy に取り込み、参照を切って自蔵にする(方向は decision-physical-fold で確定済み)</div>
+      <div class="trigger">トリガ: 仕組み図(③)完了後(owner「これがやり終えてようやく上位互換化が可能」)</div>
     </div>
   </div>
 </main>

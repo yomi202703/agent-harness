@@ -34,5 +34,5 @@
 ## セッション開始時に必ず(watcher 再起動)
 - 横断 strikes watcher は session と共に死ぬ。開始時に再起動する:
   空の *.strikes.md(.lavish/.ivy 配下・HOME depth<=5)を列挙して .ivy/.watch-list に書き、
-  `while true; do for f in $(cat .ivy/.watch-list); do [ -s "$f" ] && exit 0; done; sleep 3; done` を background で。
+  `while true; do for f in $(cat .ivy/.watch-list); do [ -s "$f" ] && exit 0; done; sleep 3; done` を必ず harness 追跡の background task(Bash の run_in_background)で起動する。nohup 等で切り離すと exit が session に通知されず poll が沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
   開始時点で非空のものは他 stream の queue なので見張らない(横取り禁止)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
