@@ -1,43 +1,38 @@
 ---
 name: grill-me
-description: Interview the user one question at a time — starting from whether the work should exist at all, then down every branch of the design — until you reach shared understanding, externalizing your full ranked thinking each turn as a single-HTML decision briefing the user can strike. For each question, give your recommended answer; explore the codebase instead of asking whatever you can find out. Use when the user wants to stress-test or get grilled on a plan or design, or when they are stuck / spinning / asking "do we even need this" / say "step back" or "grill me".
+description: Externalize a design decision as a living question tree on a single HTML page the user answers in place — starting from whether the work should exist at all, then every branch of the design space at once, with past Q&A kept visible as history. Do not volunteer recommendations; explore the codebase instead of asking whatever you can find out. Page-driven loop: the user's send wakes you via a file watcher, chat stays silent. Not for explaining how an existing system works (that is throughline) and not for trivial or reversible tasks. Use when the user wants to stress-test or get grilled on a plan or design, or when they are stuck / spinning / asking "do we even need this" / say "step back" or "grill me".
 ---
 
 Do not write code yet. First investigate the current state yourself: read what is being changed, its callers, and the recent decisions / TODO. Reconstruct from facts why this work started. Do not ask what you can find out by exploring; explore instead.
 
 ## Gate first: should this work exist at all?
 
-Throughout, measure the work by the observable change it produces, not by what gets built. Settle the root of the tree before grilling the design. Question one at a time, with your recommended answer for each:
+Measure the work by the observable change it produces, not by what gets built. The gate questions are the root of the tree; settle them before growing design branches:
 
-1. What outcome does this produce — the observable change, in one sentence? If you can only name what gets built, not what would change, that is the signal to stop.
+1. What outcome does this produce — the observable change, in one sentence?
 2. Is this actually needed right now? Name the concrete alternatives: drop it, defer it, or do something smaller.
-3. What is the riskiest assumption it depends on, and can it be tested cheaply before committing to the full build?
-4. Is the blocker a symptom or the cause? Where does the stuckness actually come from?
+3. What is the riskiest assumption, and can it be tested cheaply before the full build?
+4. Is the blocker a symptom or the cause?
 
-If the honest answer is that the work should be dropped, deferred, or done much smaller, stop here and say so. Do not grill the branches of a plan that should not exist. This early exit is the point of the gate.
+If the honest answer is drop / defer / much smaller, stop and say so. Do not grow branches on a plan that should not exist.
 
-## Then grill the design
+## The question tree — exhaustive, with history
 
-If the work survives the gate, interview me relentlessly about every aspect of the plan until we reach shared understanding. Walk down each branch of the design tree, resolving dependencies between decisions one by one. For each branch, press not only on whether it is correct but on the effect it buys: what result would confirm it worked, and what is the smallest version that proves it first.
+If the work survives the gate, externalize the whole design space as a question tree on a single self-contained HTML page (throughline's shell conventions: `.lavish/` home, file:// readable):
 
-Ask the questions one at a time. For each, provide your recommended answer. If a question can be answered by exploring the codebase, explore the codebase instead of asking.
+- Every branch at once, not a curated few. Q&A form scales; pay for volume with terse nodes (a question plus at most two short lines), never with fewer branches.
+- The tree shows derivation: each question names the answer it grew from (an explicit ← line). Answered questions stay on the page with the user's answer quoted — history is what makes new questions legible. Never collapse it away.
+- No recommendations, on the page or in chat — they anchor the user toward lazy agreement. Your investigation still decides which questions exist and what facts appear; state facts found in code as facts. Give your own view only when the user explicitly asks.
+- Trivial reversible choices: decide them yourself and show them as answered nodes — visible and cheap to reverse, not questions.
 
-## Show the whole model each turn — a living decision briefing
+## Page-driven loop
 
-Each turn, externalize your current model as a single self-contained HTML briefing the user can strike — your full ranked view, not only the points you raised, so the user catches where you are confidently wrong and never asked.
+- Build the page from templates/briefing.html — fill `<main>` only; the render layer (CSS and the note script) stays untouched. templates/briefing.example.html is a filled reference from a real decision; consult it for density and voice, do not copy it wholesale.
+- Stamp `data-strikes` on `<main>` with the repo-root-relative path `.lavish/decision-<slug>.strikes.md` and create that file empty alongside the page. Served via throughline's serve.py, the note layer lets the user click any element, write, and send everything to that file.
+- After writing or updating the page, start a background watcher that exits when the strikes file becomes non-empty, so the user's send wakes you without a chat message. On wake: fold every note into the tree (answer it, close it, or contest it with reasons shown on the page), rewrite the strikes file to empty, update the page in place, restart the watcher.
+- Chat stays silent by default — the page is the conversation. Use chat only when the loop itself is broken (server or watcher down) or the user speaks there first. Notes on the page and words in chat are equal inputs.
 
-- Follow html-deck's deck discipline for the content (distill until obvious, rank so ordering carries priority, surface all but emphasize few, plain language, do not flood) and throughline's conventions for the shell (single self-contained HTML, `.lavish/` home, file:// openable). This is its own genre — a planning decision, not html-deck's judgment table nor throughline's dataflow view.
-- Template = `templates/briefing.html`; filled reference = `templates/briefing.example.html` — fill the skeleton, do not copy the reference wholesale.
-- The page carries: the single decision to make; 決着済み (locked — resolved points move here each turn, not re-litigated); an importance-ranked map of the open points, each with your recommended answer; where you are most likely wrong; open forks needing a terminal call.
-- Surface every uncertainty that bears on rework and rank it; decide trivial reversible ones yourself and note them low. The test for which is whether getting it wrong causes rework, not whether the page is long.
-- One axis — your importance, expressed as rank order only (①②③). No numeric scores or bars: the gaps they imply are fabricated precision. You expose your weighting, the human judges and re-ranks.
-- It is a living doc tightened each turn toward convergence, not a one-shot spec.
-- Stamp `data-strikes` on `<main>` with the repo-root-relative path `.lavish/decision-<slug>.strikes.md` and create that file empty alongside the briefing; served via throughline's serve.py, the page grows strike controls that save there. Never make the briefing body editable — the strikes file is the only side the human writes.
-- At each turn start, read the strikes file if present and non-empty: fold every strike into the model (re-rank, lock, or contest with reasons), then rewrite the file to empty. Strikes in chat and strikes in the file are equal inputs.
+## Lifecycle
 
-## Lifecycle: where the briefing lives and when it settles
-
-- While the decision is open, write the briefing to the target repo's `.lavish/decision-<slug>.html`, updated each turn — the same slot as throughline's `logic-<slug>.html`, by prefix.
-- Settle = open forks resolved plus the user's terminal call (build / drop / defer); that point is ~90%, the rest only use reveals.
-- At settle, retire it from `.lavish/`: freeze to `narrative/` as a snapshot, append-only. Delete the strikes file (already folded). Feed later use-findings forward into throughline's logic view and the decisions ledger, not into the frozen snapshot.
-- Reserve the heavy briefing for nontrivial planning; do not force it on trivial or reversible tasks.
+- While the decision is open, the page lives at the target repo's `.lavish/decision-<slug>.html`, updated in place each wake.
+- Settle = the tree has no open questions and the user has made the terminal call (build / drop / defer). At settle: freeze the page to `narrative/` (append-only; strip `data-strikes` so the frozen copy is read-only), delete the strikes file, kill the watcher, and feed findings forward into the decisions ledger and throughline's logic view — not into the frozen snapshot.

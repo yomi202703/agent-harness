@@ -1,198 +1,220 @@
 <!DOCTYPE html>
 <!--
-  grill-me BRIEFING TEMPLATE — 決定のための生きた一枚(意思決定ブリーフィング)。
-  目的 = 出戻りの最小化。作る前に、AIの現在のモデルと重要度を反証可能な一枚に外化し、人が刺す。
-  一気書きの設計書でなく、毎ターン詰めて収束させる。描画(CSS)は触らない ── 中身(<main>)だけ差し替える。
+  grill-me TEMPLATE — 問いの木(意思決定の面)。
+  目的 = 出戻りの最小化。決定の全枝を問いの木で先出しし、人がページ上で答える。
+  1問1答はしない。推し(recommendation)は出さない(anchor bias — owner call 2026-07-04)。
+  描画(CSS/JS)は触らない ── 中身(<main>)だけ差し替える。
 
-  描画規律は throughline に属す(単一HTML・自己完結・file:// で開ける・平易語/CSS様式は触らない)。
-  ここはそれを前提に「別ジャンル=決定のための思考の外化」を描く。throughline=記述(今どう動く)、これ=決定(何を決めるか)。
+  形:
+  - 木 = 派生が見える入れ子。各問いに「← どの答えから生まれたか」を明記。
+  - 緑(.node.done) = 答え済み。人の答えを引用で残す ── 履歴は畳まない(消すと新しい問いが読めなくなる)。
+  - 青(.node.open) = 開いている問い。問い+短い補足2行まで。枝は削らない、散文を削る。
+  - 灰(.node.root) = 根(狙い)。些末で可逆な物は自分で決めて done で可視に。
 
-  埋めるもの:
-  - <title> / h1                : 何を決めるか(一文)
-  - .decide                     : 今日その人が決める一点。資料は決定のためにある。
-  - §1 .locked                  : 決着済み(再燃させない)。毎ターン収束していく所。✓ 行を並べる。
-  - §2 .map                     : 論点マップ = 開いている点を AIの重要度で高い順に。各行に推し(.rec)。
-                                 これが核。人は順位を刺す(重い/軽いを直す)。重要度は並び順(①②③)だけで表す ── 数値やバーは作らない(偽の精度)。
-  - §3 .strike                  : 刺してほしい = AI自身の低確信・最も間違っていそうな所。盲点は質問に出ない、だから晒す。
-  - §4 .fork(任意)             : 終端の号令が要る分岐。AIの推しつき。
+  ループ(ページ駆動・chat は沈黙が既定):
+  - <main> の data-strikes に repo ルート相対の `.lavish/decision-<slug>.strikes.md` を刻み、
+    空ファイルを同時に作る。throughline の serve.py 越しに開くと、どの要素もクリックで
+    一言欄が生え、下書きは localStorage に自動保持(reload で消えない)、右下の送信ボタンで
+    strikes ファイルへ保存される(Cmd+S は無い)。
+  - ページを書いた/更新したら、strikes ファイルが空でなくなるのを見張る background watcher を
+    起動する(送信で agent が起きる)。起きたら: 全部畳んで木に反映 → ファイルを空に → ページを
+    上書き → watcher 再起動。人は Cmd-R で読む。
+  - 決着(開いた問いゼロ+終端の号令)で narrative/ へ凍結(凍結版は data-strikes を外す)、
+    strikes ファイル削除、watcher 停止。
 
-  規律(北極星 = 出戻り最小化):
-  - 気になる不確実は全部出す(隠さない)。削るのでなく、AIの重要度でランク付けする(ランクが削るの代わり)。
-  - 些末で可逆な物だけ、聞かず自分で決めて低く可視に記す(物差し=間違えたら出戻るか)。
-  - 選択肢は重複/劣位を畳んで本当に違う物だけ+自由記述の逃げ道。上限で切らない。
-  - 継ぎ目・不確実を晒す(清書して権威づけない)。具体で書く(散文で覆わない)。一画面に収める。
-  - 指標を何本も作らない。判断は人。AIは重み付けを晒すだけ。
-
-  ライフサイクル: active な間は対象リポの `.lavish/decision-<slug>.html` に住む(更新され続け・戻れる)。
-  決着(分岐が全部解け+人の終端の号令)で引退 → 既定=narrative/ に凍結(〜90%スナップショット、上書き禁止)。
-  残り10%は使って磨き、発見は前方(throughline の logic-* と decisions)へ流す。
-
-  刺しの書き戻し(ページ上で刺す): <main> の data-strikes に repo ルートからの相対パス
-  `.lavish/decision-<slug>.strikes.md` を刻み、その空ファイルをブリーフィングと同時に作る。
-  throughline の serve.py 越しに開くと、§2/§4 の各行に「刺す」トグル+一行メモ、末尾に自由記述欄が生え、
-  Cmd+S でその strikes ファイルに保存される(本文は生成物なので編集面にしない ── 刺しだけが人の書く側)。
-  file:// やサーバー不達では読むだけ。AI は毎ターン冒頭で strikes を読み、畳んで空にする。
-  下は形を示す例 ── 実際の決定に丸ごと置き換える。
+  下は形を示す骨組み ── 実際の決定に丸ごと置き換える。
 -->
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>(何を決めるか) — 意思決定ブリーフィング</title>
+<title>(何を決めるか) — 問いの木</title>
 <style>
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
     --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
-    color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
-  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
   header.top h1{margin:0;font-size:18px;font-weight:700}
   header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
-  main{max-width:860px;margin:0 auto;padding:16px 24px 56px}
-  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:9px 13px;font-size:13px;margin-bottom:16px}
+  main{max-width:920px;margin:0 auto;padding:16px 24px 64px}
+  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:10px}
   .decide b{color:#8a6d1a}
-  h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:8px}
+  .legend{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
+  .legend .g{color:var(--ok);font-weight:700}.legend .o{color:var(--accent);font-weight:700}
+
+  .node{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin:8px 0;font-size:13px}
+  .node.root{border-left:4px solid #6b727b;background:#f6f7f9}
+  .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
+  .node.open{border-left:4px solid var(--accent)}
+  .node .q{font-weight:700}
+  .node.open .q{color:#1c4fae}
+  .node .a{margin-top:3px;font-size:12px;color:#2a4a38}
+  .node .a .you{background:#fff;border:1px solid #cfe3d7;border-radius:6px;padding:1px 6px;font-size:11.5px;color:#2a4a38}
+  .node .opt{color:#3a3f45;font-size:12px;margin-top:3px}
+  .node .from{font-size:11px;color:var(--muted);margin-top:2px}
+  .kids{margin-left:20px;padding-left:14px;border-left:2px solid var(--line)}
+  details.diff{margin-top:6px;font-size:12px}
+  details.diff summary{cursor:pointer;user-select:none;color:var(--accent);font-weight:600;font-size:12px}
+  details.diff pre{background:#1f2429;color:#dde3ea;border-radius:8px;padding:12px 14px;font-size:11px;line-height:1.5;overflow-x:auto;white-space:pre-wrap}
+
+  footer{max-width:920px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+  h2{font-size:13px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:8px}
   h2 .n{font-size:10.5px;color:var(--muted);font-weight:600}
 
-  .locked{border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:9px;background:var(--okbg);padding:8px 13px}
-  .locked .l{font-size:12.5px;color:#2a4a38;padding:3px 0;border-top:1px dashed #cfe3d7}
-  .locked .l:first-child{border-top:0} .locked .l b{color:var(--ok)}
-
-  .map{border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:hidden}
-  .mrow{display:grid;grid-template-columns:26px 1fr;gap:12px;align-items:center;padding:11px 13px;border-top:1px solid var(--line)}
-  .mrow:first-child{border-top:0}
-  .rk{font-size:15px;font-weight:800;color:var(--muted);text-align:center}
-  .mt{font-size:13px} .mt b{font-weight:700}
-  .mt .rec{color:var(--accent);font-size:11.5px;margin-top:2px} .mt .rec b{color:var(--accent)}
-
-  .strike{border:1px solid var(--hotline);border-left:4px solid var(--hot);border-radius:9px;background:var(--hotbg);padding:9px 13px;font-size:12.5px;color:#7a3a30}
-  .strike b{color:var(--hot)}
-  .fork{border:1px solid var(--line);border-radius:9px;background:var(--card);padding:6px 13px}
-  .fork .f{padding:7px 0;border-bottom:1px dashed var(--line);font-size:13px} .fork .f:last-child{border-bottom:0}
-  .fork .q{font-weight:700} .fork .opt{color:#3a3f45;font-size:12.5px;margin-top:2px}
-  .fork .mine{color:var(--accent);font-weight:700}
-  footer{max-width:860px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
-
-  /* 刺しの書き戻し UI(serve.py 配信+strikes ファイル疎通時のみ JS が生やす) */
-  .strike-ui{display:flex;gap:6px;align-items:center;margin-top:5px}
-  .sbtn{font-size:10.5px;border:1px solid var(--hotline);color:var(--hot);background:#fff;border-radius:6px;padding:1px 8px;cursor:pointer;font-family:inherit}
-  .sbtn.on{background:var(--hot);color:#fff;border-color:var(--hot)}
-  .snote{flex:1;font-size:11px;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-family:inherit}
-  .mrow.struck .mt,.fork .f.struck .q,.fork .f.struck .opt{text-decoration:line-through;opacity:.55}
+  body.anno .node:hover, body.anno .decide:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
   textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
   .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
   .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send:active{transform:translateY(1px)}
 </style>
 </head>
 <body>
 <header class="top">
-  <h1>(何を決めるか) — 意思決定ブリーフィング</h1>
-  <div class="sub">一気書きの設計書でなく、毎ターン詰める生きた資料。あなたが決めるための一枚 ── 決着済みは畳み、今決める所を私の重要度順+推しつきで。目的は出戻りの最小化。</div>
+  <h1>(何を決めるか) — 問いの木</h1>
+  <div class="sub">問いは全部出ている。答えられる箱に書いて、右下の送信。送信すると agent が起きて畳む(chat 不要)。畳み終わるとページが変わる → Cmd-R。下書きは自動保持。</div>
 </header>
-<main data-strikes="(.lavish/decision-<slug>.strikes.md — repo ルートからの相対パスに差し替え、空ファイルを同時に作る)">
+<main data-strikes="(.lavish/decision-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)">
   <!-- ▼▼▼ ここから下(本文)を実際の決定に置き換える ▼▼▼ -->
-  <div class="decide"><b>今日あなたが決めること:</b> (一点に絞った、その人が今出す終端の号令)。</div>
+  <div class="decide" data-k="いま起きたこと"><b>直前の畳み:</b> (前回の送信をどう畳んだか。初回は「この木を建てた経緯」を一行)。</div>
+  <div class="legend"><span class="g">緑</span> = 答え済み(引用で残す) / <span class="o">青</span> = 開いている問い / ←はどの答えから生まれたか。どこでもクリックで一言、送信は右下。</div>
 
-  <h2><span>決着済み(再燃させない)</span><span class="n">§1 / 進行形で収束</span></h2>
-  <div class="locked">
-    <div class="l"><b>✓</b> (もう決まって蒸し返さない事項を一行で。毎ターン、解けた分岐がここへ移る)</div>
-    <div class="l"><b>✓</b> (同上)</div>
+  <h2><span>問いの木</span><span class="n">履歴ごと辿れる</span></h2>
+
+  <div class="node root" data-k="狙い">
+    <div class="q">狙い(根): (この決定が最終的に何を良くするのか、一文)</div>
+    <div class="from">← (この狙いの出どころ ── 誰のどの発言/どの事実か)</div>
   </div>
+  <div class="kids">
 
-  <h2><span>今回決めること(私の重要度・高い順)</span><span class="n">§2 / 順位を刺せ</span></h2>
-  <div class="map">
-    <div class="mrow"><div class="rk">①</div>
-      <div class="mt"><b>(開いている論点)</b>
-        <div class="rec">推し = <b>(私の推し)</b>。(一行の理由)</div></div></div>
-    <div class="mrow"><div class="rk">②</div>
-      <div class="mt"><b>(次の論点)</b>
-        <div class="rec">推し = <b>(推し)</b>。(理由)</div></div></div>
-    <div class="mrow"><div class="rk">③</div>
-      <div class="mt"><b>(些末で可逆な物は低く=末尾に。聞かず自分で決めた事はここに可視で置く)</b>
-        <div class="rec">推し = <b>(自分で決めた既定)</b>。(間違えても安く戻せる旨)</div></div></div>
-  </div>
+    <div class="node done" data-k="A-(答え済みの問いの短い名)">
+      <div class="q">Q. (gate の問い: そもそも作るか/観測可能な変化は何か、から始める)</div>
+      <div class="a">A. <span class="you">あなた</span>「(答えの引用 ── 言い換えない)」→ (それで何が確定したか)。</div>
+    </div>
+    <div class="kids">
+      <div class="node open" data-k="O-(開いている問いの短い名)">
+        <div class="q">Q. (この答えから派生した問い)</div>
+        <div class="from">← (どの答え/刺しから生まれたか)</div>
+        <div class="opt">(補足は2行まで。選択肢があれば並べる。推しは書かない。)</div>
+      </div>
+    </div>
 
-  <h2><span>刺してほしい</span><span class="n">§3 / 私の盲点はここに出ない</span></h2>
-  <div class="strike">
-    ↓ <b>①</b> (私が自信を持って決めているが間違っている確率が高い所。順位の歪みや置いた仮定を名指しで晒す)。<b>②</b> (もう一点)。
-  </div>
+    <div class="node open" data-k="O-(別の枝)">
+      <div class="q">Q. (独立な設計の枝 ── 網羅で全部出す。絞らない)</div>
+      <div class="opt">(同上)</div>
+    </div>
 
-  <h2><span>開いた分岐(あなたが決める)</span><span class="n">§4 / 私の推しつき・任意</span></h2>
-  <div class="fork">
-    <div class="f"><div class="q">(終端の号令が要る問い)</div>
-      <div class="opt">推し = <span class="mine">(私の推し)</span>。(一行の理由。選択肢は重複を畳み、上限で切らない+自由記述可)</div></div>
   </div>
   <!-- ▲▲▲ ここまで差し替え ▲▲▲ -->
 </main>
-<footer>
-  これは決定のための生きた資料であって正本ではない。清書していない ── 重み付けの歪みが見えるのは意図的。目的=出戻り最小化。決着(分岐解決+終端の号令)で引退し、既定は narrative へ凍結。
+<footer data-k="欄外">
+  これは決定のための生きた資料であって正本ではない。決着(開いた問いゼロ+終端の号令)で narrative へ凍結。送信 = 右下ボタン。
 </footer>
 <script>
-/* 刺しの書き戻し — この <script> は描画層の一部、触らず据え置く。
-   serve.py 越しに開き、<main data-strikes> の strikes ファイルが読めた時だけ、
-   §2(.map .mrow)と §4(.fork .f)の各行に「刺す」トグル+一行メモ、末尾に自由記述欄を生やす。
-   Cmd+S で strikes ファイルへ丸ごと保存(ハッシュ添付・先に変わっていたら 409 で拒否)。
-   本文(生成物)は編集面にしない ── 人が書くのは刺しだけ。AI は毎ターン冒頭で読み、畳んで空にする。 */
+/* 指す層 — この <script> は描画層の一部、触らず据え置く。
+   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
+   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
+   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。 */
 (function(){
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
   var main = document.querySelector('main[data-strikes]');
   if (!main) return;
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  var DKEY = 'anno-draft:' + location.pathname;
   var badge = document.createElement('div');
   badge.className = 'strike-save';
   document.body.appendChild(badge);
-  var baseSha = null, rows = [], freeTa = null;
-  document.querySelectorAll('.map .mrow').forEach(function(el, i){ rows.push({key: '§2-' + (i + 1), el: el, cell: el.querySelector('.mt')}); });
-  document.querySelectorAll('.fork .f').forEach(function(el, i){ rows.push({key: '§4-' + (i + 1), el: el, cell: el}); });
+  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
 
   fetch('/file?src=' + encodeURIComponent(src))
     .then(function(r){ if (!r.ok) throw 0; return r.json(); })
-    .then(function(j){ baseSha = j.sha; build(parse(j.content)); })
-    .catch(function(){ badge.textContent = '保存サーバー停止中 — 刺しは書き込めない'; badge.classList.add('off'); });
+    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
+    .catch(function(){ badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); });
 
   function parse(text){
     var st = {rows: {}, free: ''};
     var parts = text.split(/^## 自由記述\s*$/m);
     if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
     parts[0].split('\n').forEach(function(line){
-      var m = line.match(/^- (§\d+-\d+) (刺した$|メモ: (.*)$)/);
-      if (!m) return;
-      var r = st.rows[m[1]] = st.rows[m[1]] || {};
-      if (m[2] === '刺した') r.struck = true; else r.note = m[3];
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
     });
     return st;
   }
-  function paint(row){
-    row.el.classList.toggle('struck', row.struck);
-    row.btn.classList.toggle('on', row.struck);
-    row.btn.textContent = row.struck ? '刺した ✓' : '刺す';
+  function draft(){
+    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
+    Object.keys(state).forEach(function(k){
+      var s = state[k];
+      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
+      if (n && n.trim()) d.rows[k] = n;
+    });
+    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
   }
-  function build(st){
-    rows.forEach(function(row){
-      var s = st.rows[row.key] || {};
-      var box = document.createElement('div'); box.className = 'strike-ui';
-      var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'sbtn';
-      var note = document.createElement('input'); note.className = 'snote';
-      note.placeholder = 'メモ(なぜ違うか一言)'; note.value = s.note || '';
-      box.appendChild(btn); box.appendChild(note); row.cell.appendChild(box);
-      row.struck = !!s.struck; row.btn = btn; row.noteEl = note;
-      paint(row);
-      btn.addEventListener('click', function(){ row.struck = !row.struck; paint(row); });
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+  function openUI(host, key, focus){
+    var s = state[key] = state[key] || {};
+    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+    var box = document.createElement('div'); box.className = 'anno-ui';
+    var note = document.createElement('input'); note.className = 'snote';
+    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+    box.appendChild(note);
+    if (host.appendChild) host.appendChild(box);
+    s.ui = {box: box, noteEl: note};
+    note.addEventListener('input', draft);
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (focus) note.focus();
+  }
+  function init(st){
+    document.body.classList.add('anno');
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+    if (saved) {
+      Object.keys(saved.rows || {}).forEach(function(k){
+        st.rows[k] = st.rows[k] || {};
+        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
+      });
+      if (!st.free && saved.free) st.free = saved.free;
+    }
+    Object.keys(st.rows).forEach(function(key){
+      state[key] = {note: st.rows[key].note};
+      var el = null;
+      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
+    });
+    document.addEventListener('click', function(e){
+      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var t = keyFor(e.target);
+      openUI(t.host, t.key, true);
     });
     var h = document.createElement('h2');
-    h.innerHTML = '<span>自由記述の刺し</span><span class="n">行に紐づかない反論はここに / 保存 = Cmd+S</span>';
+    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
     freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
+    freeTa.addEventListener('input', draft);
     main.appendChild(h); main.appendChild(freeTa);
-    badge.textContent = '刺し可 — Cmd+S で保存';
-    document.addEventListener('keydown', onSave);
+    var send = document.createElement('button');
+    send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
+    send.addEventListener('click', doSave);
+    document.body.appendChild(send);
+    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
   }
   function serialize(){
-    var out = ['# 刺し — このブリーフィングへの反論(AI は毎ターン冒頭で読み、畳んで空にする)'];
-    rows.forEach(function(row){
-      if (row.struck) out.push('- ' + row.key + ' 刺した');
-      var n = row.noteEl.value.trim();
-      if (n) out.push('- ' + row.key + ' メモ: ' + n);
+    var out = ['# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)'];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+      if (n) out.push('- [' + key + '] メモ: ' + n);
     });
     out.push('## 自由記述');
     out.push(freeTa.value.trim());
@@ -200,19 +222,20 @@
   }
   function flash(msg, bad){
     badge.textContent = msg; badge.classList.toggle('off', !!bad);
-    if (!bad) setTimeout(function(){ badge.textContent = '刺し可 — Cmd+S で保存'; badge.classList.remove('off'); }, 2500);
   }
-  async function onSave(e){
-    if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
-    e.preventDefault();
+  async function doSave(){
     var r = null;
     try {
       r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
     } catch (e2) {}
-    if (r && r.ok) { baseSha = (await r.json()).sha; flash('保存した — 次のターンで読まれる'); }
-    else if (r && r.status === 409) { flash('保存拒否 — ファイルが別の場所で変わっている。再読込して', true); }
-    else { flash('保存失敗 — サーバーに届かない', true); }
+    if (r && r.ok) {
+      baseSha = (await r.json()).sha;
+      try { localStorage.removeItem(DKEY); } catch (e3) {}
+      flash('送信した — agent が起きて畳む。ページが変わったら Cmd-R');
+    }
+    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+    else { flash('送信失敗 — サーバーに届かない', true); }
   }
 })();
 </script>

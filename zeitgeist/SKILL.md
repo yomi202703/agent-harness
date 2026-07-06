@@ -1,99 +1,59 @@
 ---
 name: zeitgeist
-description: 問いをまだ持たない「探索」検索＝最適化のツマミを自分で握る SNS フィード。多火元（API＝鮮度/velocity の土台 ＋ WebSearch＝枠の外の広さ）から今の勢いを生で集め、手で選んだ複数の「目」（解釈の角度。トピック絞りではない）で同じプールを読み直して並べて見せる。
+description: 問いをまだ持たない「探索」のためのフィード生成 — fetch.py で多火元から数百件の firehose を集めて velocity で選抜した feed.html を焼き、指定があれば「目」（解釈の角度。トピック絞りではない）で同じプールを読み直す。トリガー: 「zeitgeist」「今の勢い」「最近何が起きてる」「いろんな目で見せて」。特定の問いに答える検索ではない（それは素の WebSearch/WebFetch）。嗜好の保存・学習・既読管理は一切しない。
 ---
 
-## 二層の源 — 役割分担
+## 分業 — 網羅はスクリプト、判断は LLM
 
-固定 API で鮮度、WebSearch で広さ。
+網羅（数百件）は fetch.py が決定論的にやる。あなたを fetch パイプラインにしない — WebFetch 要約経由は量が context コストに比例し取りこぼす。あなたの仕事は whats_new 注釈・レンズ読み・WebSearch 広さ撃ちだけ。server は立てない — 静的な feed.html を `open` で開くだけ。
 
-### 鮮度バックボーン = API群
+反 SNS 線: クリック・既読・pick を一切記録しない。既読 dedup も入れない（古いホットは velocity で自然に沈む）。pickup は人間の目だけがやる。SNS の毒は量ではなく「あなた向け最適化」— 量を増やすのは可、挙動 state を持つのは不可。
 
-本物のタイムスタンプで velocity を自前計算できる。実行時に並列 WebFetch。`{YYYY-MM-DD}` は会話 context の「今日」から展開。
+## 実行手順
 
-- Hacker News:
-  ```
-  http://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points>80&hitsPerPage=50
-  ```
-  `points` / `created_at` / `num_comments` / `url` から velocity = points/経過h。
+1. `python3 ~/.claude/skills/zeitgeist/fetch.py` — feed.json＋feed.html を上書きし、digest（源別件数・velocity top 40・fresh 上位）を stdout に出す。
+2. digest の top 40 から上位 ~30 件に whats_new（一言で何が新しい）を書く。タイトルと自分の知識で足りるものはそのまま、不明瞭なものだけ WebFetch。明白なスパム（中転站プロモ・bot 臭 repo 等）は whats_new に ⚠ を付ける。
+3. レンズ指定があれば feed.json の title プール全体を Read し、各目で読み直して lens ブロックを作る（後述）。
+4. scratchpad に notes.json を書き `python3 ~/.claude/skills/zeitgeist/fetch.py merge <path>` で合流する（feed.html も焼き直る）。
+5. `open ~/.claude/skills/zeitgeist/feed.html` でブラウザに出す。
+6. ターミナルには digest だけ返す: top 10 前後（題・一言・velocity 根拠）＋件数＋取得失敗＋feed.html を開いた旨。300件をターミナル表にしない — 本体はブラウザ。勢い記号（🔥/📈 等）は付けない — velocity 降順の並びと根拠の数字が既に序列を語る。
 
-- lobste.rs:
-  ```
-  https://lobste.rs/hottest.json
-  ```
-
-- GitHub:
-  ```
-  https://api.github.com/search/repositories?q=created:>{YYYY-MM-DD}&sort=stars&order=desc&per_page=25
-  ```
-
-- arxiv:
-  ```
-  http://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:q-bio.NC+OR+cat:econ.GN+OR+cat:stat.ME&sortBy=submittedDate&sortOrder=descending&max_results=20
-  ```
-
-- はてなブックマーク hotentry:
-  ```
-  https://b.hatena.ne.jp/hotentry/it.rss
-  https://b.hatena.ne.jp/hotentry.rss
-  ```
-  RSS 1.0(RDF)。`hatena:bookmarkcount` を score、`dc:date` を created に velocity = bookmark/経過h。
-
-- CN 火元（V2EX 等、velocity 取得可＝per-item タイムスタンプ露出のものは印あり）: 対象・エンドポイントは cn-search の reference/sources.md。取った素材は下記 velocity 節の式で一様に created から再計算して混ぜる。
-
-補助（取れれば）: PyPI / npm の新着・急伸。CN の補助火元（掘金等）は cn-search。
-
-### 広さ = WebSearch（レンズ実行系）
-
-固定 API の外、ロングテールのブログ・非定番ドメインへ手を伸ばす＝目を増やす方向。鮮度の土台にはしない。レンズの角度を WebSearch クエリとして撃つのはここ（後述）。出し惜しみせず積極的に複数本撃ってよい — 広さは WebSearch 量で稼ぐ。
-
-### 広さ補助 = Antigravity（Gemini）
-
-CN・動画系 velocity を Gemini 橋で取る機構（撃ち方・受け方・承認 grant・cache パス）は cn-search が所有。広さの一手としてそれを呼ぶ。
-
-## velocity — stateless
-
-履歴を持たず急上昇を出す核:
+notes.json の形:
+```json
+{"annotations": [{"url": "...", "whats_new": "..."}],
+ "lenses": [{"name": "逆張りの目", "items": [{"title": "...", "url": "...", "source": "...", "reason": "..."}]}],
+ "lenses_applied": ["逆張りの目"]}
 ```
-velocity = score / 経過時間(h)
-```
-絶対 score トップはもう主流＝枠の中。velocity はまだ飽和前＝枠の外に残りやすい。絶対人気より velocity 優先。2日前のホットは経過で自然に沈むので state ゼロでも毎日 churn する。
 
-極小 age ガード（必須）: age→0 で velocity が発散する。`age < 1.5h` は順位付けに使わず「✨新着・勢い未確定」で別扱い。
+## 源
+
+- 鮮度バックボーン = fetch.py。エンドポイント・閾値・件数ノブはすべて fetch.py の SOURCES と定数にある。源の追加は fetcher 関数を1つ足す — 条件は score＋per-item timestamp が無認証の公開口で取れること。timestamp を出さない trending 口（Mastodon trends 等）は入れない＝単眼ランキングの混入。score を持たない口は fresh 軸にしかならないので原則見送り（例外はオーナー指名で個別採用、詳細は _dev/decisions）。地域を足す第一手は当地の Lemmy インスタンス — 同一 API で score+timestamp が揃う。
+- CN 火元の対象リスト・作法は cn-search の reference/sources.md が所有（V2EX はそのうち per-item タイムスタンプ露出の1つ）。
+- 広さ = WebSearch。固定 API の外、ロングテールのブログ・非定番ドメインへ目を増やす方向で、鮮度の土台にはしない。レンズの角度をクエリにして出し惜しみせず複数本撃つ — 広さは量で稼ぐ。拾ったものは lens ブロックの items に入れる。
+- 広さ補助 = Antigravity（Gemini）。CN・動画系を撃つ機構（撃ち方・受け方・承認 grant・cache パス）は cn-search が所有。広さの一手としてそれを呼ぶ。
+
+## velocity
+
+velocity = score / 経過h。絶対人気より velocity 優先 — 絶対 score トップは既に主流＝枠の中、velocity はまだ飽和前＝枠の外に残りやすい。正規化・減衰・fresh 振り分けの計算はすべて fetch.py が持ち、digest の why_now にそのまま出る（あなたは再計算しない）。score か timestamp を持たない源は順位付けせず fresh（新着・勢い未確定）へ。stateless — 履歴を持たず、古いホットは経過で自然に沈む。
 
 ## 目（レンズ）= 解釈の角度、トピックではない
 
-「目はたくさん持つ」の核:
-
-1. 火元（API＋WebSearch）で広い勢いプールを1つ作る（生の勢い、レンズなし）。
+1. 火元（fetch.py＋WebSearch）で広い勢いプールを1つ作る（生の勢い、レンズなし）。
 2. 同じプールを複数の目で読み直す。各目は `reference/lenses.md` の解釈の角度。同じ項目が目によって違って見える。
-3. 目ごとにブロックを分け、各目は拾った数件＋「なぜ差すか」一言。件数は揃わなくてよい
+3. 目ごとにブロックを分け、各目は拾った数件＋「なぜ差すか」一言。件数は揃わなくてよい。
 4. 各目は自分の角度で WebSearch を積極的に撃ち、火元が拾えなかったものを補ってよい。目は多いほどよい。
 
 レンズは揮発する: 起動引数でその場選択、保存も学習もしない。
-- 引数なし … 目なし＝純 velocity プールをそのまま出す。
+- 引数なし … 目なし＝純 velocity feed をそのまま出す（注釈だけ付ける）。
 - `zeitgeist 逆張りの目 二次効果の目` … 指定した目で読み直す。
 - `zeitgeist 自分から最遠の目` … わざと外す。
 - 「いろんな目で」 … `reference/lenses.md` から対照的な 3〜4 個。
 
-## 出力 — 発見リスト
+## ターミナル digest の形
 
 ```
 ## 今の勢い <YYYY-MM-DD HH:MM>  目: <かけた目／なし>
-
-### 🌐 生の勢い（目なし・velocity 降順）
-| 勢い | 項目 | 一言で何が新しい | なぜ今(velocity根拠) |
-|------|------|------------------|----------------------|
-| 🔥 | <title> | | 6h で +420pt |
-| 📈 | <repo> | | 4日で +1.2k★ |
-| ✨ | <arxiv> | | 投稿2日・未言及 |
-
-### 👁 <目の名前> で読むと
-| 項目 | この目が差す理由（1行） |
-（目ごとに繰り返し）
-
-### 取得失敗
-<落ちた源があれば一行ずつ。無ければ「なし」>
+raw 300件 + fresh 100件 → feed.html（開いた旨を一言）
+（top 10 前後を1行ずつ: 題・一言・velocity根拠）
+取得失敗: <あれば一行ずつ／なし>
 ```
-
-記号: 🔥急（velocity 高）/ 📈伸 / ✨新（勢い未確定）。

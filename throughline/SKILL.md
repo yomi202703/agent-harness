@@ -39,7 +39,7 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
 - 家は常に `.lavish/`。`.lavish/logic-<slug>.html` に上書きし、`.lavish/` が無ければ作る(別所に散らさない)。場所は repo のルート、repo-shape がスロットを定めていればそれに従う。
 - `handoffs/` 下には置かない ── そこは handoff の契約の領分、ここは人が読む派生ビュー。
 - slug は仕組みの名から引いた短い英数。file:// で開けば動く(外部依存なし)。
-- `.lavish/` を localhost に配る時は、repo の `.lavish/serve.sh` が cwd を `.lavish` に固定して templates/serve.py を呼ぶ(配信+逐語ブロックの保存受け。口と保存の制約はファイル冒頭コメント)。
+- `.lavish/` を localhost に配る時は、repo の `.lavish/serve.sh` が cwd を `.lavish` に固定して templates/serve.py を呼ぶ(配信+逐語ブロックと刺しの保存受け。口と保存の制約はファイル冒頭コメント)。
 - 置き場と firewall 分類は repo-shape が定める(ここはビューの中身だけを作る)。`.lavish/` の view は再生成物だが意図的に commit する。
 
 ## 切り分け(throughline / grill-me)

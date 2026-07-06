@@ -66,16 +66,34 @@ def reconnect(target):
 
 def reload_recover(ws, target):
     """A streaming reply can stall client-side while the server already finished.
-    Reload re-reads the persisted reply; return a fresh ws once the editor is back."""
+    Reload re-reads the persisted reply; return a fresh ws once the page is
+    USABLE again — editor present AND the conversation hydrated (message nodes
+    in the DOM). Returning on editor-only races the re-render: the very next
+    state read comes back empty and the caller mistakes it for "no answer".
+    A reload can also land on the degraded mobile-web fallback
+    (?mweb_fallback=1) whose rendering drops the language- classes our block
+    detection prefers; escape it once by re-navigating to the clean
+    conversation URL."""
     try:
         ws.cmd("Page.enable"); ws.cmd("Page.reload", {"ignoreCache": False})
     except Exception:
         pass
+    fixed_fallback = False
     for _ in range(30):
         time.sleep(2)
         try:
             w = reconnect(target)
-            if w.evaluate(f"!!document.querySelector('{EDITOR}')"):
+            raw = w.evaluate(
+                "JSON.stringify({ed:!!document.querySelector('%s'),"
+                "msgs:document.querySelectorAll('[data-message-author-role]').length,"
+                "fb:location.search.includes('mweb_fallback')})" % EDITOR)
+            st = json.loads(raw) if isinstance(raw, str) else {}
+            if st.get("fb") and not fixed_fallback:
+                w.cmd("Page.navigate",
+                      {"url": w.evaluate("location.origin+location.pathname")})
+                fixed_fallback = True
+                continue
+            if st.get("ed") and st.get("msgs"):
                 return w
         except Exception:
             pass
@@ -125,7 +143,10 @@ def poll_reply(ws, target, base, timeout):
             stalled += 1
         else:
             stalled = 0
-        if stalled >= 12 and not reloaded:
+        # Silence with the stop button visible is a reasoning model at work
+        # (minutes before the first token is normal) — be patient. Only a
+        # quiet spell with NO visible generation suggests a stuck stream.
+        if stalled >= (60 if gen else 12) and not reloaded:
             ws = reload_recover(ws, target)
             reloaded = True; stalled = 0; stable = 0; last = ""
             continue

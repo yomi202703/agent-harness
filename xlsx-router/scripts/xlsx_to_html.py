@@ -10,6 +10,7 @@ forward-fill で結合を潰さない）。原典構造をそのまま写し、�
   - 静的なセル色/塗り → inline style（色=意味を保存）
   - 日付シリアル     → number_format を見て ISO 日付化（46163 問題の確定対処）
   - 図形/シェイプ文字 → アンカーセルへ注記埋め込み（xlsx_drawings 由来）
+  - セルコメント/メモ → アンカーセルへ注記埋め込み（旧＋スレッド、xlsx_comments 由来）
 
 忠実性 hard ゲート: 変換後、原典の全非空セル文字列が HTML に存在するか自己照合する。
 欠落があれば exit 2（--no-verify で無効化）。
@@ -41,6 +42,11 @@ try:
     from xlsx_drawings import extract as _extract_drawings  # noqa: E402
 except Exception:  # drawings extraction is best-effort
     _extract_drawings = None
+
+try:
+    from xlsx_comments import extract as _extract_comments  # noqa: E402
+except Exception:  # comment extraction is best-effort
+    _extract_comments = None
 
 
 _DATE_FMT_RE = re.compile(r"(yy|mm|dd|m/d|d/m|h:mm|mmm)", re.IGNORECASE)
@@ -210,8 +216,14 @@ def _extract_sheets(path: Path) -> dict:
         return {}
 
 
+# Annotation entries are typed (kind, text) so a cell can carry both drawing-shape
+# text and cell-comment text, each rendered under its own bracket label.
+_ANNO_LABEL = {"shape": "図形", "comment": "コメント"}
+_ANNO_ORDER = ("shape", "comment")
+
+
 def _anno_from_shapes(shapes) -> dict:
-    """Map (row, col) -> [shape texts] from a sheet's extracted shapes list."""
+    """Map (row, col) -> [('shape', text), ...] from a sheet's extracted shapes list."""
     anno: dict = {}
     for sh in shapes or []:
         txt = (sh.get("text") or "").strip()
@@ -220,12 +232,44 @@ def _anno_from_shapes(shapes) -> dict:
         rc = sh.get("anchor_from_rc")  # [row0, col0]
         if not rc:
             continue
-        anno.setdefault((rc[0] + 1, rc[1] + 1), []).append(txt)
+        anno.setdefault((rc[0] + 1, rc[1] + 1), []).append(("shape", txt))
     return anno
 
 
+def _extract_comment_anno(path: Path) -> dict:
+    """Extract cell comments once per workbook → {sheet: {(row1,col1): [('comment', t)]}}."""
+    if _extract_comments is None:
+        return {}
+    try:
+        raw = _extract_comments(path)  # {sheet: {(r1,c1): ["author: body", ...]}}
+    except Exception:  # comment extraction is best-effort; never block the HTML path
+        return {}
+    return {
+        sheet: {rc: [("comment", t) for t in texts] for rc, texts in cells.items()}
+        for sheet, cells in raw.items()
+    }
+
+
+def _group_by_kind(entries) -> dict:
+    by: dict = {}
+    for kind, txt in entries:
+        by.setdefault(kind, []).append(txt)
+    return by
+
+
+def _inline_note(entries) -> str:
+    """Render typed annotation entries into an inline <span> with per-kind brackets.
+    Shape-only input reproduces the historical 〔図形: …〕 output byte-for-byte."""
+    by = _group_by_kind(entries)
+    segs = []
+    for kind in _ANNO_ORDER:
+        if by.get(kind):
+            segs.append(f"〔{_ANNO_LABEL[kind]}: " + _html.escape(" ／ ".join(by[kind])) + "〕")
+    return '<span class="anno">' + "".join(segs) + "</span>"
+
+
 def _drawing_annotations(path: Path, sheet: str) -> dict:
-    """Convenience: extract + filter annotations for a single sheet (standalone use)."""
+    """Convenience: extract + filter shape annotations for a single sheet (standalone use)."""
     return _anno_from_shapes(_extract_sheets(path).get(sheet, {}).get("shapes"))
 
 
@@ -268,8 +312,7 @@ def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
             txt = "" if v is None else _html.escape(str(v))
             note = ""
             if (r, c) in redirected:
-                joined = " ／ ".join(redirected.pop((r, c)))
-                note = f'<span class="anno">〔図形: {_html.escape(joined)}〕</span>'
+                note = _inline_note(redirected.pop((r, c)))
             attrs = ""
             if (r, c) in span:
                 rs, cs = span[(r, c)]
@@ -282,15 +325,20 @@ def sheet_to_html(ws, annotations: Optional[dict] = None, bounds=None) -> str:
         rows_html.append("  <tr>" + "".join(cells) + "</tr>")
 
     # Any annotations not placed (anchored beyond used bounds) → trailing list.
-    for (r, c), texts in redirected.items():
-        trailing_notes.append(f"{_col_letter(c)}{r}: " + " ／ ".join(texts))
+    # One <li> per kind so shape-only output stays byte-identical to before.
+    for (r, c), entries in redirected.items():
+        ref = f"{_col_letter(c)}{r}"
+        by = _group_by_kind(entries)
+        for kind in _ANNO_ORDER:
+            if by.get(kind):
+                trailing_notes.append(f"{_ANNO_LABEL[kind]} {ref}: " + " ／ ".join(by[kind]))
 
     parts = [f'<table data-sheet="{_html.escape(ws.title)}" data-rows="{last_r}" data-cols="{last_c}">']
     parts.extend(rows_html)
     parts.append("</table>")
     if trailing_notes:
         parts.append('<ul class="drawings">')
-        parts.extend(f"  <li>〔図形 {_html.escape(n)}〕</li>" for n in trailing_notes)
+        parts.extend(f"  <li>〔{_html.escape(n)}〕</li>" for n in trailing_notes)
         parts.append("</ul>")
     return "\n".join(parts) + "\n"
 
@@ -342,6 +390,8 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
 
     # Extract drawings once per workbook (feeds both annotations and image flags).
     drawings_sheets = _extract_sheets(path)
+    # Extract cell comments once per workbook (legacy + threaded) → anchored notes.
+    comment_sheets = _extract_comment_anno(path)
 
     results = []
     failed = False
@@ -352,17 +402,29 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
         draw = drawings_sheets.get(sn, {})
         counts = draw.get("counts") or {}
         n_draw = sum(int(v) for v in counts.values())
+        cmnt = comment_sheets.get(sn, {})
+        n_comments = sum(len(v) for v in cmnt.values())
 
         # Triage (deterministic): huge sheets overflow context → SQLite path.
         if cells > HUGE_CELL_BUDGET:
             print(f"[huge] {sn}: {cells} cells > {HUGE_CELL_BUDGET} -> SQLite path "
                   f"(run xlsx_materialize.py)", file=sys.stderr)
-            results.append({"sheet": sn, "path": "sqlite",
-                            "reason": f"huge ({cells} cells)", "cells": cells,
-                            "has_drawings": n_draw > 0})
+            rec = {"sheet": sn, "path": "sqlite",
+                   "reason": f"huge ({cells} cells)", "cells": cells,
+                   "has_drawings": n_draw > 0}
+            # Comments aren't carried into the SQLite path — flag so they aren't
+            # silently lost (materialize covers cell values only).
+            if n_comments:
+                rec["comment_count"] = n_comments
+                rec["comments_dropped"] = True
+                print(f"[warn] {sn}: {n_comments} cell comment(s) not carried to "
+                      f"the SQLite path", file=sys.stderr)
+            results.append(rec)
             continue
 
         anno = _anno_from_shapes(draw.get("shapes"))
+        for rc, entries in cmnt.items():
+            anno.setdefault(rc, []).extend(entries)
         html_text = sheet_to_html(ws, anno, bounds=(last_r, last_c))
 
         slug = _prim.sanitize_slug(sn)
@@ -383,6 +445,8 @@ def convert(path: Path, sheet: Optional[str], out: Optional[Path], out_dir: Opti
         # rendered PNG is needed (layout-dependent meaning).
         if n_draw > 0:
             rec["suggests_image"] = True
+        if n_comments:
+            rec["comment_count"] = n_comments
         if do_verify:
             present, total, misses = verify_faithful(ws, html_text)
             rec["faithful"] = f"{present}/{total}"

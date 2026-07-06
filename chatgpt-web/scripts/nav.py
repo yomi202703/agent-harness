@@ -273,33 +273,70 @@ def find_fetch(blocks):
     return None
 
 
-def wait_complete(ws, target, after_count, max_wait=300):
+def wait_complete(ws, target, after_count, max_wait=300, on_poll=None,
+                  after_text=None):
     """Wait for a completed assistant turn beyond after_count: generation idle and
     text stable. Recover from reasoning-model stalls (empty/stuck) by reloading to
-    re-read the server-side reply, like ask.py. Returns (ws, state)."""
-    prev = ""; stable = 0; empty = 0; reloaded = False
+    re-read the server-side reply, like ask.py. Returns (ws, state).
+    If on_poll is given it is invoked as on_poll(ws) once per poll on the calling
+    thread (ws may change across calls after a reload); exceptions are swallowed.
+
+    after_text (recommended): the last assistant text the caller already
+    consumed. ChatGPT VIRTUALIZES long conversations — off-screen messages
+    leave the DOM — so the assistant-node count can shrink over time and
+    `count > after_count` alone can stay false forever after a few rounds
+    (the freeze shows as waiting until max_wait on every round). A changed
+    last-message text is the reliable "new turn" signal; count-growth is kept
+    as a secondary hint. Pass None to keep the legacy count-only behavior.
+
+    Staged output: a reasoning model often splits one reply into several
+    assistant messages with thinking pauses between them (preamble → think →
+    fetch block). Handled two ways: silence while the stop button shows is
+    normal work, not a stall (reload only after a long quiet spell); and a
+    settled message WITHOUT a fetch block may be a stage rather than the final
+    answer — hold a short grace window before trusting it (a next stage shows
+    up as gen/count/text movement and waiting resumes)."""
+    prev = ""; stable = 0; empty = 0; grace = 0; reloaded = False
     deadline = time.time() + max_wait
     while time.time() < deadline:
         st = get_state(ws)
+        if on_poll:
+            try:
+                on_poll(ws)
+            except Exception:
+                pass
         count, gen, text = st.get("count", 0), st.get("gen"), st.get("text", "")
-        if count > after_count and not gen and text:
+        new_turn = (count > after_count
+                    or (after_text is not None and text and text != after_text))
+        if new_turn and not gen and text:
             if text == prev:
                 stable += 1
                 if stable >= 2:
-                    return ws, st
+                    # a fetch block cleanly ends the turn; block-less text
+                    # only counts as final after the grace window stays quiet
+                    if find_fetch(st.get("blocks", [])) or grace >= 4:
+                        return ws, st
+                    grace += 1
             else:
-                stable = 0; prev = text
+                stable = 0; grace = 0; prev = text
         else:
-            stable = 0
+            stable = 0; grace = 0
         empty = empty + 1 if (not text and (gen or count <= after_count)) else 0
-        if empty >= 12 and not reloaded:
+        # patience scales with the stop button: visible generation goes silent
+        # for minutes in reasoning models; only quiet WITHOUT it is a stall
+        if empty >= (60 if gen else 12) and not reloaded:
             ws = reload_recover(ws, target); reloaded = True
-            empty = 0; prev = ""; stable = 0
+            empty = 0; prev = ""; stable = 0; grace = 0
             continue
         time.sleep(2)
-    if not reloaded:
+    # timed out: read what is there. Reload only when the page is unreadable or
+    # generation looks wedged — a blind reload right before the read races the
+    # re-render and returns an empty state ("no answer" to the caller).
+    st = get_state(ws)
+    if (not st.get("text") or st.get("gen")) and not reloaded:
         ws = reload_recover(ws, target)
-    return ws, get_state(ws)
+        st = get_state(ws)
+    return ws, st
 
 
 def serve(root, rounds=0):
@@ -323,8 +360,10 @@ def serve(root, rounds=0):
                 print(f"[nav] reached {rounds} rounds, exiting.", flush=True)
                 return
             time.sleep(3)
-        # wait for the next completed assistant turn (model's reply, or human's next)
-        ws, st = wait_complete(ws, target, after_count=cur)
+        # wait for the next completed assistant turn (model's reply, or human's
+        # next). after_text guards against DOM virtualization shrinking count.
+        ws, st = wait_complete(ws, target, after_count=cur,
+                               after_text=st.get("text", ""))
 
 
 NEWCHAT_JS = """(()=>{const b=[...document.querySelectorAll('a,button')]
@@ -344,10 +383,10 @@ def consult(root, question, max_rounds=6):
     send_message(ws, build_brief(root, question))
     print(f"[nav] consulting ChatGPT about {os.path.basename(root)} "
           f"(<= {max_rounds} fetch rounds)...", file=sys.stderr, flush=True)
-    cur = base
+    cur = base; seen = ""
     for _ in range(max_rounds):
-        ws, st = wait_complete(ws, target, after_count=cur)
-        cur = st.get("count", cur)
+        ws, st = wait_complete(ws, target, after_count=cur, after_text=seen)
+        cur = st.get("count", cur); seen = st.get("text", seen)
         cmds = find_fetch(st.get("blocks", []))
         if not cmds:
             print(st.get("text", "").strip())

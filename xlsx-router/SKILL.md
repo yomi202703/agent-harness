@@ -1,6 +1,6 @@
 ---
 name: xlsx-router
-description: Convert an existing business .xlsx into a faithful, LLM-readable artifact for reading/extraction (not authoring). Each sheet becomes structure-preserving HTML (merges→rowspan/colspan, static colors→inline style, date serials→ISO, shape/textbox text→anchored notes); oversized sheets go to SQLite; layout/diagram sheets to PNG. A self-verify gate guarantees no source cell is dropped. Use when asked to read, extract from, summarize, or convert/ingest a spreadsheet (.xlsx/.xlsm) for an LLM — especially complex Japanese business workbooks with merged cells, multi-tier headers, transposed layouts, or embedded drawings. Not for creating or editing spreadsheets.
+description: Convert an existing business .xlsx into a faithful, LLM-readable artifact for reading/extraction (not authoring). Each sheet becomes structure-preserving HTML (merges→rowspan/colspan, static colors→inline style, date serials→ISO, shape/textbox text and cell comments→anchored notes); oversized sheets go to SQLite; layout/diagram sheets to PNG. A self-verify gate guarantees no source cell is dropped. Use when asked to read, extract from, summarize, or convert/ingest a spreadsheet (.xlsx/.xlsm) for an LLM — especially complex Japanese business workbooks with merged cells, multi-tier headers, transposed layouts, cell comments, or embedded drawings. Not for creating or editing spreadsheets.
 ---
 
 # XLSX → LLM-native converter
@@ -29,6 +29,8 @@ The converter copies structure verbatim — no header-guessing, no splitting cho
 
 ## Notes
 
+- Cell comments (legacy + threaded) render as `〔コメント: 作者: 本文〕` on their anchor cell; the manifest reports `comment_count` per HTML sheet.
+- A huge (SQLite-path) sheet drops its comments; the manifest flags `comments_dropped: true` — read them with `xlsx_comments.py <file> --sheet "<sheet>"` if they matter.
 - Known gap: conditional-formatting color isn't stored in cell values — use the image path if such color carries meaning.
 - Hygiene: one file at a time; never print raw cell values (use `len`/`type`/first ~20 chars); trust the manifest, don't eyeball huge HTML.
 
@@ -37,6 +39,7 @@ The converter copies structure verbatim — no header-guessing, no splitting cho
 - `xlsx_to_html.py` — faithful HTML + triage + self-verify (entry point)
 - `xlsx_materialize.py` — huge sheet → SQLite
 - `xlsx_drawings.py` — shape/pic/connector extraction, feeds HTML notes (`docs/drawings.md`)
+- `xlsx_comments.py` — cell comment extraction (legacy + threaded, author-resolved), feeds HTML notes (`docs/comments.md`)
 - `xlsx_visual.py` — sheet → PNG (`docs/p6_visual.md`)
 - `xlsx_read.py` — ad-hoc range read with merges
 - `xlsx_verify.py <xlsx> <sqlite>` — xlsx ↔ SQLite fidelity check (positional args; ratio compares whole-workbook vs one table)
