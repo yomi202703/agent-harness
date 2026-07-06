@@ -64,104 +64,39 @@
 </head>
 <body>
 <main data-strikes=".ivy/decision-physical-fold.strikes.md" data-strike-header="# 刺し — この決定への指し(AI は起きた時に読み、木に畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh">
-  <div class="decide" data-k="決着"><b>決着(owner 2026-07-07):</b> grill-me を ivy へ吸収する。機構(briefing.html/serve.py の重複)は ivy が strict superset なので畳んで捨て、方法論(gate/履歴木/推し禁止/沈黙 loop)は ivy の decision genre doctrine へ。構造は ai-wiki モデル(薄い root SKILL.md + <code>reference/</code> 分岐)。実行は /skill-shape で後日。詳細 = _dev/decisions.md 2026-07-07。</div>
-  <div class="legend" data-k="凡例"><span class="o">青</span> = 開いた問い / <span class="g">緑</span> = 決着・既定(履歴) / <span style="color:#d97706;font-weight:400">橙</span> = 実行詳細へ送った(TODO/skill-shape)。gate を根に据えた ── そもそも/どの層までを先に決めてから設計枝。推し無し ── 事実は事実として置く。</div>
-
-  <div class="node root" data-k="根:gate">
-    <div class="q">GATE ── この物理 fold はそもそも今やる価値があるか、あるならどの層まで</div>
-    <div class="from">← TODO Deferred「throughline/grill-me のコード移設 + .lavish→.ivy 改名(合成モデル再設計を伴う)」+ owner 号令「/ivy・/grill-me を試してから統合案を磨く」(2026-07-07)</div>
+  <div class="node root" data-k="根:決定">
+    <div class="q">決まったこと ── grill・throughline を ivy に畳み込み、ivy 単体で完結させる</div>
   </div>
   <div class="kids">
-    <div class="node" data-k="事実:3層">
-      <div class="q">前提事実 ── 「fold」は1つでなく、コストも可観測性も違う3層</div>
-      <div class="fact">L1 実行時結合: <code>ivy-serve.py:39</code> が配信のたび <code>throughline/templates/strike-layer.js</code> を読む(:8090 の生きた cross-skill 依存)。集約基盤の記述も <code>throughline/templates/serve.py</code>。</div>
-      <div class="fact">L2 <code>.lavish→.ivy</code> 改名: 29ファイルが <code>.lavish</code> を名指し、大半は他 repo(hotaru・lab_akatsuki・teardown・throughline 自身)の稼働中 workspace。ivy 自身は既に <code>.ivy</code>。</div>
-      <div class="fact">L3 doctrine/skill 記述: throughline SKILL.md(9)・grill-me SKILL.md(5)が今も <code>.lavish</code>+file:// を教え、ivy doctrine(配信専用・file:// 無し)と矛盾。</div>
+    <div class="node done" data-k="D-なぜ">
+      <div class="q">なぜやるか(見える成果)</div>
+      <div class="a"><span class="you">「完全独立化。最大の課題は AI が迷うこと。grill や throughline が選択肢として残っていると、AI が grep で楽をして古い実装を選んでしまう。grep で引っかかる候補を最小化するのが設計の肝」</span><br>
+      成果は「内部がきれいになる」ではなく「AI が古い実装を拾って迷うのが止まる」こと。だから grill・throughline・reviewserver を skill として早く消す ── 探して見つかる古い入口を無くす。</div>
     </div>
-
-    <div class="node open" data-k="G1-可観測な成果">
-      <div class="q">Q1. この fold が生む「見える変化」は何か</div>
-      <div class="fact">実測: ユーザーに見える変化はゼロ。workbench は fold 前後で同一挙動。純粋な内部再編(単一の家 + cross-skill 結合の削減)。grill-me の gate 基準では「見えないなら、測る物差しは結合の減り方だけ」。</div>
-      <div class="opt">(a) 見えなくても内部健全性のため今やる / (b) 見える不足機能(TODO Active)を先に消化し fold は後 / (c) 「fold」全体ではなく実害のある層だけ拾う</div>
+    <div class="node done" data-k="D-やること">
+      <div class="q">やること</div>
+      <div class="a">・ivy を単体で完結させる。今 ivy が throughline から借りている送信レイヤーと配信の仕組みを、ivy 自身に持たせる。<span class="you">「throughline 側の整合性を確保する必要はない。ivy skill を作り切れば済む」</span><br>
+      ・作り切ったら grill・throughline・reviewserver を skill として消す。<br>
+      ・古い置き場所の名前(.lavish)を全プロジェクトで新しい名前(.ivy)に統一する ── 半端に両対応で残さない。<span class="you">「名の統一そのものに価値がある」</span><br>
+      ・古い決まり(file:// で開く前提など)の書き換えも、この畳み込みと一緒にやる。</div>
     </div>
-
-    <div class="node done" data-k="G2-どの層まで">
-      <div class="q">Q2. やるとして、どの層まで射程に入れるか</div>
-      <div class="from">← G1</div>
-      <div class="a"><span class="you">吸収する</span> ── 機構(A)は ivy が strict superset なので畳んで捨てる。L2 改名は集約に不要(dir 名非依存)なので単独ではやらない。整合は doctrine 反映と同時。</div>
+    <div class="node done" data-k="D-順番">
+      <div class="q">順番</div>
+      <div class="a">先に ivy を作り切る。ivy 自身の仕組み図(=throughline の上位互換)を焼くのが節目。それが済んでから旧 skill を消す。TODO の実行キュー③(ivy 自身の仕組み図)が終点の合図。</div>
     </div>
-
-    <div class="node open" data-k="G3-riskiest仮説を安く試す">
-      <div class="q">Q3. 最も危うい仮説 = 「fold は複雑さを減らす」(実は移動させ、他 repo の <code>.lavish</code> 規約を壊すだけかも)。安く先に試すか</div>
-      <div class="from">← G2</div>
-      <div class="fact">安い実験: L1 の strike-layer.js だけ ivy に内製化してみて、throughline 側が何箇所ほんとうに直るかを測る(全体設計の前に規模が分かる)。</div>
-      <div class="opt">(a) L1 だけ先に試して規模を測ってから残りを決める / (b) 測らず全体を一括設計 / (c) 実験不要(規模は既知)</div>
-    </div>
-
-    <div class="node open" data-k="G4-症状か原因か">
-      <div class="q">Q4. blocker は症状か原因か ── 体感の問題は「コードが2つの家にある」(組織的)。だが見つかった具体的な脆さは <code>CANON</code> のハードコード1パスだけ</div>
-      <div class="opt">原因が「2つの家」なら fold 全体が要る / 原因が「未ガードの1パス」なら fold は実害に対して過剰。どちらと見るか(自由記述で)</div>
+    <div class="node done" data-k="D-細かい答え">
+      <div class="q">細かい判断(あなたの回答)</div>
+      <div class="a">・配信の共通部分は ivy に寄せる。・実験して規模を測る必要はない(規模は既知)。・古い決まりの書き換えはこの畳み込みの一部として扱う。全部の詳しい経緯は _dev/decisions.md にある。</div>
     </div>
   </div>
 
-  <div class="node root" data-k="根:L1設計">
-    <div class="q">設計枝 L1 ── 実行時結合(G2 で L1 が射程なら伸びる)</div>
-  </div>
-  <div class="kids">
-    <div class="node open" data-k="L1a-strike-layer所有権">
-      <div class="q">Q. canonical <code>strike-layer.js</code> の所有権をどこに置くか</div>
-      <div class="fact">今 throughline も依存: rebake.py 手順4 と logic.html/briefing.html のマーカーが同じ canonical に同期。つまり ivy だけの都合で動かせない。gen 照合機構(gen=2)が既に drift を検出している。</div>
-      <div class="opt">(a) ivy が所有し throughline は ivy のを読む(依存が反転)/ (b) skills 直下など中立な場所に置き両者が読む / (c) 各自コピー + gen 照合で drift 検出(既存機構をそのまま制度化)</div>
-    </div>
-    <div class="node open" data-k="L1b-集約基盤">
-      <div class="q">Q. 集約基盤の記述 ── ivy-serve.py は既に serve.py と別実装。architecture.md の「throughline/templates/serve.py を基盤に」をどう更新するか</div>
-      <div class="opt">(a) 記述だけ現実(ivy-serve.py が本体)に合わせ、コードは動かさない / (b) serve.py 側の共通部分を ivy に寄せる / (c) 現状維持</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:L2設計">
-    <div class="q">設計枝 L2 ── <code>.lavish→.ivy</code> 改名(G2 で全部=(c) を選んだ時だけ伸びる)</div>
-  </div>
-  <div class="kids">
-    <div class="node open" data-k="L2a-改名の射程">
-      <div class="q">Q. 改名の射程 ── 他 repo(hotaru・lab_akatsuki・teardown)の稼働中 <code>.lavish</code> をどうするか</div>
-      <div class="opt">(a) 全 repo 一斉改名(他 stream の稼働 view server を壊す)/ (b) 新規は <code>.ivy</code>・既存 <code>.lavish</code> は両対応のまま(scan は既に両方を見る)/ (c) 改名しない(<code>.lavish</code> で統一)</div>
-    </div>
-    <div class="node open" data-k="L2b-集約はdir名に依存するか">
-      <div class="q">Q. そもそも集約は dir 名に依存しているか</div>
-      <div class="fact">実測: <code>/api/scan</code> は lsof で稼働 server を拾う ── dir 名に非依存。<code>/api/repos</code> は <code>.lavish</code>/<code>.ivy</code> 両方を見る(ivy-serve.py:13,15)。→ 集約のために改名は不要。改名の唯一の効能は「名の統一」。</div>
-      <div class="opt">(a) 名の統一そのものに価値がある / (b) 両対応で足りる → L2 は不要(この枝を閉じる)</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:L3設計">
-    <div class="q">設計枝 L3 ── 合成モデル / skill の独立性(fold の芯・「合成モデル再設計」の正体)</div>
-  </div>
-  <div class="kids">
-    <div class="node open" data-k="L3a-doctrine反映と重複">
-      <div class="q">Q. throughline/grill-me の SKILL.md の <code>.lavish</code>+file:// 記述の直しを、この fold でやるか既存 TODO「doctrine 反映」に畳むか</div>
-      <div class="fact">重複: TODO Active「doctrine 反映(owner ratify)」が既に file:// 廃止・lavish→Ivy を含む。二重管理になりうる。</div>
-      <div class="opt">(a) doctrine 反映に一本化し fold からは外す / (b) fold の一部として一緒に処理 / (c) 独立維持(2つの使い方を許す)</div>
-    </div>
-    <div class="node done" data-k="L3b-単体使用の可否">
-      <div class="q">Q. throughline/grill-me は ivy 無しでも単体 skill として使えるべきか(file:// で1枚 HTML を開ける独立性を残すか)</div>
-      <div class="a"><span class="you">ivy 専属へ</span> ── grill-me は方法論(gate/木/推し禁止/loop)だけの薄い skill に縮み、render/serve は ivy に一本化。構造は ai-wiki モデル(薄い root SKILL.md + <code>reference/</code> 分岐)。file:// 単体性は doctrine どおり捨てる。</div>
-      <div class="from">← owner「ai-wiki と同じように skill.md を root、他に分岐」+「既存 skill.md がごちゃごちゃ → /skill-shape も後で」</div>
-    </div>
-    <div class="node defer" data-k="実行詳細">
-      <div class="q">実行詳細(grill の決定ではなく TODO / skill-shape 側で詰める)</div>
-      <div class="trigger">L1 strike-layer の所有権(ivy へ移すか中立か)/ 第三 repo の serve(ivy が配信できない repo の briefing 経路)。トリガ: /skill-shape 着手時</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:履歴">
-    <div class="q">決着済み・既定(履歴 ── 畳まない)</div>
-    <div class="from">← _dev/decisions.md 2026-07-06〜07</div>
+  <div class="node root" data-k="根:これまで">
+    <div class="q">これまでに固まっていたこと</div>
   </div>
   <div class="kids">
     <div class="node done" data-k="A-既決">
-      <div class="q">これまでの地固め</div>
-      <div class="a">✓ 「配線を採用」= P1 は物理移設せず既存 skill を iframe 集約(コード移設は当面見送り)/ ✓ 見送り理由 = 名指し合成が広範に壊れ合成モデル再設計を伴う / ✓ 解除トリガ = owner 号令 + 専用 grill(=今この木)/ ✓ 刺し層は canonical 単一ソース化済み(gen=2・throughline/templates/strike-layer.js)/ ✓ 集約は lsof スキャンで dir 名非依存</div>
+      <div class="q">地固め</div>
+      <div class="a">最初は「コードは動かさず、既存 skill をワークベンチに埋め込んで借りる」方針だった(P1)。それを今回ひっくり返し、ivy に取り込んで旧 skill を消す方向へ。理由は上のとおり ── 借りたままだと AI が古い方を選び続けるから。</div>
     </div>
   </div>
 </main>

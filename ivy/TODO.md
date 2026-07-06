@@ -17,4 +17,4 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 - bugs/ 全 repo 必須の global 反映。[owner が再開を号令したら]
 - 「機構更新=関連ドキュメント同時更新」の規約化の置き場。[owner が置き場を決めたら]
 - 別 repo への開放(乾き条件 = Active 完走 + TODO が横断展開以外空)。[乾き条件が満ちたら]
-- 物理 fold(ivy 自蔵化): throughline/grill-me のコード取り込み・参照切り + SKILL.md の ai-wiki 型整形(方向確定 = decision-physical-fold・_dev/decisions.md 2026-07-07)。[logic 図(③)完了後]
+- 物理 fold(ivy 自蔵化 → 旧 skill 抹消): ivy を単体完結させ、grill-me・throughline・reviewserver を skill として消す + .lavish→.ivy を全 repo 一斉改名。目的 = grep で見つかる古い入口を最小化し AI の迷いを止める(decision-physical-fold・decisions.md 2026-07-07)。[logic 図(③)完了後]

@@ -21,13 +21,11 @@
   main{max-width:920px;margin:0 auto;padding:16px 24px 64px}
   .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:10px}
   .decide b{color:#8a6d1a}
-  .legend{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
-  .legend .g{color:var(--ok);font-weight:700}.legend .o{color:var(--accent);font-weight:700}
   .node{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin:8px 0;font-size:13px}
   .node.root{border-left:4px solid #6b727b;background:#f6f7f9}
   .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
   .node.open{border-left:4px solid var(--accent)}
-  .node .q{font-weight:700}
+  .node .q{font-weight:400}
   .node.open .q{color:#1c4fae}
   .node .a{margin-top:3px;font-size:12px;color:#2a4a38}
   .node .a .you{background:#fff;border:1px solid #cfe3d7;border-radius:6px;padding:1px 6px;font-size:11.5px;color:#2a4a38}
@@ -40,14 +38,7 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>grill の面を作り直す — 問いの木(例)</h1>
-  <div class="sub">埋め済みのお手本(実決定の縮約・指す層は骨組み側を参照)。</div>
-</header>
 <main>
-  <div class="decide"><b>直前の畳み:</b> 「送信したのに反応しない」— 送信は成功していた。反応しなかったのは読むタイミングが chat 発言時だけだったから → 保存を見張る番犬を起動した。</div>
-  <div class="legend"><span class="g">緑</span> = 答え済み(引用で残す) / <span class="o">青</span> = 開いている問い / ←はどの答えから生まれたか。</div>
-
   <h2><span>問いの木</span><span class="n">履歴ごと辿れる</span></h2>
 
   <div class="node root">
