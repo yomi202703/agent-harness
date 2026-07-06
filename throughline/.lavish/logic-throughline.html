@@ -89,6 +89,17 @@
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:vertical}
   .pr .edit-badge{font-size:10.5px;color:#2c7a4b;background:#eef6f1;border:1px solid #cfe3d7;border-radius:7px;padding:1px 8px;margin-left:8px}
   .pr .edit-badge.off{color:#c0392b;background:#fdeeec;border-color:#f0c6bf}
+
+  body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
+  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
+  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send:active{transform:translateY(1px)}
+
   code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
   footer{max-width:900px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
 </style>
@@ -98,9 +109,9 @@
   <h1>throughline — この仕組みは今こう動く</h1>
   <div class="sub">状態の羅列でなく「今こう動く」を1枚の図で。決まりは図に溶かし、駆動プロンプトは下に全文そのまま。</div>
 </header>
-<main>
-  <div class="stamp">
-    <span>ソースの版 <span class="rev">ac3a1c692bea</span></span><span>2026-07-03 時点</span>
+<main data-strikes=".lavish/logic-throughline.strikes.md">
+  <div class="stamp" data-hash-src="SKILL.md templates/logic.html">
+    <span>ソースの版 <span class="rev">4cff3e214884</span></span><span>2026-07-06 時点</span>
     <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
   </div>
 
@@ -161,10 +172,11 @@
           <div class="core">人がブラウザで読む。版が食い違えば「古い」と分かる</div>
         </div>
         <div class="pin"><span class="tag">決まり</span><span class="pt">読むだけ・例外は指示文ブロック</span>
-          <div class="pd">ページは読むだけ。ただし指示文の全文ブロックだけは、配る小サーバー越しに開くとその場で編集でき、Cmd+S で元のファイルに保存される(正はあくまでファイル側)。ファイルが先に変わっていたら保存は拒否される。</div>
+          <div class="pd">ページは読むだけ。ただし指示文の全文ブロックだけは、配る小サーバー越しに開くとその場で編集でき、Cmd+S で元のファイルに保存される(正はあくまでファイル側)。ファイルが先に変わっていたら保存は拒否される。また、ページのどこもクリックで一言が書け、右下の送信で AI に届く ── 図の本文を直接書き換えるのではなく、AI が起きて直す。</div>
           <details class="why"><summary><span>背景</span></summary>
             <div class="wb">AI の書いた指示文は人が磨く必要があり、読むたびにページからエディタへ移るのが手間だった。ページ側に編集の手を付け、保存先を元ファイルにすることで、真実の置き場を変えずに面移動だけを消した。焼き直しても編集は残る(焼き直しは元ファイルから読み直すから)。説明の地の文は生成物なので編集面にしない。</div></details>
         </div>
+        <div class="branch">↺ 読み手がどこでも一言を刺す → 送信で AI が起き、元ネタと突き合わせて図を直す</div>
       </div>
     </div>
 
@@ -183,27 +195,32 @@
     <span class="ph">② 加工を駆動 — throughline の指示文(全文)</span>
     <pre>---
 name: throughline
-description: いま動いている仕組みを、一般エンジニアが読んで分かる単一HTML 1枚の図に起こす/更新する ── 源→加工→出力→受け手の流れを図で描き、設計の決まりは別立てにせず図に注釈で溶かす。駆動するプロンプトはファイル本文を逐語で全文埋め込む(要約しない)。決定の理由は各決まりに畳んだ背景トグルで添える。経緯を時系列で辿る物語でも決定台帳の焼き直しでもなく、今どう動くかの1枚。今のロジックを分かりやすく1枚に説明・最新化したい時に使う。
+description: いま動いている仕組みを、一般エンジニアが読んで分かる単一HTML 1枚の図に起こす/更新する ── 対象の実構造(流れ・帰還ループ・中心にある成果物)に合う形で図を描き、設計の決まりは別立てにせず図に注釈で溶かす。駆動するプロンプトはファイル本文を逐語で全文埋め込む(要約しない)。決定の理由は各決まりに畳んだ背景トグルで添える。経緯を時系列で辿る物語でも決定台帳の焼き直しでもなく、今どう動くかの1枚。今のロジックを分かりやすく1枚に説明・最新化したい時に使う。
 ---
 
 # throughline
 
 ## 出力(1枚を最新化する)
 
-- 問い = 今どう動くか。源 = 今のコード/設計/プロンプト(台帳ではなくコードを読んで起こす)。形 = 上から下へ縦一列の流れ図(源→加工→出力→受け手)。設計の決まりは別立てにせず図に注釈で溶かす ── 段に紐づく決まりはその段の右にピン留め、全体にかかる決まりは図の外枠。駆動プロンプトは全文。文字で覆わず構造は図で見せる。
-- template = templates/logic.html。お手本 = `.lavish/logic-throughline.html`(throughline 自身の埋め済み view)。
-- view≠真実(生成物)・単一HTML・file:// で開ける・描画には触れない。更新 = ソースを見て作り直し上書き。
-- view は読むだけ。例外は `data-src` 付き逐語ブロックのみ ── serve.py 配信時に編集可になり、Cmd+S で元 .md に書き戻す(真実は .md のまま)。散文は編集面にしない。
+- 問い = 今どう動くか。源 = 今のコード/設計/プロンプト(台帳ではなくコードを読んで起こす)。形 = 対象の実構造から選ぶ ── 固定の段(源→加工→出力→受け手)に流し込まない。一方向の加工なら縦一列、帰還があればループごと、成果物が中心なら中心に据えて、そのまま描く。設計の決まりは別立てにせず図に注釈で溶かす ── 要素に紐づく決まりはその要素の傍にピン留め、全体にかかる決まりは図の外枠。駆動プロンプトは全文。文字で覆わず構造は図で見せる。
+- view≠真実(生成物)・単一HTML・外部依存ゼロ(file:// で開ける)。更新 = ソースを見て作り直し上書き。
+- view は読むだけ。編集面の例外は `data-src` 付き逐語ブロックのみ ── serve.py 配信時に編集可になり、Cmd+S で元 .md に書き戻す(真実は .md のまま)。散文は編集面にしない。刺し(strikes)は編集でなく生成物への反論の送信 ── 直しループの節に従う。
 
 ## 作り方
 
-骨組み templates/logic.html をコピーして埋める。密度・声・トグル/逐語の見え方は満タンのお手本 `.lavish/logic-throughline.html` を見る ── お手本は丸ごとコピーしない(中身が固有で残留する)。
+骨組み templates/logic.html をコピーして埋める。密度・声・トグル/逐語の見え方は満タンのお手本 `.lavish/logic-throughline.html` を見る ── お手本は丸ごとコピーしない(中身が固有で残留する)。実構造が骨組みの縦一列に合わない時は段組みに縛られず形を変える ── その場合も、先頭の版刻印・逐語 `.pr` ブロック・背景トグル・平易語の枠は保つ。
 
-1. 今のコード/設計を読み、「この仕組みは今こう動く」を html-deck の規律で削って1枚の図にする。状態の羅列でなく、仕組み(データの流れ・構造)を図で見せる ── 文字チップで覆わず、段=ノード・段の間=ラベル付き矢印。設計の決まりは別セクションにせず、関係する段への注釈として溶かす(全体にかかる決まりは外枠へ)。
-2. 仕組みを駆動するプロンプトファイルがあれば、その本文を逐語で全文埋め込む。要約しない(言い換えると別物になる)。複数あれば、どの段を駆動するかを添えて各々全文。プロンプト以外の源(ルール/spec/設定)は平易に要約する ── 逐語にするのはプロンプト本文だけ。プロンプトが repo 内の .md 単体ファイルなら、その `.pr` ブロックに `data-src`(repo ルートからの相対パス)を刻む ── 配信時に編集面になる。コード内の文字列リテラル等ファイルでないプロンプトには刻まない。
-3. 本文(導入・流れ図の各段・段に溶かした決まりの注釈〔背景トグル任意〕・外枠の全体注釈・プロンプト全文ブロック)を差し替える。座標は手書きせず、埋めるのは語・矢印の動詞・どの段に何の注釈が付くか ── 整列と矢印は CSS 任せ。描画(CSS)には触れない。
+1. 今のコード/設計を読み、「この仕組みは今こう動く」を html-deck の規律で削って1枚の図にする。状態の羅列でなく、仕組み(データの流れ・構造)を図で見せる ── 文字チップで覆わず、実体=ノード・実体の間=ラベル付き矢印(帰還・分岐も省かず辺にする)。設計の決まりは別セクションにせず、関係する要素への注釈として溶かす(全体にかかる決まりは外枠へ)。
+2. 仕組みを駆動するプロンプトファイルがあれば、その本文を逐語で全文埋め込む。要約しない(言い換えると別物になる)。複数あれば、どの要素を駆動するかを添えて各々全文。プロンプト以外の源(ルール/spec/設定)は平易に要約する ── 逐語にするのはプロンプト本文だけ。プロンプトが repo 内の .md 単体ファイルなら、その `.pr` ブロックに `data-src`(repo ルートからの相対パス)を刻む ── 配信時に編集面になる。コード内の文字列リテラル等ファイルでないプロンプトには刻まない。
+3. 本文(導入・図の各要素・要素に溶かした決まりの注釈〔背景トグル任意〕・外枠の全体注釈・プロンプト全文ブロック)を差し替える。骨組みを使う場合、座標は手書きせず、埋めるのは語・矢印の動詞・どの要素に何の注釈が付くか ── 整列と矢印は CSS 任せで、描画(CSS)には触れない。
 4. ある決まりが「過去にこう決めたから今こう」である時、その背景を畳んだトグル(JS 不要の素の `&lt;details&gt;`・既定は閉)を注釈の中に添える。中身は経緯の記録から平易語で起こす。これは今の選択への「なぜ?」であって時系列の物語ではない。背景の無い決まりには付けない。
-5. 鮮度 = ソース(コード/プロンプト)のハッシュをページに刻む。今のハッシュと違えば「古い」と表示して作り直す。時刻でなく中身のハッシュで判定。
+5. 鮮度 = ソース(コード/プロンプト)のハッシュをページに刻む。今のハッシュと違えば「古い」と表示して作り直す。時刻でなく中身のハッシュで判定。ハッシュ対象のファイル列(repo ルート相対・連結順)は stamp の `data-hash-src` に刻む。逐語ブロック・ハッシュ・日付だけの機械焼き直しは `scripts/rebake.py &lt;view.html&gt;` で回す ── 図や散文の直しはスクリプトに任せず自分でやる。
+
+## ページ駆動の直しループ
+
+- view を焼く/更新する時、`&lt;main&gt;` の `data-strikes` に repo ルート相対の `.lavish/logic-&lt;slug&gt;.strikes.md` を刻み、空ファイルを同時に作る。serve.py 越しに開くと任意の要素をクリックで一言が書け、右下の送信で strikes ファイルに入る。逐語ブロックの Cmd+S とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。
+- 焼いた/更新したら、strikes ファイルが空でなくなったら exit する background watcher を起動する(送信でこちらが起きる)。起きたら: 各刺しをソース(コード/プロンプト)と突き合わせて view に畳む ── 図や散文が実際と違えば直す、刺しがソース側の問題を暴いていれば view でなく chat/TODO に浮上させる(コードを黙って直さない)。畳んだら strikes を空に戻し、ページを上書きし、watcher を再起動。chat は沈黙が既定。
+- 決着(凍結)は無い ── view は常設。watcher はセッションの間だけ生き、残った刺しは次にこの view を触る時に冒頭で読んで先に畳む。
 
 ## language ルール
 
@@ -218,12 +235,13 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
 - `handoffs/` 下には置かない ── そこは handoff の契約の領分、ここは人が読む派生ビュー。
 - slug は仕組みの名から引いた短い英数。file:// で開けば動く(外部依存なし)。
 - `.lavish/` を localhost に配る時は、repo の `.lavish/serve.sh` が cwd を `.lavish` に固定して templates/serve.py を呼ぶ(配信+逐語ブロックの保存受け。口と保存の制約はファイル冒頭コメント)。
-- 置き場と firewall 分類は repo-shape が定める。`.lavish/` の view は再生成物だが意図的に commit する。ここはビューの中身だけを作り、スロット配置は repo-shape に委ねる。
+- 置き場と firewall 分類は repo-shape が定める(ここはビューの中身だけを作る)。`.lavish/` の view は再生成物だが意図的に commit する。
 
 ## 切り分け(throughline / grill-me)
 
 - throughline = 記述(既存の仕組みが今どう動くか)、grill-me = 決定(作る前に何を決めるか)。この view に決定・計画の内容を混ぜない ── それは grill-me のジャンル。
-- 単一HTMLの描画規律(自己完結・`.lavish/` の家・鮮度=中身のハッシュ・平易語で逐語ブロックだけ例外・CSS様式は触らない)はここに属し、grill-me はこれを前提にする。</pre>
+- 単一HTMLの描画規律(自己完結・`.lavish/` の家・鮮度=中身のハッシュ・平易語で逐語ブロックだけ例外・CSS様式は触らない)はここに属し、grill-me はこれを前提にする。
+</pre>
   </div>
 </main>
 <script>
@@ -273,8 +291,133 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
   });
 })();
 </script>
+<script>
+/* 指す層 — この <script> は描画層の一部、触らず据え置く。
+   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
+   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
+   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
+   逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
+(function(){
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  var main = document.querySelector('main[data-strikes]');
+  if (!main) return;
+  var src = main.getAttribute('data-strikes');
+  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  var DKEY = 'anno-draft:' + location.pathname;
+  var badge = document.createElement('div');
+  badge.className = 'strike-save';
+  document.body.appendChild(badge);
+  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw 0; return r.json(); })
+    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
+    .catch(function(){ badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); });
+
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
+    });
+    return st;
+  }
+  function draft(){
+    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
+    Object.keys(state).forEach(function(k){
+      var s = state[k];
+      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
+      if (n && n.trim()) d.rows[k] = n;
+    });
+    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+  function openUI(host, key, focus){
+    var s = state[key] = state[key] || {};
+    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+    var box = document.createElement('div'); box.className = 'anno-ui';
+    var note = document.createElement('input'); note.className = 'snote';
+    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+    box.appendChild(note);
+    if (host.appendChild) host.appendChild(box);
+    s.ui = {box: box, noteEl: note};
+    note.addEventListener('input', draft);
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (focus) note.focus();
+  }
+  function init(st){
+    document.body.classList.add('anno');
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+    if (saved) {
+      Object.keys(saved.rows || {}).forEach(function(k){
+        st.rows[k] = st.rows[k] || {};
+        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
+      });
+      if (!st.free && saved.free) st.free = saved.free;
+    }
+    Object.keys(st.rows).forEach(function(key){
+      state[key] = {note: st.rows[key].note};
+      var el = null;
+      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
+    });
+    document.addEventListener('click', function(e){
+      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var t = keyFor(e.target);
+      openUI(t.host, t.key, true);
+    });
+    var h = document.createElement('h2');
+    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
+    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
+    freeTa.addEventListener('input', draft);
+    main.appendChild(h); main.appendChild(freeTa);
+    var send = document.createElement('button');
+    send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
+    send.addEventListener('click', doSave);
+    document.body.appendChild(send);
+    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
+  }
+  function serialize(){
+    var out = ['# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)'];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+      if (n) out.push('- [' + key + '] メモ: ' + n);
+    });
+    out.push('## 自由記述');
+    out.push(freeTa.value.trim());
+    return out.join('\n') + '\n';
+  }
+  function flash(msg, bad){
+    badge.textContent = msg; badge.classList.toggle('off', !!bad);
+  }
+  async function doSave(){
+    var r = null;
+    try {
+      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
+    } catch (e2) {}
+    if (r && r.ok) {
+      baseSha = (await r.json()).sha;
+      try { localStorage.removeItem(DKEY); } catch (e3) {}
+      flash('送信した — agent が起きて直す。ページが変わったら Cmd-R');
+    }
+    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+    else { flash('送信失敗 — サーバーに届かない', true); }
+  }
+})();
+</script>
 <footer>
-  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>ac3a1c692bea</code>、違えば作り直す。
+  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>4cff3e214884</code>、違えば作り直す。
 </footer>
 </body>
 </html>

@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+# throughline rebake — 逐語ブロック・鮮度ハッシュ・日付の機械焼き直し(決定論部分のみ)。
+# 図や散文の中身は直さない ── それは LLM(/throughline)の仕事。これがやるのは3つだけ:
+#   1. .pr[data-src] の <pre> を、repo ルート相対のソースファイルの今の中身(HTML エスケープ)で差し替え
+#   2. .stamp の data-hash-src(repo ルート相対・空白区切り・連結順)のファイルを連結した
+#      sha256 先頭12桁を新ハッシュとし、旧ハッシュ(.rev の中身)の全出現を置換
+#   3. 「YYYY-MM-DD 時点」を今日に
+# 使い方: python3 ~/.claude/skills/throughline/scripts/rebake.py <view.html>
+#   repo ルート = view を含む .lavish の親(serve.py と同じ規約)
+import datetime
+import hashlib
+import html
+import os
+import re
+import sys
+
+
+def main():
+    view = os.path.realpath(sys.argv[1])
+    root = os.path.dirname(os.path.dirname(view))  # .lavish の親
+    t = open(view, encoding="utf-8").read()
+
+    # 1. 逐語ブロック差し替え
+    def repl_pr(m):
+        path = os.path.join(root, m.group("src"))
+        body = html.escape(open(path, encoding="utf-8").read(), quote=False)
+        return m.group("head") + body + "</pre>"
+
+    t, n = re.subn(
+        r'(?P<head><div class="pr" data-src="(?P<src>[^"()]+)">.*?<pre>).*?</pre>',
+        repl_pr, t, flags=re.S)
+
+    # 2. 鮮度ハッシュ
+    m = re.search(r'<div class="stamp" data-hash-src="(?P<srcs>[^"]+)">', t)
+    if not m or m.group("srcs").startswith("("):
+        sys.exit("stamp に data-hash-src が無い/未差し替え ── ハッシュ対象(repo ルート相対・空白区切り)を刻んでから")
+    blob = b"".join(open(os.path.join(root, s), "rb").read() for s in m.group("srcs").split())
+    new = hashlib.sha256(blob).hexdigest()[:12]
+    old_m = re.search(r'<span class="rev">([0-9a-f]{12})</span>', t)
+    if not old_m:
+        sys.exit(".rev の旧ハッシュ(12桁hex)が見つからない")
+    old = old_m.group(1)
+    t = t.replace(old, new)
+
+    # 3. 日付
+    today = datetime.date.today().isoformat()
+    t = re.sub(r"\d{4}-\d{2}-\d{2} 時点", today + " 時点", t)
+
+    open(view, "w", encoding="utf-8").write(t)
+    print(f"rebake: 逐語 {n} ブロック / 版 {old} → {new} / {today} 時点 / {os.path.relpath(view, root)}")
+
+
+if __name__ == "__main__":
+    main()

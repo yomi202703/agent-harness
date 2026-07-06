@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<!--
+  試作D — throughline logic view を「地下鉄路線図」の文法で描く実験。
+  固定の段(源→加工→出力→受け手)を捨て、実際の構造 = 3本の線(焼き線・書き戻し線・鮮度線)と
+  乗換駅(指示文ファイル・窯・ブラウザ)として描く。正本は logic-throughline.html(据置)。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試作D: 路線図 — throughline は今こう動く</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--accent:#2d6cdf;
+    --bake:#2d6cdf;--wb:#7a3ea8;--stale:#c0392b;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top h1{margin:0;font-size:17px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  .proto-badge{display:inline-block;font-size:10.5px;font-weight:700;color:#1f2429;background:#ffd666;border-radius:6px;padding:1px 8px;margin-left:10px;vertical-align:2px}
+  main{max-width:1040px;margin:0 auto;padding:16px 24px 56px}
+  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
+    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:14px}
+  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
+  .board{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;margin:0 0 6px;overflow-x:auto}
+  .board svg{display:block;width:100%;height:auto;min-width:820px}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+  .note{font-size:12px;color:var(--muted);margin:8px 0 0}
+  code{font-family:ui-monospace,monospace;font-size:11.5px;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  footer{max-width:1040px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>throughline — この仕組みは今こう動く<span class="proto-badge">試作D: 路線図</span></h1>
+  <div class="sub">固定の段を捨てた実験 — 実際の構造を3本の路線と乗換駅で。指示文ファイルと窯とブラウザが乗換駅。</div>
+</header>
+<main>
+  <div class="stamp">
+    <span>ソースの版 <span class="rev">b196373ff507</span></span><span>2026-07-04 時点</span>
+    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+  </div>
+
+  <div class="board">
+  <svg viewBox="0 0 1040 560" role="img" aria-label="throughline 路線図">
+    <!-- ═══ 凡例 ═══ -->
+    <g>
+      <rect x="760" y="24" width="256" height="122" rx="10" fill="#fbfcfd" stroke="#d7dce1"/>
+      <line x1="776" y1="48" x2="812" y2="48" stroke="#2d6cdf" stroke-width="6" stroke-linecap="round"/>
+      <text x="822" y="52" font-size="11.5" fill="#1a1d21">焼き線 — 源を読んで1枚にする</text>
+      <line x1="776" y1="74" x2="812" y2="74" stroke="#7a3ea8" stroke-width="6" stroke-linecap="round"/>
+      <text x="822" y="78" font-size="11.5" fill="#1a1d21">書き戻し線 — 指示文だけ人が直せる</text>
+      <line x1="776" y1="100" x2="812" y2="100" stroke="#c0392b" stroke-width="5" stroke-dasharray="8 5" stroke-linecap="round"/>
+      <text x="822" y="104" font-size="11.5" fill="#1a1d21">鮮度線 — 版ズレの検知と焼き直し</text>
+      <circle cx="794" cy="126" r="8" fill="#fff" stroke="#1a1d21" stroke-width="2.5"/>
+      <circle cx="794" cy="126" r="3.5" fill="#fff" stroke="#1a1d21" stroke-width="1.5"/>
+      <text x="822" y="130" font-size="11.5" fill="#1a1d21">乗換駅 — 複数の線が触れる場所</text>
+    </g>
+
+    <!-- ═══ 鮮度線(赤・点線) 指示文/源 → 版が食い違う → 「古い」 → 窯へ ═══ -->
+    <path d="M100,300 L100,120 L170,50 L470,50 L560,140 L560,286"
+      fill="none" stroke="#c0392b" stroke-width="5" stroke-dasharray="9 6" stroke-linejoin="round" stroke-linecap="round" opacity=".85"/>
+
+    <!-- ═══ 焼き線(青) 3つの源 → 窯 → 1枚 → 小サーバー → ブラウザ ═══ -->
+    <!-- 枝1: コードと設計 -->
+    <path d="M100,230 L200,230 L270,300" fill="none" stroke="#2d6cdf" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- 枝2: 指示文ファイル(乗換) -->
+    <path d="M100,300 L560,300" fill="none" stroke="#2d6cdf" stroke-width="7" stroke-linecap="round"/>
+    <!-- 枝3: 経緯の記録 -->
+    <path d="M100,370 L200,370 L270,300" fill="none" stroke="#2d6cdf" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+    <!-- 本線続き: 1枚 → 小サーバー → ブラウザ -->
+    <path d="M560,300 L940,300" fill="none" stroke="#2d6cdf" stroke-width="7" stroke-linecap="round"/>
+    <!-- 直通(file://)バイパス: 1枚 → ブラウザ(小サーバーを飛ばす) -->
+    <path d="M560,300 L620,240 L880,240 L940,300" fill="none" stroke="#2d6cdf" stroke-width="2.5" stroke-dasharray="6 5" stroke-linejoin="round" opacity=".7"/>
+    <text x="750" y="230" font-size="10.5" fill="#2d6cdf" text-anchor="middle">直通(そのまま開く・編集は不可)</text>
+
+    <!-- ═══ 書き戻し線(紫) ブラウザ → 保存の関門 → 指示文ファイル ═══ -->
+    <path d="M940,300 L940,410 L880,470 L240,470 L100,410 L100,300"
+      fill="none" stroke="#7a3ea8" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+
+    <!-- ═══ 駅 ═══ -->
+    <!-- 終端: コードと設計 -->
+    <rect x="88" y="222" width="16" height="16" rx="4" fill="#fff" stroke="#2d6cdf" stroke-width="3"/>
+    <text x="115" y="212" font-size="12.5" font-weight="700" fill="#1a1d21">コードと設計</text>
+    <!-- 乗換: 指示文ファイル(焼き線×書き戻し線×鮮度線) -->
+    <circle cx="100" cy="300" r="11" fill="#fff" stroke="#1a1d21" stroke-width="3.5"/>
+    <circle cx="100" cy="300" r="5" fill="#fff" stroke="#1a1d21" stroke-width="2"/>
+    <text x="122" y="288" font-size="13" font-weight="700" fill="#1a1d21">指示文ファイル</text>
+    <!-- 終端: 経緯の記録 -->
+    <rect x="88" y="362" width="16" height="16" rx="4" fill="#fff" stroke="#2d6cdf" stroke-width="3"/>
+    <text x="115" y="396" font-size="12.5" font-weight="700" fill="#1a1d21">経緯の記録</text>
+
+    <!-- 鮮度線の途中駅 -->
+    <circle cx="320" cy="50" r="7" fill="#fff" stroke="#c0392b" stroke-width="3"/>
+    <text x="320" y="34" font-size="12" font-weight="700" fill="#c0392b" text-anchor="middle">版が食い違う</text>
+    <circle cx="470" cy="50" r="7" fill="#fff" stroke="#c0392b" stroke-width="3"/>
+    <text x="482" y="34" font-size="12" font-weight="700" fill="#c0392b" text-anchor="middle">「古い」と表示</text>
+    <text x="590" y="165" font-size="10.5" fill="#c0392b">焼き直しへ</text>
+
+    <!-- 窯(乗換: 焼き線×鮮度線) -->
+    <circle cx="560" cy="248" r="0" fill="none"/>
+    <circle cx="560" cy="300" r="0" fill="none"/>
+    <g>
+      <circle cx="560" cy="300" r="11" fill="#fff" stroke="#1a1d21" stroke-width="3.5"/>
+      <circle cx="560" cy="300" r="5" fill="#fff" stroke="#1a1d21" stroke-width="2"/>
+      <text x="540" y="280" font-size="13" font-weight="700" fill="#1a1d21" text-anchor="end">窯(AIが焼く)</text>
+      <text x="560" y="332" font-size="10.5" fill="#6b727b" text-anchor="middle">平易語に削り、指示文は</text>
+      <text x="560" y="346" font-size="10.5" fill="#6b727b" text-anchor="middle">逐語のまま1枚に詰める</text>
+    </g>
+
+    <!-- 1枚(ページ) -->
+    <circle cx="700" cy="300" r="9" fill="#fff" stroke="#2d6cdf" stroke-width="3.5"/>
+    <text x="700" y="278" font-size="13" font-weight="700" fill="#1a1d21" text-anchor="middle">1枚のページ</text>
+    <text x="700" y="332" font-size="10.5" fill="#6b727b" text-anchor="middle">定位置に常駐・</text>
+    <text x="700" y="346" font-size="10.5" fill="#6b727b" text-anchor="middle">先頭に源の版を刻む</text>
+
+    <!-- 小サーバー -->
+    <circle cx="830" cy="300" r="9" fill="#fff" stroke="#2d6cdf" stroke-width="3.5"/>
+    <text x="830" y="278" font-size="13" font-weight="700" fill="#1a1d21" text-anchor="middle">小サーバー</text>
+
+    <!-- ブラウザ(乗換: 焼き線×書き戻し線) -->
+    <circle cx="940" cy="300" r="11" fill="#fff" stroke="#1a1d21" stroke-width="3.5"/>
+    <circle cx="940" cy="300" r="5" fill="#fff" stroke="#1a1d21" stroke-width="2"/>
+    <text x="940" y="278" font-size="13" font-weight="700" fill="#1a1d21" text-anchor="middle">ブラウザ(人)</text>
+
+    <!-- 書き戻し線の途中駅 -->
+    <circle cx="940" cy="410" r="7" fill="#fff" stroke="#7a3ea8" stroke-width="3"/>
+    <text x="920" y="414" font-size="12" font-weight="700" fill="#7a3ea8" text-anchor="end">指示文ブロックを直す(Cmd+S)</text>
+    <circle cx="560" cy="470" r="7" fill="#fff" stroke="#7a3ea8" stroke-width="3"/>
+    <text x="560" y="496" font-size="12" font-weight="700" fill="#7a3ea8" text-anchor="middle">保存の関門</text>
+    <text x="560" y="512" font-size="10.5" fill="#6b727b" text-anchor="middle">読んだ時の版と照合 — 先に変わっていたら通さない(409)</text>
+    <circle cx="240" cy="470" r="7" fill="#fff" stroke="#7a3ea8" stroke-width="3"/>
+    <text x="240" y="496" font-size="12" font-weight="700" fill="#7a3ea8" text-anchor="middle">丸ごと置換</text>
+    <text x="240" y="512" font-size="10.5" fill="#6b727b" text-anchor="middle">正はファイル側のまま</text>
+
+    <!-- 一周の説明 -->
+    <text x="30" y="542" font-size="11" fill="#6b727b">一周すると: 指示文を直す → 元ファイルが変わる → 鮮度線が「古い」を灯す → 窯が焼き直す。</text>
+    <text x="30" y="557" font-size="11" fill="#6b727b">指示文ファイルは文言がそのまま挙動になる(だから乗換駅)。地の文と図に降車口は無い(生成物・直すなら源から)。</text>
+  </svg>
+  </div>
+
+  <p class="note">この案の性格: 段の順番でなく「路線と乗換」で構造を語る。ループが路線として自然に描ける・遊び心がある / 代償: 初見で読み方の学習が一拍要る、駅が増えると破綻しやすい。指示文の全文(逐語)ブロックは省略 — 位置づけは試作Aの末尾と同じ。</p>
+</main>
+<footer>
+  試作D(路線図の文法)。正本は logic-throughline.html。ソースの版 <code>b196373ff507</code>、違えば作り直す。
+</footer>
+</body>
+</html>

@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!--
+  試作F — throughline logic view を「動く図」で描く実験。
+  固定の段を捨て、実際の営み(焼く→読む→直す→古くなる→焼き直す)を
+  16秒で一周するアニメーションにする。JS不要 — SVGの標準アニメーションのみ(自己完結)。
+  正本は logic-throughline.html(据置)。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試作F: 動く図 — throughline は今こう動く</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--accent:#2d6cdf;
+    --gen:#2d6cdf;--human:#2c7a4b;--note:#7a3ea8;--stale:#c0392b;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top h1{margin:0;font-size:17px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  .proto-badge{display:inline-block;font-size:10.5px;font-weight:700;color:#1f2429;background:#ffd666;border-radius:6px;padding:1px 8px;margin-left:10px;vertical-align:2px}
+  main{max-width:1040px;margin:0 auto;padding:16px 24px 56px}
+  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
+    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:14px}
+  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
+  .board{border:1px solid var(--line);border-radius:12px;background:#fff;padding:10px;margin:0 0 6px;overflow-x:auto}
+  .board svg{display:block;width:100%;height:auto;min-width:820px}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+  .note{font-size:12px;color:var(--muted);margin:8px 0 0}
+  code{font-family:ui-monospace,monospace;font-size:11.5px;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  footer{max-width:1040px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>throughline — この仕組みは今こう動く<span class="proto-badge">試作F: 動く図</span></h1>
+  <div class="sub">構造でなく「営み」を見せる実験 — 焼く→読む→直す→古くなる→焼き直す、を16秒で一周し続ける。</div>
+</header>
+<main>
+  <div class="stamp">
+    <span>ソースの版 <span class="rev">b196373ff507</span></span><span>2026-07-04 時点</span>
+    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+  </div>
+
+  <div class="board">
+  <svg viewBox="0 0 1000 620" role="img" aria-label="throughline の営みのアニメーション">
+    <!-- ═══ いま何の場面か(上部キャプション・場面ごとに入れ替わる) ═══ -->
+    <g font-size="14" font-weight="700" text-anchor="middle">
+      <text x="500" y="36" fill="#2d6cdf" opacity="0">1. AIが源を読み、平易語に削って1枚に焼く
+        <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;0.20;0.23;1"/></text>
+      <text x="500" y="36" fill="#6b727b" opacity="0">2. 人はブラウザで読む — そのまま開いても、小サーバー越しでも
+        <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.23;0.25;0.40;0.43;1"/></text>
+      <text x="500" y="36" fill="#7a3ea8" opacity="0">3. 指示文ブロックだけはページ上で直して Cmd+S — 保存先は元ファイル
+        <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.43;0.45;0.65;0.68;1"/></text>
+      <text x="500" y="36" fill="#c0392b" opacity="0">4. 源が変わった → 版がズレて「古い」→ AIが焼き直して新しくなる
+        <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0" keyTimes="0;0.68;0.70;0.97;1"/></text>
+    </g>
+
+    <!-- ═══ 道(静的なガイド線) ═══ -->
+    <g fill="none" stroke="#e3e8ed" stroke-width="2.5">
+      <path id="pIn1" d="M210,262 C300,230 320,140 360,92"/>
+      <path id="pIn2" d="M210,322 C310,300 330,160 362,110"/>
+      <path id="pIn3" d="M210,382 C330,360 345,200 385,118"/>
+      <path id="pOut" d="M455,118 C475,180 495,220 515,268"/>
+      <path id="pServe1" d="M575,392 C600,432 622,452 658,472"/>
+      <path id="pServe2" d="M842,468 C880,440 876,400 866,362"/>
+      <path id="pDirect" d="M642,312 L798,312"/>
+      <path id="pEdit" d="M822,362 C792,420 772,450 742,468"/>
+      <path id="pWB" d="M638,502 C400,572 128,520 124,348"/>
+    </g>
+    <!-- 道の名前(静的・小さく) -->
+    <g font-size="10" fill="#9aa2ab">
+      <text x="268" y="180">読む</text>
+      <text x="492" y="196">焼く</text>
+      <text x="588" y="440">配る</text>
+      <text x="892" y="420">読む</text>
+      <text x="736" y="430" fill="#7a3ea8">Cmd+S</text>
+      <text x="330" y="560" fill="#7a3ea8">丸ごと置換(先に変わっていたら409で拒否)</text>
+      <text x="716" y="300">そのまま開く</text>
+    </g>
+
+    <!-- ═══ 建物 ═══ -->
+    <!-- 源 -->
+    <g>
+      <text x="40" y="228" font-size="11" font-weight="700" fill="#8a929b">源(これが正)</text>
+      <rect x="40" y="240" width="170" height="44" rx="8" fill="#fff" stroke="#1f2429" stroke-width="1.4"/>
+      <text x="54" y="266" font-size="12" fill="#1a1d21">コードと設計</text>
+      <rect id="mdbox" x="40" y="300" width="170" height="44" rx="8" fill="#fff" stroke="#1f2429" stroke-width="2">
+        <animate attributeName="stroke" dur="16s" repeatCount="indefinite"
+          values="#1f2429;#1f2429;#7a3ea8;#7a3ea8;#1f2429;#1f2429" keyTimes="0;0.62;0.64;0.70;0.73;1"/>
+      </rect>
+      <text x="54" y="326" font-size="12" font-weight="700" fill="#1a1d21">指示文ファイル</text>
+      <rect x="40" y="360" width="170" height="44" rx="8" fill="#fff" stroke="#1f2429" stroke-width="1.4"/>
+      <text x="54" y="386" font-size="12" fill="#1a1d21">経緯の記録</text>
+    </g>
+
+    <!-- AI(窯) -->
+    <rect x="360" y="60" width="180" height="58" rx="10" fill="#fff" stroke="#2d6cdf" stroke-width="1.8"/>
+    <text x="450" y="84" font-size="13" font-weight="700" fill="#2d6cdf" text-anchor="middle">AI(窯)</text>
+    <text x="450" y="102" font-size="10.5" fill="#6b727b" text-anchor="middle">読んで削って焼く</text>
+
+    <!-- この1枚(中心) -->
+    <rect x="420" y="270" width="220" height="122" rx="10" fill="#fdfefe" stroke="#3a3f45" stroke-width="2"/>
+    <text x="530" y="296" font-size="13" font-weight="700" fill="#1a1d21" text-anchor="middle">この1枚(定位置に常駐)</text>
+    <text x="530" y="314" font-size="10" fill="#6b727b" text-anchor="middle">単一ファイル・外部依存ゼロ</text>
+    <rect x="438" y="330" width="130" height="22" rx="5" fill="#eef3f8" stroke="#d4e0ec"/>
+    <text x="446" y="345" font-size="10" fill="#3a3f45">版 <tspan font-family="ui-monospace,monospace" font-weight="700" fill="#2d6cdf">b196373f…</tspan></text>
+    <g opacity="0">
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite"
+        values="0;0;1;1;0;0" keyTimes="0;0.68;0.70;0.88;0.91;1"/>
+      <rect x="576" y="330" width="46" height="22" rx="5" fill="#c0392b"/>
+      <text x="599" y="345" font-size="11" font-weight="700" fill="#fff" text-anchor="middle">古い</text>
+    </g>
+    <text x="530" y="376" font-size="9.5" fill="#9aa2ab" text-anchor="middle">地の文と図は生成物(編集不可) / 逐語ブロックだけ編集面</text>
+
+    <!-- 人 -->
+    <rect x="800" y="270" width="160" height="92" rx="10" fill="#eef6f1" stroke="#2c7a4b" stroke-width="1.8"/>
+    <text x="880" y="300" font-size="13" font-weight="700" fill="#2c7a4b" text-anchor="middle">人(ブラウザ)</text>
+    <text x="880" y="320" font-size="10.5" fill="#3a3f45" text-anchor="middle">読む。指示文だけ直せる</text>
+
+    <!-- 小サーバー -->
+    <rect x="640" y="470" width="200" height="58" rx="10" fill="#f8f4fc" stroke="#7a3ea8" stroke-width="1.8"/>
+    <text x="740" y="494" font-size="13" font-weight="700" fill="#7a3ea8" text-anchor="middle">小サーバー</text>
+    <text x="740" y="512" font-size="10" fill="#6b727b" text-anchor="middle">配る / 読ませる / 保存を受ける</text>
+
+    <!-- ═══ 動く粒 ═══ -->
+    <!-- 場面1: 焼く -->
+    <circle r="5" fill="#6b727b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;1;1" keyTimes="0;0.10;1"><mpath href="#pIn1"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="1;1;0;0" keyTimes="0;0.10;0.11;1"/>
+    </circle>
+    <circle r="5" fill="#6b727b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.015;0.115;1"><mpath href="#pIn2"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;0.015;0.115;0.125;1"/>
+    </circle>
+    <circle r="5" fill="#6b727b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.03;0.13;1"><mpath href="#pIn3"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;0.03;0.13;0.14;1"/>
+    </circle>
+    <circle r="6" fill="#2d6cdf" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.13;0.20;1"><mpath href="#pOut"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.13;0.14;0.20;0.21;1"/>
+    </circle>
+    <!-- 場面2: 読む -->
+    <circle r="5" fill="#6b727b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.25;0.31;1"><mpath href="#pServe1"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.25;0.26;0.31;0.32;1"/>
+    </circle>
+    <circle r="5" fill="#6b727b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.31;0.37;1"><mpath href="#pServe2"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.31;0.32;0.37;0.38;1"/>
+    </circle>
+    <circle r="4" fill="#9aa2ab" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.26;0.34;1"><mpath href="#pDirect"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.26;0.27;0.34;0.35;1"/>
+    </circle>
+    <!-- 場面3: 直す -->
+    <circle r="6" fill="#7a3ea8" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.45;0.52;1"><mpath href="#pEdit"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.45;0.46;0.52;0.53;1"/>
+    </circle>
+    <circle r="6" fill="#7a3ea8" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.52;0.63;1"><mpath href="#pWB"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.52;0.53;0.63;0.64;1"/>
+    </circle>
+    <!-- 場面4: 焼き直し -->
+    <circle r="6" fill="#c0392b" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.74;0.82;1"><mpath href="#pIn2"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.74;0.75;0.82;0.83;1"/>
+    </circle>
+    <circle r="6" fill="#2d6cdf" opacity="0">
+      <animateMotion dur="16s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.82;0.90;1"><mpath href="#pOut"/></animateMotion>
+      <animate attributeName="opacity" dur="16s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.82;0.83;0.90;0.91;1"/>
+    </circle>
+
+    <!-- 一周の説明 -->
+    <text x="30" y="606" font-size="11" fill="#6b727b">▶ 16秒で一周し続ける。順に: 焼く(灰→青) → 読む(灰) → 直す(紫) → 版ズレで「古い」が灯り、焼き直しで消える(赤→青)。</text>
+  </svg>
+  </div>
+
+  <p class="note">この案の性格: 時間で語る — 2つのループ(書き戻し・鮮度)が「実際に回る」のが見える。JS不要・自己完結のまま / 代償: 一時停止がなく、印刷や斜め読みに弱い。静止画の下に添える補助として使う手もある。指示文の全文(逐語)ブロックは省略 — 位置づけは試作Aの末尾と同じ。</p>
+</main>
+<footer>
+  試作F(動く図の文法)。正本は logic-throughline.html。ソースの版 <code>b196373ff507</code>、違えば作り直す。
+</footer>
+</body>
+</html>

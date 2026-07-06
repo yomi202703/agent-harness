@@ -6,13 +6,17 @@
   作りの要:
   - 主図は縦一列の流れ図(上から 源 → 加工 → 出力 → 受け手)。段=ノード、段の間=ラベル付き下向き矢印。
     横一列は5段+ピンで幅が破綻した(各段が細い塔になり文字が縦に潰れる)ため縦に確定。
+    この四段は既定の一例で必須ではない ── 対象の実構造(帰還ループ・中心にある成果物など)に
+    合わなければ形ごと変える(SKILL.md の「形」に従う)。
   - 設計の決まりは別セクションにしない。位置に紐づく決まりは、その段の右にピン留め注釈(.pin)として溶かす。
     図全体にかかる決まりは外枠キャプション(.frame-cap top/bottom)へ。文字カードの羅列に戻さない。
   - 座標は手書きしない。矢印も整列も CSS 任せ ── 埋めるのはノードの語・矢印の動詞・どの段に何の注釈が付くか。
 
   埋めるもの:
   - <title> と h1 / sub        : 何の仕組みか
-  - .stamp の版ハッシュ・時刻   : ソース(コード/プロンプト)の hash。違えば「古い」。
+  - .stamp の版ハッシュ・時刻   : ソース(コード/プロンプト)の hash。違えば「古い」。ハッシュ対象のファイル列は
+                                 stamp の data-hash-src に repo ルート相対・空白区切り(連結順)で刻む。
+                                 逐語・ハッシュ・日付だけの焼き直しは scripts/rebake.py <view.html>。
   - .lead                      : 一文で「やること/何の仕組みか」
   - 流れ図(.board)             : 各 .node に段の語(短く)。源は .src-rows で複数入力を束ねる。
                                  .edge .verb に「何が起きるか」の動詞。色は src/gen/ship/human。
@@ -28,6 +32,10 @@
   - 背景トグル(details.why)     : 任意。ある決まりが「過去にこう決めたから今こう」な時、その背景を畳んで添える。
                                  .pin や .frame-cap の中に置く。JS 不要の素の <details>・既定は閉。
                                  今の選択への「なぜ?」で、時系列の物語ではない。背景の無い決まりには付けない。
+  - data-strikes(<main>)       : repo ルート相対の `.lavish/logic-<slug>.strikes.md` に差し替え、空ファイルを
+                                 同時に作る。serve.py 越しに開くと任意の要素クリックで一言が書け、右下の送信で
+                                 strikes ファイルへ入る(agent が起きて畳む)。任意で .node/.pin/.branch に
+                                 data-k="短い名" を刻むと刺しの錨が安定する。
 
   language ルール: 説明の散文は内部語ゼロ・一般的なエンジニアが読んで分かる言葉だけ(ツール固有名・
   スキーマ語・ファイル名は避ける)。ただし .pr の中はプロンプト本文の無改変な引用 ── 内部語やツール名が
@@ -121,6 +129,17 @@
     font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:vertical}
   .pr .edit-badge{font-size:10.5px;color:#2c7a4b;background:#eef6f1;border:1px solid #cfe3d7;border-radius:7px;padding:1px 8px;margin-left:8px}
   .pr .edit-badge.off{color:#c0392b;background:#fdeeec;border-color:#f0c6bf}
+
+  body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
+  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
+  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send:active{transform:translateY(1px)}
+
   code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
   footer{max-width:900px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
 </style>
@@ -130,9 +149,9 @@
   <h1>(仕組みの名) — この仕組みはどう動くか</h1>
   <div class="sub">状態の羅列でなく「今こう動く」を1枚の図で。決まりは図に溶かし、駆動プロンプトは下に全文そのまま。</div>
 </header>
-<main>
+<main data-strikes="(.lavish/logic-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)">
   <!-- ▼▼▼ ここから下(本文)を実際の仕組みに置き換える ▼▼▼ -->
-  <div class="stamp">
+  <div class="stamp" data-hash-src="(ハッシュ対象のソースファイル列 — repo ルート相対・空白区切りに差し替え)">
     <span>ソースの版 <span class="rev">(hash)</span></span><span>(日時) 時点</span>
     <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
   </div>
@@ -251,6 +270,131 @@
       else { flash('保存失敗 — サーバーに届かない', true); }
     });
   });
+})();
+</script>
+<script>
+/* 指す層 — この <script> は描画層の一部、触らず据え置く。
+   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
+   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
+   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
+   逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
+(function(){
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  var main = document.querySelector('main[data-strikes]');
+  if (!main) return;
+  var src = main.getAttribute('data-strikes');
+  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  var DKEY = 'anno-draft:' + location.pathname;
+  var badge = document.createElement('div');
+  badge.className = 'strike-save';
+  document.body.appendChild(badge);
+  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw 0; return r.json(); })
+    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
+    .catch(function(){ badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); });
+
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
+    });
+    return st;
+  }
+  function draft(){
+    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
+    Object.keys(state).forEach(function(k){
+      var s = state[k];
+      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
+      if (n && n.trim()) d.rows[k] = n;
+    });
+    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+  function openUI(host, key, focus){
+    var s = state[key] = state[key] || {};
+    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+    var box = document.createElement('div'); box.className = 'anno-ui';
+    var note = document.createElement('input'); note.className = 'snote';
+    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+    box.appendChild(note);
+    if (host.appendChild) host.appendChild(box);
+    s.ui = {box: box, noteEl: note};
+    note.addEventListener('input', draft);
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (focus) note.focus();
+  }
+  function init(st){
+    document.body.classList.add('anno');
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+    if (saved) {
+      Object.keys(saved.rows || {}).forEach(function(k){
+        st.rows[k] = st.rows[k] || {};
+        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
+      });
+      if (!st.free && saved.free) st.free = saved.free;
+    }
+    Object.keys(st.rows).forEach(function(key){
+      state[key] = {note: st.rows[key].note};
+      var el = null;
+      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
+    });
+    document.addEventListener('click', function(e){
+      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var t = keyFor(e.target);
+      openUI(t.host, t.key, true);
+    });
+    var h = document.createElement('h2');
+    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
+    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
+    freeTa.addEventListener('input', draft);
+    main.appendChild(h); main.appendChild(freeTa);
+    var send = document.createElement('button');
+    send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
+    send.addEventListener('click', doSave);
+    document.body.appendChild(send);
+    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
+  }
+  function serialize(){
+    var out = ['# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)'];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+      if (n) out.push('- [' + key + '] メモ: ' + n);
+    });
+    out.push('## 自由記述');
+    out.push(freeTa.value.trim());
+    return out.join('\n') + '\n';
+  }
+  function flash(msg, bad){
+    badge.textContent = msg; badge.classList.toggle('off', !!bad);
+  }
+  async function doSave(){
+    var r = null;
+    try {
+      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
+    } catch (e2) {}
+    if (r && r.ok) {
+      baseSha = (await r.json()).sha;
+      try { localStorage.removeItem(DKEY); } catch (e3) {}
+      flash('送信した — agent が起きて直す。ページが変わったら Cmd-R');
+    }
+    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+    else { flash('送信失敗 — サーバーに届かない', true); }
+  }
 })();
 </script>
 <footer>

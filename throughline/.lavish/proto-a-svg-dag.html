@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<!--
+  試作A — throughline logic view を「手書きSVGのグラフ」で描き直す実験。
+  狙い: 文字チップの縦積みをやめ、実際の構造(源の束・2つの帰還ループ・配るサーバー)を
+  本物のグラフ(ノード+辺)で見せる。決まりは番号バッジ❶〜❻で図に錨を打ち、凡例表で開く。
+  正本は logic-throughline.html(据置)。これは描画文法の試作。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試作A: SVGグラフ — throughline は今こう動く</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
+    --src:#1f2429;--gen:#2d6cdf;--ship:#6b727b;--human:#2c7a4b;--note:#7a3ea8;--stale:#c0392b;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top h1{margin:0;font-size:17px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  .proto-badge{display:inline-block;font-size:10.5px;font-weight:700;color:#1f2429;background:#ffd666;border-radius:6px;padding:1px 8px;margin-left:10px;vertical-align:2px}
+  main{max-width:1020px;margin:0 auto;padding:16px 24px 56px}
+  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
+    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:14px}
+  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
+  .lead{font-size:13.5px;color:#3a3f45;margin:0 0 14px}
+  h2{font-size:13.5px;margin:24px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink)}
+
+  .board{border:1px solid var(--line);border-radius:12px;background:#fdfefe;padding:10px;margin:0 0 6px;overflow-x:auto}
+  .board svg{display:block;width:100%;height:auto;min-width:760px}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+
+  table.tt{border-collapse:collapse;width:100%;font-size:12.5px;background:var(--card)}
+  table.tt th{background:#eef1f4;border:1px solid var(--line);padding:5px 9px;text-align:left;font-size:11.5px;white-space:nowrap}
+  table.tt td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  table.tt td.num{white-space:nowrap;font-weight:700;text-align:center}
+  table.tt td .m{color:var(--muted);font-size:11.5px}
+  code{font-family:ui-monospace,monospace;font-size:11.5px;background:#eef1f4;padding:1px 5px;border-radius:4px;white-space:nowrap}
+
+  details.why{margin-top:5px;border-top:1px dashed var(--line);padding-top:4px}
+  details.why>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--accent);list-style:none;user-select:none}
+  details.why>summary::-webkit-details-marker{display:none}
+  details.why>summary::before{content:"\25b8 背景"}
+  details.why[open]>summary::before{content:"\25be 背景"}
+  details.why>summary span{display:none}
+  details.why .wb{font-size:12px;color:#3a3f45;margin-top:5px;line-height:1.55}
+
+  .pr{margin:10px 0 14px}
+  .pr .ph{font-size:11px;font-weight:700;color:#fff;background:var(--note);border-radius:7px;padding:1px 9px;display:inline-block;margin-bottom:6px}
+  .pr pre{margin:0;background:#1f2429;color:#e6e9ec;border:1px solid #2c333a;border-radius:9px;
+    padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;
+    white-space:pre-wrap;word-break:break-word;overflow-x:auto}
+  .pr textarea.edit-ta{display:block;width:100%;box-sizing:border-box;margin:0;background:#1f2429;color:#e6e9ec;
+    border:1px solid #4a5560;border-radius:9px;padding:12px 14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:vertical}
+  .pr .edit-badge{font-size:10.5px;color:#2c7a4b;background:#eef6f1;border:1px solid #cfe3d7;border-radius:7px;padding:1px 8px;margin-left:8px}
+  .pr .edit-badge.off{color:#c0392b;background:#fdeeec;border-color:#f0c6bf}
+  footer{max-width:1020px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>throughline — この仕組みは今こう動く<span class="proto-badge">試作A: SVGグラフ</span></h1>
+  <div class="sub">構造を本物のグラフで描く実験 — 源の束・焼く・配る・2つの帰還ループを1枚の図に。決まりは❶〜❻で図に錨。</div>
+</header>
+<main>
+  <div class="stamp">
+    <span>ソースの版 <span class="rev">b196373ff507</span></span><span>2026-07-04 時点</span>
+    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+  </div>
+
+  <div class="lead">実線 = ふだんのデータの流れ。<span style="color:var(--note);font-weight:700">紫</span> = 人が指示文を直して書き戻す道。<span style="color:var(--stale);font-weight:700">赤の点線</span> = 源が変わって「古い」になる検知と焼き直し。</div>
+
+  <div class="board">
+  <svg viewBox="0 0 1000 660" role="img" aria-label="throughline のデータの流れ図">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#6b727b"/></marker>
+      <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#2d6cdf"/></marker>
+      <marker id="arP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#7a3ea8"/></marker>
+      <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker>
+    </defs>
+
+    <!-- ══ 源グループ ══ -->
+    <rect x="12" y="40" width="220" height="240" rx="10" fill="#f2f4f6" stroke="#1f2429" stroke-width="1.2"/>
+    <text x="24" y="62" font-size="12.5" font-weight="700" fill="#1f2429">① 源(これが正)</text>
+    <rect x="26" y="76" width="192" height="44" rx="7" fill="#fff" stroke="#1f2429"/>
+    <text x="34" y="103" font-size="12.5" fill="#1a1d21">コードと設計</text>
+    <rect x="26" y="132" width="192" height="44" rx="7" fill="#fff" stroke="#1f2429" stroke-width="1.6"/>
+    <text x="34" y="152" font-size="12.5" fill="#1a1d21">指示文ファイル</text>
+    <text x="34" y="168" font-size="10" fill="#6b727b">仕組みを動かしている文言</text>
+    <rect x="26" y="188" width="192" height="44" rx="7" fill="#fff" stroke="#1f2429"/>
+    <text x="34" y="208" font-size="12.5" fill="#1a1d21">経緯の記録</text>
+    <text x="34" y="224" font-size="10" fill="#6b727b">背景トグルの中身になる</text>
+
+    <!-- 型(源ではない入力) -->
+    <rect x="26" y="340" width="192" height="42" rx="7" fill="#fbfcfd" stroke="#9aa2ab" stroke-dasharray="4 3"/>
+    <text x="34" y="366" font-size="12" fill="#6b727b">見た目の型(触らない)</text>
+
+    <!-- 源→加工 の束ね -->
+    <path d="M218,98 L272,168" fill="none" stroke="#6b727b" stroke-width="1.3"/>
+    <path d="M218,154 L272,170" fill="none" stroke="#6b727b" stroke-width="1.3"/>
+    <path d="M218,210 L272,176" fill="none" stroke="#6b727b" stroke-width="1.3"/>
+    <path d="M272,172 L326,172" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="276" y="162" font-size="10.5" fill="#6b727b">読む</text>
+
+    <!-- 型→加工 -->
+    <path d="M218,358 C280,340 302,262 328,222 " fill="none" stroke="#9aa2ab" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#ar)"/>
+    <text x="242" y="318" font-size="10.5" fill="#9aa2ab">コピーして埋める</text>
+
+    <!-- ══ 加工 ══ -->
+    <rect x="330" y="120" width="200" height="110" rx="10" fill="#fff" stroke="#2d6cdf" stroke-width="1.6"/>
+    <rect x="344" y="132" width="62" height="18" rx="6" fill="#2d6cdf"/>
+    <text x="351" y="145" font-size="11" font-weight="700" fill="#fff">② 加工</text>
+    <text x="344" y="172" font-size="11.5" fill="#1a1d21">源を読み、平易語に削る</text>
+    <text x="344" y="191" font-size="11.5" fill="#1a1d21">1枚の図に詰める</text>
+    <text x="344" y="210" font-size="11.5" fill="#1a1d21">指示文は全文そのまま載せる</text>
+    <circle cx="332" cy="118" r="10" fill="#fff" stroke="#2d6cdf" stroke-width="1.4"/>
+    <text x="332" y="122.5" font-size="11" font-weight="700" fill="#2d6cdf" text-anchor="middle">1</text>
+
+    <!-- 加工→出力 -->
+    <path d="M530,175 L596,175" fill="none" stroke="#2d6cdf" stroke-width="1.8" marker-end="url(#arB)"/>
+    <text x="538" y="165" font-size="11" fill="#2d6cdf">焼いて上書き</text>
+
+    <!-- ══ 出力 ══ -->
+    <rect x="600" y="120" width="200" height="110" rx="10" fill="#fff" stroke="#6b727b" stroke-width="1.6"/>
+    <rect x="614" y="132" width="62" height="18" rx="6" fill="#6b727b"/>
+    <text x="621" y="145" font-size="11" font-weight="700" fill="#fff">③ 出力</text>
+    <text x="614" y="172" font-size="11.5" fill="#1a1d21">単一ページ1枚(依存ゼロ)</text>
+    <text x="614" y="191" font-size="11.5" fill="#1a1d21">先頭に源の版を刻む</text>
+    <text x="614" y="210" font-size="11.5" fill="#1a1d21">常に同じ定位置へ</text>
+    <circle cx="798" cy="118" r="10" fill="#fff" stroke="#6b727b" stroke-width="1.4"/>
+    <text x="798" y="122.5" font-size="11" font-weight="700" fill="#6b727b" text-anchor="middle">2</text>
+    <circle cx="798" cy="142" r="10" fill="#fff" stroke="#6b727b" stroke-width="1.4"/>
+    <text x="798" y="146.5" font-size="11" font-weight="700" fill="#6b727b" text-anchor="middle">3</text>
+
+    <!-- 出力→受け手(file://) -->
+    <path d="M800,190 L856,190" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="828" y="181" font-size="10.5" fill="#6b727b" text-anchor="middle">開く</text>
+    <text x="828" y="205" font-size="9.5" fill="#9aa2ab" text-anchor="middle">そのままでも可</text>
+
+    <!-- ══ 受け手 ══ -->
+    <rect x="860" y="120" width="128" height="110" rx="10" fill="#fff" stroke="#2c7a4b" stroke-width="1.6"/>
+    <rect x="874" y="132" width="72" height="18" rx="6" fill="#2c7a4b"/>
+    <text x="881" y="145" font-size="11" font-weight="700" fill="#fff">④ 受け手</text>
+    <text x="874" y="176" font-size="11.5" fill="#1a1d21">人がブラウザ</text>
+    <text x="874" y="194" font-size="11.5" fill="#1a1d21">で読む</text>
+    <circle cx="986" cy="118" r="10" fill="#fff" stroke="#2c7a4b" stroke-width="1.4"/>
+    <text x="986" y="122.5" font-size="11" font-weight="700" fill="#2c7a4b" text-anchor="middle">4</text>
+
+    <!-- ══ 配る小サーバー ══ -->
+    <rect x="600" y="400" width="200" height="100" rx="10" fill="#fff" stroke="#7a3ea8" stroke-width="1.6"/>
+    <rect x="614" y="412" width="104" height="18" rx="6" fill="#7a3ea8"/>
+    <text x="621" y="425" font-size="11" font-weight="700" fill="#fff">配る小サーバー</text>
+    <text x="614" y="452" font-size="11.5" fill="#1a1d21">ページを配る</text>
+    <text x="614" y="470" font-size="11.5" fill="#1a1d21">指示文の「今」を読ませる</text>
+    <text x="614" y="488" font-size="11.5" fill="#1a1d21">保存を受けて書き戻す</text>
+
+    <!-- 出力→サーバー -->
+    <path d="M700,230 L700,396" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="708" y="320" font-size="10.5" fill="#6b727b">置き場ごと配る</text>
+
+    <!-- サーバー→受け手 / 受け手→サーバー -->
+    <path d="M800,430 C900,412 924,310 924,234" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="902" y="330" font-size="10.5" fill="#6b727b">画面へ</text>
+    <path d="M888,230 C862,330 844,420 804,452" fill="none" stroke="#7a3ea8" stroke-width="1.8" marker-end="url(#arP)"/>
+    <text x="842" y="345" font-size="10.5" font-weight="700" fill="#7a3ea8" text-anchor="end">指示文を直して Cmd+S</text>
+
+    <!-- サーバー→指示文ファイル(書き戻し) -->
+    <path d="M600,472 C360,580 122,430 122,182" fill="none" stroke="#7a3ea8" stroke-width="1.8" marker-end="url(#arP)"/>
+    <text x="330" y="545" font-size="10.5" font-weight="700" fill="#7a3ea8">元のファイルを丸ごと置換(先に変わっていたら断って知らせる)</text>
+
+    <!-- 鮮度ループ(赤点線) -->
+    <path d="M232,58 C420,14 610,38 696,114" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arR)"/>
+    <text x="410" y="34" font-size="10.5" fill="#c0392b">源が変わる = 刻んだ版と食い違う → ページに「古い」</text>
+    <path d="M600,134 C574,106 556,106 534,136" fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arR)"/>
+    <text x="544" y="100" font-size="10.5" fill="#c0392b">焼き直し</text>
+
+    <!-- 図全体の決まり(外枠バッジ) -->
+    <circle cx="30" cy="630" r="10" fill="#fff" stroke="#8a929b" stroke-width="1.4"/>
+    <text x="30" y="634.5" font-size="11" font-weight="700" fill="#8a929b" text-anchor="middle">5</text>
+    <text x="46" y="634" font-size="11" fill="#6b727b">線は一本に絞る</text>
+    <circle cx="180" cy="630" r="10" fill="#fff" stroke="#8a929b" stroke-width="1.4"/>
+    <text x="180" y="634.5" font-size="11" font-weight="700" fill="#8a929b" text-anchor="middle">6</text>
+    <text x="196" y="634" font-size="11" fill="#6b727b">窓であって正本でない — 図全体にかかる決まり</text>
+  </svg>
+  </div>
+
+  <h2>図の中の決まり ❶〜❻(凡例)</h2>
+  <table class="tt">
+    <tr><th style="width:34px"></th><th style="width:170px">決まり</th><th>内容と背景</th></tr>
+    <tr><td class="num" style="color:var(--gen)">❶</td><td>言葉は二層に分ける</td>
+      <td>説明の地の文は前提の無い人に分かる平易語。仕組みを動かしている指示文だけは無改変で全文引用。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">使ってみた持ち主が「ロジックの中にプロンプト全文が絶対欲しい」と言った。プロンプトは言い換えると別物になる(正確な文言こそが挙動)ので、地の文は平易・指示文は無改変全文、と層を分けて両立させた。</div></details></td></tr>
+    <tr><td class="num" style="color:var(--ship)">❷</td><td>一枚・自己完結</td>
+      <td>外部依存なし・単一ページ。見た目(描画)には触れず、中身だけ差し替えて更新する。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">前は出力を2ページに分け、束ねる土台ページも要る作りだった。束ねる面が混乱の元になり、片方は読まれなかった。1枚に畳んで依存も無くしたら土台ごと不要になった。</div></details></td></tr>
+    <tr><td class="num" style="color:var(--ship)">❸</td><td>出力の家は決め打ち</td>
+      <td>焼いた1枚は常に同じ定位置に上書き。無ければその場所を作って導入する。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">以前は定位置が無ければ別フォルダへ逃がす作りで、「どこに出たか」が毎回ブレた。持ち主の「定位置を必須に」に従い、常に同じ家・無ければ作る、に変えた。</div></details></td></tr>
+    <tr><td class="num" style="color:var(--human)">❹</td><td>読むだけ・例外は指示文ブロック</td>
+      <td>ページは読むだけ。指示文の全文ブロックだけは、配る小サーバー越しに開くと編集でき、Cmd+S で元のファイルに保存される(正はファイル側)。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">AI の書いた指示文は人が磨く必要があり、読むたびにエディタへ移るのが手間だった。保存先を元ファイルにして、真実の置き場を変えずに面移動だけを消した。地の文は生成物なので編集面にしない。</div></details></td></tr>
+    <tr><td class="num" style="color:#8a929b">❺</td><td>線は一本に絞る</td>
+      <td>端から端まで貫く1本だけを描く。辿った経緯が要る時は別の記録を見る。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">元は「どう辿り着いたか(流れ)」と「今どう動く」の2枚だった。持ち主が「流れは全然見ない」と言い、経緯の記録との二重持ちでもあったので、1本に畳んだ。</div></details></td></tr>
+    <tr><td class="num" style="color:#8a929b">❻</td><td>窓であって正本でない</td>
+      <td>中身の正はコードと記録の側。これは生成した窓で、古くなったら捨てて焼き直す。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">真実がコードと記録の側にある以上、常時追従の仕掛けは二重管理になる。自動更新は作らず、版がズレたら「古い」と出して人が焼き直す、に留めた。</div></details></td></tr>
+  </table>
+
+  <h2>配る小サーバーの口(3つだけ)</h2>
+  <table class="tt">
+    <tr><th style="width:150px">口</th><th>何をする</th><th style="width:280px">断るとき</th></tr>
+    <tr><td><code>GET /</code></td><td>定位置フォルダの中身をそのまま配る</td><td class="m">—</td></tr>
+    <tr><td><code>GET /file?src=…</code></td><td>元ファイル(.md)の「今」の中身と版を返す</td><td>.md 以外・置き場の外 → 404</td></tr>
+    <tr><td><code>POST /save</code></td><td>読んだ時の版を添えて丸ごと置換(末尾改行は保証)</td><td>ディスクが先に変わっていたら 409 で拒否 — 相手の変更を潰さない</td></tr>
+  </table>
+
+  <h2>これを動かしているプロンプト(全文・逐語)</h2>
+  <p style="margin:0 0 8px;font-size:12px;color:#6b727b">下は要約でなく、図の「② 加工」を動かしている指示の本文そのまま。一字一句が挙動 — ここだけは平易化せず無改変で載せる。</p>
+  <div class="pr" data-src="SKILL.md">
+    <span class="ph">② 加工を駆動 — throughline の指示文(全文)</span>
+    <pre>---
+name: throughline
+description: いま動いている仕組みを、一般エンジニアが読んで分かる単一HTML 1枚の図に起こす/更新する ── 対象の実構造(流れ・帰還ループ・中心にある成果物)に合う形で図を描き、設計の決まりは別立てにせず図に注釈で溶かす。駆動するプロンプトはファイル本文を逐語で全文埋め込む(要約しない)。決定の理由は各決まりに畳んだ背景トグルで添える。経緯を時系列で辿る物語でも決定台帳の焼き直しでもなく、今どう動くかの1枚。今のロジックを分かりやすく1枚に説明・最新化したい時に使う。
+---
+
+# throughline
+
+## 出力(1枚を最新化する)
+
+- 問い = 今どう動くか。源 = 今のコード/設計/プロンプト(台帳ではなくコードを読んで起こす)。形 = 対象の実構造から選ぶ ── 固定の段(源→加工→出力→受け手)に流し込まない。一方向の加工なら縦一列、帰還があればループごと、成果物が中心なら中心に据えて、そのまま描く。設計の決まりは別立てにせず図に注釈で溶かす ── 要素に紐づく決まりはその要素の傍にピン留め、全体にかかる決まりは図の外枠。駆動プロンプトは全文。文字で覆わず構造は図で見せる。
+- view≠真実(生成物)・単一HTML・外部依存ゼロ(file:// で開ける)。更新 = ソースを見て作り直し上書き。
+- view は読むだけ。例外は `data-src` 付き逐語ブロックのみ ── serve.py 配信時に編集可になり、Cmd+S で元 .md に書き戻す(真実は .md のまま)。散文は編集面にしない。
+
+## 作り方
+
+骨組み templates/logic.html をコピーして埋める。密度・声・トグル/逐語の見え方は満タンのお手本 `.lavish/logic-throughline.html` を見る ── お手本は丸ごとコピーしない(中身が固有で残留する)。実構造が骨組みの縦一列に合わない時は段組みに縛られず形を変える ── その場合も、先頭の版刻印・逐語 `.pr` ブロック・背景トグル・平易語の枠は保つ。
+
+1. 今のコード/設計を読み、「この仕組みは今こう動く」を html-deck の規律で削って1枚の図にする。状態の羅列でなく、仕組み(データの流れ・構造)を図で見せる ── 文字チップで覆わず、実体=ノード・実体の間=ラベル付き矢印(帰還・分岐も省かず辺にする)。設計の決まりは別セクションにせず、関係する要素への注釈として溶かす(全体にかかる決まりは外枠へ)。
+2. 仕組みを駆動するプロンプトファイルがあれば、その本文を逐語で全文埋め込む。要約しない(言い換えると別物になる)。複数あれば、どの要素を駆動するかを添えて各々全文。プロンプト以外の源(ルール/spec/設定)は平易に要約する ── 逐語にするのはプロンプト本文だけ。プロンプトが repo 内の .md 単体ファイルなら、その `.pr` ブロックに `data-src`(repo ルートからの相対パス)を刻む ── 配信時に編集面になる。コード内の文字列リテラル等ファイルでないプロンプトには刻まない。
+3. 本文(導入・図の各要素・要素に溶かした決まりの注釈〔背景トグル任意〕・外枠の全体注釈・プロンプト全文ブロック)を差し替える。骨組みを使う場合、座標は手書きせず、埋めるのは語・矢印の動詞・どの要素に何の注釈が付くか ── 整列と矢印は CSS 任せで、描画(CSS)には触れない。
+4. ある決まりが「過去にこう決めたから今こう」である時、その背景を畳んだトグル(JS 不要の素の `&lt;details&gt;`・既定は閉)を注釈の中に添える。中身は経緯の記録から平易語で起こす。これは今の選択への「なぜ?」であって時系列の物語ではない。背景の無い決まりには付けない。
+5. 鮮度 = ソース(コード/プロンプト)のハッシュをページに刻む。今のハッシュと違えば「古い」と表示して作り直す。時刻でなく中身のハッシュで判定。
+
+## language ルール
+
+- 説明の散文は内部語を出さない。メタ語(spine/DAG/ledger 等)、id、スキーマ語、ツールの固有名、できる限りファイル名を本文に入れない。読む人が知らない言葉はゼロ、一般的なエンジニアが分かる語だけ。
+- 例外はプロンプト全文ブロック。逐語の証拠なので無改変で載せる(内部語・ツール名・スキーマ語が入ってよい)。機構そのものの引用だと分かるよう囲い、説明の散文と逐語ブロックの二層を混ぜない。
+- 実装の正はコード/プロンプトファイルにあり、これは生成した説明だと分かるように書く。
+- 合否: その分野の前提が無い人が散文で今の動き方を掴め、かつ駆動プロンプトを一字一句そのまま読めるか。どちらか欠ければ書き直す。
+
+## 出力先
+
+- 家は常に `.lavish/`。`.lavish/logic-&lt;slug&gt;.html` に上書きし、`.lavish/` が無ければ作る(別所に散らさない)。場所は repo のルート、repo-shape がスロットを定めていればそれに従う。
+- `handoffs/` 下には置かない ── そこは handoff の契約の領分、ここは人が読む派生ビュー。
+- slug は仕組みの名から引いた短い英数。file:// で開けば動く(外部依存なし)。
+- `.lavish/` を localhost に配る時は、repo の `.lavish/serve.sh` が cwd を `.lavish` に固定して templates/serve.py を呼ぶ(配信+逐語ブロックの保存受け。口と保存の制約はファイル冒頭コメント)。
+- 置き場と firewall 分類は repo-shape が定める(ここはビューの中身だけを作る)。`.lavish/` の view は再生成物だが意図的に commit する。
+
+## 切り分け(throughline / grill-me)
+
+- throughline = 記述(既存の仕組みが今どう動くか)、grill-me = 決定(作る前に何を決めるか)。この view に決定・計画の内容を混ぜない ── それは grill-me のジャンル。
+- 単一HTMLの描画規律(自己完結・`.lavish/` の家・鮮度=中身のハッシュ・平易語で逐語ブロックだけ例外・CSS様式は触らない)はここに属し、grill-me はこれを前提にする。</pre>
+  </div>
+</main>
+<script>
+/* 逐語プロンプトの編集面 — この <script> は描画層の一部、触らず据え置く。
+   serve.py(配信+保存)越しに開いた時だけ、data-src 付き .pr の pre を textarea に置換して
+   Cmd+S → POST /save で元の .md に書き戻す。読込時はディスクの今を表示(焼き込みより新しい)。
+   file:// やサーバー不達では読み取り専用のまま(編集できたのに保存できない事故を塞ぐ)。
+   保存は読んだ時のハッシュ添付の丸ごと置換 ── ディスクが先に変わっていたら 409 で拒否される。 */
+(function(){
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+  document.querySelectorAll('.pr[data-src]').forEach(async function(block){
+    var pre = block.querySelector('pre');
+    var src = block.dataset.src;
+    var badge = document.createElement('span');
+    badge.className = 'edit-badge';
+    block.querySelector('.ph').after(badge);
+    var res = null;
+    try { res = await fetch('/file?src=' + encodeURIComponent(src)); } catch (e) {}
+    if (!res || !res.ok) { badge.textContent = '保存サーバー停止中 — 読み取り専用'; badge.classList.add('off'); return; }
+    var j = await res.json();
+    var baseSha = j.sha;
+    var ta = document.createElement('textarea');
+    ta.className = 'edit-ta';
+    ta.value = j.content;
+    ta.spellcheck = false;
+    pre.replaceWith(ta);
+    var idle = '編集可 — Cmd+S で ' + src + ' に保存';
+    badge.textContent = idle;
+    function fit(){ var y = window.scrollY; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; window.scrollTo(0, y); }
+    fit(); ta.addEventListener('input', fit);
+    function flash(msg, bad){
+      badge.textContent = msg; badge.classList.toggle('off', !!bad);
+      if (!bad) setTimeout(function(){ badge.textContent = idle; badge.classList.remove('off'); }, 2500);
+    }
+    ta.addEventListener('keydown', async function(e){
+      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
+      e.preventDefault();
+      var r = null;
+      try {
+        r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({src: src, base_sha: baseSha, content: ta.value})});
+      } catch (e2) {}
+      if (r && r.ok) { baseSha = (await r.json()).sha; flash('保存した → ' + src); }
+      else if (r && r.status === 409) { flash('保存拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+      else { flash('保存失敗 — サーバーに届かない', true); }
+    });
+  });
+})();
+</script>
+<footer>
+  試作A(SVGグラフ文法)。正本は logic-throughline.html。ソースの版 <code>b196373ff507</code>、違えば作り直す。
+</footer>
+</body>
+</html>

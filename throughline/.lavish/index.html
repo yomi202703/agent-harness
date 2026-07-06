@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!-- 試作の入口 — 描画文法の実験3案+現行(正本)を見比べる。試作が終わったらこのページごと畳む。 -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>throughline 描画の試作 — 見比べ</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--accent:#2d6cdf;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.55;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  main{max-width:860px;margin:0 auto;padding:20px 24px 56px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:14px}
+  a.card{display:block;border:1px solid var(--line);border-radius:12px;background:#fff;padding:14px 16px;
+    text-decoration:none;color:var(--ink)}
+  a.card:hover{border-color:var(--accent);box-shadow:0 2px 10px rgba(45,108,223,.12)}
+  .card .tag{display:inline-block;font-size:10.5px;font-weight:700;border-radius:6px;padding:1px 8px;margin-bottom:8px}
+  .card h3{margin:0 0 6px;font-size:14.5px}
+  .card p{margin:0;font-size:12.5px;color:#3a3f45}
+  .card .tr{margin-top:8px;font-size:11.5px;color:var(--muted)}
+  .cur .tag{background:#e8eef8;color:#2d6cdf}
+  .a .tag{background:#ffd666;color:#1f2429}
+  .b .tag{background:#f3e8fb;color:#7a3ea8}
+  .c .tag{background:#e6f2ea;color:#2c7a4b}
+  .d .tag{background:#fdeeec;color:#c0392b}
+  .e .tag{background:#eef1f4;color:#3a3f45}
+  .f .tag{background:#e8f4f8;color:#1a7a96}
+  .note{margin:18px 0 0;font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>throughline 描画の試作 — 見比べ</h1>
+  <div class="sub">「文字ばかりで分かりづらい」への実験3案。同じ中身(throughline 自身の仕組み)を違う文法で描いた。</div>
+</header>
+<main>
+  <div class="cards">
+    <a class="card cur" href="logic-throughline.html">
+      <span class="tag">現行(正本)</span>
+      <h3>段の縦積み+注釈ピン</h3>
+      <p>今の文法。段=カード、決まりは右側にピン留め、背景はトグル。指示文の全文と編集(Cmd+S)付き。</p>
+      <div class="tr">比較の基準。これが「文字ばっか」と感じられている。</div>
+    </a>
+    <a class="card a" href="proto-a-svg-dag.html">
+      <span class="tag">試作A</span>
+      <h3>手書きSVGのグラフ</h3>
+      <p>実際の構造 — 源の束・焼く・配るサーバー・2つの帰還ループ(書き戻し/鮮度) — を本物のノードと辺で描く。決まりは❶〜❻で図に錨、凡例と表で開く。指示文の全文と編集付き(完全版)。</p>
+      <div class="tr">利点: 構造が一目 / 代償: AI が座標を書くので焼き直しが重い</div>
+    </a>
+    <a class="card b" href="proto-b-mermaid.html">
+      <span class="tag">試作B</span>
+      <h3>mermaid(テキスト→図)</h3>
+      <p>グラフ+保存のシーケンス図+鮮度の状態遷移図の3枚。AI はつながりをテキストで書くだけで、配置は自動。</p>
+      <div class="tr">利点: 焼き直しが最楽・図の種類が豊富 / 代償: 同梱2.5MBで重い、配置は自動任せ</div>
+    </a>
+    <a class="card c" href="proto-c-tables.html">
+      <span class="tag">試作C</span>
+      <h3>表が主役</h3>
+      <p>散文ほぼゼロ。極小の地図1本+段のマトリクス・決まり一覧・サーバーの口・鮮度判定・編集可否、全部表。</p>
+      <div class="tr">利点: 引ける(lookup が速い)・焼き直しも楽 / 代償: 流れの「動き」は伝わりにくい</div>
+    </a>
+    <a class="card d" href="proto-d-metro.html">
+      <span class="tag">試作D</span>
+      <h3>地下鉄路線図</h3>
+      <p>固定の段を捨てた第1弾。焼き線・書き戻し線・鮮度線の3路線と乗換駅(指示文ファイル/窯/ブラウザ)で構造を語る。</p>
+      <div class="tr">利点: ループが路線として自然・遊び心 / 代償: 読み方の学習が一拍要る</div>
+    </a>
+    <a class="card e" href="proto-e-anatomy.html">
+      <span class="tag">試作E</span>
+      <h3>解剖図(ページが主役)</h3>
+      <p>流れでなく「もの」から。焼き上がった1枚のミニチュアを中央に置き、部位ごとに 何か/どこから/誰が触れるか を引き出し線で。</p>
+      <div class="tr">利点: 見ている画面と1対1で迷わない / 代償: 焼く前の工程が線で見えない</div>
+    </a>
+    <a class="card f" href="proto-f-animated.html">
+      <span class="tag">試作F</span>
+      <h3>動く図(16秒で一周)</h3>
+      <p>営みを時間で見せる。焼く→読む→直す→古くなる→焼き直す、をデータの粒が流れるアニメで。JS不要・自己完結。</p>
+      <div class="tr">利点: 2つのループが「回る」のが見える / 代償: 印刷・斜め読みに弱い</div>
+    </a>
+  </div>
+  <p class="note">どれも view ≠ 真実(生成物)。中身は同じソース版 b196373ff507 から。A〜C は現行の骨(源→加工→出力→受け手)のまま描き方を変えた案、D〜F はその固定の骨自体を捨てた案。気に入った文法が決まったら、それを型(templates/logic.html)に昇格して正本を焼き直し、試作は畳む。</p>
+</main>
+</body>
+</html>

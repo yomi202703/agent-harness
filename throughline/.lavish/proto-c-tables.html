@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<!--
+  試作C — throughline logic view を「表が主役」で組み直す実験。
+  狙い: 散文をほぼゼロにし、段のマトリクス・決まり一覧・サーバーの口・鮮度の判定を
+  すべて表にする。上に方向感のための極小の地図(SVG)だけ置く。
+  正本は logic-throughline.html(据置)。これは描画文法の試作。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>試作C: 表が主役 — throughline は今こう動く</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
+    --src:#1f2429;--gen:#2d6cdf;--ship:#6b727b;--human:#2c7a4b;--note:#7a3ea8;--stale:#c0392b;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top h1{margin:0;font-size:17px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  .proto-badge{display:inline-block;font-size:10.5px;font-weight:700;color:#1f2429;background:#ffd666;border-radius:6px;padding:1px 8px;margin-left:10px;vertical-align:2px}
+  main{max-width:1020px;margin:0 auto;padding:16px 24px 56px}
+  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
+    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:14px}
+  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
+  h2{font-size:13.5px;margin:24px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink)}
+  .map{border:1px solid var(--line);border-radius:12px;background:#fdfefe;padding:8px;margin:0 0 6px;overflow-x:auto}
+  .map svg{display:block;width:100%;height:auto;min-width:700px}
+  svg text{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif}
+
+  .twrap{overflow-x:auto}
+  table.tt{border-collapse:collapse;width:100%;font-size:12.5px;background:var(--card)}
+  table.tt th{background:#eef1f4;border:1px solid var(--line);padding:5px 9px;text-align:left;font-size:11.5px;white-space:nowrap}
+  table.tt td{border:1px solid var(--line);padding:6px 9px;vertical-align:top}
+  table.tt td .m{color:var(--muted);font-size:11.5px}
+  td.stage{white-space:nowrap;font-weight:700}
+  td.stage .dot{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;vertical-align:-.5px}
+  code{font-family:ui-monospace,monospace;font-size:11.5px;background:#eef1f4;padding:1px 5px;border-radius:4px;white-space:nowrap}
+  .ok{color:var(--human);font-weight:700} .ng{color:var(--stale);font-weight:700}
+
+  details.why{margin-top:5px;border-top:1px dashed var(--line);padding-top:4px}
+  details.why>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--accent);list-style:none;user-select:none}
+  details.why>summary::-webkit-details-marker{display:none}
+  details.why>summary::before{content:"\25b8 背景"}
+  details.why[open]>summary::before{content:"\25be 背景"}
+  details.why>summary span{display:none}
+  details.why .wb{font-size:12px;color:#3a3f45;margin-top:5px;line-height:1.55}
+  .note{font-size:12px;color:var(--muted);margin:8px 0 0}
+  footer{max-width:1020px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>throughline — この仕組みは今こう動く<span class="proto-badge">試作C: 表が主役</span></h1>
+  <div class="sub">散文ほぼゼロの実験 — 極小の地図1本+あとは全部表。段のマトリクス/決まり/サーバーの口/鮮度の判定。</div>
+</header>
+<main>
+  <div class="stamp">
+    <span>ソースの版 <span class="rev">b196373ff507</span></span><span>2026-07-04 時点</span>
+    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+  </div>
+
+  <div class="map">
+  <svg viewBox="0 0 940 120" role="img" aria-label="流れの極小地図">
+    <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#6b727b"/></marker>
+      <marker id="aP" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7a3ea8"/></marker>
+      <marker id="aR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c0392b"/></marker></defs>
+    <rect x="20" y="35" width="150" height="40" rx="8" fill="#fff" stroke="#1f2429" stroke-width="1.5"/>
+    <text x="95" y="59" font-size="12.5" text-anchor="middle" fill="#1a1d21">① 源(これが正)</text>
+    <rect x="255" y="35" width="150" height="40" rx="8" fill="#fff" stroke="#2d6cdf" stroke-width="1.5"/>
+    <text x="330" y="59" font-size="12.5" text-anchor="middle" fill="#1a1d21">② 加工(AIが焼く)</text>
+    <rect x="490" y="35" width="150" height="40" rx="8" fill="#fff" stroke="#6b727b" stroke-width="1.5"/>
+    <text x="565" y="59" font-size="12.5" text-anchor="middle" fill="#1a1d21">③ 出力(1枚)</text>
+    <rect x="725" y="35" width="150" height="40" rx="8" fill="#fff" stroke="#2c7a4b" stroke-width="1.5"/>
+    <text x="800" y="59" font-size="12.5" text-anchor="middle" fill="#1a1d21">④ 受け手(人)</text>
+    <path d="M170,55 L251,55" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#a)"/>
+    <text x="210" y="47" font-size="10" text-anchor="middle" fill="#6b727b">読む</text>
+    <path d="M405,55 L486,55" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#a)"/>
+    <text x="445" y="47" font-size="10" text-anchor="middle" fill="#6b727b">焼く</text>
+    <path d="M640,55 L721,55" fill="none" stroke="#6b727b" stroke-width="1.6" marker-end="url(#a)"/>
+    <text x="680" y="47" font-size="10" text-anchor="middle" fill="#6b727b">読む/配る</text>
+    <path d="M760,75 C620,118 240,118 100,77" fill="none" stroke="#7a3ea8" stroke-width="1.5" marker-end="url(#aP)"/>
+    <text x="430" y="112" font-size="10" text-anchor="middle" fill="#7a3ea8">指示文だけ Cmd+S で書き戻し(正はファイル側)</text>
+    <path d="M110,33 C240,18 460,18 555,31" fill="none" stroke="#c0392b" stroke-width="1.4" stroke-dasharray="5 4" marker-end="url(#aR)"/>
+    <text x="330" y="10" font-size="10" text-anchor="middle" fill="#c0392b">源が変わる=版が食い違う→「古い」→焼き直し</text>
+  </svg>
+  </div>
+
+  <h2>段のマトリクス</h2>
+  <div class="twrap">
+  <table class="tt">
+    <tr><th style="width:120px">段</th><th>入ってくるもの</th><th>やること</th><th>出ていくもの</th><th style="width:230px">効く決まり</th></tr>
+    <tr>
+      <td class="stage"><span class="dot" style="background:var(--src)"></span>① 源</td>
+      <td>—(これが正)</td>
+      <td>コードと設計 / 指示文ファイル / 経緯の記録、の3系統を持つ</td>
+      <td>3系統まとめて②へ</td>
+      <td class="m">窓であって正本でない(正はこちら側)</td>
+    </tr>
+    <tr>
+      <td class="stage"><span class="dot" style="background:var(--gen)"></span>② 加工</td>
+      <td>①の3系統+見た目の型</td>
+      <td>読んで平易語に削り、1枚の図に詰める。指示文は全文そのまま載せる</td>
+      <td>焼いた1枚(上書き)</td>
+      <td class="m">言葉は二層(地の文=平易語/指示文=逐語)・線は一本</td>
+    </tr>
+    <tr>
+      <td class="stage"><span class="dot" style="background:var(--ship)"></span>③ 出力</td>
+      <td>焼いた1枚</td>
+      <td>先頭に源の版(ハッシュ)を刻み、常に同じ定位置に置く</td>
+      <td>そのまま開ける/小サーバーで配る</td>
+      <td class="m">一枚・自己完結・家は決め打ち</td>
+    </tr>
+    <tr>
+      <td class="stage"><span class="dot" style="background:var(--human)"></span>④ 受け手</td>
+      <td>配られたページ</td>
+      <td>人がブラウザで読む。指示文ブロックだけは直して Cmd+S で書き戻せる</td>
+      <td>書き戻し(指示文ファイルへ)</td>
+      <td class="m">読むだけ・例外は指示文ブロック</td>
+    </tr>
+  </table>
+  </div>
+
+  <h2>決まりの一覧(背景つき)</h2>
+  <div class="twrap">
+  <table class="tt">
+    <tr><th style="width:180px">決まり</th><th style="width:90px">かかる先</th><th>内容と背景</th></tr>
+    <tr><td>言葉は二層に分ける</td><td>② 加工</td>
+      <td>地の文は前提の無い人に分かる平易語。指示文だけは無改変で全文引用。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">持ち主が「プロンプト全文が絶対欲しい」と言った。言い換えると別物になる(正確な文言こそが挙動)ので、層を分けて両立させた。</div></details></td></tr>
+    <tr><td>一枚・自己完結</td><td>③ 出力</td>
+      <td>外部依存なし・単一ページ。描画には触れず中身だけ差し替える。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">前は2ページ+束ねる土台があり、混乱の元で片方は読まれなかった。1枚に畳んだら土台ごと不要になった。</div></details></td></tr>
+    <tr><td>出力の家は決め打ち</td><td>③ 出力</td>
+      <td>常に同じ定位置に上書き。無ければ作って導入する。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">逃がし先があると「どこに出たか」が毎回ブレた。持ち主の「定位置を必須に」で一本化。</div></details></td></tr>
+    <tr><td>読むだけ・例外は指示文</td><td>④ 受け手</td>
+      <td>指示文ブロックだけ、小サーバー越しなら編集→Cmd+S で元ファイルへ保存(正はファイル側)。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">指示文は人が磨く必要があり、エディタへの面移動が手間だった。保存先を元ファイルにして面移動だけ消した。</div></details></td></tr>
+    <tr><td>線は一本に絞る</td><td>図全体</td>
+      <td>端から端まで貫く1本だけ。経緯が要る時は別の記録を見る。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">元は流れ+ロジックの2枚だったが、流れは読まれず経緯の記録と二重だった。</div></details></td></tr>
+    <tr><td>窓であって正本でない</td><td>図全体</td>
+      <td>正はコードと記録の側。古くなったら捨てて焼き直す。自動更新は作らない。
+        <details class="why"><summary><span>背景</span></summary><div class="wb">常時追従は二重管理になる。版ズレの表示+人の焼き直しに留めた。</div></details></td></tr>
+  </table>
+  </div>
+
+  <h2>配る小サーバーの口(3つだけ)</h2>
+  <div class="twrap">
+  <table class="tt">
+    <tr><th style="width:150px">口</th><th>何をする</th><th style="width:280px">断るとき</th></tr>
+    <tr><td><code>GET /</code></td><td>定位置フォルダの中身をそのまま配る</td><td class="m">—</td></tr>
+    <tr><td><code>GET /file?src=…</code></td><td>元ファイル(.md)の「今」の中身と版を返す</td><td>.md 以外・置き場の外 → <span class="ng">404</span></td></tr>
+    <tr><td><code>POST /save</code></td><td>読んだ時の版を添えて丸ごと置換(末尾改行は保証)</td><td>ディスクが先に変わっていたら <span class="ng">409</span> で拒否</td></tr>
+  </table>
+  </div>
+
+  <h2>鮮度の判定</h2>
+  <div class="twrap">
+  <table class="tt">
+    <tr><th style="width:120px">状態</th><th>判定(時刻でなく中身)</th><th>次の一手</th></tr>
+    <tr><td class="ok">最新</td><td>ページに刻んだ版 = 今の源のハッシュ</td><td>そのまま読む</td></tr>
+    <tr><td class="ng">古い</td><td>ページに刻んだ版 ≠ 今の源のハッシュ</td><td>「古い」と表示 → AI が焼き直して上書き</td></tr>
+  </table>
+  </div>
+
+  <h2>編集できる場所・できない場所</h2>
+  <div class="twrap">
+  <table class="tt">
+    <tr><th style="width:200px">場所</th><th style="width:170px">開き方</th><th>編集</th></tr>
+    <tr><td>説明の地の文・図</td><td>どちらでも</td><td class="ng">不可(生成物。直したければ源を直して焼き直す)</td></tr>
+    <tr><td rowspan="2">指示文の全文ブロック</td><td>そのまま開く(file://)</td><td class="ng">不可(読み取り専用のまま)</td></tr>
+    <tr><td>小サーバー越し(http)</td><td class="ok">可 — Cmd+S で元ファイルに保存。先に変わっていたら拒否</td></tr>
+  </table>
+  </div>
+
+  <p class="note">指示文の全文(逐語)ブロックはこの試作では省略 — 位置づけ・見え方は試作Aの末尾と同じ。</p>
+</main>
+<footer>
+  試作C(表の文法)。正本は logic-throughline.html。ソースの版 <code>b196373ff507</code>、違えば作り直す。
+</footer>
+</body>
+</html>
