@@ -58,7 +58,7 @@
 <header class="t"><h1>throughline — この仕組みは今こう動く</h1></header>
 <main data-strikes=".lavish/logic-throughline.strikes.md">
   <div class="stamp" data-hash-src="SKILL.md templates/logic.html">
-    <span>ソースの版 <span class="rev">13e122e4c793</span></span><span>2026-07-06 時点</span>
+    <span>ソースの版 <span class="rev">70e4c66d3418</span></span><span>2026-07-07 時点</span>
     <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
   </div>
 
@@ -227,41 +227,68 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
   });
 })();
 </script>
+<!-- ivy:strike-layer gen=2 -->
 <script>
-/* 指す層 — この <script> は描画層の一部、触らず据え置く。
-   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
-   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
-   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
-   poll 不能(file:// / serve 不達 / strikes 404)は上部の赤バナーで明示する ── 無音で読むだけに落ちない。
-   逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
+// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
+//   data-strike-header  strikes 先頭行(既定: logic 図向け)
+//   data-sent-msg       送信成功メッセージ(既定: 「直す」)
+//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
+//   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
+//   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
 (function(){
   var main = document.querySelector('main[data-strikes]');
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  var P = {
+    header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
+    sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
+    serve: main.getAttribute('data-serve-cmd') || 'sh .lavish/serve.sh',
+    alt: main.getAttribute('data-strike-alt') === '1',
+    float: main.getAttribute('data-strike-float') === '1'
+  };
   function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
     var d = document.querySelector('.poll-dead');
     if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
     d.textContent = '⚠ poll 不能 — ' + msg;
   }
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
-    dead('file:// で開いている。repo で sh .lavish/serve.sh を実行し、localhost から開き直すと送信できる');
+    dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
     return;
   }
   var DKEY = 'anno-draft:' + location.pathname;
   var badge = document.createElement('div');
   badge.className = 'strike-save';
+  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
   document.body.appendChild(badge);
   var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  // ivy workbench の一括連携: 'ivy:send' を受けたら、書いたものがある時だけ送信(空撃ちで watcher を起こさない)
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeTa && freeTa.value.trim();
+    if (!has) {
+      Object.keys(state).some(function(k){
+        var s = state[k];
+        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+        if (n) { has = true; return true; }
+        return false;
+      });
+    }
+    if (has) doSave();
+  });
 
   fetch('/file?src=' + encodeURIComponent(src))
     .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
     .catch(function(st){
-      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off');
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
       dead(st === 404
-        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .lavish でなく repo ルートがずれている。sh .lavish/serve.sh で立て直す'
-        : '保存サーバーに届かない。repo で sh .lavish/serve.sh を実行してから開き直す');
+        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd がずれている。' + P.serve + ' で立て直す'
+        : '保存サーバーに届かない。repo で ' + P.serve + ' を実行してから開き直す');
     });
 
   function parse(text){
@@ -321,23 +348,34 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
       if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
     });
     document.addEventListener('click', function(e){
+      if (P.alt && !e.altKey) return;
       if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
       var t = keyFor(e.target);
       openUI(t.host, t.key, true);
     });
     var h = document.createElement('h2');
-    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
+    h.textContent = '自由記述';
     freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
     freeTa.addEventListener('input', draft);
-    main.appendChild(h); main.appendChild(freeTa);
+    if (P.float) {
+      // アプリ面: 常設の帯でなく浮きパネルに畳む(✎ トグルで開閉、下書きがあれば開いて復元)
+      var wrap = document.createElement('div'); wrap.className = 'free-wrap';
+      wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
+      if (st.free) wrap.classList.add('show');
+      var ft = document.createElement('button');
+      ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述';
+      ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
+      document.body.appendChild(ft);
+    } else {
+      main.appendChild(h); main.appendChild(freeTa);
+    }
     var send = document.createElement('button');
     send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
     send.addEventListener('click', doSave);
     document.body.appendChild(send);
-    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
   }
   function serialize(){
-    var out = ['# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)'];
+    var out = [P.header];
     Object.keys(state).forEach(function(key){
       var s = state[key];
       var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
@@ -348,7 +386,7 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
     return out.join('\n') + '\n';
   }
   function flash(msg, bad){
-    badge.textContent = msg; badge.classList.toggle('off', !!bad);
+    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
   }
   async function doSave(){
     var r = null;
@@ -360,18 +398,21 @@ description: いま動いている仕組みを、一般エンジニアが読ん�
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
       var d = document.querySelector('.poll-dead'); if (d) d.remove();
-      flash('送信した — agent が起きて直す。ページが変わったら Cmd-R');
+      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
+      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
+      flash(P.sent);
     }
     else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
     else {
       flash('送信失敗 — サーバーに届かない', true);
-      dead('送信がサーバーに届かない。serve が落ちている。sh .lavish/serve.sh で立て直して再送(入力は下書きとして自動保持済み)');
+      dead('送信がサーバーに届かない。serve が落ちている。' + P.serve + ' で立て直して再送(入力は下書きとして自動保持済み)');
     }
   }
 })();
 </script>
+<!-- /ivy:strike-layer -->
 <footer>
-  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>13e122e4c793</code>、違えば作り直す。
+  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>70e4c66d3418</code>、違えば作り直す。
 </footer>
 </body>
 </html>

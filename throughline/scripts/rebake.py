@@ -5,6 +5,7 @@
 #   2. .stamp の data-hash-src(repo ルート相対・空白区切り・連結順)のファイルを連結した
 #      sha256 先頭12桁を新ハッシュとし、旧ハッシュ(.rev の中身)の全出現を置換
 #   3. 「YYYY-MM-DD 時点」を今日に
+#   4. <!-- ivy:strike-layer gen=N --> マーカーがあれば、中身を strike-layer.js の今の版で焼き直す
 # 使い方: python3 ~/.claude/skills/throughline/scripts/rebake.py <view.html>
 #   repo ルート = view を含む .lavish の親(serve.py と同じ規約)
 import datetime
@@ -58,6 +59,17 @@ def main():
     # 3. 日付
     today = datetime.date.today().isoformat()
     t = re.sub(r"\d{4}-\d{2}-\d{2} 時点", today + " 時点", t)
+
+    # 4. 刺し層の同期 — canonical (strike-layer.js) が読めて、view にマーカーがある時だけ焼き直す
+    canon_path = os.path.expanduser("~/.claude/skills/throughline/templates/strike-layer.js")
+    if os.path.isfile(canon_path):
+        canon = open(canon_path, encoding="utf-8").read()
+        gen_m = re.search(r"gen=(\d+)", canon)
+        if gen_m and re.search(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->", t, re.S):
+            marker = (f'<!-- ivy:strike-layer gen={gen_m.group(1)} -->\n'
+                      f'<script>\n{canon}</script>\n<!-- /ivy:strike-layer -->')
+            t = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
+                       lambda _: marker, t, flags=re.S)
 
     open(view, "w", encoding="utf-8").write(t)
     print(f"rebake: 逐語 {n} ブロック / 版 {old} → {new} / {today} 時点 / {os.path.relpath(view, root)}{strikes}")

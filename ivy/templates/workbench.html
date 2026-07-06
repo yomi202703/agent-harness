@@ -5,11 +5,8 @@
   API 契約(変更不可)の一次記述は templates/ivy-serve.py 冒頭の「口の一覧」:
     GET /api/scan  GET /api/ls?path=  GET /api/file?path=  GET /raw?path=
     POST /api/open  POST /api/upload  GET /file?src=  POST /save
-  刺し層(下の2つ目の <script>)は throughline/templates/logic.html の 278〜419 行目を
-  逐語コピー + 最小改変(文言の .lavish→.ivy 差し替え・serialize 先頭行・送信成功文言・
-  ⌥クリック限定の altKey ガード・バッジ文言・自由記述の浮きパネル化〔free-wrap+✎トグル〕・
-  送信ボタンのラベル「workbench に送信」+クラスタ左下退避〔右下は view iframe の送信の定位置〕)
-  ── 保守はそちらの canonical を見て合わせる。
+  刺し層は単一ソース throughline/templates/strike-layer.js を ivy-serve.py が配信時に
+  マーカー内へ展開する(手写しコピー禁止)。genre 差は <main> の data 属性。
 -->
 <html lang="ja">
 <head>
@@ -155,7 +152,8 @@
     <div class="top-actions"></div>
   </div>
 </header>
-<main data-strikes=".ivy/workbench.strikes.md">
+<main data-strikes=".ivy/workbench.strikes.md"
+  data-strike-header="# 刺し — この workbench への刺し(AI は起きた時に読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R" data-serve-cmd="sh .ivy/serve.sh" data-strike-alt="1" data-strike-float="1">
   <div id="workspace">
     <div id="left">
       <div class="pane-head">
@@ -534,7 +532,7 @@
   function renderGrillForRepo(repo){
     var opts = [];
     if (repo) repo.views.forEach(function(v){
-      if (v.url) opts.push({name: v.name, url: v.url});
+      if (v.url) opts.push({name: v.name, url: v.url, gen_ok: v.gen_ok});
     });
     if (!opts.length) {
       grillSelectEl.style.display = 'none';
@@ -544,7 +542,8 @@
     grillSelectEl.style.display = '';
     grillSelectEl.innerHTML = '';
     opts.forEach(function(o){
-      var op = document.createElement('option'); op.value = o.url; op.textContent = o.name;
+      var op = document.createElement('option'); op.value = o.url;
+      op.textContent = o.name + (o.gen_ok === false ? ' ⚠旧世代' : '');
       grillSelectEl.appendChild(op);
     });
     grillSelectEl.onchange = function(){ showGrill(grillSelectEl.value); };
@@ -558,180 +557,11 @@
   loadRepos();
 })();
 </script>
+<!-- ivy:strike-layer gen=2 -->
 <script>
-/* 指す層 — この <script> は throughline/templates/logic.html 278〜419 行目の canonical を逐語コピーし、
-   次の4点のみ変えた(それ以外は一切変えていない):
-   1. serialize() 先頭行の文字列(workbench 向け文言に差し替え)
-   2. 送信成功メッセージ(「畳む」に差し替え)
-   3. dead() の復旧文言中の serve コマンドを sh .ivy/serve.sh に差し替え(全箇所)
-   4. document への click リスナの先頭に `if (!e.altKey) return;` を追加(⌥+クリックのみで刺し欄を開く・
-      アプリの通常クリックと衝突させない)
-   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
-   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
-   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
-   poll 不能(file:// / serve 不達 / strikes 404)は上部の赤バナーで明示する ── 無音で読むだけに落ちない。
-   逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
-(function(){
-  var main = document.querySelector('main[data-strikes]');
-  if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
-  var src = main.getAttribute('data-strikes');
-  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
-  function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
-    var d = document.querySelector('.poll-dead');
-    if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
-    d.textContent = '⚠ poll 不能 — ' + msg;
-  }
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
-    dead('file:// で開いている。repo で sh .ivy/serve.sh を実行し、localhost から開き直すと送信できる');
-    return;
-  }
-  var DKEY = 'anno-draft:' + location.pathname;
-  var badge = document.createElement('div');
-  badge.className = 'strike-save';
-  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
-  document.body.appendChild(badge);
-  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
-
-  // ivy workbench の一括送信(右上の送信 → 各 view へ postMessage)。書いたものが無ければ黙る。
-  window.addEventListener('message', function(ev){
-    if (ev.data !== 'ivy:send') return;
-    var has = freeTa && freeTa.value.trim();
-    if (!has) {
-      Object.keys(state).some(function(k){
-        var s = state[k];
-        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
-        if (n) { has = true; return true; }
-        return false;
-      });
-    }
-    if (has) doSave();
-  });
-
-  fetch('/file?src=' + encodeURIComponent(src))
-    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
-    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
-    .catch(function(st){
-      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
-      dead(st === 404
-        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .ivy でなく repo ルートがずれている。sh .ivy/serve.sh で立て直す'
-        : '保存サーバーに届かない。repo で sh .ivy/serve.sh を実行してから開き直す');
-    });
-
-  function parse(text){
-    var st = {rows: {}, free: ''};
-    var parts = text.split(/^## 自由記述\s*$/m);
-    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
-    parts[0].split('\n').forEach(function(line){
-      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
-      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
-    });
-    return st;
-  }
-  function draft(){
-    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
-    Object.keys(state).forEach(function(k){
-      var s = state[k];
-      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
-      if (n && n.trim()) d.rows[k] = n;
-    });
-    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
-  }
-  function keyFor(el){
-    var kEl = el.closest('[data-k]');
-    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
-    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
-    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
-    return {key: '任意:' + (txt || host.tagName), host: host};
-  }
-  function openUI(host, key, focus){
-    var s = state[key] = state[key] || {};
-    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
-    var box = document.createElement('div'); box.className = 'anno-ui';
-    var note = document.createElement('input'); note.className = 'snote';
-    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
-    box.appendChild(note);
-    if (host.appendChild) host.appendChild(box);
-    s.ui = {box: box, noteEl: note};
-    note.addEventListener('input', draft);
-    box.addEventListener('click', function(e){ e.stopPropagation(); });
-    if (focus) note.focus();
-  }
-  function init(st){
-    document.body.classList.add('anno');
-    var saved = null;
-    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
-    if (saved) {
-      Object.keys(saved.rows || {}).forEach(function(k){
-        st.rows[k] = st.rows[k] || {};
-        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
-      });
-      if (!st.free && saved.free) st.free = saved.free;
-    }
-    Object.keys(st.rows).forEach(function(key){
-      state[key] = {note: st.rows[key].note};
-      var el = null;
-      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
-      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
-    });
-    document.addEventListener('click', function(e){
-      if (!e.altKey) return;
-      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
-      var t = keyFor(e.target);
-      openUI(t.host, t.key, true);
-    });
-    var h = document.createElement('h2');
-    h.textContent = '自由記述';
-    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
-    freeTa.addEventListener('input', draft);
-    // workbench 適応: 常設の帯でなく浮きパネルに畳む(✎ トグルで開閉、下書きがあれば開いた状態で復元)
-    var wrap = document.createElement('div'); wrap.className = 'free-wrap';
-    wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
-    if (st.free) wrap.classList.add('show');
-    var ft = document.createElement('button');
-    ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述';
-    ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
-    document.body.appendChild(ft);
-    var send = document.createElement('button');
-    send.type = 'button'; send.className = 'send'; send.textContent = 'workbench に送信 ↩';
-    send.addEventListener('click', doSave);
-    document.body.appendChild(send);
-  }
-  function serialize(){
-    var out = ['# 刺し — この workbench への刺し(AI は起きた時に読み、畳んで空にする)'];
-    Object.keys(state).forEach(function(key){
-      var s = state[key];
-      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
-      if (n) out.push('- [' + key + '] メモ: ' + n);
-    });
-    out.push('## 自由記述');
-    out.push(freeTa.value.trim());
-    return out.join('\n') + '\n';
-  }
-  function flash(msg, bad){
-    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
-  }
-  async function doSave(){
-    var r = null;
-    try {
-      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
-    } catch (e2) {}
-    if (r && r.ok) {
-      baseSha = (await r.json()).sha;
-      try { localStorage.removeItem(DKEY); } catch (e3) {}
-      var d = document.querySelector('.poll-dead'); if (d) d.remove();
-      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
-      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
-      flash('送信した — agent が起きて畳む。ページが変わったら Cmd-R');
-    }
-    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
-    else {
-      flash('送信失敗 — サーバーに届かない', true);
-      dead('送信がサーバーに届かない。serve が落ちている。sh .ivy/serve.sh で立て直して再送(入力は下書きとして自動保持済み)');
-    }
-  }
-})();
+/* 配信時に ivy-serve.py が strike-layer.js をここへ展開する(このプレースホルダは serve 越しには見えない) */
 </script>
+<!-- /ivy:strike-layer -->
 <script>
 /* 添付 — 3経路とも自由記述へ挿入(owner 刺し 2026-07-07): (1)左サイドバーの Files から D&D =
    ローカルパスの参照を直挿し(アップロード不要) (2)OS からのファイル D&D = /api/upload に保存して

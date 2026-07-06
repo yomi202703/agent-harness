@@ -6,9 +6,12 @@
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
 # 口は9つ。
-#   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない)
+#   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない・
+#                               刺し層マーカーを strike-layer.js で配信時展開)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
+#                               (各 view に gen_ok = 刺し層が canonical と同世代か)
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
+#                               (各 view に gen_ok 同上)
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content": ...}、2MB 上限)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
@@ -31,8 +34,38 @@ HOME = os.path.expanduser("~")
 HOME_REAL = os.path.realpath(HOME)
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 
+# 刺し層の canonical 単一ソース(throughline/templates/strike-layer.js)。
+# workbench.html には手写しコピーせず、配信時にここから展開する。
+CANON = os.path.expanduser("~/.claude/skills/throughline/templates/strike-layer.js")
+
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
+
+def current_gen():
+    """CANON 冒頭の gen=N を読む。読めない/見つからなければ None。"""
+    try:
+        with open(CANON, "r", encoding="utf-8") as f:
+            head = f.read(1024)
+    except OSError:
+        return None
+    m = re.search(r"gen=(\d+)", head)
+    return int(m.group(1)) if m else None
+
+def view_gen_ok(path):
+    """view html 冒頭 16KB のマーカー gen が canonical と一致するか。
+    canonical の gen が読めない時は fail-open で True。"""
+    gen = current_gen()
+    if gen is None:
+        return True
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            head = f.read(16 * 1024)
+    except OSError:
+        return False
+    m = re.search(r"ivy:strike-layer gen=(\d+)", head)
+    if not m:
+        return False
+    return int(m.group(1)) == gen
 
 def resolve_md(src: str):
     """ROOT 配下の実在 .md に解決できれば絶対パスを返す。だめなら None。"""
@@ -97,7 +130,8 @@ def scan_servers():
             views = []
         servers.append({
             "port": port, "proj": proj, "cwd": cwd,
-            "views": [{"name": f, "url": f"http://127.0.0.1:{port}/{f}"} for f in views],
+            "views": [{"name": f, "url": f"http://127.0.0.1:{port}/{f}",
+                       "gen_ok": view_gen_ok(os.path.join(cwd, f))} for f in views],
         })
     # 自分自身(.ivy)も1つの view server として含める(workbench.html 自身は view でないので除く)
     try:
@@ -107,7 +141,8 @@ def scan_servers():
         own = []
     servers.append({
         "port": PORT, "proj": os.path.basename(ROOT), "cwd": os.getcwd(),
-        "views": [{"name": f, "url": f"http://127.0.0.1:{PORT}/{f}"} for f in own],
+        "views": [{"name": f, "url": f"http://127.0.0.1:{PORT}/{f}",
+                   "gen_ok": view_gen_ok(os.path.join(os.getcwd(), f))} for f in own],
     })
     servers.sort(key=lambda s: s["port"])
     return servers
@@ -149,7 +184,8 @@ def find_repos():
                     names = []
                 for f in names:
                     views.append({"name": f, "dir": d,
-                                  "url": f"http://127.0.0.1:{port}/{f}" if port else None})
+                                  "url": f"http://127.0.0.1:{port}/{f}" if port else None,
+                                  "gen_ok": view_gen_ok(os.path.join(vd, f))})
         found.append({"name": os.path.basename(dirpath), "path": dirpath, "views": views})
     found.sort(key=lambda r: (-len(r["views"]), r["name"]))
     _REPO_CACHE["at"], _REPO_CACHE["repos"] = now, found
@@ -177,6 +213,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 data = f.read()
         except OSError:
             return self._json(404, {"error": "workbench.html not found"})
+        try:
+            with open(CANON, "r", encoding="utf-8") as f:
+                canon_js = f.read()
+        except OSError:
+            canon_js = None
+        if canon_js is not None:
+            gen = current_gen()
+            html = data.decode("utf-8")
+            replacement = ("<!-- ivy:strike-layer gen=%s -->\n<script>\n%s</script>\n<!-- /ivy:strike-layer -->"
+                            % (gen, canon_js))
+            html = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
+                          lambda _: replacement, html, flags=re.S)
+            data = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
