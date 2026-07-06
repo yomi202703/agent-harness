@@ -1,13 +1,12 @@
-# STATUS — Ivy(2026-07-07)
+# STATUS — Ivy(2026-07-07 セッション終了時点)
 
-現在地: P1 done → dogfooding 中(既定 repo = ivy 自身)。owner の刺しを4巡畳み、UI は当初設計からかなり動いた。commit 規約(成果物更新=commit)適用開始。
+現在地: P1 done → dogfooding 中(既定 repo = ivy 自身)。owner の刺しを6巡畳み、UI・機構とも大きく動いた。commit 規約(成果物更新=commit)運用中 ── 全変更 commit 済み。
 
-- 形(現在): 中:右 = 1:2 固定(右=grill 常設・選択 repo の decision-* のみ)。左 = overlay サイドバー(左上 ☰、repo 状態 notice + Files ツリー)。repo を選ぶとその live view がタブに自動で開く(Views 一覧は廃止)。ヘッダ = ☰・Ivy・repo 選択のみ。
-- 送信(現在): view の右下1個に一本化。view の送信成功が親へ 'ivy:sent' → workbench の自由記述(⌥クリック刺し含む)が相乗りで流れる。バッジは常設文言なし・結果のみ。
-- view の chrome: ヘッダ・バナー・凡例・footer・太字は全廃(briefing テンプレにも反映)。
-- serve: :8090(ivy-serve.py ── scan/repos/ls/file/raw/open/upload + file/save、全応答 no-store、iframe は buster 付き)。:8078/:8079 も no-store で稼働。
-- grill: .ivy/decision-ivy-dogfooding.html が 8 done / 0 open で完走(凍結は終端の号令待ち)。konkyo-taiwa(lab)は現行形式に焼き直し済み・回答待ち。
-- watcher: 横断1本(全 repo の空 strikes を見張る・他 stream の非空 queue は横取りしない)。
-- bugs/: 3件(旧世代 view・ブラウザキャッシュ・二重送信)。
-- P2 ①②③ done(2026-07-07): 刺し層 = strike-layer.js 単一ソース(gen=2・マーカー展開・rebake 手順4・serve 時展開)/ 選択 box に ⚠旧世代 / 横断 strikes watcher 一本化。
-- 次: doctrine 反映(owner ratify)ほか TODO Active。
+- 形(現在): 中:右 = 1:2 固定。右 = grill 常設(選択 repo の全 live view を pane-head の選択 box で切替・decision-* 優先・⚠旧世代付き・フォーカス復帰で自動リフレッシュ)。左 = overlay サイドバー(☰・repo 状態 notice + Files ツリー)。中央タブ = Files から開いた md/code/画像等のみ(view はタブに開かない)。
+- 送信: 各 view の右下1個。送信成功が親へ 'ivy:sent' → workbench の自由記述が相乗り。添付3経路(ツリー D&D / OS D&D / 📎)。
+- 刺し層: throughline/templates/strike-layer.js が単一 canonical(gen=2)。genre 差は <main> の data 属性。テンプレ・焼き済み view はマーカー内に逐語展開(rebake.py 手順4 が同期)、workbench は serve 時展開。旧世代 view は scan が gen_ok=false で検出し ⚠ 表示。
+- queue の木(.ivy/decision-ivy-dogfooding.html): TODO.md と同期する面 ── 青6(doctrine 反映・P2 束の順番・rebake decision 対応・ivy logic 図・review genre・不足機能洗い出し)/ 橙5(Deferred・トリガ付き)/ 緑(履歴)。凍結しない。owner の回答待ち。
+- serve: :8090(ivy)・:8078(lab)・:8079(throughline)稼働中 ── これらは session を跨いで生き続ける。
+- watcher: 横断1本(全 repo の空 strikes)── session 終了で死ぬ。次セッションの再起動手順は CLAUDE.md。
+- bugs/: 3件。lab_akatsuki の konkyo view 焼き直しはあちらの working tree に未コミットのまま(別 stream の判断に委ねた)。
+- 次: 木の青6問への owner 回答 → 実装(/implement 積極委譲)。

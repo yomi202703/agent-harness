@@ -3,10 +3,11 @@
 do: 統合ワークベンチ Ivy を建てる。P0・P1 done、dogfooding 中(ivy 自身が既定 repo)。
 output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decisions.md、設計は _dev/architecture.md。
 
-## Active
+## Active(= queue の木 .ivy/decision-ivy-dogfooding.html の青と1:1・回答待ち)
 - P2' doctrine 反映(owner ratify): file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に。
-- P2' アプリ内 skill 実行・prompts 編集・xlsx/pdf native・鮮度の再設計。
+- P2' アプリ内 skill 実行・prompts 編集・xlsx/pdf native・鮮度の再設計(順番は木の O-P2束の順番で決める)。
 - P2'' rebake.py を decision view(.stamp なし)にも通す(現状は logic view 前提 ── decision の刺し層同期は畳み時の直接置換)。
+- genre の残り: ivy 自身の logic 図(throughline)・review genre の第一歩・不足機能の洗い出し(木の同名 root で回答待ち)。
 
 ## Deferred
 - bugs/ 全 repo 必須の global 反映(owner「まだ考える必要ない後回し案件。todoに溜めて」)。[owner が再開を号令したら]
