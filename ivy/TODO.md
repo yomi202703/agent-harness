@@ -3,12 +3,10 @@
 do: 統合ワークベンチ Ivy を建てる。P0・P1 done、dogfooding 中(ivy 自身が既定 repo)。
 output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decisions.md、設計は _dev/architecture.md。
 
-## Active(P2・順番は owner 委任で agent 採択 2026-07-07)
-- P0' 刺し層コピーの共通化(焼き時インライン展開 ── 現在5枚を機械同期しており最痛)。/implement で。
-- P1' 旧世代 view の検出(scan が現行 poll 層の指紋を検査し ⚠ 表示)。
-- P1' 発見済み strikes の横断 watcher(他 repo session 不在でも起きる)。
+## Active
 - P2' doctrine 反映(owner ratify): file:// / view≠真実 の廃止・anchor-bias 緩和・lavish→Ivy を global CLAUDE.md + throughline/grill-me に。
 - P2' アプリ内 skill 実行・prompts 編集・xlsx/pdf native・鮮度の再設計。
+- P2'' rebake.py を decision view(.stamp なし)にも通す(現状は logic view 前提 ── decision の刺し層同期は畳み時の直接置換)。
 
 ## Deferred
 - bugs/ 全 repo 必須の global 反映(owner「まだ考える必要ない後回し案件。todoに溜めて」)。[owner が再開を号令したら]

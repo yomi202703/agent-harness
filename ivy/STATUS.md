@@ -7,6 +7,7 @@
 - view の chrome: ヘッダ・バナー・凡例・footer・太字は全廃(briefing テンプレにも反映)。
 - serve: :8090(ivy-serve.py ── scan/repos/ls/file/raw/open/upload + file/save、全応答 no-store、iframe は buster 付き)。:8078/:8079 も no-store で稼働。
 - grill: .ivy/decision-ivy-dogfooding.html が 8 done / 0 open で完走(凍結は終端の号令待ち)。konkyo-taiwa(lab)は現行形式に焼き直し済み・回答待ち。
-- watcher: workbench / dogfooding / konkyo の3本が稼働。
+- watcher: 横断1本(全 repo の空 strikes を見張る・他 stream の非空 queue は横取りしない)。
 - bugs/: 3件(旧世代 view・ブラウザキャッシュ・二重送信)。
-- 次: TODO Active の P2 順(①刺し層共通化 → ②旧世代⚠ → ③横断watcher → ④doctrine)、実装は /implement 委譲。
+- P2 ①②③ done(2026-07-07): 刺し層 = strike-layer.js 単一ソース(gen=2・マーカー展開・rebake 手順4・serve 時展開)/ 選択 box に ⚠旧世代 / 横断 strikes watcher 一本化。
+- 次: doctrine 反映(owner ratify)ほか TODO Active。
