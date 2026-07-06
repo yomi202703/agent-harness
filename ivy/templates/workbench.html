@@ -520,13 +520,20 @@
   /* ── 右 grill ペイン ── */
   var grillSelectEl = document.getElementById('grillSelect');
   var grillBodyEl = document.getElementById('grillBody');
+  var grillUrl = null;
   function showGrill(url){
+    grillUrl = url;
     grillBodyEl.innerHTML = '';
     var ifr = document.createElement('iframe');
     ifr.className = 'grill-iframe';
     ifr.src = bust(url);
     grillBodyEl.appendChild(ifr);
   }
+  /* agent が畳んだ後、開きっぱなしの画面が古い木を見せ続けないように ──
+     ウィンドウへ戻ってきた時だけ grill を引き直す(ポーリング/ライブ層は作らない決定のまま)。 */
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible' && grillUrl) showGrill(grillUrl);
+  });
   /* 右ペイン = 選択 repo の全 live view(選択 box で切替・別 repo は混ぜない ── owner 刺し 2026-07-07)。
      既定は decision-* 優先。 */
   function renderGrillForRepo(repo){
