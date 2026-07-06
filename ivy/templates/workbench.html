@@ -5,7 +5,7 @@
   API 契約(変更不可)の一次記述は templates/ivy-serve.py 冒頭の「口の一覧」:
     GET /api/scan  GET /api/ls?path=  GET /api/file?path=  GET /raw?path=
     POST /api/open  POST /api/upload  GET /file?src=  POST /save
-  刺し層は単一ソース throughline/templates/strike-layer.js を ivy-serve.py が配信時に
+  刺し層は単一ソース ivy/templates/strike-layer.js を ivy-serve.py が配信時に
   マーカー内へ展開する(手写しコピー禁止)。genre 差は <main> の data 属性。
 -->
 <html lang="ja">
@@ -108,7 +108,7 @@
   .grill-iframe{width:100%;height:100%;border:0;display:block}
   .grill-empty{padding:16px;color:var(--muted);font-size:12.5px}
 
-  /* ── 刺し層 CSS(throughline/templates/logic.html 133〜144 行目を逐語コピー)── */
+  /* ── 刺し層 CSS(ivy/templates/logic.html 133〜144 行目を逐語コピー)── */
   body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
   body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
   .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}

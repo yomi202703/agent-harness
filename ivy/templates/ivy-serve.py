@@ -34,9 +34,9 @@ HOME = os.path.expanduser("~")
 HOME_REAL = os.path.realpath(HOME)
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 
-# 刺し層の canonical 単一ソース(throughline/templates/strike-layer.js)。
+# 刺し層の canonical 単一ソース(ivy/templates/strike-layer.js)。
 # workbench.html には手写しコピーせず、配信時にここから展開する。
-CANON = os.path.expanduser("~/.claude/skills/throughline/templates/strike-layer.js")
+CANON = os.path.expanduser("~/.claude/skills/ivy/templates/strike-layer.js")
 
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
