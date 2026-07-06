@@ -81,6 +81,10 @@
       <div class="q">Q. rebake.py を decision view(.stamp なし)にも通す ── 今は logic view 前提</div>
       <div class="opt">(a) 次の /implement で小さく直す / (b) 実害が出たら / (c) decision は畳み時置換で恒久運用(直さない)</div>
     </div>
+    <div class="node open" data-k="O-fold-worker">
+      <div class="q">Q. fold-worker 化 ── watcher の起床先を常駐 session から使い捨て headless run(claude -p)へ。畳みごとにミニマム文脈で走って死ぬ(token 浪費の根治・反省会 2026-07-07)</div>
+      <div class="opt">(a) 次の実装の先頭に(モデルは sonnet 既定・判断が要る畳みは opus へ自動エスカレーション) / (b) doctrine 反映など既存 Active の後 / (c) まず半自動(watcher は通知だけ・人が worker を蹴る)で試す</div>
+    </div>
   </div>
 
   <div class="node root" data-k="根:genreの残り">

@@ -8,6 +8,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 - P2' アプリ内 skill 実行・prompts 編集・xlsx/pdf native・鮮度の再設計(順番は木の O-P2束の順番で決める)。
 - P2'' rebake.py を decision view(.stamp なし)にも通す(現状は logic view 前提 ── decision の刺し層同期は畳み時の直接置換)。
 - genre の残り: ivy 自身の logic 図(throughline)・review genre の第一歩・不足機能の洗い出し(木の同名 root で回答待ち)。
+- fold-worker 化: watcher の起床先を常駐 session から使い捨て headless run(claude -p・sonnet/opus)へ ── token 浪費の根治(_dev/decisions.md 2026-07-07 反省会)。
 
 ## Deferred
 - bugs/ 全 repo 必須の global 反映(owner「まだ考える必要ない後回し案件。todoに溜めて」)。[owner が再開を号令したら]
