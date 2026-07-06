@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+# ivy workbench server(配信+scan+ファイル閲覧+保存)— stdlib のみ、外部依存なし。
+#
+# 使い方: ivy/.ivy/serve.sh から
+#   cd "$(dirname "$0")"   # cwd = ivy/.ivy(ROOT 判定・attachments 保存先の規約)
+#   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
+#
+# 口は9つ。
+#   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない)
+#   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
+#   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
+#   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
+#   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content": ...}、2MB 上限)
+#   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
+#   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
+#   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
+#   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
+#   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)
+#   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
+#
+# ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
+# 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
+import http.server, json, hashlib, os, sys, urllib.parse
+import subprocess, re, base64, time, mimetypes
+
+# /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
+_REPO_CACHE = {"at": 0.0, "repos": None}
+
+ROOT = os.path.dirname(os.getcwd())        # serve.sh が .ivy に cd してから exec する
+HOME = os.path.expanduser("~")
+HOME_REAL = os.path.realpath(HOME)
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
+
+def sha12(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:12]
+
+def resolve_md(src: str):
+    """ROOT 配下の実在 .md に解決できれば絶対パスを返す。だめなら None。"""
+    if not src or not src.endswith(".md"):
+        return None
+    path = os.path.realpath(os.path.join(ROOT, src))
+    if not path.startswith(os.path.realpath(ROOT) + os.sep):
+        return None
+    if not os.path.isfile(path):
+        return None
+    return path
+
+def under_home(real: str) -> bool:
+    """realpath 済みパスが HOME 配下(HOME 自身も含む)かどうか。"""
+    return real == HOME_REAL or real.startswith(HOME_REAL + os.sep)
+
+def listening_ports():
+    """`lsof -nP -iTCP -sTCP:LISTEN` の各行から {port: pid} を作る(同一ポート初出優先)。"""
+    out = {}
+    try:
+        res = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN"],
+                             capture_output=True, text=True, timeout=3)
+    except Exception:
+        return out
+    for line in res.stdout.splitlines()[1:]:
+        parts = line.split()
+        if len(parts) < 9:
+            continue
+        pid, name = parts[1], parts[8]
+        m = re.search(r":(\d+)$", name)
+        if not m:
+            continue
+        out.setdefault(int(m.group(1)), pid)
+    return out
+
+def pid_cwd(pid):
+    try:
+        res = subprocess.run(["lsof", "-a", "-p", str(pid), "-d", "cwd", "-Fn"],
+                             capture_output=True, text=True, timeout=3)
+        for line in res.stdout.splitlines():
+            if line.startswith("n"):
+                return line[1:]
+    except Exception:
+        pass
+    return None
+
+def scan_servers():
+    """今立っている .lavish/.ivy の view server を集める(自分自身と home:8076 は除外)。"""
+    servers = []
+    for port, pid in sorted(listening_ports().items()):
+        if port < 8077 or port > 19999:
+            continue
+        if port == 8076 or port == PORT:
+            continue
+        cwd = pid_cwd(pid)
+        if not cwd or os.path.basename(cwd) not in (".lavish", ".ivy"):
+            continue
+        proj = os.path.basename(os.path.dirname(cwd))
+        try:
+            views = sorted(f for f in os.listdir(cwd) if f.endswith(".html"))
+        except Exception:
+            views = []
+        servers.append({
+            "port": port, "proj": proj, "cwd": cwd,
+            "views": [{"name": f, "url": f"http://127.0.0.1:{port}/{f}"} for f in views],
+        })
+    # 自分自身(.ivy)も1つの view server として含める(workbench.html 自身は view でないので除く)
+    try:
+        own = sorted(f for f in os.listdir(os.getcwd())
+                     if f.endswith(".html") and f != "workbench.html")
+    except Exception:
+        own = []
+    servers.append({
+        "port": PORT, "proj": os.path.basename(ROOT), "cwd": os.getcwd(),
+        "views": [{"name": f, "url": f"http://127.0.0.1:{PORT}/{f}"} for f in own],
+    })
+    servers.sort(key=lambda s: s["port"])
+    return servers
+
+_PRUNE = {"Library", "node_modules", ".Trash", ".cache", ".npm", ".cargo",
+          "venv", ".venv", "__pycache__", "Applications", "Movies", "Music", "Pictures"}
+
+def find_repos():
+    """HOME 配下 depth<=5 で project(.git を持つ dir、または .lavish/.ivy の親)を集める。
+    repo の中の入れ子 project(例: skills repo 内の throughline/.lavish)も拾うため、
+    marker を見つけても走査は止めない。隠し dir へは .claude だけ潜る。60秒キャッシュ。"""
+    now = time.time()
+    if _REPO_CACHE["repos"] is not None and now - _REPO_CACHE["at"] < 60:
+        return _REPO_CACHE["repos"]
+    live_by_cwd = {}
+    for s in scan_servers():
+        live_by_cwd[os.path.realpath(s["cwd"])] = s["port"]
+    project_paths = []
+    base_depth = HOME_REAL.rstrip(os.sep).count(os.sep)
+    for dirpath, dirnames, _ in os.walk(HOME_REAL):
+        depth = dirpath.rstrip(os.sep).count(os.sep) - base_depth
+        if dirpath != HOME_REAL and ({".git", ".lavish", ".ivy"} & set(dirnames)):
+            project_paths.append(dirpath)
+        if depth >= 5:
+            dirnames[:] = []
+            continue
+        dirnames[:] = [d for d in dirnames
+                       if d not in _PRUNE and (not d.startswith(".") or d == ".claude")]
+    found = []
+    for dirpath in project_paths:
+        views = []
+        for d in (".lavish", ".ivy"):
+            vd = os.path.join(dirpath, d)
+            if os.path.isdir(vd):
+                port = live_by_cwd.get(os.path.realpath(vd))
+                try:
+                    names = sorted(f for f in os.listdir(vd) if f.endswith(".html"))
+                except Exception:
+                    names = []
+                for f in names:
+                    views.append({"name": f, "dir": d,
+                                  "url": f"http://127.0.0.1:{port}/{f}" if port else None})
+        found.append({"name": os.path.basename(dirpath), "path": dirpath, "views": views})
+    found.sort(key=lambda r: (-len(r["views"]), r["name"]))
+    _REPO_CACHE["at"], _REPO_CACHE["repos"] = now, found
+    return found
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # view = 編集できる真実 — ブラウザのヒューリスティックキャッシュで旧版が出続けるのを禁じる
+        # (throughline/templates/serve.py と同じ処置)。
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def _json(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _serve_workbench(self):
+        wb_path = os.path.expanduser("~/.claude/skills/ivy/templates/workbench.html")
+        try:
+            with open(wb_path, "rb") as f:
+                data = f.read()
+        except OSError:
+            return self._json(404, {"error": "workbench.html not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _api_ls(self, qs):
+        vals = qs.get("path")
+        path = vals[0] if vals else HOME
+        real = os.path.realpath(path)
+        if not under_home(real):
+            return self._json(404, {"error": "not under HOME"})
+        if not os.path.isdir(real):
+            return self._json(400, {"error": "not a directory"})
+        try:
+            names = os.listdir(real)
+        except PermissionError:
+            return self._json(200, {"path": real, "entries": []})
+        entries = []
+        for name in names:
+            if name.startswith(".") and name not in (".lavish", ".ivy", ".claude"):
+                continue
+            entries.append({"name": name, "dir": os.path.isdir(os.path.join(real, name))})
+        entries.sort(key=lambda e: (not e["dir"], e["name"]))
+        return self._json(200, {"path": real, "entries": entries})
+
+    def _api_file(self, qs):
+        vals = qs.get("path")
+        path = vals[0] if vals else ""
+        real = os.path.realpath(path)
+        if not (under_home(real) and os.path.isfile(real)):
+            return self._json(404, {"error": "not a HOME file"})
+        size = os.path.getsize(real)
+        if size > 2 * 1024 * 1024:
+            return self._json(413, {"error": "too large"})
+        with open(real, "rb") as f:
+            data = f.read()
+        return self._json(200, {"path": real, "size": size,
+                                "content": data.decode("utf-8", errors="replace")})
+
+    def _raw(self, qs):
+        vals = qs.get("path")
+        path = vals[0] if vals else ""
+        real = os.path.realpath(path)
+        if not (under_home(real) and os.path.isfile(real)):
+            return self._json(404, {"error": "not a HOME file"})
+        ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+        with open(real, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        if parsed.path in ("/", "/workbench.html"):
+            return self._serve_workbench()
+        if parsed.path == "/api/scan":
+            return self._json(200, {"servers": scan_servers()})
+        if parsed.path == "/api/repos":
+            return self._json(200, {"repos": find_repos()})
+        if parsed.path == "/api/ls":
+            return self._api_ls(qs)
+        if parsed.path == "/api/file":
+            return self._api_file(qs)
+        if parsed.path == "/raw":
+            return self._raw(qs)
+        if parsed.path == "/file":
+            src = qs.get("src", [""])[0]
+            path = resolve_md(src)
+            if path is None:
+                return self._json(404, {"error": "not a repo .md"})
+            data = open(path, "rb").read()
+            return self._json(200, {"content": data.decode("utf-8"), "sha": sha12(data)})
+        return super().do_GET()
+
+    def _api_open(self, length):
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            path = req["path"]
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        real = os.path.realpath(path)
+        if not (under_home(real) and os.path.exists(real)):
+            return self._json(404, {"error": "not a HOME path"})
+        try:
+            subprocess.run(["open", real], timeout=5, check=True)
+        except Exception:
+            return self._json(500, {"error": "open failed"})
+        return self._json(200, {"ok": True})
+
+    def _api_upload(self, length):
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            name, data_b64 = req["name"], req["data_b64"]
+            data = base64.b64decode(data_b64)
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        if len(data) > 20 * 1024 * 1024:
+            return self._json(413, {"error": "too large"})
+        safe = os.path.basename(name).replace(os.sep, "").replace("..", "") or "file"
+        fname = f"{int(time.time())}-{safe}"
+        attach_dir = os.path.join(os.getcwd(), "attachments")
+        os.makedirs(attach_dir, exist_ok=True)
+        with open(os.path.join(attach_dir, fname), "wb") as f:
+            f.write(data)
+        return self._json(200, {"rel": f".ivy/attachments/{fname}", "url": f"/attachments/{fname}"})
+
+    def _save(self, length):
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            src, base_sha, content = req["src"], req["base_sha"], req["content"]
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        path = resolve_md(src)
+        if path is None:
+            return self._json(404, {"error": "not a repo .md"})
+        current = open(path, "rb").read()
+        if sha12(current) != base_sha:
+            return self._json(409, {"error": "file changed on disk", "sha": sha12(current)})
+        if not content.endswith("\n"):
+            content += "\n"
+        data = content.encode("utf-8")
+        with open(path, "wb") as f:
+            f.write(data)
+        return self._json(200, {"sha": sha12(data)})
+
+    def do_POST(self):
+        path = urllib.parse.urlparse(self.path).path
+        length = int(self.headers.get("Content-Length", "0"))
+        if path == "/save":
+            return self._save(length)
+        if path == "/api/open":
+            return self._api_open(length)
+        if path == "/api/upload":
+            return self._api_upload(length)
+        return self._json(404, {"error": "unknown endpoint"})
+
+if __name__ == "__main__":
+    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as httpd:
+        print(f"ivy workbench serve at http://localhost:{PORT}/  root={ROOT}")
+        httpd.serve_forever()

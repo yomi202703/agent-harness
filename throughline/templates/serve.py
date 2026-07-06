@@ -35,6 +35,12 @@ def resolve_md(src: str):
     return path
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # view = 編集できる真実 — ブラウザのヒューリスティックキャッシュ(Cache-Control 無し +
+        # 古い Last-Modified で長時間再検証されない)が焼き直し後も旧版を出し続けるのを禁じる。
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)

@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<!--
+  Ivy workbench — IDE 形式 3領域(左フォルダバー / 中タブ / 右 grill)の単一ページ。
+  同居の ivy-serve.py(GET / )がこのファイルを毎リクエスト読んで配信する。外部依存なし・単一 HTML。
+  API 契約(変更不可)の一次記述は templates/ivy-serve.py 冒頭の「口の一覧」:
+    GET /api/scan  GET /api/ls?path=  GET /api/file?path=  GET /raw?path=
+    POST /api/open  POST /api/upload  GET /file?src=  POST /save
+  刺し層(下の2つ目の <script>)は throughline/templates/logic.html の 278〜419 行目を
+  逐語コピー + 最小改変(文言の .lavish→.ivy 差し替え・serialize 先頭行・送信成功文言・
+  ⌥クリック限定の altKey ガード・バッジ文言・自由記述の浮きパネル化〔free-wrap+✎トグル〕・
+  送信ボタンのラベル「workbench に送信」+クラスタ左下退避〔右下は view iframe の送信の定位置〕)
+  ── 保守はそちらの canonical を見て合わせる。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ivy</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;--ok:#2c7a4b;}
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px;
+    display:flex;flex-direction:column;height:100vh;overflow:hidden}
+  header.top{background:#1f2429;color:#fff;padding:18px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+
+  /* ── header 内レイアウト(タイトル左・再スキャン右)── */
+  .top-row{display:flex;align-items:center;justify-content:space-between}
+  .rescan-btn{background:transparent;color:#fff;border:1px solid #3a4753;border-radius:6px;
+    padding:4px 12px;font-size:12.5px;cursor:pointer;font-family:inherit}
+  .rescan-btn:hover{background:#2a323b}
+  .top-actions{display:flex;gap:8px}
+  .top-left{display:flex;align-items:center;gap:12px}
+  .repo-select{background:#2a323b;color:#fff;border:1px solid #3a4753;border-radius:6px;
+    padding:4px 8px;font-size:12.5px;font-family:inherit;max-width:280px}
+  .view-item.dead{color:var(--muted);cursor:default}
+  .view-item.dead:hover{background:none}
+  .gen-btn{display:block;width:100%;margin:4px 0;background:var(--card);border:1px dashed var(--accent);
+    color:var(--accent);border-radius:7px;padding:5px 8px;font-size:12px;cursor:pointer;font-family:inherit;text-align:left}
+
+  /* ── 本体: 中:右 = 1:2 固定(右=grill 常設・owner 刺し 2026-07-07)。
+     左バーは overlay ── 開いても layout を押さず、中身の上に部分的に被さる。 ── */
+  main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:0;max-width:none}
+  #workspace{flex:1;min-height:0;display:flex;position:relative}
+  #left{position:absolute;left:0;top:0;bottom:0;width:300px;z-index:5;background:var(--card);
+    border-right:1px solid var(--line);box-shadow:2px 0 14px rgba(0,0,0,.14);
+    overflow-y:auto;display:none;flex-direction:column}
+  #left.open{display:flex}
+  #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  #right{flex:2 2 0;min-width:0;background:var(--card);border-left:1px solid var(--line);
+    overflow-y:auto;display:flex;flex-direction:column}
+
+  .pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;
+    border-bottom:1px solid var(--line);flex:0 0 auto}
+  .pane-title{font-size:12px;font-weight:700;color:var(--muted)}
+  .collapse-btn{background:none;border:1px solid var(--line);border-radius:5px;font-size:12px;
+    padding:1px 6px;cursor:pointer;color:var(--muted);font-family:inherit}
+
+  .pane-section{border-bottom:1px solid var(--line);padding:8px 10px}
+  .pane-section h2{font-size:11px;font-weight:700;color:var(--muted);margin:0 0 6px}
+
+  .proj-group{margin-bottom:8px}
+  .proj-h{font-size:12px;margin-bottom:2px}
+  .proj-h .port{color:var(--muted);font-size:10.5px;margin-left:4px}
+  .view-item{font-size:12.5px;padding:3px 6px 3px 14px;border-radius:5px;cursor:pointer}
+  .view-item:hover{background:#eef3f8}
+  .empty-note{font-size:11.5px;color:var(--muted);padding:2px 4px}
+
+  .tree-row{font-size:12.5px;padding:2px 4px;border-radius:4px;cursor:pointer;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tree-row:hover{background:#eef3f8}
+  .tree-arrow{display:inline-block;width:12px;color:var(--muted);font-size:10px}
+
+  /* ── 中央タブ ── */
+  .tabbar{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .tab{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px;
+    border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
+  .tab.active{background:var(--bg);font-weight:700}
+  .tab-close{color:var(--muted);font-size:13px;padding:0 3px;border-radius:3px}
+  .tab-close:hover{background:#e2e7ec}
+  .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
+  .tab-body{height:100%;overflow:auto;padding:14px 18px}
+  .tab-iframe{width:100%;height:100%;border:0;display:block}
+
+  .md-body{font-size:13.5px;line-height:1.65}
+  .md-body pre{background:#1f2429;color:#e6e9ec;border-radius:8px;padding:10px 12px;
+    overflow-x:auto;font-family:ui-monospace,monospace;font-size:12px}
+  .md-body code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
+  .md-body pre code{background:none;padding:0}
+  .md-body blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--line);color:var(--muted)}
+  .md-body h1,.md-body h2,.md-body h3,.md-body h4{margin:14px 0 6px}
+  .md-body hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+
+  .code-pre{font-family:ui-monospace,monospace;font-size:12px;line-height:1.6;background:#1f2429;
+    color:#e6e9ec;border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+
+  .external-pane{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:20px 0}
+  .ef-name{font-size:13px;color:var(--ink)}
+  .ef-open{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 16px;
+    font-size:12.5px;cursor:pointer;font-family:inherit}
+
+  /* ── 右 grill ペイン ── */
+  .grill-select{margin:8px 10px;font-size:12.5px;padding:4px 6px;border:1px solid var(--line);
+    border-radius:6px;font-family:inherit}
+  .grill-body{flex:1;min-height:0}
+  .grill-iframe{width:100%;height:100%;border:0;display:block}
+  .grill-empty{padding:16px;color:var(--muted);font-size:12.5px}
+
+  /* ── 刺し層 CSS(throughline/templates/logic.html 133〜144 行目を逐語コピー)── */
+  body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
+  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
+  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send:active{transform:translateY(1px)}
+  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
+    padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
+  @media print{.poll-dead,.strike-save,.send,.anno-ui,.sfree{display:none}}
+
+  /* workbench 適応: 送信は右上ヘッダの1個だけ(owner 刺し 2026-07-07)──
+     刺し層が作る自分用の浮き送信ボタンは出さない(ivy:send を自分にも撒いて送る)。
+     バッジ(送信結果)は左下・view iframe の右下と重ならない位置。 */
+  .send{display:none}
+  .strike-save{right:auto;left:14px}
+
+  /* workbench 適応: 自由記述は浮きパネル(既定は畳む)── 常設の帯だと大きすぎる(刺し 2026-07-07) */
+  .free-wrap{display:none;position:fixed;left:14px;bottom:76px;width:340px;max-width:60vw;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;padding:8px 10px;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.14)}
+  .free-wrap.show{display:block}
+  .free-wrap h2{margin:0 0 6px;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:baseline}
+  .free-wrap h2 .n{font-weight:400;font-size:10.5px}
+  .free-toggle{position:fixed;left:168px;bottom:44px;font-size:12px;background:var(--card);color:var(--muted);
+    border:1px solid var(--line);border-radius:8px;padding:7px 12px;cursor:pointer;z-index:9;font-family:inherit}
+  @media print{.free-wrap,.free-toggle{display:none}}
+
+  footer{padding:6px 14px;color:var(--muted);font-size:11px;border-top:1px solid var(--line);flex:0 0 auto}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-row">
+    <div class="top-left">
+      <button type="button" id="toggleLeftBtn" class="rescan-btn" title="サイドバー開閉">☰</button>
+      <h1>Ivy</h1>
+      <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
+    </div>
+    <div class="top-actions"></div>
+  </div>
+</header>
+<main data-strikes=".ivy/workbench.strikes.md">
+  <div id="workspace">
+    <div id="left">
+      <div class="pane-head">
+        <span class="pane-title">フォルダ</span>
+        <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる">✕</button>
+      </div>
+      <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
+      <div class="pane-section" data-k="左:Files">
+        <h2>Files</h2>
+        <div id="filesTree"></div>
+      </div>
+    </div>
+    <div id="center">
+      <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
+      <div id="tabcontent" class="tabcontent"></div>
+    </div>
+    <div id="right">
+      <div class="pane-head" data-k="右:grill">
+        <span class="pane-title">grill</span>
+      </div>
+      <select id="grillSelect" class="grill-select"></select>
+      <div id="grillBody" class="grill-body"></div>
+    </div>
+  </div>
+</main>
+<footer>⌥クリックで workbench への刺し・view へは直接書き込み。右上の送信1つで、書いた分だけ全ペインまとめて各 strikes へ届く</footer>
+<script>
+/* Ivy アプリ本体 — layout(ドラッグ幅・collapse)/ Views・Files 左バー / 中央タブ / 右 grill / 画像 D&D。
+   刺し層(次の <script>)とは別経路 ── こちらはワークベンチの通常操作。 */
+(function(){
+  'use strict';
+
+  /* ── layout: 左バーは overlay の開閉のみ(1:2 は CSS 固定・owner 刺し 2026-07-07)── */
+  var LAYOUT_KEY = 'ivy-layout2';
+  var leftEl = document.getElementById('left');
+  var layout = {leftOpen: false};
+  try { var savedLayout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if (savedLayout) layout = savedLayout; } catch (e) {}
+  function applyLayout(){ leftEl.classList.toggle('open', !!layout.leftOpen); }
+  function toggleLeft(){
+    layout.leftOpen = !layout.leftOpen; applyLayout();
+    try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+  }
+  applyLayout();
+  document.getElementById('toggleLeftBtn').addEventListener('click', toggleLeft);
+  document.getElementById('leftCollapse').addEventListener('click', toggleLeft);
+
+  /* ── 送信は各 view の右下1個(owner 刺し 2026-07-07)──
+     view の送信成功が親へ 'ivy:sent' を撒く → workbench は自分の自由記述を相乗りで流す
+     (自分の刺し層の 'ivy:send' listener が拾い、書いたものが無ければ黙る)。 */
+  window.addEventListener('message', function(ev){
+    if (ev.data === 'ivy:sent') window.postMessage('ivy:send', '*');
+  });
+
+  /* ── 共通: キャッシュバスター ── view は常にディスクの今を映す(no-store だけでは、
+     修正前に溜まった旧エントリや動的 iframe への親ハードリロード不達をバイパスできない)。 */
+  function bust(u){ return u + (u.indexOf('?') === -1 ? '?' : '&') + 'v=' + Date.now(); }
+
+  /* ── 共通: HTML エスケープ ── */
+  function escHtml(s){
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  /* ── 最小 Markdown レンダラ: 完全性より安全(エスケープ漏れゼロ)優先 ── */
+  function mdInline(s){
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    return s;
+  }
+  function mdRender(raw){
+    var text = escHtml(raw);
+    var blocks = [];
+    text = text.replace(/```([\s\S]*?)```/g, function(m, code){
+      blocks.push('<pre><code>' + code.replace(/^\n/, '') + '</code></pre>');
+      return ' BLOCK' + (blocks.length - 1) + ' ';
+    });
+    var lines = text.split('\n');
+    var out = [];
+    var listMode = null;
+    function closeList(){ if (listMode) { out.push('</' + listMode + '>'); listMode = null; } }
+    lines.forEach(function(line){
+      var m;
+      if (/^\s*$/.test(line)) { closeList(); return; }
+      if ((m = line.match(/^(#{1,4})\s+(.*)$/))) { closeList(); var lvl = m[1].length; out.push('<h' + lvl + '>' + mdInline(m[2]) + '</h' + lvl + '>'); return; }
+      if (/^---+\s*$/.test(line)) { closeList(); out.push('<hr>'); return; }
+      if ((m = line.match(/^&gt;\s?(.*)$/))) { closeList(); out.push('<blockquote>' + mdInline(m[1]) + '</blockquote>'); return; }
+      if ((m = line.match(/^\s*[-*]\s+(.*)$/))) { if (listMode !== 'ul') { closeList(); out.push('<ul>'); listMode = 'ul'; } out.push('<li>' + mdInline(m[1]) + '</li>'); return; }
+      if ((m = line.match(/^\s*\d+\.\s+(.*)$/))) { if (listMode !== 'ol') { closeList(); out.push('<ol>'); listMode = 'ol'; } out.push('<li>' + mdInline(m[1]) + '</li>'); return; }
+      closeList();
+      out.push('<p>' + mdInline(line) + '</p>');
+    });
+    closeList();
+    var html = out.join('\n');
+    html = html.replace(/ BLOCK(\d+) /g, function(m, i){ return blocks[+i]; });
+    return html;
+  }
+
+  /* ── コード行番号付き escaped <pre>(ハイライトなし)── */
+  function codeRender(content){
+    var lines = content.split('\n');
+    var width = String(lines.length).length;
+    var body = lines.map(function(l, i){
+      var n = String(i + 1); while (n.length < width) n = ' ' + n;
+      return n + '  ' + escHtml(l);
+    }).join('\n');
+    return '<pre class="code-pre">' + body + '</pre>';
+  }
+
+  /* ── 拡張子判定 ── */
+  var CODE_EXT = ['py','js','ts','tsx','jsx','sh','bash','zsh','json','yaml','yml','toml','css','scss','c','cpp','h','java','go','rs','rb','sql'];
+  var IMG_EXT = ['png','jpg','jpeg','gif','svg','webp'];
+  function extOf(name){ var m = /\.([^.\/]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
+  function classifyFile(name){
+    var e = extOf(name);
+    if (e === 'md') return 'md';
+    if (CODE_EXT.indexOf(e) !== -1) return 'code';
+    if (e === 'html') return 'htmlfile';
+    if (IMG_EXT.indexOf(e) !== -1) return 'img';
+    return 'external';
+  }
+
+  /* ── 中央タブ管理 ── */
+  var TABS_KEY = 'ivy-tabs';
+  var tabs = [];            // [{type,title,key,url,path}]
+  var activeIndex = -1;
+  var tabEls = {};          // key -> DOM body 要素(iframe は display 切替で保持・再読み込みしない)
+  var tabbarEl = document.getElementById('tabbar');
+  var tabcontentEl = document.getElementById('tabcontent');
+
+  function openExternalBody(el, tab){
+    el.innerHTML = '<div class="external-pane"><div class="ef-name"></div>' +
+      '<button type="button" class="ef-open">外部アプリで開く</button></div>';
+    el.querySelector('.ef-name').textContent = tab.title;
+    el.querySelector('.ef-open').addEventListener('click', function(){
+      fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: tab.path})});
+    });
+  }
+  function renderTabBody(tab){
+    var el = document.createElement('div');
+    el.className = 'tab-body';
+    el.style.display = 'none';
+    tabEls[tab.key] = el;
+    tabcontentEl.appendChild(el);
+    if (tab.type === 'view' || tab.type === 'htmlfile') {
+      var ifr = document.createElement('iframe');
+      ifr.className = 'tab-iframe';
+      ifr.src = bust(tab.type === 'view' ? tab.url : ('/raw?path=' + encodeURIComponent(tab.path)));
+      el.style.padding = '0';
+      el.appendChild(ifr);
+    } else if (tab.type === 'img') {
+      el.innerHTML = '<img src="' + bust('/raw?path=' + encodeURIComponent(tab.path)) + '" style="max-width:100%">';
+    } else if (tab.type === 'external') {
+      openExternalBody(el, tab);
+    } else if (tab.type === 'md' || tab.type === 'code') {
+      el.innerHTML = '<div class="empty-note">読み込み中…</div>';
+      fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){
+        if (r.status === 413) { var err = new Error('too large'); err.tooLarge = true; throw err; }
+        if (!r.ok) throw new Error('fetch failed');
+        return r.json();
+      }).then(function(j){
+        el.innerHTML = tab.type === 'md'
+          ? '<div class="md-body">' + mdRender(j.content) + '</div>'
+          : codeRender(j.content);
+      }).catch(function(){
+        tab.type = 'external';
+        openExternalBody(el, tab);
+      });
+    }
+  }
+  function renderTabbar(){
+    tabbarEl.innerHTML = '';
+    tabs.forEach(function(t, i){
+      var b = document.createElement('div');
+      b.className = 'tab' + (i === activeIndex ? ' active' : '');
+      var title = document.createElement('span'); title.textContent = t.title;
+      var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
+      close.addEventListener('click', function(e){ e.stopPropagation(); closeTab(i); });
+      b.appendChild(title); b.appendChild(close);
+      b.addEventListener('click', function(){ activeIndex = i; renderTabbar(); showActive(); saveTabs(); });
+      tabbarEl.appendChild(b);
+    });
+  }
+  function showActive(){
+    Object.keys(tabEls).forEach(function(k){ tabEls[k].style.display = 'none'; });
+    if (activeIndex >= 0 && tabs[activeIndex]) {
+      var el = tabEls[tabs[activeIndex].key];
+      if (el) el.style.display = '';
+    }
+  }
+  function saveTabs(){
+    try {
+      localStorage.setItem(TABS_KEY, JSON.stringify({
+        tabs: tabs.map(function(t){ return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path}; }),
+        active: activeIndex
+      }));
+    } catch (e) {}
+  }
+  function openTab(tab){
+    var idx = -1;
+    for (var i = 0; i < tabs.length; i++) { if (tabs[i].key === tab.key) { idx = i; break; } }
+    if (idx === -1) { tabs.push(tab); idx = tabs.length - 1; renderTabBody(tab); }
+    activeIndex = idx;
+    renderTabbar(); showActive(); saveTabs();
+  }
+  function closeTab(i){
+    var t = tabs[i];
+    var el = tabEls[t.key];
+    if (el) { el.remove(); delete tabEls[t.key]; }
+    tabs.splice(i, 1);
+    if (activeIndex === i) activeIndex = tabs.length ? Math.max(0, i - 1) : -1;
+    else if (activeIndex > i) activeIndex--;
+    renderTabbar(); showActive(); saveTabs();
+  }
+  function openFile(path, name){
+    var type = classifyFile(name);
+    openTab({type: type, title: name, key: 'file:' + path, path: path});
+  }
+  function restoreTabs(){
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
+    if (!raw || !raw.tabs || !raw.tabs.length) return;
+    raw.tabs.forEach(function(t){ tabs.push(t); renderTabBody(t); });
+    activeIndex = Math.min(raw.active, tabs.length - 1);
+    renderTabbar(); showActive();
+  }
+
+  /* ── repo スコープ(VSCode 同様、開いている repo に全面同期。owner 刺し 2026-07-07)──
+     repo の live view はタブに自動で開く(Views 一覧は廃止)。grill もその repo の decision-* だけ。
+     view が無い repo は「まだ焼かれていない」異常として生成を促すボタン、
+     server 停止中なら起動ヒントを左バー上部に出す。 */
+  var repoNoticeEl = document.getElementById('repoNotice');
+  var repoSelectEl = document.getElementById('repoSelect');
+  var REPO_KEY = 'ivy-repo';
+  var repos = [];
+  function currentRepo(){
+    var p = repoSelectEl.value;
+    for (var i = 0; i < repos.length; i++) { if (repos[i].path === p) return repos[i]; }
+    return null;
+  }
+  function askGenerate(repo, kind){
+    var freeTa = document.querySelector('textarea.sfree');
+    var badge = document.querySelector('.strike-save');
+    if (!freeTa) { if (badge) badge.textContent = '刺し層が無効 — 送信できない'; return; }
+    freeTa.value += '\n[repo:' + repo.name + '] ' + kind + ' の view 生成を頼む(path: ' + repo.path + ')';
+    freeTa.dispatchEvent(new Event('input'));
+    var wrap = freeTa.closest('.free-wrap'); if (wrap) wrap.classList.add('show');
+    if (badge) badge.textContent = '生成依頼を書いた — 送信で agent が起きる';
+  }
+  function renderRepoNotice(repo){
+    repoNoticeEl.innerHTML = '';
+    repoNoticeEl.style.display = 'none';
+    if (!repo) return;
+    var live = repo.views.filter(function(v){ return v.url; });
+    if (!repo.views.length) {
+      repoNoticeEl.style.display = '';
+      var note = document.createElement('div'); note.className = 'empty-note';
+      note.textContent = 'view が無い — この repo の仕組み図/決定ブリーフィングはまだ焼かれていない';
+      repoNoticeEl.appendChild(note);
+      [['throughline(logic 図)', 'throughline'], ['grill-me(決定ブリーフィング)', 'grill-me']].forEach(function(k){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'gen-btn';
+        b.textContent = '✎ ' + k[0] + ' を促す';
+        b.addEventListener('click', function(){ askGenerate(repo, k[1]); });
+        repoNoticeEl.appendChild(b);
+      });
+    } else if (!live.length) {
+      repoNoticeEl.style.display = '';
+      var hint = document.createElement('div'); hint.className = 'empty-note';
+      hint.textContent = 'view server 停止中 — repo で sh ' + repo.views[0].dir + '/serve.sh を実行すると view がタブに開く';
+      repoNoticeEl.appendChild(hint);
+    }
+  }
+  function closeAllViewTabs(){
+    for (var i = tabs.length - 1; i >= 0; i--) { if (tabs[i].type === 'view') closeTab(i); }
+  }
+  function syncRepoTabs(repo){
+    closeAllViewTabs();
+    if (!repo) return;
+    var live = repo.views.filter(function(v){ return v.url; });
+    live.forEach(function(v){ openTab({type: 'view', title: v.name, key: v.url, url: v.url}); });
+    if (live.length) { activeIndex = tabs.length - live.length; renderTabbar(); showActive(); saveTabs(); }
+  }
+  function selectRepo(path){
+    repoSelectEl.value = path;
+    var repo = currentRepo();
+    renderRepoNotice(repo);
+    syncRepoTabs(repo);
+    renderGrillForRepo(repo);
+    loadRoot(repo ? repo.path : null);
+  }
+  function loadRepos(){
+    fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
+      repos = j.repos || [];
+      repoSelectEl.innerHTML = '';
+      repos.forEach(function(rp){
+        var op = document.createElement('option'); op.value = rp.path;
+        op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
+        repoSelectEl.appendChild(op);
+      });
+      var saved = null;
+      try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
+      var pick = repos.some(function(rp){ return rp.path === saved; }) ? saved : null;
+      if (!pick) {   // 既定 = ivy 自身(dogfooding・owner 刺し 2026-07-07)。無ければ先頭。
+        var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0];
+        pick = ivy ? ivy.path : (repos.length ? repos[0].path : null);
+      }
+      if (pick) selectRepo(pick); else renderRepoNotice(null);
+    }).catch(function(){
+      repoNoticeEl.style.display = '';
+      repoNoticeEl.innerHTML = '<div class="empty-note">repo 一覧が読めない</div>';
+    });
+  }
+  repoSelectEl.addEventListener('change', function(){
+    selectRepo(repoSelectEl.value);
+    try { localStorage.setItem(REPO_KEY, repoSelectEl.value); } catch (e) {}  // 保存は人が選んだ時だけ
+  });
+
+  /* ── 左バー: Files(遅延ツリー、ルート = 選択 repo)── */
+  var filesTreeEl = document.getElementById('filesTree');
+  function joinPath(base, name){ return base.replace(/\/+$/, '') + '/' + name; }
+  function buildTreeLevel(entries, depth){
+    var wrap = document.createElement('div');
+    entries.forEach(function(ent){
+      var row = document.createElement('div'); row.className = 'tree-row';
+      row.style.paddingLeft = (depth * 14 + 4) + 'px';
+      if (ent.dir) {
+        var arrow = document.createElement('span'); arrow.className = 'tree-arrow'; arrow.textContent = '▸';
+        var label = document.createElement('span'); label.textContent = ent.name;
+        row.appendChild(arrow); row.appendChild(label);
+        var childWrap = null, expanded = false;
+        row.addEventListener('click', function(){
+          if (!childWrap) {
+            fetch('/api/ls?path=' + encodeURIComponent(ent.full)).then(function(r){ return r.json(); }).then(function(j){
+              var children = (j.entries || []).map(function(c){ c.full = joinPath(j.path, c.name); return c; });
+              childWrap = buildTreeLevel(children, depth + 1);
+              row.after(childWrap);
+              expanded = true; arrow.textContent = '▾';
+            }).catch(function(){});
+          } else {
+            expanded = !expanded;
+            childWrap.style.display = expanded ? '' : 'none';
+            arrow.textContent = expanded ? '▾' : '▸';
+          }
+        });
+      } else {
+        var label2 = document.createElement('span'); label2.textContent = ent.name;
+        row.appendChild(label2);
+        row.addEventListener('click', function(){ openFile(ent.full, ent.name); });
+      }
+      wrap.appendChild(row);
+    });
+    return wrap;
+  }
+  function loadRoot(rootPath){
+    var q = rootPath ? ('?path=' + encodeURIComponent(rootPath)) : '';
+    fetch('/api/ls' + q).then(function(r){ return r.json(); }).then(function(j){
+      var entries = (j.entries || []).map(function(e){ e.full = joinPath(j.path, e.name); return e; });
+      filesTreeEl.innerHTML = '';
+      filesTreeEl.appendChild(buildTreeLevel(entries, 0));
+    }).catch(function(){
+      filesTreeEl.innerHTML = '<div class="empty-note">読み込めない</div>';
+    });
+  }
+
+  /* ── 右 grill ペイン ── */
+  var grillSelectEl = document.getElementById('grillSelect');
+  var grillBodyEl = document.getElementById('grillBody');
+  function showGrill(url){
+    grillBodyEl.innerHTML = '';
+    var ifr = document.createElement('iframe');
+    ifr.className = 'grill-iframe';
+    ifr.src = bust(url);
+    grillBodyEl.appendChild(ifr);
+  }
+  /* grill は選択 repo の decision-* だけ(別 repo の決定を混ぜない ── owner 刺し 2026-07-07) */
+  function renderGrillForRepo(repo){
+    var opts = [];
+    if (repo) repo.views.forEach(function(v){
+      if (v.url && v.name.indexOf('decision-') === 0) opts.push({name: v.name, url: v.url});
+    });
+    if (!opts.length) {
+      grillSelectEl.style.display = 'none';
+      grillBodyEl.innerHTML = '<div class="grill-empty">この repo に開いている決定ブリーフィングは無い</div>';
+      return;
+    }
+    grillSelectEl.style.display = '';
+    grillSelectEl.innerHTML = '';
+    opts.forEach(function(o){
+      var op = document.createElement('option'); op.value = o.url; op.textContent = o.name;
+      grillSelectEl.appendChild(op);
+    });
+    grillSelectEl.onchange = function(){ showGrill(grillSelectEl.value); };
+    grillSelectEl.value = opts[0].url;
+    showGrill(opts[0].url);
+  }
+
+  /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
+  restoreTabs();
+  loadRepos();
+})();
+</script>
+<script>
+/* 指す層 — この <script> は throughline/templates/logic.html 278〜419 行目の canonical を逐語コピーし、
+   次の4点のみ変えた(それ以外は一切変えていない):
+   1. serialize() 先頭行の文字列(workbench 向け文言に差し替え)
+   2. 送信成功メッセージ(「畳む」に差し替え)
+   3. dead() の復旧文言中の serve コマンドを sh .ivy/serve.sh に差し替え(全箇所)
+   4. document への click リスナの先頭に `if (!e.altKey) return;` を追加(⌥+クリックのみで刺し欄を開く・
+      アプリの通常クリックと衝突させない)
+   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
+   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
+   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
+   poll 不能(file:// / serve 不達 / strikes 404)は上部の赤バナーで明示する ── 無音で読むだけに落ちない。
+   逐語ブロックの Cmd+S(上のスクリプト)とは別経路 ── あちらは真実の .md の編集、こちらは生成された図への刺し。 */
+(function(){
+  var main = document.querySelector('main[data-strikes]');
+  if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
+  var src = main.getAttribute('data-strikes');
+  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
+    var d = document.querySelector('.poll-dead');
+    if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
+    d.textContent = '⚠ poll 不能 — ' + msg;
+  }
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    dead('file:// で開いている。repo で sh .ivy/serve.sh を実行し、localhost から開き直すと送信できる');
+    return;
+  }
+  var DKEY = 'anno-draft:' + location.pathname;
+  var badge = document.createElement('div');
+  badge.className = 'strike-save';
+  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
+  document.body.appendChild(badge);
+  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  // ivy workbench の一括送信(右上の送信 → 各 view へ postMessage)。書いたものが無ければ黙る。
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeTa && freeTa.value.trim();
+    if (!has) {
+      Object.keys(state).some(function(k){
+        var s = state[k];
+        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+        if (n) { has = true; return true; }
+        return false;
+      });
+    }
+    if (has) doSave();
+  });
+
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
+    .catch(function(st){
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
+      dead(st === 404
+        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .ivy でなく repo ルートがずれている。sh .ivy/serve.sh で立て直す'
+        : '保存サーバーに届かない。repo で sh .ivy/serve.sh を実行してから開き直す');
+    });
+
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
+    });
+    return st;
+  }
+  function draft(){
+    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
+    Object.keys(state).forEach(function(k){
+      var s = state[k];
+      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
+      if (n && n.trim()) d.rows[k] = n;
+    });
+    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+  function openUI(host, key, focus){
+    var s = state[key] = state[key] || {};
+    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+    var box = document.createElement('div'); box.className = 'anno-ui';
+    var note = document.createElement('input'); note.className = 'snote';
+    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+    box.appendChild(note);
+    if (host.appendChild) host.appendChild(box);
+    s.ui = {box: box, noteEl: note};
+    note.addEventListener('input', draft);
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (focus) note.focus();
+  }
+  function init(st){
+    document.body.classList.add('anno');
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+    if (saved) {
+      Object.keys(saved.rows || {}).forEach(function(k){
+        st.rows[k] = st.rows[k] || {};
+        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
+      });
+      if (!st.free && saved.free) st.free = saved.free;
+    }
+    Object.keys(st.rows).forEach(function(key){
+      state[key] = {note: st.rows[key].note};
+      var el = null;
+      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
+    });
+    document.addEventListener('click', function(e){
+      if (!e.altKey) return;
+      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var t = keyFor(e.target);
+      openUI(t.host, t.key, true);
+    });
+    var h = document.createElement('h2');
+    h.textContent = '自由記述';
+    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
+    freeTa.addEventListener('input', draft);
+    // workbench 適応: 常設の帯でなく浮きパネルに畳む(✎ トグルで開閉、下書きがあれば開いた状態で復元)
+    var wrap = document.createElement('div'); wrap.className = 'free-wrap';
+    wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
+    if (st.free) wrap.classList.add('show');
+    var ft = document.createElement('button');
+    ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述';
+    ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
+    document.body.appendChild(ft);
+    var send = document.createElement('button');
+    send.type = 'button'; send.className = 'send'; send.textContent = 'workbench に送信 ↩';
+    send.addEventListener('click', doSave);
+    document.body.appendChild(send);
+  }
+  function serialize(){
+    var out = ['# 刺し — この workbench への刺し(AI は起きた時に読み、畳んで空にする)'];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+      if (n) out.push('- [' + key + '] メモ: ' + n);
+    });
+    out.push('## 自由記述');
+    out.push(freeTa.value.trim());
+    return out.join('\n') + '\n';
+  }
+  function flash(msg, bad){
+    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
+  }
+  async function doSave(){
+    var r = null;
+    try {
+      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
+    } catch (e2) {}
+    if (r && r.ok) {
+      baseSha = (await r.json()).sha;
+      try { localStorage.removeItem(DKEY); } catch (e3) {}
+      var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
+      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
+      flash('送信した — agent が起きて畳む。ページが変わったら Cmd-R');
+    }
+    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+    else {
+      flash('送信失敗 — サーバーに届かない', true);
+      dead('送信がサーバーに届かない。serve が落ちている。sh .ivy/serve.sh で立て直して再送(入力は下書きとして自動保持済み)');
+    }
+  }
+})();
+</script>
+<script>
+/* 画像 D&D — <main> 全体で受け、刺し層の自由記述 textarea(canonical の freeTa と同一 DOM 要素)へ
+   Markdown 画像リンクを追記する。刺し層が無効(未初期化 / file:// 等)なら textarea.sfree が
+   存在しないので何もしない。canonical の <script>(上)は逐語コピーの対象外のため、ここは独立させる。 */
+(function(){
+  var mainEl = document.querySelector('main[data-strikes]');
+  if (!mainEl) return;
+  mainEl.addEventListener('dragover', function(e){ e.preventDefault(); });
+  mainEl.addEventListener('drop', function(e){
+    e.preventDefault();
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    var freeTa = mainEl.querySelector('textarea.sfree');
+    if (!freeTa) return; // 刺し層が無効
+    var badge = document.querySelector('.strike-save');
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    Array.prototype.forEach.call(files, function(f){
+      if (!/^image\//.test(f.type)) return;
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ return r.json(); })
+          .then(function(j){
+            freeTa.value += '\n![添付](' + j.rel + ')';
+            freeTa.dispatchEvent(new Event('input'));  // 刺し層の draft() を発火し localStorage に持続させる
+            var wrap = freeTa.closest('.free-wrap');
+            if (wrap) wrap.classList.add('show');      // 添付先が見えるようパネルを開く
+            if (badge) badge.textContent = '画像を添付した — 送信で刺しに含まれる';
+          })
+          .catch(function(){});
+      };
+      reader.readAsDataURL(f);
+    });
+  });
+})();
+</script>
+</body>
+</html>

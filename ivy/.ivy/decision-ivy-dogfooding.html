@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<!--
+  decision-ivy-dogfooding — Ivy workbench 自身の次の一手(問いの木)。
+  2026-07-07 owner 刺し「別 repo 展開は早すぎる。まず ivy 自体に dogfooding」を受けて建てた。
+  描画(CSS/JS)は grill-me/templates/briefing.html の逐語 ── <main> だけがこの決定の中身。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ivy dogfooding — 問いの木</title>
+<style>
+  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
+    --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top h1{margin:0;font-size:18px;font-weight:700}
+  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  main{max-width:920px;margin:0 auto;padding:16px 24px 64px}
+  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:10px}
+  .decide b{color:#8a6d1a}
+  .legend{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
+  .legend .g{color:var(--ok);font-weight:700}.legend .o{color:var(--accent);font-weight:700}
+
+  .node{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin:8px 0;font-size:13px}
+  .node.root{border-left:4px solid #6b727b;background:#f6f7f9}
+  .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
+  .node.open{border-left:4px solid var(--accent)}
+  .node .q{font-weight:400}
+  .node.open .q{color:#1c4fae}
+  .node .a{margin-top:3px;font-size:12px;color:#2a4a38}
+  .node .a .you{background:#fff;border:1px solid #cfe3d7;border-radius:6px;padding:1px 6px;font-size:11.5px;color:#2a4a38}
+  .node .opt{color:#3a3f45;font-size:12px;margin-top:3px}
+  .node .from{font-size:11px;color:var(--muted);margin-top:2px}
+  .kids{margin-left:20px;padding-left:14px;border-left:2px solid var(--line)}
+  details.diff{margin-top:6px;font-size:12px}
+  details.diff summary{cursor:pointer;user-select:none;color:var(--accent);font-weight:600;font-size:12px}
+  details.diff pre{background:#1f2429;color:#dde3ea;border-radius:8px;padding:12px 14px;font-size:11px;line-height:1.5;overflow-x:auto;white-space:pre-wrap}
+
+  footer{max-width:920px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+  h2{font-size:13px;font-weight:400;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  h2 .n{font-size:10.5px;color:var(--muted);font-weight:600}
+
+  body.anno .node:hover, body.anno .decide:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
+  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
+  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
+  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send:active{transform:translateY(1px)}
+  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
+    padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
+  @media print{.poll-dead,.strike-save,.send,.anno-ui,.sfree{display:none}}
+</style>
+</head>
+<body>
+<main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md">
+
+  <div class="node root" data-k="根:dogfooding">
+    <div class="q">dogfooding の進め方 ── workbench を ivy 自身の仕事場として乾かす</div>
+    <div class="from">← owner 刺し 2026-07-07「別repoに展開するには早すぎる。まずは ivy skill 自体に適用するべき」</div>
+  </div>
+  <div class="kids">
+    <div class="node done" data-k="A-既定repo">
+      <div class="q">Q. 既定の repo はどこか</div>
+      <div class="a">A. <span class="you">owner</span>「そもそもなんで lab_akatsuki を採用したのかが疑問」→ 既定 = ivy 自身に変更(lab が先頭だったのは view 数降順ソートの副作用)。</div>
+    </div>
+    <div class="node done" data-k="A-乾き条件">
+      <div class="q">Q. 何ができたら別 repo に開放するか(dogfooding の乾き条件)</div>
+      <div class="a">A. <span class="you">owner</span>「grillが完了し走り切ったら。まだ不足した機能が山ほどある。todoが横断展開以外なくなったら」→ 乾き = この grill の完走 + TODO に横断展開以外が残っていない状態。</div>
+    </div>
+    <div class="node done" data-k="A-commit規約">
+      <div class="q">Q. P1 成果物(未コミット)の commit 時期</div>
+      <div class="a">A. <span class="you">owner</span>「成果物更新のたびにcommitという設計にしましょう。つまりドキュメント更新とcommitを同じにします」→ 規約化・即時適用(この畳みから)。</div>
+    </div>
+    <div class="node done" data-k="A-送信一本化">
+      <div class="q">Q. 送信の形(右上一括 vs view 右下)</div>
+      <div class="a">A. <span class="you">owner</span>「右上の送信が必要ない。理想としては、開いてるhtml + 自由記述文をまとめてpoll送信したい」→ view の右下送信1個に一本化。送信成功が親へ通知し、workbench の自由記述が相乗りで流れる。</div>
+    </div>
+    <div class="node done" data-k="A-repoスコープ徹底">
+      <div class="q">Q. grill/タブの repo スコープ</div>
+      <div class="a">A. <span class="you">owner</span>「akatsukiとivyはgrillのhtmlという観点では同じだが、全然違うrepo。間違っています」→ grill の選択肢もタブも選択 repo の view だけに限定。repo を選ぶとその live view がタブに自動で開く。左バーの Views 一覧は廃止。</div>
+    </div>
+  </div>
+
+  <div class="node root" data-k="根:次に磨く">
+    <div class="q">P2 の順番 ── 次に磨くのはどれか</div>
+    <div class="from">← TODO の P2 群</div>
+  </div>
+  <div class="kids">
+    <div class="node done" data-k="A-P2順番">
+      <div class="q">Q. P2 の先頭は?</div>
+      <div class="a">A. <span class="you">owner</span>「これは任せます。あなたが思うような方向で。/implementsを積極的に採用してほしい」→ 採択順(agent 判断): ①刺し層コピーの共通化(今日だけで5枚の機械同期が3回 ── 最痛)②旧世代 view の検出と ⚠ ③横断 strikes watcher ④doctrine 反映。実装は /implement で委譲。</div>
+    </div>
+  </div>
+
+  <div class="node root" data-k="根:全repo規約">
+    <div class="q">全 repo 規約(owner 刺しから昇格)</div>
+    <div class="from">← owner 刺し 2026-07-07</div>
+  </div>
+  <div class="kids">
+    <div class="node done" data-k="A-bugs全repo">
+      <div class="q">Q. bugs/ 全 repo 必須を global CLAUDE.md にどう入れるか</div>
+      <div class="a">A. <span class="you">owner</span>「これはまだ考える必要ない後回し案件です。todoに溜めておいてください」→ TODO Deferred へ(トリガ = owner が再開を号令)。</div>
+    </div>
+    <div class="node done" data-k="A-docs同時更新">
+      <div class="q">Q. 「機構更新 = 関連ドキュメント同時更新」の規約化の置き場</div>
+      <div class="a">A. <span class="you">owner</span>「これもtodoとして残しておいて」→ TODO Deferred へ。なお commit 規約(成果物更新=commit)が先に立ったので、実務上はその一部として回る。</div>
+    </div>
+  </div>
+</main>
+<script>
+/* 指す層 — この <script> は描画層の一部、触らず据え置く。
+   serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
+   どの要素もクリック → 一言欄(data-k が無い場所は文言の先頭で記録)。
+   下書きは localStorage に自動保持(reload で消えない)。送信 = 右下ボタンのみ。
+   poll 不能(file:// / serve 不達 / strikes 404)は上部の赤バナーで明示する ── 無音で読むだけに落ちない。 */
+(function(){
+  var main = document.querySelector('main[data-strikes]');
+  if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
+  var src = main.getAttribute('data-strikes');
+  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
+    var d = document.querySelector('.poll-dead');
+    if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
+    d.textContent = '⚠ poll 不能 — ' + msg;
+  }
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    dead('file:// で開いている。repo で sh .lavish/serve.sh を実行し、localhost から開き直すと送信できる');
+    return;
+  }
+  var DKEY = 'anno-draft:' + location.pathname;
+  var badge = document.createElement('div');
+  badge.className = 'strike-save';
+  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
+  document.body.appendChild(badge);
+  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  // ivy workbench の一括送信(右上の送信 → 各 view へ postMessage)。書いたものが無ければ黙る。
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeTa && freeTa.value.trim();
+    if (!has) {
+      Object.keys(state).some(function(k){
+        var s = state[k];
+        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+        if (n) { has = true; return true; }
+        return false;
+      });
+    }
+    if (has) doSave();
+  });
+
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
+    .catch(function(st){
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
+      dead(st === 404
+        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .lavish でなく repo ルートがずれている。sh .lavish/serve.sh で立て直す'
+        : '保存サーバーに届かない。repo で sh .lavish/serve.sh を実行してから開き直す');
+    });
+
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
+    });
+    return st;
+  }
+  function draft(){
+    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
+    Object.keys(state).forEach(function(k){
+      var s = state[k];
+      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
+      if (n && n.trim()) d.rows[k] = n;
+    });
+    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+  function openUI(host, key, focus){
+    var s = state[key] = state[key] || {};
+    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+    var box = document.createElement('div'); box.className = 'anno-ui';
+    var note = document.createElement('input'); note.className = 'snote';
+    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+    box.appendChild(note);
+    if (host.appendChild) host.appendChild(box);
+    s.ui = {box: box, noteEl: note};
+    note.addEventListener('input', draft);
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    if (focus) note.focus();
+  }
+  function init(st){
+    document.body.classList.add('anno');
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+    if (saved) {
+      Object.keys(saved.rows || {}).forEach(function(k){
+        st.rows[k] = st.rows[k] || {};
+        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
+      });
+      if (!st.free && saved.free) st.free = saved.free;
+    }
+    Object.keys(st.rows).forEach(function(key){
+      state[key] = {note: st.rows[key].note};
+      var el = null;
+      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
+    });
+    document.addEventListener('click', function(e){
+      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var t = keyFor(e.target);
+      openUI(t.host, t.key, true);
+    });
+    var h = document.createElement('h2');
+    h.textContent = '自由記述';
+    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
+    freeTa.addEventListener('input', draft);
+    main.appendChild(h); main.appendChild(freeTa);
+    var send = document.createElement('button');
+    send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
+    send.addEventListener('click', doSave);
+    document.body.appendChild(send);
+  }
+  function serialize(){
+    var out = ['# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)'];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+      if (n) out.push('- [' + key + '] メモ: ' + n);
+    });
+    out.push('## 自由記述');
+    out.push(freeTa.value.trim());
+    return out.join('\n') + '\n';
+  }
+  function flash(msg, bad){
+    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
+  }
+  async function doSave(){
+    var r = null;
+    try {
+      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
+    } catch (e2) {}
+    if (r && r.ok) {
+      baseSha = (await r.json()).sha;
+      try { localStorage.removeItem(DKEY); } catch (e3) {}
+      var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
+      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
+      flash('送信した — agent が起きて畳む。ページが変わったら Cmd-R');
+    }
+    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
+    else {
+      flash('送信失敗 — サーバーに届かない', true);
+      dead('送信がサーバーに届かない。serve が落ちている。sh .lavish/serve.sh で立て直して再送(入力は下書きとして自動保持済み)');
+    }
+  }
+})();
+</script>
+</body>
+</html>

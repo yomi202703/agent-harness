@@ -1,19 +1,25 @@
 ---
 name: ivy
-description: 人が意思決定を行う単一の HTML ワークベンチ ── agent が生成した view(いま動く仕組みの図・進行中の決定ブリーフィング・判定レビュー)を1箇所で開き・レンダリングし、ページ上のクリック→送信で agent を起こして畳む poll 会話で駆動する。IDE 形式(左フォルダ / 中タブ / 右 grill)+ 全 repo の view を集約する global workspace。throughline/grill-me/.lavish と reviewserver を1つに畳んだ後継。まだ未実装 ── 今は決定と設計の集約先で、poll/serve 機構の実体は throughline(serve.py + logic.html の note-layer)と grill-me(briefing.html)にある。トリガ = Ivy ワークベンチ本体を作る/拡張する、統合後の genre・集約・命名を扱う時。単発の logic 図は throughline、単発の決定ブリーフィングは grill-me を今は使う。
+description: 人が意思決定を行う単一の HTML ワークベンチ ── agent が生成した view(いま動く仕組みの図・進行中の決定ブリーフィング・判定レビュー)を1箇所で開き・レンダリングし、ページ上の刺し→送信で agent を起こして畳む poll 会話で駆動する。IDE 形式(左フォルダ / 中タブ / 右 grill)+ 全 repo の view server を lsof スキャンで集約する global workspace。throughline/grill-me/.lavish と reviewserver を1つに畳んだ後継。P1 実装済み ── `sh ~/.claude/skills/ivy/.ivy/serve.sh` で :8090 に立つ。トリガ = Ivy ワークベンチを起動・利用・拡張する、統合後の genre・集約・命名を扱う時。単発の logic 図を焼くのは throughline、単発の決定ブリーフィングを焼くのは grill-me(どちらも Ivy 上で開ける)。
 ---
 
 Ivy は「1つになった後」の器。今どう動くかの図(logic)・進行中の決定(decision)・判定レビュー(review)・エディタ・prompts を、pluggable な genre として1つの HTML ワークベンチに同居させ、全 repo の view server をその上に集約する。
 
-作る/拡張する前に読む:
+## 使う
+- 起動: `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` → http://localhost:8090/(既定)。cwd を .ivy に固定してから立てること(ROOT ずれ防止)。8076 は集約 home 専用、8077〜8082 は各 repo の view server が使用中。
+- 形: 中:右 = 1:2 固定(右=grill 常設)。左バーは overlay(左上 ☰ で開閉・中身の上に被さる)、ヘッダの repo 選択に同期(既定 = ivy 自身・dogfooding 中)。Views(その repo の view ── live は開ける、停止中は起動ヒント、ゼロなら生成を促すボタン)+ Files(その repo のツリー)。中 = タブ(view/html=iframe・md/code=native・画像・その他=外部アプリで開くボタン)。右 = grill(decision-* を選択・既定は ivy 自身の木)。
+- 送信 = 右上の1個だけ。workbench と開いている全 view へ ivy:send を撒き、書いた分だけ各 strikes へ届く(空の view は黙る)。workbench への刺しは ⌥クリック(strikes = .ivy/workbench.strikes.md)、view へはノートに直接書き込み。画像は D&D。
+- 生成促しボタンで起きたら: その場で勝手に焼かず、相手 repo の TODO.md に1行起票する(無ければ TODO.md を作る)。畳みの返答にその旨を書く ── 冗長な代行より相手 stream の queue に残すのが正(owner 刺し 2026-07-07)。
+- workbench を焼いた/立てたら watcher を background で起動する: repo ルートで `while [ ! -s .ivy/workbench.strikes.md ]; do sleep 2; done`(非空= exit =起床)。起きたら刺しを畳み、strikes を 0 バイトに戻す(1 バイトの改行残りでも watcher が誤起床する)。
+
+## 実装(作る/拡張する前に読む)
 - _dev/architecture.md ── 器の確定設計(IDE 3領域・genre 群・レンダ対象・集約・北極星)。
-- _dev/decisions.md ── founding の決定(命名 Ivy・単一 skill・集約・reviewserver 廃止・file:// 廃止の段・順序)。
-- TODO.md ── 実行キュー(P1 thin-slice app が次)。
+- _dev/decisions.md ── founding + 配線採用 + P1 実装時判断(器=集約シェル・per-view 配線・⌥クリック・lavish-axi 不採用・.ivy/:8090)。
+- 実体: templates/ivy-serve.py(9口の API、冒頭コメントが契約の一次記述)+ templates/workbench.html(単一HTML・刺し層は throughline/templates/logic.html 278-419 が canonical)。
 
-いま実装するとき従う確定制約:
+## 確定制約(実装時に従う)
 - 相互作用面は poll 送信のみ。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
-- 統合後は単一 skill。全 repo の view はローカルの serve 機構(現 throughline/templates/serve.py)を基盤に、1つの global workspace へ集約する。
-- genre は後から型を足せる第一級の拡張枠。第一陣 = logic / decision / review / editor / prompts。
+- 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。
+- genre は後から型を足せる第一級の拡張枠。第一陣 = logic / decision / review / editor / prompts(editor/prompts は P1 では読み取り専用)。
 - reviewserver は廃し poll 機構へ一本化。判定レビューは genre の1つとして吸収する。
-
-未実装の間、logic 図と決定ブリーフィングの実体は throughline / grill-me に置いたまま。Ivy はその決定と設計の集約点であって、両 skill のコード移設と `.lavish→.ivy` 改名は P1 の移行作業(clean tree + ripple-check + owner ratify を要する)。
+- 集約は「シェルが発見して iframe」── 既存 skill のコード移設はしない(配線決定)。per-repo server は温存。

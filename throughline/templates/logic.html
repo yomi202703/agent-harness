@@ -299,14 +299,30 @@
   var DKEY = 'anno-draft:' + location.pathname;
   var badge = document.createElement('div');
   badge.className = 'strike-save';
+  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
   document.body.appendChild(badge);
   var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  // ivy workbench の一括送信(右上の送信 → 各 view へ postMessage)。書いたものが無ければ黙る。
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeTa && freeTa.value.trim();
+    if (!has) {
+      Object.keys(state).some(function(k){
+        var s = state[k];
+        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+        if (n) { has = true; return true; }
+        return false;
+      });
+    }
+    if (has) doSave();
+  });
 
   fetch('/file?src=' + encodeURIComponent(src))
     .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
     .catch(function(st){
-      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off');
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
       dead(st === 404
         ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .lavish でなく repo ルートがずれている。sh .lavish/serve.sh で立て直す'
         : '保存サーバーに届かない。repo で sh .lavish/serve.sh を実行してから開き直す');
@@ -374,7 +390,7 @@
       openUI(t.host, t.key, true);
     });
     var h = document.createElement('h2');
-    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
+    h.textContent = '自由記述';
     freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
     freeTa.addEventListener('input', draft);
     main.appendChild(h); main.appendChild(freeTa);
@@ -382,7 +398,6 @@
     send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
     send.addEventListener('click', doSave);
     document.body.appendChild(send);
-    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
   }
   function serialize(){
     var out = ['# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)'];
@@ -396,7 +411,7 @@
     return out.join('\n') + '\n';
   }
   function flash(msg, bad){
-    badge.textContent = msg; badge.classList.toggle('off', !!bad);
+    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
   }
   async function doSave(){
     var r = null;
@@ -408,6 +423,8 @@
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
       var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
+      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
       flash('送信した — agent が起きて直す。ページが変わったら Cmd-R');
     }
     else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }

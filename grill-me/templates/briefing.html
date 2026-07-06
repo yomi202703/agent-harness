@@ -8,6 +8,7 @@
   形:
   - 木 = 派生が見える入れ子。各問いに「← どの答えから生まれたか」を明記。
   - 緑(.node.done) = 答え済み。人の答えを引用で残す ── 履歴は畳まない(消すと新しい問いが読めなくなる)。
+  - chrome は置かない: ヘッダ・直前の畳みバナー・凡例・欄外 footer・太字は 2026-07-07 owner 刺しで全廃。
   - 青(.node.open) = 開いている問い。問い+短い補足2行まで。枝は削らない、散文を削る。
   - 灰(.node.root) = 根(狙い)。些末で可逆な物は自分で決めて done で可視に。
 
@@ -48,7 +49,7 @@
   .node.root{border-left:4px solid #6b727b;background:#f6f7f9}
   .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
   .node.open{border-left:4px solid var(--accent)}
-  .node .q{font-weight:700}
+  .node .q{font-weight:400}
   .node.open .q{color:#1c4fae}
   .node .a{margin-top:3px;font-size:12px;color:#2a4a38}
   .node .a .you{background:#fff;border:1px solid #cfe3d7;border-radius:6px;padding:1px 6px;font-size:11.5px;color:#2a4a38}
@@ -60,7 +61,7 @@
   details.diff pre{background:#1f2429;color:#dde3ea;border-radius:8px;padding:12px 14px;font-size:11px;line-height:1.5;overflow-x:auto;white-space:pre-wrap}
 
   footer{max-width:920px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
-  h2{font-size:13px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid var(--ink);display:flex;align-items:center;gap:8px}
+  h2{font-size:13px;font-weight:400;margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
   h2 .n{font-size:10.5px;color:var(--muted);font-weight:600}
 
   body.anno .node:hover, body.anno .decide:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
@@ -78,16 +79,8 @@
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>(何を決めるか) — 問いの木</h1>
-  <div class="sub">問いは全部出ている。答えられる箱に書いて、右下の送信。送信すると agent が起きて畳む(chat 不要)。畳み終わるとページが変わる → Cmd-R。下書きは自動保持。</div>
-</header>
 <main data-strikes="(.lavish/decision-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)">
   <!-- ▼▼▼ ここから下(本文)を実際の決定に置き換える ▼▼▼ -->
-  <div class="decide" data-k="いま起きたこと"><b>直前の畳み:</b> (前回の送信をどう畳んだか。初回は「この木を建てた経緯」を一行)。</div>
-  <div class="legend"><span class="g">緑</span> = 答え済み(引用で残す) / <span class="o">青</span> = 開いている問い / ←はどの答えから生まれたか。どこでもクリックで一言、送信は右下。</div>
-
-  <h2><span>問いの木</span><span class="n">履歴ごと辿れる</span></h2>
 
   <div class="node root" data-k="狙い">
     <div class="q">狙い(根): (この決定が最終的に何を良くするのか、一文)</div>
@@ -115,9 +108,6 @@
   </div>
   <!-- ▲▲▲ ここまで差し替え ▲▲▲ -->
 </main>
-<footer data-k="欄外">
-  これは決定のための生きた資料であって正本ではない。決着(開いた問いゼロ+終端の号令)で narrative へ凍結。送信 = 右下ボタン。
-</footer>
 <script>
 /* 指す層 — この <script> は描画層の一部、触らず据え置く。
    serve.py 越しに開き、data-strikes のファイルが読めた時だけ有効化。
@@ -141,14 +131,30 @@
   var DKEY = 'anno-draft:' + location.pathname;
   var badge = document.createElement('div');
   badge.className = 'strike-save';
+  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
   document.body.appendChild(badge);
   var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+
+  // ivy workbench の一括送信(右上の送信 → 各 view へ postMessage)。書いたものが無ければ黙る。
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeTa && freeTa.value.trim();
+    if (!has) {
+      Object.keys(state).some(function(k){
+        var s = state[k];
+        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
+        if (n) { has = true; return true; }
+        return false;
+      });
+    }
+    if (has) doSave();
+  });
 
   fetch('/file?src=' + encodeURIComponent(src))
     .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
     .catch(function(st){
-      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off');
+      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
       dead(st === 404
         ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd が .lavish でなく repo ルートがずれている。sh .lavish/serve.sh で立て直す'
         : '保存サーバーに届かない。repo で sh .lavish/serve.sh を実行してから開き直す');
@@ -216,7 +222,7 @@
       openUI(t.host, t.key, true);
     });
     var h = document.createElement('h2');
-    h.innerHTML = '<span>自由記述</span><span class="n">場所に紐づかない話はここに</span>';
+    h.textContent = '自由記述';
     freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
     freeTa.addEventListener('input', draft);
     main.appendChild(h); main.appendChild(freeTa);
@@ -224,7 +230,6 @@
     send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
     send.addEventListener('click', doSave);
     document.body.appendChild(send);
-    badge.textContent = '指し可 — どこでもクリック(下書きは自動保持)';
   }
   function serialize(){
     var out = ['# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)'];
@@ -238,7 +243,7 @@
     return out.join('\n') + '\n';
   }
   function flash(msg, bad){
-    badge.textContent = msg; badge.classList.toggle('off', !!bad);
+    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
   }
   async function doSave(){
     var r = null;
@@ -250,6 +255,8 @@
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
       var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
+      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
       flash('送信した — agent が起きて畳む。ページが変わったら Cmd-R');
     }
     else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
