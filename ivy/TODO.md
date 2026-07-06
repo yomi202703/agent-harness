@@ -15,4 +15,4 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 - 「機構更新=関連ドキュメント同時更新」の規約化の置き場(owner「todoとして残して」。実務は commit 規約で回っている)。[owner が置き場を決めたら]
 - repo-shape を磨く(owner「今後磨きたいが今は todo で OK」)。[owner が号令したら]
 - 別 repo への開放(乾き条件 = dogfooding grill 完走 + TODO が横断展開以外空)。[乾き条件が満ちたら]
-- 物理移行(任意・重い): throughline/grill-me のコード移設 + `.lavish→.ivy` 改名。合成モデルの再設計を伴う(_dev/decisions.md「配線を採用」)。[owner が物理統合を号令し、専用 grill を切ったら]
+- 物理 fold + SKILL.md 整形(方向確定 2026-07-07・decisions.md): grill-me を ivy へ吸収 ── 機構(briefing.html/serve.py の重複)は畳んで捨て・方法論は ivy の decision genre doctrine へ。ivy/throughline/grill-me の肥大 SKILL.md を ai-wiki 型(薄い root + `reference/` 分岐)に /skill-shape で整形。実行詳細 = L1 strike-layer 所有権 / 第三 repo の serve。[着手は現 Active 消化後・doctrine 反映と同時に整合]

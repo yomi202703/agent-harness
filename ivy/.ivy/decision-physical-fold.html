@@ -64,7 +64,8 @@
 </head>
 <body>
 <main data-strikes=".ivy/decision-physical-fold.strikes.md" data-strike-header="# 刺し — この決定への指し(AI は起きた時に読み、木に畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh">
-  <div class="legend" data-k="凡例"><span class="o">青</span> = 開いた問い / <span class="g">緑</span> = 決着・既定(履歴) / <span style="color:#d97706;font-weight:400">橙</span> = 保留。gate を根に据える ── 「そもそも/どの層まで」を先に決めてから設計枝を伸ばす。この木は単発決定 ── 決着で narrative/ に凍結する(TODO 同期の dogfooding 木とは別)。推し無し ── 事実は事実として置く。</div>
+  <div class="decide" data-k="決着"><b>決着(owner 2026-07-07):</b> grill-me を ivy へ吸収する。機構(briefing.html/serve.py の重複)は ivy が strict superset なので畳んで捨て、方法論(gate/履歴木/推し禁止/沈黙 loop)は ivy の decision genre doctrine へ。構造は ai-wiki モデル(薄い root SKILL.md + <code>reference/</code> 分岐)。実行は /skill-shape で後日。詳細 = _dev/decisions.md 2026-07-07。</div>
+  <div class="legend" data-k="凡例"><span class="o">青</span> = 開いた問い / <span class="g">緑</span> = 決着・既定(履歴) / <span style="color:#d97706;font-weight:400">橙</span> = 実行詳細へ送った(TODO/skill-shape)。gate を根に据えた ── そもそも/どの層までを先に決めてから設計枝。推し無し ── 事実は事実として置く。</div>
 
   <div class="node root" data-k="根:gate">
     <div class="q">GATE ── この物理 fold はそもそも今やる価値があるか、あるならどの層まで</div>
@@ -84,10 +85,10 @@
       <div class="opt">(a) 見えなくても内部健全性のため今やる / (b) 見える不足機能(TODO Active)を先に消化し fold は後 / (c) 「fold」全体ではなく実害のある層だけ拾う</div>
     </div>
 
-    <div class="node open" data-k="G2-どの層まで">
+    <div class="node done" data-k="G2-どの層まで">
       <div class="q">Q2. やるとして、どの層まで射程に入れるか</div>
       <div class="from">← G1</div>
-      <div class="opt">(a) L1 のみ(実行時パスの内製化)/ (b) L1+L3(doctrine ずれも直す・L2 改名はしない)/ (c) 全部(L2 改名を含む物理 fold)/ (d) 全部やらない(配線モデルを恒久採用)</div>
+      <div class="a"><span class="you">吸収する</span> ── 機構(A)は ivy が strict superset なので畳んで捨てる。L2 改名は集約に不要(dir 名非依存)なので単独ではやらない。整合は doctrine 反映と同時。</div>
     </div>
 
     <div class="node open" data-k="G3-riskiest仮説を安く試す">
@@ -142,10 +143,14 @@
       <div class="fact">重複: TODO Active「doctrine 反映(owner ratify)」が既に file:// 廃止・lavish→Ivy を含む。二重管理になりうる。</div>
       <div class="opt">(a) doctrine 反映に一本化し fold からは外す / (b) fold の一部として一緒に処理 / (c) 独立維持(2つの使い方を許す)</div>
     </div>
-    <div class="node open" data-k="L3b-単体使用の可否">
+    <div class="node done" data-k="L3b-単体使用の可否">
       <div class="q">Q. throughline/grill-me は ivy 無しでも単体 skill として使えるべきか(file:// で1枚 HTML を開ける独立性を残すか)</div>
-      <div class="fact">これが名指し合成の核。fold して ivy 従属にすると、両 skill の単体性(器を立てずに1枚焼いて開く)を失う。ivy doctrine は「ただ開くだけの HTML は作らない=配信専用」。両立しない。</div>
-      <div class="opt">(a) ivy 専属にする(単体性を捨て、器前提に一本化)/ (b) 単体性を残す(fold は配線どまり・物理移設しない)/ (c) 単体=file:// 読み取り専用・器=編集、の二層を明示的に設計する</div>
+      <div class="a"><span class="you">ivy 専属へ</span> ── grill-me は方法論(gate/木/推し禁止/loop)だけの薄い skill に縮み、render/serve は ivy に一本化。構造は ai-wiki モデル(薄い root SKILL.md + <code>reference/</code> 分岐)。file:// 単体性は doctrine どおり捨てる。</div>
+      <div class="from">← owner「ai-wiki と同じように skill.md を root、他に分岐」+「既存 skill.md がごちゃごちゃ → /skill-shape も後で」</div>
+    </div>
+    <div class="node defer" data-k="実行詳細">
+      <div class="q">実行詳細(grill の決定ではなく TODO / skill-shape 側で詰める)</div>
+      <div class="trigger">L1 strike-layer の所有権(ivy へ移すか中立か)/ 第三 repo の serve(ivy が配信できない repo の briefing 経路)。トリガ: /skill-shape 着手時</div>
     </div>
   </div>
 
