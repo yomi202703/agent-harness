@@ -157,8 +157,10 @@
   .cmsg .md-body{font-size:12.5px;line-height:1.55}
   .chat-empty{color:var(--muted);font-size:12px;padding:8px 4px}
   #chatInput{border:0;border-top:1px solid var(--line);padding:8px 10px;font-family:inherit;font-size:12.5px;resize:none;height:62px;color:var(--ink)}
-  .chat-send{margin:8px 10px 10px;align-self:flex-end;background:var(--accent);color:#fff;border:0;border-radius:7px;
+  .chat-actions{display:flex;justify-content:space-between;align-items:center;padding:8px 10px 10px}
+  .chat-send{background:var(--accent);color:#fff;border:0;border-radius:7px;
     padding:5px 16px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
+  #chat.dragover{outline:2px dashed var(--accent);outline-offset:-4px}
 
   /* ── 差分パネル(前の版と今の版で何が変わったか・owner O-prevdiff)── */
   #diffPanel{position:absolute;inset:0;background:var(--card);z-index:4;display:none;flex-direction:column}
@@ -234,7 +236,10 @@
       </div>
       <div id="chatLog"></div>
       <textarea id="chatInput" placeholder="agent に送る(端末を見ずここで会話)…"></textarea>
-      <button type="button" id="chatSend" class="chat-send">送信 ↩</button>
+      <div class="chat-actions">
+        <button type="button" id="chatAttach" class="diff-btn" title="ファイル添付(📎 か D&D)">📎 添付</button>
+        <button type="button" id="chatSend" class="chat-send">送信 ↩</button>
+      </div>
     </div>
   </div>
 </main>
@@ -797,6 +802,37 @@
   });
   chatInput.addEventListener('keydown', function(e){
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') document.getElementById('chatSend').click();
+  });
+  /* チャットへの添付 ── 📎 と D&D。/api/upload に上げて chatInput に参照を挿す(送信でメッセージに含まれる)。 */
+  function chatAttach(f){
+    var reader = new FileReader();
+    reader.onload = function(){
+      var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+      fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({name: f.name, data_b64: b64})})
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          var isImg = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name);
+          chatInput.value += (chatInput.value ? ' ' : '') + (isImg ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')');
+          chatInput.focus();
+        }).catch(function(){});
+    };
+    reader.readAsDataURL(f);
+  }
+  var chatPicker = document.createElement('input');
+  chatPicker.type = 'file'; chatPicker.multiple = true; chatPicker.style.display = 'none';
+  document.body.appendChild(chatPicker);
+  chatPicker.addEventListener('change', function(){ Array.prototype.forEach.call(chatPicker.files, chatAttach); chatPicker.value = ''; });
+  document.getElementById('chatAttach').addEventListener('click', function(){ chatPicker.click(); });
+  chatEl.addEventListener('dragover', function(e){ e.preventDefault(); chatEl.classList.add('dragover'); });
+  chatEl.addEventListener('dragleave', function(){ chatEl.classList.remove('dragover'); });
+  chatEl.addEventListener('drop', function(e){
+    e.preventDefault(); e.stopPropagation();          // workbench 全体の drop に二重で拾わせない
+    chatEl.classList.remove('dragover');
+    var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');
+    if (ivyPath){ chatInput.value += (chatInput.value ? ' ' : '') + ivyPath; chatInput.focus(); return; }
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    Array.prototype.forEach.call(files, chatAttach);
   });
   document.addEventListener('visibilitychange', function(){
     if (document.visibilityState === 'visible') loadChat(chatOpen);

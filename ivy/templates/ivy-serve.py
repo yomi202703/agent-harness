@@ -258,6 +258,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")  # 集約 view は 127.0.0.1、ページは localhost ── 同 host でも別 origin。localhost 限定 server なので * で許可。
         self.end_headers()
         self.wfile.write(body)
 
