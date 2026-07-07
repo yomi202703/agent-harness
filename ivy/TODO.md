@@ -5,8 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 二重面の収束 ── Q-lv-収束(a〜e / f Orca 1窓 / g1 workbench に端末タブ=自作統合の最小形 / g2 独立アプリ自作)。判定基準=人が見張る面の数。安く試せる2つ: f=install のみ・g1=時間単位の小工事。g2 は g1/f の実測後に判定。
-- P1 playbook 型 contextual disclosure(reference/ の必要時開示)── 決着(b) 先行して作る。
+- P0 owner の朝の追認 ── 夜間 yolo の収束仮決め((a)+(g1): 殻=workbench 1窓・端末タブ・lavish 同居)を1日 dogfood して、痛み(見る場所の多さ)が消えたか体で判定する。覆すなら木に刺し1つ。
 
 ## Deferred(lavish 関連)
 - 各 repo の view server 再起動で lavish 口を伝播(serve.py は共有・再起動すれば乗る)。[各 repo stream の次セッション]

@@ -33,3 +33,9 @@
 - 入口: workbench「lavish」ボタン(= GET /api/lavish?name=)か、agent が直接 `npx -y lavish-axi <view> --no-open`。以後 agent は `npx -y lavish-axi poll <view 絶対パス>` を harness 追跡の background task で張る ── strikes watcher と同じ「exit=通知」パターン。nohup 切り離し禁止も同じ理由で同じ。
 - feedback の座標は CSS selector+選択文字列(data-k ではない)── 畳みは文字列主・selector 従で木のノードに対応付ける。畳んだら真実(木/TODO/decisions)を先に更新し、`poll --agent-reply "<返信>"` で返して張り直す。owner の End session 後は再 open しない(--reopen は明示依頼の時だけ)。
 - lavish 配信下では gen=3 の刺し層が沈黙する(window.lavish 検知・二重層防止)。3点検証は自前層(:8090)で開く view にのみ適用 ── lavish 経由はその代わり「poll が張れていること」を検証点にする。
+
+## presence(agent が聞いているかの可視化・2026-07-08)
+
+- workbench 右ペイン頭のチップ = watcher の生死(/api/watcherstatus・pgrep)+ 選択中 view の lavish presence(/api/lavishpresence)。イベント駆動(選択変更・focus 復帰)── ポーリングしない。
+- /api/lavishpresence は lavish の state.json を直読みして session を見つけ、SSE /events/<key> を行単位で覗き読みして最初の agent-presence を返す。POST /api/sessions は使わない ── session を勝手に立てる副作用があるため presence 確認では禁止。
+- 状態の意味(lavish の computePresence): listening=agent の poll が繋がっている / working=feedback 配達済みで agent が作業中 / waiting=誰も聞いていない / ended=session 終了 / none=session 自体が無い。

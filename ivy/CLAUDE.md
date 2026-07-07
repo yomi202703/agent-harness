@@ -13,6 +13,11 @@
 - 他 repo は横取りしない ── 各 repo の session が自分の workspace を引数に渡して同 script を起こす(view/write-back は既に origin/ROOT で分離済み。wake だけこれで閉じる=repo ごとに完全独立)。
 - 開始時点で非空の自 strikes は startup で畳む対象(script は watch しない)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
 
+## 1窓の殻(収束仮決め 2026-07-08 夜間 yolo ── owner 追認待ち)
+- 人が見張る面は :8090 の1 URL に収束させる(判定基準=見る場所の数・owner 2026-07-08)。端末もタブで呑む: tabbar 右端の「+ ⌨ 端末」→ /api/term が ttyd(127.0.0.1:8091〜)+tmux を確保。真実は tmux session(ivy-<name>)── タブを閉じても reload しても中のプロセスは生きる(orca の host-owned 原則の翻訳・_dev/shell-analysis-2026-07-08.md)。Cmd+数字でタブ切替。
+- presence チップ(右ペイン頭): watcher✓/✗ と選択中 view の lavish presence(listening/working/waiting)。「刺しても誰も起きない沈黙」を殻の側で可視化(/api/watcherstatus・/api/lavishpresence)。
+- genre 作法は `python3 scripts/playbook.py` の索引 → 該当 id だけ本文を開く(全 reference の常時読み込みをしない)。
+
 ## lavish 口((c) 決着 2026-07-08・pilot 実測済み)
 - 1枚の view の刺し loop は lavish-axi(外部 MIT CLI)に委ねられる ── workbench 右ペイン「lavish」ボタン → GET /api/lavish?name= が `npx -y lavish-axi <view> --no-open` で session を立て、右ペインに iframe で載る。殻(workbench・集約・差分・チャット面)と第2層(木・凍結・台帳・畳み)は自前のまま。
 - agent 側: `npx -y lavish-axi poll <view の絶対パス>` を harness 追跡の background task で張る(watcher と同じ「exit=通知」パターン・nohup 切り離し禁止も同じ)。feedback は CSS selector+選択文字列で届く ── 畳みは文字列主・selector 従で木のノードに対応付け、真実(木/TODO/decisions)を先に更新してから `poll --agent-reply "<返信>"` で張り直す。owner が End session したら再 open しない(--reopen は明示依頼の時だけ)。
