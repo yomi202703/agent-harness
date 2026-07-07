@@ -225,7 +225,10 @@
       <div id="grillBody" class="grill-body"></div>
       <div id="diffPanel">
         <div class="diff-head"><span>この資料の変更 <span id="diffBase" style="font-weight:400"></span></span>
-          <button type="button" id="diffClose" class="collapse-btn" title="閉じる">✕</button></div>
+          <span style="display:flex;gap:6px">
+            <button type="button" id="diffSeen" class="diff-btn" title="基準を今の版へ更新(以後の変更をここに出す)">既読にする</button>
+            <button type="button" id="diffClose" class="collapse-btn" title="閉じる">✕</button>
+          </span></div>
         <div id="diffBody"></div>
       </div>
     </div>
@@ -711,8 +714,12 @@
     return {origin: a.origin, name: a.pathname.replace(/^\//, '').split('?')[0]};
   }
   function renderDiff(d){
-    if (d.none){ diffBody.innerHTML = '<div class="chat-empty">' + escHtml(d.msg || '前の版が無い') + '</div>'; return; }
-    diffBase.textContent = d.base ? '(' + d.base + 'と比べて)' : '';
+    if (d.first || d.none){
+      diffBase.textContent = '';
+      diffBody.innerHTML = '<div class="chat-empty">' + escHtml(d.msg || '基準がまだ無い') + '</div>';
+      return;
+    }
+    diffBase.textContent = '(前回見た版と比べて)';
     if (d.mode === 'line'){
       var h = (d.lines || []).map(function(l){
         return '<div class="dl ' + (l.charAt(0) === '+' ? 'add' : 'rm') + '">' + escHtml(l) + '</div>';
@@ -741,6 +748,11 @@
   }
   document.getElementById('diffBtn').addEventListener('click', openDiff);
   document.getElementById('diffClose').addEventListener('click', function(){ diffPanel.classList.remove('open'); });
+  document.getElementById('diffSeen').addEventListener('click', function(){    // 基準を今へ = 既読
+    var loc = viewLoc(); if (!loc) return;
+    fetch(loc.origin + '/api/viewseen?name=' + encodeURIComponent(loc.name))
+      .then(function(){ openDiff(); }).catch(function(){});
+  });
 
   /* ── agent チャット面(右 overlay・イベント駆動表示・右下 view 送信とは独立した送信・owner O-chat-sidebar)──
      表示 = .ivy/agent-chat.md(agent が「## agent」で追記)。送信 = 人の文を .ivy/agent-chat.md に「## you」で

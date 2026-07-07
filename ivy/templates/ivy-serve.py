@@ -125,7 +125,7 @@ def scan_servers():
             continue
         proj = os.path.basename(os.path.dirname(cwd))
         try:
-            views = sorted(f for f in os.listdir(cwd) if f.endswith(".html"))
+            views = sorted(f for f in os.listdir(cwd) if f.endswith(".html") and not f.endswith(".seen.html"))
         except Exception:
             views = []
         servers.append({
@@ -136,7 +136,7 @@ def scan_servers():
     # 自分自身(.ivy)も1つの view server として含める(workbench.html 自身は view でないので除く)
     try:
         own = sorted(f for f in os.listdir(os.getcwd())
-                     if f.endswith(".html") and f != "workbench.html")
+                     if f.endswith(".html") and f != "workbench.html" and not f.endswith(".seen.html"))
     except Exception:
         own = []
     servers.append({
@@ -179,7 +179,7 @@ def find_repos():
             if os.path.isdir(vd):
                 port = live_by_cwd.get(os.path.realpath(vd))
                 try:
-                    names = sorted(f for f in os.listdir(vd) if f.endswith(".html"))
+                    names = sorted(f for f in os.listdir(vd) if f.endswith(".html") and not f.endswith(".seen.html"))
                 except Exception:
                     names = []
                 for f in names:
@@ -191,38 +191,12 @@ def find_repos():
     _REPO_CACHE["at"], _REPO_CACHE["repos"] = now, found
     return found
 
-# ── view の差分(前の版と今の版で何が変わったか)── git を版の保管庫に使う(履歴を別途溜めない)。
-def _git_root(path):
-    try:
-        r = subprocess.run(["git", "-C", os.path.dirname(path), "rev-parse", "--show-toplevel"],
-                           capture_output=True, text=True, timeout=5)
-        return r.stdout.strip() if r.returncode == 0 else None
-    except Exception:
-        return None
-
-def _git_show(root, rev, rel):
-    try:
-        r = subprocess.run(["git", "-C", root, "show", f"{rev}:{rel}"],
-                           capture_output=True, text=True, timeout=5)
-        return r.stdout if r.returncode == 0 else None
-    except Exception:
-        return None
-
-def git_prev_version(path, cur):
-    """前の版のテキストと、その正体ラベルを返す。working が HEAD と違えば HEAD、同じなら HEAD~1。"""
-    root = _git_root(path)
-    if not root:
-        return None, ""
-    rel = os.path.relpath(os.path.realpath(path), root)
-    head = _git_show(root, "HEAD", rel)
-    if head is None:
-        return None, ""
-    if cur != head:
-        return head, "最後に保存した版(commit)"
-    prev = _git_show(root, "HEAD~1", rel)
-    if prev is None:
-        return None, ""
-    return prev, "1つ前の版(commit)"
+# ── view の差分(前回見た版と今で何が変わったか)──
+# 基準は commit ではなく「前回あなたが見た版」= <name>.seen.html のスナップショット(人のペース)。
+# commit を基準にしない理由: ivy の規約は「成果物更新のたび commit」なので commit は細かすぎ、
+# 「前回見た時からの変化」と噛み合わない(owner 指摘 2026-07-07)。
+def _seen_path(view_path):
+    return view_path[:-5] + ".seen.html" if view_path.endswith(".html") else view_path + ".seen"
 
 def _striptags(s):
     s = re.sub(r"<[^>]+>", "", s)
@@ -355,6 +329,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._raw(qs)
         if parsed.path == "/api/viewdiff":
             return self._viewdiff(qs)
+        if parsed.path == "/api/viewseen":
+            return self._viewseen(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -364,20 +340,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"content": data.decode("utf-8"), "sha": sha12(data)})
         return super().do_GET()
 
-    def _viewdiff(self, qs):
-        name = os.path.basename(qs.get("name", [""])[0])
+    def _view_path(self, raw_name):
+        name = os.path.basename(raw_name)
         if not name.endswith(".html"):
-            return self._json(400, {"error": "name must be an .html view"})
-        path = os.path.join(os.getcwd(), name)     # cwd = .ivy ── この server が配信する view
-        if not os.path.isfile(path):
+            return None
+        path = os.path.join(os.getcwd(), name)      # cwd = .ivy ── この server が配信する view
+        return path if os.path.isfile(path) else None
+
+    def _viewdiff(self, qs):
+        path = self._view_path(qs.get("name", [""])[0])
+        if path is None:
             return self._json(404, {"error": "view not found on this server"})
         cur = open(path, encoding="utf-8").read()
-        prev, base = git_prev_version(path, cur)
-        if prev is None:
-            return self._json(200, {"none": True, "msg": "前の版が git に無い(初コミット前など)"})
-        out = view_node_diff(prev, cur)
-        out["base"] = base
-        return self._json(200, out)
+        seen = _seen_path(path)
+        if not os.path.isfile(seen):                # 初回 ── 基準を今に固定して次から差分を出す
+            open(seen, "w", encoding="utf-8").write(cur)
+            return self._json(200, {"first": True,
+                "msg": "基準を今の版にした。以後この資料が変わると、ここに差分が出る。「既読にする」でいつでも基準を今へ更新できる。"})
+        prev = open(seen, encoding="utf-8").read()
+        return self._json(200, view_node_diff(prev, cur))
+
+    def _viewseen(self, qs):                        # 基準を今の版へ更新(= 既読)。GET で preflight を避ける。
+        path = self._view_path(qs.get("name", [""])[0])
+        if path is None:
+            return self._json(404, {"error": "view not found on this server"})
+        open(_seen_path(path), "w", encoding="utf-8").write(open(path, encoding="utf-8").read())
+        return self._json(200, {"ok": True})
 
     def _api_open(self, length):
         try:
