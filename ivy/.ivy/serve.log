@@ -1,4 +1,5 @@
 open http://localhost:8090/  — 停止: lsof -ti:8090 | xargs kill
-127.0.0.1 - - [08/Jul/2026 03:18:17] "POST /api/orchestrate HTTP/1.1" 400 -
-127.0.0.1 - - [08/Jul/2026 03:18:17] "POST /api/agentmerge HTTP/1.1" 404 -
-127.0.0.1 - - [08/Jul/2026 03:18:17] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 03:30:15] "POST / HTTP/1.1" 404 -
+127.0.0.1 - - [08/Jul/2026 03:30:15] "POST /api/agents HTTP/1.1" 404 -
+127.0.0.1 - - [08/Jul/2026 03:30:15] "POST /api/orchestrate HTTP/1.1" 400 -
+127.0.0.1 - - [08/Jul/2026 03:30:15] "POST /api/watcherstatus HTTP/1.1" 404 -

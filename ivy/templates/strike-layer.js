@@ -1,31 +1,29 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=4
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=5
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
-// gen=3: lavish-axi 配信下では沈黙+送信成功時に入力欄クリア(復活防止)
-// gen=4: lavish 代替の自前化(2026-07-08 夜間 yolo v2)──
-//        text-range 刺し(選択文字列+range anchor)/ layout 監査(overflow・clipped-text →
-//        /api/layoutreport・strikes と混ぜない)/ live reload(SSE /api/viewevents・scroll 復元)。
-//        selector 生成・range anchor・監査判定は lavish-axi(MIT, Copyright (c) 2026 Kun Chen)からの移植。
-// genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
-//   data-strike-header  strikes 先頭行(既定: logic 図向け)
-//   data-sent-msg       送信成功メッセージ(既定: 「直す」)
-//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
-//   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
-//   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
+// gen=5: lavish chrome の完全移植(owner 指示 2026-07-08「lavish の操作画面を完全移植・ivy は html の型程度」)──
+//        上部バー(Annotate/Explore トグル ⌘I)・hover 黄 outline・注記カード(textarea+Queue)・
+//        text-range の黄 highlight・queue pill・右 Conversation パネル(bubble+composer+Send to Agent)・
+//        presence バナー(waiting/listening/working)。transport は ivy の truth(strikes md+watcher+/save)に写像。
+//        app 面(data-strike-alt/float)は従来の最小層を維持(workbench 自身が壊れないため)。
+//        UI/判定の設計は lavish-axi(MIT, Copyright (c) 2026 Kun Chen)chrome-client.js/artifact-sdk.js からの移植。
+// gen=4: text-range 刺し・layout 監査(/api/layoutreport)・live reload(SSE /api/viewevents)
+// gen=3: lavish-axi 配信下では沈黙+送信成功時に入力欄クリア
 (function(){
   var main = document.querySelector('main[data-strikes]');
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
-  if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
-  if (window.lavish) return;                 // lavish-axi 配信下 ── 注記面は lavish SDK が持つ。二重層にしない
+  if (!src || src.charAt(0) === '(') return;       // プレースホルダ未差し替え
+  if (window.lavish) return;                       // lavish-axi 配信下 ── 注記面は lavish SDK が持つ
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
-    sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
+    sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す',
     serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
     alt: main.getAttribute('data-strike-alt') === '1',
     float: main.getAttribute('data-strike-float') === '1'
   };
-  function dead(msg){                              // poll 不能の明示警告 — 小バッジだけで無音に落ちない
+  var APP_FACE = P.alt || P.float;                 // workbench 等のアプリ面 = 最小層(chrome を出さない)
+  function dead(msg){
     var d = document.querySelector('.poll-dead');
     if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
     d.textContent = '⚠ poll 不能 — ' + msg;
@@ -34,55 +32,13 @@
     dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
     return;
   }
+  var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
   var DKEY = 'anno-draft:' + location.pathname;
-  var badge = document.createElement('div');
-  badge.className = 'strike-save';
-  badge.style.display = 'none';                    // 常設文言は出さない — 送信の結果だけ知らせる
-  document.body.appendChild(badge);
-  var baseSha = null, freeTa = null, state = {};   // state[key] = {note, ui}
+  var baseSha = null, state = {};                  // state[key] = {note, range, text}
+  var freeText = '';                               // 自由記述(composer)
+  var presence = 'waiting';                        // waiting | listening | working
 
-  // ivy workbench の一括連携: 'ivy:send' を受けたら、書いたものがある時だけ送信(空撃ちで watcher を起こさない)
-  window.addEventListener('message', function(ev){
-    if (ev.data !== 'ivy:send') return;
-    var has = freeTa && freeTa.value.trim();
-    if (!has) {
-      Object.keys(state).some(function(k){
-        var s = state[k];
-        var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
-        if (n) { has = true; return true; }
-        return false;
-      });
-    }
-    if (has) doSave();
-  });
-
-  fetch('/file?src=' + encodeURIComponent(src))
-    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
-    .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
-    .catch(function(st){
-      if (window.lavish) return;             // SDK 注入がこの IIFE より遅れた場合の再検知 ── lavish 下では警告も出さない
-      badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
-      dead(st === 404
-        ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd がずれている。' + P.serve + ' で立て直す'
-        : '保存サーバーに届かない。repo で ' + P.serve + ' を実行してから開き直す');
-    });
-
-  function parse(text){
-    var st = {rows: {}, free: ''};
-    var parts = text.split(/^## 自由記述\s*$/m);
-    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
-    parts[0].split('\n').forEach(function(line){
-      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
-      if (!m) return;
-      var note = m[2], range = null;
-      var m2 = note.match(/^(.*?)\s*⟦(.*)⟧\s*$/);   // text-range の機械部(serialize と対)
-      if (m2) { note = m2[1]; range = m2[2]; }
-      st.rows[m[1]] = {note: note, range: range};
-    });
-    return st;
-  }
-
-  /* ── selector / range anchor(lavish-axi artifact-sdk.js からの移植・MIT)── */
+  /* ── selector / range anchor(lavish artifact-sdk 移植・MIT)── */
   function cssSelector(el){
     if (!el || !el.tagName) return '';
     var parts = [], node = el;
@@ -124,146 +80,395 @@
     var text = selection.toString().trim().replace(/\s+/g, ' ');
     if (range.collapsed || !text) return null;
     var ancestor = closestElement(range.commonAncestorContainer);
-    if (ancestor.closest && ancestor.closest('.anno-ui, input, textarea, button, select')) return null;
+    if (ancestor.closest && ancestor.closest('[data-ivy-ui], input, textarea, button, select')) return null;
     return {
-      text: text,
-      element: ancestor,
+      text: text, element: ancestor, rects: Array.prototype.slice.call(range.getClientRects()),
       target: {type: 'text-range', text: text, selector: cssSelector(ancestor),
                start: rangeBoundary(range.startContainer, range.startOffset),
                end: rangeBoundary(range.endContainer, range.endOffset)}
     };
   }
-  function draft(){
-    var d = {rows: {}, free: freeTa ? freeTa.value : ''};
-    Object.keys(state).forEach(function(k){
-      var s = state[k];
-      var n = s.ui ? s.ui.noteEl.value : (s.note || '');
-      if (n && n.trim()) d.rows[k] = n;
+
+  /* ── strikes md の読み書き(ivy truth・不変)── */
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (!m) return;
+      var note = m[2], range = null;
+      var m2 = note.match(/^(.*?)\s*⟦(.*)⟧\s*$/);
+      if (m2) { note = m2[1]; range = m2[2]; }
+      st.rows[m[1]] = {note: note, range: range};
     });
-    try { localStorage.setItem(DKEY, JSON.stringify(d)); } catch (e) {}
-  }
-  function keyFor(el){
-    var kEl = el.closest('[data-k]');
-    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
-    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details') || el;
-    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
-    return {key: '任意:' + (txt || host.tagName), host: host};
-  }
-  function openUI(host, key, focus){
-    var s = state[key] = state[key] || {};
-    if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
-    var box = document.createElement('div'); box.className = 'anno-ui';
-    var note = document.createElement('input'); note.className = 'snote';
-    note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
-    box.appendChild(note);
-    if (host.appendChild) host.appendChild(box);
-    s.ui = {box: box, noteEl: note};
-    note.addEventListener('input', draft);
-    box.addEventListener('click', function(e){ e.stopPropagation(); });
-    if (focus) note.focus();
-  }
-  function init(st){
-    document.body.classList.add('anno');
-    var saved = null;
-    try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
-    if (saved) {
-      Object.keys(saved.rows || {}).forEach(function(k){
-        st.rows[k] = st.rows[k] || {};
-        if (!st.rows[k].note) st.rows[k].note = saved.rows[k];
-      });
-      if (!st.free && saved.free) st.free = saved.free;
-    }
-    Object.keys(st.rows).forEach(function(key){
-      state[key] = {note: st.rows[key].note, range: st.rows[key].range};
-      var el = null;
-      try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
-      if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
-    });
-    var ignoreNextClick = false;        // 選択刺しの mouseup 直後の click を1回だけ握り潰す(lavish の共存パターン)
-    document.addEventListener('mouseup', function(e){
-      if (P.alt && !e.altKey) return;
-      if (e.target.closest && e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
-      var ctx = textSelectionContext(window.getSelection());
-      if (!ctx) return;
-      ignoreNextClick = true;
-      var key = '文:' + ctx.text.slice(0, 40);
-      var s = state[key] = state[key] || {};
-      s.range = JSON.stringify(ctx.target);
-      openUI(ctx.element, key, true);
-    });
-    document.addEventListener('click', function(e){
-      if (ignoreNextClick) { ignoreNextClick = false; return; }
-      if (P.alt && !e.altKey) return;
-      if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
-      var t = keyFor(e.target);
-      openUI(t.host, t.key, true);
-    });
-    var h = document.createElement('h2');
-    h.textContent = '自由記述';
-    freeTa = document.createElement('textarea'); freeTa.className = 'sfree'; freeTa.value = st.free;
-    freeTa.addEventListener('input', draft);
-    if (P.float) {
-      // アプリ面: 常設の帯でなく浮きパネルに畳む(✎ トグルで開閉、下書きがあれば開いて復元)
-      var wrap = document.createElement('div'); wrap.className = 'free-wrap';
-      wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
-      if (st.free) wrap.classList.add('show');
-      var ft = document.createElement('button');
-      ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述';
-      ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
-      document.body.appendChild(ft);
-    } else {
-      main.appendChild(h); main.appendChild(freeTa);
-    }
-    var send = document.createElement('button');
-    send.type = 'button'; send.className = 'send'; send.textContent = '送信 ↩';
-    send.addEventListener('click', doSave);
-    document.body.appendChild(send);
+    return st;
   }
   function serialize(){
     var out = [P.header];
     Object.keys(state).forEach(function(key){
       var s = state[key];
-      var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
-      if (n) out.push('- [' + key + '] メモ: ' + n + (s.range ? ' ⟦' + s.range + '⟧' : ''));
+      if (s.note && s.note.trim()) out.push('- [' + key + '] メモ: ' + s.note.trim() + (s.range ? ' ⟦' + s.range + '⟧' : ''));
     });
     out.push('## 自由記述');
-    out.push(freeTa.value.trim());
+    out.push(freeText.trim());
     return out.join('\n') + '\n';
   }
-  function flash(msg, bad){
-    badge.textContent = msg; badge.classList.toggle('off', !!bad); badge.style.display = '';
-  }
-  async function doSave(){
-    var r = null;
+  function draft(){
     try {
-      r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})});
-    } catch (e2) {}
-    if (r && r.ok) {
-      baseSha = (await r.json()).sha;
-      try { localStorage.removeItem(DKEY); } catch (e3) {}
-      var d = document.querySelector('.poll-dead'); if (d) d.remove();
-      // 送った=手元から出た ── 入力欄と state を空にする(畳んだ刺しが次の送信で復活するのを防ぐ)
-      Object.keys(state).forEach(function(k){
-        var s = state[k];
-        s.note = ''; s.range = null;
-        if (s.ui) s.ui.noteEl.value = '';
-      });
-      if (freeTa) freeTa.value = '';
-      // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
-      try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
-      flash(P.sent);
-    }
-    else if (r && r.status === 409) { flash('送信拒否 — ファイルが別の場所で変わっている。再読込して', true); }
-    else {
-      flash('送信失敗 — サーバーに届かない', true);
-      dead('送信がサーバーに届かない。serve が落ちている。' + P.serve + ' で立て直して再送(入力は下書きとして自動保持済み)');
-    }
+      var d = {rows: {}, free: freeText};
+      Object.keys(state).forEach(function(k){ if (state[k].note) d.rows[k] = state[k].note; });
+      localStorage.setItem(DKEY, JSON.stringify(d));
+    } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details,td,th') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
   }
 
-  /* ── live reload(SSE /api/viewevents・gen=4)── agent が畳んだら手を触れずに新しい版が出る。
-     scroll は sessionStorage で復元。lavish 配信下はここに来ない(冒頭で沈黙済み)。 */
-  var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
+  /* ================= app 面(workbench 等)= 従来の最小層 ================= */
+  if (APP_FACE) {
+    var badge = document.createElement('div');
+    badge.className = 'strike-save'; badge.style.display = 'none';
+    document.body.appendChild(badge);
+    var freeTa = null;
+    window.addEventListener('message', function(ev){
+      if (ev.data !== 'ivy:send') return;
+      var has = freeTa && freeTa.value.trim();
+      if (!has) Object.keys(state).some(function(k){ if ((state[k].ui ? state[k].ui.noteEl.value : state[k].note || '').trim()) { has = true; return true; } return false; });
+      if (has) appSave();
+    });
+    fetch('/file?src=' + encodeURIComponent(src))
+      .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+      .then(function(j){ baseSha = j.sha; appInit(parse(j.content)); })
+      .catch(function(st){
+        badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
+        dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。' + P.serve + ' で立て直す'
+                        : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
+      });
+    var openUI = function(host, key, focus){
+      var s = state[key] = state[key] || {};
+      if (s.ui) { s.ui.box.style.display = s.ui.box.style.display === 'none' ? '' : 'none'; return; }
+      var box = document.createElement('div'); box.className = 'anno-ui'; box.setAttribute('data-ivy-ui', '1');
+      var note = document.createElement('input'); note.className = 'snote';
+      note.placeholder = '答え / 一言(' + key + ')'; note.value = s.note || '';
+      box.appendChild(note);
+      if (host.appendChild) host.appendChild(box);
+      s.ui = {box: box, noteEl: note};
+      note.addEventListener('input', function(){ s.note = note.value; draft(); });
+      box.addEventListener('click', function(e){ e.stopPropagation(); });
+      if (focus) note.focus();
+    };
+    function appInit(st){
+      document.body.classList.add('anno');
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+      Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
+      if (saved) Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
+      Object.keys(state).forEach(function(key){
+        var el = null;
+        try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+        if (el) openUI(el, key, false);
+      });
+      document.addEventListener('click', function(e){
+        if (P.alt && !e.altKey) return;
+        if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+        var t = keyFor(e.target);
+        openUI(t.host, t.key, true);
+      });
+      var h = document.createElement('h2'); h.textContent = '自由記述';
+      freeTa = document.createElement('textarea'); freeTa.className = 'sfree';
+      freeTa.value = st.free || (saved && saved.free) || '';
+      freeText = freeTa.value;
+      freeTa.addEventListener('input', function(){ freeText = freeTa.value; draft(); });
+      if (P.float) {
+        var wrap = document.createElement('div'); wrap.className = 'free-wrap'; wrap.setAttribute('data-ivy-ui', '1');
+        wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
+        if (freeTa.value) wrap.classList.add('show');
+        var ft = document.createElement('button');
+        ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述'; ft.setAttribute('data-ivy-ui', '1');
+        ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
+        document.body.appendChild(ft);
+      } else { main.appendChild(h); main.appendChild(freeTa); }
+    }
+    function appSave(){
+      Object.keys(state).forEach(function(k){ if (state[k].ui) state[k].note = state[k].ui.noteEl.value; });
+      freeText = freeTa ? freeTa.value : freeText;
+      fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
+        .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+        .then(function(j){
+          baseSha = j.sha;
+          try { localStorage.removeItem(DKEY); } catch (e) {}
+          Object.keys(state).forEach(function(k){ state[k].note = ''; state[k].range = null; if (state[k].ui) state[k].ui.noteEl.value = ''; });
+          if (freeTa) { freeTa.value = ''; freeText = ''; }
+          try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
+          badge.textContent = P.sent; badge.classList.remove('off'); badge.style.display = '';
+        })
+        .catch(function(){ badge.textContent = '送信失敗'; badge.classList.add('off'); badge.style.display = ''; });
+    }
+    return;   // app 面はここまで(chrome・監査・reload は document view 専用)
+  }
+
+  /* ================= document view = lavish chrome(完全移植)================= */
+  var css = document.createElement('style');
+  css.setAttribute('data-ivy-ui', '1');
+  css.textContent = [
+    ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
+    'body{margin-top:44px !important;margin-right:340px}',
+    '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:#fff;border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
+    '.lv-brand{font-weight:700}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
+    '.lv-path{color:var(--lv-mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
+    '.lv-switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-weight:600}',
+    '.lv-track{width:34px;height:19px;border-radius:10px;background:var(--lv-dark);position:relative;transition:background .15s}',
+    '.lv-track.off{background:#d4d4d8}',
+    '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s}',
+    '.lv-track.off .lv-knob{left:2px}',
+    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:340px;background:#fff;border-left:1px solid var(--lv-line);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:12px 16px 8px;color:var(--lv-ink)}',
+    '.lv-scroll{flex:1;overflow-y:auto;padding:0 16px}',
+    '.lv-bubble{border-radius:10px;padding:8px 11px;margin:6px 0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}',
+    '.lv-bubble.agent{background:#f4f4f5;color:var(--lv-ink)}',
+    '.lv-bubble.you{background:var(--lv-dark);color:#fff;margin-left:24px}',
+    '.lv-bubble.working{background:#f4f4f5;color:var(--lv-mut);font-style:italic}',
+    '.lv-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e;cursor:default}',
+    '.lv-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.lv-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
+    '.lv-composer{border-top:1px solid var(--lv-line);padding:10px 16px 14px}',
+    '.lv-banner{background:#fef3c7;color:#92400e;font-size:11.5px;border-radius:7px;padding:7px 10px;margin-bottom:8px}',
+    '.lv-ta{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--lv-line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;resize:vertical}',
+    '.lv-send{margin-top:8px;width:100%;background:var(--lv-dark);color:#fff;border:0;border-radius:8px;padding:9px 0;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}',
+    '.lv-send:disabled{opacity:.45;cursor:default}',
+    '.lv-card{position:absolute;z-index:1001;background:#fff;border:1px solid var(--lv-line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:10px;width:300px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-card .tg{font-size:10.5px;color:var(--lv-mut);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.lv-card textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px solid var(--lv-line);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:12.5px}',
+    '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}',
+    '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff}',
+    '.lv-card button.q{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark);font-weight:600}',
+    '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
+    '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
+    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  // 上部バー
+  var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
+  bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
+    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>';
+  bar.querySelector('.lv-path').textContent = VIEW_NAME;
+  document.body.appendChild(bar);
+
+  // 右 Conversation パネル
+  var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
+  panel.innerHTML = '<h2>Conversation</h2><div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
+    '<div class="lv-composer"><div class="lv-banner" id="lvBanner" style="display:none"></div>' +
+    '<textarea class="lv-ta" id="lvFree" placeholder="agent へのメッセージ…(注記と一緒に送られる)"></textarea>' +
+    '<button type="button" class="lv-send" id="lvSend">Send to Agent</button></div>';
+  document.body.appendChild(panel);
+  var chatEl = panel.querySelector('#lvChat'), pillsEl = panel.querySelector('#lvPills');
+  var bannerEl = panel.querySelector('#lvBanner'), freeTa2 = panel.querySelector('#lvFree'), sendBtn = panel.querySelector('#lvSend');
+  freeTa2.addEventListener('input', function(){ freeText = freeTa2.value; draft(); });
+
+  // Annotate/Explore トグル(⌘I ── lavish の作法)
+  var annotate = true;
+  var switchEl = bar.querySelector('#lvSwitch');
+  function setMode(on){
+    annotate = on;
+    switchEl.querySelector('.lv-track').classList.toggle('off', !on);
+    switchEl.querySelector('.lv-lb').textContent = on ? 'Annotate' : 'Explore';
+    document.body.style.cursor = '';
+  }
+  switchEl.addEventListener('click', function(){ setMode(!annotate); });
+  document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setMode(!annotate); }
+  });
+
+  // queue pill(未送信の刺し一覧)
+  function renderPills(){
+    pillsEl.innerHTML = '';
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      if (!s.note || !s.note.trim()) return;
+      var pill = document.createElement('div'); pill.className = 'lv-pill';
+      pill.title = 'Target: ' + key + '\n\n' + s.note;
+      pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
+      pill.querySelector('.t').textContent = key.replace(/^(任意|文):/, '') + ' — ' + s.note;
+      pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderPills(); draft(); updateSend(); });
+      pillsEl.appendChild(pill);
+    });
+    updateSend();
+  }
+  function updateSend(){
+    var has = (freeTa2.value || '').trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
+    sendBtn.disabled = presence === 'working' ? true : !has;
+  }
+  freeTa2.addEventListener('input', updateSend);
+
+  // 注記カード(要素/選択の両方から)
+  var cardEl = null;
+  function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } clearHl(); }
+  var hls = [];
+  function clearHl(){ hls.forEach(function(h){ h.remove(); }); hls = []; }
+  function showHl(rects){
+    clearHl();
+    (rects || []).forEach(function(r){
+      if (r.width <= 0 || r.height <= 0) return;
+      var d = document.createElement('div'); d.className = 'lv-hl'; d.setAttribute('data-ivy-ui', '1');
+      d.style.cssText += ';left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+      document.body.appendChild(d); hls.push(d);
+    });
+  }
+  function openCard(key, anchorRect, rangeJson){
+    closeCard();
+    cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
+    cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
+      '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
+    cardEl.querySelector('.tg').textContent = key;
+    var ta = cardEl.querySelector('textarea');
+    if (state[key] && state[key].note) ta.value = state[key].note;
+    var top = Math.min(window.scrollY + anchorRect.bottom + 8, window.scrollY + window.innerHeight - 180);
+    var left = Math.min(Math.max(8, window.scrollX + anchorRect.left), window.scrollX + window.innerWidth - 660);
+    cardEl.style.top = top + 'px'; cardEl.style.left = left + 'px';
+    function queue(){
+      var v = ta.value.trim();
+      if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
+      renderPills(); draft(); closeCard();
+    }
+    cardEl.querySelector('.q').addEventListener('click', queue);
+    cardEl.querySelector('.c').addEventListener('click', closeCard);
+    ta.addEventListener('keydown', function(e){
+      if (e.key === 'Enter' && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); doSave(); }   // ⌘Enter=queue+send(lavish 作法)
+      if (e.key === 'Escape') closeCard();
+    });
+    document.body.appendChild(cardEl);
+    ta.focus();
+  }
+
+  // hover 黄 outline(annotate 時・lavish 作法)
+  var hovered = null;
+  document.addEventListener('mouseover', function(e){
+    if (!annotate) return;
+    if (e.target.closest('[data-ivy-ui], a, button, input, textarea, select, summary')) return;
+    if (hovered) hovered.classList.remove('lv-hover');
+    hovered = keyFor(e.target).host;
+    if (hovered) hovered.classList.add('lv-hover');
+  }, true);
+  document.addEventListener('mouseout', function(){ if (hovered) { hovered.classList.remove('lv-hover'); hovered = null; } }, true);
+
+  var ignoreNextClick = false;
+  document.addEventListener('mouseup', function(e){
+    if (!annotate) return;
+    if (e.target.closest && e.target.closest('[data-ivy-ui]')) return;
+    var ctx = textSelectionContext(window.getSelection());
+    if (!ctx) return;
+    ignoreNextClick = true;
+    var key = '文:' + ctx.text.slice(0, 40);
+    showHl(ctx.rects);
+    var r = ctx.rects[ctx.rects.length - 1] || ctx.element.getBoundingClientRect();
+    openCard(key, r, JSON.stringify(ctx.target));
+  });
+  document.addEventListener('click', function(e){
+    if (ignoreNextClick) { ignoreNextClick = false; return; }
+    if (!annotate) return;
+    if (e.target.closest('[data-ivy-ui], a, button, input, textarea, select, summary')) return;
+    var t = keyFor(e.target);
+    openCard(t.key, t.host.getBoundingClientRect(), null);
+  });
+
+  // presence(waiting=誰も聞いていない / listening=watcher 生存 / working=未畳みの刺しが residency)
+  function setPresence(p){
+    presence = p;
+    if (p === 'waiting') { bannerEl.style.display = ''; bannerEl.textContent = 'Agent is not listening ── watcher が居ない。agent 側で watch_strikes.sh を起こしてもらう。'; }
+    else if (p === 'working') { bannerEl.style.display = ''; bannerEl.textContent = 'Working… ── 刺しは届いた。agent が畳むとこのページが自動で新しくなる。'; }
+    else bannerEl.style.display = 'none';
+    updateSend();
+  }
+  function refreshPresence(){
+    fetch('/api/watcherstatus').then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j.alive) return setPresence('waiting');
+        // strikes が非空 = agent がまだ畳んでいない = working
+        fetch('/file?src=' + encodeURIComponent(src)).then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(f){
+            if (f && /- \[/.test(f.content || '')) setPresence('working');
+            else setPresence('listening');
+          }).catch(function(){ setPresence('listening'); });
+      }).catch(function(){ setPresence('waiting'); });
+  }
+
+  // Conversation の bubble(<view>.chat.md ── agent の返答面。無ければ静かに空)
+  var CHAT_SRC = src.replace(/\.strikes\.md$/, '.chat.md');
+  function refreshChat(){
+    fetch('/file?src=' + encodeURIComponent(CHAT_SRC)).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        chatEl.innerHTML = '';
+        if (!j) return;
+        var parts = (j.content || '').split(/^##\s+(agent|you)\s*$/m);
+        for (var i = 1; i < parts.length - 1; i += 2) {
+          var b = document.createElement('div');
+          b.className = 'lv-bubble ' + (parts[i] === 'agent' ? 'agent' : 'you');
+          b.textContent = parts[i + 1].trim();
+          if (b.textContent) chatEl.appendChild(b);
+        }
+      }).catch(function(){});
+  }
+
+  // 送信 = pills+composer を strikes md へ(truth は ivy のまま)
+  function doSave(){
+    var payload = serialize();
+    fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: src, base_sha: baseSha, content: payload})})
+      .then(function(r){ if (!r.ok) throw r; return r.json(); })
+      .then(function(j){
+        baseSha = j.sha;
+        try { localStorage.removeItem(DKEY); } catch (e) {}
+        // 送った=手元から出た+楽観遷移 listening→working(lavish 作法)
+        var sentFree = freeText.trim();
+        if (sentFree) { var b = document.createElement('div'); b.className = 'lv-bubble you'; b.textContent = sentFree; chatEl.appendChild(b); }
+        state = {}; freeText = ''; freeTa2.value = '';
+        renderPills(); setPresence('working');
+        try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
+      })
+      .catch(function(r){
+        if (r && r.status === 409) { bannerEl.style.display = ''; bannerEl.textContent = '送信拒否 ── ファイルが別の場所で変わった。再読込して。'; }
+        else dead('送信がサーバーに届かない。' + P.serve + ' で立て直して再送(下書きは保持)');
+      });
+  }
+  sendBtn.addEventListener('click', doSave);
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeText.trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
+    if (has) doSave();
+  });
+
+  // 初期ロード(strikes 現況+下書き復元)
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+    .then(function(j){
+      baseSha = j.sha;
+      var st = parse(j.content);
+      Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+      if (saved) {
+        Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
+        if (saved.free) { freeText = saved.free; freeTa2.value = saved.free; }
+      }
+      renderPills(); refreshPresence(); refreshChat();
+    })
+    .catch(function(st){
+      dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか serve の cwd ずれ。' + P.serve + ' で立て直す'
+                      : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
+    });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible') { refreshPresence(); refreshChat(); }
+  });
+
+  /* ── live reload(SSE)+ scroll 復元(gen=4 から継続)── */
   try {
     var sc = JSON.parse(sessionStorage.getItem('ivy-scroll:' + VIEW_NAME) || 'null');
     if (sc) window.scrollTo(sc.x || 0, sc.y || 0);
@@ -276,9 +481,7 @@
     });
   } catch (eE) {}
 
-  /* ── layout 監査(gen=4・lavish artifact-sdk の縮退移植: page/element overflow・clipped-text。
-     overlapping-text は v1 で見送り)── 所見は /api/layoutreport へ(strikes と混ぜない)。
-     error があればページ上部に黄バナー。同一所見の再送はしない(signature)。 */
+  /* ── layout 監査(gen=4 から継続・所見は /api/layoutreport)── */
   var AUDIT_EPS = 1, AUDIT_ERR_PX = 4, lastAuditSig = null;
   function isScroller(el){
     var o = getComputedStyle(el).overflowX;
@@ -295,14 +498,13 @@
     var els = document.querySelectorAll('body *');
     for (var i = 0; i < els.length && i < 800; i++) {
       var el = els[i];
-      if (el.closest && el.closest('.anno-ui, .strike-save, .send, .poll-dead, .free-wrap')) continue;
+      if (el.closest && el.closest('[data-ivy-ui], .poll-dead')) continue;
       var cs = getComputedStyle(el);
       if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
       var r = el.getBoundingClientRect();
       if (r.width * r.height <= 0) continue;
       var hasText = (el.innerText || '').trim().length > 0;
       var truncated = cs.textOverflow === 'ellipsis' || parseInt(cs.webkitLineClamp) > 0;
-      // 水平
       var hx = el.scrollWidth - el.clientWidth;
       if (el.clientWidth > 0 && hx > AUDIT_EPS && !isScroller(el)) {
         var node = el.parentElement, inScroller = false;
@@ -318,7 +520,6 @@
           }
         }
       }
-      // 垂直(clipped-text のみ・スクロール可能は意図とみなす)
       var vy = el.scrollHeight - el.clientHeight;
       var oy = cs.overflowY;
       if (el.clientHeight > 0 && vy > AUDIT_EPS && hasText && !truncated && (oy === 'hidden' || oy === 'clip')) {
@@ -338,33 +539,17 @@
     if (sig === lastAuditSig) return;
     lastAuditSig = sig;
     var errs = findings.filter(function(f){ return f.severity === 'error'; });
-    var b = document.getElementById('ivy-layout-banner');
-    if (errs.length) {
-      if (!b) {
-        b = document.createElement('div');
-        b.id = 'ivy-layout-banner';
-        b.style.cssText = 'position:sticky;top:0;z-index:98;background:#fff8e6;color:#8a6d1a;border-bottom:1px solid #efd98a;font-size:12px;padding:6px 24px;cursor:pointer';
-        b.title = 'クリックで消す';
-        b.addEventListener('click', function(){ b.remove(); });
-        document.body.prepend(b);
-      }
-      b.textContent = '⚠ layout: ' + errs.length + ' 件(' + errs[0].kind + ' 等)── agent へ報告済み';
-    } else if (b) { b.remove(); }
+    if (errs.length) { bannerEl.style.display = ''; bannerEl.textContent = '⚠ layout: ' + errs.length + ' 件 ── agent へ報告済み(' + errs[0].kind + ' 等)'; }
     fetch('/api/layoutreport', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({name: VIEW_NAME, findings: findings})}).catch(function(){});
   }
   function scheduleAudit(){
     (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
       .catch(function(){})
-      .then(function(){
-        requestAnimationFrame(function(){ requestAnimationFrame(runAudit); });
-      });
+      .then(function(){ requestAnimationFrame(function(){ requestAnimationFrame(runAudit); }); });
   }
   scheduleAudit();
   window.addEventListener('load', scheduleAudit, {once: true});
   var auditRz = 0;
-  window.addEventListener('resize', function(){
-    clearTimeout(auditRz);
-    auditRz = setTimeout(scheduleAudit, 300);
-  }, {passive: true});
+  window.addEventListener('resize', function(){ clearTimeout(auditRz); auditRz = setTimeout(scheduleAudit, 300); }, {passive: true});
 })();

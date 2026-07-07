@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 v3 実装(owner ダメ出し 2026-07-08 朝・計画=_dev/replan-2026-07-08-v3.md): fan-out オーケストレーション(orca 核)/ lavish chrome 完全移植(gen=5)/ xlsx 原型維持 / 拡張子全対応。実ブラウザ e2e まで。
+- P0 (済→追認待ち) v3 = lavish chrome 移植(gen=5)・orca fan-out(orchestrate/compare/merge/cleanup)・xlsx 原型維持・拡張子全対応。実ブラウザ e2e 済み。開いた問い: Q-v3-rightpane(右ペインで chrome が窮屈)・Q-review-genre。
 - P0 (済→報告待ち) owner の朝の追認 ── 夜間 yolo v2 で ivy を lavish/orca/ivy 代替の ADE web app にした(Agents 節 spawn/steer/kill・状態3層検出・agent diff・端末タブ・刺し層 gen=4〔text-range/layout 監査/live reload〕・xlsx/pdf/csv・token 台帳・genre チップ)。1日 dogfood して痛み(見る場所の多さ)が消えたか体で判定。削る/直す枝は木に刺し1つ。
 - P1 claude agent の trust/permission を面から答える動線 ── 現状は端末タブか steer 欄で人が答える(自動承認は self-mod ガードで不採用)。「許可待ち」検出は動く。面のボタン化は要検討。
 

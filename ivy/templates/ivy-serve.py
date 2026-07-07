@@ -795,6 +795,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(404, {"error": err or "agent の repo 情報が引けない"})
         if os.path.realpath(wt) == os.path.realpath(repo):
             return self._json(400, {"error": "この agent は worktree 隔離でない(merge 対象がない)"})
+        # agent は書きっぱなしで commit しないことが多い ── merge 前に agent の branch 上で自動 commit
+        # (base への commit は変わらず人間。agent 自身の branch に固めるだけ・e2e 実測 2026-07-08 の穴の修正)。
+        dirty = subprocess.run(["git", "-C", wt, "status", "--porcelain", "--untracked-files=all"],
+                               capture_output=True, text=True, timeout=30).stdout.strip()
+        if dirty:
+            subprocess.run(["git", "-C", wt, "add", "-A"], capture_output=True, timeout=30)
+            subprocess.run(["git", "-C", wt, "-c", "user.email=ivy@local", "-c", "user.name=ivy-agent",
+                            "commit", "-m", f"ivy: agent {name} の作業を merge 前に固める"],
+                           capture_output=True, timeout=30)
         r = subprocess.run(["git", "-C", repo, "merge", "--squash", branch],
                            capture_output=True, text=True, timeout=60)
         if r.returncode != 0:

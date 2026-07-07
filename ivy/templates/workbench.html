@@ -105,6 +105,8 @@
   table.grid{border-collapse:collapse;font-size:12px}
   table.grid td,table.grid th{border:1px solid var(--line);padding:3px 8px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.grid tr:first-child td{background:#f2f4f6;font-weight:700}
+  table.grid.xl td{border:1px solid #eceff1;background:none;font-weight:inherit}   /* xlsx=原型維持: 薄い罫線・装飾は styleDefs から */
+  table.grid.xl tr:first-child td{background:none;font-weight:inherit}
   .tab{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px;
     border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
   .tab.active{background:var(--bg);font-weight:700}
@@ -428,17 +430,55 @@
     if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
     return rows;
   }
-  function renderGridTable(el, sheets){
-    // sheets = [{name, rows}] ── 複数ならシート切替タブ
+  function renderGridTable(el, sheets, styleDefs){
+    // sheets = [{name, rows, styles?, merges?, colWidths?, rowHeights?}] ── 原型維持(結合・列幅・書式)。
+    // styleDefs = xlsx_to_json.py の基本書式(b/i/sz/fg/bg/align/border)。csv は rows のみで来る。
     el.innerHTML = '';
+    styleDefs = styleDefs || [];
     var tabsEl = document.createElement('div'); tabsEl.className = 'sheet-tabs';
     var bodyEl = document.createElement('div'); bodyEl.style.overflow = 'auto';
+    function cellCss(sIdx){
+      var d = styleDefs[sIdx];
+      if (!d) return '';
+      var c = '';
+      if (d.b) c += 'font-weight:700;';
+      if (d.i) c += 'font-style:italic;';
+      if (d.sz) c += 'font-size:' + d.sz + 'px;';
+      if (d.fg) c += 'color:' + d.fg + ';';
+      if (d.bg) c += 'background:' + d.bg + ';';
+      if (d.align) c += 'text-align:' + d.align + ';';
+      if (d.border) c += 'border:1px solid #8a8f94;';
+      return c;
+    }
     function show(i){
       Array.prototype.forEach.call(tabsEl.children, function(b, j){ b.classList.toggle('active', i === j); });
-      var rows = sheets[i].rows || [];
-      var h = '<table class="grid">';
-      rows.forEach(function(r){
-        h += '<tr>' + r.map(function(c){ return '<td>' + escHtml(String(c)) + '</td>'; }).join('') + '</tr>';
+      var sh = sheets[i], rows = sh.rows || [], styles = sh.styles || [], merges = sh.merges || [];
+      var widths = sh.colWidths || [], heights = sh.rowHeights || {};
+      // 結合マップ: 起点セル→span、被覆セル→skip
+      var span = {}, skip = {};
+      merges.forEach(function(m){
+        span[m[0] + ':' + m[1]] = [m[2] - m[0] + 1, m[3] - m[1] + 1];
+        for (var r = m[0]; r <= m[2]; r++) for (var c = m[1]; c <= m[3]; c++)
+          if (!(r === m[0] && c === m[1])) skip[r + ':' + c] = 1;
+      });
+      var maxCols = rows.reduce(function(mx, r){ return Math.max(mx, r.length); }, 0);
+      var h = '<table class="grid xl">';
+      if (widths.length) {
+        h += '<colgroup>';
+        for (var ci = 0; ci < maxCols; ci++)
+          h += '<col' + (widths[ci] ? ' style="width:' + Math.round(widths[ci] * 7 + 5) + 'px"' : '') + '>';
+        h += '</colgroup>';
+      }
+      rows.forEach(function(r, ri){
+        h += '<tr' + (heights[ri] ? ' style="height:' + Math.round(heights[ri] * 1.33) + 'px"' : '') + '>';
+        for (var c = 0; c < r.length; c++) {
+          if (skip[ri + ':' + c]) continue;
+          var sp = span[ri + ':' + c];
+          var st = cellCss((styles[ri] || [])[c] || 0);
+          h += '<td' + (sp ? ' rowspan="' + sp[0] + '" colspan="' + sp[1] + '"' : '') +
+               (st ? ' style="' + st + '"' : '') + '>' + escHtml(String(r[c])) + '</td>';
+        }
+        h += '</tr>';
       });
       bodyEl.innerHTML = h + '</table>' + (rows.length ? '' : '<div class="empty-note">空のシート</div>');
     }
@@ -512,7 +552,7 @@
       fetch('/api/xlsx?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
         .then(function(j){
           if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
-          renderGridTable(el, j.sheets || []);
+          renderGridTable(el, j.sheets || [], j.styleDefs || []);
           if (j.note) el.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
         })
         .catch(function(){ el.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
