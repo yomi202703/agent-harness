@@ -1,6 +1,6 @@
 # CLAUDE.md — Ivy(統合ワークベンチ)作業スコープ
 
-ここは Ivy stream の作業ホーム。ivy は単体完結 skill ── render/serve/刺し層/rebake を自前で持ち、他 skill を実行時に参照しない(2026-07-07 に throughline/grill-me を吸収して skill ごと削除した)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
+ここは Ivy stream の作業ホーム。ivy は単体完結 skill ── render/serve/刺し層/rebake を自前で持ち、他 skill を実行時に参照しない(旧 throughline/grill-me を吸収済み)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
 ## server を立てる(セッション開始・これで :8090 に立つ)
 - 1コマンド: `sh ~/.claude/skills/ivy/.ivy/serve.sh` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから templates/ivy-serve.py を exec する(手で cd しない ── ROOT がずれると /file 404 で poll が立たない)。
@@ -25,10 +25,10 @@
 
 ## grill は1枚(owner 決定 2026-07-07)
 - live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(=TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。TODO を更新したらこの木も更新する。TODO に無い要望もこの木の「要望・設計中」に集める。決着した単発決定は narrative/ へ凍結して live から外す。
-- agent の返答面はまだ端末(次の設計 = 右サイドバーの agent チャット面・grill 木の O-chat-sidebar)。実現するまで端末回答は最小限に。
+- agent の返答面 = workbench 右サイドバーの agent チャット面(.ivy/agent-chat.md・追記のみ・POST /api/chatappend)。端末回答は最小限にし、返答はチャット面へ畳む。
 
 ## 生きている外部ポインタ(移設せず辿る)
-- P0(poll/server 堅牢化)の handoff(完了)→ handoffs/2026-07-06_poll-server-hardening/
+- P0(poll/server 堅牢化)の handoff(完了・要約は _dev/decisions.md)→ ../handoffs/2026-07-06_poll-server-hardening/(skills/ 直下)
 - 命名の grill(settle 済み)→ narrative/2026-07-06_decision-workbench-name.html
 - fold と個数指定の決定(凍結)→ narrative/2026-07-07_decision-physical-fold.html・narrative/2026-07-07_decision-grill-count.html
 - founding〜P1 の詳細決定は _dev/decisions.md に要約済み(原文の throughline/_dev/decisions.md は fold で削除・git 履歴に残る)。
