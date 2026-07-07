@@ -24,7 +24,7 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse
-import subprocess, re, base64, time, mimetypes
+import subprocess, re, base64, time, mimetypes, difflib, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -191,6 +191,61 @@ def find_repos():
     _REPO_CACHE["at"], _REPO_CACHE["repos"] = now, found
     return found
 
+# ── view の差分(前の版と今の版で何が変わったか)── git を版の保管庫に使う(履歴を別途溜めない)。
+def _git_root(path):
+    try:
+        r = subprocess.run(["git", "-C", os.path.dirname(path), "rev-parse", "--show-toplevel"],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        return None
+
+def _git_show(root, rev, rel):
+    try:
+        r = subprocess.run(["git", "-C", root, "show", f"{rev}:{rel}"],
+                           capture_output=True, text=True, timeout=5)
+        return r.stdout if r.returncode == 0 else None
+    except Exception:
+        return None
+
+def git_prev_version(path, cur):
+    """前の版のテキストと、その正体ラベルを返す。working が HEAD と違えば HEAD、同じなら HEAD~1。"""
+    root = _git_root(path)
+    if not root:
+        return None, ""
+    rel = os.path.relpath(os.path.realpath(path), root)
+    head = _git_show(root, "HEAD", rel)
+    if head is None:
+        return None, ""
+    if cur != head:
+        return head, "最後に保存した版(commit)"
+    prev = _git_show(root, "HEAD~1", rel)
+    if prev is None:
+        return None, ""
+    return prev, "1つ前の版(commit)"
+
+def _striptags(s):
+    s = re.sub(r"<[^>]+>", "", s)
+    return re.sub(r"\s+", " ", htmllib.unescape(s)).strip()
+
+def _view_nodes(t):
+    out = {}
+    for m in re.finditer(r'data-k="([^"]+)">\s*<div class="q">(.*?)</div>', t, re.S):
+        out[m.group(1)] = _striptags(m.group(2))
+    return out
+
+def view_node_diff(a, b):
+    ma, mb = _view_nodes(a), _view_nodes(b)
+    if not ma and not mb:                       # data-k を持たない view は行 diff にフォールバック
+        lines = [l for l in difflib.unified_diff(a.splitlines(), b.splitlines(), n=1, lineterm="")
+                 if l and l[0] in "+-" and not l.startswith(("+++", "---"))]
+        return {"mode": "line", "lines": lines[:400]}
+    added = [{"key": k, "text": mb[k]} for k in mb if k not in ma]
+    removed = [{"key": k, "text": ma[k]} for k in ma if k not in mb]
+    changed = [{"key": k, "before": ma[k], "after": mb[k]} for k in ma if k in mb and ma[k] != mb[k]]
+    return {"mode": "node", "added": added, "removed": removed, "changed": changed}
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         # view = 編集できる真実 — ブラウザのヒューリスティックキャッシュで旧版が出続けるのを禁じる
@@ -297,6 +352,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_file(qs)
         if parsed.path == "/raw":
             return self._raw(qs)
+        if parsed.path == "/api/viewdiff":
+            return self._viewdiff(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -305,6 +362,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = open(path, "rb").read()
             return self._json(200, {"content": data.decode("utf-8"), "sha": sha12(data)})
         return super().do_GET()
+
+    def _viewdiff(self, qs):
+        name = os.path.basename(qs.get("name", [""])[0])
+        if not name.endswith(".html"):
+            return self._json(400, {"error": "name must be an .html view"})
+        path = os.path.join(os.getcwd(), name)     # cwd = .ivy ── この server が配信する view
+        if not os.path.isfile(path):
+            return self._json(404, {"error": "view not found on this server"})
+        cur = open(path, encoding="utf-8").read()
+        prev, base = git_prev_version(path, cur)
+        if prev is None:
+            return self._json(200, {"none": True, "msg": "前の版が git に無い(初コミット前など)"})
+        out = view_node_diff(prev, cur)
+        out["base"] = base
+        return self._json(200, out)
 
     def _api_open(self, length):
         try:
