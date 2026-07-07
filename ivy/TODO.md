@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/decision-genre.md)。
 
 ## Active(優先順)
-- P0 token 消費ログを常時残す計測基盤: 並列で受動計測・蓄積(削減の判断は log がたまってから)。先に調べる2点 ── (a)Claude Code が usage を出す口(session ログ/hook/コマンド)、(b)置き場と粒度(ivy/.ivy か global・1ターン/1セッション・最小フィールド=時刻/in・out token/文脈サイズ/repo・genre)。
+- P0 token 消費の分析 view: 受動 capture は不要 ── Claude Code が `~/.claude/projects/<cwd>/*.jsonl` に全ターンの usage(in/out/cache token・model・時刻・cwd)を永続化済み(既に 2236 セッション)。ccusage が同 JSONL を読む実績あり。ivy 側は stdlib で JSONL を集計→view にするだけ。残る決定: 粒度(セッション/日次)・cost 併記・logic か review か(Q-tk-place)。OTEL native export は外部スタック要で不採用(Q-tk-otel)。
 - P0 rebake を grill 資料にも通す: 実質=刺し層(canonical)の gen 張替④のみ(grill は逐語/鮮度/日付を持たない)。育てた中身は壊さない。
 - P1 更新1個前の版を緑 diff で見せる(それ以前は保持不要・owner)。
 - P1 workbench 直し: (a)リロードで開いていた資料を維持 (b)「grill」ラベル撤去 (c)D&D で絶対パスを自由記述へ挿入 (d)xlsx/pdf をダブルクリックで外部 open。

@@ -68,12 +68,15 @@
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/decision-genre.md)。</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-token"><div class="q">① token 消費を常時ログに残す(並列で受動計測・蓄積)── 削減の解決策は log がたまってから。今は計測基盤だけ作る。</div>
-      <div class="from">← owner「今すぐ削減しなくていい。並列で計測できるなら log を残したい。token 消費ログをずっと残せるように。解決策はたまってから」(2026-07-07)</div></div>
+    <div class="node open" data-k="O-token"><div class="q">① token 消費を分析する ── 受動ログは Claude Code が既に永続化している(新規 capture 不要)。既存 JSONL を stdlib で集計して ivy view に出すだけ。</div>
+      <div class="from">← owner「今すぐ削減しなくていい。token 消費ログをずっと残したい。いい感じの分析方法は?(2026-07-07・ウェブ検索で調査)」</div></div>
     <div class="kids">
-      <div class="node done" data-k="Q-tk-lever"><div class="q">どの lever を先に測って削減するか?</div><div class="a"><span class="you">owner「今やらなくていい。まず並列で計測して log を蓄積、解決はたまってから」</span> → 能動的な lever 潰しは Deferred。まず受動ログを作る(下の2問)。</div></div>
-      <div class="node open" data-k="Q-tk-capture"><div class="q">Q. agent の token 消費をどう受動的に取るか? Claude Code が usage を出す口(session ログ / hook / コマンド)はあるか。無ければ何を代理値にするか ── まずここを1つ調べる。</div></div>
-      <div class="node open" data-k="Q-tk-place"><div class="q">Q. どこに何粒度で追記するか? ── ivy/.ivy か global(~/.claude)、1ターンか1セッションか。後で lever 分析できる最小フィールド(時刻・in/out token・文脈サイズ・repo/genre)は?</div></div>
+      <div class="node done" data-k="Q-tk-lever"><div class="q">どの lever を先に測って削減するか?</div><div class="a"><span class="you">owner「今やらなくていい。まず並列で計測して log を蓄積、解決はたまってから」</span> → 能動的な lever 潰しは Deferred。まず受動ログの分析基盤。</div></div>
+      <div class="node done" data-k="Q-tk-capture"><div class="q">token 消費をどう受動的に取るか?(いい分析方法はあるか)</div>
+        <div class="a">調査結果 ── 取る必要はない。Claude Code が session 転記を <code>~/.claude/projects/&lt;cwd&gt;/*.jsonl</code> に永続化しており、各 assistant ターンに usage が入っている:input_tokens / output_tokens / cache_creation_input_tokens / cache_read_input_tokens、model、timestamp、per-turn iterations。この機は既に 2236 セッション分たまっている(=owner の言う「ずっと残る log」は既存)。実績ツール <b>ccusage</b>(npm)も同じ JSONL を読んで日次/セッション/model 別に集計する ── 車輪は既にある。よって ivy 側は「JSONL を stdlib で集計 → view」だけでよい。</div></div>
+      <div class="node done" data-k="A-tk-firstrun"><div class="q">既存 JSONL を試しに1回集計した(方法が効くかの実証)</div><div class="a">2026-05-09〜07-07 / 2236 sessions / 13.9万 turns。総 24.4B token のうち <b>cache 読取が 96%(23.5B)</b>・出力はわずか 166M。= 文脈の再読が支配項という以前の診断を数字が裏づけた。model 別 opus 22.5B/fable 1.7B、repo 別 lab_akatsuki 18.9B が突出。→ view 化すれば「どこで文脈を焼き直しているか」が一目で出る。</div></div>
+      <div class="node open" data-k="Q-tk-place"><div class="q">Q. 集計の粒度と出し先は? ── JSONL にある使えるフィールド = 時刻・model・in/out/cache token・cwd(→repo)。genre は log に無い(ivy 概念)。1セッション粒度か日次か、cost(model×単価)も出すか、logic view か review 一覧か。</div></div>
+      <div class="node open" data-k="Q-tk-otel"><div class="q">Q. OTEL native export(<code>CLAUDE_CODE_ENABLE_TELEMETRY=1</code> → OTLP)も公式にある。リアルタイム metrics 向きだが Grafana/collector 等の外部スタックが要り、ivy の「単体完結・外部依存ゼロ・stdlib のみ」と衝突する。採らず JSONL 集計で行く、で合っているか(将来リアルタイムが要れば別途)。</div></div>
     </div>
 
     <div class="node open" data-k="O-rebake"><div class="q">② rebake(機械焼き直し)を grill の資料にも通す ── 今は仕組み資料(logic)だけ。owner「優先度高め」。</div>
