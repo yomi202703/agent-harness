@@ -64,42 +64,68 @@
 <main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
 
   <div class="node root" data-k="根:実行キュー">
-    <div class="q">次にどれをやるか?(TODO.md と同期・優先順)</div>
-    <div class="from">← ivy/TODO.md(真実。ここは面。TODO を更新したらこの木も更新する)</div>
+    <div class="q">実行キュー ── 各項目に「作る前に決める疑問」をぶら下げる(TODO.md と同期・優先順)</div>
+    <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/decision-genre.md)。</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-fold-worker"><div class="q">① fold-worker 化を最優先で実装するか? どう畳ませるか? ── 指摘が来たら常駐会話でなく、使い捨ての小さな担当が起きて畳んで終わる形。token 浪費と起床漏れの根治。</div></div>
-    <div class="node open" data-k="O-rebake"><div class="q">② 機械焼き直し(rebake)を決めごとの資料にも通すか? ── 今は仕組み資料だけ。.stamp の無い decision view にも通す。</div></div>
-    <div class="node open" data-k="O-workbench"><div class="q">③ workbench を直すか?(4件)</div></div>
+    <div class="node open" data-k="O-fold-worker"><div class="q">① fold-worker 化(P0・最優先)── 指摘が来たら常駐会話でなく使い捨ての小さな担当が起きて畳んで終わる。狙いは token 浪費と起床漏れの根治。</div></div>
     <div class="kids">
-      <div class="node open" data-k="O-wb-reload"><div class="q">リロードで開いていた資料を維持するか?(今は先頭に戻る)</div></div>
-      <div class="node open" data-k="O-wb-grilllabel"><div class="q">左上の資料名の左の「grill」ラベルを消すか?(常時 grill で不要)</div></div>
-      <div class="node open" data-k="O-wb-dnd"><div class="q">ファイルを落としたら絶対パスだけ自由記述に挿入するか?(今は落とせない)</div></div>
-      <div class="node open" data-k="O-wb-open"><div class="q">xlsx・pdf 等はダブルクリックで外部アプリで開くか?</div></div>
+      <div class="node open" data-k="Q-fw-cold"><div class="q">Q. 会話文脈ゼロの使い捨て worker が strike だけ読んで正しく畳めるか? 文脈を持つ常駐でも今回 owner の意図を取り違えた。cold worker は誤畳みがもっと増えないか ── 誤畳みの検出と差し戻しの経路は?</div></div>
+      <div class="node open" data-k="Q-fw-cost"><div class="q">Q. 「支配項は常駐の cache 失効」は推定で実測がない。headless run は毎回 CLAUDE.md+SKILL.md+doctrine+view を cold read する。この起動コスト×頻度が常駐の cache 失効より本当に安いか、焼く前に1回計測して確かめられるか。</div></div>
+      <div class="node open" data-k="Q-fw-set"><div class="q">Q. worker が読む「最小セット」の境界が未定。typo 直しと設計判断を要する畳みでは要る文脈が違う。固定セットで足りる根拠は? strike の種類で読む量を変える必要は?</div></div>
+      <div class="node open" data-k="Q-fw-lock"><div class="q">Q. 二重畳み(並行 stream)を worker 方式でどう防ぐ? 常駐は watcher の横取り禁止で避けていた。使い捨てが並列に起きた時のロックは?</div></div>
     </div>
-    <div class="node open" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ移すか?(旧・抽象図テンプレを retire・見本=logic-ivy)</div></div>
-    <div class="node open" data-k="O-naming"><div class="q">⑤ 資料名の規則を <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code> にするか?(genre 名を grill/logic/review どの語に揃えるか)</div></div>
-    <div class="node open" data-k="O-reposhape"><div class="q">⑥ repo-shape を磨くか?</div></div>
+    <div class="node open" data-k="O-rebake"><div class="q">② rebake(機械焼き直し)を決めごとの資料にも通す ── 今は仕組み資料(logic)だけ。owner「優先度高め」。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-rb-source"><div class="q">Q. そもそも decision view は人が育てる手書きの木(この木がまさに手書き)。logic は code/design からの生成物だから rebake に意味がある。decision の rebake は何を source に何を焼き直す? TODO.md から再生成する気なら、育てた答え・派生の履歴が飛ぶのでは?</div></div>
+      <div class="node open" data-k="Q-rb-two"><div class="q">Q. 目的が2つ混ざっていないか ── (a)刺し層 gen の張替(canonical 追従)と (b)内容の source からの再生成。decision に要るのは (a) だけでは? 「.stamp が無い」問題は (a) なら freshness と無関係。</div></div>
+    </div>
+    <div class="node open" data-k="O-workbench"><div class="q">③ workbench の直し(4件)</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-wb-scope"><div class="q">Q. 4件は独立か? (a)view 維持と(d)外部 open はどちらも状態管理を触る。まとめて1 commit で壊す面積は? 1件ずつ検算すべきでは?</div></div>
+      <div class="node done" data-k="O-wb-reload"><div class="q">(a) リロードで開いていた資料を維持(今は先頭に戻る)</div><div class="a">些細で可逆 ── 疑問なし、そのまま直す。</div></div>
+      <div class="node open" data-k="O-wb-grilllabel"><div class="q">(b) 左上の「grill」ラベルを消す(常時 grill で不要)</div>
+        <div class="kids"><div class="node open" data-k="Q-wb-label"><div class="q">Q. genre を3つ(logic/decision/review)同居させる設計なのに genre 表示を消すと、どの資料を見ているか分からなくならないか? 「常時 grill」は decision だけを見る時にしか成り立たない。</div></div></div></div>
+      <div class="node done" data-k="O-wb-dnd"><div class="q">(c) ファイルを落としたら絶対パスだけ自由記述に挿入(今は落とせない)</div><div class="a">些細で可逆 ── 疑問なし、そのまま直す。</div></div>
+      <div class="node done" data-k="O-wb-open"><div class="q">(d) xlsx・pdf 等はダブルクリックで外部アプリで開く</div><div class="a">些細で可逆 ── 疑問なし、そのまま直す(/api/open 既存)。</div></div>
+    </div>
+    <div class="node open" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ(旧・抽象図テンプレを retire・見本=logic-ivy)</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-lt-migrate"><div class="q">Q. 旧・抽象図テンプレを消すと、既存の抽象図 logic view(他 repo)が rebake 不能・様式不整合にならないか? 移行パス(焼き直すか併存か)は?</div></div>
+    </div>
+    <div class="node open" data-k="O-naming"><div class="q">⑤ 資料名の規則 <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code></div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-nm-date"><div class="q">Q. 日付を名に入れると更新のたびに新ファイルか、初回だけか。「decision は1枚に集約・乱立させない」方針と日付付き命名は衝突しないか?</div></div>
+      <div class="node open" data-k="Q-nm-genre"><div class="q">Q. genre 名を logic/decision/review に揃える件 ── owner はまだ grill/throughline/reviewserver で呼ぶ。呼称の二重帳簿をどこで一本化する?</div></div>
+    </div>
+    <div class="node open" data-k="O-reposhape"><div class="q">⑥ repo-shape を磨く</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-rs-why"><div class="q">Q. repo-shape は別 skill。なぜ ivy の実行キューに居る? ivy の成果物と何の関係で、P2 の優先度は妥当か(gate: 今ほんとうに必要か)。</div></div>
+    </div>
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">TODO でない要望をどうするか? ── TODO に無い要望はここに集める</div>
+    <div class="q">要望・設計中 ── まだ TODO でない。各要望も gate(そもそも要るか)から刺す</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench の右サイドバーに出すか?(端末を見ない前提・新しい発話が来たら popup・左サイドバーと同様に開ける)</div>
+    <div class="node open" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench の右サイドバーに出す(端末を見ない前提・新発話で popup・左サイドバーと同様に開ける)</div>
       <div class="from">← owner「もう端末を見ない想定。agent 会話画面が要る」</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-sidebar-機構"><div class="q">Q. 発話をどう届けるか? ── agent がファイルに追記 → workbench が表示。読み直しは focus 復帰(既存のイベント駆動)か、それとも常時見に行く(polling)か。popup は polling を要する ── 「常時見に行く層は作らない」既定と衝突する。ここを決める。</div></div>
+      <div class="node open" data-k="Q-cs-gate"><div class="q">Q. これで何が良くなるか(観測変化)を1文で。agent の長い診断・plan も全部サイドバーに流すと結局スクロール地獄で terminal と何が違う? 出す発話を選別する設計が要るのでは?</div></div>
+      <div class="node open" data-k="Q-sidebar-機構"><div class="q">Q. 発話をどう届けるか? ── agent がファイルに追記 → workbench が表示。読み直しは focus 復帰(既存のイベント駆動)か、常時見に行く(polling)か。popup は polling を要する ── 「常時見に行く層は作らない」既定と衝突する。</div></div>
       <div class="node open" data-k="Q-sidebar-返信"><div class="q">Q. 返信はサイドバーから、既存の送信(workbench への相乗り)に流す形でよいか?</div></div>
       <div class="node done" data-k="A-sidebar-QA廃止"><div class="q">これが出来たら per-page の Q&A 節を廃止するか?</div><div class="a"><span class="you">owner「サイドバーで返答すれば十分。logic-ivy の Q&A は完全に不要」</span> → logic-ivy の Q&A 節は今回削除した。</div></div>
     </div>
-    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択をトグルでなく Finder 形式(フォルダを選ぶ)にするか?</div><div class="from">← owner(2026-07-07)</div></div>
-    <div class="node open" data-k="O-multisession"><div class="q">複数セッション/複数 repo の運用をどう設計するか? ── 別セッションが別 repo を操作する時のポートと poll の分離</div>
+    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択をトグルでなく Finder 形式(フォルダを選ぶ)に</div><div class="from">← owner(2026-07-07)</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-rf-gate"><div class="q">Q. 今のトグル/ドロップダウンの何が困る? Finder 形式で増える利得は実装(ディレクトリ walk・権限)に見合うか。もっと小さく=最近使った repo の履歴だけで足りないか。</div></div>
+    </div>
+    <div class="node open" data-k="O-multisession"><div class="q">複数セッション/複数 repo の運用 ── 別セッションが別 repo を操作する時のポートと poll の分離</div>
       <div class="from">← owner「別セッション起動時にポートは同じ? poll 送信先はセッション別にできる? 別 repo 操作前提」(2026-07-07)</div></div>
     <div class="kids">
       <div class="node open" data-k="Q-ms-port"><div class="q">Q. ポートはどうするか? ── serve.sh [port] で別ポートに立てられるが、workbench(:8090)は集約シェル1つで全 repo を映す。2つ目の workbench を立てるのか、1つの :8090 で repo 選択して足りるのか。</div></div>
-      <div class="node open" data-k="Q-ms-poll"><div class="q">Q. poll 送信先はどう分けるか? ── 各 view はそれを配信する server(repo ごとに別ポート)の /save へ送るので、repo 別=セッション別に自然に分かれる。崩れるのは同じ strikes を2セッションが見張る時(二重畳み)。watcher を自セッションの repo の strikes だけに向ける規約で足りるか。</div></div>
+      <div class="node open" data-k="Q-ms-poll"><div class="q">Q. poll 送信先はどう分けるか? ── 各 view は配信 server(repo ごとに別ポート)の /save へ送るので repo 別=セッション別に自然に分かれる。崩れるのは同じ strikes を2セッションが見張る時(二重畳み)。watcher を自セッションの repo の strikes だけに向ける規約で足りるか。</div></div>
     </div>
   </div>
 
