@@ -82,57 +82,52 @@
 <body>
 <main data-strikes=".ivy/decision-grill-count.strikes.md" data-strike-header="# この決定への指摘(担当が読んで畳み、空に戻す)" data-sent-msg="送信した — 担当が畳む。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh">
 
+  <div class="node root" data-k="根:決定">
+    <div class="q">決定 ── 個数は「最低 N(既定10)・上限なし」。指定は grill 起動時に添える。適用先は grill 自体でなく、今 TODO に残る全項目</div>
+    <div class="a">owner「grill に grill でなく、今 todo として残っているもの全てに対して」+「最低10個あればいい」。つまり残タスクを1件ずつでなく、最低10件をまとめて捌く。上限は付けない。</div>
+  </div>
+
   <div class="node root" data-k="根:狙い">
-    <div class="q">狙い ── 決めごとを問いの木にする面(grill)に「個数指定」を入れるべきか、入れるなら何の数か</div>
-    <div class="from">← owner「grill 使う時に個数指定した方がいいのかな。10こ!とか。これも議論したい」(2026-07-07)</div>
+    <div class="q">狙い ── 「個数指定」を入れるべきか、入れるなら何の数か</div>
+    <div class="from">← owner「10こ!とか指定した方がいいのかな。議論したい」(2026-07-07)</div>
   </div>
   <div class="kids">
     <div class="node done" data-k="事実:今の原則">
-      <div class="q">今の grill の原則(前提事実)</div>
-      <div class="a">問いは「全部を一度に出す・選り好みして減らさない・数は設計の広さが決める」。だから「問いを N 個までに切る」は、隠すべきでない枝を切ることになり、この原則と正面からぶつかる。</div>
+      <div class="q">今の grill の原則(前提)</div>
+      <div class="a">問いは全部を一度に出す・選り好みで減らさない。だから「N 個までに切る」上限はこの原則とぶつかる ── が、下限(最低 N)なら衝突しない。</div>
     </div>
 
-    <div class="node open" data-k="G1-何を変えたいか">
-      <div class="q">Q1. 今の grill の何に不満で、何を変えたいのか</div>
-      <div class="opt">木が大きすぎて読みにくい / 逆に浅くて掘り足りない / 探索が甘くて枝の抜けがある / 特に不満はなく「数を言えると気持ちいい」だけ ── どれか(これが決まらないと「10」が何の数か決まらない)</div>
+    <div class="node done" data-k="G1-何を変えたいか">
+      <div class="q">Q1. 今の何が不満で、何を変えたいのか</div>
+      <div class="a"><span class="you">特に不満はない。が、10 個とか定量的にした方が良いと感じる。</span></div>
     </div>
 
-    <div class="node open" data-k="G2-10は何の数">
+    <div class="node done" data-k="G2-10は何の数">
       <div class="q">Q2. 「10こ」は何の数か</div>
       <div class="from">← G1</div>
-      <div class="opt">(a) 木に出す問いの上限(10問まで)/ (b) 探索の努力量(乾くまで/10 巡/10 体で探す)/ (c) 最低これだけは出す下限(最低 10 問)/ (d) 一度に見せる数だけ(残りは畳んで表示・木自体は全枝)</div>
+      <div class="a"><span class="you">(c) 最低これだけは出す下限</span>(最低 N)</div>
+    </div>
+    <div class="kids">
+      <div class="node done" data-k="G3-上限">
+        <div class="q">Q3(下限を選んだ上で)上限も要るか</div>
+        <div class="from">← G2</div>
+        <div class="a"><span class="you">上限はなくていい。</span></div>
+      </div>
+      <div class="node done" data-k="G4-木の見せ方">
+        <div class="q">Q4. 木の見せ方 ── 派生の問いは一本道でなく親の下へずらす(入れ子)べき</div>
+        <div class="from">← owner「一本道は分かりづらい。派生の質問はずらすんじゃなかったか」</div>
+        <div class="a">その通り・私の作り方の誤り。派生(この G3/G4)は親 G2 の下へ入れ子にした。decision の作法どおり。<br>なお「努力量(乾くまで/N巡/N体)」の枝は下限=c を選んだので辿らず、閉じる。</div>
+      </div>
     </div>
 
-    <div class="node open" data-k="G3-上限の副作用">
-      <div class="q">Q3(a=上限を選ぶ場合). 上限で切ると原則と衝突する ── それでも上限が欲しいのは「木が大きすぎて読めない」時のはず。それは「枝を消す」でなく「重要度で畳んで表示(全枝は残す)」で足りないか</div>
-      <div class="from">← G2(a)</div>
-      <div class="opt">畳んで表示で足りる(真実の木は全枝・見せ方だけ N)/ いや本当に生成を N で止めたい(掘るコストを惜しむ)</div>
-    </div>
-
-    <div class="node open" data-k="G4-努力量の効かせ先">
-      <div class="q">Q4(b=努力量を選ぶ場合). 努力量はどこに効かせるか</div>
-      <div class="from">← G2(b)</div>
-      <div class="opt">探索の巡回数(乾くまで何巡)/ 並列で探す担当の数(N 体)/ 掘る深さ(何段まで)。fold-worker(使い捨て担当を走らせる仕組み・実装予定)と直結する</div>
-    </div>
-
-    <div class="node open" data-k="G5-指定の入口">
+    <div class="node done" data-k="G5-指定の入口">
       <div class="q">Q5. 指定はどこから渡すか</div>
-      <div class="opt">grill 起動時に数を添える(コマンド)/ ページ上のダイヤルで後から変える / 既定値を決めておき都度上書き</div>
+      <div class="a"><span class="you">command</span>(grill 起動時に数を添える)</div>
     </div>
 
-    <div class="node open" data-k="G6-既定">
-      <div class="q">Q6. 数を指定しない時の既定挙動</div>
-      <div class="opt">今のまま(設計の広さが決める・上限なし)/ 穏当な既定の努力量を1つ決める</div>
-    </div>
-  </div>
-
-  <div class="node root" data-k="根:履歴">
-    <div class="q">これまで(履歴)</div>
-  </div>
-  <div class="kids">
-    <div class="node done" data-k="A-chat整理">
-      <div class="q">chat で共有した整理(2026-07-07)</div>
-      <div class="a">「問い数を N で上限」は全枝原則と衝突。「努力量の指定(乾くまで/N 巡/N 体)」や「最低 N 問」なら整合。上限でなく努力量ダイヤルとして効かせるのが筋、という見立て(page 上は推さない ── 事実として置く)。</div>
+    <div class="node done" data-k="G6-既定">
+      <div class="q">Q6. 数を指定しない時の既定</div>
+      <div class="a"><span class="you">最低 10 個あればいい</span>(既定 = 最低10)</div>
     </div>
   </div>
 </main>
