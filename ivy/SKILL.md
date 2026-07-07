@@ -31,4 +31,4 @@ Ivy は人の意思決定面。agent が焼いた view を開き、人がペー�
 - genre は後から型を足せる第一級の拡張枠。第一陣 = grill / logic / review。
 - 新規 view の名前は `<repo>-<genre>-<yyyymmdd>`(genre ∈ grill/logic/review・日付は作成時に固定)。既存 live view のファイル名は識別子なので改名しない。
 - 判定レビューは案件ごとの bespoke UI を作らず、この poll 機構に1 genre として吸収する(review-server の GT 台帳とは別系統)。
-- ivy は単体完結する ── render/serve/刺し層を自前で持ち、他 skill を実行時に参照しない。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
+- ivy の殻と第2層は単体完結する ── render/serve/刺し層/rebake を自前で持ち、他 skill を実行時に参照しない。例外は1つ((c) 決着 2026-07-08): 1枚の view の刺し loop は lavish-axi(外部 MIT CLI・npx)へ委ねてよい ── workbench 右ペインの「lavish」ボタン(GET /api/lavish?name=)が session を立てて右ペインに載せ、agent は `npx -y lavish-axi poll <view 絶対パス>` を background で張り、届いた feedback(CSS selector+選択文字列)を木に畳んで `--agent-reply` で返す(作法は reference/poll-mechanism.md)。殻(workbench・集約・差分・チャット面)と第2層(木・凍結・台帳)は自前を保つ。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。

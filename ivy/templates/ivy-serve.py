@@ -5,7 +5,7 @@
 #   cd "$(dirname "$0")"   # cwd = ivy/.ivy(ROOT 判定・attachments 保存先の規約)
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
-# 口は9つ。
+# 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
 #   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない・
 #                               刺し層マーカーを strike-layer.js で配信時展開)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
@@ -15,8 +15,13 @@
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content": ...}、2MB 上限)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
+#   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
+#   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
+#   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す
+#                               ((c) 決着 2026-07-08 ── 1枚の view の刺し loop を外部 MIT CLI に委ねる口)
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
+#   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
 #   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
@@ -24,7 +29,7 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse
-import subprocess, re, base64, time, mimetypes, difflib, html as htmllib
+import subprocess, re, base64, time, mimetypes, difflib, shutil, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -331,6 +336,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._viewdiff(qs)
         if parsed.path == "/api/viewseen":
             return self._viewseen(qs)
+        if parsed.path == "/api/lavish":
+            return self._api_lavish(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -366,6 +373,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(404, {"error": "view not found on this server"})
         open(_seen_path(path), "w", encoding="utf-8").write(open(path, encoding="utf-8").read())
         return self._json(200, {"ok": True})
+
+    def _api_lavish(self, qs):
+        # (c) 決着 2026-07-08: 1枚の view の刺し loop を lavish-axi(外部 MIT CLI)に委ねる口。
+        # workbench はこの URL を右ペインに iframe で載せる(殻=自前 / loop=lavish の分界・pilot 実測1/3)。
+        # 注記が agent に届くには agent 側が `npx -y lavish-axi poll <view>` を張っている必要がある(poll-mechanism.md)。
+        path = self._view_path(qs.get("name", [""])[0])
+        if path is None:
+            return self._json(404, {"error": "view not found on this server"})
+        npx = "npx" if shutil.which("npx") else "/opt/homebrew/bin/npx"
+        if not shutil.which(npx) and not os.path.isfile(npx):
+            return self._json(501, {"error": "npx が見つからない(node 未導入)── lavish 口は使えない"})
+        try:
+            out = subprocess.run([npx, "-y", "lavish-axi", path, "--no-open"],
+                                 capture_output=True, text=True, timeout=120).stdout
+        except subprocess.TimeoutExpired:
+            return self._json(504, {"error": "lavish-axi が応答しない(timeout)"})
+        m = re.search(r'url:\s*"?(http://[^\s"]+)', out)
+        if not m:
+            return self._json(502, {"error": "lavish-axi から session url を読めない", "out": out[-400:]})
+        return self._json(200, {"url": m.group(1)})
 
     def _api_open(self, length):
         try:

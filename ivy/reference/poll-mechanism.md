@@ -27,3 +27,9 @@
 1. strikes 空ファイルが view の隣に実在。
 2. `curl -s -o /dev/null -w '%{http_code}' 'http://localhost:<port>/file?src=.ivy/<genre>-<slug>.strikes.md'` が 200。
 3. 送信ボタン(`class="send"`)が DOM に出る ── `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --virtual-time-budget=2000 --dump-dom http://localhost:<port>/<genre>-<slug>.html | grep -c 'class="send"'` が 1 以上。ボタンは配信時でなく inline script が実行時に注入するので、raw curl の grep でなく rendered-DOM(virtual-time-budget で JS を走らせる)で見る ── curl では常に 0 に見える。
+
+## lavish 経由の poll((c) 決着 2026-07-08)
+
+- 入口: workbench「lavish」ボタン(= GET /api/lavish?name=)か、agent が直接 `npx -y lavish-axi <view> --no-open`。以後 agent は `npx -y lavish-axi poll <view 絶対パス>` を harness 追跡の background task で張る ── strikes watcher と同じ「exit=通知」パターン。nohup 切り離し禁止も同じ理由で同じ。
+- feedback の座標は CSS selector+選択文字列(data-k ではない)── 畳みは文字列主・selector 従で木のノードに対応付ける。畳んだら真実(木/TODO/decisions)を先に更新し、`poll --agent-reply "<返信>"` で返して張り直す。owner の End session 後は再 open しない(--reopen は明示依頼の時だけ)。
+- lavish 配信下では gen=3 の刺し層が沈黙する(window.lavish 検知・二重層防止)。3点検証は自前層(:8090)で開く view にのみ適用 ── lavish 経由はその代わり「poll が張れていること」を検証点にする。

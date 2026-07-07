@@ -5,9 +5,12 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 lavish (c) 折衷の pilot ── 器=(c) で決着(owner「cでやってみるか」2026-07-08)。grill 木の複製1枚で lavish-axi 経由の loop(open→ノード/text-range 刺し→poll→畳み→live reload)を通し、6点(strikes 畳み先・data-src 書き戻し・チャット面・.seen 差分・全 repo 集約・凍結)の生死を実測して grill へ戻す。決着済み8問のうち wake/presence/layout/reload/text-range は lavish 側で自然に満たされる見込み=pilot で確認。床(単体完結)の書き換えは実測後。
-- P1 playbook 型 contextual disclosure(reference/ の必要時開示)── 決着(b) 先行して作る。pilot と独立。
-- P1 畳んだ刺しの browser 残留再送の修正(bugs/2026-07-08_folded-strike-resent-from-browser-state.md)── lavish 移行で消える面か pilot で判明するまで自前刺し層は現状維持、workbench 側は要修正。
+- P1 playbook 型 contextual disclosure(reference/ の必要時開示)── 決着(b) 先行して作る。
+
+## Deferred(lavish 関連)
+- 各 repo の view server 再起動で lavish 口を伝播(serve.py は共有・再起動すれば乗る)。[各 repo stream の次セッション]
+- Mermaid ノード刺しの opt-in 試行。[図が本当に要る view が出たら]
+- live reload の確証(pilot で未確証のまま)。[lavish 経由の畳みで自然に観測できたら決着記録]
 
 ## Deferred
 - token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]

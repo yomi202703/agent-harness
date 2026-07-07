@@ -115,15 +115,17 @@
   <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
 </main>
-<!-- ivy:strike-layer gen=2 -->
+<!-- ivy:strike-layer gen=3 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=3
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=3: lavish-axi 配信下では沈黙(注記面は lavish SDK が持つ・(c) 決着 2026-07-08)+
+//        送信成功時に入力欄を空にする(畳んだ刺しの復活防止・bugs/2026-07-08_folded-strike-resent-from-browser-state.md)
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
-//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh ~/.claude/skills/ivy/.ivy/serve.sh)
+//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
 //   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
 //   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
 (function(){
@@ -131,6 +133,7 @@
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  if (window.lavish) return;                 // lavish-axi 配信下 ── 注記面は lavish SDK が持つ。二重層にしない
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
@@ -173,6 +176,7 @@
     .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
     .catch(function(st){
+      if (window.lavish) return;             // SDK 注入がこの IIFE より遅れた場合の再検知 ── lavish 下では警告も出さない
       badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
       dead(st === 404
         ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd がずれている。' + P.serve + ' で立て直す'
@@ -286,6 +290,13 @@
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
       var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // 送った=手元から出た ── 入力欄と state を空にする(畳んだ刺しが次の送信で復活するのを防ぐ)
+      Object.keys(state).forEach(function(k){
+        var s = state[k];
+        s.note = '';
+        if (s.ui) s.ui.noteEl.value = '';
+      });
+      if (freeTa) freeTa.value = '';
       // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
       try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
       flash(P.sent);

@@ -143,7 +143,7 @@
   </div>
 
   <div class="node root" data-k="根:lavish取り込み">
-    <div class="q">lavish-axi 機構の取り込み ── 全問決着(2026-07-08)・器=(c) 折衷を pilot で試行中</div>
+    <div class="q">lavish-axi 機構の取り込み ── 全問決着・pilot 実測済み・配線実装済み(2026-07-08)</div>
     <div class="from">← owner「素直に、lavish の機構を極力 /ivy に取り込み洗練させる」(2026-07-08)。発端 = orca / lavish-axi の clone 精査セッション。</div>
   </div>
   <div class="kids">
@@ -160,6 +160,9 @@
     <div class="node done" data-k="A-lv-pilot1"><div class="q">pilot 実測1 ── workbench の殻(左サイドバー・集約)は lavish に無い → 生かす</div>
       <div class="a"><span class="you">owner(lavish 面の freeform message)「やっぱ左サイドバーは欲しいです。」</span> → 6点のうち「全 repo 集約/ナビ」の生死が実測で決着=保持。(c) の分界が具体化: 視界の殻(左バー・タブ・差分・集約)= 自前 workbench を維持 / 1枚の view の刺し→poll→畳み = lavish。両立の配線(workbench から lavish session をタブで開けるか)は次の実測。副産物: freeform message がこちらに届いた=チャット面(人→agent 方向)の lavish 代替は成立。agent→人方向(--agent-reply)はこの返信で実測。</div>
       <div class="from">← Q-lv-器 (c) pilot(2026-07-08)</div></div>
+    <div class="node done" data-k="O-lv-wiring"><div class="q">配線実装完了(2026-07-08)── serve /api/lavish・workbench「lavish」ボタン・刺し層 gen=3・docs (c) 化</div>
+      <div class="a">実装 = (1) serve.py に GET /api/lavish?name=(view の lavish session を立て URL を返す)(2) workbench 右ペインに「lavish」ボタン(session を右ペインに載せる=殻は保持)(3) strike-layer gen=3: lavish 配信下で沈黙(二重層防止)+送信成功時に入力欄クリア(復活バグ修正・bugs/2026-07-08)(4) SKILL/CLAUDE/architecture/poll-mechanism を (c) に同期(単体完結の床に lavish 例外を明記)。検証 = /api/lavish 200(実 session 発行)・404 系・workbench 配信に lavishBtn・全 view gen=3。他 repo へは server 再起動で伝播(Deferred)。</div>
+      <div class="from">← Q-lv-器 (c) + pilot 実測1〜3。playbook 開示(b) は別項で継続(TODO P1)。</div></div>
     <div class="node done" data-k="A-lv-pilot3"><div class="q">pilot 実測3 ── 選択注記は一文に精密着弾・workbench への iframe 搭載も可</div>
       <div class="a"><span class="you">owner(選択注記)「さす」→「個数指定をどう決めたか?」の一文に着弾</span> → text-range 刺し成立(Q-lv-range の実物)。座標は nth-of-type の CSS selector で脆いが、選択文字列がそのまま届くので畳みの対応付けは文字列主・selector 従で足りる。加えて agent 側の実測: lavish session ページに X-Frame-Options / frame-ancestors が無い= workbench のタブ(iframe)にそのまま載せられる ── 殻(実測1で保持)との両立配線が立つ。開時 layout gate も通過済み(開いた=error 所見なし)。</div>
       <div class="from">← Q-lv-器 (c) pilot(2026-07-08)</div></div>
@@ -218,11 +221,13 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=2 -->
+<!-- ivy:strike-layer gen=3 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=3
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=3: lavish-axi 配信下では沈黙(注記面は lavish SDK が持つ・(c) 決着 2026-07-08)+
+//        送信成功時に入力欄を空にする(畳んだ刺しの復活防止・bugs/2026-07-08_folded-strike-resent-from-browser-state.md)
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
@@ -234,6 +239,7 @@
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return; // プレースホルダ未差し替え
+  if (window.lavish) return;                 // lavish-axi 配信下 ── 注記面は lavish SDK が持つ。二重層にしない
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
@@ -276,6 +282,7 @@
     .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
     .then(function(j){ baseSha = j.sha; init(parse(j.content)); })
     .catch(function(st){
+      if (window.lavish) return;             // SDK 注入がこの IIFE より遅れた場合の再検知 ── lavish 下では警告も出さない
       badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
       dead(st === 404
         ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか、serve の cwd がずれている。' + P.serve + ' で立て直す'
@@ -389,6 +396,13 @@
       baseSha = (await r.json()).sha;
       try { localStorage.removeItem(DKEY); } catch (e3) {}
       var d = document.querySelector('.poll-dead'); if (d) d.remove();
+      // 送った=手元から出た ── 入力欄と state を空にする(畳んだ刺しが次の送信で復活するのを防ぐ)
+      Object.keys(state).forEach(function(k){
+        var s = state[k];
+        s.note = '';
+        if (s.ui) s.ui.noteEl.value = '';
+      });
+      if (freeTa) freeTa.value = '';
       // ivy workbench 内なら親へ通知 ── 親が自由記述(workbench の刺し)を同時に流す
       try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e4) {}
       flash(P.sent);

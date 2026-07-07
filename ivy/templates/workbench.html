@@ -221,6 +221,7 @@
       <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
+        <button type="button" id="lavishBtn" class="diff-btn" title="この view を lavish-axi の刺し面で開く(agent が poll していれば注記が届く)">lavish</button>
       </div>
       <div id="grillBody" class="grill-body"></div>
       <div id="diffPanel">
@@ -752,6 +753,22 @@
     var loc = viewLoc(); if (!loc) return;
     fetch(loc.origin + '/api/viewseen?name=' + encodeURIComponent(loc.name))
       .then(function(){ openDiff(); }).catch(function(){});
+  });
+
+  /* ── lavish 口((c) 決着 2026-07-08)── 選択中 view の刺し loop を lavish-axi session に委ねて
+     右ペインへ載せる。殻(サイドバー・タブ・差分・チャット)は自前のまま(pilot 実測1)。
+     戻るには選択 box で選び直す。注記が agent に届くのは agent が poll を張っている時(poll-mechanism.md)。 */
+  document.getElementById('lavishBtn').addEventListener('click', function(){
+    var loc = viewLoc(); if (!loc) return;
+    var b = this; b.textContent = '…'; b.disabled = true;
+    fetch(loc.origin + '/api/lavish?name=' + encodeURIComponent(loc.name))
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        b.textContent = 'lavish'; b.disabled = false;
+        if (j.url) showGrill(j.url);
+        else alert('lavish 口が開けない: ' + (j.error || '不明'));
+      })
+      .catch(function(){ b.textContent = 'lavish'; b.disabled = false; alert('lavish 口が開けない(server に届かない)'); });
   });
 
   /* ── agent チャット面(右 overlay・イベント駆動表示・右下 view 送信とは独立した送信・owner O-chat-sidebar)──
