@@ -257,6 +257,10 @@
               <option value="acceptEdits">権限: 編集自動承認</option>
               <option value="plan">権限: plan(読むだけ)</option>
             </select>
+            <select id="spawnCount" class="spawn-in" title="体数(2以上=orca 式 fan-out・各自 worktree 隔離で同じプロンプトを並走)">
+              <option value="1">1体</option><option value="2">⚡2体</option><option value="3">⚡3体</option>
+              <option value="4">⚡4体</option><option value="5">⚡5体</option>
+            </select>
             <label class="spawn-wk"><input type="checkbox" id="spawnWorktree"> worktree 隔離</label>
           </div>
           <button type="button" id="spawnGo" class="gen-btn">生む</button>
@@ -389,7 +393,8 @@
   }
 
   /* ── 拡張子判定 ── */
-  var CODE_EXT = ['py','js','ts','tsx','jsx','sh','bash','zsh','json','yaml','yml','toml','css','scss','c','cpp','h','java','go','rs','rb','sql'];
+  var CODE_EXT = ['py','js','ts','tsx','jsx','sh','bash','zsh','json','yaml','yml','toml','css','scss','c','cpp','h','java','go','rs','rb','sql',
+                  'txt','log','jsonl','vtt','xml','ini','cfg','conf','bat','ps1'];   // lab_akatsuki 実測の全対応(2026-07-08・db/pyc/exe は external のまま)
   var IMG_EXT = ['png','jpg','jpeg','gif','svg','webp'];
   function extOf(name){ var m = /\.([^.\/]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
   function classifyFile(name){
@@ -400,11 +405,12 @@
     if (IMG_EXT.indexOf(e) !== -1) return 'img';
     if (e === 'pdf') return 'pdf';                    // browser ネイティブ描画(owner 要望 2026-07-08)
     if (e === 'xlsx') return 'xlsx';                  // stdlib パース→表描画
-    if (e === 'csv') return 'csv';
+    if (e === 'csv' || e === 'tsv') return 'csv';
     return 'external';
   }
   /* CSV の最小パーサ(quote 対応・表描画用) */
-  function parseCsv(text){
+  function parseCsv(text, delim){
+    delim = delim || ',';
     var rows = [], row = [], cur = '', q = false;
     for (var i = 0; i < text.length; i++){
       var c = text[i];
@@ -413,7 +419,7 @@
         else if (c === '"') q = false;
         else cur += c;
       } else if (c === '"') q = true;
-      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === delim) { row.push(cur); cur = ''; }
       else if (c === '\n' || c === '\r'){
         if (c === '\r' && text[i+1] === '\n') i++;
         row.push(cur); cur = ''; rows.push(row); row = [];
@@ -513,8 +519,75 @@
     } else if (tab.type === 'csv') {
       el.innerHTML = '<div class="empty-note">csv を読み込み中…</div>';
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
-        .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '')}]); })
+        .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
+    } else if (tab.type === 'compare') {
+      /* orca 核の比較面 ── fan-out 束(接頭 name)の候補を並べ、勝者 merge・敗者 cleanup(v3 P0)。 */
+      var renderCompare = function(){
+        el.innerHTML = '<div class="empty-note">束を照合中…</div>';
+        fetch('/api/agents').then(function(r){ return r.json(); }).then(function(j){
+          var members = (j.agents || []).filter(function(a){
+            return a.name.indexOf(tab.name) === 0 && /\d+$/.test(a.name);
+          });
+          if (!members.length) { el.innerHTML = '<div class="empty-note">束「' + escHtml(tab.name) + '」の agent が居ない(cleanup 済みか)</div>'; return; }
+          el.innerHTML = '';
+          var head = document.createElement('div');
+          head.className = 'empty-note';
+          head.innerHTML = '⚔ ' + escHtml(tab.name) + ' 束 ── ' + members.length + '体。勝者に「採用」(base に squash・commit はあなた)、他は「棄却」。 <button type="button" class="diff-btn cmp-refresh">↻</button>';
+          head.querySelector('.cmp-refresh').addEventListener('click', renderCompare);
+          el.appendChild(head);
+          members.forEach(function(a){
+            var card = document.createElement('div');
+            card.style.cssText = 'border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0';
+            card.innerHTML = '<div style="display:flex;align-items:center;gap:8px">' +
+              '<span class="agent-dot ' + escHtml(a.status) + '"></span><b>' + escHtml(a.name) + '</b>' +
+              '<span class="agent-st">' + escHtml(a.status) + '</span>' +
+              '<span style="margin-left:auto;display:flex;gap:6px">' +
+              '<button type="button" class="diff-btn c-diff">diff</button>' +
+              '<button type="button" class="diff-btn c-term">端末</button>' +
+              '<button type="button" class="diff-btn c-merge" style="color:#2c7a4b">採用</button>' +
+              '<button type="button" class="diff-btn c-drop" style="color:#c0392b">棄却</button></span></div>' +
+              '<div class="c-stat empty-note">diff 集計中…</div>';
+            el.appendChild(card);
+            fetch('/api/agentdiff?name=' + encodeURIComponent(a.name)).then(function(r){ return r.json(); })
+              .then(function(d){
+                var s = card.querySelector('.c-stat');
+                if (!d.git) { s.textContent = 'git 外'; return; }
+                var files = (d.files || []).length + (d.untracked || []).length;
+                var add = 0, del = 0;
+                (d.files || []).forEach(function(f){ add += parseInt(f.add) || 0; del += parseInt(f.del) || 0; });
+                s.textContent = d.branch + ' — ' + files + ' files, +' + add + ' −' + del +
+                  ((d.untracked || []).length ? '(new ' + d.untracked.length + ')' : '');
+              }).catch(function(){});
+            card.querySelector('.c-diff').addEventListener('click', function(){
+              openTab({type: 'agentdiff', title: '⎇ ' + a.name, key: 'agentdiff:' + a.name, name: a.name});
+            });
+            card.querySelector('.c-term').addEventListener('click', function(){
+              openTab({type: 'term', title: '⌨ ' + a.name, key: 'term:' + a.name, name: a.name});
+            });
+            card.querySelector('.c-merge').addEventListener('click', function(){
+              if (!confirm(a.name + ' を勝者として base に squash する?(commit はあなたが行う)')) return;
+              fetch('/api/agentmerge', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name: a.name})}).then(function(r){ return r.json(); })
+                .then(function(m){ alert(m.error ? '失敗: ' + m.error : '採用 ── ' + m.staged_files + ' files を staged(' + m.repo + ')。commit はあなたで。'); renderCompare(); });
+            });
+            card.querySelector('.c-drop').addEventListener('click', function(){
+              if (!confirm(a.name + ' を棄却(worktree 除去・branch は残す)?')) return;
+              fetch('/api/agentcleanup', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name: a.name})}).then(function(r){ return r.json(); })
+                .then(function(m){
+                  if (m.error && /未コミット/.test(m.error) && confirm('未コミット変更あり。force で消す?(戻らない)')) {
+                    return fetch('/api/agentcleanup', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                      body: JSON.stringify({name: a.name, force: true})}).then(function(r2){ return r2.json(); })
+                      .then(function(m2){ alert(m2.error ? '失敗: ' + m2.error : '棄却済み'); renderCompare(); renderAgents(); });
+                  }
+                  alert(m.error ? '失敗: ' + m.error : '棄却済み'); renderCompare(); renderAgents();
+                });
+            });
+          });
+        }).catch(function(){ el.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
+      };
+      renderCompare();
     } else if (tab.type === 'agentdiff') {
       el.innerHTML = '<div class="empty-note">diff を取得中…</div>';
       fetch('/api/agentdiff?name=' + encodeURIComponent(tab.name)).then(function(r){ return r.json(); })
@@ -675,15 +748,18 @@
   });
   document.getElementById('spawnGo').addEventListener('click', function(){
     var repo = currentRepo();
+    var count = parseInt(document.getElementById('spawnCount').value, 10) || 1;
     var body = {
       name: document.getElementById('spawnName').value.trim(),
       cwd: document.getElementById('spawnCwd').value.trim() || (repo ? repo.path : ''),
       prompt: document.getElementById('spawnPrompt').value,
       permission_mode: document.getElementById('spawnMode').value,
-      worktree: document.getElementById('spawnWorktree').checked
+      worktree: document.getElementById('spawnWorktree').checked,
+      count: count
     };
-    var b = this; b.textContent = '生成中…'; b.disabled = true;
-    fetch('/api/agentspawn', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    var api = count > 1 ? '/api/orchestrate' : '/api/agentspawn';   // 2体以上 = orca 式 fan-out
+    var b = this; b.textContent = count > 1 ? 'fan-out 中…' : '生成中…'; b.disabled = true;
+    fetch(api, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body)})
       .then(function(r){ return r.json(); })
       .then(function(j){
@@ -692,7 +768,12 @@
         document.getElementById('agentSpawnForm').style.display = 'none';
         document.getElementById('spawnName').value = ''; document.getElementById('spawnPrompt').value = '';
         renderAgents();
-        openTab({type: 'term', title: '⌨ ' + j.name, key: 'term:' + j.name, name: j.name});
+        if (count > 1) {
+          if ((j.errors || []).length) alert('一部失敗: ' + j.errors.join(' / '));
+          openTab({type: 'compare', title: '⚔ ' + j.prefix, key: 'compare:' + j.prefix, name: j.prefix});
+        } else {
+          openTab({type: 'term', title: '⌨ ' + j.name, key: 'term:' + j.name, name: j.name});
+        }
       })
       .catch(function(){ b.textContent = '生む'; b.disabled = false; alert('spawn API に届かない'); });
   });

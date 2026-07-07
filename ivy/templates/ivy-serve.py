@@ -34,6 +34,10 @@
 #                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
 #   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)
 #   POST /api/agentkill          {name,mode:interrupt|kill}
+#   POST /api/orchestrate        {name(束の接頭),prompt,count 2-5,cwd,permission_mode} ── orca 核:
+#                               1プロンプトを N 体へ fan-out(各自 worktree 隔離)
+#   POST /api/agentmerge         {name} 勝者を base repo に squash で stage(commit は人間)
+#   POST /api/agentcleanup       {name,force?} 敗者の worktree を preflight つきで除去(branch は残す)
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
@@ -690,30 +694,24 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return None
 
-    def _api_agentspawn(self, length):
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        name = str(req.get("name", "")).strip()
-        cwd = os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT))
-        prompt = str(req.get("prompt", "")).strip()
-        mode = str(req.get("permission_mode", "default")).strip()
+    def _spawn_agent(self, name, cwd, prompt, mode, worktree):
+        """spawn の核(単体 spawn と fan-out で共用)。({"name","cwd","url"}, err) を返す。"""
         if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
-            return self._json(400, {"error": "agent 名は [a-z0-9_-]{1,20}"})
+            return None, (400, "agent 名は [a-z0-9_-]{1,20}")
         if not (under_home(cwd) and os.path.isdir(cwd)):
-            return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
+            return None, (400, "cwd が HOME 配下の実在ディレクトリでない")
         if mode not in ("default", "acceptEdits", "plan", "bypassPermissions"):
-            return self._json(400, {"error": "permission_mode が不正"})
-        if req.get("worktree"):
+            return None, (400, "permission_mode が不正")
+        if worktree:
             cwd, err = make_worktree(cwd, name)
             if err:
-                return self._json(500, {"error": err})
+                return None, (500, err)
         # 初めての dir では Claude Code の trust ダイアログが出る ── 消さない(設定書き換えでの事前承認は
         # permission classifier が拒否・その判断を尊重)。ダイアログは「入力待ち」として一覧に見え、
         # 端末タブか steer 欄から人が答える。それが ADE として正しい姿。
         url, err = self._ensure_term(name, cwd=cwd)
         if err:
-            return self._json(err[0], {"error": err[1]})
+            return None, err
         cmdline = "claude" + (f" --permission-mode {mode}" if mode != "default" else "")
         if prompt:
             import shlex
@@ -723,8 +721,114 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             subprocess.run([TMUX, "send-keys", "-t", target, "-l", cmdline], capture_output=True, timeout=5, check=True)
             subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
         except Exception:
-            return self._json(502, {"error": "起動コマンドを送れない(session は作成済み)"})
-        return self._json(200, {"name": name, "cwd": cwd, "url": url})
+            return None, (502, "起動コマンドを送れない(session は作成済み)")
+        return {"name": name, "cwd": cwd, "url": url}, None
+
+    def _api_agentspawn(self, length):
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        info, err = self._spawn_agent(
+            str(req.get("name", "")).strip(),
+            os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT)),
+            str(req.get("prompt", "")).strip(),
+            str(req.get("permission_mode", "default")).strip(),
+            bool(req.get("worktree")))
+        if err:
+            return self._json(err[0], {"error": err[1]})
+        return self._json(200, info)
+
+    def _api_orchestrate(self, length):
+        # orca 核: 1つのプロンプトを N 体に fan-out(各自 worktree 隔離)→ 比較 → 勝者 merge(v3 P0)。
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        prefix = str(req.get("name", "")).strip()
+        prompt = str(req.get("prompt", "")).strip()
+        mode = str(req.get("permission_mode", "default")).strip()
+        cwd = os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT))
+        try:
+            count = max(2, min(5, int(req.get("count", 2))))
+        except Exception:
+            return self._json(400, {"error": "count が不正"})
+        if not re.fullmatch(r"[a-z0-9_-]{1,16}", prefix):
+            return self._json(400, {"error": "束の名前は [a-z0-9_-]{1,16}"})
+        if not prompt:
+            return self._json(400, {"error": "fan-out にはプロンプトが必要"})
+        spawned, errors = [], []
+        for i in range(1, count + 1):
+            info, err = self._spawn_agent(f"{prefix}{i}", cwd, prompt, mode, worktree=True)
+            if err:
+                errors.append(f"{prefix}{i}: {err[1]}")
+            else:
+                spawned.append(info)
+        if not spawned:
+            return self._json(500, {"error": " / ".join(errors) or "全滅"})
+        return self._json(200, {"agents": spawned, "errors": errors, "prefix": prefix})
+
+    def _agent_repo_of(self, name):
+        """agent の worktree パスと親 repo ルートを引く。(wt, repo, branch, err)"""
+        pane = next((p for p in tmux_panes() if p["name"] == name), None)
+        if pane is None:
+            return None, None, None, "agent が見つからない"
+        wt = pane["cwd"]
+        def git(*args, cwd=wt):
+            return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=30)
+        if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+            return None, None, None, "agent の cwd が git repo でない"
+        common = git("rev-parse", "--git-common-dir").stdout.strip()
+        if not os.path.isabs(common):
+            common = os.path.realpath(os.path.join(wt, common))
+        repo = os.path.dirname(common)              # <repo>/.git → <repo>
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        return wt, repo, branch, None
+
+    def _api_agentmerge(self, length):
+        # 勝者 merge: base repo に squash で stage して止める(commit は人間 ── orca の
+        # 「commit を暗黙に作らない/失わない」原則の翻訳)。
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        name = str(req.get("name", ""))
+        wt, repo, branch, err = self._agent_repo_of(name)
+        if err or not wt or not repo or not branch:
+            return self._json(404, {"error": err or "agent の repo 情報が引けない"})
+        if os.path.realpath(wt) == os.path.realpath(repo):
+            return self._json(400, {"error": "この agent は worktree 隔離でない(merge 対象がない)"})
+        r = subprocess.run(["git", "-C", repo, "merge", "--squash", branch],
+                           capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            return self._json(409, {"error": "merge --squash が失敗(衝突か)", "detail": (r.stderr or r.stdout)[-400:]})
+        staged = subprocess.run(["git", "-C", repo, "diff", "--cached", "--numstat"],
+                                capture_output=True, text=True, timeout=30).stdout
+        return self._json(200, {"ok": True, "repo": repo, "branch": branch,
+                                "staged_files": len(staged.splitlines()),
+                                "note": "staged で止めた ── commit はあなたが行う"})
+
+    def _api_agentcleanup(self, length):
+        # 敗者の掃除: preflight(dirty 拒否・orca の delete-preflight 原則)→ session/ttyd kill →
+        # worktree remove。branch は残す(commit を暗黙に失わない・掃除は明示の別作業)。
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        name, force = str(req.get("name", "")), bool(req.get("force"))
+        wt, repo, branch, err = self._agent_repo_of(name)
+        if err or not wt or not repo:
+            return self._json(404, {"error": err or "agent の repo 情報が引けない"})
+        if os.path.realpath(wt) == os.path.realpath(repo):
+            return self._json(400, {"error": "worktree 隔離でない agent は cleanup 対象外(kill を使う)"})
+        dirty = subprocess.run(["git", "-C", wt, "status", "--porcelain", "--untracked-files=all"],
+                               capture_output=True, text=True, timeout=30).stdout.strip()
+        if dirty and not force:
+            return self._json(409, {"error": "worktree に未コミットの変更がある(force で消せるが戻らない)",
+                                    "dirty_lines": len(dirty.splitlines())})
+        subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5)
+        subprocess.run(["pkill", "-f", f"ttyd.*ivy-{name}"], capture_output=True, timeout=5)
+        args = ["git", "-C", repo, "worktree", "remove"] + (["--force"] if force else []) + [wt]
+        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            return self._json(500, {"error": "worktree remove 失敗", "detail": (r.stderr or "")[-300:]})
+        return self._json(200, {"ok": True, "removed": wt, "branch_kept": branch})
 
     def _api_agentsend(self, length):
         req = self._read_body(length)
@@ -930,6 +1034,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_agentsend(length)
         if path == "/api/agentkill":
             return self._api_agentkill(length)
+        if path == "/api/orchestrate":
+            return self._api_orchestrate(length)
+        if path == "/api/agentmerge":
+            return self._api_agentmerge(length)
+        if path == "/api/agentcleanup":
+            return self._api_agentcleanup(length)
         if path == "/api/layoutreport":
             return self._api_layoutreport(length)
         if path == "/api/upload":
