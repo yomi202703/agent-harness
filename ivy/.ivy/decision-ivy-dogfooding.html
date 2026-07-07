@@ -94,6 +94,13 @@
       <div class="node open" data-k="Q-sidebar-返信"><div class="q">Q. 返信はサイドバーから、既存の送信(workbench への相乗り)に流す形でよいか。</div></div>
       <div class="node done" data-k="A-sidebar-QA廃止"><div class="q">これが出来たら per-page の Q&A 節は廃止</div><div class="a"><span class="you">owner「サイドバーで返答すれば十分。logic-ivy の Q&A は完全に不要」</span> → logic-ivy の Q&A 節は今回削除した。</div></div>
     </div>
+    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択をトグルでなく Finder 形式(フォルダを選ぶ)に</div><div class="from">← owner(2026-07-07)</div></div>
+    <div class="node open" data-k="O-multisession"><div class="q">複数セッション/複数 repo の運用 ── 別セッションが別 repo を操作する時のポートと poll の分離</div>
+      <div class="from">← owner「別セッション起動時にポートは同じ? poll 送信先はセッション別にできる? 別 repo 操作前提」(2026-07-07)</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-ms-port"><div class="q">Q. ポート ── serve.sh [port] で別ポートに立てられるが、workbench(:8090)は集約シェル1つで全 repo を映す。2つ目の workbench を立てるのか、1つの :8090 で repo 選択して足りるのか。</div></div>
+      <div class="node open" data-k="Q-ms-poll"><div class="q">Q. poll 送信先 ── 各 view はそれを配信する server(repo ごとに別ポート)の /save へ送るので、repo 別=セッション別に自然に分かれる。崩れるのは同じ strikes を2セッションが見張る時(二重畳み)。watcher を自セッションの repo の strikes だけに向ける規約で足りるか。</div></div>
+    </div>
   </div>
 
   <div class="node root" data-k="根:Deferred">

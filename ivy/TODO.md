@@ -5,6 +5,8 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 
 ## 要望・設計中(TODO に無い要望はここと grill 木に集約)
 - agent チャット面: agent の発話を workbench 右サイドバー(左と同様に開閉・新発話で popup)に出す ── owner「もう端末を見ない想定」。実装前に設計 grill(発話の届け方=focus 復帰 vs polling・popup は「常時見に行く層は作らない」既定と衝突)。実現したら per-page Q&A は廃止。[grill 木 O-chat-sidebar]
+- repo 選択を Finder 形式(フォルダを選ぶ)に ── 今はトグル/ドロップダウン。[grill 木 O-repo-finder]
+- 複数セッション/複数 repo 運用の設計: ポート(serve.sh [port] で可変・workbench は集約1つで足りるか)と poll 分離(view→配信 server の /save で repo 別に分かれる・二重畳みは同一 strikes を2セッションが見張る時)。[grill 木 O-multisession]
 
 ## Active(優先順)
 - P0 fold-worker 化: watcher の起床先を常駐 session から使い捨て headless run(claude -p・sonnet/opus)へ(owner「最優先」)。起床漏れ(bugs/2026-07-07_watcher-wake-silent.md)の恒久解も兼ねる。
