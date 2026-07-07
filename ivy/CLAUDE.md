@@ -21,7 +21,7 @@
 
 ## 四役+器の置き場
 - TODO = TODO.md / STATUS = STATUS.md / decisions = _dev/decisions.md(追記のみ・過去を書き換えない)/ 設計(保守)= _dev/architecture.md / 凍結 narrative = narrative/ / bugs = bugs/(症状台帳・1件1md・修正しても消さない・teardown の scar 燃料)。
-- 器の実体 = templates/(ivy-serve.py〔9口の契約は冒頭コメント〕・workbench.html・strike-layer.js〔刺し層 canonical〕・logic.html/briefing.html〔genre テンプレ〕)+ scripts/rebake.py + reference/(genre doctrine: decision-genre・logic-genre・poll-mechanism・aggregation)。
+- 器の実体 = templates/(ivy-serve.py〔9口の契約は冒頭コメント〕・workbench.html・strike-layer.js〔刺し層 canonical〕・briefing.html〔grill genre テンプレ〕。logic.html は退役・見本は .ivy/logic-ivy.html)+ scripts/{rebake.py・token_report.py} + reference/(genre doctrine: grill-genre・logic-genre・poll-mechanism・aggregation・migration)。
 
 ## grill は1枚(owner 決定 2026-07-07)
 - live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(=TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。TODO を更新したらこの木も更新する。TODO に無い要望もこの木の「要望・設計中」に集める。決着した単発決定は narrative/ へ凍結して live から外す。

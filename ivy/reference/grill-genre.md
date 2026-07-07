@@ -1,4 +1,6 @@
-# decision genre — 決めごとを問いの木に外部化する
+# grill genre — 決めごとを問いの木に外部化する
+
+(旧称 decision genre。owner 決定 2026-07-07 で genre 名は grill/logic/review に統一。live view のファイル名 `decision-*.html` は識別子なので当面そのまま。)
 
 作る前に何を決めるかを、人がその場で答える単一 HTML の問いの木にする。設計をストレステストしたい・詰まっている・「そもそも要るのか」と問う時に開く。既存の仕組みが今どう動くかの説明は logic genre。配信・刺し・畳みの仕組みは reference/poll-mechanism.md。
 
