@@ -171,8 +171,7 @@
       <div id="tabcontent" class="tabcontent"></div>
     </div>
     <div id="right">
-      <div class="pane-head" data-k="右:grill">
-        <span class="pane-title">grill</span>
+      <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
       </div>
       <div id="grillBody" class="grill-body"></div>
@@ -417,7 +416,7 @@
       var note = document.createElement('div'); note.className = 'empty-note';
       note.textContent = 'view が無い — この repo の仕組み図/決定ブリーフィングはまだ焼かれていない';
       repoNoticeEl.appendChild(note);
-      [['throughline(logic 図)', 'throughline'], ['grill-me(決定ブリーフィング)', 'grill-me']].forEach(function(k){
+      [['logic(仕組みの資料)', 'logic'], ['grill(決定の木)', 'grill']].forEach(function(k){
         var b = document.createElement('button'); b.type = 'button'; b.className = 'gen-btn';
         b.textContent = '✎ ' + k[0] + ' を促す';
         b.addEventListener('click', function(){ askGenerate(repo, k[1]); });
@@ -495,6 +494,13 @@
         var label2 = document.createElement('span'); label2.textContent = ent.name;
         row.appendChild(label2);
         row.addEventListener('click', function(){ openFile(ent.full, ent.name); });
+        // xlsx・pdf 等はダブルクリックで外部アプリに直接開く(owner 刺し 2026-07-07)
+        if (classifyFile(ent.name) === 'external') {
+          row.addEventListener('dblclick', function(){
+            fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({path: ent.full})});
+          });
+        }
         // 左サイドバーから自由記述へ引っ張って添付できる(owner 刺し 2026-07-07)
         row.draggable = true;
         row.addEventListener('dragstart', function(e){
@@ -521,6 +527,7 @@
   var grillSelectEl = document.getElementById('grillSelect');
   var grillBodyEl = document.getElementById('grillBody');
   var grillUrl = null;
+  var GRILL_KEY = 'ivy-grill-view';   // 開いていた view を名前で覚える(port は変わるので url は使わない)
   function showGrill(url){
     grillUrl = url;
     grillBodyEl.innerHTML = '';
@@ -553,8 +560,16 @@
       op.textContent = o.name + (o.gen_ok === false ? ' ⚠旧世代' : '');
       grillSelectEl.appendChild(op);
     });
-    grillSelectEl.onchange = function(){ showGrill(grillSelectEl.value); };
-    var def = opts.filter(function(o){ return o.name.indexOf('decision-') === 0; })[0] || opts[0];
+    grillSelectEl.onchange = function(){
+      showGrill(grillSelectEl.value);
+      var sel = opts.filter(function(o){ return o.url === grillSelectEl.value; })[0];
+      if (sel) { try { localStorage.setItem(GRILL_KEY, sel.name); } catch (e) {} }
+    };
+    var savedName = null;
+    try { savedName = localStorage.getItem(GRILL_KEY); } catch (e) {}
+    var def = opts.filter(function(o){ return o.name === savedName; })[0]
+           || opts.filter(function(o){ return o.name.indexOf('decision-') === 0; })[0]
+           || opts[0];
     grillSelectEl.value = def.url;
     showGrill(def.url);
   }
@@ -608,8 +623,8 @@
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     if (!freeTaEl()) return; // 刺し層が無効
     var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');
-    if (ivyPath) {  // Files ツリーからの内部 D&D — パス参照を直挿し
-      appendRef('\n' + (IMG.test(ivyPath) ? '![添付](' + ivyPath + ')' : '[添付](' + ivyPath + ')'));
+    if (ivyPath) {  // Files ツリーからの内部 D&D — 絶対パスだけを直挿し(owner 刺し 2026-07-07)
+      appendRef('\n' + ivyPath);
       return;
     }
     var files = (e.dataTransfer && e.dataTransfer.files) || [];
