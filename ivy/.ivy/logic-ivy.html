@@ -1,270 +1,129 @@
 <!DOCTYPE html>
+<!--
+  logic-ivy — Ivy ワークベンチは何をする道具か(報告様式・一見性重視)。
+  2026-07-07 owner 刺し「図解でなく MTG 資料のような一見性特化の様式に作り直して」を受けて、
+  参考(勧誘理由記録判定_妥当性検証_260707.html)の報告様式に寄せて焼き直した。
+  刺し層(末尾 script)は ivy canonical(gen=2)を逐語。<main> だけがこの資料の中身。
+-->
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ivy ワークベンチ — この仕組みはどう動くか</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ivy — この道具は何をするか</title>
 <style>
-  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;--ok:#2c7a4b;
-    --src:#1f2429;--gen:#2d6cdf;--ship:#6b727b;--human:#2c7a4b;--note:#7a3ea8;}
+  :root{--navy:#1A237E;--navy2:#283593;--ink:#1f2330;--muted:#5b6172;--line:#e3e6ee;--bg:#eef0f6;
+        --card:#fff;--green:#2e7d57;--amber:#c77700;--red:#b3253e;}
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
-    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
-  header.top{background:#1f2429;color:#fff;padding:18px 28px}
-  header.top h1{margin:0;font-size:18px;font-weight:700}
-  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
-  main{max-width:900px;margin:0 auto;padding:16px 24px 56px}
-  .stamp{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#eef3f8;border:1px solid #d4e0ec;
-    border-radius:8px;padding:8px 12px;font-size:12px;color:#3a3f45;margin-bottom:18px}
-  .stamp .rev{font-family:ui-monospace,monospace;font-weight:700;color:var(--accent)}
-  .lead{font-size:14px;color:#3a3f45;margin:0 0 16px}
-  h2{font-size:13.5px;margin:22px 0 10px;padding-bottom:5px;border-bottom:2px solid var(--ink)}
-
-  /* ── 主図: 外枠 + 縦一列の流れ + 段の右に溶かした注釈 ── */
-  .board{border:1px solid var(--line);border-radius:12px;background:#fdfefe;padding:14px 14px 4px;margin:0 0 8px}
-  .frame-cap{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:flex-start;
-    background:#f4f7fa;border:1px dashed #c3d0dc;border-radius:9px;padding:8px 12px}
-  .frame-cap.top{margin:0 0 14px} .frame-cap.bottom{margin:12px 0 10px}
-  .frame-cap .fl{font-size:10px;font-weight:700;letter-spacing:.05em;color:#8a929b;white-space:nowrap;padding-top:2px}
-  .wp{font-size:12px;color:#3a3f45}
-  .wp b{font-weight:700} .wp .m{color:var(--muted)}
-
-  .rail{display:flex;flex-direction:column}
-  .col{display:grid;grid-template-columns:minmax(240px,300px) 1fr;column-gap:18px;row-gap:10px;align-items:start}
-  .col>.node{grid-column:1}
-  .node{border:1px solid var(--line);border-top:3px solid var(--line);border-radius:9px;background:var(--card);
-    padding:8px 11px;min-height:62px}
-  .node .lab{font-size:11px;font-weight:700;color:#fff;border-radius:7px;padding:1px 8px;display:inline-block;margin-bottom:5px}
-  .node .core{font-size:12.5px;font-weight:600}
-  .node.src{border-top-color:var(--src)} .node.src .lab{background:var(--src)}
-  .node.gen{border-top-color:var(--gen)} .node.gen .lab{background:var(--gen)}
-  .node.ship{border-top-color:var(--ship)} .node.ship .lab{background:var(--ship)}
-  .node.human{border-top-color:var(--human)} .node.human .lab{background:var(--human)}
-  .src-rows{display:flex;flex-direction:column;gap:3px;margin-top:2px}
-  .src-rows .r{font-size:11.5px;border-left:2px solid var(--src);padding:1px 0 1px 7px;color:#3a3f45}
-  .src-rows .merge{font-size:10.5px;color:var(--muted);margin-top:1px}
-
-  .edge{display:flex;flex-direction:row-reverse;justify-content:flex-end;align-items:center;gap:10px;margin:8px 0 8px 14px}
-  .edge .verb{font-size:10.5px;color:var(--muted);line-height:1.3}
-  .edge .arw{font-size:19px;color:var(--gen);line-height:1;transform:rotate(90deg)}
-
-  /* 段に溶かした決まり(注釈ピン): ノードの右に、横向きの細い接続で添える */
-  .pin{position:relative;grid-column:2;margin:0;border:1px solid var(--line);border-radius:8px;background:#fbfcfd;padding:7px 10px}
-  .pin::before{content:"";position:absolute;top:15px;left:-18px;width:18px;height:2px;background:var(--line)}
-  .pin .tag{font-size:9px;font-weight:700;letter-spacing:.05em;color:#fff;background:#9aa2ab;border-radius:5px;padding:1px 5px;margin-right:6px;vertical-align:1px}
-  .pin .pt{font-weight:700;font-size:12px} .pin .pd{color:var(--muted);font-size:11.5px;margin-top:2px}
-
-  /* 分岐/ループ(作り直しの線など) */
-  .branch{position:relative;grid-column:2;margin:0;border:1px dashed #e0d3ef;background:#f8f4fc;border-radius:8px;
-    padding:6px 10px;font-size:11.5px;color:var(--note)}
-  .branch::before{content:"";position:absolute;top:13px;left:-18px;width:18px;height:2px;background:#d9c8ec}
-
-  @media(max-width:760px){
-    .col{grid-template-columns:1fr}
-    .col>.node,.pin,.branch{grid-column:1}
-    .pin::before,.branch::before{display:none}
-    .edge{margin-left:0;justify-content:center;flex-direction:row}
-  }
-
-  details.why{margin-top:7px;border-top:1px dashed var(--line);padding-top:6px}
-  details.why>summary{cursor:pointer;font-size:11px;font-weight:700;color:var(--accent);list-style:none;user-select:none}
-  details.why>summary::-webkit-details-marker{display:none}
-  details.why>summary::before{content:"\25b8 背景"}
-  details.why[open]>summary::before{content:"\25be 背景"}
-  details.why>summary span{display:none}
-  details.why .wb{font-size:12px;color:#3a3f45;margin-top:6px;line-height:1.55}
-
-  .pr{margin:10px 0 14px}
-  .pr .ph{font-size:11px;font-weight:700;color:#fff;background:var(--note);border-radius:7px;padding:1px 9px;display:inline-block;margin-bottom:6px}
-  .pr .pm{font-size:12px;color:var(--muted);margin:0 0 6px}
-  .pr pre{margin:0;background:#1f2429;color:#e6e9ec;border:1px solid #2c333a;border-radius:9px;
-    padding:12px 14px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;
-    white-space:pre-wrap;word-break:break-word;overflow-x:auto}
-  /* 逐語ブロックの編集面(localhost 配信+保存サーバー疎通時のみ JS が pre をこれに置換) */
-  .pr textarea.edit-ta{display:block;width:100%;box-sizing:border-box;margin:0;background:#1f2429;color:#e6e9ec;
-    border:1px solid #4a5560;border-radius:9px;padding:12px 14px;
-    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;resize:vertical}
-  .pr .edit-badge{font-size:10.5px;color:#2c7a4b;background:#eef6f1;border:1px solid #cfe3d7;border-radius:7px;padding:1px 8px;margin-left:8px}
-  .pr .edit-badge.off{color:#c0392b;background:#fdeeec;border-color:#f0c6bf}
-
-  body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
-  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
+  body{font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;
+       color:var(--ink);background:var(--bg);margin:0;line-height:1.65}
+  .wrap{max-width:1060px;margin:0 auto;padding:0 0 60px}
+  header.t{background:var(--navy);color:#fff;padding:20px 34px}
+  header.t h1{margin:0 0 4px;font-size:24px}
+  header.t .m{font-size:12px;opacity:.85}
+  main{padding:24px 34px}
+  h2{font-size:19px;color:var(--navy);margin:30px 0 12px;border-bottom:2px solid var(--navy2);padding-bottom:7px}
+  h2:first-of-type{margin-top:4px}
+  p{margin:.4em 0;font-size:14px}
+  .lead{font-size:17px;line-height:1.6;color:var(--ink);margin:6px 0 2px}
+  .lead b{color:var(--navy2)}
+  ul{font-size:14px;margin:.3em 0;padding-left:1.25em} li{margin:.35em 0}
+  .okbox{background:#eaf6ee;border:1px solid #b6dec6;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
+  .warnbox{background:#fff6e6;border:1px solid #f0d9a8;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
+  /* 3領域・流れの箱 */
+  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:12px 0}
+  .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .box .h{font-size:14px;font-weight:800;color:var(--navy2);margin-bottom:4px}
+  .box .d{font-size:13px;color:#3a3f45}
+  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:12px 0}
+  .step{flex:1;min-width:120px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px;text-align:center}
+  .step .n{font-size:12px;font-weight:800;color:#fff;background:var(--navy2);border-radius:50%;width:22px;height:22px;line-height:22px;display:inline-block;margin-bottom:6px}
+  .step .t{font-size:13px;font-weight:700;color:var(--ink)}
+  .step .s{font-size:12px;color:var(--muted);margin-top:3px}
+  .arrow{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;min-width:16px}
+  .ret{font-size:12.5px;color:var(--green);margin:2px 0 0 2px;font-weight:700}
+  .trace{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px;margin:10px 0}
+  .trace ol{margin:0;padding-left:34px;font-size:13.5px}
+  .trace li{margin:7px 0;padding-right:12px}
+  .k{font-size:12px;color:var(--muted)}
+  /* 指す層(磨き用) — localhost 配信時のみ JS 起動。印刷・file:// では現れない */
+  body.anno [data-k]:hover{outline:2px dashed #2d6cdf;outline-offset:2px;cursor:context-menu}
+  body.anno .anno-ui,body.anno .anno-ui *{cursor:auto}
   .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
-  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
-  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
+  .snote{flex:1;font-size:11.5px;border:1px solid #d7dce1;border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px;background:#fff}
+  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid #d7dce1;border-radius:8px;padding:8px 10px;resize:vertical}
+  h2.sfree-h{font-size:13px;margin:18px 0 8px;color:var(--muted);border:0}
   .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
   .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
-  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .send{position:fixed;right:14px;bottom:48px;font-size:15px;font-weight:700;background:#2d6cdf;color:#fff;border:0;border-radius:9px;padding:11px 28px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 3px 12px rgba(45,108,223,.4)}
   .send:active{transform:translateY(1px)}
-  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
-    padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
-  @media print{.poll-dead,.strike-save,.send,.anno-ui,.sfree{display:none}}
-
-  code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
-  footer{max-width:900px;margin:0 auto;padding:12px 24px;color:var(--muted);font-size:12px;border-top:1px solid var(--line)}
+  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:10px 24px}
+  @media print{.anno-ui,.send,.strike-save,.sfree,.sfree-h,.poll-dead{display:none!important}body{background:#fff}}
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>Ivy ワークベンチ — この仕組みはどう動くか</h1>
-  <div class="sub">状態の羅列でなく「今こう動く」を1枚の図で。決まりは図に溶かし、駆動する一行は下に全文そのまま。</div>
+<div class="wrap">
+<header class="t">
+  <h1>Ivy — この道具は何をするか</h1>
+  <div class="m">2026-07-07 <span class="rev"></span></div>
 </header>
-<main data-strikes=".ivy/logic-ivy.strikes.md">
-  <div class="stamp" data-hash-src="templates/ivy-serve.py templates/workbench.html">
-    <span>ソースの版 <span class="rev">5582e8248b4c</span></span><span>2026-07-07 時点</span>
-    <span style="margin-left:auto;color:#6b727b">今のソースの版がこれと違えば、このページは古い → 作り直す</span>
+<main data-strikes=".ivy/logic-ivy.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="templates/ivy-serve.py templates/workbench.html">
+
+  <p class="lead" data-k="一言"><b>散らばった説明ページを1枚の画面に集めて開き、そのページで気になった所を直接つついて送るだけで、担当が起きて直す。</b>読む場所と直させる場所を1つにした道具。</p>
+
+  <h2 data-k="§まとめ">1つにまとめたもの(画面の3領域)</h2>
+  <div class="row">
+    <div class="box" data-k="§左"><div class="h">左 — ファイル</div><div class="d">プロジェクトの中身をたどって開く。開いた文書は真ん中のタブに出る。</div></div>
+    <div class="box" data-k="§中"><div class="h">中 — タブ</div><div class="d">開いた文書・コード・画像。読む場所。</div></div>
+    <div class="box" data-k="§右"><div class="h">右 — 資料</div><div class="d">担当が作った資料(この種の1枚)を開く。ここで直接つついて送る。中と右の幅は1対2。</div></div>
   </div>
 
-  <div class="lead">やること = ばらばらの場所に散った説明ページを1枚のワークベンチに集めて開き、そのページ上で気になった所を直接つついて送るだけで、担当の作り手を起こして直させる。読む場所と直させる場所を1つにまとめる仕組み。実装の正はコード側で、これはそこから起こした説明。</div>
+  <h2 data-k="§流れ">2つの流れ</h2>
 
-  <div class="lead" data-k="一本トレース">端から端まで1本で追う ── ある置き場で作られた「仕組み図」を右側の枠で開く → 図の矢印を1つ指して「向きが逆」と一言添えて右下から送る → その一言が受付フォルダの控え(<code>.ivy/logic-…</code>)に1行入る → 見張りがそれに気づいて作り手を起こす → 作り手が図を直してページを差し替え、控えを空に戻す → 枠を読み直すと直った図が出ている。</div>
-
-  <h2>2つの帰還ループ(決まりは図に注釈で溶かした)</h2>
-  <div class="board">
-    <div class="frame-cap top">
-      <span class="fl">図全体の前提</span>
-      <span class="wp"><b>中心にあるのは「編集できるページ」</b> <span class="m">どの場所で作られた説明も、この1枚に寄せて開く。人はそのページ上で直接つつく。左半分が「集める」帰還、下半分が「直させる」帰還。</span></span>
-    </div>
-
-    <div class="rail">
-      <div class="col">
-        <div class="node src" data-k="源:ページともと"><span class="lab">① もと(これが正)</span>
-          <div class="src-rows">
-            <div class="r">各置き場が自前の配信口で出している説明ページ群(番号 8077 以降)</div>
-            <div class="r">この仕組み自身の説明ページ(番号 8090 が兼ねて出す)</div>
-            <div class="r">直しの書き戻し先 ── 予定表・決めごとの記録・元の下書き</div>
-            <div class="merge">↳ この複数を1枚のワークベンチに寄せる</div>
-          </div>
-        </div>
-        <div class="pin" data-k="源:名前非依存"><span class="tag">決まり</span><span class="pt">置き場の名前に頼らない</span>
-          <div class="pd">今まさに動いている配信口を機械的に拾うだけ。無いと置き場ごとに手で場所を登録する羽目になり、増えるたび壊れる。</div>
-        </div>
-      </div>
-
-      <div class="edge"><span class="verb">動いている配信口を見つけて束ねる 〈集約ループ〉</span><span class="arw">▶</span></div>
-
-      <div class="col">
-        <div class="node gen" data-k="加工:受付"><span class="lab">② 受付(1本の窓口)</span>
-          <div class="core">見つける・配る・読み書きを1つの窓口で受ける(番号 8090)。</div>
-        </div>
-        <div class="pin" data-k="加工:9口"><span class="tag">決まり</span><span class="pt">窓口の口は9つに限る</span>
-          <div class="pd">「探す・見る・保存する・添付する・ページを出す」の役ごとに口を決め打ち。無いとページから元の下書きへ直しを書き戻せず、ただ読むだけの掲示板になる。</div>
-        </div>
-        <div class="pin" data-k="加工:世代照合"><span class="tag">決まり</span><span class="pt">古い焼きに印を付ける</span>
-          <div class="pd">寄せる各ページに埋まった「つつく仕掛け」の版が今の標準とずれていれば、選ぶ一覧に注意マークを出す。無いと古い版を新品と誤認して直す。</div>
-        </div>
-      </div>
-
-      <div class="edge"><span class="verb">選んだページを右の枠に埋め込んで載せる</span><span class="arw">▶</span></div>
-
-      <div class="col">
-        <div class="node ship" data-k="中心:ページ"><span class="lab">③ 編集できる1枚(=真実の窓)</span>
-          <div class="core">左=フォルダ、中=タブ、右=枠(横は 1 対 2)。ここで人が読み、要素を指してつつく。</div>
-        </div>
-        <div class="pin" data-k="中心:仕掛け一元"><span class="tag">決まり</span><span class="pt">つつく仕掛けは1つのもとから</span>
-          <div class="pd">同じ仕掛けを配信の瞬間に各ページへ差し込む。図・問いの木・一覧で見せ方の違いはページ側の設定で渡す。無いと種類ごとに別々の仕掛けを抱え、直すたび食い違う。</div>
-        </div>
-      </div>
-
-      <div class="edge"><span class="verb">人が要素を指して一言、右下で送る 〈直させるループ〉</span><span class="arw">▶</span></div>
-
-      <div class="col">
-        <div class="node ship" data-k="投函:控え"><span class="lab">④ 投函の控え</span>
-          <div class="core">送った一言が、そのページ専用の控えファイルに1行入る。</div>
-        </div>
-      </div>
-
-      <div class="edge"><span class="verb">控えが空でなくなる</span><span class="arw">▶</span></div>
-
-      <div class="col">
-        <div class="node gen" data-k="見張り:watcher"><span class="lab">⑤ 見張り</span>
-          <div class="core">控えが空の間は待ち、一言が入った瞬間に止まって作り手を呼ぶ。</div>
-        </div>
-        <div class="pin" data-k="見張り:切り離し禁止"><span class="tag">決まり</span><span class="pt">見張りを切り離さない</span>
-          <div class="pd">見張りは本体につないだまま回す。裏で切り離すと、止まったことが本体に伝わらず、送っても誰も起きない沈黙になる。</div>
-        </div>
-      </div>
-
-      <div class="edge"><span class="verb">起きて畳む</span><span class="arw">▶</span></div>
-
-      <div class="col">
-        <div class="node human" data-k="作り手:畳む"><span class="lab">⑥ 作り手が畳む</span>
-          <div class="core">一言をもとと突き合わせ、ページを直して差し替え、控えを空に戻す。</div>
-        </div>
-        <div class="branch" data-k="帰還:ページ更新">↺ 直したページは ③ に戻る ── 枠を読み直すと最新になっている</div>
-        <div class="branch" data-k="帰還:書き戻し">↺ 訂正の中身は ① の予定表・決めごとの記録へ書き戻る</div>
-      </div>
-    </div>
-
-    <div class="frame-cap bottom">
-      <span class="fl">図全体の総括</span>
-      <span class="wp"><b>ページは真実そのものでなく、真実への窓</b> <span class="m">直しはページを差し替えると同時に、元の下書き・予定表・決めごとの記録へも書き戻す。窓が古くなったら作り直すだけで、正本は常にもとの側にある。</span></span>
-    </div>
+  <p class="k" data-k="§流れ1見出し">① 集める ── どのプロジェクトの資料も、この1画面に集まる</p>
+  <div class="flow" data-k="§流れ1">
+    <div class="step"><span class="n">1</span><div class="t">各プロジェクトが資料を出す</div><div class="s">それぞれの置き場で開いている</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="n">2</span><div class="t">開いているものを見つける</div><div class="s">動いている置き場を自動で拾う</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="n">3</span><div class="t">右の枠にまとめて開く</div><div class="s">古い版には印が付く</div></div>
   </div>
 
-  <h2>起きた作り手が最初に読む一行(逐語)</h2>
-  <p class="pm" style="margin:0 0 8px;font-size:12px;color:#6b727b">下は要約でなく、控えファイルの先頭にそのまま置かれ、起きた作り手が最初に読む指示の本文。一字一句が挙動 ── ここだけは平易化せず無改変で載せる(コード内の文字列なので、このページからは書き換えない)。</p>
-  <div class="pr">
-    <span class="ph">③〜⑥ を駆動 — 控えの先頭に置く指示</span>
-    <pre># 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)</pre>
+  <p class="k" data-k="§流れ2見出し">② 直す(往復)── つつくと担当が起きて直し、ページに返ってくる</p>
+  <div class="flow" data-k="§流れ2">
+    <div class="step"><span class="n">1</span><div class="t">気になる所をつつく</div><div class="s">一言そえて右下から送る</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="n">2</span><div class="t">控えに1行入る</div><div class="s">送った言葉が受付に溜まる</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="n">3</span><div class="t">見張りが担当を起こす</div><div class="s">溜まったのに気づいて呼ぶ</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><span class="n">4</span><div class="t">担当が直して返す</div><div class="s">ページを差し替え・控えを空に戻す</div></div>
   </div>
+  <div class="ret" data-k="§往復">↩ 直った資料がそのまま右の枠に出る。元の記録(やること表・決定の控え・元の文書)にも反映される。</div>
+
+  <h2 data-k="§例">端から端まで、1本で追う</h2>
+  <div class="trace" data-k="§トレース">
+    <ol>
+      <li>あるプロジェクトの「仕組みの資料」を右の枠で開く。</li>
+      <li>説明の一箇所を指して「ここが逆」と一言そえ、右下から送る。</li>
+      <li>その一言が受付の控えに1行たまる。</li>
+      <li>見張りが気づいて担当を起こす。</li>
+      <li>担当が資料を直してページを差し替え、控えを空に戻す。</li>
+      <li>枠を読み直すと、直った資料が出ている。</li>
+    </ol>
+  </div>
+
+  <div class="okbox" data-k="§真実"><b>資料は「窓」であって「正本」ではない。</b>正しい中身はコードや記録の側にあり、この画面はそこへ開いた窓。つついた指摘は担当が受け取り、正本を直したうえで窓を焼き直す。</div>
+
 </main>
-<script>
-/* 逐語プロンプトの編集面 — この <script> は描画層の一部、触らず据え置く。
-   serve.py(配信+保存)越しに開いた時だけ、data-src 付き .pr の pre を textarea に置換して
-   Cmd+S → POST /save で元の .md に書き戻す。読込時はディスクの今を表示(焼き込みより新しい)。
-   file:// やサーバー不達では読み取り専用のまま(編集できたのに保存できない事故を塞ぐ)。
-   保存は読んだ時のハッシュ添付の丸ごと置換 ── ディスクが先に変わっていたら 409 で拒否される。 */
-(function(){
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-  document.querySelectorAll('.pr[data-src]').forEach(async function(block){
-    var pre = block.querySelector('pre');
-    var src = block.dataset.src;
-    var badge = document.createElement('span');
-    badge.className = 'edit-badge';
-    block.querySelector('.ph').after(badge);
-    var res = null;
-    try { res = await fetch('/file?src=' + encodeURIComponent(src)); } catch (e) {}
-    if (!res || !res.ok) { badge.textContent = '保存サーバー停止中 — 読み取り専用'; badge.classList.add('off'); return; }
-    var j = await res.json();
-    var baseSha = j.sha;
-    var ta = document.createElement('textarea');
-    ta.className = 'edit-ta';
-    ta.value = j.content;
-    ta.spellcheck = false;
-    pre.replaceWith(ta);
-    var idle = '編集可 — Cmd+S で ' + src + ' に保存';
-    badge.textContent = idle;
-    function fit(){ var y = window.scrollY; ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 4) + 'px'; window.scrollTo(0, y); }
-    fit(); ta.addEventListener('input', fit);
-    function flash(msg, bad){
-      badge.textContent = msg; badge.classList.toggle('off', !!bad);
-      if (!bad) setTimeout(function(){ badge.textContent = idle; badge.classList.remove('off'); }, 2500);
-    }
-    ta.addEventListener('keydown', async function(e){
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return;
-      e.preventDefault();
-      var r = null;
-      try {
-        r = await fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({src: src, base_sha: baseSha, content: ta.value})});
-      } catch (e2) {}
-      if (r && r.ok) { baseSha = (await r.json()).sha; flash('保存した → ' + src); }
-      else if (r && r.status === 409) { flash('保存拒否 — ファイルが別の場所で変わっている。再読込して', true); }
-      else { flash('保存失敗 — サーバーに届かない', true); }
-    });
-  });
-})();
-</script>
 <!-- ivy:strike-layer gen=2 -->
 <script>
 // ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
-// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
-//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
+//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh ~/.claude/skills/ivy/.ivy/serve.sh)
 //   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
 //   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
 (function(){
@@ -440,8 +299,6 @@
 })();
 </script>
 <!-- /ivy:strike-layer -->
-<footer>
-  これは「今こう動く」の説明(状態の羅列でない)。ソースの版 <code>5582e8248b4c</code>、違えば作り直す。
-</footer>
+</div>
 </body>
 </html>
