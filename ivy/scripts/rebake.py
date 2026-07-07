@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-# throughline rebake — 逐語ブロック・鮮度ハッシュ・日付の機械焼き直し(決定論部分のみ)。
-# 図や散文の中身は直さない ── それは LLM(/throughline)の仕事。これがやるのは3つだけ:
+# ivy rebake — 逐語ブロック・鮮度ハッシュ・日付・刺し層の機械焼き直し(決定論部分のみ)。
+# 図や散文の中身は直さない ── それは LLM の仕事。持っている部品だけ焼き直す:
 #   1. .pr[data-src] の <pre> を、repo ルート相対のソースファイルの今の中身(HTML エスケープ)で差し替え
 #   2. .stamp の data-hash-src(repo ルート相対・空白区切り・連結順)のファイルを連結した
 #      sha256 先頭12桁を新ハッシュとし、旧ハッシュ(.rev の中身)の全出現を置換
 #   3. 「YYYY-MM-DD 時点」を今日に
 #   4. <!-- ivy:strike-layer gen=N --> マーカーがあれば、中身を strike-layer.js の今の版で焼き直す
+# logic 図は 1〜4 全部を持つ。grill(decision)/logic-tokens は 1〜3 を持たないので、
+# 該当マーカーが無い step は黙って飛ばし、刺し層(4)だけ焼き直す ── これで全 genre に通る。
 # 使い方: python3 ~/.claude/skills/ivy/scripts/rebake.py <view.html>
-#   repo ルート = view を含む .lavish の親(serve.py と同じ規約)
+#   repo ルート = view を含む .ivy(旧 .lavish)の親(serve.py と同じ規約)
 import datetime
 import hashlib
 import html
@@ -44,17 +46,16 @@ def main():
         r'(?P<head><div class="pr" data-src="(?P<src>[^"()]+)">.*?<pre>).*?</pre>',
         repl_pr, t, flags=re.S)
 
-    # 2. 鮮度ハッシュ
-    m = re.search(r'<div class="stamp" data-hash-src="(?P<srcs>[^"]+)">', t)
-    if not m or m.group("srcs").startswith("("):
-        sys.exit("stamp に data-hash-src が無い/未差し替え ── ハッシュ対象(repo ルート相対・空白区切り)を刻んでから")
-    blob = b"".join(open(os.path.join(root, s), "rb").read() for s in m.group("srcs").split())
-    new = hashlib.sha256(blob).hexdigest()[:12]
-    old_m = re.search(r'<span class="rev">([0-9a-f]{12})</span>', t)
-    if not old_m:
-        sys.exit(".rev の旧ハッシュ(12桁hex)が見つからない")
-    old = old_m.group(1)
-    t = t.replace(old, new)
+    # 2. 鮮度ハッシュ(stamp を持つ view だけ。grill/logic-tokens は持たないので飛ばす)
+    old = new = None
+    m = re.search(r'<div class="stamp" data-hash-src="(?P<srcs>[^"()]+)">', t)
+    if m:
+        blob = b"".join(open(os.path.join(root, s), "rb").read() for s in m.group("srcs").split())
+        new = hashlib.sha256(blob).hexdigest()[:12]
+        old_m = re.search(r'<span class="rev">([0-9a-f]{12})</span>', t)
+        if old_m:
+            old = old_m.group(1)
+            t = t.replace(old, new)
 
     # 3. 日付
     today = datetime.date.today().isoformat()
@@ -72,7 +73,8 @@ def main():
                        lambda _: marker, t, flags=re.S)
 
     open(view, "w", encoding="utf-8").write(t)
-    print(f"rebake: 逐語 {n} ブロック / 版 {old} → {new} / {today} 時点 / {os.path.relpath(view, root)}{strikes}")
+    ver = f" / 版 {old}→{new}" if new else ""
+    print(f"rebake: 逐語 {n} ブロック{ver} / 刺し層 gen 同期 / {os.path.relpath(view, root)}{strikes}")
 
 
 if __name__ == "__main__":

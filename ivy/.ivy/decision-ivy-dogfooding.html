@@ -167,7 +167,7 @@
 <!-- ivy:strike-layer gen=2 -->
 <script>
 // ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
-// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
@@ -183,7 +183,7 @@
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
-    serve: main.getAttribute('data-serve-cmd') || 'sh .lavish/serve.sh',
+    serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
     alt: main.getAttribute('data-strike-alt') === '1',
     float: main.getAttribute('data-strike-float') === '1'
   };
