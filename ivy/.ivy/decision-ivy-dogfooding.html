@@ -143,7 +143,7 @@
   </div>
 
   <div class="node root" data-k="根:lavish取り込み">
-    <div class="q">lavish-axi 機構の取り込み ── 個別8問は刺しで決着・器の1問(Q-lv-器)だけが開いている</div>
+    <div class="q">lavish-axi 機構の取り込み ── 全問決着(2026-07-08)・器=(c) 折衷を pilot で試行中</div>
     <div class="from">← owner「素直に、lavish の機構を極力 /ivy に取り込み洗練させる」(2026-07-08)。発端 = orca / lavish-axi の clone 精査セッション。</div>
   </div>
   <div class="kids">
@@ -154,10 +154,9 @@
     <div class="node done" data-k="Q-lv-範囲"><div class="q">「極力」の範囲 ── 全機構か、選別か</div>
       <div class="a"><span class="you">owner「本質的に、templetesが必要なのだろうか?私のivyは過渡期で、まだtempletesが完璧であるとは限らないと捉えている。」</span> → a/b/c の答えでなく、根(器そのもの)への刺しが返った。範囲の問いは Q-lv-器 へ昇格(下)。個別の機構は各問いの刺しで決着済み。</div>
       <div class="from">← A-lv-方式</div></div>
-    <div class="node open" data-k="Q-lv-器"><div class="q">器そのものの再打診 ── 自前 templates/ を維持するか、畳んで lavish-axi へ依存するか</div>
-      <div class="a">A-lv-方式(自前再実装)への根の刺しとして受ける。刺し逐語:「本質的に、templetesが必要なのだろうか?私のivyは過渡期で、まだtempletesが完璧であるとは限らないと捉えている。」+ 自由記述「確かにこれだけ見るとlavishに完敗ですね、。。。なんで俺独自で作ろうと思ったんだろうって萎えるわ。」 事実 ── 依存に振った場合、lavish に無く再配線か放棄になるもの: strikes の畳み先ファイル(lavish は feedback を agent への prompt で返すだけで truth ファイルに書かない)/ data-src の Cmd+S 書き戻し / agent チャット面(chatappend)/ .seen 差分(前回見た版)/ /api/scan の全 repo 集約 / settle→narrative 凍結。単体完結の床は owner の床ゆえ owner が破れる。</div>
-      <div class="opt">(a) 器は自前のまま・lavish の機構で大胆に書き換える(templates を聖域にしない・方式決着は不変) / (b) 器を畳み lavish-axi に依存(床の再決着・上記6点の再配線か放棄を伴う) / (c) 第1層(serve/刺し/wake)だけ lavish 依存・第2層(木・凍結・台帳)を自前で上に載せる</div>
-      <div class="from">← Q-lv-範囲 への刺し(2026-07-08)。答えでなく根が返った。</div></div>
+    <div class="node done" data-k="Q-lv-器"><div class="q">器そのものの再打診 ── 自前 templates/ を維持するか、畳んで lavish-axi へ依存するか</div>
+      <div class="a">A-lv-方式(自前再実装)への根の刺しとして受けた。刺し逐語:「本質的に、templetesが必要なのだろうか?私のivyは過渡期で、まだtempletesが完璧であるとは限らないと捉えている。」 <span class="you">owner「cでやってみるか」</span> → (c) 折衷 = 第1層(serve/刺し/wake)は lavish-axi 依存・第2層(木・凍結・台帳)は自前で上に載せる、を pilot で試す。単体完結の床の書き換えは pilot の実測後に決める(まだ書き換えない)。依存で再配線か放棄になる6点(strikes 畳み先・data-src 書き戻し・チャット面・.seen 差分・全 repo 集約・凍結)の生死も pilot で実測。</div>
+      <div class="from">← Q-lv-範囲 への刺し(2026-07-08)。答えでなく根が返り、この問いに昇格 → 同日 (c) で決着。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-lv-presence"><div class="q">agent presence(いま agent が聞いているか表示)── presence の真実源は?</div>
         <div class="a">生む変化 = 刺しても誰も起きない沈黙(bugs/2026-07-07_watcher-wake-silent.md)が人に見える。<span class="you">owner「ここら辺の機能についてはlavish側を完全採用して良いと思いますよ。」</span> → lavish 同型 = presence は agent の long-poll 接続から導出(Q-lv-wake=(a) 置換と同件)。</div></div>
