@@ -1,9 +1,11 @@
-# STATUS — Ivy(2026-07-07 3巡目畳み後)
+# STATUS — Ivy(2026-07-07 物理 fold 完了時点)
 
-現在地: dogfooding 3巡目を畳んだ。優先順が owner 確定 ── ①fold-worker ②rebake decision 対応 ③ivy logic 図 ④doctrine 反映 ⑤repo-shape ⑥添付直し2件。真実は TODO.md。
+現在地: ivy は単体完結した。grill-me/throughline を skill として抹消し、機構と方法論を ivy が自前で持つ。偵察5体→plan→P1〜P5 を yolo で通し全 commit 済み。
 
-- poll 沈黙障害を検出・修正: watcher の nohup 切り離し起動で exit が session に通知されなかった(bugs/2026-07-07_watcher-wake-silent.md)。watcher は harness 追跡の background task で起動する(CLAUDE.md 更新済み)。恒久解 = fold-worker 化(P0)。
-- 物理 fold: 方向確定(decision-physical-fold・凍結はまだ)── grill-me/throughline の機構は ivy へ吸収し捨てる、方法論のみ残す、構造は ai-wiki 型。throughline の SKILL.md は整形済み(b7dfc8f)、grill-me は ivy 集中のため未着手のまま。トリガ = logic 図完了後。
-- won't-do: prompts 編集(readonly 十分)。xlsx/pdf ページ内表示は Deferred(当面ダブルクリック→外部アプリ、の配線を Active ⑥で)。
-- serve: :8090(ivy)・:8078(lab)・:8079(throughline)稼働中。木は3巡目反映済み(履歴先頭・平易化・凡例削除・genre 説明常設)。
-- 並行書き手あり: 同 repo に別 stream(fold-worker retro を commit した session)。strikes の二重畳み競合に注意。
+- 単体完結(P1〜P3): 唯一の実行時依存だった strike-layer.js を ivy へ取り込み CANON 張替。render テンプレ(logic/briefing)・rebake も ivy 配下。方法論は reference/{decision-genre,logic-genre,poll-mechanism,aggregation}.md へ。SKILL.md は ai-wiki 薄い root(旧 grill/throughline のトリガを吸収)。grill-me/throughline 削除後も :8090 が単体配信することを実証。
+- 参照張替: 旧 skill を名指した6 skill(factcheck/handoff/judge-loop/review-server/skill-shape/repo-shape)を ivy へ。global CLAUDE.md の view 層 doctrine も ivy へ。
+- reviewserver は削除しない: judge-loop の GT 背骨(別物)。誤って削除リストに入れていたのを訂正。
+- ivy 自身の logic 図: .ivy/logic-ivy.html を焼いた(節目 = 自分の仕組みを自分の logic genre で説明)。
+- 未了(別パス・Deferred): 他プロジェクトの .lavish→.ivy 一斉改名(6 repo・稼働 server 2つを止めて各 stream が着手)。review genre の設計 grill(GT 台帳を poll が吸収できるかは要検討)。fold-worker 化(P0・token/起床の根治)。rebake を decision view にも通す(P0)。
+- serve: :8090(ivy)稼働。:8078(lab)は稼働、:8079(throughline)は fold で停止した。
+- 並行書き手あり: 同 repo に別 stream。strikes の二重畳み競合に注意。
