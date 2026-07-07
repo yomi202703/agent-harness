@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P1 更新1個前の版を緑 diff で見せる ── 唯一の未完。表示機構に1つ決めが要る(Q-pd-how): rebake/生成時に `<name>.prev.html` を1つ残し右ペイン頭に「前版と比較」トグル。粒度 = HTML の行 diff か grill のノード単位 diff か(owner 決め待ち)。
+- (空)── Active backlog を完走。次の一手は grill 木か owner の要望から。
 
 ## Deferred
 - token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]

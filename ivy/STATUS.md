@@ -4,7 +4,7 @@
 
 - 実装済み(この巡・各 commit・全て :8090 で検証): rebake を全 genre 対応 / workbench 直し4件 / 命名規則明記 / logic テンプレ退役+migration.md / genre 改名 decision→grill / chat-sidebar(右 overlay・agent-chat.md/strikes)/ repo-finder(階層ツリー)。
 - token 分析 view(前巡): scripts/token_report.py → .ivy/logic-tokens.html(総 10.99B・cache 読取 97%・$9K)。
-- 唯一の未完 = prev-diff(緑 diff)。表示機構が未確定(HTML 行 diff か grill ノード diff か)── 木の Q-pd-how で owner の決め待ち。他は間違い実装を避けるため焼かず残した。
+- prev-diff も完了 ── owner がチャットで「何が変わったか理解する専用 UI が欲しい」と再定義。git を版の保管庫に /api/viewdiff で前版比較、右ペイン「差分」ボタン(grill はノード単位 追加緑/変更黄/削除赤、report は行 diff)。→ Active backlog 完走(残は Deferred のみ)。
 - 器の現況: genre = grill/logic/review。live view = decision-ivy-dogfooding(grill)・logic-ivy・logic-tokens。workbench に 💬 チャット面と Repos ツリーが増えた。watcher は agent-chat.strikes.md も監視。
 - Deferred: token 削減の実施(fold-worker 含む・log 蓄積後)/ multisession / genre 表示 / review genre / xlsx 内表示 / bugs global / 別 repo 開放 / .lavish→.ivy 改名。
 - serve :8090 稼働・watcher 稼働(harness 追跡)。

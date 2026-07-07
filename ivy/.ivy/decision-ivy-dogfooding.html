@@ -64,7 +64,7 @@
 <main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
 
   <div class="node root" data-k="根:実行キュー">
-    <div class="q">実行キュー ── 各項目に「作る前に決める疑問」をぶら下げる(TODO.md と同期・優先順)</div>
+    <div class="q">実行キュー ── Active 完走(全 done)。各項目に「作る前に決める疑問」をぶら下げる(TODO.md と同期)</div>
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/grill-genre.md)。</div>
   </div>
   <div class="kids">
@@ -87,9 +87,11 @@
     <div class="kids">
       <div class="node done" data-k="Q-rb-source"><div class="q">育てた答えの履歴は保持すべきか?</div>
         <div class="a"><span class="you">owner「育てた答えは飛んでいい。grill と TODO は互換的 ── grill が深掘りされて要件が固まるだけ。TODO はそこまで厳密でない。ただ更新1個前は緑表示されてほしい。それ以前は要らない」</span> → 全履歴の保持は不要。直前の1版だけ緑 diff で見せる(下の別 want)。</div></div>
-      <div class="node open" data-k="O-prevdiff"><div class="q">更新1個前の版を緑 diff で見せる(それ以前は保持不要)── 唯一の未完 Active。表示機構に1つ決めが要る。</div>
-        <div class="from">← owner(Q-rb-source の答えから派生)</div>
-        <div class="kids"><div class="node open" data-k="Q-pd-how"><div class="q">Q. どこに・何を緑で見せるか? chat/repo-finder と違い設計が未確定なので焼かず残した。案: rebake/生成時に <code>&lt;name&gt;.prev.html</code> を1つだけ残し、右ペイン頭に「前版と比較」トグル → 追加分を緑ハイライト。粒度は(a)HTML の行 diff か(b)grill のノード単位 diff か。どちらで見たい?</div></div></div></div>
+      <div class="node done" data-k="O-prevdiff"><div class="q">前の版から何が変わったかを見せる差分 view ── 実装完了</div>
+        <div class="a">right ペイン頭に「差分」ボタン。git を版の保管庫にし /api/viewdiff が前版と比較。grill は data-k ノード単位(追加=緑/変更=黄 前→後/削除=赤)、report 様式は行 diff。<code>.prev.html</code> を溜める必要もない(git が持つ)。</div>
+        <div class="from">← owner(Q-rb-source から派生・チャットで再定義)</div>
+        <div class="kids"><div class="node done" data-k="Q-pd-how"><div class="q">どこに・何を見せるか?(行 diff か ノード diff か)</div>
+          <div class="a"><span class="you">owner(チャット)「前回と今回の差分を理解するのが難しい。何が変わったかを理解する専用 UI が欲しい」</span> → 「理解しやすさ」を採り、grill はノード単位 diff を主に(report は行 diff にフォールバック)。git が版を持つので新規の履歴保管は不要。</div></div></div></div>
     </div>
 
     <div class="node done" data-k="O-workbench"><div class="q">③ workbench の直し(4件・実装完了)</div>
