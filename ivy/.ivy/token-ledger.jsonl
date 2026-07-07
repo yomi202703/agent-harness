@@ -1,0 +1,7 @@
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/orca状態検出", "tokens": 108946, "source": "subagent-report", "detail": "OSCタイトル分類器の逐語抽出"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/orca-worktree", "tokens": 158142, "source": "subagent-report", "detail": "git列の逐語再構成・最重量"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/ClaudeCode仕様", "tokens": 118852, "source": "subagent-report", "detail": "agents --json・hooks・trust"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/tmux実測", "tokens": 31597, "source": "subagent-report", "detail": "=name: 罠・-l・paste-buffer"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/lavish移植仕様", "tokens": 54285, "source": "subagent-report", "detail": "gen4設計メモ"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/ivy地図", "tokens": 54645, "source": "subagent-report", "detail": "増築点マップ"}
+{"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/browser操作確立", "tokens": 35168, "source": "subagent-report", "detail": "CDP確立・4操作実証"}
