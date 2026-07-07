@@ -1,5 +1,5 @@
 // ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
-// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)

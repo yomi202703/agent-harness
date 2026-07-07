@@ -6,7 +6,7 @@
 #      sha256 先頭12桁を新ハッシュとし、旧ハッシュ(.rev の中身)の全出現を置換
 #   3. 「YYYY-MM-DD 時点」を今日に
 #   4. <!-- ivy:strike-layer gen=N --> マーカーがあれば、中身を strike-layer.js の今の版で焼き直す
-# 使い方: python3 ~/.claude/skills/throughline/scripts/rebake.py <view.html>
+# 使い方: python3 ~/.claude/skills/ivy/scripts/rebake.py <view.html>
 #   repo ルート = view を含む .lavish の親(serve.py と同じ規約)
 import datetime
 import hashlib

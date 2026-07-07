@@ -194,7 +194,7 @@ def find_repos():
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
         # view = 編集できる真実 — ブラウザのヒューリスティックキャッシュで旧版が出続けるのを禁じる
-        # (throughline/templates/serve.py と同じ処置)。
+        # (キャッシュ無効化 ── 全応答に no-store)。
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 

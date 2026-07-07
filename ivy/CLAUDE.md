@@ -1,38 +1,34 @@
 # CLAUDE.md — Ivy(統合ワークベンチ)作業スコープ
 
-ここは Ivy stream の作業ホーム。今後この workbench の作業は ivy/ 配下で回す。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
+ここは Ivy stream の作業ホーム。ivy は単体完結 skill ── render/serve/刺し層/rebake を自前で持ち、他 skill を実行時に参照しない(2026-07-07 に throughline/grill-me を吸収して skill ごと削除した)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
+
+## server を立てる(セッション開始・これで :8090 に立つ)
+- 1コマンド: `sh ~/.claude/skills/ivy/.ivy/serve.sh` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから templates/ivy-serve.py を exec する(手で cd しない ── ROOT がずれると /file 404 で poll が立たない)。
+- 既に :8090 が LISTEN していれば立て直し不要(server は session を跨いで生きる)。落ちている時だけ上記。他 skill は不要。
+- workbench は各 repo の view server(:8077〜)を lsof で集約して同じ画面に載せる(ivy-serve.py の /api/scan・dir 名非依存)。
+
+## セッション開始時に必ず(watcher 再起動)
+- 横断 strikes watcher は session と共に死ぬ。開始時に再起動する:
+  空の *.strikes.md(.ivy/.lavish 配下・HOME depth<=5)を列挙して .ivy/.watch-list に書き、
+  `while true; do for f in $(cat .ivy/.watch-list); do [ -s "$f" ] && exit 0; done; sleep 3; done` を必ず harness 追跡の background task(Bash の run_in_background)で起動する。nohup 等で切り離すと exit が session に通知されず poll が沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
+  開始時点で非空のものは他 stream の queue なので見張らない(横取り禁止)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
 
 ## commit 規約(owner 決定 2026-07-07)
 - 成果物更新のたびに commit ── ドキュメント更新と commit を同一化する。号令を待たない。
 
 ## セッション開始の読み順
-- STATUS.md(現在地)→ TODO.md(次と blocker)→ _dev/decisions.md(なぜ)→ _dev/architecture.md(器の確定設計)→ SKILL.md(器の前向き命令)。
+- STATUS.md(現在地)→ TODO.md(次と blocker)→ _dev/decisions.md(なぜ)→ _dev/architecture.md(器の確定設計)→ SKILL.md(前向き命令)。genre 別の作法は SKILL.md の参照表から reference/ を開く。
 
-## 四役の置き場
-- TODO = TODO.md
-- STATUS = STATUS.md
-- decisions = _dev/decisions.md(追記のみ・過去を書き換えない)
-- 設計(保守)= _dev/architecture.md
-- 凍結 narrative = narrative/
-- bugs = bugs/(症状台帳 ── 不整合・欠陥を1件1md で格納: 症状/原因/修正/再発ガード。teardown の scar 燃料。修正しても消さない)
+## 四役+器の置き場
+- TODO = TODO.md / STATUS = STATUS.md / decisions = _dev/decisions.md(追記のみ・過去を書き換えない)/ 設計(保守)= _dev/architecture.md / 凍結 narrative = narrative/ / bugs = bugs/(症状台帳・1件1md・修正しても消さない・teardown の scar 燃料)。
+- 器の実体 = templates/(ivy-serve.py〔9口の契約は冒頭コメント〕・workbench.html・strike-layer.js〔刺し層 canonical〕・logic.html/briefing.html〔genre テンプレ〕)+ scripts/rebake.py + reference/(genre doctrine: decision-genre・logic-genre・poll-mechanism・aggregation)。
 
-## 配線 — まだ ivy に物理移動していない関連ドキュメント
-以下は append-only の決定エントリから参照されているため物理移動せず(移動すると参照が壊れる)、ここから辿る:
-- P0(poll/server 堅牢化)の詳細決定と E2E 検算 → throughline/_dev/decisions.md 2026-07-06(続4)
-- 統合ワークベンチ構想の発散〜決着(30問)→ throughline/_dev/decisions.md 2026-07-06(続3)+ 凍結 throughline/narrative/2026-07-06_decision-poll-conversation.html
-- P0 の handoff(完了)→ handoffs/2026-07-06_poll-server-hardening/
-- poll/serve 機構の実体(P1 で ivy へ移設予定)→ throughline/templates/{serve.py,serve.sh,logic.html}、grill-me/templates/briefing.html、throughline/scripts/rebake.py
-- 命名決定の grill(settle 済み)→ narrative/2026-07-06_decision-workbench-name.html
+## grill は1枚(owner 決定 2026-07-07)
+- live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(=TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。TODO を更新したらこの木も更新する。TODO に無い要望もこの木の「要望・設計中」に集める。決着した単発決定は narrative/ へ凍結して live から外す。
+- agent の返答面はまだ端末(次の設計 = 右サイドバーの agent チャット面・grill 木の O-chat-sidebar)。実現するまで端末回答は最小限に。
 
-## まだやっていない(触らない理由)
-- throughline/grill-me のコード移設と `.lavish→.ivy` 改名 = 物理 fold。配線採用の決定(_dev/decisions.md)で当面見送り ── 名指し合成が広範に壊れ、合成モデルの再設計を伴う。owner が号令し専用 grill を切ったら。
-- global CLAUDE.md の lavish→Ivy・file:// 廃止 doctrine = P2・owner ratify 案件。
-
-## serve(view を localhost で見る)
-- Ivy workbench: `sh .ivy/serve.sh` → :8090(templates/ivy-serve.py)。稼働中の各 repo view server(:8077〜、throughline/templates/serve.py + 各 .lavish/serve.sh)を lsof スキャンで集約して開く。server プロセスは session を跨いで生きる。
-
-## セッション開始時に必ず(watcher 再起動)
-- 横断 strikes watcher は session と共に死ぬ。開始時に再起動する:
-  空の *.strikes.md(.lavish/.ivy 配下・HOME depth<=5)を列挙して .ivy/.watch-list に書き、
-  `while true; do for f in $(cat .ivy/.watch-list); do [ -s "$f" ] && exit 0; done; sleep 3; done` を必ず harness 追跡の background task(Bash の run_in_background)で起動する。nohup 等で切り離すと exit が session に通知されず poll が沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
-  開始時点で非空のものは他 stream の queue なので見張らない(横取り禁止)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
+## 生きている外部ポインタ(移設せず辿る)
+- P0(poll/server 堅牢化)の handoff(完了)→ handoffs/2026-07-06_poll-server-hardening/
+- 命名の grill(settle 済み)→ narrative/2026-07-06_decision-workbench-name.html
+- fold と個数指定の決定(凍結)→ narrative/2026-07-07_decision-physical-fold.html・narrative/2026-07-07_decision-grill-count.html
+- founding〜P1 の詳細決定は _dev/decisions.md に要約済み(原文の throughline/_dev/decisions.md は fold で削除・git 履歴に残る)。
