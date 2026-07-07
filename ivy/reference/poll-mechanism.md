@@ -25,4 +25,4 @@
 
 1. strikes 空ファイルが view の隣に実在。
 2. `curl -s -o /dev/null -w '%{http_code}' 'http://localhost:<port>/file?src=.ivy/<genre>-<slug>.strikes.md'` が 200。
-3. 送信ボタン(`class="send"`)が DOM に出る ── `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --dump-dom http://localhost:<port>/<genre>-<slug>.html | grep -c 'class="send"'` が 1 以上。
+3. 送信ボタン(`class="send"`)が DOM に出る ── `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --virtual-time-budget=2000 --dump-dom http://localhost:<port>/<genre>-<slug>.html | grep -c 'class="send"'` が 1 以上。ボタンは配信時でなく inline script が実行時に注入するので、raw curl の grep でなく rendered-DOM(virtual-time-budget で JS を走らせる)で見る ── curl では常に 0 に見える。
