@@ -82,33 +82,36 @@
         <div class="a">不採用。Grafana/collector 等の外部スタックが要り ivy の単体完結・外部依存ゼロと衝突。JSONL 集計で行く(将来リアルタイムが要れば別途)。</div></div>
     </div>
 
-    <div class="node open" data-k="O-rebake"><div class="q">② rebake(機械焼き直し)を grill の資料にも通す ── 今は仕組み資料(logic)だけ。owner「優先度高め」。</div>
-      <div class="a">rebake とは ── view の HTML に埋め込み済みの部品だけを今の版に貼り替える機械処理(図・文章の中身は触らない):①逐語ソース引用の再取り込み ②鮮度ハッシュの再計算 ③日付 ④刺し層コードの張替。grill 資料は①②③を持たないので、通すのは実質④(刺し層を最新に保つ)── 育てた中身は壊れない。</div></div>
+    <div class="node done" data-k="O-rebake"><div class="q">② rebake を grill の資料にも通した(実装完了)</div>
+      <div class="a">rebake.py を全 genre 対応に ── stamp/rev/pr(逐語・鮮度・日付)が無い view では該当 step を黙って飛ばし、刺し層 gen 同期(④)だけ常に実行。sys.exit を廃止。grill(decision-ivy-dogfooding)と logic-tokens で通ることを実証。育てた中身は壊れない。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-rb-source"><div class="q">育てた答えの履歴は保持すべきか?</div>
         <div class="a"><span class="you">owner「育てた答えは飛んでいい。grill と TODO は互換的 ── grill が深掘りされて要件が固まるだけ。TODO はそこまで厳密でない。ただ更新1個前は緑表示されてほしい。それ以前は要らない」</span> → 全履歴の保持は不要。直前の1版だけ緑 diff で見せる(下の別 want)。</div></div>
-      <div class="node open" data-k="O-prevdiff"><div class="q">更新1個前の版を緑 diff で見せる(それ以前は保持不要)</div><div class="from">← owner(Q-rb-source の答えから派生)</div></div>
+      <div class="node open" data-k="O-prevdiff"><div class="q">更新1個前の版を緑 diff で見せる(それ以前は保持不要)── 唯一の未完 Active。表示機構に1つ決めが要る。</div>
+        <div class="from">← owner(Q-rb-source の答えから派生)</div>
+        <div class="kids"><div class="node open" data-k="Q-pd-how"><div class="q">Q. どこに・何を緑で見せるか? chat/repo-finder と違い設計が未確定なので焼かず残した。案: rebake/生成時に <code>&lt;name&gt;.prev.html</code> を1つだけ残し、右ペイン頭に「前版と比較」トグル → 追加分を緑ハイライト。粒度は(a)HTML の行 diff か(b)grill のノード単位 diff か。どちらで見たい?</div></div></div></div>
     </div>
 
-    <div class="node open" data-k="O-workbench"><div class="q">③ workbench の直し</div></div>
+    <div class="node done" data-k="O-workbench"><div class="q">③ workbench の直し(4件・実装完了)</div>
+      <div class="a">(a)開いていた view を GRILL_KEY で名前記憶しリロードで維持 (b)「grill」ラベル撤去 (c)D&D は絶対パスだけ挿入 (d)xlsx/pdf はダブルクリックで /api/open。死語(throughline/grill-me)の生成ボタンも logic/grill へ是正。</div></div>
     <div class="kids">
-      <div class="node open" data-k="O-wb-reload"><div class="q">(a) リロードで開いていた資料を維持(今は先頭に戻る)── 些細で可逆、そのまま直す</div></div>
-      <div class="node open" data-k="O-wb-grilllabel"><div class="q">(b) 左上の「grill」ラベルを消す</div>
+      <div class="node done" data-k="O-wb-reload"><div class="q">(a) リロードで開いていた資料を維持 ── 完了(GRILL_KEY)</div></div>
+      <div class="node done" data-k="O-wb-grilllabel"><div class="q">(b) 左上の「grill」ラベルを消す ── 完了</div>
         <div class="kids"><div class="node done" data-k="Q-wb-label"><div class="q">genre を消すとどの資料か分からなくならないか?</div>
           <div class="a"><span class="you">owner「今は grill がハードコード。分からなくなった時に足せばいい。今はいらない」</span> → 今は消す。genre 表示は混乱が出た時に足す(下の Deferred)。</div></div></div></div>
-      <div class="node open" data-k="O-wb-dnd"><div class="q">(c) ファイルを落としたら絶対パスだけ自由記述に挿入 ── 些細で可逆、そのまま直す</div></div>
-      <div class="node open" data-k="O-wb-open"><div class="q">(d) xlsx・pdf 等はダブルクリックで外部アプリで開く ── 些細で可逆(/api/open 既存)</div></div>
+      <div class="node done" data-k="O-wb-dnd"><div class="q">(c) ファイルを落としたら絶対パスだけ自由記述に挿入 ── 完了</div></div>
+      <div class="node done" data-k="O-wb-open"><div class="q">(d) xlsx・pdf 等はダブルクリックで /api/open ── 完了</div></div>
       <div class="node done" data-k="Q-wb-scope"><div class="q">4件は独立か・まとめて壊す面積は?</div><div class="a"><span class="you">owner「それは自分で探索するべき。実装計画で」</span> → grill でなく実装計画側で調べる。</div></div>
     </div>
 
-    <div class="node open" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ(旧・抽象図テンプレを retire・見本=logic-ivy)</div></div>
+    <div class="node done" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ(実装完了)── templates/logic.html を退役し見本を .ivy/logic-ivy.html に。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-lt-migrate"><div class="q">旧テンプレを消すと既存 logic view が不整合にならないか?</div>
-        <div class="a"><span class="you">owner「不整合にはなるが過渡期として耐えるべき。不整合更新用の reference/.md を追加しよう」</span> → 過渡期の不整合は許容。移行手順の reference/.md を新設(下記)。</div></div>
-      <div class="node open" data-k="O-migrate-doc"><div class="q">reference/ に「不整合更新(旧様式 view の移行手順)」の .md を新設</div><div class="from">← owner(Q-lt-migrate の答え)</div></div>
+        <div class="a"><span class="you">owner「不整合にはなるが過渡期として耐えるべき。不整合更新用の reference/.md を追加しよう」</span> → 過渡期の不整合は許容。移行手順の reference/.md を新設。</div></div>
+      <div class="node done" data-k="O-migrate-doc"><div class="q">reference/migration.md を新設 ── 完了(旧様式 view の1枚ずつ移行手順)</div><div class="from">← owner(Q-lt-migrate の答え)</div></div>
     </div>
 
-    <div class="node open" data-k="O-naming"><div class="q">⑤ 資料名の規則 <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code> ── 決着</div></div>
+    <div class="node done" data-k="O-naming"><div class="q">⑤ 資料名の規則 <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code> ── 決着・SKILL 確定制約に明記(genre=grill/logic/review・日付初回のみ・既存 live view は不変)</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-nm-date"><div class="q">日付は毎更新で新ファイルか、初回だけか?</div><div class="a"><span class="you">owner「初回だけ」</span> → 日付は作成時に固定・更新で変えない(1枚集約と両立)。</div></div>
       <div class="node done" data-k="Q-nm-genre"><div class="q">genre 名は何に揃えるか?</div><div class="a"><span class="you">owner「grill は grill のままがいい。logic・review は採用」</span> → genre = grill / logic / review。「decision」の呼称は使わず grill に統一(doc の decision→grill 改名は別タスク・下の Deferred)。</div></div>
@@ -116,11 +119,12 @@
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">要望・設計中 ── gate を通過し設計が固まったもの(実装可)</div>
+    <div class="q">要望 ── gate 通過・実装完了(chat-sidebar・repo-finder)</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench 右サイドバーに出す(端末を見ない前提)── gate 通過・設計固まった → 実装可</div>
+    <div class="node done" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench 右サイドバーに出す ── 実装完了</div>
+      <div class="a">💬 で開く右 overlay。表示 = .ivy/agent-chat.md(agent が「## agent」で追記)、送信 = 独立ボタンで .ivy/agent-chat.strikes.md へ書いて watcher を起こす。ポーリングなし(focus 復帰と送信直後にだけ引き直す)。新着で 💬 に赤印。</div>
       <div class="from">← owner「もう端末を見ない想定。agent 会話画面が要る」</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-cs-gate"><div class="q">これで何が良くなるか?</div><div class="a"><span class="you">owner「会話を全て UI で見れる=エミュレーター確認の手間が減る / AI がエミュレーターに出力するのを極力防げる / 単純な質問・どこで聞けばいいか分からない疑問も投げられる」</span> → gate 通過。</div></div>
@@ -128,7 +132,9 @@
       <div class="node done" data-k="Q-sidebar-返信"><div class="q">返信はどこから?</div><div class="a"><span class="you">owner「サイドバー」</span> → サイドバーのチャット面から返す。</div></div>
       <div class="node done" data-k="A-sidebar-QA廃止"><div class="q">これが出来たら per-page の Q&A 節を廃止するか?</div><div class="a"><span class="you">owner「サイドバーで返答すれば十分。logic-ivy の Q&A は完全に不要」</span> → logic-ivy の Q&A 節は今回削除した。</div></div>
     </div>
-    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択を階層フォルダ選択に(今は全 repo が1列に平ら)── gate 通過 → 実装可</div><div class="from">← owner(2026-07-07)</div></div>
+    <div class="node done" data-k="O-repo-finder"><div class="q">repo 選択を階層フォルダ選択に ── 実装完了</div>
+      <div class="a">検出 repo を path でネストした折りたたみ木を左サイドバー Repos 節に(VSCode/Cursor 型・選択葉をハイライト)。ヘッダ select は速い切替として残置。</div>
+      <div class="from">← owner(2026-07-07)</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-rf-gate"><div class="q">今の何が困る・どんな形式にするか?</div><div class="a"><span class="you">owner「1列に全 repo が並び階層構造でない。普段 Finder を使うので慣れている。VSCode・Cursor・Tabby・claude code のフォルダ選択と同じあれ(Finder.app 自体ではない)。権限の話は無関係」</span> → VSCode/Cursor 型の階層ツリーで repo(フォルダ)を選ぶ UI にする。</div></div>
     </div>
@@ -143,7 +149,7 @@
       <div class="a">保留した疑問(cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック)は実装するなら先に解く。</div></div>
     <div class="node defer" data-k="D-multisession"><div class="q">複数セッション/複数 repo(ポートと poll の分離)</div><div class="trigger">[1 workbench 1 port で不足が出たら]</div>
       <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span> → 当面 1 workbench = 1 port。</div></div>
-    <div class="node defer" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名(SKILL.md・reference・architecture・CLAUDE.md)</div><div class="trigger">[命名は決着済み ── 該当 doc を次に触る時 or owner 号令]</div></div>
+    <div class="node done" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名 ── 実装完了</div><div class="a">reference/decision-genre.md→grill-genre.md(git mv)。SKILL・CLAUDE・architecture・logic-genre・briefing の prose を grill へ。frozen(narrative)・append-only(decisions)・live view 名は不変。</div></div>
     <div class="node defer" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す</div><div class="trigger">[grill ラベル撤去後にどの資料か分からなくなったら]</div></div>
     <div class="node defer" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill</div><div class="trigger">[logic 図が済んで owner が切る]</div></div>
     <div class="node defer" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示</div><div class="trigger">[外部アプリ運用で不足が出たら]</div></div>

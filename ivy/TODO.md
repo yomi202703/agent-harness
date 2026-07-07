@@ -5,19 +5,12 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 rebake を grill 資料にも通す: 実質=刺し層(canonical)の gen 張替④のみ(grill は逐語/鮮度/日付を持たない)。育てた中身は壊さない。
-- P1 更新1個前の版を緑 diff で見せる(それ以前は保持不要・owner)。
-- P1 workbench 直し: (a)リロードで開いていた資料を維持 (b)「grill」ラベル撤去 (c)D&D で絶対パスを自由記述へ挿入 (d)xlsx/pdf をダブルクリックで外部 open。
-- P1 命名規則を実装/規約化: `<repo>-<genre>-<yyyymmdd>`・genre = grill/logic/review・日付は初回のみ固定。
-- P1 logic テンプレ retire(見本=logic-ivy)+ reference/ に「不整合更新(旧様式 view の移行手順)」.md を新設。過渡期の不整合は許容(owner)。
-- P2 chat-sidebar 実装(設計固まった): agent 発話を右サイドバーへ・イベント駆動表示・チャット面に独立した送信ボタン・返信はサイドバーから。実現で per-page Q&A 廃止。
-- P2 repo-finder 実装(設計固まった): repo 選択を VSCode/Cursor 型の階層フォルダツリーに(今は1列平ら)。
-- P2 doc の「decision genre」→「grill」改名(SKILL.md・reference・architecture・CLAUDE.md・命名決着済み)。
+- P1 更新1個前の版を緑 diff で見せる ── 唯一の未完。表示機構に1つ決めが要る(Q-pd-how): rebake/生成時に `<name>.prev.html` を1つ残し右ペイン頭に「前版と比較」トグル。粒度 = HTML の行 diff か grill のノード単位 diff か(owner 決め待ち)。
 
 ## Deferred
-- token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログがたまってから]
-- fold-worker 化(常駐→使い捨て worker)。[log がたまり lever 分析で必要と出たら / owner 号令] — 保留疑問: cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック。
-- 複数セッション/複数 repo(ポートと poll の分離)。[1 workbench 1 port で不足が出たら] — 当面 1 workbench=1 port。
+- token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]
+- fold-worker 化(常駐→使い捨て worker)。[log がたまり lever 分析で必要と出たら / owner 号令]
+- 複数セッション/複数 repo(ポートと poll の分離)。[1 workbench 1 port で不足が出たら]
 - ペインに genre 表示を足す。[grill ラベル撤去後にどの資料か分からなくなったら]
 - review genre(判定結果一覧・1ページ)の設計 grill。[logic 図完了後に owner が切る]
 - xlsx/pdf のページ内表示。[外部アプリ運用で不足が出たら]
