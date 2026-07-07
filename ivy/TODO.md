@@ -5,12 +5,14 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 owner の朝の追認 ── 夜間 yolo の収束仮決め((a)+(g1): 殻=workbench 1窓・端末タブ・lavish 同居)を1日 dogfood して、痛み(見る場所の多さ)が消えたか体で判定する。覆すなら木に刺し1つ。
+- P0 owner の朝の追認 ── 夜間 yolo v2 で ivy を lavish/orca/ivy 代替の ADE web app にした(Agents 節 spawn/steer/kill・状態3層検出・agent diff・端末タブ・刺し層 gen=4〔text-range/layout 監査/live reload〕・xlsx/pdf/csv・token 台帳・genre チップ)。1日 dogfood して痛み(見る場所の多さ)が消えたか体で判定。削る/直す枝は木に刺し1つ。
+- P1 claude agent の trust/permission を面から答える動線 ── 現状は端末タブか steer 欄で人が答える(自動承認は self-mod ガードで不採用)。「許可待ち」検出は動く。面のボタン化は要検討。
 
-## Deferred(lavish 関連)
-- 各 repo の view server 再起動で lavish 口を伝播(serve.py は共有・再起動すれば乗る)。[各 repo stream の次セッション]
+## Deferred(lavish/ADE 関連)
+- 各 repo の view server 再起動で新口(lavish/term/agents)を伝播(serve.py は共有・再起動すれば乗る)。[各 repo stream の次セッション]
 - Mermaid ノード刺しの opt-in 試行。[図が本当に要る view が出たら]
-- live reload の確証(pilot で未確証のまま)。[lavish 経由の畳みで自然に観測できたら決着記録]
+- worktree 隔離 agent の merge/cleanup 動線(現状 spawn のみ・回収は手動)。[並列 agent を実運用し始めたら]
+- overlapping-text 監査(gen=4 は overflow/clipped のみ)。[誤検出許容度が要る場面が出たら]
 
 ## Deferred
 - token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]

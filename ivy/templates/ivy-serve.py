@@ -193,17 +193,24 @@ def current_gen():
     return int(m.group(1)) if m else None
 
 def view_gen_ok(path):
-    """view html 冒頭 16KB のマーカー gen が canonical と一致するか。
-    canonical の gen が読めない時は fail-open で True。"""
+    """view html のマーカー gen が canonical と一致するか。canonical が読めない時は fail-open で True。
+    マーカーは <script> と一緒にファイル末尾にあるので、頭だけでなく末尾も見る ── 大きい view
+    (数十KB の grill 木)では頭16KB にマーカーが無く、常に旧世代と誤判定していた(bugs 2026-07-08)。"""
     gen = current_gen()
     if gen is None:
         return True
     try:
+        sz = os.path.getsize(path)
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            head = f.read(16 * 1024)
+            if sz <= 48 * 1024:
+                blob = f.read()
+            else:                               # 頭16KB+末尾32KB(マーカーは末尾側)
+                head = f.read(16 * 1024)
+                f.seek(sz - 32 * 1024)
+                blob = head + f.read()
     except OSError:
         return False
-    m = re.search(r"ivy:strike-layer gen=(\d+)", head)
+    m = re.search(r"ivy:strike-layer gen=(\d+)", blob)
     if not m:
         return False
     return int(m.group(1)) == gen

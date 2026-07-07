@@ -39,3 +39,8 @@
 - workbench 右ペイン頭のチップ = watcher の生死(/api/watcherstatus・pgrep)+ 選択中 view の lavish presence(/api/lavishpresence)。イベント駆動(選択変更・focus 復帰)── ポーリングしない。
 - /api/lavishpresence は lavish の state.json を直読みして session を見つけ、SSE /events/<key> を行単位で覗き読みして最初の agent-presence を返す。POST /api/sessions は使わない ── session を勝手に立てる副作用があるため presence 確認では禁止。
 - 状態の意味(lavish の computePresence): listening=agent の poll が繋がっている / working=feedback 配達済みで agent が作業中 / waiting=誰も聞いていない / ended=session 終了 / none=session 自体が無い。
+
+## gen=4 の注記(2026-07-08 夜間 yolo v2 ── lavish 代替の自前化)
+- text-range 刺し: 選択文字列の mouseup で range anchor(commonAncestor の CSS selector + start/end の {selector,path,offset})を作り、strikes 行に `- [文:<抜粋>] メモ: <note> ⟦<target JSON>⟧` で機械部を併記(parse↔serialize 対称)。畳む agent は selector/抜粋から本文の一文を特定する。
+- layout 監査: 描画後(fonts.ready→rAF×2)に page/element の水平 overflow・clipped-text を検査し /api/layoutreport へ(<view>.layout.json・strikes と混ぜない=人の刺しの畳みと機械所見のレビューを分離)。error は view 上部に黄バナー。同一所見は signature で再送しない。判定器は lavish artifact-sdk.js(MIT)からの移植。
+- live reload: SSE /api/viewevents が view の mtime を1秒間隔で監視し reload を押す。刺し層が受けて scroll を sessionStorage に保存→location.reload()→復元。agent が畳んだら手を触れず新版が出る。lavish 配信下(window.lavish)は gen=4 全体が沈黙するのでここには来ない。

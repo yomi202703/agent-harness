@@ -589,6 +589,9 @@
     activeIndex = idx;
     renderTabbar(); showActive(); saveTabs();
   }
+  // 自動化の seam(実ブラウザ e2e が閉包内の openTab を駆動するため・2026-07-08)。
+  // 人の操作面は増やさない ── window 越しに叩けるのはタブを開く1点のみ。
+  window.ivyOpenTab = openTab;
   function closeTab(i){
     var t = tabs[i];
     var el = tabEls[t.key];
