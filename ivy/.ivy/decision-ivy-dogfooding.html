@@ -8,7 +8,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ivy — TODO の木</title>
+<title>ivy — 問いの木(次の一手)</title>
 <style>
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
     --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
@@ -64,66 +64,66 @@
 <main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
 
   <div class="node root" data-k="根:実行キュー">
-    <div class="q">実行キュー ── 今やること(TODO.md と同期・優先順)</div>
+    <div class="q">次にどれをやるか?(TODO.md と同期・優先順)</div>
     <div class="from">← ivy/TODO.md(真実。ここは面。TODO を更新したらこの木も更新する)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-fold-worker"><div class="q">① fold-worker 化 ── 指摘が来たら常駐会話でなく使い捨ての小さな担当が起きて畳んで終わる(token と起床漏れの根治・最優先)</div></div>
-    <div class="node open" data-k="O-rebake"><div class="q">② 機械焼き直し(rebake)を決めごとの資料にも通す(今は仕組み資料だけ)</div></div>
-    <div class="node open" data-k="O-workbench"><div class="q">③ workbench の直し(4件)</div></div>
+    <div class="node open" data-k="O-fold-worker"><div class="q">① fold-worker 化を最優先で実装するか? どう畳ませるか? ── 指摘が来たら常駐会話でなく、使い捨ての小さな担当が起きて畳んで終わる形。token 浪費と起床漏れの根治。</div></div>
+    <div class="node open" data-k="O-rebake"><div class="q">② 機械焼き直し(rebake)を決めごとの資料にも通すか? ── 今は仕組み資料だけ。.stamp の無い decision view にも通す。</div></div>
+    <div class="node open" data-k="O-workbench"><div class="q">③ workbench を直すか?(4件)</div></div>
     <div class="kids">
-      <div class="node open" data-k="O-wb-reload"><div class="q">リロードで開いていた資料を維持(今は先頭に戻る)</div></div>
-      <div class="node open" data-k="O-wb-grilllabel"><div class="q">左上の資料名の左の「grill」ラベルを消す(常時 grill で不要)</div></div>
-      <div class="node open" data-k="O-wb-dnd"><div class="q">ファイルを落としたら絶対パスだけ自由記述に挿入(今は落とせない)</div></div>
-      <div class="node open" data-k="O-wb-open"><div class="q">xlsx・pdf 等はダブルクリックで外部アプリで開く</div></div>
+      <div class="node open" data-k="O-wb-reload"><div class="q">リロードで開いていた資料を維持するか?(今は先頭に戻る)</div></div>
+      <div class="node open" data-k="O-wb-grilllabel"><div class="q">左上の資料名の左の「grill」ラベルを消すか?(常時 grill で不要)</div></div>
+      <div class="node open" data-k="O-wb-dnd"><div class="q">ファイルを落としたら絶対パスだけ自由記述に挿入するか?(今は落とせない)</div></div>
+      <div class="node open" data-k="O-wb-open"><div class="q">xlsx・pdf 等はダブルクリックで外部アプリで開くか?</div></div>
     </div>
-    <div class="node open" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ(旧・抽象図テンプレを retire・見本=logic-ivy)</div></div>
-    <div class="node open" data-k="O-naming"><div class="q">⑤ 資料名の規則 <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code>(genre 名を grill/logic/review どの語に揃えるかも)</div></div>
-    <div class="node open" data-k="O-reposhape"><div class="q">⑥ repo-shape を磨く</div></div>
+    <div class="node open" data-k="O-logic-template"><div class="q">④ 仕組み資料のテンプレを報告様式へ移すか?(旧・抽象図テンプレを retire・見本=logic-ivy)</div></div>
+    <div class="node open" data-k="O-naming"><div class="q">⑤ 資料名の規則を <code>&lt;repo&gt;-&lt;genre&gt;-&lt;yyyymmdd&gt;</code> にするか?(genre 名を grill/logic/review どの語に揃えるか)</div></div>
+    <div class="node open" data-k="O-reposhape"><div class="q">⑥ repo-shape を磨くか?</div></div>
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">要望・設計中 ── まだ TODO でない。TODO に無い要望はここに集める</div>
+    <div class="q">TODO でない要望をどうするか? ── TODO に無い要望はここに集める</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench の右サイドバーに出す(端末を見ない前提)。新しい発話が来たら popup。左サイドバーと同様に開ける。</div>
+    <div class="node open" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench の右サイドバーに出すか?(端末を見ない前提・新しい発話が来たら popup・左サイドバーと同様に開ける)</div>
       <div class="from">← owner「もう端末を見ない想定。agent 会話画面が要る」</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-sidebar-機構"><div class="q">Q. 発話をどう届けるか ── agent がファイルに追記 → workbench が表示。読み直しは focus 復帰(既存のイベント駆動)か、それとも常時見に行く(polling)か。popup は polling を要する ── 「常時見に行く層は作らない」既定と衝突する。ここを決める。</div></div>
-      <div class="node open" data-k="Q-sidebar-返信"><div class="q">Q. 返信はサイドバーから、既存の送信(workbench への相乗り)に流す形でよいか。</div></div>
-      <div class="node done" data-k="A-sidebar-QA廃止"><div class="q">これが出来たら per-page の Q&A 節は廃止</div><div class="a"><span class="you">owner「サイドバーで返答すれば十分。logic-ivy の Q&A は完全に不要」</span> → logic-ivy の Q&A 節は今回削除した。</div></div>
+      <div class="node open" data-k="Q-sidebar-機構"><div class="q">Q. 発話をどう届けるか? ── agent がファイルに追記 → workbench が表示。読み直しは focus 復帰(既存のイベント駆動)か、それとも常時見に行く(polling)か。popup は polling を要する ── 「常時見に行く層は作らない」既定と衝突する。ここを決める。</div></div>
+      <div class="node open" data-k="Q-sidebar-返信"><div class="q">Q. 返信はサイドバーから、既存の送信(workbench への相乗り)に流す形でよいか?</div></div>
+      <div class="node done" data-k="A-sidebar-QA廃止"><div class="q">これが出来たら per-page の Q&A 節を廃止するか?</div><div class="a"><span class="you">owner「サイドバーで返答すれば十分。logic-ivy の Q&A は完全に不要」</span> → logic-ivy の Q&A 節は今回削除した。</div></div>
     </div>
-    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択をトグルでなく Finder 形式(フォルダを選ぶ)に</div><div class="from">← owner(2026-07-07)</div></div>
-    <div class="node open" data-k="O-multisession"><div class="q">複数セッション/複数 repo の運用 ── 別セッションが別 repo を操作する時のポートと poll の分離</div>
+    <div class="node open" data-k="O-repo-finder"><div class="q">repo 選択をトグルでなく Finder 形式(フォルダを選ぶ)にするか?</div><div class="from">← owner(2026-07-07)</div></div>
+    <div class="node open" data-k="O-multisession"><div class="q">複数セッション/複数 repo の運用をどう設計するか? ── 別セッションが別 repo を操作する時のポートと poll の分離</div>
       <div class="from">← owner「別セッション起動時にポートは同じ? poll 送信先はセッション別にできる? 別 repo 操作前提」(2026-07-07)</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-ms-port"><div class="q">Q. ポート ── serve.sh [port] で別ポートに立てられるが、workbench(:8090)は集約シェル1つで全 repo を映す。2つ目の workbench を立てるのか、1つの :8090 で repo 選択して足りるのか。</div></div>
-      <div class="node open" data-k="Q-ms-poll"><div class="q">Q. poll 送信先 ── 各 view はそれを配信する server(repo ごとに別ポート)の /save へ送るので、repo 別=セッション別に自然に分かれる。崩れるのは同じ strikes を2セッションが見張る時(二重畳み)。watcher を自セッションの repo の strikes だけに向ける規約で足りるか。</div></div>
+      <div class="node open" data-k="Q-ms-port"><div class="q">Q. ポートはどうするか? ── serve.sh [port] で別ポートに立てられるが、workbench(:8090)は集約シェル1つで全 repo を映す。2つ目の workbench を立てるのか、1つの :8090 で repo 選択して足りるのか。</div></div>
+      <div class="node open" data-k="Q-ms-poll"><div class="q">Q. poll 送信先はどう分けるか? ── 各 view はそれを配信する server(repo ごとに別ポート)の /save へ送るので、repo 別=セッション別に自然に分かれる。崩れるのは同じ strikes を2セッションが見張る時(二重畳み)。watcher を自セッションの repo の strikes だけに向ける規約で足りるか。</div></div>
     </div>
   </div>
 
   <div class="node root" data-k="根:Deferred">
-    <div class="q">トリガ待ち(この段ではやらない)</div>
+    <div class="q">トリガ待ち ── この段ではやらないが、いつ再開するか?</div>
   </div>
   <div class="kids">
-    <div class="node defer" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill</div><div class="trigger">[logic 図が済んで owner が切る]</div></div>
-    <div class="node defer" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示</div><div class="trigger">[外部アプリ運用で不足が出たら]</div></div>
-    <div class="node defer" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須に</div><div class="trigger">[owner 号令]</div></div>
-    <div class="node defer" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約の置き場</div><div class="trigger">[owner が置き場を決める]</div></div>
-    <div class="node defer" data-k="D-open"><div class="q">別 repo への開放</div><div class="trigger">[実行キュー完走 + TODO が横断展開以外空]</div></div>
-    <div class="node defer" data-k="D-rename"><div class="q">他プロジェクトの .lavish→.ivy 一斉改名</div><div class="trigger">[各 repo の担当が着手 or owner 横断号令]</div></div>
+    <div class="node defer" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計をいつ grill するか?</div><div class="trigger">[logic 図が済んで owner が切る]</div></div>
+    <div class="node defer" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示するか?</div><div class="trigger">[外部アプリ運用で不足が出たら]</div></div>
+    <div class="node defer" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須にするか?</div><div class="trigger">[owner 号令]</div></div>
+    <div class="node defer" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約をどこに置くか?</div><div class="trigger">[owner が置き場を決める]</div></div>
+    <div class="node defer" data-k="D-open"><div class="q">別 repo へ開放するか?</div><div class="trigger">[実行キュー完走 + TODO が横断展開以外空]</div></div>
+    <div class="node defer" data-k="D-rename"><div class="q">他プロジェクトの .lavish→.ivy を一斉改名するか?</div><div class="trigger">[各 repo の担当が着手 or owner 横断号令]</div></div>
   </div>
 
   <div class="node root" data-k="根:履歴">
-    <div class="q">決着済み(履歴)</div>
+    <div class="q">決着済み(履歴) ── 何をどう決めたか</div>
   </div>
   <div class="kids">
-    <div class="node done" data-k="A-fold"><div class="q">物理 fold 完了</div><div class="a">ivy を単体完結させ、grill と throughline を skill として消した(探して見つかる古い入口を無くす=AI が古い実装で迷うのを止める)。reviewserver は判定の背骨なので残す。詳細 _dev/decisions.md。</div></div>
-    <div class="node done" data-k="A-logic様式"><div class="q">仕組み資料を報告様式へ転換</div><div class="a">throughline 的な抽象図をやめ、一見性の報告資料(見出し+流れ+一本例)に。owner「図解に価値なし・MTG 資料のような様式を」。</div></div>
-    <div class="node done" data-k="A-grillcount"><div class="q">個数指定の決着</div><div class="a">最低 N(既定10)・上限なし。適用先は grill 自体でなく残 TODO を最低10件まとめて捌く運用。(この決定資料は narrative へ凍結)</div></div>
-    <div class="node done" data-k="A-1枚"><div class="q">grill は1枚に集約(この方針)</div><div class="a">決めごとの資料を乱立させない。TODO 同期の常設木=この1枚。決着した単発決定は narrative へ凍結して live から外す(physical-fold・grill-count を凍結済み)。</div></div>
-    <div class="node done" data-k="A-土台"><div class="q">1〜3巡の土台</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
+    <div class="node done" data-k="A-fold"><div class="q">物理 fold をどうしたか?</div><div class="a">ivy を単体完結させ、grill と throughline を skill として消した(探して見つかる古い入口を無くす=AI が古い実装で迷うのを止める)。reviewserver は判定の背骨なので残す。詳細 _dev/decisions.md。</div></div>
+    <div class="node done" data-k="A-logic様式"><div class="q">仕組み資料の様式をどうしたか?</div><div class="a">throughline 的な抽象図をやめ、一見性の報告資料(見出し+流れ+一本例)に。owner「図解に価値なし・MTG 資料のような様式を」。</div></div>
+    <div class="node done" data-k="A-grillcount"><div class="q">個数指定をどう決めたか?</div><div class="a">最低 N(既定10)・上限なし。適用先は grill 自体でなく残 TODO を最低10件まとめて捌く運用。(この決定資料は narrative へ凍結)</div></div>
+    <div class="node done" data-k="A-1枚"><div class="q">grill を何枚にするか?</div><div class="a">決めごとの資料を乱立させない。TODO 同期の常設木=この1枚。決着した単発決定は narrative へ凍結して live から外す(physical-fold・grill-count を凍結済み)。</div></div>
+    <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
 <!-- ivy:strike-layer gen=2 -->
