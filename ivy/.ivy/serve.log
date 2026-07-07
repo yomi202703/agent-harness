@@ -36,3 +36,24 @@ open http://localhost:8090/  — 停止: lsof -ti:8090 | xargs kill
 127.0.0.1 - - [08/Jul/2026 02:07:21] "GET /api/watcherstatus HTTP/1.1" 200 -
 127.0.0.1 - - [08/Jul/2026 02:07:21] "GET /api/watcherstatus HTTP/1.1" 200 -
 127.0.0.1 - - [08/Jul/2026 02:13:14] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /file?src=.ivy%2Fagent-chat.md&v=1783444405488 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /file?src=.ivy%2Fworkbench.strikes.md HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] code 404, message File not found
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /api/repos HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /decision-ivy-dogfooding.html?v=1783444405990 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /api/ls?path=%2FUsers%2Fivymee%2F.claude%2Fskills%2Fivy HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:25] "GET /api/lavishpresence?name=decision-ivy-dogfooding.html HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:26] "GET /api/watcherstatus HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:13:26] "GET /file?src=.ivy%2Fdecision-ivy-dogfooding.strikes.md HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:29] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:29] "GET /file?src=.ivy%2Fagent-chat.md&v=1783444469930 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:29] "GET /file?src=.ivy%2Fworkbench.strikes.md HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /api/repos HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /decision-ivy-dogfooding.html?v=1783444470411 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /api/ls?path=%2FUsers%2Fivymee%2F.claude%2Fskills%2Fivy HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /file?src=.ivy%2Fdecision-ivy-dogfooding.strikes.md HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /api/lavishpresence?name=decision-ivy-dogfooding.html HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:14:30] "GET /api/watcherstatus HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:15:08] "GET /file?src=.ivy%2Fagent-chat.md&v=1783444508092 HTTP/1.1" 200 -
