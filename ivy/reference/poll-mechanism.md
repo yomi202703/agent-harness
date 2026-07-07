@@ -16,7 +16,8 @@
 
 ## 起きて畳む
 
-- 焼いた/更新したら、strikes ファイルが空でなくなったら exit する watcher を harness 追跡の background task で起動する。コマンドは固定: repo ルートで `while [ ! -s .ivy/<genre>-<slug>.strikes.md ]; do sleep 2; done`。nohup 等で切り離すと exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。恒久解は fold-worker 化(使い捨て headless worker が起床先)。
+- 焼いた/更新したら、strikes ファイルが空でなくなったら exit する watcher を harness 追跡の background task で起動する。1枚だけ狙うなら repo ルートで `while [ ! -s .ivy/<genre>-<slug>.strikes.md ]; do sleep 2; done`。session の standing watcher(自 workspace の全 view を待つ)は `scripts/watch_strikes.sh` を使う ── スコープが「自 workspace 1ディレクトリ」にコードで固定されている。nohup 等で切り離すと exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。恒久解は fold-worker 化(使い捨て headless worker が起床先)。
+- repo 境界を越えて見張らない(絶対)。view は各 repo の server が origin で配信し、strike の write-back は相対 POST が配信元サーバに戻りそのサーバの ROOT 配下しか書けない ── view も write-back も既に repo 分離済み。wake だけは自 workspace に閉じること。HOME 横断で他 repo の strikes を列挙して見張ると、その repo の poll を横取りする(bugs/2026-07-07_cross-repo-watcher-wake.md)。集約(reference/aggregation.md)は display 専用で、この wake 分離とは独立に成立する。
 - 起きたら各指摘をソースと突き合わせて畳む。訂正なら中身を直す。decision view は問いの木に答えを畳んで残す。logic/review view の指摘への返答は資料本体に足さず agent チャット面へ(実装中・O-chat-sidebar)。指摘がソース側の問題を暴いたら、コードを黙って直さず TODO に浮上させる。畳んだら該当 strikes を空に戻し、ページを上書きし、watcher を再起動する。
 
 ## 3点検証(焼き上げ確認・別ゲートにしない)

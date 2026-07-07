@@ -21,7 +21,7 @@ Ivy は人の意思決定面。agent が焼いた view を開き、人がペー�
 - 送信 = 各 view の右下1個。view の送信成功が親へ 'ivy:sent' → workbench の自由記述(⌥クリック刺し含む)が相乗りで流れる(空なら黙る)。workbench の strikes = .ivy/workbench.strikes.md。添付3経路 = Files ツリー D&D / OS ファイル D&D / 📎 ボタン。
 - 実行キューの木(.ivy/decision-ivy-dogfooding.html): ivy/TODO.md と同期する常設の面。真実は TODO.md、木上の回答は畳み時に TODO/decisions へ書き戻す。凍結しない ── 全緑放置は木の失敗。TODO の鏡にしない ── 各項目に本物の疑問(gate)をぶら下げる。疑問符付きの言い換えだけは焼き直しで失敗(reference/grill-genre.md「実行キューの木」)。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO.md に1行起票する(冗長な代行より相手 stream の queue に残す)。
-- watcher: 空 strikes を見張る background task を harness 追跡で起動する(nohup 切り離しは exit が通知されず沈黙する ── bugs/2026-07-07_watcher-wake-silent.md)。
+- watcher: `scripts/watch_strikes.sh` を harness 追跡の background task で起動する。自 workspace「1ディレクトリだけ」を見張る(スコープはコードに固定)── HOME 横断で列挙しない。他 repo を見張ると poll を横取りする(bugs/2026-07-07_cross-repo-watcher-wake.md)。nohup 切り離しは exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
 - agent チャット面(.ivy/agent-chat.md)は追記のみ。人の送信は POST /api/chatappend(read-modify-write は競合で取りこぼす)、agent の返答も `## agent` を末尾に追記するだけ ── 過去を書き換えない/並べ替えない。送信は .ivy/agent-chat.strikes.md を起こす。差分は各 view の `<name>.seen.html`(前回見た版)と今を比べる(commit 基準にしない)。
 
 ## 確定制約(実装時に従う)

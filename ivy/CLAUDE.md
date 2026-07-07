@@ -8,10 +8,10 @@
 - workbench は各 repo の view server(:8077〜)を lsof で集約して同じ画面に載せる(ivy-serve.py の /api/scan・dir 名非依存)。
 
 ## セッション開始時に必ず(watcher 再起動)
-- 横断 strikes watcher は session と共に死ぬ。開始時に再起動する:
-  空の *.strikes.md(.ivy/.lavish 配下・HOME depth<=5)を列挙して .ivy/.watch-list に書き、
-  `while true; do for f in $(cat .ivy/.watch-list); do [ -s "$f" ] && exit 0; done; sleep 3; done` を必ず harness 追跡の background task(Bash の run_in_background)で起動する。nohup 等で切り離すと exit が session に通知されず poll が沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
-  開始時点で非空のものは他 stream の queue なので見張らない(横取り禁止)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
+- strikes watcher は session と共に死ぬ。開始時に再起動する。スコープは script にコードとして焼いてある ── 自分で HOME 横断の列挙を書かない(それが cross-repo 横取りの原因だった。bugs/2026-07-07_cross-repo-watcher-wake.md)。
+- 起動: `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh` を harness 追跡の background task(Bash の run_in_background)で。引数なしで ivy 自身の .ivy「1ディレクトリだけ」を見張る(単一 dir・maxdepth 1・構造的に他 repo を見張れない)。nohup 等で切り離すと exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。
+- 他 repo は横取りしない ── 各 repo の session が自分の workspace を引数に渡して同 script を起こす(view/write-back は既に origin/ROOT で分離済み。wake だけこれで閉じる=repo ごとに完全独立)。
+- 開始時点で非空の自 strikes は startup で畳む対象(script は watch しない)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
 
 ## commit 規約(owner 決定 2026-07-07)
 - 成果物更新のたびに commit ── ドキュメント更新と commit を同一化する。号令を待たない。
