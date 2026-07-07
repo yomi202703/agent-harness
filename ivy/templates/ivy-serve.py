@@ -399,6 +399,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write(data)
         return self._json(200, {"rel": f".ivy/attachments/{fname}", "url": f"/attachments/{fname}"})
 
+    def _chatappend(self, length):
+        # チャットログは追記のみ(read-modify-write は競合で取りこぼす)。役は2値固定・ROOT の .md だけ。
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            src, role, text = req["src"], req["role"], req["text"]
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        path = resolve_md(src)
+        if path is None:
+            return self._json(404, {"error": "not a repo .md"})
+        role = "agent" if role == "agent" else "you"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"\n## {role}\n{text.rstrip()}\n")
+        return self._json(200, {"ok": True})
+
     def _save(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -423,6 +438,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         if path == "/save":
             return self._save(length)
+        if path == "/api/chatappend":
+            return self._chatappend(length)
         if path == "/api/open":
             return self._api_open(length)
         if path == "/api/upload":

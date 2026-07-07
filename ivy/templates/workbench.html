@@ -804,13 +804,12 @@
     var msg = chatInput.value.trim();
     if (!msg) return;
     chatInput.value = '';
-    readMd(CHAT_SRC).then(function(cur){
-      return saveMd(CHAT_SRC, (cur.content || '') + '\n## you\n' + msg + '\n', cur.sha);
-    }).then(function(){
-      return readMd(CHAT_STRIKES);   // strikes を上書きして watcher を起こす
-    }).then(function(st){
-      return saveMd(CHAT_STRIKES, msg + '\n', st.sha);
-    }).then(function(){ loadChat(true); }).catch(function(){ loadChat(true); });
+    // ログは追記専用(read-modify-write だと競合で取りこぼす)。その後 strikes で watcher を起こす。
+    fetch('/api/chatappend', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: CHAT_SRC, role: 'you', text: msg})})
+      .then(function(){ return readMd(CHAT_STRIKES); })
+      .then(function(st){ return saveMd(CHAT_STRIKES, msg + '\n', st.sha); })
+      .then(function(){ loadChat(true); }).catch(function(){ loadChat(true); });
   });
   chatInput.addEventListener('keydown', function(e){
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') document.getElementById('chatSend').click();
