@@ -1,10 +1,18 @@
-# STATUS — Ivy(2026-07-07 セッション・wake 独立化後)
+# STATUS — Ivy
 
-現在地: ivy 単体完結・dogfooding 中。Active backlog 完走済み。今セッションは cross-repo poll 横取りの是正が主。wake 層を repo ごとに完全独立へ。残 Active は空(残は Deferred のみ)。
+## 現在地(2026-07-08 夜間 yolo v2 完了)
+ivy は lavish/orca/ivy を1本で代替する ADE web app(:8090)になった。owner 追認待ち(1日 dogfood して「見る場所の多さ」の痛みが消えたか体で判定)。
 
-- wake 独立化(本セッション): ivy watcher が別 repo(lab_akatsuki の meigara grill)の刺しで起きる bug を是正。原因は session 開始手順の「HOME 全体の空 strikes を見張れ」。view/write-back は既に origin/ROOT で分離済みで、漏れは wake だけ。owner 決定=wake だけ閉じる(view 集約は残す)+スコープをコードに焼く。scripts/watch_strikes.sh 新設(自 workspace 1ディレクトリ・maxdepth 1・構造的に他 repo を見張れない)。CLAUDE/SKILL/poll-mechanism の watcher 記述を差し替え。検証済み(watch-list は自 .ivy のみ・自 strikes で起床)。bugs/2026-07-07_cross-repo-watcher-wake.md・decisions 2026-07-07。
-- チャット面(.ivy/agent-chat.md)は追記のみ(POST /api/chatappend)。実地で往復稼働。
-- 差分 view: 基準は「前回見た版」(<name>.seen.html・gitignore)。commit 基準にしない(owner 指摘)。右ペイン「差分」+「既読にする」。CORS(127.0.0.1 vs localhost)修正済み。
-- 器: genre = grill/logic/review。live view = decision-ivy-dogfooding(grill)・logic-ivy・logic-tokens。
-- Deferred: token 削減の実施(fold-worker 含む・log 蓄積後)/ multisession / genre 表示 / review genre / xlsx 内表示 / bugs global / 別 repo 開放 / .lavish→.ivy 改名 / 他 repo の session prose を watch_strikes.sh へ寄せる横断展開。
-- serve :8090 稼働・watcher 稼働(scripts/watch_strikes.sh・自 .ivy scope・harness 追跡・1本)。
+## 何が動くか(全て実ブラウザ e2e 済み・スクショ scratchpad/e2e-*.png)
+- agent 管制(orca 代替): 左バー Agents 節で claude agent を spawn/steer/kill・状態3層検出(タイトル分類→claude agents --json→静穏)・agent ごとの git diff タブ。真実は tmux(host-owned)・ttyd で表示。worktree 隔離オプション。
+- 注記(lavish 代替): 刺し層 gen=4 = text-range 刺し・layout 監査(/api/layoutreport)・live reload(SSE・scroll 復元)。lavish 同居口も残置。
+- 決定面(ivy 固有・不変): grill 木・凍結・decisions/TODO 同期。ADE と同居=orca/lavish が持たない組合せ。
+- 資料表示: xlsx(stdlib→表)・pdf(iframe)・csv・md/code・画像。端末タブ・Cmd+数字切替・presence/genre チップ。
+- token 帰属: scripts/token_ledger.py(能動・作業単位)+ token_report.py(受動・全体)。
+
+## 次(TODO 参照)
+- P0 owner の朝の追認。削る/直す枝は grill 木「根:lavish取り込み」に刺し1つ。
+- 開いた問い: Q-review-genre(review genre を ADE とどう差別化するか)。
+
+## 器の実装
+templates/{ivy-serve.py〔口一覧は冒頭〕・workbench.html・strike-layer.js〔gen=4〕}+ scripts/{xlsx_to_json,token_ledger,playbook,rebake,token_report}.py。設計=_dev/architecture.md、解析=_dev/shell-analysis-2026-07-08.md。
