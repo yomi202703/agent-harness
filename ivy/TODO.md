@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 二重面の収束 ── Q-lv-収束 の刺し待ち(a 殻だけに痩せる / b lavish を fork / c 上流提案 / d 現状維持)。owner 指摘「2つは冗長では・lavish 側をいじれないのか」(2026-07-08)。
+- P0 二重面の収束 ── Q-lv-収束 の刺し待ち(a 殻だけに痩せる / b lavish を fork / c 上流提案 / d 現状維持 / e workbench 一本へ回帰)。判定基準=人が見張る面の数(owner「みる場所が多すぎるのが痛み」2026-07-08=創設則「面は1箇所」の再主張)。
 - P1 playbook 型 contextual disclosure(reference/ の必要時開示)── 決着(b) 先行して作る。
 
 ## Deferred(lavish 関連)
