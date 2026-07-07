@@ -68,10 +68,12 @@
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/decision-genre.md)。</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-token"><div class="q">① token 消費を抑える別の手を考える ── fold-worker(常駐→使い捨て worker)は難易度が高く後回し(下の Deferred)。もっと軽い手を先に。</div>
-      <div class="from">← owner「fold-worker は後回し。今やる難易度でない。他の token 削減案を考えるべき」(2026-07-07)</div></div>
+    <div class="node open" data-k="O-token"><div class="q">① token 消費を常時ログに残す(並列で受動計測・蓄積)── 削減の解決策は log がたまってから。今は計測基盤だけ作る。</div>
+      <div class="from">← owner「今すぐ削減しなくていい。並列で計測できるなら log を残したい。token 消費ログをずっと残せるように。解決策はたまってから」(2026-07-07)</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-tk-lever"><div class="q">Q. どの lever を先に測るか? 診断済みの支配項は常駐の cache 失効。fold-worker 以外の軽い手 ── 探索 fan-out の返りを短く / 畳みをインラインで書かない / 複数の指しをまとめて1起床で捌く / セッションを chunk で畳んで文脈を切る。効く順は? まず1回計測して当たりを付けられるか。</div></div>
+      <div class="node done" data-k="Q-tk-lever"><div class="q">どの lever を先に測って削減するか?</div><div class="a"><span class="you">owner「今やらなくていい。まず並列で計測して log を蓄積、解決はたまってから」</span> → 能動的な lever 潰しは Deferred。まず受動ログを作る(下の2問)。</div></div>
+      <div class="node open" data-k="Q-tk-capture"><div class="q">Q. agent の token 消費をどう受動的に取るか? Claude Code が usage を出す口(session ログ / hook / コマンド)はあるか。無ければ何を代理値にするか ── まずここを1つ調べる。</div></div>
+      <div class="node open" data-k="Q-tk-place"><div class="q">Q. どこに何粒度で追記するか? ── ivy/.ivy か global(~/.claude)、1ターンか1セッションか。後で lever 分析できる最小フィールド(時刻・in/out token・文脈サイズ・repo/genre)は?</div></div>
     </div>
 
     <div class="node open" data-k="O-rebake"><div class="q">② rebake(機械焼き直し)を grill の資料にも通す ── 今は仕組み資料(logic)だけ。owner「優先度高め」。</div>
@@ -130,7 +132,8 @@
     <div class="q">トリガ待ち ── この段ではやらない</div>
   </div>
   <div class="kids">
-    <div class="node defer" data-k="D-fold-worker"><div class="q">fold-worker 化(常駐→使い捨て worker)── 難易度が高く後回し。まず軽い token 削減案(①)を試す</div><div class="trigger">[軽い別案で足りないと分かったら / owner 号令]</div>
+    <div class="node defer" data-k="D-token-fix"><div class="q">token 削減の lever 分析と実施(fold-worker 含む具体策の選定)</div><div class="trigger">[token 消費ログ(①)がたまってから]</div></div>
+    <div class="node defer" data-k="D-fold-worker"><div class="q">fold-worker 化(常駐→使い捨て worker)── 難易度が高く後回し。token 削減の一候補</div><div class="trigger">[log がたまり lever 分析で必要と出たら / owner 号令]</div>
       <div class="a">保留した疑問(cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック)は実装するなら先に解く。</div></div>
     <div class="node defer" data-k="D-multisession"><div class="q">複数セッション/複数 repo(ポートと poll の分離)</div><div class="trigger">[1 workbench 1 port で不足が出たら]</div>
       <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span> → 当面 1 workbench = 1 port。</div></div>
