@@ -70,6 +70,8 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tree-row:hover{background:#eef3f8}
   .tree-arrow{display:inline-block;width:12px;color:var(--muted);font-size:10px}
+  .tree-row.repo-leaf.sel{background:#dce8fb;font-weight:700}
+  .tree-row.repo-leaf .rv{color:var(--muted);font-size:10.5px;margin-left:4px}
 
   /* ── 中央タブ ── */
   .tabbar{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -179,6 +181,10 @@
       <div class="pane-head">
         <span class="pane-title">フォルダ</span>
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる">✕</button>
+      </div>
+      <div class="pane-section" data-k="左:Repos">
+        <h2>Repos</h2>
+        <div id="repoTree"></div>
       </div>
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
       <div class="pane-section" data-k="左:Files">
@@ -419,6 +425,7 @@
      server 停止中なら起動ヒントを左バー上部に出す。 */
   var repoNoticeEl = document.getElementById('repoNotice');
   var repoSelectEl = document.getElementById('repoSelect');
+  var repoTreeEl = document.getElementById('repoTree');
   var REPO_KEY = 'ivy-repo';
   var repos = [];
   function currentRepo(){
@@ -464,6 +471,63 @@
     renderRepoNotice(repo);
     renderGrillForRepo(repo);   // view はタブに開かず右の選択 box に入るだけ(owner 刺し 2026-07-07)
     loadRoot(repo ? repo.path : null);
+    highlightRepoLeaf(path);
+  }
+
+  /* ── repo 選択 = 階層フォルダツリー(VSCode/Cursor 型・owner O-repo-finder 2026-07-07)──
+     検出 repo(/api/repos)を path でネストして木にする。ヘッダの select は状態保持+速い切替に残す。 */
+  function buildRepoTree(){
+    if (!repoTreeEl) return;
+    repoTreeEl.innerHTML = '';
+    var root = {children: {}};
+    repos.forEach(function(rp){
+      var segs = rp.path.replace(/^\/Users\/[^/]+\//, '').replace(/^\/+/, '').split('/');
+      var node = root;
+      segs.forEach(function(s, i){
+        node.children[s] = node.children[s] || {children: {}, name: s};
+        node = node.children[s];
+        if (i === segs.length - 1) node.repo = rp;
+      });
+    });
+    repoTreeEl.appendChild(renderRepoNode(root, 0));
+  }
+  function renderRepoNode(node, depth){
+    var wrap = document.createElement('div');
+    Object.keys(node.children).sort().forEach(function(k){
+      var child = node.children[k];
+      var kids = Object.keys(child.children);
+      var row = document.createElement('div');
+      row.className = 'tree-row'; row.style.paddingLeft = (depth * 14 + 4) + 'px';
+      if (child.repo && !kids.length) {              // repo 葉
+        row.className += ' repo-leaf'; row.dataset.path = child.repo.path;
+        var v = child.repo.views.length;
+        row.innerHTML = escHtml(k) + '<span class="rv">' + (v ? '(' + v + ')' : '(view無し)') + '</span>';
+        row.addEventListener('click', function(){
+          repoSelectEl.value = child.repo.path;
+          selectRepo(child.repo.path);
+          try { localStorage.setItem(REPO_KEY, child.repo.path); } catch (e) {}
+        });
+        wrap.appendChild(row);
+      } else {                                       // フォルダ(折りたたみ)
+        var arrow = document.createElement('span'); arrow.className = 'tree-arrow'; arrow.textContent = '▾';
+        var lbl = document.createElement('span'); lbl.textContent = k;
+        row.appendChild(arrow); row.appendChild(lbl);
+        wrap.appendChild(row);
+        var sub = renderRepoNode(child, depth + 1);
+        wrap.appendChild(sub);
+        row.addEventListener('click', function(){
+          var hidden = sub.style.display === 'none';
+          sub.style.display = hidden ? '' : 'none';
+          arrow.textContent = hidden ? '▾' : '▸';
+        });
+      }
+    });
+    return wrap;
+  }
+  function highlightRepoLeaf(path){
+    if (!repoTreeEl) return;
+    var rows = repoTreeEl.querySelectorAll('.repo-leaf');
+    Array.prototype.forEach.call(rows, function(r){ r.classList.toggle('sel', r.dataset.path === path); });
   }
   function loadRepos(){
     fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
@@ -474,6 +538,7 @@
         op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
         repoSelectEl.appendChild(op);
       });
+      buildRepoTree();
       var saved = null;
       try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
       var pick = repos.some(function(rp){ return rp.path === saved; }) ? saved : null;
