@@ -1,3 +1,14 @@
 open http://localhost:8090/  — 停止: lsof -ti:8090 | xargs kill
-127.0.0.1 - - [08/Jul/2026 02:33:02] "GET /api/agents HTTP/1.1" 200 -
-127.0.0.1 - - [08/Jul/2026 02:33:02] "GET /api/xlsx?path=~/.claude/skills/ivy/.ivy/attachments/sample.xlsx HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:28] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET / HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /file?src=.ivy%2Fagent-chat.md&v=1783445730438 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /file?src=.ivy%2Fworkbench.strikes.md HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] code 404, message File not found
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /favicon.ico HTTP/1.1" 404 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /api/agents HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /api/repos HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /decision-ivy-dogfooding.html?v=1783445730473 HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /api/ls?path=%2FUsers%2Fivymee%2F.claude%2Fskills%2Fivy HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /api/lavishpresence?name=decision-ivy-dogfooding.html HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /api/watcherstatus HTTP/1.1" 200 -
+127.0.0.1 - - [08/Jul/2026 02:35:30] "GET /file?src=.ivy%2Fdecision-ivy-dogfooding.strikes.md HTTP/1.1" 200 -

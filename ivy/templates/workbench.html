@@ -81,6 +81,30 @@
   .presence-chip{font-size:10.5px;color:var(--muted);white-space:nowrap;margin-left:auto;padding-left:6px}
   .presence-chip .on{color:#2c7a4b;font-weight:700}
   .presence-chip .offp{color:#c0392b;font-weight:700}
+  .genre-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
+  /* ── Agents 節(ADE)── */
+  .spawn-form{display:flex;flex-direction:column;gap:5px;margin:4px 0 8px}
+  .spawn-in{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-family:inherit;width:100%;box-sizing:border-box}
+  .spawn-row{display:flex;gap:6px;align-items:center}
+  .spawn-wk{font-size:10.5px;color:var(--muted);white-space:nowrap}
+  .agent-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px;font-size:12px;cursor:pointer}
+  .agent-row:hover{background:var(--bg)}
+  .agent-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:#c8cdd3}
+  .agent-dot.working{background:#2c7a4b;animation:pulse 1.2s infinite}
+  .agent-dot.permission{background:#c0392b}
+  .agent-dot.idle{background:#e0a800}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .agent-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .agent-st{font-size:10px;color:var(--muted)}
+  .agent-act{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:1px 3px;border-radius:4px}
+  .agent-act:hover{background:#e2e7ec;color:var(--ink)}
+  /* ── 表描画(xlsx/csv)── */
+  .sheet-tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .sheet-tab{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;background:var(--card)}
+  .sheet-tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  table.grid{border-collapse:collapse;font-size:12px}
+  table.grid td,table.grid th{border:1px solid var(--line);padding:3px 8px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  table.grid tr:first-child td{background:#f2f4f6;font-weight:700}
   .tab{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px;
     border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
   .tab.active{background:var(--bg);font-weight:700}
@@ -218,6 +242,27 @@
         <h2>Files</h2>
         <div id="filesTree"></div>
       </div>
+      <div class="pane-section" data-k="左:Agents">
+        <h2>Agents
+          <button type="button" id="agentRefresh" class="diff-btn" title="一覧を更新">↻</button>
+          <button type="button" id="agentSpawnToggle" class="diff-btn" title="新しい agent を生む">+ agent</button>
+        </h2>
+        <div id="agentSpawnForm" class="spawn-form" style="display:none">
+          <input id="spawnName" class="spawn-in" placeholder="名前(a-z0-9_-)">
+          <input id="spawnCwd" class="spawn-in" placeholder="作業 dir(空=選択中 repo)">
+          <textarea id="spawnPrompt" class="spawn-in" rows="3" placeholder="初期プロンプト(空=素の claude)"></textarea>
+          <div class="spawn-row">
+            <select id="spawnMode" class="spawn-in" title="権限モード">
+              <option value="default">権限: 都度確認</option>
+              <option value="acceptEdits">権限: 編集自動承認</option>
+              <option value="plan">権限: plan(読むだけ)</option>
+            </select>
+            <label class="spawn-wk"><input type="checkbox" id="spawnWorktree"> worktree 隔離</label>
+          </div>
+          <button type="button" id="spawnGo" class="gen-btn">生む</button>
+        </div>
+        <div id="agentList"><div class="empty-note">読み込み中…</div></div>
+      </div>
     </div>
     <div id="center">
       <div class="tabstrip">
@@ -231,6 +276,7 @@
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
         <button type="button" id="lavishBtn" class="diff-btn" title="この view を lavish-axi の刺し面で開く(agent が poll していれば注記が届く)">lavish</button>
+        <span id="genreChip" class="genre-chip" style="display:none"></span>
         <span id="presenceChip" class="presence-chip" title="agent が聞いているか ── 左=strikes watcher・右=この view の lavish poll"></span>
       </div>
       <div id="grillBody" class="grill-body"></div>
@@ -352,7 +398,53 @@
     if (CODE_EXT.indexOf(e) !== -1) return 'code';
     if (e === 'html') return 'htmlfile';
     if (IMG_EXT.indexOf(e) !== -1) return 'img';
+    if (e === 'pdf') return 'pdf';                    // browser ネイティブ描画(owner 要望 2026-07-08)
+    if (e === 'xlsx') return 'xlsx';                  // stdlib パース→表描画
+    if (e === 'csv') return 'csv';
     return 'external';
+  }
+  /* CSV の最小パーサ(quote 対応・表描画用) */
+  function parseCsv(text){
+    var rows = [], row = [], cur = '', q = false;
+    for (var i = 0; i < text.length; i++){
+      var c = text[i];
+      if (q){
+        if (c === '"' && text[i+1] === '"'){ cur += '"'; i++; }
+        else if (c === '"') q = false;
+        else cur += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cur); cur = ''; }
+      else if (c === '\n' || c === '\r'){
+        if (c === '\r' && text[i+1] === '\n') i++;
+        row.push(cur); cur = ''; rows.push(row); row = [];
+      } else cur += c;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows;
+  }
+  function renderGridTable(el, sheets){
+    // sheets = [{name, rows}] ── 複数ならシート切替タブ
+    el.innerHTML = '';
+    var tabsEl = document.createElement('div'); tabsEl.className = 'sheet-tabs';
+    var bodyEl = document.createElement('div'); bodyEl.style.overflow = 'auto';
+    function show(i){
+      Array.prototype.forEach.call(tabsEl.children, function(b, j){ b.classList.toggle('active', i === j); });
+      var rows = sheets[i].rows || [];
+      var h = '<table class="grid">';
+      rows.forEach(function(r){
+        h += '<tr>' + r.map(function(c){ return '<td>' + escHtml(String(c)) + '</td>'; }).join('') + '</tr>';
+      });
+      bodyEl.innerHTML = h + '</table>' + (rows.length ? '' : '<div class="empty-note">空のシート</div>');
+    }
+    sheets.forEach(function(s, i){
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'sheet-tab';
+      b.textContent = s.name || ('sheet' + (i + 1));
+      b.addEventListener('click', function(){ show(i); });
+      tabsEl.appendChild(b);
+    });
+    if (sheets.length > 1) el.appendChild(tabsEl);
+    el.appendChild(bodyEl);
+    if (sheets.length) show(0);
   }
 
   /* ── 中央タブ管理 ── */
@@ -402,6 +494,48 @@
         .catch(function(){ el.innerHTML = '<div class="empty-note">端末 API に届かない(serve を立て直す)</div>'; });
     } else if (tab.type === 'img') {
       el.innerHTML = '<img src="' + bust('/raw?path=' + encodeURIComponent(tab.path)) + '" style="max-width:100%">';
+    } else if (tab.type === 'pdf') {
+      // Chrome の内蔵 PDF viewer(ズーム・検索つき)に /raw 配信を渡すだけ
+      var pifr = document.createElement('iframe');
+      pifr.className = 'tab-iframe';
+      pifr.src = '/raw?path=' + encodeURIComponent(tab.path);
+      el.style.padding = '0';
+      el.appendChild(pifr);
+    } else if (tab.type === 'xlsx') {
+      el.innerHTML = '<div class="empty-note">xlsx を読み込み中…</div>';
+      fetch('/api/xlsx?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
+        .then(function(j){
+          if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
+          renderGridTable(el, j.sheets || []);
+          if (j.note) el.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
+        })
+        .catch(function(){ el.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
+    } else if (tab.type === 'csv') {
+      el.innerHTML = '<div class="empty-note">csv を読み込み中…</div>';
+      fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
+        .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '')}]); })
+        .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
+    } else if (tab.type === 'agentdiff') {
+      el.innerHTML = '<div class="empty-note">diff を取得中…</div>';
+      fetch('/api/agentdiff?name=' + encodeURIComponent(tab.name)).then(function(r){ return r.json(); })
+        .then(function(j){
+          if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
+          if (!j.git) { el.innerHTML = '<div class="empty-note">' + escHtml(j.cwd) + ' は git repo でない</div>'; return; }
+          var h = '<div class="empty-note">' + escHtml(j.cwd) + ' — ' + escHtml(j.branch) + '(基準 ' + escHtml(j.base) + ')</div>';
+          (j.files || []).forEach(function(f){
+            h += '<div class="dl add">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>';
+          });
+          (j.untracked || []).forEach(function(p){ h += '<div class="dl add">new  ' + escHtml(p) + '</div>'; });
+          if (!(j.files || []).length && !(j.untracked || []).length) h += '<div class="empty-note">変更なし</div>';
+          if (j.patch) {
+            h += '<pre class="code-pre">' + (j.patch.split('\n').map(function(l){
+              var cls = l.charAt(0) === '+' ? 'dl add' : (l.charAt(0) === '-' ? 'dl rm' : '');
+              return cls ? '<span class="' + cls + '">' + escHtml(l) + '</span>' : escHtml(l);
+            }).join('\n')) + '</pre>';
+          }
+          el.innerHTML = h;
+        })
+        .catch(function(){ el.innerHTML = '<div class="empty-note">diff API に届かない</div>'; });
     } else if (tab.type === 'external') {
       openExternalBody(el, tab);
     } else if (tab.type === 'md' || tab.type === 'code') {
@@ -490,6 +624,75 @@
     openTab({type: 'term', title: '⌨ ' + name, key: 'term:' + name, name: name});
   }
   document.getElementById('termBtn').addEventListener('click', openTerm);
+
+  /* ── Agents 節(ADE・2026-07-08)── ivy-* の tmux 群 = 飼っている agent。
+     状態は server 側3層検出(/api/agents)。行クリック=端末タブ・⎇=diff タブ・✕=kill。
+     更新はイベント駆動(↻・spawn/kill 後・focus 復帰)── ポーリングしない。 */
+  var agentListEl = document.getElementById('agentList');
+  function renderAgents(){
+    fetch('/api/agents').then(function(r){ return r.json(); }).then(function(j){
+      var list = j.agents || [];
+      agentListEl.innerHTML = '';
+      if (!list.length) { agentListEl.innerHTML = '<div class="empty-note">agent なし ── 「+ agent」で生む</div>'; return; }
+      list.forEach(function(a){
+        var row = document.createElement('div'); row.className = 'agent-row';
+        row.title = a.cwd + '\n' + (a.title || '');
+        var stLabel = {working: '働', permission: '許可待ち', idle: '待機', shell: '端末'}[a.status] || a.status;
+        row.innerHTML = '<span class="agent-dot ' + escHtml(a.status) + '"></span>' +
+          '<span class="agent-name">' + escHtml(a.name) + '</span>' +
+          '<span class="agent-st">' + escHtml(stLabel) + '</span>' +
+          '<button type="button" class="agent-act a-diff" title="この agent の git diff">⎇</button>' +
+          '<button type="button" class="agent-act a-kill" title="止める(C-c)/もう一度で kill">✕</button>';
+        row.addEventListener('click', function(){
+          openTab({type: 'term', title: '⌨ ' + a.name, key: 'term:' + a.name, name: a.name});
+        });
+        row.querySelector('.a-diff').addEventListener('click', function(e){
+          e.stopPropagation();
+          openTab({type: 'agentdiff', title: '⎇ ' + a.name, key: 'agentdiff:' + a.name, name: a.name});
+        });
+        row.querySelector('.a-kill').addEventListener('click', function(e){
+          e.stopPropagation();
+          var mode = e.altKey || a.status === 'shell' ? 'kill' : 'interrupt';   // ⌥クリック or 素の端末 = session ごと消す
+          if (mode === 'kill' && !confirm(a.name + ' の session を消す?(tmux ごと)')) return;
+          fetch('/api/agentkill', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({name: a.name, mode: mode})}).then(function(){ setTimeout(renderAgents, 500); });
+        });
+        agentListEl.appendChild(row);
+      });
+    }).catch(function(){ agentListEl.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
+  }
+  document.getElementById('agentRefresh').addEventListener('click', renderAgents);
+  document.getElementById('agentSpawnToggle').addEventListener('click', function(){
+    var f = document.getElementById('agentSpawnForm');
+    f.style.display = f.style.display === 'none' ? '' : 'none';
+    if (f.style.display === '') {
+      var repo = currentRepo();
+      document.getElementById('spawnCwd').placeholder = '作業 dir(空=' + (repo ? repo.path : 'ivy') + ')';
+    }
+  });
+  document.getElementById('spawnGo').addEventListener('click', function(){
+    var repo = currentRepo();
+    var body = {
+      name: document.getElementById('spawnName').value.trim(),
+      cwd: document.getElementById('spawnCwd').value.trim() || (repo ? repo.path : ''),
+      prompt: document.getElementById('spawnPrompt').value,
+      permission_mode: document.getElementById('spawnMode').value,
+      worktree: document.getElementById('spawnWorktree').checked
+    };
+    var b = this; b.textContent = '生成中…'; b.disabled = true;
+    fetch('/api/agentspawn', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        b.textContent = '生む'; b.disabled = false;
+        if (j.error) { alert('spawn 失敗: ' + j.error); return; }
+        document.getElementById('agentSpawnForm').style.display = 'none';
+        document.getElementById('spawnName').value = ''; document.getElementById('spawnPrompt').value = '';
+        renderAgents();
+        openTab({type: 'term', title: '⌨ ' + j.name, key: 'term:' + j.name, name: j.name});
+      })
+      .catch(function(){ b.textContent = '生む'; b.disabled = false; alert('spawn API に届かない'); });
+  });
 
   /* ── Cmd+数字でタブ切替(orca の作法・解析 2026-07-08)── */
   document.addEventListener('keydown', function(e){
@@ -712,6 +915,13 @@
     ifr.src = bust(url);
     grillBodyEl.appendChild(ifr);
     try { refreshPresence(); } catch (e) {}   // 選択が変わるたび presence を引き直す(イベント駆動)
+    // genre チップ(Deferred 発火 2026-07-08)── view 名の接頭辞から genre を表示
+    try {
+      var gc = document.getElementById('genreChip');
+      var nm = url.split('/').pop().split('?')[0];
+      var g = /^decision-|-grill-/.test(nm) ? 'grill' : (/^logic-|-logic-/.test(nm) ? 'logic' : (/^review-|-review-/.test(nm) ? 'review' : ''));
+      gc.textContent = g; gc.style.display = g ? '' : 'none';
+    } catch (e2) {}
   }
   /* agent が畳んだ後、開きっぱなしの画面が古い木を見せ続けないように ──
      ウィンドウへ戻ってきた時だけ grill を引き直す(ポーリング/ライブ層は作らない決定のまま)。 */
@@ -835,7 +1045,7 @@
     });
   }
   document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible') refreshPresence();
+    if (document.visibilityState === 'visible') { refreshPresence(); try { renderAgents(); } catch (e) {} }
   });
 
   /* ── lavish 口((c) 決着 2026-07-08)── 選択中 view の刺し loop を lavish-axi session に委ねて
@@ -952,6 +1162,7 @@
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
+  renderAgents();
   loadRepos();
 })();
 </script>
