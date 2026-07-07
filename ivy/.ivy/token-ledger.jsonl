@@ -5,3 +5,7 @@
 {"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/lavish移植仕様", "tokens": 54285, "source": "subagent-report", "detail": "gen4設計メモ"}
 {"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/ivy地図", "tokens": 54645, "source": "subagent-report", "detail": "増築点マップ"}
 {"ts": "2026-07-08T03:10:00+09:00", "label": "夜間yolo-v2/探索/browser操作確立", "tokens": 35168, "source": "subagent-report", "detail": "CDP確立・4操作実証"}
+{"ts": "2026-07-08T03:40:00+09:00", "label": "夜間yolo-v2/実装/ADE-serve層", "tokens": 45000, "source": "main", "detail": "9口の新設・状態検出3層"}
+{"ts": "2026-07-08T03:50:00+09:00", "label": "夜間yolo-v2/実装/ADE-UI", "tokens": 30000, "source": "main", "detail": "Agents節・spawn・diff/xlsx/pdfタブ"}
+{"ts": "2026-07-08T04:00:00+09:00", "label": "夜間yolo-v2/実装/刺し層gen4", "tokens": 28000, "source": "main", "detail": "text-range・layout監査・SSE reload"}
+{"ts": "2026-07-08T03:30:00+09:00", "label": "夜間yolo-v2/実装/委譲(xlsx等)", "tokens": 57012, "source": "implementer", "detail": "xlsx_to_json+サンプル生成"}
