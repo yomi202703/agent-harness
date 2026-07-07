@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- (空)── Active backlog を完走。次の一手は grill 木か owner の要望から。
+- P0 lavish-axi 機構の取り込み ── 方式=自前再実装で決着(owner 2026-07-08・MIT)。範囲(極力か選別か)と個別設計8問(presence / layout 監査 / text-range / export / wake 置換 / live reload / Mermaid / playbook 開示)は grill 木「根:lavish取り込み」で刺し待ち。刺しが通った枝から実装。
 
 ## Deferred
 - token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]
