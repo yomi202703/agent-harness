@@ -152,7 +152,7 @@ _PRUNE = {"Library", "node_modules", ".Trash", ".cache", ".npm", ".cargo",
 
 def find_repos():
     """HOME 配下 depth<=5 で project(.git を持つ dir、または .lavish/.ivy の親)を集める。
-    repo の中の入れ子 project(例: skills repo 内の throughline/.lavish)も拾うため、
+    repo の中の入れ子 project(例: skills repo 内の ivy/.ivy)も拾うため、
     marker を見つけても走査は止めない。隠し dir へは .claude だけ潜る。60秒キャッシュ。"""
     now = time.time()
     if _REPO_CACHE["repos"] is not None and now - _REPO_CACHE["at"] < 60:
