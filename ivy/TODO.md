@@ -3,6 +3,9 @@
 do: 統合ワークベンチ Ivy。物理 fold 完了(単体完結・旧 skill 抹消)、dogfooding 中。
 output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decisions.md、設計は _dev/architecture.md。
 
+## 要望・設計中(TODO に無い要望はここと grill 木に集約)
+- agent チャット面: agent の発話を workbench 右サイドバー(左と同様に開閉・新発話で popup)に出す ── owner「もう端末を見ない想定」。実装前に設計 grill(発話の届け方=focus 復帰 vs polling・popup は「常時見に行く層は作らない」既定と衝突)。実現したら per-page Q&A は廃止。[grill 木 O-chat-sidebar]
+
 ## Active(優先順)
 - P0 fold-worker 化: watcher の起床先を常駐 session から使い捨て headless run(claude -p・sonnet/opus)へ(owner「最優先」)。起床漏れ(bugs/2026-07-07_watcher-wake-silent.md)の恒久解も兼ねる。
 - P0 rebake.py を decision view(.stamp なし)にも通す(owner「優先度高め」)。

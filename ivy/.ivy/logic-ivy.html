@@ -29,9 +29,6 @@
   ul{font-size:14px;margin:.3em 0;padding-left:1.25em} li{margin:.35em 0}
   .okbox{background:#eaf6ee;border:1px solid #b6dec6;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
   .warnbox{background:#fff6e6;border:1px solid #f0d9a8;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
-  .qa{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0}
-  .qa .q{font-size:13.5px;font-weight:700;color:var(--navy2)}
-  .qa .a{font-size:13.5px;color:#3a3f45;margin-top:4px}
   /* 3領域・流れの箱 */
   .row{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:12px 0}
   .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
@@ -116,20 +113,6 @@
   </div>
 
   <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
-
-  <h2 data-k="§やりとり">やりとり(この資料への指摘と答え)</h2>
-  <div class="qa" data-k="§qa-reload">
-    <div class="q">Q. リロードすると一番上の資料に戻る仕様は変わらないのか。</div>
-    <div class="a">直す。開いていた資料を覚えて、リロード後もそれを出すようにする(やること表の最優先グループに入れた)。今は未対応。</div>
-  </div>
-  <div class="qa" data-k="§qa-dnd">
-    <div class="q">Q. ファイルのドラッグ&ドロップにまだ対応していないのか。</div>
-    <div class="a">まだ。あなたの「落としたら絶対パスだけ差し込めば十分」という案を採り、その形で実装する(やること表)。</div>
-  </div>
-  <div class="qa" data-k="§qa-onpage">
-    <div class="q">Q. ラリーが続く質問は、答えをこのページに焼くべきでは(末尾に Q&A 枠を足して、そこで会話する)。</div>
-    <div class="a">賛成。この節がその実装 ── 以後この資料への指摘には、ここに答えを足す。上の本体は「今どう動くか」に純化し、往復はこの節に分ける。決めごとの資料(decision)は元からこの形(問いの木)。</div>
-  </div>
 
 </main>
 <!-- ivy:strike-layer gen=2 -->
