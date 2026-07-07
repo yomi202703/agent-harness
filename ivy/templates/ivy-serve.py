@@ -25,6 +25,15 @@
 #   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
 #   GET  /api/term?name=<slug>  名前つき端末(ttyd -W + tmux new -A -s ivy-<slug>・127.0.0.1:8091〜)を
 #                               確保して URL を返す ── 端末の真実は tmux(host-owned)・browser は stateless view
+#   GET  /api/agents            ivy-* の tmux 群を agent として一覧+状態(公式 claude agents --json →
+#                               pane_title 分類(orca 移植)→ 3秒静穏、の3層)。ADE の背骨(2026-07-08)
+#   GET  /api/agentdiff?name=   その agent の cwd の git diff(branch.<b>.base 基準の merge-base 比較・
+#                               numstat+untracked+patch 200KB 上限)
+#   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
+#   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
+#                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
+#   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)
+#   POST /api/agentkill          {name,mode:interrupt|kill}
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
@@ -61,6 +70,100 @@ def port_listening(port):
         return s.connect_ex(("127.0.0.1", port)) == 0
     finally:
         s.close()
+
+TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+
+def tmux_panes():
+    """ivy-* セッションの一括観測(1コマンド・\t 区切り)。display-message の silent-fail を避け、
+    list-panes -a を唯一の観測点にする(tmux 実測 2026-07-08)。"""
+    try:
+        out = subprocess.run([TMUX, "list-panes", "-a", "-F",
+                              "#{session_name}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}\t#{window_activity}"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return []
+    rows = []
+    for line in out.splitlines():
+        f = line.split("\t")
+        if len(f) >= 6 and f[0].startswith("ivy-"):
+            rows.append({"session": f[0], "name": f[0][4:], "cwd": f[1], "cmd": f[2],
+                         "pid": f[3], "title": f[4], "activity": int(f[5] or 0)})
+    return rows
+
+# orca の detectAgentStatusFromTitle の移植(shared/agent-detection.ts・解析 2026-07-08)。
+# Claude Code: タイトル先頭「✳」=idle・点字スピナー(U+2800-28FF)=working・「. 」=working・「* 」=idle。
+_SHELLS = {"bash", "zsh", "sh", "fish", "pwsh", "powershell", "nu", "cmd"}
+
+def classify_title(title):
+    if not title:
+        return None
+    t = title.strip()
+    if t.startswith("✳"):
+        return "idle"
+    if any(0x2800 <= ord(c) <= 0x28FF for c in t):
+        return "working"
+    if title.startswith(". "):
+        return "working"
+    if title.startswith("* "):
+        return "idle"
+    low = t.lower()
+    if any(k in low for k in ("action required", "permission", "waiting")):
+        return "permission"
+    if re.search(r"(?<![\w./\\-])(ready|idle|done)(?![\w-])", low):
+        return "idle"
+    if re.search(r"(?<![\w./\\-])(working|thinking|running)(?![\w-])", low):
+        return "working"
+    return None
+
+def claude_agents_json():
+    """公式の状態 API(claude agents --json)。{realpath(cwd): {"status","name","pid"}} に整形。"""
+    claude = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    try:
+        out = subprocess.run([claude, "agents", "--json"], capture_output=True, text=True, timeout=10).stdout
+        data = json.loads(out or "[]")
+    except Exception:
+        return {}
+    m = {}
+    for a in data:
+        try:
+            m[os.path.realpath(a.get("cwd", ""))] = {"status": a.get("status") or a.get("state") or "",
+                                                     "name": a.get("name", ""), "pid": a.get("pid")}
+        except Exception:
+            continue
+    return m
+
+def make_worktree(repo, name):
+    """agent 用の worktree を作る(orca 解析 2026-07-08 の逐語 git 列):
+    base 探索(origin/HEAD→origin/main→origin/master→main→master)→ --no-track -b → branch.base 焼き込み。
+    置き場 = ~/ivy-worktrees/<repo名>/<name>。(path, err) を返す。"""
+    def git(*args, cwd=repo, timeout=180):
+        return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=timeout)
+    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+        return None, "cwd が git repo でない(worktree オプションは repo でのみ使える)"
+    base = None
+    r = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    if r.returncode == 0 and git("rev-parse", "--verify", r.stdout.strip()).returncode == 0:
+        base = r.stdout.strip()
+    if base is None:
+        for cand in ("refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
+            if git("rev-parse", "--verify", cand).returncode == 0:
+                base = cand
+                break
+    if base is None:
+        return None, "base branch を特定できない(origin/HEAD・main・master が無い)"
+    branch, n = f"ivy/{name}", 1
+    while git("rev-parse", "--verify", f"refs/heads/{branch}").returncode == 0:
+        n += 1
+        if n > 20:
+            return None, "branch 名の空きが無い(ivy/<name>-20 まで使用済み)"
+        branch = f"ivy/{name}-{n}"
+    wt = os.path.join(HOME, "ivy-worktrees", os.path.basename(repo), name if n == 1 else f"{name}-{n}")
+    os.makedirs(os.path.dirname(wt), exist_ok=True)
+    r = git("worktree", "add", "--no-track", "-b", branch, wt, base)
+    if r.returncode != 0:
+        return None, f"worktree add 失敗: {(r.stderr or '').strip()[:200]}"
+    git("config", "--local", "--replace-all", f"branch.{branch}.base", base, cwd=wt)
+    return wt, None
 
 def term_registry():
     """生きている ttyd 端末の {name: port}。状態ファイルを持たず、プロセスの実在から毎回再構成する
@@ -377,6 +480,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_watcherstatus()
         if parsed.path == "/api/term":
             return self._api_term(qs)
+        if parsed.path == "/api/agents":
+            return self._api_agents()
+        if parsed.path == "/api/agentdiff":
+            return self._api_agentdiff(qs)
+        if parsed.path == "/api/xlsx":
+            return self._api_xlsx(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -496,6 +605,38 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(200, {"alive": False})
 
+    def _ensure_term(self, name, cwd=None):
+        """tmux session(真実)と ttyd(view)を確保して (url, err) を返す。/api/term と agent spawn の共通部。
+        detached 作成は -x 220 -y 50 必須(既定 80x24 は TUI agent の表示を壊す ── tmux 実測 2026-07-08)。"""
+        ttyd = shutil.which("ttyd") or "/opt/homebrew/bin/ttyd"
+        tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+        if not os.path.isfile(ttyd) or not os.path.isfile(tmux):
+            return None, (501, "ttyd/tmux が無い(brew install ttyd tmux)")
+        # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
+        cmd = [tmux, "new-session", "-Ad", "-x", "220", "-y", "50", "-s", f"ivy-{name}"]
+        if cwd:
+            cmd += ["-c", cwd]
+        try:
+            subprocess.run(cmd, capture_output=True, timeout=10, cwd=ROOT)
+        except Exception:
+            return None, (502, "tmux session を作れない")
+        reg = term_registry()
+        if name in reg:
+            return f"http://127.0.0.1:{reg[name]}/", None
+        used = set(reg.values())
+        port = next((p for p in range(TERM_PORT_BASE, TERM_PORT_BASE + 9) if p not in used and not port_listening(p)), None)
+        if port is None:
+            return None, (507, "端末ポート(8091-8099)が満杯")
+        subprocess.Popen([ttyd, "-p", str(port), "-i", "127.0.0.1", "-W",
+                          tmux, "new", "-A", "-s", f"ivy-{name}"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, cwd=ROOT)
+        for _ in range(20):                     # 起動待ち(最大2秒)
+            if port_listening(port):
+                return f"http://127.0.0.1:{port}/", None
+            time.sleep(0.1)
+        return None, (502, "ttyd が起動しない")
+
     def _api_term(self, qs):
         # 名前つき端末を確保して URL を返す。設計 = orca の host-owned 原則の tmux 翻訳
         # (_dev/shell-analysis-2026-07-08.md): 真実は tmux session(ivy-<name>)・ttyd は view 配信・
@@ -503,32 +644,157 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         name = qs.get("name", ["main"])[0]
         if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
             return self._json(400, {"error": "端末名は [a-z0-9_-]{1,20}"})
-        ttyd = shutil.which("ttyd") or "/opt/homebrew/bin/ttyd"
-        tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
-        if not os.path.isfile(ttyd) or not os.path.isfile(tmux):
-            return self._json(501, {"error": "ttyd/tmux が無い(brew install ttyd tmux)"})
-        # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
-        try:
-            subprocess.run([tmux, "new-session", "-Ad", "-s", f"ivy-{name}"],
-                           capture_output=True, timeout=10, cwd=ROOT)
-        except Exception:
-            return self._json(502, {"error": "tmux session を作れない"})
+        url, err = self._ensure_term(name)
+        if err:
+            return self._json(err[0], {"error": err[1]})
+        return self._json(200, {"url": url, "name": name})
+
+    # ── ADE(Agent Development Environment)の口 ── 2026-07-08 夜間 yolo v2。
+    # 状態検出3層: 公式 claude agents --json(主柱)→ pane_title 分類(orca 移植)→ 静穏フォールバック。
+    # tmux target は常に f"=ivy-{name}:"(exact+コロン ── prefix 誤爆と silent-fail を封じる・実測 2026-07-08)。
+
+    def _api_agents(self):
+        panes = tmux_panes()
+        official = claude_agents_json()
         reg = term_registry()
-        if name in reg:
-            return self._json(200, {"url": f"http://127.0.0.1:{reg[name]}/", "name": name})
-        used = set(reg.values())
-        port = next((p for p in range(TERM_PORT_BASE, TERM_PORT_BASE + 9) if p not in used and not port_listening(p)), None)
-        if port is None:
-            return self._json(507, {"error": "端末ポート(8091-8099)が満杯"})
-        subprocess.Popen([ttyd, "-p", str(port), "-i", "127.0.0.1", "-W",
-                          tmux, "new", "-A", "-s", f"ivy-{name}"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True, cwd=ROOT)
-        for _ in range(20):                     # 起動待ち(最大2秒)
-            if port_listening(port):
-                return self._json(200, {"url": f"http://127.0.0.1:{port}/", "name": name})
-            time.sleep(0.1)
-        return self._json(502, {"error": "ttyd が起動しない"})
+        now = int(time.time())
+        agents = []
+        for p in panes:
+            st = classify_title(p["title"])                     # 第1層: タイトル分類(orca 移植・最も具体的な証拠)
+            if st is None and p["cmd"].lower() in _SHELLS:
+                st = "shell"                                    # 前面プロセスが shell = agent 不在(公式 API は見ない ──
+                                                                # 別の場所で走る同 cwd の claude session を移してしまう偽陽性)
+            if st is None:
+                off = official.get(os.path.realpath(p["cwd"]))  # 第2層: pane で何かが走っている時だけ公式 API と突き合わせ
+                if off:
+                    st = {"busy": "working", "idle": "idle"}.get(off["status"], off["status"])
+            if st is None:
+                st = "idle" if now - p["activity"] >= 3 else "working"   # 第3層: 3秒静穏
+            agents.append({"name": p["name"], "cwd": p["cwd"], "cmd": p["cmd"], "status": st,
+                           "title": p["title"][:120], "activity": p["activity"],
+                           "url": (f"http://127.0.0.1:{reg[p['name']]}/" if p["name"] in reg else None)})
+        return self._json(200, {"agents": agents})
+
+    def _read_body(self, length):
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            return None
+
+    def _api_agentspawn(self, length):
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        name = str(req.get("name", "")).strip()
+        cwd = os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT))
+        prompt = str(req.get("prompt", "")).strip()
+        mode = str(req.get("permission_mode", "default")).strip()
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
+            return self._json(400, {"error": "agent 名は [a-z0-9_-]{1,20}"})
+        if not (under_home(cwd) and os.path.isdir(cwd)):
+            return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
+        if mode not in ("default", "acceptEdits", "plan", "bypassPermissions"):
+            return self._json(400, {"error": "permission_mode が不正"})
+        if req.get("worktree"):
+            cwd, err = make_worktree(cwd, name)
+            if err:
+                return self._json(500, {"error": err})
+        # 初めての dir では Claude Code の trust ダイアログが出る ── 消さない(設定書き換えでの事前承認は
+        # permission classifier が拒否・その判断を尊重)。ダイアログは「入力待ち」として一覧に見え、
+        # 端末タブか steer 欄から人が答える。それが ADE として正しい姿。
+        url, err = self._ensure_term(name, cwd=cwd)
+        if err:
+            return self._json(err[0], {"error": err[1]})
+        cmdline = "claude" + (f" --permission-mode {mode}" if mode != "default" else "")
+        if prompt:
+            import shlex
+            cmdline += " " + shlex.quote(prompt)
+        target = f"=ivy-{name}:"
+        try:
+            subprocess.run([TMUX, "send-keys", "-t", target, "-l", cmdline], capture_output=True, timeout=5, check=True)
+            subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
+        except Exception:
+            return self._json(502, {"error": "起動コマンドを送れない(session は作成済み)"})
+        return self._json(200, {"name": name, "cwd": cwd, "url": url})
+
+    def _api_agentsend(self, length):
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        name, text = str(req.get("name", "")), str(req.get("text", ""))
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name) or not text.strip():
+            return self._json(400, {"error": "name か text が不正"})
+        target = f"=ivy-{name}:"
+        try:
+            if "\n" in text:                     # 複数行は bracketed paste(1つの入力として貼る・実測 2026-07-08)
+                subprocess.run([TMUX, "load-buffer", "-b", "ivybuf", "-"], input=text, text=True, capture_output=True, timeout=5, check=True)
+                subprocess.run([TMUX, "paste-buffer", "-p", "-b", "ivybuf", "-t", target], capture_output=True, timeout=5, check=True)
+            else:                                # -l = テキストとして送る(Enter 等のキー名誤爆を封じる)
+                subprocess.run([TMUX, "send-keys", "-t", target, "-l", text], capture_output=True, timeout=5, check=True)
+            subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
+        except Exception:
+            return self._json(404, {"error": "送れない(session が無いか死んでいる)"})
+        return self._json(200, {"ok": True})
+
+    def _api_agentkill(self, length):
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        name, mode = str(req.get("name", "")), str(req.get("mode", "interrupt"))
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
+            return self._json(400, {"error": "name が不正"})
+        target = f"=ivy-{name}:"
+        try:
+            if mode == "interrupt":
+                subprocess.run([TMUX, "send-keys", "-t", target, "C-c"], capture_output=True, timeout=5, check=True)
+            elif mode == "kill":
+                subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5, check=True)
+                subprocess.run(["pkill", "-f", f"ttyd.*ivy-{name}"], capture_output=True, timeout=5)
+            else:
+                return self._json(400, {"error": "mode は interrupt か kill"})
+        except Exception:
+            return self._json(404, {"error": "対象 session が無い"})
+        return self._json(200, {"ok": True})
+
+    def _api_agentdiff(self, qs):
+        name = qs.get("name", [""])[0]
+        pane = next((p for p in tmux_panes() if p["name"] == name), None)
+        if pane is None:
+            return self._json(404, {"error": "agent が見つからない"})
+        cwd = pane["cwd"]
+        def git(*args, timeout=15):
+            return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=timeout)
+        if git("rev-parse", "--is-inside-work-tree").returncode != 0:
+            return self._json(200, {"cwd": cwd, "git": False})
+        branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
+        base = git("config", f"branch.{branch}.base").stdout.strip()
+        if not base:                             # base 未設定なら HEAD 比較(作業ツリーの変化だけ見せる)
+            base = "HEAD"
+        mb = git("merge-base", base, "HEAD").stdout.strip() if base != "HEAD" else "HEAD"
+        stat = git("diff", "--numstat", "-M", mb).stdout
+        files = []
+        for line in stat.splitlines():
+            f = line.split("\t")
+            if len(f) == 3:
+                files.append({"add": f[0], "del": f[1], "path": f[2]})
+        untracked = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
+                     if l.startswith("?? ")]
+        patch = git("diff", mb).stdout
+        if len(patch) > 200_000:
+            patch = patch[:200_000] + "\n…(200KB で打ち切り)"
+        return self._json(200, {"cwd": cwd, "git": True, "branch": branch, "base": base,
+                                "files": files, "untracked": untracked, "patch": patch})
+
+    def _api_xlsx(self, qs):
+        path = os.path.realpath(qs.get("path", [""])[0])
+        if not (under_home(path) and os.path.isfile(path)):
+            return self._json(404, {"error": "not a HOME file"})
+        script = os.path.expanduser("~/.claude/skills/ivy/scripts/xlsx_to_json.py")
+        try:
+            out = subprocess.run([sys.executable, script, path], capture_output=True, text=True, timeout=30).stdout
+            return self._json(200, json.loads(out))
+        except Exception:
+            return self._json(502, {"error": "xlsx を読めない(scripts/xlsx_to_json.py の出力が不正)"})
 
     def _api_open(self, length):
         try:
@@ -605,6 +871,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._chatappend(length)
         if path == "/api/open":
             return self._api_open(length)
+        if path == "/api/agentspawn":
+            return self._api_agentspawn(length)
+        if path == "/api/agentsend":
+            return self._api_agentsend(length)
+        if path == "/api/agentkill":
+            return self._api_agentkill(length)
         if path == "/api/upload":
             return self._api_upload(length)
         return self._json(404, {"error": "unknown endpoint"})
