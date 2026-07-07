@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 二重面の収束 ── Q-lv-収束(a 殻痩せ / b fork / c 上流提案 / d 現状維持 / e workbench 回帰 / f Orca を1窓の殻に=owner 提案・端末まで呑む唯一の択)。判定基準=人が見張る面の数。次の一手=(f) の無 build 実測(Orca install→端末+browser タブ同居→1日 dogfood)を owner が承認するか。
+- P0 二重面の収束 ── Q-lv-収束(a〜e / f Orca 1窓 / g1 workbench に端末タブ=自作統合の最小形 / g2 独立アプリ自作)。判定基準=人が見張る面の数。安く試せる2つ: f=install のみ・g1=時間単位の小工事。g2 は g1/f の実測後に判定。
 - P1 playbook 型 contextual disclosure(reference/ の必要時開示)── 決着(b) 先行して作る。
 
 ## Deferred(lavish 関連)
