@@ -1,6 +1,6 @@
 ---
 name: ivy
-description: 人が意思決定を行う単一の HTML ワークベンチ。agent が生成した view を1箇所で開き、ページ上の刺し→送信で agent を起こして畳む poll 会話で駆動する。3つの genre を同居させる ── いま動く仕組みの図(logic)・作る前に決める問いの木(grill)・判定結果の一覧(review)。IDE 形式(左フォルダ / 中タブ / 右 grill)+ 全 repo の view server を lsof で集約。単体完結 skill(render/serve/刺し層を自前で持つ)。トリガ = ワークベンチを起動・利用・拡張する / 仕組みを1枚の図に起こす・最新化する(旧 throughline)/ 設計をストレステストする・grill する・step back する・「そもそも要るのか」を問う(旧 grill-me)/ 判定結果を一覧で見せる。`sh ~/.claude/skills/ivy/.ivy/serve.sh` で :8090 に立つ。
+description: 人が意思決定を行う単一の HTML ワークベンチ。agent が生成した view を1箇所で開き、ページ上の刺し→送信で agent を起こして畳む poll 会話で駆動する。3つの genre を同居させる ── いま動く仕組みの図(logic)・作る前に決める問いの木(grill)・判定結果の一覧(review)。IDE 形式(左フォルダ / 中タブ / 右 grill)+ 全 repo の view server を lsof で集約。単体完結 skill(render/serve/刺し層を自前で持つ)。判定の GT 背骨 review-server skill とは別物(あれは判定台帳・ivy は意思決定面)。トリガ = ワークベンチを起動・利用・拡張する / 仕組みを1枚の図に起こす・最新化する(旧 throughline)/ 設計をストレステストする・grill する・step back する・「そもそも要るのか」を問う(旧 grill-me)/ 判定結果を一覧で見せる。`sh ~/.claude/skills/ivy/.ivy/serve.sh` で :8090 に立つ。
 ---
 
 Ivy は人の意思決定面。agent が焼いた view を開き、人がページ上で刺して送ると agent が起きて畳む。器の操作(開く・クリックで刺す・右下で送信)は全 genre 共通で、genre ごとに違うのは中身の見せ方と畳み方だけ。
@@ -21,14 +21,14 @@ Ivy は人の意思決定面。agent が焼いた view を開き、人がペー�
 - 送信 = 各 view の右下1個。view の送信成功が親へ 'ivy:sent' → workbench の自由記述(⌥クリック刺し含む)が相乗りで流れる(空なら黙る)。workbench の strikes = .ivy/workbench.strikes.md。添付3経路 = Files ツリー D&D / OS ファイル D&D / 📎 ボタン。
 - 実行キューの木(.ivy/decision-ivy-dogfooding.html): ivy/TODO.md と同期する常設の面。真実は TODO.md、木上の回答は畳み時に TODO/decisions へ書き戻す。凍結しない ── 全緑放置は木の失敗。TODO の鏡にしない ── 各項目に本物の疑問(gate)をぶら下げる。疑問符付きの言い換えだけは焼き直しで失敗(reference/grill-genre.md「実行キューの木」)。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO.md に1行起票する(冗長な代行より相手 stream の queue に残す)。
-- watcher: 空 strikes を見張る background task を harness 追跡で起動する(nohup 切り離しは exit が通知されず沈黙する ── bugs/2026-07-07_watcher-wake-silent.md)。恒久解 = fold-worker 化。
+- watcher: 空 strikes を見張る background task を harness 追跡で起動する(nohup 切り離しは exit が通知されず沈黙する ── bugs/2026-07-07_watcher-wake-silent.md)。
 - agent チャット面(.ivy/agent-chat.md)は追記のみ。人の送信は POST /api/chatappend(read-modify-write は競合で取りこぼす)、agent の返答も `## agent` を末尾に追記するだけ ── 過去を書き換えない/並べ替えない。送信は .ivy/agent-chat.strikes.md を起こす。差分は各 view の `<name>.seen.html`(前回見た版)と今を比べる(commit 基準にしない)。
 
 ## 確定制約(実装時に従う)
 
 - 相互作用面は poll 送信のみ。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
 - 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。刺し層は canonical 単一ソース ivy/templates/strike-layer.js を配信時展開(手写しコピー禁止・genre 差は `<main>` の data 属性)。
-- genre は後から型を足せる第一級の拡張枠。第一陣 = grill / logic / review(owner 決定 2026-07-07・旧称 decision=grill)。
-- 資料名の規則 = `<repo>-<genre>-<yyyymmdd>`(genre ∈ grill/logic/review・日付は作成時に固定し更新では変えない)。既存の live view(logic-ivy・decision-ivy-dogfooding・logic-tokens)は識別子なので当面そのまま ── 規則は新規 view に適用。
-- 判定レビューは案件ごとの bespoke UI を作らず、この poll 機構に1 genre として吸収する。judge-loop の GT 背骨である review-server skill とは別物 ── あれは消さない。
+- genre は後から型を足せる第一級の拡張枠。第一陣 = grill / logic / review。
+- 新規 view の名前は `<repo>-<genre>-<yyyymmdd>`(genre ∈ grill/logic/review・日付は作成時に固定)。既存 live view のファイル名は識別子なので改名しない。
+- 判定レビューは案件ごとの bespoke UI を作らず、この poll 機構に1 genre として吸収する(review-server の GT 台帳とは別系統)。
 - ivy は単体完結する ── render/serve/刺し層を自前で持ち、他 skill を実行時に参照しない。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
