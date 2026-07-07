@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  grill-me TEMPLATE — 問いの木(意思決定の面)。
+  ivy decision genre TEMPLATE — 問いの木(意思決定の面)。
   目的 = 出戻りの最小化。決定の全枝を問いの木で先出しし、人がページ上で答える。
   1問1答はしない。推し(recommendation)は出さない(anchor bias — owner call 2026-07-04)。
   描画(CSS/JS)は触らない ── 中身(<main>)だけ差し替える。
@@ -13,8 +13,8 @@
   - 灰(.node.root) = 根(狙い)。些末で可逆な物は自分で決めて done で可視に。
 
   ループ(ページ駆動・chat は沈黙が既定):
-  - <main> の data-strikes に repo ルート相対の `.lavish/decision-<slug>.strikes.md` を刻み、
-    空ファイルを同時に作る。throughline の serve.py 越しに開くと、どの要素もクリックで
+  - <main> の data-strikes に repo ルート相対の `.ivy/decision-<slug>.strikes.md` を刻み、
+    空ファイルを同時に作る。ivy の serve 越しに開くと、どの要素もクリックで
     一言欄が生え、下書きは localStorage に自動保持(reload で消えない)、右下の送信ボタンで
     strikes ファイルへ保存される(Cmd+S は無い)。
   - ページを書いた/更新したら、strikes ファイルが空でなくなるのを見張る background watcher を
@@ -80,7 +80,7 @@
 </style>
 </head>
 <body>
-<main data-strikes="(.lavish/decision-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
+<main data-strikes="(.ivy/decision-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
   <!-- ▼▼▼ ここから下(本文)を実際の決定に置き換える ▼▼▼ -->
 
   <div class="node root" data-k="狙い">
@@ -112,12 +112,12 @@
 <!-- ivy:strike-layer gen=2 -->
 <script>
 // ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
-// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
-//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
+//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh ~/.claude/skills/ivy/.ivy/serve.sh)
 //   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
 //   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
 (function(){
@@ -128,7 +128,7 @@
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
-    serve: main.getAttribute('data-serve-cmd') || 'sh .lavish/serve.sh',
+    serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
     alt: main.getAttribute('data-strike-alt') === '1',
     float: main.getAttribute('data-strike-float') === '1'
   };

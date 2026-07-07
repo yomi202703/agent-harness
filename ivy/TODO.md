@@ -17,4 +17,5 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 - bugs/ 全 repo 必須の global 反映。[owner が再開を号令したら]
 - 「機構更新=関連ドキュメント同時更新」の規約化の置き場。[owner が置き場を決めたら]
 - 別 repo への開放(乾き条件 = Active 完走 + TODO が横断展開以外空)。[乾き条件が満ちたら]
-- 物理 fold(ivy 自蔵化 → 旧 skill 抹消): ivy を単体完結させ、grill-me・throughline・reviewserver を skill として消す + .lavish→.ivy を全 repo 一斉改名。目的 = grep で見つかる古い入口を最小化し AI の迷いを止める(decision-physical-fold・decisions.md 2026-07-07)。[logic 図(③)完了後]
+- 他プロジェクトの .lavish→.ivy 改名(別パス): hotaru・lab_akatsuki・agentic-engineering 等6 repo・稼働 server 2つを止めて行う。ivy 本体は両対応で動くので機能上は不要・grep 削減のため。[各 repo の stream が着手 or owner が横断号令]
+（済: ivy 単体完結 + grill-me/throughline 抹消 + 6 skill の参照張替 = 2026-07-07 実装。reviewserver は judge-loop の GT 背骨なので削除対象外。詳細 decisions.md）

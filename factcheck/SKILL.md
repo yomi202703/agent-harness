@@ -3,7 +3,7 @@ name: factcheck
 description: Stand up the separate, firewalled blind-review handover package handed to external reviewers — capture independent human verdicts on each unit (judge the case by confronting evidence, not agree/disagree with a machine), persist them internally, and flow them back to the developer server on one ingestion path. The blind GT-creation half of a no-ground-truth judgment loop, as its own self-contained deliverable. Owns: firewall by absence (the package ships no machine answers and no judge code, so concealment is structural — not a render-time guard, not a login), contract generated from a single source, reviewer-minimal surface, one verified distribution command plus a doctor preflight. Use to build or restructure the blind reviewer handover package, or when handing units to an external fact-checker. Triggers — "/factcheck".
 ---
 
-Stand up the blind reviewer handover package. Start from `template/` (runnable, stdlib only): `build_package.py` generates `dist/` from `source/` (no answers), `fc_server.py` serves the blind surface, `--export` is the operator's flow-back. Fire grill-me for every fork.
+Stand up the blind reviewer handover package. Start from `template/` (runnable, stdlib only): `build_package.py` generates `dist/` from `source/` (no answers), `fc_server.py` serves the blind surface, `--export` is the operator's flow-back. Fire ivy (grill) for every fork.
 
 review-server is developer-only and hosts no blind route; blind GT-creation is here. The firewall is structural — by absence, not a render-time guard.
 
@@ -19,7 +19,7 @@ The shared invariants live in review-server (S1–S12); re-owning them here re-c
 - Reviewer-minimal surface. Show only what the reviewer does: judge + reason + evidence, and their own progress. Verdicts persist internally on commit; there is no export button on the reviewer surface, since collecting the GT back is an operator action. After commit, advance straight to the next unit.
 - One verified distribution (S10). `build_package.py` is the operator's packaging step; a doctor preflight validates the receiving side with the real parser before the handoff is done.
 
-## Forks — fire grill-me, never pre-decide
+## Forks — fire ivy (grill), never pre-decide
 The package's form has settled; defer these until a real campaign forces them:
 - vocabulary & cardinality (the example ships one axis, ○/△/×; meaning and wording are per-case, in the source contract);
 - auth strength / reviewer attribution (default none; wire login/named reviewers only when several untrusted external reviewers need sequestration or attribution);
@@ -27,7 +27,7 @@ The package's form has settled; defer these until a real campaign forces them:
 - multi-reviewer aggregation.
 
 ## Composition
-- Every fork → grill-me.
+- Every fork → ivy (grill).
 - Shared GT invariants + the dev `/diag` where divergence reassembles after flow-back → review-server (composed; S2/S6/S9).
 - Invoked by judge-loop P2 (the human loop) as the separate-deliverable choice for the GT-creation surface.
 - Source preprocessing for what the reviewer reads → xlsx-router, pdf-to-md.

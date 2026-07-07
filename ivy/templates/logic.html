@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!--
-  throughline TEMPLATE — ロジックの説明(今この仕組みはどう動くか)を1枚の「図」で見せる。
+  ivy logic genre TEMPLATE — ロジックの説明(今この仕組みはどう動くか)を1枚の「図」で見せる。
   文字で覆わず、構造は図で見せる。描画(CSS)は触らない ── 中身(<main> の board と .pr)だけ差し替える。
 
   作りの要:
@@ -32,7 +32,7 @@
   - 背景トグル(details.why)     : 任意。ある決まりが「過去にこう決めたから今こう」な時、その背景を畳んで添える。
                                  .pin や .frame-cap の中に置く。JS 不要の素の <details>・既定は閉。
                                  今の選択への「なぜ?」で、時系列の物語ではない。背景の無い決まりには付けない。
-  - data-strikes(<main>)       : repo ルート相対の `.lavish/logic-<slug>.strikes.md` に差し替え、空ファイルを
+  - data-strikes(<main>)       : repo ルート相対の `.ivy/logic-<slug>.strikes.md` に差し替え、空ファイルを
                                  同時に作る。serve.py 越しに開くと任意の要素クリックで一言が書け、右下の送信で
                                  strikes ファイルへ入る(agent が起きて畳む)。任意で .node/.pin/.branch に
                                  data-k="短い名" を刻むと刺しの錨が安定する。
@@ -152,7 +152,7 @@
   <h1>(仕組みの名) — この仕組みはどう動くか</h1>
   <div class="sub">状態の羅列でなく「今こう動く」を1枚の図で。決まりは図に溶かし、駆動プロンプトは下に全文そのまま。</div>
 </header>
-<main data-strikes="(.lavish/logic-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)">
+<main data-strikes="(.ivy/logic-<slug>.strikes.md — repo ルート相対に差し替え、空ファイルを同時に作る)">
   <!-- ▼▼▼ ここから下(本文)を実際の仕組みに置き換える ▼▼▼ -->
   <div class="stamp" data-hash-src="(ハッシュ対象のソースファイル列 — repo ルート相対・空白区切りに差し替え)">
     <span>ソースの版 <span class="rev">(hash)</span></span><span>(日時) 時点</span>
@@ -278,12 +278,12 @@
 <!-- ivy:strike-layer gen=2 -->
 <script>
 // ivy strike-layer — 刺し層の canonical(単一ソース)。gen=2
-// 焼き時(throughline/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
-//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh .lavish/serve.sh)
+//   data-serve-cmd      復旧手順に埋める serve コマンド(既定: sh ~/.claude/skills/ivy/.ivy/serve.sh)
 //   data-strike-alt     "1" = ⌥クリックの時だけ刺し欄を開く(通常クリックが操作のアプリ面用)
 //   data-strike-float   "1" = 自由記述を浮きパネル(free-wrap+✎トグル)にする(アプリ面用)
 (function(){
@@ -294,7 +294,7 @@
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す。ページが変わったら Cmd-R',
-    serve: main.getAttribute('data-serve-cmd') || 'sh .lavish/serve.sh',
+    serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
     alt: main.getAttribute('data-strike-alt') === '1',
     float: main.getAttribute('data-strike-float') === '1'
   };

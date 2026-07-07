@@ -1,6 +1,6 @@
 ---
 name: skill-shape
-description: Author and reshape Claude Code skills — the discipline of writing a SKILL.md as a thin, forward instruction to the instance that will execute it, not a README. Kills the bloat: README-voice, dragged-in history and past versions, defensive hedging about irrelevant conflicts and edge cases, and WHY that belongs in maintenance notes. Ecosystem-independent core: the three-audience split (description→router, body→executor, supporting files→on-demand, maintenance→never loaded), the runtime-vs-maintenance directory contract, and a ship gate. Pair with grill-me when you also need to decide whether the skill should exist. Use when creating, reviewing, tightening, or de-bloating a skill or its SKILL.md. Triggers — "/skill-shape".
+description: Author and reshape Claude Code skills — the discipline of writing a SKILL.md as a thin, forward instruction to the instance that will execute it, not a README. Kills the bloat: README-voice, dragged-in history and past versions, defensive hedging about irrelevant conflicts and edge cases, and WHY that belongs in maintenance notes. Ecosystem-independent core: the three-audience split (description→router, body→executor, supporting files→on-demand, maintenance→never loaded), the runtime-vs-maintenance directory contract, and a ship gate. Pair with ivy (grill) when you also need to decide whether the skill should exist. Use when creating, reviewing, tightening, or de-bloating a skill or its SKILL.md. Triggers — "/skill-shape".
 ---
 
 # skill-shape
@@ -9,7 +9,7 @@ A SKILL.md is a forward instruction to the model instance that will execute it �
 
 ## Scope
 - Shapes one skill: its body, its description, its directory.
-- Does not decide whether the skill should exist. Invoke grill-me alongside for that.
+- Does not decide whether the skill should exist. Invoke ivy (grill) alongside for that.
 - Present the result as a diff; the author ratifies. Do not silently overwrite.
 
 ## Skill or ambient — decide before you shape

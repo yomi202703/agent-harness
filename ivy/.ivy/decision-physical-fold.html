@@ -71,12 +71,12 @@
     <div class="node done" data-k="D-なぜ">
       <div class="q">なぜやるか(見える成果)</div>
       <div class="a"><span class="you">「完全独立化。最大の課題は AI が迷うこと。grill や throughline が選択肢として残っていると、AI が grep で楽をして古い実装を選んでしまう。grep で引っかかる候補を最小化するのが設計の肝」</span><br>
-      成果は「内部がきれいになる」ではなく「AI が古い実装を拾って迷うのが止まる」こと。だから grill・throughline・reviewserver を skill として早く消す ── 探して見つかる古い入口を無くす。</div>
+      成果は「内部がきれいになる」ではなく「AI が古い実装を拾って迷うのが止まる」こと。だから grill・throughline を skill として消す ── 探して見つかる古い入口を無くす。(reviewserver は消さない ── judge-loop の GT 背骨で別物。ここは判定 view を poll に畳む話。)</div>
     </div>
     <div class="node done" data-k="D-やること">
       <div class="q">やること</div>
       <div class="a">・ivy を単体で完結させる。今 ivy が throughline から借りている送信レイヤーと配信の仕組みを、ivy 自身に持たせる。<span class="you">「throughline 側の整合性を確保する必要はない。ivy skill を作り切れば済む」</span><br>
-      ・作り切ったら grill・throughline・reviewserver を skill として消す。<br>
+      ・作り切ったら grill・throughline を skill として消す(reviewserver は残す ── GT 背骨で別物)。<br>
       ・古い置き場所の名前(.lavish)を全プロジェクトで新しい名前(.ivy)に統一する ── 半端に両対応で残さない。<span class="you">「名の統一そのものに価値がある」</span><br>
       ・古い決まり(file:// で開く前提など)の書き換えも、この畳み込みと一緒にやる。</div>
     </div>
