@@ -115,13 +115,16 @@
   <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
 </main>
-<!-- ivy:strike-layer gen=3 -->
+<!-- ivy:strike-layer gen=4 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=3
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=4
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
-// gen=3: lavish-axi 配信下では沈黙(注記面は lavish SDK が持つ・(c) 決着 2026-07-08)+
-//        送信成功時に入力欄を空にする(畳んだ刺しの復活防止・bugs/2026-07-08_folded-strike-resent-from-browser-state.md)
+// gen=3: lavish-axi 配信下では沈黙+送信成功時に入力欄クリア(復活防止)
+// gen=4: lavish 代替の自前化(2026-07-08 夜間 yolo v2)──
+//        text-range 刺し(選択文字列+range anchor)/ layout 監査(overflow・clipped-text →
+//        /api/layoutreport・strikes と混ぜない)/ live reload(SSE /api/viewevents・scroll 復元)。
+//        selector 生成・range anchor・監査判定は lavish-axi(MIT, Copyright (c) 2026 Kun Chen)からの移植。
 // genre 差は <main> の data 属性で渡す ── コード分岐・派生コピーを持たない:
 //   data-strike-header  strikes 先頭行(既定: logic 図向け)
 //   data-sent-msg       送信成功メッセージ(既定: 「直す」)
@@ -189,9 +192,65 @@
     if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
     parts[0].split('\n').forEach(function(line){
       var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
-      if (m) (st.rows[m[1]] = st.rows[m[1]] || {}).note = m[2];
+      if (!m) return;
+      var note = m[2], range = null;
+      var m2 = note.match(/^(.*?)\s*⟦(.*)⟧\s*$/);   // text-range の機械部(serialize と対)
+      if (m2) { note = m2[1]; range = m2[2]; }
+      st.rows[m[1]] = {note: note, range: range};
     });
     return st;
+  }
+
+  /* ── selector / range anchor(lavish-axi artifact-sdk.js からの移植・MIT)── */
+  function cssSelector(el){
+    if (!el || !el.tagName) return '';
+    var parts = [], node = el;
+    while (node && node.nodeType === 1 && parts.length < 5) {
+      var part = node.tagName.toLowerCase();
+      if (node.id) { parts.unshift(part + '#' + CSS.escape(node.id)); break; }
+      var parent = node.parentElement;
+      if (parent) {
+        var same = Array.prototype.filter.call(parent.children, function(x){ return x.tagName === node.tagName; });
+        if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(node) + 1) + ')';
+      }
+      parts.unshift(part);
+      node = parent;
+    }
+    return parts.join(' > ');
+  }
+  function closestElement(node){
+    if (!node) return document.body;
+    if (node.nodeType === 1) return node;
+    return node.parentElement || document.body;
+  }
+  function nodePath(node, root){
+    var path = [], current = node;
+    while (current && current !== root) {
+      var p = current.parentNode;
+      if (!p) break;
+      path.unshift(Array.prototype.indexOf.call(p.childNodes, current));
+      current = p;
+    }
+    return path;
+  }
+  function rangeBoundary(node, offset){
+    var el = closestElement(node);
+    return {selector: cssSelector(el), path: nodePath(node, el), offset: Number(offset) || 0};
+  }
+  function textSelectionContext(selection){
+    if (!selection || selection.rangeCount === 0) return null;
+    var range = selection.getRangeAt(0);
+    var text = selection.toString().trim().replace(/\s+/g, ' ');
+    if (range.collapsed || !text) return null;
+    var ancestor = closestElement(range.commonAncestorContainer);
+    if (ancestor.closest && ancestor.closest('.anno-ui, input, textarea, button, select')) return null;
+    return {
+      text: text,
+      element: ancestor,
+      target: {type: 'text-range', text: text, selector: cssSelector(ancestor),
+               start: rangeBoundary(range.startContainer, range.startOffset),
+               end: rangeBoundary(range.endContainer, range.endOffset)}
+    };
   }
   function draft(){
     var d = {rows: {}, free: freeTa ? freeTa.value : ''};
@@ -234,12 +293,25 @@
       if (!st.free && saved.free) st.free = saved.free;
     }
     Object.keys(st.rows).forEach(function(key){
-      state[key] = {note: st.rows[key].note};
+      state[key] = {note: st.rows[key].note, range: st.rows[key].range};
       var el = null;
       try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
       if (el) openUI(el, key, false);   // 要素に紐づかない指しも state に残り、送信で消えない
     });
+    var ignoreNextClick = false;        // 選択刺しの mouseup 直後の click を1回だけ握り潰す(lavish の共存パターン)
+    document.addEventListener('mouseup', function(e){
+      if (P.alt && !e.altKey) return;
+      if (e.target.closest && e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
+      var ctx = textSelectionContext(window.getSelection());
+      if (!ctx) return;
+      ignoreNextClick = true;
+      var key = '文:' + ctx.text.slice(0, 40);
+      var s = state[key] = state[key] || {};
+      s.range = JSON.stringify(ctx.target);
+      openUI(ctx.element, key, true);
+    });
     document.addEventListener('click', function(e){
+      if (ignoreNextClick) { ignoreNextClick = false; return; }
       if (P.alt && !e.altKey) return;
       if (e.target.closest('a, button, input, textarea, .anno-ui, summary')) return;
       var t = keyFor(e.target);
@@ -271,7 +343,7 @@
     Object.keys(state).forEach(function(key){
       var s = state[key];
       var n = s.ui ? s.ui.noteEl.value.trim() : (s.note || '');
-      if (n) out.push('- [' + key + '] メモ: ' + n);
+      if (n) out.push('- [' + key + '] メモ: ' + n + (s.range ? ' ⟦' + s.range + '⟧' : ''));
     });
     out.push('## 自由記述');
     out.push(freeTa.value.trim());
@@ -293,7 +365,7 @@
       // 送った=手元から出た ── 入力欄と state を空にする(畳んだ刺しが次の送信で復活するのを防ぐ)
       Object.keys(state).forEach(function(k){
         var s = state[k];
-        s.note = '';
+        s.note = ''; s.range = null;
         if (s.ui) s.ui.noteEl.value = '';
       });
       if (freeTa) freeTa.value = '';
@@ -307,6 +379,113 @@
       dead('送信がサーバーに届かない。serve が落ちている。' + P.serve + ' で立て直して再送(入力は下書きとして自動保持済み)');
     }
   }
+
+  /* ── live reload(SSE /api/viewevents・gen=4)── agent が畳んだら手を触れずに新しい版が出る。
+     scroll は sessionStorage で復元。lavish 配信下はここに来ない(冒頭で沈黙済み)。 */
+  var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
+  try {
+    var sc = JSON.parse(sessionStorage.getItem('ivy-scroll:' + VIEW_NAME) || 'null');
+    if (sc) window.scrollTo(sc.x || 0, sc.y || 0);
+  } catch (eR) {}
+  try {
+    var es = new EventSource('/api/viewevents?name=' + encodeURIComponent(VIEW_NAME));
+    es.addEventListener('reload', function(){
+      try { sessionStorage.setItem('ivy-scroll:' + VIEW_NAME, JSON.stringify({x: window.scrollX, y: window.scrollY})); } catch (eS) {}
+      location.reload();
+    });
+  } catch (eE) {}
+
+  /* ── layout 監査(gen=4・lavish artifact-sdk の縮退移植: page/element overflow・clipped-text。
+     overlapping-text は v1 で見送り)── 所見は /api/layoutreport へ(strikes と混ぜない)。
+     error があればページ上部に黄バナー。同一所見の再送はしない(signature)。 */
+  var AUDIT_EPS = 1, AUDIT_ERR_PX = 4, lastAuditSig = null;
+  function isScroller(el){
+    var o = getComputedStyle(el).overflowX;
+    return o === 'auto' || o === 'scroll';
+  }
+  function auditLayout(){
+    var findings = [], seen = {};
+    var vw = document.documentElement.clientWidth;
+    var pageOver = document.documentElement.scrollWidth - vw;
+    if (pageOver > AUDIT_EPS) {
+      findings.push({selector: 'html', kind: 'page-horizontal-overflow', overflowPx: Math.round(pageOver * 10) / 10,
+                     viewportWidth: vw, severity: pageOver > AUDIT_ERR_PX ? 'error' : 'warning'});
+    }
+    var els = document.querySelectorAll('body *');
+    for (var i = 0; i < els.length && i < 800; i++) {
+      var el = els[i];
+      if (el.closest && el.closest('.anno-ui, .strike-save, .send, .poll-dead, .free-wrap')) continue;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      var r = el.getBoundingClientRect();
+      if (r.width * r.height <= 0) continue;
+      var hasText = (el.innerText || '').trim().length > 0;
+      var truncated = cs.textOverflow === 'ellipsis' || parseInt(cs.webkitLineClamp) > 0;
+      // 水平
+      var hx = el.scrollWidth - el.clientWidth;
+      if (el.clientWidth > 0 && hx > AUDIT_EPS && !isScroller(el)) {
+        var node = el.parentElement, inScroller = false;
+        while (node && node !== document.body) { if (isScroller(node)) { inScroller = true; break; } node = node.parentElement; }
+        if (!inScroller) {
+          var clips = hasText && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && !truncated;
+          var kind = clips ? 'clipped-text' : 'element-scroll-overflow';
+          var k = kind + ':' + cssSelector(el);
+          if (!seen[k]) {
+            seen[k] = 1;
+            findings.push({selector: cssSelector(el), kind: kind, overflowPx: Math.round(hx * 10) / 10,
+                           viewportWidth: vw, severity: clips || hx > AUDIT_ERR_PX ? 'error' : 'warning'});
+          }
+        }
+      }
+      // 垂直(clipped-text のみ・スクロール可能は意図とみなす)
+      var vy = el.scrollHeight - el.clientHeight;
+      var oy = cs.overflowY;
+      if (el.clientHeight > 0 && vy > AUDIT_EPS && hasText && !truncated && (oy === 'hidden' || oy === 'clip')) {
+        var k2 = 'clipped-text:' + cssSelector(el);
+        if (!seen[k2]) {
+          seen[k2] = 1;
+          findings.push({selector: cssSelector(el), kind: 'clipped-text', overflowPx: Math.round(vy * 10) / 10,
+                         viewportWidth: vw, severity: 'error'});
+        }
+      }
+    }
+    return findings;
+  }
+  function runAudit(){
+    var findings = auditLayout();
+    var sig = JSON.stringify(findings);
+    if (sig === lastAuditSig) return;
+    lastAuditSig = sig;
+    var errs = findings.filter(function(f){ return f.severity === 'error'; });
+    var b = document.getElementById('ivy-layout-banner');
+    if (errs.length) {
+      if (!b) {
+        b = document.createElement('div');
+        b.id = 'ivy-layout-banner';
+        b.style.cssText = 'position:sticky;top:0;z-index:98;background:#fff8e6;color:#8a6d1a;border-bottom:1px solid #efd98a;font-size:12px;padding:6px 24px;cursor:pointer';
+        b.title = 'クリックで消す';
+        b.addEventListener('click', function(){ b.remove(); });
+        document.body.prepend(b);
+      }
+      b.textContent = '⚠ layout: ' + errs.length + ' 件(' + errs[0].kind + ' 等)── agent へ報告済み';
+    } else if (b) { b.remove(); }
+    fetch('/api/layoutreport', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: VIEW_NAME, findings: findings})}).catch(function(){});
+  }
+  function scheduleAudit(){
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
+      .catch(function(){})
+      .then(function(){
+        requestAnimationFrame(function(){ requestAnimationFrame(runAudit); });
+      });
+  }
+  scheduleAudit();
+  window.addEventListener('load', scheduleAudit, {once: true});
+  var auditRz = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(auditRz);
+    auditRz = setTimeout(scheduleAudit, 300);
+  }, {passive: true});
 })();
 </script>
 <!-- /ivy:strike-layer -->

@@ -486,6 +486,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_agentdiff(qs)
         if parsed.path == "/api/xlsx":
             return self._api_xlsx(qs)
+        if parsed.path == "/api/viewevents":
+            return self._api_viewevents(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -785,6 +787,50 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"cwd": cwd, "git": True, "branch": branch, "base": base,
                                 "files": files, "untracked": untracked, "patch": patch})
 
+    def _api_viewevents(self, qs):
+        # SSE: view ファイルの mtime を1秒間隔で見て、変わったら reload イベントを押す(live reload・
+        # scroll 復元は client 側)。lavish の chokidar→SSE の stdlib 縮退版。10分で切る(client が自動再接続)。
+        path = self._view_path(qs.get("name", [""])[0])
+        if path is None:
+            return self._json(404, {"error": "view not found on this server"})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        try:
+            last = os.path.getmtime(path)
+            for i in range(600):
+                time.sleep(1)
+                try:
+                    m = os.path.getmtime(path)
+                except OSError:
+                    break
+                if m != last:
+                    last = m
+                    self.wfile.write(b"event: reload\ndata: {}\n\n")
+                    self.wfile.flush()
+                elif i % 15 == 0:
+                    self.wfile.write(b": hb\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _api_layoutreport(self, length):
+        # 刺し層 gen=4 の layout 監査所見の受け口。<view>.layout.json に書く(strikes と混ぜない ──
+        # 人の刺しの畳みと機械所見のレビューを分離)。agent は畳みの際にこのファイルを読む。
+        req = self._read_body(length)
+        if req is None:
+            return self._json(400, {"error": "bad request body"})
+        path = self._view_path(str(req.get("name", "")))
+        if path is None:
+            return self._json(404, {"error": "view not found on this server"})
+        out = path[:-5] + ".layout.json" if path.endswith(".html") else path + ".layout.json"
+        with open(out, "w", encoding="utf-8") as f:
+            json.dump({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "findings": req.get("findings", [])},
+                      f, ensure_ascii=False, indent=1)
+        return self._json(200, {"ok": True})
+
     def _api_xlsx(self, qs):
         path = os.path.realpath(qs.get("path", [""])[0])
         if not (under_home(path) and os.path.isfile(path)):
@@ -877,6 +923,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_agentsend(length)
         if path == "/api/agentkill":
             return self._api_agentkill(length)
+        if path == "/api/layoutreport":
+            return self._api_layoutreport(length)
         if path == "/api/upload":
             return self._api_upload(length)
         return self._json(404, {"error": "unknown endpoint"})

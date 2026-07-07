@@ -1,0 +1,10 @@
+{
+ "ts": "2026-07-08T02:38:26",
+ "findings": [
+  {
+   "selector": "html",
+   "kind": "test",
+   "severity": "warning"
+  }
+ ]
+}
