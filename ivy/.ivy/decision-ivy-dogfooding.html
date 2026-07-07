@@ -143,7 +143,7 @@
   </div>
 
   <div class="node root" data-k="根:lavish取り込み">
-    <div class="q">lavish-axi 機構の取り込み ── 方式は決着・範囲と個別設計が開いた問い</div>
+    <div class="q">lavish-axi 機構の取り込み ── 個別8問は刺しで決着・器の1問(Q-lv-器)だけが開いている</div>
     <div class="from">← owner「素直に、lavish の機構を極力 /ivy に取り込み洗練させる」(2026-07-08)。発端 = orca / lavish-axi の clone 精査セッション。</div>
   </div>
   <div class="kids">
@@ -151,35 +151,30 @@
       <div class="a">MIT の npx CLI(kunchenguid/lavish-axi)。agent が書いた HTML を local browser で開き、要素・選択文字列・Mermaid ノードに注記して long-poll で agent へ返す ── ivy の serve+刺し+poll と同型(第1層)。加えて: layout 監査(overflow/clip/重なり→agent へ返す)・agent presence 表示・scroll 位置保存の live reload・export(資産 inline の単一化)・share(ht-ml.app 公開)・playbooks(genre 別作法の CLI 開示)。第2層は持たない ── plan playbook が「解決した open question は artifact から消せ」= 決着を凍結して残す ivy と正反対。state dir は ~/.lavish-axi(ivy 旧称 .lavish と同系の名)。</div></div>
     <div class="node done" data-k="A-lv-方式"><div class="q">依存(npx で上に乗る)か、機構の取り込み(自前再実装)か?</div>
       <div class="a"><span class="you">owner「素直に、lavish の機構を極力 /ivy に取り込み洗練させる」</span> → 取り込み。依存案(第1層を lavish に明け渡し ivy は第2層だけ持つ)は agent が提示したが不採用。単体完結の床(実行時に他 skill・外部 CLI を参照しない)と整合。MIT ゆえ吸収は合法(コード転用時はライセンス表記のみ)。</div></div>
-    <div class="node open" data-k="Q-lv-範囲"><div class="q">「極力」の範囲 ── 全機構か、選別か。選別ならどの基準か</div>
-      <div class="a">事実: lavish は製品規模(SDK/server/chrome の分層・テスト13本)。全部吸うと手書き templates/ の保守面積が数倍になる。下の候補は「床と衝突なし4件」「床と緊張4件」「床と衝突(事実)4件」に分かれた。</div>
-      <div class="opt">(a) 第2層(決定 governance の loop)を強くする機構だけ / (b) 床と衝突しない機構は全部 / (c) 文字通り極力全部(衝突する床の方を個別に見直す)</div>
+    <div class="node done" data-k="Q-lv-範囲"><div class="q">「極力」の範囲 ── 全機構か、選別か</div>
+      <div class="a"><span class="you">owner「本質的に、templetesが必要なのだろうか?私のivyは過渡期で、まだtempletesが完璧であるとは限らないと捉えている。」</span> → a/b/c の答えでなく、根(器そのもの)への刺しが返った。範囲の問いは Q-lv-器 へ昇格(下)。個別の機構は各問いの刺しで決着済み。</div>
       <div class="from">← A-lv-方式</div></div>
+    <div class="node open" data-k="Q-lv-器"><div class="q">器そのものの再打診 ── 自前 templates/ を維持するか、畳んで lavish-axi へ依存するか</div>
+      <div class="a">A-lv-方式(自前再実装)への根の刺しとして受ける。刺し逐語:「本質的に、templetesが必要なのだろうか?私のivyは過渡期で、まだtempletesが完璧であるとは限らないと捉えている。」+ 自由記述「確かにこれだけ見るとlavishに完敗ですね、。。。なんで俺独自で作ろうと思ったんだろうって萎えるわ。」 事実 ── 依存に振った場合、lavish に無く再配線か放棄になるもの: strikes の畳み先ファイル(lavish は feedback を agent への prompt で返すだけで truth ファイルに書かない)/ data-src の Cmd+S 書き戻し / agent チャット面(chatappend)/ .seen 差分(前回見た版)/ /api/scan の全 repo 集約 / settle→narrative 凍結。単体完結の床は owner の床ゆえ owner が破れる。</div>
+      <div class="opt">(a) 器は自前のまま・lavish の機構で大胆に書き換える(templates を聖域にしない・方式決着は不変) / (b) 器を畳み lavish-axi に依存(床の再決着・上記6点の再配線か放棄を伴う) / (c) 第1層(serve/刺し/wake)だけ lavish 依存・第2層(木・凍結・台帳)を自前で上に載せる</div>
+      <div class="from">← Q-lv-範囲 への刺し(2026-07-08)。答えでなく根が返った。</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-lv-presence"><div class="q">agent presence(いま agent が聞いているか表示)── ivy の server は watcher の生死を知らない。どう知らせるか</div>
-        <div class="a">生む変化 = 刺しても誰も起きない沈黙(bugs/2026-07-07_watcher-wake-silent.md)が人に見える。事実: lavish は agent が server へ long-poll で繋ぐため presence が構造から出る。ivy の watcher は fs 監視で server と独立 ── そのままでは presence の真実源が無い。</div>
-        <div class="opt">(a) watcher が server へ heartbeat を打つ(口を1つ足す) / (b) wake 機構ごと long-poll 化(下の Q-lv-wake と同件) / (c) 出さない(現状維持=返答が来ないことで気づく)</div></div>
-      <div class="node open" data-k="Q-lv-layout"><div class="q">layout 監査(overflow/clip/重なりの機械検査)── 所見を agent へ返す経路は?</div>
-        <div class="a">生む変化 = view の崩れが人の文句でなく機械所見として agent に届く。事実: lavish は SDK が描画後に監査し poll 応答 layout_warnings で返す。ivy で同型なら、検査は刺し層(browser)で走り、返しは strikes 経由か別口になる ── strikes に書けば既存 wake に乗るが「人の刺し」と機械所見が混ざる。</div>
-        <div class="opt">(a) strikes に専用 prefix 行で書く(既存 wake に相乗り) / (b) 別ファイル・別口 / (c) ページ内バナー表示のみ(agent へ返さない)</div></div>
-      <div class="node open" data-k="Q-lv-range"><div class="q">text-range 刺し(選択文字列への刺し)── strikes の行形式にどう載せるか</div>
-        <div class="a">生む変化 = 節単位 →「この一文」単位の刺し(尋問の精度)。事実: 今の形式は <code>- [key] メモ:</code>(key = data-k か先頭24字)。選択文字列を key に入れると長文・衝突・複数ヒットの問題がある。</div>
-        <div class="opt">(a) key を「node-k + 選択文字列の引用」に拡張 / (b) 選択刺しだけ別形式の行 / (c) 節単位で足りる(見送り)</div></div>
-      <div class="node open" data-k="Q-lv-export"><div class="q">export(資産 inline の単一ファイル化)── 床(単一 HTML・外部依存ゼロ)がある限り冗長では?</div>
-        <div class="a">事実: ivy の view はもともと単一 HTML・CDN 禁止。床が守られていれば凍結(settle)は data-strikes を剥がすだけで既に自己完結し、inline 化の出番が無い。追加価値が出るのは床が破られた view の救済と、画像などローカル資産を使い始めた場合のみ。</div>
-        <div class="opt">(a) 見送り(床で足りる) / (b) 凍結時の機械検査(外部参照・ローカル資産の有無を確認)だけ足す / (c) inline 化まで実装</div></div>
-      <div class="node open" data-k="Q-lv-wake"><div class="q">wake 機構 ── fs watcher(昨日 repo 独立に修正済)を long-poll へ置換するか</div>
-        <div class="a">事実: lavish 型 = agent が blocking の poll コマンドを実行し、server が feedback 到着で返す。fs 監視が消え、cross-repo 横取り(bugs/2026-07-07_cross-repo-watcher-wake.md)が構造的に起きず、presence も自然に出る。一方、今の watcher は 594c086 で修正して動いており、置換は器の設計変更(_dev/architecture.md に触る)。</div>
-        <div class="opt">(a) 置換する / (b) 今の watcher で行き、不具合が再発したら置換 / (c) 併存(poll 口だけ足し watcher は残す)</div></div>
-      <div class="node open" data-k="Q-lv-reload"><div class="q">live reload(畳み後の表示を自動で拾う・scroll 位置保持)── 床「auto-refresh を作らない」と衝突するか</div>
-        <div class="a">事実: 床の文言は「view の自動再生成をしない(regenerate scrappily)」で、生成の話。lavish の live reload は生成でなく、焼き直し後の表示更新。今は人が Cmd-R(送信後メッセージも「ページが変わったら Cmd-R」)。差分 view(.seen 基準)との整合も要検討 ── 勝手に画面が変わると「前回見た版」の感覚とずれる可能性。</div>
-        <div class="opt">(a) 床は生成の話と解釈し表示 reload は導入 / (b) 導入しない(面は静かに・Cmd-R 維持) / (c) reload せず「新版あり」バッジだけ出す</div></div>
-      <div class="node open" data-k="Q-lv-mermaid"><div class="q">Mermaid ノード単位刺し ── 既決「図解に価値なし」(A-logic様式)と衝突しないか</div>
-        <div class="a">事実: logic genre は報告様式(見出し+流れ+一本例)へ確定済みで図をほぼ持たない。lavish の Mermaid pan/zoom+ノード注記は「図に価値がある view」用の機構。導入は既決の部分的な見直しになる。</div>
-        <div class="opt">(a) 見送り(既決と整合) / (b) 図が本当に要る view だけ opt-in(既決は本流のまま) / (c) 既決ごと見直す</div></div>
-      <div class="node open" data-k="Q-lv-playbook"><div class="q">playbook 型 contextual disclosure(reference/ を必要時に開示)── token 削減の一手として扱うか</div>
-        <div class="a">事実: 今は genre 作法を reference/*.md ごと読み込む。lavish は playbook コマンドで必要分だけ出す。token 削減は Deferred(D-token-fix・トリガ=ログ蓄積後)に既にある。</div>
-        <div class="opt">(a) D-token-fix の lever 候補として記録のみ(今は作らない) / (b) 先行して作る / (c) 不要</div></div>
+      <div class="node done" data-k="Q-lv-presence"><div class="q">agent presence(いま agent が聞いているか表示)── presence の真実源は?</div>
+        <div class="a">生む変化 = 刺しても誰も起きない沈黙(bugs/2026-07-07_watcher-wake-silent.md)が人に見える。<span class="you">owner「ここら辺の機能についてはlavish側を完全採用して良いと思いますよ。」</span> → lavish 同型 = presence は agent の long-poll 接続から導出(Q-lv-wake=(a) 置換と同件)。</div></div>
+      <div class="node done" data-k="Q-lv-layout"><div class="q">layout 監査(overflow/clip/重なりの機械検査)── 所見を agent へ返す経路は?</div>
+        <div class="a">生む変化 = view の崩れが人の文句でなく機械所見として agent に届く。<span class="you">owner「ここら辺の機能についてはlavish側を完全採用して良いと思いますよ。」</span> → lavish 同型 = 検査は刺し層(browser)が描画後に実行し、所見は poll 応答(layout_warnings 相当)で agent へ。人の刺し(strikes)とは混ぜない。</div></div>
+      <div class="node done" data-k="Q-lv-range"><div class="q">text-range 刺し(選択文字列への刺し)── strikes の行形式にどう載せるか</div>
+        <div class="a">生む変化 = 節単位→「この一文」単位の刺し。<span class="you">owner「a」</span> → key を「node-k + 選択文字列の引用」に拡張。長文・複数ヒットの畳み方は実装時に決める(可逆)。</div></div>
+      <div class="node done" data-k="Q-lv-export"><div class="q">export(資産 inline の単一ファイル化)── 床がある限り冗長では?</div>
+        <div class="a">事実: view は単一 HTML・CDN 禁止で、凍結は data-strikes を剥がすだけで自己完結済み。<span class="you">owner「a」</span> → 見送り(床で足りる)。</div></div>
+      <div class="node done" data-k="Q-lv-wake"><div class="q">wake 機構 ── fs watcher(昨日 repo 独立に修正済)を long-poll へ置換するか</div>
+        <div class="a">事実: lavish 型 = agent が blocking poll を実行し server が到着で返す。fs 監視が消え、cross-repo 横取り(bugs/2026-07-07_cross-repo-watcher-wake.md)が構造的に起きない。<span class="you">owner「a」</span> → 置換する。presence(真実源)と layout 所見(返し口)もこの上に乗る。_dev/architecture.md の更新を伴う。</div></div>
+      <div class="node done" data-k="Q-lv-reload"><div class="q">live reload(畳み後の表示を自動で拾う・scroll 位置保持)── 床と衝突するか</div>
+        <div class="a">事実: 床の文言は「view の自動再生成をしない」で生成の話。<span class="you">owner「a」</span> → 床は生成の話と解釈し、表示 reload を導入(scroll 位置保持)。.seen 差分(前回見た版)との整合は実装時に注意。</div></div>
+      <div class="node done" data-k="Q-lv-mermaid"><div class="q">Mermaid ノード単位刺し ── 既決「図解に価値なし」(A-logic様式)と衝突しないか</div>
+        <div class="a"><span class="you">owner「mermaid自体も気になりますね」</span> → 見送りにしない。既決(報告様式が本流)は維持したまま、図が本当に要る view が出た時に opt-in で試す(b 方向・可逆)。最初の実物が試金石。</div></div>
+      <div class="node done" data-k="Q-lv-playbook"><div class="q">playbook 型 contextual disclosure(reference/ を必要時に開示)── token 削減の一手として扱うか</div>
+        <div class="a">事実: 今は genre 作法を reference/*.md ごと読み込む。lavish は playbook コマンドで必要分だけ出す。<span class="you">owner「b」</span> → 先行して作る(D-token-fix の lever 実測を先取りする位置づけ)。</div></div>
       <div class="node done" data-k="A-lv-reject"><div class="q">吸わない群(床との衝突が事実のもの・4件)</div>
         <div class="a">share(ht-ml.app 公開)= 決定 briefing は governance 内部データ(PII 隣接 repo もある)で外部 host 送信と正反対 / DaisyUI・Tailwind CDN fallback = 外部依存ゼロの床と衝突 / npm・AXI 配布と cross-agent hook = ivy は個人 skill で配布物でない(配布する日が来たら再訪) / 「解決した問いは artifact から消す」(plan playbook)= 第2層(決着を凍結して残す)の正反対で思想ごと不採用。</div></div>
     </div>

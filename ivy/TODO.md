@@ -5,7 +5,8 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 lavish-axi 機構の取り込み ── 方式=自前再実装で決着(owner 2026-07-08・MIT)。範囲(極力か選別か)と個別設計8問(presence / layout 監査 / text-range / export / wake 置換 / live reload / Mermaid / playbook 開示)は grill 木「根:lavish取り込み」で刺し待ち。刺しが通った枝から実装。
+- P0 lavish-axi 取り込み ── 個別8問は刺しで決着(2026-07-08): wake=long-poll 置換 / presence・layout 監査=lavish 同型(poll 上に載る) / text-range=key 拡張 / live reload=導入 / playbook 開示=先行して作る / mermaid=図が要る view で opt-in 試行 / export=見送り。実装着手は器の1問(Q-lv-器: 自前 templates 維持 or lavish-axi 依存 or 折衷)の刺し待ち ── 答えで全実装の形が変わる。
+- P0 畳んだ刺しの browser 残留再送の修正(bugs/2026-07-08_folded-strike-resent-from-browser-state.md)── 送信成功時に note 欄を空にする等。lavish 取り込みの刺し層改修と同時に潰す。
 
 ## Deferred
 - token 削減の lever 分析と実施(fold-worker 含む具体策の選定)。[token 消費ログ(logic-tokens)がたまってから]
