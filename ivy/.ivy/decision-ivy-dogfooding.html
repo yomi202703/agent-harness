@@ -68,15 +68,18 @@
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/decision-genre.md)。</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-token"><div class="q">① token 消費を分析する ── 受動ログは Claude Code が既に永続化している(新規 capture 不要)。既存 JSONL を stdlib で集計して ivy view に出すだけ。</div>
-      <div class="from">← owner「今すぐ削減しなくていい。token 消費ログをずっと残したい。いい感じの分析方法は?(2026-07-07・ウェブ検索で調査)」</div></div>
+    <div class="node done" data-k="O-token"><div class="q">① token 消費を分析する view を焼いた(実装完了)</div>
+      <div class="a">偵察6体→実装。<code>scripts/token_report.py</code>(stdlib)が JSONL を集計 → <code>.ivy/logic-tokens.html</code>。:8090 で 200・workbench に出る・poll 可。実数 = 総 <b>10.99B token・cache 読取 97%・概算 $9K</b>(2242 session・6.1万応答)。削減の解決策は log 蓄積後(Deferred)。</div>
+      <div class="from">← owner「いい感じの分析方法は?ないなら調べて。yolo で e2e 実装」(2026-07-07)</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-tk-lever"><div class="q">どの lever を先に測って削減するか?</div><div class="a"><span class="you">owner「今やらなくていい。まず並列で計測して log を蓄積、解決はたまってから」</span> → 能動的な lever 潰しは Deferred。まず受動ログの分析基盤。</div></div>
       <div class="node done" data-k="Q-tk-capture"><div class="q">token 消費をどう受動的に取るか?(いい分析方法はあるか)</div>
         <div class="a">調査結果 ── 取る必要はない。Claude Code が session 転記を <code>~/.claude/projects/&lt;cwd&gt;/*.jsonl</code> に永続化しており、各 assistant ターンに usage が入っている:input_tokens / output_tokens / cache_creation_input_tokens / cache_read_input_tokens、model、timestamp、per-turn iterations。この機は既に 2236 セッション分たまっている(=owner の言う「ずっと残る log」は既存)。実績ツール <b>ccusage</b>(npm)も同じ JSONL を読んで日次/セッション/model 別に集計する ── 車輪は既にある。よって ivy 側は「JSONL を stdlib で集計 → view」だけでよい。</div></div>
-      <div class="node done" data-k="A-tk-firstrun"><div class="q">既存 JSONL を試しに1回集計した(方法が効くかの実証)</div><div class="a">2026-05-09〜07-07 / 2236 sessions / 13.9万 turns。総 24.4B token のうち <b>cache 読取が 96%(23.5B)</b>・出力はわずか 166M。= 文脈の再読が支配項という以前の診断を数字が裏づけた。model 別 opus 22.5B/fable 1.7B、repo 別 lab_akatsuki 18.9B が突出。→ view 化すれば「どこで文脈を焼き直しているか」が一目で出る。</div></div>
-      <div class="node open" data-k="Q-tk-place"><div class="q">Q. 集計の粒度と出し先は? ── JSONL にある使えるフィールド = 時刻・model・in/out/cache token・cwd(→repo)。genre は log に無い(ivy 概念)。1セッション粒度か日次か、cost(model×単価)も出すか、logic view か review 一覧か。</div></div>
-      <div class="node open" data-k="Q-tk-otel"><div class="q">Q. OTEL native export(<code>CLAUDE_CODE_ENABLE_TELEMETRY=1</code> → OTLP)も公式にある。リアルタイム metrics 向きだが Grafana/collector 等の外部スタックが要り、ivy の「単体完結・外部依存ゼロ・stdlib のみ」と衝突する。採らず JSONL 集計で行く、で合っているか(将来リアルタイムが要れば別途)。</div></div>
+      <div class="node done" data-k="A-tk-firstrun"><div class="q">初回の素朴集計と、その誤り(実装で是正)</div><div class="a">最初に全 usage 行を素朴合計して「24.4B・cache 96%」と出したが、偵察A1で判明 ── 同一応答が streaming で複数行に出るため約2.2倍に膨れていた。message.id で dedup した実装の正数は <b>10.99B・cache 読取 97%</b>。診断(文脈再読が支配項)の向きは変わらず、むしろ強まった(cache 読取が総量の 97%)。</div></div>
+      <div class="node done" data-k="Q-tk-place"><div class="q">集計の粒度と出し先は?(owner が best 案を委任)</div>
+        <div class="a">決定 ── 出し先 = logic の報告様式 view <code>.ivy/logic-tokens.html</code>(一見性資料)。生成 = stdlib の <code>scripts/token_report.py</code> が JSONL を集計して焼く(再生成可)。中身 = 全体サマリ(総量・cache 読取 96% の funnel)+ 日次トレンド + repo 別 + model 別 + cost(USD)。genre 別は JSONL に無いので出さない・repo は cwd から。</div></div>
+      <div class="node done" data-k="Q-tk-otel"><div class="q">OTEL native export を使うか?</div>
+        <div class="a">不採用。Grafana/collector 等の外部スタックが要り ivy の単体完結・外部依存ゼロと衝突。JSONL 集計で行く(将来リアルタイムが要れば別途)。</div></div>
     </div>
 
     <div class="node open" data-k="O-rebake"><div class="q">② rebake(機械焼き直し)を grill の資料にも通す ── 今は仕組み資料(logic)だけ。owner「優先度高め」。</div>
