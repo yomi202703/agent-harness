@@ -17,7 +17,7 @@
 ## 起きて畳む
 
 - 焼いた/更新したら、strikes ファイルが空でなくなったら exit する watcher を harness 追跡の background task で起動する。コマンドは固定: repo ルートで `while [ ! -s .ivy/<genre>-<slug>.strikes.md ]; do sleep 2; done`。nohup 等で切り離すと exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。恒久解は fold-worker 化(使い捨て headless worker が起床先)。
-- 起きたら各刺しをソースと突き合わせて畳む。訂正なら図/散文を直す。問いならページ上に見える Q&A として残す(chat に答えて済ませない)。刺しがソース側の問題を暴いたら、コードを黙って直さず chat/TODO に浮上させる。畳んだら strikes を空に戻し、ページを上書きし、watcher を再起動する。chat は沈黙が既定。
+- 起きたら各指摘をソースと突き合わせて畳む。訂正なら中身を直す。問いならページ上に見える Q&A として残す(chat に答えて済ませない)── logic/review view は末尾の「やりとり(Q&A)」節に答えを焼き、decision view は問いの木に畳む。指摘がソース側の問題を暴いたら、コードを黙って直さず chat/TODO に浮上させる。畳んだら該当 strikes を空に戻し、ページを上書きし、watcher を再起動する。chat は沈黙が既定。
 
 ## 3点検証(焼き上げ確認・別ゲートにしない)
 
