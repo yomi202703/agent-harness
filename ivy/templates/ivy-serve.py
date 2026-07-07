@@ -18,7 +18,13 @@
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
 #   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す
-#                               ((c) 決着 2026-07-08 ── 1枚の view の刺し loop を外部 MIT CLI に委ねる口)
+#                               ((c) 決着 2026-07-08 ── 1枚の view の刺し loop を外部 MIT CLI に委ねる口。
+#                               :4387 直 POST を先に試し、落ちていれば npx spawn にフォールバック)
+#   GET  /api/lavishpresence?name=  その view の lavish session の agent presence を SSE 覗き読みで返す
+#                               ({"presence": listening|working|waiting|ended|none} ── CORS 回避のプロキシ)
+#   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
+#   GET  /api/term?name=<slug>  名前つき端末(ttyd -W + tmux new -A -s ivy-<slug>・127.0.0.1:8091〜)を
+#                               確保して URL を返す ── 端末の真実は tmux(host-owned)・browser は stateless view
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
@@ -28,8 +34,8 @@
 #
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
-import http.server, json, hashlib, os, sys, urllib.parse
-import subprocess, re, base64, time, mimetypes, difflib, shutil, html as htmllib
+import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
+import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -42,6 +48,33 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 # 刺し層の canonical 単一ソース(ivy/templates/strike-layer.js)。
 # workbench.html には手写しコピーせず、配信時にここから展開する。
 CANON = os.path.expanduser("~/.claude/skills/ivy/templates/strike-layer.js")
+
+# lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
+LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
+# 端末(ttyd)のポート帯。:8090=workbench・:8076=旧集約 home・:8077〜:8082=各 repo view server と重ねない
+TERM_PORT_BASE = 8091
+
+def port_listening(port):
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    s.settimeout(0.2)
+    try:
+        return s.connect_ex(("127.0.0.1", port)) == 0
+    finally:
+        s.close()
+
+def term_registry():
+    """生きている ttyd 端末の {name: port}。状態ファイルを持たず、プロセスの実在から毎回再構成する
+    (server 再起動で台帳が飛んでも端末は tmux に生きている ── stateless の原則)。"""
+    reg = {}
+    try:
+        out = subprocess.run(["pgrep", "-fl", "ttyd"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return reg
+    for line in out.splitlines():
+        m = re.search(r"-p (\d+).*ivy-([a-z0-9_-]+)", line)
+        if m:
+            reg[m.group(2)] = int(m.group(1))
+    return reg
 
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
@@ -338,6 +371,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._viewseen(qs)
         if parsed.path == "/api/lavish":
             return self._api_lavish(qs)
+        if parsed.path == "/api/lavishpresence":
+            return self._api_lavishpresence(qs)
+        if parsed.path == "/api/watcherstatus":
+            return self._api_watcherstatus()
+        if parsed.path == "/api/term":
+            return self._api_term(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -374,6 +413,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         open(_seen_path(path), "w", encoding="utf-8").write(open(path, encoding="utf-8").read())
         return self._json(200, {"ok": True})
 
+    def _lavish_open_session(self, path):
+        """lavish session を確保して {"url","status"} を返す。まず :4387 へ直 POST(server 生存時 ~10ms)、
+        落ちていれば npx spawn(server 起動込み・初回は遅い)。失敗は例外でなく None を返す。"""
+        try:
+            body = json.dumps({"file": path}).encode("utf-8")
+            req = urllib.request.Request(f"http://127.0.0.1:{LAVISH_PORT}/api/sessions",
+                                         data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=2) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            pass
+        npx = shutil.which("npx") or "/opt/homebrew/bin/npx"
+        if not os.path.isfile(npx):
+            return None
+        try:
+            out = subprocess.run([npx, "-y", "lavish-axi", path, "--no-open"],
+                                 capture_output=True, text=True, timeout=120).stdout
+        except Exception:
+            return None
+        m = re.search(r'url:\s*"?(http://[^\s"]+)', out)
+        return {"url": m.group(1), "status": "opened"} if m else None
+
     def _api_lavish(self, qs):
         # (c) 決着 2026-07-08: 1枚の view の刺し loop を lavish-axi(外部 MIT CLI)に委ねる口。
         # workbench はこの URL を右ペインに iframe で載せる(殻=自前 / loop=lavish の分界・pilot 実測1/3)。
@@ -381,18 +442,93 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = self._view_path(qs.get("name", [""])[0])
         if path is None:
             return self._json(404, {"error": "view not found on this server"})
-        npx = "npx" if shutil.which("npx") else "/opt/homebrew/bin/npx"
-        if not shutil.which(npx) and not os.path.isfile(npx):
-            return self._json(501, {"error": "npx が見つからない(node 未導入)── lavish 口は使えない"})
+        j = self._lavish_open_session(path)
+        if j is None or not j.get("url"):
+            return self._json(502, {"error": "lavish session を立てられない(npx/node の有無と ~/.lavish-axi/server.log を見る)"})
+        return self._json(200, {"url": j["url"], "status": j.get("status", "")})
+
+    def _api_lavishpresence(self, qs):
+        # presence は lavish が SSE でしか出さない(REST 口が無い・CORS ヘッダも無い)ので、
+        # server 側で GET /events/<key> を覗き読みして最初の agent-presence を返すプロキシ。
+        # session の発見は state.json の直読み ── /api/sessions を叩くと session を勝手に
+        # 立てる副作用があるため、presence 確認では絶対に使わない。
+        # 解析根拠 = _dev/shell-analysis-2026-07-08.md(computePresence: listening/working/waiting)。
+        path = self._view_path(qs.get("name", [""])[0])
+        if path is None:
+            return self._json(404, {"error": "view not found on this server"})
+        state_dir = os.environ.get("LAVISH_AXI_STATE_DIR") or os.path.join(HOME, ".lavish-axi")
         try:
-            out = subprocess.run([npx, "-y", "lavish-axi", path, "--no-open"],
-                                 capture_output=True, text=True, timeout=120).stdout
-        except subprocess.TimeoutExpired:
-            return self._json(504, {"error": "lavish-axi が応答しない(timeout)"})
-        m = re.search(r'url:\s*"?(http://[^\s"]+)', out)
-        if not m:
-            return self._json(502, {"error": "lavish-axi から session url を読めない", "out": out[-400:]})
-        return self._json(200, {"url": m.group(1)})
+            state = json.load(open(os.path.join(state_dir, "state.json"), encoding="utf-8"))
+            sess = next((s for s in state.get("sessions", {}).values()
+                         if os.path.realpath(s.get("file", "")) == os.path.realpath(path)), None)
+        except Exception:
+            sess = None
+        if sess is None:
+            return self._json(200, {"presence": "none"})     # session 無し=presence 無し(エラーにしない)
+        if sess.get("status") == "ended":
+            return self._json(200, {"presence": "ended"})
+        if not port_listening(LAVISH_PORT):
+            return self._json(200, {"presence": "none"})     # server 停止中(session は state に眠っている)
+        key = sess["key"]
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{LAVISH_PORT}/events/{key}")
+            with urllib.request.urlopen(req, timeout=3) as r:
+                # SSE は行単位で読む ── read(N) は N バイト揃うまでブロックして timeout する
+                pending = False
+                for _ in range(200):
+                    line = r.readline()
+                    if not line:
+                        break
+                    if line.strip() == b"event: agent-presence":
+                        pending = True
+                    elif pending and line.startswith(b"data: "):
+                        state = json.loads(line[6:].decode("utf-8")).get("state", "waiting")
+                        return self._json(200, {"presence": state})
+        except Exception:
+            pass
+        return self._json(200, {"presence": "none"})
+
+    def _api_watcherstatus(self):
+        # strikes watcher の生死(bugs/2026-07-07_watcher-wake-silent.md の「沈黙」を殻の側で可視化)
+        try:
+            r = subprocess.run(["pgrep", "-f", "watch_strikes.sh"], capture_output=True, timeout=5)
+            return self._json(200, {"alive": r.returncode == 0})
+        except Exception:
+            return self._json(200, {"alive": False})
+
+    def _api_term(self, qs):
+        # 名前つき端末を確保して URL を返す。設計 = orca の host-owned 原則の tmux 翻訳
+        # (_dev/shell-analysis-2026-07-08.md): 真実は tmux session(ivy-<name>)・ttyd は view 配信・
+        # browser は stateless(タブを閉じてもプロセスは生きる)。127.0.0.1 bind・-W(書き込み可)。
+        name = qs.get("name", ["main"])[0]
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
+            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,20}"})
+        ttyd = shutil.which("ttyd") or "/opt/homebrew/bin/ttyd"
+        tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
+        if not os.path.isfile(ttyd) or not os.path.isfile(tmux):
+            return self._json(501, {"error": "ttyd/tmux が無い(brew install ttyd tmux)"})
+        # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
+        try:
+            subprocess.run([tmux, "new-session", "-Ad", "-s", f"ivy-{name}"],
+                           capture_output=True, timeout=10, cwd=ROOT)
+        except Exception:
+            return self._json(502, {"error": "tmux session を作れない"})
+        reg = term_registry()
+        if name in reg:
+            return self._json(200, {"url": f"http://127.0.0.1:{reg[name]}/", "name": name})
+        used = set(reg.values())
+        port = next((p for p in range(TERM_PORT_BASE, TERM_PORT_BASE + 9) if p not in used and not port_listening(p)), None)
+        if port is None:
+            return self._json(507, {"error": "端末ポート(8091-8099)が満杯"})
+        subprocess.Popen([ttyd, "-p", str(port), "-i", "127.0.0.1", "-W",
+                          tmux, "new", "-A", "-s", f"ivy-{name}"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, cwd=ROOT)
+        for _ in range(20):                     # 起動待ち(最大2秒)
+            if port_listening(port):
+                return self._json(200, {"url": f"http://127.0.0.1:{port}/", "name": name})
+            time.sleep(0.1)
+        return self._json(502, {"error": "ttyd が起動しない"})
 
     def _api_open(self, length):
         try:

@@ -74,7 +74,13 @@
   .tree-row.repo-leaf .rv{color:var(--muted);font-size:10.5px;margin-left:4px}
 
   /* ── 中央タブ ── */
-  .tabbar{display:flex;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .tabstrip{display:flex;align-items:stretch;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+  .tabbar{display:flex;overflow-x:auto;flex:1 1 auto;min-width:0}
+  .term-btn{flex:0 0 auto;border:0;background:none;color:var(--muted);font-size:13px;padding:0 10px;cursor:pointer;font-family:inherit;border-left:1px solid var(--line)}
+  .term-btn:hover{color:var(--ink);background:var(--bg)}
+  .presence-chip{font-size:10.5px;color:var(--muted);white-space:nowrap;margin-left:auto;padding-left:6px}
+  .presence-chip .on{color:#2c7a4b;font-weight:700}
+  .presence-chip .offp{color:#c0392b;font-weight:700}
   .tab{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px;
     border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
   .tab.active{background:var(--bg);font-weight:700}
@@ -214,7 +220,10 @@
       </div>
     </div>
     <div id="center">
-      <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
+      <div class="tabstrip">
+        <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
+        <button type="button" id="termBtn" class="term-btn" title="端末タブを開く(tmux が中身を保持・タブを閉じても生きる)">+ ⌨ 端末</button>
+      </div>
       <div id="tabcontent" class="tabcontent"></div>
     </div>
     <div id="right">
@@ -222,6 +231,7 @@
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
         <button type="button" id="lavishBtn" class="diff-btn" title="この view を lavish-axi の刺し面で開く(agent が poll していれば注記が届く)">lavish</button>
+        <span id="presenceChip" class="presence-chip" title="agent が聞いているか ── 左=strikes watcher・右=この view の lavish poll"></span>
       </div>
       <div id="grillBody" class="grill-body"></div>
       <div id="diffPanel">
@@ -374,6 +384,22 @@
       ifr.src = bust(tab.type === 'view' ? tab.url : ('/raw?path=' + encodeURIComponent(tab.path)));
       el.style.padding = '0';
       el.appendChild(ifr);
+    } else if (tab.type === 'term') {
+      /* 端末タブ ── 真実は tmux(host 側)・この iframe は stateless な view(orca の host-owned 原則)。
+         URL は開くたびに /api/term で引き直す(ttyd のポートは server 再起動で変わりうる)。 */
+      el.style.padding = '0';
+      el.innerHTML = '<div class="empty-note">端末を確保中…</div>';
+      fetch('/api/term?name=' + encodeURIComponent(tab.name || 'main'))
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          if (!j.url) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error || '端末を開けない') + '</div>'; return; }
+          var tifr = document.createElement('iframe');
+          tifr.className = 'tab-iframe';
+          tifr.src = j.url;                    // bust しない ── ttyd に余計な query を渡さない
+          el.innerHTML = '';
+          el.appendChild(tifr);
+        })
+        .catch(function(){ el.innerHTML = '<div class="empty-note">端末 API に届かない(serve を立て直す)</div>'; });
     } else if (tab.type === 'img') {
       el.innerHTML = '<img src="' + bust('/raw?path=' + encodeURIComponent(tab.path)) + '" style="max-width:100%">';
     } else if (tab.type === 'external') {
@@ -417,7 +443,7 @@
   function saveTabs(){
     try {
       localStorage.setItem(TABS_KEY, JSON.stringify({
-        tabs: tabs.map(function(t){ return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path}; }),
+        tabs: tabs.map(function(t){ return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path, name: t.name}; }),
         active: activeIndex
       }));
     } catch (e) {}
@@ -446,12 +472,33 @@
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
     if (!raw || !raw.tabs || !raw.tabs.length) return;
-    // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)
+    // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
+    // term タブは名前で復元する ── 中身(tmux)は host 側に生きていて URL だけ引き直す。
     raw.tabs.filter(function(t){ return t.type !== 'view'; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
     if (!tabs.length) return;
     activeIndex = Math.min(raw.active, tabs.length - 1);
     renderTabbar(); showActive();
   }
+
+  /* ── 端末タブ(+⌨・(f)/(g1) 収束 2026-07-08)── tmux session ivy-<name> が真実。
+     タブを閉じても reload しても中のプロセスは生きる。名前は連番で自動。 */
+  function openTerm(){
+    var used = tabs.filter(function(t){ return t.type === 'term'; })
+                   .map(function(t){ return t.name; });
+    var name = 'main';
+    for (var i = 2; used.indexOf(name) !== -1; i++) name = 't' + i;
+    openTab({type: 'term', title: '⌨ ' + name, key: 'term:' + name, name: name});
+  }
+  document.getElementById('termBtn').addEventListener('click', openTerm);
+
+  /* ── Cmd+数字でタブ切替(orca の作法・解析 2026-07-08)── */
+  document.addEventListener('keydown', function(e){
+    if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+    var n = parseInt(e.key, 10);
+    if (isNaN(n) || n < 1 || n > 9 || n > tabs.length) return;
+    e.preventDefault();
+    activeIndex = n - 1; renderTabbar(); showActive(); saveTabs();
+  });
 
   /* ── repo スコープ(VSCode 同様、開いている repo に全面同期。owner 刺し 2026-07-07)──
      repo の live view はタブに自動で開く(Views 一覧は廃止)。grill もその repo の decision-* だけ。
@@ -664,6 +711,7 @@
     ifr.className = 'grill-iframe';
     ifr.src = bust(url);
     grillBodyEl.appendChild(ifr);
+    try { refreshPresence(); } catch (e) {}   // 選択が変わるたび presence を引き直す(イベント駆動)
   }
   /* agent が畳んだ後、開きっぱなしの画面が古い木を見せ続けないように ──
      ウィンドウへ戻ってきた時だけ grill を引き直す(ポーリング/ライブ層は作らない決定のまま)。 */
@@ -753,6 +801,41 @@
     var loc = viewLoc(); if (!loc) return;
     fetch(loc.origin + '/api/viewseen?name=' + encodeURIComponent(loc.name))
       .then(function(){ openDiff(); }).catch(function(){});
+  });
+
+  /* ── presence チップ ── 「刺しても誰も起きない沈黙」(bugs/2026-07-07_watcher-wake-silent.md)を
+     殻の側で可視化する。左=strikes watcher の生死・右=選択中 view の lavish presence。
+     イベント駆動(選択変更・lavish 起動・focus 復帰)── ポーリングは作らない。 */
+  var presenceChipEl = document.getElementById('presenceChip');
+  function refreshPresence(){
+    // presence は「選択中の view」に紐づく ── grillUrl は lavish(:4387)を指しうるので
+    // 常に選択 box の URL(= その repo の server)から引く。
+    var loc = null;
+    if (grillSelectEl.value) {
+      var a = document.createElement('a'); a.href = grillSelectEl.value;
+      loc = {origin: a.origin, name: a.pathname.replace(/^\//, '').split('?')[0]};
+    }
+    var watcherHtml = '<span class="offp">watcher✗</span>';
+    var p1 = fetch('/api/watcherstatus').then(function(r){ return r.json(); })
+      .then(function(j){ if (j.alive) watcherHtml = '<span class="on">watcher✓</span>'; })
+      .catch(function(){});
+    var lavishHtml = '';
+    var p2 = !loc ? Promise.resolve() :
+      fetch(loc.origin + '/api/lavishpresence?name=' + encodeURIComponent(loc.name))
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          var p = j.presence;
+          if (!p || p === 'none') return;                 // session 無し=何も出さない
+          var cls = p === 'listening' || p === 'working' ? 'on' : 'offp';
+          lavishHtml = ' · lavish:<span class="' + cls + '">' + escHtml(p) + '</span>';
+        })
+        .catch(function(){});                              // 旧 serve の repo は口が無い ── 黙る
+    Promise.all([p1, p2]).then(function(){
+      presenceChipEl.innerHTML = watcherHtml + lavishHtml;
+    });
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible') refreshPresence();
   });
 
   /* ── lavish 口((c) 決着 2026-07-08)── 選択中 view の刺し loop を lavish-axi session に委ねて
