@@ -129,3 +129,6 @@ orca を再解析して IDE 型に作り直しました。何が違ったか: �
 
 ## agent
 在庫 ①〜⑨ 全部消化しました。第5波: worktree カードから ✓commit/↑push(git 操作面)・±N バッジ・許可待ちには transcript の status から ↵/1/2/3/esc・🤝 handoff(相手 worker の端末に引き継ぎ文を流す)・palette 4階層。実証2本: drift guard が orca 逐語ログで dispatch を拒否(21 commits behind)・依存 DAG を実 claude で1周(A 完了→B 自動昇格→同じ worker に再交付→完了・worktree に add util→add notes)。あなたが UI から積んだ「こんにちは」task も同じ run が消化しています。発見した vendor 由来の癖2つ(run 収束判定が台帳全体を見る・dispatch 直後の heartbeat 警告)は bugs/ と decisions に記録。次の在庫(native-chat 面・hunk 単位 stage・ports 自動検出・activity feed)を TODO に補充済み ── 続けて掘ります。使ってみて痛い所があればそれが最優先です。
+
+## agent
+「説明がない・直感的でない」を第6波として直しました。①説明の編み込み ── 各節に「これは何をする場所か」の副題、run の入力は ①どの repo ②やってほしいこと ③権限、の番号付き手順、状態の丸に日本語ラベル(作業中/許可待ち(要応答)/依存待ち…)、左上に ? ヘルプ(画面の読み方と凡例)、何も開いていない中央には3ステップのクイックスタート。②直感操作 ── worktree の記号ボタン羅列をやめて ⋯ メニュー(「⎇ 変更を見る」「✓ 全部 stage して commit」等のラベル付き)に、タブに種別アイコン、task 詳細は生 JSON をやめて人間語+chips(担当・完了時刻・変更ファイル)+「会話ログを見る/diff を見る」ボタン。③rich ── カードに影とホバー、±N files バッジ、押下感。ついでに「ADE 画面を記憶して開き直すと中央が空になる」silent バグも発見して修正(bugs に記録)。リロードして 🐋 を開くと、まず welcome ガイドが出ます。
