@@ -69,7 +69,7 @@
   </div>
   <div class="kids">
     <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 形式決着(2026-07-08): grill と同形。判定の傾向を「問い」にして人間に刺させる</div>
-      <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。診断的一覧(旧 review-reason-direction 型)は問いの中の証拠ブロックへ降格。残る確定分: 自由記述主体(カード=自由文でそのまま)・証拠の描画は拡張子自動判別。次の一歩 = 最初の実物(lab_akatsuki の判定)で1枚焼いて実証。</div></div>
+      <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。診断的一覧(旧 review-reason-direction 型)は問いの中の証拠ブロックへ降格。残る確定分: 自由記述主体(カード=自由文でそのまま)・証拠の描画は拡張子自動判別。次の一歩 = 最初の実物(lab_akatsuki の判定)で1枚焼いて実証 ── <span class="you">owner「あかつきでやってみましょう!」(2026-07-08)</span>で GO。着手中。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-rv-grouping"><div class="q">「理由が似ている」の束ねは誰がいつ作るか? ── (a) 前提・束ね方は実物の探索から</div>
         <div class="a"><span class="you">owner「aだが、まずは探索してまとめ方を考え、grillでtreeから選択肢を提示するべきですね。」</span>(2026-07-08)→ 探索実施(下の Q-rv-grouping2 に選択肢)。</div></div>
@@ -94,10 +94,12 @@
       <div class="a"><span class="you">owner「試します。このboxでのenterは上手に機能しています。」→「良いですね。」</span> IME 修正(gen=7)も owner 実機で確認済み。実戦で不足が出たらまた刺す。</div></div>
     <div class="node done" data-k="Q-freeform-retire"><div class="q">自由記述パネルを退役するか? ── (a) 完全退役(owner 決定 2026-07-08)。gen=9 で実装</div>
       <div class="a"><span class="you">owner「どこにも紐づかないのは、agentが対応できる。スクショ対応は自由記述以外も対応できるようにしてくださいよー。自由記述は完全退去で問題ありません。」</span>(2026-07-08)→ gen=9: 自由記述パネル/トグルを撤去。紐づかない話 = view の Conversation。添付 = pill に一本化 ── ①どこに落としても pill ②左下バーの 📎 ③開いているカードへの直接 D&D。送信 = 左下 pill バーの「送信」(pill がある時だけ活き、view 送信への相乗りも従来どおり)。送り残しの旧下書き自由文は「自由記述(旧)」pill に自動移行(消さない)。</div></div>
-    <div class="node open" data-k="A-mermaid"><div class="q">P2 Mermaid ノード刺しの opt-in 試行 ── owner 昇格(2026-07-08「こいつらってactiveにしないの?」)</div>
-      <div class="a">Deferred のトリガ(図が要る view が出たら)を待たず Active に。次の一手 = 図が効きそうな最初の実物を選んで1枚試す(候補: ivy 自身の poll 機構図)。vendor(単一 HTML に Mermaid を焼き込めるか)の床判断も込み。</div></div>
-    <div class="node open" data-k="A-worktree-polish"><div class="q">P2 worktree 隔離 agent の merge/cleanup 動線の磨き ── owner 昇格(同上)</div>
-      <div class="a">機構(orchestrate→compare→merge/cleanup)は e2e 済み・実運用未。次の一手 = 本物のタスクで fan-out を1回実運用し、動線の痛い所を拾う。</div></div>
+    <div class="node open" data-k="A-mermaid"><div class="q">P2 Mermaid ノード刺しの opt-in 試行 ── owner「やりましょう。」(2026-07-08)で確定 GO</div>
+      <div class="a">次の一手 = 図が効きそうな最初の実物を選んで1枚試す(候補: ivy 自身の poll 機構図)。vendor(単一 HTML に Mermaid を焼き込めるか)の床判断も込み。review 実証(P0)の後に着手。</div></div>
+    <div class="node open" data-k="A-worktree-polish"><div class="q">P2 worktree 動線の磨き ── owner「やりたいですね。そのテストもあなたがやっても良いと思いますよ。」(2026-07-08)= 自走テスト承認</div>
+      <div class="a">機構(orchestrate→compare→merge/cleanup)は e2e 済み・実運用未。承認を受けて、本物のタスク(次の実装のどれか)を fan-out で2〜3体並走させ、比較→採用→回収まで私が通しで回して痛みを拾う。</div></div>
+    <div class="node done" data-k="O-0708-gen10"><div class="q">gen=10(2026-07-08)── 問いチップから飛ぶ・pill ジャンプ・刺し数の意味修正</div>
+      <div class="a"><span class="you">owner「(問い 4)とでるのはgood。だがどこなのかをスクロールしないといけないのがnot good。どこかを追えるようにしたいな。あと、別のとこを刺しても刺し数が増えるからそれが微妙かも。」</span> → ①「問い N」チップをクリックすると次の開いた問いへ順に飛ぶ(黄 flash 付き・循環)②pill をクリックすると刺し先へ飛ぶ(view/workbench 両方)③「刺し M」は開いた問いへの刺しだけを数える(別の場所への刺しでは増えない)。</div></div>
     <div class="node done" data-k="O-0708-gen9"><div class="q">gen=9 実装(2026-07-08)── 範囲選択の刺し・問い/刺しカウント</div>
       <div class="a"><span class="you">owner「左で開いているファイルとかで刺すこと自体は機能しているが、文章1個分(箇条書き1個分とか)って感じなんですよね。できれば、範囲選択したところは全部拾うようにしたい。」</span> → 範囲選択してから ⌥クリック(8秒以内)で選択全文を「文:」刺しとして拾う(クリックで選択が消える browser 仕様のため、直前の選択を控えて使う方式)。<span class="you">「青いもののうち指している数とかを上部で見えると良いかもしれないね。」</span> → view 上部バーに「問い N・刺し M」カウント(N=開いた問い・M=queue 済み pill・grill 以外の view では問いの項は出ない)。</div></div>
     <div class="node done" data-k="O-token"><div class="q">① token 消費を分析する view を焼いた(実装完了)</div>
@@ -274,8 +276,10 @@
     <div class="node done" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名 ── 実装完了</div><div class="a">reference/decision-genre.md→grill-genre.md(git mv)。SKILL・CLAUDE・architecture・logic-genre・briefing の prose を grill へ。frozen(narrative)・append-only(decisions)・live view 名は不変。</div></div>
     <div class="node defer" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す</div><div class="trigger">[grill ラベル撤去後にどの資料か分からなくなったら]</div></div>
     <div class="node done" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill ── Q-review-genre で決着(2026-07-08)</div><div class="a">owner 回答で設計確定(理由類似グルーピング・自由記述主体・diff+描画並置)。実装は TODO Active。</div></div>
-    <div class="node defer" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示</div><div class="trigger">[外部アプリ運用で不足が出たら]</div></div>
-    <div class="node defer" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須に</div><div class="trigger">[owner 号令]</div></div>
+    <div class="node done" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示 ── 実装済み(v2/v3)。Deferred に残っていたのは「磨き」だけ</div>
+      <div class="a"><span class="you">owner「あれ?xlsxとpdfって対応しているようにも見えるんだけど。」</span>(2026-07-08)→ その通り、対応済み(xlsx=原型維持の表・pdf=iframe・csv=表)。残っているのは表示の磨きだけで、文言が誤解を招いた。実運用で不足が出たら刺してほしい。</div></div>
+    <div class="node done" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須に ── owner 承認・repo-shape へ起票(2026-07-08)</div>
+      <div class="a"><span class="you">owner「これは必須化して良いと思いますが、reposhape側のやつですね。reposhape側のtodoに積んでおいてください。」</span> → skills/repo-shape/TODO.md に1行起票済み(ivy は起票まで・実装は repo-shape stream)。</div></div>
     <div class="node defer" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約の置き場</div><div class="trigger">[owner が置き場を決める]</div></div>
     <div class="node defer" data-k="D-open"><div class="q">別 repo への開放</div><div class="trigger">[実行キュー完走 + TODO が横断展開以外空]</div></div>
     <div class="node defer" data-k="D-rename"><div class="q">他プロジェクトの .lavish→.ivy 一斉改名</div><div class="trigger">[各 repo の担当が着手 or owner 横断号令]</div></div>
@@ -292,11 +296,14 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=9 -->
+<!-- ivy:strike-layer gen=10 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=9
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=10
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=10(owner 刺し 2026-07-08): 「問い N」チップをクリックで次の開いた問いへ順に飛ぶ(flash 付き)・
+//        pill クリックで刺し先へ飛ぶ・「刺し M」は開いた問いへの刺しだけを数える
+//        (別の場所への刺しで増えるのは微妙、の是正)。
 // gen=9(owner 決定 2026-07-08): 自由記述を完全退役 ── 紐づかない話は Conversation・添付は pill
 //        (どこに落としても/📎/カード D&D)・送信は左下 pill バー。範囲選択→⌥クリックで選択全文を刺す。
 //        lv-bar に「問い N・刺し M」カウント。外部から刺しを積む口 = window.ivyQueueStrike/ivyUploadToPill。
@@ -457,7 +464,8 @@
       '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid #e4e4e7;background:#fff}',
       '.lv-card button.q{background:#18181b;color:#fff;border-color:#18181b;font-weight:600}',
       '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-      '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e}',
+      '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e;cursor:pointer}',
+      '.lv-flash{outline:3px solid #f4c95d !important;outline-offset:3px}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
       '.app-bar{display:flex;gap:6px;margin-top:5px}',
@@ -532,10 +540,19 @@
         var s = state[key];
         if (!s.note || !s.note.trim()) return;
         var pill = document.createElement('div'); pill.className = 'app-pill';
-        pill.title = 'Target: ' + key + '\n\n' + s.note;
+        pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
         pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
         pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
-        pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderAppPills(); draft(); });
+        pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderAppPills(); draft(); });
+        pill.addEventListener('click', function(){                     // 刺し先へ飛ぶ(gen=10)
+          var el = null;
+          try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+          if (!el && s.range) { try { var tg = JSON.parse(s.range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {} }
+          if (!el) return;
+          el.scrollIntoView({behavior: 'smooth', block: 'center'});
+          el.classList.add('lv-flash');
+          setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+        });
         pillsList.appendChild(pill);
       });
       sendBtnApp.disabled = !hasPayload();
@@ -666,6 +683,8 @@
     '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff}',
     '.lv-card button.q{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark);font-weight:600}',
     '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
+    '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
+    '.lv-pill{cursor:pointer}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
     '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
   ].join('\n');
@@ -679,14 +698,42 @@
     '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
-  // 問い/刺しカウント(gen=9・owner「青いもののうち指している数とかを上部で見えると良い」)──
-  // 青 = grill 木の open ノード。無い view(logic 等)では問いの項を出さない。
+  // 問い/刺しカウント(gen=9→10・owner「青いもののうち指している数とかを上部で見えると良い」)──
+  // 青 = grill 木の open ノード。「刺し」は開いた問いへの刺しだけ数える(gen=10・
+  // owner「別のとこを刺しても刺し数が増えるからそれが微妙」)。チップをクリックすると
+  // 次の開いた問いへ順に飛ぶ(owner「どこなのかをスクロールしないといけないのが not good」)。
   var cntEl = bar.querySelector('#lvCnt');
+  function elForKey(k){
+    var el = null;
+    try { el = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+    if (!el && state[k] && state[k].range) {
+      try { var tg = JSON.parse(state[k].range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {}
+    }
+    return el;
+  }
+  function flashTo(el){
+    if (!el) return;
+    el.scrollIntoView({behavior: 'smooth', block: 'center'});
+    el.classList.add('lv-flash');
+    setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+  }
   function updateCnt(){
     var open = document.querySelectorAll('.node.open').length;
-    var queued = Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); }).length;
+    var queued = Object.keys(state).filter(function(k){
+      if (!(state[k].note || '').trim()) return false;
+      var el = elForKey(k);
+      return !!(el && el.closest('.node.open'));
+    }).length;
     cntEl.textContent = (open ? '問い ' + open : '') + (open && queued ? ' · ' : '') + (queued ? '刺し ' + queued : '');
+    cntEl.style.cursor = open ? 'pointer' : '';
   }
+  var cntIdx = -1;
+  cntEl.addEventListener('click', function(){
+    var opens = document.querySelectorAll('.node.open');
+    if (!opens.length) return;
+    cntIdx = (cntIdx + 1) % opens.length;
+    flashTo(opens[cntIdx]);
+  });
 
   // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
@@ -767,10 +814,11 @@
       var s = state[key];
       if (!s.note || !s.note.trim()) return;
       var pill = document.createElement('div'); pill.className = 'lv-pill';
-      pill.title = 'Target: ' + key + '\n\n' + s.note;
+      pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
       pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
       pill.querySelector('.t').textContent = key.replace(/^(任意|文):/, '') + ' — ' + s.note;
-      pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderPills(); draft(); updateSend(); });
+      pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderPills(); draft(); updateSend(); });
+      pill.addEventListener('click', function(){ flashTo(elForKey(key)); });   // 刺し先へ飛ぶ(gen=10)
       pillsEl.appendChild(pill);
     });
     updateSend();

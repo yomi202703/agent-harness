@@ -90,11 +90,14 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
 
  <div class="okbox" data-k="§写し">この資料は ~/.claude/projects の JSONL から <code>scripts/token_report.py</code> が起こした写し。正本はログ。同一応答のストリーミング重複は message.id で除いてある。再生成すれば最新化する。</div>
 </main>
-<!-- ivy:strike-layer gen=9 -->
+<!-- ivy:strike-layer gen=10 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=9
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=10
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=10(owner 刺し 2026-07-08): 「問い N」チップをクリックで次の開いた問いへ順に飛ぶ(flash 付き)・
+//        pill クリックで刺し先へ飛ぶ・「刺し M」は開いた問いへの刺しだけを数える
+//        (別の場所への刺しで増えるのは微妙、の是正)。
 // gen=9(owner 決定 2026-07-08): 自由記述を完全退役 ── 紐づかない話は Conversation・添付は pill
 //        (どこに落としても/📎/カード D&D)・送信は左下 pill バー。範囲選択→⌥クリックで選択全文を刺す。
 //        lv-bar に「問い N・刺し M」カウント。外部から刺しを積む口 = window.ivyQueueStrike/ivyUploadToPill。
@@ -255,7 +258,8 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
       '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid #e4e4e7;background:#fff}',
       '.lv-card button.q{background:#18181b;color:#fff;border-color:#18181b;font-weight:600}',
       '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-      '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e}',
+      '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e;cursor:pointer}',
+      '.lv-flash{outline:3px solid #f4c95d !important;outline-offset:3px}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
       '.app-bar{display:flex;gap:6px;margin-top:5px}',
@@ -330,10 +334,19 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
         var s = state[key];
         if (!s.note || !s.note.trim()) return;
         var pill = document.createElement('div'); pill.className = 'app-pill';
-        pill.title = 'Target: ' + key + '\n\n' + s.note;
+        pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
         pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
         pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
-        pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderAppPills(); draft(); });
+        pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderAppPills(); draft(); });
+        pill.addEventListener('click', function(){                     // 刺し先へ飛ぶ(gen=10)
+          var el = null;
+          try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+          if (!el && s.range) { try { var tg = JSON.parse(s.range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {} }
+          if (!el) return;
+          el.scrollIntoView({behavior: 'smooth', block: 'center'});
+          el.classList.add('lv-flash');
+          setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+        });
         pillsList.appendChild(pill);
       });
       sendBtnApp.disabled = !hasPayload();
@@ -464,6 +477,8 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
     '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff}',
     '.lv-card button.q{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark);font-weight:600}',
     '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
+    '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
+    '.lv-pill{cursor:pointer}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
     '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
   ].join('\n');
@@ -477,14 +492,42 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
     '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
-  // 問い/刺しカウント(gen=9・owner「青いもののうち指している数とかを上部で見えると良い」)──
-  // 青 = grill 木の open ノード。無い view(logic 等)では問いの項を出さない。
+  // 問い/刺しカウント(gen=9→10・owner「青いもののうち指している数とかを上部で見えると良い」)──
+  // 青 = grill 木の open ノード。「刺し」は開いた問いへの刺しだけ数える(gen=10・
+  // owner「別のとこを刺しても刺し数が増えるからそれが微妙」)。チップをクリックすると
+  // 次の開いた問いへ順に飛ぶ(owner「どこなのかをスクロールしないといけないのが not good」)。
   var cntEl = bar.querySelector('#lvCnt');
+  function elForKey(k){
+    var el = null;
+    try { el = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+    if (!el && state[k] && state[k].range) {
+      try { var tg = JSON.parse(state[k].range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {}
+    }
+    return el;
+  }
+  function flashTo(el){
+    if (!el) return;
+    el.scrollIntoView({behavior: 'smooth', block: 'center'});
+    el.classList.add('lv-flash');
+    setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+  }
   function updateCnt(){
     var open = document.querySelectorAll('.node.open').length;
-    var queued = Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); }).length;
+    var queued = Object.keys(state).filter(function(k){
+      if (!(state[k].note || '').trim()) return false;
+      var el = elForKey(k);
+      return !!(el && el.closest('.node.open'));
+    }).length;
     cntEl.textContent = (open ? '問い ' + open : '') + (open && queued ? ' · ' : '') + (queued ? '刺し ' + queued : '');
+    cntEl.style.cursor = open ? 'pointer' : '';
   }
+  var cntIdx = -1;
+  cntEl.addEventListener('click', function(){
+    var opens = document.querySelectorAll('.node.open');
+    if (!opens.length) return;
+    cntIdx = (cntIdx + 1) % opens.length;
+    flashTo(opens[cntIdx]);
+  });
 
   // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
@@ -565,10 +608,11 @@ textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inhe
       var s = state[key];
       if (!s.note || !s.note.trim()) return;
       var pill = document.createElement('div'); pill.className = 'lv-pill';
-      pill.title = 'Target: ' + key + '\n\n' + s.note;
+      pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
       pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
       pill.querySelector('.t').textContent = key.replace(/^(任意|文):/, '') + ' — ' + s.note;
-      pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderPills(); draft(); updateSend(); });
+      pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderPills(); draft(); updateSend(); });
+      pill.addEventListener('click', function(){ flashTo(elForKey(key)); });   // 刺し先へ飛ぶ(gen=10)
       pillsEl.appendChild(pill);
     });
     updateSend();
