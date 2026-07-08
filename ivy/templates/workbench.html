@@ -42,6 +42,70 @@
      左バーは overlay ── 開いても layout を押さず、中身の上に部分的に被さる。 ── */
   main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:0;max-width:none}
   #workspace{flex:1;min-height:0;display:flex;position:relative}
+  .screen-tabs{display:flex;gap:4px;margin-left:20px}
+  .screen-tab{background:rgba(255,255,255,.08);color:#cdd4db;border:1px solid transparent;
+    border-radius:7px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}
+  .screen-tab:hover{background:rgba(255,255,255,.16)}
+  .screen-tab.active{background:var(--card);color:var(--fg);border-color:var(--line)}
+
+  /* ── ADE 全画面 ── orca の UI を丸パクリ(owner 2026-07-08)。orca の design token を
+     この面にだけ持ち込む(monochrome & quiet・色は state だけ・main.css の値を逐語)。 */
+  #adeScreen{flex:1;min-height:0;display:flex;overflow:hidden;
+    --o-bg:#fff;--o-fg:#0a0a0a;--o-card:#fff;--o-muted:#737373;--o-border:#e5e5e5;
+    --o-sidebar:#fafafa;--o-accent:#f5f5f5;--o-primary:#171717;--o-primary-fg:#fafafa;
+    --o-destructive:#e40014;--o-added:#2c7a4b;
+    background:var(--o-bg);color:var(--o-fg);
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+  @media (prefers-color-scheme: dark){#adeScreen{
+    --o-bg:#0a0a0a;--o-fg:#fafafa;--o-card:#171717;--o-muted:#a1a1a1;--o-border:rgba(255,255,255,.07);
+    --o-sidebar:#171717;--o-accent:#262626;--o-primary:#e5e5e5;--o-primary-fg:#171717;
+    --o-destructive:#ff6568;--o-added:#34d399}}
+  .ade-rail{width:300px;flex:0 0 300px;background:var(--o-sidebar);border-right:1px solid var(--o-border);
+    display:flex;flex-direction:column;overflow-y:auto}
+  .ade-rail-head{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--o-border);
+    font-weight:700;font-size:14px}
+  .ade-rail-head .sub{font-weight:400;color:var(--o-muted);font-size:11px}
+  .ade-sec{padding:8px 0;border-bottom:1px solid var(--o-border)}
+  .ade-sec-h{display:flex;align-items:center;gap:6px;padding:4px 14px;font-size:11px;font-weight:700;
+    text-transform:uppercase;letter-spacing:.04em;color:var(--o-muted)}
+  .ade-sec-h .cnt{margin-left:auto;font-weight:400}
+  .ade-row{display:flex;align-items:center;gap:8px;padding:7px 14px;cursor:pointer;border:1px solid transparent}
+  .ade-row:hover{background:var(--o-accent)}
+  .ade-row.sel{background:var(--o-accent)}
+  .ade-row .nm{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-row .meta{color:var(--o-muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-row .col{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+  /* state dot(orca AgentStateDot 逐語: working=黄 spinner・waiting/permission=amber・
+     blocked/interrupted=赤・idle=neutral 40%・done=emerald)*/
+  .ade-dot{width:10px;height:10px;flex:0 0 10px;border-radius:50%;display:inline-block}
+  .ade-dot.idle,.ade-dot.pending,.ade-dot.ready,.ade-dot.listening{background:rgba(115,115,115,.4)}
+  .ade-dot.waiting,.ade-dot.permission,.ade-dot.blocked{background:#f59e0b}
+  .ade-dot.failed,.ade-dot.interrupted{background:#ef4444}
+  .ade-dot.completed,.ade-dot.done{background:#10b981}
+  .ade-dot.working,.ade-dot.dispatched{width:10px;height:10px;border:2px solid #eab308;border-top-color:transparent;
+    border-radius:50%;background:none;box-sizing:border-box;animation:spin 1s steps(12,end) infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .ade-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--o-bg)}
+  .ade-main-bar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--o-border);
+    min-height:24px}
+  .ade-main-bar .title{font-weight:600}
+  .ade-main-bar .spacer{margin-left:auto}
+  .ade-body2{flex:1;min-height:0;overflow:auto;position:relative}
+  .ade-body2 iframe{width:100%;height:100%;border:0;display:block}
+  .ade-btn{background:var(--o-card);border:1px solid var(--o-border);border-radius:6px;padding:4px 10px;
+    font-size:12px;cursor:pointer;color:var(--o-fg)}
+  .ade-btn:hover{background:var(--o-accent)}
+  .ade-btn.primary{background:var(--o-primary);color:var(--o-primary-fg);border-color:transparent}
+  .ade-btn.danger{color:var(--o-destructive)}
+  .ade-composer{padding:10px 14px}
+  .ade-composer input,.ade-composer select,.ade-composer textarea{
+    width:100%;box-sizing:border-box;background:var(--o-card);color:var(--o-fg);
+    border:1px solid var(--o-border);border-radius:6px;padding:6px 8px;font-size:12px;margin-top:5px}
+  .ade-composer .rowflex{display:flex;gap:6px;margin-top:5px}
+  .ade-empty{color:var(--o-muted);padding:24px;text-align:center;font-size:13px}
+  .ade-run-log{padding:12px 16px}
+  .ade-run-log pre{background:var(--o-sidebar);border:1px solid var(--o-border);border-radius:8px;
+    padding:10px;font-size:11px;max-height:280px;overflow:auto;white-space:pre-wrap}
   #left{position:absolute;left:0;top:0;bottom:0;width:300px;z-index:5;background:var(--card);
     border-right:1px solid var(--line);box-shadow:2px 0 14px rgba(0,0,0,.14);
     overflow-y:auto;display:none;flex-direction:column}
@@ -195,6 +259,12 @@
       <h1>Ivy</h1>
       <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
     </div>
+    <!-- トップレベルの画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない・タブで切替)。
+         中タブ(Files/端末)とは別の階層 ── ここは「どの面を全画面で見るか」。 -->
+    <div class="screen-tabs" id="screenTabs" data-k="画面切替">
+      <button type="button" class="screen-tab active" data-screen="work" title="注記(lavish)── view を見て刺す面">📝 注記</button>
+      <button type="button" class="screen-tab" data-screen="ade" title="ADE ── agent を並列で走らせる面(orca 移植)">🐋 ADE</button>
+    </div>
     <div class="top-actions"></div>
   </div>
 </header>
@@ -247,7 +317,6 @@
       <div class="tabstrip">
         <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
         <button type="button" id="termBtn" class="term-btn" title="端末タブを開く(tmux が中身を保持・タブを閉じても生きる)">+ ⌨ 端末</button>
-        <button type="button" id="adeBtn" class="term-btn" title="ADE 台帳(orca 移植)── task DAG・fan-out・採用/回収">🐋 ADE</button>
       </div>
       <div id="tabcontent" class="tabcontent"></div>
     </div>
@@ -271,6 +340,9 @@
 <!-- agent チャットは view 内の Conversation(lavish chrome・gen=5)に一本化。ivy 独自の 💬 サイドバーは
      撤去した(owner 刺し 2026-07-08「チャット場所が2箇所あるのが気になる」+ lavish 準拠方針)。 -->
   </div>
+  <!-- ADE 全画面(注記画面と排他・screen-tab で切替)。中タブに同居させると 1:2 でギチギチになる
+       ため独立させた(owner 2026-07-08)。 -->
+  <div id="adeScreen" style="display:none"></div>
 </main>
 <footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・添付はどこに落としても pill・送信は左下の pill バーか view の送信に相乗り</footer>
 <script>
@@ -595,136 +667,6 @@
         }).catch(function(){ el.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
       };
       renderCompare();
-    } else if (tab.type === 'ade') {
-      /* ── ADE 面(orca 移植・2026-07-08)── 台帳(task DAG+dispatch+回線遮断)の可視化と操作。
-         真実は ~/.ivy-ade/ade.sqlite3(daemon 所有)・ここは /api/ade proxy 越しの窓。
-         run が生きている間だけ 4秒ポーリング(run 監視)── それ以外はイベント駆動。 */
-      var adeTimer = null;
-      var adePost = function(rest, body){
-        return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
-      };
-      var renderAde = function(){
-        fetch('/api/ade/state').then(function(r){ return r.json(); }).then(function(s){
-          if (s.error) { el.innerHTML = '<div class="empty-note">' + escHtml(s.error) + '</div>'; return; }
-          var h = '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">' +
-            '<b>🐋 ADE 台帳</b><span class="empty-note" style="margin:0">orca の実行系(逐語移植)── task DAG・dispatch・回線遮断・系譜</span>' +
-            '<button type="button" class="diff-btn ade-refresh" style="margin-left:auto">↻</button></div>';
-          /* run 起動フォーム */
-          h += '<div style="border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:6px 0">' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">' +
-            '<input class="ade-repo" placeholder="repo 絶対パス" style="flex:2 1 260px;min-width:200px">' +
-            '<select class="ade-mode"><option value="bypassPermissions">全自動(yolo)</option>' +
-            '<option value="acceptEdits">編集自動</option><option value="default">都度許可</option></select>' +
-            '<input class="ade-conc" type="number" value="2" min="1" max="5" style="width:52px" title="同時数">' +
-            '</div>' +
-            '<textarea class="ade-tasks" placeholder="task spec(1行=1 task。行頭に after:N で N 行目に依存 ── 例 after:1 ○○を検証)" ' +
-            'style="width:100%;box-sizing:border-box;margin-top:6px;min-height:64px"></textarea>' +
-            '<div style="display:flex;gap:6px;margin-top:6px"><button type="button" class="diff-btn ade-run" style="color:#2c7a4b">台帳に積んで run</button></div></div>';
-          /* tasks */
-          var tasks = s.tasks || [];
-          if (tasks.length) {
-            h += '<table style="width:100%;border-collapse:collapse;font-size:12px">' +
-              '<tr><th style="text-align:left">task</th><th style="text-align:left">状態</th><th style="text-align:left">担当</th><th></th></tr>';
-            tasks.forEach(function(t){
-              var col = {completed: '#2c7a4b', failed: '#c0392b', dispatched: '#2d6cdf', blocked: '#c07a1b'}[t.status] || 'inherit';
-              h += '<tr data-task="' + escHtml(t.id) + '" style="border-top:1px solid var(--line)">' +
-                '<td title="' + escHtml(t.spec) + '">' + escHtml(t.task_title || t.spec.slice(0, 48)) + '</td>' +
-                '<td style="color:' + col + '">' + escHtml(t.status) + '</td>' +
-                '<td>' + escHtml(t.assignee_handle || '—') + '</td><td style="text-align:right">' +
-                (t.status === 'completed' && t.assignee_handle ? '<button type="button" class="diff-btn ade-adopt">採用</button>' : '') +
-                (t.assignee_handle ? '<button type="button" class="diff-btn ade-term">端末</button><button type="button" class="diff-btn ade-clean" style="color:#c0392b">回収</button>' : '') +
-                '</td></tr>';
-              if (t.result) h += '<tr><td colspan="4" class="empty-note" style="padding:2px 8px">' + escHtml(String(t.result).slice(0, 220)) + '</td></tr>';
-            });
-            h += '</table>';
-          } else {
-            h += '<div class="empty-note">台帳は空 ── 上のフォームで task を積む</div>';
-          }
-          /* gates */
-          (s.gates || []).filter(function(g){ return g.status === 'pending'; }).forEach(function(g){
-            h += '<div data-gate="' + escHtml(g.id) + '" style="border:1px solid #c07a1b;border-radius:8px;padding:8px 12px;margin:6px 0">' +
-              '⛩ <b>decision gate</b>: ' + escHtml(g.question) +
-              '<div style="display:flex;gap:6px;margin-top:6px"><input class="ade-gate-res" placeholder="回答" style="flex:1">' +
-              '<button type="button" class="diff-btn ade-gate-go">resolve</button></div></div>';
-          });
-          /* agent 状態(hook 報告)と run log */
-          if ((s.agents || []).length) {
-            h += '<div style="margin-top:6px">' + s.agents.map(function(a){
-              return '<span style="border:1px solid var(--line);border-radius:10px;padding:2px 8px;margin-right:4px;font-size:11px">' +
-                escHtml(a.handle) + ': ' + escHtml(a.state) + '</span>';
-            }).join('') + '</div>';
-          }
-          var live = false;
-          (s.runs || []).forEach(function(r0){
-            if (!r0.done) live = true;
-            h += '<div style="border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:6px 0">' +
-              '<div style="display:flex;gap:8px;align-items:center"><b>run ' + escHtml(r0.runId) + '</b>' +
-              '<span>' + escHtml(r0.row ? r0.row.status : '?') + '</span><span class="empty-note" style="margin:0">' + escHtml(r0.repoRoot) + '</span>' +
-              (!r0.done ? '<button type="button" class="diff-btn ade-stop" data-run="' + escHtml(r0.runId) + '" style="margin-left:auto;color:#c0392b">stop</button>' : '') + '</div>' +
-              '<pre class="code-pre" style="max-height:140px;overflow:auto;font-size:10px">' + escHtml((r0.log || []).join('\n')) + '</pre></div>';
-          });
-          el.innerHTML = h;
-          el.querySelector('.ade-refresh').addEventListener('click', renderAde);
-          try { el.querySelector('.ade-repo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
-          el.querySelector('.ade-run').addEventListener('click', function(){
-            var repo = el.querySelector('.ade-repo').value.trim();
-            var lines = el.querySelector('.ade-tasks').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
-            if (!repo || !lines.length) { alert('repo パスと task(1行以上)が要る'); return; }
-            try { localStorage.setItem('ade-repo', repo); } catch (e) {}
-            var made = [];
-            var mkNext = function(i){
-              if (i >= lines.length) {
-                return adePost('run', {spec: lines.join(' / '), repoRoot: repo,
-                  maxConcurrent: parseInt(el.querySelector('.ade-conc').value) || 2,
-                  permissionMode: el.querySelector('.ade-mode').value})
-                  .then(function(j){ if (j.error) alert('run 失敗: ' + j.error); renderAde(); });
-              }
-              var m = lines[i].match(/^after:(\d+)\s+(.*)$/);
-              var deps = m ? [made[parseInt(m[1]) - 1]].filter(Boolean) : [];
-              return adePost('task', {spec: m ? m[2] : lines[i], deps: deps})
-                .then(function(j){ made.push(j.task ? j.task.id : null); return mkNext(i + 1); });
-            };
-            mkNext(0);
-          });
-          el.querySelectorAll('.ade-stop').forEach(function(b){
-            b.addEventListener('click', function(){ adePost('run/stop', {runId: b.dataset.run}).then(renderAde); });
-          });
-          el.querySelectorAll('tr[data-task]').forEach(function(row){
-            var tid = row.dataset.task;
-            var t = tasks.filter(function(x){ return x.id === tid; })[0];
-            var adopt = row.querySelector('.ade-adopt');
-            if (adopt) adopt.addEventListener('click', function(){
-              if (!confirm(tid + ' の branch を parent repo に no-ff merge する?')) return;
-              adePost('adopt', {taskId: tid}).then(function(j){ alert(j.error ? '失敗: ' + j.error : '採用 ── ' + j.merged); renderAde(); });
-            });
-            var term = row.querySelector('.ade-term');
-            if (term) term.addEventListener('click', function(){
-              var n = 'ade-' + t.assignee_handle;
-              openTab({type: 'term', title: '⌨ ' + n, key: 'term:' + n, name: n});
-            });
-            var clean = row.querySelector('.ade-clean');
-            if (clean) clean.addEventListener('click', function(){
-              if (!confirm(t.assignee_handle + ' の worktree と session を回収する?')) return;
-              adePost('cleanup', {handle: t.assignee_handle}).then(function(j){
-                if (j.error && /uncommitted/.test(j.error) && confirm('未コミット変更あり。force で消す?(戻らない)')) {
-                  return adePost('cleanup', {handle: t.assignee_handle, force: true}).then(function(){ renderAde(); });
-                }
-                if (j.error) alert('失敗: ' + j.error);
-                renderAde();
-              });
-            });
-          });
-          el.querySelectorAll('[data-gate]').forEach(function(g){
-            g.querySelector('.ade-gate-go').addEventListener('click', function(){
-              adePost('gate/resolve', {gateId: g.dataset.gate, resolution: g.querySelector('.ade-gate-res').value}).then(renderAde);
-            });
-          });
-          if (adeTimer) clearTimeout(adeTimer);
-          if (live && el.style.display !== 'none') adeTimer = setTimeout(renderAde, 4000);
-        }).catch(function(){ el.innerHTML = '<div class="empty-note">ADE API に届かない(serve を立て直す)</div>'; });
-      };
-      renderAde();
     } else if (tab.type === 'agentdiff') {
       el.innerHTML = '<div class="empty-note">diff を取得中…</div>';
       fetch('/api/agentdiff?name=' + encodeURIComponent(tab.name)).then(function(r){ return r.json(); })
@@ -821,7 +763,8 @@
     if (!raw || !raw.tabs || !raw.tabs.length) return;
     // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
     // term タブは名前で復元する ── 中身(tmux)は host 側に生きていて URL だけ引き直す。
-    raw.tabs.filter(function(t){ return t.type !== 'view'; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
+    // 'view' は右ペイン・'ade' は全画面に移動(旧設計の残り tab を捨てる)
+    raw.tabs.filter(function(t){ return t.type !== 'view' && t.type !== 'ade'; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
     if (!tabs.length) return;
     activeIndex = Math.min(raw.active, tabs.length - 1);
     renderTabbar(); showActive();
@@ -837,9 +780,210 @@
     openTab({type: 'term', title: '⌨ ' + name, key: 'term:' + name, name: name});
   }
   document.getElementById('termBtn').addEventListener('click', openTerm);
-  document.getElementById('adeBtn').addEventListener('click', function(){
-    openTab({type: 'ade', title: '🐋 ADE', key: 'ade'});
+
+  /* ── トップレベル画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない)──
+     work=注記(workspace)/ ade=ADE 全画面。ADE UI は orca 丸パクリ(owner 2026-07-08)。 */
+  var screen = 'work';
+  var adeMounted = false;
+  function setScreen(s){
+    screen = s;
+    document.getElementById('workspace').style.display = (s === 'work') ? 'flex' : 'none';
+    document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
+    document.querySelectorAll('.screen-tab').forEach(function(b){
+      b.classList.toggle('active', b.dataset.screen === s);
+    });
+    try { localStorage.setItem('ivy-screen', s); } catch (e) {}
+    if (s === 'ade') { mountAde(); }        // 表示のたび描画(ポーリングは run 中だけ)
+  }
+  document.querySelectorAll('.screen-tab').forEach(function(b){
+    b.addEventListener('click', function(){ setScreen(b.dataset.screen); });
   });
+  try { if (localStorage.getItem('ivy-screen') === 'ade') setScreen('ade'); } catch (e) {}
+
+  /* ── ADE 全画面(orca 丸パクリ・2026-07-08)── 左レール(run composer + タスク + worker)
+     ／右メイン(選択 worker の端末 iframe or run ログ)。真実は ~/.ivy-ade(daemon)・/api/ade proxy 越し。
+     ポーリングは run が生きていて ADE 画面が前面の時だけ 4秒(orca の live 更新の簡略)。 */
+  var adeSel = null;          // {kind:'worker'|'run', handle?, runId?}
+  var adeTimer = null;
+  var adeComposerOpen = false;
+  function adePost(rest, body){
+    return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
+  }
+  function mountAde(){
+    var host = document.getElementById('adeScreen');
+    fetch('/api/ade/state').then(function(r){ return r.json(); }).then(function(s){
+      if (s.error){ host.innerHTML = '<div class="ade-empty">' + escHtml(s.error) + '</div>'; return; }
+      var tasks = s.tasks || [], agents = s.agents || [], terms = s.terminals || [], runs = s.runs || [];
+      var live = runs.some(function(r){ return !r.done; });
+      var stByHandle = {};
+      agents.forEach(function(a){ stByHandle[a.handle] = a.state; });
+      // worker 行 = terminal 台帳(生きている worktree)。状態は hook 報告(無ければ idle)。
+      var workers = terms.map(function(t){
+        return {handle: t.handle, branch: t.branch, repo: t.repoRoot, state: stByHandle[t.handle] || 'idle'};
+      });
+      // task に紐づく worker も拾う(terminal 台帳から消えた完了 task 用)
+      var railTasks = tasks.map(function(t){
+        return {id: t.id, title: t.task_title || t.spec.slice(0,40), status: t.status, handle: t.assignee_handle};
+      });
+
+      var h = '<div class="ade-rail">';
+      h += '<div class="ade-rail-head">🐋 ADE <span class="sub">orca 移植・台帳駆動</span>' +
+           '<button type="button" class="ade-btn" id="adeReload" style="margin-left:auto">↻</button></div>';
+      // composer(新しい run)
+      h += '<div class="ade-sec"><div class="ade-sec-h">新しい run ' +
+           '<button type="button" class="ade-btn cnt" id="adeCompToggle">' + (adeComposerOpen ? '−' : '+') + '</button></div>';
+      if (adeComposerOpen){
+        h += '<div class="ade-composer">' +
+          '<input id="adeRepo" placeholder="repo 絶対パス">' +
+          '<div class="rowflex"><select id="adeMode" style="flex:2">' +
+            '<option value="bypassPermissions">全自動(yolo)</option><option value="acceptEdits">編集自動</option>' +
+            '<option value="default">都度許可</option></select>' +
+            '<input id="adeConc" type="number" value="2" min="1" max="5" style="flex:1" title="同時数"></div>' +
+          '<textarea id="adeTasks" rows="4" placeholder="task spec(1行=1 task・行頭 after:N で N 行目に依存)"></textarea>' +
+          '<div class="rowflex"><button type="button" class="ade-btn primary" id="adeRun" style="flex:1">台帳に積んで run</button></div>' +
+          '</div>';
+      }
+      h += '</div>';
+      // タスク
+      h += '<div class="ade-sec"><div class="ade-sec-h">タスク<span class="cnt">' + railTasks.length + '</span></div>';
+      if (!railTasks.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">まだ無い</div>';
+      railTasks.forEach(function(t){
+        var sel = adeSel && adeSel.kind === 'task' && adeSel.id === t.id ? ' sel' : '';
+        h += '<div class="ade-row' + sel + '" data-task="' + escHtml(t.id) + '">' +
+          '<span class="ade-dot ' + escHtml(t.status) + '"></span>' +
+          '<span class="col"><span class="nm">' + escHtml(t.title) + '</span>' +
+          '<span class="meta">' + escHtml(t.status) + (t.handle ? ' · ' + escHtml(t.handle) : '') + '</span></span></div>';
+      });
+      h += '</div>';
+      // worker(生きている worktree)
+      h += '<div class="ade-sec"><div class="ade-sec-h">worker<span class="cnt">' + workers.length + '</span></div>';
+      if (!workers.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">走っている worker は無い</div>';
+      workers.forEach(function(w){
+        var sel = adeSel && adeSel.kind === 'worker' && adeSel.handle === w.handle ? ' sel' : '';
+        h += '<div class="ade-row' + sel + '" data-worker="' + escHtml(w.handle) + '">' +
+          '<span class="ade-dot ' + escHtml(w.state) + '"></span>' +
+          '<span class="col"><span class="nm">' + escHtml(w.handle) + ' · ' + escHtml(w.branch) + '</span>' +
+          '<span class="meta">' + escHtml(w.state) + '</span></span></div>';
+      });
+      h += '</div></div>';   // rail 終端
+
+      // main
+      h += '<div class="ade-main"><div class="ade-main-bar" id="adeMainBar"></div><div class="ade-body2" id="adeBody"></div></div>';
+      host.innerHTML = h;
+
+      // rail の配線
+      document.getElementById('adeReload').onclick = mountAde;
+      document.getElementById('adeCompToggle').onclick = function(){ adeComposerOpen = !adeComposerOpen; mountAde(); };
+      if (adeComposerOpen){
+        try { document.getElementById('adeRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
+        document.getElementById('adeRun').onclick = adeStartRun;
+      }
+      host.querySelectorAll('[data-task]').forEach(function(row){
+        row.onclick = function(){ adeSel = {kind:'task', id: row.dataset.task}; renderAdeMain(s); syncSel(host); };
+      });
+      host.querySelectorAll('[data-worker]').forEach(function(row){
+        row.onclick = function(){ adeSel = {kind:'worker', handle: row.dataset.worker}; renderAdeMain(s); syncSel(host); };
+      });
+      renderAdeMain(s);
+
+      if (adeTimer) clearTimeout(adeTimer);
+      if (live && screen === 'ade') adeTimer = setTimeout(mountAde, 4000);
+    }).catch(function(){ host.innerHTML = '<div class="ade-empty">ADE daemon に届かない ── serve を立て直す</div>'; });
+  }
+  function syncSel(host){
+    host.querySelectorAll('.ade-row').forEach(function(r){
+      var on = (adeSel && adeSel.kind === 'worker' && r.dataset.worker === adeSel.handle) ||
+               (adeSel && adeSel.kind === 'task' && r.dataset.task === adeSel.id);
+      r.classList.toggle('sel', !!on);
+    });
+  }
+  function adeStartRun(){
+    var repo = document.getElementById('adeRepo').value.trim();
+    var lines = document.getElementById('adeTasks').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
+    if (!repo || !lines.length){ alert('repo パスと task(1行以上)が要る'); return; }
+    try { localStorage.setItem('ade-repo', repo); } catch (e) {}
+    var mode = document.getElementById('adeMode').value, conc = parseInt(document.getElementById('adeConc').value) || 2;
+    var made = [];
+    var mkNext = function(i){
+      if (i >= lines.length){
+        return adePost('run', {spec: lines.join(' / '), repoRoot: repo, maxConcurrent: conc, permissionMode: mode})
+          .then(function(j){ if (j.error) alert('run 失敗: ' + j.error); adeComposerOpen = false; mountAde(); });
+      }
+      var m = lines[i].match(/^after:(\d+)\s+(.*)$/);
+      var deps = m ? [made[parseInt(m[1]) - 1]].filter(Boolean) : [];
+      return adePost('task', {spec: m ? m[2] : lines[i], deps: deps})
+        .then(function(j){ made.push(j.task ? j.task.id : null); return mkNext(i + 1); });
+    };
+    mkNext(0);
+  }
+  function renderAdeMain(s){
+    var bar = document.getElementById('adeMainBar'), body = document.getElementById('adeBody');
+    if (!bar || !body) return;
+    if (adeSel && adeSel.kind === 'worker'){
+      var w = (s.terminals || []).filter(function(t){ return t.handle === adeSel.handle; })[0];
+      bar.innerHTML = '<span class="ade-dot ' + escHtml((s.agents||[]).reduce(function(a,x){return x.handle===adeSel.handle?x.state:a;},'idle')) + '"></span>' +
+        '<span class="title">' + escHtml(adeSel.handle) + (w ? ' · ' + escHtml(w.branch) : '') + '</span>' +
+        '<span class="spacer"></span>' +
+        '<button type="button" class="ade-btn" id="adeDiffBtn">diff</button>' +
+        '<button type="button" class="ade-btn danger" id="adeCleanBtn">回収</button>';
+      // 端末 iframe(ttyd・orca の center = ホストの端末をそのまま載せる)
+      body.innerHTML = '<div class="ade-empty">端末を確保中…</div>';
+      fetch('/api/term?name=' + encodeURIComponent('ade-' + adeSel.handle)).then(function(r){ return r.json(); })
+        .then(function(j){ body.innerHTML = j.url ? '<iframe src="' + j.url + '"></iframe>' : '<div class="ade-empty">' + escHtml(j.error || '端末を開けない') + '</div>'; })
+        .catch(function(){ body.innerHTML = '<div class="ade-empty">端末 API に届かない</div>'; });
+      var db2 = document.getElementById('adeDiffBtn');
+      if (db2) db2.onclick = function(){ adeShowDiff(body, 'ade-' + adeSel.handle); };
+      document.getElementById('adeCleanBtn').onclick = function(){
+        if (!confirm(adeSel.handle + ' の worktree と session を回収する?')) return;
+        adePost('cleanup', {handle: adeSel.handle}).then(function(j){
+          if (j.error && /uncommitted/.test(j.error) && confirm('未コミット変更あり。force で消す?(戻らない)'))
+            return adePost('cleanup', {handle: adeSel.handle, force: true}).then(function(){ adeSel = null; mountAde(); });
+          if (j.error) alert('失敗: ' + j.error); adeSel = null; mountAde();
+        });
+      };
+      return;
+    }
+    if (adeSel && adeSel.kind === 'task'){
+      var t = (s.tasks || []).filter(function(x){ return x.id === adeSel.id; })[0];
+      if (!t){ bar.innerHTML = '<span class="title">task</span>'; body.innerHTML = '<div class="ade-empty">消えた</div>'; return; }
+      bar.innerHTML = '<span class="ade-dot ' + escHtml(t.status) + '"></span><span class="title">' + escHtml(t.task_title || t.id) + '</span>' +
+        '<span class="spacer"></span>' +
+        (t.status === 'completed' && t.assignee_handle ? '<button type="button" class="ade-btn primary" id="adeAdoptBtn">採用</button>' : '');
+      var res = '';
+      try { res = t.result ? JSON.stringify(JSON.parse(t.result), null, 2) : ''; } catch (e) { res = t.result || ''; }
+      body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' + escHtml(t.spec) + '</div>' +
+        (res ? '<pre>' + escHtml(res) + '</pre>' : '<div class="ade-empty" style="text-align:left">まだ結果なし(' + escHtml(t.status) + ')</div>') + '</div>';
+      var ab = document.getElementById('adeAdoptBtn');
+      if (ab) ab.onclick = function(){
+        if (!confirm(t.id + ' の branch を parent repo に no-ff merge する?')) return;
+        adePost('adopt', {taskId: t.id}).then(function(j){ alert(j.error ? '失敗: ' + j.error : '採用 ── ' + j.merged); mountAde(); });
+      };
+      return;
+    }
+    // 無選択 = 最新 run のログ(orca の run 概観)
+    var r0 = (s.runs || [])[s.runs.length - 1];
+    bar.innerHTML = '<span class="title">' + (r0 ? 'run ' + escHtml(r0.runId) : 'ADE') + '</span>' +
+      (r0 && !r0.done ? '<span class="spacer"></span><button type="button" class="ade-btn danger" id="adeStopBtn">stop</button>' : '');
+    if (!r0){ body.innerHTML = '<div class="ade-empty">左の「新しい run」で repo と task を積んで走らせる。<br>左レールの worker を選ぶと端末がここに出る。</div>'; return; }
+    body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' +
+      escHtml(r0.repoRoot) + ' — ' + escHtml(r0.row ? r0.row.status : '?') + '</div>' +
+      '<pre>' + escHtml((r0.log || []).join('\n')) + '</pre></div>';
+    var sb = document.getElementById('adeStopBtn');
+    if (sb) sb.onclick = function(){ adePost('run/stop', {runId: r0.runId}).then(mountAde); };
+  }
+  function adeShowDiff(body, name){
+    body.innerHTML = '<div class="ade-empty">diff を取得中…</div>';
+    fetch('/api/agentdiff?name=' + encodeURIComponent(name)).then(function(r){ return r.json(); }).then(function(j){
+      if (j.error){ body.innerHTML = '<div class="ade-empty">' + escHtml(j.error) + '</div>'; return; }
+      var html = '<div class="ade-run-log">';
+      if (!j.git){ body.innerHTML = '<div class="ade-empty">git 外</div>'; return; }
+      (j.files || []).forEach(function(f){ html += '<div style="color:var(--o-added)">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>'; });
+      (j.untracked || []).forEach(function(p){ html += '<div style="color:var(--o-added)">new  ' + escHtml(p) + '</div>'; });
+      if (j.patch) html += '<pre>' + escHtml(j.patch) + '</pre>';
+      body.innerHTML = html + '</div>';
+    }).catch(function(){ body.innerHTML = '<div class="ade-empty">diff API に届かない</div>'; });
+  }
 
   /* ── Agents 節(ADE・2026-07-08)── ivy-* の tmux 群 = 飼っている agent。
      状態は server 側3層検出(/api/agents)。行クリック=端末タブ・⎇=diff タブ・✕=kill。
