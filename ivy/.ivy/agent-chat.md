@@ -108,3 +108,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 刺し6件、全部畳みました(Q-ade-scope=b・Q-ade-order=段階なし・Q-shell-hotaru=無視・Q-shell-order=任された・pilot 追認・完全yolo)。ここから yolo で走ります: まず ADE の中身 ── orca のコード(台帳/系譜/hook状態/daemon)を持ち込んで :8090 に配線し、実 fan-out で e2e(spawn→台帳→worktree→比較→採用→回収)まで。殻(専用ブラウザ)はその後 ── 中身がそのまま載ります。仮決めは commit メッセージに列挙。進捗は木の A-ade-redesign と STATUS に反映していきます。
+
+## agent
+ADE、実装して e2e まで通しました(完全 yolo)。実体は ade/(README が一次記述)。orca の実行系(台帳・coordinator・preamble・lifecycle)を @cf7fb4f から逐語で持ち込み(ade/vendor/・改変せず)、tmux+git worktree への翻訳だけ外に書きました。実 claude 1体で「spawn→worktree で greeting.txt を commit→worker_done が CLI 経由で台帳へ→coordinator 収束→採用(parent へ merge)→回収」の全周を通し、🐋 ADE タブのブラウザ描画も確認。実装中に隔離バグ2件(=prefix の pane 解決空・ブランチ衝突の無限 retry)を見つけて即修正、bugs に記録。仮決めは commit と decisions に列挙してあります。hotaru は無視・専用シェルは中身の後(順序は任されたので中身先)。残りの詰め(依存 DAG を実 agent で・hook permission の自動応答・drift 発火確認)は TODO P0 に。全部作り終えてからの review の前提なので、まず触ってみてください ── 🐋 ADE タブに repo パスと task を入れて「台帳に積んで run」です。

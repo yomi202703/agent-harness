@@ -1,0 +1,314 @@
+// CoordinatorRuntime の tmux+git worktree 実装。
+// orca では daemon が PTY を所有する ── ivy では「実行の所有 = tmux」(既定路線)なので、
+// coordinator が要求する4動詞(send/list/create/wait)+drift probe を tmux/git に翻訳する。
+// 2026-07-08 の隔離喪失事故の教訓を全部ここに焼き込む:
+//   - new-session は -A を使わない(既存 session に付くと -c が無視され隔離が壊れる)
+//   - 作成後に pane の実 cwd を実測検証し、不一致なら作り直し→それでも駄目なら明示エラー
+//   - worktree の base は「現 HEAD」(stale な origin/HEAD を配らない)
+import { execFile, spawn } from 'node:child_process'
+import { promisify } from 'node:util'
+import { existsSync, mkdirSync, realpathSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import type { CoordinatorRuntime } from './vendor/main/runtime/orchestration/coordinator.ts'
+import type { WorktreeLineage } from './vendor/shared/worktree-lineage-types.ts'
+import { LineageStore, TerminalStore } from './stores.ts'
+import { ADE_DIR, HOOK_SETTINGS_PATH, WORKTREES_ROOT } from './paths.ts'
+
+const run = promisify(execFile)
+
+async function git(cwd: string, ...args: string[]): Promise<string> {
+  const { stdout } = await run('git', ['-C', cwd, ...args], { timeout: 30_000 })
+  return stdout.trim()
+}
+
+async function tmux(...args: string[]): Promise<string> {
+  const { stdout } = await run('tmux', args, { timeout: 15_000 })
+  return stdout.trim()
+}
+
+async function tmuxAlive(session: string): Promise<boolean> {
+  try {
+    await run('tmux', ['has-session', '-t', `${session}`], { timeout: 5_000 })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export type TmuxRuntimeOptions = {
+  repoRoot: string
+  permissionMode?: string
+  runId?: string
+  coordinatorHandle?: string
+  onLog?: (msg: string) => void
+  // 'shell' = 生シェルの worker(bare-shell worker / e2e 用)。既定は claude を起動。
+  workerLaunch?: 'claude' | 'shell'
+}
+
+export class TmuxRuntime implements CoordinatorRuntime {
+  readonly repoRoot: string
+  private permissionMode: string
+  private runId?: string
+  private coordinatorHandle?: string
+  private workerLaunch: 'claude' | 'shell'
+  private log: (msg: string) => void
+  readonly terminals: TerminalStore
+  readonly lineage: LineageStore
+  // dispatch 時に coordinator から task 文脈が渡らないため、createTerminal の直近の
+  // 呼び出し文脈(taskId)を系譜に刻めない ── orca 同様 orchestration 起源だけ記録し、
+  // taskId は dispatch 後に server 側で補記する(recordTaskOnLineage)。
+  constructor(opts: TmuxRuntimeOptions) {
+    this.repoRoot = realpathSync(opts.repoRoot)
+    this.permissionMode = opts.permissionMode ?? 'bypassPermissions'
+    this.runId = opts.runId
+    this.coordinatorHandle = opts.coordinatorHandle
+    this.workerLaunch = opts.workerLaunch ?? 'claude'
+    this.log = opts.onLog ?? (() => {})
+    this.terminals = new TerminalStore()
+    this.lineage = new LineageStore()
+  }
+
+  // ── worktree ──
+
+  private async branchExists(branch: string): Promise<boolean> {
+    try {
+      await git(this.repoRoot, 'rev-parse', '--verify', '--quiet', `refs/heads/${branch}`)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async makeWorktree(name: string): Promise<{ path: string; branch: string }> {
+    const repoName = basename(this.repoRoot)
+    mkdirSync(join(WORKTREES_ROOT, repoName), { recursive: true })
+    // dir とブランチ名の両方が空いている連番を選ぶ ── 中止後に残ったブランチと衝突しない
+    // (bugs 2026-07-08: dir だけ見て採番し、前回の失敗が残したブランチと衝突した)
+    let wtName = name
+    let n = 1
+    while (
+      existsSync(join(WORKTREES_ROOT, repoName, wtName)) ||
+      (await this.branchExists(`ade/${wtName}`))
+    ) {
+      n++
+      wtName = `${name}-${n}`
+    }
+    const path = join(WORKTREES_ROOT, repoName, wtName)
+    const branch = `ade/${wtName}`
+    // base = 現 HEAD。origin/HEAD を優先すると stale remote で古い木を配る(bugs 2026-07-08)
+    await git(this.repoRoot, 'worktree', 'add', '-b', branch, path, 'HEAD')
+    return { path: realpathSync(path), branch }
+  }
+
+  // ── CoordinatorRuntime ──
+
+  async createTerminal(
+    _worktreeSelector?: string,
+    opts?: { command?: string; title?: string }
+  ): Promise<{ handle: string; worktreeId: string }> {
+    const handle = this.terminals.nextHandle()
+    const session = `ivy-ade-${handle}`
+    const { path: wt, branch } = await this.makeWorktree(`ade-${handle}`)
+
+    // 既存の同名 session は前世の残骸 ── 付き直すと -c が無視されるので必ず殺す
+    if (await tmuxAlive(session)) {
+      await tmux('kill-session', '-t', `${session}`)
+    }
+
+    // 作成→実 cwd 検証(不一致なら1回だけ作り直し、それでも駄目なら中止)
+    let verified = false
+    for (let attempt = 1; attempt <= 2 && !verified; attempt++) {
+      await tmux('new-session', '-d', '-s', session, '-c', wt)
+      await sleep(300)
+      const paneCwd = await tmux('display-message', '-p', '-t', `${session}`, '#{pane_current_path}')
+      if (realpathSync(paneCwd) === wt) {
+        verified = true
+      } else {
+        this.log(`isolation check failed for ${session}: pane=${paneCwd} expected=${wt} (attempt ${attempt})`)
+        await tmux('kill-session', '-t', `${session}`).catch(() => {})
+      }
+    }
+    if (!verified) {
+      // 中止時は自分が作った worktree とブランチの両方を戻す ── ブランチを残すと次回採番と衝突する
+      await git(this.repoRoot, 'worktree', 'remove', '--force', wt).catch(() => {})
+      await git(this.repoRoot, 'branch', '-D', branch).catch(() => {})
+      throw new Error(`隔離できないので中止: ${session} の cwd が worktree に固定できない`)
+    }
+
+    // worker 起動: PATH 先頭に ade/bin(preamble の `orca` CLI shim)、hook 注入、許可モード。
+    // shell モードは env だけ整えて生シェルのまま留まる(bare-shell worker / e2e)。
+    const envPrefix = `export ADE_HANDLE=${handle}; export PATH="${join(ADE_DIR, 'bin')}:$PATH"; `
+    if (this.workerLaunch === 'shell') {
+      await tmux('send-keys', '-t', `${session}`, envPrefix, 'Enter')
+    } else {
+      const launch =
+        envPrefix +
+        `exec claude --settings ${HOOK_SETTINGS_PATH} --permission-mode ${this.permissionMode}`
+      await tmux('send-keys', '-t', `${session}`, launch, 'Enter')
+      // claude の TUI が入力を受けられるまで待つ(shell のままなら失敗)
+      const ready = await this.waitForClaude(session, 25_000)
+      if (!ready) {
+        this.log(`warning: ${session} の claude 起動が確認できないまま進む(paste が落ちる可能性)`)
+      }
+    }
+
+    this.terminals.set({
+      handle,
+      tmuxSession: session,
+      repoRoot: this.repoRoot,
+      worktreePath: wt,
+      branch,
+      createdAt: Date.now(),
+      title: opts?.title ?? null
+    })
+    const lineage: WorktreeLineage = {
+      worktreeId: branch,
+      worktreeInstanceId: `${branch}@${Date.now()}`,
+      parentWorktreeId: this.repoRoot,
+      parentWorktreeInstanceId: this.repoRoot,
+      origin: 'orchestration',
+      capture: { source: 'orchestration-context', confidence: 'explicit' },
+      ...(this.runId ? { orchestrationRunId: this.runId } : {}),
+      ...(this.coordinatorHandle ? { coordinatorHandle: this.coordinatorHandle } : {}),
+      createdAt: Date.now()
+    }
+    this.lineage.set(branch, lineage)
+    this.log(`created terminal ${handle} (${session}) in ${wt} [${branch}]`)
+    return { handle, worktreeId: branch }
+  }
+
+  private async waitForClaude(session: string, timeoutMs: number): Promise<boolean> {
+    const deadline = Date.now() + timeoutMs
+    while (Date.now() < deadline) {
+      await sleep(1_000)
+      if (!(await tmuxAlive(session))) {
+        return false
+      }
+      const cmd = await tmux('display-message', '-p', '-t', `${session}`, '#{pane_current_command}')
+        .catch(() => '')
+      if (cmd && !/^(zsh|bash|sh|fish)$/.test(cmd)) {
+        // プロセスは claude に替わった。TUI の描画をひと呼吸待つ
+        await sleep(2_500)
+        return true
+      }
+    }
+    return false
+  }
+
+  async sendTerminal(handle: string, action: { text?: string; enter?: boolean }): Promise<unknown> {
+    const rec = this.terminals.get(handle)
+    if (!rec) {
+      throw new Error(`unknown terminal handle: ${handle}`)
+    }
+    if (!(await tmuxAlive(rec.tmuxSession))) {
+      throw new Error(`terminal ${handle} (${rec.tmuxSession}) is not alive`)
+    }
+    if (action.text) {
+      // 複数行 preamble は bracketed paste で1回で入れる(send-keys -l は改行で送信が走る)
+      await new Promise<void>((resolve, reject) => {
+        const p = spawn('tmux', ['load-buffer', '-b', 'ade-paste', '-'], { stdio: ['pipe', 'ignore', 'pipe'] })
+        p.on('error', reject)
+        p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`load-buffer exit ${code}`))))
+        p.stdin.end(action.text)
+      })
+      await tmux('paste-buffer', '-p', '-b', 'ade-paste', '-t', `${rec.tmuxSession}`)
+      await sleep(400)
+    }
+    if (action.enter) {
+      await tmux('send-keys', '-t', `${rec.tmuxSession}`, 'Enter')
+    }
+    return { ok: true }
+  }
+
+  async listTerminals(
+    _worktreeSelector?: string,
+    _limit?: number
+  ): Promise<{ terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[] }> {
+    const out: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[] = []
+    for (const rec of this.terminals.byRepo(this.repoRoot)) {
+      const alive = await tmuxAlive(rec.tmuxSession)
+      if (alive) {
+        out.push({ handle: rec.handle, worktreeId: rec.branch, connected: true, writable: true })
+      }
+    }
+    return { terminals: out }
+  }
+
+  async waitForTerminal(
+    handle: string,
+    options?: { condition?: string; timeoutMs?: number }
+  ): Promise<{ handle: string; condition: string }> {
+    const rec = this.terminals.get(handle)
+    if (!rec) {
+      throw new Error(`unknown terminal handle: ${handle}`)
+    }
+    const deadline = Date.now() + (options?.timeoutMs ?? 10_000)
+    while (Date.now() < deadline) {
+      if (await tmuxAlive(rec.tmuxSession)) {
+        return { handle, condition: options?.condition ?? 'alive' }
+      }
+      await sleep(500)
+    }
+    throw new Error(`waitForTerminal timeout: ${handle}`)
+  }
+
+  // coordinator の stale-base guard 用。upstream が無い repo(ローカルのみ)は
+  // probe 不能 = null を返し、guard は inert log を出して進む(orca §7.4 と同じ扱い)
+  async probeWorktreeDrift(
+    _worktreeSelector: string
+  ): Promise<{ base: string; behind: number; recentSubjects: string[] } | null> {
+    let upstream: string
+    try {
+      upstream = await git(this.repoRoot, 'rev-parse', '--abbrev-ref', '@{upstream}')
+    } catch {
+      return null
+    }
+    await git(this.repoRoot, 'fetch', '--quiet').catch(() => {})
+    const behind = Number(await git(this.repoRoot, 'rev-list', '--count', `HEAD..${upstream}`)) || 0
+    const recentSubjects =
+      behind > 0
+        ? (await git(this.repoRoot, 'log', '--format=%s', '-5', `HEAD..${upstream}`)).split('\n').filter(Boolean)
+        : []
+    return { base: upstream, behind, recentSubjects }
+  }
+
+  // ── 採用と回収(orca の PR 型を remote 無し repo へ翻訳: 採用 = parent への no-ff merge)──
+
+  async adopt(branch: string, message: string): Promise<string> {
+    const dirty = await git(this.repoRoot, 'status', '--porcelain')
+    if (dirty) {
+      throw new Error(`parent repo is dirty; commit or stash before adopting ${branch}`)
+    }
+    await git(this.repoRoot, 'merge', '--no-ff', branch, '-m', message)
+    return git(this.repoRoot, 'rev-parse', 'HEAD')
+  }
+
+  async cleanup(handle: string, force = false): Promise<void> {
+    const rec = this.terminals.get(handle)
+    if (!rec) {
+      throw new Error(`unknown terminal handle: ${handle}`)
+    }
+    if (await tmuxAlive(rec.tmuxSession)) {
+      await tmux('kill-session', '-t', `${rec.tmuxSession}`)
+    }
+    if (existsSync(rec.worktreePath)) {
+      // 未 commit の変更が残る worktree は既定で守る(orca の removal-safety の趣旨)
+      const dirty = await git(rec.worktreePath, 'status', '--porcelain').catch(() => '')
+      if (dirty && !force) {
+        throw new Error(`worktree has uncommitted changes; pass force to remove: ${rec.worktreePath}`)
+      }
+      const args = ['worktree', 'remove', rec.worktreePath]
+      if (force || dirty) {
+        args.splice(2, 0, '--force')
+      }
+      await git(this.repoRoot, ...args)
+    }
+    this.terminals.remove(handle)
+    this.lineage.remove(rec.branch)
+    this.log(`cleaned up ${handle} (${rec.tmuxSession}, ${rec.worktreePath})`)
+  }
+}

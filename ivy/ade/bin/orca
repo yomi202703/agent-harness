@@ -1,0 +1,3 @@
+#!/bin/sh
+# ADE worker CLI shim ── preamble が指示する `orca ...` の実体(spawn された tmux の PATH にだけ載る)
+exec node "$(dirname "$0")/../cli.ts" "$@"

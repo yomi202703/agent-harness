@@ -115,8 +115,10 @@
     <div class="node open" data-k="A-ade-redesign"><div class="q">P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI が良いかも。そうなると ADE 側 server もちゃんと設計するべき。じゃないと worktree 機能とか使えない」「orca はマジで元のものを丸ごとパクる level でも良いかも」</div>
       <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。</div>
       <div class="a">見取り図を焼いた(2026-07-08 夕): <b>ivy-logic-ade-20260708.html</b>(view 選択 box に出る)── orca の実行系5系統(仕事の台帳 / 状態は報告させる / worktree 系譜の永続化 / PR 型採用 / 実行の所有)を一次ソース検算つきで解剖し、各系統に「ivy の今」を並置。要旨: ①台帳(依存つきキュー+失敗の回線遮断+収束判定)が最大の欠落 ②状態3層「推論」は hook「報告」に置換できる ③worktree 系譜の永続化が今日の事故の恒久対策 ④PR 型は remote の無い repo では翻訳が要る ⑤実行の所有は tmux で既に同等(写す必要薄)。取捨は下の2問で刺す。</div>
-      <div class="a"><span class="you">owner「小ささでは選ぶべきではない。これもyoloでe2e実装するべき。」+ 自由記述「完全yolo modeで走らせて欲しい。」</span>(2026-07-08)→ 実装開始。scope=(b) orca コード持ち込み・順序=段階分けせず一気・エスカレーション=仮決め+commit 列挙。進捗はこのノードと STATUS に反映する。</div>
-      <div class="from">← Q-live-conv の畳みから分岐(2026-07-08)。</div></div>
+      <div class="a"><span class="you">owner「小ささでは選ぶべきではない。これもyoloでe2e実装するべき。」+ 自由記述「完全yolo modeで走らせて欲しい。」</span>(2026-07-08)→ 実装開始。scope=(b) orca コード持ち込み・順序=段階分けせず一気・エスカレーション=仮決め+commit 列挙。</div>
+      <div class="a"><b>実装完了・e2e 全層 green(2026-07-08 夜)。</b>実体 = <span data-open="ade/README.md">ade/</span>(二階建て = node daemon :8123〔台帳所有〕+ workbench :8090 の 🐋 ADE タブ)。orca@cf7fb4f の実行系を逐語 vendoring(<span data-open="ade/vendor/PROVENANCE.md">vendor/PROVENANCE.md</span>・改変せず・翻訳は外)。ivy 側翻訳 = CoordinatorRuntime を tmux+git worktree に(採用=parent へ no-ff merge・回収=worktree 除去)・worker CLI shim(orca orchestration send/check/ask)・hook で状態を「報告させる」(推論しない)。e2e: ①core loop(fake)②実 tmux/git(runtime)③<b>実 claude 1体で spawn→worker_done→採用→回収の全周</b>④🐋 ADE タブのブラウザ描画 ── 全部通した。実装中に隔離バグ2件を発見即修正(bugs/2026-07-08_ade-*)。</div>
+      <div class="a">仮決め(yolo・commit に列挙): 併存方針=自前 /api/agents(軽い単発)と ade/(依存つき台帳)を当面両立 / adopt=remote 無し repo は no-ff merge に翻訳 / ask=thread 返信でなく decision_gate resolve をポーリング。未了 = 依存 DAG を実 agent で・hook permission→クイックキー自動応答・drift guard の実発火確認。</div>
+      <div class="from">← Q-live-conv の畳みから分岐(2026-07-08)。実装 = 同日夜。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-ade-scope"><div class="q">「丸ごとパクる」の実体はどれか? ── 決着: (b) orca のコードを持ち込むレベルまで行く(owner 2026-07-08)</div>
         <div class="opt">(a) 設計を忠実に写し ivy の器で再実装 / <b>(b) orca のコード(daemon/coordinator)をそのまま持ち込む ← 採用</b> / (c) orca アプリ自体を使う ── owner 明示で却下(「orcaアプリ自体は使わない」)</div>

@@ -43,13 +43,16 @@
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
+#   GET/POST /api/ade/<rest>     ADE daemon(node ade/server.ts・127.0.0.1:8123)への proxy。
+#                               POST には ~/.ivy-ade/endpoint.env の token を注入。daemon が落ちて
+#                               いれば detached spawn で常駐化してから中継(orca production-launcher 相当)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
 #   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
 #
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
-import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
+import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
 import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
@@ -68,6 +71,10 @@ CANON = os.path.expanduser("~/.claude/skills/ivy/templates/strike-layer.js")
 LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
 # 端末(ttyd)のポート帯。:8090=workbench・:8076=旧集約 home・:8077〜:8082=各 repo view server と重ねない
 TERM_PORT_BASE = 8091
+
+# ADE daemon(orca 移植の台帳・node ade/server.ts)。ttyd 帯(8091〜)と離す
+ADE_PORT = int(os.environ.get("ADE_PORT", "8123"))
+ADE_HOME = os.path.expanduser("~/.ivy-ade")
 
 def port_listening(port):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -470,10 +477,74 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    # ── ADE proxy ──
+    # daemon は session を跨いで生きる常駐(view server と同格)。落ちていれば detached で
+    # 立て直してから中継する ── orca の production-launcher(fork+unref)の翻訳。
+    # 注意: strikes watcher の「nohup 切り離し禁止」は exit=通知 パターンの話で、
+    # 常駐 server には当たらない(ivy-serve 自身と同じ扱い)。
+    def _ade_token(self):
+        try:
+            for line in open(os.path.join(ADE_HOME, "endpoint.env"), encoding="utf-8"):
+                if line.startswith("ORCA_AGENT_HOOK_TOKEN="):
+                    return line.strip().split("=", 1)[1]
+        except OSError:
+            pass
+        return None
+
+    def _ensure_ade_daemon(self):
+        if port_listening(ADE_PORT):
+            return True
+        os.makedirs(ADE_HOME, exist_ok=True)
+        log = open(os.path.join(ADE_HOME, "daemon.log"), "ab")
+        subprocess.Popen(
+            ["node", os.path.join(ROOT, "ade", "server.ts")],
+            stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+            start_new_session=True, cwd=ROOT,
+        )
+        for _ in range(30):
+            time.sleep(0.2)
+            if port_listening(ADE_PORT):
+                return True
+        return False
+
+    def _ade_proxy(self, rest, body=None):
+        if not self._ensure_ade_daemon():
+            return self._json(502, {"error": "ADE daemon が起動できない(~/.ivy-ade/daemon.log を見る)"})
+        url = f"http://127.0.0.1:{ADE_PORT}/{rest}"
+        headers = {"Content-Type": "application/json"}
+        if body is not None:
+            token = self._ade_token()
+            if token:
+                headers["X-ADE-Token"] = token
+        req = urllib.request.Request(url, data=body, headers=headers,
+                                     method="POST" if body is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                data = r.read()
+                self.send_response(r.status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+        except urllib.error.HTTPError as e:
+            data = e.read()
+            self.send_response(e.code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+        except Exception as e:
+            self._json(502, {"error": f"ADE proxy failure: {e}"})
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
 
+        if parsed.path.startswith("/api/ade/"):
+            rest = parsed.path[len("/api/ade/"):]
+            if parsed.query:
+                rest += "?" + parsed.query
+            return self._ade_proxy(rest)
         if parsed.path in ("/", "/workbench.html"):
             return self._serve_workbench()
         if parsed.path == "/api/scan":
@@ -1092,6 +1163,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
+        if path.startswith("/api/ade/"):
+            body = self.rfile.read(length) if length else b"{}"
+            return self._ade_proxy(path[len("/api/ade/"):], body=body)
         if path == "/save":
             return self._save(length)
         if path == "/api/chatappend":

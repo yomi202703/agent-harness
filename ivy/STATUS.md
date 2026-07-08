@@ -1,18 +1,28 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-08 朝 ── owner 追認済み・strikes 一括畳み完了)
-ivy は lavish/orca/ivy を1本で代替する ADE web app(:8090)。owner「P0~P1についても完全に動かして問題ない」で v2/v3 追認済み。朝の刺し(木4件+workbench 3件)を畳み、gen=6+workbench 4修正まで実装済み。
+## 現在地(2026-07-08 夜 ── 完全 yolo で ADE 再設計を実装・e2e 全層 green)
+owner が完全 yolo を解禁(「orca のコードを b まで持ち込む・段階分けせず e2e まで一気」)。orca の実行系を
+逐語 vendoring し、ivy の器(tmux+git+単一 HTTP)に載せる ADE を実装。spawn→台帳→worktree→採用→回収の
+全周を実 agent 1体で通した。hotaru は owner が諦めた(won't do)・専用シェルは中身の後(順序は任された)。
 
 ## 何が動くか(実ブラウザ e2e 済み)
-- agent 管制(orca 代替): Agents 節で spawn/steer/kill・fan-out(orchestrate→compare→merge/cleanup)・状態3層検出・agent diff。許可待ち行に ↵/1/2/3/esc クイックキー(面から答える)。真実は tmux・ttyd で表示。
-- 注記(lavish 代替): 刺し層 gen=6 = lavish chrome(Annotate/Explore・注記カード・pill・Conversation)+ Conversation 開閉(💬・狭幅は既定閉)+ chat clear(archive 退避)。text-range・layout 監査・live reload は gen=4 から継続。lavish-axi 委譲口は完全退役。
+- ADE(orca 移植・新): 🐋 ADE タブ = 台帳駆動の fan-out。task を積む→run で coordinator が worktree に
+  worker を spawn→依存 DAG を解決→worker_done で収束→採用(parent へ no-ff merge)→回収。真実は
+  ~/.ivy-ade/ade.sqlite3(daemon 所有)・殻は /api/ade proxy 越し。実体=ade/(README が一次記述)。
+  e2e: fake(core loop)/ runtime(実 tmux/git)/ 実 claude 1周 / ブラウザ描画 ── 全部 green。
+- agent 管制(自前・軽量): Agents 節の spawn/steer/kill・fan-out(orchestrate→compare→merge/cleanup)。
+  ade/ と併存(軽い単発は自前・依存つき台帳は ade/)。
+- 注記(lavish 代替): 刺し層 gen=12 = lavish chrome・注記カード・pill・Conversation 開閉・chat clear・
+  範囲選択刺し・問い/刺しカウンタ・data-open 全範囲リンク。自由記述は完全退役。
 - 決定面(ivy 固有・不変): grill 木・凍結・decisions/TODO 同期。
-- 資料表示: xlsx(原型維持)・pdf・csv・md/code・画像。端末タブ・Cmd+数字。D&D はどこに落としても自由記述への添付(遷移事故封じ)。自由記述は単独送信可。
-- token 帰属: scripts/token_ledger.py + token_report.py。
+- 資料表示: xlsx(原型維持)・pdf・csv・md/code・画像。端末タブ・Cmd+数字。
 
 ## 次(TODO 参照)
-- P0 review genre 実装(owner 設計確定: 理由類似グルーピング・自由記述主体・diff+描画並置)。
-- P1 multisession 設計 / fold-worker 計画(どちらも owner 解禁 2026-07-08)。
+- ADE の詰め: 依存 DAG を実 agent で・hook permission→クイックキー自動応答の配線・drift guard の実発火確認。
+- 専用シェル(localhost ブラウザ): 中身(ADE)の後・webview+xterm.js・Tabby 機能移植・ペイン tear-out。
+- P0 review genre 実装(akatsuki pilot の本丸4問への刺し待ち)。
 
 ## 器の実装
-templates/{ivy-serve.py〔口一覧は冒頭〕・workbench.html・strike-layer.js〔gen=6〕}+ scripts/{xlsx_to_json,token_ledger,playbook,rebake,token_report}.py。設計=_dev/architecture.md。
+templates/{ivy-serve.py〔口一覧は冒頭・/api/ade proxy 追加〕・workbench.html〔🐋 ADE タブ〕・strike-layer.js〔gen=12〕}
++ ade/{server,runtime,stores,cli,paths}.ts + ade/vendor/(orca 逐語)+ ade/bin/orca + scripts/vendor_orca.py。
+設計=_dev/architecture.md「ADE 再設計」。運用注意=ade/ 編集時は daemon を kill(常駐が古いコードを握る)。
