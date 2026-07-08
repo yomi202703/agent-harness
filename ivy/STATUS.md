@@ -6,10 +6,11 @@ owner が完全 yolo を解禁(「orca のコードを b まで持ち込む・�
 全周を実 agent 1体で通した。hotaru は owner が諦めた(won't do)・専用シェルは中身の後(順序は任された)。
 
 ## 何が動くか(実ブラウザ e2e 済み)
-- ADE(orca 移植・新): 🐋 ADE タブ = 台帳駆動の fan-out。task を積む→run で coordinator が worktree に
-  worker を spawn→依存 DAG を解決→worker_done で収束→採用(parent へ no-ff merge)→回収。真実は
-  ~/.ivy-ade/ade.sqlite3(daemon 所有)・殻は /api/ade proxy 越し。実体=ade/(README が一次記述)。
-  e2e: fake(core loop)/ runtime(実 tmux/git)/ 実 claude 1周 / ブラウザ描画 ── 全部 green。
+- ADE(orca 移植・新): ヘッダの 🐋 ADE 画面(📝 注記と全画面排他・owner 2026-07-08「同時に見えない・タブ切替」)。
+  UI は orca 丸パクリ(monochrome & quiet・左レール=run composer+タスク+worker・行に AgentStateDot・右メイン=worker
+  端末/run ログ)。台帳駆動の fan-out: task を積む→run で coordinator が worktree に worker を spawn→依存 DAG 解決→
+  worker_done で収束→採用(parent へ no-ff merge)→回収。真実は ~/.ivy-ade/ade.sqlite3(daemon 所有)・殻は
+  /api/ade proxy。実体=ade/(README が一次記述)。e2e: fake / runtime / 実 claude 1周 / ブラウザ(全画面 6/6)── 全部 green。
 - agent 管制(自前・軽量): Agents 節の spawn/steer/kill・fan-out(orchestrate→compare→merge/cleanup)。
   ade/ と併存(軽い単発は自前・依存つき台帳は ade/)。
 - 注記(lavish 代替): 刺し層 gen=12 = lavish chrome・注記カード・pill・Conversation 開閉・chat clear・

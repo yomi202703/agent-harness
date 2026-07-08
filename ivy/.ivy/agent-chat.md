@@ -111,3 +111,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 ADE、実装して e2e まで通しました(完全 yolo)。実体は ade/(README が一次記述)。orca の実行系(台帳・coordinator・preamble・lifecycle)を @cf7fb4f から逐語で持ち込み(ade/vendor/・改変せず)、tmux+git worktree への翻訳だけ外に書きました。実 claude 1体で「spawn→worktree で greeting.txt を commit→worker_done が CLI 経由で台帳へ→coordinator 収束→採用(parent へ merge)→回収」の全周を通し、🐋 ADE タブのブラウザ描画も確認。実装中に隔離バグ2件(=prefix の pane 解決空・ブランチ衝突の無限 retry)を見つけて即修正、bugs に記録。仮決めは commit と decisions に列挙してあります。hotaru は無視・専用シェルは中身の後(順序は任されたので中身先)。残りの詰め(依存 DAG を実 agent で・hook permission の自動応答・drift 発火確認)は TODO P0 に。全部作り終えてからの review の前提なので、まず触ってみてください ── 🐋 ADE タブに repo パスと task を入れて「台帳に積んで run」です。
+
+## agent
+「1つのタブ」の意図、取り違えていました ── 直しました。ADE を中タブから外して、ヘッダに全画面タブ(📝 注記 / 🐋 ADE)を置き、注記画面と ADE 画面を完全に排他の全画面に。同時には見えず、タブ切替でどちらかを全幅で見ます(ギチギチ解消)。UI は orca 丸パクリで ── orca の main.css の design token をこの面にだけ持ち込み(monochrome & quiet・色は state だけ)、構造も写しました: 左レール(新しい run の composer + タスク行 + worker 行・各行に orca の AgentStateDot 逐語=working 黄 spinner/待機 amber/失敗 赤/完了 emerald)+ 右メイン(選んだ worker の端末 iframe・run ログ・task 結果)。実ブラウザ e2e 6/6(画面の排他が双方向・レール描画・composer 開閉)。🐋 ADE タブに切り替えて触ってみてください。
