@@ -6,7 +6,7 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 
 ## Active(優先順)
 - P0 review genre 実証の続き ── 1号(akatsuki 心情の木)は焼き済み・リンク設計まで刺しが1周。残り=本丸4問(同意止まり/不安混在/相づち固定/端)への owner の刺し→判定基準へ畳む→genre 作法を reference/review-genre.md に凍結。
-- P0 ADE 再設計の詰め ── 骨格は実装完了・e2e 全層 green(実体 ade/・decisions 2026-07-08 夜4)。残 = ①依存 DAG(after: 記法)を実 agent で1周 ②hook permission→クイックキー自動応答の配線(状態は取れる・応答は未) ③drift guard を実 upstream repo で発火確認 ④owner review 待ち(全利用 orca+lavish+ivy の視点で)。
+- P0 ADE = orca 丸パクリの在庫消化(owner 常設命令 2026-07-08「丸パクリで OK・途中で止めるな」)── 済: 実行系逐語移植・IDE 型 UI(transcript/Projects 階層/タブ群/ファイルツリー/browser)・Automations・Cmd+J palette・attention glow・inbox・md エディタ・追いシェル・auto-title。残在庫(上から順に消化・完了ごと commit・報告で止めない): ①diff comments(diff 行に注記→agent に渡す) ②複数 provider(codex/gemini の spawn コマンド選択) ③QuickOpen(ファイル名 fuzzy・Cmd+P) ④agent 間 handoff(orca の handoff message 型) ⑤worktree カードに files-changed バッジ ⑥git 操作面(stage/commit/push を UI から) ⑦hook permission→クイックキー自動応答 ⑧依存 DAG を実 agent で1周 ⑨drift guard 実発火確認。
 - P1 専用シェル(localhost ブラウザ)── 方向確定+hotaru は無視して OK(owner)。順序は任された→ ADE の中身の後(そのまま載る)。scope=webview+xterm.js・Tabby 機能移植(workspace タブ/glow/IME fix)・ペイン tear-out。
 - P1 複数 repo 並行の実証 ── 器は充足済み。akatsuki pilot で半分実証中(view 焼き・刺し・畳みが cross-repo で1周済み)。残り=akatsuki 側 session との共存(watcher の引き継ぎ)。
 - P2 fan-out 比較の実戦1周 ── 隔離バグ修正済みの状態で、本物のタスクを2〜3体で並走→compare→採用→回収。ADE 再設計の入力(痛み拾い)を兼ねる。

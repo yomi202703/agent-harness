@@ -7,7 +7,7 @@
 // 起動: node ade/server.ts(ivy-serve が detached spawn で常駐化・orca production-launcher 相当)
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { OrchestrationDb } from './vendor/main/runtime/orchestration/db.ts'
@@ -77,6 +77,57 @@ exit 0
   }, null, 2))
 }
 ensureHookAssets()
+
+// ── Automations(orca の Automations の写し)── 定期 spec を台帳に積んで run する。
+// 真実は ~/.ivy-ade/automations.json。tick は daemon 内 60秒(orca の scheduler 相当)。
+
+type Automation = {
+  id: string
+  name: string
+  spec: string
+  repoRoot: string
+  intervalMin: number
+  enabled: boolean
+  lastRunAt: number | null
+  lastRunId: string | null
+}
+const AUTOMATIONS_PATH = `${ADE_HOME}/automations.json`
+
+function loadAutomations(): Automation[] {
+  try {
+    return JSON.parse(readFileSync(AUTOMATIONS_PATH, 'utf-8')) as Automation[]
+  } catch {
+    return []
+  }
+}
+function saveAutomations(list: Automation[]): void {
+  writeFileSync(AUTOMATIONS_PATH + '.tmp', JSON.stringify(list, null, 2))
+  renameSync(AUTOMATIONS_PATH + '.tmp', AUTOMATIONS_PATH)
+}
+function automationTick(): void {
+  const list = loadAutomations()
+  let dirty = false
+  for (const a of list) {
+    if (!a.enabled) continue
+    const due = !a.lastRunAt || Date.now() - a.lastRunAt >= a.intervalMin * 60_000
+    if (!due) continue
+    // 前回の run がまだ生きていれば飛ばす(重複起動しない)
+    const prev = a.lastRunId ? runs.get(a.lastRunId) : undefined
+    if (prev && !prev.done) continue
+    try {
+      db.createTask({ spec: a.spec, taskTitle: `⏱ ${a.name}`, createdByTerminalHandle: 'automation' })
+      const holder = startRun({ spec: `automation: ${a.name}`, repoRoot: a.repoRoot, maxConcurrent: 1 })
+      a.lastRunAt = Date.now()
+      a.lastRunId = holder.runId
+      dirty = true
+      console.log(`[automation] fired ${a.name} -> ${holder.runId}`)
+    } catch (err) {
+      console.log(`[automation] ${a.name} failed to fire: ${err}`)
+    }
+  }
+  if (dirty) saveAutomations(list)
+}
+setInterval(automationTick, 60_000)
 
 // ── agent 状態(報告の写像・揮発でよい: 真実は event の到着そのもの)──
 
@@ -208,6 +259,7 @@ async function stateSnapshot(): Promise<unknown> {
       log: h.log.slice(-40)
     })),
     agents: [...agentStates.values()],
+    automations: loadAutomations(),
     terminals: terminals.all(),
     lineage: lineage.all()
   }
@@ -236,6 +288,10 @@ const server = createServer(async (req, res) => {
       const handle = url.searchParams.get('handle')
       const rows = handle ? db.getAllMessagesForHandle(handle, 60) : db.getInbox(60)
       send(res, 200, { messages: rows, banners: rows.map(formatMessageBanner) })
+      return
+    }
+    if (req.method === 'GET' && path === '/automations') {
+      send(res, 200, { automations: loadAutomations() })
       return
     }
     if (req.method === 'GET' && path === '/transcript') {
@@ -380,11 +436,13 @@ const server = createServer(async (req, res) => {
       const runtime = new TmuxRuntime({
         repoRoot,
         permissionMode: body.permissionMode ?? 'bypassPermissions',
+        ...(body.workerCmd ? { workerCmd: String(body.workerCmd) } : {}),
         onLog: (m) => console.log(`[spawn] ${m}`)
       })
       // body.worktreePath 指定 = 既存 worktree への追い agent(orca の 1 worktree N agents)
+      const autoTitle = body.title ?? (String(body.prompt ?? '').split('\n')[0].slice(0, 48) || null)
       const created = await runtime.createTerminal(undefined, {
-        title: body.title,
+        title: autoTitle,
         ...(body.worktreePath ? { worktreePath: String(body.worktreePath) } : {})
       })
       if (body.prompt) {
@@ -404,6 +462,32 @@ const server = createServer(async (req, res) => {
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       await runtime.sendTerminal(handle, { text: String(body.text ?? ''), enter: body.enter !== false })
       send(res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'POST' && path === '/automation') {
+      // upsert(id 指定で更新・無指定で新規)。enabled/削除もここ経由。
+      const list = loadAutomations()
+      if (body.delete && body.id) {
+        saveAutomations(list.filter((a) => a.id !== body.id))
+        send(res, 200, { ok: true })
+        return
+      }
+      const id = String(body.id ?? `auto_${Date.now().toString(36)}`)
+      const idx = list.findIndex((a) => a.id === id)
+      const cur = idx >= 0 ? list[idx] : null
+      const next = {
+        id,
+        name: String(body.name ?? cur?.name ?? 'automation'),
+        spec: String(body.spec ?? cur?.spec ?? ''),
+        repoRoot: String(body.repoRoot ?? cur?.repoRoot ?? ''),
+        intervalMin: Number(body.intervalMin ?? cur?.intervalMin ?? 60),
+        enabled: body.enabled !== undefined ? Boolean(body.enabled) : (cur?.enabled ?? true),
+        lastRunAt: cur?.lastRunAt ?? null,
+        lastRunId: cur?.lastRunId ?? null
+      }
+      if (idx >= 0) list[idx] = next; else list.push(next)
+      saveAutomations(list)
+      send(res, 200, { automation: next })
       return
     }
     if (req.method === 'POST' && path === '/run/stop') {

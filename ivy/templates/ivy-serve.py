@@ -733,9 +733,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # (_dev/shell-analysis-2026-07-08.md): 真実は tmux session(ivy-<name>)・ttyd は view 配信・
         # browser は stateless(タブを閉じてもプロセスは生きる)。127.0.0.1 bind・-W(書き込み可)。
         name = qs.get("name", ["main"])[0]
-        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
-            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,20}"})
-        url, err = self._ensure_term(name)
+        if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
+            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
+        # cwd 指定(ADE の worktree 追加シェル ── orca の Terminal 2)。新規作成時のみ効く。
+        cwd = qs.get("cwd", [None])[0]
+        if cwd:
+            cwd = os.path.realpath(os.path.expanduser(cwd))
+            if not (under_home(cwd) and os.path.isdir(cwd)):
+                return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
+        url, err = self._ensure_term(name, cwd=cwd)
         if err:
             return self._json(err[0], {"error": err[1]})
         return self._json(200, {"url": url, "name": name})

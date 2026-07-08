@@ -47,6 +47,9 @@ export type TmuxRuntimeOptions = {
   onLog?: (msg: string) => void
   // 'shell' = 生シェルの worker(bare-shell worker / e2e 用)。既定は claude を起動。
   workerLaunch?: 'claude' | 'shell'
+  // worker の起動コマンドを差し替える(orca の複数 provider の器)。既定 = claude+hook 注入。
+  // 指定時は hook/transcript(claude 固有)が効かない ── 状態は tmux 生存のみになる。
+  workerCmd?: string
 }
 
 export class TmuxRuntime implements CoordinatorRuntime {
@@ -55,6 +58,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
   private runId?: string
   private coordinatorHandle?: string
   private workerLaunch: 'claude' | 'shell'
+  private workerCmd?: string
   private log: (msg: string) => void
   readonly terminals: TerminalStore
   readonly lineage: LineageStore
@@ -67,6 +71,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
     this.runId = opts.runId
     this.coordinatorHandle = opts.coordinatorHandle
     this.workerLaunch = opts.workerLaunch ?? 'claude'
+    this.workerCmd = opts.workerCmd
     this.log = opts.onLog ?? (() => {})
     this.terminals = new TerminalStore()
     this.lineage = new LineageStore()
@@ -101,6 +106,9 @@ export class TmuxRuntime implements CoordinatorRuntime {
     const branch = `ade/${wtName}`
     // base = 現 HEAD。origin/HEAD を優先すると stale remote で古い木を配る(bugs 2026-07-08)
     await git(this.repoRoot, 'worktree', 'add', '-b', branch, path, 'HEAD')
+    // diff の基準を ivy-serve の規約(branch.<b>.base)で焼く ── /api/agentdiff がこれを読む
+    const baseSha = await git(this.repoRoot, 'rev-parse', 'HEAD')
+    await git(this.repoRoot, 'config', `branch.${branch}.base`, baseSha).catch(() => {})
     return { path: realpathSync(path), branch }
   }
 
@@ -158,9 +166,9 @@ export class TmuxRuntime implements CoordinatorRuntime {
     if (this.workerLaunch === 'shell') {
       await tmux('send-keys', '-t', `${session}`, envPrefix, 'Enter')
     } else {
-      const launch =
-        envPrefix +
-        `exec claude --settings ${HOOK_SETTINGS_PATH} --permission-mode ${this.permissionMode}`
+      const cmd = this.workerCmd ??
+        `claude --settings ${HOOK_SETTINGS_PATH} --permission-mode ${this.permissionMode}`
+      const launch = envPrefix + 'exec ' + cmd
       await tmux('send-keys', '-t', `${session}`, launch, 'Enter')
       // claude の TUI が入力を受けられるまで待つ(shell のままなら失敗)
       const ready = await this.waitForClaude(session, 25_000)
