@@ -161,6 +161,8 @@ function startRun(opts: {
   maxConcurrent?: number
   permissionMode?: string
   pollIntervalMs?: number
+  workerLaunch?: 'claude' | 'shell'
+  workerCmd?: string
 }): RunHolder {
   const coordinatorHandle = 'coordinator'
   const row = db.createCoordinatorRun({
@@ -181,6 +183,8 @@ function startRun(opts: {
     permissionMode: opts.permissionMode ?? 'bypassPermissions',
     runId: row.id,
     coordinatorHandle,
+    ...(opts.workerLaunch ? { workerLaunch: opts.workerLaunch } : {}),
+    ...(opts.workerCmd ? { workerCmd: opts.workerCmd } : {}),
     onLog
   })
   const coordinator = new Coordinator(db, runtime, {
@@ -420,7 +424,9 @@ const server = createServer(async (req, res) => {
         repoRoot: String(body.repoRoot ?? ''),
         maxConcurrent: body.maxConcurrent,
         permissionMode: body.permissionMode,
-        pollIntervalMs: body.pollIntervalMs
+        pollIntervalMs: body.pollIntervalMs,
+        ...(body.workerLaunch ? { workerLaunch: body.workerLaunch } : {}),
+        ...(body.workerCmd ? { workerCmd: body.workerCmd } : {})
       })
       send(res, 200, { runId: holder.runId })
       return
@@ -541,6 +547,58 @@ const server = createServer(async (req, res) => {
         }
       }
       send(res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'POST' && path === '/gitops') {
+      // worktree の git 操作面(orca の source-control の最小写し): status / commit(全 stage)/ push
+      const { execFile } = await import('node:child_process')
+      const { promisify } = await import('node:util')
+      const runGit = promisify(execFile)
+      const wt = String(body.worktreePath ?? '')
+      if (!existsSync(wt)) {
+        send(res, 404, { error: `worktree not found: ${wt}` })
+        return
+      }
+      const g = async (...args: string[]) =>
+        (await runGit('git', ['-C', wt, ...args], { timeout: 30_000 })).stdout.trim()
+      const action = String(body.action ?? 'status')
+      try {
+        if (action === 'status') {
+          send(res, 200, { status: await g('status', '--porcelain'), branch: await g('rev-parse', '--abbrev-ref', 'HEAD') })
+        } else if (action === 'commit') {
+          await g('add', '-A')
+          const msg = String(body.message ?? '').trim() || 'ade: commit from UI'
+          await g('commit', '-m', msg)
+          send(res, 200, { ok: true, head: await g('rev-parse', '--short', 'HEAD') })
+        } else if (action === 'push') {
+          const branch = await g('rev-parse', '--abbrev-ref', 'HEAD')
+          const out = await g('push', '-u', 'origin', branch)
+          send(res, 200, { ok: true, out })
+        } else {
+          send(res, 400, { error: `unknown action: ${action}` })
+        }
+      } catch (err) {
+        send(res, 500, { error: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
+    if (req.method === 'POST' && path === '/handoff') {
+      // agent 間 handoff(orca の handoff message 型): 台帳に handoff を記録し、
+      // 相手 worker の端末に引き継ぎ文を流す(受け手が即読める形)。
+      const from = String(body.from ?? ''), to = String(body.to ?? '')
+      const summary = String(body.summary ?? '')
+      const toRec = new TerminalStore().get(to)
+      if (!toRec) {
+        send(res, 404, { error: `handoff 先が見つからない: ${to}` })
+        return
+      }
+      const msg = db.insertMessage({ from, to, type: 'handoff', subject: `handoff from ${from}`, body: summary })
+      const runtime = new TmuxRuntime({ repoRoot: toRec.repoRoot })
+      await runtime.sendTerminal(to, {
+        text: `=== HANDOFF from ${from} ===\n${summary}\n=== 以上を引き継いで続けてください ===`,
+        enter: true
+      })
+      send(res, 200, { ok: true, messageId: msg.id })
       return
     }
     if (req.method === 'POST' && path === '/adopt') {
