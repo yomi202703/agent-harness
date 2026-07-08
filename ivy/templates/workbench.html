@@ -223,8 +223,9 @@
           <textarea id="spawnPrompt" class="spawn-in" rows="3" placeholder="初期プロンプト(空=素の claude)"></textarea>
           <div class="spawn-row">
             <select id="spawnMode" class="spawn-in" title="権限モード">
+              <option value="bypassPermissions">権限: 全自動(yolo)</option>
+              <option value="acceptEdits">権限: 編集自動承認(Bash は都度確認)</option>
               <option value="default">権限: 都度確認</option>
-              <option value="acceptEdits">権限: 編集自動承認</option>
               <option value="plan">権限: plan(読むだけ)</option>
             </select>
             <select id="spawnCount" class="spawn-in" title="体数(2以上=orca 式 fan-out・各自 worktree 隔離で同じプロンプトを並走)">

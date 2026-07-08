@@ -50,7 +50,7 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
-import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, html as htmllib
+import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -766,11 +766,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"agents": spawned, "errors": errors, "prefix": prefix})
 
     def _agent_repo_of(self, name):
-        """agent の worktree パスと親 repo ルートを引く。(wt, repo, branch, err)"""
+        """agent の worktree パスと親 repo ルートを引く。(wt, repo, branch, err)
+        pane が死んでいても ~/ivy-worktrees/*/<name> から辿る ── kill 後に cleanup できない
+        痛みの是正(worktree 自走テストで発見 2026-07-08)。"""
         pane = next((p for p in tmux_panes() if p["name"] == name), None)
-        if pane is None:
-            return None, None, None, "agent が見つからない"
-        wt = pane["cwd"]
+        if pane is not None:
+            wt = pane["cwd"]
+        else:
+            hits = [p for p in glob.glob(os.path.join(HOME, "ivy-worktrees", "*", name))
+                    if os.path.isdir(p)]
+            if len(hits) != 1:
+                return None, None, None, ("agent が見つからない" if not hits else "同名 worktree が複数あって特定できない")
+            wt = hits[0]
         def git(*args, cwd=wt):
             return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=30)
         if git("rev-parse", "--is-inside-work-tree").returncode != 0:
