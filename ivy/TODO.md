@@ -5,10 +5,10 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 review genre 実装 ── 形式決着(owner 2026-07-08): grill と同形。agent が判定結果から傾向を切り出し「この傾向にどう対応するか?」の問いにして木に載せ、判定の現物を証拠としてぶら下げる。束ねテンプレは作らない(案件ごと)。次=最初の実物(lab_akatsuki の判定)で1枚焼いて実証。
-- P1 複数 repo 並行の実証 ── 器は充足済み(repo ごと server+:8090 集約+view ごと会話)。lab_akatsuki の server 立て直し+watcher 運用で通しの実証(server 伝播の Deferred を吸収)。同一 repo は 1 session 原則(排他は作らない・owner 2026-07-08)。
-- P2 Mermaid ノード刺しの opt-in 試行 ── owner 昇格(2026-07-08)。最初の実物を選んで1枚・vendor の床判断込み。
-- P2 worktree 隔離 agent の merge/cleanup 動線の磨き ── owner 昇格(同)。本物のタスクで fan-out を1回実運用して痛みを拾う。
+- P0 review genre 実証の続き ── 1号(akatsuki 心情の木)は焼き済み・リンク設計まで刺しが1周。残り=本丸4問(同意止まり/不安混在/相づち固定/端)への owner の刺し→判定基準へ畳む→genre 作法を reference/review-genre.md に凍結。
+- P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI・そうなると ADE 側をちゃんと設計するべき。orca を丸ごとパクる level でも良い」。次=orca 再精読→「丸ごと写す」設計図を仕組み図 view 1枚にして木に出す(取捨は owner が刺す)。
+- P1 複数 repo 並行の実証 ── 器は充足済み。akatsuki pilot で半分実証中(view 焼き・刺し・畳みが cross-repo で1周済み)。残り=akatsuki 側 session との共存(watcher の引き継ぎ)。
+- P2 fan-out 比較の実戦1周 ── 隔離バグ修正済みの状態で、本物のタスクを2〜3体で並走→compare→採用→回収。ADE 再設計の入力(痛み拾い)を兼ねる。
 
 ## Deferred
 - token 削減の lever 分析と実施。[token 消費ログ(logic-tokens)がたまってから]※畳み係の外注(fold-worker)は won't do(decisions 2026-07-08)── 受動 log の蓄積だけ続ける。
