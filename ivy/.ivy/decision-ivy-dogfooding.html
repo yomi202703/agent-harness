@@ -98,8 +98,18 @@
     <div class="node open" data-k="Q-own-browser"><div class="q">ローカル server 専用のブラウザ(自作アプリ)を作るか? ── owner 発案(2026-07-08 端末)</div>
       <div class="a"><span class="you">owner「ローカルサーバーを建てる専用のブラウザを作ればいいんじゃないかなってどう思いますか?webアプリとかもね。」</span> → 事実: 買える物 = 専用窓(普段のブラウジングと混ざらない)・server ライフサイクル管理(自動起動/監視/再起動 ── 今は人が立て直している)・真のペイン分割(ギチギチ問題の根治余地)・ブラウザ都合の事故(drop 遷移/ポップアップブロック)の根絶。懸念 = Electron/Tauri の殻は commodity 層(Q-lv-収束で確認した土俵)── ただし「localhost 台帳+webview+プロセス管理」に絞れば数百行・日単位で、汎用3統合(g2)とは別物。「web アプリも」と一般化すると汎用ブラウザ開発=Chrome との競走になるので、絞りが生存条件。</div>
       <div class="a">段階案: ①ゼロ工数で8割 ── Chrome の app モード(<code>open -na "Google Chrome" --args --app=http://localhost:8090</code>)= タブバー無しの専用窓。1日試す ②残り2割(server 管理・複数 server・真のペイン)が本当に痛ければ薄い Tauri 殻 ── A-ade-redesign の後なら orca 型 ADE UI の自然な住処になる。</div>
-      <div class="opt">(a) ①を試して足りればそれで終い / (b) ①を飛ばして薄い殻を作る(ADE 再設計後)/ (c) やらない(Chrome のまま)</div>
-      <div class="from">← owner 端末発話(2026-07-08)。①の実測結果を刺してほしい。</div></div>
+      <div class="opt">(a) ①で終い / <b>(b)+拡張 ← owner 2発目で方向確定(下)</b> / (c) やらない</div>
+      <div class="a"><span class="you">owner(2発目)「あーこれめっちゃいいかもな。エミュレーターの完全代替になるだろう。私が使っているtabbyのプラグインたち ── 私が欲しいと思った機能全て移植したブラウザとかだとめっちゃいい。用途はローカルサーバーであるだけでいいしweb検索機能とかもいらないから非常に軽い実装になる。今どうしても最低2〜のアプリを開く必要があるのだが、ほぼ1つで完結できる方が良い。あとたとえばxlsxとかを表示している時、そのペインを引っ張って別の新規タブに移したら全部見れるみたいなね。」</span>(2026-07-08)→ 方向確定: 作る。scope = localhost 専用+端末の完全代替+ペイン tear-out+Tabby プラグイン機能の移植。gate は下の2問(Q-shell-hotaru が本丸)。</div>
+      <div class="a">要件の実体(現物調査): tabby-claude-status の機能 = workspace タブ(1 cwd+ペイン切替バー・表示は1枚全幅+parking・分割 opt-in)/ 完了 glow(Claude 完了でタブ・ボタンが光る)/ IME 二重入力 fix / scroll fix / ssh button bar。owner 発話から追加 = ペイン tear-out・汎用 web 機能なし。気づき: 完了 glow は ADE 再設計②(hook 駆動の状態報告)と同じ機構 ── 殻と ADE は glow で合流する。</div>
+      <div class="from">← owner 端末発話×2(2026-07-08)。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-shell-hotaru"><div class="q">hotaru(自作エミュレーター・Rust・進行中)とどっちが殻になるか? ── 正面衝突か合流かの本丸</div>
+        <div class="a">事実: ~/Projects/hotaru は VT エンジン+PTY+描画(winit+wgpu)を自作中 ── glow/attention 思想・TODO P1 に「workspace/複数セッション アーキを詰める」。「専用ブラウザが端末も呑む」場合、端末の中身は xterm.js(既製)になり、hotaru の VT エンジンと役割が重なる。</div>
+        <div class="opt">(a) ブラウザ殻(webview)が端末も呑む ── 軽く速いが hotaru core は当面出番なし / (b) hotaru が殻になる(Rust に webview を足す)── workspace P1 と自然合流・glow 思想が殻の言語になる・工期は重い / (c) 併存(殻=view 専用・端末は hotaru/Tabby)── 「1つで完結」に反する</div></div>
+      <div class="node open" data-k="Q-shell-order"><div class="q">ADE 再設計(A-ade-redesign)との順序は?</div>
+        <div class="a">事実: 殻は ADE UI の住処になる(orca も殻+daemon の2階建て)。ただし ADE の中身(台帳・系譜)は殻が無くても今の :8090 に作れて、殻が出来たらそのまま載る。</div>
+        <div class="opt">(a) ADE の中身が先(:8090 で作る)→ 殻を後から被せる / (b) 殻が先(毎日触る面の痛みから)/ (c) 並行(殻は設計だけ固めて中身は ADE から)</div></div>
+    </div>
     <div class="node open" data-k="A-ade-redesign"><div class="q">P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI が良いかも。そうなると ADE 側 server もちゃんと設計するべき。じゃないと worktree 機能とか使えない」「orca はマジで元のものを丸ごとパクる level でも良いかも」</div>
       <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。</div>
       <div class="a">見取り図を焼いた(2026-07-08 夕): <b>ivy-logic-ade-20260708.html</b>(view 選択 box に出る)── orca の実行系5系統(仕事の台帳 / 状態は報告させる / worktree 系譜の永続化 / PR 型採用 / 実行の所有)を一次ソース検算つきで解剖し、各系統に「ivy の今」を並置。要旨: ①台帳(依存つきキュー+失敗の回線遮断+収束判定)が最大の欠落 ②状態3層「推論」は hook「報告」に置換できる ③worktree 系譜の永続化が今日の事故の恒久対策 ④PR 型は remote の無い repo では翻訳が要る ⑤実行の所有は tmux で既に同等(写す必要薄)。取捨は下の2問で刺す。</div>
