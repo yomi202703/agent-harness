@@ -144,3 +144,10 @@ orca を再解析して IDE 型に作り直しました。何が違ったか: �
 - diff は行番号クリックで注記→「Send to agent」でそのまま agent に渡ります。
 - 器: workbench.html 直書きをやめ templates/ade-screen-*.js の配信時展開に(旧 ADE 1000行撤去)。daemon には diff/stage/検索/ファイル保存の口を追加。全部 headless Chrome の実 DOM と curl で検証済み。
 - 残在庫(TODO): タブ DnD のドラッグゴースト・ports 自動検出・agent 設定(model/effort)。hunk 単位 stage は orca 自体に無かったので外す方向。使って痛い所を刺してください ── それが最優先在庫になります。
+
+## agent
+刺し3件+grill 更新依頼を畳みました。
+
+- 「review genre はまだ着手中?」→ 私側の実装は完了していて、止まっているのは刺し待ちです。1号(akatsuki の判定の review 木)は焼き済み・リンク設計への刺しも畳み済み。残りは本丸4問(同意止まり/不安混在/相づち固定/端の扱い)に刺してもらう→判定基準へ畳む→reference/review-genre.md に凍結、の3手だけ。進め方の gate を木の A-review-impl に立て直しました ── (a) akatsuki の view で刺す / (b) 4問をこの木に転記 / (c) 新ドクトリンどおり AI が仮決めして事後 review。
+- 「xlsx/pdf のこれは?」→ 表示自体は実装済みです(xlsx→表・pdf→ページ内 iframe・注記画面の中央タブ)。Deferred に残っているのは「磨き」だけで、実運用で不足が出たら着手のトリガ待ち ── つまり放置ではなく意図した保留です。
+- grill の質問を更新: 木に新しい gate を3本立てました ── Q-ade-inventory(残在庫の順: 使い込みで痛い順/ports から/私の判断/dogfooding-2 先行)・Q-hunk-stage(orca に無かった→won't do にする?)・Q-shell-timing2(専用シェル、Chrome app モードを今日から試す?)。A-review-impl も上記の3択に更新済み。開いている問いはこの4つです。

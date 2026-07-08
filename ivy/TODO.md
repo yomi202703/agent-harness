@@ -5,7 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P0 review genre 実証の続き ── 1号(akatsuki 心情の木)は焼き済み・リンク設計まで刺しが1周。残り=本丸4問(同意止まり/不安混在/相づち固定/端)への owner の刺し→判定基準へ畳む→genre 作法を reference/review-genre.md に凍結。
+- P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
 - P0 ADE = orca 丸パクリの在庫消化(owner 常設命令)── 第7波(2026-07-08 夜)で renderer 全面写しを完了: 6面の仕様書き起こし→ade-screen-*.js 配信時展開・native chat・Explorer/検索・Source Control・⌘J・Landing・activity(decisions 参照)。残在庫: タブ DnD の磨き(ゾーン跨ぎは実装済・ゴースト未)・ports 検出(worker の dev server を自動で browser タブに)・agent 設定(model/effort 切替)・floating panel のドラッグ移動。※hunk 単位 stage は orca 自体に無い(解析 2026-07-08)→ won't do 候補、owner 判断待ちにせず保留のまま。owner review 歓迎 ── 使って痛い所が最優先。
 - P1 専用シェル(localhost ブラウザ)── 方向確定+hotaru は無視して OK(owner)。順序は任された→ ADE の中身の後(そのまま載る)。scope=webview+xterm.js・Tabby 機能移植(workspace タブ/glow/IME fix)・ペイン tear-out。
 - P1 複数 repo 並行の実証 ── 器は充足済み。akatsuki pilot で半分実証中(view 焼き・刺し・畳みが cross-repo で1周済み)。残り=akatsuki 側 session との共存(watcher の引き継ぎ)。

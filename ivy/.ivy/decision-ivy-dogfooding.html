@@ -73,8 +73,10 @@
       <div class="a">改訂の中身: 「判断」を2種に分離 ── 枠の判断(何を作るか・禁止線・受入基準 = 人にしかない価値関数)は人。経路の判断(どう作るか・順序・並列の起動)は AI の既定。lifecycle = <b>最初の grill(枠)→ yolo 完走(gate を立てても止まらない)→ review(事後判定)→ 差分だけ次の grill</b> ── ivy の3 genre がそのまま前・中・後になる。刺し = 承認でなく舵(なくても進む)。ADE = yolo 区間の実行装置(並列は AI の経路判断・人は run フォームに原則触らない)。</div>
       <div class="a">枠 grill の作法(AI から追加): 「何を作るか」に加えて「何をされたら嫌か(禁止線)」「何が出たら成功か(受入基準)」を gate 化する ── 「丸パクリ=体験全体」の解釈ミスは最初の1問で防げた。波及(次): reference/grill-genre.md に枠 grill の型を追記・review genre が事後判定の主面に。</div>
       <div class="from">← owner 端末発話(2026-07-08)。詳細 = _dev/decisions.md 夜3。</div></div>
-    <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 形式決着(2026-07-08): grill と同形。判定の傾向を「問い」にして人間に刺させる</div>
-      <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。診断的一覧(旧 review-reason-direction 型)は問いの中の証拠ブロックへ降格。残る確定分: 自由記述主体(カード=自由文でそのまま)・証拠の描画は拡張子自動判別。次の一歩 = 最初の実物(lab_akatsuki の判定)で1枚焼いて実証 ── <span class="you">owner「あかつきでやってみましょう!」(2026-07-08)</span>で GO。着手中。</div></div>
+    <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre ── 止まっているのは実装ではなく「本丸4問への刺し」。どの経路で進める?</div>
+      <div class="a">現在地(owner 刺し「まだ着手中なんですかね?」への回答・2026-07-08 夜): <b>器の実装は済み・私の手番の作業は無い ── ボールは刺し側。</b>1号 = akatsuki の判定を review 木に焼き済み(akatsuki workspace の review view)・リンク設計への刺しは1周畳んだ。残り3手 = 本丸4問(同意止まり/不安混在/相づち固定/端の扱い)に刺す → 判定基準へ畳む → 作法を reference/review-genre.md に凍結。</div>
+      <div class="opt">(a) akatsuki の workspace で刺す(判定の証拠がそこにある・本来の置き場)/ (b) 4問をこの木に転記して ivy で刺す(view を跨がずに済む)/ (c) 新ドクトリン適用: 判定基準を AI が仮決めして凍結まで走り、owner は事後 review で差分だけ刺す</div>
+      <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。1号 = lab_akatsuki(<span class="you">owner「あかつきでやってみましょう!」</span>)。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-rv-grouping"><div class="q">「理由が似ている」の束ねは誰がいつ作るか? ── (a) 前提・束ね方は実物の探索から</div>
         <div class="a"><span class="you">owner「aだが、まずは探索してまとめ方を考え、grillでtreeから選択肢を提示するべきですね。」</span>(2026-07-08)→ 探索実施(下の Q-rv-grouping2 に選択肢)。</div></div>
@@ -133,6 +135,15 @@
         <div class="a">事実: 今日の実害(隔離喪失・cleanup 不能・比較の退化)に直結するのは「③worktree 系譜の永続化」と「①台帳(失敗管理・収束判定)」。②状態の hook 化は独立に小さく試せる。④PR 型は remote 前提の翻訳設計が先に要るので最後が自然。</div>
         <div class="opt">(a) ③→①→②→④ 段階 / (b) ①台帳から / (c) ②hook 先行 ── いずれも棄却: 段階分け自体をしない</div>
         <div class="a"><span class="you">owner「小ささ、では決めない方が良い。どんどん実装しyolo modeでe2eまで走らせるべきですね。」</span>(2026-07-08)→ 1手目を選ぶ前提ごと棄却。全系統を一気に組み、実 fan-out タスクで e2e(spawn→台帳→worktree→比較→採用→回収)まで走らせる。</div></div>
+      <div class="node open" data-k="Q-ade-inventory"><div class="q">第7波後の残在庫、どの順で掘る?(2026-07-08 夜・grill 更新依頼で追加)</div>
+        <div class="a">残在庫の実体: タブ DnD のドラッグゴースト(掴んだタブの浮遊チップ)・ports 検出(worker が dev server を立てたら browser タブを自動提案)・agent 設定(spawn 後の model/effort 切替)・floating panel のドラッグ移動。どれも「無くても回る」磨き。</div>
+        <div class="opt">(a) owner が ADE を使い込んで痛い順に刺す(在庫は保留)/ (b) ports 検出から(worker の成果物が見えるのは体験が大きい)/ (c) 私の経路判断で淡々と消化 / (d) 残在庫より dogfooding-2(私が ADE を実行プールとして使う)を先に</div></div>
+      <div class="node open" data-k="Q-hunk-stage"><div class="q">hunk 単位 stage は won't do にして良い?(解析の結果 orca 自体に存在しなかった)</div>
+        <div class="a">事実: orca の stage 粒度はファイル単位+セクション一括のみ(SourceControl.tsx 全走査で hunk 系コード無し・2026-07-08 解析)。「丸パクリ」の枠内では作らないのが忠実。作るなら orca 超えの独自拡張になる。</div>
+        <div class="opt">(a) won't do(ファイル単位で足りる・decisions に記録して在庫から消す)/ (b) orca 超えで実装する(diff ビューに hunk ボタンを足す)</div></div>
+      <div class="node open" data-k="Q-shell-timing2"><div class="q">専用シェル(1窓の殻)、ADE 中身が一段落した今が着手時?</div>
+        <div class="a">事実: 中身(ADE renderer)が載ったので「殻に載せる物が無い」状態は解消済み。最小の一歩はゼロ実装 ── Chrome app モード(<code>open -na "Google Chrome" --args --app=http://localhost:8090</code>)でタブバー無しの専用窓が今日から試せる。Tauri 殻(server 管理・複数窓)はその痛みを見てから。</div>
+        <div class="opt">(a) まず app モードを1日使う(ゼロ実装)/ (b) Tauri 殻の設計に入る / (c) まだ ── ADE の使い込みが先</div></div>
     </div>
     <div class="node done" data-k="Q-live-conv"><div class="q">主会話を poll から「workbench 内の生き session」へ移すか? ── 移さない(owner 2026-07-08)。会話は外 CLI・Conversation は残す</div>
       <div class="a"><span class="you">owner「うーん。でも確かに、画面がギチギチになっているんだよな。。。。agentは外cliにいる方が良いかもだが、そうなるとADE側serverもちゃんと設計するべきですね。じゃないとworktree機能とか使えないし。」「ここにあるagentとのチャット画面自体は残しておいて問題ないと思います。ここまできて思ったことは、lavish + ivyで統合、そしてorcaはマジで元のものを丸ごとパクるlevelみたいなのでも良いかもなって思いました。」</span> → 決着: (c) 系 ── 主会話は外 CLI(poll 維持)・Conversation 残置・全面移行はしない(画面がギチギチになる)。方向の言語化: 注釈と意思決定の面 = lavish+ivy の統合(いまの形)・agent 実行の面 = orca を忠実に写す ── 後者が新しい P1(上の A-ade-redesign)。サイドバー右移動は保留(ギチギチ問題は ADE 再設計と一緒に見る)。</div>
