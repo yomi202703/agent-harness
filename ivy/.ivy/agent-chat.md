@@ -135,3 +135,12 @@ orca を再解析して IDE 型に作り直しました。何が違ったか: �
 
 ## agent
 ドクトリンを改訂して畳みました ──「人は判断」は半分間違いで、正しくは「人は枠と好み・判断の既定は AI」。判断には2種あって、枠の判断(何を作るか・禁止線・受入基準 = あなたの価値関数)は人にしかできず、経路の判断(どう作るか・順序・並列の起動)は AI がやるべきでした。今日の午前(都度承認で縮む)と午後(完全 yolo で orca 移植一式)がそのまま実証です。lifecycle は「最初の grill で枠を決める → yolo 完走(詰まったら gate を立てるが止まらない)→ review で事後判定 → 差分だけ次の grill」── ivy の3 genre(grill/logic/review)がそのまま前・中・後になります。刺しの意味も再定義: 承認(ないと進まない)ではなく舵(なくても進む)。reference/grill-genre.md に「枠 grill」の型(gate にする3種: 何を作るか/何をされたら嫌か/何が出たら成功か)を凍結し、木に A-doctrine-yolo を立てました。ADE は yolo 区間の実行装置で、並列は私の経路判断 ── あなたが run フォームに触ることは原則ありません。
+
+## agent
+丸パクリの本丸(renderer)をやり切りました。🐋 タブを開き直してみてください(Cmd-R)。
+
+- 何をしたか: orca の renderer を6面に割って読み取り agent 6体で仕様書き起こし(色・寸法・文言・アイコン名まで逐語)→ vanilla に翻訳して ADE 画面を全面再実装。orca の design token(main.css の light/dark)逐語・lucide アイコン92個 vendoring。
+- 画面: 左 sidebar(project→worktree カード→agent 行・状態ドットは orca の回転/琥珀/緑そのまま)・中央はタブ+ペイン分割(ドラッグで移動/分割・⌘T/⌘W/⌘D/⌘⇧D)・agent とはチャット面(native chat: 吹き出し+tool 行+許可待ちカード ↵/1/2/3/esc)か端末かをタブ右上で切替・右 sidebar は Explorer(ファイル名/全文検索)+Source Control(stage/unstage/discard・commit&push)+Agents・⌘J パレット・下 statusbar。
+- diff は行番号クリックで注記→「Send to agent」でそのまま agent に渡ります。
+- 器: workbench.html 直書きをやめ templates/ade-screen-*.js の配信時展開に(旧 ADE 1000行撤去)。daemon には diff/stage/検索/ファイル保存の口を追加。全部 headless Chrome の実 DOM と curl で検証済み。
+- 残在庫(TODO): タブ DnD のドラッグゴースト・ports 自動検出・agent 設定(model/effort)。hunk 単位 stage は orca 自体に無かったので外す方向。使って痛い所を刺してください ── それが最優先在庫になります。

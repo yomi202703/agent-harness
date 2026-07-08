@@ -1,29 +1,29 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-08 夜 ── 完全 yolo で ADE 再設計を実装・e2e 全層 green)
-owner が完全 yolo を解禁(「orca のコードを b まで持ち込む・段階分けせず e2e まで一気」)。orca の実行系を
-逐語 vendoring し、ivy の器(tmux+git+単一 HTTP)に載せる ADE を実装。spawn→台帳→worktree→採用→回収の
-全周を実 agent 1体で通した。hotaru は owner が諦めた(won't do)・専用シェルは中身の後(順序は任された)。
+## 現在地(2026-07-08 夜4 ── 第7波: orca renderer 全面写し=丸パクリ本丸を完了)
+owner「まだ全然まるパクリができていない。やって欲しい」→ renderer を6面に割って読み取り agent 6体で
+仕様書き起こし(色・寸法・文言・lucide 名まで逐語)→ vanilla 翻訳で ADE 画面を全面再実装。
+workbench.html 直書きをやめ、配信時展開モジュール群(templates/ade-screen-*.js + ade-icons.js)に切り出した。
+headless Chrome 実 DOM で検証済み(w1 の実 transcript が chat 面に出るまで3周)。
 
-## 何が動くか(実ブラウザ e2e 済み)
-- ADE(orca 移植・新): ヘッダの 🐋 ADE 画面(📝 注記と全画面排他・owner 2026-07-08「同時に見えない・タブ切替」)。
-  UI は orca 丸パクリ(monochrome & quiet・左レール=run composer+タスク+worker・行に AgentStateDot・右メイン=worker
-  端末/run ログ)。台帳駆動の fan-out: task を積む→run で coordinator が worktree に worker を spawn→依存 DAG 解決→
-  worker_done で収束→採用(parent へ no-ff merge)→回収。真実は ~/.ivy-ade/ade.sqlite3(daemon 所有)・殻は
-  /api/ade proxy。実体=ade/(README が一次記述)。e2e: fake / runtime / 実 claude 1周 / ブラウザ(全画面 6/6)── 全部 green。
-- agent 管制(自前・軽量): Agents 節の spawn/steer/kill・fan-out(orchestrate→compare→merge/cleanup)。
-  ade/ と併存(軽い単発は自前・依存つき台帳は ade/)。
-- 注記(lavish 代替): 刺し層 gen=12 = lavish chrome・注記カード・pill・Conversation 開閉・chat clear・
-  範囲選択刺し・問い/刺しカウンタ・data-open 全範囲リンク。自由記述は完全退役。
+## 何が動くか(実ブラウザ検証済み)
+- ADE 画面(orca renderer 写し): titlebar 36px(Workspace/Tasks/Automations/Agents 切替)・
+  左 sidebar(repo→worktree カード→agent 行・状態 dot は orca 逐語)・中央=二分木ペイン分割+タブ帯32px
+  (DnD 移動/分割・⌘T/⌘W/⌘D/⌘⇧D/⌘][)・native chat(transcript+composer+permission カード ↵123esc)・
+  右 sidebar(Explorer Names/Contents・Source Control・Agents)・statusbar 24px・⌘J palette・Landing・
+  composer モーダル(spawn)・deep-link #ade=<worktreePath>。
+- daemon 口(拡張): /gitops(status/commit/push/diff/stage/unstage/discard/log)・/search(grep)・
+  /file(read/write 登録 root 限定)── 全て curl 実測済み。台帳駆動 fan-out(task→run→DAG→採用→回収)は前波のまま green。
+- 注記(lavish 代替): 刺し層 gen=12。ADE 中は footer/pill を body.ade-on で隠す。
 - 決定面(ivy 固有・不変): grill 木・凍結・decisions/TODO 同期。
-- 資料表示: xlsx(原型維持)・pdf・csv・md/code・画像。端末タブ・Cmd+数字。
 
 ## 次(TODO 参照)
-- ADE の詰め: 依存 DAG を実 agent で・hook permission→クイックキー自動応答の配線・drift guard の実発火確認。
-- 専用シェル(localhost ブラウザ): 中身(ADE)の後・webview+xterm.js・Tabby 機能移植・ペイン tear-out。
-- P0 review genre 実装(akatsuki pilot の本丸4問への刺し待ち)。
+- ADE 残在庫: タブ DnD の磨き(ゴースト)・ports 検出・agent 設定(model/effort)・floating panel 移動。
+- P0 review genre 実装(akatsuki 本丸4問への owner の刺し待ち)。
+- P1 専用シェル(中身の後)・P1 複数 repo 並行の残り。
 
 ## 器の実装
-templates/{ivy-serve.py〔口一覧は冒頭・/api/ade proxy 追加〕・workbench.html〔🐋 ADE タブ〕・strike-layer.js〔gen=12〕}
-+ ade/{server,runtime,stores,cli,paths}.ts + ade/vendor/(orca 逐語)+ ade/bin/orca + scripts/vendor_orca.py。
-設計=_dev/architecture.md「ADE 再設計」。運用注意=ade/ 編集時は daemon を kill(常駐が古いコードを握る)。
+templates/{ivy-serve.py〔口一覧は冒頭・ade-screen 連結展開〕・workbench.html〔shell のみ・契約=window.AdeScreen〕・
+ade-icons.js+ade-screen-{00..40}-*.js〔ADE UI 本体〕・strike-layer.js〔gen=12〕}
++ ade/{server,runtime,stores,cli,paths}.ts + ade/vendor/(orca 逐語)+ scripts/{vendor_orca,vendor_lucide}.py。
+設計=_dev/architecture.md「ADE の殻」。運用注意=ade/ 編集時は daemon を kill(常駐が古いコードを握る)。
