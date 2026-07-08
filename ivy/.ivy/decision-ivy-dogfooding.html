@@ -68,14 +68,13 @@
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/grill-genre.md)。</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 設計4点は決着済み(Q-review-genre)。作る前に決める疑問が下に3つ</div>
-      <div class="a">確定分: 理由類似グルーピング・完全自由記述が主・diff+描画の並置・「grill→yolo 1時間→logic/review」の受け皿。</div></div>
+    <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 形式決着(2026-07-08): grill と同形。判定の傾向を「問い」にして人間に刺させる</div>
+      <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。診断的一覧(旧 review-reason-direction 型)は問いの中の証拠ブロックへ降格。残る確定分: 自由記述主体(カード=自由文でそのまま)・証拠の描画は拡張子自動判別。次の一歩 = 最初の実物(lab_akatsuki の判定)で1枚焼いて実証。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-rv-grouping"><div class="q">「理由が似ている」の束ねは誰がいつ作るか? ── (a) 前提・束ね方は実物の探索から</div>
         <div class="a"><span class="you">owner「aだが、まずは探索してまとめ方を考え、grillでtreeから選択肢を提示するべきですね。」</span>(2026-07-08)→ 探索実施(下の Q-rv-grouping2 に選択肢)。</div></div>
-      <div class="node open" data-k="Q-rv-grouping2"><div class="q">束ね方はどれを型にするか? ── 実物(review-reason-direction)を見た上での選択肢</div>
-        <div class="a">探索の実物: lab_akatsuki の review-reason-direction.html は「判定を動かした軸のタグ組合せ」で束ねていた ── 反応:なし∧合理性:なし=指摘3件 / 「アラートを左右する集合: 反応なし8件(うち合理性で救済5)」/ 問題なし370件から抜き取り20件。各集合の頭に「ここで見てほしい論点」の説明文。これが成立していたのは判定側が反応/合理性という軸タグを出していたから ── 軸タグの無い判定(自由文の理由だけ)では束ねを誰かが作る必要がある。</div>
-        <div class="opt">(a) 先行例の型を標準に: 判定側に軸タグを1フィールド出させ、view はタグ組合せ×verdict で束ねる / (b) 軸タグの無い案件は焼き時に agent が理由文を読んで束ねる(見出し=束の要約・焼き直しで更新)/ (c) a を標準・b を fallback の両建て</div></div>
+      <div class="node done" data-k="Q-rv-grouping2"><div class="q">束ね方はどれを型にするか? ── 3択とも不採用。review は「一覧」でなく「問い」にする(形式ごと grill へ)</div>
+        <div class="a"><span class="you">owner「これは少しわかりづらい例なので、ダメですね。判定結果軸以外で何かしら提案するべきだと思います。そしてそれは案件によって変わるので、templeteを作るのは正直難しいのではないか?と思いました。」</span>(2026-07-08)→ 束ねテンプレは作らない(案件ごとに変わる)。傾向の切り出しは agent の判断とし、切り出した傾向を grill の問いにして刺させる ── 決着は親 A-review-impl に。</div></div>
       <div class="node done" data-k="Q-rv-render"><div class="q">「diff と描画の両方」の描画とは、何をレンダーするか?</div>
         <div class="a"><span class="you">owner「自動判別で良いと思います。」</span>(2026-07-08)→ (a) md render+表を標準装備・型はファイル拡張子で自動判別。</div></div>
       <div class="node done" data-k="Q-rv-first"><div class="q">最初の実物は何か? ── owner の記憶の実在を確認した</div>
@@ -86,25 +85,21 @@
     <div class="kids">
       <div class="node done" data-k="Q-ms-what"><div class="q">「複数セッション」の実体はどれか? ── (b) 複数 repo の並行作業</div>
         <div class="a"><span class="you">owner「複数repoの並行作業ですね。1つのserverにつきrepo選択として、複数serverを立てるということですかね。もしくは同一サーバーでも各セッションごとに会話できる場所が選べるのであればそれでも問題ないと思います。」</span>(2026-07-08)→ 現在の器がほぼその形: repo ごとに view server(:8077〜)が立ち、:8090 の workbench が lsof で全部集約(見る場所は1 URL のまま)。会話も view ごと(=repo ごと)の Conversation で分離済み。足りないのは運用面2つ ── ①他 repo の server が旧世代プロセスのまま(新口 chat/agents が無い→ 立て直しで乗る)②他 repo の watcher はその repo の session が起こす規約(起きていなければ刺しても沈黙)。次の一手= lab_akatsuki で実証(server 立て直し→ その repo の view で会話→ 向こうの session が畳む)。</div></div>
-      <div class="node open" data-k="Q-ms-conflict"><div class="q">同一 repo で strikes を2 session が同時に畳もうとしたら?</div>
-        <div class="opt">(a) 畳み担当は常に1 session(watcher を持つ者だけが畳む・他は読み専)/ (b) strikes を session 別ファイルに分離 / (c) ロックファイル(取れた者が畳む)</div></div>
+      <div class="node done" data-k="Q-ms-conflict"><div class="q">同一 repo で strikes を2 session が同時に畳もうとしたら? ── 起きない前提に(1 repo 1 session 原則)</div>
+        <div class="a"><span class="you">owner「同一repoの場合は私の想定だと1sessionで良いと思いますね。だって全部の作業を同時にやらせればいいんだもん。複数セッションを立てたくなったら階層下ったりしますわ」</span>(2026-07-08)→ 排他機構は作らない。原則 = 1 repo 1 session(並列が要る時は owner がディレクトリ階層で分ける)。A-multisession の残作業は「複数 repo 並行の実証」だけに絞られた。</div></div>
     </div>
-    <div class="node open" data-k="A-fold-worker"><div class="q">P1 畳み係の外注(旧称 fold-worker)── 平易に言い直すと: 今はこの会話(常駐の私)が刺しを畳んでいる。それを「刺しが来た時だけ小さな使い捨て AI を起こして畳ませ、すぐ消す」に変えて token を節約する案</div>
-      <div class="a"><span class="you">owner「この『やりましょう』もちょっとよくわからずにやっているんだよね。だってfold workerって単語なんなんだっけ?って思っているから。内部的な単語を使っているのが原因な気がしますね。」</span>(2026-07-08)→ 指摘どおり ── 内部語で承認を取っていた(平易語の床への違反)。上の言い直しで意味が通ったか、これ自体を刺し直してほしい。「やりましょう」は理解の上の承認として扱わず、この言い直し後の返答を待つ。</div></div>
-    <div class="kids">
-      <div class="node open" data-k="Q-fw-cold"><div class="q">文脈を知らない使い捨ての畳み係が、あなたの刺しの意図を正しく汲めるか?</div>
-        <div class="a">事実: 畳みは「刺しの意図を木/TODO/decisions に正しく写す」判断作業で、直前の会話が根拠になることがある(今朝の「逆をやる」は会話を知らないと解けなかった)。</div>
-        <div class="opt">(a) 使い捨て係は機械的な刺し(選択肢回答・数値)だけ畳み、自由文はこの会話に残す / (b) 係に STATUS/TODO/直近 decisions を読ませて全部畳ませる / (c) まず (a) で実測</div></div>
-      <div class="node open" data-k="Q-fw-cache"><div class="q">常駐をやめると本当に安くなるのか? ── 計測してから作る(owner「計測の余地がありますね」2026-07-08)</div>
-        <div class="a">計測案: この ivy session の JSONL(既に全部残っている)から「畳みターン」と「実装ターン」を分けて集計し、常駐の畳みが総 token の何割かを出す。数日分で判定 ── 割合が小さければ外注化はやらない(複雑さだけ増える)。</div></div>
-      <div class="node open" data-k="Q-fw-set"><div class="q">worker に渡す最小セットの境界は?(STATUS+TODO+木だけで足りるか)</div></div>
-      <div class="node open" data-k="Q-fw-lock"><div class="q">本流 session と worker の二重畳みをどう排他するか?(Q-ms-conflict と同じ答えで良いか)</div></div>
-    </div>
-    <div class="node open" data-k="A-quickkey"><div class="q">P2 許可待ちクイックキー(↵/1/2/3/esc)の実運用検証 ── owner「試します」(2026-07-08)。結果待ち</div>
-      <div class="a"><span class="you">owner「試します。このboxでのenterは上手に機能しています。」</span> → IME 修正(gen=7)は owner 実機で確認済み。クイックキーの実戦結果をここに刺す。</div></div>
-    <div class="node open" data-k="Q-freeform-retire"><div class="q">自由記述パネルを退役するか? ── workbench も lavish カードになった今(gen=8)</div>
-      <div class="a"><span class="you">owner「それが対応できるなら自由記述もいらないし、。」</span>(2026-07-08)→ カード化は実装した(⌥クリック→カード→Queue→pill)。ただし自由記述が今も担っている仕事が2つ: ①どこにも紐づかない話(生成依頼・雑感)の受け口 ②スクショ/ファイル添付の落とし先。カードに置き換えるなら「添付はカードにも落とせる」を足す必要がある。</div>
-      <div class="opt">(a) 退役: 添付受けをカードに移し、紐づかない話は view の Conversation に一本化 / (b) 残すが畳む(ボタンだけ残して普段は見えない=現状維持に近い)/ (c) 添付運用を見てから決める</div></div>
+    <div class="node done" data-k="A-fold-worker"><div class="q">畳み係の外注(旧称 fold-worker)── won't do(owner 決定 2026-07-08・平易語での仕切り直し後)</div>
+      <div class="a">平易に言い直した上での owner の答え: <span class="you">「確かにこれは微妙だな。あんまりやる価値がないな。。。。」(Q-fw-cold)「workerなしでいいや」(Q-fw-set)「workerなし」(Q-fw-lock)</span> → やらない。理由 = 畳みは文脈依存の判断作業で、使い捨て係に切り出す価値が薄い。残すもの1つ: <span class="you">「OK.何かしら過去token消費がlogとして残る設計が良いと思います」(Q-fw-cache)</span> → 受動 token log(JSONL+token_ledger)は現行のまま維持・蓄積。won't do の記録は decisions 2026-07-08。</div></div>
+    <div class="node done" data-k="A-quickkey"><div class="q">許可待ちクイックキー(↵/1/2/3/esc)── owner「良いですね。」(2026-07-08)で受け入れ</div>
+      <div class="a"><span class="you">owner「試します。このboxでのenterは上手に機能しています。」→「良いですね。」</span> IME 修正(gen=7)も owner 実機で確認済み。実戦で不足が出たらまた刺す。</div></div>
+    <div class="node done" data-k="Q-freeform-retire"><div class="q">自由記述パネルを退役するか? ── (a) 完全退役(owner 決定 2026-07-08)。gen=9 で実装</div>
+      <div class="a"><span class="you">owner「どこにも紐づかないのは、agentが対応できる。スクショ対応は自由記述以外も対応できるようにしてくださいよー。自由記述は完全退去で問題ありません。」</span>(2026-07-08)→ gen=9: 自由記述パネル/トグルを撤去。紐づかない話 = view の Conversation。添付 = pill に一本化 ── ①どこに落としても pill ②左下バーの 📎 ③開いているカードへの直接 D&D。送信 = 左下 pill バーの「送信」(pill がある時だけ活き、view 送信への相乗りも従来どおり)。送り残しの旧下書き自由文は「自由記述(旧)」pill に自動移行(消さない)。</div></div>
+    <div class="node open" data-k="A-mermaid"><div class="q">P2 Mermaid ノード刺しの opt-in 試行 ── owner 昇格(2026-07-08「こいつらってactiveにしないの?」)</div>
+      <div class="a">Deferred のトリガ(図が要る view が出たら)を待たず Active に。次の一手 = 図が効きそうな最初の実物を選んで1枚試す(候補: ivy 自身の poll 機構図)。vendor(単一 HTML に Mermaid を焼き込めるか)の床判断も込み。</div></div>
+    <div class="node open" data-k="A-worktree-polish"><div class="q">P2 worktree 隔離 agent の merge/cleanup 動線の磨き ── owner 昇格(同上)</div>
+      <div class="a">機構(orchestrate→compare→merge/cleanup)は e2e 済み・実運用未。次の一手 = 本物のタスクで fan-out を1回実運用し、動線の痛い所を拾う。</div></div>
+    <div class="node done" data-k="O-0708-gen9"><div class="q">gen=9 実装(2026-07-08)── 範囲選択の刺し・問い/刺しカウント</div>
+      <div class="a"><span class="you">owner「左で開いているファイルとかで刺すこと自体は機能しているが、文章1個分(箇条書き1個分とか)って感じなんですよね。できれば、範囲選択したところは全部拾うようにしたい。」</span> → 範囲選択してから ⌥クリック(8秒以内)で選択全文を「文:」刺しとして拾う(クリックで選択が消える browser 仕様のため、直前の選択を控えて使う方式)。<span class="you">「青いもののうち指している数とかを上部で見えると良いかもしれないね。」</span> → view 上部バーに「問い N・刺し M」カウント(N=開いた問い・M=queue 済み pill・grill 以外の view では問いの項は出ない)。</div></div>
     <div class="node done" data-k="O-token"><div class="q">① token 消費を分析する view を焼いた(実装完了)</div>
       <div class="a">偵察6体→実装。<code>scripts/token_report.py</code>(stdlib)が JSONL を集計 → <code>.ivy/logic-tokens.html</code>。:8090 で 200・workbench に出る・poll 可。実数 = 総 <b>10.99B token・cache 読取 97%・概算 $9K</b>(2242 session・6.1万応答)。削減の解決策は log 蓄積後(Deferred)。</div>
       <div class="from">← owner「いい感じの分析方法は?ないなら調べて。yolo で e2e 実装」(2026-07-07)</div></div>
@@ -297,11 +292,14 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=8 -->
+<!-- ivy:strike-layer gen=9 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=8
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=9
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=9(owner 決定 2026-07-08): 自由記述を完全退役 ── 紐づかない話は Conversation・添付は pill
+//        (どこに落としても/📎/カード D&D)・送信は左下 pill バー。範囲選択→⌥クリックで選択全文を刺す。
+//        lv-bar に「問い N・刺し M」カウント。外部から刺しを積む口 = window.ivyQueueStrike/ivyUploadToPill。
 // gen=8(owner 刺し 2026-07-08「repo の file 表示のところも lavish の box に」): app 面(workbench)の
 //        ⌥クリックを inline 小欄 → lavish カード+queue pill に置換。トリガは ⌥ のまま
 //        (workbench は操作面 ── hover 支配は自前 UI と喧嘩するので document view と違えている)。
@@ -444,10 +442,11 @@
     return {key: '任意:' + (txt || host.tagName), host: host};
   }
 
-  /* ================= app 面(workbench 等)= lavish カード(gen=8)=================
-     owner 刺し 2026-07-08「repo の file 表示のところも lavish の box にできないか」──
-     ⌥クリックは維持(workbench は操作面で、hover 支配は自前 UI と喧嘩する)、
-     開くものを従来の inline 小欄から lavish カード(textarea+Queue)+pill に置換。 */
+  /* ================= app 面(workbench 等)= lavish カード(gen=8〜)=================
+     gen=8: ⌥クリック → lavish カード(textarea+Queue)+pill(owner「file 表示のところも lavish の box に」)。
+     gen=9: 自由記述を完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
+     添付は「どこに落としても pill」+カードへの直接 D&D。送信は左下の pill バー。
+     範囲選択→⌥クリックで選択全文を刺せる(文章1個分しか拾えない問題の是正)。 */
   if (APP_FACE) {
     var appCss = document.createElement('style'); appCss.setAttribute('data-ivy-ui', '1');
     appCss.textContent = [
@@ -457,22 +456,64 @@
       '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}',
       '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid #e4e4e7;background:#fff}',
       '.lv-card button.q{background:#18181b;color:#fff;border-color:#18181b;font-weight:600}',
-      '.app-pills{position:fixed;left:14px;bottom:110px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+      '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
       '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}'
+      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
+      '.app-bar{display:flex;gap:6px;margin-top:5px}',
+      '.app-bar button{border:1px solid #e4e4e7;background:#fff;border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}',
+      '.app-bar button.send{background:#18181b;color:#fff;border-color:#18181b;font-weight:600;flex:1}',
+      '.app-bar button.send:disabled{opacity:.45;cursor:default}'
     ].join('\n');
     document.head.appendChild(appCss);
     var badge = document.createElement('div');
     badge.className = 'strike-save'; badge.style.display = 'none';
     document.body.appendChild(badge);
-    var freeTa = null;
     var pillsBox = document.createElement('div'); pillsBox.className = 'app-pills'; pillsBox.setAttribute('data-ivy-ui', '1');
+    var pillsList = document.createElement('div');
+    var appBar = document.createElement('div'); appBar.className = 'app-bar';
+    appBar.innerHTML = '<button type="button" class="att" title="ファイルを添付(pill になる)">📎</button>' +
+      '<button type="button" class="send" disabled>送信</button>';
+    pillsBox.appendChild(pillsList); pillsBox.appendChild(appBar);
     document.body.appendChild(pillsBox);
+    var sendBtnApp = appBar.querySelector('.send');
     function hasPayload(){
-      return !!((freeTa && freeTa.value.trim()) ||
-        Object.keys(state).some(function(k){ return (state[k].note || '').trim(); }));
+      return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
     }
+    // 添付(gen=9): /api/upload に保存して pill として queue(自由記述の退役に伴い、落とし先=pill)
+    function uploadToPill(f){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ if (!r.ok) throw r; return r.json(); })
+          .then(function(j){
+            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
+            queueStrike('添付:' + f.name, ref);
+          })
+          .catch(function(){ badge.textContent = '添付が保存できない'; badge.classList.add('off'); badge.style.display = ''; });
+      };
+      reader.readAsDataURL(f);
+    }
+    var picker = document.createElement('input');
+    picker.type = 'file'; picker.multiple = true; picker.style.display = 'none';
+    document.body.appendChild(picker);
+    picker.addEventListener('change', function(){
+      Array.prototype.forEach.call(picker.files, uploadToPill);
+      picker.value = '';
+    });
+    appBar.querySelector('.att').addEventListener('click', function(){ picker.click(); });
+    sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
+    // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
+    function queueStrike(key, note){
+      if (!note || !String(note).trim()) return;
+      state[key] = state[key] || {};
+      state[key].note = state[key].note ? state[key].note + '\n' + note : String(note);
+      renderAppPills(); draft();
+    }
+    window.ivyQueueStrike = queueStrike;
+    window.ivyUploadToPill = uploadToPill;
     window.addEventListener('message', function(ev){
       if (ev.data !== 'ivy:send') return;
       if (hasPayload()) appSave();
@@ -486,7 +527,7 @@
                         : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
       });
     function renderAppPills(){
-      pillsBox.innerHTML = '';
+      pillsList.innerHTML = '';
       Object.keys(state).forEach(function(key){
         var s = state[key];
         if (!s.note || !s.note.trim()) return;
@@ -495,15 +536,16 @@
         pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
         pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
         pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderAppPills(); draft(); });
-        pillsBox.appendChild(pill);
+        pillsList.appendChild(pill);
       });
+      sendBtnApp.disabled = !hasPayload();
     }
     var cardEl = null;
     function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }
-    function openCardApp(key, rect){
+    function openCardApp(key, rect, rangeJson){
       closeCard();
       cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
-      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
+      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…(ファイルを落とすと添付)"></textarea>' +
         '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
       cardEl.querySelector('.tg').textContent = key;
       var ta = cardEl.querySelector('textarea');
@@ -512,7 +554,7 @@
       cardEl.style.left = Math.min(Math.max(8, window.scrollX + rect.left), window.scrollX + window.innerWidth - 320) + 'px';
       function queue(){
         var v = ta.value.trim();
-        if (v) { state[key] = state[key] || {}; state[key].note = v; }
+        if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
         renderAppPills(); draft(); closeCard();
       }
       cardEl.querySelector('.q').addEventListener('click', queue);
@@ -521,6 +563,12 @@
         if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定は queue しない
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); queue(); }
         if (e.key === 'Escape') closeCard();
+      });
+      // カードへの直接ファイル D&D(gen=9 ── 自由記述退役後の添付経路の1つ)
+      cardEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
+      cardEl.addEventListener('drop', function(e){
+        e.preventDefault(); e.stopPropagation();
+        Array.prototype.forEach.call((e.dataTransfer && e.dataTransfer.files) || [], uploadToPill);
       });
       cardEl.addEventListener('click', function(e){ e.stopPropagation(); });
       document.body.appendChild(cardEl);
@@ -533,35 +581,32 @@
       Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
       if (saved) Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
       renderAppPills();
+      // 範囲選択の刺し(gen=9・owner「文章1個分しか拾えない。範囲選択したところは全部拾いたい」)──
+      // 選択の mouseup で文脈を控えておき、直後の ⌥クリックがあればそれを刺す
+      // (クリックの mousedown で選択が消えるため、その場で拾えない)。
+      var lastSel = null;
+      document.addEventListener('mouseup', function(){
+        var ctx = textSelectionContext(window.getSelection());
+        if (ctx) lastSel = {ctx: ctx, at: Date.now()};
+      });
       document.addEventListener('click', function(e){
         if (P.alt && !e.altKey) return;
         if (e.target.closest('a, button, input, textarea, select, summary, [data-ivy-ui]')) return;
+        if (lastSel && Date.now() - lastSel.at < 8000) {
+          var ctx = lastSel.ctx; lastSel = null;
+          var r = ctx.rects[ctx.rects.length - 1] || ctx.element.getBoundingClientRect();
+          openCardApp('文:' + ctx.text.slice(0, 40), r, JSON.stringify(ctx.target));
+          return;
+        }
         var t = keyFor(e.target);
-        openCardApp(t.key, t.host.getBoundingClientRect());
+        openCardApp(t.key, t.host.getBoundingClientRect(), null);
       });
-      var h = document.createElement('h2'); h.textContent = '自由記述';
-      freeTa = document.createElement('textarea'); freeTa.className = 'sfree';
-      freeTa.value = st.free || (saved && saved.free) || '';
-      freeText = freeTa.value;
-      freeTa.addEventListener('input', function(){ freeText = freeTa.value; draft(); });
-      if (P.float) {
-        var wrap = document.createElement('div'); wrap.className = 'free-wrap'; wrap.setAttribute('data-ivy-ui', '1');
-        wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
-        if (freeTa.value) wrap.classList.add('show');
-        // 単独送信(owner 刺し 2026-07-08「自由記述だけ send できるか不安」── 的中。
-        // 従来は view の送信への相乗りのみで、view を送らない限り自由記述が出ていかなかった)
-        var fs = document.createElement('button');
-        fs.type = 'button'; fs.className = 'free-send'; fs.textContent = '送信'; fs.setAttribute('data-ivy-ui', '1');
-        fs.addEventListener('click', function(){ if (hasPayload()) appSave(); });
-        wrap.appendChild(fs);
-        var ft = document.createElement('button');
-        ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述'; ft.setAttribute('data-ivy-ui', '1');
-        ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
-        document.body.appendChild(ft);
-      } else { main.appendChild(h); main.appendChild(freeTa); }
+      // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
+      // 添付は pill(どこに落としても/📎/カード D&D)。復元した旧下書きの自由文だけは pill に移して失わない。
+      var legacyFree = st.free || (saved && saved.free) || '';
+      if (legacyFree.trim()) queueStrike('自由記述(旧)', legacyFree.trim());
     }
     function appSave(){
-      freeText = freeTa ? freeTa.value : freeText;
       fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
         .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
@@ -570,7 +615,6 @@
           try { localStorage.removeItem(DKEY); } catch (e) {}
           state = {};
           renderAppPills();
-          if (freeTa) { freeTa.value = ''; freeText = ''; }
           try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
           badge.textContent = P.sent; badge.classList.remove('off'); badge.style.display = '';
         })
@@ -587,6 +631,7 @@
     'body{margin-top:44px !important}',
     'body.lv-open{margin-right:340px}',
     'body:not(.lv-open) .lv-panel{display:none}',
+    '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
     '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
     '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
     '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:11px;cursor:pointer;font-family:inherit;padding:2px 4px}',
@@ -629,10 +674,19 @@
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
   bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
+    '<span class="lv-cnt" id="lvCnt" title="青(開いた問い)の数と、いま queue 済みの刺しの数"></span>' +
     '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
     '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
+  // 問い/刺しカウント(gen=9・owner「青いもののうち指している数とかを上部で見えると良い」)──
+  // 青 = grill 木の open ノード。無い view(logic 等)では問いの項を出さない。
+  var cntEl = bar.querySelector('#lvCnt');
+  function updateCnt(){
+    var open = document.querySelectorAll('.node.open').length;
+    var queued = Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); }).length;
+    cntEl.textContent = (open ? '問い ' + open : '') + (open && queued ? ' · ' : '') + (queued ? '刺し ' + queued : '');
+  }
 
   // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
@@ -720,6 +774,7 @@
       pillsEl.appendChild(pill);
     });
     updateSend();
+    updateCnt();
   }
   function updateSend(){
     var has = (freeTa2.value || '').trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });

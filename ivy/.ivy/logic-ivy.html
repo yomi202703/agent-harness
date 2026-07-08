@@ -115,11 +115,14 @@
   <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
 </main>
-<!-- ivy:strike-layer gen=8 -->
+<!-- ivy:strike-layer gen=9 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=8
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=9
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=9(owner 決定 2026-07-08): 自由記述を完全退役 ── 紐づかない話は Conversation・添付は pill
+//        (どこに落としても/📎/カード D&D)・送信は左下 pill バー。範囲選択→⌥クリックで選択全文を刺す。
+//        lv-bar に「問い N・刺し M」カウント。外部から刺しを積む口 = window.ivyQueueStrike/ivyUploadToPill。
 // gen=8(owner 刺し 2026-07-08「repo の file 表示のところも lavish の box に」): app 面(workbench)の
 //        ⌥クリックを inline 小欄 → lavish カード+queue pill に置換。トリガは ⌥ のまま
 //        (workbench は操作面 ── hover 支配は自前 UI と喧嘩するので document view と違えている)。
@@ -262,10 +265,11 @@
     return {key: '任意:' + (txt || host.tagName), host: host};
   }
 
-  /* ================= app 面(workbench 等)= lavish カード(gen=8)=================
-     owner 刺し 2026-07-08「repo の file 表示のところも lavish の box にできないか」──
-     ⌥クリックは維持(workbench は操作面で、hover 支配は自前 UI と喧嘩する)、
-     開くものを従来の inline 小欄から lavish カード(textarea+Queue)+pill に置換。 */
+  /* ================= app 面(workbench 等)= lavish カード(gen=8〜)=================
+     gen=8: ⌥クリック → lavish カード(textarea+Queue)+pill(owner「file 表示のところも lavish の box に」)。
+     gen=9: 自由記述を完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
+     添付は「どこに落としても pill」+カードへの直接 D&D。送信は左下の pill バー。
+     範囲選択→⌥クリックで選択全文を刺せる(文章1個分しか拾えない問題の是正)。 */
   if (APP_FACE) {
     var appCss = document.createElement('style'); appCss.setAttribute('data-ivy-ui', '1');
     appCss.textContent = [
@@ -275,22 +279,64 @@
       '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}',
       '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid #e4e4e7;background:#fff}',
       '.lv-card button.q{background:#18181b;color:#fff;border-color:#18181b;font-weight:600}',
-      '.app-pills{position:fixed;left:14px;bottom:110px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+      '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
       '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}'
+      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
+      '.app-bar{display:flex;gap:6px;margin-top:5px}',
+      '.app-bar button{border:1px solid #e4e4e7;background:#fff;border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}',
+      '.app-bar button.send{background:#18181b;color:#fff;border-color:#18181b;font-weight:600;flex:1}',
+      '.app-bar button.send:disabled{opacity:.45;cursor:default}'
     ].join('\n');
     document.head.appendChild(appCss);
     var badge = document.createElement('div');
     badge.className = 'strike-save'; badge.style.display = 'none';
     document.body.appendChild(badge);
-    var freeTa = null;
     var pillsBox = document.createElement('div'); pillsBox.className = 'app-pills'; pillsBox.setAttribute('data-ivy-ui', '1');
+    var pillsList = document.createElement('div');
+    var appBar = document.createElement('div'); appBar.className = 'app-bar';
+    appBar.innerHTML = '<button type="button" class="att" title="ファイルを添付(pill になる)">📎</button>' +
+      '<button type="button" class="send" disabled>送信</button>';
+    pillsBox.appendChild(pillsList); pillsBox.appendChild(appBar);
     document.body.appendChild(pillsBox);
+    var sendBtnApp = appBar.querySelector('.send');
     function hasPayload(){
-      return !!((freeTa && freeTa.value.trim()) ||
-        Object.keys(state).some(function(k){ return (state[k].note || '').trim(); }));
+      return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
     }
+    // 添付(gen=9): /api/upload に保存して pill として queue(自由記述の退役に伴い、落とし先=pill)
+    function uploadToPill(f){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ if (!r.ok) throw r; return r.json(); })
+          .then(function(j){
+            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
+            queueStrike('添付:' + f.name, ref);
+          })
+          .catch(function(){ badge.textContent = '添付が保存できない'; badge.classList.add('off'); badge.style.display = ''; });
+      };
+      reader.readAsDataURL(f);
+    }
+    var picker = document.createElement('input');
+    picker.type = 'file'; picker.multiple = true; picker.style.display = 'none';
+    document.body.appendChild(picker);
+    picker.addEventListener('change', function(){
+      Array.prototype.forEach.call(picker.files, uploadToPill);
+      picker.value = '';
+    });
+    appBar.querySelector('.att').addEventListener('click', function(){ picker.click(); });
+    sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
+    // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
+    function queueStrike(key, note){
+      if (!note || !String(note).trim()) return;
+      state[key] = state[key] || {};
+      state[key].note = state[key].note ? state[key].note + '\n' + note : String(note);
+      renderAppPills(); draft();
+    }
+    window.ivyQueueStrike = queueStrike;
+    window.ivyUploadToPill = uploadToPill;
     window.addEventListener('message', function(ev){
       if (ev.data !== 'ivy:send') return;
       if (hasPayload()) appSave();
@@ -304,7 +350,7 @@
                         : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
       });
     function renderAppPills(){
-      pillsBox.innerHTML = '';
+      pillsList.innerHTML = '';
       Object.keys(state).forEach(function(key){
         var s = state[key];
         if (!s.note || !s.note.trim()) return;
@@ -313,15 +359,16 @@
         pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
         pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
         pill.querySelector('.x').addEventListener('click', function(){ delete state[key]; renderAppPills(); draft(); });
-        pillsBox.appendChild(pill);
+        pillsList.appendChild(pill);
       });
+      sendBtnApp.disabled = !hasPayload();
     }
     var cardEl = null;
     function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }
-    function openCardApp(key, rect){
+    function openCardApp(key, rect, rangeJson){
       closeCard();
       cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
-      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
+      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…(ファイルを落とすと添付)"></textarea>' +
         '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
       cardEl.querySelector('.tg').textContent = key;
       var ta = cardEl.querySelector('textarea');
@@ -330,7 +377,7 @@
       cardEl.style.left = Math.min(Math.max(8, window.scrollX + rect.left), window.scrollX + window.innerWidth - 320) + 'px';
       function queue(){
         var v = ta.value.trim();
-        if (v) { state[key] = state[key] || {}; state[key].note = v; }
+        if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
         renderAppPills(); draft(); closeCard();
       }
       cardEl.querySelector('.q').addEventListener('click', queue);
@@ -339,6 +386,12 @@
         if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定は queue しない
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); queue(); }
         if (e.key === 'Escape') closeCard();
+      });
+      // カードへの直接ファイル D&D(gen=9 ── 自由記述退役後の添付経路の1つ)
+      cardEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
+      cardEl.addEventListener('drop', function(e){
+        e.preventDefault(); e.stopPropagation();
+        Array.prototype.forEach.call((e.dataTransfer && e.dataTransfer.files) || [], uploadToPill);
       });
       cardEl.addEventListener('click', function(e){ e.stopPropagation(); });
       document.body.appendChild(cardEl);
@@ -351,35 +404,32 @@
       Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
       if (saved) Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
       renderAppPills();
+      // 範囲選択の刺し(gen=9・owner「文章1個分しか拾えない。範囲選択したところは全部拾いたい」)──
+      // 選択の mouseup で文脈を控えておき、直後の ⌥クリックがあればそれを刺す
+      // (クリックの mousedown で選択が消えるため、その場で拾えない)。
+      var lastSel = null;
+      document.addEventListener('mouseup', function(){
+        var ctx = textSelectionContext(window.getSelection());
+        if (ctx) lastSel = {ctx: ctx, at: Date.now()};
+      });
       document.addEventListener('click', function(e){
         if (P.alt && !e.altKey) return;
         if (e.target.closest('a, button, input, textarea, select, summary, [data-ivy-ui]')) return;
+        if (lastSel && Date.now() - lastSel.at < 8000) {
+          var ctx = lastSel.ctx; lastSel = null;
+          var r = ctx.rects[ctx.rects.length - 1] || ctx.element.getBoundingClientRect();
+          openCardApp('文:' + ctx.text.slice(0, 40), r, JSON.stringify(ctx.target));
+          return;
+        }
         var t = keyFor(e.target);
-        openCardApp(t.key, t.host.getBoundingClientRect());
+        openCardApp(t.key, t.host.getBoundingClientRect(), null);
       });
-      var h = document.createElement('h2'); h.textContent = '自由記述';
-      freeTa = document.createElement('textarea'); freeTa.className = 'sfree';
-      freeTa.value = st.free || (saved && saved.free) || '';
-      freeText = freeTa.value;
-      freeTa.addEventListener('input', function(){ freeText = freeTa.value; draft(); });
-      if (P.float) {
-        var wrap = document.createElement('div'); wrap.className = 'free-wrap'; wrap.setAttribute('data-ivy-ui', '1');
-        wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
-        if (freeTa.value) wrap.classList.add('show');
-        // 単独送信(owner 刺し 2026-07-08「自由記述だけ send できるか不安」── 的中。
-        // 従来は view の送信への相乗りのみで、view を送らない限り自由記述が出ていかなかった)
-        var fs = document.createElement('button');
-        fs.type = 'button'; fs.className = 'free-send'; fs.textContent = '送信'; fs.setAttribute('data-ivy-ui', '1');
-        fs.addEventListener('click', function(){ if (hasPayload()) appSave(); });
-        wrap.appendChild(fs);
-        var ft = document.createElement('button');
-        ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述'; ft.setAttribute('data-ivy-ui', '1');
-        ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
-        document.body.appendChild(ft);
-      } else { main.appendChild(h); main.appendChild(freeTa); }
+      // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
+      // 添付は pill(どこに落としても/📎/カード D&D)。復元した旧下書きの自由文だけは pill に移して失わない。
+      var legacyFree = st.free || (saved && saved.free) || '';
+      if (legacyFree.trim()) queueStrike('自由記述(旧)', legacyFree.trim());
     }
     function appSave(){
-      freeText = freeTa ? freeTa.value : freeText;
       fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
         .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
@@ -388,7 +438,6 @@
           try { localStorage.removeItem(DKEY); } catch (e) {}
           state = {};
           renderAppPills();
-          if (freeTa) { freeTa.value = ''; freeText = ''; }
           try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
           badge.textContent = P.sent; badge.classList.remove('off'); badge.style.display = '';
         })
@@ -405,6 +454,7 @@
     'body{margin-top:44px !important}',
     'body.lv-open{margin-right:340px}',
     'body:not(.lv-open) .lv-panel{display:none}',
+    '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
     '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
     '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
     '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:11px;cursor:pointer;font-family:inherit;padding:2px 4px}',
@@ -447,10 +497,19 @@
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
   bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
+    '<span class="lv-cnt" id="lvCnt" title="青(開いた問い)の数と、いま queue 済みの刺しの数"></span>' +
     '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
     '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
+  // 問い/刺しカウント(gen=9・owner「青いもののうち指している数とかを上部で見えると良い」)──
+  // 青 = grill 木の open ノード。無い view(logic 等)では問いの項を出さない。
+  var cntEl = bar.querySelector('#lvCnt');
+  function updateCnt(){
+    var open = document.querySelectorAll('.node.open').length;
+    var queued = Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); }).length;
+    cntEl.textContent = (open ? '問い ' + open : '') + (open && queued ? ' · ' : '') + (queued ? '刺し ' + queued : '');
+  }
 
   // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
@@ -538,6 +597,7 @@
       pillsEl.appendChild(pill);
     });
     updateSend();
+    updateCnt();
   }
   function updateSend(){
     var has = (freeTa2.value || '').trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
