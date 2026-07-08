@@ -393,7 +393,7 @@ A.showMenu = function(anchorOrEvent, items){
     b.onclick = function(){ m.remove(); it.go(); };
     m.appendChild(b);
   });
-  document.body.appendChild(m);
+  (window.ADE.host || document.body).appendChild(m);   // #adeScreen 内に置く ── CSS 変数(--popover 等)のスコープを届かせる
   var x, y;
   if (anchorOrEvent.clientX != null){ x = anchorOrEvent.clientX; y = anchorOrEvent.clientY; }
   else { var r = anchorOrEvent.getBoundingClientRect(); x = r.left; y = r.bottom + 4; }

@@ -133,7 +133,7 @@ A.openPalette = function(){
     '<div class="pl-list"></div>' +
     '<div class="pl-foot"><span><span class="fk">Enter</span> Open</span>' +
       '<span><span class="fk">Esc</span> Close</span><span><span class="fk">↑↓</span> Move</span></div></div>';
-  document.body.appendChild(ovl);
+  (A.host || document.body).appendChild(ovl);
   var inp = ovl.querySelector('input'), list = ovl.querySelector('.pl-list');
   var items = [], selIdx = 0;
   function collect(q){
@@ -241,7 +241,7 @@ A.openComposer = function(opt){
       '<button type="button" class="cp-create">' + (opt.worktreePath ? 'Add agent' : 'Create worktree') +
         '<span class="kbd2" style="background:none;border-color:rgba(255,255,255,.3)">⌘↵</span></button>' +
     '</div></div>';
-  document.body.appendChild(ovl);
+  (A.host || document.body).appendChild(ovl);
   var sel = ovl.querySelector('select:not(.pm)');
   var newpath = ovl.querySelector('.newpath');
   if (sel) sel.onchange = function(){ if (newpath) newpath.style.display = sel.value === '__new' ? '' : 'none'; };
@@ -516,7 +516,7 @@ function toggleFloat(){
   f.innerHTML = '<div class="pt-bar" style="cursor:move"><span class="t">Floating Terminal</span>' +
     '<span class="acts" style="opacity:1"><button type="button" class="pt-ib" data-f="x">' + adeIcon('x', 13) + '</button></span></div>' +
     '<div style="flex:1;display:flex"></div>';
-  document.body.appendChild(f);
+  (A.host || document.body).appendChild(f);
   f.querySelector('[data-f="x"]').onclick = function(){ f.remove(); };
   fetch('/api/term?name=ade-float' + (A.sel ? '&cwd=' + encodeURIComponent(A.sel) : '')).then(function(r){ return r.json(); }).then(function(j){
     if (j.url){ var fr = document.createElement('iframe'); fr.src = j.url; fr.style.cssText = 'flex:1;border:0'; f.lastElementChild.appendChild(fr); }

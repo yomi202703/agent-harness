@@ -376,7 +376,7 @@ function toast(msg){
   t.style.cssText = 'position:fixed;bottom:36px;left:50%;transform:translateX(-50%);z-index:10020;' +
     'background:var(--popover);color:var(--popover-foreground);border:1px solid var(--border);' +
     'border-radius:8px;padding:8px 14px;font-size:12px;box-shadow:0 8px 30px rgba(0,0,0,.25)';
-  document.body.appendChild(t);
+  (window.ADE.host || document.body).appendChild(t);
   setTimeout(function(){ t.remove(); }, 2400);
 }
 A.toast = toast;
