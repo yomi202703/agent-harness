@@ -123,3 +123,6 @@ orca を再解析して IDE 型に作り直しました。何が違ったか: �
 
 ## agent
 「途中で止めるな」を仕組みごと直しました。原因はあなたの指示ではなく私のターンの切り方 ── 常設命令「丸パクリで OK」を持っているのに、あなたの一言が来るたびに作業をその一言のサイズに縮めて、キリのいい所で報告して止めていました。是正: orca 機能の在庫リストを TODO P0 に固定し、以後は在庫が残る限り掘り続けます(あなたのちょいちょいの意見は「舵」として受け、スコープを縮める合図にはしない)。今ターンの消化(7項目・全部実測済み): ⏱ Automations(定期 spec→台帳→run・レールに CRUD)/ 🐋 glow(agent が入力待ち/許可待ちで画面タブが脈動+title に ●)/ ⌘J palette(agent・worktree・タブ・ファイルへジャンプ)/ ✉ inbox / diff 行クリック注記→agent へ渡す(orca diff-comments)/ worker コマンド差し替え(claude 以外の provider の器)/ md 描画・⌨₂ 追加シェル・auto-title。残在庫は TODO P0 に列挙(handoff・git 操作面・QuickOpen 強化など)── 次ターン以降も勝手に消化を続けます。
+
+## agent
+承知、ガンガン行きます。TODO Active 全域 GO と畳みました。このターンで残在庫の ⑤files-changed バッジ ⑥git 操作面(worktree から commit/push)⑦許可待ちへのクイックキー(transcript の status から)④handoff ③QuickOpen 深掘り ⑧依存 DAG 実走 ⑨drift guard 実発火 を消化しにかかります。review genre の本丸4問だけはあなたの刺し待ち(akatsuki の木)なので、そこはお願いします。
