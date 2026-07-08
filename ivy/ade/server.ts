@@ -229,6 +229,13 @@ const server = createServer(async (req, res) => {
       send(res, 200, await stateSnapshot())
       return
     }
+    if (req.method === 'GET' && path === '/messages') {
+      // orchestration メッセージの inbox(coordinator ↔ worker)。banner つきで返す。
+      const handle = url.searchParams.get('handle')
+      const rows = handle ? db.getAllMessagesForHandle(handle, 60) : db.getInbox(60)
+      send(res, 200, { messages: rows, banners: rows.map(formatMessageBanner) })
+      return
+    }
     if (req.method === 'GET' && path === '/gates') {
       const taskId = url.searchParams.get('taskId') ?? undefined
       const status = url.searchParams.get('status') ?? undefined
@@ -260,6 +267,39 @@ const server = createServer(async (req, res) => {
         pollIntervalMs: body.pollIntervalMs
       })
       send(res, 200, { runId: holder.runId })
+      return
+    }
+    if (req.method === 'POST' && path === '/spawn') {
+      // coordinator run なしで worker を1体だけ立てる(orca の「新しい workspace で agent 起動」)。
+      // repoRoot 必須・prompt は任意(空なら素の claude)。
+      const repoRoot = String(body.repoRoot ?? '')
+      if (!repoRoot) {
+        send(res, 400, { error: 'repoRoot が要る' })
+        return
+      }
+      const runtime = new TmuxRuntime({
+        repoRoot,
+        permissionMode: body.permissionMode ?? 'bypassPermissions',
+        onLog: (m) => console.log(`[spawn] ${m}`)
+      })
+      const created = await runtime.createTerminal(undefined, { title: body.title })
+      if (body.prompt) {
+        await runtime.sendTerminal(created.handle, { text: String(body.prompt), enter: true })
+      }
+      send(res, 200, { handle: created.handle, worktreeId: created.worktreeId })
+      return
+    }
+    if (req.method === 'POST' && path === '/steer') {
+      // 選択中 worker の端末へテキストを送る(orca の agent へのメッセージ送信)。
+      const handle = String(body.handle ?? '')
+      const rec = new TerminalStore().get(handle)
+      if (!rec) {
+        send(res, 404, { error: `terminal not found: ${handle}` })
+        return
+      }
+      const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
+      await runtime.sendTerminal(handle, { text: String(body.text ?? ''), enter: body.enter !== false })
+      send(res, 200, { ok: true })
       return
     }
     if (req.method === 'POST' && path === '/run/stop') {

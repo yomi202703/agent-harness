@@ -105,14 +105,34 @@
   .ade-empty{color:var(--o-muted);padding:24px;text-align:center;font-size:13px}
   .ade-run-log{padding:12px 16px}
   .ade-run-log pre{background:var(--o-sidebar);border:1px solid var(--o-border);border-radius:8px;
-    padding:10px;font-size:11px;max-height:280px;overflow:auto;white-space:pre-wrap}
+    padding:10px;font-size:11px;max-height:100%;overflow:auto;white-space:pre-wrap}
+  .ade-viewbtn{background:none;border:1px solid transparent;border-radius:6px;padding:3px 9px;font-size:12px;
+    cursor:pointer;color:var(--o-muted)}
+  .ade-viewbtn:hover{background:var(--o-accent)}
+  .ade-viewbtn.active{background:var(--o-accent);color:var(--o-fg);border-color:var(--o-border)}
+  .ade-split{display:flex;height:100%;min-height:0}
+  .ade-split > .ade-pane{flex:1;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column}
+  .ade-split > .ade-pane iframe{width:100%;height:100%;border:0}
+  .ade-steer{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--o-border);background:var(--o-sidebar)}
+  .ade-steer textarea{flex:1;resize:none;height:38px;background:var(--o-card);color:var(--o-fg);
+    border:1px solid var(--o-border);border-radius:6px;padding:6px 8px;font-size:12px}
+  .ade-inbox{padding:10px 14px}
+  .ade-inbox pre{background:var(--o-sidebar);border:1px solid var(--o-border);border-radius:8px;padding:10px;
+    font-size:11px;white-space:pre-wrap;margin:0 0 8px}
+  .ade-gate{border:1px solid #d0932a;border-radius:8px;padding:8px 12px;margin:6px 14px}
   #left{position:absolute;left:0;top:0;bottom:0;width:300px;z-index:5;background:var(--card);
     border-right:1px solid var(--line);box-shadow:2px 0 14px rgba(0,0,0,.14);
     overflow-y:auto;display:none;flex-direction:column}
   #left.open{display:flex}
   #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-  #right{flex:2 2 0;min-width:0;background:var(--card);border-left:1px solid var(--line);
+  #right{flex:0 0 62%;min-width:0;background:var(--card);border-left:1px solid var(--line);
     overflow-y:auto;display:flex;flex-direction:column;position:relative}
+  /* VSCode 風の可変 gutter(ドラッグで隣接ペインの幅/高さを変える・owner 2026-07-08)*/
+  .gutter{flex:0 0 6px;cursor:col-resize;background:transparent;position:relative;z-index:4}
+  .gutter.horiz{cursor:row-resize;flex-basis:6px}
+  .gutter:hover,.gutter.dragging{background:var(--accent,#dfe4ea)}
+  body.gutter-drag{cursor:col-resize;user-select:none}
+  body.gutter-drag iframe{pointer-events:none}
 
   .pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;
     border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -282,44 +302,16 @@
         <h2>Files</h2>
         <div id="filesTree"></div>
       </div>
-      <div class="pane-section" data-k="左:Agents">
-        <h2>Agents
-          <button type="button" id="agentRefresh" class="diff-btn" title="一覧を更新">↻</button>
-          <button type="button" id="agentSpawnToggle" class="diff-btn" title="新しい agent を生む">+ agent</button>
-        </h2>
-        <div id="agentSpawnForm" class="spawn-form" style="display:none">
-          <input id="spawnName" class="spawn-in" placeholder="名前(a-z0-9_-)">
-          <input id="spawnCwd" class="spawn-in" placeholder="作業 dir(空=選択中 repo)">
-          <textarea id="spawnPrompt" class="spawn-in" rows="3" placeholder="初期プロンプト(空=素の claude)"></textarea>
-          <div class="spawn-row">
-            <select id="spawnMode" class="spawn-in" title="権限モード">
-              <option value="bypassPermissions">権限: 全自動(yolo)</option>
-              <option value="acceptEdits">権限: 編集自動承認(Bash は都度確認)</option>
-              <option value="default">権限: 都度確認</option>
-              <option value="plan">権限: plan(読むだけ)</option>
-            </select>
-            <select id="spawnEsc" class="spawn-in" title="行き詰まった時の振る舞い(owner 刺し 2026-07-08 ── orca の yolo 相当)">
-              <option value="normal">詰まったら: 木に質問を立てて続行</option>
-              <option value="yolo">詰まっても: 聞かず仮決めで完走</option>
-            </select>
-            <select id="spawnCount" class="spawn-in" title="体数(2以上=orca 式 fan-out・各自 worktree 隔離で同じプロンプトを並走)">
-              <option value="1">1体</option><option value="2">⚡2体</option><option value="3">⚡3体</option>
-              <option value="4">⚡4体</option><option value="5">⚡5体</option>
-            </select>
-            <label class="spawn-wk"><input type="checkbox" id="spawnWorktree"> worktree 隔離</label>
-          </div>
-          <button type="button" id="spawnGo" class="gen-btn">生む</button>
-        </div>
-        <div id="agentList"><div class="empty-note">読み込み中…</div></div>
-      </div>
+      <!-- Agents 節は撤去(owner 2026-07-08「注記画面で shell/terminal は操作しない」)──
+           agent/worktree/端末の操作は ADE 画面(🐋)に一本化。注記画面は見る・刺すだけ。 -->
     </div>
     <div id="center">
       <div class="tabstrip">
         <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
-        <button type="button" id="termBtn" class="term-btn" title="端末タブを開く(tmux が中身を保持・タブを閉じても生きる)">+ ⌨ 端末</button>
       </div>
       <div id="tabcontent" class="tabcontent"></div>
     </div>
+    <div id="gutterCR" class="gutter" data-resize="center-right" title="ドラッグで幅を変える"></div>
     <div id="right">
       <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
@@ -764,7 +756,9 @@
     // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
     // term タブは名前で復元する ── 中身(tmux)は host 側に生きていて URL だけ引き直す。
     // 'view' は右ペイン・'ade' は全画面に移動(旧設計の残り tab を捨てる)
-    raw.tabs.filter(function(t){ return t.type !== 'view' && t.type !== 'ade'; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
+    // 注記画面は見る・刺すだけ ── 端末/agent 系のタブは復元しない(ADE 画面へ移動)。
+    var DROP = {view:1, ade:1, term:1, compare:1, agentdiff:1};
+    raw.tabs.filter(function(t){ return !DROP[t.type]; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
     if (!tabs.length) return;
     activeIndex = Math.min(raw.active, tabs.length - 1);
     renderTabbar(); showActive();
@@ -779,7 +773,48 @@
     for (var i = 2; used.indexOf(name) !== -1; i++) name = 't' + i;
     openTab({type: 'term', title: '⌨ ' + name, key: 'term:' + name, name: name});
   }
-  document.getElementById('termBtn').addEventListener('click', openTerm);
+  /* 端末ボタンは注記画面から撤去(owner 2026-07-08)── openTerm は ADE 側で使い回す残置関数。 */
+
+  /* ── 可変ペイン(VSCode 風・owner 2026-07-08)── gutter をドラッグして対象ペインの
+     flex-basis(幅 or 高さ)を変える。再利用ヘルパ。store キーがあれば localStorage に記憶。 */
+  function installGutter(gutter, opts){
+    // opts: {target, axis:'x'|'y', side:'before'|'after', min, max, container, store}
+    var axis = opts.axis || 'x', side = opts.side || 'after';
+    var min = opts.min || 120, max = opts.max || 0.85;
+    if (opts.store){ try {
+      var v = localStorage.getItem(opts.store);
+      if (v) opts.target.style.flexBasis = v;
+    } catch (e) {} }
+    var startPos, startBasis, dragging = false;
+    function px(el){ return axis === 'x' ? el.getBoundingClientRect().width : el.getBoundingClientRect().height; }
+    gutter.addEventListener('mousedown', function(e){
+      dragging = true; startPos = axis === 'x' ? e.clientX : e.clientY; startBasis = px(opts.target);
+      gutter.classList.add('dragging'); document.body.classList.add('gutter-drag'); e.preventDefault();
+    });
+    window.addEventListener('mousemove', function(e){
+      if (!dragging) return;
+      var cur = axis === 'x' ? e.clientX : e.clientY;
+      var delta = cur - startPos;
+      // side='before' = target は gutter の前(ドラッグ右で拡大)/ 'after' = 後(ドラッグ左で拡大)
+      var basis = startBasis + (side === 'before' ? delta : -delta);
+      var contPx = px(opts.container || opts.target.parentElement);
+      var maxPx = max <= 1 ? contPx * max : max;
+      basis = Math.max(min, Math.min(maxPx, basis));
+      opts.target.style.flexBasis = basis + 'px';
+      opts.target.style.flexGrow = '0'; opts.target.style.flexShrink = '0';
+    });
+    window.addEventListener('mouseup', function(){
+      if (!dragging) return;
+      dragging = false; gutter.classList.remove('dragging'); document.body.classList.remove('gutter-drag');
+      if (opts.store){ try { localStorage.setItem(opts.store, opts.target.style.flexBasis); } catch (e) {} }
+    });
+  }
+  // 注記画面: center|right の境界(右ペインを可変幅に)
+  (function(){
+    var g = document.getElementById('gutterCR');
+    if (g) installGutter(g, {target: document.getElementById('right'), axis: 'x', side: 'after',
+      min: 260, max: 0.8, container: document.getElementById('workspace'), store: 'ivy-right-w'});
+  })();
 
   /* ── トップレベル画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない)──
      work=注記(workspace)/ ade=ADE 全画面。ADE UI は orca 丸パクリ(owner 2026-07-08)。 */
@@ -803,9 +838,11 @@
   /* ── ADE 全画面(orca 丸パクリ・2026-07-08)── 左レール(run composer + タスク + worker)
      ／右メイン(選択 worker の端末 iframe or run ログ)。真実は ~/.ivy-ade(daemon)・/api/ade proxy 越し。
      ポーリングは run が生きていて ADE 画面が前面の時だけ 4秒(orca の live 更新の簡略)。 */
-  var adeSel = null;          // {kind:'worker'|'run', handle?, runId?}
+  var adeSel = null;          // {kind:'worker'|'task', handle?/id?}
+  var adeView = 'term';       // worker 選択時の main の見せ方: term|diff|inbox
+  var adeSplit = false;       // main を 端末|diff に左右分割(VSCode 風)
   var adeTimer = null;
-  var adeComposerOpen = false;
+  var adeComposerOpen = false, adeSpawnOpen = false;
   function adePost(rest, body){
     return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
@@ -814,23 +851,22 @@
     var host = document.getElementById('adeScreen');
     fetch('/api/ade/state').then(function(r){ return r.json(); }).then(function(s){
       if (s.error){ host.innerHTML = '<div class="ade-empty">' + escHtml(s.error) + '</div>'; return; }
-      var tasks = s.tasks || [], agents = s.agents || [], terms = s.terminals || [], runs = s.runs || [];
+      var tasks = s.tasks || [], agents = s.agents || [], terms = s.terminals || [], runs = s.runs || [], gates = s.gates || [];
       var live = runs.some(function(r){ return !r.done; });
       var stByHandle = {};
       agents.forEach(function(a){ stByHandle[a.handle] = a.state; });
-      // worker 行 = terminal 台帳(生きている worktree)。状態は hook 報告(無ければ idle)。
       var workers = terms.map(function(t){
         return {handle: t.handle, branch: t.branch, repo: t.repoRoot, state: stByHandle[t.handle] || 'idle'};
       });
-      // task に紐づく worker も拾う(terminal 台帳から消えた完了 task 用)
       var railTasks = tasks.map(function(t){
         return {id: t.id, title: t.task_title || t.spec.slice(0,40), status: t.status, handle: t.assignee_handle};
       });
+      var pendGates = gates.filter(function(g){ return g.status === 'pending'; });
 
       var h = '<div class="ade-rail">';
       h += '<div class="ade-rail-head">🐋 ADE <span class="sub">orca 移植・台帳駆動</span>' +
            '<button type="button" class="ade-btn" id="adeReload" style="margin-left:auto">↻</button></div>';
-      // composer(新しい run)
+      // 新しい run
       h += '<div class="ade-sec"><div class="ade-sec-h">新しい run ' +
            '<button type="button" class="ade-btn cnt" id="adeCompToggle">' + (adeComposerOpen ? '−' : '+') + '</button></div>';
       if (adeComposerOpen){
@@ -845,6 +881,29 @@
           '</div>';
       }
       h += '</div>';
+      // worker を1体(coordinator なしで直接 spawn)
+      h += '<div class="ade-sec"><div class="ade-sec-h">worker を1体 ' +
+           '<button type="button" class="ade-btn cnt" id="adeSpawnToggle">' + (adeSpawnOpen ? '−' : '+') + '</button></div>';
+      if (adeSpawnOpen){
+        h += '<div class="ade-composer">' +
+          '<input id="adeSpawnRepo" placeholder="repo 絶対パス">' +
+          '<select id="adeSpawnMode"><option value="bypassPermissions">全自動(yolo)</option>' +
+            '<option value="acceptEdits">編集自動</option><option value="default">都度許可</option></select>' +
+          '<textarea id="adeSpawnPrompt" rows="3" placeholder="最初の指示(空=素の claude)"></textarea>' +
+          '<div class="rowflex"><button type="button" class="ade-btn primary" id="adeSpawnGo" style="flex:1">worktree に立てる</button></div>' +
+          '</div>';
+      }
+      h += '</div>';
+      // 決定 gate(pending)
+      if (pendGates.length){
+        h += '<div class="ade-sec"><div class="ade-sec-h">決定 gate<span class="cnt">' + pendGates.length + '</span></div>';
+        pendGates.forEach(function(g){
+          h += '<div class="ade-gate" data-gate="' + escHtml(g.id) + '">⛩ ' + escHtml(g.question) +
+            '<div class="rowflex" style="margin-top:6px"><input class="ade-gate-res" placeholder="回答" style="flex:1;background:var(--o-card);color:var(--o-fg);border:1px solid var(--o-border);border-radius:6px;padding:4px 6px">' +
+            '<button type="button" class="ade-btn primary ade-gate-go">resolve</button></div></div>';
+        });
+        h += '</div>';
+      }
       // タスク
       h += '<div class="ade-sec"><div class="ade-sec-h">タスク<span class="cnt">' + railTasks.length + '</span></div>';
       if (!railTasks.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">まだ無い</div>';
@@ -856,7 +915,7 @@
           '<span class="meta">' + escHtml(t.status) + (t.handle ? ' · ' + escHtml(t.handle) : '') + '</span></span></div>';
       });
       h += '</div>';
-      // worker(生きている worktree)
+      // worker
       h += '<div class="ade-sec"><div class="ade-sec-h">worker<span class="cnt">' + workers.length + '</span></div>';
       if (!workers.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">走っている worker は無い</div>';
       workers.forEach(function(w){
@@ -867,28 +926,43 @@
           '<span class="meta">' + escHtml(w.state) + '</span></span></div>';
       });
       h += '</div></div>';   // rail 終端
-
-      // main
-      h += '<div class="ade-main"><div class="ade-main-bar" id="adeMainBar"></div><div class="ade-body2" id="adeBody"></div></div>';
+      h += '<div class="gutter" id="adeGutter"></div>';
+      h += '<div class="ade-main"><div class="ade-main-bar" id="adeMainBar"></div>' +
+           '<div class="ade-body2" id="adeBody"></div><div id="adeSteer"></div></div>';
       host.innerHTML = h;
 
-      // rail の配線
+      // rail 配線
       document.getElementById('adeReload').onclick = mountAde;
       document.getElementById('adeCompToggle').onclick = function(){ adeComposerOpen = !adeComposerOpen; mountAde(); };
+      document.getElementById('adeSpawnToggle').onclick = function(){ adeSpawnOpen = !adeSpawnOpen; mountAde(); };
       if (adeComposerOpen){
         try { document.getElementById('adeRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
         document.getElementById('adeRun').onclick = adeStartRun;
+      }
+      if (adeSpawnOpen){
+        try { document.getElementById('adeSpawnRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
+        document.getElementById('adeSpawnGo').onclick = adeSpawnOne;
       }
       host.querySelectorAll('[data-task]').forEach(function(row){
         row.onclick = function(){ adeSel = {kind:'task', id: row.dataset.task}; renderAdeMain(s); syncSel(host); };
       });
       host.querySelectorAll('[data-worker]').forEach(function(row){
-        row.onclick = function(){ adeSel = {kind:'worker', handle: row.dataset.worker}; renderAdeMain(s); syncSel(host); };
+        row.onclick = function(){ adeSel = {kind:'worker', handle: row.dataset.worker}; adeView = 'term'; renderAdeMain(s); syncSel(host); };
       });
-      renderAdeMain(s);
+      host.querySelectorAll('[data-gate]').forEach(function(g){
+        g.querySelector('.ade-gate-go').onclick = function(){
+          adePost('gate/resolve', {gateId: g.dataset.gate, resolution: g.querySelector('.ade-gate-res').value}).then(mountAde);
+        };
+      });
+      // rail|main の可変幅
+      installGutter(document.getElementById('adeGutter'), {target: document.querySelector('#adeScreen .ade-rail'),
+        axis:'x', side:'before', min: 220, max: 0.6, container: host, store: 'ade-rail-w'});
 
+      renderAdeMain(s);
       if (adeTimer) clearTimeout(adeTimer);
-      if (live && screen === 'ade') adeTimer = setTimeout(mountAde, 4000);
+      // 端末を見ている間はポーリングしない(iframe の再読込を避ける)
+      var watchingTerm = adeSel && adeSel.kind === 'worker' && adeView === 'term' && !adeSplit;
+      if (live && screen === 'ade' && !watchingTerm) adeTimer = setTimeout(mountAde, 4000);
     }).catch(function(){ host.innerHTML = '<div class="ade-empty">ADE daemon に届かない ── serve を立て直す</div>'; });
   }
   function syncSel(host){
@@ -917,23 +991,41 @@
     };
     mkNext(0);
   }
+  function adeSpawnOne(){
+    var repo = document.getElementById('adeSpawnRepo').value.trim();
+    if (!repo){ alert('repo パスが要る'); return; }
+    try { localStorage.setItem('ade-repo', repo); } catch (e) {}
+    var b = document.getElementById('adeSpawnGo'); b.textContent = '立てている…'; b.disabled = true;
+    adePost('spawn', {repoRoot: repo, permissionMode: document.getElementById('adeSpawnMode').value,
+      prompt: document.getElementById('adeSpawnPrompt').value})
+      .then(function(j){
+        if (j.error){ alert('spawn 失敗: ' + j.error); b.textContent = 'worktree に立てる'; b.disabled = false; return; }
+        adeSpawnOpen = false; adeSel = {kind:'worker', handle: j.handle}; adeView = 'term'; mountAde();
+      });
+  }
+  function adeInterrupt(handle){
+    // 端末に C-c(orca の interrupt)── ADE worker の tmux は ivy-ade-<handle>
+    return fetch('/api/agentkill', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name: 'ade-' + handle, mode: 'interrupt'})});
+  }
   function renderAdeMain(s){
-    var bar = document.getElementById('adeMainBar'), body = document.getElementById('adeBody');
+    var bar = document.getElementById('adeMainBar'), body = document.getElementById('adeBody'), steer = document.getElementById('adeSteer');
     if (!bar || !body) return;
+    steer.innerHTML = '';
     if (adeSel && adeSel.kind === 'worker'){
+      var st = (s.agents||[]).reduce(function(a,x){return x.handle===adeSel.handle?x.state:a;},'idle');
       var w = (s.terminals || []).filter(function(t){ return t.handle === adeSel.handle; })[0];
-      bar.innerHTML = '<span class="ade-dot ' + escHtml((s.agents||[]).reduce(function(a,x){return x.handle===adeSel.handle?x.state:a;},'idle')) + '"></span>' +
+      var vb = function(v,label){ return '<button type="button" class="ade-viewbtn' + (adeView===v?' active':'') + '" data-view="' + v + '">' + label + '</button>'; };
+      bar.innerHTML = '<span class="ade-dot ' + escHtml(st) + '"></span>' +
         '<span class="title">' + escHtml(adeSel.handle) + (w ? ' · ' + escHtml(w.branch) : '') + '</span>' +
+        vb('term','端末') + vb('diff','diff') + vb('inbox','inbox') +
+        '<button type="button" class="ade-viewbtn' + (adeSplit?' active':'') + '" id="adeSplitBtn" title="端末｜diff を左右に分割">⇔ split</button>' +
         '<span class="spacer"></span>' +
-        '<button type="button" class="ade-btn" id="adeDiffBtn">diff</button>' +
+        '<button type="button" class="ade-btn" id="adeIntBtn" title="C-c を送る">■ 中断</button>' +
         '<button type="button" class="ade-btn danger" id="adeCleanBtn">回収</button>';
-      // 端末 iframe(ttyd・orca の center = ホストの端末をそのまま載せる)
-      body.innerHTML = '<div class="ade-empty">端末を確保中…</div>';
-      fetch('/api/term?name=' + encodeURIComponent('ade-' + adeSel.handle)).then(function(r){ return r.json(); })
-        .then(function(j){ body.innerHTML = j.url ? '<iframe src="' + j.url + '"></iframe>' : '<div class="ade-empty">' + escHtml(j.error || '端末を開けない') + '</div>'; })
-        .catch(function(){ body.innerHTML = '<div class="ade-empty">端末 API に届かない</div>'; });
-      var db2 = document.getElementById('adeDiffBtn');
-      if (db2) db2.onclick = function(){ adeShowDiff(body, 'ade-' + adeSel.handle); };
+      bar.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ adeView = b.dataset.view; adeSplit = false; renderAdeMain(s); }; });
+      document.getElementById('adeSplitBtn').onclick = function(){ adeSplit = !adeSplit; renderAdeMain(s); };
+      document.getElementById('adeIntBtn').onclick = function(){ adeInterrupt(adeSel.handle); };
       document.getElementById('adeCleanBtn').onclick = function(){
         if (!confirm(adeSel.handle + ' の worktree と session を回収する?')) return;
         adePost('cleanup', {handle: adeSel.handle}).then(function(j){
@@ -942,6 +1034,33 @@
           if (j.error) alert('失敗: ' + j.error); adeSel = null; mountAde();
         });
       };
+      // body
+      if (adeSplit){
+        body.innerHTML = '<div class="ade-split"><div class="ade-pane" id="adePaneL"></div>' +
+          '<div class="gutter" id="adeSplitGutter"></div><div class="ade-pane" id="adePaneR"></div></div>';
+        adeMountTerm(document.getElementById('adePaneL'));
+        adeShowDiff(document.getElementById('adePaneR'), 'ade-' + adeSel.handle);
+        installGutter(document.getElementById('adeSplitGutter'), {target: document.getElementById('adePaneL'),
+          axis:'x', side:'before', min: 200, max: 0.8, container: document.querySelector('#adeBody .ade-split'), store: 'ade-split-w'});
+      } else if (adeView === 'term'){
+        adeMountTerm(body);
+      } else if (adeView === 'diff'){
+        adeShowDiff(body, 'ade-' + adeSel.handle);
+      } else if (adeView === 'inbox'){
+        adeShowInbox(body, adeSel.handle);
+      }
+      // steer composer(worker の端末へ送る)
+      steer.className = 'ade-steer';
+      steer.innerHTML = '<textarea id="adeSteerTx" placeholder="この worker に送る(⌘Enter or 送信)"></textarea>' +
+        '<button type="button" class="ade-btn primary" id="adeSteerGo">送信</button>';
+      var sendSteer = function(){
+        var tx = document.getElementById('adeSteerTx'); var v = tx.value; if (!v.trim()) return;
+        adePost('steer', {handle: adeSel.handle, text: v}).then(function(){ tx.value = ''; });
+      };
+      document.getElementById('adeSteerGo').onclick = sendSteer;
+      document.getElementById('adeSteerTx').addEventListener('keydown', function(e){
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter'){ e.preventDefault(); sendSteer(); }
+      });
       return;
     }
     if (adeSel && adeSel.kind === 'task'){
@@ -961,127 +1080,52 @@
       };
       return;
     }
-    // 無選択 = 最新 run のログ(orca の run 概観)
+    // 無選択 = 最新 run のログ + inbox
     var r0 = (s.runs || [])[s.runs.length - 1];
     bar.innerHTML = '<span class="title">' + (r0 ? 'run ' + escHtml(r0.runId) : 'ADE') + '</span>' +
+      '<button type="button" class="ade-viewbtn active" id="adeInboxBtn">inbox</button>' +
       (r0 && !r0.done ? '<span class="spacer"></span><button type="button" class="ade-btn danger" id="adeStopBtn">stop</button>' : '');
-    if (!r0){ body.innerHTML = '<div class="ade-empty">左の「新しい run」で repo と task を積んで走らせる。<br>左レールの worker を選ぶと端末がここに出る。</div>'; return; }
-    body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' +
-      escHtml(r0.repoRoot) + ' — ' + escHtml(r0.row ? r0.row.status : '?') + '</div>' +
-      '<pre>' + escHtml((r0.log || []).join('\n')) + '</pre></div>';
+    if (!r0){ body.innerHTML = '<div class="ade-empty">左の「新しい run」で repo と task を積んで走らせる。<br>「worker を1体」で coordinator なしに1体だけ立てることもできる。<br>左レールの worker を選ぶと端末・diff・inbox がここに出る。</div>'; }
+    else {
+      body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' +
+        escHtml(r0.repoRoot) + ' — ' + escHtml(r0.row ? r0.row.status : '?') + '</div>' +
+        '<pre>' + escHtml((r0.log || []).join('\n')) + '</pre></div>';
+    }
+    var ib = document.getElementById('adeInboxBtn'); if (ib) ib.onclick = function(){ adeShowInbox(body, null); };
     var sb = document.getElementById('adeStopBtn');
     if (sb) sb.onclick = function(){ adePost('run/stop', {runId: r0.runId}).then(mountAde); };
+  }
+  function adeMountTerm(el){
+    el.innerHTML = '<div class="ade-empty">端末を確保中…</div>';
+    fetch('/api/term?name=' + encodeURIComponent('ade-' + adeSel.handle)).then(function(r){ return r.json(); })
+      .then(function(j){ el.innerHTML = j.url ? '<iframe src="' + j.url + '"></iframe>' : '<div class="ade-empty">' + escHtml(j.error || '端末を開けない') + '</div>'; })
+      .catch(function(){ el.innerHTML = '<div class="ade-empty">端末 API に届かない</div>'; });
+  }
+  function adeShowInbox(el, handle){
+    el.innerHTML = '<div class="ade-empty">inbox を取得中…</div>';
+    fetch('/api/ade/messages' + (handle ? '?handle=' + encodeURIComponent(handle) : '')).then(function(r){ return r.json(); }).then(function(j){
+      var banners = j.banners || [];
+      if (!banners.length){ el.innerHTML = '<div class="ade-empty">メッセージなし</div>'; return; }
+      el.innerHTML = '<div class="ade-inbox">' + banners.map(function(b){ return '<pre>' + escHtml(b) + '</pre>'; }).join('') + '</div>';
+    }).catch(function(){ el.innerHTML = '<div class="ade-empty">inbox API に届かない</div>'; });
   }
   function adeShowDiff(body, name){
     body.innerHTML = '<div class="ade-empty">diff を取得中…</div>';
     fetch('/api/agentdiff?name=' + encodeURIComponent(name)).then(function(r){ return r.json(); }).then(function(j){
       if (j.error){ body.innerHTML = '<div class="ade-empty">' + escHtml(j.error) + '</div>'; return; }
-      var html = '<div class="ade-run-log">';
       if (!j.git){ body.innerHTML = '<div class="ade-empty">git 外</div>'; return; }
+      var html = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' + escHtml(j.branch || '') + '(基準 ' + escHtml(j.base || '') + ')</div>';
       (j.files || []).forEach(function(f){ html += '<div style="color:var(--o-added)">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>'; });
       (j.untracked || []).forEach(function(p){ html += '<div style="color:var(--o-added)">new  ' + escHtml(p) + '</div>'; });
+      if (!(j.files||[]).length && !(j.untracked||[]).length) html += '<div class="ade-empty" style="text-align:left">変更なし</div>';
       if (j.patch) html += '<pre>' + escHtml(j.patch) + '</pre>';
       body.innerHTML = html + '</div>';
     }).catch(function(){ body.innerHTML = '<div class="ade-empty">diff API に届かない</div>'; });
   }
 
-  /* ── Agents 節(ADE・2026-07-08)── ivy-* の tmux 群 = 飼っている agent。
-     状態は server 側3層検出(/api/agents)。行クリック=端末タブ・⎇=diff タブ・✕=kill。
-     更新はイベント駆動(↻・spawn/kill 後・focus 復帰)── ポーリングしない。 */
-  var agentListEl = document.getElementById('agentList');
-  function renderAgents(){
-    fetch('/api/agents').then(function(r){ return r.json(); }).then(function(j){
-      var list = j.agents || [];
-      agentListEl.innerHTML = '';
-      if (!list.length) { agentListEl.innerHTML = '<div class="empty-note">agent なし ── 「+ agent」で生む</div>'; return; }
-      list.forEach(function(a){
-        var row = document.createElement('div'); row.className = 'agent-row';
-        row.title = a.cwd + '\n' + (a.title || '');
-        var stLabel = {working: '働', permission: '許可待ち', idle: '待機', shell: '端末'}[a.status] || a.status;
-        row.innerHTML = '<span class="agent-dot ' + escHtml(a.status) + '"></span>' +
-          '<span class="agent-name">' + escHtml(a.name) + '</span>' +
-          '<span class="agent-st">' + escHtml(stLabel) + '</span>' +
-          '<button type="button" class="agent-act a-diff" title="この agent の git diff">⎇</button>' +
-          '<button type="button" class="agent-act a-kill" title="止める(C-c)/もう一度で kill">✕</button>';
-        row.addEventListener('click', function(){
-          openTab({type: 'term', title: '⌨ ' + a.name, key: 'term:' + a.name, name: a.name});
-        });
-        row.querySelector('.a-diff').addEventListener('click', function(e){
-          e.stopPropagation();
-          openTab({type: 'agentdiff', title: '⎇ ' + a.name, key: 'agentdiff:' + a.name, name: a.name});
-        });
-        row.querySelector('.a-kill').addEventListener('click', function(e){
-          e.stopPropagation();
-          var mode = e.altKey || a.status === 'shell' ? 'kill' : 'interrupt';   // ⌥クリック or 素の端末 = session ごと消す
-          if (mode === 'kill' && !confirm(a.name + ' の session を消す?(tmux ごと)')) return;
-          fetch('/api/agentkill', {method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({name: a.name, mode: mode})}).then(function(){ setTimeout(renderAgents, 500); });
-        });
-        agentListEl.appendChild(row);
-        if (a.status === 'permission') {           // 許可待ちに面から答える(owner 承認 2026-07-08)
-          var quick = document.createElement('div'); quick.className = 'agent-quick';
-          [['↵', 'Enter', '既定の選択で進める'], ['1', '1', '選択肢1'], ['2', '2', '選択肢2'], ['3', '3', '選択肢3'], ['esc', 'Escape', '断る/戻る']].forEach(function(k){
-            var b = document.createElement('button'); b.type = 'button'; b.className = 'agent-act';
-            b.textContent = k[0]; b.title = k[2] + '(キー ' + k[1] + ' をそのまま送る)';
-            b.addEventListener('click', function(e){
-              e.stopPropagation();
-              fetch('/api/agentsend', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name: a.name, keys: k[1]})}).then(function(){ setTimeout(renderAgents, 800); });
-            });
-            quick.appendChild(b);
-          });
-          agentListEl.appendChild(quick);
-        }
-      });
-    }).catch(function(){ agentListEl.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
-  }
-  document.getElementById('agentRefresh').addEventListener('click', renderAgents);
-  document.getElementById('agentSpawnToggle').addEventListener('click', function(){
-    var f = document.getElementById('agentSpawnForm');
-    f.style.display = f.style.display === 'none' ? '' : 'none';
-    if (f.style.display === '') {
-      var repo = currentRepo();
-      document.getElementById('spawnCwd').placeholder = '作業 dir(空=' + (repo ? repo.path : 'ivy') + ')';
-    }
-  });
-  document.getElementById('spawnGo').addEventListener('click', function(){
-    var repo = currentRepo();
-    var count = parseInt(document.getElementById('spawnCount').value, 10) || 1;
-    // エスカレーション方針(owner 刺し 2026-07-08)── prompt に方針文を前置して焼き込む。
-    // normal = 困ったら人を待たず grill 木に開いた問いを1ノード足して先へ / yolo = 一切聞かず仮決め完走。
-    var ESC = {
-      normal: '【行き詰まった時の方針】人間の判断が要る所で止まらないこと。作業対象 repo の .ivy/(旧 .lavish/)にある decision-*.html(grill の木)に「開いた問い」ノードを1つ追記して質問を残し、残りの作業を続けて完了させる。木が無ければ TODO.md に1行で問いを起票する。それ以外の方法で人間に質問しない。\n\n',
-      yolo: '【行き詰まった時の方針】人間へのエスカレーションを一切しない。判断が要る所は自分で仮決めして最後まで完走し、仮決めした点は commit メッセージに「仮決め:」として列挙する。\n\n'
-    };
-    var basePrompt = document.getElementById('spawnPrompt').value;
-    var body = {
-      name: document.getElementById('spawnName').value.trim(),
-      cwd: document.getElementById('spawnCwd').value.trim() || (repo ? repo.path : ''),
-      prompt: basePrompt ? ESC[document.getElementById('spawnEsc').value] + basePrompt : basePrompt,
-      permission_mode: document.getElementById('spawnMode').value,
-      worktree: document.getElementById('spawnWorktree').checked,
-      count: count
-    };
-    var api = count > 1 ? '/api/orchestrate' : '/api/agentspawn';   // 2体以上 = orca 式 fan-out
-    var b = this; b.textContent = count > 1 ? 'fan-out 中…' : '生成中…'; b.disabled = true;
-    fetch(api, {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body)})
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        b.textContent = '生む'; b.disabled = false;
-        if (j.error) { alert('spawn 失敗: ' + j.error); return; }
-        document.getElementById('agentSpawnForm').style.display = 'none';
-        document.getElementById('spawnName').value = ''; document.getElementById('spawnPrompt').value = '';
-        renderAgents();
-        if (count > 1) {
-          if ((j.errors || []).length) alert('一部失敗: ' + j.errors.join(' / '));
-          openTab({type: 'compare', title: '⚔ ' + j.prefix, key: 'compare:' + j.prefix, name: j.prefix});
-        } else {
-          openTab({type: 'term', title: '⌨ ' + j.name, key: 'term:' + j.name, name: j.name});
-        }
-      })
-      .catch(function(){ b.textContent = '生む'; b.disabled = false; alert('spawn API に届かない'); });
-  });
+  /* Agents 節は注記画面から撤去(owner 2026-07-08)── agent 操作は ADE 画面へ一本化。
+     renderAgents は他所(旧 compare タブ等)からの呼び出しが throw しないための no-op スタブ。 */
+  function renderAgents(){}
 
   /* ── Cmd+数字でタブ切替(orca の作法・解析 2026-07-08)── */
   document.addEventListener('keydown', function(e){
