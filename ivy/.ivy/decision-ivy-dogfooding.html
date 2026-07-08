@@ -13,12 +13,12 @@
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
     --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;/* スクロールは main(本文右肩バー・owner 刺し 2026-07-08) */font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
     color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
-  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px;flex:0 0 auto}
   header.top h1{margin:0;font-size:18px;font-weight:700}
   header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
-  main{max-width:920px;margin:0 auto;padding:16px 24px 64px}
+  main{max-width:920px;margin:0 auto;padding:16px 24px 64px;flex:1 1 auto;overflow-y:auto;width:100%}
   .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:10px}
   .decide b{color:#8a6d1a}
   .legend{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
@@ -81,7 +81,8 @@
         <div class="a"><span class="you">owner「どっかでreview作ってみた記憶があるんですよね。labakatsukiのどれかだったと思います。」</span>(2026-07-08)→ 実在: lab_akatsuki/.lavish/review-reason-direction.html(勧誘理由・向き判定③の判定結果レビュー・KPI+集合見出し+カード・strikes 付き)。review genre の型はこれの一般化から作る ── 最初の実物は既にある。</div></div>
     </div>
     <div class="node open" data-k="A-multisession"><div class="q">P1 複数セッション/複数 repo ── owner 解禁(2026-07-08「やって良いと思うよ」+「こいつら grill していこうかな」)。gate が下に2つ</div>
-      <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div></div>
+      <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div>
+      <div class="a"><span class="you">owner「なぜあなたがlabakatsukiのrepoのpollにも反応しているのかが疑問ですが。」</span>(2026-07-08)→ 説明: 規約上は akatsuki の刺しは akatsuki の session が畳む。だが今そこに session が居ないため、review 実証の loop が回るように、pilot の間だけ私(ivy session)が watch_strikes.sh に akatsuki の workspace を明示引数で渡して見張っている(勝手な横断列挙ではなく1 repo 限定・akatsuki の TODO にも起票済み)。あなたが akatsuki で session を立てた時点で私は手を引く。今すぐやめてほしければ「akatsuki の poll をやめて」と刺し1つで止める。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-ms-what"><div class="q">「複数セッション」の実体はどれか? ── (b) 複数 repo の並行作業</div>
         <div class="a"><span class="you">owner「複数repoの並行作業ですね。1つのserverにつきrepo選択として、複数serverを立てるということですかね。もしくは同一サーバーでも各セッションごとに会話できる場所が選べるのであればそれでも問題ないと思います。」</span>(2026-07-08)→ 現在の器がほぼその形: repo ごとに view server(:8077〜)が立ち、:8090 の workbench が lsof で全部集約(見る場所は1 URL のまま)。会話も view ごと(=repo ごと)の Conversation で分離済み。足りないのは運用面2つ ── ①他 repo の server が旧世代プロセスのまま(新口 chat/agents が無い→ 立て直しで乗る)②他 repo の watcher はその repo の session が起こす規約(起きていなければ刺しても沈黙)。次の一手= lab_akatsuki で実証(server 立て直し→ その repo の view で会話→ 向こうの session が畳む)。</div></div>
@@ -299,11 +300,14 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=11 -->
+<!-- ivy:strike-layer gen=12 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=11
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=12
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=12(owner 刺し 2026-07-08「スクロールバーが一番右で操作しづらい」): 上部バーの逃げを
+//        margin-top → padding-top+border-box に変更 ── view 側が body{height:100vh;overflow:hidden}+
+//        main スクロールの「本文右肩スクロールバー」型を採れるように(バー分のはみ出しを消す)。
 // gen=11(owner 刺し 2026-07-08「実ファイルを左側で開けるように。リンク設計は全範囲適用」):
 //        view 内の data-open="絶対パス" 要素のクリック → 親 workbench にファイルを開かせる
 //        (postMessage {ivy:'open'})。直接開き(親なし)は /api/open(OS アプリ)へ fallback。
@@ -652,7 +656,7 @@
   css.setAttribute('data-ivy-ui', '1');
   css.textContent = [
     ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
-    'body{margin-top:44px !important}',
+    'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
     'body.lv-open{margin-right:340px}',
     'body:not(.lv-open) .lv-panel{display:none}',
     '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
@@ -694,7 +698,7 @@
     '.lv-pill{cursor:pointer}',
     '[data-open]{color:#2d6cdf;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
-    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
+    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
   ].join('\n');
   document.head.appendChild(css);
 

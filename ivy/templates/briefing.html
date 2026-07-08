@@ -34,12 +34,12 @@
   :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;
     --hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--ok:#2c7a4b;--okbg:#eef6f1;}
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;/* スクロールは main(本文右肩バー・owner 刺し 2026-07-08) */font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
     color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px}
-  header.top{background:#1f2429;color:#fff;padding:16px 28px}
+  header.top{background:#1f2429;color:#fff;padding:16px 28px;flex:0 0 auto}
   header.top h1{margin:0;font-size:18px;font-weight:700}
   header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
-  main{max-width:920px;margin:0 auto;padding:16px 24px 64px}
+  main{max-width:920px;margin:0 auto;padding:16px 24px 64px;flex:1 1 auto;overflow-y:auto;width:100%}
   .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:10px}
   .decide b{color:#8a6d1a}
 

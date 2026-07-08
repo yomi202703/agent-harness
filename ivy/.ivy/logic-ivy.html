@@ -115,11 +115,14 @@
   <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
 </main>
-<!-- ivy:strike-layer gen=11 -->
+<!-- ivy:strike-layer gen=12 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=11
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=12
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=12(owner 刺し 2026-07-08「スクロールバーが一番右で操作しづらい」): 上部バーの逃げを
+//        margin-top → padding-top+border-box に変更 ── view 側が body{height:100vh;overflow:hidden}+
+//        main スクロールの「本文右肩スクロールバー」型を採れるように(バー分のはみ出しを消す)。
 // gen=11(owner 刺し 2026-07-08「実ファイルを左側で開けるように。リンク設計は全範囲適用」):
 //        view 内の data-open="絶対パス" 要素のクリック → 親 workbench にファイルを開かせる
 //        (postMessage {ivy:'open'})。直接開き(親なし)は /api/open(OS アプリ)へ fallback。
@@ -468,7 +471,7 @@
   css.setAttribute('data-ivy-ui', '1');
   css.textContent = [
     ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
-    'body{margin-top:44px !important}',
+    'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
     'body.lv-open{margin-right:340px}',
     'body:not(.lv-open) .lv-panel{display:none}',
     '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
@@ -510,7 +513,7 @@
     '.lv-pill{cursor:pointer}',
     '[data-open]{color:#2d6cdf;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
-    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
+    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
   ].join('\n');
   document.head.appendChild(css);
 

@@ -129,3 +129,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 review genre 実証1号を焼いた ── repo 選択を lab_akatsuki_pipeline にすると右ペインに「akatsuki-review-20260708.html」が出る(:8078 配信・200 確認済み)。中身: 心情判定(shinjo)1039行(551通話・27顧客)を読み、判定が割れている境界だけを4つの問いにした ── ①担当者への同意止まり(57件が3と4に割れる)②不安に言及しつつ前向き(147件が1〜4に分布)③相づち→中立は71/72で安定・固定するか④端の5/1の基準。各問いに判定理由の逐語を証拠でぶら下げてある。一覧は作っていない ── あなたの「GT判定も grill tree に」の形。刺せば私が起きて、畳み先は判定基準(prompts/レビュー手順)。注意1つ: 本来この repo の刺しは akatsuki session が畳む規約だが、いま居ないので pilot の間だけ私が明示的に見張っている(akatsuki の TODO にも起票済み)。あなたが akatsuki 側で session を立てたら私は手を引く。
+
+## agent
+①スクロールバー直した(gen=12)── view のスクロールを本文(920px)側に移したので、バーが本文の右肩に付く。ivy 木・akatsuki review 木・テンプレ全部。②Mermaid と worktree、OK 受領。1粒で2つにする ── worktree 自走テストの「本物のタスク」として Mermaid 試行を fan-out 2〜3体で並走実装し、比較→採用→回収まで通しで回す。③akatsuki の poll に私が反応している件: 規約どおりなら akatsuki の session が畳むが、いま居ないので review 実証の loop が回るように pilot の間だけ明示的に見張っている(1 repo 限定・向こうの TODO に起票済み)。akatsuki で session を立てたら私は手を引くし、今やめてほしければ「akatsuki の poll をやめて」と刺してくれれば即止める。review 画面の good、励みになる。
