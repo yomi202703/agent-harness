@@ -171,20 +171,24 @@
     <div class="node done" data-k="O-night2"><div class="q">夜間 yolo v2(2026-07-08)── ivy を lavish/orca/ivy 代替の ADE web app に。実ブラウザ e2e 済み</div>
       <div class="a">owner 号令「完全な lavish, orca, ivy の代替 web app・明日起きるまでに完全動作・検証もブラウザ操作で」。探索 subagent 7体(orca 状態検出/worktree・Claude Code 仕様・tmux 実測・lavish 移植・ivy 地図・CDP 確立)→ plan → 実装 → 実ブラウザ e2e。<b>ADE 中核</b>: /api/agents(状態3層=タイトル分類〔orca 移植〕→公式 claude agents --json→3秒静穏)・agentspawn(worktree オプション・git worktree add 逐語列)・agentsend(steer)・agentkill・agentdiff。左バー Agents 節(状態ドット・spawn form・⎇diff・✕kill)。<b>注記(lavish 代替)</b>: 刺し層 gen=4=text-range 刺し・layout 監査(/api/layoutreport)・live reload(SSE /api/viewevents・scroll 復元)。<b>owner 要望</b>: xlsx(stdlib パース→表)・pdf(iframe)・csv・token 台帳(scripts/token_ledger.py)。<b>e2e(CDP 実ブラウザ)</b>: spawn→状態=working 検出→端末 TUI 描画→steer が pane 到達→claude 完走(marker=OK-E2E)→diff タブに new marker→kill、xlsx 表・pdf iframe まで目視確認(スクショ scratchpad/e2e-*.png)。実バグ発見・修正=大 view の gen_ok 誤判定(bugs/2026-07-08_gen-ok-head-only-false-stale.md ── 実ブラウザでしか出なかった)。委譲=xlsx パーサとサンプル生成(implementer・検算済み)。</div>
       <div class="from">← Q-lv-収束 (f/g) から owner「私が作ればいい・3統合」→ yolo v2。方針進化: lavish 同居→自前代替(注記の本流を gen=4 へ)。docs 同期済み(SKILL/CLAUDE/architecture/poll-mechanism)。</div></div>
+    <div class="node done" data-k="O-0708-fold2"><div class="q">朝の刺し一括(2026-07-08)── P0/P1 追認・gen=6・workbench 4修正</div>
+      <div class="a"><span class="you">owner「P0~P1についても完全に動かして問題ないと思います。」</span> → 夜間 v2/v3 の P0 は追認済みに。P1 も解禁 → 即実装: <b>presence 二重の解消</b>(header チップは watcher のみに・lavish: 部と lavish ボタンを退役 ── view ごとの presence は Conversation バナーが持つ)・<b>許可待ちへの面からの応答</b>(agent 行に ↵/1/2/3/esc クイックキー・/api/agentsend の keys モード=whitelist の生キー1つ)。</div>
+      <div class="a"><span class="you">owner(workbench 刺し)「自由記述の部分以外、スクショなどを添付すると新規ページがブラウザで開かれてできません。repos部分は完全にいらないですよ。開いているrepoのfiles, foloderが見れればOK。あと自由記述だけsendagentできるか不安だな。」</span> → ①D&D 全面ガード: document レベルで遷移を封じ、どこに落としても自由記述への添付に一本化(drag 中は iframe の pointer-events を切る+オーバーレイ表示)。view 側(gen=6)にも遷移封じ。②Repos ツリー撤去(切替はヘッダ select・中身は Files ツリー)。③不安は的中 ── 自由記述は view 送信への相乗りのみだった。free-wrap に単独「送信」ボタンを追加。</div>
+      <div class="from">← 2026-07-08 朝の strikes 2面(木+workbench)。Q-v3-rightpane/Q-review-genre の決着・D-multisession/D-fold-worker の解禁は各ノードに畳んだ。</div></div>
     <div class="node done" data-k="O-onechat"><div class="q">チャット2箇所→1箇所(owner 刺し 2026-07-08)── lavish 準拠</div>
       <div class="a"><span class="you">owner「チャット場所が2箇所あるのが気になるな」</span>(view 内 Conversation と workbench 右上の 💬 サイドバーが併存していた)→ lavish には Conversation しか無いので、ivy 独自の 💬 サイドバーを撤去(DOM/CSS/JS)。会話は各 view の Conversation(&lt;view&gt;.chat.md・刺し層 Send to Agent)に一本化。既存の agent-chat.md 履歴は decision-ivy-dogfooding.chat.md へ移送(消さない)。「両方残す」楽な選択は取らず。</div>
       <div class="from">← owner 刺し(agent-chat 面から・皮肉にもその面自身の廃止を刺した)。</div></div>
     <div class="node done" data-k="O-v3"><div class="q">v3(2026-07-08 朝・owner ダメ出し受け)── lavish 準拠・orca 準拠へ寄せ直し。実ブラウザ e2e 済み</div>
       <div class="a">owner「orca の良さ(オーケストレーション)が無い・lavish の操作画面を完全移植・ivy は html の型程度に・xlsx が原型を維持していない・楽な選択肢を取るな」。<b>lavish chrome 完全移植(gen=5)</b>: 上部バー(Annotate/Explore ⌘I)・hover outline・注記カード(Queue・⌘Enter=送信)・queue pill・右 Conversation(bubble+composer+Send to Agent)・presence バナー。transport は ivy truth に写像。旧 UI(節クリック小欄)は撤去、app 面(workbench)は最小層維持。<b>orca fan-out</b>: /api/orchestrate(1プロンプト→N体 worktree)→ compare タブ(採用/棄却)→ agentmerge(base に squash stage・commit は人間)/agentcleanup(preflight・branch 温存)。<b>xlsx 原型維持</b>: merges/colWidths/styleDefs で結合・列幅・書式を再現(委譲 implementer)。<b>拡張子</b>: txt/log/jsonl/vtt/tsv 等を追加(db/pyc/exe は external)。<b>e2e</b>: xlsx 忠実度・fan-out 2体 haiku 完走→比較→勝者 squash→敗者 cleanup・gen=5 chrome/カード/pill/トグルを実ブラウザで確認。実バグ修正=merge が uncommitted で staged 0(自動 commit 前置)。</div>
       <div class="from">← owner の v2 への4刺し(2026-07-08 朝)。計画=_dev/replan-2026-07-08-v3.md。方針: ivy=html 型+truth のみ・操作=lavish・agent=orca。</div></div>
-    <div class="node open" data-k="Q-v3-rightpane"><div class="q">gen=5 の lavish chrome を右ペインの狭い枠でどう見せるか(340px の Conversation が入ると窮屈)</div>
-      <div class="a">事実: lavish の操作画面は全幅+側パネル前提。ivy の右ペイン(中:右=1:2)に入れると Conversation が枠を食う。直接開き(全幅)なら綺麗。朝あなたが刺せるよう開いた問いに。</div>
-      <div class="opt">(a) grill view はタブ(中央・全幅)で開く=右ペインの view box を廃す / (b) 右ペインでは Conversation を折りたたむ縮退版 / (c) 現状(右ペインでも chrome 出す・多少窮屈)</div>
-      <div class="from">← v3 e2e で判明(2026-07-08)。</div></div>
-    <div class="node open" data-k="Q-review-genre"><div class="q">review genre(判定結果一覧)── ADE の agent 群と重なる。どう差別化して1ページにするか</div>
-      <div class="a">Deferred から昇格(朝あなたが刺せるよう枝を用意)。事実: review = 判定結果の verdict 一覧(review-server の GT 台帳とは別・ivy は意思決定面)。ADE で複数 agent の diff を並べる面ができた今、review genre は「agent の成果の良し悪しを人が判定して残す面」に寄せられる。開いた問い。</div>
-      <div class="opt">(a) agent diff の上に verdict(採用/却下/要修正)を刺せる面=ADE と一体 / (b) 独立した review genre view(判定台帳を1ページに)/ (c) まだ作らない(要件が薄い)</div>
-      <div class="from">← Deferred の review genre 昇格(2026-07-08)。ADE 完成で隣接が具体化した。</div></div>
+    <div class="node done" data-k="Q-v3-rightpane"><div class="q">gen=5 の lavish chrome を右ペインの狭い枠でどう見せるか(340px の Conversation が入ると窮屈)</div>
+      <div class="a"><span class="you">owner「conversationは多分閉じれる元の状態のほうがよいと思う。つまりいま君がやった処理の逆をするということですね。あとchatにclear機能も追加して欲しいですね。」</span>(2026-07-08)→ (b) 採用+clear。gen=6 で実装: lv-bar に 💬 トグル(閉=本文全幅)・狭幅(&lt;900px=右ペイン)は既定閉・人の選択は localStorage 持続・Queue すると自動で開く(pill と送信が見えるように)。clear は削除でなく退避 ── /api/chatclear が .chat.md を .chat.archive.md へ日付見出し付きで移してから空にする(追記のみ規約は archive 側で守る)。</div>
+      <div class="opt">(a) grill view はタブ(中央・全幅)で開く=右ペインの view box を廃す / <b>(b) 右ペインでは Conversation を折りたたむ縮退版 ← 採用</b> / (c) 現状(右ペインでも chrome 出す・多少窮屈)</div>
+      <div class="from">← v3 e2e で判明(2026-07-08)→ owner 刺しで決着(同日)。</div></div>
+    <div class="node done" data-k="Q-review-genre"><div class="q">review genre(判定結果一覧)── ADE の agent 群と重なる。どう差別化して1ページにするか</div>
+      <div class="a"><span class="you">owner「reviewのしやすさ、でいうと判定結果が似ているもの同士でまとめた方が良いんですよね。判定結果が似ているというのはまるばつではなく、理由(例えば似たような禁止文言を言っているとか, 抽出対象項目が同じとか)。そしてreviewでは私は多分、採用却下要修正のよりも、完全自由記述ばかりすると思う。diffが必ずしもみやすいとは限らないから、どちらも見えるようにしたい。あと以前別PCでfable回しまくって思ったのは、AIに大半を任せてもなんとなくのものはできるということです。なので一番最初のgrillである程度要件固めたら、そのあとは完全にyolo modeで回しまくれるとかの方が良いと思った。1時間くらい回して、戻ってきた結果をlogicやreviewで確認するというのが今後の働き方になると思う.」</span>(2026-07-08)→ 設計確定4点: ①グルーピング=判定理由の類似(○×でなく「同じ禁止文言」「同じ抽出対象」で束ねる)②verdict ボタンより完全自由記述を主に(注記カード=自由記述はそのまま使える)③diff と描画結果の両方を並置(diff は常に見やすいとは限らない)④位置づけ=「grill で要件固め→yolo で1時間回す→戻って logic/review で確認」の受け皿。(a)/(b) の二択は解消 ── 理由類似の束ね(b の台帳性)+agent 成果の確認(a の隣接)を1ページで。実装は TODO Active へ。</div>
+      <div class="opt">(a) agent diff の上に verdict を刺せる面 / (b) 独立した review genre view / (c) まだ作らない → <b>owner 回答で a+b の合成に決着(自由記述主体・理由類似グルーピング)</b></div>
+      <div class="from">← Deferred の review genre 昇格(2026-07-08)→ owner 刺しで設計決着(同日)。</div></div>
     <div class="node done" data-k="O-night"><div class="q">夜間 yolo build(2026-07-08 前半)── 1窓化の実装ログ</div>
       <div class="a">解析 = lavish 全ソース精読 + orca 設計ノート2枚(_dev/shell-analysis-2026-07-08.md)。実装 = (1) 端末タブ: tabbar 右端「+ ⌨ 端末」→ /api/term が ttyd 1.7.7(127.0.0.1:8091〜)+tmux 3.7 を確保。真実は tmux session ivy-&lt;name&gt;(orca の host-owned 原則の翻訳)── タブ close/reload/server 再起動でも生きる (2) presence チップ: watcher✓/✗ + 選択 view の lavish presence(/api/lavishpresence = state.json 直読み+SSE 行読み・session を立てる副作用ゼロ) (3) /api/lavish 高速化(:4387 直 POST→npx fallback) (4) Cmd+数字タブ切替(orca 作法) (5) playbook 開示 scripts/playbook.py(Q-lv-playbook (b) 実装・索引→該当だけ開く)。検証 = presence=listening 実測・tmux/ttyd 2本試験・workbench DOM 3要素・全 API 実測・py_compile。</div>
       <div class="from">← Q-lv-収束 仮決め + owner 夜間 yolo 号令。docs 同期済み(SKILL/CLAUDE/architecture/poll-mechanism)。</div></div>
@@ -224,13 +228,14 @@
   </div>
   <div class="kids">
     <div class="node defer" data-k="D-token-fix"><div class="q">token 削減の lever 分析と実施(fold-worker 含む具体策の選定)</div><div class="trigger">[token 消費ログ(①)がたまってから]</div></div>
-    <div class="node defer" data-k="D-fold-worker"><div class="q">fold-worker 化(常駐→使い捨て worker)── 難易度が高く後回し。token 削減の一候補</div><div class="trigger">[log がたまり lever 分析で必要と出たら / owner 号令]</div>
-      <div class="a">保留した疑問(cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック)は実装するなら先に解く。</div></div>
-    <div class="node defer" data-k="D-multisession"><div class="q">複数セッション/複数 repo(ポートと poll の分離)</div><div class="trigger">[1 workbench 1 port で不足が出たら]</div>
-      <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span> → 当面 1 workbench = 1 port。</div></div>
+    <div class="node open" data-k="D-fold-worker"><div class="q">fold-worker 化(常駐→使い捨て worker)── owner 号令で Active へ(2026-07-08)</div>
+      <div class="a"><span class="you">owner「実装計画に含めてOK」</span>(2026-07-08)→ Deferred 解除・実装計画に載せる。保留していた疑問(cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック)は実装前に解く ── 計画の第一歩はこの4点の設計。</div></div>
+    <div class="node open" data-k="D-multisession"><div class="q">複数セッション/複数 repo(ポートと poll の分離)── owner 承認で Active へ(2026-07-08)</div>
+      <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span> → 当面 1 workbench = 1 port(2026-07-07)。</div>
+      <div class="a"><span class="you">owner「やって良いと思うよ。」</span>(2026-07-08)→ 解禁。既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制・594c086)・view/write-back の origin/ROOT 分離。残り=同一 repo に複数 session が並ぶ時の strikes 競合と、:8090 集約に別 workbench が並ぶ場合のポート規約。設計から。</div></div>
     <div class="node done" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名 ── 実装完了</div><div class="a">reference/decision-genre.md→grill-genre.md(git mv)。SKILL・CLAUDE・architecture・logic-genre・briefing の prose を grill へ。frozen(narrative)・append-only(decisions)・live view 名は不変。</div></div>
     <div class="node defer" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す</div><div class="trigger">[grill ラベル撤去後にどの資料か分からなくなったら]</div></div>
-    <div class="node defer" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill</div><div class="trigger">[logic 図が済んで owner が切る]</div></div>
+    <div class="node done" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill ── Q-review-genre で決着(2026-07-08)</div><div class="a">owner 回答で設計確定(理由類似グルーピング・自由記述主体・diff+描画並置)。実装は TODO Active。</div></div>
     <div class="node defer" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示</div><div class="trigger">[外部アプリ運用で不足が出たら]</div></div>
     <div class="node defer" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須に</div><div class="trigger">[owner 号令]</div></div>
     <div class="node defer" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約の置き場</div><div class="trigger">[owner が置き場を決める]</div></div>
@@ -249,11 +254,14 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=5 -->
+<!-- ivy:strike-layer gen=6 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=5
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=6
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=6: Conversation パネルを閉じられるように(owner 刺し 2026-07-08「閉じれる元の状態のほうがよい」)──
+//        lv-bar の 💬 トグル・狭幅(<900px)は既定閉・localStorage 持続・Queue で自動開。
+//        chat の clear(/api/chatclear ── archive へ退避して空に)。
 // gen=5: lavish chrome の完全移植(owner 指示 2026-07-08「lavish の操作画面を完全移植・ivy は html の型程度」)──
 //        上部バー(Annotate/Explore トグル ⌘I)・hover 黄 outline・注記カード(textarea+Queue)・
 //        text-range の黄 highlight・queue pill・右 Conversation パネル(bubble+composer+Send to Agent)・
@@ -284,6 +292,12 @@
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
     dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
     return;
+  }
+  // view への D&D でブラウザが遷移しないよう封じる(iframe 内の view に落とした事故の防止・
+  // owner 刺し 2026-07-08)。添付の受け口は workbench 側 ── ここでは黙って無効化だけする。
+  if (!APP_FACE) {
+    document.addEventListener('dragover', function(e){ e.preventDefault(); });
+    document.addEventListener('drop', function(e){ e.preventDefault(); });
   }
   var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
   var DKEY = 'anno-draft:' + location.pathname;
@@ -471,7 +485,13 @@
   css.setAttribute('data-ivy-ui', '1');
   css.textContent = [
     ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
-    'body{margin-top:44px !important;margin-right:340px}',
+    'body{margin-top:44px !important}',
+    'body.lv-open{margin-right:340px}',
+    'body:not(.lv-open) .lv-panel{display:none}',
+    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
+    '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
+    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:11px;cursor:pointer;font-family:inherit;padding:2px 4px}',
+    '.lv-clear:hover{color:var(--lv-ink)}',
     '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:#fff;border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
     '.lv-brand{font-weight:700}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
     '.lv-path{color:var(--lv-mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
@@ -510,13 +530,15 @@
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
   bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
-    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>';
+    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
+    '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
 
-  // 右 Conversation パネル
+  // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
-  panel.innerHTML = '<h2>Conversation</h2><div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
+  panel.innerHTML = '<h2>Conversation<button type="button" class="lv-clear" id="lvClear" title="この会話面を空にする(履歴は .chat.archive.md に退避)">clear</button></h2>' +
+    '<div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
     '<div class="lv-composer"><div class="lv-banner" id="lvBanner" style="display:none"></div>' +
     '<textarea class="lv-ta" id="lvFree" placeholder="agent へのメッセージ…(注記と一緒に送られる)"></textarea>' +
     '<button type="button" class="lv-send" id="lvSend">Send to Agent</button></div>';
@@ -524,6 +546,20 @@
   var chatEl = panel.querySelector('#lvChat'), pillsEl = panel.querySelector('#lvPills');
   var bannerEl = panel.querySelector('#lvBanner'), freeTa2 = panel.querySelector('#lvFree'), sendBtn = panel.querySelector('#lvSend');
   freeTa2.addEventListener('input', function(){ freeText = freeTa2.value; draft(); });
+
+  // パネル開閉 ── 既定は幅で決める(狭い右ペイン=閉・全幅=開)。人の選択は localStorage が勝つ。
+  var PKEY = 'lv-panel:' + location.pathname;
+  var panelBtn = bar.querySelector('#lvPanelBtn');
+  var panelOpen = window.innerWidth >= 900;
+  try { var pSaved = localStorage.getItem(PKEY); if (pSaved !== null) panelOpen = pSaved === '1'; } catch (e) {}
+  function setPanel(open, remember){
+    panelOpen = open;
+    document.body.classList.toggle('lv-open', open);
+    panelBtn.classList.toggle('on', open);
+    if (remember) { try { localStorage.setItem(PKEY, open ? '1' : '0'); } catch (e) {} }
+  }
+  setPanel(panelOpen, false);
+  panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
 
   // Annotate/Explore トグル(⌘I ── lavish の作法)
   var annotate = true;
@@ -589,6 +625,7 @@
       var v = ta.value.trim();
       if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
       renderPills(); draft(); closeCard();
+      if (v && !panelOpen) setPanel(true, false);   // queue した pill と送信ボタンが見えるように
     }
     cardEl.querySelector('.q').addEventListener('click', queue);
     cardEl.querySelector('.c').addEventListener('click', closeCard);
@@ -669,6 +706,16 @@
         }
       }).catch(function(){});
   }
+
+  // clear = 会話面の退避(削除ではない ── server が .chat.archive.md へ移す。owner 刺し 2026-07-08)
+  panel.querySelector('#lvClear').addEventListener('click', function(){
+    if (!confirm('Conversation を空にする?(履歴は .chat.archive.md に退避される)')) return;
+    fetch('/api/chatclear', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: CHAT_SRC})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if (j.ok) refreshChat(); else alert('clear 失敗: ' + (j.error || '不明')); })
+      .catch(function(){ alert('clear がサーバーに届かない'); });
+  });
 
   // 送信 = pills+composer を strikes md へ(truth は ivy のまま)
   function doSave(){

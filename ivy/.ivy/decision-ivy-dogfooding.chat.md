@@ -111,3 +111,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 その通り。lavish 準拠なら chat は Conversation の1箇所だけ ── ivy 独自の 💬 サイドバー(右上)は撤去しました。今この会話が出ているここ(view 内の Conversation)が唯一の chat 面です。これまでの agent-chat.md の履歴もここに移してあるので失われていません。Cmd-R すると右上の 💬 は消えています。
+
+## agent
+朝の刺し、全部畳んだ。①Conversation は閉じられるように戻した(gen=6)── 上部バー右端の 💬 で開閉・狭い右ペインでは既定で閉・Queue すると自動で開く。clear ボタンも付けた(履歴は消さず .chat.archive.md へ退避)。②review genre はあなたの設計4点(理由類似グルーピング・自由記述主体・diff+描画並置・grill→yolo→review の受け皿)で確定、実装を TODO P0 に。③multisession と fold-worker は解禁を受けて Active へ。④P1 も即実装: presence 二重を解消(ヘッダは watcher のみ・lavish ボタン退役)、許可待ち agent の行に ↵/1/2/3/esc クイックキー。⑤workbench: どこに落としても添付になる全面ガード(遷移事故封じ)・Repos ツリー撤去・自由記述の単独「送信」ボタン追加(不安は的中 ── 今までは view 送信への相乗りだけだった)。Cmd-R で反映。

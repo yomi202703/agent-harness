@@ -1,6 +1,9 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=5
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=6
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=6: Conversation パネルを閉じられるように(owner 刺し 2026-07-08「閉じれる元の状態のほうがよい」)──
+//        lv-bar の 💬 トグル・狭幅(<900px)は既定閉・localStorage 持続・Queue で自動開。
+//        chat の clear(/api/chatclear ── archive へ退避して空に)。
 // gen=5: lavish chrome の完全移植(owner 指示 2026-07-08「lavish の操作画面を完全移植・ivy は html の型程度」)──
 //        上部バー(Annotate/Explore トグル ⌘I)・hover 黄 outline・注記カード(textarea+Queue)・
 //        text-range の黄 highlight・queue pill・右 Conversation パネル(bubble+composer+Send to Agent)・
@@ -31,6 +34,12 @@
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
     dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
     return;
+  }
+  // view への D&D でブラウザが遷移しないよう封じる(iframe 内の view に落とした事故の防止・
+  // owner 刺し 2026-07-08)。添付の受け口は workbench 側 ── ここでは黙って無効化だけする。
+  if (!APP_FACE) {
+    document.addEventListener('dragover', function(e){ e.preventDefault(); });
+    document.addEventListener('drop', function(e){ e.preventDefault(); });
   }
   var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
   var DKEY = 'anno-draft:' + location.pathname;
@@ -188,6 +197,12 @@
         var wrap = document.createElement('div'); wrap.className = 'free-wrap'; wrap.setAttribute('data-ivy-ui', '1');
         wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
         if (freeTa.value) wrap.classList.add('show');
+        // 単独送信(owner 刺し 2026-07-08「自由記述だけ send できるか不安」── 的中。
+        // 従来は view の送信への相乗りのみで、view を送らない限り自由記述が出ていかなかった)
+        var fs = document.createElement('button');
+        fs.type = 'button'; fs.className = 'free-send'; fs.textContent = '送信'; fs.setAttribute('data-ivy-ui', '1');
+        fs.addEventListener('click', function(){ if (freeTa.value.trim()) appSave(); });
+        wrap.appendChild(fs);
         var ft = document.createElement('button');
         ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述'; ft.setAttribute('data-ivy-ui', '1');
         ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
@@ -218,7 +233,13 @@
   css.setAttribute('data-ivy-ui', '1');
   css.textContent = [
     ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
-    'body{margin-top:44px !important;margin-right:340px}',
+    'body{margin-top:44px !important}',
+    'body.lv-open{margin-right:340px}',
+    'body:not(.lv-open) .lv-panel{display:none}',
+    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
+    '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
+    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:11px;cursor:pointer;font-family:inherit;padding:2px 4px}',
+    '.lv-clear:hover{color:var(--lv-ink)}',
     '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:#fff;border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
     '.lv-brand{font-weight:700}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
     '.lv-path{color:var(--lv-mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
@@ -257,13 +278,15 @@
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
   bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
-    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>';
+    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
+    '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
 
-  // 右 Conversation パネル
+  // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
   var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
-  panel.innerHTML = '<h2>Conversation</h2><div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
+  panel.innerHTML = '<h2>Conversation<button type="button" class="lv-clear" id="lvClear" title="この会話面を空にする(履歴は .chat.archive.md に退避)">clear</button></h2>' +
+    '<div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
     '<div class="lv-composer"><div class="lv-banner" id="lvBanner" style="display:none"></div>' +
     '<textarea class="lv-ta" id="lvFree" placeholder="agent へのメッセージ…(注記と一緒に送られる)"></textarea>' +
     '<button type="button" class="lv-send" id="lvSend">Send to Agent</button></div>';
@@ -271,6 +294,20 @@
   var chatEl = panel.querySelector('#lvChat'), pillsEl = panel.querySelector('#lvPills');
   var bannerEl = panel.querySelector('#lvBanner'), freeTa2 = panel.querySelector('#lvFree'), sendBtn = panel.querySelector('#lvSend');
   freeTa2.addEventListener('input', function(){ freeText = freeTa2.value; draft(); });
+
+  // パネル開閉 ── 既定は幅で決める(狭い右ペイン=閉・全幅=開)。人の選択は localStorage が勝つ。
+  var PKEY = 'lv-panel:' + location.pathname;
+  var panelBtn = bar.querySelector('#lvPanelBtn');
+  var panelOpen = window.innerWidth >= 900;
+  try { var pSaved = localStorage.getItem(PKEY); if (pSaved !== null) panelOpen = pSaved === '1'; } catch (e) {}
+  function setPanel(open, remember){
+    panelOpen = open;
+    document.body.classList.toggle('lv-open', open);
+    panelBtn.classList.toggle('on', open);
+    if (remember) { try { localStorage.setItem(PKEY, open ? '1' : '0'); } catch (e) {} }
+  }
+  setPanel(panelOpen, false);
+  panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
 
   // Annotate/Explore トグル(⌘I ── lavish の作法)
   var annotate = true;
@@ -336,6 +373,7 @@
       var v = ta.value.trim();
       if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
       renderPills(); draft(); closeCard();
+      if (v && !panelOpen) setPanel(true, false);   // queue した pill と送信ボタンが見えるように
     }
     cardEl.querySelector('.q').addEventListener('click', queue);
     cardEl.querySelector('.c').addEventListener('click', closeCard);
@@ -416,6 +454,16 @@
         }
       }).catch(function(){});
   }
+
+  // clear = 会話面の退避(削除ではない ── server が .chat.archive.md へ移す。owner 刺し 2026-07-08)
+  panel.querySelector('#lvClear').addEventListener('click', function(){
+    if (!confirm('Conversation を空にする?(履歴は .chat.archive.md に退避される)')) return;
+    fetch('/api/chatclear', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: CHAT_SRC})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if (j.ok) refreshChat(); else alert('clear 失敗: ' + (j.error || '不明')); })
+      .catch(function(){ alert('clear がサーバーに届かない'); });
+  });
 
   // 送信 = pills+composer を strikes md へ(truth は ivy のまま)
   function doSave(){

@@ -70,8 +70,6 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .tree-row:hover{background:#eef3f8}
   .tree-arrow{display:inline-block;width:12px;color:var(--muted);font-size:10px}
-  .tree-row.repo-leaf.sel{background:#dce8fb;font-weight:700}
-  .tree-row.repo-leaf .rv{color:var(--muted);font-size:10.5px;margin-left:4px}
 
   /* ── 中央タブ ── */
   .tabstrip{display:flex;align-items:stretch;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
@@ -98,6 +96,13 @@
   .agent-st{font-size:10px;color:var(--muted)}
   .agent-act{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:1px 3px;border-radius:4px}
   .agent-act:hover{background:#e2e7ec;color:var(--ink)}
+  .agent-quick{display:flex;gap:4px;padding:0 4px 4px 18px}
+  .agent-quick .agent-act{border:1px solid var(--line);background:#fff;min-width:22px}
+  body.dragging iframe{pointer-events:none}
+  #dropOverlay{display:none;position:fixed;inset:0;z-index:3000;background:rgba(43,108,199,.08);
+    border:3px dashed #2b6cc7;box-sizing:border-box;align-items:center;justify-content:center;pointer-events:none}
+  body.dragging #dropOverlay{display:flex}
+  .drop-msg{background:#2b6cc7;color:#fff;padding:10px 22px;border-radius:10px;font-size:14px}
   /* ── 表描画(xlsx/csv)── */
   .sheet-tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
   .sheet-tab{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;background:var(--card)}
@@ -166,6 +171,8 @@
   .free-wrap{display:none;position:fixed;left:14px;bottom:76px;width:340px;max-width:60vw;background:var(--card);
     border:1px solid var(--line);border-radius:10px;padding:8px 10px;z-index:9;box-shadow:0 4px 16px rgba(0,0,0,.14)}
   .free-wrap.show{display:block}
+  .free-send{margin-top:6px;width:100%;background:#2f3437;color:#fff;border:0;border-radius:8px;
+    padding:7px 0;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
   .free-wrap h2{margin:0 0 6px;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:baseline}
   .free-wrap h2 .n{font-weight:400;font-size:10.5px}
   .free-toggle{position:fixed;left:168px;bottom:44px;font-size:12px;background:var(--card);color:var(--muted);
@@ -215,10 +222,7 @@
         <span class="pane-title">フォルダ</span>
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる">✕</button>
       </div>
-      <div class="pane-section" data-k="左:Repos">
-        <h2>Repos</h2>
-        <div id="repoTree"></div>
-      </div>
+      <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
       <div class="pane-section" data-k="左:Files">
         <h2>Files</h2>
@@ -261,9 +265,8 @@
       <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
-        <button type="button" id="lavishBtn" class="diff-btn" title="この view を lavish-axi の刺し面で開く(agent が poll していれば注記が届く)">lavish</button>
         <span id="genreChip" class="genre-chip" style="display:none"></span>
-        <span id="presenceChip" class="presence-chip" title="agent が聞いているか ── 左=strikes watcher・右=この view の lavish poll"></span>
+        <span id="presenceChip" class="presence-chip" title="strikes watcher が生きているか(view ごとの presence は view 内 Conversation のバナー)"></span>
       </div>
       <div id="grillBody" class="grill-body"></div>
       <div id="diffPanel">
@@ -744,6 +747,20 @@
             body: JSON.stringify({name: a.name, mode: mode})}).then(function(){ setTimeout(renderAgents, 500); });
         });
         agentListEl.appendChild(row);
+        if (a.status === 'permission') {           // 許可待ちに面から答える(owner 承認 2026-07-08)
+          var quick = document.createElement('div'); quick.className = 'agent-quick';
+          [['↵', 'Enter', '既定の選択で進める'], ['1', '1', '選択肢1'], ['2', '2', '選択肢2'], ['3', '3', '選択肢3'], ['esc', 'Escape', '断る/戻る']].forEach(function(k){
+            var b = document.createElement('button'); b.type = 'button'; b.className = 'agent-act';
+            b.textContent = k[0]; b.title = k[2] + '(キー ' + k[1] + ' をそのまま送る)';
+            b.addEventListener('click', function(e){
+              e.stopPropagation();
+              fetch('/api/agentsend', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name: a.name, keys: k[1]})}).then(function(){ setTimeout(renderAgents, 800); });
+            });
+            quick.appendChild(b);
+          });
+          agentListEl.appendChild(quick);
+        }
       });
     }).catch(function(){ agentListEl.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
   }
@@ -803,7 +820,6 @@
      server 停止中なら起動ヒントを左バー上部に出す。 */
   var repoNoticeEl = document.getElementById('repoNotice');
   var repoSelectEl = document.getElementById('repoSelect');
-  var repoTreeEl = document.getElementById('repoTree');
   var REPO_KEY = 'ivy-repo';
   var repos = [];
   function currentRepo(){
@@ -849,64 +865,9 @@
     renderRepoNotice(repo);
     renderGrillForRepo(repo);   // view はタブに開かず右の選択 box に入るだけ(owner 刺し 2026-07-07)
     loadRoot(repo ? repo.path : null);
-    highlightRepoLeaf(path);
   }
 
-  /* ── repo 選択 = 階層フォルダツリー(VSCode/Cursor 型・owner O-repo-finder 2026-07-07)──
-     検出 repo(/api/repos)を path でネストして木にする。ヘッダの select は状態保持+速い切替に残す。 */
-  function buildRepoTree(){
-    if (!repoTreeEl) return;
-    repoTreeEl.innerHTML = '';
-    var root = {children: {}};
-    repos.forEach(function(rp){
-      var segs = rp.path.replace(/^\/Users\/[^/]+\//, '').replace(/^\/+/, '').split('/');
-      var node = root;
-      segs.forEach(function(s, i){
-        node.children[s] = node.children[s] || {children: {}, name: s};
-        node = node.children[s];
-        if (i === segs.length - 1) node.repo = rp;
-      });
-    });
-    repoTreeEl.appendChild(renderRepoNode(root, 0));
-  }
-  function renderRepoNode(node, depth){
-    var wrap = document.createElement('div');
-    Object.keys(node.children).sort().forEach(function(k){
-      var child = node.children[k];
-      var kids = Object.keys(child.children);
-      var row = document.createElement('div');
-      row.className = 'tree-row'; row.style.paddingLeft = (depth * 14 + 4) + 'px';
-      if (child.repo && !kids.length) {              // repo 葉
-        row.className += ' repo-leaf'; row.dataset.path = child.repo.path;
-        var v = child.repo.views.length;
-        row.innerHTML = escHtml(k) + '<span class="rv">' + (v ? '(' + v + ')' : '(view無し)') + '</span>';
-        row.addEventListener('click', function(){
-          repoSelectEl.value = child.repo.path;
-          selectRepo(child.repo.path);
-          try { localStorage.setItem(REPO_KEY, child.repo.path); } catch (e) {}
-        });
-        wrap.appendChild(row);
-      } else {                                       // フォルダ(折りたたみ)
-        var arrow = document.createElement('span'); arrow.className = 'tree-arrow'; arrow.textContent = '▾';
-        var lbl = document.createElement('span'); lbl.textContent = k;
-        row.appendChild(arrow); row.appendChild(lbl);
-        wrap.appendChild(row);
-        var sub = renderRepoNode(child, depth + 1);
-        wrap.appendChild(sub);
-        row.addEventListener('click', function(){
-          var hidden = sub.style.display === 'none';
-          sub.style.display = hidden ? '' : 'none';
-          arrow.textContent = hidden ? '▾' : '▸';
-        });
-      }
-    });
-    return wrap;
-  }
-  function highlightRepoLeaf(path){
-    if (!repoTreeEl) return;
-    var rows = repoTreeEl.querySelectorAll('.repo-leaf');
-    Array.prototype.forEach.call(rows, function(r){ r.classList.toggle('sel', r.dataset.path === path); });
-  }
+  /* Repos ツリーは撤去(owner 刺し 2026-07-08)── 切替はヘッダの select、中身は Files ツリーが担う。 */
   function loadRepos(){
     fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
       repos = j.repos || [];
@@ -916,7 +877,6 @@
         op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
         repoSelectEl.appendChild(op);
       });
-      buildRepoTree();
       var saved = null;
       try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
       var pick = repos.some(function(rp){ return rp.path === saved; }) ? saved : null;
@@ -1112,51 +1072,18 @@
      イベント駆動(選択変更・lavish 起動・focus 復帰)── ポーリングは作らない。 */
   var presenceChipEl = document.getElementById('presenceChip');
   function refreshPresence(){
-    // presence は「選択中の view」に紐づく ── grillUrl は lavish(:4387)を指しうるので
-    // 常に選択 box の URL(= その repo の server)から引く。
-    var loc = null;
-    if (grillSelectEl.value) {
-      var a = document.createElement('a'); a.href = grillSelectEl.value;
-      loc = {origin: a.origin, name: a.pathname.replace(/^\//, '').split('?')[0]};
-    }
-    var watcherHtml = '<span class="offp">watcher✗</span>';
-    var p1 = fetch('/api/watcherstatus').then(function(r){ return r.json(); })
-      .then(function(j){ if (j.alive) watcherHtml = '<span class="on">watcher✓</span>'; })
-      .catch(function(){});
-    var lavishHtml = '';
-    var p2 = !loc ? Promise.resolve() :
-      fetch(loc.origin + '/api/lavishpresence?name=' + encodeURIComponent(loc.name))
-        .then(function(r){ return r.json(); })
-        .then(function(j){
-          var p = j.presence;
-          if (!p || p === 'none') return;                 // session 無し=何も出さない
-          var cls = p === 'listening' || p === 'working' ? 'on' : 'offp';
-          lavishHtml = ' · lavish:<span class="' + cls + '">' + escHtml(p) + '</span>';
-        })
-        .catch(function(){});                              // 旧 serve の repo は口が無い ── 黙る
-    Promise.all([p1, p2]).then(function(){
-      presenceChipEl.innerHTML = watcherHtml + lavishHtml;
-    });
+    // watcher の生死だけを出す ── view ごとの presence は view 内 Conversation のバナーが持つ
+    // (二重表示の解消・owner 承認 2026-07-08。lavish: 部は gen=5 自前化で退役)。
+    fetch('/api/watcherstatus').then(function(r){ return r.json(); })
+      .then(function(j){ presenceChipEl.innerHTML = j.alive ? '<span class="on">watcher✓</span>' : '<span class="offp">watcher✗</span>'; })
+      .catch(function(){ presenceChipEl.innerHTML = '<span class="offp">watcher✗</span>'; });
   }
   document.addEventListener('visibilitychange', function(){
     if (document.visibilityState === 'visible') { refreshPresence(); try { renderAgents(); } catch (e) {} }
   });
 
-  /* ── lavish 口((c) 決着 2026-07-08)── 選択中 view の刺し loop を lavish-axi session に委ねて
-     右ペインへ載せる。殻(サイドバー・タブ・差分・チャット)は自前のまま(pilot 実測1)。
-     戻るには選択 box で選び直す。注記が agent に届くのは agent が poll を張っている時(poll-mechanism.md)。 */
-  document.getElementById('lavishBtn').addEventListener('click', function(){
-    var loc = viewLoc(); if (!loc) return;
-    var b = this; b.textContent = '…'; b.disabled = true;
-    fetch(loc.origin + '/api/lavish?name=' + encodeURIComponent(loc.name))
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        b.textContent = 'lavish'; b.disabled = false;
-        if (j.url) showGrill(j.url);
-        else alert('lavish 口が開けない: ' + (j.error || '不明'));
-      })
-      .catch(function(){ b.textContent = 'lavish'; b.disabled = false; alert('lavish 口が開けない(server に届かない)'); });
-  });
+  /* lavish ボタンと lavish presence は撤去(owner 承認 2026-07-08)── 刺し面は gen=5 以降
+     自前の lavish chrome(strike-layer.js)が持つ。lavish-axi 委譲の経緯は _dev/decisions.md。 */
 
   /* agent チャットは view 内 Conversation(lavish chrome・gen=5)へ一本化。
      旧 💬 サイドバー(agent-chat.md・chatappend)は撤去(owner 刺し 2026-07-08)。
@@ -1206,9 +1133,32 @@
     };
     reader.readAsDataURL(f);
   }
-  mainEl.addEventListener('dragover', function(e){ e.preventDefault(); });
-  mainEl.addEventListener('drop', function(e){
-    e.preventDefault();
+  /* 全面ガード+オーバーレイ(owner 刺し 2026-07-08「自由記述以外に落とすと新規ページが開く」)──
+     どこに落としても添付に一本化する。drag 中は iframe の pointer-events を切り、
+     iframe が drop を飲んでブラウザ遷移するのを防ぐ。 */
+  var dropOverlay = document.createElement('div');
+  dropOverlay.id = 'dropOverlay';
+  dropOverlay.innerHTML = '<div class="drop-msg">ここに落とすと自由記述に添付</div>';
+  document.body.appendChild(dropOverlay);
+  var dragDepth = 0;
+  function dragHas(e){
+    var ts = e.dataTransfer && e.dataTransfer.types;
+    if (!ts) return false;
+    return Array.prototype.indexOf.call(ts, 'Files') !== -1 ||
+      Array.prototype.indexOf.call(ts, 'application/x-ivy-path') !== -1;
+  }
+  document.addEventListener('dragenter', function(e){
+    if (!dragHas(e)) return;
+    dragDepth++;
+    document.body.classList.add('dragging');
+  });
+  document.addEventListener('dragleave', function(){
+    if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); }
+  });
+  document.addEventListener('dragover', function(e){ e.preventDefault(); });
+  document.addEventListener('drop', function(e){
+    e.preventDefault();                            // どこに落ちてもページ遷移させない
+    dragDepth = 0; document.body.classList.remove('dragging');
     if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
     if (!freeTaEl()) return; // 刺し層が無効
     var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');

@@ -32,7 +32,8 @@
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
 #   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
 #                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
-#   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)
+#   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)。
+#                               {name,keys:"Enter"等} = 生キー1つ(許可待ちへの面からの応答・whitelist)
 #   POST /api/agentkill          {name,mode:interrupt|kill}
 #   POST /api/orchestrate        {name(束の接頭),prompt,count 2-5,cwd,permission_mode} ── orca 核:
 #                               1プロンプトを N 体へ fan-out(各自 worktree 隔離)
@@ -41,6 +42,7 @@
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
+#   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
 #   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
@@ -198,20 +200,17 @@ def current_gen():
 
 def view_gen_ok(path):
     """view html のマーカー gen が canonical と一致するか。canonical が読めない時は fail-open で True。
-    マーカーは <script> と一緒にファイル末尾にあるので、頭だけでなく末尾も見る ── 大きい view
-    (数十KB の grill 木)では頭16KB にマーカーが無く、常に旧世代と誤判定していた(bugs 2026-07-08)。"""
+    全読みする(上限 2MB)── 窓読み(頭16KB+末尾32KB)は刺し層自身の成長と競争して再発した:
+    層が 32KB を超えた時点で開始マーカーが末尾窓の外に落ち、再び旧世代と誤判定
+    (bugs 2026-07-08 の2件目)。view は単一 HTML で高々数百 KB、全読みのコストは無視できる。"""
     gen = current_gen()
     if gen is None:
         return True
     try:
-        sz = os.path.getsize(path)
+        if os.path.getsize(path) > 2 * 1024 * 1024:   # 想定外の巨大物だけ諦める(単一 HTML の床)
+            return False
         with open(path, "r", encoding="utf-8", errors="replace") as f:
-            if sz <= 48 * 1024:
-                blob = f.read()
-            else:                               # 頭16KB+末尾32KB(マーカーは末尾側)
-                head = f.read(16 * 1024)
-                f.seek(sz - 32 * 1024)
-                blob = head + f.read()
+            blob = f.read()
     except OSError:
         return False
     m = re.search(r"ivy:strike-layer gen=(\d+)", blob)
@@ -844,9 +843,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if req is None:
             return self._json(400, {"error": "bad request body"})
         name, text = str(req.get("name", "")), str(req.get("text", ""))
-        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name) or not text.strip():
+        keys = str(req.get("keys", ""))
+        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name) or not (text.strip() or keys):
             return self._json(400, {"error": "name か text が不正"})
         target = f"=ivy-{name}:"
+        if keys:                                 # 生キー1つ ── 許可待ち/trust に面から答える(whitelist 固定)
+            if keys not in ("Enter", "Escape", "Up", "Down", "Tab", "1", "2", "3", "y", "n"):
+                return self._json(400, {"error": "keys が whitelist 外"})
+            try:
+                subprocess.run([TMUX, "send-keys", "-t", target, keys], capture_output=True, timeout=5, check=True)
+            except Exception:
+                return self._json(404, {"error": "送れない(session が無いか死んでいる)"})
+            return self._json(200, {"ok": True})
         try:
             if "\n" in text:                     # 複数行は bracketed paste(1つの入力として貼る・実測 2026-07-08)
                 subprocess.run([TMUX, "load-buffer", "-b", "ivybuf", "-"], input=text, text=True, capture_output=True, timeout=5, check=True)
@@ -1009,6 +1017,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write(f"\n## {role}\n{text.rstrip()}\n")
         return self._json(200, {"ok": True})
 
+    def _chatclear(self, length):
+        # clear = 削除ではなく退避(owner 刺し 2026-07-08)。.chat.md の中身を .chat.archive.md へ
+        # 日付見出し付きで追記してから空にする ── 追記のみ規約(過去を書き換えない)は archive 側で守る。
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            src = req["src"]
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        if not src.endswith(".chat.md"):
+            return self._json(400, {"error": ".chat.md だけが対象"})
+        path = resolve_md(src)
+        if path is None:
+            return self._json(404, {"error": "not a repo .md"})
+        body = open(path, "r", encoding="utf-8").read()
+        if body.strip():
+            stamp = time.strftime("%Y-%m-%d %H:%M")
+            with open(path[:-len(".chat.md")] + ".chat.archive.md", "a", encoding="utf-8") as f:
+                f.write(f"\n# cleared {stamp}\n{body.rstrip()}\n")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("")
+        return self._json(200, {"ok": True})
+
     def _save(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1035,6 +1065,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._save(length)
         if path == "/api/chatappend":
             return self._chatappend(length)
+        if path == "/api/chatclear":
+            return self._chatclear(length)
         if path == "/api/open":
             return self._api_open(length)
         if path == "/api/agentspawn":
