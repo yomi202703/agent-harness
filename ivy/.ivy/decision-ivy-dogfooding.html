@@ -98,6 +98,9 @@
       <div class="a">次の一手 = 図が効きそうな最初の実物を選んで1枚試す(候補: ivy 自身の poll 機構図)。vendor(単一 HTML に Mermaid を焼き込めるか)の床判断も込み。review 実証(P0)の後に着手。</div></div>
     <div class="node open" data-k="A-worktree-polish"><div class="q">P2 worktree 動線の磨き ── owner「やりたいですね。そのテストもあなたがやっても良いと思いますよ。」(2026-07-08)= 自走テスト承認</div>
       <div class="a">機構(orchestrate→compare→merge/cleanup)は e2e 済み・実運用未。承認を受けて、本物のタスク(次の実装のどれか)を fan-out で2〜3体並走させ、比較→採用→回収まで私が通しで回して痛みを拾う。</div></div>
+    <div class="node done" data-k="O-linkdesign"><div class="q">gen=11(2026-07-08)── リンク設計: 証拠のファイル参照から実ファイルを開く(全範囲適用)</div>
+      <div class="a"><span class="you">owner(akatsuki review 木への初刺し)「こういうファイル名をクリックできるようにして、実ファイルを左側で開けるようにしたい。やっぱ全文を読めないと理解ができない、でもtreeに全文は置けない、なら左側にリンクで開けるようにする設計が良いでしょう。リンク設計は全範囲適用するべきですね。」</span> → data-open="絶対パス" を持つ要素のクリックで、親 workbench の中央タブに実ファイルが開く(直接開きは OS アプリへ fallback)。焼く側の作法として確定: ファイル参照には data-open を付ける=「証拠は逐語+全文への窓」。あわせて <span class="you">owner「こういう脚注は不要です。」</span> → truth の在処の説明書きを view に書かない。akatsuki review 木は証拠14件の通話IDを文字起こし md へリンク済み(全件実在確認)。</div>
+      <div class="from">← review genre 実証1号への初刺し(2026-07-08)── 実証が genre より先に器の型(リンク設計)を進めた。</div></div>
     <div class="node done" data-k="O-0708-gen10"><div class="q">gen=10(2026-07-08)── 問いチップから飛ぶ・pill ジャンプ・刺し数の意味修正</div>
       <div class="a"><span class="you">owner「(問い 4)とでるのはgood。だがどこなのかをスクロールしないといけないのがnot good。どこかを追えるようにしたいな。あと、別のとこを刺しても刺し数が増えるからそれが微妙かも。」</span> → ①「問い N」チップをクリックすると次の開いた問いへ順に飛ぶ(黄 flash 付き・循環)②pill をクリックすると刺し先へ飛ぶ(view/workbench 両方)③「刺し M」は開いた問いへの刺しだけを数える(別の場所への刺しでは増えない)。</div></div>
     <div class="node done" data-k="O-0708-gen9"><div class="q">gen=9 実装(2026-07-08)── 範囲選択の刺し・問い/刺しカウント</div>
@@ -296,11 +299,15 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=10 -->
+<!-- ivy:strike-layer gen=11 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=10
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=11
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=11(owner 刺し 2026-07-08「実ファイルを左側で開けるように。リンク設計は全範囲適用」):
+//        view 内の data-open="絶対パス" 要素のクリック → 親 workbench にファイルを開かせる
+//        (postMessage {ivy:'open'})。直接開き(親なし)は /api/open(OS アプリ)へ fallback。
+//        view を焼く側の作法: ファイル参照(通話ID・ソース名等)には data-open を付ける。
 // gen=10(owner 刺し 2026-07-08): 「問い N」チップをクリックで次の開いた問いへ順に飛ぶ(flash 付き)・
 //        pill クリックで刺し先へ飛ぶ・「刺し M」は開いた問いへの刺しだけを数える
 //        (別の場所への刺しで増えるのは微妙、の是正)。
@@ -685,10 +692,26 @@
     '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
     '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
     '.lv-pill{cursor:pointer}',
+    '[data-open]{color:#2d6cdf;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
     '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
   ].join('\n');
   document.head.appendChild(css);
+
+  // ファイル参照リンク(gen=11)── data-open="絶対パス" のクリックで実ファイルを開く。
+  // iframe(workbench の右ペイン)なら親に開かせ(中央タブに出る)、直接開きなら OS アプリへ。
+  // capture 段で拾い、annotate のカードより先に処理する。
+  document.addEventListener('click', function(e){
+    var lk = e.target.closest && e.target.closest('[data-open]');
+    if (!lk) return;
+    e.preventDefault(); e.stopPropagation();
+    var p = lk.getAttribute('data-open');
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ivy: 'open', path: p}, '*'); return; } catch (err) {}
+    }
+    fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({path: p})});
+  }, true);
 
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
@@ -877,7 +900,7 @@
   var hovered = null;
   document.addEventListener('mouseover', function(e){
     if (!annotate) return;
-    if (e.target.closest('[data-ivy-ui], a, button, input, textarea, select, summary')) return;
+    if (e.target.closest('[data-ivy-ui], [data-open], a, button, input, textarea, select, summary')) return;
     if (hovered) hovered.classList.remove('lv-hover');
     hovered = keyFor(e.target).host;
     if (hovered) hovered.classList.add('lv-hover');

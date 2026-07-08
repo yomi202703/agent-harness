@@ -292,6 +292,10 @@
      (自分の刺し層の 'ivy:send' listener が拾い、書いたものが無ければ黙る)。 */
   window.addEventListener('message', function(ev){
     if (ev.data === 'ivy:sent') window.postMessage('ivy:send', '*');
+    // view 内のファイル参照リンク(gen=11 data-open)── 中央タブに実ファイルを開く
+    if (ev.data && ev.data.ivy === 'open' && typeof ev.data.path === 'string') {
+      openFile(ev.data.path, ev.data.path.split('/').pop());
+    }
   });
 
   /* ── 共通: キャッシュバスター ── view は常にディスクの今を映す(no-store だけでは、

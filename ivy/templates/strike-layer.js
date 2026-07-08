@@ -1,6 +1,10 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=10
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=11
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=11(owner 刺し 2026-07-08「実ファイルを左側で開けるように。リンク設計は全範囲適用」):
+//        view 内の data-open="絶対パス" 要素のクリック → 親 workbench にファイルを開かせる
+//        (postMessage {ivy:'open'})。直接開き(親なし)は /api/open(OS アプリ)へ fallback。
+//        view を焼く側の作法: ファイル参照(通話ID・ソース名等)には data-open を付ける。
 // gen=10(owner 刺し 2026-07-08): 「問い N」チップをクリックで次の開いた問いへ順に飛ぶ(flash 付き)・
 //        pill クリックで刺し先へ飛ぶ・「刺し M」は開いた問いへの刺しだけを数える
 //        (別の場所への刺しで増えるのは微妙、の是正)。
@@ -385,10 +389,26 @@
     '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
     '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
     '.lv-pill{cursor:pointer}',
+    '[data-open]{color:#2d6cdf;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
     '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{margin:0 !important}}'
   ].join('\n');
   document.head.appendChild(css);
+
+  // ファイル参照リンク(gen=11)── data-open="絶対パス" のクリックで実ファイルを開く。
+  // iframe(workbench の右ペイン)なら親に開かせ(中央タブに出る)、直接開きなら OS アプリへ。
+  // capture 段で拾い、annotate のカードより先に処理する。
+  document.addEventListener('click', function(e){
+    var lk = e.target.closest && e.target.closest('[data-open]');
+    if (!lk) return;
+    e.preventDefault(); e.stopPropagation();
+    var p = lk.getAttribute('data-open');
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ivy: 'open', path: p}, '*'); return; } catch (err) {}
+    }
+    fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({path: p})});
+  }, true);
 
   // 上部バー
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
@@ -577,7 +597,7 @@
   var hovered = null;
   document.addEventListener('mouseover', function(e){
     if (!annotate) return;
-    if (e.target.closest('[data-ivy-ui], a, button, input, textarea, select, summary')) return;
+    if (e.target.closest('[data-ivy-ui], [data-open], a, button, input, textarea, select, summary')) return;
     if (hovered) hovered.classList.remove('lv-hover');
     hovered = keyFor(e.target).host;
     if (hovered) hovered.classList.add('lv-hover');
