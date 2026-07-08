@@ -61,6 +61,29 @@ var esc = A.esc, el = A.el;
 .cp-create{margin-left:auto;display:inline-flex;align-items:center;gap:8px;background:var(--primary);
   color:var(--primary-foreground);border-radius:8px;padding:8px 16px;font-size:13px;font-weight:500}
 .cp-create:disabled{opacity:.5}
+/* folder picker(Finder 風・owner 依頼 2026-07-08 夜)*/
+.fp-ovl{position:fixed;inset:0;z-index:10007;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center}
+.fp-box{width:560px;max-width:94vw;height:520px;max-height:calc(100vh - 4rem);border-radius:12px;
+  border:1px solid var(--border);background:var(--popover);color:var(--popover-foreground);
+  box-shadow:0 30px 90px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden}
+.fp-head{display:flex;align-items:center;gap:8px;padding:12px 16px 8px;font-size:14px;font-weight:600}
+.fp-crumb{display:flex;align-items:center;gap:2px;flex-wrap:wrap;padding:0 16px 8px;font-size:12px;
+  border-bottom:1px solid var(--border)}
+.fp-crumb button{padding:2px 6px;border-radius:5px;color:var(--muted-foreground)}
+.fp-crumb button:hover{background:var(--accent);color:var(--foreground)}
+.fp-crumb .sep2{color:color-mix(in srgb,var(--muted-foreground) 40%,transparent)}
+.fp-list{flex:1;overflow-y:auto;padding:6px 8px}
+.fp-sec{padding:8px 10px 4px;font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+  color:color-mix(in srgb,var(--muted-foreground) 70%,transparent)}
+.fp-row{display:flex;width:100%;align-items:center;gap:8px;border-radius:6px;padding:6px 10px;text-align:left;
+  font-size:13px;cursor:pointer}
+.fp-row:hover{background:var(--accent)}
+.fp-row .nm4{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fp-row .pth{font-size:11px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto;flex-shrink:1}
+.fp-row .gitb{font-size:9px;border:1px solid #10b98155;color:#10b981;border-radius:6px;padding:0 5px;flex-shrink:0}
+.fp-foot{display:flex;align-items:center;gap:10px;border-top:1px solid var(--border);padding:10px 16px}
+.fp-foot .cur{flex:1;min-width:0;font-size:11px;font-family:var(--font-mono);color:var(--muted-foreground);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
 /* pages 共通 */
 .pg-root{flex:1;overflow:auto;padding:20px 28px}
 .pg-h{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -213,6 +236,89 @@ A.openPalette = function(){
   draw(); inp.focus();
 };
 
+/* ══ folder picker(Finder 風)── /api/ls で HOME 配下を辿り、/api/repos の既知 git repo は一発選択 ══ */
+A.pickFolder = function(cb, startPath){
+  var old = document.querySelector('.fp-ovl'); if (old) old.remove();
+  var ovl = el('div', 'fp-ovl');
+  ovl.innerHTML = '<div class="fp-box">' +
+    '<div class="fp-head">' + adeIcon('folder-open', 16) + '<span>Choose a folder</span>' +
+      '<span style="flex:1"></span><button type="button" class="sc-ib fp-x">' + adeIcon('x', 14) + '</button></div>' +
+    '<div class="fp-crumb"></div>' +
+    '<div class="fp-list"></div>' +
+    '<div class="fp-foot"><span class="cur"></span>' +
+      '<button type="button" class="ld-btn fp-cancel">Cancel</button>' +
+      '<button type="button" class="cp-create fp-ok" style="margin-left:0">この folder を選ぶ</button></div></div>';
+  (A.host || document.body).appendChild(ovl);
+  var cur = startPath || '/Users';
+  try { cur = localStorage.getItem('ade-fp-last') || cur; } catch(e){}
+  var crumb = ovl.querySelector('.fp-crumb'), list = ovl.querySelector('.fp-list'), curEl = ovl.querySelector('.cur');
+  var repos = null;
+  function close(){ ovl.remove(); }
+  function pick(p){
+    try { localStorage.setItem('ade-fp-last', p); } catch(e){}
+    close(); cb(p);
+  }
+  ovl.querySelector('.fp-x').onclick = close;
+  ovl.querySelector('.fp-cancel').onclick = close;
+  ovl.querySelector('.fp-ok').onclick = function(){ pick(cur); };
+  ovl.addEventListener('mousedown', function(ev){ if (ev.target === ovl) close(); });
+  function draw(){
+    curEl.textContent = cur;
+    /* パンくず(/Users から) */
+    var segs = cur.split('/').filter(Boolean);
+    var h = '';
+    var acc = '';
+    segs.forEach(function(s, i){
+      acc += '/' + s;
+      h += (i ? '<span class="sep2">/</span>' : '') +
+        '<button type="button" data-p="' + esc(acc) + '">' + esc(s) + '</button>';
+    });
+    crumb.innerHTML = h;
+    crumb.querySelectorAll('button').forEach(function(b){
+      b.onclick = function(){ cur = b.dataset.p; draw(); };
+    });
+    list.innerHTML = '<div class="o-empty">…</div>';
+    fetch('/api/ls?path=' + encodeURIComponent(cur)).then(function(r){ return r.json(); }).then(function(j){
+      list.innerHTML = '';
+      /* 既知の git repo(最上部・一発選択)── 初回だけ取得 */
+      var addRepos = function(){
+        if (!repos || !repos.length) return;
+        list.insertBefore(el('div', 'fp-sec', 'Git repos(検出済み・クリックで選択)'), list.firstChild);
+        var frag = document.createDocumentFragment();
+        var shown = repos.slice(0, 8);   // 多すぎると Browse が埋まる ── 残りは辿って選ぶ
+        shown.forEach(function(rp){
+          var row = el('button', 'fp-row');
+          row.type = 'button';
+          row.innerHTML = adeIcon('git-branch', 13) + '<span class="nm4">' + esc(rp.name) + '</span>' +
+            '<span class="pth">' + esc(rp.path) + '</span><span class="gitb">git</span>';
+          row.onclick = function(){ pick(rp.path); };
+          frag.appendChild(row);
+        });
+        var sec = list.querySelector('.fp-sec');
+        list.insertBefore(frag, sec.nextSibling);
+        list.insertBefore(el('div', 'fp-sec', 'Browse'), list.children[shown.length + 1] || null);
+      };
+      var ents = (j.entries || []).filter(function(e2){ return e2.dir && e2.name[0] !== '.'; });
+      if (!ents.length) list.appendChild(el('div', 'o-empty', 'サブフォルダなし ── 下の「この folder を選ぶ」で確定'));
+      ents.forEach(function(e2){
+        var row = el('button', 'fp-row');
+        row.type = 'button';
+        row.innerHTML = adeIcon('folder', 13) + '<span class="nm4">' + esc(e2.name) + '</span>' +
+          adeIcon('chevron-right', 12);
+        row.onclick = function(){ cur = cur.replace(/\/$/, '') + '/' + e2.name; draw(); };
+        list.appendChild(row);
+      });
+      if (repos === null){
+        fetch('/api/repos').then(function(r){ return r.json(); }).then(function(jr){
+          repos = (jr.repos || []).map(function(rp){ return {name: rp.name, path: rp.path}; });
+          addRepos();
+        }).catch(function(){ repos = []; });
+      } else addRepos();
+    }).catch(function(){ list.innerHTML = '<div class="o-empty">読めない</div>'; });
+  }
+  draw();
+};
+
 /* ══ New workspace composer ══ */
 A.openComposer = function(opt){
   opt = opt || {};
@@ -225,7 +331,10 @@ A.openComposer = function(opt){
       '<div class="cp-f"><label>Project</label>' +
       '<select>' + roots.map(function(r2){ return '<option value="' + esc(r2) + '"' + (r2 === opt.root ? ' selected' : '') + '>' + esc(r2) + '</option>'; }).join('') +
         '<option value="__new">（別のパスを入力…）</option></select>' +
-      '<input class="newpath" placeholder="/Users/…/repo（git repo の絶対パス）" style="display:' + (roots.length && !opt.addProject ? 'none' : '') + '">' +
+      '<div class="newpathrow" style="display:' + (roots.length && !opt.addProject ? 'none' : 'flex') + ';gap:6px">' +
+        '<input class="newpath" placeholder="/Users/…/repo（git repo の絶対パス）" style="flex:1">' +
+        '<button type="button" class="ld-btn browse" title="Finder 風に選ぶ" style="padding:8px 10px">' + adeIcon('folder-open', 14) + '</button>' +
+      '</div>' +
       '</div>' +
       '<div class="cp-f"><label>Name <span class="opt">[Optional]</span></label>' +
       '<input class="nm" placeholder="Type a workspace name"></div>') +
@@ -244,8 +353,13 @@ A.openComposer = function(opt){
   (A.host || document.body).appendChild(ovl);
   var sel = ovl.querySelector('select:not(.pm)');
   var newpath = ovl.querySelector('.newpath');
-  if (sel) sel.onchange = function(){ if (newpath) newpath.style.display = sel.value === '__new' ? '' : 'none'; };
-  if (opt.addProject && sel){ sel.value = '__new'; if (newpath) newpath.style.display = ''; }
+  var newpathrow = ovl.querySelector('.newpathrow');
+  if (sel) sel.onchange = function(){ if (newpathrow) newpathrow.style.display = sel.value === '__new' ? 'flex' : 'none'; };
+  if (opt.addProject && sel){ sel.value = '__new'; if (newpathrow) newpathrow.style.display = 'flex'; }
+  var browse = ovl.querySelector('.browse');
+  if (browse) browse.onclick = function(){
+    A.pickFolder(function(p){ if (newpath) newpath.value = p; }, newpath && newpath.value.trim() ? newpath.value.trim() : null);
+  };
   function create(){
     var btn = ovl.querySelector('.cp-create');
     btn.disabled = true;
