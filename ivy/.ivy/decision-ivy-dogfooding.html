@@ -95,6 +95,11 @@
       <div class="a"><span class="you">owner「試します。このboxでのenterは上手に機能しています。」→「良いですね。」</span> IME 修正(gen=7)も owner 実機で確認済み。実戦で不足が出たらまた刺す。</div></div>
     <div class="node done" data-k="Q-freeform-retire"><div class="q">自由記述パネルを退役するか? ── (a) 完全退役(owner 決定 2026-07-08)。gen=9 で実装</div>
       <div class="a"><span class="you">owner「どこにも紐づかないのは、agentが対応できる。スクショ対応は自由記述以外も対応できるようにしてくださいよー。自由記述は完全退去で問題ありません。」</span>(2026-07-08)→ gen=9: 自由記述パネル/トグルを撤去。紐づかない話 = view の Conversation。添付 = pill に一本化 ── ①どこに落としても pill ②左下バーの 📎 ③開いているカードへの直接 D&D。送信 = 左下 pill バーの「送信」(pill がある時だけ活き、view 送信への相乗りも従来どおり)。送り残しの旧下書き自由文は「自由記述(旧)」pill に自動移行(消さない)。</div></div>
+    <div class="node open" data-k="Q-own-browser"><div class="q">ローカル server 専用のブラウザ(自作アプリ)を作るか? ── owner 発案(2026-07-08 端末)</div>
+      <div class="a"><span class="you">owner「ローカルサーバーを建てる専用のブラウザを作ればいいんじゃないかなってどう思いますか?webアプリとかもね。」</span> → 事実: 買える物 = 専用窓(普段のブラウジングと混ざらない)・server ライフサイクル管理(自動起動/監視/再起動 ── 今は人が立て直している)・真のペイン分割(ギチギチ問題の根治余地)・ブラウザ都合の事故(drop 遷移/ポップアップブロック)の根絶。懸念 = Electron/Tauri の殻は commodity 層(Q-lv-収束で確認した土俵)── ただし「localhost 台帳+webview+プロセス管理」に絞れば数百行・日単位で、汎用3統合(g2)とは別物。「web アプリも」と一般化すると汎用ブラウザ開発=Chrome との競走になるので、絞りが生存条件。</div>
+      <div class="a">段階案: ①ゼロ工数で8割 ── Chrome の app モード(<code>open -na "Google Chrome" --args --app=http://localhost:8090</code>)= タブバー無しの専用窓。1日試す ②残り2割(server 管理・複数 server・真のペイン)が本当に痛ければ薄い Tauri 殻 ── A-ade-redesign の後なら orca 型 ADE UI の自然な住処になる。</div>
+      <div class="opt">(a) ①を試して足りればそれで終い / (b) ①を飛ばして薄い殻を作る(ADE 再設計後)/ (c) やらない(Chrome のまま)</div>
+      <div class="from">← owner 端末発話(2026-07-08)。①の実測結果を刺してほしい。</div></div>
     <div class="node open" data-k="A-ade-redesign"><div class="q">P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI が良いかも。そうなると ADE 側 server もちゃんと設計するべき。じゃないと worktree 機能とか使えない」「orca はマジで元のものを丸ごとパクる level でも良いかも」</div>
       <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。次の一歩 = orca の設計をもう一度精読し、「丸ごと写す」場合に ivy へ入る物の設計図を1枚(仕組み図 view)にして、ここに刺せる形で出す。写す候補(今日の解析の記憶から): task queue と agent lifecycle の状態機械・workspace(worktree)管理の一級化・diff/merge の PR 型 UI。設計図が出たら取捨をあなたが刺す。</div>
       <div class="from">← Q-live-conv の畳みから分岐(2026-07-08)。</div></div>
