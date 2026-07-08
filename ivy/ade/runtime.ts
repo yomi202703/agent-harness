@@ -108,11 +108,21 @@ export class TmuxRuntime implements CoordinatorRuntime {
 
   async createTerminal(
     _worktreeSelector?: string,
-    opts?: { command?: string; title?: string }
+    opts?: { command?: string; title?: string; worktreePath?: string }
   ): Promise<{ handle: string; worktreeId: string }> {
     const handle = this.terminals.nextHandle()
     const session = `ivy-ade-${handle}`
-    const { path: wt, branch } = await this.makeWorktree(`ade-${handle}`)
+    // worktreePath 指定 = 既存 worktree に「追い agent」を立てる(orca の 1 worktree N agents)。
+    // 新規 worktree は作らない ── 同じ checkout を複数 agent が共有する(orca と同じ)。
+    let wt: string, branch: string
+    if (opts?.worktreePath) {
+      wt = realpathSync(opts.worktreePath)
+      branch = await git(wt, 'rev-parse', '--abbrev-ref', 'HEAD')
+    } else {
+      const made = await this.makeWorktree(`ade-${handle}`)
+      wt = made.path
+      branch = made.branch
+    }
 
     // 既存の同名 session は前世の残骸 ── 付き直すと -c が無視されるので必ず殺す
     if (await tmuxAlive(session)) {
@@ -133,9 +143,12 @@ export class TmuxRuntime implements CoordinatorRuntime {
       }
     }
     if (!verified) {
-      // 中止時は自分が作った worktree とブランチの両方を戻す ── ブランチを残すと次回採番と衝突する
-      await git(this.repoRoot, 'worktree', 'remove', '--force', wt).catch(() => {})
-      await git(this.repoRoot, 'branch', '-D', branch).catch(() => {})
+      // 中止時は自分が作った worktree とブランチの両方を戻す ── ブランチを残すと次回採番と衝突する。
+      // 相乗り(worktreePath 指定)の時は自分の作成物ではないので触らない。
+      if (!opts?.worktreePath) {
+        await git(this.repoRoot, 'worktree', 'remove', '--force', wt).catch(() => {})
+        await git(this.repoRoot, 'branch', '-D', branch).catch(() => {})
+      }
       throw new Error(`隔離できないので中止: ${session} の cwd が worktree に固定できない`)
     }
 
@@ -294,6 +307,13 @@ export class TmuxRuntime implements CoordinatorRuntime {
     }
     if (await tmuxAlive(rec.tmuxSession)) {
       await tmux('kill-session', '-t', `${rec.tmuxSession}`)
+    }
+    // 同じ worktree を共有する agent が他に居れば session だけ回収し、worktree は残す
+    const sharers = this.terminals.all().filter((t) => t.handle !== handle && t.worktreePath === rec.worktreePath)
+    if (sharers.length > 0) {
+      this.terminals.remove(handle)
+      this.log(`cleaned up ${handle} (session only — worktree shared with ${sharers.map((s) => s.handle).join(',')})`)
+      return
     }
     if (existsSync(rec.worktreePath)) {
       // 未 commit の変更が残る worktree は既定で守る(orca の removal-safety の趣旨)

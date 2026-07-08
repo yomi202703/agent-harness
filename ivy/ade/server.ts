@@ -7,7 +7,9 @@
 // 起動: node ade/server.ts(ivy-serve が detached spawn で常駐化・orca production-launcher 相当)
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import { writeFileSync, chmodSync, existsSync, readFileSync } from 'node:fs'
+import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { OrchestrationDb } from './vendor/main/runtime/orchestration/db.ts'
 import { Coordinator } from './vendor/main/runtime/orchestration/coordinator.ts'
 import { formatMessageBanner } from './vendor/main/runtime/orchestration/formatter.ts'
@@ -236,6 +238,104 @@ const server = createServer(async (req, res) => {
       send(res, 200, { messages: rows, banners: rows.map(formatMessageBanner) })
       return
     }
+    if (req.method === 'GET' && path === '/transcript') {
+      // agent transcript(orca の中央面)── worker の worktree に紐づく Claude Code session JSONL
+      // (~/.claude/projects/<munged-cwd>/*.jsonl)を読み、描画可能なイベント列に要約して返す。
+      // 真実は JSONL(Claude Code 所有)・ここは読むだけ。
+      const handle = url.searchParams.get('handle') ?? ''
+      const rec = new TerminalStore().get(handle)
+      if (!rec) {
+        send(res, 404, { error: `terminal not found: ${handle}` })
+        return
+      }
+      const munged = rec.worktreePath.replace(/[/.]/g, '-')
+      const dir = join(homedir(), '.claude', 'projects', munged)
+      if (!existsSync(dir)) {
+        send(res, 200, { events: [], note: 'session がまだ無い(agent が起動中か)' })
+        return
+      }
+      const files = readdirSync(dir).filter((f) => f.endsWith('.jsonl'))
+        .map((f) => ({ f: join(dir, f), m: statSync(join(dir, f)).mtimeMs }))
+        .sort((a, b) => b.m - a.m)
+      if (!files.length) {
+        send(res, 200, { events: [], note: 'session がまだ無い' })
+        return
+      }
+      const raw = readFileSync(files[0].f, 'utf-8').split('\n').filter(Boolean)
+      type Ev = { kind: string; text?: string; name?: string; detail?: string; ok?: boolean }
+      const events: Ev[] = []
+      const toolById = new Map<string, Ev>()
+      let model = ''
+      for (const line of raw) {
+        let d: Record<string, unknown>
+        try { d = JSON.parse(line) } catch { continue }
+        const type = d.type
+        const msg = d.message as { role?: string; model?: string; content?: unknown } | undefined
+        if (type === 'user' && msg) {
+          const content = msg.content
+          if (typeof content === 'string') {
+            if (!content.startsWith('<')) events.push({ kind: 'user', text: content.slice(0, 2000) })
+            continue
+          }
+          for (const block of (content as { type: string; content?: unknown; tool_use_id?: string; is_error?: boolean }[]) ?? []) {
+            if (block.type === 'tool_result' && block.tool_use_id) {
+              const t = toolById.get(block.tool_use_id)
+              if (t) {
+                t.ok = !block.is_error
+                const c = block.content
+                const s = typeof c === 'string' ? c
+                  : Array.isArray(c) ? c.map((x) => (x as { text?: string }).text ?? '').join(' ') : ''
+                t.detail = (t.detail ? t.detail + ' — ' : '') + s.replace(/\s+/g, ' ').slice(0, 160)
+              }
+            } else if (block.type === 'text') {
+              const s = String((block as { text?: string }).text ?? '')
+              if (s && !s.startsWith('<')) events.push({ kind: 'user', text: s.slice(0, 2000) })
+            }
+          }
+        } else if (type === 'assistant' && msg) {
+          if (msg.model) model = msg.model
+          for (const block of (msg.content as { type: string; text?: string; name?: string; id?: string; input?: Record<string, unknown> }[]) ?? []) {
+            if (block.type === 'text' && block.text) {
+              events.push({ kind: 'assistant', text: block.text.slice(0, 4000) })
+            } else if (block.type === 'tool_use') {
+              const input = block.input ?? {}
+              let name = block.name ?? 'Tool'
+              let detail = ''
+              if (name === 'Bash') {
+                detail = String(input.description ?? input.command ?? '').split('\n')[0].slice(0, 120)
+              } else if (name === 'Read' || name === 'Edit' || name === 'Write') {
+                detail = String(input.file_path ?? '').split('/').slice(-2).join('/')
+                if (name === 'Edit' || name === 'Write') {
+                  const oldS = String(input.old_string ?? ''), newS = String(input.new_string ?? input.content ?? '')
+                  const del = oldS ? oldS.split('\n').length : 0
+                  const add = newS ? newS.split('\n').length : 0
+                  detail += `  +${add} −${del}`
+                }
+              } else {
+                detail = JSON.stringify(input).slice(0, 100)
+              }
+              const ev: Ev = { kind: 'tool', name, detail }
+              events.push(ev)
+              if (block.id) toolById.set(block.id, ev)
+            } else if (block.type === 'thinking') {
+              events.push({ kind: 'thinking' })
+            }
+          }
+        }
+      }
+      // thinking は最後の1個だけ意味を持つ(進行中表示)── 途中のは落とす
+      const compact = events.filter((e, i) => e.kind !== 'thinking' || i === events.length - 1)
+      const limit = Number(url.searchParams.get('limit') ?? 120)
+      send(res, 200, {
+        events: compact.slice(-limit),
+        model,
+        cwd: rec.worktreePath,
+        branch: rec.branch,
+        sessionFile: files[0].f,
+        state: agentStates.get(handle)?.state ?? 'idle'
+      })
+      return
+    }
     if (req.method === 'GET' && path === '/gates') {
       const taskId = url.searchParams.get('taskId') ?? undefined
       const status = url.searchParams.get('status') ?? undefined
@@ -282,7 +382,11 @@ const server = createServer(async (req, res) => {
         permissionMode: body.permissionMode ?? 'bypassPermissions',
         onLog: (m) => console.log(`[spawn] ${m}`)
       })
-      const created = await runtime.createTerminal(undefined, { title: body.title })
+      // body.worktreePath 指定 = 既存 worktree への追い agent(orca の 1 worktree N agents)
+      const created = await runtime.createTerminal(undefined, {
+        title: body.title,
+        ...(body.worktreePath ? { worktreePath: String(body.worktreePath) } : {})
+      })
       if (body.prompt) {
         await runtime.sendTerminal(created.handle, { text: String(body.prompt), enter: true })
       }

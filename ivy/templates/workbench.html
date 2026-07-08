@@ -106,13 +106,6 @@
   .ade-run-log{padding:12px 16px}
   .ade-run-log pre{background:var(--o-sidebar);border:1px solid var(--o-border);border-radius:8px;
     padding:10px;font-size:11px;max-height:100%;overflow:auto;white-space:pre-wrap}
-  .ade-viewbtn{background:none;border:1px solid transparent;border-radius:6px;padding:3px 9px;font-size:12px;
-    cursor:pointer;color:var(--o-muted)}
-  .ade-viewbtn:hover{background:var(--o-accent)}
-  .ade-viewbtn.active{background:var(--o-accent);color:var(--o-fg);border-color:var(--o-border)}
-  .ade-split{display:flex;height:100%;min-height:0}
-  .ade-split > .ade-pane{flex:1;min-width:0;min-height:0;overflow:auto;display:flex;flex-direction:column}
-  .ade-split > .ade-pane iframe{width:100%;height:100%;border:0}
   .ade-steer{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--o-border);background:var(--o-sidebar)}
   .ade-steer textarea{flex:1;resize:none;height:38px;background:var(--o-card);color:var(--o-fg);
     border:1px solid var(--o-border);border-radius:6px;padding:6px 8px;font-size:12px}
@@ -120,6 +113,73 @@
   .ade-inbox pre{background:var(--o-sidebar);border:1px solid var(--o-border);border-radius:8px;padding:10px;
     font-size:11px;white-space:pre-wrap;margin:0 0 8px}
   .ade-gate{border:1px solid #d0932a;border-radius:8px;padding:8px 12px;margin:6px 14px}
+  /* Projects: repo → worktree カード → agent 行(orca sidebar 写し) */
+  .ade-proj{padding:4px 8px 4px 14px;font-size:12px;font-weight:700;display:flex;align-items:center;gap:6px}
+  .ade-proj .p{color:var(--o-muted);font-weight:400;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-wt{border:1px solid var(--o-border);border-radius:9px;margin:4px 10px;background:var(--o-card);overflow:hidden}
+  .ade-wt-h{display:flex;align-items:center;gap:7px;padding:7px 10px;cursor:pointer}
+  .ade-wt-h:hover{background:var(--o-accent)}
+  .ade-wt-h .nm{font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-wt-h .br{color:var(--o-muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-wt-h .col{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+  .ade-wt-act{display:flex;gap:3px}
+  .ade-wt-act button{background:none;border:none;color:var(--o-muted);cursor:pointer;font-size:12px;
+    border-radius:5px;padding:2px 5px}
+  .ade-wt-act button:hover{background:var(--o-accent);color:var(--o-fg)}
+  .ade-ag{display:flex;align-items:center;gap:7px;padding:5px 10px 5px 22px;cursor:pointer;font-size:12px;
+    border-top:1px solid var(--o-border)}
+  .ade-ag:hover,.ade-ag.sel{background:var(--o-accent)}
+  .ade-ag .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-ag .age{color:var(--o-muted);font-size:10px;font-variant-numeric:tabular-nums}
+  /* 中央: タブグループ(VSCode 風・orca tab-group 写し) */
+  .ade-center{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;background:var(--o-bg)}
+  .ade-groups{flex:1;min-height:0;display:flex}
+  .ade-group{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+  .ade-tabbar{display:flex;align-items:center;background:var(--o-sidebar);border-bottom:1px solid var(--o-border);
+    overflow-x:auto;min-height:34px;flex:0 0 auto}
+  .ade-tab{display:flex;align-items:center;gap:6px;padding:7px 10px;font-size:12px;cursor:pointer;
+    border-right:1px solid var(--o-border);color:var(--o-muted);white-space:nowrap;max-width:200px}
+  .ade-tab .tt{overflow:hidden;text-overflow:ellipsis}
+  .ade-tab.active{background:var(--o-bg);color:var(--o-fg)}
+  .ade-tab .x{opacity:.4;padding:0 2px;border-radius:4px}
+  .ade-tab .x:hover{opacity:1;background:var(--o-accent)}
+  .ade-tabbar .sp{margin-left:auto}
+  .ade-tabbar .tbtn{background:none;border:none;color:var(--o-muted);font-size:13px;cursor:pointer;
+    padding:4px 8px;border-radius:5px}
+  .ade-tabbar .tbtn:hover{background:var(--o-accent);color:var(--o-fg)}
+  .ade-gbody{flex:1;min-height:0;position:relative;overflow:hidden}
+  .ade-gbody > .ade-tabpane{position:absolute;inset:0;display:none;flex-direction:column;overflow:hidden}
+  .ade-gbody > .ade-tabpane.on{display:flex}
+  .ade-tabpane iframe{width:100%;height:100%;border:0;flex:1}
+  /* transcript(orca の agent 面) */
+  .ade-tr{flex:1;min-height:0;overflow:auto;padding:14px 18px;font-size:12.5px;line-height:1.55}
+  .ade-tr .u{margin:14px 0 6px;padding:8px 10px;background:var(--o-sidebar);border:1px solid var(--o-border);
+    border-radius:8px;white-space:pre-wrap}
+  .ade-tr .u::before{content:'❯ ';color:var(--o-muted)}
+  .ade-tr .a{margin:6px 0;white-space:pre-wrap}
+  .ade-tr .tl{margin:3px 0;color:var(--o-muted);font-family:ui-monospace,Menlo,monospace;font-size:11.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ade-tr .tl .err{color:var(--o-destructive)}
+  .ade-tr .think{color:var(--o-muted);font-style:italic;animation:adePulse 1.6s ease-in-out infinite}
+  @keyframes adePulse{50%{opacity:.35}}
+  .ade-status{display:flex;align-items:center;gap:10px;padding:5px 12px;border-top:1px solid var(--o-border);
+    font-size:11px;color:var(--o-muted);background:var(--o-sidebar);flex:0 0 auto}
+  /* browser タブ(orca browser-pane の最小写し) */
+  .ade-addr{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--o-border);background:var(--o-sidebar)}
+  .ade-addr input{flex:1;background:var(--o-card);color:var(--o-fg);border:1px solid var(--o-border);
+    border-radius:6px;padding:5px 9px;font-size:12px}
+  /* 右: ファイルツリー(orca 右ペイン写し) */
+  .ade-files{width:230px;flex:0 0 230px;background:var(--o-sidebar);border-left:1px solid var(--o-border);
+    overflow-y:auto;font-size:12px}
+  .ade-files-h{padding:9px 12px;font-weight:700;border-bottom:1px solid var(--o-border);display:flex;gap:6px;align-items:center}
+  .ade-files-h .p{color:var(--o-muted);font-weight:400;font-size:10px;flex:1;min-width:0;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .ade-fe{display:flex;align-items:center;gap:5px;padding:3px 8px;cursor:pointer;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .ade-fe:hover{background:var(--o-accent)}
+  .ade-fe .ic{opacity:.6;font-size:10px;width:12px;flex:0 0 12px}
+  .ade-code{flex:1;min-height:0;overflow:auto;padding:10px 14px;font-family:ui-monospace,Menlo,monospace;
+    font-size:11.5px;line-height:1.5;white-space:pre;tab-size:4}
   #left{position:absolute;left:0;top:0;bottom:0;width:300px;z-index:5;background:var(--card);
     border-right:1px solid var(--line);box-shadow:2px 0 14px rgba(0,0,0,.14);
     overflow-y:auto;display:none;flex-direction:column}
@@ -838,140 +898,205 @@
   /* ── ADE 全画面(orca 丸パクリ・2026-07-08)── 左レール(run composer + タスク + worker)
      ／右メイン(選択 worker の端末 iframe or run ログ)。真実は ~/.ivy-ade(daemon)・/api/ade proxy 越し。
      ポーリングは run が生きていて ADE 画面が前面の時だけ 4秒(orca の live 更新の簡略)。 */
-  var adeSel = null;          // {kind:'worker'|'task', handle?/id?}
-  var adeView = 'term';       // worker 選択時の main の見せ方: term|diff|inbox
-  var adeSplit = false;       // main を 端末|diff に左右分割(VSCode 風)
+  /* ADE 状態: タブグループ(orca tab-group の写し・最大2群)+ 選択 worktree。
+     tab = {type: 'tr'|'term'|'editor'|'browser'|'diff'|'task'|'runlog', key, title, ...} */
+  var adeGroups = [{tabs: [], active: -1}];
+  var adeFocusG = 0;
+  var adePanes = {};          // key -> pane DOM(group を跨いで使い回し・iframe を殺さない)
+  var adeWtSel = null;        // 選択中 worktreePath(右のファイルツリーの根)
+  var adeState = null;        // 直近の /state
   var adeTimer = null;
-  var adeComposerOpen = false, adeSpawnOpen = false;
+  var adeComposerOpen = false;
+  var adeTrTimers = {};       // transcript ポーリング key -> timer
   function adePost(rest, body){
     return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
   }
-  function mountAde(){
-    var host = document.getElementById('adeScreen');
-    fetch('/api/ade/state').then(function(r){ return r.json(); }).then(function(s){
-      if (s.error){ host.innerHTML = '<div class="ade-empty">' + escHtml(s.error) + '</div>'; return; }
-      var tasks = s.tasks || [], agents = s.agents || [], terms = s.terminals || [], runs = s.runs || [], gates = s.gates || [];
-      var live = runs.some(function(r){ return !r.done; });
-      var stByHandle = {};
-      agents.forEach(function(a){ stByHandle[a.handle] = a.state; });
-      var workers = terms.map(function(t){
-        return {handle: t.handle, branch: t.branch, repo: t.repoRoot, state: stByHandle[t.handle] || 'idle'};
-      });
-      var railTasks = tasks.map(function(t){
-        return {id: t.id, title: t.task_title || t.spec.slice(0,40), status: t.status, handle: t.assignee_handle};
-      });
-      var pendGates = gates.filter(function(g){ return g.status === 'pending'; });
-
-      var h = '<div class="ade-rail">';
-      h += '<div class="ade-rail-head">🐋 ADE <span class="sub">orca 移植・台帳駆動</span>' +
-           '<button type="button" class="ade-btn" id="adeReload" style="margin-left:auto">↻</button></div>';
-      // 新しい run
-      h += '<div class="ade-sec"><div class="ade-sec-h">新しい run ' +
-           '<button type="button" class="ade-btn cnt" id="adeCompToggle">' + (adeComposerOpen ? '−' : '+') + '</button></div>';
-      if (adeComposerOpen){
-        h += '<div class="ade-composer">' +
-          '<input id="adeRepo" placeholder="repo 絶対パス">' +
-          '<div class="rowflex"><select id="adeMode" style="flex:2">' +
-            '<option value="bypassPermissions">全自動(yolo)</option><option value="acceptEdits">編集自動</option>' +
-            '<option value="default">都度許可</option></select>' +
-            '<input id="adeConc" type="number" value="2" min="1" max="5" style="flex:1" title="同時数"></div>' +
-          '<textarea id="adeTasks" rows="4" placeholder="task spec(1行=1 task・行頭 after:N で N 行目に依存)"></textarea>' +
-          '<div class="rowflex"><button type="button" class="ade-btn primary" id="adeRun" style="flex:1">台帳に積んで run</button></div>' +
-          '</div>';
-      }
-      h += '</div>';
-      // worker を1体(coordinator なしで直接 spawn)
-      h += '<div class="ade-sec"><div class="ade-sec-h">worker を1体 ' +
-           '<button type="button" class="ade-btn cnt" id="adeSpawnToggle">' + (adeSpawnOpen ? '−' : '+') + '</button></div>';
-      if (adeSpawnOpen){
-        h += '<div class="ade-composer">' +
-          '<input id="adeSpawnRepo" placeholder="repo 絶対パス">' +
-          '<select id="adeSpawnMode"><option value="bypassPermissions">全自動(yolo)</option>' +
-            '<option value="acceptEdits">編集自動</option><option value="default">都度許可</option></select>' +
-          '<textarea id="adeSpawnPrompt" rows="3" placeholder="最初の指示(空=素の claude)"></textarea>' +
-          '<div class="rowflex"><button type="button" class="ade-btn primary" id="adeSpawnGo" style="flex:1">worktree に立てる</button></div>' +
-          '</div>';
-      }
-      h += '</div>';
-      // 決定 gate(pending)
-      if (pendGates.length){
-        h += '<div class="ade-sec"><div class="ade-sec-h">決定 gate<span class="cnt">' + pendGates.length + '</span></div>';
-        pendGates.forEach(function(g){
-          h += '<div class="ade-gate" data-gate="' + escHtml(g.id) + '">⛩ ' + escHtml(g.question) +
-            '<div class="rowflex" style="margin-top:6px"><input class="ade-gate-res" placeholder="回答" style="flex:1;background:var(--o-card);color:var(--o-fg);border:1px solid var(--o-border);border-radius:6px;padding:4px 6px">' +
-            '<button type="button" class="ade-btn primary ade-gate-go">resolve</button></div></div>';
-        });
-        h += '</div>';
-      }
-      // タスク
-      h += '<div class="ade-sec"><div class="ade-sec-h">タスク<span class="cnt">' + railTasks.length + '</span></div>';
-      if (!railTasks.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">まだ無い</div>';
-      railTasks.forEach(function(t){
-        var sel = adeSel && adeSel.kind === 'task' && adeSel.id === t.id ? ' sel' : '';
-        h += '<div class="ade-row' + sel + '" data-task="' + escHtml(t.id) + '">' +
-          '<span class="ade-dot ' + escHtml(t.status) + '"></span>' +
-          '<span class="col"><span class="nm">' + escHtml(t.title) + '</span>' +
-          '<span class="meta">' + escHtml(t.status) + (t.handle ? ' · ' + escHtml(t.handle) : '') + '</span></span></div>';
-      });
-      h += '</div>';
-      // worker
-      h += '<div class="ade-sec"><div class="ade-sec-h">worker<span class="cnt">' + workers.length + '</span></div>';
-      if (!workers.length) h += '<div class="ade-empty" style="padding:10px 14px;text-align:left">走っている worker は無い</div>';
-      workers.forEach(function(w){
-        var sel = adeSel && adeSel.kind === 'worker' && adeSel.handle === w.handle ? ' sel' : '';
-        h += '<div class="ade-row' + sel + '" data-worker="' + escHtml(w.handle) + '">' +
-          '<span class="ade-dot ' + escHtml(w.state) + '"></span>' +
-          '<span class="col"><span class="nm">' + escHtml(w.handle) + ' · ' + escHtml(w.branch) + '</span>' +
-          '<span class="meta">' + escHtml(w.state) + '</span></span></div>';
-      });
-      h += '</div></div>';   // rail 終端
-      h += '<div class="gutter" id="adeGutter"></div>';
-      h += '<div class="ade-main"><div class="ade-main-bar" id="adeMainBar"></div>' +
-           '<div class="ade-body2" id="adeBody"></div><div id="adeSteer"></div></div>';
-      host.innerHTML = h;
-
-      // rail 配線
-      document.getElementById('adeReload').onclick = mountAde;
-      document.getElementById('adeCompToggle').onclick = function(){ adeComposerOpen = !adeComposerOpen; mountAde(); };
-      document.getElementById('adeSpawnToggle').onclick = function(){ adeSpawnOpen = !adeSpawnOpen; mountAde(); };
-      if (adeComposerOpen){
-        try { document.getElementById('adeRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
-        document.getElementById('adeRun').onclick = adeStartRun;
-      }
-      if (adeSpawnOpen){
-        try { document.getElementById('adeSpawnRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
-        document.getElementById('adeSpawnGo').onclick = adeSpawnOne;
-      }
-      host.querySelectorAll('[data-task]').forEach(function(row){
-        row.onclick = function(){ adeSel = {kind:'task', id: row.dataset.task}; renderAdeMain(s); syncSel(host); };
-      });
-      host.querySelectorAll('[data-worker]').forEach(function(row){
-        row.onclick = function(){ adeSel = {kind:'worker', handle: row.dataset.worker}; adeView = 'term'; renderAdeMain(s); syncSel(host); };
-      });
-      host.querySelectorAll('[data-gate]').forEach(function(g){
-        g.querySelector('.ade-gate-go').onclick = function(){
-          adePost('gate/resolve', {gateId: g.dataset.gate, resolution: g.querySelector('.ade-gate-res').value}).then(mountAde);
-        };
-      });
-      // rail|main の可変幅
-      installGutter(document.getElementById('adeGutter'), {target: document.querySelector('#adeScreen .ade-rail'),
-        axis:'x', side:'before', min: 220, max: 0.6, container: host, store: 'ade-rail-w'});
-
-      renderAdeMain(s);
-      if (adeTimer) clearTimeout(adeTimer);
-      // 端末を見ている間はポーリングしない(iframe の再読込を避ける)
-      var watchingTerm = adeSel && adeSel.kind === 'worker' && adeView === 'term' && !adeSplit;
-      if (live && screen === 'ade' && !watchingTerm) adeTimer = setTimeout(mountAde, 4000);
-    }).catch(function(){ host.innerHTML = '<div class="ade-empty">ADE daemon に届かない ── serve を立て直す</div>'; });
+  function adeAge(ms){
+    var m = Math.floor((Date.now() - ms) / 60000);
+    if (m < 1) return 'now'; if (m < 60) return m + 'm';
+    var h = Math.floor(m / 60); if (h < 24) return h + 'h';
+    return Math.floor(h / 24) + 'd';
   }
-  function syncSel(host){
-    host.querySelectorAll('.ade-row').forEach(function(r){
-      var on = (adeSel && adeSel.kind === 'worker' && r.dataset.worker === adeSel.handle) ||
-               (adeSel && adeSel.kind === 'task' && r.dataset.task === adeSel.id);
-      r.classList.toggle('sel', !!on);
+
+  /* ── 画面骨格(1回だけ)── rail | gutter | center(tab groups) | gutter | files ── */
+  function adeSkeleton(){
+    var host = document.getElementById('adeScreen');
+    if (host.dataset.ready) return;
+    host.dataset.ready = '1';
+    host.innerHTML =
+      '<div class="ade-rail" id="adeRail"></div>' +
+      '<div class="gutter" id="adeGutter"></div>' +
+      '<div class="ade-center"><div class="ade-groups" id="adeGroupsEl"></div></div>' +
+      '<div class="gutter" id="adeGutterR"></div>' +
+      '<div class="ade-files" id="adeFiles"></div>';
+    installGutter(document.getElementById('adeGutter'), {target: document.getElementById('adeRail'),
+      axis:'x', side:'before', min: 210, max: 0.5, container: host, store: 'ade-rail-w'});
+    installGutter(document.getElementById('adeGutterR'), {target: document.getElementById('adeFiles'),
+      axis:'x', side:'after', min: 150, max: 0.5, container: host, store: 'ade-files-w'});
+    renderAdeGroups();
+  }
+
+  function mountAde(){
+    adeSkeleton();
+    fetch('/api/ade/state').then(function(r){ return r.json(); }).then(function(s){
+      adeState = s;
+      renderAdeRail(s);
+      renderAdeFiles();
+      if (adeTimer) clearTimeout(adeTimer);
+      var live = (s.runs || []).some(function(r){ return !r.done; });
+      if (live && screen === 'ade') adeTimer = setTimeout(mountAde, 5000);
+    }).catch(function(){
+      document.getElementById('adeRail').innerHTML = '<div class="ade-empty">ADE daemon に届かない ── serve を立て直す</div>';
     });
   }
+
+  /* ── 左レール: run composer / gate / Projects(repo→worktree→agents)/ タスク ── */
+  function renderAdeRail(s){
+    var rail = document.getElementById('adeRail');
+    var terms = s.terminals || [], agents = s.agents || [], tasks = s.tasks || [], gates = s.gates || [];
+    var stByHandle = {};
+    agents.forEach(function(a){ stByHandle[a.handle] = a.state; });
+    var h = '<div class="ade-rail-head">🐋 ADE <span class="sub">orca 移植</span>' +
+      '<button type="button" class="ade-btn" id="adeReload" style="margin-left:auto" title="更新">↻</button></div>';
+    // 新しい run(coordinator)
+    h += '<div class="ade-sec"><div class="ade-sec-h">新しい run ' +
+      '<button type="button" class="ade-btn cnt" id="adeCompToggle">' + (adeComposerOpen ? '−' : '+') + '</button></div>';
+    if (adeComposerOpen){
+      h += '<div class="ade-composer">' +
+        '<input id="adeRepo" placeholder="repo 絶対パス">' +
+        '<div class="rowflex"><select id="adeMode" style="flex:2">' +
+          '<option value="bypassPermissions">全自動(yolo)</option><option value="acceptEdits">編集自動</option>' +
+          '<option value="default">都度許可</option></select>' +
+          '<input id="adeConc" type="number" value="2" min="1" max="5" style="flex:1" title="同時数"></div>' +
+        '<textarea id="adeTasks" rows="4" placeholder="task spec(1行=1 task・行頭 after:N で依存)。coordinator が worktree+agent を自動配車"></textarea>' +
+        '<div class="rowflex"><button type="button" class="ade-btn primary" id="adeRun" style="flex:1">台帳に積んで run</button>' +
+        '<button type="button" class="ade-btn" id="adeOne" title="coordinator なしで worker を1体だけ立てる(task 欄の1行目を最初の指示に)">1体だけ</button></div>' +
+        '</div>';
+    }
+    h += '</div>';
+    // 決定 gate
+    gates.filter(function(g){ return g.status === 'pending'; }).forEach(function(g){
+      h += '<div class="ade-gate" data-gate="' + escHtml(g.id) + '">⛩ ' + escHtml(g.question) +
+        '<div class="rowflex" style="display:flex;gap:6px;margin-top:6px"><input class="ade-gate-res" placeholder="回答" style="flex:1;background:var(--o-card);color:var(--o-fg);border:1px solid var(--o-border);border-radius:6px;padding:4px 6px">' +
+        '<button type="button" class="ade-btn primary ade-gate-go">resolve</button></div></div>';
+    });
+    // Projects: repoRoot → worktree → agents(orca sidebar の写し)
+    var byRepo = {};
+    terms.forEach(function(t){
+      (byRepo[t.repoRoot] = byRepo[t.repoRoot] || {});
+      (byRepo[t.repoRoot][t.worktreePath] = byRepo[t.repoRoot][t.worktreePath] || []).push(t);
+    });
+    var repoKeys = Object.keys(byRepo);
+    h += '<div class="ade-sec"><div class="ade-sec-h">projects<span class="cnt">' + repoKeys.length + '</span></div>';
+    if (!repoKeys.length) h += '<div class="ade-empty" style="padding:8px 14px;text-align:left">worktree なし ── 「新しい run」か「1体だけ」で始める</div>';
+    repoKeys.forEach(function(repo){
+      var repoName = repo.split('/').pop();
+      h += '<div class="ade-proj">📁 ' + escHtml(repoName) + ' <span class="p">' + escHtml(repo) + '</span></div>';
+      Object.keys(byRepo[repo]).forEach(function(wt){
+        var ags = byRepo[repo][wt];
+        var wtName = wt.split('/').pop();
+        var branch = ags[0].branch;
+        var roll = ags.reduce(function(acc, a){
+          var st = stByHandle[a.handle] || 'idle';
+          return st === 'working' ? 'working' : (st === 'permission' && acc !== 'working' ? 'permission' : acc);
+        }, 'idle');
+        h += '<div class="ade-wt" data-wt="' + escHtml(wt) + '">' +
+          '<div class="ade-wt-h"><span class="ade-dot ' + roll + '"></span>' +
+          '<span class="col"><span class="nm">' + escHtml(wtName) + '</span><span class="br">' + escHtml(branch) + '</span></span>' +
+          '<span class="ade-wt-act">' +
+          '<button type="button" class="wt-plus" title="この worktree に agent をもう1体">＋</button>' +
+          '<button type="button" class="wt-diff" title="diff タブ">⎇</button>' +
+          '<button type="button" class="wt-term" title="生端末タブ">⌨</button>' +
+          '<button type="button" class="wt-clean" title="回収(worktree ごと)">✕</button></span></div>';
+        ags.forEach(function(a){
+          var st = stByHandle[a.handle] || 'idle';
+          h += '<div class="ade-ag" data-ag="' + escHtml(a.handle) + '" data-wt2="' + escHtml(wt) + '">' +
+            '<span class="ade-dot ' + escHtml(st) + '"></span>' +
+            '<span class="t">' + escHtml(a.title || a.handle) + '</span>' +
+            '<span class="age">' + adeAge(a.createdAt) + '</span></div>';
+        });
+        h += '</div>';
+      });
+    });
+    h += '</div>';
+    // タスク台帳
+    h += '<div class="ade-sec"><div class="ade-sec-h">タスク<span class="cnt">' + tasks.length + '</span></div>';
+    tasks.forEach(function(t){
+      h += '<div class="ade-row" data-task="' + escHtml(t.id) + '">' +
+        '<span class="ade-dot ' + escHtml(t.status) + '"></span>' +
+        '<span class="col"><span class="nm">' + escHtml(t.task_title || t.spec.slice(0,40)) + '</span>' +
+        '<span class="meta">' + escHtml(t.status) + (t.assignee_handle ? ' · ' + escHtml(t.assignee_handle) : '') + '</span></span></div>';
+    });
+    h += '</div>';
+    // run ログ
+    (s.runs || []).slice(-2).forEach(function(r0){
+      h += '<div class="ade-row" data-run="' + escHtml(r0.runId) + '"><span class="ade-dot ' + (r0.done ? 'completed' : 'working') + '"></span>' +
+        '<span class="col"><span class="nm">run ' + escHtml(r0.runId.slice(-6)) + '</span><span class="meta">' +
+        escHtml(r0.row ? r0.row.status : '?') + '</span></span></div>';
+    });
+    rail.innerHTML = h;
+
+    // 配線
+    document.getElementById('adeReload').onclick = mountAde;
+    document.getElementById('adeCompToggle').onclick = function(){ adeComposerOpen = !adeComposerOpen; renderAdeRail(adeState); };
+    if (adeComposerOpen){
+      try { document.getElementById('adeRepo').value = localStorage.getItem('ade-repo') || ''; } catch (e) {}
+      document.getElementById('adeRun').onclick = adeStartRun;
+      document.getElementById('adeOne').onclick = adeSpawnOne;
+    }
+    rail.querySelectorAll('[data-gate]').forEach(function(g){
+      g.querySelector('.ade-gate-go').onclick = function(){
+        adePost('gate/resolve', {gateId: g.dataset.gate, resolution: g.querySelector('.ade-gate-res').value}).then(mountAde);
+      };
+    });
+    rail.querySelectorAll('.ade-wt-h').forEach(function(head){
+      var wt = head.parentElement.dataset.wt;
+      var ags = (adeState.terminals || []).filter(function(t){ return t.worktreePath === wt; });
+      head.onclick = function(){ adeWtSel = wt; renderAdeFiles(); };
+      head.querySelector('.wt-plus').onclick = function(e){
+        e.stopPropagation();
+        var p = prompt('追い agent への最初の指示(空 = 素の claude)');
+        if (p === null) return;
+        adePost('spawn', {repoRoot: ags[0].repoRoot, worktreePath: wt, prompt: p, permissionMode: 'bypassPermissions'})
+          .then(function(j){ if (j.error) alert(j.error); else adeOpenTab({type:'tr', key:'tr:'+j.handle, title: j.handle, handle: j.handle}); mountAde(); });
+      };
+      head.querySelector('.wt-diff').onclick = function(e){
+        e.stopPropagation();
+        var a0 = ags[0];
+        adeOpenTab({type:'diff', key:'diff:'+a0.handle, title:'⎇ ' + wt.split('/').pop(), handle: a0.handle});
+      };
+      head.querySelector('.wt-term').onclick = function(e){
+        e.stopPropagation();
+        adeOpenTab({type:'term', key:'adeterm:'+ags[0].handle, title:'⌨ ' + ags[0].handle, handle: ags[0].handle});
+      };
+      head.querySelector('.wt-clean').onclick = function(e){
+        e.stopPropagation();
+        if (!confirm(wt.split('/').pop() + ' を回収する?(agent ' + ags.length + '体・worktree ごと)')) return;
+        var next = function(i){
+          if (i >= ags.length){ mountAde(); return; }
+          adePost('cleanup', {handle: ags[i].handle, force: true}).then(function(){ next(i+1); });
+        };
+        next(0);
+      };
+    });
+    rail.querySelectorAll('.ade-ag').forEach(function(row){
+      row.onclick = function(){
+        adeWtSel = row.dataset.wt2; renderAdeFiles();
+        adeOpenTab({type:'tr', key:'tr:'+row.dataset.ag, title: row.dataset.ag, handle: row.dataset.ag});
+      };
+    });
+    rail.querySelectorAll('[data-task]').forEach(function(row){
+      row.onclick = function(){
+        var t = (adeState.tasks || []).filter(function(x){ return x.id === row.dataset.task; })[0];
+        adeOpenTab({type:'task', key:'task:'+row.dataset.task, title: (t && t.task_title) || 'task', taskId: row.dataset.task});
+      };
+    });
+    rail.querySelectorAll('[data-run]').forEach(function(row){
+      row.onclick = function(){ adeOpenTab({type:'runlog', key:'run:'+row.dataset.run, title:'run ' + row.dataset.run.slice(-6), runId: row.dataset.run}); };
+    });
+  }
+
   function adeStartRun(){
     var repo = document.getElementById('adeRepo').value.trim();
     var lines = document.getElementById('adeTasks').value.split('\n').map(function(l){ return l.trim(); }).filter(Boolean);
@@ -992,135 +1117,310 @@
     mkNext(0);
   }
   function adeSpawnOne(){
-    var repo = document.getElementById('adeSpawnRepo').value.trim();
+    var repo = document.getElementById('adeRepo').value.trim();
     if (!repo){ alert('repo パスが要る'); return; }
     try { localStorage.setItem('ade-repo', repo); } catch (e) {}
-    var b = document.getElementById('adeSpawnGo'); b.textContent = '立てている…'; b.disabled = true;
-    adePost('spawn', {repoRoot: repo, permissionMode: document.getElementById('adeSpawnMode').value,
-      prompt: document.getElementById('adeSpawnPrompt').value})
+    var prompt0 = (document.getElementById('adeTasks').value.split('\n')[0] || '').trim();
+    adePost('spawn', {repoRoot: repo, permissionMode: document.getElementById('adeMode').value, prompt: prompt0})
       .then(function(j){
-        if (j.error){ alert('spawn 失敗: ' + j.error); b.textContent = 'worktree に立てる'; b.disabled = false; return; }
-        adeSpawnOpen = false; adeSel = {kind:'worker', handle: j.handle}; adeView = 'term'; mountAde();
+        if (j.error){ alert('spawn 失敗: ' + j.error); return; }
+        adeComposerOpen = false;
+        adeOpenTab({type:'tr', key:'tr:'+j.handle, title: j.handle, handle: j.handle});
+        mountAde();
       });
   }
-  function adeInterrupt(handle){
-    // 端末に C-c(orca の interrupt)── ADE worker の tmux は ivy-ade-<handle>
-    return fetch('/api/agentkill', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({name: 'ade-' + handle, mode: 'interrupt'})});
-  }
-  function renderAdeMain(s){
-    var bar = document.getElementById('adeMainBar'), body = document.getElementById('adeBody'), steer = document.getElementById('adeSteer');
-    if (!bar || !body) return;
-    steer.innerHTML = '';
-    if (adeSel && adeSel.kind === 'worker'){
-      var st = (s.agents||[]).reduce(function(a,x){return x.handle===adeSel.handle?x.state:a;},'idle');
-      var w = (s.terminals || []).filter(function(t){ return t.handle === adeSel.handle; })[0];
-      var vb = function(v,label){ return '<button type="button" class="ade-viewbtn' + (adeView===v?' active':'') + '" data-view="' + v + '">' + label + '</button>'; };
-      bar.innerHTML = '<span class="ade-dot ' + escHtml(st) + '"></span>' +
-        '<span class="title">' + escHtml(adeSel.handle) + (w ? ' · ' + escHtml(w.branch) : '') + '</span>' +
-        vb('term','端末') + vb('diff','diff') + vb('inbox','inbox') +
-        '<button type="button" class="ade-viewbtn' + (adeSplit?' active':'') + '" id="adeSplitBtn" title="端末｜diff を左右に分割">⇔ split</button>' +
-        '<span class="spacer"></span>' +
-        '<button type="button" class="ade-btn" id="adeIntBtn" title="C-c を送る">■ 中断</button>' +
-        '<button type="button" class="ade-btn danger" id="adeCleanBtn">回収</button>';
-      bar.querySelectorAll('[data-view]').forEach(function(b){ b.onclick = function(){ adeView = b.dataset.view; adeSplit = false; renderAdeMain(s); }; });
-      document.getElementById('adeSplitBtn').onclick = function(){ adeSplit = !adeSplit; renderAdeMain(s); };
-      document.getElementById('adeIntBtn').onclick = function(){ adeInterrupt(adeSel.handle); };
-      document.getElementById('adeCleanBtn').onclick = function(){
-        if (!confirm(adeSel.handle + ' の worktree と session を回収する?')) return;
-        adePost('cleanup', {handle: adeSel.handle}).then(function(j){
-          if (j.error && /uncommitted/.test(j.error) && confirm('未コミット変更あり。force で消す?(戻らない)'))
-            return adePost('cleanup', {handle: adeSel.handle, force: true}).then(function(){ adeSel = null; mountAde(); });
-          if (j.error) alert('失敗: ' + j.error); adeSel = null; mountAde();
-        });
-      };
-      // body
-      if (adeSplit){
-        body.innerHTML = '<div class="ade-split"><div class="ade-pane" id="adePaneL"></div>' +
-          '<div class="gutter" id="adeSplitGutter"></div><div class="ade-pane" id="adePaneR"></div></div>';
-        adeMountTerm(document.getElementById('adePaneL'));
-        adeShowDiff(document.getElementById('adePaneR'), 'ade-' + adeSel.handle);
-        installGutter(document.getElementById('adeSplitGutter'), {target: document.getElementById('adePaneL'),
-          axis:'x', side:'before', min: 200, max: 0.8, container: document.querySelector('#adeBody .ade-split'), store: 'ade-split-w'});
-      } else if (adeView === 'term'){
-        adeMountTerm(body);
-      } else if (adeView === 'diff'){
-        adeShowDiff(body, 'ade-' + adeSel.handle);
-      } else if (adeView === 'inbox'){
-        adeShowInbox(body, adeSel.handle);
+
+  /* ── タブグループ(VSCode 風)── */
+  function renderAdeGroups(){
+    var wrap = document.getElementById('adeGroupsEl');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    adeGroups.forEach(function(g, gi){
+      if (gi > 0){
+        var gut = document.createElement('div'); gut.className = 'gutter';
+        wrap.appendChild(gut);
       }
-      // steer composer(worker の端末へ送る)
-      steer.className = 'ade-steer';
-      steer.innerHTML = '<textarea id="adeSteerTx" placeholder="この worker に送る(⌘Enter or 送信)"></textarea>' +
-        '<button type="button" class="ade-btn primary" id="adeSteerGo">送信</button>';
-      var sendSteer = function(){
-        var tx = document.getElementById('adeSteerTx'); var v = tx.value; if (!v.trim()) return;
-        adePost('steer', {handle: adeSel.handle, text: v}).then(function(){ tx.value = ''; });
-      };
-      document.getElementById('adeSteerGo').onclick = sendSteer;
-      document.getElementById('adeSteerTx').addEventListener('keydown', function(e){
-        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter'){ e.preventDefault(); sendSteer(); }
+      var el = document.createElement('div'); el.className = 'ade-group'; el.dataset.g = gi;
+      var bar = document.createElement('div'); bar.className = 'ade-tabbar';
+      g.tabs.forEach(function(t, ti){
+        var tab = document.createElement('div');
+        tab.className = 'ade-tab' + (ti === g.active ? ' active' : '');
+        tab.innerHTML = '<span class="tt"></span><span class="x">×</span>';
+        tab.querySelector('.tt').textContent = t.title;
+        tab.onclick = function(){ g.active = ti; adeFocusG = gi; renderAdeGroups(); };
+        tab.querySelector('.x').onclick = function(e){ e.stopPropagation(); adeCloseTab(gi, ti); };
+        bar.appendChild(tab);
       });
-      return;
+      var sp = document.createElement('span'); sp.className = 'sp'; bar.appendChild(sp);
+      // 右端: browser+ / 反対群へ移動 / split
+      var bB = document.createElement('button'); bB.type = 'button'; bB.className = 'tbtn'; bB.textContent = '🌐';
+      bB.title = 'localhost プレビュータブ';
+      bB.onclick = function(){ adeFocusG = gi; adeOpenTab({type:'browser', key:'browser:' + Date.now(), title:'localhost', url:'http://localhost:3000'}); };
+      bar.appendChild(bB);
+      if (adeGroups.length > 1){
+        var mv = document.createElement('button'); mv.type = 'button'; mv.className = 'tbtn'; mv.textContent = '⇄';
+        mv.title = 'このタブを反対側の群へ';
+        mv.onclick = function(){ adeMoveTab(gi); };
+        bar.appendChild(mv);
+      }
+      var sb = document.createElement('button'); sb.type = 'button'; sb.className = 'tbtn';
+      sb.textContent = adeGroups.length > 1 ? '⊟' : '⊞';
+      sb.title = adeGroups.length > 1 ? '分割をやめる' : '右に分割(VSCode 風)';
+      sb.onclick = function(){ adeToggleSplit(); };
+      bar.appendChild(sb);
+      el.appendChild(bar);
+      var body = document.createElement('div'); body.className = 'ade-gbody'; body.dataset.g = gi;
+      el.appendChild(body);
+      el.addEventListener('mousedown', function(){ adeFocusG = gi; });
+      wrap.appendChild(el);
+    });
+    // pane を所属 group の body に付け替え(DOM を作り直さない ── iframe が生きたまま)
+    adeGroups.forEach(function(g, gi){
+      var body = wrap.querySelector('.ade-gbody[data-g="' + gi + '"]');
+      g.tabs.forEach(function(t, ti){
+        var pane = adePanes[t.key] || adeBuildPane(t);
+        adePanes[t.key] = pane;
+        if (pane.parentElement !== body) body.appendChild(pane);
+        pane.classList.toggle('on', ti === g.active);
+      });
+    });
+    // transcript ポーリングの棚卸し(見えているものだけ回す)
+    Object.keys(adeTrTimers).forEach(function(k){ clearTimeout(adeTrTimers[k]); delete adeTrTimers[k]; });
+    adeGroups.forEach(function(g){
+      var t = g.tabs[g.active];
+      if (t && t.type === 'tr') adePollTranscript(t);
+    });
+    if (adeGroups.length > 1){
+      var firstGroup = wrap.querySelector('.ade-group');
+      installGutter(wrap.querySelector('.gutter'), {target: firstGroup, axis:'x', side:'before',
+        min: 220, max: 0.8, container: wrap, store: 'ade-groupsplit-w'});
     }
-    if (adeSel && adeSel.kind === 'task'){
-      var t = (s.tasks || []).filter(function(x){ return x.id === adeSel.id; })[0];
-      if (!t){ bar.innerHTML = '<span class="title">task</span>'; body.innerHTML = '<div class="ade-empty">消えた</div>'; return; }
-      bar.innerHTML = '<span class="ade-dot ' + escHtml(t.status) + '"></span><span class="title">' + escHtml(t.task_title || t.id) + '</span>' +
-        '<span class="spacer"></span>' +
-        (t.status === 'completed' && t.assignee_handle ? '<button type="button" class="ade-btn primary" id="adeAdoptBtn">採用</button>' : '');
-      var res = '';
-      try { res = t.result ? JSON.stringify(JSON.parse(t.result), null, 2) : ''; } catch (e) { res = t.result || ''; }
-      body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' + escHtml(t.spec) + '</div>' +
-        (res ? '<pre>' + escHtml(res) + '</pre>' : '<div class="ade-empty" style="text-align:left">まだ結果なし(' + escHtml(t.status) + ')</div>') + '</div>';
-      var ab = document.getElementById('adeAdoptBtn');
-      if (ab) ab.onclick = function(){
-        if (!confirm(t.id + ' の branch を parent repo に no-ff merge する?')) return;
-        adePost('adopt', {taskId: t.id}).then(function(j){ alert(j.error ? '失敗: ' + j.error : '採用 ── ' + j.merged); mountAde(); });
+  }
+  function adeOpenTab(tab){
+    var g = adeGroups[Math.min(adeFocusG, adeGroups.length - 1)];
+    for (var i = 0; i < g.tabs.length; i++){
+      if (g.tabs[i].key === tab.key){ g.active = i; renderAdeGroups(); return; }
+    }
+    // 反対群に既にあればそちらを active に
+    for (var gi = 0; gi < adeGroups.length; gi++){
+      var g2 = adeGroups[gi];
+      for (var j = 0; j < g2.tabs.length; j++){
+        if (g2.tabs[j].key === tab.key){ g2.active = j; adeFocusG = gi; renderAdeGroups(); return; }
+      }
+    }
+    g.tabs.push(tab); g.active = g.tabs.length - 1;
+    renderAdeGroups();
+  }
+  function adeCloseTab(gi, ti){
+    var g = adeGroups[gi];
+    var t = g.tabs[ti];
+    if (adePanes[t.key]){ adePanes[t.key].remove(); delete adePanes[t.key]; }
+    if (adeTrTimers[t.key]){ clearTimeout(adeTrTimers[t.key]); delete adeTrTimers[t.key]; }
+    g.tabs.splice(ti, 1);
+    if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
+    if (!g.tabs.length && adeGroups.length > 1) adeGroups.splice(gi, 1);
+    renderAdeGroups();
+  }
+  function adeToggleSplit(){
+    if (adeGroups.length > 1){
+      adeGroups[0].tabs = adeGroups[0].tabs.concat(adeGroups[1].tabs);
+      if (adeGroups[0].active < 0 && adeGroups[0].tabs.length) adeGroups[0].active = 0;
+      adeGroups.splice(1, 1); adeFocusG = 0;
+    } else {
+      var g = adeGroups[0];
+      var mv = (g.active >= 0) ? g.tabs.splice(g.active, 1) : [];
+      if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
+      adeGroups.push({tabs: mv, active: mv.length ? 0 : -1});
+      adeFocusG = 1;
+    }
+    renderAdeGroups();
+  }
+  function adeMoveTab(gi){
+    var g = adeGroups[gi];
+    if (g.active < 0) return;
+    var other = adeGroups[gi === 0 ? 1 : 0];
+    var t = g.tabs.splice(g.active, 1)[0];
+    if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
+    other.tabs.push(t); other.active = other.tabs.length - 1;
+    if (!g.tabs.length){ adeGroups.splice(gi, 1); adeFocusG = 0; }
+    renderAdeGroups();
+  }
+
+  /* ── pane 生成(type 別)── */
+  function adeBuildPane(t){
+    var pane = document.createElement('div'); pane.className = 'ade-tabpane';
+    if (t.type === 'tr'){
+      pane.innerHTML = '<div class="ade-tr"></div>' +
+        '<div class="ade-status"><span class="st-dot ade-dot idle"></span><span class="st-state">idle</span>' +
+        '<span class="st-model"></span><span class="st-cwd" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis"></span>' +
+        '<button type="button" class="ade-btn st-int" title="C-c">■</button></div>' +
+        '<div class="ade-steer"><textarea placeholder="この agent に送る(⌘Enter)"></textarea>' +
+        '<button type="button" class="ade-btn primary">送信</button></div>';
+      var send = function(){
+        var tx = pane.querySelector('.ade-steer textarea');
+        if (!tx.value.trim()) return;
+        adePost('steer', {handle: t.handle, text: tx.value}).then(function(){ tx.value = ''; });
       };
-      return;
+      pane.querySelector('.ade-steer .ade-btn').onclick = send;
+      pane.querySelector('.ade-steer textarea').addEventListener('keydown', function(e){
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter'){ e.preventDefault(); send(); }
+      });
+      pane.querySelector('.st-int').onclick = function(){
+        fetch('/api/agentkill', {method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({name: 'ade-' + t.handle, mode: 'interrupt'})});
+      };
+    } else if (t.type === 'term'){
+      pane.innerHTML = '<div class="ade-empty">端末を確保中…</div>';
+      fetch('/api/term?name=' + encodeURIComponent('ade-' + t.handle)).then(function(r){ return r.json(); })
+        .then(function(j){ pane.innerHTML = j.url ? '<iframe src="' + j.url + '"></iframe>' : '<div class="ade-empty">' + escHtml(j.error || '端末を開けない') + '</div>'; });
+    } else if (t.type === 'browser'){
+      pane.innerHTML = '<div class="ade-addr"><input value="' + escHtml(t.url) + '">' +
+        '<button type="button" class="ade-btn">開く</button><button type="button" class="ade-btn" title="再読込">↻</button></div>' +
+        '<iframe src="' + escHtml(t.url) + '"></iframe>';
+      var go = function(){
+        var u = pane.querySelector('input').value.trim();
+        if (!/^https?:/.test(u)) u = 'http://' + u;
+        pane.querySelector('iframe').src = u;
+      };
+      var btns = pane.querySelectorAll('.ade-addr .ade-btn');
+      btns[0].onclick = go;
+      btns[1].onclick = function(){ pane.querySelector('iframe').src = pane.querySelector('iframe').src; };
+      pane.querySelector('input').addEventListener('keydown', function(e){ if (e.key === 'Enter') go(); });
+    } else if (t.type === 'editor'){
+      pane.innerHTML = '<div class="ade-code">読み込み中…</div>';
+      fetch('/api/file?path=' + encodeURIComponent(t.path)).then(function(r){ return r.json(); })
+        .then(function(j){
+          var el = pane.querySelector('.ade-code');
+          if (j.error){ el.textContent = j.error; return; }
+          el.textContent = j.content || '';
+        }).catch(function(){ pane.querySelector('.ade-code').textContent = '読めない'; });
+    } else if (t.type === 'diff'){
+      pane.innerHTML = '<div class="ade-tr"></div>';
+      adeRenderDiff(pane.querySelector('.ade-tr'), 'ade-' + t.handle);
+    } else if (t.type === 'task'){
+      pane.innerHTML = '<div class="ade-tr"></div>';
+      adeRenderTask(pane.querySelector('.ade-tr'), t.taskId);
+    } else if (t.type === 'runlog'){
+      pane.innerHTML = '<div class="ade-run-log" style="flex:1;overflow:auto"></div>';
+      adeRenderRunlog(pane.querySelector('.ade-run-log'), t.runId);
     }
-    // 無選択 = 最新 run のログ + inbox
-    var r0 = (s.runs || [])[s.runs.length - 1];
-    bar.innerHTML = '<span class="title">' + (r0 ? 'run ' + escHtml(r0.runId) : 'ADE') + '</span>' +
-      '<button type="button" class="ade-viewbtn active" id="adeInboxBtn">inbox</button>' +
-      (r0 && !r0.done ? '<span class="spacer"></span><button type="button" class="ade-btn danger" id="adeStopBtn">stop</button>' : '');
-    if (!r0){ body.innerHTML = '<div class="ade-empty">左の「新しい run」で repo と task を積んで走らせる。<br>「worker を1体」で coordinator なしに1体だけ立てることもできる。<br>左レールの worker を選ぶと端末・diff・inbox がここに出る。</div>'; }
-    else {
-      body.innerHTML = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' +
-        escHtml(r0.repoRoot) + ' — ' + escHtml(r0.row ? r0.row.status : '?') + '</div>' +
-        '<pre>' + escHtml((r0.log || []).join('\n')) + '</pre></div>';
-    }
-    var ib = document.getElementById('adeInboxBtn'); if (ib) ib.onclick = function(){ adeShowInbox(body, null); };
-    var sb = document.getElementById('adeStopBtn');
-    if (sb) sb.onclick = function(){ adePost('run/stop', {runId: r0.runId}).then(mountAde); };
+    return pane;
   }
-  function adeMountTerm(el){
-    el.innerHTML = '<div class="ade-empty">端末を確保中…</div>';
-    fetch('/api/term?name=' + encodeURIComponent('ade-' + adeSel.handle)).then(function(r){ return r.json(); })
-      .then(function(j){ el.innerHTML = j.url ? '<iframe src="' + j.url + '"></iframe>' : '<div class="ade-empty">' + escHtml(j.error || '端末を開けない') + '</div>'; })
-      .catch(function(){ el.innerHTML = '<div class="ade-empty">端末 API に届かない</div>'; });
+
+  /* ── transcript(orca の中央面)── 3秒ポーリング(表示中のみ)── */
+  function adePollTranscript(t){
+    var pane = adePanes[t.key];
+    if (!pane || !pane.classList.contains('on') || screen !== 'ade'){ return; }
+    fetch('/api/ade/transcript?handle=' + encodeURIComponent(t.handle)).then(function(r){ return r.json(); })
+      .then(function(j){
+        var tr = pane.querySelector('.ade-tr');
+        if (j.error){ tr.innerHTML = '<div class="ade-empty">' + escHtml(j.error) + '</div>'; return; }
+        var atBottom = tr.scrollHeight - tr.scrollTop - tr.clientHeight < 60;
+        var h = '';
+        (j.events || []).forEach(function(ev){
+          if (ev.kind === 'user') h += '<div class="u">' + escHtml(ev.text || '') + '</div>';
+          else if (ev.kind === 'assistant') h += '<div class="a">' + escHtml(ev.text || '') + '</div>';
+          else if (ev.kind === 'thinking') h += '<div class="think">✳ Thinking…</div>';
+          else if (ev.kind === 'tool'){
+            var label = ev.name === 'Bash' ? 'Ran shell' : (ev.name === 'Edit' || ev.name === 'Write' ? 'Update' : ev.name);
+            h += '<div class="tl">⏺ ' + escHtml(label) + '(' + escHtml(ev.detail || '') + ')' +
+              (ev.ok === false ? ' <span class="err">✗</span>' : '') + '</div>';
+          }
+        });
+        if (!h) h = '<div class="ade-empty">' + escHtml(j.note || 'まだ何も無い') + '</div>';
+        tr.innerHTML = h;
+        if (atBottom) tr.scrollTop = tr.scrollHeight;
+        // status strip
+        var st = j.state || 'idle';
+        pane.querySelector('.st-dot').className = 'st-dot ade-dot ' + st;
+        pane.querySelector('.st-state').textContent = st + (st === 'working' ? '(中断=■)' : '');
+        pane.querySelector('.st-model').textContent = j.model || '';
+        pane.querySelector('.st-cwd').textContent = (j.branch ? j.branch + ' · ' : '') + (j.cwd || '');
+      }).catch(function(){});
+    adeTrTimers[t.key] = setTimeout(function(){ adePollTranscript(t); }, 3000);
   }
-  function adeShowInbox(el, handle){
-    el.innerHTML = '<div class="ade-empty">inbox を取得中…</div>';
-    fetch('/api/ade/messages' + (handle ? '?handle=' + encodeURIComponent(handle) : '')).then(function(r){ return r.json(); }).then(function(j){
-      var banners = j.banners || [];
-      if (!banners.length){ el.innerHTML = '<div class="ade-empty">メッセージなし</div>'; return; }
-      el.innerHTML = '<div class="ade-inbox">' + banners.map(function(b){ return '<pre>' + escHtml(b) + '</pre>'; }).join('') + '</div>';
-    }).catch(function(){ el.innerHTML = '<div class="ade-empty">inbox API に届かない</div>'; });
-  }
-  function adeShowDiff(body, name){
-    body.innerHTML = '<div class="ade-empty">diff を取得中…</div>';
+
+  function adeRenderDiff(el, name){
+    el.innerHTML = '<div class="ade-empty">diff を取得中…</div>';
     fetch('/api/agentdiff?name=' + encodeURIComponent(name)).then(function(r){ return r.json(); }).then(function(j){
-      if (j.error){ body.innerHTML = '<div class="ade-empty">' + escHtml(j.error) + '</div>'; return; }
-      if (!j.git){ body.innerHTML = '<div class="ade-empty">git 外</div>'; return; }
-      var html = '<div class="ade-run-log"><div style="color:var(--o-muted);margin-bottom:6px">' + escHtml(j.branch || '') + '(基準 ' + escHtml(j.base || '') + ')</div>';
-      (j.files || []).forEach(function(f){ html += '<div style="color:var(--o-added)">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>'; });
-      (j.untracked || []).forEach(function(p){ html += '<div style="color:var(--o-added)">new  ' + escHtml(p) + '</div>'; });
-      if (!(j.files||[]).length && !(j.untracked||[]).length) html += '<div class="ade-empty" style="text-align:left">変更なし</div>';
-      if (j.patch) html += '<pre>' + escHtml(j.patch) + '</pre>';
-      body.innerHTML = html + '</div>';
-    }).catch(function(){ body.innerHTML = '<div class="ade-empty">diff API に届かない</div>'; });
+      if (j.error){ el.innerHTML = '<div class="ade-empty">' + escHtml(j.error) + '</div>'; return; }
+      if (!j.git){ el.innerHTML = '<div class="ade-empty">git 外</div>'; return; }
+      var h = '<div style="color:var(--o-muted);margin-bottom:6px">' + escHtml(j.branch || '') + '(基準 ' + escHtml(j.base || '') + ')</div>';
+      (j.files || []).forEach(function(f){ h += '<div class="tl" style="color:var(--o-added)">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>'; });
+      (j.untracked || []).forEach(function(p){ h += '<div class="tl" style="color:var(--o-added)">new  ' + escHtml(p) + '</div>'; });
+      if (!(j.files||[]).length && !(j.untracked||[]).length) h += '<div class="ade-empty" style="text-align:left">変更なし</div>';
+      if (j.patch) h += '<pre style="font-size:11px;white-space:pre-wrap">' + (j.patch.split('\n').map(function(l){
+        var c = l.charAt(0) === '+' ? 'color:var(--o-added)' : (l.charAt(0) === '-' ? 'color:var(--o-destructive)' : '');
+        return c ? '<span style="' + c + '">' + escHtml(l) + '</span>' : escHtml(l);
+      }).join('\n')) + '</pre>';
+      el.innerHTML = h;
+    }).catch(function(){ el.innerHTML = '<div class="ade-empty">diff API に届かない</div>'; });
+  }
+  function adeRenderTask(el, taskId){
+    var t = ((adeState || {}).tasks || []).filter(function(x){ return x.id === taskId; })[0];
+    if (!t){ el.innerHTML = '<div class="ade-empty">task が見つからない</div>'; return; }
+    var res = '';
+    try { res = t.result ? JSON.stringify(JSON.parse(t.result), null, 2) : ''; } catch (e) { res = t.result || ''; }
+    el.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:8px">' +
+      '<span class="ade-dot ' + escHtml(t.status) + '"></span><b>' + escHtml(t.task_title || t.id) + '</b>' +
+      '<span style="color:var(--o-muted)">' + escHtml(t.status) + '</span><span style="flex:1"></span>' +
+      (t.status === 'completed' && t.assignee_handle ? '<button type="button" class="ade-btn primary" id="tAdopt">採用(no-ff merge)</button>' : '') + '</div>' +
+      '<div class="u">' + escHtml(t.spec) + '</div>' +
+      (res ? '<pre style="font-size:11px;white-space:pre-wrap">' + escHtml(res) + '</pre>' : '');
+    var ab = el.querySelector('#tAdopt');
+    if (ab) ab.onclick = function(){
+      if (!confirm(t.id + ' の branch を parent repo に no-ff merge する?')) return;
+      adePost('adopt', {taskId: t.id}).then(function(j){ alert(j.error ? '失敗: ' + j.error : '採用 ── ' + j.merged); mountAde(); });
+    };
+  }
+  function adeRenderRunlog(el, runId){
+    var r0 = ((adeState || {}).runs || []).filter(function(x){ return x.runId === runId; })[0];
+    if (!r0){ el.innerHTML = '<div class="ade-empty">run が見つからない</div>'; return; }
+    el.innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><b>run ' + escHtml(r0.runId) + '</b>' +
+      '<span style="color:var(--o-muted)">' + escHtml(r0.row ? r0.row.status : '?') + ' · ' + escHtml(r0.repoRoot) + '</span>' +
+      (!r0.done ? '<span style="flex:1"></span><button type="button" class="ade-btn danger" id="rStop">stop</button>' : '') + '</div>' +
+      '<pre>' + escHtml((r0.log || []).join('\n')) + '</pre>';
+    var sb = el.querySelector('#rStop');
+    if (sb) sb.onclick = function(){ adePost('run/stop', {runId: runId}).then(mountAde); };
+  }
+
+  /* ── 右: 選択 worktree のファイルツリー(orca 右ペイン)── click でエディタタブ ── */
+  function renderAdeFiles(){
+    var host = document.getElementById('adeFiles');
+    if (!host) return;
+    if (!adeWtSel){
+      var terms = ((adeState || {}).terminals || []);
+      if (terms.length) adeWtSel = terms[0].worktreePath;
+    }
+    if (!adeWtSel){ host.innerHTML = '<div class="ade-empty">worktree を選ぶとここにファイルが出る</div>'; return; }
+    host.innerHTML = '<div class="ade-files-h">📂 ' + escHtml(adeWtSel.split('/').pop()) +
+      '<span class="p">' + escHtml(adeWtSel) + '</span></div><div class="ade-ftree"></div>';
+    adeLsInto(host.querySelector('.ade-ftree'), adeWtSel, 0);
+  }
+  function adeLsInto(box, path, depth){
+    fetch('/api/ls?path=' + encodeURIComponent(path)).then(function(r){ return r.json(); }).then(function(j){
+      (j.entries || []).forEach(function(e){
+        var epath = (j.path || path) + '/' + e.name;
+        var row = document.createElement('div'); row.className = 'ade-fe';
+        row.style.paddingLeft = (8 + depth * 14) + 'px';
+        row.innerHTML = '<span class="ic">' + (e.dir ? '▸' : '·') + '</span><span></span>';
+        row.lastChild.textContent = e.name;
+        box.appendChild(row);
+        if (e.dir){
+          var sub = document.createElement('div'); sub.style.display = 'none'; box.appendChild(sub);
+          row.onclick = function(){
+            var open = sub.style.display !== 'none';
+            sub.style.display = open ? 'none' : '';
+            row.querySelector('.ic').textContent = open ? '▸' : '▾';
+            if (!open && !sub.dataset.loaded){ sub.dataset.loaded = '1'; adeLsInto(sub, epath, depth + 1); }
+          };
+        } else {
+          row.onclick = function(){
+            adeOpenTab({type:'editor', key:'ed:' + epath, title: e.name, path: epath});
+          };
+        }
+      });
+    }).catch(function(){});
   }
 
   /* Agents 節は注記画面から撤去(owner 2026-07-08)── agent 操作は ADE 画面へ一本化。
