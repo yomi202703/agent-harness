@@ -101,8 +101,16 @@
       <div class="opt">(a) ①を試して足りればそれで終い / (b) ①を飛ばして薄い殻を作る(ADE 再設計後)/ (c) やらない(Chrome のまま)</div>
       <div class="from">← owner 端末発話(2026-07-08)。①の実測結果を刺してほしい。</div></div>
     <div class="node open" data-k="A-ade-redesign"><div class="q">P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI が良いかも。そうなると ADE 側 server もちゃんと設計するべき。じゃないと worktree 機能とか使えない」「orca はマジで元のものを丸ごとパクる level でも良いかも」</div>
-      <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。次の一歩 = orca の設計をもう一度精読し、「丸ごと写す」場合に ivy へ入る物の設計図を1枚(仕組み図 view)にして、ここに刺せる形で出す。写す候補(今日の解析の記憶から): task queue と agent lifecycle の状態機械・workspace(worktree)管理の一級化・diff/merge の PR 型 UI。設計図が出たら取捨をあなたが刺す。</div>
+      <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。</div>
+      <div class="a">見取り図を焼いた(2026-07-08 夕): <b>ivy-logic-ade-20260708.html</b>(view 選択 box に出る)── orca の実行系5系統(仕事の台帳 / 状態は報告させる / worktree 系譜の永続化 / PR 型採用 / 実行の所有)を一次ソース検算つきで解剖し、各系統に「ivy の今」を並置。要旨: ①台帳(依存つきキュー+失敗の回線遮断+収束判定)が最大の欠落 ②状態3層「推論」は hook「報告」に置換できる ③worktree 系譜の永続化が今日の事故の恒久対策 ④PR 型は remote の無い repo では翻訳が要る ⑤実行の所有は tmux で既に同等(写す必要薄)。取捨は下の2問で刺す。</div>
       <div class="from">← Q-live-conv の畳みから分岐(2026-07-08)。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-ade-scope"><div class="q">「丸ごとパクる」の実体はどれか? ── 写し方で工数と性格が全く違う</div>
+        <div class="opt">(a) 設計を忠実に写し、ivy の器(python stdlib+tmux+単一 file)で再実装 ── 台帳は SQLite(stdlib 同梱)が使える / (b) orca のコード(daemon/coordinator)をそのまま持ち込む ── Node/Electron 依存が ivy に入る / (c) orca アプリ自体を ADE として使い、ivy は判断面(view/木)に徹する ── 以前 (f) 案で見送った線の再訪</div></div>
+      <div class="node open" data-k="Q-ade-order"><div class="q">どの系統から写すか? ── 全部一気は事故る。1手目を決める</div>
+        <div class="a">事実: 今日の実害(隔離喪失・cleanup 不能・比較の退化)に直結するのは「③worktree 系譜の永続化」と「①台帳(失敗管理・収束判定)」。②状態の hook 化は独立に小さく試せる。④PR 型は remote 前提の翻訳設計が先に要るので最後が自然。</div>
+        <div class="opt">(a) ③系譜 → ①台帳 → ②hook → ④採用 / (b) ①台帳から(fan-out を核から立て直す)/ (c) ②hook だけ先に小さく(推論廃止の効果を測る)</div></div>
+    </div>
     <div class="node done" data-k="Q-live-conv"><div class="q">主会話を poll から「workbench 内の生き session」へ移すか? ── 移さない(owner 2026-07-08)。会話は外 CLI・Conversation は残す</div>
       <div class="a"><span class="you">owner「うーん。でも確かに、画面がギチギチになっているんだよな。。。。agentは外cliにいる方が良いかもだが、そうなるとADE側serverもちゃんと設計するべきですね。じゃないとworktree機能とか使えないし。」「ここにあるagentとのチャット画面自体は残しておいて問題ないと思います。ここまできて思ったことは、lavish + ivyで統合、そしてorcaはマジで元のものを丸ごとパクるlevelみたいなのでも良いかもなって思いました。」</span> → 決着: (c) 系 ── 主会話は外 CLI(poll 維持)・Conversation 残置・全面移行はしない(画面がギチギチになる)。方向の言語化: 注釈と意思決定の面 = lavish+ivy の統合(いまの形)・agent 実行の面 = orca を忠実に写す ── 後者が新しい P1(上の A-ade-redesign)。サイドバー右移動は保留(ギチギチ問題は ADE 再設計と一緒に見る)。</div>
       <div class="a"><span class="you">owner「今pollで会話をしているが、別にpoll必要なくね?このserver上で会話すれば良くね。もちろん刺せる前提でね。多分そっちの方が画面分割とかめっちゃ機能しやすい。…コマンドとかもちゃんと機能するように移植する必要がありますね。…html画面表示場所を独立させておく必要もないかもしれませんね。」「私の想定としては、画面2分割splitで右側は刺せる、左側は完全にエミュレーターと同じ機能みたいな感じ?」「今ある左サイドバー表示は右サイドバーにした方が良いかもしれません。」</span></div>
