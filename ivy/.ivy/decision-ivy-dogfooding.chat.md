@@ -117,3 +117,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 届いていた ── 起きなかったのは私の watcher。原因は「畳む前に watcher を立て直す」という私の手順ミスで、その1回のミスで刺しが恒久に検知されなくなる脆い設計だった。snapshot 比較方式に直したので、以後は順序を間違えても起きる(bugs に2件目として記録)。刺しへの回答: ①TODO は朝の commit で更新済み。ただし木の実行キュー側の同期が漏れていた ── 今回追完し、review genre(gate 3問)・multisession(gate 2問)・fold-worker(4疑問)を「あなたが刺す問い」として実行キューにぶら下げた。「grillしていこうかな」の通り、次はそこを刺してほしい。②Enter が日本語変換確定で queue に行く件 → gen=7 で修正(isComposing 無視)。③この box へのスクショ D&D → 機能するようにした(添付は .ivy/attachments に保存され参照が挿入される)。④⌘Enter で送信 → 対応。⑤上部の選択 box → 半分に。⑥ADE 画面 = 左上 ☰ を押すと出る overlay サイドバーの「Agents」節(spawn・状態・diff・kill が全部そこ)。Cmd-R で反映。
+
+## agent
+昼2便、畳んだ。①あなたの記憶は正しかった ── lab_akatsuki に review-reason-direction.html が実在(反応×合理性のタグ組合せで束ね、集合ごとに「見てほしい論点」付き)。review genre はこれの一般化から作る。束ね方の3択を木(Q-rv-grouping2)に置いたので刺してほしい。②workbench も lavish カードにした(gen=8)── Files ツリーでも何でも ⌥クリックでカードが開き、Queue で pill になる。自由記述を退役するかは Q-freeform-retire に(添付の落とし先という仕事が残っているため即断しなかった)。③fold-worker の件、あなたの指摘が刺さった ── 内部語のまま承認を取っていた。「畳み係の外注: 刺しが来た時だけ使い捨て AI を起こして畳ませ、常駐をやめて token を節約する案」と言い直したので、木で承認し直してほしい。④複数セッション=複数 repo 並行、は今の器がほぼ充足(repo ごと server+:8090 集約+view ごと会話)。残りは他 repo の server 立て直しと watcher 起動の運用だけ ── lab_akatsuki で実証するのが次の一手。⑤Enter の修正が効いていて良かった。クイックキーの実戦結果も待っている。

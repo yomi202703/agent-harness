@@ -149,9 +149,7 @@
 
   /* ── 刺し層 CSS(刺し層 UI 用・見本 .ivy/logic-ivy.html と同型)── */
   body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
-  body.anno .anno-ui, body.anno .anno-ui *{cursor:auto}
-  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
-  .snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px}
+  /* 旧 inline 注記欄(.anno-ui/.snote)は gen=8 で lavish カードに置換 ── CSS は刺し層が持つ */
   textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical}
   .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
   .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
@@ -159,7 +157,7 @@
   .send:active{transform:translateY(1px)}
   .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
     padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
-  @media print{.poll-dead,.strike-save,.send,.anno-ui,.sfree{display:none}}
+  @media print{.poll-dead,.strike-save,.send,.sfree{display:none}}
 
   /* workbench 適応: 送信は右上ヘッダの1個だけ(owner 刺し 2026-07-07)──
      刺し層が作る自分用の浮き送信ボタンは出さない(ivy:send を自分にも撒いて送る)。
