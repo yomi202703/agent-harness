@@ -228,6 +228,10 @@
               <option value="default">権限: 都度確認</option>
               <option value="plan">権限: plan(読むだけ)</option>
             </select>
+            <select id="spawnEsc" class="spawn-in" title="行き詰まった時の振る舞い(owner 刺し 2026-07-08 ── orca の yolo 相当)">
+              <option value="normal">詰まったら: 木に質問を立てて続行</option>
+              <option value="yolo">詰まっても: 聞かず仮決めで完走</option>
+            </select>
             <select id="spawnCount" class="spawn-in" title="体数(2以上=orca 式 fan-out・各自 worktree 隔離で同じプロンプトを並走)">
               <option value="1">1体</option><option value="2">⚡2体</option><option value="3">⚡3体</option>
               <option value="4">⚡4体</option><option value="5">⚡5体</option>
@@ -765,10 +769,17 @@
   document.getElementById('spawnGo').addEventListener('click', function(){
     var repo = currentRepo();
     var count = parseInt(document.getElementById('spawnCount').value, 10) || 1;
+    // エスカレーション方針(owner 刺し 2026-07-08)── prompt に方針文を前置して焼き込む。
+    // normal = 困ったら人を待たず grill 木に開いた問いを1ノード足して先へ / yolo = 一切聞かず仮決め完走。
+    var ESC = {
+      normal: '【行き詰まった時の方針】人間の判断が要る所で止まらないこと。作業対象 repo の .ivy/(旧 .lavish/)にある decision-*.html(grill の木)に「開いた問い」ノードを1つ追記して質問を残し、残りの作業を続けて完了させる。木が無ければ TODO.md に1行で問いを起票する。それ以外の方法で人間に質問しない。\n\n',
+      yolo: '【行き詰まった時の方針】人間へのエスカレーションを一切しない。判断が要る所は自分で仮決めして最後まで完走し、仮決めした点は commit メッセージに「仮決め:」として列挙する。\n\n'
+    };
+    var basePrompt = document.getElementById('spawnPrompt').value;
     var body = {
       name: document.getElementById('spawnName').value.trim(),
       cwd: document.getElementById('spawnCwd').value.trim() || (repo ? repo.path : ''),
-      prompt: document.getElementById('spawnPrompt').value,
+      prompt: basePrompt ? ESC[document.getElementById('spawnEsc').value] + basePrompt : basePrompt,
       permission_mode: document.getElementById('spawnMode').value,
       worktree: document.getElementById('spawnWorktree').checked,
       count: count
