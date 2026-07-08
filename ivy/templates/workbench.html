@@ -174,25 +174,7 @@
 
   footer{padding:6px 14px;color:var(--muted);font-size:11px;border-top:1px solid var(--line);flex:0 0 auto}
 
-  /* ── agent チャット面(右 overlay サイドバー・イベント駆動・独立送信・owner O-chat-sidebar)── */
-  #chatToggle{position:relative}
-  #chatToggle .dot{position:absolute;top:0;right:2px;width:8px;height:8px;border-radius:50%;background:#e34948;display:none}
-  #chatToggle.unread .dot{display:block}
-  #chat{position:absolute;right:0;top:0;bottom:0;width:360px;max-width:72vw;z-index:6;background:var(--card);
-    border-left:1px solid var(--line);box-shadow:-2px 0 14px rgba(0,0,0,.14);display:none;flex-direction:column}
-  #chat.open{display:flex}
-  #chatLog{flex:1;min-height:0;overflow-y:auto;padding:10px 12px;display:flex;flex-direction:column}
-  .cmsg{margin:5px 0;padding:6px 10px;border-radius:9px;max-width:92%;font-size:12.5px}
-  .cmsg.agent{background:#eef3f8}
-  .cmsg.you{background:#eef6f1;align-self:flex-end}
-  .cmsg .who{font-size:10px;color:var(--muted);margin-bottom:1px}
-  .cmsg .md-body{font-size:12.5px;line-height:1.55}
-  .chat-empty{color:var(--muted);font-size:12px;padding:8px 4px}
-  #chatInput{border:0;border-top:1px solid var(--line);padding:8px 10px;font-family:inherit;font-size:12.5px;resize:none;height:62px;color:var(--ink)}
-  .chat-actions{display:flex;justify-content:space-between;align-items:center;padding:8px 10px 10px}
-  .chat-send{background:var(--accent);color:#fff;border:0;border-radius:7px;
-    padding:5px 16px;font-size:12.5px;font-weight:700;cursor:pointer;font-family:inherit}
-  #chat.dragover{outline:2px dashed var(--accent);outline-offset:-4px}
+  /* agent チャットは view 内 Conversation(lavish chrome)へ一本化 ── 旧 💬 サイドバーの CSS は撤去(owner 刺し 2026-07-08)。 */
 
   /* ── 差分パネル(前の版と今の版で何が変わったか・owner O-prevdiff)── */
   #diffPanel{position:absolute;inset:0;background:var(--card);z-index:4;display:none;flex-direction:column}
@@ -222,9 +204,7 @@
       <h1>Ivy</h1>
       <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
     </div>
-    <div class="top-actions">
-      <button type="button" id="chatToggle" class="rescan-btn" title="agent チャット">💬<span class="dot"></span></button>
-    </div>
+    <div class="top-actions"></div>
   </div>
 </header>
 <main data-strikes=".ivy/workbench.strikes.md"
@@ -295,18 +275,8 @@
         <div id="diffBody"></div>
       </div>
     </div>
-    <div id="chat">
-      <div class="pane-head">
-        <span class="pane-title">agent チャット</span>
-        <button type="button" id="chatClose" class="collapse-btn" title="閉じる">✕</button>
-      </div>
-      <div id="chatLog"></div>
-      <textarea id="chatInput" placeholder="agent に送る(端末を見ずここで会話)…"></textarea>
-      <div class="chat-actions">
-        <button type="button" id="chatAttach" class="diff-btn" title="ファイル添付(📎 か D&D)">📎 添付</button>
-        <button type="button" id="chatSend" class="chat-send">送信 ↩</button>
-      </div>
-    </div>
+<!-- agent チャットは view 内の Conversation(lavish chrome・gen=5)に一本化。ivy 独自の 💬 サイドバーは
+     撤去した(owner 刺し 2026-07-08「チャット場所が2箇所あるのが気になる」+ lavish 準拠方針)。 -->
   </div>
 </main>
 <footer>⌥クリックで workbench への刺し・view へは直接書き込み。右上の送信1つで、書いた分だけ全ペインまとめて各 strikes へ届く</footer>
@@ -1188,101 +1158,9 @@
       .catch(function(){ b.textContent = 'lavish'; b.disabled = false; alert('lavish 口が開けない(server に届かない)'); });
   });
 
-  /* ── agent チャット面(右 overlay・イベント駆動表示・右下 view 送信とは独立した送信・owner O-chat-sidebar)──
-     表示 = .ivy/agent-chat.md(agent が「## agent」で追記)。送信 = 人の文を .ivy/agent-chat.md に「## you」で
-     足し、.ivy/agent-chat.strikes.md へ書いて watcher を起こす(agent が拾って agent-chat.md に返し strikes を空にする)。
-     ポーリングは作らない ── focus 復帰(visibilitychange)と送信直後にだけ引き直す。 */
-  var CHAT_SRC = '.ivy/agent-chat.md', CHAT_STRIKES = '.ivy/agent-chat.strikes.md';
-  var chatEl = document.getElementById('chat'), chatLog = document.getElementById('chatLog');
-  var chatToggle = document.getElementById('chatToggle'), chatInput = document.getElementById('chatInput');
-  var chatOpen = false, chatSeen = '';
-  function renderChat(text){
-    chatLog.innerHTML = '';
-    var parts = text.split(/^##\s+(agent|you)\s*$/m);   // [pre, role, body, role, body, ...]
-    var any = false;
-    for (var i = 1; i < parts.length; i += 2){
-      var role = parts[i], body = (parts[i + 1] || '').trim();
-      if (!body) continue;
-      any = true;
-      var d = document.createElement('div');
-      d.className = 'cmsg ' + (role === 'you' ? 'you' : 'agent');
-      d.innerHTML = '<div class="who">' + (role === 'you' ? 'あなた' : 'agent') + '</div>' +
-        '<div class="md-body">' + mdRender(body) + '</div>';
-      chatLog.appendChild(d);
-    }
-    if (!any) chatLog.innerHTML = '<div class="chat-empty">まだ会話がない。下に書いて送ると agent が起きて返す。</div>';
-    chatLog.scrollTop = chatLog.scrollHeight;
-  }
-  function loadChat(markRead){
-    fetch(bust('/file?src=' + encodeURIComponent(CHAT_SRC)))
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(j){
-        if (!j) return;
-        renderChat(j.content || '');
-        if (!chatOpen && j.content && j.content !== chatSeen) chatToggle.classList.add('unread');
-        if (markRead){ chatSeen = j.content || ''; chatToggle.classList.remove('unread'); }
-      }).catch(function(){});
-  }
-  function saveMd(src, content, baseSha){
-    return fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({src: src, base_sha: baseSha, content: content})});
-  }
-  function readMd(src){
-    return fetch('/file?src=' + encodeURIComponent(src))
-      .then(function(r){ return r.ok ? r.json() : {content: '', sha: null}; });
-  }
-  function toggleChat(){ chatOpen = !chatOpen; chatEl.classList.toggle('open', chatOpen); if (chatOpen) loadChat(true); }
-  chatToggle.addEventListener('click', toggleChat);
-  document.getElementById('chatClose').addEventListener('click', toggleChat);
-  document.getElementById('chatSend').addEventListener('click', function(){
-    var msg = chatInput.value.trim();
-    if (!msg) return;
-    chatInput.value = '';
-    // ログは追記専用(read-modify-write だと競合で取りこぼす)。その後 strikes で watcher を起こす。
-    fetch('/api/chatappend', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({src: CHAT_SRC, role: 'you', text: msg})})
-      .then(function(){ return readMd(CHAT_STRIKES); })
-      .then(function(st){ return saveMd(CHAT_STRIKES, msg + '\n', st.sha); })
-      .then(function(){ loadChat(true); }).catch(function(){ loadChat(true); });
-  });
-  chatInput.addEventListener('keydown', function(e){
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') document.getElementById('chatSend').click();
-  });
-  /* チャットへの添付 ── 📎 と D&D。/api/upload に上げて chatInput に参照を挿す(送信でメッセージに含まれる)。 */
-  function chatAttach(f){
-    var reader = new FileReader();
-    reader.onload = function(){
-      var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
-      fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({name: f.name, data_b64: b64})})
-        .then(function(r){ return r.json(); })
-        .then(function(j){
-          var isImg = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name);
-          chatInput.value += (chatInput.value ? ' ' : '') + (isImg ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')');
-          chatInput.focus();
-        }).catch(function(){});
-    };
-    reader.readAsDataURL(f);
-  }
-  var chatPicker = document.createElement('input');
-  chatPicker.type = 'file'; chatPicker.multiple = true; chatPicker.style.display = 'none';
-  document.body.appendChild(chatPicker);
-  chatPicker.addEventListener('change', function(){ Array.prototype.forEach.call(chatPicker.files, chatAttach); chatPicker.value = ''; });
-  document.getElementById('chatAttach').addEventListener('click', function(){ chatPicker.click(); });
-  chatEl.addEventListener('dragover', function(e){ e.preventDefault(); chatEl.classList.add('dragover'); });
-  chatEl.addEventListener('dragleave', function(){ chatEl.classList.remove('dragover'); });
-  chatEl.addEventListener('drop', function(e){
-    e.preventDefault(); e.stopPropagation();          // workbench 全体の drop に二重で拾わせない
-    chatEl.classList.remove('dragover');
-    var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');
-    if (ivyPath){ chatInput.value += (chatInput.value ? ' ' : '') + ivyPath; chatInput.focus(); return; }
-    var files = (e.dataTransfer && e.dataTransfer.files) || [];
-    Array.prototype.forEach.call(files, chatAttach);
-  });
-  document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible') loadChat(chatOpen);
-  });
-  loadChat(false);
+  /* agent チャットは view 内 Conversation(lavish chrome・gen=5)へ一本化。
+     旧 💬 サイドバー(agent-chat.md・chatappend)は撤去(owner 刺し 2026-07-08)。
+     各 view の会話は <view>.chat.md、送信は刺し層(Send to Agent)経由。 */
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();

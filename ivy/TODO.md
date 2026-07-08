@@ -7,6 +7,7 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 ## Active(優先順)
 - P0 (済→追認待ち) v3 = lavish chrome 移植(gen=5)・orca fan-out(orchestrate/compare/merge/cleanup)・xlsx 原型維持・拡張子全対応。実ブラウザ e2e 済み。開いた問い: Q-v3-rightpane(右ペインで chrome が窮屈)・Q-review-genre。
 - P0 (済→報告待ち) owner の朝の追認 ── 夜間 yolo v2 で ivy を lavish/orca/ivy 代替の ADE web app にした(Agents 節 spawn/steer/kill・状態3層検出・agent diff・端末タブ・刺し層 gen=4〔text-range/layout 監査/live reload〕・xlsx/pdf/csv・token 台帳・genre チップ)。1日 dogfood して痛み(見る場所の多さ)が消えたか体で判定。削る/直す枝は木に刺し1つ。
+- P1 presence 表示の重複 ── workbench header の presence チップ(watcher/lavish)と view 内 Conversation の presence バナーが二重。lavish:… は gen=5 自前化で不要。header チップの lavish 部と旧 lavish ボタンを撤去するか要検討。
 - P1 claude agent の trust/permission を面から答える動線 ── 現状は端末タブか steer 欄で人が答える(自動承認は self-mod ガードで不採用)。「許可待ち」検出は動く。面のボタン化は要検討。
 
 ## Deferred(lavish/ADE 関連)
