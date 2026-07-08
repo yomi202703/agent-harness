@@ -7,7 +7,8 @@
 #
 # 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
 #   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない・
-#                               刺し層マーカーを strike-layer.js で配信時展開)
+#                               刺し層マーカーを strike-layer.js で、ADE 画面マーカー
+#                               <!-- ivy:ade-screen --> を ade-screen.js で配信時展開)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
 #                               (各 view に gen_ok = 刺し層が canonical と同世代か)
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
@@ -421,6 +422,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                             % (gen, canon_js))
             html = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
                           lambda _: replacement, html, flags=re.S)
+            data = html.encode("utf-8")
+        # ADE 画面も canonical 単一ソース群から配信時展開(strike-layer と同型)。
+        # 連結順: ade-icons.js(lucide vendoring)→ ade-screen-*.js(名前順)。
+        # workbench.html には <!-- ivy:ade-screen --> マーカーだけ置く。
+        tpl_dir = os.path.expanduser("~/.claude/skills/ivy/templates")
+        ade_parts = [os.path.join(tpl_dir, "ade-icons.js")]
+        try:
+            ade_parts += sorted(os.path.join(tpl_dir, f) for f in os.listdir(tpl_dir)
+                                if f.startswith("ade-screen-") and f.endswith(".js"))
+        except OSError:
+            pass
+        ade_js = ""
+        for p in ade_parts:
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    ade_js += "\n/* == %s == */\n" % os.path.basename(p) + f.read()
+            except OSError:
+                continue
+        if ade_js:
+            html = data.decode("utf-8")
+            ade_repl = "<!-- ivy:ade-screen -->\n<script>\n%s</script>\n<!-- /ivy:ade-screen -->" % ade_js
+            html = re.sub(r"<!-- ivy:ade-screen[^>]*-->.*?<!-- /ivy:ade-screen -->",
+                          lambda _: ade_repl, html, flags=re.S)
             data = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

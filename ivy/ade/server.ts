@@ -574,11 +574,100 @@ const server = createServer(async (req, res) => {
           const branch = await g('rev-parse', '--abbrev-ref', 'HEAD')
           const out = await g('push', '-u', 'origin', branch)
           send(res, 200, { ok: true, out })
+        } else if (action === 'diff') {
+          // per-file / 全体の diff。staged=true で index、それ以外は working tree。
+          // untracked は /dev/null 比較で patch 化(orca の diff ビュー相当のデータ源)。
+          const file = String(body.file ?? '')
+          const staged = body.staged === true
+          const args = staged ? ['diff', '--cached'] : ['diff']
+          if (file) args.push('--', file)
+          let patch = await g(...args)
+          if (!staged) {
+            const untracked = (await g('ls-files', '--others', '--exclude-standard')).split('\n').filter(Boolean)
+            for (const u of untracked) {
+              if (file && u !== file) continue
+              try {
+                patch += (patch ? '\n' : '') + (await runGit('git', ['-C', wt, 'diff', '--no-index', '--', '/dev/null', u], { timeout: 30_000 }).catch((e: any) => e)).stdout
+              } catch { /* binary 等は黙って飛ばす */ }
+            }
+          }
+          send(res, 200, { patch: patch.slice(0, 400_000) })
+        } else if (action === 'stage') {
+          await g('add', '--', String(body.file ?? '.'))
+          send(res, 200, { ok: true })
+        } else if (action === 'unstage') {
+          await g('reset', 'HEAD', '--', String(body.file ?? '.'))
+          send(res, 200, { ok: true })
+        } else if (action === 'discard') {
+          // 破壊的: UI 側が確認ダイアログを出す前提。untracked は削除しない(checkout のみ)。
+          await g('checkout', '--', String(body.file ?? ''))
+          send(res, 200, { ok: true })
+        } else if (action === 'log') {
+          const n = Math.min(Number(body.limit ?? 30) || 30, 200)
+          send(res, 200, { log: await g('log', `-${n}`, '--pretty=format:%h%x1f%an%x1f%ar%x1f%s') })
         } else {
           send(res, 400, { error: `unknown action: ${action}` })
         }
       } catch (err) {
         send(res, 500, { error: err instanceof Error ? err.message : String(err) })
+      }
+      return
+    }
+    if (req.method === 'POST' && path === '/search') {
+      // worktree 内テキスト検索(orca RightSidebar の search 面のデータ源)。
+      // grep は「不一致 = exit 1」なのでエラー扱いしない。
+      const { execFile } = await import('node:child_process')
+      const root = String(body.root ?? '')
+      const query = String(body.query ?? '')
+      if (!existsSync(root) || !query) {
+        send(res, 400, { error: 'root と query が必要' })
+        return
+      }
+      execFile(
+        'grep',
+        ['-rn', '-I', '-i', '--exclude-dir=.git', '--exclude-dir=node_modules', '-m', '20', '--', query, '.'],
+        { cwd: root, timeout: 15_000, maxBuffer: 4_000_000 },
+        (_err, stdout) => {
+          const lines = String(stdout || '').split('\n').filter(Boolean).slice(0, 500)
+          const results = lines
+            .map((l) => {
+              const m = l.match(/^\.\/(.*?):(\d+):(.*)$/)
+              return m ? { file: m[1], line: Number(m[2]), text: m[3].slice(0, 300) } : null
+            })
+            .filter(Boolean)
+          send(res, 200, { results, truncated: lines.length >= 500 })
+        }
+      )
+      return
+    }
+    if (req.method === 'POST' && path === '/file') {
+      // editor タブの read/write。write は登録済み root(repoRoot / worktree)配下限定。
+      const { resolve, sep } = await import('node:path')
+      const target = resolve(String(body.path ?? ''))
+      if (body.op === 'write') {
+        const roots = new Set<string>()
+        for (const t of new TerminalStore().list()) {
+          if (t.repoRoot) roots.add(resolve(t.repoRoot))
+          if (t.worktreePath) roots.add(resolve(t.worktreePath))
+        }
+        const allowed = [...roots].some((r) => target === r || target.startsWith(r + sep))
+        if (!allowed) {
+          send(res, 403, { error: '登録済み repo/worktree 配下ではない: ' + target })
+          return
+        }
+        writeFileSync(target, String(body.content ?? ''), 'utf8')
+        send(res, 200, { ok: true })
+        return
+      }
+      try {
+        const st = statSync(target)
+        if (st.size > 2_000_000) {
+          send(res, 413, { error: '2MB 上限' })
+          return
+        }
+        send(res, 200, { content: readFileSync(target, 'utf8') })
+      } catch (err) {
+        send(res, 404, { error: err instanceof Error ? err.message : String(err) })
       }
       return
     }
