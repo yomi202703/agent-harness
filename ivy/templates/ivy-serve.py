@@ -147,9 +147,16 @@ def make_worktree(repo, name):
     if git("rev-parse", "--is-inside-work-tree").returncode != 0:
         return None, "cwd が git repo でない(worktree オプションは repo でのみ使える)"
     base = None
-    r = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+    # 現在 checkout 中の branch を最優先(2026-07-08 是正)── fan-out は「今居る枝から分けて
+    # 比較後に戻す」が意味論なので、base=merge 先=現 HEAD。origin/HEAD 優先(orca 逐語)は
+    # remote が stale なローカル主体 repo で1ヶ月前の木を配る事故になった(worktree 自走テスト実測)。
+    r = git("symbolic-ref", "--quiet", "HEAD")
     if r.returncode == 0 and git("rev-parse", "--verify", r.stdout.strip()).returncode == 0:
         base = r.stdout.strip()
+    if base is None:
+        r = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+        if r.returncode == 0 and git("rev-parse", "--verify", r.stdout.strip()).returncode == 0:
+            base = r.stdout.strip()
     if base is None:
         for cand in ("refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
             if git("rev-parse", "--verify", cand).returncode == 0:
@@ -200,14 +207,15 @@ def current_gen():
 
 def view_gen_ok(path):
     """view html のマーカー gen が canonical と一致するか。canonical が読めない時は fail-open で True。
-    全読みする(上限 2MB)── 窓読み(頭16KB+末尾32KB)は刺し層自身の成長と競争して再発した:
+    全読みする(上限 8MB)── 窓読み(頭16KB+末尾32KB)は刺し層自身の成長と競争して再発した:
     層が 32KB を超えた時点で開始マーカーが末尾窓の外に落ち、再び旧世代と誤判定
-    (bugs 2026-07-08 の2件目)。view は単一 HTML で高々数百 KB、全読みのコストは無視できる。"""
+    (bugs 2026-07-08 の2件目)。上限は vendor 入り view(Mermaid 焼き込み 3.4MB)を通す値
+    (2MB では即日引っかかった 2026-07-08)。"""
     gen = current_gen()
     if gen is None:
         return True
     try:
-        if os.path.getsize(path) > 2 * 1024 * 1024:   # 想定外の巨大物だけ諦める(単一 HTML の床)
+        if os.path.getsize(path) > 8 * 1024 * 1024:   # 想定外の巨大物だけ諦める
             return False
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             blob = f.read()
@@ -711,6 +719,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         url, err = self._ensure_term(name, cwd=cwd)
         if err:
             return None, err
+        # 隔離検証(bugs/2026-07-08_worktree-isolation-lost-resurrected-session.md)──
+        # `new-session -Ad` は既存 session に付くだけで -c を無視する。kill 後に端末タブ等が
+        # cwd 無しで session を復活させていると、agent が worktree でなく元 repo で走る。
+        # pane の実 cwd を検証し、ずれていたら作り直して一度だけ再検証する。
+        for attempt in (1, 2):
+            r = subprocess.run([TMUX, "display-message", "-t", f"=ivy-{name}:", "-p", "#{pane_current_path}"],
+                               capture_output=True, text=True, timeout=5)
+            actual = (r.stdout or "").strip()
+            if actual and os.path.realpath(actual) == os.path.realpath(str(cwd)):
+                break
+            if attempt == 2:
+                return None, (500, f"session の cwd が指定と違う({actual} != {cwd})── 隔離できないので中止")
+            subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5)
+            url, err = self._ensure_term(name, cwd=cwd)
+            if err:
+                return None, err
         cmdline = "claude" + (f" --permission-mode {mode}" if mode != "default" else "")
         if prompt:
             import shlex

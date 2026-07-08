@@ -132,3 +132,6 @@ review genre 実証1号を焼いた ── repo 選択を lab_akatsuki_pipeline 
 
 ## agent
 ①スクロールバー直した(gen=12)── view のスクロールを本文(920px)側に移したので、バーが本文の右肩に付く。ivy 木・akatsuki review 木・テンプレ全部。②Mermaid と worktree、OK 受領。1粒で2つにする ── worktree 自走テストの「本物のタスク」として Mermaid 試行を fan-out 2〜3体で並走実装し、比較→採用→回収まで通しで回す。③akatsuki の poll に私が反応している件: 規約どおりなら akatsuki の session が畳むが、いま居ないので review 実証の loop が回るように pilot の間だけ明示的に見張っている(1 repo 限定・向こうの TODO に起票済み)。akatsuki で session を立てたら私は手を引くし、今やめてほしければ「akatsuki の poll をやめて」と刺してくれれば即止める。review 画面の good、励みになる。
+
+## agent
+「果たして動いているのか」── 疑いが正しかった。動いてはいたが設計どおりではない: 2体とも worktree でなく本物の repo で作業し、main に直接 commit していた(成果物の Mermaid view 自体は無事)。原因は kill 後に端末タブが session を作業 dir 無しで復活させ、再 spawn がそれに黙って相乗りする構造(tmux の「あれば付くだけ」)。即日3点直した: 隔離の実測検証ガード・worktree の base を今の HEAD に(1ヶ月前の木を配っていた)・巨大 view の世代判定上限。1体テストで3点とも実証済み。Mermaid の図は .ivy/ivy-logic-mermaid-20260708.html に出来ている ── view 選択 box から開いて、図が描画されるか・ノードが刺せるかを見てほしい(構造は検証済み・実描画だけ未確認)。fan-out の「比較→採用」の実戦1周は、隔離が直った状態で次の本物タスクにて。
