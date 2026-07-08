@@ -68,6 +68,11 @@
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/grill-genre.md)。</div>
   </div>
   <div class="kids">
+    <div class="node done" data-k="A-doctrine-yolo"><div class="q">ドクトリン改訂 ──「人は判断」→「人は枠と好み・判断の既定は AI」(owner 発・2026-07-08)</div>
+      <div class="a"><span class="you">owner「人は判断って正しいんでしたっけ?結局、framework、制約だけを人間が決め、それ以外は全部 yolo が良いと感じてきた。一番最初の grill である程度決める感じ」</span>── 同日の実証: 都度承認の午前は一言ごとに scope が縮み、完全 yolo 解禁後に orca 移植一式が出た。owner が担ったのは枠と好みだけで足りた。</div>
+      <div class="a">改訂の中身: 「判断」を2種に分離 ── 枠の判断(何を作るか・禁止線・受入基準 = 人にしかない価値関数)は人。経路の判断(どう作るか・順序・並列の起動)は AI の既定。lifecycle = <b>最初の grill(枠)→ yolo 完走(gate を立てても止まらない)→ review(事後判定)→ 差分だけ次の grill</b> ── ivy の3 genre がそのまま前・中・後になる。刺し = 承認でなく舵(なくても進む)。ADE = yolo 区間の実行装置(並列は AI の経路判断・人は run フォームに原則触らない)。</div>
+      <div class="a">枠 grill の作法(AI から追加): 「何を作るか」に加えて「何をされたら嫌か(禁止線)」「何が出たら成功か(受入基準)」を gate 化する ── 「丸パクリ=体験全体」の解釈ミスは最初の1問で防げた。波及(次): reference/grill-genre.md に枠 grill の型を追記・review genre が事後判定の主面に。</div>
+      <div class="from">← owner 端末発話(2026-07-08)。詳細 = _dev/decisions.md 夜3。</div></div>
     <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 形式決着(2026-07-08): grill と同形。判定の傾向を「問い」にして人間に刺させる</div>
       <div class="a"><span class="you">owner「ふと思ったんですが、こういうGT判定も人間へgrill treeにするのが良いのではないか。と思いました。だって質問形式にすると、こういう傾向があるけどどう対応しますか?みたいな話ができますよね。ということでreviewserverはgrillと同じ形式で問題ないと思いました。」</span>(2026-07-08)→ review は独立の一覧様式を作らない ── 器は grill のまま、中身の作法だけ違う: agent が判定結果を読んで傾向を切り出し、「この傾向があるがどう対応するか?」の gate に変換して木に載せ、判定の現物(逐語)を証拠として問いにぶら下げる。診断的一覧(旧 review-reason-direction 型)は問いの中の証拠ブロックへ降格。残る確定分: 自由記述主体(カード=自由文でそのまま)・証拠の描画は拡張子自動判別。次の一歩 = 最初の実物(lab_akatsuki の判定)で1枚焼いて実証 ── <span class="you">owner「あかつきでやってみましょう!」(2026-07-08)</span>で GO。着手中。</div></div>
     <div class="kids">
