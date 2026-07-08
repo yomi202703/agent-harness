@@ -114,3 +114,6 @@ ADE、実装して e2e まで通しました(完全 yolo)。実体は ade/(READM
 
 ## agent
 「1つのタブ」の意図、取り違えていました ── 直しました。ADE を中タブから外して、ヘッダに全画面タブ(📝 注記 / 🐋 ADE)を置き、注記画面と ADE 画面を完全に排他の全画面に。同時には見えず、タブ切替でどちらかを全幅で見ます(ギチギチ解消)。UI は orca 丸パクリで ── orca の main.css の design token をこの面にだけ持ち込み(monochrome & quiet・色は state だけ)、構造も写しました: 左レール(新しい run の composer + タスク行 + worker 行・各行に orca の AgentStateDot 逐語=working 黄 spinner/待機 amber/失敗 赤/完了 emerald)+ 右メイン(選んだ worker の端末 iframe・run ログ・task 結果)。実ブラウザ e2e 6/6(画面の排他が双方向・レール描画・composer 開閉)。🐋 ADE タブに切り替えて触ってみてください。
+
+## agent
+どんどん足しました。3点 ── (1) 注記画面から agent/worktree/端末を撤去(左の Agents 節と『+⌨端末』を削除)。注記画面は見る・刺すだけに戻し、agent 操作は全部 ADE へ。(2) ADE を orca 級に厚く: worker を選ぶと右に「端末(ライブ ttyd)/ diff / inbox」の切替、⇔split で端末｜diff を左右並置、下に steer(その worker へ ⌘Enter で送信)、■中断(C-c)、回収、決定 gate の resolve、そして coordinator run なしで worktree に1体だけ立てる直接 spawn も。daemon に /spawn・/steer・/messages を追加。(3) VSCode 風の可変ペイン: 注記の中央｜右、ADE の レール｜メイン、ADE の 端末｜diff split、全部ドラッグで幅を変えられて記憶します。実ブラウザ e2e 8/8、split の実スクショで端末(ライブ)と diff の並置を確認しました。🐋 ADE 画面で worker を選んで split を押すと、orca そっくりの「端末＋diff」が出ます。まだ足りない所があれば言ってください、どんどん盛ります。
