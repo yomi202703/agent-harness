@@ -82,7 +82,8 @@
     </div>
     <div class="node open" data-k="A-multisession"><div class="q">P1 複数セッション/複数 repo ── owner 解禁(2026-07-08「やって良いと思うよ」+「こいつら grill していこうかな」)。gate が下に2つ</div>
       <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div>
-      <div class="a"><span class="you">owner「なぜあなたがlabakatsukiのrepoのpollにも反応しているのかが疑問ですが。」</span>(2026-07-08)→ 説明: 規約上は akatsuki の刺しは akatsuki の session が畳む。だが今そこに session が居ないため、review 実証の loop が回るように、pilot の間だけ私(ivy session)が watch_strikes.sh に akatsuki の workspace を明示引数で渡して見張っている(勝手な横断列挙ではなく1 repo 限定・akatsuki の TODO にも起票済み)。あなたが akatsuki で session を立てた時点で私は手を引く。今すぐやめてほしければ「akatsuki の poll をやめて」と刺し1つで止める。</div></div>
+      <div class="a"><span class="you">owner「なぜあなたがlabakatsukiのrepoのpollにも反応しているのかが疑問ですが。」</span>(2026-07-08)→ 説明: 規約上は akatsuki の刺しは akatsuki の session が畳む。だが今そこに session が居ないため、review 実証の loop が回るように、pilot の間だけ私(ivy session)が watch_strikes.sh に akatsuki の workspace を明示引数で渡して見張っている(勝手な横断列挙ではなく1 repo 限定・akatsuki の TODO にも起票済み)。あなたが akatsuki で session を立てた時点で私は手を引く。今すぐやめてほしければ「akatsuki の poll をやめて」と刺し1つで止める。</div>
+      <div class="a"><span class="you">owner「問題ないです。今はあなたしか作業していないので。」</span>(2026-07-08)→ pilot 追認。akatsuki の watcher は当面この session が持つ(owner が向こうで session を立てたら引き渡し)。</div></div>
     <div class="kids">
       <div class="node done" data-k="Q-ms-what"><div class="q">「複数セッション」の実体はどれか? ── (b) 複数 repo の並行作業</div>
         <div class="a"><span class="you">owner「複数repoの並行作業ですね。1つのserverにつきrepo選択として、複数serverを立てるということですかね。もしくは同一サーバーでも各セッションごとに会話できる場所が選べるのであればそれでも問題ないと思います。」</span>(2026-07-08)→ 現在の器がほぼその形: repo ごとに view server(:8077〜)が立ち、:8090 の workbench が lsof で全部集約(見る場所は1 URL のまま)。会話も view ごと(=repo ごと)の Conversation で分離済み。足りないのは運用面2つ ── ①他 repo の server が旧世代プロセスのまま(新口 chat/agents が無い→ 立て直しで乗る)②他 repo の watcher はその repo の session が起こす規約(起きていなければ刺しても沈黙)。次の一手= lab_akatsuki で実証(server 立て直し→ その repo の view で会話→ 向こうの session が畳む)。</div></div>
@@ -103,23 +104,27 @@
       <div class="a">要件の実体(現物調査): tabby-claude-status の機能 = workspace タブ(1 cwd+ペイン切替バー・表示は1枚全幅+parking・分割 opt-in)/ 完了 glow(Claude 完了でタブ・ボタンが光る)/ IME 二重入力 fix / scroll fix / ssh button bar。owner 発話から追加 = ペイン tear-out・汎用 web 機能なし。気づき: 完了 glow は ADE 再設計②(hook 駆動の状態報告)と同じ機構 ── 殻と ADE は glow で合流する。</div>
       <div class="from">← owner 端末発話×2(2026-07-08)。</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-shell-hotaru"><div class="q">hotaru(自作エミュレーター・Rust・進行中)とどっちが殻になるか? ── 正面衝突か合流かの本丸</div>
+      <div class="node done" data-k="Q-shell-hotaru"><div class="q">hotaru とどっちが殻になるか? ── 決着: hotaru は諦めた・無視して OK(owner 2026-07-08)</div>
         <div class="a">事実: ~/Projects/hotaru は VT エンジン+PTY+描画(winit+wgpu)を自作中 ── glow/attention 思想・TODO P1 に「workspace/複数セッション アーキを詰める」。「専用ブラウザが端末も呑む」場合、端末の中身は xterm.js(既製)になり、hotaru の VT エンジンと役割が重なる。</div>
-        <div class="opt">(a) ブラウザ殻(webview)が端末も呑む ── 軽く速いが hotaru core は当面出番なし / (b) hotaru が殻になる(Rust に webview を足す)── workspace P1 と自然合流・glow 思想が殻の言語になる・工期は重い / (c) 併存(殻=view 専用・端末は hotaru/Tabby)── 「1つで完結」に反する</div></div>
-      <div class="node open" data-k="Q-shell-order"><div class="q">ADE 再設計(A-ade-redesign)との順序は?</div>
+        <div class="opt"><b>(a) ブラウザ殻(webview)が端末も呑む ← 採用</b> / (b) hotaru が殻になる / (c) 併存</div>
+        <div class="a"><span class="you">owner「こいつは諦めたので無視してOK」</span>(2026-07-08)→ hotaru は制約から外れた。殻 = webview+xterm.js の線で自由に設計できる。glow/attention 思想だけは移植対象(Tabby 完了 glow=ADE hook 状態と同じ機構)。</div></div>
+      <div class="node done" data-k="Q-shell-order"><div class="q">ADE 再設計との順序は? ── 決着: 任された・yolo で全部(owner 2026-07-08)</div>
         <div class="a">事実: 殻は ADE UI の住処になる(orca も殻+daemon の2階建て)。ただし ADE の中身(台帳・系譜)は殻が無くても今の :8090 に作れて、殻が出来たらそのまま載る。</div>
-        <div class="opt">(a) ADE の中身が先(:8090 で作る)→ 殻を後から被せる / (b) 殻が先(毎日触る面の痛みから)/ (c) 並行(殻は設計だけ固めて中身は ADE から)</div></div>
+        <div class="a"><span class="you">owner「任せます。yolo modeで全部やって欲しいと思っている。」</span>(2026-07-08)→ 私の裁量で (a) 相当を採用: ADE の中身(orca 移植)を先に :8090 で e2e まで走らせ、殻は その後(中身がそのまま載る・今日の痛みは中身側にある)。仮決めは commit メッセージに列挙する。</div></div>
     </div>
     <div class="node open" data-k="A-ade-redesign"><div class="q">P1 ADE 側 server の再設計 ── owner(2026-07-08)「agent は外 CLI が良いかも。そうなると ADE 側 server もちゃんと設計するべき。じゃないと worktree 機能とか使えない」「orca はマジで元のものを丸ごとパクる level でも良いかも」</div>
       <div class="a">意味: 会話が外(CLI)に居るなら、fan-out/worktree/比較/merge は会話に頼らず面(server+UI)だけで完結して回せる設計でないと使い物にならない ── 今日の自走テストの痛み(隔離喪失・babysitting)もこの弱さの現れ。</div>
       <div class="a">見取り図を焼いた(2026-07-08 夕): <b>ivy-logic-ade-20260708.html</b>(view 選択 box に出る)── orca の実行系5系統(仕事の台帳 / 状態は報告させる / worktree 系譜の永続化 / PR 型採用 / 実行の所有)を一次ソース検算つきで解剖し、各系統に「ivy の今」を並置。要旨: ①台帳(依存つきキュー+失敗の回線遮断+収束判定)が最大の欠落 ②状態3層「推論」は hook「報告」に置換できる ③worktree 系譜の永続化が今日の事故の恒久対策 ④PR 型は remote の無い repo では翻訳が要る ⑤実行の所有は tmux で既に同等(写す必要薄)。取捨は下の2問で刺す。</div>
+      <div class="a"><span class="you">owner「小ささでは選ぶべきではない。これもyoloでe2e実装するべき。」+ 自由記述「完全yolo modeで走らせて欲しい。」</span>(2026-07-08)→ 実装開始。scope=(b) orca コード持ち込み・順序=段階分けせず一気・エスカレーション=仮決め+commit 列挙。進捗はこのノードと STATUS に反映する。</div>
       <div class="from">← Q-live-conv の畳みから分岐(2026-07-08)。</div></div>
     <div class="kids">
-      <div class="node open" data-k="Q-ade-scope"><div class="q">「丸ごとパクる」の実体はどれか? ── 写し方で工数と性格が全く違う</div>
-        <div class="opt">(a) 設計を忠実に写し、ivy の器(python stdlib+tmux+単一 file)で再実装 ── 台帳は SQLite(stdlib 同梱)が使える / (b) orca のコード(daemon/coordinator)をそのまま持ち込む ── Node/Electron 依存が ivy に入る / (c) orca アプリ自体を ADE として使い、ivy は判断面(view/木)に徹する ── 以前 (f) 案で見送った線の再訪</div></div>
-      <div class="node open" data-k="Q-ade-order"><div class="q">どの系統から写すか? ── 全部一気は事故る。1手目を決める</div>
+      <div class="node done" data-k="Q-ade-scope"><div class="q">「丸ごとパクる」の実体はどれか? ── 決着: (b) orca のコードを持ち込むレベルまで行く(owner 2026-07-08)</div>
+        <div class="opt">(a) 設計を忠実に写し ivy の器で再実装 / <b>(b) orca のコード(daemon/coordinator)をそのまま持ち込む ← 採用</b> / (c) orca アプリ自体を使う ── owner 明示で却下(「orcaアプリ自体は使わない」)</div>
+        <div class="a"><span class="you">owner「ivyの器が小さすぎて限界があるんですよね。orcaアプリ自体は使わないですが、bまでどんどん持っていくべきでしょう。そうしないと結局全体像が掴めない。今の痛みは、orcaの課題を理解できていないことなんですよね。orcaを使っていないから。できるなら全部作り終えてからreviewする形が良いと思う。なぜかというと、orca + lavish + ivyの全利用を想定しているから。」</span>(2026-07-08)→ 意味: 部分移植で節約しない。orca の実行系(台帳/系譜/hook 状態/daemon)をコードごと持ち込み、全部動く状態まで組んでから owner が review する。Node 依存が ivy に入るのは受け入れ済み。</div></div>
+      <div class="node done" data-k="Q-ade-order"><div class="q">どの系統から写すか? ── 決着: 小ささで決めない・yolo で e2e まで一気に(owner 2026-07-08)</div>
         <div class="a">事実: 今日の実害(隔離喪失・cleanup 不能・比較の退化)に直結するのは「③worktree 系譜の永続化」と「①台帳(失敗管理・収束判定)」。②状態の hook 化は独立に小さく試せる。④PR 型は remote 前提の翻訳設計が先に要るので最後が自然。</div>
-        <div class="opt">(a) ③系譜 → ①台帳 → ②hook → ④採用 / (b) ①台帳から(fan-out を核から立て直す)/ (c) ②hook だけ先に小さく(推論廃止の効果を測る)</div></div>
+        <div class="opt">(a) ③→①→②→④ 段階 / (b) ①台帳から / (c) ②hook 先行 ── いずれも棄却: 段階分け自体をしない</div>
+        <div class="a"><span class="you">owner「小ささ、では決めない方が良い。どんどん実装しyolo modeでe2eまで走らせるべきですね。」</span>(2026-07-08)→ 1手目を選ぶ前提ごと棄却。全系統を一気に組み、実 fan-out タスクで e2e(spawn→台帳→worktree→比較→採用→回収)まで走らせる。</div></div>
     </div>
     <div class="node done" data-k="Q-live-conv"><div class="q">主会話を poll から「workbench 内の生き session」へ移すか? ── 移さない(owner 2026-07-08)。会話は外 CLI・Conversation は残す</div>
       <div class="a"><span class="you">owner「うーん。でも確かに、画面がギチギチになっているんだよな。。。。agentは外cliにいる方が良いかもだが、そうなるとADE側serverもちゃんと設計するべきですね。じゃないとworktree機能とか使えないし。」「ここにあるagentとのチャット画面自体は残しておいて問題ないと思います。ここまできて思ったことは、lavish + ivyで統合、そしてorcaはマジで元のものを丸ごとパクるlevelみたいなのでも良いかもなって思いました。」</span> → 決着: (c) 系 ── 主会話は外 CLI(poll 維持)・Conversation 残置・全面移行はしない(画面がギチギチになる)。方向の言語化: 注釈と意思決定の面 = lavish+ivy の統合(いまの形)・agent 実行の面 = orca を忠実に写す ── 後者が新しい P1(上の A-ade-redesign)。サイドバー右移動は保留(ギチギチ問題は ADE 再設計と一緒に見る)。</div>

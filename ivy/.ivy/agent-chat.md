@@ -105,3 +105,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## you
 あら。チャット場所が２箇所あるのが気になるな。 ![添付](.ivy/attachments/1783471070-スクリーンショット 2026-07-08 9.37.48.png)
+
+## agent
+刺し6件、全部畳みました(Q-ade-scope=b・Q-ade-order=段階なし・Q-shell-hotaru=無視・Q-shell-order=任された・pilot 追認・完全yolo)。ここから yolo で走ります: まず ADE の中身 ── orca のコード(台帳/系譜/hook状態/daemon)を持ち込んで :8090 に配線し、実 fan-out で e2e(spawn→台帳→worktree→比較→採用→回収)まで。殻(専用ブラウザ)はその後 ── 中身がそのまま載ります。仮決めは commit メッセージに列挙。進捗は木の A-ade-redesign と STATUS に反映していきます。
