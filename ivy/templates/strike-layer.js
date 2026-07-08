@@ -1,6 +1,8 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=6
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=7
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=7(owner 刺し 2026-07-08): IME 変換確定の Enter を queue と誤認しない(isComposing)・
+//        composer(lvFree)へのファイル D&D = /api/upload して参照を挿入・⌘Enter で Send to Agent。
 // gen=6: Conversation パネルを閉じられるように(owner 刺し 2026-07-08「閉じれる元の状態のほうがよい」)──
 //        lv-bar の 💬 トグル・狭幅(<900px)は既定閉・localStorage 持続・Queue で自動開。
 //        chat の clear(/api/chatclear ── archive へ退避して空に)。
@@ -309,6 +311,38 @@
   setPanel(panelOpen, false);
   panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
 
+  // ⌘Enter = Send to Agent(owner 刺し 2026-07-08)
+  freeTa2.addEventListener('keydown', function(e){
+    if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定は素通し
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!sendBtn.disabled) doSave(); }
+  });
+
+  // composer へのファイル D&D = /api/upload に保存して参照を挿入(owner 刺し 2026-07-08
+  // 「スクリーンショットをこの box に入れる実装が機能していない」── gen=6 の全面遷移封じは維持し、
+  // composer だけを受け口として開ける)
+  var composerEl = panel.querySelector('.lv-composer');
+  composerEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
+  composerEl.addEventListener('drop', function(e){
+    e.preventDefault(); e.stopPropagation();
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    Array.prototype.forEach.call(files, function(f){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ if (!r.ok) throw r; return r.json(); })
+          .then(function(j){
+            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
+            freeTa2.value += (freeTa2.value ? '\n' : '') + ref;
+            freeText = freeTa2.value; draft(); updateSend();
+          })
+          .catch(function(){ bannerEl.style.display = ''; bannerEl.textContent = '添付が保存できない(この repo の server が /api/upload を持たない可能性 ── server を立て直す)'; });
+      };
+      reader.readAsDataURL(f);
+    });
+  });
+
   // Annotate/Explore トグル(⌘I ── lavish の作法)
   var annotate = true;
   var switchEl = bar.querySelector('#lvSwitch');
@@ -378,6 +412,7 @@
     cardEl.querySelector('.q').addEventListener('click', queue);
     cardEl.querySelector('.c').addEventListener('click', closeCard);
     ta.addEventListener('keydown', function(e){
+      if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定の Enter は queue しない(owner 刺し 2026-07-08)
       if (e.key === 'Enter' && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); doSave(); }   // ⌘Enter=queue+send(lavish 作法)
       if (e.key === 'Escape') closeCard();

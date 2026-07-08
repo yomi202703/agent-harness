@@ -1,0 +1,131 @@
+{
+ "ts": "2026-07-08T11:00:36",
+ "findings": [
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(2) > svg > text",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 4,
+   "viewportWidth": 980,
+   "severity": "warning"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(3) > svg > text:nth-of-type(1)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 2,
+   "viewportWidth": 980,
+   "severity": "warning"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(3) > svg > text:nth-of-type(2)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 10,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(3) > svg > text:nth-of-type(3)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 9,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(1)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 38,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(3)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 9,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(5)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 20,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(7)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 10,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(9)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 12,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(11)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 36,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(13)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 36,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(4) > svg > text:nth-of-type(15)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 24,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(1)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 17,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(3)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 13,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(5)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 37,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(7)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 17,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(9)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 16,
+   "viewportWidth": 980,
+   "severity": "error"
+  },
+  {
+   "selector": "div:nth-of-type(1) > main > div:nth-of-type(5) > svg > text:nth-of-type(11)",
+   "kind": "element-scroll-overflow",
+   "overflowPx": 21,
+   "viewportWidth": 980,
+   "severity": "error"
+  }
+ ]
+}

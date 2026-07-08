@@ -114,3 +114,6 @@ lavish 口が開けなかったのは :8078 が古いプロセスだっただけ
 
 ## agent
 朝の刺し、全部畳んだ。①Conversation は閉じられるように戻した(gen=6)── 上部バー右端の 💬 で開閉・狭い右ペインでは既定で閉・Queue すると自動で開く。clear ボタンも付けた(履歴は消さず .chat.archive.md へ退避)。②review genre はあなたの設計4点(理由類似グルーピング・自由記述主体・diff+描画並置・grill→yolo→review の受け皿)で確定、実装を TODO P0 に。③multisession と fold-worker は解禁を受けて Active へ。④P1 も即実装: presence 二重を解消(ヘッダは watcher のみ・lavish ボタン退役)、許可待ち agent の行に ↵/1/2/3/esc クイックキー。⑤workbench: どこに落としても添付になる全面ガード(遷移事故封じ)・Repos ツリー撤去・自由記述の単独「送信」ボタン追加(不安は的中 ── 今までは view 送信への相乗りだけだった)。Cmd-R で反映。
+
+## agent
+届いていた ── 起きなかったのは私の watcher。原因は「畳む前に watcher を立て直す」という私の手順ミスで、その1回のミスで刺しが恒久に検知されなくなる脆い設計だった。snapshot 比較方式に直したので、以後は順序を間違えても起きる(bugs に2件目として記録)。刺しへの回答: ①TODO は朝の commit で更新済み。ただし木の実行キュー側の同期が漏れていた ── 今回追完し、review genre(gate 3問)・multisession(gate 2問)・fold-worker(4疑問)を「あなたが刺す問い」として実行キューにぶら下げた。「grillしていこうかな」の通り、次はそこを刺してほしい。②Enter が日本語変換確定で queue に行く件 → gen=7 で修正(isComposing 無視)。③この box へのスクショ D&D → 機能するようにした(添付は .ivy/attachments に保存され参照が挿入される)。④⌘Enter で送信 → 対応。⑤上部の選択 box → 半分に。⑥ADE 画面 = 左上 ☰ を押すと出る overlay サイドバーの「Agents」節(spawn・状態・diff・kill が全部そこ)。Cmd-R で反映。

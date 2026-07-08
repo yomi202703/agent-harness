@@ -31,21 +31,28 @@ else
 fi
 WS=$(CDPATH= cd -- "$WS" && pwd)                          # 正規化(存在しなければここで失敗)
 
-LIST="$WS/.watch-list"
-
-# この1ディレクトリの「開始時点で空」の strikes だけを対象にする。
-# 非空のものは既に処理待ち(startup で畳む対象)なので watch しない。
-: > "$LIST"
+# snapshot 比較方式(2026-07-08 是正・bugs/2026-07-08_watcher-snapshot-blindspot.md)。
+# 旧方式は「開始時点で空」の file 一覧を固定していたため、非空のまま watcher が立つと
+# その file は畳まれて空に戻っても永遠に watch されず、次の刺しで起きなかった。
+# 今方式: 開始時点で非空の file はその中身(cksum)ごと記録し、
+# 「非空 かつ 開始時点の中身と違う」file が1つでも出たら exit(=起床)。
+#   - 空→非空(新しい刺し)        → 起きる
+#   - 非空開始→畳まれて空→次の刺し → 起きる(中身が変わる)
+#   - 非空開始のまま変化なし        → 起きない(startup で畳む対象・従来どおり)
+SNAP="$WS/.watch-snap"
+: > "$SNAP"
 for f in "$WS"/*.strikes.md; do
   [ -e "$f" ] || continue          # glob 不一致(strikes ゼロ)を素通り
-  [ -s "$f" ] && continue          # 非空は除外
-  printf '%s\n' "$f" >> "$LIST"
+  [ -s "$f" ] || continue
+  printf '%s %s\n' "$(cksum < "$f")" "$f" >> "$SNAP"
 done
 
-# 空でなくなったものが1つでも出たら exit(=起床)。
 while :; do
-  while IFS= read -r f; do
-    [ -s "$f" ] && exit 0
-  done < "$LIST"
+  for f in "$WS"/*.strikes.md; do
+    [ -e "$f" ] || continue
+    [ -s "$f" ] || continue
+    line="$(cksum < "$f") $f"
+    grep -Fqx "$line" "$SNAP" || exit 0
+  done
   sleep 3
 done

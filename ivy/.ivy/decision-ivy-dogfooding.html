@@ -64,10 +64,42 @@
 <main data-strikes=".ivy/decision-ivy-dogfooding.strikes.md" data-strike-header="# 刺し — この木への指し(AI は毎ターン冒頭で読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R">
 
   <div class="node root" data-k="根:実行キュー">
-    <div class="q">実行キュー ── Active 完走(全 done)。各項目に「作る前に決める疑問」をぶら下げる(TODO.md と同期)</div>
+    <div class="q">実行キュー ── Active 4件(2026-07-08 更新)。各項目に「作る前に決める疑問」をぶら下げる(TODO.md と同期)</div>
     <div class="from">← ivy/TODO.md(真実。ここは面)。TODO の焼き直しにしない ── 疑問符付きの言い換えは grill を1つもしていない(reference/grill-genre.md)。</div>
   </div>
   <div class="kids">
+    <div class="node open" data-k="A-review-impl"><div class="q">P0 review genre 実装 ── 設計4点は決着済み(Q-review-genre)。作る前に決める疑問が下に3つ</div>
+      <div class="a">確定分: 理由類似グルーピング・完全自由記述が主・diff+描画の並置・「grill→yolo 1時間→logic/review」の受け皿。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-rv-grouping"><div class="q">「理由が似ている」の束ねは誰がいつ作るか?</div>
+        <div class="a">事実: 判定理由は自由文で、類似は機械的に一意でない。束ねを間違えると review の一覧性が死ぬ。</div>
+        <div class="opt">(a) view を焼く時に agent が理由を読んで束ねる(焼き直しで束も更新)/ (b) 判定を出す側の pipeline に「理由タグ」を出させ、view はタグで束ねるだけ / (c) まず (a) で始めて、束ね間違いが痛くなったら (b) を判定側に足す</div></div>
+      <div class="node open" data-k="Q-rv-render"><div class="q">「diff と描画の両方」の描画とは、何をレンダーするか?</div>
+        <div class="a">事実: 判定対象が md なら render、コードなら整形表示、抽出結果なら表 ── 対象の型で最適な「描画」が違う。</div>
+        <div class="opt">(a) md render+表を標準装備し、型はファイル拡張子で自動判別 / (b) 最初の実物(次の review 案件)の型だけ作る / (c) diff の右に生テキスト全文(描画は作らない)</div></div>
+      <div class="node open" data-k="Q-rv-first"><div class="q">最初の実物は何か? ── review genre は実データが無いと設計が空回る</div>
+        <div class="a">候補: lab_akatsuki の判定結果(16 view の repo・判定 pipeline あり)/ ivy の fan-out 成果(compare タブの採用判断)/ その他あなたの手元の判定案件。</div></div>
+    </div>
+    <div class="node open" data-k="A-multisession"><div class="q">P1 複数セッション/複数 repo ── owner 解禁(2026-07-08「やって良いと思うよ」+「こいつら grill していこうかな」)。gate が下に2つ</div>
+      <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-ms-what"><div class="q">「複数セッション」の実体はどれか? ── 何が並ぶのかで設計が全く違う</div>
+        <div class="opt">(a) 同一 repo に複数 agent session(畳み手が2人になる ── strikes の取り合いが本丸)/ (b) 複数 repo の並行作業(workbench は既に集約済み ── 足りないのは何かの特定から)/ (c) 複数 workbench(:8090 が2枚 ── ポート規約)</div></div>
+      <div class="node open" data-k="Q-ms-conflict"><div class="q">同一 repo で strikes を2 session が同時に畳もうとしたら?</div>
+        <div class="opt">(a) 畳み担当は常に1 session(watcher を持つ者だけが畳む・他は読み専)/ (b) strikes を session 別ファイルに分離 / (c) ロックファイル(取れた者が畳む)</div></div>
+    </div>
+    <div class="node open" data-k="A-fold-worker"><div class="q">P1 fold-worker 化 ── owner「やりましょう」(2026-07-08)。実装前に解く4疑問が下に</div>
+      <div class="a">常駐 session の畳みを使い捨て worker に置き換える(token 削減候補)。</div></div>
+    <div class="kids">
+      <div class="node open" data-k="Q-fw-cold"><div class="q">cold 畳みは正しく畳めるか? ── worker は会話の文脈を持たない</div>
+        <div class="a">事実: 畳みは「刺しの意図を木/TODO/decisions に正しく写す」判断作業で、直前の会話が根拠になることがある(今朝の「逆をやる」は文脈依存だった)。</div>
+        <div class="opt">(a) worker は機械的な刺し(選択肢回答・数値)だけ畳み、自由文は本流 session に残す / (b) worker に STATUS/TODO/直近 decisions を読ませて全部畳ませる / (c) まず (a) で実測</div></div>
+      <div class="node open" data-k="Q-fw-cache"><div class="q">cache 失効が本当に支配項か? ── 実測してから作る</div>
+        <div class="a">事実: logic-tokens の実数は cache 読取 97%。常駐の何が高いのか(idle の keepalive? 畳みごとの再読?)を token_ledger で1週間分けて測れば答えが出る。</div></div>
+      <div class="node open" data-k="Q-fw-set"><div class="q">worker に渡す最小セットの境界は?(STATUS+TODO+木だけで足りるか)</div></div>
+      <div class="node open" data-k="Q-fw-lock"><div class="q">本流 session と worker の二重畳みをどう排他するか?(Q-ms-conflict と同じ答えで良いか)</div></div>
+    </div>
+    <div class="node open" data-k="A-quickkey"><div class="q">P2 許可待ちクイックキー(↵/1/2/3/esc)の実運用検証 ── 実装済み・実戦未。次に許可待ちが出たら面から答えてみる</div></div>
     <div class="node done" data-k="O-token"><div class="q">① token 消費を分析する view を焼いた(実装完了)</div>
       <div class="a">偵察6体→実装。<code>scripts/token_report.py</code>(stdlib)が JSONL を集計 → <code>.ivy/logic-tokens.html</code>。:8090 で 200・workbench に出る・poll 可。実数 = 総 <b>10.99B token・cache 読取 97%・概算 $9K</b>(2242 session・6.1万応答)。削減の解決策は log 蓄積後(Deferred)。</div>
       <div class="from">← owner「いい感じの分析方法は?ないなら調べて。yolo で e2e 実装」(2026-07-07)</div></div>
@@ -171,6 +203,10 @@
     <div class="node done" data-k="O-night2"><div class="q">夜間 yolo v2(2026-07-08)── ivy を lavish/orca/ivy 代替の ADE web app に。実ブラウザ e2e 済み</div>
       <div class="a">owner 号令「完全な lavish, orca, ivy の代替 web app・明日起きるまでに完全動作・検証もブラウザ操作で」。探索 subagent 7体(orca 状態検出/worktree・Claude Code 仕様・tmux 実測・lavish 移植・ivy 地図・CDP 確立)→ plan → 実装 → 実ブラウザ e2e。<b>ADE 中核</b>: /api/agents(状態3層=タイトル分類〔orca 移植〕→公式 claude agents --json→3秒静穏)・agentspawn(worktree オプション・git worktree add 逐語列)・agentsend(steer)・agentkill・agentdiff。左バー Agents 節(状態ドット・spawn form・⎇diff・✕kill)。<b>注記(lavish 代替)</b>: 刺し層 gen=4=text-range 刺し・layout 監査(/api/layoutreport)・live reload(SSE /api/viewevents・scroll 復元)。<b>owner 要望</b>: xlsx(stdlib パース→表)・pdf(iframe)・csv・token 台帳(scripts/token_ledger.py)。<b>e2e(CDP 実ブラウザ)</b>: spawn→状態=working 検出→端末 TUI 描画→steer が pane 到達→claude 完走(marker=OK-E2E)→diff タブに new marker→kill、xlsx 表・pdf iframe まで目視確認(スクショ scratchpad/e2e-*.png)。実バグ発見・修正=大 view の gen_ok 誤判定(bugs/2026-07-08_gen-ok-head-only-false-stale.md ── 実ブラウザでしか出なかった)。委譲=xlsx パーサとサンプル生成(implementer・検算済み)。</div>
       <div class="from">← Q-lv-収束 (f/g) から owner「私が作ればいい・3統合」→ yolo v2。方針進化: lavish 同居→自前代替(注記の本流を gen=4 へ)。docs 同期済み(SKILL/CLAUDE/architecture/poll-mechanism)。</div></div>
+    <div class="node done" data-k="O-0708-fold3"><div class="q">昼の刺し一括(2026-07-08)── watcher 盲点の是正・gen=7・操作系3修正</div>
+      <div class="a"><span class="you">owner「あれ?届いていない?」</span> → 刺しは届いていたが watcher が起きなかった。原因=旧 watcher は「開始時点で空の strikes」の固定リストしか見ず、非空のまま立て直すとその file は畳んで空に戻しても永遠に watch されない(規約「畳んでから再起動」への違反1回で沈黙が恒久化する脆さ)。snapshot 比較方式に是正 ── 開始時点の中身(cksum)と違う非空 file が出たら起きる(bugs/2026-07-08_watcher-snapshot-blindspot.md)。</div>
+      <div class="a">gen=7: <span class="you">「このbox, enterを押すとqueueに行っちゃうんだけど日本語と相性悪いな」</span>→ IME 変換確定の Enter を無視(isComposing)。<span class="you">「スクリーンショットをこのboxに入れて…機能していません」</span>→ Conversation の composer にファイル D&D=/api/upload して参照挿入。<span class="you">「cmd + enterで send to agentできるようにしたい」</span>→ composer で ⌘Enter=送信。<span class="you">「上部のhtml選択boxが長すぎる」</span>→ 幅を半分に(max-width:50%)。<span class="you">「ADE画面ってどこにあるんだ?」</span>→ 左上 ☰ の overlay サイドバー内 Agents 節(チャットで案内)。</div>
+      <div class="from">← 2026-07-08 昼の strikes(watcher 沈黙のため owner の端末発話で発覚)。TODO は朝の commit 2687967 で更新済み・木の実行キュー同期は本 fold で追完(A-review-impl/A-multisession/A-fold-worker/A-quickkey)。</div></div>
     <div class="node done" data-k="O-0708-fold2"><div class="q">朝の刺し一括(2026-07-08)── P0/P1 追認・gen=6・workbench 4修正</div>
       <div class="a"><span class="you">owner「P0~P1についても完全に動かして問題ないと思います。」</span> → 夜間 v2/v3 の P0 は追認済みに。P1 も解禁 → 即実装: <b>presence 二重の解消</b>(header チップは watcher のみに・lavish: 部と lavish ボタンを退役 ── view ごとの presence は Conversation バナーが持つ)・<b>許可待ちへの面からの応答</b>(agent 行に ↵/1/2/3/esc クイックキー・/api/agentsend の keys モード=whitelist の生キー1つ)。</div>
       <div class="a"><span class="you">owner(workbench 刺し)「自由記述の部分以外、スクショなどを添付すると新規ページがブラウザで開かれてできません。repos部分は完全にいらないですよ。開いているrepoのfiles, foloderが見れればOK。あと自由記述だけsendagentできるか不安だな。」</span> → ①D&D 全面ガード: document レベルで遷移を封じ、どこに落としても自由記述への添付に一本化(drag 中は iframe の pointer-events を切る+オーバーレイ表示)。view 側(gen=6)にも遷移封じ。②Repos ツリー撤去(切替はヘッダ select・中身は Files ツリー)。③不安は的中 ── 自由記述は view 送信への相乗りのみだった。free-wrap に単独「送信」ボタンを追加。</div>
@@ -228,11 +264,10 @@
   </div>
   <div class="kids">
     <div class="node defer" data-k="D-token-fix"><div class="q">token 削減の lever 分析と実施(fold-worker 含む具体策の選定)</div><div class="trigger">[token 消費ログ(①)がたまってから]</div></div>
-    <div class="node open" data-k="D-fold-worker"><div class="q">fold-worker 化(常駐→使い捨て worker)── owner 号令で Active へ(2026-07-08)</div>
-      <div class="a"><span class="you">owner「実装計画に含めてOK」</span>(2026-07-08)→ Deferred 解除・実装計画に載せる。保留していた疑問(cold 畳みの正しさ・cache 失効が支配項か実測・最小セット境界・二重畳みロック)は実装前に解く ── 計画の第一歩はこの4点の設計。</div></div>
-    <div class="node open" data-k="D-multisession"><div class="q">複数セッション/複数 repo(ポートと poll の分離)── owner 承認で Active へ(2026-07-08)</div>
-      <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span> → 当面 1 workbench = 1 port(2026-07-07)。</div>
-      <div class="a"><span class="you">owner「やって良いと思うよ。」</span>(2026-07-08)→ 解禁。既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制・594c086)・view/write-back の origin/ROOT 分離。残り=同一 repo に複数 session が並ぶ時の strikes 競合と、:8090 集約に別 workbench が並ぶ場合のポート規約。設計から。</div></div>
+    <div class="node done" data-k="D-fold-worker"><div class="q">fold-worker 化 ── Deferred 解除(owner「実装計画に含めてOK」→「やりましょう」2026-07-08)。実行キューの A-fold-worker へ移動</div>
+      <div class="a"><span class="you">owner「後にしましょう」(2026-07-07)→「実装計画に含めてOK」「やりましょう」(2026-07-08)</span>。gate 4疑問は実行キュー側に。</div></div>
+    <div class="node done" data-k="D-multisession"><div class="q">複数セッション/複数 repo ── Deferred 解除(owner「やって良いと思うよ」2026-07-08)。実行キューの A-multisession へ移動</div>
+      <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span>(2026-07-07)→ <span class="you">「やって良いと思うよ。」「こいつらgrillしていこうかな」</span>(2026-07-08)。gate は実行キュー側に。</div></div>
     <div class="node done" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名 ── 実装完了</div><div class="a">reference/decision-genre.md→grill-genre.md(git mv)。SKILL・CLAUDE・architecture・logic-genre・briefing の prose を grill へ。frozen(narrative)・append-only(decisions)・live view 名は不変。</div></div>
     <div class="node defer" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す</div><div class="trigger">[grill ラベル撤去後にどの資料か分からなくなったら]</div></div>
     <div class="node done" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill ── Q-review-genre で決着(2026-07-08)</div><div class="a">owner 回答で設計確定(理由類似グルーピング・自由記述主体・diff+描画並置)。実装は TODO Active。</div></div>
@@ -254,11 +289,13 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=6 -->
+<!-- ivy:strike-layer gen=7 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=6
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=7
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=7(owner 刺し 2026-07-08): IME 変換確定の Enter を queue と誤認しない(isComposing)・
+//        composer(lvFree)へのファイル D&D = /api/upload して参照を挿入・⌘Enter で Send to Agent。
 // gen=6: Conversation パネルを閉じられるように(owner 刺し 2026-07-08「閉じれる元の状態のほうがよい」)──
 //        lv-bar の 💬 トグル・狭幅(<900px)は既定閉・localStorage 持続・Queue で自動開。
 //        chat の clear(/api/chatclear ── archive へ退避して空に)。
@@ -455,6 +492,12 @@
         var wrap = document.createElement('div'); wrap.className = 'free-wrap'; wrap.setAttribute('data-ivy-ui', '1');
         wrap.appendChild(h); wrap.appendChild(freeTa); main.appendChild(wrap);
         if (freeTa.value) wrap.classList.add('show');
+        // 単独送信(owner 刺し 2026-07-08「自由記述だけ send できるか不安」── 的中。
+        // 従来は view の送信への相乗りのみで、view を送らない限り自由記述が出ていかなかった)
+        var fs = document.createElement('button');
+        fs.type = 'button'; fs.className = 'free-send'; fs.textContent = '送信'; fs.setAttribute('data-ivy-ui', '1');
+        fs.addEventListener('click', function(){ if (freeTa.value.trim()) appSave(); });
+        wrap.appendChild(fs);
         var ft = document.createElement('button');
         ft.type = 'button'; ft.className = 'free-toggle'; ft.textContent = '✎ 自由記述'; ft.setAttribute('data-ivy-ui', '1');
         ft.addEventListener('click', function(){ wrap.classList.toggle('show'); });
@@ -561,6 +604,38 @@
   setPanel(panelOpen, false);
   panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
 
+  // ⌘Enter = Send to Agent(owner 刺し 2026-07-08)
+  freeTa2.addEventListener('keydown', function(e){
+    if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定は素通し
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!sendBtn.disabled) doSave(); }
+  });
+
+  // composer へのファイル D&D = /api/upload に保存して参照を挿入(owner 刺し 2026-07-08
+  // 「スクリーンショットをこの box に入れる実装が機能していない」── gen=6 の全面遷移封じは維持し、
+  // composer だけを受け口として開ける)
+  var composerEl = panel.querySelector('.lv-composer');
+  composerEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
+  composerEl.addEventListener('drop', function(e){
+    e.preventDefault(); e.stopPropagation();
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    Array.prototype.forEach.call(files, function(f){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ if (!r.ok) throw r; return r.json(); })
+          .then(function(j){
+            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
+            freeTa2.value += (freeTa2.value ? '\n' : '') + ref;
+            freeText = freeTa2.value; draft(); updateSend();
+          })
+          .catch(function(){ bannerEl.style.display = ''; bannerEl.textContent = '添付が保存できない(この repo の server が /api/upload を持たない可能性 ── server を立て直す)'; });
+      };
+      reader.readAsDataURL(f);
+    });
+  });
+
   // Annotate/Explore トグル(⌘I ── lavish の作法)
   var annotate = true;
   var switchEl = bar.querySelector('#lvSwitch');
@@ -630,6 +705,7 @@
     cardEl.querySelector('.q').addEventListener('click', queue);
     cardEl.querySelector('.c').addEventListener('click', closeCard);
     ta.addEventListener('keydown', function(e){
+      if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定の Enter は queue しない(owner 刺し 2026-07-08)
       if (e.key === 'Enter' && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); }
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); doSave(); }   // ⌘Enter=queue+send(lavish 作法)
       if (e.key === 'Escape') closeCard();
