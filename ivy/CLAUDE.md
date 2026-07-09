@@ -44,5 +44,6 @@
 - fold と個数指定の決定(凍結)→ narrative/2026-07-07_decision-physical-fold.html・narrative/2026-07-07_decision-grill-count.html
 - founding〜P1 の詳細決定は _dev/decisions.md に要約済み(原文の throughline/_dev/decisions.md は fold で削除・git 履歴に残る)。
 
-## gate-bridge(worker の質問の畳み・2026-07-09)
-- strikes に `[gate_...]` 節への刺しが来たら: 答えを畳んで `POST /api/ade/gate/resolve {gateId, resolution}`(worker の ask が解ける)。木の HTML は触らない ── 節は台帳の窓で resolve されれば消える。canonical は templates/gate-bridge.js(rebake step5 が焼く)。
+## gate-bridge(worker の質問の畳み・2026-07-09/v2 同日)
+- 刺し→worker への返しは serve が自動でやる(v2: /save が *.strikes.md 内の [gate_...]+メモを検出し、pending gate を刺し原文で即 resolve ── main の言い換えを挟まない)。
+- main が wake したら: gate 刺しは「記録だけ」畳む(decisions/木への反映)。メモ無しの刺し(範囲選択のみ)は自動転送されないので main が解釈して resolve する。木の HTML は触らない ── 節は台帳の窓。canonical は templates/gate-bridge.js(rebake step5 が焼く)。

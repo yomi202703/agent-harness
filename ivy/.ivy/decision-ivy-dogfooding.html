@@ -1212,7 +1212,7 @@
     }
     var h = '<div style="font-weight:700;font-size:13px;margin-bottom:2px">🐋 worker の質問(live・' + gates.length + '件)</div>' +
       '<div style="font-size:11px;color:#8a6d1a;margin-bottom:8px">走行中の worker が詰まって上げた gate。' +
-      '答えを範囲選択して ⌥クリックで刺すと、main が畳んで worker に返します(この節は台帳の窓 ── resolve されると消える)。</div>';
+      '⌥クリックで答えを刺すと数秒で worker に逐語で届き、続行します(この節は台帳の窓 ── 返答済みは消える)。</div>';
     gates.forEach(function(g){
       var opts = g.options;
       if (typeof opts === 'string'){ try { opts = JSON.parse(opts); } catch(e){} }

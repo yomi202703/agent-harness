@@ -48,7 +48,9 @@
 #                               POST には ~/.ivy-ade/endpoint.env の token を注入。daemon が落ちて
 #                               いれば detached spawn で常駐化してから中継(orca production-launcher 相当)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
-#   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)
+#   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)。
+#                               *.strikes.md の保存時は [gate_...] への刺しを検出し、pending の
+#                               gate を刺し原文で即 resolve(gate-bridge v2 ── worker を待たせない)
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
 #
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
@@ -1171,6 +1173,53 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write("")
         return self._json(200, {"ok": True})
 
+    def _ade_call(self, rest, payload=None):
+        """daemon への内部呼び出し(プロキシと違い応答を dict で返す)。失敗は None。"""
+        if not self._ensure_ade_daemon():
+            return None
+        url = f"http://127.0.0.1:{ADE_PORT}/{rest}"
+        headers = {"Content-Type": "application/json"}
+        body = None
+        if payload is not None:
+            body = json.dumps(payload).encode("utf-8")
+            token = self._ade_token()
+            if token:
+                headers["X-ADE-Token"] = token
+        try:
+            req = urllib.request.Request(url, data=body, headers=headers,
+                                         method="POST" if body is not None else "GET")
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except Exception:
+            return None
+
+    def _auto_resolve_gate_strikes(self, content):
+        """gate-bridge v2(2026-07-09): strikes 保存の瞬間に [gate_...] への刺しを worker へ逐語で返す。
+        main の言い換えを挟まない(刺し = owner の言葉そのもの)・main は後から起きて記録だけ畳む。
+        pending の gate だけが対象(fold 後の再保存や重複保存は no-op)。保存自体は絶対に失敗させない。"""
+        try:
+            ids = set(re.findall(r"gate_[0-9a-f]{6,}", content))
+            if not ids:
+                return
+            pending = self._ade_call("gates?status=pending")
+            if not pending:
+                return
+            for g in pending.get("gates", []):
+                if g.get("id") not in ids:
+                    continue
+                answer = None
+                for line in content.split("\n"):
+                    if g["id"] in line and "メモ:" in line:
+                        answer = line.split("メモ:", 1)[1].split("⟦", 1)[0].strip()
+                        break
+                if not answer:   # メモ無しの刺し(範囲選択のみ等)は自動転送しない ── main が畳む
+                    continue
+                self._ade_call("gate/resolve",
+                               {"gateId": g["id"], "resolution": "(owner の刺し・逐語)\n" + answer})
+                sys.stderr.write(f"[gate-bridge] auto-resolved {g['id']}: {answer[:60]}\n")
+        except Exception as e:
+            sys.stderr.write(f"[gate-bridge] auto-resolve error: {e}\n")
+
     def _save(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1188,6 +1237,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         data = content.encode("utf-8")
         with open(path, "wb") as f:
             f.write(data)
+        if path.endswith(".strikes.md"):
+            self._auto_resolve_gate_strikes(content)
         return self._json(200, {"sha": sha12(data)})
 
     def do_POST(self):
