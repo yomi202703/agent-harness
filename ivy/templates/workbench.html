@@ -93,24 +93,7 @@
   .presence-chip .on{color:#2c7a4b;font-weight:700}
   .presence-chip .offp{color:#c0392b;font-weight:700}
   .genre-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
-  /* ── Agents 節(ADE)── */
-  .spawn-form{display:flex;flex-direction:column;gap:5px;margin:4px 0 8px}
-  .spawn-in{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:4px 7px;font-family:inherit;width:100%;box-sizing:border-box}
-  .spawn-row{display:flex;gap:6px;align-items:center}
-  .spawn-wk{font-size:10.5px;color:var(--muted);white-space:nowrap}
-  .agent-row{display:flex;align-items:center;gap:6px;padding:3px 4px;border-radius:5px;font-size:12px;cursor:pointer}
-  .agent-row:hover{background:var(--bg)}
-  .agent-dot{width:8px;height:8px;border-radius:50%;flex:0 0 auto;background:#c8cdd3}
-  .agent-dot.working{background:#2c7a4b;animation:pulse 1.2s infinite}
-  .agent-dot.permission{background:#c0392b}
-  .agent-dot.idle{background:#e0a800}
-  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
-  .agent-name{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .agent-st{font-size:10px;color:var(--muted)}
-  .agent-act{border:0;background:none;color:var(--muted);cursor:pointer;font-size:11px;padding:1px 3px;border-radius:4px}
-  .agent-act:hover{background:#e2e7ec;color:var(--ink)}
-  .agent-quick{display:flex;gap:4px;padding:0 4px 4px 18px}
-  .agent-quick .agent-act{border:1px solid var(--line);background:#fff;min-width:22px}
+  /* ── D&D(添付)── */
   body.dragging iframe{pointer-events:none}
   #dropOverlay{display:none;position:fixed;inset:0;z-index:3000;background:rgba(43,108,199,.08);
     border:3px dashed #2b6cc7;box-sizing:border-box;align-items:center;justify-content:center;pointer-events:none}
@@ -524,94 +507,9 @@
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
         .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
-    } else if (tab.type === 'compare') {
-      /* orca 核の比較面 ── fan-out 束(接頭 name)の候補を並べ、勝者 merge・敗者 cleanup(v3 P0)。 */
-      var renderCompare = function(){
-        el.innerHTML = '<div class="empty-note">束を照合中…</div>';
-        fetch('/api/agents').then(function(r){ return r.json(); }).then(function(j){
-          var members = (j.agents || []).filter(function(a){
-            return a.name.indexOf(tab.name) === 0 && /\d+$/.test(a.name);
-          });
-          if (!members.length) { el.innerHTML = '<div class="empty-note">束「' + escHtml(tab.name) + '」の agent が居ない(cleanup 済みか)</div>'; return; }
-          el.innerHTML = '';
-          var head = document.createElement('div');
-          head.className = 'empty-note';
-          head.innerHTML = '⚔ ' + escHtml(tab.name) + ' 束 ── ' + members.length + '体。勝者に「採用」(base に squash・commit はあなた)、他は「棄却」。 <button type="button" class="diff-btn cmp-refresh">↻</button>';
-          head.querySelector('.cmp-refresh').addEventListener('click', renderCompare);
-          el.appendChild(head);
-          members.forEach(function(a){
-            var card = document.createElement('div');
-            card.style.cssText = 'border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:8px 0';
-            card.innerHTML = '<div style="display:flex;align-items:center;gap:8px">' +
-              '<span class="agent-dot ' + escHtml(a.status) + '"></span><b>' + escHtml(a.name) + '</b>' +
-              '<span class="agent-st">' + escHtml(a.status) + '</span>' +
-              '<span style="margin-left:auto;display:flex;gap:6px">' +
-              '<button type="button" class="diff-btn c-diff">diff</button>' +
-              '<button type="button" class="diff-btn c-term">端末</button>' +
-              '<button type="button" class="diff-btn c-merge" style="color:#2c7a4b">採用</button>' +
-              '<button type="button" class="diff-btn c-drop" style="color:#c0392b">棄却</button></span></div>' +
-              '<div class="c-stat empty-note">diff 集計中…</div>';
-            el.appendChild(card);
-            fetch('/api/agentdiff?name=' + encodeURIComponent(a.name)).then(function(r){ return r.json(); })
-              .then(function(d){
-                var s = card.querySelector('.c-stat');
-                if (!d.git) { s.textContent = 'git 外'; return; }
-                var files = (d.files || []).length + (d.untracked || []).length;
-                var add = 0, del = 0;
-                (d.files || []).forEach(function(f){ add += parseInt(f.add) || 0; del += parseInt(f.del) || 0; });
-                s.textContent = d.branch + ' — ' + files + ' files, +' + add + ' −' + del +
-                  ((d.untracked || []).length ? '(new ' + d.untracked.length + ')' : '');
-              }).catch(function(){});
-            card.querySelector('.c-diff').addEventListener('click', function(){
-              openTab({type: 'agentdiff', title: '⎇ ' + a.name, key: 'agentdiff:' + a.name, name: a.name});
-            });
-            card.querySelector('.c-term').addEventListener('click', function(){
-              openTab({type: 'term', title: '⌨ ' + a.name, key: 'term:' + a.name, name: a.name});
-            });
-            card.querySelector('.c-merge').addEventListener('click', function(){
-              if (!confirm(a.name + ' を勝者として base に squash する?(commit はあなたが行う)')) return;
-              fetch('/api/agentmerge', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name: a.name})}).then(function(r){ return r.json(); })
-                .then(function(m){ alert(m.error ? '失敗: ' + m.error : '採用 ── ' + m.staged_files + ' files を staged(' + m.repo + ')。commit はあなたで。'); renderCompare(); });
-            });
-            card.querySelector('.c-drop').addEventListener('click', function(){
-              if (!confirm(a.name + ' を棄却(worktree 除去・branch は残す)?')) return;
-              fetch('/api/agentcleanup', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name: a.name})}).then(function(r){ return r.json(); })
-                .then(function(m){
-                  if (m.error && /未コミット/.test(m.error) && confirm('未コミット変更あり。force で消す?(戻らない)')) {
-                    return fetch('/api/agentcleanup', {method: 'POST', headers: {'Content-Type': 'application/json'},
-                      body: JSON.stringify({name: a.name, force: true})}).then(function(r2){ return r2.json(); })
-                      .then(function(m2){ alert(m2.error ? '失敗: ' + m2.error : '棄却済み'); renderCompare(); renderAgents(); });
-                  }
-                  alert(m.error ? '失敗: ' + m.error : '棄却済み'); renderCompare(); renderAgents();
-                });
-            });
-          });
-        }).catch(function(){ el.innerHTML = '<div class="empty-note">agents API に届かない</div>'; });
-      };
-      renderCompare();
-    } else if (tab.type === 'agentdiff') {
-      el.innerHTML = '<div class="empty-note">diff を取得中…</div>';
-      fetch('/api/agentdiff?name=' + encodeURIComponent(tab.name)).then(function(r){ return r.json(); })
-        .then(function(j){
-          if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
-          if (!j.git) { el.innerHTML = '<div class="empty-note">' + escHtml(j.cwd) + ' は git repo でない</div>'; return; }
-          var h = '<div class="empty-note">' + escHtml(j.cwd) + ' — ' + escHtml(j.branch) + '(基準 ' + escHtml(j.base) + ')</div>';
-          (j.files || []).forEach(function(f){
-            h += '<div class="dl add">+' + escHtml(f.add) + ' −' + escHtml(f.del) + '  ' + escHtml(f.path) + '</div>';
-          });
-          (j.untracked || []).forEach(function(p){ h += '<div class="dl add">new  ' + escHtml(p) + '</div>'; });
-          if (!(j.files || []).length && !(j.untracked || []).length) h += '<div class="empty-note">変更なし</div>';
-          if (j.patch) {
-            h += '<pre class="code-pre">' + (j.patch.split('\n').map(function(l){
-              var cls = l.charAt(0) === '+' ? 'dl add' : (l.charAt(0) === '-' ? 'dl rm' : '');
-              return cls ? '<span class="' + cls + '">' + escHtml(l) + '</span>' : escHtml(l);
-            }).join('\n')) + '</pre>';
-          }
-          el.innerHTML = h;
-        })
-        .catch(function(){ el.innerHTML = '<div class="empty-note">diff API に届かない</div>'; });
+    } else if (tab.type === 'compare' || tab.type === 'agentdiff') {
+      /* 旧 fan-out 比較面は撤去(到達不能・並列ドクトリン 2026-07-09 で won't do)── 万一の残存タブ用の受け皿 */
+      el.innerHTML = '<div class="empty-note">この面は ADE 画面(🐋)へ移行しました</div>';
     } else if (tab.type === 'external') {
       openExternalBody(el, tab);
     } else if (tab.type === 'md' || tab.type === 'code') {
@@ -1042,11 +940,8 @@
       .catch(function(){ presenceChipEl.innerHTML = '<span class="offp">watcher✗</span>'; });
   }
   document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible') { refreshPresence(); try { renderAgents(); } catch (e) {} }
+    if (document.visibilityState === 'visible') { refreshPresence(); }
   });
-  /* 注記画面の Agents 節は撤去済み(agent 操作は ADE 画面へ一本化・owner 2026-07-08)。
-     呼び元(初期化・visibility・採用/棄却後の再描画)が残るため no-op で受ける。 */
-  function renderAgents(){}
 
   /* lavish ボタンと lavish presence は撤去(owner 承認 2026-07-08)── 刺し面は gen=5 以降
      自前の lavish chrome(strike-layer.js)が持つ。lavish-axi 委譲の経緯は _dev/decisions.md。 */
@@ -1057,7 +952,6 @@
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
-  renderAgents();
   loadRepos();
 })();
 </script>

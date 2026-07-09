@@ -1,29 +1,25 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-08 夜4 ── 第7波: orca renderer 全面写し=丸パクリ本丸を完了)
-owner「まだ全然まるパクリができていない。やって欲しい」→ renderer を6面に割って読み取り agent 6体で
-仕様書き起こし(色・寸法・文言・lucide 名まで逐語)→ vanilla 翻訳で ADE 画面を全面再実装。
-workbench.html 直書きをやめ、配信時展開モジュール群(templates/ade-screen-*.js + ade-icons.js)に切り出した。
-headless Chrome 実 DOM で検証済み(w1 の実 transcript が chat 面に出るまで3周)。
+## 現在地(2026-07-09 昼 ── 3層モデルが実戦で1周+並走1周・整理パス4本完了)
+役割の3層が器・配線・実戦すべて揃った: owner=枠と好み(ivy の view に刺すだけ)/ main=発注・統合・回収(API 直)/
+worker=隔離 worktree で実装・詰まったら gate。実戦: ports 検出を w2 が実装→採用、DnD ゴースト+float 移動を
+2体並走(prompt A/B 兼用)→両方採用。整理: skill-shape / repo-shape / claude-md / aftercare を通した。
 
-## 何が動くか(実ブラウザ検証済み)
-- ADE 画面(orca renderer 写し): titlebar 36px(Workspace/Tasks/Automations/Agents 切替)・
-  左 sidebar(repo→worktree カード→agent 行・状態 dot は orca 逐語)・中央=二分木ペイン分割+タブ帯32px
-  (DnD 移動/分割・⌘T/⌘W/⌘D/⌘⇧D/⌘][)・native chat(transcript+composer+permission カード ↵123esc)・
-  右 sidebar(Explorer Names/Contents・Source Control・Agents)・statusbar 24px・⌘J palette・Landing・
-  composer モーダル(spawn)・deep-link #ade=<worktreePath>。
-- daemon 口(拡張): /gitops(status/commit/push/diff/stage/unstage/discard/log)・/search(grep)・
-  /file(read/write 登録 root 限定)── 全て curl 実測済み。台帳駆動 fan-out(task→run→DAG→採用→回収)は前波のまま green。
-- 注記(lavish 代替): 刺し層 gen=12。ADE 中は footer/pill を body.ade-on で隠す。
-- 決定面(ivy 固有・不変): grill 木・凍結・decisions/TODO 同期。
+## 何が動くか
+- ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent)・タブ+ペイン分割(移動/分割/DnD
+  ゴースト)・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→steer)・⌘J・
+  Ports(statusbar 🔌+右バー)・floating terminal(ドラッグ移動)。deep-link #ade=<worktreePath>。
+- gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは
+  /save が逐語・即時で worker に返す。worker 既定モデル = opus。
+- 注記画面(lavish 代替): 刺し層 gen=12・木(decision-ivy-dogfooding)・チャット面。旧 fan-out 比較面は撤去。
+- daemon 口: state/spawn/steer/gates(escalate/resolve)/gitops(diff/stage 系)/search/file/ports/adopt(3経路)/cleanup。
 
 ## 次(TODO 参照)
-- ADE 残在庫: タブ DnD の磨き(ゴースト)・ports 検出・agent 設定(model/effort)・floating panel 移動。
-- P0 review genre 実装(akatsuki 本丸4問への owner の刺し待ち)。
-- P1 専用シェル(中身の後)・P1 複数 repo 並行の残り。
+- P0 review genre の凍結(owner の刺し待ち・経路 gate は木の A-review-impl)。
+- dogfooding-2 の常用化(分解できる在庫は既定で ADE 経由)。
+- 専用シェル(app モード試行の gate が木に)・複数 repo 並行の残り。
 
 ## 器の実装
-templates/{ivy-serve.py〔口一覧は冒頭・ade-screen 連結展開〕・workbench.html〔shell のみ・契約=window.AdeScreen〕・
-ade-icons.js+ade-screen-{00..40}-*.js〔ADE UI 本体〕・strike-layer.js〔gen=12〕}
-+ ade/{server,runtime,stores,cli,paths}.ts + ade/vendor/(orca 逐語)+ scripts/{vendor_orca,vendor_lucide}.py。
-設計=_dev/architecture.md「ADE の殻」。運用注意=ade/ 編集時は daemon を kill(常駐が古いコードを握る)。
+templates/(canonical 単一ソース群・契約は ivy-serve.py 冒頭)+ ade/(daemon・vendor は改変禁止)+
+scripts/(watcher 2本・rebake・vendoring)+ tests/(e2e)+ reference/(genre doctrine)。
+運用注意 = CLAUDE.md「器の不変条件」。
