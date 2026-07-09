@@ -252,6 +252,7 @@ function poll(){
 /* 画面タブの glow(要対応 agent がいれば注記画面にいても光る)── shell の .screen-tab を直接叩く */
 function updateAttention(s){
   var need = (s.agents || []).some(function(a){ return a.state === 'permission'; }) ||
+             (s.gates || []).some(function(g){ return g.status === 'pending'; }) ||   // worker の質問も要対応
              Object.keys(A.unread).length > 0;
   var tab = document.querySelector('.screen-tab[data-screen="ade"]');
   if (tab) tab.classList.toggle('glow', need);
