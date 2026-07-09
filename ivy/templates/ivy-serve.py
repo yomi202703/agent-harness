@@ -329,7 +329,10 @@ def scan_servers():
     return servers
 
 _PRUNE = {"Library", "node_modules", ".Trash", ".cache", ".npm", ".cargo",
-          "venv", ".venv", "__pycache__", "Applications", "Movies", "Music", "Pictures"}
+          "venv", ".venv", "__pycache__", "Applications", "Movies", "Music", "Pictures",
+          # worktree は project ではない(daemon の registerProject と同じ規則)──
+          # worker の worktree コピーが repo カードとして索引に並ぶのは冗長(owner 2026-07-09)
+          "ivy-worktrees"}
 
 def find_repos():
     """HOME 配下 depth<=5 で project(.git を持つ dir、または .lavish/.ivy の親)を集める。
