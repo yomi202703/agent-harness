@@ -542,8 +542,8 @@ function renderAgentsPanel(body){
   body.innerHTML = h;
   body.querySelectorAll('.sc-row').forEach(function(r2){
     r2.onclick = function(){
-      A.select(r2.dataset.w);
-      A.openTab({type: 'chat', handle: r2.dataset.h, title: r2.dataset.h});
+      if (A.view !== 'terminal') A.setView('terminal');
+      A.openTab({type: 'chat', handle: r2.dataset.h, title: r2.dataset.h, wkey: r2.dataset.w});
     };
   });
 }

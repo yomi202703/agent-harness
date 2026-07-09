@@ -400,7 +400,7 @@ A.openComposer = function(opt){
       setTimeout(function(){
         var s = A.state || {};
         var t = (s.terminals || []).filter(function(x){ return x.handle === j.handle; })[0];
-        if (t){ A.select(t.worktreePath || t.repoRoot); A.openTab({type: 'chat', handle: j.handle, title: t.title || j.handle}); }
+        if (t){ var wk = t.worktreePath || t.repoRoot; A.select(wk); A.openTab({type: 'chat', handle: j.handle, title: t.title || j.handle, wkey: wk}); }
       }, 800);
     });
   }
@@ -573,8 +573,8 @@ function renderActivity(c){
   });
   c.querySelectorAll('[data-jump]').forEach(function(b){
     b.onclick = function(){
-      A.select(b.dataset.jump);
-      A.openTab({type: 'chat', handle: b.closest('.ac-row').dataset.h, title: b.closest('.ac-row').dataset.h});
+      if (A.view !== 'terminal') A.setView('terminal');
+      A.openTab({type: 'chat', handle: b.closest('.ac-row').dataset.h, title: b.closest('.ac-row').dataset.h, wkey: b.dataset.jump});
     };
   });
   var main = c.querySelector('#acMain');
