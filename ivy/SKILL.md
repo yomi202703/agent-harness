@@ -20,7 +20,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 
 ## 注記画面(人が刺す面)
 - 形: 中:右 = 1:1 既定(gutter で可変・右 = grill 常設)。左バーは overlay(☰)。repo の view はタブでなく右ペインの選択 box(decision-* 優先・⚠旧世代付き)。中タブは ADE と同型の二分木 ── タブをドラッグして5ゾーン(中央=合流・上下左右=分割)で移動/分割できる。view 内 Conversation は本文に被さる overlay(潰さない)。
-- 中タブの xlsx は LibreOffice で PDF 化して表示(/api/xlsxpdf)。変換前に print 設定を矯正(グリッド線+行番号/列名ヘッダ+幅フィット・force_print_layout)し、iframe は #view=FitH でペイン幅同期 ── 印刷レイアウト由来の崩れ(ヘッダ無し・列切れ・黒余白)を消し実エンジンの忠実度を残す readonly 表示。soffice 不在/失敗時だけ表描画に fallback。
+- 中タブの xlsx は2モード切替(タブ上部の 見た目/表(コピー可) ピル・モードは tab 記憶)。既定=見た目 = LibreOffice で PDF 化(/api/xlsxpdf)。変換前に print 設定を矯正(グリッド線+行番号/列名ヘッダ+幅フィット・force_print_layout)し iframe は #view=FitH でペイン幅同期 ── 印刷レイアウト由来の崩れ(ヘッダ無し・列切れ・黒余白)を消し実エンジンの忠実度を残す。表(コピー可)= /api/xlsx→renderGridTable の HTML グリッドで、セル構造を保ったままコピーできる(PDF はテキスト選択できてもセル境界が保てない)。どちらも readonly。soffice 不在/変換失敗は見た目モードでも自動で表へ倒す。
 - 送信 = 各 view の右下1個。workbench の ⌥クリック刺しは view の送信に相乗り。pill への添付機能は無い(全廃 2026-07-09)── 画像等を渡す時は view 内 Conversation の composer に落とす。
 - 実行キューの木(.ivy/decision-ivy-dogfooding.html): TODO.md と同期する常設の面。真実は TODO、木上の回答は畳み時に TODO/decisions へ書き戻す。TODO の鏡にしない ── 各項目に本物の疑問(gate)をぶら下げる。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO.md に1行起票する。

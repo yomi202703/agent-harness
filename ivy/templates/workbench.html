@@ -162,6 +162,13 @@
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
   .tab-body{height:100%;overflow:auto;padding:16px 22px}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
+  /* xlsx の 見た目(PDF)⇄ 表(コピー可)切替 */
+  .xlsx-modebar{display:flex;gap:6px;align-items:center;flex:0 0 auto;padding:7px 10px;border-bottom:1px solid var(--line)}
+  .xlsx-modebtn{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer;background:var(--card);transition:all .14s var(--ease)}
+  .xlsx-modebtn:hover{border-color:var(--faint);background:var(--hover)}
+  .xlsx-modebtn.active{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 1px 4px var(--accent-ring)}
+  .xlsx-modebody{flex:1 1 auto;min-height:0;overflow:auto;position:relative}
+  .xlsx-modebody.pad{padding:16px 22px}
 
   .md-body{font-size:15px;line-height:1.75;color:var(--ink-2);max-width:900px}
   .md-body pre{background:#1b1e26;color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;
@@ -568,32 +575,58 @@
       el.style.padding = '0';
       el.appendChild(pifr);
     } else if (tab.type === 'xlsx') {
-      /* 一次経路 = LibreOffice で PDF 化(原型そのまま・owner 2026-07-09「pdfと同様の見せ方」)。
-         soffice 不在や変換失敗だけ従来の表描画(/api/xlsx)に fallback。 */
-      el.innerHTML = '<div class="empty-note">xlsx を PDF に変換中…</div>';
+      /* 2モード ── 見た目(PDF・LibreOffice 矯正で最忠実)⇄ 表(HTML グリッド・セル構造を
+         保ったままコピー可)。既定=見た目。PDF はテキスト選択はできてもセル境界が保てない
+         (owner 2026-07-09「コピーは?」)ので、コピーしたい時だけ表へ切替。どちらも readonly。
+         モードは tab に覚えさせ、タブ切替でも保つ。soffice 不在/変換失敗は自動で表へ倒す。 */
+      el.style.padding = '0';
+      el.style.display = 'flex';
+      el.style.flexDirection = 'column';
+      el.innerHTML = '';
+      var xbar = document.createElement('div'); xbar.className = 'xlsx-modebar';
+      var xbody = document.createElement('div'); xbody.className = 'xlsx-modebody';
+      el.appendChild(xbar); el.appendChild(xbody);
       var xq = '/api/xlsxpdf?path=' + encodeURIComponent(tab.path);
-      function xlsxGridFallback(){
-        el.style.padding = '';
-        el.innerHTML = '<div class="empty-note">xlsx を読み込み中…</div>';
+      function xRenderPdf(){
+        xbody.classList.remove('pad');
+        xbody.innerHTML = '<div class="empty-note" style="padding:16px 22px">xlsx を PDF に変換中…</div>';
+        fetch(xq + '&mode=check').then(function(r){ return r.json(); })
+          .then(function(j){
+            if (!j.ok) { tab.xlsxMode = 'grid'; xSyncBar(); xRenderGrid(); return; }  // soffice 不在等 → 表へ
+            var xifr = document.createElement('iframe');
+            xifr.className = 'tab-iframe';
+            xifr.src = xq + '#view=FitH';   // 幅フィット ── PDF 幅をペイン幅へ同期(右の黒余白を消す)
+            xbody.innerHTML = ''; xbody.appendChild(xifr);
+          })
+          .catch(function(){ tab.xlsxMode = 'grid'; xSyncBar(); xRenderGrid(); });
+      }
+      function xRenderGrid(){
+        xbody.classList.add('pad');
+        xbody.innerHTML = '<div class="empty-note">xlsx を読み込み中…</div>';
         fetch('/api/xlsx?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
           .then(function(j){
-            if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
-            renderGridTable(el, j.sheets || [], j.styleDefs || []);
-            if (j.note) el.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
+            if (j.error) { xbody.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
+            renderGridTable(xbody, j.sheets || [], j.styleDefs || []);
+            if (j.note) xbody.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
           })
-          .catch(function(){ el.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
+          .catch(function(){ xbody.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
       }
-      fetch(xq + '&mode=check').then(function(r){ return r.json(); })
-        .then(function(j){
-          if (!j.ok) { xlsxGridFallback(); return; }
-          var xifr = document.createElement('iframe');
-          xifr.className = 'tab-iframe';
-          xifr.src = xq + '#view=FitH';   // 幅フィット ── PDF 幅をペイン幅へ同期(右の黒余白を消す)
-          el.style.padding = '0';
-          el.innerHTML = '';
-          el.appendChild(xifr);
-        })
-        .catch(xlsxGridFallback);
+      var xModes = [['pdf', '見た目'], ['grid', '表(コピー可)']];
+      var xBtns = {};
+      xModes.forEach(function(m){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'xlsx-modebtn';
+        b.textContent = m[1];
+        b.addEventListener('click', function(){
+          if (tab.xlsxMode === m[0]) return;
+          tab.xlsxMode = m[0]; xSyncBar();
+          (m[0] === 'pdf' ? xRenderPdf : xRenderGrid)();
+        });
+        xBtns[m[0]] = b; xbar.appendChild(b);
+      });
+      function xSyncBar(){ xModes.forEach(function(m){ xBtns[m[0]].classList.toggle('active', tab.xlsxMode === m[0]); }); }
+      if (!tab.xlsxMode) tab.xlsxMode = 'pdf';
+      xSyncBar();
+      (tab.xlsxMode === 'pdf' ? xRenderPdf : xRenderGrid)();
     } else if (tab.type === 'csv') {
       el.innerHTML = '<div class="empty-note">csv を読み込み中…</div>';
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
