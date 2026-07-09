@@ -696,7 +696,7 @@ const server = createServer(async (req, res) => {
       const target = resolve(String(body.path ?? ''))
       if (body.op === 'write') {
         const roots = new Set<string>()
-        for (const t of new TerminalStore().list()) {
+        for (const t of new TerminalStore().all()) {
           if (t.repoRoot) roots.add(resolve(t.repoRoot))
           if (t.worktreePath) roots.add(resolve(t.worktreePath))
         }
