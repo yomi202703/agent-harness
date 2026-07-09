@@ -361,9 +361,13 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=13 -->
+<!-- ivy:strike-layer gen=14 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=13
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=14
+// gen=14(owner 刺し 2026-07-09「html を切り替えると Conversation が消える。横断的に刺したいので
+//        全 html に対応してほしい」): Conversation を view ごとの <view>.chat.md から repo 1枚の
+//        agent-chat.md(strikes と同じディレクトリ)に一本化 ── どの view でも同じ会話が続く。
+//        送信した自由記述は /api/chatappend で 'you' として同ログへ追記(strikes には従来どおり入る)。
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
 // gen=13(owner 刺し 2026-07-09「treeを潰す感じではなく上にかぶるような感じの方が良い」):
@@ -989,8 +993,9 @@
       }).catch(function(){ setPresence('waiting'); });
   }
 
-  // Conversation の bubble(<view>.chat.md ── agent の返答面。無ければ静かに空)
-  var CHAT_SRC = src.replace(/\.strikes\.md$/, '.chat.md');
+  // Conversation の bubble ── repo 横断の1枚(agent-chat.md・strikes と同じディレクトリ)。
+  // view ごとの <view>.chat.md は gen=14 で退役(owner「html を切り替えると消える」)── 無ければ静かに空。
+  var CHAT_SRC = src.replace(/[^\/]+$/, 'agent-chat.md');
   function refreshChat(){
     fetch('/file?src=' + encodeURIComponent(CHAT_SRC)).then(function(r){ return r.ok ? r.json() : null; })
       .then(function(j){
@@ -1027,7 +1032,12 @@
         try { localStorage.removeItem(DKEY); } catch (e) {}
         // 送った=手元から出た+楽観遷移 listening→working(lavish 作法)
         var sentFree = freeText.trim();
-        if (sentFree) { var b = document.createElement('div'); b.className = 'lv-bubble you'; b.textContent = sentFree; chatEl.appendChild(b); }
+        if (sentFree) {
+          var b = document.createElement('div'); b.className = 'lv-bubble you'; b.textContent = sentFree; chatEl.appendChild(b);
+          // 横断ログ(agent-chat.md)にも 'you' として残す(gen=14 ── view を切り替えても消えない)
+          fetch('/api/chatappend', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({src: CHAT_SRC, role: 'you', text: sentFree})}).catch(function(){});
+        }
         state = {}; freeText = ''; freeTa2.value = '';
         renderPills(); setPresence('working');
         try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}

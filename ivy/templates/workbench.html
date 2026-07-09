@@ -518,14 +518,32 @@
       el.style.padding = '0';
       el.appendChild(pifr);
     } else if (tab.type === 'xlsx') {
-      el.innerHTML = '<div class="empty-note">xlsx を読み込み中…</div>';
-      fetch('/api/xlsx?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
+      /* 一次経路 = LibreOffice で PDF 化(原型そのまま・owner 2026-07-09「pdfと同様の見せ方」)。
+         soffice 不在や変換失敗だけ従来の表描画(/api/xlsx)に fallback。 */
+      el.innerHTML = '<div class="empty-note">xlsx を PDF に変換中…</div>';
+      var xq = '/api/xlsxpdf?path=' + encodeURIComponent(tab.path);
+      function xlsxGridFallback(){
+        el.style.padding = '';
+        el.innerHTML = '<div class="empty-note">xlsx を読み込み中…</div>';
+        fetch('/api/xlsx?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
+          .then(function(j){
+            if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
+            renderGridTable(el, j.sheets || [], j.styleDefs || []);
+            if (j.note) el.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
+          })
+          .catch(function(){ el.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
+      }
+      fetch(xq + '&mode=check').then(function(r){ return r.json(); })
         .then(function(j){
-          if (j.error) { el.innerHTML = '<div class="empty-note">' + escHtml(j.error) + '</div>'; return; }
-          renderGridTable(el, j.sheets || [], j.styleDefs || []);
-          if (j.note) el.insertAdjacentHTML('beforeend', '<div class="empty-note">' + escHtml(j.note) + (j.truncated ? '(大きいため一部省略)' : '') + '</div>');
+          if (!j.ok) { xlsxGridFallback(); return; }
+          var xifr = document.createElement('iframe');
+          xifr.className = 'tab-iframe';
+          xifr.src = xq;
+          el.style.padding = '0';
+          el.innerHTML = '';
+          el.appendChild(xifr);
         })
-        .catch(function(){ el.innerHTML = '<div class="empty-note">xlsx API に届かない</div>'; });
+        .catch(xlsxGridFallback);
     } else if (tab.type === 'csv') {
       el.innerHTML = '<div class="empty-note">csv を読み込み中…</div>';
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })

@@ -34,6 +34,8 @@
 #   GET  /api/agentdiff?name=   その agent の cwd の git diff(branch.<b>.base 基準の merge-base 比較・
 #                               numstat+untracked+patch 200KB 上限)
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
+#   GET  /api/xlsxpdf?path=<abs>[&mode=check]  .xlsx を LibreOffice で PDF 化して返す(キャッシュつき。
+#                               check は JSON {ok} だけ。soffice 不在/失敗 → 5xx で表描画に fallback)
 #   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
 #                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
 #   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)。
@@ -239,14 +241,17 @@ def view_gen_ok(path):
         return False
     return int(m.group(1)) == gen
 
-def resolve_md(src: str):
-    """ROOT 配下の実在 .md に解決できれば絶対パスを返す。だめなら None。"""
+def resolve_md(src: str, must_exist: bool = True):
+    """ROOT 配下の .md に解決できれば絶対パスを返す。だめなら None。
+    must_exist=False は chatappend 用(agent-chat.md の初回作成)── 親ディレクトリの実在は要求する。"""
     if not src or not src.endswith(".md"):
         return None
     path = os.path.realpath(os.path.join(ROOT, src))
     if not path.startswith(os.path.realpath(ROOT) + os.sep):
         return None
-    if not os.path.isfile(path):
+    if must_exist and not os.path.isfile(path):
+        return None
+    if not must_exist and not os.path.isdir(os.path.dirname(path)):
         return None
     return path
 
@@ -679,6 +684,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_agentdiff(qs)
         if parsed.path == "/api/xlsx":
             return self._api_xlsx(qs)
+        if parsed.path == "/api/xlsxpdf":
+            return self._api_xlsxpdf(qs)
         if parsed.path == "/api/viewevents":
             return self._api_viewevents(qs)
         if parsed.path == "/file":
@@ -1182,6 +1189,51 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(502, {"error": "xlsx を読めない(scripts/xlsx_to_json.py の出力が不正)"})
 
+    SOFFICE = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+
+    def _api_xlsxpdf(self, qs):
+        # xlsx を PDF 化して Chrome 内蔵 viewer に渡す(owner 2026-07-09「pdf と同様の見せ方は
+        # できないのか。ずっと xlsx は崩れていますよ」)── HTML 近似でなく LibreOffice の原型再現。
+        # 変換結果は path+mtime+size キーで一時ディレクトリにキャッシュ。mode=check は JSON で可否だけ返す。
+        path = os.path.realpath(qs.get("path", [""])[0])
+        mode = qs.get("mode", [""])[0]
+        if not (under_home(path) and os.path.isfile(path)):
+            return self._json(404, {"error": "not a HOME file"})
+        if not os.path.isfile(self.SOFFICE):
+            return self._json(501, {"error": "LibreOffice が無い(HTML 表描画に fallback)"})
+        st = os.stat(path)
+        key = hashlib.sha256(f"{path}:{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()[:24]
+        cache_dir = os.path.join(os.path.expanduser("~/.cache"), "ivy-xlsxpdf")
+        os.makedirs(cache_dir, exist_ok=True)
+        pdf = os.path.join(cache_dir, key + ".pdf")
+        if not os.path.isfile(pdf):
+            workdir = os.path.join(cache_dir, "work-" + key)
+            os.makedirs(workdir, exist_ok=True)
+            try:
+                # UserInstallation を毎回分ける ── 常用 LibreOffice のプロファイルロックと衝突しない
+                subprocess.run(
+                    [self.SOFFICE, "--headless",
+                     f"-env:UserInstallation=file://{workdir}/profile",
+                     "--convert-to", "pdf", "--outdir", workdir, path],
+                    capture_output=True, timeout=90)
+                produced = glob.glob(os.path.join(workdir, "*.pdf"))
+                if not produced:
+                    return self._json(502, {"error": "変換に失敗(soffice が PDF を出さなかった)"})
+                shutil.move(produced[0], pdf)
+            except subprocess.TimeoutExpired:
+                return self._json(502, {"error": "変換がタイムアウト(90s)"})
+            finally:
+                shutil.rmtree(workdir, ignore_errors=True)
+        if mode == "check":
+            return self._json(200, {"ok": True})
+        data = open(pdf, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _api_open(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1221,7 +1273,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             src, role, text = req["src"], req["role"], req["text"]
         except Exception:
             return self._json(400, {"error": "bad request body"})
-        path = resolve_md(src)
+        # gen=14: 横断 Conversation の初回送信で agent-chat.md が無いことがある ── 追記モードで作成を許す
+        path = resolve_md(src, must_exist=False)
         if path is None:
             return self._json(404, {"error": "not a repo .md"})
         role = "agent" if role == "agent" else "you"
@@ -1237,15 +1290,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             src = req["src"]
         except Exception:
             return self._json(400, {"error": "bad request body"})
-        if not src.endswith(".chat.md"):
-            return self._json(400, {"error": ".chat.md だけが対象"})
+        # 対象 = view ごとの <view>.chat.md(旧)と repo 横断の agent-chat.md(gen=14)
+        if not (src.endswith(".chat.md") or os.path.basename(src) == "agent-chat.md"):
+            return self._json(400, {"error": ".chat.md / agent-chat.md だけが対象"})
         path = resolve_md(src)
         if path is None:
             return self._json(404, {"error": "not a repo .md"})
         body = open(path, "r", encoding="utf-8").read()
         if body.strip():
             stamp = time.strftime("%Y-%m-%d %H:%M")
-            with open(path[:-len(".chat.md")] + ".chat.archive.md", "a", encoding="utf-8") as f:
+            with open(path[:-len(".md")] + ".archive.md", "a", encoding="utf-8") as f:
                 f.write(f"\n# cleared {stamp}\n{body.rstrip()}\n")
         with open(path, "w", encoding="utf-8") as f:
             f.write("")
