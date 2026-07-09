@@ -588,7 +588,7 @@
           if (!j.ok) { xlsxGridFallback(); return; }
           var xifr = document.createElement('iframe');
           xifr.className = 'tab-iframe';
-          xifr.src = xq;
+          xifr.src = xq + '#view=FitH';   // 幅フィット ── PDF 幅をペイン幅へ同期(右の黒余白を消す)
           el.style.padding = '0';
           el.innerHTML = '';
           el.appendChild(xifr);

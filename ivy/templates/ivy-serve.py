@@ -35,6 +35,8 @@
 #                               numstat+untracked+patch 200KB 上限)
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
 #   GET  /api/xlsxpdf?path=<abs>[&mode=check]  .xlsx を LibreOffice で PDF 化して返す(キャッシュつき。
+#                               変換前に print 設定を矯正〔グリッド線+行列ヘッダ+幅フィット・force_print_layout〕
+#                               → 印刷レイアウト由来の崩れを消し実エンジンの忠実度を残す。iframe は #view=FitH。
 #                               check は JSON {ok} だけ。soffice 不在/失敗 → 5xx で表描画に fallback)
 #   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
 #                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
@@ -59,7 +61,7 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
-import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, html as htmllib
+import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -260,6 +262,81 @@ def resolve_md(src: str, must_exist: bool = True):
 def under_home(real: str) -> bool:
     """realpath 済みパスが HOME 配下(HOME 自身も含む)かどうか。"""
     return real == HOME_REAL or real.startswith(HOME_REAL + os.sep)
+
+
+def _set_xml_attrs(tag: str, attrs: dict) -> str:
+    """1つの XML タグ文字列(<foo .../> か <foo ...>)に属性を設定/差し替えする。self-closing 維持。"""
+    self_close = tag.rstrip().endswith("/>")
+    for k, v in attrs.items():
+        if re.search(r'\b' + k + r'="[^"]*"', tag):
+            tag = re.sub(r'\b' + k + r'="[^"]*"', k + '="' + v + '"', tag)
+        elif self_close:
+            tag = re.sub(r'/>\s*$', ' ' + k + '="' + v + '"/>', tag)
+        else:
+            tag = re.sub(r'>\s*$', ' ' + k + '="' + v + '">', tag)
+    return tag
+
+
+def force_print_layout(src: str, dst: str):
+    """xlsx を読み、各 worksheet に「グリッド線+行番号/列名ヘッダ+幅フィット」の print 設定を
+    CT_Worksheet の schema 順を守って注入したコピーを dst に書く(owner 2026-07-09「完全に忠実に
+    出るようにしたい」── LibreOffice 実エンジンの忠実度を保ちつつ、印刷レイアウト由来の崩れ
+    〔ヘッダ無し・グリッド無し・列切れ・黒余白〕だけを矯正)。stdlib zipfile のみ・マクロ不要。
+    fitToWidth=1/fitToHeight=0 は sheetPr/pageSetUpPr/@fitToPage=1 が立って初めて効く。
+    実 xlsx(Excel/LibreOffice 由来)はほぼ必ず <pageMargins/> を持つのでそこを錨にする。
+    どこかで失敗したら例外を投げ、呼び手は原本の変換に fallback する。"""
+    with zipfile.ZipFile(src, "r") as zin:
+        items = [(n, zin.read(n)) for n in zin.namelist()]
+
+    def patch_ws(xml_bytes: bytes) -> bytes:
+        s = xml_bytes.decode("utf-8")
+        # 1) sheetPr / pageSetUpPr@fitToPage=1(幅フィットを効かせる前提スイッチ)
+        if "<sheetPr" in s:
+            if "<pageSetUpPr" in s:
+                s = re.sub(r'<pageSetUpPr\b[^>]*/?>',
+                           lambda m: _set_xml_attrs(m.group(0), {"fitToPage": "1"}), s, count=1)
+            else:
+                m = re.search(r'<sheetPr\b[^>]*?/>', s)
+                if m:  # self-closing の sheetPr を開閉に展開して子を入れる
+                    s = s[:m.start()] + m.group(0)[:-2] + '><pageSetUpPr fitToPage="1"/></sheetPr>' + s[m.end():]
+                else:
+                    s = re.sub(r'</sheetPr>', '<pageSetUpPr fitToPage="1"/></sheetPr>', s, count=1)
+        else:  # sheetPr は CT_Worksheet の最初の子
+            s = re.sub(r'(<worksheet\b[^>]*?>)',
+                       r'\1<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>', s, count=1)
+        # 2) printOptions(既存除去 → pageMargins の直前へ)。グリッド線+行列ヘッダを印刷対象に。
+        s = re.sub(r'<printOptions\b[^>]*/?>', '', s)
+        po = '<printOptions gridLines="1" gridLinesSet="1" headings="1"/>'
+        # 3) pageSetup fitToWidth=1 fitToHeight=0(scale は fitTo と排他なので除去)
+        if re.search(r'<pageSetup\b', s):
+            s = re.sub(r'<pageSetup\b[^>]*/?>',
+                       lambda m: _set_xml_attrs(re.sub(r'\s+scale="[^"]*"', '', m.group(0)),
+                                                {"fitToWidth": "1", "fitToHeight": "0"}), s, count=1)
+            new_ps = ''
+        else:
+            new_ps = '<pageSetup fitToWidth="1" fitToHeight="0" orientation="portrait"/>'
+        # 4) schema 順で配置: printOptions → pageMargins → pageSetup
+        if re.search(r'<pageMargins\b', s):
+            s = re.sub(r'(<pageMargins\b)', po + r'\1', s, count=1)
+            if new_ps:
+                s = re.sub(r'(<pageMargins\b[^>]*/>)', r'\1' + new_ps, s, count=1)
+        else:  # pageMargins 不在(稀)── pageSetup 以降の兄弟か </worksheet> の手前へ塊で挿入
+            block = po + new_ps
+            anchor = re.search(r'<(headerFooter|rowBreaks|colBreaks|drawing|legacyDrawing|tableParts|extLst)\b', s)
+            if anchor:
+                s = s[:anchor.start()] + block + s[anchor.start():]
+            else:
+                s = s.replace('</worksheet>', block + '</worksheet>', 1)
+        return s.encode("utf-8")
+
+    with zipfile.ZipFile(dst, "w", zipfile.ZIP_DEFLATED) as zout:
+        for n, data in items:
+            if n.startswith("xl/worksheets/") and n.endswith(".xml") and "/_rels/" not in n:
+                try:
+                    data = patch_ws(data)
+                except Exception:
+                    pass  # このシートだけ原本のまま(全体は継続)
+            zout.writestr(n, data)
 
 def listening_ports():
     """`lsof -nP -iTCP -sTCP:LISTEN` の各行から {port: pid} を作る(同一ポート初出優先)。"""
@@ -1256,7 +1333,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not os.path.isfile(self.SOFFICE):
             return self._json(501, {"error": "LibreOffice が無い(HTML 表描画に fallback)"})
         st = os.stat(path)
-        key = hashlib.sha256(f"{path}:{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()[:24]
+        # キーに print 矯正版マーカを含める ── 旧「素の印刷レイアウト」キャッシュを無効化する
+        key = hashlib.sha256(f"{path}:{st.st_mtime_ns}:{st.st_size}:printlayout1".encode()).hexdigest()[:24]
         cache_dir = os.path.join(os.path.expanduser("~/.cache"), "ivy-xlsxpdf")
         os.makedirs(cache_dir, exist_ok=True)
         pdf = os.path.join(cache_dir, key + ".pdf")
@@ -1264,11 +1342,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             workdir = os.path.join(cache_dir, "work-" + key)
             os.makedirs(workdir, exist_ok=True)
             try:
+                # 変換前に print 設定を矯正した一時コピーを作る(グリッド線+行列ヘッダ+幅フィット)。
+                # 矯正に失敗したら原本を変換(従来どおり ── 表示できないよりは崩れても出す)。
+                src_for_convert = os.path.join(workdir, "forced.xlsx")
+                try:
+                    force_print_layout(path, src_for_convert)
+                except Exception:
+                    src_for_convert = path
                 # UserInstallation を毎回分ける ── 常用 LibreOffice のプロファイルロックと衝突しない
                 subprocess.run(
                     [self.SOFFICE, "--headless",
                      f"-env:UserInstallation=file://{workdir}/profile",
-                     "--convert-to", "pdf", "--outdir", workdir, path],
+                     "--convert-to", "pdf", "--outdir", workdir, src_for_convert],
                     capture_output=True, timeout=90)
                 produced = glob.glob(os.path.join(workdir, "*.pdf"))
                 if not produced:
