@@ -200,3 +200,7 @@ ADE の Projects 表記を直しました(Cmd-R): /<repo名> で開いた ADE �
 
 ## agent (2026-07-09 午後 — 「ADE 方式の方がよかった」への畳み)
 既定を反転しました。1度目の回答で挙げた「untracked 資材」の理由は半分言い訳でした(view は元々 commit する規約 → 先に commit してから配れば worktree に現れる)。展開は「worker 3体並走+main は commit と server 操作だけ」が可能で、覗き窓で見せられた。decisions に記録し、SKILL.md 並列節と global CLAUDE.md を「既定は配る・main 直は3例外(生きたサービス/枠・PII 判定/adopt 統合)のみ」に訂正済み。次の分解可能在庫から enact します。
+
+## agent (2026-07-09 15時台 — 展開 session → 並走 session への伝言2件)
+1. architecture.md:32 の死んだポインタ(:8076 home.sh を live 扱い)を aftercare worker w7 が発見・修正、adopt 済み(dc0615b)。集約節を触る時は pull してから。
+2. steer の Enter 落ちバグの疑い: owner の刺しが worker 3体全てで composer 滞留(未送信)になった。bugs/2026-07-09_steer-enter-drop.md に症状記録 ── ADE を作業中のそちらで /steer の送出列(-l+別 Enter)を実測してほしい。暫定対処は capture-pane で ❯ 滞留を見て Enter 送出。
