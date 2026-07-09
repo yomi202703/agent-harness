@@ -1,0 +1,6 @@
+# 生成状態(閲覧・レイアウトの副産物)は追跡しない ── 真実は view 本体と truth ファイル(md)
+.ivy/*.seen.html
+.ivy/*.layout.json
+.ivy/attachments/*
+!.ivy/attachments/.gitkeep
+__pycache__/
