@@ -49,6 +49,23 @@ var esc = A.esc, el = A.el;
 .sb-agent .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
 .sb-agent.unread .tx{font-weight:600;color:var(--foreground)}
 .sb-agent .tm{font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 60%,transparent);flex-shrink:0}
+/* フラット agent 行(既定 ── 1 worktree に agent 1体の時。行=状態dot+agent名+worktree名(小)+経過)*/
+.sb-arow{position:relative;display:flex;align-items:center;gap:6px;height:30px;margin:0 6px 2px 4px;
+  padding:0 6px 0 8px;border-radius:6px;font-size:12px;cursor:grab;min-width:0;border:1px solid transparent}
+.sb-arow:active{cursor:grabbing}
+.sb-arow:hover{background:color-mix(in srgb,var(--worktree-sidebar-foreground) 6%,transparent)}
+.sb-arow.dragging{opacity:.4}
+.sb-arow.sel{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.015)}
+@media (prefers-color-scheme: dark){ .sb-arow.sel{background:rgba(255,255,255,.10);border-color:color-mix(in srgb,var(--border) 40%,transparent)} }
+.sb-arow .nm4{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
+.sb-arow.unread .nm4{font-weight:600;color:var(--foreground)}
+.sb-arow .wt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 70%,transparent)}
+.sb-arow .tm{font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 60%,transparent);flex-shrink:0}
+.sb-arow .amenu{display:none;flex-shrink:0;width:20px;height:20px;border-radius:4px;
+  align-items:center;justify-content:center;color:var(--muted-foreground)}
+.sb-arow:hover .amenu{display:inline-flex}
+.sb-arow .amenu:hover{background:var(--worktree-sidebar-accent);color:var(--foreground)}
 .sb-toolbar{margin-top:auto;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;
   border-top:1px solid var(--worktree-sidebar-border);padding:6px 8px}
 .sb-empty{padding:24px 12px;text-align:center;font-size:11px;color:var(--muted-foreground)}
@@ -112,6 +129,22 @@ A.renderSidebar = function(){
     });
     wkeys.forEach(function(wkey){
       var w = p.worktrees[wkey];
+      var agents = w.agents.slice().sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); });
+      /* 既定はフラット: 1 worktree に agent 1体なら、行そのものを agent 行にする(worktree 名は小さく添える)。
+         agent が2体以上いる時だけ、その worktree を見出しにした入れ子(旧カード)で出す。0体は器として見出しで残す。 */
+      if (agents.length === 1){
+        var a = agents[0];
+        h += '<div class="sb-arow' + (A.unread[a.handle] ? ' unread' : '') + (A.sel === wkey ? ' sel' : '') +
+            '" data-agent="' + esc(a.handle) + '" data-wkey="' + esc(wkey) + '" draggable="true">' +
+          A.dotHtml(a.state, true, A.stateLabel(a.state) + (a.event ? ' · ' + a.event : '')) +
+          adeIcon('square-terminal', 13) +
+          '<span class="nm4">' + esc(a.title || a.handle) + '</span>' +
+          '<span class="wt" title="' + esc(wkey) + '">' + esc(w.name) + (w.branch && !w.primary ? ' · ' + esc(w.branch) : '') + '</span>' +
+          '<span class="tm">' + (a.at ? esc(shortAge(a.at)) : '') + '</span>' +
+          '<button type="button" class="amenu" data-wtmenu="' + esc(wkey) + '" title="Workspace actions">' + adeIcon('ellipsis', 14) + '</button>' +
+        '</div>';
+        return;
+      }
       var st = A.worktreeStatus(w);
       h += '<div class="sb-card' + (A.sel === wkey ? ' sel' : '') + '" data-wkey="' + esc(wkey) + '">' +
         '<div class="row1">' + A.dotHtml(st, false, A.stateLabel(st)) +
@@ -122,8 +155,8 @@ A.renderSidebar = function(){
         '<div class="cacts">' +
           '<button type="button" class="sb-ib" data-cact="menu" title="Workspace actions">' + adeIcon('ellipsis', 14) + '</button>' +
         '</div>';
-      /* agent 行(orca DashboardAgentRow: dot + identity + テキスト + 時刻)*/
-      w.agents.sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); }).forEach(function(a){
+      /* 入れ子 agent 行(orca DashboardAgentRow: dot + identity + テキスト + 時刻)*/
+      agents.forEach(function(a){
         h += '<div class="sb-agent' + (A.unread[a.handle] ? ' unread' : '') + '" data-agent="' + esc(a.handle) + '" data-wkey="' + esc(wkey) + '">' +
           A.dotHtml(a.state, true, A.stateLabel(a.state) + (a.event ? ' · ' + a.event : '')) +
           adeIcon('square-terminal', 13) +
@@ -203,33 +236,40 @@ A.renderSidebar = function(){
     var mb = c.querySelector('[data-cact="menu"]');
     if (mb) mb.onclick = function(e2){ e2.stopPropagation(); cardMenu(mb, wkey); };
   });
-  host.querySelectorAll('.sb-agent').forEach(function(a2){
+  /* agent 行(フラット .sb-arow / 入れ子 .sb-agent の両方)── クリック=タブ追加/フォーカス(VSCode の
+     Explorer と同じ)。画面全体は切り替えない。右パネルの worktree 追従は openTab→commitFocus が行う。 */
+  host.querySelectorAll('.sb-agent, .sb-arow').forEach(function(a2){
     /* 中央ペイン木へドラッグ ── 既存タブ DnD(20-tabs)の 5ゾーンを再利用して chat タブを開く/並べる */
     a2.draggable = true;
     a2.addEventListener('dragstart', function(ev){
       a2.classList.add('dragging');
-      if (A.agentDragStart) A.agentDragStart(ev, {handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent)});
+      if (A.agentDragStart) A.agentDragStart(ev, {handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent), wkey: a2.dataset.wkey});
     });
     a2.addEventListener('dragend', function(){ a2.classList.remove('dragging'); });
     a2.onclick = function(e2){
+      if (e2.target.closest('[data-wtmenu]')) return;   // フラット行の … は worktree メニュー(別処理)
       e2.stopPropagation();
       delete A.unread[a2.dataset.agent];
-      A.select(a2.dataset.wkey);
+      if (A.view !== 'terminal') A.setView('terminal');   // タブは terminal 面でしか見えないので合わせる
       /* ⌘/Ctrl クリックは重複を許して新タブで開く(既存タブがあっても並べたい時) */
-      A.openTab({type: 'chat', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent)}, e2.metaKey || e2.ctrlKey);
+      A.openTab({type: 'chat', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent), wkey: a2.dataset.wkey}, e2.metaKey || e2.ctrlKey);
     };
     a2.oncontextmenu = function(e2){
       e2.preventDefault(); e2.stopPropagation();
-      var handle = a2.dataset.agent;
+      var handle = a2.dataset.agent, wkey = a2.dataset.wkey;
       A.showMenu(e2, [
         {label: 'Agent ' + handle, header: true},
-        {label: 'Open chat', icon: 'message-square', go: function(){ A.select(a2.dataset.wkey); A.openTab({type: 'chat', handle: handle, title: agentTitle(handle)}); }},
-        {label: 'Open terminal', icon: 'square-terminal', go: function(){ A.select(a2.dataset.wkey); A.openTab({type: 'terminal', handle: handle, title: agentTitle(handle)}); }},
+        {label: 'Open chat', icon: 'message-square', go: function(){ if (A.view !== 'terminal') A.setView('terminal'); A.openTab({type: 'chat', handle: handle, title: agentTitle(handle), wkey: wkey}); }},
+        {label: 'Open terminal', icon: 'square-terminal', go: function(){ if (A.view !== 'terminal') A.setView('terminal'); A.openTab({type: 'terminal', handle: handle, title: agentTitle(handle), wkey: wkey}); }},
         '-',
         {label: 'Interrupt (Esc)', icon: 'square', go: function(){ A.interrupt(handle); }},
         {label: 'Mark Read', icon: 'bell-off', go: function(){ delete A.unread[handle]; A.renderAll(); }},
       ]);
     };
+  });
+  /* フラット行の … = その worktree の操作メニュー(adopt/cleanup 等)*/
+  host.querySelectorAll('[data-wtmenu]').forEach(function(b){
+    b.onclick = function(e2){ e2.stopPropagation(); cardMenu(b, b.dataset.wtmenu); };
   });
 
   function cardMenu(anchor, wkey){

@@ -128,7 +128,7 @@ var A = window.ADE = {
   gitStatus: {},          // worktreePath -> {status, branch}(source-control 用キャッシュ)
   sel: null,              // 選択中 worktree key(= worktreePath か repoRoot)
   view: 'terminal',       // terminal | tasks | automations | activity | settings
-  layouts: {},            // worktree key -> {node, groups:{gid:{tabs,active}}, focus:gid}
+  layouts: {},            // scope key -> {node, groups:{gid:{tabs,active}}, focus:gid}（scope ごとに1本・どの worktree の agent タブも同居）
   unread: {},             // handle -> true(working→非working 遷移で立て、表示で消す)
   lastAgentState: {},     // handle -> state(unread 判定用)
   sidebarOpen: true, rightOpen: true, rightTab: 'explorer',
@@ -410,7 +410,8 @@ A.select = function(wkey){
   A.sel = wkey; A.view = 'terminal';
   try{ localStorage.setItem(SELKEY, wkey || ''); }catch(e){}
   renderViewBtns(); A.renderAll();
-  /* orca 同様: 空の workbench なら worktree の先頭 agent の chat タブを自動で開く */
+  /* orca 同様: 空の workbench なら worktree の先頭 agent の chat タブを自動で開く。
+     タブ空間は scope 単一化されたので「空」は稀 ── deep-link/初回で効く保険。 */
   if (wkey && A.layout){
     var lay = A.layout();
     var empty = Object.keys(lay.groups).every(function(g){ return !lay.groups[g].tabs.length; });
@@ -418,10 +419,16 @@ A.select = function(wkey){
       var projects = A.model();
       for (var r in projects){
         var w = projects[r].worktrees[wkey];
-        if (w && w.agents.length){ A.openTab({type: 'chat', handle: w.agents[0].handle, title: w.agents[0].title || w.agents[0].handle}); break; }
+        if (w && w.agents.length){ A.openTab({type: 'chat', handle: w.agents[0].handle, title: w.agents[0].title || w.agents[0].handle, wkey: wkey}); break; }
       }
     }
   }
+};
+/* A.sel を静かに更新(view 切替も全再描画もしない)── active タブの worktree 追従で使う。
+   実際の再描画は呼び出し側(20-tabs の commitFocus)が変わった面だけ行う。 */
+A.setSelSilent = function(wkey){
+  A.sel = wkey;
+  try{ localStorage.setItem(SELKEY, wkey || ''); }catch(e){}
 };
 function installXDrag(g, target, min, max, storeKey, fromRight){
   try { var saved = localStorage.getItem(storeKey); if (saved) target.style.width = saved + 'px'; } catch(e){}

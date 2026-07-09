@@ -1,5 +1,7 @@
 /* ADE 中央ワークエリア ── orca TabGroupSplitLayout/TabBar/TerminalPane/NativeChat の写し。
-   レイアウト = worktree ごとの二分木 {leaf,groupId} | {split,direction,first,second,ratio}。
+   レイアウト = scope ごとに1本の二分木 {leaf,groupId} | {split,direction,first,second,ratio}。
+   どの worktree の agent タブも同じ木に同居する(VSCode のタブ空間)。active タブに worktree(t.wkey)が
+   紐づいていれば A.sel をそれに追従させ、右パネル(Explorer/Source Control/diff)がそのタブの世界に変わる。
    タブ帯 32px(+上 4px 帯)・タブ min88/max280 flex 1 1 180・active は前景6%mix+下辺2pxマーカー。
    pane 中身: terminal(ttyd iframe)/ chat(native chat 写し)/ browser / editor / diff。
    terminal・chat の実体はタブ移動で再マウントしない(pane cache ── orca のオーバーレイ層の簡約)。 */
@@ -105,12 +107,15 @@ body.ade-tab-drag iframe{pointer-events:none}
 .ed-dirty{color:var(--git-decoration-modified)}
 `);
 
-/* ══ layout 木 ══ */
+/* ══ layout 木(scope ごとに1本)══ */
 function newGid(lay){ lay._n = (lay._n || 0) + 1; return 'g' + lay._n; }
+/* localStorage キーは scope 単位の新キー 'ade-lay4:<scope>'。旧 per-worktree キー(ade-lay-<path>)は
+   読まない ── タブ空間の1本化に伴う移行なしの新規(owner 確定)。 */
+function layKey(){ return 'lay4' + (window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all'); }
 A.layout = function(){
-  var k = A.sel || '_none';
+  var k = layKey();
   if (!A.layouts[k]){
-    try { var saved = JSON.parse(localStorage.getItem('ade-lay-' + k) || 'null'); } catch(e){ saved = null; }
+    try { var saved = JSON.parse(localStorage.getItem('ade-' + k) || 'null'); } catch(e){ saved = null; }
     A.layouts[k] = saved || null;
     if (!A.layouts[k]){
       var lay = {node: null, groups: {}, focus: null, _n: 0};
@@ -124,11 +129,23 @@ A.layout = function(){
   return A.layouts[k];
 };
 function saveLayout(){
-  var k = A.sel || '_none';
+  var k = layKey();
   var lay = A.layouts[k];
   if (!lay) return;
   /* iframe を持つ pane は DOM cache が実体なので、tabs のメタだけ保存 */
-  try { localStorage.setItem('ade-lay-' + k, JSON.stringify(lay)); } catch(e){}
+  try { localStorage.setItem('ade-' + k, JSON.stringify(lay)); } catch(e){}
+}
+/* タブの focus/active/木を変えた後の共通後処理 ── active タブに worktree(t.wkey)が紐づいていれば
+   A.sel をそれに追従させ、変わった時だけ全面(sidebar/右パネル/statusbar)を描き直す。worktree の無い
+   タブ(素の terminal 等)は A.sel を維持。保存は必ず行い、変化が無ければ中央だけ描く。 */
+function commitFocus(lay){
+  var g = lay.groups[lay.focus];
+  var t = g && g.active >= 0 ? g.tabs[g.active] : null;
+  var changed = false;
+  if (t && t.wkey && t.wkey !== A.sel){ if (A.setSelSilent) A.setSelSilent(t.wkey); changed = true; }
+  saveLayout();
+  if (changed){ A._sig = ''; A.renderAll(); }
+  else A.renderCenter();
 }
 function eachLeaf(node, fn){
   if (!node) return;
@@ -169,7 +186,7 @@ A.openTab = function(t, forceNew){
     var g = lay.groups[lay.focus] || lay.groups[Object.keys(lay.groups)[0]];
     g.tabs.push(t); g.active = g.tabs.length - 1;
   }
-  saveLayout(); A.renderCenter();
+  commitFocus(lay);   // active タブの worktree に A.sel を追従
 };
 function closeTab(lay, gid, i){
   var g = lay.groups[gid];
@@ -181,7 +198,7 @@ function closeTab(lay, gid, i){
     lay.node = removeLeaf(lay.node, gid);
     if (lay.focus === gid) lay.focus = Object.keys(lay.groups)[0];
   }
-  saveLayout(); A.renderCenter();
+  commitFocus(lay);   // 閉じた後に active になったタブの worktree へ追従
 }
 function splitPane(lay, gid, direction){
   var ngid = newGid(lay);
@@ -210,7 +227,7 @@ function moveTabToSplit(lay, gid, i, direction){
     delete lay.groups[gid];
     lay.node = removeLeaf(lay.node, gid);
   }
-  saveLayout(); A.renderCenter();
+  commitFocus(lay);
 }
 /* sidebar からドラッグした agent を pane 木へ落とす ── 既存タブ DnD の 5ゾーン(center/上下左右)を
    そのまま使う。既にその agent の chat タブがあれば重複作成しない:
@@ -228,7 +245,7 @@ function placeAgentTab(lay, gid, zone, a, insertAt){
   if (found){
     if (zone === 'center'){                        // 既存タブへ(移動も複製もしない)
       lay.groups[found.gid].active = found.i; lay.focus = found.gid;
-      saveLayout(); A.renderCenter(); return;
+      commitFocus(lay); return;
     }
     var target = splitPane(lay, gid, zone);        // 分割ゾーン → 既存タブを新ペインへ移す
     var src = lay.groups[found.gid];
@@ -238,25 +255,28 @@ function placeAgentTab(lay, gid, zone, a, insertAt){
     if (!src.tabs.length && Object.keys(lay.groups).length > 1){
       delete lay.groups[found.gid]; lay.node = removeLeaf(lay.node, found.gid);
     } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
-    saveLayout(); A.renderCenter(); return;
+    commitFocus(lay); return;
   }
   var tgt = gid;
   if (zone !== 'center') tgt = splitPane(lay, gid, zone);
-  var nt = {type: 'chat', handle: a.handle, title: a.title || a.handle,
+  var nt = {type: 'chat', handle: a.handle, title: a.title || a.handle, wkey: a.wkey,
             id: 't' + Date.now() + Math.floor(Math.random() * 1000)};
   var grp = lay.groups[tgt];
   if (insertAt != null && zone === 'center'){ grp.tabs.splice(insertAt, 0, nt); grp.active = insertAt; }
   else { grp.tabs.push(nt); grp.active = grp.tabs.length - 1; }
   lay.focus = tgt;
-  saveLayout(); A.renderCenter();
+  commitFocus(lay);
 }
 
 /* ══ 中央描画 ══ */
 A.renderCenter = function(){
   var c = A.els.center;
   if (A.view !== 'terminal'){ A.renderPage(c); return; }   // 40-pages
-  if (!A.sel){ A.renderLanding(c); return; }               // 40-pages
   var lay = A.layout();
+  /* タブ空間は scope 単一化された ── タブが1枚でもあれば worktree 未選択でも木を描く。
+     何も無く選択も無い時だけランディング。 */
+  var hasTabs = Object.keys(lay.groups).some(function(g){ return lay.groups[g].tabs.length; });
+  if (!hasTabs && !A.sel){ A.renderLanding(c); return; }   // 40-pages
   /* pane cache を退避してから作り直す。DOM から外すと全スクロール位置が 0 に戻るため、
      退避前に位置を要素に記録し(detach 中は 0 しか読めないので接続中のみ更新)、
      再マウント後に復元する ── タブ切替のたび全ペインが頭出しされるのを防ぐ。
@@ -332,7 +352,7 @@ function endGhost(){
 /* sidebar の agent 行ドラッグ開始 ── タブ DnD と同じゴースト/ドロップ機構を再利用する入口。
    payload は text/ade-agent(既存タブ移動の text/ade-tab とは別枠)。drop 側で分岐する。 */
 A.agentDragStart = function(ev, agent){
-  ev.dataTransfer.setData('text/ade-agent', JSON.stringify({handle: agent.handle, title: agent.title}));
+  ev.dataTransfer.setData('text/ade-agent', JSON.stringify({handle: agent.handle, title: agent.title, wkey: agent.wkey}));
   ev.dataTransfer.effectAllowed = 'copyMove';
   document.body.classList.add('ade-tab-drag');
   startGhost({type: 'chat', title: agent.title || agent.handle}, ev);
@@ -370,7 +390,7 @@ function renderLeaf(lay, gid){
       if (e2.target.closest('.x')){ closeTab(lay, gid, i); return; }
       g.active = i; lay.focus = gid;
       if (t.handle) delete A.unread[t.handle];
-      saveLayout(); A.renderCenter();
+      commitFocus(lay);   // VSCode 同様: タブを選ぶと右パネルがそのタブの worktree に変わる
     };
     tb.oncontextmenu = function(e2){
       e2.preventDefault();
@@ -414,7 +434,7 @@ function renderLeaf(lay, gid){
       if (!src.tabs.length && d.gid !== gid && Object.keys(lay.groups).length > 1){
         delete lay.groups[d.gid]; lay.node = removeLeaf(lay.node, d.gid);
       } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
-      saveLayout(); A.renderCenter();
+      commitFocus(lay);
     });
     tabs.appendChild(tb);
   });
@@ -451,10 +471,10 @@ function renderLeaf(lay, gid){
     if (!src.tabs.length && Object.keys(lay.groups).length > 1){
       delete lay.groups[d.gid]; lay.node = removeLeaf(lay.node, d.gid);
     } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
-    saveLayout(); A.renderCenter();
+    commitFocus(lay);
   });
   body.addEventListener('mousedown', function(){
-    if (lay.focus !== gid){ lay.focus = gid; saveLayout(); A.renderCenter(); }
+    if (lay.focus !== gid){ lay.focus = gid; commitFocus(lay); }
   });
   var t = g.tabs[g.active];
   if (t) body.appendChild(paneFor(t, lay, gid));
@@ -484,10 +504,10 @@ function newTabMenu(anchor, lay, gid){
     {label: 'New Terminal', icon: 'square-terminal', hint: '⌘T', go: function(){ A.newShellTab(); }},
     {label: 'New Browser Tab', icon: 'globe', go: function(){ A.openTab({type: 'browser', url: 'http://localhost:3000', title: 'Browser'}); }},
     {label: 'Open Markdown…', icon: 'file-text', go: function(){
-      var p = prompt('開くファイルの絶対パス', (A.sel || '') + '/'); if (p) A.openTab({type: 'editor', path: p, title: p.split('/').pop()});
+      var p = prompt('開くファイルの絶対パス', (A.sel || '') + '/'); if (p) A.openTab({type: 'editor', path: p, title: p.split('/').pop(), wkey: A.sel});
     }},
     '-',
-    {label: 'Diff（この worktree）', icon: 'git-branch', go: function(){ A.openTab({type: 'diff', title: 'Diff'}); }},
+    {label: 'Diff（この worktree）', icon: 'git-branch', go: function(){ A.openTab({type: 'diff', title: 'Diff', wkey: A.sel}); }},
   ]);
 }
 A.newShellTab = function(){
@@ -521,7 +541,7 @@ function wireTitleBar(p, t){
   if (b) b.onclick = function(){
     var lay = A.layout();
     for (var gid in lay.groups){
-      if (lay.groups[gid].tabs.some(function(x){ return x.id === t.id; })){ splitPane(lay, gid, 'right'); saveLayout(); A.renderCenter(); return; }
+      if (lay.groups[gid].tabs.some(function(x){ return x.id === t.id; })){ splitPane(lay, gid, 'right'); commitFocus(lay); return; }
     }
   };
   var tg = p.querySelector('[data-pt="chatswap"]');
@@ -712,7 +732,7 @@ function mdHtml(src){
 /* ── diff pane: 30-rightbar の renderDiffView を worktree 全体に対して使う ── */
 function loadDiff(p, t){
   var root = p.querySelector('.dv-root');
-  if (A.renderDiffView) A.renderDiffView(root, {worktreePath: A.sel});
+  if (A.renderDiffView) A.renderDiffView(root, {worktreePath: t.wkey || A.sel});
   else root.innerHTML = '<div class="o-empty">diff モジュール未ロード</div>';
 }
 
@@ -722,7 +742,7 @@ A.installKeys = function(){
     if (!A.visible()) return;
     var mod = ev.metaKey || ev.ctrlKey;
     if (!mod) return;
-    var lay = A.sel && A.view === 'terminal' ? A.layout() : null;
+    var lay = A.view === 'terminal' ? A.layout() : null;   // タブ空間は scope 単一 ── A.sel 無しでも木はある
     if (ev.key === 'j'){ ev.preventDefault(); A.openPalette(); }
     else if (ev.key === 'b'){ ev.preventDefault(); document.getElementById('oSbToggle').click(); }
     else if (ev.key === 't' && lay){ ev.preventDefault(); A.newShellTab(); }
@@ -731,19 +751,19 @@ A.installKeys = function(){
       if (g && g.active >= 0){ ev.preventDefault(); closeTab(lay, lay.focus, g.active); }
     }
     else if (ev.key === 'd' && lay){
-      ev.preventDefault(); splitPane(lay, lay.focus, ev.shiftKey ? 'down' : 'right'); saveLayout(); A.renderCenter();
+      ev.preventDefault(); splitPane(lay, lay.focus, ev.shiftKey ? 'down' : 'right'); commitFocus(lay);
     }
     else if ((ev.key === ']' || ev.key === '[') && lay){
       ev.preventDefault();
       var gids = []; eachLeaf(lay.node, function(n){ gids.push(n.groupId); });
       var idx = gids.indexOf(lay.focus);
       lay.focus = gids[(idx + (ev.key === ']' ? 1 : gids.length - 1)) % gids.length];
-      saveLayout(); A.renderCenter();
+      commitFocus(lay);
     }
     else if (/^[1-9]$/.test(ev.key) && lay && ev.ctrlKey){
       var g2 = lay.groups[lay.focus];
       var n2 = parseInt(ev.key, 10) - 1;
-      if (g2 && g2.tabs[n2]){ ev.preventDefault(); g2.active = n2; saveLayout(); A.renderCenter(); }
+      if (g2 && g2.tabs[n2]){ ev.preventDefault(); g2.active = n2; commitFocus(lay); }
     }
   });
 };
