@@ -72,17 +72,8 @@ def main():
             t = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
                        lambda _: marker, t, flags=re.S)
 
-    # 5. gate-bridge の同期 — worker の decision gate を木に live 表示する注入層(2026-07-09)。
-    #    canonical (gate-bridge.js) が読めて、view にマーカーがある時だけ焼き直す(strike-layer と同型)。
-    gb_path = os.path.expanduser("~/.claude/skills/ivy/templates/gate-bridge.js")
-    if os.path.isfile(gb_path) and re.search(r"<!-- ivy:gate-bridge -->.*?<!-- /ivy:gate-bridge -->", t, re.S):
-        gb = open(gb_path, encoding="utf-8").read()
-        gb_marker = f'<!-- ivy:gate-bridge -->\n<script>\n{gb}</script>\n<!-- /ivy:gate-bridge -->'
-        t = re.sub(r"<!-- ivy:gate-bridge -->.*?<!-- /ivy:gate-bridge -->",
-                   lambda _: gb_marker, t, flags=re.S)
-
-    # 6. view-style の同期 — 読む面の canonical 様式(view-style.css)を注入する基礎層(2026-07-09)。
-    #    canonical が読めて、view にマーカーがある時だけ焼き直す(strike-layer / gate-bridge と同型)。
+    # 5. view-style の同期 — 読む面の canonical 様式(view-style.css)を注入する基礎層(2026-07-09)。
+    #    canonical が読めて、view にマーカーがある時だけ焼き直す(strike-layer と同型)。
     vs_path = os.path.expanduser("~/.claude/skills/ivy/templates/view-style.css")
     if os.path.isfile(vs_path) and re.search(r"<!-- ivy:view-style -->.*?<!-- /ivy:view-style -->", t, re.S):
         vs = open(vs_path, encoding="utf-8").read()

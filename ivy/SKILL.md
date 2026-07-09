@@ -29,8 +29,8 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 
 ## ADE 画面(AI が worker に配る面)
 - 操作者は main の AI。人は覗き窓(状態ドット・activity・glow)だけ見る ── 人向け操作 UI に投資しない。
-- 配る: POST /api/ade/spawn {repoRoot, prompt, permissionMode, model?, worktreePath?} ── 隔離 worktree+tmux に worker が立つ。既定モデルは opus。prompt に削れない枠は3つだけ: 禁止線(生きている :8090/:8123 を殺さない等)・完了報告の経路(orca orchestration send)・質問の宛先(orca orchestration ask --task-id)。実装計画は書かない ── worker が立てる。
-- 質問(gate)の triage: worker の ask はまず main に来る(scripts/watch_gates.sh を background task で張ると起きられる)。人間の枠(framework/制約)の問題だけ POST /api/ade/gate/escalate で木に出す ── 出せば owner の刺しが逐語・即時で worker に返る(/save の自動 resolve)。それ以外は main が /api/ade/gate/resolve でベスト案を即答。
+- 配る: POST /api/ade/spawn {repoRoot, prompt, permissionMode, model?, worktreePath?, spec?, taskId?} ── 隔離 worktree+tmux に worker が立つ。既定モデルは opus。定型枠(worktree 規約・禁止線・報告/質問の経路・10分 yolo・commit/生成物規約)は canonical な worker preamble(templates/worker-preamble.md)を daemon /spawn が prompt に自動前置する ── main が書くのは タスク固有の目的・対象・固有の縛り・受入条件 だけ。実装計画は書かない(worker が立てる)。spec を渡すと daemon が task を起票し、その id を preamble の報告/質問経路({TASK_ID})に埋めてレスポンスに taskId を返す(taskId 明示指定でも可)。
+- 質問(gate)の triage: worker の ask は宛先常に main(scripts/watch_gates.sh を background task で張ると全 pending gate で起きられる)。worker は木・escalate を知らない ── ask 1本のみ。main が全 ask を triage: 既定は POST /api/ade/gate/resolve でベスト案を即答。真に owner 枠なら main が decision 木に問いを育て(grill-genre 作法で文脈・選択肢を編む ── 生の質問の自動転記ではない)、owner の刺しを watch_strikes で受けて畳み、gate を resolve して worker へ返す。
 - 回収: diff を現物で読んでから POST /api/ade/adopt {handle|worktreePath|taskId}(parent へ no-ff merge)→ POST /api/ade/cleanup {handle}。採用時の統合テストは main の仕事(worker には生きたサービスを触らせない)。
 - 並列の使い分け: ①互いに素な別作業の分解並行 ②A/B 検証(変数だけ変えて並走・diff で判定)③観点分担の調査(書かない仕事は worktree 不要・会話内 subagent で足りる)。同一課題の競争は例外。
 - 既定は配る(owner の好み 2026-07-09 ×2: 過程を覗き窓で見たい ── 可視性それ自体が価値)。main 直に残すのは3つだけ: 生きたサービスの操作(kill/立て直しは worker 禁止線)・owner の枠に近い判定(PII 等)・adopt/統合。「資材が untracked」は main 直の理由にしない ── 先に commit してから worktree で配る(view は元々 commit する規約)。

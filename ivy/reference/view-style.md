@@ -10,8 +10,8 @@ chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを
   <style></style>
   <!-- /ivy:view-style -->
   ```
-- `python3 scripts/rebake.py <view.html>` を通す。rebake の step 6 がマーカー内を
-  `view-style.css` の今の中身(`<style>` 包み)で焼き直す(strike-layer / gate-bridge と同型・手写しコピー禁止)。
+- `python3 scripts/rebake.py <view.html>` を通す。rebake の step 5 がマーカー内を
+  `view-style.css` の今の中身(`<style>` 包み)で焼き直す(strike-layer と同型・手写しコピー禁止)。
   マーカーが無い view は黙って飛ばす。
 - canonical はマーカーの位置で先頭に来る ── `:root` token と素の要素(body/見出し/a/code/pre/表/.sub)の
   基礎値だけを供給する。ページ側の明示指定は後に来るので勝つ。

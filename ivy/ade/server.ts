@@ -19,9 +19,13 @@ import { ORCA_HOOK_PROTOCOL_VERSION } from './vendor/shared/agent-hook-types.ts'
 import { TmuxRuntime } from './runtime.ts'
 import { TerminalStore, LineageStore } from './stores.ts'
 import {
-  ADE_HOME, ADE_PORT, DB_PATH, DAEMON_PID,
+  ADE_HOME, ADE_PORT, ADE_DIR, DB_PATH, DAEMON_PID,
   ENDPOINT_ENV_PATH, HOOK_SETTINGS_PATH, HOOK_POST_SH, ensureAdeHome
 } from './paths.ts'
+
+// worker preamble ── /spawn が prompt に自動前置する canonical な定型枠(templates/worker-preamble.md)。
+// タスク固有の目的だけを main が書き、worktree 規約・禁止線・報告/質問経路はここに一本化する。
+const PREAMBLE_PATH = join(ADE_DIR, '..', 'templates', 'worker-preamble.md')
 
 ensureAdeHome()
 const db = new OrchestrationDb(DB_PATH)
@@ -94,9 +98,6 @@ type Automation = {
 }
 const AUTOMATIONS_PATH = `${ADE_HOME}/automations.json`
 
-// ── gate escalation 台帳(bridge v3・2026-07-09)──
-// worker の gate はまず main(AI)が受けて triage する。人間の枠(framework/制約)に関わるものだけ
-// main が /gate/escalate で印を付け、grill 木の bridge は escalated のみを表示する。
 // ── projects 永続 registry(orca の登録 repo の写し・2026-07-09)──
 // Projects は「生きている worker」から導出しない ── worker を掃除しても repo は残る。
 // 登録経路: 明示(POST /project)と spawn/run 時の自動登録。
@@ -116,15 +117,6 @@ function registerProject(root: string): void {
   if (r.includes('/ivy-worktrees/')) return
   const list = loadProjects()
   if (!list.includes(r)) { list.push(r); saveProjects(list) }
-}
-
-const ESCALATED_PATH = `${ADE_HOME}/escalated.json`
-function loadEscalated(): string[] {
-  try { return JSON.parse(readFileSync(ESCALATED_PATH, 'utf-8')) as string[] } catch { return [] }
-}
-function saveEscalated(ids: string[]): void {
-  writeFileSync(ESCALATED_PATH + '.tmp', JSON.stringify(ids))
-  renameSync(ESCALATED_PATH + '.tmp', ESCALATED_PATH)
 }
 
 function loadAutomations(): Automation[] {
@@ -562,15 +554,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/gates') {
       const taskId = url.searchParams.get('taskId') ?? undefined
       const status = url.searchParams.get('status') ?? undefined
-      const escalated = url.searchParams.get('escalated')   // '1'=木に出す分だけ / '0'=main の triage 待ちだけ
-      let gates = db.listGates({
+      const gates = db.listGates({
         ...(taskId ? { taskId } : {}),
         ...(status ? { status: status as 'pending' | 'resolved' | 'timeout' } : {})
       })
-      if (escalated === '1' || escalated === '0') {
-        const ids = new Set(loadEscalated())
-        gates = gates.filter((g) => ids.has(g.id) === (escalated === '1'))
-      }
       send(res, 200, { gates })
       return
     }
@@ -618,6 +605,17 @@ const server = createServer(async (req, res) => {
         return
       }
       registerProject(repoRoot)
+      // taskId は明示指定を優先。無ければ body.spec があるここで task を起票し、
+      // その id を preamble の {TASK_ID}(報告/質問経路)に埋めてレスポンスにも返す。
+      let taskId = body.taskId ? String(body.taskId) : ''
+      if (!taskId && body.spec) {
+        const task = db.createTask({
+          spec: String(body.spec),
+          ...(body.title ? { taskTitle: String(body.title) } : {}),
+          createdByTerminalHandle: 'spawn'
+        })
+        taskId = task.id
+      }
       const runtime = new TmuxRuntime({
         repoRoot,
         permissionMode: body.permissionMode ?? 'bypassPermissions',
@@ -632,9 +630,19 @@ const server = createServer(async (req, res) => {
         ...(body.worktreePath ? { worktreePath: String(body.worktreePath) } : {})
       })
       if (body.prompt) {
-        await runtime.sendTerminal(created.handle, { text: String(body.prompt), enter: true })
+        // canonical な preamble を prompt に自動前置する(読めなければ素の prompt ── 落とさない)。
+        // {TASK_ID} は taskId があれば実 id・無ければ「省略」注記へ置換する。
+        let prompt = String(body.prompt)
+        try {
+          const preamble = readFileSync(PREAMBLE_PATH, 'utf-8')
+          const filled = taskId
+            ? preamble.replaceAll('{TASK_ID}', taskId)
+            : preamble.replaceAll('--task-id {TASK_ID}', '(--task-id は省略 ── task 未起票の単騎 spawn)')
+          prompt = `${filled}\n\n---\n\n${prompt}`
+        } catch { /* preamble 不在/読取失敗 ── 素の prompt をそのまま送る */ }
+        await runtime.sendTerminal(created.handle, { text: prompt, enter: true })
       }
-      send(res, 200, { handle: created.handle, worktreeId: created.worktreeId })
+      send(res, 200, { handle: created.handle, worktreeId: created.worktreeId, ...(taskId ? { taskId } : {}) })
       return
     }
     if (req.method === 'POST' && path === '/steer') {
@@ -686,15 +694,6 @@ const server = createServer(async (req, res) => {
       send(res, 200, { ok: true })
       return
     }
-    if (req.method === 'POST' && path === '/gate/escalate') {
-      // main の triage: この gate は人間の枠の問題 ── grill 木に出す
-      const gid = String(body.gateId ?? '')
-      if (!gid) { send(res, 400, { error: 'gateId が要る' }); return }
-      const ids = loadEscalated()
-      if (!ids.includes(gid)) { ids.push(gid); saveEscalated(ids) }
-      send(res, 200, { ok: true, escalated: ids })
-      return
-    }
     if (req.method === 'POST' && path === '/gate/resolve') {
       const gate = db.resolveGate(String(body.gateId ?? ''), String(body.resolution ?? ''))
       send(res, gate ? 200 : 404, gate ? { gate } : { error: 'gate not found' })
@@ -711,7 +710,7 @@ const server = createServer(async (req, res) => {
         threadId: body.threadId,
         payload: body.payload ? JSON.stringify(body.payload) : undefined
       })
-      // gate-bridge(2026-07-09): decision_gate は着信時に即 gate 化する。
+      // ask→gate(2026-07-09): worker の decision_gate は着信時に即 gate 化する(watch_gates が拾い main が triage)。
       // orca では coordinator(run 中のみ)が payload から createGate するが、spawn 単騎の
       // worker も ask できるように受け口で作る。message は既読化して run 中の coordinator が
       // 同じ message から二重に gate を作るのを防ぐ(vendor は無改変・挙動の等価は log 行のみの差)。

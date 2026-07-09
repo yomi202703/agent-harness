@@ -19,11 +19,13 @@ consult-cockpit(:8080)/ ivy 本体(:8090)。休眠 repo は global CLAUDE.md + r
   開ける(5ゾーン分割・⌘クリックで複製)・タブ木は scope に1本(どの worktree の agent も同居)・右パネルは
   active タブの worktree に追従・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→
   steer)・⌘J・Ports(statusbar 🔌+右バー)・floating terminal。deep-link #ade=<worktreePath>。
-- gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは
-  /save が逐語・即時で worker に返す。worker 既定モデル = opus。
+- gate triage(是正 2026-07-09 夕3): worker ask(宛先常に main・木/escalate は知らない)→ watch_gates が全 pending gate で
+  main を起こす → 既定は main が /gate/resolve で即答、真に owner 枠なら main が decision 木を育て owner 刺しを畳んで
+  resolve。v2/v3 の自動転記系(escalate・escalated.json・gate-bridge.js・/save 自動 resolve・rebake step)は retire。
+  worker prompt は薄化 ── 定型枠は templates/worker-preamble.md を /spawn が自動前置(spec→taskId 起票)。worker 既定モデル = opus。
 - 注記画面(lavish 代替): 刺し層 gen=14(Conversation=repo 横断1枚)・中:右 1:1 既定・
   中タブは ADE 同型の二分木(タブ DnD 5ゾーンで合流/分割)・木(decision-ivy-dogfooding)・チャット面。
-- daemon 口: state/spawn/steer/gates(escalate/resolve)/gitops(diff/stage 系)/search/file/ports/adopt(3経路)/cleanup。
+- daemon 口: state/spawn(preamble 自動前置・spec→taskId)/steer/gates/gate/resolve/gitops(diff/stage 系)/search/file/ports/adopt(3経路)/cleanup。
 - 展開の器: reference/onboarding.md(新規 repo bootstrap 5手)+ reference/aggregation.md のポート台帳
   (8077/8078/8080/8081/8090・8079 は cockpit アプリの口で欠番)。
 - 全 repo 分の暫定 watcher を ivy session が保持(相手 repo の session が立ったら手を引く ── TODO Deferred)。

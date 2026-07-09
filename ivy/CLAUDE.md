@@ -11,7 +11,7 @@
 - 読み順: STATUS.md → TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 
 ## 器の不変条件(次の session が間違える所)
-- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、gate 節 = gate-bridge.js、読む面の基礎様式 = view-style.css(`<!-- ivy:view-style -->` マーカーへ rebake が焼き込む・詳細 reference/view-style.md)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
+- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、worker preamble(spawn が prompt に自動前置する定型枠)= worker-preamble.md、読む面の基礎様式 = view-style.css(`<!-- ivy:view-style -->` マーカーへ rebake が焼き込む・詳細 reference/view-style.md)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
 - ade/vendor/ は orca の逐語 vendoring ── 改変禁止。翻訳・修正は vendor の外(runtime.ts / server.ts / stores.ts)。再生成は scripts/vendor_orca.py。
 - ade/ を編集したら daemon を kill(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` → 次の /api/ade/* が立て直す。同様に ivy-serve.py を編集したら :8090 を立て直す。
 - 生成状態(.ivy/*.seen.html / *.layout.json / attachments / __pycache__)は commit しない(.gitignore 済み)。view 本体(.ivy/*.html)は commit する(人の面 ── 意図的例外)。
@@ -23,8 +23,8 @@
 - lavish 口: 1枚の view の刺し loop は lavish-axi(外部 MIT CLI)に委ねられる。agent 側は `npx -y lavish-axi poll <view 絶対パス>` を background task で張り、feedback を木に畳んでから `--agent-reply` で返す。owner が End session したら再 open しない。
 
 ## AI の面(ADE)の規約 ── 操作者は main・人は覗き窓
-- worker への配り方・prompt の最小枠(禁止線/報告経路/質問宛先)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
-- gate の triage: worker の ask はまず main に来る(watch_gates.sh が起こす)。人間の枠(framework/制約)の問題だけ `POST /api/ade/gate/escalate` で木に出す ── 出せば owner の刺しが逐語・即時で worker に返る(/save の自動 resolve)。それ以外は main が `POST /api/ade/gate/resolve` でベスト案を即答し、重要なら decisions に記録。
+- worker への配り方(タスク固有の目的だけ書く・定型枠は preamble 自動前置)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
+- gate の triage: worker の ask は宛先常に main(watch_gates.sh が全 pending gate で起こす)。worker は木・escalate を知らず ask 1本のみ。main が全 ask を triage ── 既定は `POST /api/ade/gate/resolve` でベスト案を即答し、重要なら decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳み gate を resolve する。
 - worker の既定モデルは opus(spawn/run の body.model で上書き可)。
 
 ## commit 規約
