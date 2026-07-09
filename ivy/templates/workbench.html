@@ -123,8 +123,13 @@
   table.grid{border-collapse:collapse;font-size:12px}
   table.grid td,table.grid th{border:1px solid var(--line);padding:3px 8px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.grid tr:first-child td{background:#f2f4f6;font-weight:700}
-  table.grid.xl td{border:1px solid #eceff1;background:none;font-weight:inherit}   /* xlsx=原型維持: 薄い罫線・装飾は styleDefs から */
+  table.grid.xl td{border:1px solid #eceff1;background:none;font-weight:inherit}   /* csv=薄い格子(styles 無し経路) */
   table.grid.xl tr:first-child td{background:none;font-weight:inherit}
+  /* xlsx-exact: Excel と同じく白地・辺別罫線だけ。装飾は styleDefs のインライン指定で上書き。 */
+  table.grid.xlx{table-layout:fixed;color:#000}
+  table.grid.xlx td{border:none;background:#fff;padding:2px 4px;max-width:none;
+    overflow:hidden;white-space:nowrap;text-overflow:clip;vertical-align:middle}
+  table.grid.xlx tr:first-child td{background:#fff;font-weight:inherit}
   .tab{display:flex;align-items:center;gap:7px;padding:6px 12px;font-size:12px;color:var(--muted);
     border-right:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
   .tab:hover{color:var(--ink)}
@@ -393,10 +398,12 @@
     return rows;
   }
   function renderGridTable(el, sheets, styleDefs){
-    // sheets = [{name, rows, styles?, merges?, colWidths?, rowHeights?}] ── 原型維持(結合・列幅・書式)。
-    // styleDefs = xlsx_to_json.py の基本書式(b/i/sz/fg/bg/align/border)。csv は rows のみで来る。
+    // sheets = [{name, rows, styles?, merges?, colWidths?, rowHeights?, hiddenRows?, hiddenCols?}]。
+    // styleDefs = xlsx_to_json.py の書式(b/i/u/sz/fg/bg/align/valign/wrap/辺別罫線 bt/br/bb/bl)。
+    // xlsx = styleDefs あり → 白地・辺別罫線の原型再現(xlx)。csv = styles 無し → 薄い格子(xl)。
     el.innerHTML = '';
     styleDefs = styleDefs || [];
+    var isXlsx = styleDefs.length > 0;
     var tabsEl = document.createElement('div'); tabsEl.className = 'sheet-tabs';
     var bodyEl = document.createElement('div'); bodyEl.style.overflow = 'auto';
     function cellCss(sIdx){
@@ -405,17 +412,26 @@
       var c = '';
       if (d.b) c += 'font-weight:700;';
       if (d.i) c += 'font-style:italic;';
+      if (d.u) c += 'text-decoration:underline;';
       if (d.sz) c += 'font-size:' + d.sz + 'px;';
       if (d.fg) c += 'color:' + d.fg + ';';
       if (d.bg) c += 'background:' + d.bg + ';';
       if (d.align) c += 'text-align:' + d.align + ';';
-      if (d.border) c += 'border:1px solid #8a8f94;';
+      if (d.valign) c += 'vertical-align:' + d.valign + ';';
+      if (d.wrap) c += 'white-space:pre-wrap;';   // 無指定は CSS 既定の nowrap
+      if (d.bt) c += 'border-top:' + d.bt + ';';
+      if (d.br) c += 'border-right:' + d.br + ';';
+      if (d.bb) c += 'border-bottom:' + d.bb + ';';
+      if (d.bl) c += 'border-left:' + d.bl + ';';
       return c;
     }
     function show(i){
       Array.prototype.forEach.call(tabsEl.children, function(b, j){ b.classList.toggle('active', i === j); });
       var sh = sheets[i], rows = sh.rows || [], styles = sh.styles || [], merges = sh.merges || [];
       var widths = sh.colWidths || [], heights = sh.rowHeights || {};
+      var hiddenRows = {}, hiddenCols = {};
+      (sh.hiddenRows || []).forEach(function(r){ hiddenRows[r] = 1; });
+      (sh.hiddenCols || []).forEach(function(c){ hiddenCols[c] = 1; });
       // 結合マップ: 起点セル→span、被覆セル→skip
       var span = {}, skip = {};
       merges.forEach(function(m){
@@ -424,15 +440,19 @@
           if (!(r === m[0] && c === m[1])) skip[r + ':' + c] = 1;
       });
       var maxCols = rows.reduce(function(mx, r){ return Math.max(mx, r.length); }, 0);
-      var h = '<table class="grid xl">';
-      if (widths.length) {
+      var h = '<table class="grid ' + (isXlsx ? 'xlx' : 'xl') + '">';
+      if (widths.length || Object.keys(hiddenCols).length) {
         h += '<colgroup>';
-        for (var ci = 0; ci < maxCols; ci++)
-          h += '<col' + (widths[ci] ? ' style="width:' + Math.round(widths[ci] * 7 + 5) + 'px"' : '') + '>';
+        for (var ci = 0; ci < maxCols; ci++) {
+          if (hiddenCols[ci]) h += '<col style="visibility:collapse;width:0">';
+          else h += '<col' + (widths[ci] ? ' style="width:' + Math.round(widths[ci] * 7 + 5) + 'px"' : '') + '>';
+        }
         h += '</colgroup>';
       }
       rows.forEach(function(r, ri){
-        h += '<tr' + (heights[ri] ? ' style="height:' + Math.round(heights[ri] * 1.33) + 'px"' : '') + '>';
+        var rowStyle = heights[ri] ? 'height:' + Math.round(heights[ri] * 1.33) + 'px;' : '';
+        if (hiddenRows[ri]) rowStyle += 'visibility:collapse;';
+        h += '<tr' + (rowStyle ? ' style="' + rowStyle + '"' : '') + '>';
         for (var c = 0; c < r.length; c++) {
           if (skip[ri + ':' + c]) continue;
           var sp = span[ri + ':' + c];
