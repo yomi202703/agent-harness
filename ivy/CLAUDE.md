@@ -6,7 +6,7 @@
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`(serve.sh が cwd を .ivy に固定する ── 手で cd して立てると ROOT がずれ /file 404 で poll が死ぬ)。ADE daemon(:8123)は /api/ade/* が自動で立てる。
 - watcher 2本を harness 追跡の background task で張り直す(session と共に死ぬ・nohup 切り離しは exit が通知されず沈黙する):
   - `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh` ── 引数なしで ivy 自身の .ivy 1ディレクトリだけ。他 repo は横取りしない(各 repo の session が引数付きで自分の分を張る)。
-  - `sh ~/.claude/skills/ivy/scripts/watch_gates.sh` ── worker の質問(triage 待ち gate)で起きる。
+  - `sh ~/.claude/skills/ivy/scripts/watch_idle.sh` ── worker のターン終端(idle='waiting')で起きる。worker は完了/質問を専用コマンドで報せない ── ターンが終われば main が transcript+差分を読んで triage する(2026-07-09 夜5)。
 - 開始時点で非空の自 strikes は startup で畳む(watcher は既存内容を watch しない): 読む → 畳む → 0 バイトに戻す → watcher 再起動。
 - 読み順: STATUS.md → TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 
@@ -24,7 +24,7 @@
 
 ## AI の面(ADE)の規約 ── 操作者は main・人は覗き窓
 - worker への配り方(タスク固有の目的だけ書く・定型枠は preamble 自動前置)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
-- gate の triage: worker の ask は宛先常に main(watch_gates.sh が全 pending gate で起こす)。worker は木・escalate を知らず ask 1本のみ。main が全 ask を triage ── 既定は `POST /api/ade/gate/resolve` でベスト案を即答し、重要なら decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳み gate を resolve する。
+- 回収の起床(idle-trigger・2026-07-09 夜5): worker は完了/質問を専用コマンドで報せない ── 普段の Claude としてターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす。main は worker の transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読んで三択で捌く: adopt / 追加指示(/steer)/ 出力の最後に書かれた詰まり・質問に答える。重要な判断は decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳んでから worker へ返す。ask/worker_done protocol と gate 自動生成の配線は撤去した(decisions 2026-07-09 夜5)。
 - worker の既定モデルは opus(spawn/run の body.model で上書き可)。
 
 ## commit 規約
