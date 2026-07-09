@@ -522,6 +522,25 @@ const server = createServer(async (req, res) => {
         threadId: body.threadId,
         payload: body.payload ? JSON.stringify(body.payload) : undefined
       })
+      // gate-bridge(2026-07-09): decision_gate は着信時に即 gate 化する。
+      // orca では coordinator(run 中のみ)が payload から createGate するが、spawn 単騎の
+      // worker も ask できるように受け口で作る。message は既読化して run 中の coordinator が
+      // 同じ message から二重に gate を作るのを防ぐ(vendor は無改変・挙動の等価は log 行のみの差)。
+      if (body.type === 'decision_gate') {
+        const p = body.payload ?? {}
+        const taskId = String(p.taskId ?? '')
+        const question = String(p.question ?? body.body ?? '')
+        if (taskId && question) {
+          const gate = db.createGate({
+            taskId,
+            question,
+            ...(Array.isArray(p.options) && p.options.length ? { options: p.options.map(String) } : {})
+          })
+          db.markAsRead([msg.id])
+          send(res, 200, { message: msg, gate })
+          return
+        }
+      }
       send(res, 200, { message: msg })
       return
     }

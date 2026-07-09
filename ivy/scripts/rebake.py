@@ -72,6 +72,15 @@ def main():
             t = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
                        lambda _: marker, t, flags=re.S)
 
+    # 5. gate-bridge の同期 — worker の decision gate を木に live 表示する注入層(2026-07-09)。
+    #    canonical (gate-bridge.js) が読めて、view にマーカーがある時だけ焼き直す(strike-layer と同型)。
+    gb_path = os.path.expanduser("~/.claude/skills/ivy/templates/gate-bridge.js")
+    if os.path.isfile(gb_path) and re.search(r"<!-- ivy:gate-bridge -->.*?<!-- /ivy:gate-bridge -->", t, re.S):
+        gb = open(gb_path, encoding="utf-8").read()
+        gb_marker = f'<!-- ivy:gate-bridge -->\n<script>\n{gb}</script>\n<!-- /ivy:gate-bridge -->'
+        t = re.sub(r"<!-- ivy:gate-bridge -->.*?<!-- /ivy:gate-bridge -->",
+                   lambda _: gb_marker, t, flags=re.S)
+
     open(view, "w", encoding="utf-8").write(t)
     ver = f" / 版 {old}→{new}" if new else ""
     print(f"rebake: 逐語 {n} ブロック{ver} / 刺し層 gen 同期 / {os.path.relpath(view, root)}{strikes}")

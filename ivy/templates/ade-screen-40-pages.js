@@ -466,7 +466,7 @@ function renderTasks(c){
   c.querySelectorAll('[data-gate]').forEach(function(b){
     b.onclick = function(){
       var ans = prompt('gate への回答'); if (!ans) return;
-      A.apiPost('gate/resolve', {gateId: b.dataset.gate, answer: ans}).then(function(){ A.renderAll(); });
+      A.apiPost('gate/resolve', {gateId: b.dataset.gate, resolution: ans}).then(function(){ A.renderAll(); });
     };
   });
   function taskStatusJa(st){

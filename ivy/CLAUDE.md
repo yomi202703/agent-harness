@@ -43,3 +43,6 @@
 - 命名の grill(settle 済み)→ narrative/2026-07-06_decision-workbench-name.html
 - fold と個数指定の決定(凍結)→ narrative/2026-07-07_decision-physical-fold.html・narrative/2026-07-07_decision-grill-count.html
 - founding〜P1 の詳細決定は _dev/decisions.md に要約済み(原文の throughline/_dev/decisions.md は fold で削除・git 履歴に残る)。
+
+## gate-bridge(worker の質問の畳み・2026-07-09)
+- strikes に `[gate_...]` 節への刺しが来たら: 答えを畳んで `POST /api/ade/gate/resolve {gateId, resolution}`(worker の ask が解ける)。木の HTML は触らない ── 節は台帳の窓で resolve されれば消える。canonical は templates/gate-bridge.js(rebake step5 が焼く)。
