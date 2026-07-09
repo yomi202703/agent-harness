@@ -14,7 +14,7 @@
 - 開始時点で非空の自 strikes は startup で畳む対象(script は watch しない)。起きたら該当 strikes を読んで畳み、0 バイトに戻し、watcher を再起動する。
 
 ## 1窓の殻(収束仮決め 2026-07-08 夜間 yolo ── owner 追認待ち)
-- 人が見張る面は :8090 の1 URL に収束させる(判定基準=見る場所の数・owner 2026-07-08)。端末もタブで呑む: tabbar 右端の「+ ⌨ 端末」→ /api/term が ttyd(127.0.0.1:8091〜)+tmux を確保。真実は tmux session(ivy-<name>)── タブを閉じても reload しても中のプロセスは生きる(orca の host-owned 原則の翻訳・_dev/shell-analysis-2026-07-08.md)。Cmd+数字でタブ切替。
+- 人が見張る面は :8090 の1 URL に収束させる(判定基準=見る場所の数・owner 2026-07-08)。端末もタブで呑む: tabbar 右端の「+ ⌨ 端末」→ /api/term が ttyd(127.0.0.1:8091〜)+tmux を確保。真実は tmux session(ivy-<name>)── タブを閉じても reload しても中のプロセスは生きる(orca の host-owned 原則の翻訳・_dev/archive/shell-analysis-2026-07-08.md)。Cmd+数字でタブ切替。
 - presence チップ(右ペイン頭): watcher✓/✗ と選択中 view の lavish presence(listening/working/waiting)。「刺しても誰も起きない沈黙」を殻の側で可視化(/api/watcherstatus・/api/lavishpresence)。
 - genre 作法は `python3 scripts/playbook.py` の索引 → 該当 id だけ本文を開く(全 reference の常時読み込みをしない)。
 
