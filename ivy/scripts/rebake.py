@@ -81,6 +81,15 @@ def main():
         t = re.sub(r"<!-- ivy:gate-bridge -->.*?<!-- /ivy:gate-bridge -->",
                    lambda _: gb_marker, t, flags=re.S)
 
+    # 6. view-style の同期 — 読む面の canonical 様式(view-style.css)を注入する基礎層(2026-07-09)。
+    #    canonical が読めて、view にマーカーがある時だけ焼き直す(strike-layer / gate-bridge と同型)。
+    vs_path = os.path.expanduser("~/.claude/skills/ivy/templates/view-style.css")
+    if os.path.isfile(vs_path) and re.search(r"<!-- ivy:view-style -->.*?<!-- /ivy:view-style -->", t, re.S):
+        vs = open(vs_path, encoding="utf-8").read()
+        vs_marker = f'<!-- ivy:view-style -->\n<style>\n{vs}</style>\n<!-- /ivy:view-style -->'
+        t = re.sub(r"<!-- ivy:view-style -->.*?<!-- /ivy:view-style -->",
+                   lambda _: vs_marker, t, flags=re.S)
+
     open(view, "w", encoding="utf-8").write(t)
     ver = f" / 版 {old}→{new}" if new else ""
     print(f"rebake: 逐語 {n} ブロック{ver} / 刺し層 gen 同期 / {os.path.relpath(view, root)}{strikes}")
