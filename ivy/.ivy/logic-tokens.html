@@ -1,27 +1,71 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ivy — token 消費</title><style>
+<title>ivy — token 消費</title>
+<!-- ivy:view-style -->
+<style>
+/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式。
+   真実はこのファイル。各 view は <!-- ivy:view-style --> ... <!-- /ivy:view-style --> マーカーへ
+   rebake(scripts/rebake.py)が配信時に <style> 包みで焼き込む(手写しコピー禁止・strike-layer と同型)。
+   ここはページ固有のレイアウトを一切持たない ── それは各 view の仕事。canonical は先頭 <head> に置き、
+   :root token と「素の要素」の基礎値だけを供給する(ページの明示指定が後で上書きして勝つ)。
+
+   token 表は main 固定・chrome と共通(ここから外れない):
+     ink #1a1c23 一次テキスト / muted #596270 読ませる二次(旧 #868b95 から濃く) /
+     faint #8a919c 純装飾のみ・情報を載せない / line #e7e9ee / bg #f5f6f8 / card #fff /
+     accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 / mono …
+   スケール(読む面): 本文15 / 二次13 / コード・パス12.5 / 床12 / 行間1.7〜1.8。
+   原則: 重要情報を faint に置かない・12.5px 未満に置かない・詰め込まず改行/省略する。 */
 :root{
- --surface-1:#fcfcfb; --page:#f9f9f7; --text-1:#0b0b0b; --text-2:#52514e;
- --muted:#898781; --grid:#e1e0d9; --axis:#c3c2b7; --good:#006300; --line:#e4e3dc;
- --c1:#2a78d6; --c2:#1baf7a; --c3:#eda100; --c4:#008300; --c5:#4a3aa7; --c6:#e34948;
- --navy:#1f2b3a;
+  --ink:#1a1c23;
+  --muted:#596270;
+  --faint:#8a919c;
+  --line:#e7e9ee;
+  --bg:#f5f6f8;
+  --card:#fff;
+  --accent:#4c6ef5;
+  --ok:#16a34a;
+  --warn:#d97706;
+  --danger:#dc2626;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
 }
-@media (prefers-color-scheme:dark){:root{
- --surface-1:#1a1a19; --page:#0d0d0d; --text-1:#ffffff; --text-2:#c3c2b7;
- --muted:#898781; --grid:#2c2c2a; --axis:#383835; --good:#0ca30c; --line:#2c2c2a;
- --c1:#3987e5; --c2:#199e70; --c3:#c98500; --c4:#008300; --c5:#9085e9; --c6:#e66767;
- --navy:#11161d;
-}}
-:root[data-theme="dark"]{
- --surface-1:#1a1a19; --page:#0d0d0d; --text-1:#ffffff; --text-2:#c3c2b7;
- --muted:#898781; --grid:#2c2c2a; --axis:#383835; --good:#0ca30c; --line:#2c2c2a;
- --c1:#3987e5; --c2:#199e70; --c3:#c98500; --c4:#008300; --c5:#9085e9; --c6:#e66767;
- --navy:#11161d;
+*{box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);
+  background:var(--bg);
+  font-size:15px;
+  line-height:1.75;
+  margin:0;
+  -webkit-font-smoothing:antialiased;
 }
-:root[data-theme="light"]{
- --surface-1:#fcfcfb; --page:#f9f9f7; --text-1:#0b0b0b; --text-2:#52514e;
- --muted:#898781; --grid:#e1e0d9; --axis:#c3c2b7; --good:#006300; --line:#e4e3dc;
+/* 見出し ── サイズと余白だけ供給。具体色はページ側の明示指定が勝つ(canonical が先頭に来るため) */
+h1{font-size:20px;font-weight:700;line-height:1.35;margin:0 0 6px}
+h2{font-size:16px;font-weight:700;line-height:1.4;margin:24px 0 10px}
+h3{font-size:14px;font-weight:700;line-height:1.45;margin:16px 0 8px}
+p{font-size:15px;margin:.5em 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+strong,b{font-weight:700}
+small{font-size:13px}
+/* コード・パス ── 床上げした 12.5px。ページが色地を足してよい */
+code{font-family:var(--mono);font-size:12.5px}
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow-x:auto}
+pre code{font-size:inherit}
+/* 表 */
+table{border-collapse:collapse;font-size:13px}
+th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+th{background:var(--bg);font-weight:700}
+/* 二次情報の共通ヘルパ ── 12px 未満にしない・faint に載せない */
+.sub{font-size:13px;color:var(--muted);line-height:1.6}
+</style>
+<!-- /ivy:view-style -->
+<style>
+/* 基礎 token・素の要素は canonical(templates/view-style.css)が上のマーカーで供給。
+   base 色(text/page/surface/line/muted)は canonical に一本化 ── ここは図の系統色だけを持つ。
+   dark mode は撤去(canonical=chrome と同じ light 単一系。token 表に dark 値は無い)。 */
+:root{
+ --surface-1:var(--card); --page:var(--bg); --text-1:var(--ink); --text-2:var(--muted);
+ --grid:#e1e0d9; --axis:#c3c2b7; --good:#006300;
  --c1:#2a78d6; --c2:#1baf7a; --c3:#eda100; --c4:#008300; --c5:#4a3aa7; --c6:#e34948;
  --navy:#1f2b3a;
 }
@@ -39,12 +83,12 @@ main{padding:0 26px}
 h2{font-size:13.5px;font-weight:700;margin:26px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--line);color:var(--text-1)}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:8px 0}
 .tile{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
-.tile .k{font-size:11.5px;color:var(--text-2)}
+.tile .k{font-size:12px;color:var(--text-2)}
 .tile .v{font-size:30px;font-weight:600;margin-top:3px;letter-spacing:-.5px}
 .tile.hero .v{font-size:38px}
 .tile .v small{font-size:14px;color:var(--text-2);font-weight:400}
 .card{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:6px 0}
-.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:11.5px;color:var(--text-2)}
+.legend{display:flex;flex-wrap:wrap;gap:12px;margin-top:8px;font-size:12px;color:var(--text-2)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 .muted{color:var(--muted);font-size:12px}
 .okbox{background:var(--surface-1);border:1px solid var(--line);border-left:3px solid var(--c2);
@@ -54,9 +98,9 @@ svg text{font-family:inherit}
 body.anno [data-k]:hover{outline:2px dashed var(--c1);outline-offset:3px;cursor:context-menu}
 body.anno .anno-ui,body.anno .anno-ui *{cursor:auto}
 .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
-.snote{flex:1;font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px;background:var(--surface-1);color:var(--text-1)}
+.snote{flex:1;font-size:12px;border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px;background:var(--surface-1);color:var(--text-1)}
 textarea.sfree{width:100%;box-sizing:border-box;min-height:66px;font-family:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;resize:vertical;background:var(--surface-1);color:var(--text-1)}
-.strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
+.strike-save{position:fixed;right:14px;bottom:12px;font-size:12px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
 .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
 .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--c1);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(42,120,214,.35)}
 .send:active{transform:translateY(1px)}
