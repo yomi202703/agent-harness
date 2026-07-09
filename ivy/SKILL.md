@@ -34,6 +34,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - 回収: diff を現物で読んでから POST /api/ade/adopt {handle|worktreePath|taskId}(parent へ no-ff merge)→ POST /api/ade/cleanup {handle}。採用時の統合テストは main の仕事(worker には生きたサービスを触らせない)。
 - 並列の使い分け: ①互いに素な別作業の分解並行 ②A/B 検証(変数だけ変えて並走・diff で判定)③観点分担の調査(書かない仕事は worktree 不要・会話内 subagent で足りる)。同一課題の競争は例外。
 - 既定は配る(owner の好み 2026-07-09 ×2: 過程を覗き窓で見たい ── 可視性それ自体が価値)。main 直に残すのは3つだけ: 生きたサービスの操作(kill/立て直しは worker 禁止線)・owner の枠に近い判定(PII 等)・adopt/統合。「資材が untracked」は main 直の理由にしない ── 先に commit してから worktree で配る(view は元々 commit する規約)。
+- skill 実行も配れる(/aftercare /skill-shape 等 ── worker の claude は同じ user skills を読む)。注意2つ: aftercare の pre-commit 形(未 commit diff が種)は main でしか成立しない → commit 後に「この commit 群を種に」と範囲指定で配る。会話文脈が種の skill(handoff 起草等)は main 直。初実戦 = 2026-07-09 aftercare 3体(w4/w6/w7)。
 - ade/ を編集したら daemon を kill する(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` ── 次の /api/ade/* が自動で立て直す。
 
 ## 確定制約(実装時に従う)
