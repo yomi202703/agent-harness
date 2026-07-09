@@ -32,6 +32,13 @@ var A = window.ADE;
 .wb-tab .x:hover{background:var(--accent);color:var(--foreground)}
 .wb-tab.dragover-l{box-shadow:inset 2px 0 0 #3b82f6}
 .wb-tab.dragover-r{box-shadow:inset -2px 0 0 #3b82f6}
+.wb-tab.dragging{opacity:.4}
+/* ドラッグゴースト(orca 写し ── 掴んだタブの浮遊小チップ・カーソル追従)*/
+.wb-ghost{position:fixed;left:0;top:0;z-index:9999;pointer-events:none;display:flex;align-items:center;gap:6px;
+  height:26px;max-width:220px;padding:0 10px;font-size:12px;line-height:26px;border-radius:6px;
+  background:var(--popover);color:var(--foreground);border:1px solid var(--border);
+  box-shadow:0 6px 18px rgba(0,0,0,.3);opacity:.96;transform:translate(12px,14px)}
+.wb-ghost .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-plus{margin:auto 8px auto 8px;height:28px;width:28px;flex-shrink:0;border-radius:6px;display:inline-flex;
   align-items:center;justify-content:center;color:var(--muted-foreground)}
 .wb-plus:hover{background:var(--accent);color:var(--foreground)}
@@ -245,6 +252,39 @@ function renderNode(lay, node){
 }
 var TAB_ICON = {terminal: 'square-terminal', chat: 'message-square', browser: 'globe',
                 editor: 'file-text', diff: 'git-branch', task: 'list-checks'};
+
+/* ── ドラッグゴースト(orca 写し)──
+   native の drag image を透明 gif で潰し、自前の小チップを body 直下に浮かせて
+   document の dragover で clientX/Y に追従させる。dragend/drop で必ず片付ける。 */
+var _ghost = null;
+var GHOST_BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+function moveGhost(ev){
+  if (!_ghost) return;
+  if (ev.clientX || ev.clientY){ _ghost.style.left = ev.clientX + 'px'; _ghost.style.top = ev.clientY + 'px'; }
+}
+function endGhost(){
+  document.removeEventListener('dragover', moveGhost);
+  document.removeEventListener('dragend', endGhost);
+  document.removeEventListener('drop', endGhost);
+  if (_ghost){ _ghost.remove(); _ghost = null; }
+}
+function startGhost(t, ev){
+  endGhost();
+  var g = el('div', 'wb-ghost',
+    adeIcon(TAB_ICON[t.type] || 'square-terminal', 12) +
+    '<span class="lbl">' + esc(t.title || t.type) + '</span>');
+  g.style.left = ev.clientX + 'px'; g.style.top = ev.clientY + 'px';
+  document.body.appendChild(g);
+  _ghost = g;
+  try {
+    var img = new Image(); img.src = GHOST_BLANK;
+    ev.dataTransfer.setDragImage(img, 0, 0);   // native ゴーストを消す
+  } catch(e){}
+  document.addEventListener('dragover', moveGhost);
+  document.addEventListener('dragend', endGhost);
+  document.addEventListener('drop', endGhost);
+}
+
 function renderLeaf(lay, gid){
   var g = lay.groups[gid];
   var leaf = el('div', 'wb-leaf ' + (lay.focus === gid ? 'focus' : 'unfocus'));
@@ -275,9 +315,15 @@ function renderLeaf(lay, gid){
     /* DnD: 並べ替え(同 strip)+ 他 pane へは body drop で */
     tb.addEventListener('dragstart', function(ev){
       ev.dataTransfer.setData('text/ade-tab', JSON.stringify({gid: gid, i: i}));
+      ev.dataTransfer.effectAllowed = 'move';
       document.body.classList.add('ade-tab-drag');   // iframe がドラッグイベントを飲むのを止める
+      startGhost(t, ev);
+      tb.classList.add('dragging');
     });
-    tb.addEventListener('dragend', function(){ document.body.classList.remove('ade-tab-drag'); });
+    tb.addEventListener('dragend', function(){
+      tb.classList.remove('dragging'); endGhost();
+      document.body.classList.remove('ade-tab-drag');
+    });
     tb.addEventListener('dragover', function(ev){
       ev.preventDefault();
       var r = tb.getBoundingClientRect();
@@ -286,7 +332,7 @@ function renderLeaf(lay, gid){
     });
     tb.addEventListener('dragleave', function(){ tb.classList.remove('dragover-l', 'dragover-r'); });
     tb.addEventListener('drop', function(ev){
-      ev.preventDefault(); ev.stopPropagation();
+      ev.preventDefault(); ev.stopPropagation(); endGhost();
       var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
       var before = ev.clientX < tb.getBoundingClientRect().left + tb.offsetWidth / 2;
       var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0];
@@ -319,7 +365,7 @@ function renderLeaf(lay, gid){
   });
   body.addEventListener('dragleave', function(ev){ if (!body.contains(ev.relatedTarget)) overlay.style.display = 'none'; });
   body.addEventListener('drop', function(ev){
-    ev.preventDefault(); overlay.style.display = 'none';
+    ev.preventDefault(); overlay.style.display = 'none'; endGhost();
     var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
     var z = dropZone(body, ev);
     var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0]; if (!t2) return;
