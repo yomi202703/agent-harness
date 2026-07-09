@@ -501,30 +501,79 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             live = sum(1 for v in views if v.get("url"))
             rows.append((name, rp["path"], len(views), len(workers), live))
         rows.sort(key=lambda r: (-(r[4] * 100 + r[2] + r[3]), r[0]))
+        def _chip(label, val, cls):
+            return f'<span class="chip {cls}">{htmllib.escape(label)}<b>{val}</b></span>'
+        def _pth(p):
+            # HOME を ~ に畳んでから、なお長ければ頭を省略(worktree 名など末尾の判別情報を残す)
+            disp = ("~" + p[len(HOME):]) if p.startswith(HOME) else p
+            if len(disp) > 44:
+                disp = "…" + disp[-42:]
+            return f'<span class="pth" title="{htmllib.escape(p)}">{htmllib.escape(disp)}</span>'
         items = "".join(
-            f'<a class="card{" live" if lv else ""}" href="/{htmllib.escape(n)}"><b>{htmllib.escape(n)}'
-            f'{"<span class=lv>● live</span>" if lv else ""}</b>'
-            f'<span>{htmllib.escape(p2)}</span>'
-            f'<span class="m">view {nv} ・ worker {nw}</span></a>'
+            f'<a class="card{" live" if lv else ""}" href="/{htmllib.escape(n)}">'
+            f'<div class="ct"><span class="nm">{htmllib.escape(n)}</span>'
+            f'{"<span class=dot title=live></span>" if lv else ""}</div>'
+            f'{_pth(p2)}'
+            f'<div class="meta">{_chip("view", nv, "")}'
+            f'{_chip("worker", nw, "work" if nw else "")}</div></a>'
             for n, p2, nv, nw, lv in rows)
-        live = "".join(
-            f'<li>:{s.get("port")} ── {len(s.get("views", []))} views({htmllib.escape(s.get("dir", ""))})</li>'
-            for s in servers)
-        page = ("<!doctype html><meta charset='utf-8'><title>ivy index</title>"
-                "<style>body{font-family:-apple-system,sans-serif;max-width:860px;margin:40px auto;padding:0 20px;color:#111}"
-                "h1{font-size:20px} .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}"
-                ".card{display:flex;flex-direction:column;gap:4px;border:1px solid #ddd;border-radius:10px;padding:12px 14px;"
-                "text-decoration:none;color:inherit} .card:hover{background:#f6f6f6} .card span{font-size:11px;color:#777;"
-                "overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .card .m{color:#444}"
-                # 起動しているもの(view server が生きている repo)は色がつく(owner 2026-07-09)
-                ".card.live{border-color:#2d6cdf;box-shadow:0 0 0 1px rgba(45,108,223,.28);background:#f6f9ff}"
-                ".card.live:hover{background:#eef4ff} .lv{color:#16a34a;font-weight:600;font-size:11px;margin-left:8px}"
-                "ul{font-size:12px;color:#555} .note{font-size:12px;color:#777;margin:6px 0 18px}</style>"
-                "<h1>ivy ── いま立っているもの</h1>"
-                "<div class='note'>repo を開く = /&lt;repo名&gt;(その repo に固定・変更は URL でだけ)。"
-                "従来の全画面は <a href='/workbench.html'>/workbench.html</a>。</div>"
+        def _srv_row(s):
+            d = s.get("dir", "")
+            tail = f'<span class="sd">{htmllib.escape(d)}</span>' if d else ""
+            return (f'<div class="srv"><span class="port">:{s.get("port")}</span>'
+                    f'<span class="sv">{len(s.get("views", []))} views</span>{tail}</div>')
+        live = "".join(_srv_row(s) for s in servers)
+        page = ("<!doctype html><meta charset='utf-8'><title>ivy ── index</title>"
+                "<style>"
+                ":root{--ink:#1a1c23;--muted:#868b95;--faint:#aab0ba;--line:#e7e9ee;--bg:#f5f6f8;--card:#fff;"
+                "--accent:#4c6ef5;--accent-soft:rgba(76,110,245,.1);--ok:#16a34a;--warn:#d97706;"
+                "--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;--ease:cubic-bezier(.2,.6,.2,1)}"
+                "*{box-sizing:border-box}"
+                "body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;"
+                "max-width:1000px;margin:0 auto;padding:52px 28px 80px;color:var(--ink);background:var(--bg);"
+                "line-height:1.5;-webkit-font-smoothing:antialiased}"
+                ".brand{display:flex;align-items:baseline;gap:12px;margin:0 0 3px}"
+                ".brand .logo{font-size:23px;font-weight:800;letter-spacing:-.02em}"
+                ".brand .logo .a{color:var(--accent)}"
+                ".brand .kick{font-size:13px;color:var(--muted);font-weight:500}"
+                ".note{font-size:12.5px;color:var(--muted);margin:0 0 30px}"
+                ".note a{color:var(--accent);text-decoration:none} .note a:hover{text-decoration:underline}"
+                ".eyebrow{font-size:11px;font-weight:700;color:var(--faint);text-transform:uppercase;letter-spacing:.9px;margin:0 0 12px}"
+                ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:12px}"
+                ".card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:13px;"
+                "padding:15px 16px 13px;text-decoration:none;color:inherit;background:var(--card);"
+                "box-shadow:0 1px 2px rgba(18,24,40,.04);transition:transform .16s var(--ease),box-shadow .16s var(--ease),border-color .16s var(--ease)}"
+                ".card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(18,24,40,.1);border-color:var(--faint)}"
+                ".ct{display:flex;align-items:center;gap:8px}"
+                ".nm{font-size:14.5px;font-weight:650;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+                ".pth{font-size:11px;color:var(--muted);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
+                ".meta{display:flex;gap:6px;margin-top:2px}"
+                ".chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--muted);"
+                "background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-weight:500}"
+                ".chip b{font-weight:700;color:var(--ink);font-family:var(--mono)}"
+                ".chip.work{background:rgba(217,119,6,.09);border-color:rgba(217,119,6,.28);color:var(--warn)}"
+                ".chip.work b{color:var(--warn)}"
+                ".dot{width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:auto;flex:0 0 auto;"
+                "box-shadow:0 0 0 0 rgba(22,163,74,.5);animation:pulse 2s var(--ease) infinite}"
+                "@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%{box-shadow:0 0 0 6px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}"
+                # 起動している repo は accent の縁で立たせる(owner 2026-07-09)
+                ".card.live{border-color:rgba(76,110,245,.4);box-shadow:0 0 0 1px var(--accent-soft),0 1px 3px rgba(18,24,40,.05)}"
+                ".card.live:hover{box-shadow:0 0 0 1px var(--accent-soft),0 10px 26px rgba(18,24,40,.11)}"
+                ".srvs{display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--card)}"
+                ".srv{display:flex;align-items:center;gap:12px;padding:9px 14px;font-size:12px;border-top:1px solid var(--line)}"
+                ".srv:first-child{border-top:0}"
+                ".srv .port{font-family:var(--mono);font-weight:700;color:var(--accent);min-width:60px}"
+                ".srv .sv{color:var(--ink)} .srv .sd{color:var(--faint);font-family:var(--mono);font-size:11px;"
+                "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}"
+                ".empty{padding:14px;color:var(--muted);font-size:12.5px;text-align:center}"
+                "</style>"
+                "<div class='brand'><span class='logo'>iv<span class='a'>y</span></span>"
+                "<span class='kick'>いま立っているもの</span></div>"
+                "<div class='note'>repo を開く = <code style='font-family:var(--mono)'>/&lt;repo名&gt;</code>"
+                "(その repo に固定・変更は URL でだけ)。従来の全画面は <a href='/workbench.html'>/workbench.html</a>。</div>"
                 f"<div class='grid'>{items}</div>"
-                f"<h1 style='margin-top:28px'>live view servers</h1><ul>{live or '<li>なし</li>'}</ul>")
+                f"<div class='eyebrow' style='margin-top:36px'>live view servers</div>"
+                f"<div class='srvs'>{live or '<div class=empty>なし</div>'}</div>")
         data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")

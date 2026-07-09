@@ -14,80 +14,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ivy</title>
 <style>
-  /* zinc 系 palette(orca/ADE 画面と同系・2026-07-09 見た目刷新) */
-  :root{--ink:#18181b;--muted:#71717a;--line:#e4e4e7;--bg:#fafafa;--card:#fff;--accent:#2d6cdf;--ok:#16a34a;}
+  /* ── design tokens("claude" 変種・2026-07-09 見た目刷新)──
+     編集者級の落ち着き: 冷めた中間色 + 1つの確信ある accent + 機械値は等幅。
+     var 名は既存契約(--ink/--muted/--line/--bg/--card/--accent/--ok)を保持し値だけ更新。 */
+  :root{
+    --ink:#1a1c23;--ink-2:#40444e;--muted:#868b95;--faint:#aab0ba;
+    --line:#e7e9ee;--line-2:#eef0f4;--bg:#f5f6f8;--card:#fff;--surface-2:#f3f4f6;--hover:#eef0f4;
+    --accent:#4c6ef5;--accent-hover:#3b5bdb;--accent-soft:rgba(76,110,245,.10);--accent-ring:rgba(76,110,245,.30);
+    --ok:#16a34a;--ok-soft:rgba(22,163,74,.12);--danger:#dc2626;--warn:#d97706;
+    --r-sm:6px;--r:8px;--r-lg:11px;
+    --sh-sm:0 1px 2px rgba(18,24,40,.05);--sh:0 6px 18px rgba(18,24,40,.09);--sh-lg:0 14px 36px rgba(18,24,40,.14);
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--ease:cubic-bezier(.2,.6,.2,1);
+  }
   *{box-sizing:border-box}
   html,body{height:100%;margin:0}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
-    color:var(--ink);background:var(--bg);line-height:1.5;font-size:14px;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:14px;-webkit-font-smoothing:antialiased;
     display:flex;flex-direction:column;height:100vh;overflow:hidden}
-  /* ヘッダは細く(2026-07-09 刷新 ── 巨大な黒帯をやめて1行のツールバーに) */
-  header.top{background:#18181b;color:#fff;padding:6px 14px;flex:0 0 auto}
+  /* ヘッダ: 1行のツールバー(暗色・下に極細のハイライトで面を締める) */
+  header.top{background:#16181d;color:#fff;padding:0 14px;height:46px;display:flex;align-items:center;flex:0 0 auto;
+    border-bottom:1px solid #23252d;box-shadow:0 1px 0 rgba(0,0,0,.35)}
   header.top h1{margin:0;font-size:13.5px;font-weight:700;letter-spacing:.2px}
 
   /* ── header 内レイアウト(タイトル左・再スキャン右)── */
-  .top-row{display:flex;align-items:center;justify-content:space-between}
-  .rescan-btn{background:transparent;color:#d4d4d8;border:1px solid #3f3f46;border-radius:6px;
-    padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit}
-  .rescan-btn:hover{background:#27272a;color:#fff}
+  .top-row{display:flex;align-items:center;justify-content:space-between;width:100%}
+  .rescan-btn{background:transparent;color:#c3c8d0;border:1px solid #33363f;border-radius:var(--r);
+    padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit;transition:background .14s var(--ease),border-color .14s var(--ease),color .14s var(--ease)}
+  .rescan-btn:hover{background:#24262e;color:#fff;border-color:#474b57}
+  .rescan-btn:active{transform:translateY(.5px)}
   .top-actions{display:flex;gap:8px}
   .top-left{display:flex;align-items:center;gap:10px}
-  .repo-select{background:#27272a;color:#e4e4e7;border:1px solid #3f3f46;border-radius:6px;
-    padding:3px 8px;font-size:12px;font-family:inherit;max-width:280px}
-  .repo-select:disabled{opacity:.75}
+  .repo-select{background:#24262e;color:#e7e9ee;border:1px solid #33363f;border-radius:var(--r);
+    padding:4px 26px 4px 10px;font-size:12px;font-family:inherit;max-width:280px;cursor:pointer;
+    -webkit-appearance:none;appearance:none;transition:border-color .14s var(--ease);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5L5 6.5L8 3.5' stroke='%239aa0ab' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 9px center}
+  .repo-select:hover{border-color:#474b57}
+  .repo-select:disabled{opacity:.7;cursor:default}
   .view-item.dead{color:var(--muted);cursor:default}
   .view-item.dead:hover{background:none}
-  .gen-btn{display:block;width:100%;margin:4px 0;background:var(--card);border:1px dashed var(--accent);
-    color:var(--accent);border-radius:7px;padding:5px 8px;font-size:12px;cursor:pointer;font-family:inherit;text-align:left}
+  .gen-btn{display:block;width:100%;margin:4px 0;background:var(--accent-soft);border:1px dashed rgba(76,110,245,.5);
+    color:var(--accent);border-radius:var(--r);padding:6px 9px;font-size:12px;cursor:pointer;font-family:inherit;text-align:left;transition:background .14s var(--ease)}
+  .gen-btn:hover{background:rgba(76,110,245,.16)}
 
   /* ── 本体: 中:右 = 1:1 既定・gutter で可変(owner 2026-07-09「デフォルトで1:1で良い」)。
      左バーは overlay ── 開いても layout を押さず、中身の上に部分的に被さる。 ── */
   main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:0;max-width:none}
   #workspace{flex:1;min-height:0;display:flex;position:relative}
-  .screen-tabs{display:flex;gap:4px;margin-left:16px}
-  .screen-tab{background:rgba(255,255,255,.07);color:#a1a1aa;border:1px solid transparent;
-    border-radius:6px;padding:4px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
-  .screen-tab:hover{background:rgba(255,255,255,.14);color:#e4e4e7}
-  /* active = 白塗りでなく「囲いが光る」(owner 2026-07-09。旧 var(--fg) は未定義で文字が白抜けしていた) */
-  .screen-tab.active{background:rgba(45,108,223,.16);color:#fff;border-color:#5b8def;
-    box-shadow:0 0 7px rgba(91,141,239,.55)}
-  .screen-tab.glow{box-shadow:0 0 0 2px rgba(245,158,11,.8);animation:tabGlow 1.4s ease-in-out infinite}
-  @keyframes tabGlow{50%{box-shadow:0 0 10px 3px rgba(245,158,11,.5)}}
+  /* 画面切替 = segmented control。active は白塗りでなく「囲いが光る」(owner 2026-07-09) */
+  .screen-tabs{display:flex;gap:3px;margin-left:16px;background:rgba(255,255,255,.05);
+    border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:3px}
+  .screen-tab{background:transparent;color:#9297a2;border:1px solid transparent;
+    border-radius:var(--r-sm);padding:4px 15px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;
+    letter-spacing:.4px;transition:background .14s var(--ease),color .14s var(--ease),box-shadow .14s var(--ease)}
+  .screen-tab:hover{background:rgba(255,255,255,.07);color:#e7e9ee}
+  .screen-tab.active{background:var(--accent-soft);color:#fff;border-color:rgba(124,150,247,.55);
+    box-shadow:0 0 0 1px rgba(124,150,247,.22),0 0 12px rgba(76,110,245,.5)}
+  .screen-tab.glow{box-shadow:0 0 0 2px rgba(217,119,6,.85);animation:tabGlow 1.4s ease-in-out infinite}
+  @keyframes tabGlow{50%{box-shadow:0 0 11px 3px rgba(217,119,6,.5)}}
   #left{position:absolute;left:0;top:0;bottom:0;width:290px;z-index:5;background:var(--card);
-    border-right:1px solid var(--line);box-shadow:6px 0 22px rgba(0,0,0,.10);
+    border-right:1px solid var(--line);box-shadow:var(--sh-lg);
     overflow-y:auto;display:none;flex-direction:column}
   #left.open{display:flex}
   #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
   #right{flex:0 0 50%;min-width:0;background:var(--card);border-left:1px solid var(--line);
     overflow-y:auto;display:flex;flex-direction:column;position:relative}
   /* VSCode 風の可変 gutter(ドラッグで隣接ペインの幅/高さを変える・owner 2026-07-08)*/
-  .gutter{flex:0 0 6px;cursor:col-resize;background:transparent;position:relative;z-index:4}
+  .gutter{flex:0 0 6px;cursor:col-resize;background:transparent;position:relative;z-index:4;transition:background .12s var(--ease)}
   .gutter.horiz{cursor:row-resize;flex-basis:6px}
-  .gutter:hover{background:#d4d4d8}
+  .gutter:hover{background:var(--accent-soft)}
   .gutter.dragging{background:var(--accent)}
   body.gutter-drag{cursor:col-resize;user-select:none}
   body.gutter-drag iframe{pointer-events:none}
 
-  .pane-head{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;
-    border-bottom:1px solid var(--line);flex:0 0 auto}
-  .pane-title{font-size:12px;font-weight:700;color:var(--muted)}
-  .collapse-btn{background:none;border:1px solid var(--line);border-radius:5px;font-size:12px;
-    padding:1px 6px;cursor:pointer;color:var(--muted);font-family:inherit}
+  .pane-head{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:9px 12px;
+    border-bottom:1px solid var(--line);flex:0 0 auto;background:linear-gradient(var(--card),var(--card))}
+  .pane-title{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+  .collapse-btn{background:none;border:1px solid var(--line);border-radius:var(--r-sm);font-size:12px;
+    padding:2px 7px;cursor:pointer;color:var(--muted);font-family:inherit;transition:all .14s var(--ease)}
+  .collapse-btn:hover{background:var(--hover);color:var(--ink);border-color:var(--faint)}
 
-  .pane-section{border-bottom:1px solid var(--line);padding:8px 10px}
-  .pane-section h2{font-size:11px;font-weight:700;color:var(--muted);margin:0 0 6px}
+  .pane-section{border-bottom:1px solid var(--line-2);padding:10px 12px}
+  .pane-section h2{font-size:10.5px;font-weight:700;color:var(--muted);margin:0 0 7px;text-transform:uppercase;letter-spacing:.7px}
 
   .proj-group{margin-bottom:8px}
   .proj-h{font-size:12px;margin-bottom:2px}
-  .proj-h .port{color:var(--muted);font-size:10.5px;margin-left:4px}
-  .view-item{font-size:12.5px;padding:3px 6px 3px 14px;border-radius:5px;cursor:pointer}
-  .view-item:hover{background:#f4f4f5}
+  .proj-h .port{color:var(--muted);font-size:10.5px;margin-left:4px;font-family:var(--mono)}
+  .view-item{font-size:12.5px;padding:4px 7px 4px 14px;border-radius:var(--r-sm);cursor:pointer;transition:background .12s var(--ease)}
+  .view-item:hover{background:var(--hover)}
   .empty-note{font-size:11.5px;color:var(--muted);padding:2px 4px}
 
-  .tree-row{font-size:12.5px;padding:3px 6px;border-radius:5px;cursor:pointer;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tree-row:hover{background:#f4f4f5}
-  .tree-arrow{display:inline-block;width:12px;color:var(--muted);font-size:10px}
+  .tree-row{font-size:12.5px;padding:4px 7px;border-radius:var(--r-sm);cursor:pointer;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s var(--ease)}
+  .tree-row:hover{background:var(--hover)}
+  .tree-arrow{display:inline-block;width:12px;color:var(--faint);font-size:10px}
 
   /* ── 中央タブ(2026-07-09 二分木化: leaf ごとに tabstrip+content・split は .csplit)── */
   #centerRoot{flex:1;min-height:0;min-width:0;display:flex}
@@ -97,9 +117,9 @@
   .cnode{min-width:0;min-height:0;display:flex;overflow:hidden}
   .cnode>*{flex:1;min-width:0;min-height:0}
   .cpane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--card)}
-  .cpane.cur .tabstrip{box-shadow:inset 0 2px 0 var(--accent)}
-  .center-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
-  .tabstrip{display:flex;align-items:stretch;background:#f4f4f5;border-bottom:1px solid var(--line);flex:0 0 auto;min-height:33px}
+  .cpane.cur .tabstrip{background:#eef1fc}
+  .center-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12.5px;letter-spacing:.2px}
+  .tabstrip{display:flex;align-items:stretch;background:var(--surface-2);border-bottom:1px solid var(--line);flex:0 0 auto;min-height:34px;transition:background .14s var(--ease)}
   .tabbar{display:flex;overflow-x:auto;flex:1 1 auto;min-width:0}
   /* タブ DnD: drag 中は iframe にイベントを食わせない+各ペインに5ゾーンの受け皿 */
   body.tab-drag iframe{pointer-events:none}
@@ -110,16 +130,17 @@
   .dz-right{right:0;top:0;bottom:0;width:25%}
   .dz-top{top:0;left:25%;right:25%;height:25%}
   .dz-bottom{bottom:0;left:25%;right:25%;height:25%}
-  .dz.on{background:rgba(45,108,223,.14);box-shadow:inset 0 0 0 2px var(--accent);border-radius:6px}
+  .dz.on{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent);border-radius:var(--r)}
   .tab.ins{box-shadow:inset 2px 0 0 var(--accent)}
-  .presence-chip{font-size:10.5px;color:var(--muted);white-space:nowrap;margin-left:auto;padding-left:6px}
-  .presence-chip .on{color:#16a34a;font-weight:700}
-  .presence-chip .offp{color:#c0392b;font-weight:700}
-  .genre-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
+  .presence-chip{font-size:10.5px;color:var(--muted);white-space:nowrap;margin-left:auto;padding-left:6px;font-family:var(--mono)}
+  .presence-chip .on{color:var(--ok);font-weight:700}
+  .presence-chip .offp{color:var(--danger);font-weight:700}
+  .genre-chip{font-size:10px;color:var(--accent);background:var(--accent-soft);border:1px solid rgba(76,110,245,.2);border-radius:999px;padding:1px 8px;white-space:nowrap;font-weight:600;letter-spacing:.3px}
   /* ── 表描画(xlsx/csv)── */
-  .sheet-tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
-  .sheet-tab{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;background:var(--card)}
-  .sheet-tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .sheet-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+  .sheet-tab{font-size:11.5px;border:1px solid var(--line);border-radius:999px;padding:3px 12px;cursor:pointer;background:var(--card);transition:all .14s var(--ease)}
+  .sheet-tab:hover{border-color:var(--faint);background:var(--hover)}
+  .sheet-tab.active{background:var(--accent);color:#fff;border-color:var(--accent);box-shadow:0 1px 4px var(--accent-ring)}
   table.grid{border-collapse:collapse;font-size:12px}
   table.grid td,table.grid th{border:1px solid var(--line);padding:3px 8px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   table.grid tr:first-child td{background:#f2f4f6;font-weight:700}
@@ -130,51 +151,59 @@
   table.grid.xlx td{border:none;background:#fff;padding:2px 4px;max-width:none;
     overflow:hidden;white-space:nowrap;text-overflow:clip;vertical-align:middle}
   table.grid.xlx tr:first-child td{background:#fff;font-weight:inherit}
-  .tab{display:flex;align-items:center;gap:7px;padding:6px 12px;font-size:12px;color:var(--muted);
-    border-right:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
-  .tab:hover{color:var(--ink)}
-  .tab.active{background:var(--card);color:var(--ink);font-weight:600}
-  .tab-close{color:var(--muted);font-size:13px;padding:0 3px;border-radius:4px;opacity:.55}
+  .tab{display:flex;align-items:center;gap:7px;padding:7px 13px;font-size:12px;color:var(--muted);
+    border-right:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none;
+    transition:background .12s var(--ease),color .12s var(--ease)}
+  .tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
+  .tab.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+  .tab-close{color:var(--muted);font-size:13px;padding:0 4px;border-radius:var(--r-sm);opacity:.5;transition:opacity .12s var(--ease),background .12s var(--ease)}
   .tab:hover .tab-close{opacity:1}
-  .tab-close:hover{background:#e4e4e7;color:var(--ink)}
+  .tab-close:hover{background:var(--line);color:var(--ink)}
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
-  .tab-body{height:100%;overflow:auto;padding:14px 18px}
+  .tab-body{height:100%;overflow:auto;padding:16px 22px}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
 
-  .md-body{font-size:13.5px;line-height:1.65}
-  .md-body pre{background:#1f2429;color:#e6e9ec;border-radius:8px;padding:10px 12px;
-    overflow-x:auto;font-family:ui-monospace,monospace;font-size:12px}
-  .md-body code{font-family:ui-monospace,monospace;font-size:12px;background:#eef1f4;padding:1px 5px;border-radius:4px}
-  .md-body pre code{background:none;padding:0}
-  .md-body blockquote{margin:6px 0;padding:2px 12px;border-left:3px solid var(--line);color:var(--muted)}
-  .md-body h1,.md-body h2,.md-body h3,.md-body h4{margin:14px 0 6px}
-  .md-body hr{border:0;border-top:1px solid var(--line);margin:12px 0}
+  .md-body{font-size:13.5px;line-height:1.7;color:var(--ink-2);max-width:900px}
+  .md-body pre{background:#1b1e26;color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;
+    overflow-x:auto;font-family:var(--mono);font-size:12px;line-height:1.6;border:1px solid #262a34}
+  .md-body code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:1.5px 5px;border-radius:var(--r-sm);color:var(--ink)}
+  .md-body pre code{background:none;padding:0;color:inherit}
+  .md-body blockquote{margin:8px 0;padding:3px 14px;border-left:3px solid var(--accent-soft);color:var(--muted)}
+  .md-body h1,.md-body h2,.md-body h3,.md-body h4{margin:18px 0 7px;color:var(--ink);line-height:1.35;letter-spacing:-.01em}
+  .md-body a{color:var(--accent);text-decoration:none}
+  .md-body a:hover{text-decoration:underline}
+  .md-body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
 
-  .code-pre{font-family:ui-monospace,monospace;font-size:12px;line-height:1.6;background:#1f2429;
-    color:#e6e9ec;border-radius:8px;padding:10px 12px;overflow-x:auto;white-space:pre}
+  .code-pre{font-family:var(--mono);font-size:12px;line-height:1.6;background:#1b1e26;
+    color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
 
-  .external-pane{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:20px 0}
-  .ef-name{font-size:13px;color:var(--ink)}
-  .ef-open{background:var(--accent);color:#fff;border:0;border-radius:7px;padding:6px 16px;
-    font-size:12.5px;cursor:pointer;font-family:inherit}
+  .external-pane{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px 0}
+  .ef-name{font-size:13px;color:var(--ink);font-family:var(--mono)}
+  .ef-open{background:var(--accent);color:#fff;border:0;border-radius:var(--r);padding:7px 18px;
+    font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 2px 6px var(--accent-ring);transition:background .14s var(--ease)}
+  .ef-open:hover{background:var(--accent-hover)}
 
   /* ── 右 grill ペイン ── */
-  .grill-select{flex:0 1 auto;max-width:50%;min-width:0;margin-left:10px;font-size:12.5px;padding:3px 6px;
-    border:1px solid var(--line);border-radius:6px;font-family:inherit}  /* 半分でいい(owner 刺し 2026-07-08) */
+  .grill-select{flex:0 1 auto;max-width:50%;min-width:0;margin-left:2px;font-size:12.5px;padding:4px 26px 4px 9px;
+    border:1px solid var(--line);border-radius:var(--r);font-family:inherit;background-color:var(--card);color:var(--ink);cursor:pointer;
+    -webkit-appearance:none;appearance:none;transition:border-color .14s var(--ease);
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5L5 6.5L8 3.5' stroke='%23868b95' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat;background-position:right 9px center}  /* 半分でいい(owner 刺し 2026-07-08) */
+  .grill-select:hover{border-color:var(--faint)}
   .grill-body{flex:1;min-height:0}
   .grill-iframe{width:100%;height:100%;border:0;display:block}
-  .grill-empty{padding:16px;color:var(--muted);font-size:12.5px}
+  .grill-empty{padding:22px 18px;color:var(--muted);font-size:12.5px}
 
   /* ── 刺し層 CSS(刺し層 UI 用・見本 .ivy/logic-ivy.html と同型)── */
   body.anno .node:hover, body.anno .pin:hover, body.anno .branch:hover, body.anno .frame-cap:hover{outline:2px dashed var(--accent);outline-offset:2px;cursor:context-menu}
   /* 旧 inline 注記欄(.anno-ui/.snote)は gen=8 でカードに、自由記述(.free-*/.sfree)は gen=9 で
      pill に置換 ── UI と CSS は刺し層(strike-layer.js)が持つ。 */
-  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
-  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
-  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px rgba(45,108,223,.35)}
+  .strike-save{position:fixed;right:14px;bottom:12px;font-size:11px;background:var(--ok-soft);color:#15803d;border:1px solid rgba(22,163,74,.28);border-radius:999px;padding:3px 11px;z-index:9;font-weight:600;box-shadow:var(--sh-sm)}
+  .strike-save.off{background:rgba(220,38,38,.1);color:var(--danger);border-color:rgba(220,38,38,.28)}
+  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:var(--r);padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px var(--accent-ring)}
   .send:active{transform:translateY(1px)}
-  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;
-    padding:10px 24px;border-bottom:2px solid #8e2a20;font-family:inherit}
+  .poll-dead{position:sticky;top:0;z-index:99;background:var(--danger);color:#fff;font-size:13px;font-weight:700;
+    padding:10px 24px;border-bottom:2px solid #a01d1d;font-family:inherit}
   @media print{.poll-dead,.strike-save,.send{display:none}}
 
   /* workbench 適応: 送信は右上ヘッダの1個だけ(owner 刺し 2026-07-07)──
@@ -183,7 +212,7 @@
   .send{display:none}
   .strike-save{right:auto;left:14px}
 
-  footer{padding:5px 14px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card)}
+  footer{padding:6px 16px;color:var(--faint);font-size:10.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card);letter-spacing:.1px}
   /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
   body.ade-on footer{display:none}
   body.ade-on .app-pills{display:none}
@@ -193,21 +222,22 @@
   /* ── 差分パネル(前の版と今の版で何が変わったか・owner O-prevdiff)── */
   #diffPanel{position:absolute;inset:0;background:var(--card);z-index:4;display:none;flex-direction:column}
   #diffPanel.open{display:flex}
-  .diff-head{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;
+  .diff-head{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;
     border-bottom:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted)}
-  #diffBody{flex:1;min-height:0;overflow-y:auto;padding:10px 12px}
-  .dcard{border-radius:8px;padding:7px 10px;margin:6px 0;font-size:12.5px;border-left:4px solid}
-  .dcard.add{background:#eef7f0;border-color:#2c7a4b}
-  .dcard.rm{background:#fdeeec;border-color:#c0392b}
-  .dcard.chg{background:#fff8e6;border-color:#e0a800}
-  .dcard .dk{font-size:10.5px;color:var(--muted);margin-bottom:2px}
-  .dcard .dbefore{color:#a33;text-decoration:line-through;opacity:.85;margin-bottom:2px}
-  .dcard .dafter{color:#1f6b3f}
-  .dl{font-family:ui-monospace,monospace;font-size:11.5px;white-space:pre-wrap;padding:1px 4px;border-radius:3px}
-  .dl.add{background:#eef7f0;color:#1a6b3a}
-  .dl.rm{background:#fdeeec;color:#a33}
-  .diff-btn{background:none;border:1px solid var(--line);border-radius:5px;font-size:11.5px;
-    padding:1px 8px;cursor:pointer;color:var(--muted);font-family:inherit;margin-left:8px}
+  #diffBody{flex:1;min-height:0;overflow-y:auto;padding:12px 14px}
+  .dcard{border-radius:var(--r);padding:8px 11px;margin:7px 0;font-size:12.5px;border-left:3px solid;box-shadow:var(--sh-sm)}
+  .dcard.add{background:#effaf2;border-color:var(--ok)}
+  .dcard.rm{background:#fdf0ef;border-color:var(--danger)}
+  .dcard.chg{background:#fff9ec;border-color:var(--warn)}
+  .dcard .dk{font-size:10.5px;color:var(--muted);margin-bottom:3px;font-family:var(--mono)}
+  .dcard .dbefore{color:#b02a2a;text-decoration:line-through;opacity:.85;margin-bottom:2px}
+  .dcard .dafter{color:#15803d}
+  .dl{font-family:var(--mono);font-size:11.5px;white-space:pre-wrap;padding:1px 5px;border-radius:4px}
+  .dl.add{background:#effaf2;color:#15803d}
+  .dl.rm{background:#fdf0ef;color:#b02a2a}
+  .diff-btn{background:none;border:1px solid var(--line);border-radius:var(--r-sm);font-size:11.5px;
+    padding:2px 9px;cursor:pointer;color:var(--muted);font-family:inherit;margin-left:8px;transition:all .14s var(--ease)}
+  .diff-btn:hover{background:var(--hover);color:var(--ink);border-color:var(--faint)}
 </style>
 </head>
 <body>
