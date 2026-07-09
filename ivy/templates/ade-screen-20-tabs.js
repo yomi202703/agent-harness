@@ -153,11 +153,11 @@ function replaceLeaf(node, gid, repl){
 
 /* ══ tab 操作 ══ */
 var paneCache = {};          // tabId -> body element(iframe を再マウントしない)
-A.openTab = function(t){
+A.openTab = function(t, forceNew){
   var lay = A.layout();
-  /* 既に同じ実体のタブがあれば選択(handle/type/path で同定) */
+  /* 既に同じ実体のタブがあれば選択(handle/type/path で同定)。forceNew=⌘クリックで複製を許す */
   var found = null;
-  for (var gid in lay.groups){
+  if (!forceNew) for (var gid in lay.groups){
     lay.groups[gid].tabs.forEach(function(x, i){
       if (x.type === t.type && x.handle === t.handle && x.path === t.path && x.taskId === t.taskId) found = {gid: gid, i: i};
     });
@@ -210,6 +210,44 @@ function moveTabToSplit(lay, gid, i, direction){
     delete lay.groups[gid];
     lay.node = removeLeaf(lay.node, gid);
   }
+  saveLayout(); A.renderCenter();
+}
+/* sidebar からドラッグした agent を pane 木へ落とす ── 既存タブ DnD の 5ゾーン(center/上下左右)を
+   そのまま使う。既にその agent の chat タブがあれば重複作成しない:
+     center      → そのタブへ移動(複製しない)
+     分割ゾーン  → そのタブを新しい分割ペインへ移す
+   無ければ新しい chat タブを開く(insertAt は tab 帯 drop の挿入位置・center のみ有効)。 */
+function placeAgentTab(lay, gid, zone, a, insertAt){
+  var found = null;
+  Object.keys(lay.groups).forEach(function(g){
+    lay.groups[g].tabs.forEach(function(x, i){
+      if (found == null && x.type === 'chat' && x.handle === a.handle) found = {gid: g, i: i};
+    });
+  });
+  if (a.handle) delete A.unread[a.handle];
+  if (found){
+    if (zone === 'center'){                        // 既存タブへ(移動も複製もしない)
+      lay.groups[found.gid].active = found.i; lay.focus = found.gid;
+      saveLayout(); A.renderCenter(); return;
+    }
+    var target = splitPane(lay, gid, zone);        // 分割ゾーン → 既存タブを新ペインへ移す
+    var src = lay.groups[found.gid];
+    var t2 = src.tabs.splice(found.i, 1)[0];
+    lay.groups[target].tabs.push(t2); lay.groups[target].active = lay.groups[target].tabs.length - 1;
+    lay.focus = target;
+    if (!src.tabs.length && Object.keys(lay.groups).length > 1){
+      delete lay.groups[found.gid]; lay.node = removeLeaf(lay.node, found.gid);
+    } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
+    saveLayout(); A.renderCenter(); return;
+  }
+  var tgt = gid;
+  if (zone !== 'center') tgt = splitPane(lay, gid, zone);
+  var nt = {type: 'chat', handle: a.handle, title: a.title || a.handle,
+            id: 't' + Date.now() + Math.floor(Math.random() * 1000)};
+  var grp = lay.groups[tgt];
+  if (insertAt != null && zone === 'center'){ grp.tabs.splice(insertAt, 0, nt); grp.active = insertAt; }
+  else { grp.tabs.push(nt); grp.active = grp.tabs.length - 1; }
+  lay.focus = tgt;
   saveLayout(); A.renderCenter();
 }
 
@@ -266,8 +304,17 @@ function endGhost(){
   document.removeEventListener('dragover', moveGhost);
   document.removeEventListener('dragend', endGhost);
   document.removeEventListener('drop', endGhost);
+  document.body.classList.remove('ade-tab-drag');   // agent ドラッグ(sidebar 発)の後始末もここで
   if (_ghost){ _ghost.remove(); _ghost = null; }
 }
+/* sidebar の agent 行ドラッグ開始 ── タブ DnD と同じゴースト/ドロップ機構を再利用する入口。
+   payload は text/ade-agent(既存タブ移動の text/ade-tab とは別枠)。drop 側で分岐する。 */
+A.agentDragStart = function(ev, agent){
+  ev.dataTransfer.setData('text/ade-agent', JSON.stringify({handle: agent.handle, title: agent.title}));
+  ev.dataTransfer.effectAllowed = 'copyMove';
+  document.body.classList.add('ade-tab-drag');
+  startGhost({type: 'chat', title: agent.title || agent.handle}, ev);
+};
 function startGhost(t, ev){
   endGhost();
   var g = el('div', 'wb-ghost',
@@ -333,8 +380,11 @@ function renderLeaf(lay, gid){
     tb.addEventListener('dragleave', function(){ tb.classList.remove('dragover-l', 'dragover-r'); });
     tb.addEventListener('drop', function(ev){
       ev.preventDefault(); ev.stopPropagation(); endGhost();
-      var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
+      tb.classList.remove('dragover-l', 'dragover-r');
       var before = ev.clientX < tb.getBoundingClientRect().left + tb.offsetWidth / 2;
+      var ag = JSON.parse(ev.dataTransfer.getData('text/ade-agent') || 'null');
+      if (ag){ placeAgentTab(lay, gid, 'center', ag, i + (before ? 0 : 1)); return; }
+      var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
       var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0];
       var dst = lay.groups[gid];
       var at = i + (before ? 0 : 1) - (d.gid === gid && d.i < i ? 1 : 0);
@@ -366,8 +416,10 @@ function renderLeaf(lay, gid){
   body.addEventListener('dragleave', function(ev){ if (!body.contains(ev.relatedTarget)) overlay.style.display = 'none'; });
   body.addEventListener('drop', function(ev){
     ev.preventDefault(); overlay.style.display = 'none'; endGhost();
-    var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
     var z = dropZone(body, ev);
+    var ag = JSON.parse(ev.dataTransfer.getData('text/ade-agent') || 'null');
+    if (ag){ placeAgentTab(lay, gid, z, ag); return; }   // sidebar 発の agent ドロップ
+    var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
     var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0]; if (!t2) return;
     var target = gid;
     if (z !== 'center') target = splitPane(lay, gid, z);

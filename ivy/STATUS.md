@@ -6,7 +6,8 @@
 pill 添付全廃+見た目刷新まで済み(owner 刺し 2026-07-09 昼)。
 
 ## 何が動くか
-- ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent)・タブ+ペイン分割(移動/分割/DnD
+- ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent・agent 行は中央ペイン木へ
+  ドラッグ可=chat タブが開く/分割で 2体並置・⌘クリックで複製新タブ)・タブ+ペイン分割(移動/分割/DnD
   ゴースト)・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→steer)・⌘J・
   Ports(statusbar 🔌+右バー)・floating terminal(ドラッグ移動)。deep-link #ade=<worktreePath>。
 - gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは

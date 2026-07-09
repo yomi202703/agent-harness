@@ -42,8 +42,10 @@ var esc = A.esc, el = A.el;
 .sb-card .cacts{position:absolute;right:6px;top:5px;display:none;gap:2px;background:inherit}
 .sb-card:hover .cacts{display:flex}
 .sb-agent{display:flex;align-items:center;gap:6px;height:24px;margin-left:10px;padding:0 8px 0 6px;border-radius:4px;
-  font-size:11px;cursor:pointer;min-width:0}
+  font-size:11px;cursor:grab;min-width:0}
+.sb-agent:active{cursor:grabbing}
 .sb-agent:hover{background:var(--worktree-sidebar-accent)}
+.sb-agent.dragging{opacity:.4}
 .sb-agent .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
 .sb-agent.unread .tx{font-weight:600;color:var(--foreground)}
 .sb-agent .tm{font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 60%,transparent);flex-shrink:0}
@@ -202,11 +204,19 @@ A.renderSidebar = function(){
     if (mb) mb.onclick = function(e2){ e2.stopPropagation(); cardMenu(mb, wkey); };
   });
   host.querySelectorAll('.sb-agent').forEach(function(a2){
+    /* 中央ペイン木へドラッグ ── 既存タブ DnD(20-tabs)の 5ゾーンを再利用して chat タブを開く/並べる */
+    a2.draggable = true;
+    a2.addEventListener('dragstart', function(ev){
+      a2.classList.add('dragging');
+      if (A.agentDragStart) A.agentDragStart(ev, {handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent)});
+    });
+    a2.addEventListener('dragend', function(){ a2.classList.remove('dragging'); });
     a2.onclick = function(e2){
       e2.stopPropagation();
       delete A.unread[a2.dataset.agent];
       A.select(a2.dataset.wkey);
-      A.openTab({type: 'chat', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent)});
+      /* ⌘/Ctrl クリックは重複を許して新タブで開く(既存タブがあっても並べたい時) */
+      A.openTab({type: 'chat', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent)}, e2.metaKey || e2.ctrlKey);
     };
     a2.oncontextmenu = function(e2){
       e2.preventDefault(); e2.stopPropagation();
