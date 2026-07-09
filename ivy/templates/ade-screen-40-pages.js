@@ -370,6 +370,15 @@ A.openComposer = function(opt){
       for (var r2 in projects){ if (projects[r2].worktrees[opt.worktreePath]) repoRoot = r2; }
     }
     if (!repoRoot){ A.toast('Project のパスが要る'); btn.disabled = false; btn.textContent = 'Create worktree'; return; }
+    /* Add Project モード: worker を立てなくても repo を登録できる(orca の Add Repo) */
+    if (opt.addProject && !ovl.querySelector('.pr').value.trim()){
+      A.apiPost('project', {op: 'add', path: repoRoot}).then(function(j){
+        if (j.error){ A.toast(j.error); btn.disabled = false; btn.textContent = 'Create worktree'; return; }
+        A.projects = j.projects || []; A._sig = '';
+        ovl.remove(); A.toast('project registered'); A.renderAll();
+      });
+      return;
+    }
     var body = {
       repoRoot: repoRoot,
       prompt: ovl.querySelector('.pr').value.trim(),

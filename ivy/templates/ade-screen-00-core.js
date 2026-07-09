@@ -177,9 +177,16 @@ A.interrupt = function(handle){ return ivyPost('/api/agentkill', {name: A.tmuxNa
 A.model = function(){
   var s = A.state || {};
   var terms = s.terminals || [];
+  /* 永続 registry(orca の登録 repo)── worker がいなくても Project は居続ける(owner 2026-07-09) */
+  var registered = A.projects || [];
   var agents = {};
   (s.agents || []).forEach(function(a){ agents[a.handle] = a; });
   var projects = {};   // repoRoot -> {root, name, worktrees:{key:{...}}}
+  registered.forEach(function(root){
+    projects[root] = {root: root, name: root.split('/').pop(), worktrees: {}};
+    projects[root].worktrees[root] = {key: root, path: root, primary: true, branch: '',
+      name: root.split('/').pop(), agents: []};
+  });
   terms.forEach(function(t){
     var root = t.repoRoot || '(no repo)';
     var p = projects[root] || (projects[root] = {root: root, name: root.split('/').pop(), worktrees: {}});
@@ -258,6 +265,15 @@ function poll(){
       console.error('[ade] render error:', err);   // 握り潰すと「空のまま沈黙」になる(2026-07-08 実測)
     }
   }).catch(function(){ /* daemon 落ち: statusbar が表示する */ });
+  A._projTick = (A._projTick || 0) + 1;
+  if (A._projTick % 5 === 1) api('projects').then(function(j){
+    var next = j.projects || [];
+    if (JSON.stringify(next) !== JSON.stringify(A.projects || [])){
+      A.projects = next;
+      A._sig = '';
+      if (A.mounted && A.visible() && A.renderSidebar && A.sidebarOpen) A.renderSidebar();   // 次 poll を待たず即描く
+    }
+  }).catch(function(){});
   /* ports は重い(daemon 側で lsof)ので 3 tick に 1 回・画面表示中のみ */
   A._portTick = (A._portTick || 0) + 1;
   if (A.visible() && A._portTick % 3 === 1) A.refreshPorts();

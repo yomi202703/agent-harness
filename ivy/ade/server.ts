@@ -96,6 +96,24 @@ const AUTOMATIONS_PATH = `${ADE_HOME}/automations.json`
 // ── gate escalation 台帳(bridge v3・2026-07-09)──
 // worker の gate はまず main(AI)が受けて triage する。人間の枠(framework/制約)に関わるものだけ
 // main が /gate/escalate で印を付け、grill 木の bridge は escalated のみを表示する。
+// ── projects 永続 registry(orca の登録 repo の写し・2026-07-09)──
+// Projects は「生きている worker」から導出しない ── worker を掃除しても repo は残る。
+// 登録経路: 明示(POST /project)と spawn/run 時の自動登録。
+const PROJECTS_PATH = `${ADE_HOME}/projects.json`
+function loadProjects(): string[] {
+  try { return JSON.parse(readFileSync(PROJECTS_PATH, 'utf-8')) as string[] } catch { return [] }
+}
+function saveProjects(paths: string[]): void {
+  writeFileSync(PROJECTS_PATH + '.tmp', JSON.stringify(paths, null, 2))
+  renameSync(PROJECTS_PATH + '.tmp', PROJECTS_PATH)
+}
+function registerProject(root: string): void {
+  const r = root.replace(/\/$/, '')
+  if (!r || !existsSync(r)) return
+  const list = loadProjects()
+  if (!list.includes(r)) { list.push(r); saveProjects(list) }
+}
+
 const ESCALATED_PATH = `${ADE_HOME}/escalated.json`
 function loadEscalated(): string[] {
   try { return JSON.parse(readFileSync(ESCALATED_PATH, 'utf-8')) as string[] } catch { return [] }
@@ -191,6 +209,7 @@ function startRun(opts: {
     }
     console.log(`[run ${row.id}] ${m}`)
   }
+  registerProject(opts.repoRoot)
   const runtime = new TmuxRuntime({
     repoRoot: opts.repoRoot,
     permissionMode: opts.permissionMode ?? 'bypassPermissions',
@@ -532,6 +551,10 @@ const server = createServer(async (req, res) => {
       send(res, 200, { ports: await detectPorts() })
       return
     }
+    if (req.method === 'GET' && path === '/projects') {
+      send(res, 200, { projects: loadProjects() })
+      return
+    }
     if (req.method === 'GET' && path === '/gates') {
       const taskId = url.searchParams.get('taskId') ?? undefined
       const status = url.searchParams.get('status') ?? undefined
@@ -550,6 +573,14 @@ const server = createServer(async (req, res) => {
 
     const body = req.method === 'POST' ? JSON.parse((await readBody(req)) || '{}') : {}
 
+    if (req.method === 'POST' && path === '/project') {
+      const op = String(body.op ?? 'add')
+      const root = String(body.path ?? '')
+      if (op === 'add') registerProject(root)
+      else if (op === 'remove') saveProjects(loadProjects().filter((p) => p !== root))
+      send(res, 200, { projects: loadProjects() })
+      return
+    }
     if (req.method === 'POST' && path === '/task') {
       const task = db.createTask({
         spec: String(body.spec ?? ''),
@@ -582,6 +613,7 @@ const server = createServer(async (req, res) => {
         send(res, 400, { error: 'repoRoot が要る' })
         return
       }
+      registerProject(repoRoot)
       const runtime = new TmuxRuntime({
         repoRoot,
         permissionMode: body.permissionMode ?? 'bypassPermissions',
