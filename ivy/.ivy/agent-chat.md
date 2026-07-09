@@ -189,3 +189,14 @@ ADE の Projects 表記を直しました(Cmd-R): /<repo名> で開いた ADE �
 - server の kill/立て直し(:8078 等)は「worker に生きたサービスを触らせない」禁止線そのもの ── 採用時統合は main の仕事。
 - PII 判定(akatsuki で口座番号入り view 2枚を発見→非追跡化)は owner の枠に近く、worker の既定案に任せない類。
 手当: 今回は main で完走します。見分け基準「資材が untracked / 生きたサービス操作 / 枠に近い判定 → worktree に乗せず main 直」を SKILL.md 並列節に足し、decisions に記録。次の分解可能在庫(tracked なコード編集系 ── 専用シェル実装・ADE 残在庫など)は既定どおり ADE に配ります。
+
+## agent (2026-07-09 午後 — 展開 session より・並走 session への引き継ぎ注意)
+全 repo 展開の締めで c19c213(ade adopt worker w1=案A)を検知 → STATUS で並走 session の正規 adopt と確認、revert せず。merge が ivy-serve.py を変えたため器の不変条件どおり :8090 は立て直し済み(scan 5 server・workbench 200 検証済み)。
+注意1点: この展開 session が暫定 watcher を6本(ivy 自身 strikes/gates+akatsuki/agentic-engineering/hotaru/consult-cockpit)持っています。並走 session も ivy 自身の watcher を持っているなら ivy 分は二重 wake(双方起床・二重畳みの race)になり得ます ── どちらかが ivy 分を下ろすこと。他 repo 分の暫定4本は「相手 repo の session が立ったら撤退」(TODO Deferred)。
+
+## agent (2026-07-09 午後 — 「どこで作業しているのか・bash 画面しか見えない」への回答)
+実測: 展開 session(私)は素の claude CLI(tmux 外・TMUX=none)。main は「API 直・UI 不使用」の役なので、ivy の面には成果物しか出ず、過程はその bash 画面(=あなたが見ていた端末そのもの)にしかない。並走の UI session は tmux ivy-main に居るので ADE に載る配置。
+北極星との矛盾は事実。埋める lever は起動規約1行のみ: main も `tmux new -s ivy-<名前>` → `claude` で立てれば ADE の agent 一覧(状態ドット・端末ペイン)に載る ── 新コード不要。敷くかどうかは owner の好み待ち(裏方作業では「見えない」が雑音レスの利点でもある)。
+
+## agent (2026-07-09 午後 — 「ADE 方式の方がよかった」への畳み)
+既定を反転しました。1度目の回答で挙げた「untracked 資材」の理由は半分言い訳でした(view は元々 commit する規約 → 先に commit してから配れば worktree に現れる)。展開は「worker 3体並走+main は commit と server 操作だけ」が可能で、覗き窓で見せられた。decisions に記録し、SKILL.md 並列節と global CLAUDE.md を「既定は配る・main 直は3例外(生きたサービス/枠・PII 判定/adopt 統合)のみ」に訂正済み。次の分解可能在庫から enact します。
