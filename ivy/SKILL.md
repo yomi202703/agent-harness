@@ -10,6 +10,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 
 ## genre と参照(必要な時に開く)
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
+- 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→自 repo watcher→集約確認)→ reference/onboarding.md
 - 決めごとを問いの木にする(gate 先行・履歴つき・推し禁止・settle で凍結・最初の「枠 grill」の型)→ reference/grill-genre.md
 - いま動く仕組みを1枚の図にする(実構造の図法・逐語プロンプト・平易語)→ reference/logic-genre.md
 - 判定結果を1ページにする → grill と同じ配線(問いの木に判定の傾向を gate 化して載せる)

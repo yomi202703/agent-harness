@@ -15,6 +15,7 @@ PLAYBOOKS = {
     "poll":        ("poll-mechanism.md", "配信・刺し・watcher/lavish poll・畳み・3点検証(全 genre 共通の仕組み)"),
     "aggregation": ("aggregation.md",    "全 repo の view server を lsof で1画面に寄せる(scan・ポート規約)"),
     "migration":   ("migration.md",      "旧様式の view を報告様式へ1枚ずつ移行する手順"),
+    "onboarding":  ("onboarding.md",     "新規 repo を ivy に載せる bootstrap 手順(.ivy 作成→server→初 view→watcher→集約確認)"),
 }
 
 def main():
