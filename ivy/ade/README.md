@@ -27,7 +27,9 @@ vendor は改変しない。ivy 側の翻訳は全て vendor の「外」(runtim
 - `stores.ts` = 系譜(WorktreeLineage・orca 型を逐語使用)と terminal 台帳の JSON 永続化(原子的 rename)。
 - `server.ts` = daemon 本体。endpoint.env(orca の変数名を逐語)・hook 資産(claude --settings 外置きで
   worker の diff を汚さない)・coordinator run の所有・HTTP ルート。口: run/task/adopt/cleanup/gate・
-  /spawn(coordinator なしで worker 1体)・/steer(worker 端末へ送信)・/messages(inbox banner)・/hook・/state。
+  /spawn(coordinator なしで worker 1体)・/steer(worker 端末へ送信)・/messages(inbox banner)・/hook・/state・
+  /ports(走行中 agent の LISTEN ポート検出 ── tmux pane の子孫 pid+cwd フォールバックを lsof と突き合わせ。
+  UI は statusbar の Plug と右バー Ports タブ)。
 - `cli.ts` + `bin/orca` = worker 用 CLI shim。preamble が worker に教える `orca orchestration {send,check,ask}`
   の実体(HTTP で daemon へ)。ask だけ実装が orca と違う(逸脱): thread 返信でなく decision_gate の
   resolve をポーリングして印字 ── 同じ台帳・同じ決着。

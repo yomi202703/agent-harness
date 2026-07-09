@@ -613,8 +613,16 @@ A.renderStatusbar = function(){
     '<span class="seg" title="Waiting">' + A.dotHtml('waiting', true, '') + n.waiting + '</span>' +
     (runs.length ? '<span class="seg">' + adeIcon('play', 11) + runs.length + ' run</span>' : '') +
     '<span class="sp"></span>' +
+    /* orca の Ports(Plug アイコン): agent の dev server 数。クリックで右バー Ports タブ */
+    '<button type="button" class="seg" data-sb="ports" title="Listening ports (agent dev servers)">' +
+      adeIcon('plug', 13) + (A.ports || []).length + '</button>' +
     '<button type="button" class="seg" data-sb="refresh" title="Refresh">' + adeIcon('refresh-cw', 11) + '</button>' +
     '<button type="button" class="seg" data-sb="float" title="Show Floating Terminal">' + adeIcon('panels-top-left', 13) + '</button>';
+  A.els.statusbar.querySelector('[data-sb="ports"]').onclick = function(){
+    A.rightTab = 'ports'; A.rightOpen = true;
+    if (A.view !== 'terminal') A.setView('terminal'); else A.renderAll();
+    A.refreshPorts();
+  };
   A.els.statusbar.querySelector('[data-sb="refresh"]').onclick = function(){ A.renderAll(); };
   A.els.statusbar.querySelector('[data-sb="float"]').onclick = toggleFloat;
 };

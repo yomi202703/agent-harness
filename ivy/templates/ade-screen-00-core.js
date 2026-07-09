@@ -124,6 +124,7 @@ var ADE_CSS = `
 /* ══ 4. 状態 ══ */
 var A = window.ADE = {
   state: null,            // /api/ade/state の生スナップショット(3秒ポーリング)
+  ports: [],              // /api/ade/ports の生スナップショット(表示中のみ低頻度ポーリング)
   gitStatus: {},          // worktreePath -> {status, branch}(source-control 用キャッシュ)
   sel: null,              // 選択中 worktree key(= worktreePath か repoRoot)
   view: 'terminal',       // terminal | tasks | automations | activity | settings
@@ -257,6 +258,9 @@ function poll(){
       console.error('[ade] render error:', err);   // 握り潰すと「空のまま沈黙」になる(2026-07-08 実測)
     }
   }).catch(function(){ /* daemon 落ち: statusbar が表示する */ });
+  /* ports は重い(daemon 側で lsof)ので 3 tick に 1 回・画面表示中のみ */
+  A._portTick = (A._portTick || 0) + 1;
+  if (A.visible() && A._portTick % 3 === 1) A.refreshPorts();
   A.pollTimer = setTimeout(poll, 3000);
 }
 /* 「見た目に効く state」だけの要約 ── これが変わらない限り再描画しない */
@@ -269,6 +273,15 @@ function stateSig(s){
     u: Object.keys(A.unread).length
   });
 }
+A.refreshPorts = function(){
+  return api('ports').then(function(j){
+    A.ports = j.ports || [];
+    if (A.mounted && A.visible()){
+      if (A.renderStatusbar) A.renderStatusbar();
+      if (A.rightTab === 'ports' && A.rightOpen && A.view === 'terminal' && A.renderRightbar) A.renderRightbar();
+    }
+  }).catch(function(){});
+};
 /* 画面タブの glow(要対応 agent がいれば注記画面にいても光る)── shell の .screen-tab を直接叩く */
 function updateAttention(s){
   var need = (s.agents || []).some(function(a){ return a.state === 'permission'; }) ||

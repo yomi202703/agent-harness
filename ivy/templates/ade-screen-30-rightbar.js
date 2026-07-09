@@ -111,17 +111,19 @@ A.renderRightbar = function(){
   var host = A.els.rightbar;
   var tab = A.rightTab;
   host.innerHTML = '<div class="rb-panel">' +
-    '<div class="rb-head"><span class="t">' + ({explorer: 'Explorer', sc: 'Source Control', agents: 'Agents'})[tab] + '</span>' +
+    '<div class="rb-head"><span class="t">' + ({explorer: 'Explorer', sc: 'Source Control', agents: 'Agents', ports: 'Ports'})[tab] + '</span>' +
     '<button type="button" class="sc-ib" data-rb="close" title="Toggle right sidebar">' + adeIcon('panel-right', 15) + '</button></div>' +
     '<div class="rb-body" style="flex:1;display:flex;flex-direction:column;overflow:hidden"></div></div>' +
     '<div class="rb-abar">' +
       abBtn('explorer', 'files', 'Explorer') + abBtn('sc', 'git-branch', 'Source Control') + abBtn('agents', 'bell', 'Agents') +
+      abBtn('ports', 'plug', 'Ports') +
     '</div>';
   host.querySelector('[data-rb="close"]').onclick = function(){ document.getElementById('oRbToggle').click(); };
   host.querySelectorAll('.rb-ab').forEach(function(b){
     b.onclick = function(){ A.rightTab = b.dataset.t; A.renderRightbar(); };
   });
   var body = host.querySelector('.rb-body');
+  if (tab === 'ports'){ renderPortsPanel(body); return; }   // ports は machine 横断 ── worktree 選択に依存しない
   if (!A.sel){ body.innerHTML = '<div class="o-empty">Select a workspace to browse files</div>'; return; }
   if (tab === 'explorer') renderExplorer(body);
   else if (tab === 'sc') renderSourceControl(body);
@@ -476,6 +478,48 @@ A.renderDiffView = function(rootEl, opt){
     return [];
   }
 };
+
+/* ══ Ports panel(右バー: 走行中 agent の LISTEN ポート ── orca Ports タブの写し)══
+   データは daemon /ports(tmux pane の子孫 + cwd フォールバックで handle に帰属)。
+   行クリック = ブラウザで http://localhost:<port> を開く。 */
+function renderPortsPanel(body){
+  var ports = A.ports || [];
+  var h = '<div class="ex-toolbar"><span class="nm">' + ports.length + ' port' + (ports.length === 1 ? '' : 's') + ' detected</span>' +
+    '<button type="button" class="sc-ib" data-pt="refresh" title="Refresh ports">' + adeIcon('refresh-cw', 12) + '</button></div>' +
+    '<div style="flex:1;overflow:auto;padding:8px 0">';
+  if (!ports.length){
+    h += '<div class="o-empty">' + adeIcon('plug', 24) + '<div>No listening ports detected.<br>agent が dev server を立てるとここに出ます。</div></div>';
+  } else {
+    /* worktree(=agent)ごとに束ねる */
+    var byHandle = {};
+    ports.forEach(function(p){ (byHandle[p.handle] = byHandle[p.handle] || []).push(p); });
+    Object.keys(byHandle).sort().forEach(function(hd){
+      var list = byHandle[hd];
+      h += '<div class="sc-sec"><div class="sh"><span class="t">' + esc(hd) +
+        (list[0].title ? ' — ' + esc(list[0].title) : '') + '</span><span class="n">' + list.length + '</span></div></div>';
+      list.forEach(function(p){
+        h += '<div class="sc-row pt-row" data-port="' + p.port + '" title="Open http://localhost:' + p.port + '/" style="padding-left:20px">' +
+          adeIcon('plug', 13) +
+          '<span class="nm3" style="font-variant-numeric:tabular-nums;font-weight:600">' + p.port + '</span>' +
+          '<span class="nm3" style="color:var(--muted-foreground)">' + esc(p.command) + '</span>' +
+          '<span class="racts2">' +
+            '<button type="button" class="sc-ib" data-a="copy" title="Copy URL">' + adeIcon('link', 13) + '</button>' +
+            '<button type="button" class="sc-ib" data-a="open" title="Open in browser">' + adeIcon('external-link', 13) + '</button>' +
+          '</span></div>';
+      });
+    });
+  }
+  h += '</div>';
+  body.innerHTML = h;
+  body.querySelector('[data-pt="refresh"]').onclick = function(){ A.refreshPorts(); };
+  body.querySelectorAll('.pt-row').forEach(function(r2){
+    var url = 'http://localhost:' + r2.dataset.port + '/';
+    r2.onclick = function(e2){
+      if (e2.target.closest('[data-a="copy"]')){ navigator.clipboard.writeText(url); toast('copied ' + url); return; }
+      window.open(url, '_blank');
+    };
+  });
+}
 
 /* ══ Agents panel(右バー: 稼働中 agent 一覧)══ */
 function renderAgentsPanel(body){

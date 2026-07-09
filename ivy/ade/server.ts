@@ -226,6 +226,124 @@ function startRun(opts: {
   return holder
 }
 
+// ── ports 検出(orca の Ports 面〔statusbar Plug+右バー Ports タブ〕のデータ源)──
+// 各 terminal の tmux pane pid から祖先表(ps)を辿り、lsof の LISTEN と突き合わせる。
+// daemon 化して親子が切れた dev server は「cwd が worktree 配下か」で当てる
+// (実測 2026-07-09: `&` で detach した listener は launchd に reparent され tree では拾えない)。
+// lsof/ps/tmux は毎回叩くと重いので短期キャッシュ(UI ポーリング対策)。真実は OS の観測そのもの。
+
+type PortRow = {
+  handle: string
+  port: number
+  pid: number
+  command: string
+  via: 'tree' | 'cwd'
+  worktreePath: string
+  branch: string
+  title: string | null
+}
+const portsCache: { at: number; rows: PortRow[] } = { at: 0, rows: [] }
+
+async function detectPorts(): Promise<PortRow[]> {
+  if (Date.now() - portsCache.at < 4_000) {
+    return portsCache.rows
+  }
+  const { execFile } = await import('node:child_process')
+  const { promisify } = await import('node:util')
+  const runFile = promisify(execFile)
+  // lsof は「該当なし = exit 1」なのでエラー扱いしない(stdout をそのまま使う)
+  const sh = (cmd: string, args: string[]) =>
+    runFile(cmd, args, { timeout: 10_000 }).then((r) => r.stdout)
+      .catch((e: { stdout?: string }) => e.stdout ?? '')
+  const terminals = new TerminalStore().all()
+  const rows: PortRow[] = []
+  if (terminals.length > 0) {
+    // tmux: pane pid → terminal(list-panes -a を唯一の観測点にする ── ivy-serve と同じ規約)
+    const bySession = new Map(terminals.map((t) => [t.tmuxSession, t]))
+    const paneOwner = new Map<number, (typeof terminals)[number]>()
+    for (const line of (await sh('tmux', ['list-panes', '-a', '-F', '#{session_name}\t#{pane_pid}'])).split('\n')) {
+      const [sess, pid] = line.split('\t')
+      const t = sess ? bySession.get(sess) : undefined
+      if (t && pid) {
+        paneOwner.set(Number(pid), t)
+      }
+    }
+    // ps: pid → ppid(祖先を辿る表)
+    const parentOf = new Map<number, number>()
+    for (const line of (await sh('ps', ['-axo', 'pid=,ppid='])).split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(\d+)$/)
+      if (m) {
+        parentOf.set(Number(m[1]), Number(m[2]))
+      }
+    }
+    // lsof: LISTEN している pid/command/port(-F 機械可読・IPv4/IPv6 重複は Set で畳む)
+    type Listener = { pid: number; command: string; ports: Set<number> }
+    const listeners: Listener[] = []
+    let cur: Listener | null = null
+    for (const line of (await sh('lsof', ['-nP', '-iTCP', '-sTCP:LISTEN', '-Fpcn'])).split('\n')) {
+      if (line[0] === 'p') {
+        cur = { pid: Number(line.slice(1)), command: '', ports: new Set() }
+        listeners.push(cur)
+      } else if (line[0] === 'c' && cur) {
+        cur.command = line.slice(1)
+      } else if (line[0] === 'n' && cur) {
+        const p = Number(line.slice(line.lastIndexOf(':') + 1))
+        if (p) {
+          cur.ports.add(p)
+        }
+      }
+    }
+    const push = (t: (typeof terminals)[number], l: Listener, via: 'tree' | 'cwd') => {
+      for (const port of l.ports) {
+        rows.push({
+          handle: t.handle, port, pid: l.pid, command: l.command, via,
+          worktreePath: t.worktreePath, branch: t.branch, title: t.title
+        })
+      }
+    }
+    // 1st pass: 祖先チェーンが pane pid に届く listener(生きた子孫)
+    const unmatched: Listener[] = []
+    for (const l of listeners) {
+      let pid = l.pid
+      let hit: (typeof terminals)[number] | undefined
+      for (let hop = 0; hop < 25 && pid > 1 && !hit; hop++) {
+        hit = paneOwner.get(pid)
+        pid = parentOf.get(pid) ?? 0
+      }
+      if (hit) {
+        push(hit, l, 'tree')
+      } else {
+        unmatched.push(l)
+      }
+    }
+    // 2nd pass: 切れた listener は cwd で当てる(最長一致 ── 入れ子 worktree の誤帰属を防ぐ)
+    if (unmatched.length > 0) {
+      const cwdOf = new Map<number, string>()
+      let cp = 0
+      for (const line of (await sh('lsof', ['-a', '-p', unmatched.map((l) => l.pid).join(','), '-d', 'cwd', '-Fpn'])).split('\n')) {
+        if (line[0] === 'p') {
+          cp = Number(line.slice(1))
+        } else if (line[0] === 'n') {
+          cwdOf.set(cp, line.slice(1))
+        }
+      }
+      for (const l of unmatched) {
+        const cwd = cwdOf.get(l.pid) ?? ''
+        const t = terminals
+          .filter((t2) => cwd === t2.worktreePath || cwd.startsWith(t2.worktreePath + '/'))
+          .sort((a, b) => b.worktreePath.length - a.worktreePath.length)[0]
+        if (t) {
+          push(t, l, 'cwd')
+        }
+      }
+    }
+  }
+  rows.sort((a, b) => a.port - b.port || a.handle.localeCompare(b.handle))
+  portsCache.at = Date.now()
+  portsCache.rows = rows
+  return rows
+}
+
 // ── HTTP ──
 
 function readBody(req: IncomingMessage): Promise<string> {
@@ -408,6 +526,10 @@ const server = createServer(async (req, res) => {
         sessionFile: files[0].f,
         state: agentStates.get(handle)?.state ?? 'idle'
       })
+      return
+    }
+    if (req.method === 'GET' && path === '/ports') {
+      send(res, 200, { ports: await detectPorts() })
       return
     }
     if (req.method === 'GET' && path === '/gates') {
