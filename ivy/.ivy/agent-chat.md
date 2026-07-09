@@ -151,3 +151,6 @@ orca を再解析して IDE 型に作り直しました。何が違ったか: �
 - 「review genre はまだ着手中?」→ 私側の実装は完了していて、止まっているのは刺し待ちです。1号(akatsuki の判定の review 木)は焼き済み・リンク設計への刺しも畳み済み。残りは本丸4問(同意止まり/不安混在/相づち固定/端の扱い)に刺してもらう→判定基準へ畳む→reference/review-genre.md に凍結、の3手だけ。進め方の gate を木の A-review-impl に立て直しました ── (a) akatsuki の view で刺す / (b) 4問をこの木に転記 / (c) 新ドクトリンどおり AI が仮決めして事後 review。
 - 「xlsx/pdf のこれは?」→ 表示自体は実装済みです(xlsx→表・pdf→ページ内 iframe・注記画面の中央タブ)。Deferred に残っているのは「磨き」だけで、実運用で不足が出たら着手のトリガ待ち ── つまり放置ではなく意図した保留です。
 - grill の質問を更新: 木に新しい gate を3本立てました ── Q-ade-inventory(残在庫の順: 使い込みで痛い順/ports から/私の判断/dogfooding-2 先行)・Q-hunk-stage(orca に無かった→won't do にする?)・Q-shell-timing2(専用シェル、Chrome app モードを今日から試す?)。A-review-impl も上記の3択に更新済み。開いている問いはこの4つです。
+
+## agent
+ADE の使い手を再定義しました(あなたの発案を採用)── ADE = AI の実行プール+人の覗き窓。振り分け: main(私)=発注・統合・回収 / worker=実行・詰まったら gate で質問 / あなた=枠と好み(触るのは ivy の view だけ)。操作 UI への投資は止め、残在庫は P2 に格下げ。新 P0 = gate→grill bridge(worker の質問をあなたの木に実らせ、刺しを畳んで worker に返す配線)。木に Q-gate-bridge を立てました ── 転記先(常設の木 / run ごとの専用 view / まず chat)だけ好みを刺してください。
