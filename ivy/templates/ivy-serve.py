@@ -73,7 +73,11 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 
 # 刺し層の canonical 単一ソース(ivy/templates/strike-layer.js)。
 # workbench.html には手写しコピーせず、配信時にここから展開する。
-CANON = os.path.expanduser("~/.claude/skills/ivy/templates/strike-layer.js")
+# パスは __file__ 相対 ── canonical 起動(serve.sh)では従来どおり skill 本体、
+# worktree の ivy-serve.py を直接立てればその worktree の templates が配信される(変種の A/B 検証用)。
+TPL_DIR = os.path.dirname(os.path.abspath(__file__))
+SKILL_DIR = os.path.dirname(TPL_DIR)
+CANON = os.path.join(TPL_DIR, "strike-layer.js")
 
 # lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
 LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
@@ -415,7 +419,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _serve_workbench(self, scope=None):
         # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
-        wb_path = os.path.expanduser("~/.claude/skills/ivy/templates/workbench.html")
+        wb_path = os.path.join(TPL_DIR, "workbench.html")
         try:
             with open(wb_path, "rb") as f:
                 data = f.read()
@@ -437,7 +441,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # ADE 画面も canonical 単一ソース群から配信時展開(strike-layer と同型)。
         # 連結順: ade-icons.js(lucide vendoring)→ ade-screen-*.js(名前順)。
         # workbench.html には <!-- ivy:ade-screen --> マーカーだけ置く。
-        tpl_dir = os.path.expanduser("~/.claude/skills/ivy/templates")
+        tpl_dir = TPL_DIR
         ade_parts = [os.path.join(tpl_dir, "ade-icons.js")]
         try:
             ade_parts += sorted(os.path.join(tpl_dir, f) for f in os.listdir(tpl_dir)
@@ -1182,7 +1186,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         path = os.path.realpath(qs.get("path", [""])[0])
         if not (under_home(path) and os.path.isfile(path)):
             return self._json(404, {"error": "not a HOME file"})
-        script = os.path.expanduser("~/.claude/skills/ivy/scripts/xlsx_to_json.py")
+        script = os.path.join(SKILL_DIR, "scripts", "xlsx_to_json.py")
         try:
             out = subprocess.run([sys.executable, script, path], capture_output=True, text=True, timeout=30).stdout
             return self._json(200, json.loads(out))
