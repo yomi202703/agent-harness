@@ -1,9 +1,9 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-09 昼 ── 3層モデルが実戦で1周+並走1周・整理パス4本完了)
-役割の3層が器・配線・実戦すべて揃った: owner=枠と好み(ivy の view に刺すだけ)/ main=発注・統合・回収(API 直)/
-worker=隔離 worktree で実装・詰まったら gate。実戦: ports 検出を w2 が実装→採用、DnD ゴースト+float 移動を
-2体並走(prompt A/B 兼用)→両方採用。整理: skill-shape / repo-shape / claude-md / aftercare を通した。
+## 現在地(2026-07-09 昼 ── URL scope 化+注記画面の自由度/見た目パス完了)
+3層モデル(owner=枠と好み/main=発注・統合・回収/worker=隔離実装)は実戦済み。URL が repo を固定する形
+(/ = 索引・/<repo名> = 固定 workbench)に移行。注記画面は中タブ二分木化+Conversation overlay 化+
+pill 添付全廃+見た目刷新まで済み(owner 刺し 2026-07-09 昼)。
 
 ## 何が動くか
 - ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent)・タブ+ペイン分割(移動/分割/DnD
@@ -11,7 +11,8 @@ worker=隔離 worktree で実装・詰まったら gate。実戦: ports 検出�
   Ports(statusbar 🔌+右バー)・floating terminal(ドラッグ移動)。deep-link #ade=<worktreePath>。
 - gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは
   /save が逐語・即時で worker に返す。worker 既定モデル = opus。
-- 注記画面(lavish 代替): 刺し層 gen=12・木(decision-ivy-dogfooding)・チャット面。旧 fan-out 比較面は撤去。
+- 注記画面(lavish 代替): 刺し層 gen=13(Conversation=overlay・pill 添付全廃)・中:右 1:1 既定・
+  中タブは ADE 同型の二分木(タブ DnD 5ゾーンで合流/分割)・木(decision-ivy-dogfooding)・チャット面。
 - daemon 口: state/spawn/steer/gates(escalate/resolve)/gitops(diff/stage 系)/search/file/ports/adopt(3経路)/cleanup。
 
 ## 次(TODO 参照)

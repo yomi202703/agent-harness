@@ -361,11 +361,17 @@
     <div class="node done" data-k="A-土台"><div class="q">土台(1〜3巡)で何を決めたか?</div><div class="a">既定 repo=ivy(dogfooding)・成果物更新のたび commit・送信は各資料の右下1個+自由記述相乗り・repo スコープ徹底・prompts 編集は作らない(readonly 十分)。</div></div>
   </div>
 </main>
-<!-- ivy:strike-layer gen=12 -->
+<!-- ivy:strike-layer gen=13 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=12
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=13
 // 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
 // <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=13(owner 刺し 2026-07-09「treeを潰す感じではなく上にかぶるような感じの方が良い」):
+//        Conversation パネルを本文を押しのける形(body margin-right)から、本文の上に浮く
+//        overlay(影付き)に変更 ── 画面を最大限使える。
+//        同時に owner 2026-07-09「謎の左下の添付機能削除が優先。そこに添付することはない」──
+//        app 面(workbench)の pill への添付経路(📎/カード D&D/window.ivyUploadToPill)を全廃。
+//        view 内 Conversation の composer 添付は別物で存続。
 // gen=12(owner 刺し 2026-07-08「スクロールバーが一番右で操作しづらい」): 上部バーの逃げを
 //        margin-top → padding-top+border-box に変更 ── view 側が body{height:100vh;overflow:hidden}+
 //        main スクロールの「本文右肩スクロールバー」型を採れるように(バー分のはみ出しを消す)。
@@ -419,7 +425,7 @@
     return;
   }
   // view への D&D でブラウザが遷移しないよう封じる(iframe 内の view に落とした事故の防止・
-  // owner 刺し 2026-07-08)。添付の受け口は workbench 側 ── ここでは黙って無効化だけする。
+  // owner 刺し 2026-07-08)。黙って無効化だけする(pill 添付は gen=13 で全廃)。
   if (!APP_FACE) {
     document.addEventListener('dragover', function(e){ e.preventDefault(); });
     document.addEventListener('drop', function(e){ e.preventDefault(); });
@@ -523,8 +529,9 @@
 
   /* ================= app 面(workbench 等)= lavish カード(gen=8〜)=================
      gen=8: ⌥クリック → lavish カード(textarea+Queue)+pill(owner「file 表示のところも lavish の box に」)。
-     gen=9: 自由記述を完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
-     添付は「どこに落としても pill」+カードへの直接 D&D。送信は左下の pill バー。
+     gen=9: 自由記述を完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。
+     gen=13: pill への添付経路を全廃(owner 2026-07-09「そこに添付することはない」)── pill は
+     ⌥クリック刺しの queue 専用。送信は左下の pill バー。
      範囲選択→⌥クリックで選択全文を刺せる(文章1個分しか拾えない問題の是正)。 */
   if (APP_FACE) {
     var appCss = document.createElement('style'); appCss.setAttribute('data-ivy-ui', '1');
@@ -552,38 +559,14 @@
     var pillsBox = document.createElement('div'); pillsBox.className = 'app-pills'; pillsBox.setAttribute('data-ivy-ui', '1');
     var pillsList = document.createElement('div');
     var appBar = document.createElement('div'); appBar.className = 'app-bar';
-    appBar.innerHTML = '<button type="button" class="att" title="ファイルを添付(pill になる)">📎</button>' +
-      '<button type="button" class="send" disabled>送信</button>';
+    appBar.innerHTML = '<button type="button" class="send" disabled>送信</button>';
     pillsBox.appendChild(pillsList); pillsBox.appendChild(appBar);
     document.body.appendChild(pillsBox);
     var sendBtnApp = appBar.querySelector('.send');
     function hasPayload(){
       return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
     }
-    // 添付(gen=9): /api/upload に保存して pill として queue(自由記述の退役に伴い、落とし先=pill)
-    function uploadToPill(f){
-      var reader = new FileReader();
-      reader.onload = function(){
-        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
-        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({name: f.name, data_b64: b64})})
-          .then(function(r){ if (!r.ok) throw r; return r.json(); })
-          .then(function(j){
-            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
-            queueStrike('添付:' + f.name, ref);
-          })
-          .catch(function(){ badge.textContent = '添付が保存できない'; badge.classList.add('off'); badge.style.display = ''; });
-      };
-      reader.readAsDataURL(f);
-    }
-    var picker = document.createElement('input');
-    picker.type = 'file'; picker.multiple = true; picker.style.display = 'none';
-    document.body.appendChild(picker);
-    picker.addEventListener('change', function(){
-      Array.prototype.forEach.call(picker.files, uploadToPill);
-      picker.value = '';
-    });
-    appBar.querySelector('.att').addEventListener('click', function(){ picker.click(); });
+    // 添付経路は全廃(gen=13・owner 2026-07-09)── pill は ⌥クリック刺しの queue 専用
     sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
     // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
     function queueStrike(key, note){
@@ -593,7 +576,6 @@
       renderAppPills(); draft();
     }
     window.ivyQueueStrike = queueStrike;
-    window.ivyUploadToPill = uploadToPill;
     window.addEventListener('message', function(ev){
       if (ev.data !== 'ivy:send') return;
       if (hasPayload()) appSave();
@@ -634,7 +616,7 @@
     function openCardApp(key, rect, rangeJson){
       closeCard();
       cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
-      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…(ファイルを落とすと添付)"></textarea>' +
+      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
         '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
       cardEl.querySelector('.tg').textContent = key;
       var ta = cardEl.querySelector('textarea');
@@ -652,12 +634,6 @@
         if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定は queue しない
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); queue(); }
         if (e.key === 'Escape') closeCard();
-      });
-      // カードへの直接ファイル D&D(gen=9 ── 自由記述退役後の添付経路の1つ)
-      cardEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
-      cardEl.addEventListener('drop', function(e){
-        e.preventDefault(); e.stopPropagation();
-        Array.prototype.forEach.call((e.dataTransfer && e.dataTransfer.files) || [], uploadToPill);
       });
       cardEl.addEventListener('click', function(e){ e.stopPropagation(); });
       document.body.appendChild(cardEl);
@@ -690,8 +666,8 @@
         var t = keyFor(e.target);
         openCardApp(t.key, t.host.getBoundingClientRect(), null);
       });
-      // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation、
-      // 添付は pill(どこに落としても/📎/カード D&D)。復元した旧下書きの自由文だけは pill に移して失わない。
+      // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。
+      // 復元した旧下書きの自由文だけは pill に移して失わない。
       var legacyFree = st.free || (saved && saved.free) || '';
       if (legacyFree.trim()) queueStrike('自由記述(旧)', legacyFree.trim());
     }
@@ -718,7 +694,7 @@
   css.textContent = [
     ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
     'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
-    'body.lv-open{margin-right:340px}',
+    /* gen=13: パネルは本文を押しのけず上にかぶる(overlay)── margin-right の押し出しは廃止 */
     'body:not(.lv-open) .lv-panel{display:none}',
     '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
     '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
@@ -733,7 +709,7 @@
     '.lv-track.off{background:#d4d4d8}',
     '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s}',
     '.lv-track.off .lv-knob{left:2px}',
-    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:340px;background:#fff;border-left:1px solid var(--lv-line);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:340px;background:#fff;border-left:1px solid var(--lv-line);box-shadow:-10px 0 28px rgba(0,0,0,.13);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
     '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:12px 16px 8px;color:var(--lv-ink)}',
     '.lv-scroll{flex:1;overflow-y:auto;padding:0 16px}',
     '.lv-bubble{border-radius:10px;padding:8px 11px;margin:6px 0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}',

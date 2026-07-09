@@ -14,52 +14,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ivy</title>
 <style>
-  :root{--ink:#1a1d21;--muted:#6b727b;--line:#d7dce1;--bg:#fbfcfd;--card:#fff;--accent:#2d6cdf;--ok:#2c7a4b;}
+  /* zinc 系 palette(orca/ADE 画面と同系・2026-07-09 見た目刷新) */
+  :root{--ink:#18181b;--muted:#71717a;--line:#e4e4e7;--bg:#fafafa;--card:#fff;--accent:#2d6cdf;--ok:#16a34a;}
   *{box-sizing:border-box}
   html,body{height:100%;margin:0}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
-    color:var(--ink);background:var(--bg);line-height:1.5;font-size:15px;
+    color:var(--ink);background:var(--bg);line-height:1.5;font-size:14px;
     display:flex;flex-direction:column;height:100vh;overflow:hidden}
-  header.top{background:#1f2429;color:#fff;padding:18px 28px}
-  header.top h1{margin:0;font-size:18px;font-weight:700}
-  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
+  /* ヘッダは細く(2026-07-09 刷新 ── 巨大な黒帯をやめて1行のツールバーに) */
+  header.top{background:#18181b;color:#fff;padding:6px 14px;flex:0 0 auto}
+  header.top h1{margin:0;font-size:13.5px;font-weight:700;letter-spacing:.2px}
 
   /* ── header 内レイアウト(タイトル左・再スキャン右)── */
   .top-row{display:flex;align-items:center;justify-content:space-between}
-  .rescan-btn{background:transparent;color:#fff;border:1px solid #3a4753;border-radius:6px;
-    padding:4px 12px;font-size:12.5px;cursor:pointer;font-family:inherit}
-  .rescan-btn:hover{background:#2a323b}
+  .rescan-btn{background:transparent;color:#d4d4d8;border:1px solid #3f3f46;border-radius:6px;
+    padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit}
+  .rescan-btn:hover{background:#27272a;color:#fff}
   .top-actions{display:flex;gap:8px}
-  .top-left{display:flex;align-items:center;gap:12px}
-  .repo-select{background:#2a323b;color:#fff;border:1px solid #3a4753;border-radius:6px;
-    padding:4px 8px;font-size:12.5px;font-family:inherit;max-width:280px}
+  .top-left{display:flex;align-items:center;gap:10px}
+  .repo-select{background:#27272a;color:#e4e4e7;border:1px solid #3f3f46;border-radius:6px;
+    padding:3px 8px;font-size:12px;font-family:inherit;max-width:280px}
+  .repo-select:disabled{opacity:.75}
   .view-item.dead{color:var(--muted);cursor:default}
   .view-item.dead:hover{background:none}
   .gen-btn{display:block;width:100%;margin:4px 0;background:var(--card);border:1px dashed var(--accent);
     color:var(--accent);border-radius:7px;padding:5px 8px;font-size:12px;cursor:pointer;font-family:inherit;text-align:left}
 
-  /* ── 本体: 中:右 = 1:2 固定(右=grill 常設・owner 刺し 2026-07-07)。
+  /* ── 本体: 中:右 = 1:1 既定・gutter で可変(owner 2026-07-09「デフォルトで1:1で良い」)。
      左バーは overlay ── 開いても layout を押さず、中身の上に部分的に被さる。 ── */
   main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:0;max-width:none}
   #workspace{flex:1;min-height:0;display:flex;position:relative}
-  .screen-tabs{display:flex;gap:4px;margin-left:20px}
-  .screen-tab{background:rgba(255,255,255,.08);color:#cdd4db;border:1px solid transparent;
-    border-radius:7px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer}
-  .screen-tab:hover{background:rgba(255,255,255,.16)}
+  .screen-tabs{display:flex;gap:4px;margin-left:16px}
+  .screen-tab{background:rgba(255,255,255,.07);color:#a1a1aa;border:1px solid transparent;
+    border-radius:6px;padding:4px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+  .screen-tab:hover{background:rgba(255,255,255,.14);color:#e4e4e7}
   .screen-tab.active{background:var(--card);color:var(--fg);border-color:var(--line)}
   .screen-tab.glow{box-shadow:0 0 0 2px rgba(245,158,11,.8);animation:tabGlow 1.4s ease-in-out infinite}
   @keyframes tabGlow{50%{box-shadow:0 0 10px 3px rgba(245,158,11,.5)}}
-  #left{position:absolute;left:0;top:0;bottom:0;width:300px;z-index:5;background:var(--card);
-    border-right:1px solid var(--line);box-shadow:2px 0 14px rgba(0,0,0,.14);
+  #left{position:absolute;left:0;top:0;bottom:0;width:290px;z-index:5;background:var(--card);
+    border-right:1px solid var(--line);box-shadow:6px 0 22px rgba(0,0,0,.10);
     overflow-y:auto;display:none;flex-direction:column}
   #left.open{display:flex}
   #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-  #right{flex:0 0 62%;min-width:0;background:var(--card);border-left:1px solid var(--line);
+  #right{flex:0 0 50%;min-width:0;background:var(--card);border-left:1px solid var(--line);
     overflow-y:auto;display:flex;flex-direction:column;position:relative}
   /* VSCode 風の可変 gutter(ドラッグで隣接ペインの幅/高さを変える・owner 2026-07-08)*/
   .gutter{flex:0 0 6px;cursor:col-resize;background:transparent;position:relative;z-index:4}
   .gutter.horiz{cursor:row-resize;flex-basis:6px}
-  .gutter:hover,.gutter.dragging{background:var(--accent,#dfe4ea)}
+  .gutter:hover{background:#d4d4d8}
+  .gutter.dragging{background:var(--accent)}
   body.gutter-drag{cursor:col-resize;user-select:none}
   body.gutter-drag iframe{pointer-events:none}
 
@@ -76,29 +79,41 @@
   .proj-h{font-size:12px;margin-bottom:2px}
   .proj-h .port{color:var(--muted);font-size:10.5px;margin-left:4px}
   .view-item{font-size:12.5px;padding:3px 6px 3px 14px;border-radius:5px;cursor:pointer}
-  .view-item:hover{background:#eef3f8}
+  .view-item:hover{background:#f4f4f5}
   .empty-note{font-size:11.5px;color:var(--muted);padding:2px 4px}
 
-  .tree-row{font-size:12.5px;padding:2px 4px;border-radius:4px;cursor:pointer;
+  .tree-row{font-size:12.5px;padding:3px 6px;border-radius:5px;cursor:pointer;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .tree-row:hover{background:#eef3f8}
+  .tree-row:hover{background:#f4f4f5}
   .tree-arrow{display:inline-block;width:12px;color:var(--muted);font-size:10px}
 
-  /* ── 中央タブ ── */
-  .tabstrip{display:flex;align-items:stretch;background:var(--card);border-bottom:1px solid var(--line);flex:0 0 auto}
+  /* ── 中央タブ(2026-07-09 二分木化: leaf ごとに tabstrip+content・split は .csplit)── */
+  #centerRoot{flex:1;min-height:0;min-width:0;display:flex}
+  .csplit{flex:1;min-width:0;min-height:0;display:flex}
+  .crow{flex-direction:row}
+  .ccol{flex-direction:column}
+  .cnode{min-width:0;min-height:0;display:flex;overflow:hidden}
+  .cnode>*{flex:1;min-width:0;min-height:0}
+  .cpane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--card)}
+  .cpane.cur .tabstrip{box-shadow:inset 0 2px 0 var(--accent)}
+  .center-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px}
+  .tabstrip{display:flex;align-items:stretch;background:#f4f4f5;border-bottom:1px solid var(--line);flex:0 0 auto;min-height:33px}
   .tabbar{display:flex;overflow-x:auto;flex:1 1 auto;min-width:0}
-  .term-btn{flex:0 0 auto;border:0;background:none;color:var(--muted);font-size:13px;padding:0 10px;cursor:pointer;font-family:inherit;border-left:1px solid var(--line)}
-  .term-btn:hover{color:var(--ink);background:var(--bg)}
+  /* タブ DnD: drag 中は iframe にイベントを食わせない+各ペインに5ゾーンの受け皿 */
+  body.tab-drag iframe{pointer-events:none}
+  .dzs{position:absolute;inset:0;z-index:6}
+  .dz{position:absolute}
+  .dz-center{inset:25%}
+  .dz-left{left:0;top:0;bottom:0;width:25%}
+  .dz-right{right:0;top:0;bottom:0;width:25%}
+  .dz-top{top:0;left:25%;right:25%;height:25%}
+  .dz-bottom{bottom:0;left:25%;right:25%;height:25%}
+  .dz.on{background:rgba(45,108,223,.14);box-shadow:inset 0 0 0 2px var(--accent);border-radius:6px}
+  .tab.ins{box-shadow:inset 2px 0 0 var(--accent)}
   .presence-chip{font-size:10.5px;color:var(--muted);white-space:nowrap;margin-left:auto;padding-left:6px}
-  .presence-chip .on{color:#2c7a4b;font-weight:700}
+  .presence-chip .on{color:#16a34a;font-weight:700}
   .presence-chip .offp{color:#c0392b;font-weight:700}
   .genre-chip{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:5px;padding:1px 6px;white-space:nowrap}
-  /* ── D&D(添付)── */
-  body.dragging iframe{pointer-events:none}
-  #dropOverlay{display:none;position:fixed;inset:0;z-index:3000;background:rgba(43,108,199,.08);
-    border:3px dashed #2b6cc7;box-sizing:border-box;align-items:center;justify-content:center;pointer-events:none}
-  body.dragging #dropOverlay{display:flex}
-  .drop-msg{background:#2b6cc7;color:#fff;padding:10px 22px;border-radius:10px;font-size:14px}
   /* ── 表描画(xlsx/csv)── */
   .sheet-tabs{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
   .sheet-tab{font-size:11.5px;border:1px solid var(--line);border-radius:6px;padding:2px 10px;cursor:pointer;background:var(--card)}
@@ -108,11 +123,13 @@
   table.grid tr:first-child td{background:#f2f4f6;font-weight:700}
   table.grid.xl td{border:1px solid #eceff1;background:none;font-weight:inherit}   /* xlsx=原型維持: 薄い罫線・装飾は styleDefs から */
   table.grid.xl tr:first-child td{background:none;font-weight:inherit}
-  .tab{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px;
-    border-right:1px solid var(--line);cursor:pointer;white-space:nowrap}
-  .tab.active{background:var(--bg);font-weight:700}
-  .tab-close{color:var(--muted);font-size:13px;padding:0 3px;border-radius:3px}
-  .tab-close:hover{background:#e2e7ec}
+  .tab{display:flex;align-items:center;gap:7px;padding:6px 12px;font-size:12px;color:var(--muted);
+    border-right:1px solid var(--line);cursor:pointer;white-space:nowrap;user-select:none}
+  .tab:hover{color:var(--ink)}
+  .tab.active{background:var(--card);color:var(--ink);font-weight:600}
+  .tab-close{color:var(--muted);font-size:13px;padding:0 3px;border-radius:4px;opacity:.55}
+  .tab:hover .tab-close{opacity:1}
+  .tab-close:hover{background:#e4e4e7;color:var(--ink)}
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
   .tab-body{height:100%;overflow:auto;padding:14px 18px}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
@@ -159,7 +176,7 @@
   .send{display:none}
   .strike-save{right:auto;left:14px}
 
-  footer{padding:6px 14px;color:var(--muted);font-size:11px;border-top:1px solid var(--line);flex:0 0 auto}
+  footer{padding:5px 14px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card)}
   /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
   body.ade-on footer{display:none}
   body.ade-on .app-pills{display:none}
@@ -221,10 +238,8 @@
            agent/worktree/端末の操作は ADE 画面(🐋)に一本化。注記画面は見る・刺すだけ。 -->
     </div>
     <div id="center">
-      <div class="tabstrip">
-        <div id="tabbar" class="tabbar" data-k="中:タブ"></div>
-      </div>
-      <div id="tabcontent" class="tabcontent"></div>
+      <div id="centerRoot" data-k="中:タブ"></div>
+      <div id="tabHolder" style="display:none"></div>
     </div>
     <div id="gutterCR" class="gutter" data-resize="center-right" title="ドラッグで幅を変える"></div>
     <div id="right">
@@ -251,7 +266,7 @@
        ため独立させた(owner 2026-07-08)。 -->
   <div id="adeScreen" style="display:none"></div>
 </main>
-<footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・添付はどこに落としても pill・送信は左下の pill バーか view の送信に相乗り</footer>
+<footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・送信は左下の pill バーか view の送信に相乗り・タブはドラッグで分割/移動</footer>
 <script>
 /* Ivy アプリ本体 — layout(ドラッグ幅・collapse)/ Views・Files 左バー / 中央タブ / 右 grill / 画像 D&D。
    刺し層(次の <script>)とは別経路 ── こちらはワークベンチの通常操作。 */
@@ -439,13 +454,18 @@
     if (sheets.length) show(0);
   }
 
-  /* ── 中央タブ管理 ── */
-  var TABS_KEY = 'ivy-tabs';
-  var tabs = [];            // [{type,title,key,url,path}]
-  var activeIndex = -1;
-  var tabEls = {};          // key -> DOM body 要素(iframe は display 切替で保持・再読み込みしない)
-  var tabbarEl = document.getElementById('tabbar');
-  var tabcontentEl = document.getElementById('tabcontent');
+  /* ── 中央タブ管理(2026-07-09 二分木化・owner「splitとか移動とかタブを引っ張って運んだりとかに
+     全く対応していない」)── ADE 画面と同型の binary layout tree。
+     leaf = {leaf:1, ts:[key...], act:key} / split = {split:1, dir:'row'|'col', size:0..1, a, b}。
+     タブをドラッグ → 各ペインに5ゾーン(中央=合流・上下左右=分割)。gutter で比率可変。
+     構造変更(分割/移動/空ペイン回収)だけ全再構築 ── その際 iframe は再読込される(許容)。 */
+  var TABS_KEY = 'ivy-tabs3';
+  var tabs = {};            // key -> {type,title,key,url,path,name}
+  var tabEls = {};          // key -> DOM body 要素(タブ切替は display 切替・再読み込みしない)
+  var lay = null;           // layout 木(null = タブなし)
+  var curLeaf = null;       // 最後に触った leaf(新規タブの落ち先)
+  var centerRootEl = document.getElementById('centerRoot');
+  var tabHolderEl = document.getElementById('tabHolder');
 
   function openExternalBody(el, tab){
     el.innerHTML = '<div class="external-pane"><div class="ef-name"></div>' +
@@ -461,7 +481,7 @@
     el.className = 'tab-body';
     el.style.display = 'none';
     tabEls[tab.key] = el;
-    tabcontentEl.appendChild(el);
+    tabHolderEl.appendChild(el);   // 置き場は holder ── leaf 描画時にペインへ移す
     if (tab.type === 'view' || tab.type === 'htmlfile') {
       var ifr = document.createElement('iframe');
       ifr.className = 'tab-iframe';
@@ -528,82 +548,272 @@
       });
     }
   }
-  function renderTabbar(){
-    tabbarEl.innerHTML = '';
-    tabs.forEach(function(t, i){
-      var b = document.createElement('div');
-      b.className = 'tab' + (i === activeIndex ? ' active' : '');
-      var title = document.createElement('span'); title.textContent = t.title;
-      var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
-      close.addEventListener('click', function(e){ e.stopPropagation(); closeTab(i); });
-      b.appendChild(title); b.appendChild(close);
-      b.addEventListener('click', function(){ activeIndex = i; renderTabbar(); showActive(); saveTabs(); });
-      tabbarEl.appendChild(b);
-    });
+  /* ── layout 木の道具 ── */
+  function walkLeaves(n, fn){
+    if (!n) return;
+    if (n.leaf) { fn(n); return; }
+    walkLeaves(n.a, fn); walkLeaves(n.b, fn);
   }
-  function showActive(){
-    Object.keys(tabEls).forEach(function(k){ tabEls[k].style.display = 'none'; });
-    if (activeIndex >= 0 && tabs[activeIndex]) {
-      var el = tabEls[tabs[activeIndex].key];
-      if (el) el.style.display = '';
+  function firstLeaf(){ var r = null; walkLeaves(lay, function(n){ if (!r) r = n; }); return r; }
+  function findLeafOf(key){
+    var r = null;
+    walkLeaves(lay, function(n){ if (!r && n.ts.indexOf(key) !== -1) r = n; });
+    return r;
+  }
+  function leafInTree(target){ var f = false; walkLeaves(lay, function(n){ if (n === target) f = true; }); return f; }
+  function normalize(n){
+    // 空 leaf を落とし、片側だけの split を畳む。全滅なら null。
+    if (!n) return null;
+    if (n.leaf) {
+      n.ts = n.ts.filter(function(k){ return tabs[k]; });
+      if (!n.ts.length) return null;
+      if (n.ts.indexOf(n.act) === -1) n.act = n.ts[0];
+      return n;
     }
+    n.a = normalize(n.a); n.b = normalize(n.b);
+    if (!n.a && !n.b) return null;
+    if (!n.a) return n.b;
+    if (!n.b) return n.a;
+    return n;
+  }
+  function replaceNode(parent, oldNode, newNode){
+    if (lay === oldNode) { lay = newNode; return true; }
+    if (!parent) return replaceNode(lay, oldNode, newNode);
+    if (parent.split) {
+      if (parent.a === oldNode) { parent.a = newNode; return true; }
+      if (parent.b === oldNode) { parent.b = newNode; return true; }
+      return replaceNode(parent.a, oldNode, newNode) || replaceNode(parent.b, oldNode, newNode);
+    }
+    return false;
+  }
+  function stripLay(n){
+    if (!n) return null;
+    if (n.leaf) return {leaf: 1, ts: n.ts.slice(), act: n.act};
+    return {split: 1, dir: n.dir, size: n.size, a: stripLay(n.a), b: stripLay(n.b)};
   }
   function saveTabs(){
     try {
       localStorage.setItem(TABS_KEY, JSON.stringify({
-        tabs: tabs.map(function(t){ return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path, name: t.name}; }),
-        active: activeIndex
+        defs: Object.keys(tabs).map(function(k){ var t = tabs[k];
+          return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path, name: t.name}; }),
+        lay: stripLay(lay)
       }));
     } catch (e) {}
   }
+
+  /* ── 描画 ── 構造変更時だけ全再構築(bodies は holder に退避してから作り直す)。 */
+  var leafCount = 0;
+  function renderCenter(){
+    lay = normalize(lay);
+    Object.keys(tabEls).forEach(function(k){ tabHolderEl.appendChild(tabEls[k]); });
+    centerRootEl.innerHTML = '';
+    if (!lay) {
+      curLeaf = null; leafCount = 0;
+      centerRootEl.innerHTML = '<div class="center-empty">☰ の Files からファイルを開く</div>';
+      return;
+    }
+    var leaves = [];
+    centerRootEl.appendChild(buildNode(lay, leaves));
+    leafCount = leaves.length;
+    if (leaves.indexOf(curLeaf) === -1) curLeaf = leaves[0];
+    markCur();
+  }
+  function buildNode(n, leaves){
+    if (n.leaf) { leaves.push(n); return buildLeaf(n); }
+    var box = document.createElement('div');
+    box.className = 'csplit ' + (n.dir === 'col' ? 'ccol' : 'crow');
+    var wa = document.createElement('div'); wa.className = 'cnode';
+    var wb = document.createElement('div'); wb.className = 'cnode';
+    var g = document.createElement('div'); g.className = 'gutter' + (n.dir === 'col' ? ' horiz' : '');
+    wa.appendChild(buildNode(n.a, leaves));
+    wb.appendChild(buildNode(n.b, leaves));
+    applySize(n, wa, wb);
+    installSplitGutter(g, n, wa, wb, box);
+    box.appendChild(wa); box.appendChild(g); box.appendChild(wb);
+    return box;
+  }
+  function applySize(n, wa, wb){
+    var s = Math.min(0.85, Math.max(0.15, n.size || 0.5));
+    n.size = s;
+    wa.style.flex = s + ' 1 0'; wb.style.flex = (1 - s) + ' 1 0';
+  }
+  function installSplitGutter(g, n, wa, wb, box){
+    g.addEventListener('mousedown', function(e){
+      e.preventDefault();
+      g.classList.add('dragging'); document.body.classList.add('gutter-drag');
+      function move(ev){
+        var r = box.getBoundingClientRect();
+        var f = n.dir === 'col' ? (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
+        n.size = f; applySize(n, wa, wb);
+      }
+      function up(){
+        g.classList.remove('dragging'); document.body.classList.remove('gutter-drag');
+        window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+        saveTabs();
+      }
+      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+    });
+  }
+  function buildLeaf(n){
+    var pane = document.createElement('div'); pane.className = 'cpane';
+    var strip = document.createElement('div'); strip.className = 'tabstrip';
+    var bar = document.createElement('div'); bar.className = 'tabbar';
+    strip.appendChild(bar);
+    var cnt = document.createElement('div'); cnt.className = 'tabcontent';
+    pane.appendChild(strip); pane.appendChild(cnt);
+    n._pane = pane; n._bar = bar; n._cnt = cnt;
+    n.ts.forEach(function(k){ if (tabEls[k]) cnt.appendChild(tabEls[k]); });
+    renderStrip(n); showLeafActive(n);
+    pane.addEventListener('mousedown', function(){ setCurLeaf(n); }, true);
+    // タブバー自体への drop = このペインに合流(末尾)
+    bar.addEventListener('dragover', function(e){ if (dragKey) e.preventDefault(); });
+    bar.addEventListener('drop', function(e){ if (dragKey) { e.preventDefault(); dropTab(n, 'center', null); } });
+    return pane;
+  }
+  function setCurLeaf(n){ if (curLeaf !== n) { curLeaf = n; markCur(); } }
+  function markCur(){
+    walkLeaves(lay, function(n){
+      if (n._pane) n._pane.classList.toggle('cur', leafCount > 1 && n === curLeaf);
+    });
+  }
+  function showLeafActive(n){
+    n.ts.forEach(function(k){ if (tabEls[k]) tabEls[k].style.display = (k === n.act) ? '' : 'none'; });
+  }
+  function renderStrip(n){
+    n._bar.innerHTML = '';
+    n.ts.forEach(function(k){
+      var t = tabs[k]; if (!t) return;
+      var b = document.createElement('div');
+      b.className = 'tab' + (k === n.act ? ' active' : '');
+      b.draggable = true;
+      var title = document.createElement('span'); title.textContent = t.title;
+      var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
+      close.addEventListener('click', function(e){ e.stopPropagation(); closeTab(k); });
+      b.appendChild(title); b.appendChild(close);
+      b.addEventListener('click', function(){
+        n.act = k; setCurLeaf(n); renderStrip(n); showLeafActive(n); saveTabs();
+      });
+      b.addEventListener('dragstart', function(e){
+        dragKey = k;
+        try { e.dataTransfer.setData('text/plain', k); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
+        document.body.classList.add('tab-drag');
+        setTimeout(addDropZones, 0);   // dragstart 中に DOM を弄ると drag が即死する(Chrome)
+      });
+      b.addEventListener('dragend', endTabDrag);
+      // タブの上に drop = そのタブの位置へ挿し込み(同ペイン内の並べ替え兼用)
+      b.addEventListener('dragover', function(e){ if (dragKey && dragKey !== k) { e.preventDefault(); b.classList.add('ins'); } });
+      b.addEventListener('dragleave', function(){ b.classList.remove('ins'); });
+      b.addEventListener('drop', function(e){ if (dragKey) { e.preventDefault(); e.stopPropagation(); dropTab(n, 'center', k); } });
+      n._bar.appendChild(b);
+    });
+  }
+
+  /* ── タブ DnD → 5ゾーン(中央=合流・上下左右=分割)── */
+  var dragKey = null;
+  function addDropZones(){
+    if (!dragKey) return;
+    walkLeaves(lay, function(n){
+      if (!n._cnt || n._cnt.querySelector('.dzs')) return;
+      var z = document.createElement('div'); z.className = 'dzs';
+      ['center', 'left', 'right', 'top', 'bottom'].forEach(function(zone){
+        var d = document.createElement('div'); d.className = 'dz dz-' + zone;
+        d.addEventListener('dragover', function(e){ e.preventDefault(); d.classList.add('on'); });
+        d.addEventListener('dragleave', function(){ d.classList.remove('on'); });
+        d.addEventListener('drop', function(e){ e.preventDefault(); dropTab(n, zone, null); });
+        z.appendChild(d);
+      });
+      n._cnt.appendChild(z);
+    });
+  }
+  function endTabDrag(){
+    dragKey = null;
+    document.body.classList.remove('tab-drag');
+    Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs'), function(z){ z.remove(); });
+  }
+  function dropTab(target, zone, beforeKey){
+    var k = dragKey; if (!k || !tabs[k]) { endTabDrag(); return; }
+    var src = findLeafOf(k);
+    if (zone === 'center' && src === target && beforeKey === null && target.ts.indexOf(k) !== -1
+        && target.ts[target.ts.length - 1] === k) { endTabDrag(); return; }   // 何も変わらない drop
+    if (src) {
+      src.ts.splice(src.ts.indexOf(k), 1);
+      if (src.act === k) src.act = src.ts[0] || null;
+    }
+    if (zone === 'center') {
+      var at = beforeKey !== null ? target.ts.indexOf(beforeKey) : -1;
+      if (at === -1) target.ts.push(k); else target.ts.splice(at, 0, k);
+      target.act = k;
+    } else {
+      var nl = {leaf: 1, ts: [k], act: k};
+      var dir = (zone === 'left' || zone === 'right') ? 'row' : 'col';
+      var newFirst = (zone === 'left' || zone === 'top');
+      var sp = {split: 1, dir: dir, size: 0.5, a: newFirst ? nl : target, b: newFirst ? target : nl};
+      replaceNode(null, target, sp);
+      curLeaf = nl;
+    }
+    endTabDrag();
+    renderCenter(); saveTabs();
+  }
+
+  /* ── 開閉 ── */
   function openTab(tab){
-    var idx = -1;
-    for (var i = 0; i < tabs.length; i++) { if (tabs[i].key === tab.key) { idx = i; break; } }
-    if (idx === -1) { tabs.push(tab); idx = tabs.length - 1; renderTabBody(tab); }
-    activeIndex = idx;
-    renderTabbar(); showActive(); saveTabs();
+    if (tabs[tab.key]) {
+      var lf = findLeafOf(tab.key);
+      if (lf) { lf.act = tab.key; setCurLeaf(lf); renderStrip(lf); showLeafActive(lf); saveTabs(); return; }
+    }
+    tabs[tab.key] = tab;
+    if (!tabEls[tab.key]) renderTabBody(tab);
+    var dst = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+    if (!dst) { lay = {leaf: 1, ts: [tab.key], act: tab.key}; renderCenter(); saveTabs(); return; }
+    dst.ts.push(tab.key); dst.act = tab.key;
+    dst._cnt.appendChild(tabEls[tab.key]);
+    setCurLeaf(dst); renderStrip(dst); showLeafActive(dst); saveTabs();
   }
   // 自動化の seam(実ブラウザ e2e が閉包内の openTab を駆動するため・2026-07-08)。
   // 人の操作面は増やさない ── window 越しに叩けるのはタブを開く1点のみ。
   window.ivyOpenTab = openTab;
-  function closeTab(i){
-    var t = tabs[i];
-    var el = tabEls[t.key];
-    if (el) { el.remove(); delete tabEls[t.key]; }
-    tabs.splice(i, 1);
-    if (activeIndex === i) activeIndex = tabs.length ? Math.max(0, i - 1) : -1;
-    else if (activeIndex > i) activeIndex--;
-    renderTabbar(); showActive(); saveTabs();
+  function closeTab(key){
+    if (!tabs[key]) return;
+    var el = tabEls[key];
+    if (el) { el.remove(); delete tabEls[key]; }
+    var lf = findLeafOf(key);
+    delete tabs[key];
+    if (lf) {
+      var i = lf.ts.indexOf(key);
+      lf.ts.splice(i, 1);
+      if (lf.act === key) lf.act = lf.ts[Math.max(0, i - 1)] || lf.ts[0] || null;
+      if (!lf.ts.length) { renderCenter(); saveTabs(); return; }   // 空ペイン回収=構造変更
+      renderStrip(lf); showLeafActive(lf);
+    }
+    saveTabs();
   }
   function openFile(path, name){
     var type = classifyFile(name);
     openTab({type: type, title: name, key: 'file:' + path, path: path});
   }
   function restoreTabs(){
+    // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
+    // 端末/agent 系のタブも復元しない(ADE 画面へ移動)。
+    var DROP = {view: 1, ade: 1, term: 1, compare: 1, agentdiff: 1};
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
-    if (!raw || !raw.tabs || !raw.tabs.length) return;
-    // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
-    // term タブは名前で復元する ── 中身(tmux)は host 側に生きていて URL だけ引き直す。
-    // 'view' は右ペイン・'ade' は全画面に移動(旧設計の残り tab を捨てる)
-    // 注記画面は見る・刺すだけ ── 端末/agent 系のタブは復元しない(ADE 画面へ移動)。
-    var DROP = {view:1, ade:1, term:1, compare:1, agentdiff:1};
-    raw.tabs.filter(function(t){ return !DROP[t.type]; }).forEach(function(t){ tabs.push(t); renderTabBody(t); });
-    if (!tabs.length) return;
-    activeIndex = Math.min(raw.active, tabs.length - 1);
-    renderTabbar(); showActive();
+    if (raw && raw.defs) {
+      raw.defs.filter(function(t){ return !DROP[t.type]; })
+        .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); });
+      lay = raw.lay || null;
+    } else {
+      // 旧形式(ivy-tabs: 平タブ列)からの移行 ── 1 leaf に流し込む
+      var old = null;
+      try { old = JSON.parse(localStorage.getItem('ivy-tabs') || 'null'); } catch (e) {}
+      if (old && old.tabs) {
+        var ks = [];
+        old.tabs.filter(function(t){ return !DROP[t.type]; })
+          .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); ks.push(t.key); });
+        if (ks.length) lay = {leaf: 1, ts: ks, act: ks[Math.min(old.active || 0, ks.length - 1)]};
+      }
+    }
+    renderCenter();
   }
-
-  /* ── 端末タブ(+⌨・(f)/(g1) 収束 2026-07-08)── tmux session ivy-<name> が真実。
-     タブを閉じても reload しても中のプロセスは生きる。名前は連番で自動。 */
-  function openTerm(){
-    var used = tabs.filter(function(t){ return t.type === 'term'; })
-                   .map(function(t){ return t.name; });
-    var name = 'main';
-    for (var i = 2; used.indexOf(name) !== -1; i++) name = 't' + i;
-    openTab({type: 'term', title: '⌨ ' + name, key: 'term:' + name, name: name});
-  }
-  /* 端末ボタンは注記画面から撤去(owner 2026-07-08)── openTerm は ADE 側で使い回す残置関数。 */
 
   /* ── 可変ペイン(VSCode 風・owner 2026-07-08)── gutter をドラッグして対象ペインの
      flex-basis(幅 or 高さ)を変える。再利用ヘルパ。store キーがあれば localStorage に記憶。 */
@@ -643,7 +853,8 @@
   (function(){
     var g = document.getElementById('gutterCR');
     if (g) installGutter(g, {target: document.getElementById('right'), axis: 'x', side: 'after',
-      min: 260, max: 0.8, container: document.getElementById('workspace'), store: 'ivy-right-w'});
+      min: 260, max: 0.8, container: document.getElementById('workspace'), store: 'ivy-right-w2'});
+      // store キーを v2 に更新(2026-07-09)── 既定 1:1 への変更を旧保存値が上書きしないように
   })();
 
   /* ── トップレベル画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない)──
@@ -669,13 +880,15 @@
     if (location.hash.indexOf('#ade') === 0 || localStorage.getItem('ivy-screen') === 'ade') setScreen('ade');
   } catch (e) {} }, 0);
 
-  /* ── Cmd+数字でタブ切替(orca の作法・解析 2026-07-08)── */
+  /* ── Cmd+数字でタブ切替(orca の作法)── 対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     var n = parseInt(e.key, 10);
-    if (isNaN(n) || n < 1 || n > 9 || n > tabs.length) return;
+    if (isNaN(n) || n < 1 || n > 9) return;
+    var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+    if (!lf || n > lf.ts.length) return;
     e.preventDefault();
-    activeIndex = n - 1; renderTabbar(); showActive(); saveTabs();
+    lf.act = lf.ts[n - 1]; renderStrip(lf); showLeafActive(lf); saveTabs();
   });
 
   /* ── repo スコープ(VSCode 同様、開いている repo に全面同期。owner 刺し 2026-07-07)──
@@ -801,12 +1014,7 @@
               body: JSON.stringify({path: ent.full})});
           });
         }
-        // 左サイドバーから自由記述へ引っ張って添付できる(owner 刺し 2026-07-07)
-        row.draggable = true;
-        row.addEventListener('dragstart', function(e){
-          e.dataTransfer.setData('application/x-ivy-path', ent.full);
-          e.dataTransfer.setData('text/plain', ent.full);
-        });
+        // Files ツリーからの D&D 添付は全廃(owner 2026-07-09)── クリックで開くだけ。
       }
       wrap.appendChild(row);
     });
@@ -968,49 +1176,11 @@
 </script>
 <!-- /ivy:strike-layer -->
 <script>
-/* 添付 — 3経路とも自由記述へ挿入(owner 刺し 2026-07-07): (1)左サイドバーの Files から D&D =
-   ローカルパスの参照を pill に直挿し(アップロード不要) (2)OS からのファイル D&D = 刺し層の
-   window.ivyUploadToPill(/api/upload → pill) (3)左下 pill バーの 📎(刺し層が持つ)。
-   自由記述は完全退役(owner 決定 2026-07-08)── 添付の落とし先は pill に一本化。 */
+/* ファイル D&D は遷移封じだけ(owner 2026-07-09「左下の添付機能削除。そこに添付することはない」)──
+   pill への添付経路は全廃した。どこに落としても何も起きない・ブラウザ遷移だけ防ぐ。 */
 (function(){
-  var mainEl = document.querySelector('main[data-strikes]');
-  if (!mainEl) return;
-  /* 全面ガード+オーバーレイ(owner 刺し 2026-07-08「自由記述以外に落とすと新規ページが開く」)──
-     どこに落としても添付に一本化する。drag 中は iframe の pointer-events を切り、
-     iframe が drop を飲んでブラウザ遷移するのを防ぐ。 */
-  var dropOverlay = document.createElement('div');
-  dropOverlay.id = 'dropOverlay';
-  dropOverlay.innerHTML = '<div class="drop-msg">ここに落とすと刺し(pill)として添付</div>';
-  document.body.appendChild(dropOverlay);
-  var dragDepth = 0;
-  function dragHas(e){
-    var ts = e.dataTransfer && e.dataTransfer.types;
-    if (!ts) return false;
-    return Array.prototype.indexOf.call(ts, 'Files') !== -1 ||
-      Array.prototype.indexOf.call(ts, 'application/x-ivy-path') !== -1;
-  }
-  document.addEventListener('dragenter', function(e){
-    if (!dragHas(e)) return;
-    dragDepth++;
-    document.body.classList.add('dragging');
-  });
-  document.addEventListener('dragleave', function(){
-    if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); }
-  });
   document.addEventListener('dragover', function(e){ e.preventDefault(); });
-  document.addEventListener('drop', function(e){
-    e.preventDefault();                            // どこに落ちてもページ遷移させない
-    dragDepth = 0; document.body.classList.remove('dragging');
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
-    if (!window.ivyQueueStrike) return; // 刺し層が無効(未初期化 / file:// 等)
-    var ivyPath = e.dataTransfer && e.dataTransfer.getData('application/x-ivy-path');
-    if (ivyPath) {  // Files ツリーからの内部 D&D — 絶対パスの pill(owner 刺し 2026-07-07)
-      window.ivyQueueStrike('添付:' + ivyPath.split('/').pop(), ivyPath);
-      return;
-    }
-    var files = (e.dataTransfer && e.dataTransfer.files) || [];
-    Array.prototype.forEach.call(files, window.ivyUploadToPill);
-  });
+  document.addEventListener('drop', function(e){ e.preventDefault(); });
 })();
 </script>
 <!-- ivy:ade-screen -->

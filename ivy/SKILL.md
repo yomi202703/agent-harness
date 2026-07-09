@@ -18,8 +18,8 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - API 契約の一次記述 → templates/ivy-serve.py 冒頭コメント。ADE の一次記述 → ade/README.md。器の確定設計 → _dev/architecture.md。判断の経緯 → _dev/decisions.md。
 
 ## 注記画面(人が刺す面)
-- 形: 中:右 = 1:2 固定(右 = grill 常設)。左バーは overlay(☰)。repo の view はタブでなく右ペインの選択 box(decision-* 優先・⚠旧世代付き)。
-- 送信 = 各 view の右下1個。workbench の自由記述・⌥クリック刺しは view の送信に相乗り。添付 = D&D か 📎。
+- 形: 中:右 = 1:1 既定(gutter で可変・右 = grill 常設)。左バーは overlay(☰)。repo の view はタブでなく右ペインの選択 box(decision-* 優先・⚠旧世代付き)。中タブは ADE と同型の二分木 ── タブをドラッグして5ゾーン(中央=合流・上下左右=分割)で移動/分割できる。view 内 Conversation は本文に被さる overlay(潰さない)。
+- 送信 = 各 view の右下1個。workbench の ⌥クリック刺しは view の送信に相乗り。pill への添付機能は無い(全廃 2026-07-09)── 画像等を渡す時は view 内 Conversation の composer に落とす。
 - 実行キューの木(.ivy/decision-ivy-dogfooding.html): TODO.md と同期する常設の面。真実は TODO、木上の回答は畳み時に TODO/decisions へ書き戻す。TODO の鏡にしない ── 各項目に本物の疑問(gate)をぶら下げる。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO.md に1行起票する。
 - watcher: `scripts/watch_strikes.sh [workspace]` を harness 追跡の background task で(nohup 切り離しは exit が通知されず沈黙する)。自 workspace 1ディレクトリだけを見張る ── 他 repo を見張ると poll を横取りする。
