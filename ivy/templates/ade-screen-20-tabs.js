@@ -43,6 +43,7 @@ var A = window.ADE;
   border-radius:4px;pointer-events:none;display:none}
 .wb-drop .nl{position:absolute;bottom:8px;left:8px;background:var(--popover);border:1px solid var(--border);
   border-radius:4px;padding:2px 6px;font-size:10px}
+body.ade-tab-drag .pane-el iframe{pointer-events:none}
 /* pane title bar(orca 24px・mono 13px)*/
 .pt-bar{display:flex;align-items:center;height:24px;min-height:24px;padding:0 8px;gap:6px;
   font-size:13px;font-family:var(--font-mono);color:color-mix(in srgb,var(--foreground) 64%,transparent);
@@ -187,6 +188,23 @@ function splitPane(lay, gid, direction){
   lay.focus = ngid;
   return ngid;
 }
+/* タブを新しい分割ペインへ移す(右クリックメニューの Split ── 2026-07-09 owner「分割の自由度が無い」で
+   発覚した実装漏れ: 参照だけあって本体が無かった) */
+function moveTabToSplit(lay, gid, i, direction){
+  var g = lay.groups[gid];
+  var t = g.tabs.splice(i, 1)[0];
+  if (!t) return;
+  if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
+  var ngid = splitPane(lay, gid, direction);
+  lay.groups[ngid].tabs.push(t);
+  lay.groups[ngid].active = 0;
+  /* 元 group が空になったら畳む(1タブを右に割った時に空ペインを残さない) */
+  if (!g.tabs.length && Object.keys(lay.groups).length > 2){
+    delete lay.groups[gid];
+    lay.node = removeLeaf(lay.node, gid);
+  }
+  saveLayout(); A.renderCenter();
+}
 
 /* ══ 中央描画 ══ */
 A.renderCenter = function(){
@@ -257,7 +275,9 @@ function renderLeaf(lay, gid){
     /* DnD: 並べ替え(同 strip)+ 他 pane へは body drop で */
     tb.addEventListener('dragstart', function(ev){
       ev.dataTransfer.setData('text/ade-tab', JSON.stringify({gid: gid, i: i}));
+      document.body.classList.add('ade-tab-drag');   // iframe がドラッグイベントを飲むのを止める
     });
+    tb.addEventListener('dragend', function(){ document.body.classList.remove('ade-tab-drag'); });
     tb.addEventListener('dragover', function(ev){
       ev.preventDefault();
       var r = tb.getBoundingClientRect();
@@ -318,6 +338,10 @@ function renderLeaf(lay, gid){
   });
   var t = g.tabs[g.active];
   if (t) body.appendChild(paneFor(t, lay, gid));
+  else body.appendChild(el('div', 'o-empty',
+    adeIcon('square-split-vertical', 22) +
+    '<div>空のペイン</div><div style="font-size:11px">右上の ＋ で新しいタブ、またはタブをここへドラッグ<br>' +
+    'タブの右クリックで Split right / down</div>'));
   leaf.appendChild(body);
   return leaf;
 }
