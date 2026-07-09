@@ -4,3 +4,4 @@
 .ivy/attachments/*
 !.ivy/attachments/.gitkeep
 __pycache__/
+.ivy/serve.log
