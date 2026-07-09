@@ -1,6 +1,12 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-09 午後 ── 全 repo 展開完了)
+## 現在地(2026-07-09 午後 ── 全 repo 展開完了+UI 刷新 案A 採用)
+UI A/B/C(worker 3体並走: claude/orca/bridgespace)から owner が案A(冷 zinc+accent #4c6ef5・
+機械値等幅)を採用(c19c213)。比較 view は narrative/ へ凍結、変種 server 3口と worktree は撤収済み。
+フォント specimen(.ivy/ivy-review-fonts-20260709.html・内蔵書体 A〜F)が owner の刺し待ち。
+覗き窓の実戦で出た不具合3件(タブ切替の全ペイン頭出し/pruneSel の一時空 state 破壊=reload 全消え/
+registry の worktree 汚染)を修正・bugs/ 記録(8b6ac05)。
+
 owner 号令で ivy を全 repo に展開した。`.lavish`→`.ivy` の一斉改名・過渡期残骸の一掃(旧 serve.sh/
 lavish kernel/:8076 home 残骸)・配線(server/watcher/各 repo CLAUDE.md)・global CLAUDE.md の
 ivy 前提化まで完了。ivy 活性 repo = akatsuki(:8078)/ agentic-engineering(:8077)/ hotaru(:8081)/
