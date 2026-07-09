@@ -632,7 +632,8 @@ function toggleFloat(){
   if (old){ old.remove(); return; }
   var f = el('div');
   f.id = 'adeFloat';
-  f.style.cssText = 'position:fixed;right:24px;bottom:40px;width:560px;height:360px;z-index:10008;' +
+  var W = 560, H = 360;
+  f.style.cssText = 'position:fixed;left:0;top:0;width:' + W + 'px;height:' + H + 'px;z-index:10008;' +
     'background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.4);' +
     'display:flex;flex-direction:column;overflow:hidden';
   f.innerHTML = '<div class="pt-bar" style="cursor:move"><span class="t">Floating Terminal</span>' +
@@ -640,8 +641,36 @@ function toggleFloat(){
     '<div style="flex:1;display:flex"></div>';
   (A.host || document.body).appendChild(f);
   f.querySelector('[data-f="x"]').onclick = function(){ f.remove(); };
+  installFloatDrag(f, f.querySelector('.pt-bar'), W, H);
   fetch('/api/term?name=ade-float' + (A.sel ? '&cwd=' + encodeURIComponent(A.sel) : '')).then(function(r){ return r.json(); }).then(function(j){
     if (j.url){ var fr = document.createElement('iframe'); fr.src = j.url; fr.style.cssText = 'flex:1;border:0'; f.lastElementChild.appendChild(fr); }
+  });
+}
+/* floating terminal を .pt-bar 掴みで移動(installXDrag と同じ mousedown→move→up・localStorage 流儀）。
+   位置は left/top で持ち、画面外に出ないよう viewport に clamp。復元時も現在の窓に対して再 clamp。*/
+function clampFloat(left, top, w, h){
+  var maxL = Math.max(0, window.innerWidth - w), maxT = Math.max(0, window.innerHeight - h);
+  return { left: Math.max(0, Math.min(maxL, left)), top: Math.max(0, Math.min(maxT, top)) };
+}
+function installFloatDrag(f, bar, w, h){
+  var pos = null;
+  try { var saved = JSON.parse(localStorage.getItem('ade-float-pos') || 'null'); if (saved && typeof saved.left === 'number') pos = saved; } catch(e){}
+  if (!pos) pos = { left: window.innerWidth - w - 24, top: window.innerHeight - h - 40 };  /* 既定=旧 right:24/bottom:40 相当 */
+  pos = clampFloat(pos.left, pos.top, w, h);
+  f.style.left = pos.left + 'px'; f.style.top = pos.top + 'px';
+  bar.addEventListener('mousedown', function(ev){
+    if (ev.target.closest('.pt-ib')) return;  /* × ボタン等の上では掴まない */
+    ev.preventDefault();
+    var startX = ev.clientX, startY = ev.clientY, startL = pos.left, startT = pos.top;
+    function mv(e2){
+      pos = clampFloat(startL + (e2.clientX - startX), startT + (e2.clientY - startY), w, h);
+      f.style.left = pos.left + 'px'; f.style.top = pos.top + 'px';
+    }
+    function up(){
+      document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+      try { localStorage.setItem('ade-float-pos', JSON.stringify(pos)); } catch(e){}
+    }
+    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
   });
 }
 
