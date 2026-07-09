@@ -36,8 +36,11 @@
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
 #   GET  /api/xlsxpdf?path=<abs>[&mode=check]  .xlsx を LibreOffice で PDF 化して返す(キャッシュつき。
 #                               変換前に print 設定を矯正〔グリッド線+行列ヘッダ+幅フィット・force_print_layout〕
-#                               → 印刷レイアウト由来の崩れを消し実エンジンの忠実度を残す。iframe は #view=FitH。
+#                               → 印刷レイアウト由来の崩れを消し実エンジンの忠実度を残す。
 #                               check は JSON {ok} だけ。soffice 不在/失敗 → 5xx で表描画に fallback)
+#   GET  /api/xlsximg?path=<abs>[&page=<k>]  上の矯正 PDF を poppler で PNG 化(見た目モードの主経路)。
+#                               引数なし=JSON {ok,pages}、page=k=そのページの PNG。<img width:100%> で
+#                               ペイン幅へ確実同期(viewer の fit 依存を排す)。poppler 不在 → 501 で iframe に fallback
 #   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
 #                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
 #   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)。
@@ -817,6 +820,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_xlsx(qs)
         if parsed.path == "/api/xlsxpdf":
             return self._api_xlsxpdf(qs)
+        if parsed.path == "/api/xlsximg":
+            return self._api_xlsximg(qs)
         if parsed.path == "/api/viewevents":
             return self._api_viewevents(qs)
         if parsed.path == "/file":
@@ -1321,53 +1326,106 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(502, {"error": "xlsx を読めない(scripts/xlsx_to_json.py の出力が不正)"})
 
     SOFFICE = "/Applications/LibreOffice.app/Contents/MacOS/soffice"
+    XLSX_CACHE = os.path.join(os.path.expanduser("~/.cache"), "ivy-xlsxpdf")
+
+    def _ensure_xlsx_pdf(self, path):
+        """xlsx を print 矯正 → LibreOffice で PDF 化し、キャッシュ済み PDF パスと key を返す。
+        失敗時は (None, key, (status, {"error":...})) を返す(呼び手はそれをそのまま返す)。
+        /api/xlsxpdf と /api/xlsximg が共有 ── 二重変換を避ける。"""
+        st = os.stat(path)
+        # キーに print 矯正版マーカを含める ── 旧「素の印刷レイアウト」キャッシュを無効化する
+        key = hashlib.sha256(f"{path}:{st.st_mtime_ns}:{st.st_size}:printlayout1".encode()).hexdigest()[:24]
+        os.makedirs(self.XLSX_CACHE, exist_ok=True)
+        pdf = os.path.join(self.XLSX_CACHE, key + ".pdf")
+        if not os.path.isfile(self.SOFFICE):
+            return "", key, (501, {"error": "LibreOffice が無い(HTML 表描画に fallback)"})
+        if os.path.isfile(pdf):
+            return pdf, key, None
+        workdir = os.path.join(self.XLSX_CACHE, "work-" + key)
+        os.makedirs(workdir, exist_ok=True)
+        try:
+            # 変換前に print 設定を矯正した一時コピーを作る(グリッド線+行列ヘッダ+幅フィット)。
+            # 矯正に失敗したら原本を変換(従来どおり ── 表示できないよりは崩れても出す)。
+            src_for_convert = os.path.join(workdir, "forced.xlsx")
+            try:
+                force_print_layout(path, src_for_convert)
+            except Exception:
+                src_for_convert = path
+            # UserInstallation を毎回分ける ── 常用 LibreOffice のプロファイルロックと衝突しない
+            subprocess.run(
+                [self.SOFFICE, "--headless",
+                 f"-env:UserInstallation=file://{workdir}/profile",
+                 "--convert-to", "pdf", "--outdir", workdir, src_for_convert],
+                capture_output=True, timeout=90)
+            produced = glob.glob(os.path.join(workdir, "*.pdf"))
+            if not produced:
+                return "", key, (502, {"error": "変換に失敗(soffice が PDF を出さなかった)"})
+            shutil.move(produced[0], pdf)
+        except subprocess.TimeoutExpired:
+            return "", key, (502, {"error": "変換がタイムアウト(90s)"})
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
+        return pdf, key, None
 
     def _api_xlsxpdf(self, qs):
-        # xlsx を PDF 化して Chrome 内蔵 viewer に渡す(owner 2026-07-09「pdf と同様の見せ方は
-        # できないのか。ずっと xlsx は崩れていますよ」)── HTML 近似でなく LibreOffice の原型再現。
-        # 変換結果は path+mtime+size キーで一時ディレクトリにキャッシュ。mode=check は JSON で可否だけ返す。
+        # xlsx を PDF 化して Chrome 内蔵 viewer に渡す。mode=check は JSON で可否だけ返す。
         path = os.path.realpath(qs.get("path", [""])[0])
         mode = qs.get("mode", [""])[0]
         if not (under_home(path) and os.path.isfile(path)):
             return self._json(404, {"error": "not a HOME file"})
-        if not os.path.isfile(self.SOFFICE):
-            return self._json(501, {"error": "LibreOffice が無い(HTML 表描画に fallback)"})
-        st = os.stat(path)
-        # キーに print 矯正版マーカを含める ── 旧「素の印刷レイアウト」キャッシュを無効化する
-        key = hashlib.sha256(f"{path}:{st.st_mtime_ns}:{st.st_size}:printlayout1".encode()).hexdigest()[:24]
-        cache_dir = os.path.join(os.path.expanduser("~/.cache"), "ivy-xlsxpdf")
-        os.makedirs(cache_dir, exist_ok=True)
-        pdf = os.path.join(cache_dir, key + ".pdf")
-        if not os.path.isfile(pdf):
-            workdir = os.path.join(cache_dir, "work-" + key)
-            os.makedirs(workdir, exist_ok=True)
-            try:
-                # 変換前に print 設定を矯正した一時コピーを作る(グリッド線+行列ヘッダ+幅フィット)。
-                # 矯正に失敗したら原本を変換(従来どおり ── 表示できないよりは崩れても出す)。
-                src_for_convert = os.path.join(workdir, "forced.xlsx")
-                try:
-                    force_print_layout(path, src_for_convert)
-                except Exception:
-                    src_for_convert = path
-                # UserInstallation を毎回分ける ── 常用 LibreOffice のプロファイルロックと衝突しない
-                subprocess.run(
-                    [self.SOFFICE, "--headless",
-                     f"-env:UserInstallation=file://{workdir}/profile",
-                     "--convert-to", "pdf", "--outdir", workdir, src_for_convert],
-                    capture_output=True, timeout=90)
-                produced = glob.glob(os.path.join(workdir, "*.pdf"))
-                if not produced:
-                    return self._json(502, {"error": "変換に失敗(soffice が PDF を出さなかった)"})
-                shutil.move(produced[0], pdf)
-            except subprocess.TimeoutExpired:
-                return self._json(502, {"error": "変換がタイムアウト(90s)"})
-            finally:
-                shutil.rmtree(workdir, ignore_errors=True)
+        pdf, _key, err = self._ensure_xlsx_pdf(path)
+        if err:
+            return self._json(err[0], err[1])
         if mode == "check":
             return self._json(200, {"ok": True})
         data = open(pdf, "rb").read()
         self.send_response(200)
         self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    PDFTOPPM = shutil.which("pdftoppm")
+
+    def _api_xlsximg(self, qs):
+        # xlsx を PDF 化 → poppler(pdftoppm)で各ページを PNG にラスタライズして返す。
+        # 見た目モードの主経路 ── <img width:100%> にすればブラウザ viewer の fit 依存を排し、
+        # 確実にペイン幅へ同期する(#view=FitH を無視する viewer 対策・owner 2026-07-09「めっちゃ細い」)。
+        # 引数なし = JSON {ok, pages} でページ数。page=<k> = そのページ(1始まり)の PNG。
+        path = os.path.realpath(qs.get("path", [""])[0])
+        page = qs.get("page", [""])[0]
+        if not (under_home(path) and os.path.isfile(path)):
+            return self._json(404, {"error": "not a HOME file"})
+        ppm = self.PDFTOPPM
+        if not ppm:
+            return self._json(501, {"error": "poppler(pdftoppm)が無い(PDF iframe に fallback)"})
+        pdf, key, err = self._ensure_xlsx_pdf(path)
+        if err:
+            return self._json(err[0], err[1])
+        img_dir = os.path.join(self.XLSX_CACHE, "img-" + key)
+        done = os.path.join(img_dir, ".done")
+        if not os.path.isfile(done):
+            os.makedirs(img_dir, exist_ok=True)
+            try:
+                # 200dpi ── 900〜1600px 幅のペインで潰れず、拡大しても実用的。全ページを一括描画。
+                subprocess.run([ppm, "-png", "-r", "200", pdf, os.path.join(img_dir, "p")],
+                               capture_output=True, timeout=120)
+                open(done, "w").close()
+            except subprocess.TimeoutExpired:
+                return self._json(502, {"error": "画像化がタイムアウト(120s)"})
+        pages = sorted(glob.glob(os.path.join(img_dir, "p*.png")))
+        if not page:
+            return self._json(200, {"ok": True, "pages": len(pages)})
+        try:
+            idx = int(page) - 1
+        except ValueError:
+            return self._json(400, {"error": "page は整数"})
+        if idx < 0 or idx >= len(pages):
+            return self._json(404, {"error": "page 範囲外"})
+        data = open(pages[idx], "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
