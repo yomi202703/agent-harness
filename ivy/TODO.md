@@ -6,7 +6,7 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 
 ## Active(優先順)
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
-- P0 gate→grill bridge の実戦1周(v1 実装済み 2026-07-09 未明・decisions 参照: ask→即 gate 化→木に live 節→resolve で消える、をダミーで実証済み)── 残り = 本物の worker で1周(main が配る→worker が詰まって ask→owner が木で刺す→main が畳んで resolve→完走→回収)。他 repo の view(cross-origin)対応は保留。
+- P0 gate→grill bridge 実戦1周の完走(v3 まで実装済み: ask→gate→watch_gates が main を起こす→triage〔枠だけ escalate で木へ・他は main 即答〕→v2 自動 resolve。w2 の実質問1件を main 即答で処理済み)── 残り = w2 の完了確認→diff 現物読み→採用/棄却。他 repo の view(cross-origin)対応は保留。
 - P1 dogfooding-2 ── main(私)が ADE を実行プールとして常用: 分解できる在庫を daemon API 直で配り、diff 現物読み→採用/棄却。bridge の実戦検証を兼ねる。
 - P2 ADE 残在庫(格下げ 2026-07-09)── タブ DnD ゴースト・ports 検出・agent 設定・floating panel 移動。[覗き窓として使って痛みが出たら]※hunk 単位 stage は orca 自体に無い→ won't do 候補。
 - P1 専用シェル(localhost ブラウザ)── 方向確定+hotaru は無視して OK(owner)。順序は任された→ ADE の中身の後(そのまま載る)。scope=webview+xterm.js・Tabby 機能移植(workspace タブ/glow/IME fix)・ペイン tear-out。

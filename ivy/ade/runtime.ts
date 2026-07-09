@@ -50,6 +50,8 @@ export type TmuxRuntimeOptions = {
   // worker の起動コマンドを差し替える(orca の複数 provider の器)。既定 = claude+hook 注入。
   // 指定時は hook/transcript(claude 固有)が効かない ── 状態は tmux 生存のみになる。
   workerCmd?: string
+  // worker のモデル。既定 'opus'(owner 決定 2026-07-09: fable は token 消費が重い)。
+  model?: string
 }
 
 export class TmuxRuntime implements CoordinatorRuntime {
@@ -59,6 +61,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
   private coordinatorHandle?: string
   private workerLaunch: 'claude' | 'shell'
   private workerCmd?: string
+  private model: string
   private log: (msg: string) => void
   readonly terminals: TerminalStore
   readonly lineage: LineageStore
@@ -72,6 +75,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
     this.coordinatorHandle = opts.coordinatorHandle
     this.workerLaunch = opts.workerLaunch ?? 'claude'
     this.workerCmd = opts.workerCmd
+    this.model = opts.model ?? 'opus'
     this.log = opts.onLog ?? (() => {})
     this.terminals = new TerminalStore()
     this.lineage = new LineageStore()
@@ -167,7 +171,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
       await tmux('send-keys', '-t', `${session}`, envPrefix, 'Enter')
     } else {
       const cmd = this.workerCmd ??
-        `claude --settings ${HOOK_SETTINGS_PATH} --permission-mode ${this.permissionMode}`
+        `claude --settings ${HOOK_SETTINGS_PATH} --permission-mode ${this.permissionMode} --model ${this.model}`
       const launch = envPrefix + 'exec ' + cmd
       await tmux('send-keys', '-t', `${session}`, launch, 'Enter')
       // claude の TUI が入力を受けられるまで待つ(shell のままなら失敗)

@@ -93,6 +93,18 @@ type Automation = {
 }
 const AUTOMATIONS_PATH = `${ADE_HOME}/automations.json`
 
+// ── gate escalation 台帳(bridge v3・2026-07-09)──
+// worker の gate はまず main(AI)が受けて triage する。人間の枠(framework/制約)に関わるものだけ
+// main が /gate/escalate で印を付け、grill 木の bridge は escalated のみを表示する。
+const ESCALATED_PATH = `${ADE_HOME}/escalated.json`
+function loadEscalated(): string[] {
+  try { return JSON.parse(readFileSync(ESCALATED_PATH, 'utf-8')) as string[] } catch { return [] }
+}
+function saveEscalated(ids: string[]): void {
+  writeFileSync(ESCALATED_PATH + '.tmp', JSON.stringify(ids))
+  renameSync(ESCALATED_PATH + '.tmp', ESCALATED_PATH)
+}
+
 function loadAutomations(): Automation[] {
   try {
     return JSON.parse(readFileSync(AUTOMATIONS_PATH, 'utf-8')) as Automation[]
@@ -163,6 +175,7 @@ function startRun(opts: {
   pollIntervalMs?: number
   workerLaunch?: 'claude' | 'shell'
   workerCmd?: string
+  model?: string
 }): RunHolder {
   const coordinatorHandle = 'coordinator'
   const row = db.createCoordinatorRun({
@@ -185,6 +198,7 @@ function startRun(opts: {
     coordinatorHandle,
     ...(opts.workerLaunch ? { workerLaunch: opts.workerLaunch } : {}),
     ...(opts.workerCmd ? { workerCmd: opts.workerCmd } : {}),
+    ...(opts.model ? { model: opts.model } : {}),
     onLog
   })
   const coordinator = new Coordinator(db, runtime, {
@@ -399,10 +413,16 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/gates') {
       const taskId = url.searchParams.get('taskId') ?? undefined
       const status = url.searchParams.get('status') ?? undefined
-      send(res, 200, { gates: db.listGates({
+      const escalated = url.searchParams.get('escalated')   // '1'=木に出す分だけ / '0'=main の triage 待ちだけ
+      let gates = db.listGates({
         ...(taskId ? { taskId } : {}),
         ...(status ? { status: status as 'pending' | 'resolved' | 'timeout' } : {})
-      }) })
+      })
+      if (escalated === '1' || escalated === '0') {
+        const ids = new Set(loadEscalated())
+        gates = gates.filter((g) => ids.has(g.id) === (escalated === '1'))
+      }
+      send(res, 200, { gates })
       return
     }
 
@@ -426,7 +446,8 @@ const server = createServer(async (req, res) => {
         permissionMode: body.permissionMode,
         pollIntervalMs: body.pollIntervalMs,
         ...(body.workerLaunch ? { workerLaunch: body.workerLaunch } : {}),
-        ...(body.workerCmd ? { workerCmd: body.workerCmd } : {})
+        ...(body.workerCmd ? { workerCmd: body.workerCmd } : {}),
+        ...(body.model ? { model: String(body.model) } : {})
       })
       send(res, 200, { runId: holder.runId })
       return
@@ -443,6 +464,7 @@ const server = createServer(async (req, res) => {
         repoRoot,
         permissionMode: body.permissionMode ?? 'bypassPermissions',
         ...(body.workerCmd ? { workerCmd: String(body.workerCmd) } : {}),
+        ...(body.model ? { model: String(body.model) } : {}),   // 既定は runtime 側の 'opus'
         onLog: (m) => console.log(`[spawn] ${m}`)
       })
       // body.worktreePath 指定 = 既存 worktree への追い agent(orca の 1 worktree N agents)
@@ -504,6 +526,15 @@ const server = createServer(async (req, res) => {
       }
       holder.coordinator.stop()
       send(res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'POST' && path === '/gate/escalate') {
+      // main の triage: この gate は人間の枠の問題 ── grill 木に出す
+      const gid = String(body.gateId ?? '')
+      if (!gid) { send(res, 400, { error: 'gateId が要る' }); return }
+      const ids = loadEscalated()
+      if (!ids.includes(gid)) { ids.push(gid); saveEscalated(ids) }
+      send(res, 200, { ok: true, escalated: ids })
       return
     }
     if (req.method === 'POST' && path === '/gate/resolve') {

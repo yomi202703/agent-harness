@@ -44,6 +44,10 @@
 - fold と個数指定の決定(凍結)→ narrative/2026-07-07_decision-physical-fold.html・narrative/2026-07-07_decision-grill-count.html
 - founding〜P1 の詳細決定は _dev/decisions.md に要約済み(原文の throughline/_dev/decisions.md は fold で削除・git 履歴に残る)。
 
-## gate-bridge(worker の質問の畳み・2026-07-09/v2 同日)
-- 刺し→worker への返しは serve が自動でやる(v2: /save が *.strikes.md 内の [gate_...]+メモを検出し、pending gate を刺し原文で即 resolve ── main の言い換えを挟まない)。
-- main が wake したら: gate 刺しは「記録だけ」畳む(decisions/木への反映)。メモ無しの刺し(範囲選択のみ)は自動転送されないので main が解釈して resolve する。木の HTML は触らない ── 節は台帳の窓。canonical は templates/gate-bridge.js(rebake step5 が焼く)。
+## gate-bridge(worker の質問の triage・v3 2026-07-09 朝で確定)
+- 宛先は main(owner 決定: 「agent の疑問はまず実装を最も理解している main に投げ、人間に聞くべきは枠(framework/制約)だけ」)。流れ: worker ask → gate(escalated=0)→ scripts/watch_gates.sh が main を起こす → main が triage:
+  - 枠・好みの本丸 → `POST /api/ade/gate/escalate {gateId}` で木に出す(+chat で owner に一言)。owner の刺しは v2 の自動 resolve(/save)が逐語で返す ── main は記録だけ畳む。
+  - それ以外 → main が `POST /api/ade/gate/resolve {gateId, resolution}` でベスト案を即答(「(main の判断)」プレフィクス+理由)。重要なら decisions に記録。
+- セッション開始時: watch_strikes.sh と並んで watch_gates.sh も background task で張る(どちらも exit=通知・nohup 禁止)。
+- worker の既定モデルは opus(owner 決定 2026-07-09: fable は token 消費が重い)── runtime.ts が焼く。spawn/run の body.model で上書き可。
+- 木の HTML は触らない ── 節は台帳の窓(escalated のみ表示)。canonical は templates/gate-bridge.js(rebake step5 が焼く)。

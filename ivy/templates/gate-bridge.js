@@ -42,7 +42,7 @@
   }
 
   function tick(){
-    fetch('/api/ade/gates?status=pending').then(function(r){ return r.json(); }).then(function(j){
+    fetch('/api/ade/gates?status=pending&escalated=1').then(function(r){ return r.json(); }).then(function(j){
       render(j.gates || []);
     }).catch(function(){ /* 別 origin / daemon 停止 ── 黙る(v1 の設計) */ });
     setTimeout(tick, 15000);
