@@ -1,12 +1,12 @@
 // tmux+git runtime の e2e ── 実 tmux/worktree に対して MY code を通す(claude には依存しない)。
 // 検証: worktree 作成+隔離検証・paste でのファイル書込・CLI→daemon の worker_done・
 //       adopt(parent へ no-ff merge)・cleanup(worktree/session 除去)。
-// 使い方: node ade/e2e_runtime.ts <scratch-dir>  (scratch-dir は空でよい・中に repo を作る)
+// 使い方: node tests/e2e_runtime.ts <scratch-dir>  (scratch-dir は空でよい・中に repo を作る)
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { TmuxRuntime } from './runtime.ts'
+import { TmuxRuntime } from '../ade/runtime.ts'
 
 function sh(cmd: string, cwd: string): string {
   return execFileSync('sh', ['-c', cmd], { cwd, encoding: 'utf-8' }).trim()

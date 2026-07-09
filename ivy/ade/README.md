@@ -42,9 +42,9 @@ vendor は改変しない。ivy 側の翻訳は全て vendor の「外」(runtim
 - `-t '=name'`(完全一致 prefix)は `display-message` の pane 解決を空にする ── session 名は素で渡す。
 （詳細な症状は bugs/2026-07-08_*.md）
 
-## e2e(全層 green・2026-07-08)
-- `e2e_fake.ts` … orca core loop(DAG 昇格・dispatch・worker_done・retry・収束)を fake runtime で。
-- `e2e_runtime.ts` … 実 tmux/git に対して worktree 隔離+系譜・paste commit・adopt・cleanup。
+## e2e(全層 green・2026-07-08。置き場 = ivy/tests/)
+- `tests/e2e_fake.ts` … orca core loop(DAG 昇格・dispatch・worker_done・retry・収束)を fake runtime で。
+- `tests/e2e_runtime.ts` … 実 tmux/git に対して worktree 隔離+系譜・paste commit・adopt・cleanup。
 - 実 agent 1周 … 実 claude を worktree に spawn → greeting.txt を commit → `orca orchestration send
   worker_done` が CLI shim 経由で台帳へ → coordinator 収束 → adopt(parent へ merge)→ cleanup。
 - ブラウザ … `🐋 ADE` タブが台帳を描画(scratchpad/e2e_ade.py)。

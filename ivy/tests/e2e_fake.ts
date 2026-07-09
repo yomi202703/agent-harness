@@ -1,8 +1,8 @@
 // coordinator ループの e2e(fake runtime)── 実 agent を立てずに台帳の配線を通しで検証する。
 // 検証項目: DAG 昇格・dispatch・worker_done での完了・依存解決・収束・回線遮断(3回失敗→failed)。
-import { OrchestrationDb } from './vendor/main/runtime/orchestration/db.ts'
-import { Coordinator } from './vendor/main/runtime/orchestration/coordinator.ts'
-import type { CoordinatorRuntime } from './vendor/main/runtime/orchestration/coordinator.ts'
+import { OrchestrationDb } from '../ade/vendor/main/runtime/orchestration/db.ts'
+import { Coordinator } from '../ade/vendor/main/runtime/orchestration/coordinator.ts'
+import type { CoordinatorRuntime } from '../ade/vendor/main/runtime/orchestration/coordinator.ts'
 
 const log: string[] = []
 const onLog = (m: string) => log.push(m)
