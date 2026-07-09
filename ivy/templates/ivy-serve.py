@@ -6,7 +6,10 @@
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
 # 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
-#   GET  /, /workbench.html    workbench.html を毎リクエスト読んで返す(キャッシュしない・
+#   GET  /                     索引 ── いま立っている全部(repo カード・live server・worker 数)。
+#   GET  /<repo名>              その repo に固定した workbench(IVY_SCOPE 焼き込み・人は repo を変更できない。
+#                               owner 決定 2026-07-09「repo 指定は main・変更は URL でだけ」)
+#   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない・
 #                               刺し層マーカーを strike-layer.js で、ADE 画面マーカー
 #                               <!-- ivy:ade-screen --> を ade-screen.js で配信時展開)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
@@ -405,7 +408,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_workbench(self):
+    def _serve_workbench(self, scope=None):
+        # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
         wb_path = os.path.expanduser("~/.claude/skills/ivy/templates/workbench.html")
         try:
             with open(wb_path, "rb") as f:
@@ -448,6 +452,63 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:ade-screen[^>]*-->.*?<!-- /ivy:ade-screen -->",
                           lambda _: ade_repl, html, flags=re.S)
             data = html.encode("utf-8")
+        if scope is not None:
+            html = data.decode("utf-8")
+            inj = ("<script>window.IVY_SCOPE = %s;</script>"
+                   % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
+            html = html.replace("<body>", "<body>\n" + inj, 1)
+            data = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _serve_index(self):
+        # GET / = 索引(owner 2026-07-09: root は「いま立っている全部を確認できる場所」)。
+        # repo 固定の workbench は /<repo名>。従来の全画面は /workbench.html に残る。
+        repos = find_repos()
+        servers = scan_servers()
+        ade_terms = []
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{ADE_PORT}/state")
+            with urllib.request.urlopen(req, timeout=2) as r:
+                st = json.loads(r.read().decode("utf-8"))
+                ade_terms = st.get("terminals", [])
+        except Exception:
+            pass
+        by_port = {}
+        for s in servers:
+            for v in s.get("views", []):
+                by_port.setdefault(s.get("port"), []).append(v)
+        rows = []
+        for rp in repos:
+            name = os.path.basename(rp["path"])
+            views = rp.get("views", [])
+            workers = [t2 for t2 in ade_terms if t2.get("repoRoot", "").startswith(rp["path"])]
+            rows.append((name, rp["path"], len(views), len(workers)))
+        rows.sort(key=lambda r: (-(r[2] + r[3]), r[0]))
+        items = "".join(
+            f'<a class="card" href="/{htmllib.escape(n)}"><b>{htmllib.escape(n)}</b>'
+            f'<span>{htmllib.escape(p2)}</span>'
+            f'<span class="m">view {nv} ・ worker {nw}</span></a>'
+            for n, p2, nv, nw in rows)
+        live = "".join(
+            f'<li>:{s.get("port")} ── {len(s.get("views", []))} views({htmllib.escape(s.get("dir", ""))})</li>'
+            for s in servers)
+        page = ("<!doctype html><meta charset='utf-8'><title>ivy index</title>"
+                "<style>body{font-family:-apple-system,sans-serif;max-width:860px;margin:40px auto;padding:0 20px;color:#111}"
+                "h1{font-size:20px} .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}"
+                ".card{display:flex;flex-direction:column;gap:4px;border:1px solid #ddd;border-radius:10px;padding:12px 14px;"
+                "text-decoration:none;color:inherit} .card:hover{background:#f6f6f6} .card span{font-size:11px;color:#777;"
+                "overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .card .m{color:#444}"
+                "ul{font-size:12px;color:#555} .note{font-size:12px;color:#777;margin:6px 0 18px}</style>"
+                "<h1>ivy ── いま立っているもの</h1>"
+                "<div class='note'>repo を開く = /&lt;repo名&gt;(その repo に固定・変更は URL でだけ)。"
+                "従来の全画面は <a href='/workbench.html'>/workbench.html</a>。</div>"
+                f"<div class='grid'>{items}</div>"
+                f"<h1 style='margin-top:28px'>live view servers</h1><ul>{live or '<li>なし</li>'}</ul>")
+        data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -571,8 +632,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if parsed.query:
                 rest += "?" + parsed.query
             return self._ade_proxy(rest)
-        if parsed.path in ("/", "/workbench.html"):
+        if parsed.path == "/":
+            return self._serve_index()
+        if parsed.path == "/workbench.html":
             return self._serve_workbench()
+        # /<repo名> = その repo に固定した workbench(1階層・英数と -_. のみ)
+        m_scope = re.fullmatch(r"/([A-Za-z0-9._-]+)", parsed.path)
+        if m_scope and not parsed.path.endswith(".html"):
+            name = m_scope.group(1)
+            for rp in find_repos():
+                if os.path.basename(rp["path"]) == name:
+                    return self._serve_workbench(scope={"name": name, "path": rp["path"]})
         if parsed.path == "/api/scan":
             return self._json(200, {"servers": scan_servers()})
         if parsed.path == "/api/repos":

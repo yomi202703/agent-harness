@@ -55,6 +55,12 @@ var esc = A.esc, el = A.el;
 A.renderSidebar = function(){
   var host = A.els.sidebar;
   var projects = A.model();
+  /* URL scope(/<repo名>)── ADE もその repo だけに絞る(owner 2026-07-09) */
+  if (window.IVY_SCOPE){
+    Object.keys(projects).forEach(function(r2){
+      if (r2 !== window.IVY_SCOPE.path) delete projects[r2];
+    });
+  }
   var roots = Object.keys(projects).sort();
   var h = '';
 

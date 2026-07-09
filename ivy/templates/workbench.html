@@ -732,6 +732,13 @@
   function loadRepos(){
     fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
       repos = j.repos || [];
+      /* URL scope(/<repo名>)── 人は repo を変更できない(owner 2026-07-09)。select は表示専用に封印 */
+      if (window.IVY_SCOPE){
+        repos = repos.filter(function(rp){ return rp.path === window.IVY_SCOPE.path; });
+        if (!repos.length) repos = [{name: window.IVY_SCOPE.name, path: window.IVY_SCOPE.path, views: []}];
+        repoSelectEl.disabled = true;
+        repoSelectEl.title = 'この workbench は ' + window.IVY_SCOPE.name + ' に固定(変更は URL でだけ)';
+      }
       repoSelectEl.innerHTML = '';
       repos.forEach(function(rp){
         var op = document.createElement('option'); op.value = rp.path;
