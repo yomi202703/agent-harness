@@ -241,13 +241,33 @@ function poll(){
     });
     try {
       if (A._deepSel){ var d = A._deepSel; A._deepSel = null; A.select(d); }
-      if (A.mounted && A.visible()) A.renderAll();
+      /* ポーリングでは全再描画しない ── 3秒ごとの innerHTML 総入れ替えはチカチカ+スクロール喪失の
+         原因だった(owner 2026-07-09 朝)。state の要約が変わった時だけ sidebar/statusbar を描き直す。
+         center(タブ/pane)と rightbar はユーザー操作時のみ描く(chat pane は自前ポーリング)。 */
+      else if (A.mounted && A.visible()){
+        var sig = stateSig(s);
+        if (sig !== A._sig){
+          A._sig = sig;
+          if (A.renderSidebar && A.sidebarOpen) A.renderSidebar();
+          if (A.renderStatusbar) A.renderStatusbar();
+        }
+      }
       updateAttention(s);
     } catch (err) {
       console.error('[ade] render error:', err);   // 握り潰すと「空のまま沈黙」になる(2026-07-08 実測)
     }
   }).catch(function(){ /* daemon 落ち: statusbar が表示する */ });
   A.pollTimer = setTimeout(poll, 3000);
+}
+/* 「見た目に効く state」だけの要約 ── これが変わらない限り再描画しない */
+function stateSig(s){
+  return JSON.stringify({
+    a: (s.agents || []).map(function(a){ return a.handle + ':' + a.state; }),
+    t: (s.terminals || []).map(function(t){ return t.handle + ':' + (t.title || ''); }),
+    g: (s.gates || []).filter(function(g){ return g.status === 'pending'; }).map(function(g){ return g.id; }),
+    r: (s.runs || []).map(function(r){ return (r.runId || '') + ':' + (r.status || ''); }),
+    u: Object.keys(A.unread).length
+  });
 }
 /* 画面タブの glow(要対応 agent がいれば注記画面にいても光る)── shell の .screen-tab を直接叩く */
 function updateAttention(s){
@@ -369,6 +389,7 @@ function installXDrag(g, target, min, max, storeKey, fromRight){
 /* ══ 9. renderAll(面ごとの描画は各モジュールが A に生やす)══ */
 A.renderAll = function(){
   if (!A.mounted) return;
+  if (A.state) A._sig = stateSig(A.state);   // 直後の poll が二重描画しないように
   A.els.sidebar.style.display = A.sidebarOpen ? '' : 'none';
   document.getElementById('oSbGutter').style.display = A.sidebarOpen ? '' : 'none';
   var showRight = A.rightOpen && A.view === 'terminal';

@@ -124,7 +124,12 @@ A.renderSidebar = function(){
     '<button type="button" class="sb-ib" data-act="locate" title="現在の workspace へスクロール">' + adeIcon('crosshair', 14) + '</button>' +
   '</div></div>';
 
+  /* スクロール位置を再描画で失わない(3秒 poll 由来の再描画でも同じ) */
+  var oldList = host.querySelector('.sb-list');
+  var keepScroll = oldList ? oldList.scrollTop : 0;
   host.innerHTML = h;
+  var newList = host.querySelector('.sb-list');
+  if (newList) newList.scrollTop = keepScroll;
 
   /* ── ハンドラ ── */
   host.querySelectorAll('[data-nav]').forEach(function(b){

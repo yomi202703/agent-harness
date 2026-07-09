@@ -489,8 +489,15 @@ function pollChat(p, t){
       if (st === 'working') h += '<div class="nc-typing"><i></i><i></i><i></i></div>';
       if (!h) h = '<div class="o-empty">' + adeIcon('message-square', 24) + '<div>Start a chat with the agent</div>' +
         '<div style="font-size:11px">Ask the agent to inspect code, explain output, or make a change.</div></div>';
-      inner.innerHTML = h;
-      if (atBottom) list.scrollTop = list.scrollHeight;
+      /* 差分がある時だけ入れ替える ── 3秒ごとの総入れ替えはチカチカ+スクロール喪失の原因
+         (owner 2026-07-09 朝)。読んでいる途中(atBottom でない)はスクロール位置を保存して戻す。 */
+      if (h !== p._ncLast){
+        p._ncLast = h;
+        var keep = list.scrollTop;
+        inner.innerHTML = h;
+        if (atBottom) list.scrollTop = list.scrollHeight;
+        else list.scrollTop = keep;
+      }
       p.querySelector('.nc-approval').style.display = st === 'permission' ? '' : 'none';
       var send = p.querySelector('.send');
       send.classList.toggle('stop', st === 'working');
