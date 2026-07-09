@@ -137,9 +137,8 @@
         <div class="a"><span class="you">owner「小ささ、では決めない方が良い。どんどん実装しyolo modeでe2eまで走らせるべきですね。」</span>(2026-07-08)→ 1手目を選ぶ前提ごと棄却。全系統を一気に組み、実 fan-out タスクで e2e(spawn→台帳→worktree→比較→採用→回収)まで走らせる。</div></div>
       <div class="node done" data-k="Q-ade-inventory"><div class="q">第7波後の残在庫、どの順で掘る? ── 決着: 残在庫ごと格下げ・ADE の使い手を再定義(owner 2026-07-09)</div>
         <div class="a"><span class="you">owner「こっちの画面は AI が使う前提でもいい。人間が操作するのが想像しづらい。worktree なども AI が操作した方が良くね? /handoff みたいに、main が worker を生成し、動き始めたところで私とそいつらが grill をある程度行い、tree が実ったら main に返して実装計画。振り分けはあなたの役目」</span>(2026-07-09)→ 決着は選択肢の外: ADE = AI の実行プール+人の覗き窓。操作 UI への投資を止め、残在庫は P2 へ格下げ。振り分け = main(発注・統合・回収)/ worker(実行・gate で質問)/ owner(枠と好み・触るのは ivy の view だけ)。詳細 _dev/decisions.md 2026-07-09。</div></div>
-      <div class="node open" data-k="Q-gate-bridge"><div class="q">gate→grill bridge: worker の質問は「どの木」に実らせる?(新 P0・2026-07-09)</div>
-        <div class="a">配線の全体: worker が詰まる → decision gate を上げる → ivy の面に自動転記 → owner が刺す → main が畳んで gate resolve で worker に返す。転記先の設計だけ人の好みが要る。</div>
-        <div class="opt">(a) 対象 repo の常設 grill 木に「worker の質問」節が生える(ivy 作業なら decision-ivy-dogfooding ── 1枚ルールに沿う)/ (b) run ごとに専用 grill view を焼く(枠 grill と同じ紙に実る・終われば凍結)/ (c) まず chat 面に流して足りなければ木へ</div></div>
+      <div class="node done" data-k="Q-gate-bridge"><div class="q">gate→grill bridge ── 決着(v3・owner 2026-07-09 朝): 宛先は main・木に出すのは「枠」だけ</div>
+        <div class="a"><span class="you">owner「agent の疑問とか意思決定は基本的にあなた(最も実装を理解している、そして tree で人間エスカレーションする対象は framework, 制約についてであると知っている)に投げて、あなたが人間に聞くべきと判断したものを tree、そうでないものはあなたがベスト案を提案し回答」+「model は opus が良い(fable は token 消費がエグい)」</span>→ 実装済み: worker ask → gate → watch_gates.sh が main を起こす → main が triage(枠だけ /gate/escalate で木へ・他は即答)→ 木に出た分は刺しが v2 で逐語・即時に返る。worker 既定モデル = opus(spawn/run の model で上書き可)。選択肢 (a)常設の木 は「escalated のみ表示」の形で採用。初例 = w2 の「検知時の挙動」を main が即答(a: orca 準拠)。</div></div>
       <div class="node open" data-k="Q-hunk-stage"><div class="q">hunk 単位 stage は won't do にして良い?(解析の結果 orca 自体に存在しなかった)</div>
         <div class="a">事実: orca の stage 粒度はファイル単位+セクション一括のみ(SourceControl.tsx 全走査で hunk 系コード無し・2026-07-08 解析)。「丸パクリ」の枠内では作らないのが忠実。作るなら orca 超えの独自拡張になる。</div>
         <div class="opt">(a) won't do(ファイル単位で足りる・decisions に記録して在庫から消す)/ (b) orca 超えで実装する(diff ビューに hunk ボタンを足す)</div></div>
