@@ -50,7 +50,7 @@ var A = window.ADE;
   border-radius:4px;pointer-events:none;display:none}
 .wb-drop .nl{position:absolute;bottom:8px;left:8px;background:var(--popover);border:1px solid var(--border);
   border-radius:4px;padding:2px 6px;font-size:10px}
-body.ade-tab-drag .pane-el iframe{pointer-events:none}
+body.ade-tab-drag iframe{pointer-events:none}
 /* pane title bar(orca 24px・mono 13px)*/
 .pt-bar{display:flex;align-items:center;height:24px;min-height:24px;padding:0 8px;gap:6px;
   font-size:13px;font-family:var(--font-mono);color:color-mix(in srgb,var(--foreground) 64%,transparent);

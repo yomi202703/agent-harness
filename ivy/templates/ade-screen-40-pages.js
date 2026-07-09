@@ -661,6 +661,7 @@ function installFloatDrag(f, bar, w, h){
   bar.addEventListener('mousedown', function(ev){
     if (ev.target.closest('.pt-ib')) return;  /* × ボタン等の上では掴まない */
     ev.preventDefault();
+    document.body.classList.add('ade-tab-drag');   /* iframe が mousemove を飲むのを止める(タブ DnD と同じ手) */
     var startX = ev.clientX, startY = ev.clientY, startL = pos.left, startT = pos.top;
     function mv(e2){
       pos = clampFloat(startL + (e2.clientX - startX), startT + (e2.clientY - startY), w, h);
@@ -668,6 +669,7 @@ function installFloatDrag(f, bar, w, h){
     }
     function up(){
       document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up);
+      document.body.classList.remove('ade-tab-drag');
       try { localStorage.setItem('ade-float-pos', JSON.stringify(pos)); } catch(e){}
     }
     document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
