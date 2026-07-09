@@ -14,10 +14,11 @@ consult-cockpit(:8080)/ ivy 本体(:8090)。休眠 repo は global CLAUDE.md + r
 が番が来た時にカバーする。詳細 = _dev/decisions.md 2026-07-09 午後。
 
 ## 何が動くか
-- ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent・agent 行は中央ペイン木へ
-  ドラッグ可=chat タブが開く/分割で 2体並置・⌘クリックで複製新タブ)・タブ+ペイン分割(移動/分割/DnD
-  ゴースト)・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→steer)・⌘J・
-  Ports(statusbar 🔌+右バー)・floating terminal(ドラッグ移動)。deep-link #ade=<worktreePath>。
+- ADE 画面(orca renderer 写し・操作者は AI): sidebar は agent フラット行が既定(データ階層は repo→worktree→agent・
+  2体以上同居の worktree だけ入れ子)・クリック=今のタブ空間にタブ追加/フォーカス(VSCode 流)・ドラッグでも
+  開ける(5ゾーン分割・⌘クリックで複製)・タブ木は scope に1本(どの worktree の agent も同居)・右パネルは
+  active タブの worktree に追従・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→
+  steer)・⌘J・Ports(statusbar 🔌+右バー)・floating terminal。deep-link #ade=<worktreePath>。
 - gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは
   /save が逐語・即時で worker に返す。worker 既定モデル = opus。
 - 注記画面(lavish 代替): 刺し層 gen=14(Conversation=repo 横断1枚)・中:右 1:1 既定・
