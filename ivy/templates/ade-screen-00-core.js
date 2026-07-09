@@ -287,6 +287,11 @@ function poll(){
    選択が今のモデル(scope 内)に実在しなければ捨てる。 */
 function pruneSel(){
   if (!A.sel) return;
+  /* 一時的に空の state(daemon 立ち上げ直後・台帳読み損ね)で選択を破棄しない ──
+     「worktree が消えた」と断定できるのは terminal/lineage が1件でも載っている state だけ。
+     ここで消すと localStorage(選択)ごと飛び、reload 後の画面が空になる(bugs/ 2026-07-09)。 */
+  var s = A.state || {};
+  if (!(s.terminals || []).length && !Object.keys(s.lineage || {}).length) return;
   var projects = A.model();
   if (window.IVY_SCOPE){
     Object.keys(projects).forEach(function(r){ if (r !== window.IVY_SCOPE.path) delete projects[r]; });

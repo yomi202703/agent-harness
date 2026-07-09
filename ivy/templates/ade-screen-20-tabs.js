@@ -257,13 +257,35 @@ A.renderCenter = function(){
   if (A.view !== 'terminal'){ A.renderPage(c); return; }   // 40-pages
   if (!A.sel){ A.renderLanding(c); return; }               // 40-pages
   var lay = A.layout();
-  /* pane cache を退避してから作り直す */
+  /* pane cache を退避してから作り直す。DOM から外すと全スクロール位置が 0 に戻るため、
+     退避前に位置を要素に記録し(detach 中は 0 しか読めないので接続中のみ更新)、
+     再マウント後に復元する ── タブ切替のたび全ペインが頭出しされるのを防ぐ。
+     chat のように底に張り付いていた scroller は復元も底へ(幅変化で scrollHeight がずれるため)。 */
+  Object.keys(paneCache).forEach(function(id){
+    var p = paneCache[id];
+    if (!p.isConnected) return;
+    p.querySelectorAll('*').forEach(function(n){
+      if (n.scrollTop > 0 || n.scrollLeft > 0)
+        n._scpos = {top: n.scrollTop, left: n.scrollLeft,
+                    bottom: n.scrollHeight - n.scrollTop - n.clientHeight < 80};
+      else if (n._scpos) delete n._scpos;   // 明示的に頭まで戻した状態も尊重する
+    });
+  });
   var stash = document.createDocumentFragment();
   Object.keys(paneCache).forEach(function(id){ if (paneCache[id].parentNode) stash.appendChild(paneCache[id]); });
   c.innerHTML = '';
   var root = el('div', 'wb-root');
   root.appendChild(renderNode(lay, lay.node));
   c.appendChild(root);
+  Object.keys(paneCache).forEach(function(id){
+    var p = paneCache[id];
+    if (!p.isConnected) return;
+    p.querySelectorAll('*').forEach(function(n){
+      if (!n._scpos) return;
+      n.scrollTop = n._scpos.bottom ? n.scrollHeight : n._scpos.top;
+      n.scrollLeft = n._scpos.left;
+    });
+  });
 };
 function renderNode(lay, node){
   if (node.type === 'leaf') return renderLeaf(lay, node.groupId);

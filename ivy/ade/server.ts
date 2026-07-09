@@ -110,6 +110,9 @@ function saveProjects(paths: string[]): void {
 function registerProject(root: string): void {
   const r = root.replace(/\/$/, '')
   if (!r || !existsSync(r)) return
+  // worktree は project ではない ── 変種検証 server(worktree から立てた ivy-serve)の
+  // scope mount が自動登録してくると共有 registry が汚れる(2026-07-09 実測: ade-w3-2 が混入)
+  if (r.includes('/ivy-worktrees/')) return
   const list = loadProjects()
   if (!list.includes(r)) { list.push(r); saveProjects(list) }
 }
