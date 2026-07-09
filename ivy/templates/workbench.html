@@ -48,7 +48,9 @@
   .screen-tab{background:rgba(255,255,255,.07);color:#a1a1aa;border:1px solid transparent;
     border-radius:6px;padding:4px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
   .screen-tab:hover{background:rgba(255,255,255,.14);color:#e4e4e7}
-  .screen-tab.active{background:var(--card);color:var(--fg);border-color:var(--line)}
+  /* active = 白塗りでなく「囲いが光る」(owner 2026-07-09。旧 var(--fg) は未定義で文字が白抜けしていた) */
+  .screen-tab.active{background:rgba(45,108,223,.16);color:#fff;border-color:#5b8def;
+    box-shadow:0 0 7px rgba(91,141,239,.55)}
   .screen-tab.glow{box-shadow:0 0 0 2px rgba(245,158,11,.8);animation:tabGlow 1.4s ease-in-out infinite}
   @keyframes tabGlow{50%{box-shadow:0 0 10px 3px rgba(245,158,11,.5)}}
   #left{position:absolute;left:0;top:0;bottom:0;width:290px;z-index:5;background:var(--card);
@@ -208,14 +210,13 @@
   <div class="top-row">
     <div class="top-left">
       <button type="button" id="toggleLeftBtn" class="rescan-btn" title="サイドバー開閉">☰</button>
-      <h1>Ivy</h1>
       <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
     </div>
-    <!-- トップレベルの画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない・タブで切替)。
-         中タブ(Files/端末)とは別の階層 ── ここは「どの面を全画面で見るか」。 -->
+    <!-- トップレベルの画面切替(owner 2026-07-08: 2画面は完全に別の全画面・同時に見えない・タブで切替)。
+         名前は IVY / ADE の2切り替え(owner 2026-07-09「注記の意味がわかりづらい。IVYでいい」・h1 の Ivy は撤去)。 -->
     <div class="screen-tabs" id="screenTabs" data-k="画面切替">
-      <button type="button" class="screen-tab active" data-screen="work" title="注記(lavish)── view を見て刺す面">📝 注記</button>
-      <button type="button" class="screen-tab" data-screen="ade" title="ADE ── agent を並列で走らせる面(orca 移植)">🐋 ADE</button>
+      <button type="button" class="screen-tab active" data-screen="work" title="IVY ── view を見て刺す面">IVY</button>
+      <button type="button" class="screen-tab" data-screen="ade" title="ADE ── agent を並列で走らせる面(orca 移植)">ADE</button>
     </div>
     <div class="top-actions"></div>
   </div>
@@ -459,7 +460,10 @@
      leaf = {leaf:1, ts:[key...], act:key} / split = {split:1, dir:'row'|'col', size:0..1, a, b}。
      タブをドラッグ → 各ペインに5ゾーン(中央=合流・上下左右=分割)。gutter で比率可変。
      構造変更(分割/移動/空ペイン回収)だけ全再構築 ── その際 iframe は再読込される(許容)。 */
-  var TABS_KEY = 'ivy-tabs3';
+  /* storage は repo scope ごとに分ける(owner 2026-07-09「他repoで開いた結果が別repoのurlでも
+     表示されるのはおかしい」)── /<repo名> ごとに独立、/workbench.html は 'all' バケツ。 */
+  var SCOPE_SUF = window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all';
+  var TABS_KEY = 'ivy-tabs3' + SCOPE_SUF;
   var tabs = {};            // key -> {type,title,key,url,path,name}
   var tabEls = {};          // key -> DOM body 要素(タブ切替は display 切替・再読み込みしない)
   var lay = null;           // layout 木(null = タブなし)
@@ -801,8 +805,9 @@
       raw.defs.filter(function(t){ return !DROP[t.type]; })
         .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); });
       lay = raw.lay || null;
-    } else {
-      // 旧形式(ivy-tabs: 平タブ列)からの移行 ── 1 leaf に流し込む
+    } else if (!window.IVY_SCOPE) {
+      // 旧形式(ivy-tabs: 平タブ列・scope 以前)からの移行 ── 1 leaf に流し込む。
+      // scope 付き URL では移行しない(別 repo で開いたタブが漏れてくる)。
       var old = null;
       try { old = JSON.parse(localStorage.getItem('ivy-tabs') || 'null'); } catch (e) {}
       if (old && old.tabs) {
@@ -1035,7 +1040,7 @@
   var grillSelectEl = document.getElementById('grillSelect');
   var grillBodyEl = document.getElementById('grillBody');
   var grillUrl = null;
-  var GRILL_KEY = 'ivy-grill-view';   // 開いていた view を名前で覚える(port は変わるので url は使わない)
+  var GRILL_KEY = 'ivy-grill-view' + SCOPE_SUF;   // 開いていた view を名前で覚える(scope ごと・port は変わるので url は使わない)
   function showGrill(url){
     grillUrl = url;
     var dp = document.getElementById('diffPanel'); if (dp) dp.classList.remove('open');

@@ -486,13 +486,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             name = os.path.basename(rp["path"])
             views = rp.get("views", [])
             workers = [t2 for t2 in ade_terms if t2.get("repoRoot", "").startswith(rp["path"])]
-            rows.append((name, rp["path"], len(views), len(workers)))
-        rows.sort(key=lambda r: (-(r[2] + r[3]), r[0]))
+            # view 0 の repo は出さない(owner 2026-07-09)── worker が走っている repo だけ例外で残す
+            if not views and not workers:
+                continue
+            live = sum(1 for v in views if v.get("url"))
+            rows.append((name, rp["path"], len(views), len(workers), live))
+        rows.sort(key=lambda r: (-(r[4] * 100 + r[2] + r[3]), r[0]))
         items = "".join(
-            f'<a class="card" href="/{htmllib.escape(n)}"><b>{htmllib.escape(n)}</b>'
+            f'<a class="card{" live" if lv else ""}" href="/{htmllib.escape(n)}"><b>{htmllib.escape(n)}'
+            f'{"<span class=lv>● live</span>" if lv else ""}</b>'
             f'<span>{htmllib.escape(p2)}</span>'
             f'<span class="m">view {nv} ・ worker {nw}</span></a>'
-            for n, p2, nv, nw in rows)
+            for n, p2, nv, nw, lv in rows)
         live = "".join(
             f'<li>:{s.get("port")} ── {len(s.get("views", []))} views({htmllib.escape(s.get("dir", ""))})</li>'
             for s in servers)
@@ -502,6 +507,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 ".card{display:flex;flex-direction:column;gap:4px;border:1px solid #ddd;border-radius:10px;padding:12px 14px;"
                 "text-decoration:none;color:inherit} .card:hover{background:#f6f6f6} .card span{font-size:11px;color:#777;"
                 "overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .card .m{color:#444}"
+                # 起動しているもの(view server が生きている repo)は色がつく(owner 2026-07-09)
+                ".card.live{border-color:#2d6cdf;box-shadow:0 0 0 1px rgba(45,108,223,.28);background:#f6f9ff}"
+                ".card.live:hover{background:#eef4ff} .lv{color:#16a34a;font-weight:600;font-size:11px;margin-left:8px}"
                 "ul{font-size:12px;color:#555} .note{font-size:12px;color:#777;margin:6px 0 18px}</style>"
                 "<h1>ivy ── いま立っているもの</h1>"
                 "<div class='note'>repo を開く = /&lt;repo名&gt;(その repo に固定・変更は URL でだけ)。"

@@ -135,10 +135,13 @@ var A = window.ADE = {
   mounted: false, pollTimer: null, host: null,
   els: {},                // 主要 DOM 参照
 };
+/* 選択の保存キーは repo scope ごと(owner 2026-07-09: 別 repo の URL に前の選択〔消えた ade-w1 等〕が
+   漏れて Explorer が開けなくなっていた)── /<repo名> ごとに独立。 */
+var SELKEY = 'ade-sel' + (window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all');
 try {
   A.sidebarOpen = localStorage.getItem('ade-sb') !== '0';
   A.rightOpen = localStorage.getItem('ade-rb') !== '0';
-  A.sel = localStorage.getItem('ade-sel') || null;
+  A.sel = localStorage.getItem(SELKEY) || null;
 } catch(e){}
 
 function esc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -249,10 +252,11 @@ function poll(){
     });
     try {
       if (A._deepSel){ var d = A._deepSel; A._deepSel = null; A.select(d); }
+      else pruneSel();
       /* ポーリングでは全再描画しない ── 3秒ごとの innerHTML 総入れ替えはチカチカ+スクロール喪失の
          原因だった(owner 2026-07-09 朝)。state の要約が変わった時だけ sidebar/statusbar を描き直す。
          center(タブ/pane)と rightbar はユーザー操作時のみ描く(chat pane は自前ポーリング)。 */
-      else if (A.mounted && A.visible()){
+      if (!A._deepSel && A.mounted && A.visible()){
         var sig = stateSig(s);
         if (sig !== A._sig){
           A._sig = sig;
@@ -278,6 +282,22 @@ function poll(){
   A._portTick = (A._portTick || 0) + 1;
   if (A.visible() && A._portTick % 3 === 1) A.refreshPorts();
   A.pollTimer = setTimeout(poll, 3000);
+}
+/* 消えた worktree への選択残留を掃除(owner 2026-07-09: 旧 ade-w1 が別 repo の Explorer に出ていた)──
+   選択が今のモデル(scope 内)に実在しなければ捨てる。 */
+function pruneSel(){
+  if (!A.sel) return;
+  var projects = A.model();
+  if (window.IVY_SCOPE){
+    Object.keys(projects).forEach(function(r){ if (r !== window.IVY_SCOPE.path) delete projects[r]; });
+  }
+  var ok = Object.keys(projects).some(function(r){ return !!projects[r].worktrees[A.sel]; });
+  if (!ok){
+    A.sel = null;
+    try{ localStorage.setItem(SELKEY, ''); }catch(e){}
+    A._sig = '';
+    if (A.mounted && A.visible() && A.renderAll) A.renderAll();
+  }
 }
 /* 「見た目に効く state」だけの要約 ── これが変わらない限り再描画しない */
 function stateSig(s){
@@ -314,6 +334,9 @@ A.visible = function(){ return A.host && A.host.style.display !== 'none'; };
 function mount(){
   if (A.mounted) return;
   A.mounted = true;
+  /* scope 付き workbench(/<repo名>)では scope repo を registry に自動登録 ──
+     Explorer/spawn がその repo で即使える(owner 2026-07-09「explore が開けない」の是正)。 */
+  if (window.IVY_SCOPE) apiPost('project', {op: 'add', path: window.IVY_SCOPE.path}).catch(function(){});
   /* deep-link: #ade=<worktreePath> で選択込みで開く(検証・共有用) */
   try {
     var m = decodeURIComponent(location.hash || '').match(/^#ade=(.+)$/);
@@ -380,7 +403,7 @@ function renderViewBtns(){
 A.setView = function(v){ A.view = v; renderViewBtns(); A.renderAll(); };
 A.select = function(wkey){
   A.sel = wkey; A.view = 'terminal';
-  try{ localStorage.setItem('ade-sel', wkey || ''); }catch(e){}
+  try{ localStorage.setItem(SELKEY, wkey || ''); }catch(e){}
   renderViewBtns(); A.renderAll();
   /* orca 同様: 空の workbench なら worktree の先頭 agent の chat タブを自動で開く */
   if (wkey && A.layout){
