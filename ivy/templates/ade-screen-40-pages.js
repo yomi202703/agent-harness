@@ -127,12 +127,16 @@ var esc = A.esc, el = A.el;
 /* ══ Landing ══ */
 A.renderLanding = function(c){
   var hasRepo = Object.keys(A.model()).length > 0;
+  /* scope 付き workbench では project は URL で確定 ── Add Project を出さない(owner 2026-07-09) */
+  var scoped = !!window.IVY_SCOPE;
   c.innerHTML = '<div class="ld-root"><div class="ld-col">' +
     '<div class="ld-logo">🐋</div>' +
     '<h1 class="ld-h1">ADE</h1>' +
-    '<div class="ld-desc">' + (hasRepo ? 'Select a workspace from the sidebar to begin.' : 'Add a project to get started.') + '</div>' +
+    '<div class="ld-desc">' + (scoped
+      ? esc(window.IVY_SCOPE.name) + ' に固定。workspace を選ぶか、worktree を作って worker を配る。'
+      : (hasRepo ? 'Select a workspace from the sidebar to begin.' : 'Add a project to get started.')) + '</div>' +
     '<div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center">' +
-      '<button type="button" class="ld-btn" data-ld="add">' + adeIcon('folder-plus', 14) + 'Add Project</button>' +
+      (scoped ? '' : '<button type="button" class="ld-btn" data-ld="add">' + adeIcon('folder-plus', 14) + 'Add Project</button>') +
       '<button type="button" class="ld-btn" data-ld="create"' + (hasRepo ? '' : ' disabled title="Add a project first"') + '>' +
         adeIcon('git-branch-plus', 14) + 'Create worktree</button>' +
     '</div>' +
@@ -142,8 +146,9 @@ A.renderLanding = function(c){
       '<div class="kr"><span>Toggle sidebar</span><span class="kbd2">⌘B</span></div>' +
     '</div>' +
   '</div></div>';
-  c.querySelector('[data-ld="add"]').onclick = function(){ A.openComposer({addProject: true}); };
-  c.querySelector('[data-ld="create"]').onclick = function(){ A.openComposer({}); };
+  var addBtn = c.querySelector('[data-ld="add"]');
+  if (addBtn) addBtn.onclick = function(){ A.openComposer({addProject: true}); };
+  c.querySelector('[data-ld="create"]').onclick = function(){ A.openComposer(scoped ? {root: window.IVY_SCOPE.path} : {}); };
 };
 
 /* ══ ⌘J palette ══ */

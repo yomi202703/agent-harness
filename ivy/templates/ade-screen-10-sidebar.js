@@ -74,11 +74,19 @@ A.renderSidebar = function(){
       'Search<span class="kbd">⌘J</span></button>' +
   '</div>';
 
-  /* header(Projects + オプション/追加/新規)*/
-  h += '<div class="sb-header"><span class="ttl">Projects</span><div class="acts">' +
-    '<button type="button" class="sb-ib" data-act="addproj" title="Add Project">' + adeIcon('folder-plus', 14) + '</button>' +
-    '<button type="button" class="sb-ib" data-act="newws" title="New workspace">' + adeIcon('plus', 14) + '</button>' +
-  '</div></div>';
+  /* header ── scope 付き(/<repo名>)では project は URL で決まっているので Projects 階層を出さない
+     (owner 2026-07-09「projects すでに指定されていますよね」)── Workspaces 直載せ+新規だけ。 */
+  if (window.IVY_SCOPE){
+    h += '<div class="sb-header"><span class="ttl">Workspaces</span><div class="acts">' +
+      '<button type="button" class="sb-ib" data-act="scopemenu" title="Project actions">' + adeIcon('ellipsis', 14) + '</button>' +
+      '<button type="button" class="sb-ib" data-act="newws" title="New workspace">' + adeIcon('plus', 14) + '</button>' +
+    '</div></div>';
+  } else {
+    h += '<div class="sb-header"><span class="ttl">Projects</span><div class="acts">' +
+      '<button type="button" class="sb-ib" data-act="addproj" title="Add Project">' + adeIcon('folder-plus', 14) + '</button>' +
+      '<button type="button" class="sb-ib" data-act="newws" title="New workspace">' + adeIcon('plus', 14) + '</button>' +
+    '</div></div>';
+  }
 
   /* worktree list */
   h += '<div class="sb-list">';
@@ -87,13 +95,16 @@ A.renderSidebar = function(){
   }
   roots.forEach(function(root){
     var p = projects[root];
-    h += '<div class="sb-repo" data-root="' + esc(root) + '">' +
-      '<span style="display:inline-flex;width:16px;justify-content:center">' + adeIcon('folder-tree', 14) + '</span>' +
-      '<span class="nm">' + esc(p.name) + '</span>' +
-      '<span class="racts">' +
-        '<button type="button" class="sb-ib" data-ract="menu" title="Project actions">' + adeIcon('ellipsis', 14) + '</button>' +
-        '<button type="button" class="sb-ib" data-ract="new" title="Create workspace for ' + esc(p.name) + '">' + adeIcon('plus', 12) + '</button>' +
-      '</span></div>';
+    /* scope 付きでは repo 見出し行も冗長(1 repo 固定)── worktree カードを直載せ */
+    if (!window.IVY_SCOPE){
+      h += '<div class="sb-repo" data-root="' + esc(root) + '">' +
+        '<span style="display:inline-flex;width:16px;justify-content:center">' + adeIcon('folder-tree', 14) + '</span>' +
+        '<span class="nm">' + esc(p.name) + '</span>' +
+        '<span class="racts">' +
+          '<button type="button" class="sb-ib" data-ract="menu" title="Project actions">' + adeIcon('ellipsis', 14) + '</button>' +
+          '<button type="button" class="sb-ib" data-ract="new" title="Create workspace for ' + esc(p.name) + '">' + adeIcon('plus', 12) + '</button>' +
+        '</span></div>';
+    }
     var wkeys = Object.keys(p.worktrees).sort(function(a, b){
       return (p.worktrees[a].primary ? 0 : 1) - (p.worktrees[b].primary ? 0 : 1) || a.localeCompare(b);
     });
@@ -147,7 +158,18 @@ A.renderSidebar = function(){
   });
   host.querySelectorAll('[data-act]').forEach(function(b){
     b.onclick = function(){
-      if (b.dataset.act === 'addproj' || b.dataset.act === 'newws') A.openComposer(b.dataset.act === 'addproj' ? {addProject: true} : {});
+      if (b.dataset.act === 'addproj') A.openComposer({addProject: true});
+      else if (b.dataset.act === 'newws') A.openComposer(window.IVY_SCOPE ? {root: window.IVY_SCOPE.path} : {});
+      else if (b.dataset.act === 'scopemenu'){
+        var sroot = window.IVY_SCOPE.path;
+        A.showMenu(b, [
+          {label: 'Project', header: true},
+          {label: 'Copy Path', icon: 'copy', go: function(){ navigator.clipboard.writeText(sroot); }},
+          {label: 'Open in Finder', icon: 'external-link', go: function(){ A.ivyPost('/api/open', {path: sroot}); }},
+          '-',
+          {label: 'Create workspace', icon: 'plus', go: function(){ A.openComposer({root: sroot}); }},
+        ]);
+      }
       else if (b.dataset.act === 'settings') A.setView('settings');
       else if (b.dataset.act === 'help') A.showHelp();
       else if (b.dataset.act === 'locate'){
