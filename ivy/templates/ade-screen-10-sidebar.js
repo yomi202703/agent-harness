@@ -251,8 +251,10 @@ A.renderSidebar = function(){
       e2.stopPropagation();
       delete A.unread[a2.dataset.agent];
       if (A.view !== 'terminal') A.setView('terminal');   // タブは terminal 面でしか見えないので合わせる
-      /* ⌘/Ctrl クリックは重複を許して新タブで開く(既存タブがあっても並べたい時) */
-      A.openTab({type: 'chat', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent), wkey: a2.dataset.wkey}, e2.metaKey || e2.ctrlKey);
+      /* 既定=terminal(worker の実画面)。chat 既定は空の「Start a chat」ばかり見せて
+         worker の様子が確認できない(owner 2026-07-10・二度目の同摩擦)。chat は右クリック
+         メニュー/タブ右肩の swap で開く。⌘/Ctrl クリックは重複を許して新タブで開く。 */
+      A.openTab({type: 'terminal', handle: a2.dataset.agent, title: agentTitle(a2.dataset.agent), wkey: a2.dataset.wkey}, e2.metaKey || e2.ctrlKey);
     };
     a2.oncontextmenu = function(e2){
       e2.preventDefault(); e2.stopPropagation();
