@@ -1,9 +1,11 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-09 昼 ── URL scope 化+注記画面の自由度/見た目パス完了)
-3層モデル(owner=枠と好み/main=発注・統合・回収/worker=隔離実装)は実戦済み。URL が repo を固定する形
-(/ = 索引・/<repo名> = 固定 workbench)に移行。注記画面は中タブ二分木化+Conversation overlay 化+
-pill 添付全廃+見た目刷新まで済み(owner 刺し 2026-07-09 昼)。
+## 現在地(2026-07-09 午後 ── 全 repo 展開完了)
+owner 号令で ivy を全 repo に展開した。`.lavish`→`.ivy` の一斉改名・過渡期残骸の一掃(旧 serve.sh/
+lavish kernel/:8076 home 残骸)・配線(server/watcher/各 repo CLAUDE.md)・global CLAUDE.md の
+ivy 前提化まで完了。ivy 活性 repo = akatsuki(:8078)/ agentic-engineering(:8077)/ hotaru(:8081)/
+consult-cockpit(:8080)/ ivy 本体(:8090)。休眠 repo は global CLAUDE.md + reference/onboarding.md
+が番が来た時にカバーする。詳細 = _dev/decisions.md 2026-07-09 午後。
 
 ## 何が動くか
 - ADE 画面(orca renderer 写し・操作者は AI): sidebar(repo→worktree→agent・agent 行は中央ペイン木へ
@@ -12,16 +14,21 @@ pill 添付全廃+見た目刷新まで済み(owner 刺し 2026-07-09 昼)。
   Ports(statusbar 🔌+右バー)・floating terminal(ドラッグ移動)。deep-link #ade=<worktreePath>。
 - gate-bridge v3: worker ask → watch_gates が main を起こす → triage(枠だけ escalate で木へ)→ owner の刺しは
   /save が逐語・即時で worker に返す。worker 既定モデル = opus。
-- 注記画面(lavish 代替): 刺し層 gen=13(Conversation=overlay・pill 添付全廃)・中:右 1:1 既定・
+- 注記画面(lavish 代替): 刺し層 gen=14(Conversation=repo 横断1枚)・中:右 1:1 既定・
   中タブは ADE 同型の二分木(タブ DnD 5ゾーンで合流/分割)・木(decision-ivy-dogfooding)・チャット面。
 - daemon 口: state/spawn/steer/gates(escalate/resolve)/gitops(diff/stage 系)/search/file/ports/adopt(3経路)/cleanup。
+- 展開の器: reference/onboarding.md(新規 repo bootstrap 5手)+ reference/aggregation.md のポート台帳
+  (8077/8078/8080/8081/8090・8079 は cockpit アプリの口で欠番)。
+- 全 repo 分の暫定 watcher を ivy session が保持(相手 repo の session が立ったら手を引く ── TODO Deferred)。
+- ADE 委譲の見分け基準を SKILL.md に追加(untracked 資材・生きたサービス・枠に近い判定 → main 直)。
+  owner の刺し「ADE で作業させないのは bug か」への回答 = チャット面 2026-07-09。
 
 ## 次(TODO 参照)
 - P0 review genre の凍結(owner の刺し待ち・経路 gate は木の A-review-impl)。
-- dogfooding-2 の常用化(分解できる在庫は既定で ADE 経由)。
-- 専用シェル(app モード試行の gate が木に)・複数 repo 並行の残り。
+- P1 dogfooding-2 の常用化(次の tracked な分解可能在庫から ADE 既定 ── global CLAUDE.md にも敷いた)。
+- P1 専用シェル(app モード試行の gate が木に)・P2 ADE 残在庫。
 
 ## 器の実装
 templates/(canonical 単一ソース群・契約は ivy-serve.py 冒頭)+ ade/(daemon・vendor は改変禁止)+
-scripts/(watcher 2本・rebake・vendoring)+ tests/(e2e)+ reference/(genre doctrine)。
+scripts/(watcher 2本・rebake・vendoring)+ tests/(e2e)+ reference/(genre doctrine+onboarding)。
 運用注意 = CLAUDE.md「器の不変条件」。

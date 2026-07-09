@@ -181,3 +181,11 @@ URL 設計をあなたの案どおりにしました: http://localhost:8090/ = �
 
 ## agent
 ADE の Projects 表記を直しました(Cmd-R): /<repo名> で開いた ADE は project が URL で確定しているので、Projects の階層(見出し・repo 行・Add Project)を消して Workspaces 直載せにしました。+ ボタンは常にその repo の worktree 作成です。あわせて xlsx の表描画(PDF が使えない時の予備)も w1 から回収して、罫線が辺別・日付が文字列・隠し行列対応になっています ── 普段見えるのは PDF 版のままです。
+
+## agent (2026-07-09 昼 — 「ivy ade で作業させないのは bug か」への回答)
+半分 bug です。dogfooding-2 の既定(分解できる在庫は既定で ADE 経由)に照らすと、今回の全 repo 展開で ADE 委譲を検討すらしなかったのは miss ── ここは刺しどおり。
+ただし中身を精査すると、この在庫は worktree 隔離と構造的に相性が悪い仕事でした:
+- 掃除対象の大半が untracked ── git worktree には tracked しか現れず、consult-cockpit は workspace 全体(logic-cockpit.html)が untracked で worker からは存在自体が見えない。akatsuki も view の半分・attachments・layout が untracked。
+- server の kill/立て直し(:8078 等)は「worker に生きたサービスを触らせない」禁止線そのもの ── 採用時統合は main の仕事。
+- PII 判定(akatsuki で口座番号入り view 2枚を発見→非追跡化)は owner の枠に近く、worker の既定案に任せない類。
+手当: 今回は main で完走します。見分け基準「資材が untracked / 生きたサービス操作 / 枠に近い判定 → worktree に乗せず main 直」を SKILL.md 並列節に足し、decisions に記録。次の分解可能在庫(tracked なコード編集系 ── 専用シェル実装・ADE 残在庫など)は既定どおり ADE に配ります。

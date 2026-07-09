@@ -88,7 +88,7 @@
         <div class="a"><span class="you">owner「どっかでreview作ってみた記憶があるんですよね。labakatsukiのどれかだったと思います。」</span>(2026-07-08)→ 実在: lab_akatsuki/.lavish/review-reason-direction.html(勧誘理由・向き判定③の判定結果レビュー・KPI+集合見出し+カード・strikes 付き)。review genre の型はこれの一般化から作る ── 最初の実物は既にある。</div></div>
     </div>
     <div class="node open" data-k="A-multisession"><div class="q">P1 複数セッション/複数 repo ── owner 解禁(2026-07-08「やって良いと思うよ」+「こいつら grill していこうかな」)。gate が下に2つ</div>
-      <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div>
+      <div class="a">既に済んでいる分= wake の repo 独立(watch_strikes.sh 引数制)・view/write-back の origin/ROOT 分離。</div><div class="a">完了(2026-07-09 全 repo 展開)── 4 repo の server 稼働(:8077/:8078/:8080/:8081)+配線(CLAUDE.md/watcher 規約)。残りは watcher 引き継ぎの実証のみ Deferred [相手 repo の session が立った時]。</div>
       <div class="a"><span class="you">owner「なぜあなたがlabakatsukiのrepoのpollにも反応しているのかが疑問ですが。」</span>(2026-07-08)→ 説明: 規約上は akatsuki の刺しは akatsuki の session が畳む。だが今そこに session が居ないため、review 実証の loop が回るように、pilot の間だけ私(ivy session)が watch_strikes.sh に akatsuki の workspace を明示引数で渡して見張っている(勝手な横断列挙ではなく1 repo 限定・akatsuki の TODO にも起票済み)。あなたが akatsuki で session を立てた時点で私は手を引く。今すぐやめてほしければ「akatsuki の poll をやめて」と刺し1つで止める。</div>
       <div class="a"><span class="you">owner「問題ないです。今はあなたしか作業していないので。」</span>(2026-07-08)→ pilot 追認。akatsuki の watcher は当面この session が持つ(owner が向こうで session を立てたら引き渡し)。</div></div>
     <div class="kids">
@@ -345,9 +345,9 @@
       <div class="a"><span class="you">owner「あれ?xlsxとpdfって対応しているようにも見えるんだけど。」</span>(2026-07-08)→ その通り、対応済み(xlsx=原型維持の表・pdf=iframe・csv=表)。残っているのは表示の磨きだけで、文言が誤解を招いた。実運用で不足が出たら刺してほしい。</div></div>
     <div class="node done" data-k="D-bugs"><div class="q">bugs 台帳を全 repo 必須に ── owner 承認・repo-shape へ起票(2026-07-08)</div>
       <div class="a"><span class="you">owner「これは必須化して良いと思いますが、reposhape側のやつですね。reposhape側のtodoに積んでおいてください。」</span> → skills/repo-shape/TODO.md に1行起票済み(ivy は起票まで・実装は repo-shape stream)。</div></div>
-    <div class="node defer" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約の置き場</div><div class="trigger">[owner が置き場を決める]</div></div>
-    <div class="node defer" data-k="D-open"><div class="q">別 repo への開放</div><div class="trigger">[実行キュー完走 + TODO が横断展開以外空]</div></div>
-    <div class="node defer" data-k="D-rename"><div class="q">他プロジェクトの .lavish→.ivy 一斉改名</div><div class="trigger">[各 repo の担当が着手 or owner 横断号令]</div></div>
+    <div class="node done" data-k="D-docs"><div class="q">「機構更新=ドキュメント同時更新」の規約の置き場</div><div class="a">決着 ── 置き場は global CLAUDE.md(bugs 第6役と同じ段落・2026-07-08 反映済み)。全 repo 展開(2026-07-09)で TODO からも消化。</div></div>
+    <div class="node done" data-k="D-open"><div class="q">別 repo への開放</div><div class="a">完了(2026-07-09 owner 号令)── ivy 活性5 repo(akatsuki/agentic-engineering/hotaru/consult-cockpit/tabby)を完全化(改名・残骸一掃・server・配線)。休眠 repo は global CLAUDE.md+onboarding.md が番が来た時にカバー(空足場は作らない=owner 選択)。decisions 2026-07-09 午後。</div></div>
+    <div class="node done" data-k="D-rename"><div class="q">他プロジェクトの .lavish→.ivy 一斉改名</div><div class="a">完了(2026-07-09)── トリガ「owner 横断号令」が発火。git mv+パス追従+serve 立て直しで5 repo とも .ivy へ。以後 .lavish を見つけたら異常として onboarding.md で修理(global CLAUDE.md に明記)。</div></div>
   </div>
 
   <div class="node root" data-k="根:履歴">

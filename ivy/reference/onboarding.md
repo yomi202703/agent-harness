@@ -12,12 +12,12 @@
 ## 手順(5手)
 
 ### ① workspace を作る
-- repo ルートに `.ivy/` を作る(旧 repo の `.lavish/` はそのまま集約されるが、新規は `.ivy/` で始める)。
+- repo ルートに `.ivy/` を作る。`.lavish/`→`.ivy/` の一斉改名は 2026-07-09 に完了済み ── もし `.lavish/` を見つけたらそれは異常で、この手順で `.ivy/` に直す(git mv・view 内 data-strikes 等のパス追従・serve 立て直しまで)。
 - `.gitignore` に生成状態を除外する行を入れる ── `*.seen.html` / `*.layout.json` / `attachments/` / `__pycache__/` / `.watch-snap`。view 本体(`.ivy/*.html`)は commit する(人の面・意図的例外)。ivy 自身の `.gitignore` が雛形。
 
 ### ② その repo の view server を立てる
 - ivy の `.ivy/serve.sh` をその repo の `.ivy/serve.sh` にコピーする。serve.sh は `cd $(dirname $0)` で cwd=自 `.ivy` に固定してから `ivy-serve.py <port>` を exec するので、置いた場所がそのまま ROOT になる ── 中身の書き換えは不要。
-- ポートを採番する。規約: :8090=ivy 自身 / :8076=横断集約 home 専用 / :8077〜=各 repo の view server。衝突しない番号を選ぶ ── 立てる前に `lsof -nP -iTCP -sTCP:LISTEN | grep -E ':(807[0-9]|808[0-9])'` で空きを確認する(判断ポイント: 既に別 repo が使っている番号を踏まない)。
+- ポートを採番する。規約と現在の割当は reference/aggregation.md のポート台帳が一次記述(採番したら台帳に追記)。判断ポイントは2つ: 既に別 repo の view server が使っている番号を踏まない(`lsof -nP -iTCP -sTCP:LISTEN` で実測)、かつ「その repo 自身のアプリが使う口」を踏まない(実例: consult-cockpit のアプリ本体は :8079 ── ここに view server を置くと共倒れ)。
 - `sh <repo>/.ivy/serve.sh <port>` を起動する。session を跨いで生きてよい server なので harness 追跡 background でなくてよいが、落ちたら poll が死ぬので生死は `/api/scan` で確認する。
 - 確認: `curl -s localhost:8090/api/scan` にその server と repo が出れば集約成功。dir 名(.ivy/.lavish)には非依存 ── 走っている server を lsof で拾うだけ。
 

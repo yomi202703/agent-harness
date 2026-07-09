@@ -33,6 +33,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - 質問(gate)の triage: worker の ask はまず main に来る(scripts/watch_gates.sh を background task で張ると起きられる)。人間の枠(framework/制約)の問題だけ POST /api/ade/gate/escalate で木に出す ── 出せば owner の刺しが逐語・即時で worker に返る(/save の自動 resolve)。それ以外は main が /api/ade/gate/resolve でベスト案を即答。
 - 回収: diff を現物で読んでから POST /api/ade/adopt {handle|worktreePath|taskId}(parent へ no-ff merge)→ POST /api/ade/cleanup {handle}。採用時の統合テストは main の仕事(worker には生きたサービスを触らせない)。
 - 並列の使い分け: ①互いに素な別作業の分解並行 ②A/B 検証(変数だけ変えて並走・diff で判定)③観点分担の調査(書かない仕事は worktree 不要・会話内 subagent で足りる)。同一課題の競争は例外。
+- worktree に乗らない仕事の見分け(main 直でやる): 資材が untracked(worktree には tracked しか現れない)・生きたサービスの操作(kill/立て直しは禁止線)・owner の枠に近い判定(PII 等)。2026-07-09 全 repo 展開の実測。
 - ade/ を編集したら daemon を kill する(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` ── 次の /api/ade/* が自動で立て直す。
 
 ## 確定制約(実装時に従う)
