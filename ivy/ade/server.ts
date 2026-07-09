@@ -741,21 +741,34 @@ const server = createServer(async (req, res) => {
       return
     }
     if (req.method === 'POST' && path === '/adopt') {
+      // 回収は3経路: taskId(coordinator run の dispatch から)/ handle / worktreePath(spawn 単騎)。
+      // spawn worker には dispatch が無い ── worktreePath 指定を落とすと sidebar の回収も詰む(2026-07-09 実測)。
       const taskId = String(body.taskId ?? '')
-      const task = db.getTask(taskId)
-      const dispatch = db.getDispatchContext(taskId)
-      if (!task || !dispatch?.assignee_handle) {
-        send(res, 404, { error: 'task or dispatch not found' })
-        return
-      }
       const terminals = new TerminalStore()
-      const rec = terminals.get(dispatch.assignee_handle)
+      let rec
+      let label = ''
+      if (taskId) {
+        const task = db.getTask(taskId)
+        const dispatch = db.getDispatchContext(taskId)
+        if (!task || !dispatch?.assignee_handle) {
+          send(res, 404, { error: 'task or dispatch not found' })
+          return
+        }
+        rec = terminals.get(dispatch.assignee_handle)
+        label = `${taskId}: ${task.task_title ?? task.spec.slice(0, 60)}`
+      } else if (body.handle) {
+        rec = terminals.get(String(body.handle))
+        label = `worker ${body.handle}`
+      } else if (body.worktreePath) {
+        rec = terminals.byWorktreePath(String(body.worktreePath))
+        label = `worktree ${String(body.worktreePath).split('/').pop()}`
+      }
       if (!rec) {
-        send(res, 404, { error: `terminal record not found: ${dispatch.assignee_handle}` })
+        send(res, 404, { error: 'terminal record not found(taskId / handle / worktreePath のどれかで指す)' })
         return
       }
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
-      const head = await runtime.adopt(rec.branch, `ade adopt ${taskId}: ${task.task_title ?? task.spec.slice(0, 60)}`)
+      const head = await runtime.adopt(rec.branch, `ade adopt ${label}`)
       send(res, 200, { ok: true, merged: rec.branch, head })
       return
     }
