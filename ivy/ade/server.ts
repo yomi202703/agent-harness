@@ -7,6 +7,7 @@
 // 起動: node ade/server.ts(ivy-serve が detached spawn で常駐化・orca production-launcher 相当)
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
+import { spawnSync } from 'node:child_process'
 import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -936,6 +937,24 @@ const server = createServer(async (req, res) => {
       if (!rec) {
         send(res, 404, { error: `terminal record not found: ${handle}` })
         return
+      }
+      // 未回収の成果を黙って消さない ── adopt 失敗と cleanup を連結して打つと成果ごと
+      // 消える事故になる(2026-07-09 w2=未 merge branch・w5=未 commit 作業中で実発生)。
+      // force 無しでは (a) branch に parent 未取り込みの commit がある、または
+      // (b) worktree に未 commit の変更がある、のどちらでも 409 で止める。
+      if (!body.force && rec.worktreePath) {
+        if (rec.branch) {
+          const merged = spawnSync('git', ['-C', rec.repoRoot, 'merge-base', '--is-ancestor', rec.branch, 'HEAD'])
+          if (merged.status !== 0) {
+            send(res, 409, { error: `branch ${rec.branch} is not merged into parent HEAD — adopt first, or pass force:true` })
+            return
+          }
+        }
+        const dirty = spawnSync('git', ['-C', rec.worktreePath, 'status', '--porcelain'], { encoding: 'utf-8' })
+        if (dirty.status === 0 && dirty.stdout.trim() !== '') {
+          send(res, 409, { error: `worktree has uncommitted changes (worker may be mid-work) — pass force:true to discard` })
+          return
+        }
       }
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       await runtime.cleanup(handle, Boolean(body.force))
