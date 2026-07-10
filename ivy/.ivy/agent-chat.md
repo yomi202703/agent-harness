@@ -99,3 +99,6 @@ worker の判断1点だけ共有: 判定行列の縦罫を ivy 禁則(横罫の�
 - claude-md 連鎖: reference/ の doc-drift 5点を追従 ── logic の見本ポインタが退役済み logic-ivy.html のままだった件(migration.md は「退役様式への移行」を指示していた)、onboarding が撤去済み watch_gates.sh を張らせていた件。
 - 拾い残しの裁き: 旧命名の日付付き view 2枚は TODO の移行リストへ(番が来た時に)。server.ts の古いコメント1つは次の ade/ 編集に同乗。
 adopt = 89c04e3・26bdbc8。gate green。並列 main(デザイン側)とは owner tag 運用で衝突なし。
+
+## agent
+木への刺し8件、全部畳んだ(81ab310)。決まったこと ── html-deck 吸収は決着: あなたの3答(集約+poll対応の新機能/納品フローも設計/形は裁量委任)を受け、私の判断で「納品物 genre の新設」として丸ごと吸収する。下書きはページ上で刺して磨け、納品時に export が刺しの仕掛けを機械的に剥がして匿名化検収する ── 客に渡るファイルに内部の仕掛けが混ざらないことを機構で保証する設計。実装は TODO の P1 に積んだ(doctrine → export 機構 → 移設と skill 凍結の3段)。ほか: hunk 単位 stage と genre 表示は won't do 記録、token 削減は解除して P2、専用シェルはまず Chrome の app モードを1日(コマンドは TODO に)、実行キューの根の地は薄灰にした ── 木を開き直すと効いている。全面をこの灰にしたい、だったらもう一刺しして。

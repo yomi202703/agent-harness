@@ -1,15 +1,16 @@
 <!DOCTYPE html>
 <!--
-  ivy-logic-ade-20260708 — ADE 再設計の「写す元」見取り図(orca の agent 実行系4+1系統 × ivy の今)。
-  A-ade-redesign(owner「orca はマジで元のものを丸ごとパクる level でも良いかも」2026-07-08)の設計材料。
-  出典 = stablyai/orca の実装(広域探索 agent の所見を本流が一次ソースで検算済み)。
-  取捨の問いは木(decision-ivy-dogfooding.html の A-ade-redesign 配下)にある ── この図は証拠側。
+  logic-ade — 手伝いの担当に仕事を配って回収する画面(ADE)は何をするか。
+  2026-07-10 owner 刺し「このhtmlも完全に書き換えられますか」を受け、旧 ivy-logic-ade-20260708.html
+  (2026-07-08 の抽象図様式・機構も当時のまま)を廃し、editorial 様式+現在の機構(ターン終端で
+  起きる回収・言葉と機械の二重の守り)で全面焼き直した。旧命名(日付付き)も現行名 logic-ade へ。
+  見本 = templates/view-editorial.html、部品は view-style.css の kit。<main> だけがこの資料の中身。
 -->
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ivy — ADE 再設計の見取り図(orca × ivy)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ADE — 手伝いに仕事を配って回収する画面</title>
 <!-- ivy:view-style -->
 <style>
 /* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式+部品(kit)。
@@ -34,6 +35,7 @@
   --line:#d8c8ab;
   --bg:#ede1cc;
   --card:#fdf9f0;
+  --panel:rgba(216,200,171,.18); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
   --accent:#4c6ef5;
   --ok:#16a34a;
   --warn:#d97706;
@@ -86,17 +88,17 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 .callout.ok{border-left-color:var(--ok);background:rgba(22,163,74,.05)}
 .callout.warn{border-left-color:var(--warn);background:rgba(217,119,6,.06)}
 .callout.danger{border-left-color:var(--danger);background:rgba(220,38,38,.05)}
-/* steps: 番号丸+題+補足。箱で囲まない ── 余白が区切る */
-.steps{display:flex;flex-wrap:wrap;gap:18px 26px;margin:18px 0;counter-reset:step}
-.steps .step{flex:1;min-width:150px;counter-increment:step}
+/* steps: 番号丸+題+補足。各段も枠付き ── 内容ブロックを地に直置きしない(owner 刺し 2026-07-10) */
+.steps{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0;counter-reset:step}
+.steps .step{flex:1;min-width:150px;counter-increment:step;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .steps .step::before{content:counter(step);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-bottom:8px}
 .steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
 .steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
 .steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
 /* tiles: 並置された区画(領域・選択肢・役割の並び)── 区画は枠で見せる(owner 刺し 2026-07-10)。
-   シート(card 地)の上でも枠が立つよう、地は薄い warm tint+実線 */
+   シート(card 地)の上でも枠が立つよう、地は --panel+実線 */
 .tiles{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
-.tile{flex:1;min-width:170px;background:rgba(216,200,171,.16);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile{flex:1;min-width:170px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 .tile .h{font-size:14.5px;font-weight:700;line-height:1.5}
 .tile .d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.6}
 /* kpi: 大数字タイル(数の箱) */
@@ -104,102 +106,70 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 .kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
 .kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
 .kpi .l{font-size:13px;color:var(--muted);margin-top:4px}
-/* trace: 端から端の実データ1本(番号リスト・左罫) */
-.trace{border-left:2px solid var(--line);padding:2px 0 2px 6px;margin:14px 0}
+/* trace: 端から端の実データ1本(番号リスト・枠付き) */
+.trace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:14px 0}
 .trace ol{margin:0;padding-left:30px;font-size:14px}
 .trace li{margin:8px 0;line-height:1.7}
 /* pr: 駆動プロンプトの逐語ブロック(rebake が data-src から差し替える・内部語 OK の唯一の例外) */
-.pr{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
+.pr{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
 .pr .pr-h{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 0 0}
 /* stamp: 鮮度ハッシュ(純装飾 ── 版だけ小さく) */
 .stamp{font-family:var(--mono);font-size:12px;color:var(--faint)}
 </style>
 <!-- /ivy:view-style -->
 <style>
-  /* 基礎 token・素の要素は canonical(templates/view-style.css)が上のマーカーで供給。
-     衝突する token 色(ink/muted/line/bg/card/accent/ok/warn)は canonical に譲って除去。 */
-  :root{--okbg:#eef6f1;--warnbg:#fdf6ec;}
-  body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;
-    line-height:1.7}
-  header.top{background:#1f2429;color:#fff;padding:16px 28px;flex:0 0 auto}
-  header.top h1{margin:0;font-size:18px;font-weight:700}
-  header.top .sub{margin-top:4px;color:#aeb6bf;font-size:12.5px}
-  main{max-width:920px;margin:0 auto;padding:16px 24px 64px;flex:1 1 auto;overflow-y:auto;width:100%}
-  .decide{background:#fff8e6;border:1px solid #efd98a;border-radius:8px;padding:8px 13px;font-size:12.5px;margin-bottom:12px}
-  .blk{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;background:var(--card);padding:10px 14px;margin:10px 0;font-size:13px}
-  .blk h2{margin:0 0 6px;font-size:14px;font-weight:700;border:0;padding:0}
-  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
-  .cell{flex:1 1 260px;border-radius:8px;padding:7px 10px;font-size:12.5px}
-  .cell.orca{background:#eef3fb;border:1px solid #cdd9ee}
-  .cell.ivy{background:var(--warnbg);border:1px solid #ecd9b8}
-  .cell.have{background:var(--okbg);border:1px solid #cfe3d7}
-  .cell b{display:block;font-size:12px;color:var(--muted);margin-bottom:3px;font-weight:700}
-  .src{font-size:12px;color:var(--muted);margin-top:5px}
-  .note{font-size:12px;color:#5a4a1e;background:#fdf6ec;border:1px solid #ecd9b8;border-radius:8px;padding:7px 10px;margin:10px 0}
+  /* ページ固有: シートとタイトル級だけ。部品・token は canonical(kit)に譲る */
+  .sheet{max-width:880px;margin:36px auto 80px;background:var(--card);border:1px solid var(--line);
+         border-radius:14px;padding:52px 64px 56px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
+  .sheet h1{font-size:28px;letter-spacing:-.3px;margin:0 0 10px}
+  .flow-h{font-size:14px;font-weight:700;margin:22px 0 4px}
+  @media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 22px}}
+  @media print{body{background:#fff}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
 </style>
 </head>
 <body>
-<header class="top">
-  <h1>ADE 再設計の見取り図 ── orca の実行系を写すなら何が入るか</h1>
-  <div class="sub">左(青)= orca の実装(検算済み)/ 右(橙)= ivy の今。緑 = ivy が既に持っている所。取捨の問いは grill の木(A-ade-redesign の下)。</div>
-</header>
-<main data-strikes=".ivy/ivy-logic-ade-20260708.strikes.md"
-  data-strike-header="# 刺し — ADE 見取り図への刺し(AI は起きたら読み、木/設計へ畳んで空にする)"
-  data-sent-msg="送信した — agent が起きて畳む" data-serve-cmd="sh .ivy/serve.sh">
+<main data-style="editorial" data-strikes=".ivy/logic-ade.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="SKILL.md ade/server.ts ade/runtime.ts scripts/watch_idle.sh templates/worker-preamble.md">
+<div class="sheet">
 
-  <div class="decide"><b>これは何:</b> 「agent 実行の面は orca を丸ごと写す level でも良い」(あなた・2026-07-08)を受けた写す元の解剖。5系統それぞれに「orca はこう」「ivy の今はこう」を並べた。どれをどの順で写すかは木で刺す。</div>
+  <p class="kicker">仕組みの説明 · <span class="rev">67a0cbade61d</span></p>
+  <h1>ADE — 手伝いに仕事を配って回収する画面</h1>
+  <p class="lead" data-k="一言">手伝いの担当を、それぞれ隔離された作業場に立てて仕事を配り、手が止まったら中身を読んで取り込む ── その全部を1つの画面で見張れる仕組み。操作するのは親の担当(AI)で、人はこの画面から進み具合を覗く。</p>
+  <hr class="rule">
 
-  <div class="blk" data-k="ade:台帳">
-    <h2>① 仕事の台帳(いちばん大きい欠落)</h2>
-    orca は「やる事」を DB(SQLite)の台帳に持つ。仕事は依存関係つきで登録され、依存が全部済んだものだけが「配って良い」状態になり、空いた端末へ順に配られる(同時実行は上限つき・既定4)。失敗は数えられ、3回で「この仕事はもう配らない」(回線遮断)にして人へ浮かせる。完了の照合は「どの配布に対する完了か」まで見るので、やり直しと古い完了報告が入れ違っても取り違えない。
-    <div class="row">
-      <div class="cell orca"><b>orca</b>台帳=truth。UI も coordinator も台帳を見て動く。poll 2秒の tick で「受信→エスカレーション→配布→収束判定」を回す。</div>
-      <div class="cell ivy"><b>ivy の今</b>台帳なし。spawn は即時1発・順番待ちなし・失敗管理なし・「全部終わったか」の収束判定なし。fan-out の比較が退化した遠因。</div>
-    </div>
-    <div class="src">出典: <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/runtime/orchestration/types.ts">orchestration/types.ts</span> · <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/runtime/orchestration/db.ts">db.ts(promoteReadyTasks・circuit_broken)</span> · <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/runtime/orchestration/coordinator.ts">coordinator.ts</span></div>
+  <div class="sec" data-k="§画面"><span class="num">01</span><h2>画面に見えるもの(3つの区画)</h2></div>
+  <div class="tiles">
+    <div class="tile" data-k="§左"><div class="h">左 — 担当の一覧</div><div class="d">いま立っている担当が並ぶ。点の色で「働いている・手が止まっている・確認待ち」が分かる。クリックでその担当の画面がタブに開く。</div></div>
+    <div class="tile" data-k="§中"><div class="h">中 — タブ</div><div class="d">担当の実画面・書きかけの差分・ファイル。タブはドラッグで並べ替え・分割できる。</div></div>
+    <div class="tile" data-k="§右"><div class="h">右 — 作業場の中身</div><div class="d">開いているタブの担当が使っている作業場のファイルと変更点。</div></div>
   </div>
 
-  <div class="blk" data-k="ade:状態">
-    <h2>② agent の状態は「報告させる」(推論しない)</h2>
-    orca の agent 状態(working/blocked/waiting/done)は、agent 側の hook が自分で報告する。ソースに「端末タイトルからは推論しない」と明記。遅い agent を勝手に失敗扱いにもしない(遅い正常を殺す偽陽性の方が高くつく、と判断してある)。
-    <div class="row">
-      <div class="cell orca"><b>orca</b>hook → IPC で正規化状態が届く。推論ゼロ。</div>
-      <div class="cell ivy"><b>ivy の今</b>3層推論(タイトル分類 → 公式 claude agents --json → 3秒静穏)。動くが本質は推測 ── Claude Code の hook(公式)で報告に置換できる。</div>
-    </div>
-    <div class="src">出典: <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/shared/agent-status-types.ts">agent-status-types.ts(冒頭コメント)</span></div>
+  <div class="sec" data-k="§一周"><span class="num">02</span><h2>仕事の一周</h2></div>
+  <div class="steps" data-k="§流れ">
+    <div class="step"><div class="t">配る</div><div class="s">親が目的・対象・縛り・合格条件だけ書いて渡す。作業場の決まりごとは自動で前置きされる</div></div>
+    <div class="step"><div class="t">働く</div><div class="s">担当は隔離された作業場で、普段どおり調べて作って区切りまで進める</div></div>
+    <div class="step"><div class="t">止まる=合図</div><div class="s">担当が出力を終えて手が止まると、見張りがそれに気づいて親を起こす。専用の報告コマンドは無い</div></div>
+    <div class="step"><div class="t">回収</div><div class="s">親が会話の記録と差分の現物を読み、三択で捌く: 取り込む/追加の指示/質問に答える</div></div>
+    <div class="ret" data-k="§戻り">↩ 取り込んだら作業場は片付ける。本当に人が決めるべき問いだけ、決めごとの木に立てて人の答えを待つ。</div>
   </div>
 
-  <div class="blk" data-k="ade:worktree">
-    <h2>③ worktree の系譜を永続化(今日の事故の恒久対策)</h2>
-    orca は「どの仕事が・どの端末が・どの worktree を作ったか」(系譜)をディスクに永続化し、プロセスや UI が死んでも worktree・タブ・親子関係を復元できる。削除は安全判定(未コミット確認)つき・ブランチは未マージなら残す(-D を使わない)。
-    <div class="row">
-      <div class="cell orca"><b>orca</b>worktree が第一級の作業単位。タブや開いたファイルも worktree 単位で保存。</div>
-      <div class="cell ivy"><b>ivy の今</b>対応は tmux の生存にだけ依存(今日、pane 死→cleanup 不能・session 復活→隔離喪失が実際に起きた)。ガードは入れたが系譜の永続化が無い。</div>
-    </div>
-    <div class="src">出典: <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/git/worktree.ts">git/worktree.ts</span> · <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/persistence.ts">persistence.ts(WorktreeLineage)</span></div>
+  <div class="sec" data-k="§例"><span class="num">03</span><h2>端から端まで、1本で追う(今日の実例)</h2></div>
+  <div class="trace" data-k="§トレース">
+    <ol>
+      <li>親が「画面の見た目を、決めた様式に合わせて磨いて。変えて良いのは見た目の指定だけ」と書いて配る。</li>
+      <li>担当が作業場に立ち、対象を読み、13箇所を直して、確認まで済ませて手を止める。</li>
+      <li>見張りが気づいて親を起こす。</li>
+      <li>親が差分を1行ずつ読む ── 発注どおりか、壊した物が無いか。</li>
+      <li>取り込んで、作業場を片付ける。画面を開き直すと磨かれた見た目になっている。</li>
+    </ol>
   </div>
 
-  <div class="blk" data-k="ade:採用">
-    <h2>④ 成果の採用は PR 型(local squash ではない)</h2>
-    orca は agent の成果を「ブランチ対 merge-base の統合 diff+行コメント」でレビューし、採用は PR/MR を作って forge(GitHub 等)側で squash/merge/rebase する。local に squash マージする関数は存在しない。棄却は worktree 削除(未マージ commit は残す)。
-    <div class="row">
-      <div class="cell orca"><b>orca</b>「採用の前に必ずレビュー可能なブランチがある」構造。レビュー待ちはキューで分類。</div>
-      <div class="cell ivy"><b>ivy の今</b>local squash stage(commit は人)。行コメントなし。remote の無い repo(このマシンの多く)では PR 型は成立しない ── 写すなら「PR の形だけ local に翻訳」の設計判断が要る。</div>
-    </div>
-    <div class="src">出典: <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/shared/hosted-review.ts">hosted-review.ts</span> · <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/shared/source-control-primary-action-decision-types.ts">primary-action-decision-types.ts</span></div>
-  </div>
+  <div class="sec" data-k="§守り"><span class="num">04</span><h2>壊さないための守り</h2></div>
+  <div class="callout warn" data-k="§禁止線">担当は「動いているサービスを止めない・作業場の外に書かない・預かり物の書庫に手を入れない」。この約束は言葉で前置きされるだけでなく、道具の実行時にも機械的に止められる(二重の守り)。取り込みの前には親が差分の現物を必ず読む ── ここが最後の関所。</div>
 
-  <div class="blk" data-k="ade:所有" style="border-left-color:#2c7a4b">
-    <h2>⑤ 実行の所有(ここは ivy も既に持っている)</h2>
-    orca は UI と別プロセスの常駐 daemon が端末(PTY)を所有し、UI が死んでも実行が続き、再接続で画面を復元する(detached fork+unref を検算済み)。
-    <div class="row">
-      <div class="cell orca"><b>orca</b>専用 daemon+socket プロトコル+無停止入替(7手順)。</div>
-      <div class="cell have"><b>ivy の今 ── 既に同等</b>tmux が同じ役(UI/タブ/セッション死→tmux 生存・再アタッチ)。差分は健全性管理(古い daemon の検出・入替)くらいで、写す必要性は低い。</div>
-    </div>
-    <div class="src">出典: <span data-open="/private/tmp/claude-501/-Users-ivymee--claude-skills-ivy/adfa97b2-348c-4f56-bebc-7144c98a6fa5/scratchpad/orca/src/main/daemon/production-launcher.ts">daemon/production-launcher.ts(detached fork)</span></div>
-  </div>
+  <div class="callout" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
-  <div class="note">出典リンクは一時 clone(scratchpad)を指す ── 消えたら再 clone で復活する。この図は「写す元」の解剖であり、ivy 側の実装設計は取捨が刺されてから書く。</div>
+  <p class="stamp"><span class="rev">67a0cbade61d</span></p>
+</div>
 </main>
 <!-- ivy:strike-layer gen=14 -->
 <script>
