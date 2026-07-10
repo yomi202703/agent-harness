@@ -3,11 +3,11 @@
 logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由来)から報告様式へ転換した。まだ古い様式で焼かれている logic view が他 repo に残る。全部を一斉に焼き直さず、過渡期の様式不整合は許容する(owner「不整合にはなるが過渡期として耐えるべき」)。この .md は、触る番が来た view を1枚ずつ移す手順。
 
 ## 何が変わったか
-- 旧: 縦一列の流れ図・ノードと矢印・ピン注釈(templates/logic.html の抽象図)。
-- 新: 一見性の報告資料 ── navy ヘッダ + 見出しセクション + 大きな数字 + callout + 表(見本 .ivy/logic-ivy.html)。方法論は reference/logic-genre.md。
+- 旧: 縦一列の流れ図・ノードと矢印・ピン注釈(旧 templates/logic.html の抽象図)。初代の濃紺報告様式(navy ヘッダ)も 2026-07-10 に退役した ── 移行先は常に現行見本。
+- 新: 一見性の読める資料 ── editorial(白シート・文字階層・kicker/lead/sec/callout・見本 templates/view-editorial.html。会議用は view-deck.html)。方法論は reference/logic-genre.md、部品・原則・禁則は reference/design.md。
 
 ## 1枚を移す手順
-1. 見本 .ivy/logic-ivy.html をコピーし、対象の中身(見出し・流れの箱・一本トレース・callout)に差し替える。CSS と末尾の刺し層 script は触らない。
+1. 見本 templates/view-editorial.html(会議用は view-deck.html)をコピーし、対象の中身(見出し・流れのステップ・一本トレース・callout)に差し替える。CSS の token/部品と末尾の刺し層 script は触らない。
 2. `<main data-strikes="...">` を対象 view の repo ルート相対 strikes に合わせ、空 strikes ファイルを用意する(無いと /file 404 で poll が立たない)。
 3. 逐語ブロック・鮮度ハッシュ・日付・刺し層 gen の機械焼き直しは `python3 scripts/rebake.py <view.html>`。rebake は stamp/rev/pr が無い view でも刺し層だけ焼き直して通る。
 4. 焼き上げ確認(3点検証)は reference/poll-mechanism.md。

@@ -22,7 +22,7 @@
 - 確認: `curl -s localhost:8090/api/scan` にその server と repo が出れば集約成功。dir 名(.ivy/.lavish)には非依存 ── 走っている server を lsof で拾うだけ。
 
 ### ③ 最初の view を焼く
-- genre を選ぶ。新規 repo の初手は通例 grill(作る前に決める問いの木)か logic(いま動く仕組みの図)。見本をコピーして中身を差し替える ── grill/briefing は templates/briefing.html、logic は `.ivy/logic-ivy.html`(様式見本)。CSS と末尾の刺し層 script は触らない。
+- genre を選ぶ。新規 repo の初手は通例 grill(作る前に決める問いの木)か logic(いま動く仕組みの図)。見本をコピーして中身を差し替える ── grill/briefing は templates/briefing.html、logic は templates/view-editorial.html(会議用は view-deck.html・様式の原則と禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。
 - 命名は `<repo>-<genre>-<yyyymmdd>`(例 `myrepo-logic-20260709`)。既存 live view のファイル名は識別子なので後で改名しない。
 - `<main data-strikes="...">` を、その view の repo ルート相対 strikes パスに合わせる。
 - 空の `.strikes.md` を必ず用意する ── 無いと /file 404 で poll が立たない(ここを落とすのが最頻の初手ミス)。
@@ -32,7 +32,7 @@
 - `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh <repo>`(ルート or `.ivy` パスを渡す)を harness 追跡の background task(Bash run_in_background)で起動する。nohup 切り離しは exit=起床が session に通知されず沈黙する。
 - 引数は必ず自 repo を渡す。引数なしは ivy 自身の `.ivy` を見張る形なので、別 repo の session が引数なしで立てると repo 境界を越えて横取りになる(bugs/2026-07-07_cross-repo-watcher-wake.md)。watcher のスコープは単一ディレクトリ maxdepth 1 に構造で固定されている ── 各 repo の session が自分の分を1本張れば完全独立。
 - 開始時点で非空の strikes があれば startup で畳む(watcher は既存内容を watch しない): 読む → 畳む → 0 バイトに戻す → watcher 再起動。
-- ADE(worker への配り)を使うなら `watch_gates.sh` も同様に background で張る。使わないなら不要。
+- ADE(worker への配り)を使うなら `sh ~/.claude/skills/ivy/scripts/watch_idle.sh` も同様に background で張る(worker のターン終端/stall で main を起こす・並走 main が居る時は spawn の body.owner + `OWNER=<tag>` で自分の worker だけ拾う)。使わないなら不要。
 
 ### ⑤ 集約と刺し loop の確認(3点検証)
 - workbench(:8090)を開き、header の repo 選択にその repo が出る/選ぶと右ペインに焼いた view が出ることを確認。
