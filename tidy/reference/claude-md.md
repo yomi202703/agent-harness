@@ -1,7 +1,4 @@
----
-name: claude-md
-description: Scaffold and maintain a repo's memory — its CLAUDE.md, its working-doc governance (TODO / STATUS / decisions / archive), and its orientation map. A method, not a generator: it guides authoring/reviewing, it does not blast out boilerplate. Covers the global-vs-repo split, what belongs where, and the hygiene that keeps it high-signal. Use when the user wants to create/review/improve a CLAUDE.md, set up a repo's working docs, or scaffold a project's memory; or says "/claude-md".
----
+<!-- claude-md パス ── repo メモリ層(CLAUDE.md・四役 doc・orientation)の著述/整備。tidy の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the CLAUDE.md, (2) the working-doc governance, (3) the orientation map. The user owns every result — propose and let them edit, never overwrite without a diff. Output style: no `**` emphasis, `#`/`-` structure only.
 

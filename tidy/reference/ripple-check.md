@@ -35,7 +35,7 @@ Collect as `<delta ID> → file:line / content`.
 
 ## Phase 2b — Redundancy the change left
 
-Pick up what the change made unnecessary or duplicated. Scope to the changed lines and their neighborhood (whole-repo dead-code sweeping is delegated to the deadcode pass, reference/deadcode/deadcode.md).
+Pick up what the change made unnecessary or duplicated. Scope to the changed lines and their neighborhood (whole-repo dead-code sweeping is delegated to the deadcode pass, deadcode/deadcode.md).
 
 - Old-path residue: old code or branches the new logic replaced and no longer reaches.
 - Dead branches: conditions a delta made always-true/false, collapsed cases.

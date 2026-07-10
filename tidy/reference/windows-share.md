@@ -1,7 +1,4 @@
----
-name: windows-share
-description: Mac で作ったものを Windows メンバーへ渡す前の、送り手側・静的なプリフライト監査＋修正。共有後の「動かない／文字化けした」往復を消す。correctness バグ探しでも新規クロスプラット対応の生成でもなく、既存対応の乖離・漏れ・欠落を共有前にゼロにするもの。共有セット(案件ごとにその場で確定)の中だけを対象に、必須配布物の欠落(.env・seed・スクリプトの片割れ)・ホーム依存パス・mac専用コマンド・符号化/改行・漏洩(.DS_Store等)・Windows名/実体の不正(予約名・不正文字・symlink)・Windows手順の欠落を検出し、一意に直せるものは直し割れるものは提示。実機実行は検証せず runtime は受領側 doctor に寄せる。Mac→Windows 受け渡し・「Windows共有」「Windowsに渡す」等で起動。
----
+<!-- windows-share パス ── Windows 受け渡し前の送り手側・静的プリフライト監査+修正。tidy の1パス手順(handoff 時のみ)。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 # windows-share
 

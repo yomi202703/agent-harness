@@ -1,11 +1,8 @@
----
-name: aftercare
-description: Pre-commit cleanup — the ritual to run when you are about to commit a chunk of work. Enters from git: the staged plus working diff is the seed for every pass. Runs three selectable passes, chosen at start (default all), then verifies — forward-consistency (make everything follow the change), supersession sweep (residue that still points at a world that no longer exists: dangling references, renamed-away names, stale docs/STATUS/TODO, superseded files), and reachability (dead / unreferenced code). Run before a commit to sweep what the work left behind, or pick any one pass on its own. Not for restructuring a repo's tree (that is repo-shape, which uses this skill's consistency pass). Triggers — 残骸を片付けて, 整合性を精査して
----
+<!-- aftercare パス ── pre-commit 掃除(整合追従 / 残骸 / 到達性の3パス)。tidy の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 ## What this runs
 
-A thin router for the pre-commit cleanup. Git is the entry: the staged plus working diff (what you are about to commit), with recent commits, is the universal seed — the router derives it once and hands it to each selected pass, so the passes do not re-derive it. All three passes live as reference procedures: reference/ripple-check.md (forward consistency), reference/supersession.md (residue), reference/deadcode/deadcode.md (reachability). Two evidence models for "no longer load-bearing" run here: reachability (nothing references it) and supersession (it points at a world that no longer exists); dangling references are the inverse of orphans, so the two run together but stay distinct.
+A thin router for the pre-commit cleanup. Git is the entry: the staged plus working diff (what you are about to commit), with recent commits, is the universal seed — the router derives it once and hands it to each selected pass, so the passes do not re-derive it. All three passes live as reference procedures: ripple-check.md (forward consistency), supersession.md (residue), deadcode/deadcode.md (reachability). Two evidence models for "no longer load-bearing" run here: reachability (nothing references it) and supersession (it points at a world that no longer exists); dangling references are the inverse of orphans, so the two run together but stay distinct.
 
 ## Every run
 
@@ -19,9 +16,9 @@ A thin router for the pre-commit cleanup. Git is the entry: the staged plus work
 
 Run the selected phases in this order; skip any the user deselected.
 
-- Phase A — forward consistency: run the ripple-check pass (reference/ripple-check.md). Make the change's dependents follow the new contract before judging what is residue, since the supersession pass's "is this still load-bearing" check assumes the code is already consistent. Breakage that pass surfaces (changed X, Y still calls the old X) is fixed here. If B runs without A, the load-bearing checks still run but on possibly-inconsistent code.
-- Phase B — supersession sweep: run the supersession pass (reference/supersession.md).
-- Phase C — reachability mop-up: run the deadcode pass (reference/deadcode/deadcode.md) on the second-order orphans Phase B created by removing residue.
+- Phase A — forward consistency: run the ripple-check pass (ripple-check.md). Make the change's dependents follow the new contract before judging what is residue, since the supersession pass's "is this still load-bearing" check assumes the code is already consistent. Breakage that pass surfaces (changed X, Y still calls the old X) is fixed here. If B runs without A, the load-bearing checks still run but on possibly-inconsistent code.
+- Phase B — supersession sweep: run the supersession pass (supersession.md).
+- Phase C — reachability mop-up: run the deadcode pass (deadcode/deadcode.md) on the second-order orphans Phase B created by removing residue.
 - Phase D — verify and report: run tests / typecheck. Only when both A and C ran and C's deletions introduced a new inconsistency, run the ripple-check pass once more — one feedback pass only, then report whatever remains.
 
 ## Gates (always on)
@@ -29,7 +26,7 @@ Run the selected phases in this order; skip any the user deselected.
 - Safety commit before any deletion.
 - Tool output is a candidate list; the final call is your own grep plus reading the file.
 - Confidence gate: act only on the unambiguous; everything else is presented, not done.
-- Any pass that edits a governance doc follows the four-role rules (the governance mask in reference/supersession.md): decisions append-only, a completed TODO moved not deleted, STATUS rewritten not deleted, archive untouched.
+- Any pass that edits a governance doc follows the four-role rules (the governance mask in supersession.md): decisions append-only, a completed TODO moved not deleted, STATUS rewritten not deleted, archive untouched.
 
 ## Decisions ledger
 

@@ -1,7 +1,7 @@
 # Windows 共有 — 移植性メモ
 
 このリポジトリ(`~/.claude/skills`)を Windows の Claude Code へ `git clone` / `pull` で
-渡すときの送り手側メモ。windows-share skill のプリフライト監査(2026-06-30)の結果。
+渡すときの送り手側メモ。windows-share(現 tidy の windows-share パス)のプリフライト監査(2026-06-30)の結果。
 
 ## 前提: clone なので全 skill が降りる
 
@@ -23,7 +23,7 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 注意が要る
 - chatgpt-web — Chrome パスを OS 判定で解決するよう修正済み。Windows でも Chrome が
   インストール済み + ChatGPT に手動ログイン済みなら動く。
-- aftercare の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
+- tidy の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
   winget/choco/手動で入れれば dead-code 検出は動く。
 - ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 
