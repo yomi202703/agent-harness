@@ -16,6 +16,10 @@
 # stall 検知: working のまま at(hook イベント時刻)が STALL_MIN 分以上更新されなければ
 # 「ターンが終わらない stall(loop/長考)」とみなして起こす(idle とは別の WAKE 文面)。
 #
+# 並列 main(OWNER): main が2 session 以上並走する時は、spawn の body.owner に自分の tag を
+# 入れ、watcher を `OWNER=<tag> sh scripts/watch_idle.sh` で張る ── 自分の worker だけで起きる。
+# OWNER 未設定なら全 worker で起きる(単独 main の従来挙動・unowned worker はこちらが拾う)。
+#
 # 再arm: main が対象 worker を adopt→cleanup すれば state から消える。追加指示を出せば
 #        working へ戻り、次の waiting は新しい at になって再び起きる。snapshot は (handle at) で
 #        「同じ終端」を二度起こさない(watch_strikes の cksum-snapshot と同型)。
@@ -43,7 +47,13 @@ except Exception:
     sys.exit(0)
 now_ms = time.time() * 1000
 stall_min = float(os.environ.get("STALL_MIN", "30"))
+# OWNER フィルタ(並列 main・2026-07-10): OWNER 設定時は terminals 台帳の owner が一致する
+# worker だけ対象(owner 無し=unowned も除外)。未設定なら従来どおり全 worker(後方互換)。
+owner = os.environ.get("OWNER", "")
+owners = {t.get("handle"): t.get("owner") for t in d.get("terminals", [])}
 for a in d.get("agents", []):
+    if owner and owners.get(a.get("handle")) != owner:
+        continue
     state = a.get("state")
     if state in ("waiting", "permission"):
         print(a.get("handle", ""), a.get("at", ""))

@@ -52,6 +52,9 @@ export type TmuxRuntimeOptions = {
   workerCmd?: string
   // worker のモデル。既定 'opus'(owner 決定 2026-07-09: fable は token 消費が重い)。
   model?: string
+  // worker の所有 main の tag(spawn/run の body.owner)。並列 main 時に watch_idle が
+  // 自分の worker だけで起きるためのフィルタ键。未指定 = unowned(全 watcher が拾う)。
+  owner?: string | null
 }
 
 export class TmuxRuntime implements CoordinatorRuntime {
@@ -62,6 +65,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
   private workerLaunch: 'claude' | 'shell'
   private workerCmd?: string
   private model: string
+  private owner: string | null
   private log: (msg: string) => void
   readonly terminals: TerminalStore
   readonly lineage: LineageStore
@@ -76,6 +80,7 @@ export class TmuxRuntime implements CoordinatorRuntime {
     this.workerLaunch = opts.workerLaunch ?? 'claude'
     this.workerCmd = opts.workerCmd
     this.model = opts.model ?? 'opus'
+    this.owner = opts.owner ?? null
     this.log = opts.onLog ?? (() => {})
     this.terminals = new TerminalStore()
     this.lineage = new LineageStore()
@@ -188,7 +193,8 @@ export class TmuxRuntime implements CoordinatorRuntime {
       worktreePath: wt,
       branch,
       createdAt: Date.now(),
-      title: opts?.title ?? null
+      title: opts?.title ?? null,
+      owner: this.owner
     })
     const lineage: WorktreeLineage = {
       worktreeId: branch,

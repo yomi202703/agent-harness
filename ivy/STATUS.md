@@ -9,7 +9,8 @@ owner 依頼の harness engineering 調査(deep-strict・要約 = チャット�
 - worker 台帳: ~/.ivy-ade/worker-ledger.jsonl(spawn/adopt/cleanup・model 永続化は初)。
 - /state の亡霊掃除(P1 消化): 台帳無し handle 即 drop + has-session(=)突合。実運用でも亡霊12 handle の
   偽起床が起きており実測で裏付け(実在は w4 のみ = デザインハーネス側 session の worker・触らず)。
-運用規約3点(scar→preamble 蒸留・doc-drift worker・反肥大 gate)を SKILL.md に敷設。e2e 3本+HTTP 実経路の
+並列 main の worker 所有(owner tag)も導入 ── spawn の body.owner + `OWNER=<tag>` watcher で
+自分の worker だけ起床(実測の他家起床が契機・昼3)。運用規約3点(scar→preamble 蒸留・doc-drift worker・反肥大 gate)を SKILL.md に敷設。e2e 3本+HTTP 実経路の
 台帳実射 green。残検算: guard の実 worker 実射(次の配りで1度試させる)。詳細 = decisions 2026-07-10 昼。
 
 ## 現在地(2026-07-10 昼 ── デザインハーネス導入)

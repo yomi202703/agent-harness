@@ -201,6 +201,7 @@ function startRun(opts: {
   workerLaunch?: 'claude' | 'shell'
   workerCmd?: string
   model?: string
+  owner?: string
 }): RunHolder {
   const coordinatorHandle = 'coordinator'
   const row = db.createCoordinatorRun({
@@ -225,6 +226,7 @@ function startRun(opts: {
     ...(opts.workerLaunch ? { workerLaunch: opts.workerLaunch } : {}),
     ...(opts.workerCmd ? { workerCmd: opts.workerCmd } : {}),
     ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.owner ? { owner: opts.owner } : {}),
     onLog
   })
   const coordinator = new Coordinator(db, runtime, {
@@ -614,7 +616,8 @@ const server = createServer(async (req, res) => {
         pollIntervalMs: body.pollIntervalMs,
         ...(body.workerLaunch ? { workerLaunch: body.workerLaunch } : {}),
         ...(body.workerCmd ? { workerCmd: body.workerCmd } : {}),
-        ...(body.model ? { model: String(body.model) } : {})
+        ...(body.model ? { model: String(body.model) } : {}),
+        ...(body.owner ? { owner: String(body.owner) } : {})
       })
       send(res, 200, { runId: holder.runId })
       return
@@ -644,6 +647,7 @@ const server = createServer(async (req, res) => {
         permissionMode: body.permissionMode ?? 'bypassPermissions',
         ...(body.workerCmd ? { workerCmd: String(body.workerCmd) } : {}),
         ...(body.model ? { model: String(body.model) } : {}),   // 既定は runtime 側の 'opus'
+        ...(body.owner ? { owner: String(body.owner) } : {}),   // 所有 main の tag(並列 main の起床フィルタ)
         onLog: (m) => console.log(`[spawn] ${m}`)
       })
       // body.worktreePath 指定 = 既存 worktree への追い agent(orca の 1 worktree N agents)
@@ -675,6 +679,7 @@ const server = createServer(async (req, res) => {
         branch: createdRec?.branch ?? null,
         model: body.model ?? 'opus',
         permissionMode: body.permissionMode ?? 'bypassPermissions',
+        owner: body.owner ? String(body.owner) : null,
         taskId: taskId || null,
         promptChars: typeof body.prompt === 'string' ? body.prompt.length : 0
       })

@@ -6,7 +6,7 @@
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`(serve.sh が cwd を .ivy に固定する ── 手で cd して立てると ROOT がずれ /file 404 で poll が死ぬ)。ADE daemon(:8123)は /api/ade/* が自動で立てる。
 - watcher 2本を harness 追跡の background task で張り直す(session と共に死ぬ・nohup 切り離しは exit が通知されず沈黙する):
   - `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh` ── 引数なしで ivy 自身の .ivy 1ディレクトリだけ。他 repo は横取りしない(各 repo の session が引数付きで自分の分を張る)。
-  - `sh ~/.claude/skills/ivy/scripts/watch_idle.sh` ── worker のターン終端(idle='waiting')で起きる。worker は完了/質問を専用コマンドで報せない ── ターンが終われば main が transcript+差分を読んで triage する(2026-07-09 夜5)。
+  - `sh ~/.claude/skills/ivy/scripts/watch_idle.sh` ── worker のターン終端(idle='waiting')と stall(working のまま既定30分無イベント)で起きる。worker は完了/質問を専用コマンドで報せない ── ターンが終われば main が transcript+差分を読んで triage する(2026-07-09 夜5)。main が並走している気配(自分の知らない worker が state に居る)があれば、spawn に body.owner を付けて `OWNER=<tag>` で張る(2026-07-10)。
 - 開始時点で非空の自 strikes は startup で畳む(watcher は既存内容を watch しない): 読む → 畳む → 0 バイトに戻す → watcher 再起動。
 - 読み順: STATUS.md → TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 

@@ -66,6 +66,8 @@ export type TerminalRecord = {
   branch: string
   createdAt: number
   title: string | null
+  // 所有 main の tag(並列 main の起床フィルタ用・2026-07-10)。旧 record は欠落 = unowned。
+  owner?: string | null
 }
 
 export class TerminalStore {
