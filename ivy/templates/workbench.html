@@ -52,6 +52,29 @@
   .pane-tgl.on{background:var(--accent-soft);color:#fff;border-color:rgba(124,150,247,.5)}
   #center.pane-closed,#right.pane-closed,#gutterCR.pane-closed{display:none!important}
   body.ade-on .pane-tgls{display:none}  /* トグルは IVY 画面専用(ADE は自前レイアウト) */
+  /* Conversation overlay ── 本文の上に浮く(gen=13 の view 内 Conversation と同じ流儀・潰さない) */
+  #chatOv{position:fixed;top:54px;right:10px;bottom:10px;width:400px;max-width:92vw;z-index:40;
+    background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
+    display:none;flex-direction:column;overflow:hidden}
+  #chatOv.open{display:flex}
+  .chat-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
+  .chat-hd .t{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
+  .chat-hd .rp{font-size:12.5px;color:var(--accent);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-hd .x{margin-left:auto;background:none;border:1px solid var(--line);border-radius:var(--r-sm);
+    font-size:12.5px;padding:2px 8px;cursor:pointer;color:var(--muted);font-family:inherit}
+  .chat-hd .x:hover{background:var(--hover);color:var(--ink)}
+  #chatLog{flex:1;overflow-y:auto;padding:12px;font-size:13px;line-height:1.7}
+  .chat-b{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;white-space:pre-wrap;word-break:break-word}
+  .chat-b.you{background:var(--accent-soft);border-color:rgba(76,110,245,.25);margin-left:36px}
+  .chat-b.agent{background:var(--surface-2);margin-right:36px}
+  .chat-b .who{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
+  .chat-ft{border-top:1px solid var(--line);padding:10px 12px;flex:0 0 auto}
+  #chatIn{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;font-family:inherit;font-size:13px;
+    border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
+  .chat-send{margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:var(--r);
+    padding:7px 20px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
+  .chat-send:hover{background:var(--accent-hover)}
+  .chat-note{font-size:12.5px;color:var(--muted);padding:12px}
   .top-left{display:flex;align-items:center;gap:10px}
   .repo-select{background:#24262e;color:#e7e9ee;border:1px solid #33363f;border-radius:var(--r);
     padding:4px 26px 4px 10px;font-size:13px;font-family:inherit;max-width:280px;cursor:pointer;
@@ -272,6 +295,9 @@
         <button type="button" class="pane-tgl on" id="paneTglC">中</button>
         <button type="button" class="pane-tgl on" id="paneTglR">右</button>
       </div>
+      <!-- Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
+           view 内 Conversation と同じ repo 横断ログ(.ivy/agent-chat.md)を、workbench 本体からも開ける。 -->
+      <button type="button" class="rescan-btn" id="chatBtn" title="agent との会話(repo 横断の1枚)">💬</button>
     </div>
   </div>
 </header>
@@ -317,7 +343,17 @@
 <!-- agent チャットは view 内の Conversation(lavish chrome・gen=5)に一本化。ivy 独自の 💬 サイドバーは
      撤去した(owner 刺し 2026-07-08「チャット場所が2箇所あるのが気になる」+ lavish 準拠方針)。 -->
   </div>
-  <!-- ADE 全画面(注記画面と排他・screen-tab で切替)。中タブに同居させると 1:2 でギチギチになる
+  <!-- Conversation overlay(本文の上に浮く・chatBtn で開閉) -->
+<div id="chatOv">
+  <div class="chat-hd"><span class="t">Conversation</span><span class="rp" id="chatRepoName"></span>
+    <button type="button" class="x" id="chatClose">閉じる</button></div>
+  <div id="chatLog"></div>
+  <div class="chat-ft">
+    <textarea id="chatIn" placeholder="agent への言葉(⌘Enter で送信)── 送ると agent が起きる"></textarea>
+    <button type="button" class="chat-send" id="chatSend">送信</button>
+  </div>
+</div>
+<!-- ADE 全画面(注記画面と排他・screen-tab で切替)。中タブに同居させると 1:2 でギチギチになる
        ため独立させた(owner 2026-07-08)。 -->
   <div id="adeScreen" style="display:none"></div>
 </main>
@@ -1166,12 +1202,16 @@
   /* 右ペイン = 選択 repo の全 live view(選択 box で切替・別 repo は混ぜない ── owner 刺し 2026-07-07)。
      既定は decision-* 優先。 */
   function renderGrillForRepo(repo){
-    var opts = [];
+    chatRepo = repo || null;                        // Conversation overlay が同じ repo に追従する
+    var all = [];
     if (repo) repo.views.forEach(function(v){
-      /* 旧世代(gen_ok=false)は archive 扱いで一覧に出さない(owner 2026-07-10)── ファイルは残る。
-         焼き直して現世代になれば自動で戻ってくる。 */
-      if (v.url && v.gen_ok !== false) opts.push({name: v.name, url: v.url});
+      if (v.url) all.push({name: v.name, url: v.url, gen_ok: v.gen_ok});
     });
+    /* 旧世代(gen_ok=false)は archive 扱いで一覧に出さない(owner 2026-07-10)── ファイルは残り、
+       焼き直せば自動で戻る。ただし現世代が1枚も無い repo(未移行なだけ)は全部出す ──
+       全 view を隠すと右ペインが空になる(akatsuki/cockpit で実発・owner 刺し)。 */
+    var cur = all.filter(function(o){ return o.gen_ok !== false; });
+    var opts = cur.length ? cur : all;
     if (!opts.length) {
       grillSelectEl.style.display = 'none';
       grillBodyEl.innerHTML = '<div class="grill-empty">この repo に生きた view が無い(server 停止中か未生成)</div>';
@@ -1198,6 +1238,62 @@
     showGrill(def.url);
   }
 
+  /* Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
+     表示 = 選択 repo の .ivy/agent-chat.md(gen=14 の repo 横断1枚・その repo の server から取得)。
+     送信 = 同 server の /api/chatappend で agent-chat.md('you')と agent-chat.strikes.md の両方へ ──
+     strikes 側の追記が watch_strikes を起こす(view の送信と同じ起床経路)。POST は text/plain で
+     送って preflight を避ける(server は body しか読まない・応答 JSON に ACAO * 付き)。
+     引き直しは open 時と focus 復帰時だけ(ポーリングは作らない決定のまま)。 */
+  var chatRepo = null;
+  (function(){
+    var ov = document.getElementById('chatOv'), log = document.getElementById('chatLog'),
+        inp = document.getElementById('chatIn'), rp = document.getElementById('chatRepoName');
+    function base(){
+      if (!chatRepo || !chatRepo.views) return null;
+      var v = chatRepo.views.filter(function(x){ return x.url; })[0];
+      if (!v) return null;
+      try { return new URL(v.url).origin; } catch (e) { return null; }
+    }
+    function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+    function render(md){
+      var parts = md.split(/\n(?=## (?:you|agent)\s*$)/m), h = '';
+      parts.forEach(function(p){
+        p = p.trim(); if (!p) return;
+        var m = p.match(/^## (you|agent)\s*\n?([\s\S]*)$/);
+        if (m) h += '<div class="chat-b ' + m[1] + '"><div class="who">' + (m[1] === 'you' ? 'あなた' : 'agent') + '</div>' + esc(m[2].trim()) + '</div>';
+        else h += '<div class="chat-b agent">' + esc(p) + '</div>';
+      });
+      log.innerHTML = h || '<div class="chat-note">まだ会話が無い ── 下から送ると agent が起きて返す</div>';
+      log.scrollTop = log.scrollHeight;
+    }
+    function refresh(){
+      var b = base();
+      if (!b) { log.innerHTML = '<div class="chat-note">この repo の view server が立っていない ── 会話ログを取得できない</div>'; return; }
+      rp.textContent = chatRepo ? chatRepo.name || '' : '';
+      fetch(b + '/file?src=.ivy/agent-chat.md').then(function(r){ return r.json(); })
+        .then(function(d){ render(d.content || ''); })
+        .catch(function(){ log.innerHTML = '<div class="chat-note">会話ログを取得できない(' + esc(b) + ')</div>'; });
+    }
+    function send(){
+      var t = inp.value.trim(); if (!t) return;
+      var b = base(); if (!b) return;
+      var post = function(src){
+        return fetch(b + '/api/chatappend', {method: 'POST', headers: {'Content-Type': 'text/plain'},
+          body: JSON.stringify({src: src, role: 'you', text: t})});
+      };
+      post('.ivy/agent-chat.md')
+        .then(function(){ return post('.ivy/agent-chat.strikes.md'); })  // strikes 追記 = watcher の起床
+        .then(function(){ inp.value = ''; refresh(); })
+        .catch(function(){ log.innerHTML += '<div class="chat-note">送信できなかった ── server を確認</div>'; });
+    }
+    document.getElementById('chatBtn').onclick = function(){ ov.classList.toggle('open'); if (ov.classList.contains('open')) refresh(); };
+    document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); };
+    document.getElementById('chatSend').onclick = send;
+    inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
+    document.addEventListener('visibilitychange', function(){
+      if (document.visibilityState === 'visible' && ov.classList.contains('open')) refresh();
+    });
+  })();
   /* ペイン開閉(owner 2026-07-10「全画面ボタンではなく、片方のペインを閉じるボタンが欲しい」)。
      中(タブ)と右(view)を独立に閉じられる ── 右だけで読む/中だけで作業する。両方は閉じない。
      直前の全画面ボタン(単独タブで開く)は撤去 ── 同じ欲求はこちらで満たす。 */
