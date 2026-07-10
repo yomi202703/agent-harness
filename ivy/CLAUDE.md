@@ -15,7 +15,7 @@
 - ade/vendor/ は orca の逐語 vendoring ── 改変禁止。翻訳・修正は vendor の外(runtime.ts / server.ts / stores.ts)。再生成は scripts/vendor_orca.py。
 - ade/ を編集したら daemon を kill(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` → 次の /api/ade/* が立て直す。同様に ivy-serve.py を編集したら :8090 を立て直す。
 - 生成状態(.ivy/*.seen.html / *.layout.json / attachments / __pycache__)は commit しない(.gitignore 済み)。view 本体(.ivy/*.html)は commit する(人の面 ── 意図的例外)。
-- テストは tests/(node tests/e2e_fake.ts が安価な green ゲート)。
+- テストは tests/(.ivy/gate.sh = node tests/e2e_fake.ts + guard_fake.ts が安価な green ゲート・e2e_runtime は実 worktree を作るため gate 外)。
 
 ## 人の面(注記画面)の規約
 - live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。決着した単発決定は narrative/ へ凍結して live から外す。
