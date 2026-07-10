@@ -27,6 +27,7 @@ The body is read only by the future instance running the skill. Write to it: imp
 - No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it actually appears.
 - No WHY past a clause. Reasons live in maintenance material; one clause inline at most.
 - No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a skill's natural-language body; a given rule earns a line only if it changes what the executor does. The framework-by-framework mapping is maintenance, not body.
+- One default path, not a menu. Name one tool / one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
 Test each line: does the executor do something different because of it? If not, cut it.
 
 ## Three audiences (decides where a line goes)
@@ -38,12 +39,14 @@ Test each line: does the executor do something different because of it? If not, 
 ## Directory
 SKILL.md is the only guaranteed-loaded file. Everything else is optional, added by necessity — no empty scaffolding.
 - scripts/ only if code runs; reference/ for read-at-runtime knowledge; templates/ for emitted artifacts.
+- Keep reference/ one level deep from SKILL.md — deeper nesting gets partially read; give a reference file past ~100 lines a short table of contents. A deterministic procedure goes in a script, not prose: a script is executed, not loaded, so it costs no context.
 - Keep maintenance material and generated data out of the runtime path and out of version control.
 - To change an existing layout, move files reversibly (branch, preserve history, follow every reference, verify) — never delete-and-recreate.
 
 ## Ship gate (before done)
 - Forward instruction, not README; no history; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause.
-- Description is discriminative — names what the skill is not, plus triggers; a stranger instance could route from it alone.
+- Description is discriminative — names what the skill is not, plus triggers; a stranger instance could route from it alone. Fits the 1024-char platform cap.
+- Body within ~500 lines, aiming far lower; past that the overflow is reference material — split it out.
 - Only necessary directories; generated data kept out of version control.
 - Frontmatter is exactly name + description; name = the kebab-case directory name.
 - No misplaced lines: nothing that must affect every session is buried in this skill — live state went to a hook, standing rules to CLAUDE.md.

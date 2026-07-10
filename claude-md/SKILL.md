@@ -10,6 +10,9 @@ Set up and maintain a repo's memory layer. Three responsibilities, all method-no
 - Repo `CLAUDE.md`: only what is specific to this repo. Do not repeat global rules; if a repo rule overrides a global one, say so explicitly.
 - Belongs in the repo file: build/test/run commands that work here; local conventions a newcomer gets wrong (new logic goes in X not Y); non-obvious gotchas (required env, generated files, things that look editable but are not); and just enough orientation to stop a fresh session getting lost — the one or two load-bearing directories and what not to touch.
 - The test for every line: would it still be true after a refactor moves files around? If it only describes current structure, it does not belong — the agent discovers that by exploring.
+- Budget: aim under ~200 lines; adherence falls roughly linearly as rules grow, so the high-signal band is far lower. Overflow routes by scope, not by import: domain rules go to path-scoped rules (`.claude/rules/` with `paths:` frontmatter, loaded on match) or a nested CLAUDE.md in the module dir; `@import` reorganizes but still loads at startup, so it reduces nothing.
+- Rule form: positive and concrete. Name the command or convention to use, not the vice to avoid — "use named exports" beats "don't use default exports"; "run `npm test` before commit" beats "test your changes". A negation activates the pattern it forbids.
+- A rule the agent keeps breaking (≈3 violations) gets no more emphasis — it leaves prose for deterministic enforcement (a hook, a permission rule, a lint). CLAUDE.md is context, not enforcement.
 - Keep out: anything in the global file; a full directory tree / file inventory (discoverable, and it rots every refactor); dated progress / "we recently did X" (→ commits or decisions); long rationale (one line of why is fine); restating the README or code.
 
 ## 2. Working-doc governance — scaffold the four roles (per global CLAUDE.md; do not redefine them here)
@@ -32,7 +35,7 @@ Completed work moves TODO → decisions (not left checked-off). "Won't do" is re
 4. Propose; show the diff for anything existing; let the user edit.
 
 ## Hygiene over time
-Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior. Shorter and current beats long and comprehensive.
+Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior, and surface contradicting pairs — the model silently picks one side of a contradiction. Shorter and current beats long and comprehensive.
 
 ## Composition
 - Invoked by judge-loop's Scaffold step (day 1) to stand up CLAUDE.md + governance docs alongside the judgment tree.

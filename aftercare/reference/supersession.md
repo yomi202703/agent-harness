@@ -6,6 +6,7 @@ Lenses (collect candidates):
 
 - Dangling reference: a registration, link, import, or path pointing at something that was deleted.
 - Git deletion or rename still grepped live: history removed or renamed X, and grep still finds the old form.
+- Git metadata residue: a fully-merged branch still present, a worktree whose branch is gone, remote-tracking refs for deleted remotes — VCS-layer residue no file grep sees. Candidate feeds: `git branch --merged`, `git worktree list`, `git fetch --prune --dry-run`.
 - Version-duplicate or deprecation marker: `foo_old`, `v2`, commented-out blocks, 旧 / deprecated / `TODO(remove)`.
 - Ledger-staleness signature: STATUS older than the latest decision; a completed item still in TODO Active; a decision reversed by a later one whose artifact still exists.
 
