@@ -326,10 +326,25 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">要望 ── gate 通過・実装完了(chat-sidebar・repo-finder)</div>
+    <div class="q">要望 ── 開いた問い1(html-deck 吸収)・実装完了2(chat-sidebar・repo-finder)</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
+    <div class="node open" data-k="O-hd-吸収"><div class="q">html-deck skill を ivy に吸収するか</div>
+      <div class="from">← owner「てことは htmldeck 自体を ivy に吸収できそうだよね」(2026-07-10・様式移植 w5 回収直後)</div></div>
+    <div class="kids">
+      <div class="node done" data-k="A-hd-事実"><div class="q">調べた事実(2026-07-10)</div>
+        <div class="a">見た目の正は今日 ivy に一本化された ── html-deck の SKILL.md 自身が「見た目 canonical = ivy の view-style/design.md」と明記(= html-deck は既に単体で完結していない)。ivy 側には会議資料の見本(view-deck.html)も既にある。html-deck に固有で残るもの: 6原則(客に見せる判定表の内容規律 ── 削る・生数値・二重符号化・並び・相手の言葉・氾濫させない)/ 生成・匿名化スクリプト2本 / 反面教師見本 / 呼び出し語(「MTG資料」「デッキ作って」「UIレビュー」)。外部から html-deck を名指しする生きた参照はゼロ(台帳と Windows 共有 doc のみ)。履歴(_dev 88行)は吸収時に ivy の archive へ凍結+ポインタで足りる。</div></div>
+      <div class="node open" data-k="Q-hd-gate1"><div class="q">これは何を生むか ── 観測可能な変化を1文で</div>
+        <div class="a">skill が1個減り呼び出し語が ivy に集まる、の先に何があるか。見た目の一本化は吸収なしで既に済んでいる ── 吸収しないと今後何が困るか(例: 原則の二重進化・直しの二度手間)を1つ挙げられるか。</div>
+        <div class="from">← A-hd-事実</div></div>
+      <div class="node open" data-k="Q-hd-gate2"><div class="q">最も危うい前提 ── 納品物と内部面の境界を保てるか</div>
+        <div class="a">ivy の view は「配信+ページ上の指摘+localhost」前提の内部の面。html-deck の出力は客へ渡す独立ファイル(指摘の仕掛けを絶対に焼き込んではいけない・匿名化がある)。吸収後もこの境界を genre の壁として機械的に守れるか(納品物 view には刺し層を焼かない、が rebake/lint で強制できるか)。</div>
+        <div class="from">← A-hd-事実</div></div>
+      <div class="node open" data-k="Q-hd-gate3"><div class="q">形 ── どの深さで吸収するか</div>
+        <div class="a">(a) 丸ごと: 6原則も trigger も ivy の genre doctrine へ・html-deck は抹消 /(b) 様式層だけ(=現状): 見た目は ivy が正・内容規律と納品物作りは html-deck に残す /(c) 吸収+新 genre: ivy に「納品物(deliverable)」genre を新設(刺し層なし・匿名化 gate 付き)し、6原則はその doctrine になる。</div>
+        <div class="from">← Q-hd-gate2</div></div>
+    </div>
     <div class="node done" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench 右サイドバーに出す ── 実装完了</div>
       <div class="a">💬 で開く右 overlay。表示 = .ivy/agent-chat.md(agent が「## agent」で追記)、送信 = 独立ボタンで .ivy/agent-chat.strikes.md へ書いて watcher を起こす。ポーリングなし(focus 復帰と送信直後にだけ引き直す)。新着で 💬 に赤印。</div>
       <div class="from">← owner「もう端末を見ない想定。agent 会話画面が要る」</div></div>
