@@ -1,7 +1,6 @@
 # Windows 共有 — 移植性メモ
 
-このリポジトリ(`~/.claude/skills`)を Windows の Claude Code へ `git clone` / `pull` で
-渡すときの送り手側メモ。windows-share(現 tidy の windows-share パス)のプリフライト監査(2026-06-30)の結果。
+このリポジトリ(`~/.claude/skills`)を Windows の Claude Code へ `git clone` / `pull` で渡すときの送り手側メモ。
 
 ## 前提: clone なので全 skill が降りる
 
@@ -17,13 +16,13 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 
 そのまま動く(Windows 可搬)
 - 文書系(方法論・プロンプト)中心の大多数は OS 非依存。
-- Python 実行系(ai-wiki / xlsx-router / work-report / pdf-to-md / html-deck / zeitgeist)は
+- Python 実行系(ai-wiki / xlsx-router / work-report / pdf-to-md / zeitgeist)は
   `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
 
 注意が要る
 - chatgpt-web — Chrome パスを OS 判定で解決するよう修正済み。Windows でも Chrome が
   インストール済み + ChatGPT に手動ログイン済みなら動く。
-- tidy の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
+- hone の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
   winget/choco/手動で入れれば dead-code 検出は動く。
 - ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 
@@ -32,7 +31,6 @@ Windows で動かない(降りてくるが起動しないこと)
 - antigravity — `open -a` + Mac アプリへの CDP(Mac 専用)。
 - recall — `~/Projects/recall` を絶対パス参照(別マシン固定。recall 本体を用意し
   パスを書き換えれば動く)。
-- html-deck/scripts/anonymize_sample.py — 作者ホームパス固定の一回限り変換ツール(skill 本体は動く)。
 
 ## 検証していないこと(W1)
 

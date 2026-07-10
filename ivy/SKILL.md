@@ -1,6 +1,6 @@
 ---
 name: ivy
-description: 人の意思決定面+AI の実行プールを1窓(localhost:8090)に同居させた常駐 workbench。2画面 ── 注記(agent が焼いた view を人がページ上で刺し、送信が agent を起こして畳む poll 会話。genre = grill〔作る前に決める問いの木〕/ logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕)と ADE(git worktree に worker agent を並列 spawn して回収する orca 型 IDE。操作者は main の AI・人は覗き窓)。全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。
+description: 人の意思決定面+AI の実行プールを1窓(localhost:8090)に同居させた常駐 workbench。2画面 ── 注記(agent が焼いた view を人がページ上で刺し、送信が agent を起こして畳む poll 会話。genre = grill〔作る前に決める問いの木〕/ logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕)と ADE(git worktree に worker agent を並列 spawn して回収するIDE。操作者は main の AI・人は覗き窓)。全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。
 ---
 
 Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)。人の操作は「view を開く・刺す・送信」だけで、agent の spawn・worktree・回収は main の AI が API で行う。
@@ -35,7 +35,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - bug-hunt を配る時(2つ足す ── 一次資料の収束 best-practice。導出は _dev/decisions.md 2026-07-10 昼14): バグ探索 worker の発見は「値打ちは finder でなく filter に宿る」── 素の LLM 発見は誤検知が半分超で、AI slop が bounty 制度を潰しているのが現実。だから回収に2つの関所を足す。①PoC オラクル gate: 発見には「未改変 base で走る PoC(バグが在れば非0で終わる test)」を必須にし、回収前に `sh scripts/repro_gate.sh <worktree> <poc相対path> "<実行cmd>" [base_ref]` を triage_gate と AND で流す ── 未改変 base で再現しなければ自作/幻覚として弾く(worker がソースを編集してバグを捏造するのを止める最後のオラクル)。fix-confirmed(base 再現→HEAD 解消)/ repro-only(再現・未修正)/ not-reproduced(fail)の3判定。②反証専任 verifier: 発見した hunter とは別の worker(opus)を隔離 worktree に立て、canonical `templates/verifier-prompt.md`(main が発見・poc path・cmd を埋める)を配る ── その worker の職務は確認でなく反証だけ、疑わしきは refuted に倒す。verdict が upheld かつ PoC オラクルが pass の時だけ adopt する。収束の上限句は既存規約(上の「配る」の bug hunt 名指し)がそのまま効く。daemon は無改変 ── どちらも既存の spawn/回収の上に main が重ねる運用作法。
 - 並列の使い分け: ①互いに素な別作業の分解並行 ②A/B 検証(変数だけ変えて並走・diff で判定)③観点分担の調査(書かない仕事は worktree 不要・会話内 subagent で足りる)。同一課題の競争は例外。
 - 既定は配る(過程を覗き窓で見せる ── 可視性それ自体が価値)。main 直に残すのは3つだけ: 生きたサービスの操作(kill/立て直しは worker 禁止線)・owner の枠に近い判定(PII 等)・adopt/統合。「資材が untracked」は main 直の理由にしない ── 先に commit してから worktree で配る(view は元々 commit する規約)。
-- skill 実行も配れる(/tidy /skill-shape 等 ── worker の claude は同じ user skills を読む)。注意2つ: tidy の aftercare パス(pre-commit 形・未 commit diff が種)は main でしか成立しない → commit 後に「この commit 群を種に」と範囲指定で配る。会話文脈が種の skill(handoff 起草等)は main 直。
+- skill 実行も配れる(/hone 等 ── worker の claude は同じ user skills を読む)。注意2つ: hone の aftercare パス(pre-commit 形・未 commit diff が種)は main でしか成立しない → commit 後に「この commit 群を種に」と範囲指定で配る。会話文脈が種の skill(handoff 起草等)は main 直。
 - harness 運用規約: ①worker 起因の bug を bugs/ に畳んだら、worker が知りようのない事実1行を worker-preamble.md へ蒸留追加(上限5行・溢れたら古い順に外して logic view 側へ)── 誤りを見つけるたび二度と起きないよう harness 側に工学する。②junctures では doc-drift 突合(STATUS↔TODO↔decisions↔code)を worker に配ってよい(entropy 管理)。③反肥大 gate: harness への追加は「モデルが賢くなったら消せるか」を自問 ── protocol の再導入・preamble の指示肥大はしない。
 - ade/ を編集したら daemon を kill する(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` ── 次の /api/ade/* が自動で立て直す。
 
@@ -46,4 +46,3 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
 - ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 端末 = ttyd+tmux(真実は tmux session)、worker = `claude` CLI、orca 実行系 = ade/vendor/ の逐語 vendoring(改変禁止・翻訳は vendor の外)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
-- 対象外: orca の mobile/SSH/GitHub・Linear 連携、lavish の share。Electron 化・パッケージ化はしない。

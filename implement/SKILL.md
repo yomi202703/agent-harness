@@ -1,6 +1,6 @@
 ---
 name: implement
-description: 承認済みの実装 plan を、judgment を絞り切ったステップだけ implementer agent (sonnet) に委譲して実行し、main は検算に回る配線。plan を作る skill ではない(それは plan mode / 会話でやる)。探索・1ファイルの軽微な編集・設計判断が残る作業には使わない — それらは本流で直接やる。Triggers — "/implement"、承認済み plan があって「planどおり実装して」「実装は委譲して」。
+description: 承認済みの実装 plan を、judgment を絞り切ったステップだけ implementer agentに委譲して実行し、main は検算に回る配線。
 ---
 
 # implement
@@ -19,7 +19,8 @@ plan を実装ステップに分解し、各ステップに judgment テスト�
 
 委譲候補の各ステップを Agent tool で implementer (subagent_type: implementer) に投げる。prompt にはステップ仕様を全文入れる — implementer は会話の文脈を見られないので、仕様外の前提を参照させない。
 
-- 触るファイルが互いに素なステップは並列に投げる。同じファイルに触る・依存があるステップは順番に(worktree 隔離で無理に並列化しない — 直列が安い)。
+- 触るファイルが互いに素なステップは並列に(subagent3~10体)投げる。同じファイルに触る・依存があるステップは順番に(worktree 隔離で無理に並列化しない)。
+- model は継承させない: implementer は定義で opus 固定。このskillの流れで implementer 以外の agent を臨時に使う場合も model を opus か sonnet で明示する — セッションが Fable でも Fable agent は不可。
 
 ## 3. 検算(main の仕事)
 

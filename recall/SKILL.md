@@ -1,11 +1,11 @@
 ---
 name: recall
-description: recall コーパス(manuals / genten / transcript)を引く。grep hit を素材別の意味境界へ展開して読む索引ゼロ・状態ゼロの read-primitive。「recall で引いて」「マニュアル/原典/文字起こしから探して」「/recall」等で起動。
+description: recall コーパスを引く。grep hit を素材別の意味境界へ展開して読む索引ゼロ・状態ゼロの read-primitive。
 ---
 
 # recall
 
-`~/Projects/recall` の read-primitive を CLI で叩く(MCP `recall_search` と出力同一)。どの cwd からでも動く。クエリ語はユーザーでなく自分が自然文から選ぶ。
+`~/Projects/recall` の read-primitive を CLI で叩く。クエリ語はユーザーでなく自分が自然文から選ぶ。
 
 ```
 uv run --directory ~/Projects/recall \

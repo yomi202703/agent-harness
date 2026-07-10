@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>編集可能な成果物 — プロトタイプ(A:束縛付き直接操作)</title>
+
+<!-- ===== 成果物側の様式(紙・暖色グレー ── ivy design.md の token に寄せた) ===== -->
+<style>
+  :root{
+    --ink:#20242b; --muted:#5a626e; --line:#ccd2da;
+    --bg:#e9ebee; --card:#f8f9fb; --accent:#3a6ea5;
+    --panel:#eef1f5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.65 -apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;
+    padding:64px 20px 80px}
+  #sheet{max-width:840px;margin:0 auto;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;padding:44px 48px}
+  #sheet h1{font-size:30px;line-height:1.25;margin:0 0 6px}
+  #sheet .lead{font-size:17px;color:var(--muted);margin:0 0 28px}
+  #sheet h2{font-size:20px;margin:32px 0 12px}
+  #sheet p{margin:0 0 14px}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px}
+  .tile .num{font-size:28px;font-weight:700;line-height:1}
+  .tile .cap{font-size:13px;color:var(--muted);margin-top:6px}
+  .callout{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);
+    border-radius:8px;padding:16px 18px;margin:18px 0}
+</style>
+
+<!-- ===== 編集器(道具・冷色 ── 紙と別調。export で data-editor を全部剥がす) ===== -->
+<style data-editor>
+  #bar{position:fixed;top:0;left:0;right:0;height:48px;z-index:9998;
+    display:flex;align-items:center;gap:10px;padding:0 16px;
+    background:#1b2030;color:#e8ecf3;font:13px/1 -apple-system,sans-serif;
+    border-bottom:1px solid #2c3446}
+  #bar b{font-size:13px;font-weight:600;margin-right:4px}
+  #bar .hint{color:#9aa5b8;font-size:12px}
+  #bar .sp{flex:1}
+  #bar button{font:13px/1 inherit;color:#e8ecf3;background:#2c3446;border:1px solid #3a465c;
+    border-radius:6px;padding:8px 12px;cursor:pointer}
+  #bar button:hover{background:#38445c}
+  #bar button.on{background:var(--accent);border-color:var(--accent)}
+  #bar button.ret{background:#2e7d5b;border-color:#2e7d5b}
+  #bar kbd{background:#2c3446;border:1px solid #3a465c;border-radius:4px;padding:2px 5px;font:11px/1 ui-monospace,monospace;color:#c7d0df}
+
+  body.editing .__hov{outline:1.5px solid rgba(58,110,165,.55);outline-offset:1px}
+
+  #ov{position:fixed;z-index:9990;pointer-events:none;display:none;outline:2px solid var(--accent)}
+  #ov .tag{position:absolute;left:0;top:-20px;height:18px;padding:0 6px;line-height:18px;
+    background:var(--accent);color:#fff;font:11px/18px -apple-system,sans-serif;border-radius:3px;white-space:nowrap}
+  #ov .h{position:absolute;width:11px;height:11px;background:#fff;border:1.5px solid var(--accent);
+    border-radius:2px;pointer-events:auto}
+  #ov .h.tl{left:-6px;top:-6px;cursor:nwse-resize} #ov .h.tr{right:-6px;top:-6px;cursor:nesw-resize}
+  #ov .h.bl{left:-6px;bottom:-6px;cursor:nesw-resize} #ov .h.br{right:-6px;bottom:-6px;cursor:nwse-resize}
+  #ov .e{position:absolute;pointer-events:auto}
+  #ov .e.et{left:8px;right:8px;top:-5px;height:10px;cursor:ns-resize}
+  #ov .e.eb{left:8px;right:8px;bottom:-5px;height:10px;cursor:ns-resize}
+  #ov .e.el{top:8px;bottom:8px;left:-5px;width:10px;cursor:ew-resize}
+  #ov .e.er{top:8px;bottom:8px;right:-5px;width:10px;cursor:ew-resize}
+
+  #ins{position:fixed;z-index:9991;background:var(--accent);border-radius:2px;display:none;pointer-events:none;
+    box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+  #tip{position:fixed;z-index:9995;background:#12161f;color:#e8ecf3;font:12px/1 -apple-system,sans-serif;
+    padding:5px 8px;border-radius:5px;display:none;pointer-events:none;border:1px solid #2c3446}
+
+  #panel{position:fixed;z-index:9993;width:222px;background:#1b2030;color:#e8ecf3;
+    border:1px solid #3a465c;border-radius:8px;padding:11px;font:12px/1.4 -apple-system,sans-serif;
+    box-shadow:0 8px 30px rgba(0,0,0,.35);display:none}
+  #panel h4{margin:0 0 8px;font-size:12px;color:#9aa5b8;font-weight:600}
+  #panel .row{display:flex;align-items:center;gap:8px;margin:7px 0}
+  #panel .row label{width:52px;color:#9aa5b8;flex:none}
+  #panel select,#panel .step{flex:1;font:12px/1 inherit;color:#e8ecf3;background:#12161f;
+    border:1px solid #2c3446;border-radius:5px;padding:5px}
+  #panel .step{display:flex;align-items:center;justify-content:space-between;padding:0}
+  #panel .step button{width:26px;height:24px;font:14px/1 inherit;color:#e8ecf3;background:#2c3446;border:none;cursor:pointer}
+  #panel .step span{flex:1;text-align:center;color:#c7d0df}
+  #panel input[type=color]{width:34px;height:24px;padding:0;border:none;background:none}
+  #panel .acts{display:flex;gap:6px;margin-top:10px;border-top:1px solid #2c3446;padding-top:10px}
+  #panel .acts button{flex:1;font:12px/1 inherit;color:#e8ecf3;background:#2c3446;border:1px solid #3a465c;border-radius:5px;padding:7px;cursor:pointer}
+  #panel .acts button:hover{background:#38445c}
+  #panel .acts button.del{background:#5c2c34;border-color:#7a3a46}
+  #panel .note label{display:block;color:#9aa5b8;margin:10px 0 4px}
+  #panel .note textarea{width:100%;height:40px;resize:vertical;font:12px/1.4 inherit;background:#12161f;color:#e8ecf3;border:1px solid #2c3446;border-radius:5px;padding:6px}
+  body.editing #sheet [data-note]{position:relative}
+  body.editing #sheet [data-note]::after{content:"✎";position:absolute;top:-8px;right:-8px;width:18px;height:18px;line-height:18px;text-align:center;font-size:11px;background:var(--accent);color:#fff;border-radius:50%;z-index:2}
+
+  /* ⌘K パレット / ? チートシート */
+  .modal{position:fixed;inset:0;z-index:10000;background:rgba(10,14,22,.55);display:none;align-items:flex-start;justify-content:center;padding-top:12vh}
+  .modal.open{display:flex}
+  .card{width:460px;max-width:92vw;background:#1b2030;color:#e8ecf3;border:1px solid #3a465c;border-radius:10px;
+    box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden;font:13px/1.5 -apple-system,sans-serif}
+  #palIn{width:100%;box-sizing:border-box;padding:13px 14px;font:14px/1 inherit;color:#e8ecf3;background:#12161f;border:none;border-bottom:1px solid #2c3446;outline:none}
+  #palList{max-height:320px;overflow:auto}
+  #palList .it{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;cursor:pointer}
+  #palList .it.sel,#palList .it:hover{background:#2c3446}
+  #palList .it kbd,.sheetc kbd{background:#2c3446;border:1px solid #3a465c;border-radius:4px;padding:2px 6px;font:11px/1 ui-monospace,monospace;color:#c7d0df}
+  .sheetc{padding:8px 4px}
+  .sheetc h5{margin:8px 12px 4px;color:#9aa5b8;font-size:12px}
+  .sheetc .r{display:flex;justify-content:space-between;padding:6px 14px}
+  .sheetc .r span{color:#c7d0df}
+
+  /* コメント(範囲選択して意図を指す) */
+  body.commenting #sheet{cursor:crosshair}
+  #rb{position:fixed;z-index:9992;border:1.5px dashed var(--accent);background:rgba(58,110,165,.12);display:none;pointer-events:none}
+  #cin{position:fixed;z-index:9996;width:230px;background:#1b2030;color:#e8ecf3;border:1px solid #3a465c;border-radius:8px;padding:9px;display:none;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  #cin textarea{width:100%;box-sizing:border-box;height:52px;resize:vertical;font:12px/1.4 -apple-system,sans-serif;background:#12161f;color:#e8ecf3;border:1px solid #2c3446;border-radius:5px;padding:6px}
+  #cin .b{display:flex;gap:6px;margin-top:7px}
+  #cin button{flex:1;font:12px/1 -apple-system,sans-serif;color:#e8ecf3;background:#2c3446;border:1px solid #3a465c;border-radius:5px;padding:7px;cursor:pointer}
+  #cin button.ok{background:var(--accent);border-color:var(--accent)}
+  .cpin{position:fixed;z-index:9992;min-width:20px;height:20px;padding:0 5px;line-height:20px;text-align:center;
+    background:var(--accent);color:#fff;font:11px/20px -apple-system,sans-serif;border-radius:10px;cursor:pointer;pointer-events:auto}
+  .cpin .txt{position:absolute;left:0;top:24px;width:210px;background:#12161f;color:#e8ecf3;border:1px solid #2c3446;border-radius:6px;padding:8px;font:12px/1.45 -apple-system,sans-serif;display:none;white-space:normal;text-align:left}
+  .cpin:hover .txt{display:block}
+</style>
+</head>
+<body>
+
+<!-- ===== 編集器の骨組み(export で消える) ===== -->
+<div id="bar" data-editor>
+  <b>編集器</b>
+  <button id="toggle">編集 OFF</button>
+  <span class="hint" id="hint">クリック=選択 / ダブルクリック=文字 / ドラッグ=並べ替え / 角=幅 / 辺=余白(token 吸着)</span>
+  <span class="sp"></span>
+  <button id="add">＋ 追加</button>
+  <button id="cmode">コメント</button>
+  <button id="cmd">コマンド <kbd>⌘K</kbd></button>
+  <button id="help"><kbd>?</kbd></button>
+  <button class="ret" id="return">返す</button>
+</div>
+
+<div id="ov" data-editor>
+  <span class="tag"></span>
+  <span class="e et"></span><span class="e er"></span><span class="e eb"></span><span class="e el"></span>
+  <span class="h tl"></span><span class="h tr"></span><span class="h bl"></span><span class="h br"></span>
+</div>
+<div id="ins" data-editor></div>
+<div id="tip" data-editor></div>
+
+<div id="panel" data-editor>
+  <h4 id="p-tag">要素</h4>
+  <div class="row"><label>フォント</label>
+    <select id="p-font">
+      <option value="">標準ゴシック</option>
+      <option value='"Hiragino Mincho ProN","Yu Mincho",serif'>明朝</option>
+      <option value='"Hiragino Maru Gothic ProN",sans-serif'>丸ゴシック</option>
+      <option value='ui-monospace,"SF Mono",Menlo,monospace'>等幅</option>
+    </select>
+  </div>
+  <div class="row"><label>文字</label>
+    <div class="step"><button id="f-dn">−</button><span id="f-val">15</span><button id="f-up">＋</button></div>
+  </div>
+  <div class="row"><label>太さ</label>
+    <div class="step"><button id="w-dn">−</button><span id="w-val">400</span><button id="w-up">＋</button></div>
+  </div>
+  <div class="row"><label>文字色</label><input type="color" id="p-color"></div>
+  <div class="row"><label>背景</label><input type="color" id="p-bg"><button id="p-bgclear" style="font:11px/1 inherit;color:#9aa5b8;background:none;border:none;cursor:pointer">消す</button></div>
+  <div class="acts">
+    <button id="a-dup">複製 <kbd style="font-size:10px">⌘D</kbd></button>
+    <button id="a-del" class="del">削除</button>
+  </div>
+  <div class="note">
+    <label>この変更の意図(任意・agent が読む)</label>
+    <textarea id="p-note" placeholder="例:ここを一番目立たせたい"></textarea>
+  </div>
+</div>
+
+<!-- ⌘K コマンドパレット(一覧も兼ねる) -->
+<div class="modal" id="palette" data-editor><div class="card">
+  <input id="palIn" placeholder="コマンドを検索(複製 / 削除 / 上へ / 文字を大きく …)">
+  <div id="palList"></div>
+</div></div>
+
+<!-- ? ショートカット一覧 -->
+<div class="modal" id="cheat" data-editor><div class="card"><div class="sheetc" id="cheatBody"></div></div></div>
+
+<!-- ＋ 追加パレット(kit ブロックを挿す) -->
+<div class="modal" id="addpal" data-editor><div class="card">
+  <input id="addIn" placeholder="追加するブロック…" style="width:100%;box-sizing:border-box;padding:13px 14px;font:14px/1 -apple-system,sans-serif;color:#e8ecf3;background:#12161f;border:none;border-bottom:1px solid #2c3446;outline:none">
+  <div id="addList"></div>
+</div></div>
+
+<!-- コメント: 範囲選択の矩形・入力・ピン層 -->
+<div id="rb" data-editor></div>
+<div id="cin" data-editor><textarea placeholder="どうしたい?(意図を指す)"></textarea><div class="b"><button class="ok" id="cinOk">指す</button><button id="cinNo">やめる</button></div></div>
+<div id="pins" data-editor></div>
+
+<!-- ===== 成果物の中身(agent が焼く対象。ここを人が直す) ===== -->
+<main id="sheet">
+  <h1>四半期レビュー — 配布用サンプル</h1>
+  <p class="lead">これは agent が生成し、非エンジニアが直接手を入れて返すための編集可能スナップショットの試作です。</p>
+
+  <div class="tiles">
+    <div class="tile"><div class="num">128</div><div class="cap">新規ユーザー</div></div>
+    <div class="tile"><div class="num">94%</div><div class="cap">継続率</div></div>
+    <div class="tile"><div class="num">3.2s</div><div class="cap">平均応答</div></div>
+  </div>
+
+  <h2>今期の要点</h2>
+  <p>文字はダブルクリックで打ち替え。角をつかむと幅(グリッドは列スパン)、辺で余白が変わり、値は token 格子に吸着します。文字サイズ・フォント・太さは右のパネルで box とは独立に。</p>
+
+  <div class="callout">直した HTML はそのまま採用されるのではなく、元の版との差分を agent が「意図」として読み、真実の側(コード/token)に翻訳します。だから構造が多少崩れても大丈夫です。</div>
+
+  <h2>次の論点</h2>
+  <p>粗いジェスチャで意図を伝え、精密化は agent に任せる。それを超える自由な変更は、この編集器を太らせず「AI に一言」で。</p>
+</main>
+
+<!-- ===== 編集器のロジック(export で消える) ===== -->
+<script data-editor>
+(function(){
+  var TYPE=[12,12.5,13,15,17,20,24,28,30,34,40];
+  var WEIGHT=[300,400,500,600,700,800];
+  var SPACE=[0,4,6,8,10,12,14,16,18,20,24,28,32,40,44,48];
+  var WIDTHPCT=[25,33,50,66,75,100];
+  function snap(v,arr){var b=arr[0],d=Math.abs(v-b);for(var i=1;i<arr.length;i++){var e=Math.abs(v-arr[i]);if(e<d){d=e;b=arr[i];}}return b;}
+  function stepIn(arr,cur,dir){var i=0,best=1e9;for(var k=0;k<arr.length;k++){var e=Math.abs(arr[k]-cur);if(e<best){best=e;i=k;}}i=Math.max(0,Math.min(arr.length-1,i+dir));return arr[i];}
+
+  var body=document.body, sheet=document.getElementById('sheet');
+  var ov=document.getElementById('ov'), ins=document.getElementById('ins'), tip=document.getElementById('tip');
+  var panel=document.getElementById('panel'), toggle=document.getElementById('toggle');
+  var editing=false, sel=null, hov=null, drag=null, mode='edit';
+  var undoS=[], redoS=[], comments=[];
+
+  function setEditing(on){
+    editing=on; body.classList.toggle('editing',on);
+    toggle.textContent='編集 '+(on?'ON':'OFF'); toggle.classList.toggle('on',on);
+    if(!on){ deselect(); setMode('edit'); }
+  }
+  toggle.onclick=function(){ setEditing(!editing); };
+  function setMode(m){ mode=m; body.classList.toggle('commenting',m==='comment');
+    document.getElementById('cmode').classList.toggle('on',m==='comment');
+    if(m==='comment') deselect(); }
+  document.getElementById('cmode').onclick=function(){ if(!editing) setEditing(true); setMode(mode==='comment'?'edit':'comment'); };
+
+  function cs(el,p){ return getComputedStyle(el)[p]; }
+  function px(v){ return Math.round(parseFloat(v))||0; }
+  function toHex(rgb){var m=rgb.match(/\d+/g);if(!m)return '#000000';return '#'+m.slice(0,3).map(function(n){return ('0'+(+n).toString(16)).slice(-2);}).join('');}
+  function isChrome(el){ return !el || el===sheet || (el.closest && el.closest('[data-editor]')); }
+
+  // ---- undo/redo(#sheet の innerHTML スナップショット) ----
+  function snapshot(){ undoS.push(sheet.innerHTML); if(undoS.length>60) undoS.shift(); redoS=[]; }
+  function undo(){ if(!undoS.length) return; redoS.push(sheet.innerHTML); sheet.innerHTML=undoS.pop(); deselect(); }
+  function redo(){ if(!redoS.length) return; undoS.push(sheet.innerHTML); sheet.innerHTML=redoS.pop(); deselect(); }
+
+  // ---- 選択・オーバーレイ ----
+  function placeOverlay(){
+    if(!sel){ ov.style.display='none'; return; }
+    var r=sel.getBoundingClientRect();
+    ov.style.display='block'; ov.style.left=r.left+'px'; ov.style.top=r.top+'px';
+    ov.style.width=r.width+'px'; ov.style.height=r.height+'px';
+    ov.querySelector('.tag').textContent='<'+sel.tagName.toLowerCase()+'>'
+      +(sel.className&&typeof sel.className==='string'?'.'+sel.className.trim().split(/\s+/)[0]:'');
+  }
+  function syncPanel(){
+    if(!sel) return;
+    document.getElementById('p-tag').textContent='<'+sel.tagName.toLowerCase()+'>';
+    document.getElementById('f-val').textContent=px(cs(sel,'fontSize'));
+    document.getElementById('w-val').textContent=px(cs(sel,'fontWeight'))||400;
+    document.getElementById('p-color').value=toHex(cs(sel,'color'));
+    document.getElementById('p-bg').value=toHex(cs(sel,'backgroundColor'));
+    document.getElementById('p-note').value=sel.getAttribute('data-note')||'';
+    document.getElementById('p-font').value=sel.style.fontFamily||'';
+  }
+  function select(el){
+    sel=el; placeOverlay(); syncPanel();
+    var r=el.getBoundingClientRect();
+    var top=Math.max(56,Math.min(r.top,window.innerHeight-320));
+    var left=r.right+16; if(left+222>window.innerWidth) left=Math.max(12,r.left-234);
+    panel.style.top=top+'px'; panel.style.left=left+'px'; panel.style.display='block';
+  }
+  function deselect(){ sel=null; ov.style.display='none'; panel.style.display='none'; }
+
+  sheet.addEventListener('mousemove',function(e){
+    if(!editing||drag||mode!=='edit') return; var el=e.target;
+    if(isChrome(el)){ if(hov){hov.classList.remove('__hov');hov=null;} return; }
+    if(hov!==el){ if(hov) hov.classList.remove('__hov'); hov=el; hov.classList.add('__hov'); }
+  });
+  sheet.addEventListener('mouseleave',function(){ if(hov){hov.classList.remove('__hov');hov=null;} });
+
+  // クリック=選択 / ドラッグ=並べ替え
+  sheet.addEventListener('pointerdown',function(e){
+    if(!editing) return;
+    if(mode==='comment'){ startRubberBand(e); return; }
+    var el=e.target;
+    if(isChrome(el)||el.isContentEditable) return;
+    e.preventDefault();
+    var sx=e.clientX, sy=e.clientY, moved=false, snapped=false;
+    select(el);
+    function mv(ev){
+      if(!moved && Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy)<5) return;
+      if(!snapped){ snapshot(); snapped=true; }
+      moved=true; drag='move'; if(hov){hov.classList.remove('__hov');hov=null;}
+      showInsertion(el,ev.clientX,ev.clientY);
+    }
+    function up(){ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up);
+      if(moved){ dropInsertion(el); ins.style.display='none'; drag=null; placeOverlay(); } }
+    document.addEventListener('pointermove',mv); document.addEventListener('pointerup',up);
+  });
+  sheet.addEventListener('dblclick',function(e){
+    if(!editing||mode!=='edit') return; var el=e.target; if(isChrome(el)) return;
+    snapshot(); el.setAttribute('contenteditable','true'); el.focus();
+    function done(){ el.removeAttribute('contenteditable'); el.removeEventListener('blur',done); placeOverlay(); }
+    el.addEventListener('blur',done);
+  });
+
+  var insTarget=null, insBefore=true;
+  function siblings(el){ return Array.prototype.filter.call(el.parentNode.children,function(c){return c.nodeType===1&&!c.hasAttribute('data-editor');}); }
+  function showInsertion(el,x,y){
+    var sib=siblings(el),best=null,bestD=Infinity,before=true;
+    for(var i=0;i<sib.length;i++){ var r=sib[i].getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,d=Math.abs(cx-x)+Math.abs(cy-y);
+      if(d<bestD){ bestD=d; best=sib[i]; before=(Math.abs(cx-x)>Math.abs(cy-y))?(x<cx):(y<cy); } }
+    if(!best){ ins.style.display='none'; insTarget=null; return; }
+    insTarget=best; insBefore=before; var r=best.getBoundingClientRect();
+    var horizontal=Math.abs((r.left+r.width/2)-x)>Math.abs((r.top+r.height/2)-y);
+    if(horizontal){ ins.style.width='3px'; ins.style.height=r.height+'px'; ins.style.top=r.top+'px'; ins.style.left=(before?r.left-4:r.right+1)+'px'; }
+    else{ ins.style.height='3px'; ins.style.width=r.width+'px'; ins.style.left=r.left+'px'; ins.style.top=(before?r.top-4:r.bottom+1)+'px'; }
+    ins.style.display='block';
+  }
+  function dropInsertion(el){ if(!insTarget||insTarget===el) return;
+    if(insBefore) insTarget.parentNode.insertBefore(el,insTarget); else insTarget.parentNode.insertBefore(el,insTarget.nextSibling); }
+
+  // 辺=余白 / 角=幅(グリッドは列スパン)
+  function edgeHandler(e){
+    if(!sel) return; e.preventDefault(); e.stopPropagation(); snapshot();
+    var sx=e.clientX, sy=e.clientY, t=e.target;
+    var side=t.classList.contains('et')?'Top':t.classList.contains('eb')?'Bottom':t.classList.contains('el')?'Left':'Right';
+    var start=px(cs(sel,'padding'+side)); drag='edge';
+    function mv(ev){ var d=side==='Top'?(sy-ev.clientY):side==='Bottom'?(ev.clientY-sy):side==='Left'?(sx-ev.clientX):(ev.clientX-sx);
+      var val=snap(Math.max(0,start+d),SPACE); sel.style['padding'+side]=val+'px';
+      showTip(ev.clientX,ev.clientY,'余白 '+val+'px'); placeOverlay(); }
+    function up(){ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up); drag=null; tip.style.display='none'; placeOverlay(); }
+    document.addEventListener('pointermove',mv); document.addEventListener('pointerup',up);
+  }
+  function cornerHandler(e){
+    if(!sel) return; e.preventDefault(); e.stopPropagation(); snapshot();
+    var sx=e.clientX, leftSide=e.target.classList.contains('tl')||e.target.classList.contains('bl');
+    var parent=sel.parentNode, isGrid=/grid/.test(cs(parent,'display'));
+    var cols=isGrid?(cs(parent,'gridTemplateColumns').split(' ').length):1;
+    var startW=sel.getBoundingClientRect().width, pw=parent.getBoundingClientRect().width; drag='size';
+    function mv(ev){ var dx=(ev.clientX-sx)*(leftSide?-1:1); var w=Math.max(40,startW+dx);
+      if(isGrid){ var span=Math.max(1,Math.min(cols,Math.round(w/pw*cols))); sel.style.gridColumn='span '+span; showTip(ev.clientX,ev.clientY,'幅 '+span+'/'+cols+' 列'); }
+      else{ var pct=snap(w/pw*100,WIDTHPCT); sel.style.width=pct+'%'; showTip(ev.clientX,ev.clientY,'幅 '+pct+'%'); }
+      placeOverlay(); }
+    function up(){ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up); drag=null; tip.style.display='none'; placeOverlay(); }
+    document.addEventListener('pointermove',mv); document.addEventListener('pointerup',up);
+  }
+  Array.prototype.forEach.call(ov.querySelectorAll('.e'),function(h){ h.addEventListener('pointerdown',edgeHandler); });
+  Array.prototype.forEach.call(ov.querySelectorAll('.h'),function(h){ h.addEventListener('pointerdown',cornerHandler); });
+  function showTip(x,y,t){ tip.textContent=t; tip.style.left=(x+14)+'px'; tip.style.top=(y+14)+'px'; tip.style.display='block'; }
+
+  // パネル操作
+  function setFont(dir){ if(!sel) return; snapshot(); var v=stepIn(TYPE,parseFloat(cs(sel,'fontSize'))||15,dir); sel.style.fontSize=v+'px'; document.getElementById('f-val').textContent=v; placeOverlay(); }
+  function setWeight(dir){ if(!sel) return; snapshot(); var v=stepIn(WEIGHT,px(cs(sel,'fontWeight'))||400,dir); sel.style.fontWeight=v; document.getElementById('w-val').textContent=v; }
+  document.getElementById('f-up').onclick=function(){ setFont(1); }; document.getElementById('f-dn').onclick=function(){ setFont(-1); };
+  document.getElementById('w-up').onclick=function(){ setWeight(1); }; document.getElementById('w-dn').onclick=function(){ setWeight(-1); };
+  document.getElementById('p-font').onchange=function(){ if(sel){ snapshot(); sel.style.fontFamily=this.value; } };
+  document.getElementById('p-color').oninput=function(){ if(sel){ sel.style.color=this.value; } };
+  document.getElementById('p-bg').oninput=function(){ if(sel){ sel.style.backgroundColor=this.value; } };
+  document.getElementById('p-bgclear').onclick=function(){ if(sel){ snapshot(); sel.style.backgroundColor='transparent'; placeOverlay(); } };
+  document.getElementById('p-note').oninput=function(){ if(sel){ if(this.value) sel.setAttribute('data-note',this.value); else sel.removeAttribute('data-note'); placeOverlay(); } };
+
+  // アクション registry(ボタン/キー/パレット 共有)
+  function doDup(){ if(!sel) return; snapshot(); var c=sel.cloneNode(true); sel.parentNode.insertBefore(c,sel.nextSibling); }
+  function doDel(){ if(!sel) return; snapshot(); var n=sel; deselect(); n.remove(); }
+  function doMove(dir){ if(!sel) return; var s=dir<0?sel.previousElementSibling:sel.nextElementSibling; if(!s||s.hasAttribute('data-editor')) return; snapshot(); if(dir<0) sel.parentNode.insertBefore(sel,s); else sel.parentNode.insertBefore(s,sel); placeOverlay(); }
+  var ACTIONS=[
+    {id:'dup',label:'複製',key:'⌘D',run:doDup},
+    {id:'del',label:'削除',key:'Del',run:doDel},
+    {id:'up',label:'上へ移動',key:'↑',run:function(){doMove(-1);}},
+    {id:'down',label:'下へ移動',key:'↓',run:function(){doMove(1);}},
+    {id:'big',label:'文字を大きく',key:'',run:function(){setFont(1);}},
+    {id:'small',label:'文字を小さく',key:'',run:function(){setFont(-1);}},
+    {id:'undo',label:'元に戻す',key:'⌘Z',run:undo},
+    {id:'redo',label:'やり直す',key:'⇧⌘Z',run:redo},
+    {id:'desel',label:'選択解除',key:'Esc',run:deselect}
+  ];
+  document.getElementById('a-dup').onclick=doDup;
+  document.getElementById('a-del').onclick=doDel;
+
+  // ⌘K パレット
+  var palette=document.getElementById('palette'), palIn=document.getElementById('palIn'), palList=document.getElementById('palList'), palSel=0, palShown=[];
+  function renderPal(){ var q=palIn.value.trim(); palShown=ACTIONS.filter(function(a){return !q||a.label.indexOf(q)>=0;}); if(palSel>=palShown.length) palSel=0;
+    palList.innerHTML=palShown.map(function(a,i){return '<div class="it'+(i===palSel?' sel':'')+'" data-i="'+i+'"><span>'+a.label+'</span>'+(a.key?'<kbd>'+a.key+'</kbd>':'')+'</div>';}).join(''); }
+  function openPal(){ palette.classList.add('open'); palIn.value=''; palSel=0; renderPal(); palIn.focus(); }
+  function closePal(){ palette.classList.remove('open'); }
+  palIn.oninput=function(){ palSel=0; renderPal(); };
+  palList.onclick=function(e){ var it=e.target.closest('.it'); if(it){ closePal(); palShown[+it.dataset.i].run(); } };
+  document.getElementById('cmd').onclick=openPal;
+
+  // ? チートシート
+  var cheat=document.getElementById('cheat');
+  document.getElementById('cheatBody').innerHTML='<h5>操作</h5>'+
+    [['クリック','要素を選択'],['ダブルクリック','文字を編集'],['ドラッグ','並べ替え'],['角をドラッグ','幅(グリッドは列スパン)'],['辺をドラッグ','余白']].map(function(r){return '<div class="r"><span>'+r[1]+'</span><kbd>'+r[0]+'</kbd></div>';}).join('')+
+    '<h5>キー</h5>'+ACTIONS.filter(function(a){return a.key;}).map(function(a){return '<div class="r"><span>'+a.label+'</span><kbd>'+a.key+'</kbd></div>';}).join('')+
+    '<div class="r"><span>コマンドパレット</span><kbd>⌘K</kbd></div>';
+  document.getElementById('help').onclick=function(){ cheat.classList.toggle('open'); };
+
+  Array.prototype.forEach.call(document.querySelectorAll('.modal'),function(m){ m.addEventListener('click',function(e){ if(e.target===m) m.classList.remove('open'); }); });
+
+  // キーボード
+  document.addEventListener('keydown',function(e){
+    var t=e.target, typing=t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable);
+    if(palette.classList.contains('open')){
+      if(e.key==='Escape') closePal();
+      else if(e.key==='ArrowDown'){ e.preventDefault(); palSel=Math.min(palShown.length-1,palSel+1); renderPal(); }
+      else if(e.key==='ArrowUp'){ e.preventDefault(); palSel=Math.max(0,palSel-1); renderPal(); }
+      else if(e.key==='Enter'){ e.preventDefault(); if(palShown[palSel]){ closePal(); palShown[palSel].run(); } }
+      return;
+    }
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){ e.preventDefault(); openPal(); return; }
+    if(e.key==='Escape'){ if(cheat.classList.contains('open')) cheat.classList.remove('open'); else deselect(); return; }
+    if(typing) return;
+    if(!editing) return;
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){ e.preventDefault(); if(e.shiftKey) redo(); else undo(); return; }
+    if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='d'){ e.preventDefault(); doDup(); return; }
+    if(e.key==='?'||(e.shiftKey&&e.key==='/')){ e.preventDefault(); cheat.classList.toggle('open'); return; }
+    if(!sel) return;
+    if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); doDel(); }
+    else if(e.key==='ArrowUp'){ e.preventDefault(); doMove(-1); }
+    else if(e.key==='ArrowDown'){ e.preventDefault(); doMove(1); }
+  });
+
+  // ---- ＋ 追加(kit ブロックを挿す。Word/PPT の「挿入」と同じ易しさ) ----
+  var KIT=[
+    {label:'見出し',html:'<h2>新しい見出し</h2>'},
+    {label:'段落',html:'<p>本文をここに。ダブルクリックで打ち替え。</p>'},
+    {label:'数値タイル(3枚)',html:'<div class="tiles"><div class="tile"><div class="num">00</div><div class="cap">ラベル</div></div><div class="tile"><div class="num">00</div><div class="cap">ラベル</div></div><div class="tile"><div class="num">00</div><div class="cap">ラベル</div></div></div>'},
+    {label:'コールアウト',html:'<div class="callout">補足の一言。</div>'}
+  ];
+  var addpal=document.getElementById('addpal'), addIn=document.getElementById('addIn'), addList=document.getElementById('addList'), addShown=[];
+  function renderAdd(){ var q=addIn.value.trim(); addShown=KIT.filter(function(k){return !q||k.label.indexOf(q)>=0;});
+    addList.innerHTML=addShown.map(function(k,i){return '<div class="it" data-i="'+i+'"><span>'+k.label+'</span></div>';}).join(''); }
+  function openAdd(){ if(!editing) setEditing(true); addpal.classList.add('open'); addIn.value=''; renderAdd(); addIn.focus(); }
+  function insertKit(k){ snapshot(); var tmp=document.createElement('div'); tmp.innerHTML=k.html; var node=tmp.firstElementChild;
+    if(sel && sheet.contains(sel)) sel.parentNode.insertBefore(node,sel.nextSibling); else sheet.appendChild(node);
+    setMode('edit'); select(node); }
+  addIn.oninput=renderAdd;
+  addList.onclick=function(e){ var it=e.target.closest('.it'); if(it){ addpal.classList.remove('open'); insertKit(addShown[+it.dataset.i]); } };
+  document.getElementById('add').onclick=openAdd;
+
+  // ---- コメント(範囲選択して意図を指す ── Agentation 流。返却物に載り agent が読む) ----
+  var rb=document.getElementById('rb'), cin=document.getElementById('cin'), cinTa=cin.querySelector('textarea'), pins=document.getElementById('pins'), rbRect=null;
+  function startRubberBand(e){
+    e.preventDefault(); var sx=e.clientX, sy=e.clientY;
+    rb.style.display='block';
+    function mv(ev){ var l=Math.min(sx,ev.clientX),t=Math.min(sy,ev.clientY),w=Math.abs(ev.clientX-sx),h=Math.abs(ev.clientY-sy);
+      rb.style.left=l+'px'; rb.style.top=t+'px'; rb.style.width=w+'px'; rb.style.height=h+'px'; }
+    function up(ev){ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up);
+      var l=Math.min(sx,ev.clientX),t=Math.min(sy,ev.clientY),w=Math.abs(ev.clientX-sx),h=Math.abs(ev.clientY-sy);
+      if(w*h<120){ rb.style.display='none'; return; }
+      rbRect={left:l,top:t,width:w,height:h}; openCin(l,t+h); }
+    document.addEventListener('pointermove',mv); document.addEventListener('pointerup',up);
+  }
+  function openCin(x,y){ cin.style.left=Math.min(x,window.innerWidth-244)+'px'; cin.style.top=Math.min(y+6,window.innerHeight-140)+'px'; cin.style.display='block'; cinTa.value=''; cinTa.focus(); }
+  function closeCin(){ cin.style.display='none'; rb.style.display='none'; rbRect=null; }
+  document.getElementById('cinOk').onclick=function(){
+    if(!rbRect||!cinTa.value.trim()){ closeCin(); return; }
+    var sr=sheet.getBoundingClientRect();
+    comments.push({x:Math.round(rbRect.left-sr.left),y:Math.round(rbRect.top-sr.top),w:Math.round(rbRect.width),h:Math.round(rbRect.height),text:cinTa.value.trim()});
+    closeCin(); renderPins();
+  };
+  document.getElementById('cinNo').onclick=closeCin;
+  function renderPins(){
+    var sr=sheet.getBoundingClientRect();
+    pins.innerHTML=comments.map(function(c,i){
+      var left=sr.left+c.x, top=sr.top+c.y;
+      return '<div class="cpin" style="left:'+left+'px;top:'+(top-10)+'px">'+(i+1)+'<span class="txt">'+c.text.replace(/</g,'&lt;')+'</span></div>';
+    }).join('');
+  }
+
+  window.addEventListener('scroll',function(){ placeOverlay(); renderPins(); },true);
+  window.addEventListener('resize',function(){ placeOverlay(); renderPins(); });
+
+  // 返す(編集器を剥がし、コメントは JSON として同梱 ── agent が意図として読む)
+  document.getElementById('return').onclick=function(){
+    setEditing(false);
+    var clone=document.documentElement.cloneNode(true);
+    Array.prototype.forEach.call(clone.querySelectorAll('[data-editor]'),function(n){n.remove();});
+    Array.prototype.forEach.call(clone.querySelectorAll('.__hov'),function(n){n.classList.remove('__hov');});
+    Array.prototype.forEach.call(clone.querySelectorAll('[contenteditable]'),function(n){n.removeAttribute('contenteditable');});
+    var b=clone.querySelector('body'); if(b){ b.classList.remove('editing','commenting');
+      if(comments.length){ var s=document.createElement('script'); s.type='application/json'; s.id='ivy-comments'; s.textContent=JSON.stringify(comments); b.appendChild(s); } }
+    var html='<!doctype html>\n<html lang="ja">\n'+clone.innerHTML+'\n</html>\n';
+    var blob=new Blob([html],{type:'text/html'});
+    var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='成果物-編集済み.html'; a.click();
+  };
+})();
+</script>
+</body>
+</html>

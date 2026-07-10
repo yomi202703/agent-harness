@@ -5,6 +5,10 @@ Usage:
     python3 ask.py "your prompt"          # ask in the current conversation
     python3 ask.py --new "your prompt"     # start a fresh chat first
     python3 ask.py --timeout 300 "..."     # max seconds to wait for the reply
+    python3 ask.py --conv-url URL "..."    # pin to the tab whose URL starts with
+                                           # URL (multi-conversation callers);
+                                           # without the flag, behavior is
+                                           # unchanged (first chatgpt.com tab)
 
 Runs in a dedicated debug Chrome (port 9333, profile ~/.gemini-chrome — the
 profile name is a relic of the retired gemini-web skill, kept for its sign-in):
@@ -15,7 +19,7 @@ Exit codes: 0 ok | 1 not reachable | 3 not signed in / blocked (see SKILL.md).
 """
 import sys, os, time, json, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cdp import PORT, chatgpt_target, port_alive, new_tab, WS  # noqa: E402
+from cdp import PORT, chatgpt_target, port_alive, new_tab, WS, http_json  # noqa: E402
 
 
 def _find_chrome():
@@ -208,12 +212,26 @@ def ensure_chrome():
     return None
 
 
+def find_target_by_url(prefix, tries=30):
+    """Page target whose URL starts with `prefix` (tab-pinned conversations)."""
+    for _ in range(tries):
+        try:
+            for t in http_json("/json/list"):
+                if t.get("type") == "page" and (t.get("url") or "").startswith(prefix):
+                    return t
+        except Exception:
+            pass
+        time.sleep(1)
+    return None
+
+
 def main():
     args = sys.argv[1:]
-    new = False; timeout = 300
+    new = False; timeout = 300; conv_url = None
     while args and args[0].startswith("--"):
         if args[0] == "--new": new = True; args.pop(0)
         elif args[0] == "--timeout": args.pop(0); timeout = int(args.pop(0))
+        elif args[0] == "--conv-url": args.pop(0); conv_url = args.pop(0)
         else: break
     if args and args[0] == "up":
         if port_alive():
@@ -224,7 +242,15 @@ def main():
         print('usage: ask.py up | [--new] [--timeout N] "prompt"', file=sys.stderr); sys.exit(2)
     prompt = args[0]
 
-    target = ensure_chrome()
+    if conv_url:
+        # tab-pinned mode: never fall back to "first chatgpt tab" — a wrong tab
+        # would leak the prompt into another conversation.
+        target = find_target_by_url(conv_url) if port_alive() else None
+        if not target and port_alive():
+            print(f"ERROR: no tab matching --conv-url {conv_url}", file=sys.stderr)
+            sys.exit(1)
+    else:
+        target = ensure_chrome()
     if not target:
         if not port_alive():
             print(f"ERROR: dedicated Chrome is down (CDP port {PORT}). Autolaunch is off, "
