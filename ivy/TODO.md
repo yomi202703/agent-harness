@@ -15,3 +15,4 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 - watcher の引き継ぎ(残り agentic-engineering/consult-cockpit の暫定2本 ── akatsuki は 2026-07-09 夕に実証済み・撤退完了。hotaru は 2026-07-10 に repo ごと削除)。[各 repo で自前 session が立った時]
 - overlapping-text 監査(gen=4 は overflow/clipped のみ)。[誤検出許容度が要る場面が出たら]
 - xlsx/pdf のページ内表示の磨き(表示自体は実装済)。[実運用で不足が出たら]
+- 3 live view(logic-ade / logic-ivy / logic-bughunt)の page CSS の background:#fff を token 化 ── COLOR_NO_LITERAL(warn)が毎 rebake で surface する。[その view を次に内容ごと焼き直す時、または owner が #fff 大面の token 化を決めた時]

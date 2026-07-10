@@ -1,6 +1,6 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-10 昼14)
+## 現在地(2026-07-11)
 ivy = 単体完結の統合ワークベンチ(:8090)、dogfooding 中。到達点:
 - bug-hunt harness の試作(昼14・ivy 未経験の「研究→機構+view」試作)── owner 提示の Cloudflare 記事を /deep-strict で一次資料8系統に広げ best-practice 8原則を導出、ivy の gap = ground-truth オラクルと反証専任検証の2つを最小実装。scripts/repro_gate.sh(未改変 base で PoC 再現するかの機械オラクル・3判定・実 git worktree で実射確認・gate 連結)+ templates/verifier-prompt.md(反証専任 verifier 定型)+ SKILL/architecture/decisions + logic-bughunt view。daemon 無改変。live 全周 dogfooding も実射で完走(2026-07-11 未明・合成 target で hunter→repro_gate=fix-confirmed→反証 verifier=upheld→adopt→cleanup を実 ADE で1本・decisions 参照)。
 - ADE harness の機械化1周完了 ── 禁止線の二層(preamble 文言+PreToolUse guard・templates/worker-guard.sh)・
@@ -9,6 +9,10 @@ ivy = 単体完結の統合ワークベンチ(:8090)、dogfooding 中。到達�
   main が起き、transcript+worktree 差分を現物読みして adopt / steer / 質問に回答)。
 - デザインハーネス(view 様式4層)導入 ── view-style.css の部品 kit+見本2枚(view-editorial=読む / view-deck=会議)+
   design.md の原則/蓄積禁則+rebake の様式 lint。logic-ivy / logic-ade は editorial で焼き直し済み(旧・濃紺報告様式は退役)。
+- 読む面の禁則を機械可読 registry へ(2026-07-11)── design.md 禁則台帳の detector 化できる分を templates/view-rules.json
+  (id/severity/detector/alternative)へ外出しし rebake 步6 の検証層が dispatch。melta-ui(AI-Ready DS)の rules.json パターンを
+  ivy idiom へ翻訳(単体完結は維持・依存にしない)。新 detector COLOR_NO_LITERAL(warn)が既存 live view 3枚の background:#fff を surface。
+  tests/rebake_lint_fake.ts を gate 配線。html-deck skill は owner 判断で削除・deliverable genre 吸収計画は撤回(decisions 2026-07-11)。
 - 全 repo 展開完了 ── 活性 = akatsuki:8078 / agentic-engineering:8077 / consult-cockpit:8080 / ivy 本体:8090。
   休眠 repo は global CLAUDE.md + reference/onboarding.md が番の来た時にカバー。
 - 直近の owner 覗き窓刺し(昼8–11): 入れ子 repo(~/.claude 内の skills/ivy)の worker 二重計上を最長一致で修正・
