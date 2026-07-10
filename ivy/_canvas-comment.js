@@ -1,175 +1,72 @@
-// _canvas-comment.js — S4: コメントモード(委譲ステップ)。
-// window.__ivy(canvas/stage/comments)にコメント機能を足す自己完結スクリプト。
-// commenting フラグが false の間は一切副作用を持たない。
+// _canvas-comment.js — コメントモード。
+// 入力は上部常設バー(#propbar-comment)の単一フィールド(xlsx 式・ポップアップ廃止 → 増殖しない)。
+// commenting=false の間は一切副作用を持たない。
 (function(){
   if(!window.__ivy) return;
   var ivy = window.__ivy, canvas = ivy.canvas, stage = ivy.stage, comments = ivy.comments;
-  var commenting = false;
-  var pins = []; // [{el:HTMLElement, comment:{x,y,w,h,text}}]
+  var commenting = false, pending = null, rubber = null;
+  var pins = []; // [{el, comment}]
 
-  function styleBtn(btn, accent){
-    btn.setAttribute('data-editor','');
-    btn.style.font = '12px/1 -apple-system,sans-serif';
-    btn.style.color = '#e8ecf3';
-    btn.style.background = accent ? '#3a6ea5' : '#2c3446';
-    btn.style.border = '1px solid ' + (accent ? '#3a6ea5' : '#3a465c');
-    btn.style.borderRadius = '4px';
-    btn.style.padding = '6px 10px';
-    btn.style.cursor = 'pointer';
-  }
+  var seg = document.getElementById('propbar-comment');
+  var ctx = document.getElementById('propbar-ctx');
 
-  function positionPin(rec){
-    var cr = canvas.getBoundingClientRect();
-    rec.el.style.left = (cr.left + rec.comment.x - 10) + 'px';
-    rec.el.style.top = (cr.top + rec.comment.y - 10) + 'px';
-  }
+  // 上部バーのコメント入力(1つだけ・常設)
+  var input = document.createElement('input');
+  input.type = 'text'; input.placeholder = 'この領域への意図をコメント(範囲を選ぶと有効)…'; input.disabled = true;
+  var ok = document.createElement('button'); ok.type='button'; ok.textContent='確定'; ok.className='ok';
+  var cancel = document.createElement('button'); cancel.type='button'; cancel.textContent='やめる'; cancel.className='cancel';
+  seg.appendChild(document.createTextNode('')); // spacing noop
+  seg.appendChild(input); seg.appendChild(ok); seg.appendChild(cancel);
 
-  function repositionPins(){
-    for(var i=0;i<pins.length;i++) positionPin(pins[i]);
-  }
+  function positionPin(rec){ var cr=canvas.getBoundingClientRect();
+    rec.el.style.left=(cr.left+rec.comment.x-10)+'px'; rec.el.style.top=(cr.top+rec.comment.y-10)+'px'; }
+  function repositionPins(){ for(var i=0;i<pins.length;i++) positionPin(pins[i]); }
+  function addPin(comment){ var pin=document.createElement('div'); pin.setAttribute('data-editor','');
+    pin.title=comment.text; pin.style.cssText='position:fixed;width:20px;height:20px;border-radius:50%;background:#3a6ea5;color:#e8ecf3;font:11px/20px -apple-system,sans-serif;text-align:center;z-index:46;border:1px solid #3a465c;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:default';
+    pin.textContent=String(pins.length+1); document.body.appendChild(pin);
+    var rec={el:pin,comment:comment}; pins.push(rec); positionPin(rec); }
 
-  function addPin(comment){
-    var n = pins.length + 1;
-    var pin = document.createElement('div');
-    pin.setAttribute('data-editor','');
-    pin.title = comment.text;
-    pin.style.position = 'fixed';
-    pin.style.width = '20px';
-    pin.style.height = '20px';
-    pin.style.borderRadius = '50%';
-    pin.style.background = '#3a6ea5';
-    pin.style.color = '#e8ecf3';
-    pin.style.font = '11px/20px -apple-system,sans-serif';
-    pin.style.textAlign = 'center';
-    pin.style.zIndex = '46';
-    pin.style.border = '1px solid #3a465c';
-    pin.style.boxShadow = '0 2px 6px rgba(0,0,0,.3)';
-    pin.style.cursor = 'default';
-    pin.textContent = String(n);
-    document.body.appendChild(pin);
-    var rec = {el:pin, comment:comment};
-    pins.push(rec);
-    positionPin(rec);
-  }
+  function clearRubber(){ if(rubber&&rubber.parentNode) rubber.parentNode.removeChild(rubber); rubber=null; }
+  function armInput(){ input.disabled=false; input.value=''; input.focus(); }
+  function disarm(){ input.disabled=true; input.value=''; pending=null; clearRubber(); }
 
-  function openNoteInput(x, y, w, h, clientX, clientY){
-    var wrap = document.createElement('div');
-    wrap.setAttribute('data-editor','');
-    wrap.style.position = 'fixed';
-    wrap.style.left = clientX + 'px';
-    wrap.style.top = clientY + 'px';
-    wrap.style.zIndex = '60';
-    wrap.style.background = '#1b2030';
-    wrap.style.color = '#e8ecf3';
-    wrap.style.border = '1px solid #3a465c';
-    wrap.style.borderRadius = '6px';
-    wrap.style.padding = '8px';
-    wrap.style.boxShadow = '0 6px 20px rgba(0,0,0,.3)';
-    wrap.style.font = '13px/1.4 -apple-system,sans-serif';
+  ok.onclick = function(){
+    if(!pending) return;
+    var t = input.value.replace(/^\s+|\s+$/g,'');
+    if(t){ var c={x:pending[0],y:pending[1],w:pending[2],h:pending[3],text:t}; comments.push(c); addPin(c); }
+    disarm();
+  };
+  cancel.onclick = function(){ disarm(); };
+  input.addEventListener('keydown', function(e){ if(e.key==='Enter'){ e.preventDefault(); ok.onclick(); } else if(e.key==='Escape'){ e.preventDefault(); disarm(); } });
 
-    var ta = document.createElement('textarea');
-    ta.setAttribute('data-editor','');
-    ta.rows = 3;
-    ta.cols = 24;
-    ta.placeholder = 'コメント';
-    ta.style.display = 'block';
-    ta.style.background = '#2c3446';
-    ta.style.color = '#e8ecf3';
-    ta.style.border = '1px solid #3a465c';
-    ta.style.borderRadius = '4px';
-    ta.style.padding = '6px';
-    ta.style.marginBottom = '6px';
-    ta.style.font = 'inherit';
-    wrap.appendChild(ta);
-
-    var row = document.createElement('div');
-    row.setAttribute('data-editor','');
-    row.style.display = 'flex';
-    row.style.gap = '6px';
-    row.style.justifyContent = 'flex-end';
-    wrap.appendChild(row);
-
-    var ok = document.createElement('button');
-    ok.type = 'button';
-    ok.textContent = '確定';
-    styleBtn(ok, true);
-    row.appendChild(ok);
-
-    var cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.textContent = 'やめる';
-    styleBtn(cancel, false);
-    row.appendChild(cancel);
-
-    document.body.appendChild(wrap);
-    ta.focus();
-
-    function close(){ if(wrap.parentNode) wrap.parentNode.removeChild(wrap); }
-    ok.onclick = function(){
-      var text = ta.value;
-      close();
-      if(!text || !text.replace(/^\s+|\s+$/g,'')) return;
-      var comment = {x:x, y:y, w:w, h:h, text:text};
-      comments.push(comment);
-      addPin(comment);
-    };
-    cancel.onclick = function(){ close(); };
-  }
-
+  // 範囲ドラッグ(commenting 中のみ)。ポップアップは出さず、pending を上部バーに載せるだけ。
   function onPointerDown(e){
     if(!commenting) return;
-    e.preventDefault();
-    e.stopPropagation();
-    var cr = canvas.getBoundingClientRect();
-    var startX = e.clientX - cr.left, startY = e.clientY - cr.top;
-
-    var rubber = document.createElement('div');
-    rubber.setAttribute('data-editor','');
-    rubber.style.position = 'fixed';
-    rubber.style.zIndex = '45';
-    rubber.style.border = '1px solid #3a6ea5';
-    rubber.style.background = 'rgba(58,110,165,.15)';
-    rubber.style.pointerEvents = 'none';
+    e.preventDefault(); e.stopPropagation();
+    clearRubber();
+    var cr=canvas.getBoundingClientRect(), sx=e.clientX-cr.left, sy=e.clientY-cr.top;
+    rubber=document.createElement('div'); rubber.setAttribute('data-editor','');
+    rubber.style.cssText='position:fixed;z-index:45;border:1px solid #3a6ea5;background:rgba(58,110,165,.15);pointer-events:none';
     document.body.appendChild(rubber);
-
-    var box = [startX, startY, 0, 0];
-    function place(){
-      rubber.style.left = (cr.left + box[0]) + 'px';
-      rubber.style.top = (cr.top + box[1]) + 'px';
-      rubber.style.width = box[2] + 'px';
-      rubber.style.height = box[3] + 'px';
-    }
+    var box=[sx,sy,0,0];
+    function place(){ rubber.style.left=(cr.left+box[0])+'px'; rubber.style.top=(cr.top+box[1])+'px'; rubber.style.width=box[2]+'px'; rubber.style.height=box[3]+'px'; }
     place();
-
-    function move(ev){
-      var cx = ev.clientX - cr.left, cy = ev.clientY - cr.top;
-      var l = Math.min(startX, cx), t = Math.min(startY, cy);
-      box = [l, t, Math.abs(cx - startX), Math.abs(cy - startY)];
-      place();
-    }
-    function up(ev){
-      document.removeEventListener('pointermove', move, true);
-      document.removeEventListener('pointerup', up, true);
-      if(rubber.parentNode) rubber.parentNode.removeChild(rubber);
-      openNoteInput(box[0], box[1], box[2], box[3], ev.clientX, ev.clientY);
-    }
-    document.addEventListener('pointermove', move, true);
-    document.addEventListener('pointerup', up, true);
+    function move(ev){ var cx=ev.clientX-cr.left, cy=ev.clientY-cr.top; box=[Math.min(sx,cx),Math.min(sy,cy),Math.abs(cx-sx),Math.abs(cy-sy)]; place(); }
+    function up(){ document.removeEventListener('pointermove',move,true); document.removeEventListener('pointerup',up,true);
+      if(box[2]*box[3] < 120){ clearRubber(); return; }
+      pending=[Math.round(box[0]),Math.round(box[1]),Math.round(box[2]),Math.round(box[3])]; armInput(); }
+    document.addEventListener('pointermove',move,true); document.addEventListener('pointerup',up,true);
   }
-
   canvas.addEventListener('pointerdown', onPointerDown, true);
   stage.addEventListener('scroll', repositionPins);
   window.addEventListener('resize', repositionPins);
 
   window.__ivyComment = function(){
     commenting = !commenting;
-    var btn = document.getElementById('cmode');
-    if(commenting){
-      canvas.style.cursor = 'crosshair';
-      if(btn && btn.classList) btn.classList.add('on');
-    } else {
-      canvas.style.cursor = '';
-      if(btn && btn.classList) btn.classList.remove('on');
-    }
+    var btn=document.getElementById('cmode');
+    if(commenting){ canvas.style.cursor='crosshair'; if(btn&&btn.classList) btn.classList.add('on');
+      ivy.deselect(); seg.classList.add('show'); if(ctx) ctx.textContent='コメント'; }
+    else { canvas.style.cursor=''; if(btn&&btn.classList) btn.classList.remove('on');
+      seg.classList.remove('show'); disarm(); if(ctx) ctx.textContent='無選択'; }
   };
 })();

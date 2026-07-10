@@ -10,7 +10,7 @@
   :root{ --ink:#20242b; --muted:#5a626e; --line:#ccd2da; --card:#f8f9fb; --accent:#3a6ea5; --panel:#eef1f5; }
   *{box-sizing:border-box}
   body{margin:0;background:#dfe3e8;font:15px/1.6 -apple-system,"Hiragino Kaku Gothic ProN",Meiryo,sans-serif;color:var(--ink)}
-  #stage{position:fixed;inset:56px 0 0 0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:40px}
+  #stage{position:fixed;inset:98px 0 0 0;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:40px}
   #canvas{position:relative;width:960px;height:540px;flex:none;background:var(--card);
     border:1px solid var(--line);box-shadow:0 6px 30px rgba(0,0,0,.12)}
   .blk{position:absolute;left:0;top:0;transform:translate(0px,0px);padding:6px 8px}
@@ -48,6 +48,24 @@
   /* marquee 矩形 */
   #marq{position:absolute;z-index:40;border:1px solid var(--accent);background:rgba(58,110,165,.12);display:none;pointer-events:none}
   /* moveable のガイド/ハンドルは自前 CSS 不要(ライブラリが描く) */
+
+  /* 上部常設操作バー(xlsx 式・ポップアップの代わり。選択物のプロパティ/コメントをここで編集) */
+  #propbar{position:fixed;top:56px;left:0;right:0;height:42px;z-index:49;display:flex;align-items:center;gap:8px;padding:0 16px;
+    background:#232a3a;color:#e8ecf3;font:12px/1 -apple-system,sans-serif;border-bottom:1px solid #2c3446}
+  #propbar .ctx{color:#9aa5b8;min-width:78px}
+  #propbar .seg{display:none;align-items:center;gap:8px}
+  #propbar .seg.show{display:flex}
+  #propbar label{color:#9aa5b8}
+  #propbar select,#propbar input[type=color]{background:#12161f;color:#e8ecf3;border:1px solid #3a465c;border-radius:5px;height:26px}
+  #propbar select{padding:0 4px}
+  #propbar input[type=color]{width:32px;padding:1px;cursor:pointer}
+  #propbar .step{display:inline-flex;align-items:center;gap:2px}
+  #propbar .step button,#propbar .mini{width:24px;height:24px;background:#2c3446;color:#e8ecf3;border:1px solid #3a465c;border-radius:5px;cursor:pointer;font:13px/1 inherit}
+  #propbar .step button:hover,#propbar .mini:hover{background:#38445c}
+  #propbar .step .val{min-width:34px;text-align:center}
+  #propbar input[type=text]{flex:1;background:#12161f;color:#e8ecf3;border:1px solid #3a465c;border-radius:5px;height:28px;padding:0 8px;font:13px/1 inherit;outline:none}
+  #propbar .ok{background:var(--accent);border-color:var(--accent);height:28px;padding:0 12px;color:#fff;border-radius:5px;border:1px solid var(--accent);cursor:pointer}
+  #propbar .cancel{background:#2c3446;border:1px solid #3a465c;height:28px;padding:0 10px;color:#e8ecf3;border-radius:5px;cursor:pointer}
 </style>
 <script src="_moveable.min.js" data-editor></script>
 </head>
@@ -63,6 +81,13 @@
   <button id="cmd">コマンド <kbd>⌘K</kbd></button>
   <button id="help"><kbd>?</kbd></button>
   <button class="ret" id="return">返す</button>
+</div>
+
+<!-- 上部常設操作バー(選択物のプロパティ/コメントをここで編集。各 segment を委譲ファイルが埋める) -->
+<div id="propbar" data-editor>
+  <span class="ctx" id="propbar-ctx">無選択</span>
+  <div class="seg" id="propbar-props"></div>
+  <div class="seg" id="propbar-comment"></div>
 </div>
 
 <div id="stage" data-editor-scroll>
