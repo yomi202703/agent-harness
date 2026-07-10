@@ -33,3 +33,19 @@ doc も同 commit で全部揃えた(SKILL.md・CLAUDE.md・STATUS.md・decision
 君の刺した commit・検証の2つは preamble の nagging としては外した(普段の Claude は必要ならやる)。commit の在り処=worktree だけは文脈として1文に残してある。もし『意味単位で commit してくれ』の軽い1行は欲しい、と思ったら言って ── 足す。
 
 実射(実際に worker を配って、ターンを終える→watch_idle が起きる→main が拾う、の1周)は次に仕事を配る時に通す。今は e2e green・view 200・watcher 2本生存まで。
+
+## agent
+ハーネスエンジニアリングを deep-strict(4 phase・反証スイープ込み)で調べ、ivy への導入案を端末に出した。要点だけ畳む。
+
+言葉の実像: 語は Mitchell Hashimoto が 2026-02-05「My AI Adoption Journey」で新造("I've grown to calling this 'harness engineering'")── agent の誤りを見つけるたび、二度と起きないよう環境側に工学する実践。OpenAI が 2026-02-21 のポストで discipline に格上げ(機械検証されるアーキテクチャ制約・構造化 doc 単一情報源・telemetry・entropy 管理、5ヶ月手書き0で約100万行のベータ)。「OpenAI 提唱」と流布しているが不正確。効果の証拠は強い: LangChain は model 固定のまま harness だけで Terminal-Bench 2.0 を 52.8%→66.5%(30位→5位)、Harness-Bench(6 harness×8 model・5194 trajectories)は「harness はモデルと同等に決定的」。反対側も実在: 古い工学のリブランド説、Bitter Lesson 逆行(モデルに乗るべき複雑さを scaffold へ押し込む)、harness=モデル改善で腐る技術的負債(削除前提で作れ)。
+
+ivy への読み: ivy は既に harness そのもの(preamble・idle-trigger・strikes・bugs/)。夜5 の ask/worker_done protocol 撤去は「worker を普段の Claude として動かす」= 反 scaffold 肥大の方向で、業界の教訓と一致 ── 事後的に裏書きされた。
+
+導入提案(優先順・実施は owner 刺し待ち):
+1. 禁止線の機械化 ── 「生きたサービスを kill しない」を preamble の自然言語からPreToolUse hook の deterministic block へ(Stop hook と同型配線・Anthropic "Beyond Permission Prompts" 筋)。
+2. 回収 triage に検証結果を添付 ── idle で main が起きた時、worker worktree で安価な green gate(e2e_fake 等)を先に流し、transcript+diff と一緒に読む(LangChain build-verify 筋)。
+3. stall センサ ── watch_idle はターン終端でしか起きない。ターンが終わらない worker(doom loop・長考)を閾値時間で通知(TODO P1 の「長考 worker 誤 drop」と同根)。
+4. Hashimoto ループの制度化 ── worker 起因 bug を bugs/ に畳む時、worker が知りようのない事実 1 行を preamble へ蒸留追加(上限 5 行・超過は古い順に落とす)。「機構更新=doc 同時更新」の worker 版。
+5. entropy 管理の worker 化 ── STATUS↔TODO↔decisions↔code の drift 突合を junctures ごとに ADE worker へ配る(「迷ったら dispatch」と一致・aftercare の周期版)。
+6. model×harness の 1 行 ledger ── worker ごとに (model, preamble gen, adopt/steer/捨て, token) を記録。Deferred「token 削減 lever」の trigger 供給。
+7. やらないこと ── preamble の再肥大・protocol 再導入・消せない scaffold。追加は全て「モデルが賢くなったら消せるか」を gate に。
