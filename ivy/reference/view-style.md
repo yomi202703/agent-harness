@@ -26,8 +26,8 @@ chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを
 - dark mode は持たない ── canonical=chrome と同じ light 単一系(token 表に dark 値は無い)。
 
 ## token 表(読む面)
-ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #e6dccb /
-bg #f2e9db / card #fbf6ec / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
+ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #d8c8ab /
+bg #ede1cc / card #fdf9f0 / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
 mono = ui-monospace,'SF Mono',Menlo,monospace。
 
 由来: 案A を chrome だけでなく view にも反映+「小さい文字・淡い色をやめる」矯正(owner 2026-07-09)。

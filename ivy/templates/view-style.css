@@ -6,9 +6,10 @@
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
 
    token 表(読む面): 地は肌色系の紙 ── owner 2026-07-10「白色ベースは見づらい。肌色あたりが良い」で
-   bg/card/line を warm 化(真っ白 #fff の大面は禁則・design.md)。文字・状態色は chrome(案A)と共通のまま:
+   bg/card/line を warm 化(真っ白 #fff の大面は禁則・design.md)。同日刺し2「枠が認識しづらい」で
+   card/bg の明度差と line を強めた(地を変えたら枠の視認性を再確認 ── design.md)。文字・状態色は chrome(案A)と共通:
      ink #1a1c23 一次テキスト / muted #596270 読ませる二次 /
-     faint #8a919c 純装飾のみ・情報を載せない / line #e6dccb / bg #f2e9db / card #fbf6ec /
+     faint #8a919c 純装飾のみ・情報を載せない / line #d8c8ab / bg #ede1cc / card #fdf9f0 /
      accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 / mono …
    スケール(読む面): 本文15 / 二次13 / コード・パス12.5 / 床12 / 行間1.7〜1.8。
    原則: 重要情報を faint に置かない・12.5px 未満に置かない・詰め込まず改行/省略する。 */
@@ -16,9 +17,9 @@
   --ink:#1a1c23;
   --muted:#596270;
   --faint:#8a919c;
-  --line:#e6dccb;
-  --bg:#f2e9db;
-  --card:#fbf6ec;
+  --line:#d8c8ab;
+  --bg:#ede1cc;
+  --card:#fdf9f0;
   --accent:#4c6ef5;
   --ok:#16a34a;
   --warn:#d97706;
