@@ -20,6 +20,7 @@
   --line:#d8c8ab;
   --bg:#ede1cc;
   --card:#fdf9f0;
+  --panel:rgba(216,200,171,.18); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
   --accent:#4c6ef5;
   --ok:#16a34a;
   --warn:#d97706;
@@ -72,17 +73,17 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 .callout.ok{border-left-color:var(--ok);background:rgba(22,163,74,.05)}
 .callout.warn{border-left-color:var(--warn);background:rgba(217,119,6,.06)}
 .callout.danger{border-left-color:var(--danger);background:rgba(220,38,38,.05)}
-/* steps: 番号丸+題+補足。箱で囲まない ── 余白が区切る */
-.steps{display:flex;flex-wrap:wrap;gap:18px 26px;margin:18px 0;counter-reset:step}
-.steps .step{flex:1;min-width:150px;counter-increment:step}
+/* steps: 番号丸+題+補足。各段も枠付き ── 内容ブロックを地に直置きしない(owner 刺し 2026-07-10) */
+.steps{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0;counter-reset:step}
+.steps .step{flex:1;min-width:150px;counter-increment:step;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .steps .step::before{content:counter(step);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-bottom:8px}
 .steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
 .steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
 .steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
 /* tiles: 並置された区画(領域・選択肢・役割の並び)── 区画は枠で見せる(owner 刺し 2026-07-10)。
-   シート(card 地)の上でも枠が立つよう、地は薄い warm tint+実線 */
+   シート(card 地)の上でも枠が立つよう、地は --panel+実線 */
 .tiles{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
-.tile{flex:1;min-width:170px;background:rgba(216,200,171,.16);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile{flex:1;min-width:170px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
 .tile .h{font-size:14.5px;font-weight:700;line-height:1.5}
 .tile .d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.6}
 /* kpi: 大数字タイル(数の箱) */
@@ -90,12 +91,12 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 .kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
 .kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
 .kpi .l{font-size:13px;color:var(--muted);margin-top:4px}
-/* trace: 端から端の実データ1本(番号リスト・左罫) */
-.trace{border-left:2px solid var(--line);padding:2px 0 2px 6px;margin:14px 0}
+/* trace: 端から端の実データ1本(番号リスト・枠付き) */
+.trace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:14px 0}
 .trace ol{margin:0;padding-left:30px;font-size:14px}
 .trace li{margin:8px 0;line-height:1.7}
 /* pr: 駆動プロンプトの逐語ブロック(rebake が data-src から差し替える・内部語 OK の唯一の例外) */
-.pr{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
+.pr{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
 .pr .pr-h{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 0 0}
 /* stamp: 鮮度ハッシュ(純装飾 ── 版だけ小さく) */
 .stamp{font-family:var(--mono);font-size:12px;color:var(--faint)}
