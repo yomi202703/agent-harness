@@ -4,7 +4,7 @@
 
 ## 様式 — 抽象図でなく、読める資料(owner 決定 2026-07-07)
 
-throughline 由来の抽象的な node/矢印ダイアグラム(小さい文字・規則的な箱と辺)は採らない。owner は「価値を感じない・MTG 資料のような一見性特化を」と明言した。目指すのは会議で配る報告資料 ── 見出しで章立て、要点は大きめの文字、数や段階は箱や funnel で、往復や流れは番号付きのステップで、注意点は色付きの囲みで。参考の実装 = `.ivy/logic-ivy.html`(この genre の様式見本)。旧テンプレ templates/logic.html は退役した(抽象図様式)── 新規は logic-ivy.html を見本にコピーして作る。旧様式 view の移行は reference/migration.md。
+throughline 由来の抽象的な node/矢印ダイアグラム(小さい文字・規則的な箱と辺)は採らない。owner は「価値を感じない・MTG 資料のような一見性特化を」と明言した。目指すのは一目で掴める資料 ── 貫く一文、大きな節番号の章立て、流れは番号付きステップ、数は大数字タイル、注意は callout。見本 = `templates/view-editorial.html`(読んで確認する資料)/ `templates/view-deck.html`(会議で配る・映す資料)── 新規はどちらかをコピーして作る(素の HTML から書き起こさない)。部品・原則・禁則は reference/design.md(4層ハーネス・2026-07-10)。旧見本 logic-ivy.html の濃紺報告様式と旧テンプレ templates/logic.html(抽象図様式)は退役。旧様式 view の移行は reference/migration.md。
 
 ## 動かない規律
 

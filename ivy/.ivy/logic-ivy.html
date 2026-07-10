@@ -1,9 +1,9 @@
 <!DOCTYPE html>
 <!--
-  logic-ivy — Ivy ワークベンチは何をする道具か(報告様式・一見性重視)。
-  2026-07-07 owner 刺し「図解でなく MTG 資料のような一見性特化の様式に作り直して」を受けて、
-  参考(勧誘理由記録判定_妥当性検証_260707.html)の報告様式に寄せて焼き直した。
-  刺し層(末尾 script)は ivy canonical(gen=2)を逐語。<main> だけがこの資料の中身。
+  logic-ivy — Ivy ワークベンチは何をする道具か。
+  2026-07-10 デザインハーネス導入(reference/design.md)で editorial 様式へ焼き直し ──
+  templates/view-editorial.html が見本、部品は view-style.css の kit。旧・濃紺報告様式は退役。
+  刺し層(末尾 script)は rebake が canonical を焼き込む。<main> だけがこの資料の中身。
 -->
 <html lang="ja">
 <head>
@@ -12,11 +12,12 @@
 <title>Ivy — この道具は何をするか</title>
 <!-- ivy:view-style -->
 <style>
-/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式。
-   真実はこのファイル。各 view は <!-- ivy:view-style --> ... <!-- /ivy:view-style --> マーカーへ
+/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式+部品(kit)。
+   真実はこのファイル。各 view は ivy:view-style マーカー(開き/閉じの HTML コメント対)へ
    rebake(scripts/rebake.py)が配信時に <style> 包みで焼き込む(手写しコピー禁止・strike-layer と同型)。
-   ここはページ固有のレイアウトを一切持たない ── それは各 view の仕事。canonical は先頭 <head> に置き、
-   :root token と「素の要素」の基礎値だけを供給する(ページの明示指定が後で上書きして勝つ)。
+   供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
+   ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
+   置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
 
    token 表は main 固定・chrome と共通(ここから外れない):
      ink #1a1c23 一次テキスト / muted #596270 読ませる二次(旧 #868b95 から濃く) /
@@ -60,105 +61,101 @@ small{font-size:13px}
 code{font-family:var(--mono);font-size:12.5px}
 pre{font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow-x:auto}
 pre code{font-size:inherit}
-/* 表 */
-table{border-collapse:collapse;font-size:13px}
-th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
-th{background:var(--bg);font-weight:700}
+/* 表 ── 横罫のみ(全張り格子は Excel 面の仕事・読む面では階層を殺す) */
+table{border-collapse:collapse;font-size:13.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:none;font-weight:700;color:var(--muted);font-size:12.5px;letter-spacing:.4px;border-bottom:2px solid var(--ink)}
 /* 二次情報の共通ヘルパ ── 12px 未満にしない・faint に載せない */
 .sub{font-size:13px;color:var(--muted);line-height:1.6}
+
+/* ── 部品(kit)── editorial/deck 両 template が共有する語彙(2026-07-10 デザインハーネス導入)。
+   使い分けの原則と禁則 = reference/design.md。階層は文字サイズと余白で立てる ──
+   囲い(箱)を持つ部品は kpi と callout だけに限る(箱スープ禁則)。 */
+/* 見出し帯: kicker(章の種別)→ h1 → lead(貫く一文)。h1 の 28px 級はこの帯でだけ使う */
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.lead{font-size:17.5px;line-height:1.65;color:var(--ink);margin:.4em 0}
+hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
+/* 節: 大きな番号+見出し。全幅下線は引かない */
+.sec{display:flex;align-items:baseline;gap:14px;margin:44px 0 14px}
+.sec .num{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--accent);letter-spacing:-.5px;line-height:1}
+.sec h2{margin:0;font-size:18px;border:0}
+/* callout: 左罫1本+ごく薄い地。状態色は border と地だけ ── 文字はink のまま */
+.callout{border-left:3px solid var(--accent);background:rgba(76,110,245,.05);border-radius:0 10px 10px 0;padding:12px 18px;margin:16px 0;font-size:14px;line-height:1.7}
+.callout.ok{border-left-color:var(--ok);background:rgba(22,163,74,.05)}
+.callout.warn{border-left-color:var(--warn);background:rgba(217,119,6,.06)}
+.callout.danger{border-left-color:var(--danger);background:rgba(220,38,38,.05)}
+/* steps: 番号丸+題+補足。箱で囲まない ── 余白が区切る */
+.steps{display:flex;flex-wrap:wrap;gap:18px 26px;margin:18px 0;counter-reset:step}
+.steps .step{flex:1;min-width:150px;counter-increment:step}
+.steps .step::before{content:counter(step);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-bottom:8px}
+.steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
+.steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
+.steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
+/* kpi: 大数字タイル(唯一の「数の箱」) */
+.kpis{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
+.kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.kpi .l{font-size:13px;color:var(--muted);margin-top:4px}
+/* trace: 端から端の実データ1本(番号リスト・左罫) */
+.trace{border-left:2px solid var(--line);padding:2px 0 2px 6px;margin:14px 0}
+.trace ol{margin:0;padding-left:30px;font-size:14px}
+.trace li{margin:8px 0;line-height:1.7}
+/* pr: 駆動プロンプトの逐語ブロック(rebake が data-src から差し替える・内部語 OK の唯一の例外) */
+.pr{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
+.pr .pr-h{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 0 0}
+/* stamp: 鮮度ハッシュ(純装飾 ── 版だけ小さく) */
+.stamp{font-family:var(--mono);font-size:12px;color:var(--faint)}
 </style>
 <!-- /ivy:view-style -->
 <style>
-  /* 基礎 token・素の要素は canonical(templates/view-style.css)が上のマーカーで供給。
-     ここはページ固有だけ ── 衝突する token 色(ink/muted/line/bg/card)は canonical に譲って除去。 */
-  :root{--navy:#1A237E;--navy2:#283593;--green:#2e7d57;--amber:#c77700;--red:#b3253e;}
-  body{font-family:-apple-system,"Hiragino Kaku Gothic ProN","Yu Gothic","Meiryo",sans-serif;
-       margin:0;line-height:1.7}
-  .wrap{max-width:1060px;margin:0 auto;padding:0 0 60px}
-  header.t{background:var(--navy);color:#fff;padding:20px 34px}
-  header.t h1{margin:0 0 4px;font-size:24px}
-  header.t .m{font-size:12px;opacity:.85}
-  main{padding:24px 34px}
-  h2{font-size:19px;color:var(--navy);margin:30px 0 12px;border-bottom:2px solid var(--navy2);padding-bottom:7px}
-  h2:first-of-type{margin-top:4px}
-  p{margin:.4em 0;font-size:14px}
-  .lead{font-size:17px;line-height:1.6;color:var(--ink);margin:6px 0 2px}
-  .lead b{color:var(--navy2)}
-  ul{font-size:14px;margin:.3em 0;padding-left:1.25em} li{margin:.35em 0}
-  .okbox{background:#eaf6ee;border:1px solid #b6dec6;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
-  .warnbox{background:#fff6e6;border:1px solid #f0d9a8;border-radius:10px;padding:13px 16px;margin:14px 0;font-size:14px}
-  /* 3領域・流れの箱 */
-  .row{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin:12px 0}
-  .box{flex:1;min-width:150px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-  .box .h{font-size:14px;font-weight:800;color:var(--navy2);margin-bottom:4px}
-  .box .d{font-size:13px;color:#3a3f45}
-  .flow{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;margin:12px 0}
-  .step{flex:1;min-width:120px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 12px;text-align:center}
-  .step .n{font-size:12px;font-weight:800;color:#fff;background:var(--navy2);border-radius:50%;width:22px;height:22px;line-height:22px;display:inline-block;margin-bottom:6px}
-  .step .t{font-size:13px;font-weight:700;color:var(--ink)}
-  .step .s{font-size:12px;color:var(--muted);margin-top:3px}
-  .arrow{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:20px;min-width:16px}
-  .ret{font-size:12.5px;color:var(--green);margin:2px 0 0 2px;font-weight:700}
-  .trace{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:6px 4px;margin:10px 0}
-  .trace ol{margin:0;padding-left:34px;font-size:13.5px}
-  .trace li{margin:7px 0;padding-right:12px}
-  .k{font-size:12px;color:var(--muted)}
-  /* 指す層(磨き用) — localhost 配信時のみ JS 起動。印刷・file:// では現れない */
-  body.anno [data-k]:hover{outline:2px dashed #2d6cdf;outline-offset:2px;cursor:context-menu}
-  body.anno .anno-ui,body.anno .anno-ui *{cursor:auto}
-  .anno-ui{display:flex;gap:6px;align-items:center;margin-top:6px}
-  .snote{flex:1;font-size:12px;border:1px solid #d7dce1;border-radius:6px;padding:3px 8px;font-family:inherit;min-width:120px;background:#fff}
-  textarea.sfree{width:100%;box-sizing:border-box;min-height:70px;font-family:inherit;font-size:12.5px;border:1px solid #d7dce1;border-radius:8px;padding:8px 10px;resize:vertical}
-  h2.sfree-h{font-size:13px;margin:18px 0 8px;color:var(--muted);border:0}
-  .strike-save{position:fixed;right:14px;bottom:12px;font-size:12px;background:#eef6f1;color:#2c7a4b;border:1px solid #cfe3d7;border-radius:7px;padding:3px 10px;z-index:9}
-  .strike-save.off{background:#fdeeec;color:#c0392b;border-color:#f0c6bf}
-  .send{position:fixed;right:14px;bottom:48px;font-size:15px;font-weight:700;background:#2d6cdf;color:#fff;border:0;border-radius:9px;padding:11px 28px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 3px 12px rgba(45,108,223,.4)}
-  .send:active{transform:translateY(1px)}
-  .poll-dead{position:sticky;top:0;z-index:99;background:#c0392b;color:#fff;font-size:13px;font-weight:700;padding:10px 24px}
-  @media print{.anno-ui,.send,.strike-save,.sfree,.sfree-h,.poll-dead{display:none!important}body{background:#fff}}
+  /* ページ固有: シートとタイトル級・3領域の並びだけ。部品・token は canonical(kit)に譲る */
+  .sheet{max-width:880px;margin:36px auto 80px;background:var(--card);border:1px solid var(--line);
+         border-radius:14px;padding:52px 64px 56px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
+  .sheet h1{font-size:28px;letter-spacing:-.3px;margin:0 0 10px}
+  .trio{display:flex;flex-wrap:wrap;gap:10px 30px;margin:14px 0}
+  .trio>div{flex:1;min-width:180px}
+  .trio .h{font-size:14.5px;font-weight:700}
+  .trio .d{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
+  .flow-h{font-size:14px;font-weight:700;margin:22px 0 4px}
+  @media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 22px}}
+  @media print{body{background:#fff}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header class="t">
+<main data-style="editorial" data-strikes=".ivy/logic-ivy.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="templates/ivy-serve.py templates/workbench.html">
+<div class="sheet">
+
+  <p class="kicker">仕組みの説明 · <span class="rev">5f4fca7a7c1e</span></p>
   <h1>Ivy — この道具は何をするか</h1>
-  <div class="m">2026-07-07 <span class="rev"></span></div>
-</header>
-<main data-strikes=".ivy/logic-ivy.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="templates/ivy-serve.py templates/workbench.html">
+  <p class="lead" data-k="一言">散らばった説明ページを1枚の画面に集めて開き、気になった所を直接つついて送るだけで、担当が起きて直す。読む場所と直させる場所を1つにした道具。</p>
+  <hr class="rule">
 
-  <p class="lead" data-k="一言"><b>散らばった説明ページを1枚の画面に集めて開き、そのページで気になった所を直接つついて送るだけで、担当が起きて直す。</b>読む場所と直させる場所を1つにした道具。</p>
-
-  <h2 data-k="§まとめ">1つにまとめたもの(画面の3領域)</h2>
-  <div class="row">
-    <div class="box" data-k="§左"><div class="h">左 — ファイル</div><div class="d">プロジェクトの中身をたどって開く。開いた文書は真ん中のタブに出る。</div></div>
-    <div class="box" data-k="§中"><div class="h">中 — タブ</div><div class="d">開いた文書・コード・画像。読む場所。</div></div>
-    <div class="box" data-k="§右"><div class="h">右 — 資料</div><div class="d">担当が作った資料(この種の1枚)を開く。ここで直接つついて送る。中と右の幅は1対2。</div></div>
+  <div class="sec" data-k="§まとめ"><span class="num">01</span><h2>1つにまとめたもの(画面の3領域)</h2></div>
+  <div class="trio">
+    <div data-k="§左"><div class="h">左 — ファイル</div><div class="d">プロジェクトの中身をたどって開く。開いた文書は真ん中のタブに出る。</div></div>
+    <div data-k="§中"><div class="h">中 — タブ</div><div class="d">開いた文書・コード・画像。読む場所。</div></div>
+    <div data-k="§右"><div class="h">右 — 資料</div><div class="d">担当が作った資料(この種の1枚)を開く。ここで直接つついて送る。中と右の幅は半々が基本で、境目を引いて変えられる。</div></div>
   </div>
 
-  <h2 data-k="§流れ">2つの流れ</h2>
+  <div class="sec" data-k="§流れ"><span class="num">02</span><h2>2つの流れ</h2></div>
 
-  <p class="k" data-k="§流れ1見出し">① 集める ── どのプロジェクトの資料も、この1画面に集まる</p>
-  <div class="flow" data-k="§流れ1">
-    <div class="step"><span class="n">1</span><div class="t">各プロジェクトが資料を出す</div><div class="s">それぞれの置き場で開いている</div></div>
-    <div class="arrow">→</div>
-    <div class="step"><span class="n">2</span><div class="t">開いているものを見つける</div><div class="s">動いている置き場を自動で拾う</div></div>
-    <div class="arrow">→</div>
-    <div class="step"><span class="n">3</span><div class="t">右の枠にまとめて開く</div><div class="s">古い版には印が付く</div></div>
+  <p class="flow-h" data-k="§流れ1見出し">① 集める ── どのプロジェクトの資料も、この1画面に集まる</p>
+  <div class="steps" data-k="§流れ1">
+    <div class="step"><div class="t">各プロジェクトが資料を出す</div><div class="s">それぞれの置き場で開いている</div></div>
+    <div class="step"><div class="t">開いているものを見つける</div><div class="s">動いている置き場を自動で拾う</div></div>
+    <div class="step"><div class="t">右の枠にまとめて開く</div><div class="s">古い版には印が付く</div></div>
   </div>
 
-  <p class="k" data-k="§流れ2見出し">② 直す(往復)── つつくと担当が起きて直し、ページに返ってくる</p>
-  <div class="flow" data-k="§流れ2">
-    <div class="step"><span class="n">1</span><div class="t">気になる所をつつく</div><div class="s">一言そえて右下から送る</div></div>
-    <div class="arrow">→</div>
-    <div class="step"><span class="n">2</span><div class="t">控えに1行入る</div><div class="s">送った言葉が受付に溜まる</div></div>
-    <div class="arrow">→</div>
-    <div class="step"><span class="n">3</span><div class="t">見張りが担当を起こす</div><div class="s">溜まったのに気づいて呼ぶ</div></div>
-    <div class="arrow">→</div>
-    <div class="step"><span class="n">4</span><div class="t">担当が直して返す</div><div class="s">ページを差し替え・控えを空に戻す</div></div>
+  <p class="flow-h" data-k="§流れ2見出し">② 直す(往復)── つつくと担当が起きて直し、ページに返ってくる</p>
+  <div class="steps" data-k="§流れ2">
+    <div class="step"><div class="t">気になる所をつつく</div><div class="s">一言そえて右下から送る</div></div>
+    <div class="step"><div class="t">控えに1行入る</div><div class="s">送った言葉が受付に溜まる</div></div>
+    <div class="step"><div class="t">見張りが担当を起こす</div><div class="s">溜まったのに気づいて呼ぶ</div></div>
+    <div class="step"><div class="t">担当が直して返す</div><div class="s">ページを差し替え・控えを空に戻す</div></div>
+    <div class="ret" data-k="§往復">↩ 直った資料がそのまま右の枠に出る。元の記録(やること表・決定の控え・元の文書)にも反映される。</div>
   </div>
-  <div class="ret" data-k="§往復">↩ 直った資料がそのまま右の枠に出る。元の記録(やること表・決定の控え・元の文書)にも反映される。</div>
 
-  <h2 data-k="§例">端から端まで、1本で追う</h2>
+  <div class="sec" data-k="§例"><span class="num">03</span><h2>端から端まで、1本で追う</h2></div>
   <div class="trace" data-k="§トレース">
     <ol>
       <li>あるプロジェクトの「仕組みの資料」を右の枠で開く。</li>
@@ -170,8 +167,10 @@ th{background:var(--bg);font-weight:700}
     </ol>
   </div>
 
-  <div class="okbox" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
+  <div class="callout" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
+  <p class="stamp"><span class="rev">5f4fca7a7c1e</span></p>
+</div>
 </main>
 <!-- ivy:strike-layer gen=14 -->
 <script>
@@ -352,21 +351,26 @@ th{background:var(--bg);font-weight:700}
   if (APP_FACE) {
     var appCss = document.createElement('style'); appCss.setAttribute('data-ivy-ui', '1');
     appCss.textContent = [
-      '.lv-card{position:absolute;z-index:3001;background:#fff;border:1px solid #e4e4e7;border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:10px;width:300px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-      '.lv-card .tg{font-size:10.5px;color:#71717a;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.lv-card textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px solid #e4e4e7;border-radius:7px;padding:7px 9px;font-family:inherit;font-size:12.5px}',
-      '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}',
-      '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid #e4e4e7;background:#fff}',
-      '.lv-card button.q{background:#18181b;color:#fff;border-color:#18181b;font-weight:600}',
+      '.lv-card{position:absolute;z-index:3001;background:#fff;border:1px solid #e7e9ee;border-radius:12px;box-shadow:0 14px 36px rgba(18,24,40,.16);padding:12px;width:304px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+      '.lv-card .tg{font-size:12.5px;color:#596270;margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+      '.lv-card textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid #e7e9ee;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:border-color .14s,box-shadow .14s}',
+      '.lv-card textarea:focus{border-color:#4c6ef5;box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+      '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}',
+      '.lv-card button{border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;border:1px solid #e7e9ee;background:#fff;transition:background .14s,border-color .14s}',
+      '.lv-card button:hover{background:#f3f4f6}',
+      '.lv-card button.q{background:#16181d;color:#fff;border-color:#16181d;font-weight:600}',
+      '.lv-card button.q:hover{background:#2a2d36}',
       '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-      '.app-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e;cursor:pointer}',
+      '.app-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;cursor:pointer;box-shadow:0 1px 2px rgba(18,24,40,.05);transition:border-color .14s}',
+      '.app-pill:hover{border-color:#d9c084}',
       '.lv-flash{outline:3px solid #f4c95d !important;outline-offset:3px}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
-      '.app-bar{display:flex;gap:6px;margin-top:5px}',
-      '.app-bar button{border:1px solid #e4e4e7;background:#fff;border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit}',
-      '.app-bar button.send{background:#18181b;color:#fff;border-color:#18181b;font-weight:600;flex:1}',
-      '.app-bar button.send:disabled{opacity:.45;cursor:default}'
+      '.app-bar{display:flex;gap:6px;margin-top:6px}',
+      '.app-bar button{border:1px solid #e7e9ee;background:#fff;border-radius:8px;padding:6px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:background .14s}',
+      '.app-bar button.send{background:#16181d;color:#fff;border-color:#16181d;font-weight:600;flex:1;box-shadow:0 2px 6px rgba(18,24,40,.18)}',
+      '.app-bar button.send:hover:not(:disabled){background:#2a2d36}',
+      '.app-bar button.send:disabled{opacity:.4;cursor:default;box-shadow:none}'
     ].join('\n');
     document.head.appendChild(appCss);
     var badge = document.createElement('div');
@@ -508,48 +512,54 @@ th{background:var(--bg);font-weight:700}
   var css = document.createElement('style');
   css.setAttribute('data-ivy-ui', '1');
   css.textContent = [
-    ':root{--lv-line:#e4e4e7;--lv-ink:#18181b;--lv-mut:#71717a;--lv-amber:#f4c95d;--lv-dark:#18181b}',
+    ':root{--lv-line:#e7e9ee;--lv-ink:#1a1c23;--lv-mut:#596270;--lv-amber:#f4c95d;--lv-dark:#16181d;--lv-accent:#4c6ef5}',
     'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
     /* gen=13: パネルは本文を押しのけず上にかぶる(overlay)── margin-right の押し出しは廃止 */
     'body:not(.lv-open) .lv-panel{display:none}',
-    '.lv-cnt{font-size:11.5px;color:var(--lv-mut);white-space:nowrap}',
-    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:7px;padding:4px 10px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--lv-ink)}',
+    '.lv-cnt{font-size:12.5px;color:var(--lv-mut);white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:8px;padding:4px 11px;font-size:12.5px;cursor:pointer;font-family:inherit;color:var(--lv-ink);transition:background .14s,border-color .14s}',
+    '.lv-pbtn:hover{background:#f3f4f6;border-color:#c8ccd4}',
     '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
-    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:11px;cursor:pointer;font-family:inherit;padding:2px 4px}',
+    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:12.5px;cursor:pointer;font-family:inherit;padding:2px 4px}',
     '.lv-clear:hover{color:var(--lv-ink)}',
-    '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:#fff;border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
-    '.lv-brand{font-weight:700}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
-    '.lv-path{color:var(--lv-mut);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}',
+    '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(10px);-webkit-backdrop-filter:saturate(1.6) blur(10px);border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
+    '.lv-brand{font-weight:700;letter-spacing:-.01em}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
+    '.lv-path{color:var(--lv-mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:ui-monospace,Menlo,monospace}',
     '.lv-switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-weight:600}',
-    '.lv-track{width:34px;height:19px;border-radius:10px;background:var(--lv-dark);position:relative;transition:background .15s}',
-    '.lv-track.off{background:#d4d4d8}',
-    '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s}',
+    '.lv-track{width:34px;height:19px;border-radius:10px;background:var(--lv-accent);position:relative;transition:background .15s}',
+    '.lv-track.off{background:#d0d4dc}',
+    '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}',
     '.lv-track.off .lv-knob{left:2px}',
-    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:340px;background:#fff;border-left:1px solid var(--lv-line);box-shadow:-10px 0 28px rgba(0,0,0,.13);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-    '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:12px 16px 8px;color:var(--lv-ink)}',
+    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:344px;background:#fff;border-left:1px solid var(--lv-line);box-shadow:-14px 0 36px rgba(18,24,40,.14);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:13px 16px 9px;color:var(--lv-ink);letter-spacing:-.01em}',
     '.lv-scroll{flex:1;overflow-y:auto;padding:0 16px}',
-    '.lv-bubble{border-radius:10px;padding:8px 11px;margin:6px 0;font-size:12.5px;line-height:1.5;white-space:pre-wrap;word-break:break-word}',
-    '.lv-bubble.agent{background:#f4f4f5;color:var(--lv-ink)}',
-    '.lv-bubble.you{background:var(--lv-dark);color:#fff;margin-left:24px}',
-    '.lv-bubble.working{background:#f4f4f5;color:var(--lv-mut);font-style:italic}',
-    '.lv-pill{display:flex;align-items:center;gap:6px;background:#fef9ec;border:1px solid #f0deae;border-radius:8px;padding:5px 9px;margin:5px 0;font-size:11.5px;color:#7a5a1e;cursor:default}',
+    '.lv-bubble{border-radius:12px;padding:9px 12px;margin:7px 0;font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
+    '.lv-bubble.agent{background:#f3f4f6;color:var(--lv-ink);border:1px solid #eceef2}',
+    '.lv-bubble.you{background:var(--lv-dark);color:#fff;margin-left:28px}',
+    '.lv-bubble.working{background:#f3f4f6;color:var(--lv-mut);font-style:italic}',
+    '.lv-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;cursor:default}',
     '.lv-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.lv-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
-    '.lv-composer{border-top:1px solid var(--lv-line);padding:10px 16px 14px}',
-    '.lv-banner{background:#fef3c7;color:#92400e;font-size:11.5px;border-radius:7px;padding:7px 10px;margin-bottom:8px}',
-    '.lv-ta{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--lv-line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;resize:vertical}',
-    '.lv-send{margin-top:8px;width:100%;background:var(--lv-dark);color:#fff;border:0;border-radius:8px;padding:9px 0;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}',
-    '.lv-send:disabled{opacity:.45;cursor:default}',
-    '.lv-card{position:absolute;z-index:1001;background:#fff;border:1px solid var(--lv-line);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.14);padding:10px;width:300px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-    '.lv-card .tg{font-size:10.5px;color:var(--lv-mut);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-    '.lv-card textarea{width:100%;box-sizing:border-box;min-height:56px;border:1px solid var(--lv-line);border-radius:7px;padding:7px 9px;font-family:inherit;font-size:12.5px}',
-    '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:7px}',
-    '.lv-card button{border-radius:7px;padding:5px 12px;font-size:12px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff}',
+    '.lv-composer{border-top:1px solid var(--lv-line);padding:11px 16px 15px}',
+    '.lv-banner{background:#fef3c7;color:#92400e;font-size:12.5px;border-radius:8px;padding:7px 11px;margin-bottom:9px;border:1px solid #f6e4a8}',
+    '.lv-ta{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--lv-line);border-radius:9px;padding:9px 11px;font-family:inherit;font-size:12.5px;resize:vertical;outline:none;transition:border-color .14s,box-shadow .14s}',
+    '.lv-ta:focus{border-color:var(--lv-accent);box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+    '.lv-send{margin-top:9px;width:100%;background:var(--lv-dark);color:#fff;border:0;border-radius:9px;padding:10px 0;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 2px 8px rgba(18,24,40,.18);transition:background .14s}',
+    '.lv-send:hover:not(:disabled){background:#2a2d36}',
+    '.lv-send:disabled{opacity:.4;cursor:default;box-shadow:none}',
+    '.lv-card{position:absolute;z-index:1001;background:#fff;border:1px solid var(--lv-line);border-radius:12px;box-shadow:0 14px 36px rgba(18,24,40,.16);padding:12px;width:304px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-card .tg{font-size:12.5px;color:var(--lv-mut);margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+    '.lv-card textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid var(--lv-line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:border-color .14s,box-shadow .14s}',
+    '.lv-card textarea:focus{border-color:var(--lv-accent);box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+    '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}',
+    '.lv-card button{border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff;transition:background .14s}',
+    '.lv-card button:hover{background:#f3f4f6}',
     '.lv-card button.q{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark);font-weight:600}',
+    '.lv-card button.q:hover{background:#2a2d36}',
     '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
     '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
     '.lv-pill{cursor:pointer}',
-    '[data-open]{color:#2d6cdf;cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
+    '[data-open]{color:var(--lv-accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
     '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
   ].join('\n');
@@ -976,6 +986,5 @@ th{background:var(--bg);font-weight:700}
 })();
 </script>
 <!-- /ivy:strike-layer -->
-</div>
 </body>
 </html>

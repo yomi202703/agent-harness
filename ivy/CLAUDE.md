@@ -11,7 +11,7 @@
 - 読み順: STATUS.md → TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 
 ## 器の不変条件(次の session が間違える所)
-- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、worker preamble(spawn が prompt に自動前置する定型枠)= worker-preamble.md、読む面の基礎様式 = view-style.css(`<!-- ivy:view-style -->` マーカーへ rebake が焼き込む・詳細 reference/view-style.md)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
+- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、worker preamble(spawn が prompt に自動前置する定型枠)= worker-preamble.md、読む面の基礎様式+部品 kit = view-style.css(ivy:view-style マーカーへ rebake が焼き込む・詳細 reference/view-style.md)、view の見本 = view-editorial.html(読む資料)/ view-deck.html(会議資料)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。新規 view は必ず見本のコピーから(様式の原則・禁則台帳・4層ハーネス = reference/design.md ── 見た目への owner 刺しを直したら同 commit で禁則に1行足す)。canonical ファイルのコメントにマーカーの逐語文字列を書かない(bugs/2026-07-10 rebake 破壊)。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
 - ade/vendor/ は orca の逐語 vendoring ── 改変禁止。翻訳・修正は vendor の外(runtime.ts / server.ts / stores.ts)。再生成は scripts/vendor_orca.py。
 - ade/ を編集したら daemon を kill(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` → 次の /api/ade/* が立て直す。同様に ivy-serve.py を編集したら :8090 を立て直す。
 - 生成状態(.ivy/*.seen.html / *.layout.json / attachments / __pycache__)は commit しない(.gitignore 済み)。view 本体(.ivy/*.html)は commit する(人の面 ── 意図的例外)。

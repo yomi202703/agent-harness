@@ -1,6 +1,15 @@
 # STATUS — Ivy
 
-## 現在地(2026-07-09 午後 ── 全 repo 展開完了+UI 刷新 案A 採用)
+## 現在地(2026-07-10 昼 ── デザインハーネス導入)
+view 様式の4層機構を導入(owner 裁定: 用途別2 template+フル4層+workbench も磨く)。
+制約層 = view-style.css の部品 kit+見本2枚(templates/view-editorial.html=読む資料 / view-deck.html=会議資料・
+新規 view は必ずコピーから)/ コンテキスト層 = reference/design.md(原則+蓄積禁則・playbook `design`)/
+検証層 = rebake step6 様式 lint / フィードバック層 = 見た目への刺しは同 commit で禁則に般化。
+logic-ivy.html を editorial で焼き直し実証(旧・濃紺報告様式は退役)。lint が初日に rebake の実バグ2件を
+検出・修正(marker regex の早期終了で二重焼き破壊 / 鮮度ハッシュ regex 不発 ── bugs/2026-07-10)。
+workbench chrome の磨きは ADE worker へ。詳細 = decisions 2026-07-10 昼。
+
+## 前回(2026-07-09 午後 ── 全 repo 展開完了+UI 刷新 案A 採用)
 UI A/B/C(worker 3体並走: claude/orca/bridgespace)から owner が案A(冷 zinc+accent #4c6ef5・
 機械値等幅)を採用(c19c213)。比較 view は narrative/ へ凍結、変種 server 3口と worktree は撤収済み。
 フォント specimen(.ivy/ivy-review-fonts-20260709.html・内蔵書体 A〜F)が owner の刺し待ち。

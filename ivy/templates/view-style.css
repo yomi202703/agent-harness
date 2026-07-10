@@ -1,8 +1,9 @@
-/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式。
-   真実はこのファイル。各 view は <!-- ivy:view-style --> ... <!-- /ivy:view-style --> マーカーへ
+/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式+部品(kit)。
+   真実はこのファイル。各 view は ivy:view-style マーカー(開き/閉じの HTML コメント対)へ
    rebake(scripts/rebake.py)が配信時に <style> 包みで焼き込む(手写しコピー禁止・strike-layer と同型)。
-   ここはページ固有のレイアウトを一切持たない ── それは各 view の仕事。canonical は先頭 <head> に置き、
-   :root token と「素の要素」の基礎値だけを供給する(ページの明示指定が後で上書きして勝つ)。
+   供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
+   ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
+   置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
 
    token 表は main 固定・chrome と共通(ここから外れない):
      ink #1a1c23 一次テキスト / muted #596270 読ませる二次(旧 #868b95 から濃く) /
@@ -46,9 +47,47 @@ small{font-size:13px}
 code{font-family:var(--mono);font-size:12.5px}
 pre{font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow-x:auto}
 pre code{font-size:inherit}
-/* 表 */
-table{border-collapse:collapse;font-size:13px}
-th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
-th{background:var(--bg);font-weight:700}
+/* 表 ── 横罫のみ(全張り格子は Excel 面の仕事・読む面では階層を殺す) */
+table{border-collapse:collapse;font-size:13.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:none;font-weight:700;color:var(--muted);font-size:12.5px;letter-spacing:.4px;border-bottom:2px solid var(--ink)}
 /* 二次情報の共通ヘルパ ── 12px 未満にしない・faint に載せない */
 .sub{font-size:13px;color:var(--muted);line-height:1.6}
+
+/* ── 部品(kit)── editorial/deck 両 template が共有する語彙(2026-07-10 デザインハーネス導入)。
+   使い分けの原則と禁則 = reference/design.md。階層は文字サイズと余白で立てる ──
+   囲い(箱)を持つ部品は kpi と callout だけに限る(箱スープ禁則)。 */
+/* 見出し帯: kicker(章の種別)→ h1 → lead(貫く一文)。h1 の 28px 級はこの帯でだけ使う */
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.lead{font-size:17.5px;line-height:1.65;color:var(--ink);margin:.4em 0}
+hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
+/* 節: 大きな番号+見出し。全幅下線は引かない */
+.sec{display:flex;align-items:baseline;gap:14px;margin:44px 0 14px}
+.sec .num{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--accent);letter-spacing:-.5px;line-height:1}
+.sec h2{margin:0;font-size:18px;border:0}
+/* callout: 左罫1本+ごく薄い地。状態色は border と地だけ ── 文字はink のまま */
+.callout{border-left:3px solid var(--accent);background:rgba(76,110,245,.05);border-radius:0 10px 10px 0;padding:12px 18px;margin:16px 0;font-size:14px;line-height:1.7}
+.callout.ok{border-left-color:var(--ok);background:rgba(22,163,74,.05)}
+.callout.warn{border-left-color:var(--warn);background:rgba(217,119,6,.06)}
+.callout.danger{border-left-color:var(--danger);background:rgba(220,38,38,.05)}
+/* steps: 番号丸+題+補足。箱で囲まない ── 余白が区切る */
+.steps{display:flex;flex-wrap:wrap;gap:18px 26px;margin:18px 0;counter-reset:step}
+.steps .step{flex:1;min-width:150px;counter-increment:step}
+.steps .step::before{content:counter(step);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-bottom:8px}
+.steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
+.steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
+.steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
+/* kpi: 大数字タイル(唯一の「数の箱」) */
+.kpis{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
+.kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.kpi .l{font-size:13px;color:var(--muted);margin-top:4px}
+/* trace: 端から端の実データ1本(番号リスト・左罫) */
+.trace{border-left:2px solid var(--line);padding:2px 0 2px 6px;margin:14px 0}
+.trace ol{margin:0;padding-left:30px;font-size:14px}
+.trace li{margin:8px 0;line-height:1.7}
+/* pr: 駆動プロンプトの逐語ブロック(rebake が data-src から差し替える・内部語 OK の唯一の例外) */
+.pr{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
+.pr .pr-h{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 0 0}
+/* stamp: 鮮度ハッシュ(純装飾 ── 版だけ小さく) */
+.stamp{font-family:var(--mono);font-size:12px;color:var(--faint)}

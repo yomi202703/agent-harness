@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!--
+  view-deck — 会議で配る・映す資料(MTG 資料)の canonical 見本。
+  2026-07-10 デザインハーネス導入(reference/design.md)。1画面=1主張のスライド型:
+  画面では節ごとに縦 snap スクロール、印刷では1節=1ページの配布資料になる。
+  使い方: このファイルを <repo>/.ivy/<repo>-<genre>-<yyyymmdd>.html にコピー →
+  (…)のプレースホルダを差し替え → 1節1主張で書く → python3 scripts/rebake.py <view>。
+  部品(kicker/lead/callout/steps/kpis/pr/stamp)は view-style.css の kit が真実 ── ここに再定義しない。
+  ページ固有 CSS はスライド(.slide)と大文字級・ページ番号だけ。
+  deck の規律: 1節に主張は1つ。入り切らないなら節を割る ── 文字を小さくしない。
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>(資料の題)</title>
+<!-- ivy:view-style -->
+<!-- /ivy:view-style -->
+<style>
+  /* ページ固有: スライドの器と大文字級だけ。部品・token は canonical(kit)に譲る */
+  html{scroll-snap-type:y proximity}
+  .slide{min-height:100vh;display:flex;flex-direction:column;justify-content:center;
+         scroll-snap-align:start;padding:9vh 11vw;position:relative;border-bottom:1px solid var(--line)}
+  .slide:last-of-type{border-bottom:0}
+  .slide .pg{position:absolute;top:26px;right:11vw;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+  .slide h1{font-size:clamp(30px,4.2vw,42px);line-height:1.3;letter-spacing:-.5px;margin:0 0 14px;max-width:22em}
+  .slide h2{font-size:clamp(22px,2.8vw,30px);line-height:1.35;margin:0 0 16px;max-width:26em}
+  .slide .lead{font-size:clamp(16px,1.6vw,19px);max-width:38em}
+  .slide .kpi .v{font-size:clamp(34px,3.6vw,48px)}
+  .slide .kpi{padding:24px 28px}
+  .down{position:absolute;bottom:22px;left:50%;transform:translateX(-50%);color:var(--faint);font-size:13px}
+  @media print{
+    html{scroll-snap-type:none}
+    body{background:#fff}
+    .slide{min-height:0;border:0;padding:36px 24px;break-after:page}
+    .slide .pg,.down{display:none}
+  }
+</style>
+</head>
+<body>
+<main data-style="deck"
+      data-strikes="(repo ルート相対の .ivy/<view>.strikes.md に差し替え)"
+      data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)"
+      data-sent-msg="送信した — 担当が直す。ページが変わったら再読込"
+      data-serve-cmd="(この repo の serve コマンドに差し替え)"
+      data-hash-src="(ソースファイル列に差し替え)">
+
+  <!-- 表紙: 題+貫く一文だけ。詰めない -->
+  <section class="slide" data-k="表紙">
+    <span class="pg">01 · <span class="rev"></span></span>
+    <p class="kicker">(章の種別 ── 例: 検討資料)</p>
+    <h1>(資料の題 ── 主張そのものを題にする)</h1>
+    <p class="lead" data-k="一言">(貫く一文 ── この資料は結局何を言う1本か)</p>
+    <div class="down">▼</div>
+  </section>
+
+  <!-- 数の節: 大数字タイルで1画面 -->
+  <section class="slide" data-k="§数">
+    <span class="pg">02</span>
+    <h2>(数で見せる節の題)</h2>
+    <div class="kpis">
+      <div class="kpi"><div class="v">(数)</div><div class="l">(何の数か)</div></div>
+      <div class="kpi"><div class="v">(数)</div><div class="l">(何の数か)</div></div>
+      <div class="kpi"><div class="v">(数)</div><div class="l">(何の数か)</div></div>
+    </div>
+  </section>
+
+  <!-- 流れの節: 番号ステップで1画面 -->
+  <section class="slide" data-k="§流れ">
+    <span class="pg">03</span>
+    <h2>(流れの節の題)</h2>
+    <div class="steps">
+      <div class="step"><div class="t">(段の題)</div><div class="s">(補足1行)</div></div>
+      <div class="step"><div class="t">(段の題)</div><div class="s">(補足1行)</div></div>
+      <div class="step"><div class="t">(段の題)</div><div class="s">(補足1行)</div></div>
+    </div>
+  </section>
+
+  <!-- 結びの節: 判断してほしいこと・次の一手 -->
+  <section class="slide" data-k="§結び">
+    <span class="pg">04</span>
+    <h2>(結び ── 決めてほしいこと・次の一手)</h2>
+    <div class="callout" data-k="§注意">(注意・限界があれば1つだけ)</div>
+    <p class="stamp"><span class="rev"></span></p>
+  </section>
+
+</main>
+<!-- ivy:strike-layer gen=0 -->
+<!-- /ivy:strike-layer -->
+</body>
+</html>
