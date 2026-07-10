@@ -35,5 +35,4 @@
 - TODO = TODO.md / STATUS = STATUS.md / decisions = _dev/decisions.md(追記のみ)/ 設計(保守)= _dev/architecture.md / 凍結 = narrative/ と _dev/archive/ / bugs = bugs/(1件1md・修正しても消さない)。
 
 ## 生きている外部ポインタ(移設せず辿る)
-- P0 poll/server 堅牢化の handoff(完了)→ ../handoffs/2026-07-06_poll-server-hardening/
 - 凍結済みの単発決定 → narrative/(workbench-name・physical-fold・grill-count)
