@@ -93,7 +93,13 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 .steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
 .steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
 .steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
-/* kpi: 大数字タイル(唯一の「数の箱」) */
+/* tiles: 並置された区画(領域・選択肢・役割の並び)── 区画は枠で見せる(owner 刺し 2026-07-10)。
+   シート(card 地)の上でも枠が立つよう、地は薄い warm tint+実線 */
+.tiles{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
+.tile{flex:1;min-width:170px;background:rgba(216,200,171,.16);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile .h{font-size:14.5px;font-weight:700;line-height:1.5}
+.tile .d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.6}
+/* kpi: 大数字タイル(数の箱) */
 .kpis{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
 .kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
 .kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
@@ -114,10 +120,6 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   .sheet{max-width:880px;margin:36px auto 80px;background:var(--card);border:1px solid var(--line);
          border-radius:14px;padding:52px 64px 56px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
   .sheet h1{font-size:28px;letter-spacing:-.3px;margin:0 0 10px}
-  .trio{display:flex;flex-wrap:wrap;gap:10px 30px;margin:14px 0}
-  .trio>div{flex:1;min-width:180px}
-  .trio .h{font-size:14.5px;font-weight:700}
-  .trio .d{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
   .flow-h{font-size:14px;font-weight:700;margin:22px 0 4px}
   @media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 22px}}
   @media print{body{background:#fff}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
@@ -133,10 +135,10 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   <hr class="rule">
 
   <div class="sec" data-k="§まとめ"><span class="num">01</span><h2>1つにまとめたもの(画面の3領域)</h2></div>
-  <div class="trio">
-    <div data-k="§左"><div class="h">左 — ファイル</div><div class="d">プロジェクトの中身をたどって開く。開いた文書は真ん中のタブに出る。</div></div>
-    <div data-k="§中"><div class="h">中 — タブ</div><div class="d">開いた文書・コード・画像。読む場所。</div></div>
-    <div data-k="§右"><div class="h">右 — 資料</div><div class="d">担当が作った資料(この種の1枚)を開く。ここで直接つついて送る。中と右の幅は半々が基本で、境目を引いて変えられる。</div></div>
+  <div class="tiles">
+    <div class="tile" data-k="§左"><div class="h">左 — ファイル</div><div class="d">プロジェクトの中身をたどって開く。開いた文書は真ん中のタブに出る。</div></div>
+    <div class="tile" data-k="§中"><div class="h">中 — タブ</div><div class="d">開いた文書・コード・画像。読む場所。</div></div>
+    <div class="tile" data-k="§右"><div class="h">右 — 資料</div><div class="d">担当が作った資料(この種の1枚)を開く。ここで直接つついて送る。中と右の幅は半々が基本で、境目を引いて変えられる。</div></div>
   </div>
 
   <div class="sec" data-k="§流れ"><span class="num">02</span><h2>2つの流れ</h2></div>
