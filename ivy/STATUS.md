@@ -2,6 +2,7 @@
 
 ## 現在地(2026-07-11)
 ivy = 単体完結の統合ワークベンチ(:8090)、dogfooding 中。到達点:
+- test-forge harness の試作(2026-07-11・bug-hunt の構造的双子)── owner「世の中の色々なハーネスから次に足すべきは」を /implement で現状把握 →/deep-strict で harness の地形を一次資料で精査(6候補を ivy 不変条件で足切り)。生き残り筆頭 = テスト生成×変異オラクル。芯は bug-hunt と同じ「値打ちは書く側でなく殺す側(filter)に宿る」── LLM 生成テストは現挙動を写して欠陥を検出しない(TOGA で assertion 47%/exception 81% 偽陽性)。gap = テスト領域のオラクル(変異スコア)。実装 = scripts/mutate_gate.sh(repro_gate の反転・二相・stdlib python 最小変異器・mutmut 非依存で単体完結・4判定 oracle-strong/vacuous/fails-on-correct/error)+ templates/mutant-adversary-prompt.md(反証専任)+ tests/mutate_gate_fake.ts(実射で4判定)を .ivy/gate.sh 連結 + SKILL/architecture/decisions + logic-testforge view。daemon 無改変。却下候補と 2位 behavior-lock は decisions 2026-07-11。未検証 = 実 ADE の writer→mutate_gate→adversary→adopt 全周(ivy 自身の tests/ を的に)。
 - bug-hunt harness の試作(昼14・ivy 未経験の「研究→機構+view」試作)── owner 提示の Cloudflare 記事を /deep-strict で一次資料8系統に広げ best-practice 8原則を導出、ivy の gap = ground-truth オラクルと反証専任検証の2つを最小実装。scripts/repro_gate.sh(未改変 base で PoC 再現するかの機械オラクル・3判定・実 git worktree で実射確認・gate 連結)+ templates/verifier-prompt.md(反証専任 verifier 定型)+ SKILL/architecture/decisions + logic-bughunt view。daemon 無改変。live 全周 dogfooding も実射で完走(2026-07-11 未明・合成 target で hunter→repro_gate=fix-confirmed→反証 verifier=upheld→adopt→cleanup を実 ADE で1本・decisions 参照)。
 - ADE harness の機械化1周完了 ── 禁止線の二層(preamble 文言+PreToolUse guard・templates/worker-guard.sh)・
   起床の二種(idle + working のまま無イベントの stall)・回収前段の triage_gate・worker-ledger・/state の亡霊掃除・

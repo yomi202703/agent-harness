@@ -7,6 +7,8 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 ## Active(優先順)
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
 - P1 dogfooding-2 の常用化 ── 初回1周は完走(2026-07-09 朝)、idle-trigger 実射で全周も実証(2026-07-10 朝・w4 で bug 記録タスク→adopt→cleanup)。以後、分解できる在庫は既定で ADE 経由に。
+- P1 test-forge の live 全周 dogfood ── 機械オラクルの4判定は実射で検収済み。残るは実 ADE で writer→mutate_gate→mutant-adversary→adopt の全周を1本。的は ivy 自身の tests/*.ts(「殺せない変異体」を surface する capstone ── COLOR_NO_LITERAL が #fff を surface したのと同型)。bug-hunt live 全周(2026-07-11 未明)と同じ発注形。
+- P2 behavior-lock harness(移行/リファクタの挙動保存オラクル)── deep-strict の2位。tangled refactoring(挙動を紛れ込ませる)を before==after 差分+AST スコープで殴る。[test-forge がテストの質を固めた後・実移行在庫が出た時]
 - P1 専用シェル ── まず Chrome app モードを1日使う(ゼロ実装・owner「a」2026-07-10): `open -na "Google Chrome" --args --app=http://localhost:8090`。Tauri 殻はその痛みを見てから。
 - P2 token 削減の lever 分析(Deferred 解除 2026-07-10 owner「そろそろ溜まってきた」)── logic-tokens のログを読み、lever 候補を実測で並べて効く順に提案。
 - P2 ADE 残在庫(格下げ 2026-07-09)── タブ DnD ゴースト・ports 検出・agent 設定・floating panel 移動。[覗き窓として使って痛みが出たら]
@@ -15,4 +17,4 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 - watcher の引き継ぎ(残り agentic-engineering/consult-cockpit の暫定2本 ── akatsuki は 2026-07-09 夕に実証済み・撤退完了。hotaru は 2026-07-10 に repo ごと削除)。[各 repo で自前 session が立った時]
 - overlapping-text 監査(gen=4 は overflow/clipped のみ)。[誤検出許容度が要る場面が出たら]
 - xlsx/pdf のページ内表示の磨き(表示自体は実装済)。[実運用で不足が出たら]
-- 3 live view(logic-ade / logic-ivy / logic-bughunt)の page CSS の background:#fff を token 化 ── COLOR_NO_LITERAL(warn)が毎 rebake で surface する。[その view を次に内容ごと焼き直す時、または owner が #fff 大面の token 化を決めた時]
+- 4 live view(logic-ade / logic-ivy / logic-bughunt / logic-testforge)の page CSS の background:#fff を token 化 ── COLOR_NO_LITERAL(warn)が毎 rebake で surface する。[その view を次に内容ごと焼き直す時、または owner が #fff 大面の token 化を決めた時]
