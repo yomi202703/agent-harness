@@ -43,6 +43,15 @@
   .rescan-btn:hover{background:#24262e;color:#fff;border-color:#474b57}
   .rescan-btn:active{transform:translateY(.5px)}
   .top-actions{display:flex;gap:8px}
+  /* ペイン開閉トグル(中/右)── on=表示中。screen-tabs と同系の造形 */
+  .pane-tgls{display:flex;gap:3px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:9px;padding:3px}
+  .pane-tgl{background:transparent;color:#9297a2;border:1px solid transparent;border-radius:var(--r-sm);
+    padding:4px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;
+    transition:background .14s var(--ease),color .14s var(--ease)}
+  .pane-tgl:hover{background:rgba(255,255,255,.07);color:#e7e9ee}
+  .pane-tgl.on{background:var(--accent-soft);color:#fff;border-color:rgba(124,150,247,.5)}
+  #center.pane-closed,#right.pane-closed,#gutterCR.pane-closed{display:none!important}
+  body.ade-on .pane-tgls{display:none}  /* トグルは IVY 画面専用(ADE は自前レイアウト) */
   .top-left{display:flex;align-items:center;gap:10px}
   .repo-select{background:#24262e;color:#e7e9ee;border:1px solid #33363f;border-radius:var(--r);
     padding:4px 26px 4px 10px;font-size:13px;font-family:inherit;max-width:280px;cursor:pointer;
@@ -256,7 +265,14 @@
       <button type="button" class="screen-tab active" data-screen="work" title="IVY ── view を見て刺す面">IVY</button>
       <button type="button" class="screen-tab" data-screen="ade" title="ADE ── agent を並列で走らせる面(orca 移植)">ADE</button>
     </div>
-    <div class="top-actions"></div>
+    <div class="top-actions">
+      <!-- ペイン開閉(owner 2026-07-10「片方のペインを閉じるボタンが欲しい」── 右だけ/中だけで見る)。
+           IVY 画面のみ・両方は閉じない(最後の1枚は残す)。状態は localStorage 持続。 -->
+      <div class="pane-tgls" id="paneTgls" title="ペインの表示/非表示(片方だけで見る)">
+        <button type="button" class="pane-tgl on" id="paneTglC">中</button>
+        <button type="button" class="pane-tgl on" id="paneTglR">右</button>
+      </div>
+    </div>
   </div>
 </header>
 <main data-strikes=".ivy/workbench.strikes.md"
@@ -285,7 +301,6 @@
       <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
-        <button type="button" id="fullBtn" class="diff-btn" title="この view を単独タブで全画面に開く(刺し・送信もそのまま効く)">⤢ 全画面</button>
         <span id="genreChip" class="genre-chip" style="display:none"></span>
         <span id="presenceChip" class="presence-chip" title="strikes watcher が生きているか(view ごとの presence は view 内 Conversation のバナー)"></span>
       </div>
@@ -1183,12 +1198,29 @@
     showGrill(def.url);
   }
 
-  /* 全画面 = view を単独タブで直接開く(owner 2026-07-10)。view は自 repo の server が配信するので
-     刺し層・送信・Conversation はそのまま効く(iframe を剥がすだけ)。 */
-  document.getElementById('fullBtn').onclick = function(){
-    var u = grillUrl || grillSelectEl.value;
-    if (u) window.open(u, '_blank');
-  };
+  /* ペイン開閉(owner 2026-07-10「全画面ボタンではなく、片方のペインを閉じるボタンが欲しい」)。
+     中(タブ)と右(view)を独立に閉じられる ── 右だけで読む/中だけで作業する。両方は閉じない。
+     直前の全画面ボタン(単独タブで開く)は撤去 ── 同じ欲求はこちらで満たす。 */
+  (function(){
+    var KEY = 'ivy-panes';
+    var st = {c: true, r: true};
+    try { st = JSON.parse(localStorage.getItem(KEY)) || st; } catch (e) {}
+    var btnC = document.getElementById('paneTglC'), btnR = document.getElementById('paneTglR');
+    var elC = document.getElementById('center'), elR = document.getElementById('right'),
+        elG = document.getElementById('gutterCR');
+    function apply(){
+      elC.classList.toggle('pane-closed', !st.c);
+      elR.classList.toggle('pane-closed', !st.r);
+      elG.classList.toggle('pane-closed', !(st.c && st.r));  // 片方だけの時は仕切りも消す
+      elR.style.flex = st.c ? '' : '1 1 auto';               // 中が閉じたら右が全幅を取る
+      btnC.classList.toggle('on', st.c);
+      btnR.classList.toggle('on', st.r);
+      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
+    }
+    btnC.onclick = function(){ st.c = !st.c; if (!st.c && !st.r) st.r = true; apply(); };
+    btnR.onclick = function(){ st.r = !st.r; if (!st.c && !st.r) st.c = true; apply(); };
+    apply();
+  })();
   /* ── 差分パネル(前の版から何が変わったか・owner O-prevdiff)── git が版の保管庫。
      grill/logic は data-k ノード単位の diff(追加=緑・削除=赤・変更=黄で前→後)、それ以外は行 diff。 */
   var diffPanel = document.getElementById('diffPanel');
