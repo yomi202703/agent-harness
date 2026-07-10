@@ -529,7 +529,34 @@ def view_node_diff(a, b):
     return {"mode": "node", "added": added, "removed": removed, "changed": changed}
 
 
+# cross-origin 許可を出してよい origin は「同じマシンのローカル面」だけ。
+# localhost と 127.0.0.1 は同一 host でも別 origin(comment 参照)なので workbench の
+# 集約 fetch には CORS が要る ── だが ACAO:* は被害者ブラウザで開いた任意の外部サイト
+# にも HOME 配下ファイルの読取を許してしまう(/api/file・same-origin policy 越え)。
+# よってローカル origin のみ echo し、それ以外には ACAO を付けない。
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "::1"}
+
+def _local_origin(origin):
+    """Origin ヘッダがローカル面(localhost/127.0.0.1/::1、任意ポート)なら True。"""
+    if not origin:
+        return False
+    try:
+        u = urllib.parse.urlsplit(origin)
+    except Exception:
+        return False
+    if u.scheme not in ("http", "https"):
+        return False
+    return (u.hostname or "").lower() in _LOCAL_HOSTS or u.netloc.split(":", 1)[0] in _LOCAL_HOSTS
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
+    def _send_cors(self):
+        # ローカル origin のみ反射。外部サイトには何も付けない(browser が読取を拒む)。
+        origin = self.headers.get("Origin")
+        if origin and _local_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+
     def end_headers(self):
         # view = 編集できる真実 — ブラウザのヒューリスティックキャッシュで旧版が出続けるのを禁じる
         # (キャッシュ無効化 ── 全応答に no-store)。
@@ -541,7 +568,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")  # 集約 view は 127.0.0.1、ページは localhost ── 同 host でも別 origin。localhost 限定 server なので * で許可。
+        self._send_cors()  # 集約 view は 127.0.0.1、ページは localhost ── 同 host でも別 origin。だが * は外部サイトにも読取を許すのでローカル origin のみ反射(_send_cors)。
         self.end_headers()
         self.wfile.write(body)
 
@@ -1345,7 +1372,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._send_cors()
         self.end_headers()
         try:
             last = os.path.getmtime(path)
