@@ -6,7 +6,6 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 
 ## Active(優先順)
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
-- P1 html-deck 吸収の実装(形c・grill 決着 2026-07-10)── 納品物(deliverable)genre 新設: ①doctrine(reference/deliverable-genre.md ── 6原則の fold+納品フロー: 下書き=刺せる view → export=刺し層/data-* 剥がし+匿名化 gate+検収 → 独立ファイル)②export 機構(scripts)③html-deck の trigger/テンプレ/スクリプト移設・_dev は archive 凍結+ポインタ・skill 抹消。危うい前提 = 納品物に刺し層を焼き込まない事を機械で保証する事(export の検収に含める)。
 - P1 dogfooding-2 の常用化 ── 初回1周は完走(2026-07-09 朝)、idle-trigger 実射で全周も実証(2026-07-10 朝・w4 で bug 記録タスク→adopt→cleanup)。以後、分解できる在庫は既定で ADE 経由に。
 - P1 専用シェル ── まず Chrome app モードを1日使う(ゼロ実装・owner「a」2026-07-10): `open -na "Google Chrome" --args --app=http://localhost:8090`。Tauri 殻はその痛みを見てから。
 - P2 token 削減の lever 分析(Deferred 解除 2026-07-10 owner「そろそろ溜まってきた」)── logic-tokens のログを読み、lever 候補を実測で並べて効く順に提案。

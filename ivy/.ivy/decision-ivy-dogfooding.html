@@ -17,6 +17,7 @@
    供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
+   禁則の機械可読 registry(検証層が page CSS に照合する分)= templates/view-rules.json。
 
    token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
    肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、
@@ -325,13 +326,14 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">要望 ── html-deck 吸収は決着(形c・実装は TODO P1)・実装完了2(chat-sidebar・repo-finder)</div>
+    <div class="q">要望 ── html-deck 吸収は 2026-07-11 に撤回(下)・実装完了2(chat-sidebar・repo-finder)</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
-    <div class="node done" data-k="O-hd-吸収"><div class="q">html-deck skill を ivy に吸収するか ── 決着(2026-07-10): 吸収する・形は AI 裁量で (c) 新 genre</div>
+    <div class="node done" data-k="O-hd-吸収"><div class="q">html-deck skill を ivy に吸収するか ── 決着(2026-07-10)は「吸収」だったが 2026-07-11 に owner が撤回(下)</div>
       <div class="a">gate 3問が同日の刺しで全て決着(下)。形の裁量委任を受けて main の判断 = (c) 納品物(deliverable)genre の新設: 刺し層を焼かない独立ファイルを出す第4 genre として吸収し、6原則はその doctrine、納品フロー(匿名化→export→検収)も設計する。実装は TODO P1 へ。</div>
-      <div class="from">← owner「てことは htmldeck 自体を ivy に吸収できそうだよね」(2026-07-10・様式移植 w5 回収直後)</div></div>
+      <div class="a"><span class="you">owner「/html-deck はもう使わないと思うから削除しておいて」(2026-07-11)</span> → 吸収計画ごと破棄。deliverable genre は新設しない・html-deck skill は削除(git rm)。様式移植(昼4)で ivy token 化した成果は view-deck.html/view-style.css 側に既に載っているので失われない。TODO P1 除去・decisions に won't-do 記録。</div>
+      <div class="from">← owner「てことは htmldeck 自体を ivy に吸収できそうだよね」(2026-07-10・様式移植 w5 回収直後)/ 撤回 2026-07-11</div></div>
     <div class="kids">
       <div class="node done" data-k="A-hd-事実"><div class="q">調べた事実(2026-07-10)</div>
         <div class="a">見た目の正は今日 ivy に一本化された ── html-deck の SKILL.md 自身が「見た目 canonical = ivy の view-style/design.md」と明記(= html-deck は既に単体で完結していない)。ivy 側には会議資料の見本(view-deck.html)も既にある。html-deck に固有で残るもの: 6原則(客に見せる判定表の内容規律 ── 削る・生数値・二重符号化・並び・相手の言葉・氾濫させない)/ 生成・匿名化スクリプト2本 / 反面教師見本 / 呼び出し語(「MTG資料」「デッキ作って」「UIレビュー」)。外部から html-deck を名指しする生きた参照はゼロ(台帳と Windows 共有 doc のみ)。履歴(_dev 88行)は吸収時に ivy の archive へ凍結+ポインタで足りる。</div></div>
