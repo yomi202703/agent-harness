@@ -25,9 +25,11 @@ chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを
 - 重要情報を `--faint`(純装飾のみ)や 12.5px 未満に置かない。入り切らないなら小さくせず省くか改行する。
 - dark mode は持たない ── canonical=chrome と同じ light 単一系(token 表に dark 値は無い)。
 
-## token 表(main 固定・chrome と共通)
-ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #e7e9ee /
-bg #f5f6f8 / card #fff / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
+## token 表(読む面)
+ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #e6dccb /
+bg #f2e9db / card #fbf6ec / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
 mono = ui-monospace,'SF Mono',Menlo,monospace。
 
 由来: 案A を chrome だけでなく view にも反映+「小さい文字・淡い色をやめる」矯正(owner 2026-07-09)。
+2026-07-10 owner「白色ベースは見づらい。肌色あたりが良い」で読む面の地(bg/card/line)だけ肌色系の紙に
+warm 化 ── 文字・状態色は chrome(案A)と共通のまま。紙(読む面)と道具(chrome)は意図的に別調(design.md 禁則)。

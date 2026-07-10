@@ -19,9 +19,10 @@
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
 
-   token 表は main 固定・chrome と共通(ここから外れない):
-     ink #1a1c23 一次テキスト / muted #596270 読ませる二次(旧 #868b95 から濃く) /
-     faint #8a919c 純装飾のみ・情報を載せない / line #e7e9ee / bg #f5f6f8 / card #fff /
+   token 表(読む面): 地は肌色系の紙 ── owner 2026-07-10「白色ベースは見づらい。肌色あたりが良い」で
+   bg/card/line を warm 化(真っ白 #fff の大面は禁則・design.md)。文字・状態色は chrome(案A)と共通のまま:
+     ink #1a1c23 一次テキスト / muted #596270 読ませる二次 /
+     faint #8a919c 純装飾のみ・情報を載せない / line #e6dccb / bg #f2e9db / card #fbf6ec /
      accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 / mono …
    スケール(読む面): 本文15 / 二次13 / コード・パス12.5 / 床12 / 行間1.7〜1.8。
    原則: 重要情報を faint に置かない・12.5px 未満に置かない・詰め込まず改行/省略する。 */
@@ -29,9 +30,9 @@
   --ink:#1a1c23;
   --muted:#596270;
   --faint:#8a919c;
-  --line:#e7e9ee;
-  --bg:#f5f6f8;
-  --card:#fff;
+  --line:#e6dccb;
+  --bg:#f2e9db;
+  --card:#fbf6ec;
   --accent:#4c6ef5;
   --ok:#16a34a;
   --warn:#d97706;
@@ -125,7 +126,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 <main data-style="editorial" data-strikes=".ivy/logic-ivy.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="templates/ivy-serve.py templates/workbench.html">
 <div class="sheet">
 
-  <p class="kicker">仕組みの説明 · <span class="rev">5f4fca7a7c1e</span></p>
+  <p class="kicker">仕組みの説明 · <span class="rev">1fee78dc9e2b</span></p>
   <h1>Ivy — この道具は何をするか</h1>
   <p class="lead" data-k="一言">散らばった説明ページを1枚の画面に集めて開き、気になった所を直接つついて送るだけで、担当が起きて直す。読む場所と直させる場所を1つにした道具。</p>
   <hr class="rule">
@@ -169,7 +170,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 
   <div class="callout" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
-  <p class="stamp"><span class="rev">5f4fca7a7c1e</span></p>
+  <p class="stamp"><span class="rev">1fee78dc9e2b</span></p>
 </div>
 </main>
 <!-- ivy:strike-layer gen=14 -->
