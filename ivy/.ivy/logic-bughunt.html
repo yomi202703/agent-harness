@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>バグ探索ハーネス</title>
+<!-- ivy:view-style -->
+<style>
+/* ivy view-style — 読む面(木/logic/review)の canonical design token+基礎様式+部品(kit)。
+   真実はこのファイル。各 view は ivy:view-style マーカー(開き/閉じの HTML コメント対)へ
+   rebake(scripts/rebake.py)が配信時に <style> 包みで焼き込む(手写しコピー禁止・strike-layer と同型)。
+   供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
+   ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
+   置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
+
+   token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
+   肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、
+   枠の視認性は card/bg の明度差+line のコントラストで担保(地を変えたら三点セットで再検算 ── design.md)。
+   文字・状態色は chrome(案A)と共通:
+     ink #1a1c23 一次テキスト / muted #596270 読ませる二次 /
+     faint #8a919c 純装飾のみ・情報を載せない / line #ccd2da / bg #e9ebee / card #f8f9fb /
+     accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 / mono …
+   スケール(読む面): 本文15 / 二次13 / コード・パス12.5 / 床12 / 行間1.7〜1.8。
+   原則: 重要情報を faint に置かない・12.5px 未満に置かない・詰め込まず改行/省略する。 */
+:root{
+  --ink:#1a1c23;
+  --muted:#596270;
+  --faint:#8a919c;
+  --line:#ccd2da;
+  --bg:#e9ebee;
+  --card:#f8f9fb;
+  --panel:rgba(96,110,130,.08); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
+  --accent:#4c6ef5;
+  --ok:#16a34a;
+  --warn:#d97706;
+  --danger:#dc2626;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);
+  background:var(--bg);
+  font-size:15px;
+  line-height:1.75;
+  margin:0;
+  -webkit-font-smoothing:antialiased;
+}
+/* 見出し ── サイズと余白だけ供給。具体色はページ側の明示指定が勝つ(canonical が先頭に来るため) */
+h1{font-size:20px;font-weight:700;line-height:1.35;margin:0 0 6px}
+h2{font-size:16px;font-weight:700;line-height:1.4;margin:24px 0 10px}
+h3{font-size:14px;font-weight:700;line-height:1.45;margin:16px 0 8px}
+p{font-size:15px;margin:.5em 0}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+strong,b{font-weight:700}
+small{font-size:13px}
+/* コード・パス ── 床上げした 12.5px。ページが色地を足してよい */
+code{font-family:var(--mono);font-size:12.5px}
+pre{font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow-x:auto}
+pre code{font-size:inherit}
+/* 表 ── 横罫のみ(全張り格子は Excel 面の仕事・読む面では階層を殺す) */
+table{border-collapse:collapse;font-size:13.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:none;font-weight:700;color:var(--muted);font-size:12.5px;letter-spacing:.4px;border-bottom:2px solid var(--ink)}
+/* 二次情報の共通ヘルパ ── 12px 未満にしない・faint に載せない */
+.sub{font-size:13px;color:var(--muted);line-height:1.6}
+
+/* ── 部品(kit)── editorial/deck 両 template が共有する語彙(2026-07-10 デザインハーネス導入)。
+   使い分けの原則と禁則 = reference/design.md。階層は文字サイズと余白で立てる ──
+   囲い(箱)を持つ部品は kpi と callout だけに限る(箱スープ禁則)。 */
+/* 見出し帯: kicker(章の種別)→ h1 → lead(貫く一文)。h1 の 28px 級はこの帯でだけ使う */
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.lead{font-size:17.5px;line-height:1.65;color:var(--ink);margin:.4em 0}
+hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
+/* 節: 大きな番号+見出し。全幅下線は引かない */
+.sec{display:flex;align-items:baseline;gap:14px;margin:44px 0 14px}
+.sec .num{font-family:var(--mono);font-size:26px;font-weight:700;color:var(--accent);letter-spacing:-.5px;line-height:1}
+.sec h2{margin:0;font-size:18px;border:0}
+/* callout: 左罫1本+ごく薄い地。状態色は border と地だけ ── 文字はink のまま */
+.callout{border-left:3px solid var(--accent);background:rgba(76,110,245,.05);border-radius:0 10px 10px 0;padding:12px 18px;margin:16px 0;font-size:14px;line-height:1.7}
+.callout.ok{border-left-color:var(--ok);background:rgba(22,163,74,.05)}
+.callout.warn{border-left-color:var(--warn);background:rgba(217,119,6,.06)}
+.callout.danger{border-left-color:var(--danger);background:rgba(220,38,38,.05)}
+/* steps: 番号丸+題+補足。各段も枠付き ── 内容ブロックを地に直置きしない(owner 刺し 2026-07-10) */
+.steps{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0;counter-reset:step}
+.steps .step{flex:1;min-width:150px;counter-increment:step;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.steps .step::before{content:counter(step);display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-weight:700;font-size:13px;align-items:center;justify-content:center;margin-bottom:8px}
+.steps .step .t{font-size:14.5px;font-weight:700;line-height:1.5}
+.steps .step .s{font-size:13px;color:var(--muted);margin-top:2px;line-height:1.6}
+.steps .ret{flex-basis:100%;font-size:13px;color:var(--ok);font-weight:700;margin-top:-6px}
+/* tiles: 並置された区画(領域・選択肢・役割の並び)── 区画は枠で見せる(owner 刺し 2026-07-10)。
+   シート(card 地)の上でも枠が立つよう、地は --panel+実線 */
+.tiles{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
+.tile{flex:1;min-width:170px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile .h{font-size:14.5px;font-weight:700;line-height:1.5}
+.tile .d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.6}
+/* kpi: 大数字タイル(数の箱) */
+.kpis{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0}
+.kpi{flex:1;min-width:130px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px}
+.kpi .v{font-size:30px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+.kpi .l{font-size:13px;color:var(--muted);margin-top:4px}
+/* trace: 端から端の実データ1本(番号リスト・枠付き) */
+.trace{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin:14px 0}
+.trace ol{margin:0;padding-left:30px;font-size:14px}
+.trace li{margin:8px 0;line-height:1.7}
+/* pr: 駆動プロンプトの逐語ブロック(rebake が data-src から差し替える・内部語 OK の唯一の例外) */
+.pr{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 16px;margin:14px 0;overflow-x:auto}
+.pr .pr-h{font-size:12.5px;font-weight:700;color:var(--muted);margin:10px 0 0}
+/* stamp: 鮮度ハッシュ(純装飾 ── 版だけ小さく) */
+.stamp{font-family:var(--mono);font-size:12px;color:var(--faint)}
+</style>
+<!-- /ivy:view-style -->
+<style>
+  /* ページ固有: シートとタイトル級だけ。部品・token は canonical(kit)に譲る */
+  .sheet{max-width:880px;margin:36px auto 80px;background:var(--card);border:1px solid var(--line);
+         border-radius:14px;padding:52px 64px 56px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
+  .sheet h1{font-size:28px;letter-spacing:-.3px;margin:0 0 10px}
+  @media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 22px}}
+  @media print{body{background:#fff}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
+</style>
+</head>
+<body>
+<main data-style="editorial"
+      data-strikes=".ivy/logic-bughunt.strikes.md"
+      data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)"
+      data-sent-msg="送信した — 担当が直す。ページが変わったら再読込"
+      data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh"
+      data-hash-src="scripts/repro_gate.sh templates/verifier-prompt.md">
+<div class="sheet">
+
+  <p class="kicker">仕組みの説明 · バグ探索の関所 · <span class="rev">ed3e661f4aae</span></p>
+  <h1>バグ探索ハーネス ── 見つけるより、殺す</h1>
+  <p class="lead" data-k="一言">AI が「ここにバグがある」と言ってきた主張を、元のコードで本当に再現するかで機械的にふるいにかけ、別の検証役が反証しきれなかったものだけを取り込む。値打ちは、賢く見つけることでなく、偽物を殺すことにある。</p>
+  <hr class="rule">
+
+  <div class="sec" data-k="§1"><span class="num">01</span><h2>なぜ「ふるい」が主役なのか</h2></div>
+  <p>AI にバグを探させること自体は、もう難しくない。難しいのは、出てきた大量の主張から本物だけを残すことだ。素の言語モデルにバグ検出をさせると、誤検知が半分を超える。実際、AI が量産した中身のないバグ報告が、世界中の報奨金制度を疲弊させている。作る側のコストはほぼゼロ、確かめる側のコストは下がらない ── この非対称が問題の芯だ。だからこのハーネスの設計は、見つける側(finder)でなく、殺す側(filter)に重心を置く。</p>
+  <div class="tiles">
+    <div class="tile" data-k="§区画1"><div class="h">見つける側</div><div class="d">コードを読み、攻撃経路を仮説し、再現手順を書く。ここはもう安く大量に回せる。</div></div>
+    <div class="tile" data-k="§区画2"><div class="h">殺す側</div><div class="d">その主張が本物か機械で確かめ、別の役が反証する。本物だけを残す関所。価値はこちら。</div></div>
+  </div>
+
+  <div class="sec" data-k="§2"><span class="num">02</span><h2>二つの関所</h2></div>
+  <p>見つけた worker の成果を取り込む前に、二つの関所を通す。既存の回収(取り込み)の上に重ねる運用で、内部の常駐プログラムには手を入れていない。</p>
+  <div class="steps" data-k="§流れ">
+    <div class="step"><div class="t">再現オラクル(機械)</div><div class="s">主張には「元コードで走らせるとバグが在れば失敗する再現テスト」を必須にする。回収前にそのテストを、修正後のコードと、一切手を付けていない元コードの両方で走らせる。元コードで再現しなければ、自作・幻覚として弾く ── 見つけた側がソースを書き換えてバグを捏造するのを止める最後の砦。</div></div>
+    <div class="step"><div class="t">反証専任の検証役(別 worker)</div><div class="s">見つけた本人とは別の worker を隔離環境に立て、職務を「確認」でなく「反証」だけに絞る。再現オラクルをまず回し、その再現テストが本当に主張の攻撃経路を踏んでいるか、現実の構成で到達し得るかを崩しに行く。疑わしければ却下に倒す。</div></div>
+    <div class="step"><div class="t">枯れたら終わり(収束)</div><div class="s">総数の分からない探索には「2回続けて新規ゼロなら枯渇、または N ラウンドで打ち切り」の上限句を必ず添える。回り続ける worker を止められないと、詰まりと区別がつかなくなる。</div></div>
+    <div class="ret">↩ 検証役が反証しきれず、かつ再現オラクルが通った時だけ、取り込む。</div>
+  </div>
+
+  <div class="sec" data-k="§3"><span class="num">03</span><h2>八つの原則と、いまの現在地</h2></div>
+  <p>この設計は思いつきでなく、実在する脆弱性発見システム八系統(Cloudflare・Google の二つ・XBOW・Meta・ZeroPath・DARKNAVY ほか)と、誤検知の学術研究を突き合わせて出た共通項だ。独立に作られた別々のシステムが、同じ八つの原則に収束していた。うち六つは、この道具立てがもともと備えていた。今回足したのは、太字にした二つ ── 機械の再現オラクルと、反証専任の検証役だ。</p>
+  <div class="tiles">
+    <div class="tile" data-k="§原則1"><div class="h">① 再現オラクル(今回追加)</div><div class="d">真偽は機械が確定できる観測で。元コードで再現しないものは本物でない。</div></div>
+    <div class="tile" data-k="§原則2"><div class="h">② 反証専任の検証(今回追加)</div><div class="d">見つける役と検証役を分け、検証役は反証だけを職務にする。</div></div>
+    <div class="tile" data-k="§原則3"><div class="h">③ 決定論の関門(既存)</div><div class="d">機械で確かめられる所は平文のコードで確かめ、モデルに委ねない。</div></div>
+    <div class="tile" data-k="§原則4"><div class="h">④ 攻撃者と境界を先に(既存の一部)</div><div class="d">誰がどの境界を越えるかを発火前に定義し、無意味な発見を殺す。</div></div>
+    <div class="tile" data-k="§原則5"><div class="h">⑤ 単一職務+状態外部化(既存)</div><div class="d">各役は狭い一仕事に絞り、状態は道具の外に置く。</div></div>
+    <div class="tile" data-k="§原則6"><div class="h">⑥ 有界化と収束条件(既存)</div><div class="d">既知のバグを種に近縁を探し、枯れたら終わる形にする。</div></div>
+    <div class="tile" data-k="§原則7"><div class="h">⑦ 人は最終ゲート(既存)</div><div class="d">自動は草案まで。取り込みの最後の署名は人(ここでは主 AI)。</div></div>
+    <div class="tile" data-k="§原則8"><div class="h">⑧ 道具 &gt; モデル(既存)</div><div class="d">個々のモデルは揮発する。永続するのは仕組みの側。見つける役と検証役を別モデルにできる。</div></div>
+  </div>
+
+  <div class="callout" data-k="§写し">この資料は、実際のスクリプトと配布定型(再現オラクル=scripts/repro_gate.sh、検証役の定型=templates/verifier-prompt.md)から起こした写し。正しい中身はそのコードと記録の側にあり、食い違っていればそちらを直す。導出の根拠は _dev/decisions.md の 2026-07-10 昼14。</div>
+
+  <div class="callout" data-k="§出所">この設計を駆動した owner の指示と一次資料(逐語):<br>
+  「バグ探索とかで一回 /deep-strict かけて、どのようなハーネスが最適かのbest practiceを得るべきかもしれません」<br>
+  https://blog.cloudflare.com/build-your-own-vulnerability-harness/ ・ https://zenn.dev/gvatech_blog/articles/1c20901b5aecde</div>
+
+  <p class="stamp">2026-07-10 時点 · <span class="rev">ed3e661f4aae</span></p>
+</div>
+</main>
+<!-- ivy:strike-layer gen=14 -->
+<script>
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=14
+// gen=14(owner 刺し 2026-07-09「html を切り替えると Conversation が消える。横断的に刺したいので
+//        全 html に対応してほしい」): Conversation を view ごとの <view>.chat.md から repo 1枚の
+//        agent-chat.md(strikes と同じディレクトリ)に一本化 ── どの view でも同じ会話が続く。
+//        送信した自由記述は /api/chatappend で 'you' として同ログへ追記(strikes には従来どおり入る)。
+// 焼き時(ivy/scripts/rebake.py)/配信時(ivy/templates/ivy-serve.py)に
+// <!-- ivy:strike-layer gen=N --> マーカー内へインライン展開される。手写しコピーは禁止。
+// gen=13(owner 刺し 2026-07-09「treeを潰す感じではなく上にかぶるような感じの方が良い」):
+//        Conversation パネルを本文を押しのける形(body margin-right)から、本文の上に浮く
+//        overlay(影付き)に変更 ── 画面を最大限使える。
+//        同時に owner 2026-07-09「謎の左下の添付機能削除が優先。そこに添付することはない」──
+//        app 面(workbench)の pill への添付経路(📎/カード D&D/window.ivyUploadToPill)を全廃。
+//        view 内 Conversation の composer 添付は別物で存続。
+// gen=12(owner 刺し 2026-07-08「スクロールバーが一番右で操作しづらい」): 上部バーの逃げを
+//        margin-top → padding-top+border-box に変更 ── view 側が body{height:100vh;overflow:hidden}+
+//        main スクロールの「本文右肩スクロールバー」型を採れるように(バー分のはみ出しを消す)。
+// gen=11(owner 刺し 2026-07-08「実ファイルを左側で開けるように。リンク設計は全範囲適用」):
+//        view 内の data-open="絶対パス" 要素のクリック → 親 workbench にファイルを開かせる
+//        (postMessage {ivy:'open'})。直接開き(親なし)は /api/open(OS アプリ)へ fallback。
+//        view を焼く側の作法: ファイル参照(通話ID・ソース名等)には data-open を付ける。
+// gen=10(owner 刺し 2026-07-08): 「問い N」チップをクリックで次の開いた問いへ順に飛ぶ(flash 付き)・
+//        pill クリックで刺し先へ飛ぶ・「刺し M」は開いた問いへの刺しだけを数える
+//        (別の場所への刺しで増えるのは微妙、の是正)。
+// gen=9(owner 決定 2026-07-08): 自由記述を完全退役 ── 紐づかない話は Conversation・添付は pill
+//        (どこに落としても/📎/カード D&D)・送信は左下 pill バー。範囲選択→⌥クリックで選択全文を刺す。
+//        lv-bar に「問い N・刺し M」カウント。外部から刺しを積む口 = window.ivyQueueStrike/ivyUploadToPill。
+// gen=8(owner 刺し 2026-07-08「repo の file 表示のところも lavish の box に」): app 面(workbench)の
+//        ⌥クリックを inline 小欄 → lavish カード+queue pill に置換。トリガは ⌥ のまま
+//        (workbench は操作面 ── hover 支配は自前 UI と喧嘩するので document view と違えている)。
+// gen=7(owner 刺し 2026-07-08): IME 変換確定の Enter を queue と誤認しない(isComposing)・
+//        composer(lvFree)へのファイル D&D = /api/upload して参照を挿入・⌘Enter で Send to Agent。
+// gen=6: Conversation パネルを閉じられるように(owner 刺し 2026-07-08「閉じれる元の状態のほうがよい」)──
+//        lv-bar の 💬 トグル・狭幅(<900px)は既定閉・localStorage 持続・Queue で自動開。
+//        chat の clear(/api/chatclear ── archive へ退避して空に)。
+// gen=5: lavish chrome の完全移植(owner 指示 2026-07-08「lavish の操作画面を完全移植・ivy は html の型程度」)──
+//        上部バー(Annotate/Explore トグル ⌘I)・hover 黄 outline・注記カード(textarea+Queue)・
+//        text-range の黄 highlight・queue pill・右 Conversation パネル(bubble+composer+Send to Agent)・
+//        presence バナー(waiting/listening/working)。transport は ivy の truth(strikes md+watcher+/save)に写像。
+//        app 面(data-strike-alt/float)は従来の最小層を維持(workbench 自身が壊れないため)。
+//        UI/判定の設計は lavish-axi(MIT, Copyright (c) 2026 Kun Chen)chrome-client.js/artifact-sdk.js からの移植。
+// gen=4: text-range 刺し・layout 監査(/api/layoutreport)・live reload(SSE /api/viewevents)
+// gen=3: lavish-axi 配信下では沈黙+送信成功時に入力欄クリア
+(function(){
+  var main = document.querySelector('main[data-strikes]');
+  if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
+  var src = main.getAttribute('data-strikes');
+  if (!src || src.charAt(0) === '(') return;       // プレースホルダ未差し替え
+  if (window.lavish) return;                       // lavish-axi 配信下 ── 注記面は lavish SDK が持つ
+  var P = {
+    header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
+    sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す',
+    serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
+    alt: main.getAttribute('data-strike-alt') === '1',
+    float: main.getAttribute('data-strike-float') === '1'
+  };
+  var APP_FACE = P.alt || P.float;                 // workbench 等のアプリ面 = 最小層(chrome を出さない)
+  function dead(msg){
+    var d = document.querySelector('.poll-dead');
+    if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
+    d.textContent = '⚠ poll 不能 — ' + msg;
+  }
+  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+    dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
+    return;
+  }
+  // view への D&D でブラウザが遷移しないよう封じる(iframe 内の view に落とした事故の防止・
+  // owner 刺し 2026-07-08)。黙って無効化だけする(pill 添付は gen=13 で全廃)。
+  if (!APP_FACE) {
+    document.addEventListener('dragover', function(e){ e.preventDefault(); });
+    document.addEventListener('drop', function(e){ e.preventDefault(); });
+  }
+  var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
+  var DKEY = 'anno-draft:' + location.pathname;
+  var baseSha = null, state = {};                  // state[key] = {note, range, text}
+  var freeText = '';                               // 自由記述(composer)
+  var presence = 'waiting';                        // waiting | listening | working
+
+  /* ── selector / range anchor(lavish artifact-sdk 移植・MIT)── */
+  function cssSelector(el){
+    if (!el || !el.tagName) return '';
+    var parts = [], node = el;
+    while (node && node.nodeType === 1 && parts.length < 5) {
+      var part = node.tagName.toLowerCase();
+      if (node.id) { parts.unshift(part + '#' + CSS.escape(node.id)); break; }
+      var parent = node.parentElement;
+      if (parent) {
+        var same = Array.prototype.filter.call(parent.children, function(x){ return x.tagName === node.tagName; });
+        if (same.length > 1) part += ':nth-of-type(' + (same.indexOf(node) + 1) + ')';
+      }
+      parts.unshift(part);
+      node = parent;
+    }
+    return parts.join(' > ');
+  }
+  function closestElement(node){
+    if (!node) return document.body;
+    if (node.nodeType === 1) return node;
+    return node.parentElement || document.body;
+  }
+  function nodePath(node, root){
+    var path = [], current = node;
+    while (current && current !== root) {
+      var p = current.parentNode;
+      if (!p) break;
+      path.unshift(Array.prototype.indexOf.call(p.childNodes, current));
+      current = p;
+    }
+    return path;
+  }
+  function rangeBoundary(node, offset){
+    var el = closestElement(node);
+    return {selector: cssSelector(el), path: nodePath(node, el), offset: Number(offset) || 0};
+  }
+  function textSelectionContext(selection){
+    if (!selection || selection.rangeCount === 0) return null;
+    var range = selection.getRangeAt(0);
+    var text = selection.toString().trim().replace(/\s+/g, ' ');
+    if (range.collapsed || !text) return null;
+    var ancestor = closestElement(range.commonAncestorContainer);
+    if (ancestor.closest && ancestor.closest('[data-ivy-ui], input, textarea, button, select')) return null;
+    return {
+      text: text, element: ancestor, rects: Array.prototype.slice.call(range.getClientRects()),
+      target: {type: 'text-range', text: text, selector: cssSelector(ancestor),
+               start: rangeBoundary(range.startContainer, range.startOffset),
+               end: rangeBoundary(range.endContainer, range.endOffset)}
+    };
+  }
+
+  /* ── strikes md の読み書き(ivy truth・不変)── */
+  function parse(text){
+    var st = {rows: {}, free: ''};
+    var parts = text.split(/^## 自由記述\s*$/m);
+    if (parts.length > 1) st.free = parts[1].replace(/^\n/, '').trim();
+    parts[0].split('\n').forEach(function(line){
+      var m = line.match(/^- \[(.+?)\] メモ: (.*)$/);
+      if (!m) return;
+      var note = m[2], range = null;
+      var m2 = note.match(/^(.*?)\s*⟦(.*)⟧\s*$/);
+      if (m2) { note = m2[1]; range = m2[2]; }
+      st.rows[m[1]] = {note: note, range: range};
+    });
+    return st;
+  }
+  function serialize(){
+    var out = [P.header];
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      if (s.note && s.note.trim()) out.push('- [' + key + '] メモ: ' + s.note.trim() + (s.range ? ' ⟦' + s.range + '⟧' : ''));
+    });
+    out.push('## 自由記述');
+    out.push(freeText.trim());
+    return out.join('\n') + '\n';
+  }
+  function draft(){
+    try {
+      var d = {rows: {}, free: freeText};
+      Object.keys(state).forEach(function(k){ if (state[k].note) d.rows[k] = state[k].note; });
+      localStorage.setItem(DKEY, JSON.stringify(d));
+    } catch (e) {}
+  }
+  function keyFor(el){
+    var kEl = el.closest('[data-k]');
+    if (kEl) return {key: kEl.getAttribute('data-k'), host: kEl};
+    var host = el.closest('div,p,li,h1,h2,footer,header,span,pre,details,td,th') || el;
+    var txt = (host.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24);
+    return {key: '任意:' + (txt || host.tagName), host: host};
+  }
+
+  /* ================= app 面(workbench 等)= lavish カード(gen=8〜)=================
+     gen=8: ⌥クリック → lavish カード(textarea+Queue)+pill(owner「file 表示のところも lavish の box に」)。
+     gen=9: 自由記述を完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。
+     gen=13: pill への添付経路を全廃(owner 2026-07-09「そこに添付することはない」)── pill は
+     ⌥クリック刺しの queue 専用。送信は左下の pill バー。
+     範囲選択→⌥クリックで選択全文を刺せる(文章1個分しか拾えない問題の是正)。 */
+  if (APP_FACE) {
+    var appCss = document.createElement('style'); appCss.setAttribute('data-ivy-ui', '1');
+    appCss.textContent = [
+      '.lv-card{position:absolute;z-index:3001;background:#fff;border:1px solid #e7e9ee;border-radius:12px;box-shadow:0 14px 36px rgba(18,24,40,.16);padding:12px;width:304px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+      '.lv-card .tg{font-size:12.5px;color:#596270;margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+      '.lv-card textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid #e7e9ee;border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:border-color .14s,box-shadow .14s}',
+      '.lv-card textarea:focus{border-color:#4c6ef5;box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+      '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}',
+      '.lv-card button{border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;border:1px solid #e7e9ee;background:#fff;transition:background .14s,border-color .14s}',
+      '.lv-card button:hover{background:#f3f4f6}',
+      '.lv-card button.q{background:#16181d;color:#fff;border-color:#16181d;font-weight:600}',
+      '.lv-card button.q:hover{background:#2a2d36}',
+      '.app-pills{position:fixed;left:14px;bottom:44px;width:340px;max-width:60vw;z-index:2999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+      '.app-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;cursor:pointer;box-shadow:0 1px 2px rgba(18,24,40,.05);transition:border-color .14s}',
+      '.app-pill:hover{border-color:#d9c084}',
+      '.lv-flash{outline:3px solid #f4c95d !important;outline-offset:3px}',
+      '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
+      '.app-bar{display:flex;gap:6px;margin-top:6px}',
+      '.app-bar button{border:1px solid #e7e9ee;background:#fff;border-radius:8px;padding:6px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:background .14s}',
+      '.app-bar button.send{background:#16181d;color:#fff;border-color:#16181d;font-weight:600;flex:1;box-shadow:0 2px 6px rgba(18,24,40,.18)}',
+      '.app-bar button.send:hover:not(:disabled){background:#2a2d36}',
+      '.app-bar button.send:disabled{opacity:.4;cursor:default;box-shadow:none}'
+    ].join('\n');
+    document.head.appendChild(appCss);
+    var badge = document.createElement('div');
+    badge.className = 'strike-save'; badge.style.display = 'none';
+    document.body.appendChild(badge);
+    var pillsBox = document.createElement('div'); pillsBox.className = 'app-pills'; pillsBox.setAttribute('data-ivy-ui', '1');
+    var pillsList = document.createElement('div');
+    var appBar = document.createElement('div'); appBar.className = 'app-bar';
+    appBar.innerHTML = '<button type="button" class="send" disabled>送信</button>';
+    pillsBox.appendChild(pillsList); pillsBox.appendChild(appBar);
+    document.body.appendChild(pillsBox);
+    var sendBtnApp = appBar.querySelector('.send');
+    function hasPayload(){
+      return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
+    }
+    // 添付経路は全廃(gen=13・owner 2026-07-09)── pill は ⌥クリック刺しの queue 専用
+    sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
+    // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
+    function queueStrike(key, note){
+      if (!note || !String(note).trim()) return;
+      state[key] = state[key] || {};
+      state[key].note = state[key].note ? state[key].note + '\n' + note : String(note);
+      renderAppPills(); draft();
+    }
+    window.ivyQueueStrike = queueStrike;
+    window.addEventListener('message', function(ev){
+      if (ev.data !== 'ivy:send') return;
+      if (hasPayload()) appSave();
+    });
+    fetch('/file?src=' + encodeURIComponent(src))
+      .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+      .then(function(j){ baseSha = j.sha; appInit(parse(j.content)); })
+      .catch(function(st){
+        badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
+        dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。' + P.serve + ' で立て直す'
+                        : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
+      });
+    function renderAppPills(){
+      pillsList.innerHTML = '';
+      Object.keys(state).forEach(function(key){
+        var s = state[key];
+        if (!s.note || !s.note.trim()) return;
+        var pill = document.createElement('div'); pill.className = 'app-pill';
+        pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
+        pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
+        pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
+        pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderAppPills(); draft(); });
+        pill.addEventListener('click', function(){                     // 刺し先へ飛ぶ(gen=10)
+          var el = null;
+          try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+          if (!el && s.range) { try { var tg = JSON.parse(s.range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {} }
+          if (!el) return;
+          el.scrollIntoView({behavior: 'smooth', block: 'center'});
+          el.classList.add('lv-flash');
+          setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+        });
+        pillsList.appendChild(pill);
+      });
+      sendBtnApp.disabled = !hasPayload();
+    }
+    var cardEl = null;
+    function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }
+    function openCardApp(key, rect, rangeJson){
+      closeCard();
+      cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
+      cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
+        '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
+      cardEl.querySelector('.tg').textContent = key;
+      var ta = cardEl.querySelector('textarea');
+      if (state[key] && state[key].note) ta.value = state[key].note;
+      cardEl.style.top = Math.min(window.scrollY + rect.bottom + 8, window.scrollY + window.innerHeight - 180) + 'px';
+      cardEl.style.left = Math.min(Math.max(8, window.scrollX + rect.left), window.scrollX + window.innerWidth - 320) + 'px';
+      function queue(){
+        var v = ta.value.trim();
+        if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
+        renderAppPills(); draft(); closeCard();
+      }
+      cardEl.querySelector('.q').addEventListener('click', queue);
+      cardEl.querySelector('.c').addEventListener('click', closeCard);
+      ta.addEventListener('keydown', function(e){
+        if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定は queue しない
+        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); queue(); }
+        if (e.key === 'Escape') closeCard();
+      });
+      cardEl.addEventListener('click', function(e){ e.stopPropagation(); });
+      document.body.appendChild(cardEl);
+      ta.focus();
+    }
+    function appInit(st){
+      document.body.classList.add('anno');
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+      Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
+      if (saved) Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
+      renderAppPills();
+      // 範囲選択の刺し(gen=9・owner「文章1個分しか拾えない。範囲選択したところは全部拾いたい」)──
+      // 選択の mouseup で文脈を控えておき、直後の ⌥クリックがあればそれを刺す
+      // (クリックの mousedown で選択が消えるため、その場で拾えない)。
+      var lastSel = null;
+      document.addEventListener('mouseup', function(){
+        var ctx = textSelectionContext(window.getSelection());
+        if (ctx) lastSel = {ctx: ctx, at: Date.now()};
+      });
+      document.addEventListener('click', function(e){
+        if (P.alt && !e.altKey) return;
+        if (e.target.closest('a, button, input, textarea, select, summary, [data-ivy-ui]')) return;
+        if (lastSel && Date.now() - lastSel.at < 8000) {
+          var ctx = lastSel.ctx; lastSel = null;
+          var r = ctx.rects[ctx.rects.length - 1] || ctx.element.getBoundingClientRect();
+          openCardApp('文:' + ctx.text.slice(0, 40), r, JSON.stringify(ctx.target));
+          return;
+        }
+        var t = keyFor(e.target);
+        openCardApp(t.key, t.host.getBoundingClientRect(), null);
+      });
+      // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。
+      // 復元した旧下書きの自由文だけは pill に移して失わない。
+      var legacyFree = st.free || (saved && saved.free) || '';
+      if (legacyFree.trim()) queueStrike('自由記述(旧)', legacyFree.trim());
+    }
+    function appSave(){
+      fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
+        .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+        .then(function(j){
+          baseSha = j.sha;
+          try { localStorage.removeItem(DKEY); } catch (e) {}
+          state = {};
+          renderAppPills();
+          try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
+          badge.textContent = P.sent; badge.classList.remove('off'); badge.style.display = '';
+        })
+        .catch(function(){ badge.textContent = '送信失敗'; badge.classList.add('off'); badge.style.display = ''; });
+    }
+    return;   // app 面はここまで(chrome・監査・reload は document view 専用)
+  }
+
+  /* ================= document view = lavish chrome(完全移植)================= */
+  var css = document.createElement('style');
+  css.setAttribute('data-ivy-ui', '1');
+  css.textContent = [
+    ':root{--lv-line:#e7e9ee;--lv-ink:#1a1c23;--lv-mut:#596270;--lv-amber:#f4c95d;--lv-dark:#16181d;--lv-accent:#4c6ef5}',
+    'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
+    /* gen=13: パネルは本文を押しのけず上にかぶる(overlay)── margin-right の押し出しは廃止 */
+    'body:not(.lv-open) .lv-panel{display:none}',
+    '.lv-cnt{font-size:12.5px;color:var(--lv-mut);white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:8px;padding:4px 11px;font-size:12.5px;cursor:pointer;font-family:inherit;color:var(--lv-ink);transition:background .14s,border-color .14s}',
+    '.lv-pbtn:hover{background:#f3f4f6;border-color:#c8ccd4}',
+    '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
+    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:12.5px;cursor:pointer;font-family:inherit;padding:2px 4px}',
+    '.lv-clear:hover{color:var(--lv-ink)}',
+    '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(10px);-webkit-backdrop-filter:saturate(1.6) blur(10px);border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
+    '.lv-brand{font-weight:700;letter-spacing:-.01em}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
+    '.lv-path{color:var(--lv-mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:ui-monospace,Menlo,monospace}',
+    '.lv-switch{display:flex;align-items:center;gap:7px;cursor:pointer;user-select:none;font-weight:600}',
+    '.lv-track{width:34px;height:19px;border-radius:10px;background:var(--lv-accent);position:relative;transition:background .15s}',
+    '.lv-track.off{background:#d0d4dc}',
+    '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}',
+    '.lv-track.off .lv-knob{left:2px}',
+    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:344px;background:#fff;border-left:1px solid var(--lv-line);box-shadow:-14px 0 36px rgba(18,24,40,.14);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:13px 16px 9px;color:var(--lv-ink);letter-spacing:-.01em}',
+    '.lv-scroll{flex:1;overflow-y:auto;padding:0 16px}',
+    '.lv-bubble{border-radius:12px;padding:9px 12px;margin:7px 0;font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
+    '.lv-bubble.agent{background:#f3f4f6;color:var(--lv-ink);border:1px solid #eceef2}',
+    '.lv-bubble.you{background:var(--lv-dark);color:#fff;margin-left:28px}',
+    '.lv-bubble.working{background:#f3f4f6;color:var(--lv-mut);font-style:italic}',
+    '.lv-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;cursor:default}',
+    '.lv-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.lv-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
+    '.lv-composer{border-top:1px solid var(--lv-line);padding:11px 16px 15px}',
+    '.lv-banner{background:#fef3c7;color:#92400e;font-size:12.5px;border-radius:8px;padding:7px 11px;margin-bottom:9px;border:1px solid #f6e4a8}',
+    '.lv-ta{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--lv-line);border-radius:9px;padding:9px 11px;font-family:inherit;font-size:12.5px;resize:vertical;outline:none;transition:border-color .14s,box-shadow .14s}',
+    '.lv-ta:focus{border-color:var(--lv-accent);box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+    '.lv-send{margin-top:9px;width:100%;background:var(--lv-dark);color:#fff;border:0;border-radius:9px;padding:10px 0;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 2px 8px rgba(18,24,40,.18);transition:background .14s}',
+    '.lv-send:hover:not(:disabled){background:#2a2d36}',
+    '.lv-send:disabled{opacity:.4;cursor:default;box-shadow:none}',
+    '.lv-card{position:absolute;z-index:1001;background:#fff;border:1px solid var(--lv-line);border-radius:12px;box-shadow:0 14px 36px rgba(18,24,40,.16);padding:12px;width:304px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-card .tg{font-size:12.5px;color:var(--lv-mut);margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
+    '.lv-card textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid var(--lv-line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:border-color .14s,box-shadow .14s}',
+    '.lv-card textarea:focus{border-color:var(--lv-accent);box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
+    '.lv-card .row{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}',
+    '.lv-card button{border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;border:1px solid var(--lv-line);background:#fff;transition:background .14s}',
+    '.lv-card button:hover{background:#f3f4f6}',
+    '.lv-card button.q{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark);font-weight:600}',
+    '.lv-card button.q:hover{background:#2a2d36}',
+    '.lv-hl{position:fixed;background:rgba(244,201,93,.4);pointer-events:none;z-index:998;border-radius:2px}',
+    '.lv-flash{outline:3px solid var(--lv-amber) !important;outline-offset:3px}',
+    '.lv-pill{cursor:pointer}',
+    '[data-open]{color:var(--lv-accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
+    '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
+    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
+  ].join('\n');
+  document.head.appendChild(css);
+
+  // ファイル参照リンク(gen=11)── data-open="絶対パス" のクリックで実ファイルを開く。
+  // iframe(workbench の右ペイン)なら親に開かせ(中央タブに出る)、直接開きなら OS アプリへ。
+  // capture 段で拾い、annotate のカードより先に処理する。
+  document.addEventListener('click', function(e){
+    var lk = e.target.closest && e.target.closest('[data-open]');
+    if (!lk) return;
+    e.preventDefault(); e.stopPropagation();
+    var p = lk.getAttribute('data-open');
+    if (window.parent !== window) {
+      try { window.parent.postMessage({ivy: 'open', path: p}, '*'); return; } catch (err) {}
+    }
+    fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({path: p})});
+  }, true);
+
+  // 上部バー
+  var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
+  bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
+    '<span class="lv-cnt" id="lvCnt" title="青(開いた問い)の数と、いま queue 済みの刺しの数"></span>' +
+    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
+    '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
+  bar.querySelector('.lv-path').textContent = VIEW_NAME;
+  document.body.appendChild(bar);
+  // 問い/刺しカウント(gen=9→10・owner「青いもののうち指している数とかを上部で見えると良い」)──
+  // 青 = grill 木の open ノード。「刺し」は開いた問いへの刺しだけ数える(gen=10・
+  // owner「別のとこを刺しても刺し数が増えるからそれが微妙」)。チップをクリックすると
+  // 次の開いた問いへ順に飛ぶ(owner「どこなのかをスクロールしないといけないのが not good」)。
+  var cntEl = bar.querySelector('#lvCnt');
+  function elForKey(k){
+    var el = null;
+    try { el = document.querySelector('[data-k="' + k.replace(/"/g, '\\"') + '"]'); } catch (e) {}
+    if (!el && state[k] && state[k].range) {
+      try { var tg = JSON.parse(state[k].range); if (tg.selector) el = document.querySelector(tg.selector); } catch (e2) {}
+    }
+    return el;
+  }
+  function flashTo(el){
+    if (!el) return;
+    el.scrollIntoView({behavior: 'smooth', block: 'center'});
+    el.classList.add('lv-flash');
+    setTimeout(function(){ el.classList.remove('lv-flash'); }, 1600);
+  }
+  function updateCnt(){
+    var open = document.querySelectorAll('.node.open').length;
+    var queued = Object.keys(state).filter(function(k){
+      if (!(state[k].note || '').trim()) return false;
+      var el = elForKey(k);
+      return !!(el && el.closest('.node.open'));
+    }).length;
+    cntEl.textContent = (open ? '問い ' + open : '') + (open && queued ? ' · ' : '') + (queued ? '刺し ' + queued : '');
+    cntEl.style.cursor = open ? 'pointer' : '';
+  }
+  var cntIdx = -1;
+  cntEl.addEventListener('click', function(){
+    var opens = document.querySelectorAll('.node.open');
+    if (!opens.length) return;
+    cntIdx = (cntIdx + 1) % opens.length;
+    flashTo(opens[cntIdx]);
+  });
+
+  // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
+  var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
+  panel.innerHTML = '<h2>Conversation<button type="button" class="lv-clear" id="lvClear" title="この会話面を空にする(履歴は .chat.archive.md に退避)">clear</button></h2>' +
+    '<div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
+    '<div class="lv-composer"><div class="lv-banner" id="lvBanner" style="display:none"></div>' +
+    '<textarea class="lv-ta" id="lvFree" placeholder="agent へのメッセージ…(注記と一緒に送られる)"></textarea>' +
+    '<button type="button" class="lv-send" id="lvSend">Send to Agent</button></div>';
+  document.body.appendChild(panel);
+  var chatEl = panel.querySelector('#lvChat'), pillsEl = panel.querySelector('#lvPills');
+  var bannerEl = panel.querySelector('#lvBanner'), freeTa2 = panel.querySelector('#lvFree'), sendBtn = panel.querySelector('#lvSend');
+  freeTa2.addEventListener('input', function(){ freeText = freeTa2.value; draft(); });
+
+  // パネル開閉 ── 既定は幅で決める(狭い右ペイン=閉・全幅=開)。人の選択は localStorage が勝つ。
+  var PKEY = 'lv-panel:' + location.pathname;
+  var panelBtn = bar.querySelector('#lvPanelBtn');
+  var panelOpen = window.innerWidth >= 900;
+  try { var pSaved = localStorage.getItem(PKEY); if (pSaved !== null) panelOpen = pSaved === '1'; } catch (e) {}
+  function setPanel(open, remember){
+    panelOpen = open;
+    document.body.classList.toggle('lv-open', open);
+    panelBtn.classList.toggle('on', open);
+    if (remember) { try { localStorage.setItem(PKEY, open ? '1' : '0'); } catch (e) {} }
+  }
+  setPanel(panelOpen, false);
+  panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
+
+  // ⌘Enter = Send to Agent(owner 刺し 2026-07-08)
+  freeTa2.addEventListener('keydown', function(e){
+    if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定は素通し
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!sendBtn.disabled) doSave(); }
+  });
+
+  // composer へのファイル D&D = /api/upload に保存して参照を挿入(owner 刺し 2026-07-08
+  // 「スクリーンショットをこの box に入れる実装が機能していない」── gen=6 の全面遷移封じは維持し、
+  // composer だけを受け口として開ける)
+  var composerEl = panel.querySelector('.lv-composer');
+  composerEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
+  composerEl.addEventListener('drop', function(e){
+    e.preventDefault(); e.stopPropagation();
+    var files = (e.dataTransfer && e.dataTransfer.files) || [];
+    Array.prototype.forEach.call(files, function(f){
+      var reader = new FileReader();
+      reader.onload = function(){
+        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({name: f.name, data_b64: b64})})
+          .then(function(r){ if (!r.ok) throw r; return r.json(); })
+          .then(function(j){
+            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
+            freeTa2.value += (freeTa2.value ? '\n' : '') + ref;
+            freeText = freeTa2.value; draft(); updateSend();
+          })
+          .catch(function(){ bannerEl.style.display = ''; bannerEl.textContent = '添付が保存できない(この repo の server が /api/upload を持たない可能性 ── server を立て直す)'; });
+      };
+      reader.readAsDataURL(f);
+    });
+  });
+
+  // Annotate/Explore トグル(⌘I ── lavish の作法)
+  var annotate = true;
+  var switchEl = bar.querySelector('#lvSwitch');
+  function setMode(on){
+    annotate = on;
+    switchEl.querySelector('.lv-track').classList.toggle('off', !on);
+    switchEl.querySelector('.lv-lb').textContent = on ? 'Annotate' : 'Explore';
+    document.body.style.cursor = '';
+  }
+  switchEl.addEventListener('click', function(){ setMode(!annotate); });
+  document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setMode(!annotate); }
+  });
+
+  // queue pill(未送信の刺し一覧)
+  function renderPills(){
+    pillsEl.innerHTML = '';
+    Object.keys(state).forEach(function(key){
+      var s = state[key];
+      if (!s.note || !s.note.trim()) return;
+      var pill = document.createElement('div'); pill.className = 'lv-pill';
+      pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
+      pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
+      pill.querySelector('.t').textContent = key.replace(/^(任意|文):/, '') + ' — ' + s.note;
+      pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderPills(); draft(); updateSend(); });
+      pill.addEventListener('click', function(){ flashTo(elForKey(key)); });   // 刺し先へ飛ぶ(gen=10)
+      pillsEl.appendChild(pill);
+    });
+    updateSend();
+    updateCnt();
+  }
+  function updateSend(){
+    var has = (freeTa2.value || '').trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
+    sendBtn.disabled = presence === 'working' ? true : !has;
+  }
+  freeTa2.addEventListener('input', updateSend);
+
+  // 注記カード(要素/選択の両方から)
+  var cardEl = null;
+  function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } clearHl(); }
+  var hls = [];
+  function clearHl(){ hls.forEach(function(h){ h.remove(); }); hls = []; }
+  function showHl(rects){
+    clearHl();
+    (rects || []).forEach(function(r){
+      if (r.width <= 0 || r.height <= 0) return;
+      var d = document.createElement('div'); d.className = 'lv-hl'; d.setAttribute('data-ivy-ui', '1');
+      d.style.cssText += ';left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px';
+      document.body.appendChild(d); hls.push(d);
+    });
+  }
+  function openCard(key, anchorRect, rangeJson){
+    closeCard();
+    cardEl = document.createElement('div'); cardEl.className = 'lv-card'; cardEl.setAttribute('data-ivy-ui', '1');
+    cardEl.innerHTML = '<div class="tg"></div><textarea placeholder="この場所への指摘・答え…"></textarea>' +
+      '<div class="row"><button type="button" class="c">Cancel</button><button type="button" class="q">Queue</button></div>';
+    cardEl.querySelector('.tg').textContent = key;
+    var ta = cardEl.querySelector('textarea');
+    if (state[key] && state[key].note) ta.value = state[key].note;
+    var top = Math.min(window.scrollY + anchorRect.bottom + 8, window.scrollY + window.innerHeight - 180);
+    var left = Math.min(Math.max(8, window.scrollX + anchorRect.left), window.scrollX + window.innerWidth - 660);
+    cardEl.style.top = top + 'px'; cardEl.style.left = left + 'px';
+    function queue(){
+      var v = ta.value.trim();
+      if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
+      renderPills(); draft(); closeCard();
+      if (v && !panelOpen) setPanel(true, false);   // queue した pill と送信ボタンが見えるように
+    }
+    cardEl.querySelector('.q').addEventListener('click', queue);
+    cardEl.querySelector('.c').addEventListener('click', closeCard);
+    ta.addEventListener('keydown', function(e){
+      if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定の Enter は queue しない(owner 刺し 2026-07-08)
+      if (e.key === 'Enter' && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); doSave(); }   // ⌘Enter=queue+send(lavish 作法)
+      if (e.key === 'Escape') closeCard();
+    });
+    document.body.appendChild(cardEl);
+    ta.focus();
+  }
+
+  // hover 黄 outline(annotate 時・lavish 作法)
+  var hovered = null;
+  document.addEventListener('mouseover', function(e){
+    if (!annotate) return;
+    if (e.target.closest('[data-ivy-ui], [data-open], a, button, input, textarea, select, summary')) return;
+    if (hovered) hovered.classList.remove('lv-hover');
+    hovered = keyFor(e.target).host;
+    if (hovered) hovered.classList.add('lv-hover');
+  }, true);
+  document.addEventListener('mouseout', function(){ if (hovered) { hovered.classList.remove('lv-hover'); hovered = null; } }, true);
+
+  var ignoreNextClick = false;
+  document.addEventListener('mouseup', function(e){
+    if (!annotate) return;
+    if (e.target.closest && e.target.closest('[data-ivy-ui]')) return;
+    var ctx = textSelectionContext(window.getSelection());
+    if (!ctx) return;
+    ignoreNextClick = true;
+    var key = '文:' + ctx.text.slice(0, 40);
+    showHl(ctx.rects);
+    var r = ctx.rects[ctx.rects.length - 1] || ctx.element.getBoundingClientRect();
+    openCard(key, r, JSON.stringify(ctx.target));
+  });
+  document.addEventListener('click', function(e){
+    if (ignoreNextClick) { ignoreNextClick = false; return; }
+    if (!annotate) return;
+    if (e.target.closest('[data-ivy-ui], a, button, input, textarea, select, summary')) return;
+    var t = keyFor(e.target);
+    openCard(t.key, t.host.getBoundingClientRect(), null);
+  });
+
+  // presence(waiting=誰も聞いていない / listening=watcher 生存 / working=未畳みの刺しが residency)
+  function setPresence(p){
+    presence = p;
+    if (p === 'waiting') { bannerEl.style.display = ''; bannerEl.textContent = 'Agent is not listening ── watcher が居ない。agent 側で watch_strikes.sh を起こしてもらう。'; }
+    else if (p === 'working') { bannerEl.style.display = ''; bannerEl.textContent = 'Working… ── 刺しは届いた。agent が畳むとこのページが自動で新しくなる。'; }
+    else bannerEl.style.display = 'none';
+    updateSend();
+  }
+  function refreshPresence(){
+    fetch('/api/watcherstatus').then(function(r){ return r.json(); })
+      .then(function(j){
+        if (!j.alive) return setPresence('waiting');
+        // strikes が非空 = agent がまだ畳んでいない = working
+        fetch('/file?src=' + encodeURIComponent(src)).then(function(r){ return r.ok ? r.json() : null; })
+          .then(function(f){
+            if (f && /- \[/.test(f.content || '')) setPresence('working');
+            else setPresence('listening');
+          }).catch(function(){ setPresence('listening'); });
+      }).catch(function(){ setPresence('waiting'); });
+  }
+
+  // Conversation の bubble ── repo 横断の1枚(agent-chat.md・strikes と同じディレクトリ)。
+  // view ごとの <view>.chat.md は gen=14 で退役(owner「html を切り替えると消える」)── 無ければ静かに空。
+  var CHAT_SRC = src.replace(/[^\/]+$/, 'agent-chat.md');
+  function refreshChat(){
+    fetch('/file?src=' + encodeURIComponent(CHAT_SRC)).then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        chatEl.innerHTML = '';
+        if (!j) return;
+        var parts = (j.content || '').split(/^##\s+(agent|you)\s*$/m);
+        for (var i = 1; i < parts.length - 1; i += 2) {
+          var b = document.createElement('div');
+          b.className = 'lv-bubble ' + (parts[i] === 'agent' ? 'agent' : 'you');
+          b.textContent = parts[i + 1].trim();
+          if (b.textContent) chatEl.appendChild(b);
+        }
+      }).catch(function(){});
+  }
+
+  // clear = 会話面の退避(削除ではない ── server が .chat.archive.md へ移す。owner 刺し 2026-07-08)
+  panel.querySelector('#lvClear').addEventListener('click', function(){
+    if (!confirm('Conversation を空にする?(履歴は .chat.archive.md に退避される)')) return;
+    fetch('/api/chatclear', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: CHAT_SRC})})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if (j.ok) refreshChat(); else alert('clear 失敗: ' + (j.error || '不明')); })
+      .catch(function(){ alert('clear がサーバーに届かない'); });
+  });
+
+  // 送信 = pills+composer を strikes md へ(truth は ivy のまま)
+  function doSave(){
+    var payload = serialize();
+    fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({src: src, base_sha: baseSha, content: payload})})
+      .then(function(r){ if (!r.ok) throw r; return r.json(); })
+      .then(function(j){
+        baseSha = j.sha;
+        try { localStorage.removeItem(DKEY); } catch (e) {}
+        // 送った=手元から出た+楽観遷移 listening→working(lavish 作法)
+        var sentFree = freeText.trim();
+        if (sentFree) {
+          var b = document.createElement('div'); b.className = 'lv-bubble you'; b.textContent = sentFree; chatEl.appendChild(b);
+          // 横断ログ(agent-chat.md)にも 'you' として残す(gen=14 ── view を切り替えても消えない)
+          fetch('/api/chatappend', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({src: CHAT_SRC, role: 'you', text: sentFree})}).catch(function(){});
+        }
+        state = {}; freeText = ''; freeTa2.value = '';
+        renderPills(); setPresence('working');
+        try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
+      })
+      .catch(function(r){
+        if (r && r.status === 409) { bannerEl.style.display = ''; bannerEl.textContent = '送信拒否 ── ファイルが別の場所で変わった。再読込して。'; }
+        else dead('送信がサーバーに届かない。' + P.serve + ' で立て直して再送(下書きは保持)');
+      });
+  }
+  sendBtn.addEventListener('click', doSave);
+  window.addEventListener('message', function(ev){
+    if (ev.data !== 'ivy:send') return;
+    var has = freeText.trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
+    if (has) doSave();
+  });
+
+  // 初期ロード(strikes 現況+下書き復元)
+  fetch('/file?src=' + encodeURIComponent(src))
+    .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+    .then(function(j){
+      baseSha = j.sha;
+      var st = parse(j.content);
+      Object.keys(st.rows).forEach(function(k){ state[k] = {note: st.rows[k].note, range: st.rows[k].range}; });
+      var saved = null;
+      try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
+      if (saved) {
+        Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
+        if (saved.free) { freeText = saved.free; freeTa2.value = saved.free; }
+      }
+      renderPills(); refreshPresence(); refreshChat();
+    })
+    .catch(function(st){
+      dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか serve の cwd ずれ。' + P.serve + ' で立て直す'
+                      : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
+    });
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'visible') { refreshPresence(); refreshChat(); }
+  });
+
+  /* ── live reload(SSE)+ scroll 復元(gen=4 から継続)── */
+  try {
+    var sc = JSON.parse(sessionStorage.getItem('ivy-scroll:' + VIEW_NAME) || 'null');
+    if (sc) window.scrollTo(sc.x || 0, sc.y || 0);
+  } catch (eR) {}
+  try {
+    var es = new EventSource('/api/viewevents?name=' + encodeURIComponent(VIEW_NAME));
+    es.addEventListener('reload', function(){
+      try { sessionStorage.setItem('ivy-scroll:' + VIEW_NAME, JSON.stringify({x: window.scrollX, y: window.scrollY})); } catch (eS) {}
+      location.reload();
+    });
+  } catch (eE) {}
+
+  /* ── layout 監査(gen=4 から継続・所見は /api/layoutreport)── */
+  var AUDIT_EPS = 1, AUDIT_ERR_PX = 4, lastAuditSig = null;
+  function isScroller(el){
+    var o = getComputedStyle(el).overflowX;
+    return o === 'auto' || o === 'scroll';
+  }
+  function auditLayout(){
+    var findings = [], seen = {};
+    var vw = document.documentElement.clientWidth;
+    var pageOver = document.documentElement.scrollWidth - vw;
+    if (pageOver > AUDIT_EPS) {
+      findings.push({selector: 'html', kind: 'page-horizontal-overflow', overflowPx: Math.round(pageOver * 10) / 10,
+                     viewportWidth: vw, severity: pageOver > AUDIT_ERR_PX ? 'error' : 'warning'});
+    }
+    var els = document.querySelectorAll('body *');
+    for (var i = 0; i < els.length && i < 800; i++) {
+      var el = els[i];
+      if (el.closest && el.closest('[data-ivy-ui], .poll-dead')) continue;
+      var cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+      var r = el.getBoundingClientRect();
+      if (r.width * r.height <= 0) continue;
+      var hasText = (el.innerText || '').trim().length > 0;
+      var truncated = cs.textOverflow === 'ellipsis' || parseInt(cs.webkitLineClamp) > 0;
+      var hx = el.scrollWidth - el.clientWidth;
+      if (el.clientWidth > 0 && hx > AUDIT_EPS && !isScroller(el)) {
+        var node = el.parentElement, inScroller = false;
+        while (node && node !== document.body) { if (isScroller(node)) { inScroller = true; break; } node = node.parentElement; }
+        if (!inScroller) {
+          var clips = hasText && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && !truncated;
+          var kind = clips ? 'clipped-text' : 'element-scroll-overflow';
+          var k = kind + ':' + cssSelector(el);
+          if (!seen[k]) {
+            seen[k] = 1;
+            findings.push({selector: cssSelector(el), kind: kind, overflowPx: Math.round(hx * 10) / 10,
+                           viewportWidth: vw, severity: clips || hx > AUDIT_ERR_PX ? 'error' : 'warning'});
+          }
+        }
+      }
+      var vy = el.scrollHeight - el.clientHeight;
+      var oy = cs.overflowY;
+      if (el.clientHeight > 0 && vy > AUDIT_EPS && hasText && !truncated && (oy === 'hidden' || oy === 'clip')) {
+        var k2 = 'clipped-text:' + cssSelector(el);
+        if (!seen[k2]) {
+          seen[k2] = 1;
+          findings.push({selector: cssSelector(el), kind: 'clipped-text', overflowPx: Math.round(vy * 10) / 10,
+                         viewportWidth: vw, severity: 'error'});
+        }
+      }
+    }
+    return findings;
+  }
+  function runAudit(){
+    var findings = auditLayout();
+    var sig = JSON.stringify(findings);
+    if (sig === lastAuditSig) return;
+    lastAuditSig = sig;
+    var errs = findings.filter(function(f){ return f.severity === 'error'; });
+    if (errs.length) { bannerEl.style.display = ''; bannerEl.textContent = '⚠ layout: ' + errs.length + ' 件 ── agent へ報告済み(' + errs[0].kind + ' 等)'; }
+    fetch('/api/layoutreport', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: VIEW_NAME, findings: findings})}).catch(function(){});
+  }
+  function scheduleAudit(){
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve())
+      .catch(function(){})
+      .then(function(){ requestAnimationFrame(function(){ requestAnimationFrame(runAudit); }); });
+  }
+  scheduleAudit();
+  window.addEventListener('load', scheduleAudit, {once: true});
+  var auditRz = 0;
+  window.addEventListener('resize', function(){ clearTimeout(auditRz); auditRz = setTimeout(scheduleAudit, 300); }, {passive: true});
+})();
+</script>
+<!-- /ivy:strike-layer -->
+</body>
+</html>
