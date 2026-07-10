@@ -51,7 +51,7 @@ html = f"""<!DOCTYPE html>
      背景色のリテラル直書きは禁止 ── 全て :root に集約する(ivy reference/design.md 2026-07-10)。 */
   :root {{
     --ink:#1a1c23; --muted:#596270; --faint:#8a919c;
-    --line:#d8c8ab; --bg:#ede1cc; --card:#fdf9f0; --panel:rgba(216,200,171,.18);
+    --line:#ccd2da; --bg:#e9ebee; --card:#f8f9fb; --panel:rgba(96,110,130,.08);
     --accent:#4c6ef5; --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
     --mono:ui-monospace,"SF Mono",Menlo,monospace;
     --hit-bg:rgba(220,38,38,.10);   /* 該当(danger)セルの地 */

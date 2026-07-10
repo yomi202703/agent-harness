@@ -26,10 +26,11 @@ chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを
 - dark mode は持たない ── canonical=chrome と同じ light 単一系(token 表に dark 値は無い)。
 
 ## token 表(読む面)
-ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #d8c8ab /
-bg #ede1cc / card #fdf9f0 / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
+ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ line #ccd2da /
+bg #e9ebee / card #f8f9fb / panel rgba(96,110,130,.08) / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
 mono = ui-monospace,'SF Mono',Menlo,monospace。
 
 由来: 案A を chrome だけでなく view にも反映+「小さい文字・淡い色をやめる」矯正(owner 2026-07-09)。
-2026-07-10 owner「白色ベースは見づらい。肌色あたりが良い」で読む面の地(bg/card/line)だけ肌色系の紙に
-warm 化 ── 文字・状態色は chrome(案A)と共通のまま。紙(読む面)と道具(chrome)は意図的に別調(design.md 禁則)。
+2026-07-10 に地の色が2転: 白→肌色紙(owner「白色ベースは見づらい」)→ 白に近い灰色(owner「背景が
+一生肌色。白に近い灰色が良い」)。真っ白 #fff の大面禁止と枠の三点検算(card/bg/line)は色に依らず生きる。
+文字・状態色は chrome(案A)と共通のまま(design.md)。

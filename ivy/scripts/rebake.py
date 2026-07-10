@@ -29,7 +29,8 @@ def main():
 
     # 0. strikes 保証 — data-strikes の空ファイルが無いと /file 404 で poll が立たない(serve.py は新規作成しない)
     strikes = ""
-    ms = re.search(r'<main data-strikes="(?P<s>[^"]+)"', t)
+    # <main> の属性順に依存しない(data-style 等が先に付く view で不発だった・2026-07-10)
+    ms = re.search(r'<main[^>]*\bdata-strikes="(?P<s>[^"]+)"', t)
     if ms:
         if ms.group("s").startswith("("):
             sys.exit("main の data-strikes が未差し替え ── repo ルート相対の .strikes.md を刻んでから")

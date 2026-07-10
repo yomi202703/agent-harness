@@ -19,3 +19,7 @@
 - 併記(同日発見の別件): step 2 鮮度ハッシュの regex が `<div class="stamp" data-hash-src=` 限定で、
   既存 view の実態(`<main data-hash-src=`)では一度も発火せず rev が空のままだった。
   `data-hash-src="…"` の最初の出現を採る形に緩めて実動化(000000000000 を種に置けば置換が回る)。
+- 併記2(同日・同クラス3件目): step 0 の strikes 保証 regex が `<main data-strikes=` 直結で、
+  data-style 等の属性が先に付く新様式 main に不発 → 新規 view の空 strikes が作られず
+  poll が「⚠ strikes 404」で死ぬ(owner スクショで発覚・logic-ade)。`<main[^>]*\bdata-strikes=` に緩めた。
+  教訓の般化: rebake の錨 regex は「属性の順・コメント内の逐語」という実 HTML の揺れに耐える形で書く。

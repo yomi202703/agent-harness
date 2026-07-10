@@ -18,11 +18,12 @@
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
 
-   token 表(読む面): 地は肌色系の紙 ── owner 2026-07-10「白色ベースは見づらい。肌色あたりが良い」で
-   bg/card/line を warm 化(真っ白 #fff の大面は禁則・design.md)。同日刺し2「枠が認識しづらい」で
-   card/bg の明度差と line を強めた(地を変えたら枠の視認性を再確認 ── design.md)。文字・状態色は chrome(案A)と共通:
+   token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
+   肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、
+   枠の視認性は card/bg の明度差+line のコントラストで担保(地を変えたら三点セットで再検算 ── design.md)。
+   文字・状態色は chrome(案A)と共通:
      ink #1a1c23 一次テキスト / muted #596270 読ませる二次 /
-     faint #8a919c 純装飾のみ・情報を載せない / line #d8c8ab / bg #ede1cc / card #fdf9f0 /
+     faint #8a919c 純装飾のみ・情報を載せない / line #ccd2da / bg #e9ebee / card #f8f9fb /
      accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 / mono …
    スケール(読む面): 本文15 / 二次13 / コード・パス12.5 / 床12 / 行間1.7〜1.8。
    原則: 重要情報を faint に置かない・12.5px 未満に置かない・詰め込まず改行/省略する。 */
@@ -30,10 +31,10 @@
   --ink:#1a1c23;
   --muted:#596270;
   --faint:#8a919c;
-  --line:#d8c8ab;
-  --bg:#ede1cc;
-  --card:#fdf9f0;
-  --panel:rgba(216,200,171,.18); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
+  --line:#ccd2da;
+  --bg:#e9ebee;
+  --card:#f8f9fb;
+  --panel:rgba(96,110,130,.08); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
   --accent:#4c6ef5;
   --ok:#16a34a;
   --warn:#d97706;
@@ -118,7 +119,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 <style>
   /* 基礎 token・素の要素は canonical(templates/view-style.css)が上のマーカーで供給。
      ここはこの木のページ固有レイアウトだけ ── 衝突する token 色・12px 未満は canonical に譲って除去済み。 */
-  :root{--hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--okbg:#eef6f1;--panelgray:#eceae5;/* 根ノードの地 = 薄い灰色(owner 刺し 2026-07-10「やっぱこれ背景薄い灰色とかの方が良いかもね」)*/}
+  :root{--hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--okbg:#eef6f1;--panelgray:#e2e5e9;/* 根ノードの地 = 薄い灰色(owner 刺し 2026-07-10・地の gray 化に合わせ再調整)*/}
   body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;/* スクロールは main(本文右肩バー・owner 刺し 2026-07-08) */
     line-height:1.7}
   header.top{background:#1f2429;color:#fff;padding:16px 28px;flex:0 0 auto}
