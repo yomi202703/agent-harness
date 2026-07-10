@@ -17,8 +17,8 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 
 そのまま動く(Windows 可搬)
 - 文書系(方法論・プロンプト)中心の大多数は OS 非依存。
-- Python 実行系(ai-wiki / xlsx-router / work-report / pdf-to-md / html-deck / review-server /
-  zeitgeist / factcheck)は `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
+- Python 実行系(ai-wiki / xlsx-router / work-report / pdf-to-md / html-deck / zeitgeist)は
+  `Path.home()` / `expanduser` / `os.environ` 経由でパス可搬。
 
 注意が要る
 - chatgpt-web — Chrome パスを OS 判定で解決するよう修正済み。Windows でも Chrome が

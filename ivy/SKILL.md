@@ -1,6 +1,6 @@
 ---
 name: ivy
-description: 人の意思決定面+AI の実行プールを1窓(localhost:8090)に同居させた常駐 workbench。2画面 ── 注記(agent が焼いた view を人がページ上で刺し、送信が agent を起こして畳む poll 会話。genre = grill〔作る前に決める問いの木〕/ logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕)と ADE(git worktree に worker agent を並列 spawn して回収する orca 型 IDE。操作者は main の AI・人は覗き窓)。全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。判定 GT 台帳の review-server skill とは別物。トリガ = view を焼く・最新化する / grill する・設計を問いの木にする / 判定結果を一覧で見せる / workbench・ADE を使う・拡張する / worker agent に仕事を配る・回収する。
+description: 人の意思決定面+AI の実行プールを1窓(localhost:8090)に同居させた常駐 workbench。2画面 ── 注記(agent が焼いた view を人がページ上で刺し、送信が agent を起こして畳む poll 会話。genre = grill〔作る前に決める問いの木〕/ logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕)と ADE(git worktree に worker agent を並列 spawn して回収する orca 型 IDE。操作者は main の AI・人は覗き窓)。全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。トリガ = view を焼く・最新化する / grill する・設計を問いの木にする / 判定結果を一覧で見せる / workbench・ADE を使う・拡張する / worker agent に仕事を配る・回収する。
 ---
 
 Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)。人の操作は「view を開く・刺す・送信」だけで、agent の spawn・worktree・回収は main の AI が API で行う。
