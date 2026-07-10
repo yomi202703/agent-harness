@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
 # html-deck 推奨雛形のジェネレータ。templates/template.html はこれの出力。
-# 思想: 見た目の作り込み(濃色ヘッダー・罫線・角丸・カード影・メリハリ)は残し、
-#       情報設計だけ規律を効かせる ── 判定を動かす生数値だけを列にし、
-#       該当セルを閾値超で着色、該当を上・重い順に並べる。
-#       verdictラベル列・チップ・死に列・免責注釈は持たない。
+# 思想: 情報設計の規律(判定を動かす生数値だけを列にし、該当セルを閾値超で着色、
+#       該当を上・重い順に並べる。verdictラベル列・チップ・死に列・免責注釈を持たない)。
+#       見た目は ivy デザインハーネス(skills/ivy/templates/view-style.css)の token/質感に揃える:
+#       肌色紙(--bg/--card)・横罫のみの表・状態色は token(ok/warn/danger)・背景色は :root に集約。
 # 使い方: rows と2つの閾値を自分の案件に差し替えて実行 → template.html を上書き生成。
-#   行の着色と並べ替えはコードが決める(49行を手編集しない、の実演)。
+#   行の着色と並べ替えはコードが決める(行を手編集しない、の実演)。
 #   軸が2本でないとき(1本/3本以上)は both_hit と列定義を増減する。
 
 THRESH_TURN = 4.0
@@ -47,33 +47,41 @@ html = f"""<!DOCTYPE html>
 <html lang="ja"><head><meta charset="UTF-8">
 <title>取引レビュー — 回転売買の確認対象</title>
 <style>
-  :root {{ --ink:#1f2a36; --head:#34495e; --hit-bg:#ffd9d6; --hit-ink:#9a0007;
-           --line:#d4dae0; --watch:#fff7f6; }}
-  body {{ font-family:"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
-          color:var(--ink); margin:48px; background:#f4f6f8; }}
-  .card {{ background:#fff; border-radius:14px; padding:28px 32px; max-width:760px;
-           box-shadow:0 1px 3px rgba(20,30,45,.08),0 8px 24px rgba(20,30,45,.06); }}
-  h1 {{ font-size:21px; margin:0 0 4px; letter-spacing:.02em; }}
-  .lede {{ color:#5b6b7a; margin:0 0 22px; font-size:13.5px; line-height:1.6; }}
-  table {{ border-collapse:separate; border-spacing:0; width:100%; font-size:14px; }}
-  thead th {{ background:var(--head); color:#fff; font-weight:600; font-size:12px;
-              padding:11px 14px; text-align:right; letter-spacing:.04em; }}
-  thead th:first-child {{ border-radius:8px 0 0 0; text-align:left; }}
-  thead th:last-child  {{ border-radius:0 8px 0 0; }}
+  /* token・質感は ivy view-style.css の canonical に揃える(肌色紙・横罫のみ・状態色は token)。
+     背景色のリテラル直書きは禁止 ── 全て :root に集約する(ivy reference/design.md 2026-07-10)。 */
+  :root {{
+    --ink:#1a1c23; --muted:#596270; --faint:#8a919c;
+    --line:#d8c8ab; --bg:#ede1cc; --card:#fdf9f0; --panel:rgba(216,200,171,.18);
+    --accent:#4c6ef5; --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+    --hit-bg:rgba(220,38,38,.10);   /* 該当(danger)セルの地 */
+    --watch-bg:rgba(220,38,38,.05); /* 該当行の淡い地 */
+  }}
+  * {{ box-sizing:border-box; }}
+  body {{ font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+          color:var(--ink); margin:0; background:var(--bg); font-size:15px; line-height:1.75;
+          -webkit-font-smoothing:antialiased; }}
+  .card {{ background:var(--card); border:1px solid var(--line); border-radius:14px; padding:28px 32px;
+           max-width:760px; margin:48px auto; box-shadow:0 1px 2px rgba(18,24,40,.05); }}
+  h1 {{ font-size:20px; font-weight:700; line-height:1.35; margin:0 0 4px; }}
+  .lede {{ color:var(--muted); margin:0 0 22px; font-size:13.5px; line-height:1.6; }}
+  /* 表: 横罫のみ(全張り格子は出さない ── ivy design.md)。数値右・等幅数字は維持 */
+  table {{ border-collapse:collapse; width:100%; font-size:13.5px; }}
+  thead th {{ background:none; color:var(--muted); font-weight:700; font-size:12.5px; letter-spacing:.4px;
+              padding:8px 12px; text-align:right; border-bottom:2px solid var(--ink); }}
   thead th.l {{ text-align:left; }}
-  tbody td {{ padding:11px 14px; text-align:right; border-bottom:1px solid var(--line); }}
-  tbody td.name {{ text-align:left; font-weight:600; }}
-  tbody td.branch {{ text-align:left; color:#5b6b7a; }}
+  tbody td {{ padding:8px 12px; text-align:right; border-bottom:1px solid var(--line); vertical-align:top; }}
+  tbody td.name {{ text-align:left; font-weight:700; }}
+  tbody td.branch {{ text-align:left; color:var(--muted); }}
   tbody td.num {{ font-variant-numeric:tabular-nums; }}
-  tbody tr.watch {{ background:var(--watch); }}
-  tbody td.hit {{ background:var(--hit-bg); color:var(--hit-ink); font-weight:700;
-                  box-shadow:inset 2px 0 0 #e8675f; }}
-  tbody tr:last-child td:first-child {{ border-radius:0 0 0 8px; }}
-  tbody tr:last-child td:last-child  {{ border-radius:0 0 8px 0; }}
-  tbody tr:hover {{ filter:brightness(.985); }}
-  .note {{ color:#7b8794; font-size:12px; margin-top:16px; }}
-  @media print {{ body {{ background:#fff; margin:0; }}
-                  .card {{ box-shadow:none; }} tbody tr:hover {{ filter:none; }} }}
+  tbody tr.watch {{ background:var(--watch-bg); }}
+  /* 該当セル: 地+文字色+太字+左ラインの多重符号化 ── モノクロ印刷で色が落ちても該当が読める */
+  tbody td.hit {{ background:var(--hit-bg); color:var(--danger); font-weight:700;
+                  box-shadow:inset 3px 0 0 var(--danger); }}
+  .note {{ color:var(--muted); font-size:12.5px; margin-top:16px; }}
+  @media print {{ body {{ background:#fff; }}
+                  .card {{ border:0; box-shadow:none; margin:0; }}
+                  tbody td.hit,tbody tr.watch {{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }} }}
 </style></head>
 <body>
 <div class="card">
