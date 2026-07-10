@@ -618,11 +618,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         for s in servers:
             for v in s.get("views", []):
                 by_port.setdefault(s.get("port"), []).append(v)
+        # worker は「repoRoot の最長一致 repo」にだけ数える ── 入れ子 repo(例: ~/.claude の中の
+        # skills/ivy)で親カードに二重計上されるのを防ぐ(owner 2026-07-10「.claude の worker って誰だ」)。
+        def _worker_repo(t2):
+            rr = t2.get("repoRoot", "")
+            best = None
+            for rp2 in repos:
+                p2 = rp2["path"].rstrip("/")
+                if rr == p2 or rr.startswith(p2 + "/"):
+                    if best is None or len(p2) > len(best):
+                        best = p2
+            return best
+        worker_home = {}
+        for t2 in ade_terms:
+            b = _worker_repo(t2)
+            if b:
+                worker_home.setdefault(b, []).append(t2)
         rows = []
         for rp in repos:
             name = os.path.basename(rp["path"])
             views = rp.get("views", [])
-            workers = [t2 for t2 in ade_terms if t2.get("repoRoot", "").startswith(rp["path"])]
+            workers = worker_home.get(rp["path"].rstrip("/"), [])
             # view 0 の repo は出さない(owner 2026-07-09)── worker が走っている repo だけ例外で残す
             if not views and not workers:
                 continue

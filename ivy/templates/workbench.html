@@ -285,6 +285,7 @@
       <div class="pane-head" data-k="右:view">
         <select id="grillSelect" class="grill-select"></select>
         <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
+        <button type="button" id="fullBtn" class="diff-btn" title="この view を単独タブで全画面に開く(刺し・送信もそのまま効く)">⤢ 全画面</button>
         <span id="genreChip" class="genre-chip" style="display:none"></span>
         <span id="presenceChip" class="presence-chip" title="strikes watcher が生きているか(view ごとの presence は view 内 Conversation のバナー)"></span>
       </div>
@@ -1152,7 +1153,9 @@
   function renderGrillForRepo(repo){
     var opts = [];
     if (repo) repo.views.forEach(function(v){
-      if (v.url) opts.push({name: v.name, url: v.url, gen_ok: v.gen_ok});
+      /* 旧世代(gen_ok=false)は archive 扱いで一覧に出さない(owner 2026-07-10)── ファイルは残る。
+         焼き直して現世代になれば自動で戻ってくる。 */
+      if (v.url && v.gen_ok !== false) opts.push({name: v.name, url: v.url});
     });
     if (!opts.length) {
       grillSelectEl.style.display = 'none';
@@ -1163,7 +1166,7 @@
     grillSelectEl.innerHTML = '';
     opts.forEach(function(o){
       var op = document.createElement('option'); op.value = o.url;
-      op.textContent = o.name + (o.gen_ok === false ? ' ⚠旧世代' : '');
+      op.textContent = o.name;
       grillSelectEl.appendChild(op);
     });
     grillSelectEl.onchange = function(){
@@ -1180,6 +1183,12 @@
     showGrill(def.url);
   }
 
+  /* 全画面 = view を単独タブで直接開く(owner 2026-07-10)。view は自 repo の server が配信するので
+     刺し層・送信・Conversation はそのまま効く(iframe を剥がすだけ)。 */
+  document.getElementById('fullBtn').onclick = function(){
+    var u = grillUrl || grillSelectEl.value;
+    if (u) window.open(u, '_blank');
+  };
   /* ── 差分パネル(前の版から何が変わったか・owner O-prevdiff)── git が版の保管庫。
      grill/logic は data-k ノード単位の diff(追加=緑・削除=赤・変更=黄で前→後)、それ以外は行 diff。 */
   var diffPanel = document.getElementById('diffPanel');
