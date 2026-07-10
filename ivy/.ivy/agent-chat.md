@@ -49,3 +49,23 @@ ivy への読み: ivy は既に harness そのもの(preamble・idle-trigger・s
 5. entropy 管理の worker 化 ── STATUS↔TODO↔decisions↔code の drift 突合を junctures ごとに ADE worker へ配る(「迷ったら dispatch」と一致・aftercare の周期版)。
 6. model×harness の 1 行 ledger ── worker ごとに (model, preamble gen, adopt/steer/捨て, token) を記録。Deferred「token 削減 lever」の trigger 供給。
 7. やらないこと ── preamble の再肥大・protocol 再導入・消せない scaffold。追加は全て「モデルが賢くなったら消せるか」を gate に。
+
+## agent
+デザインハーネスを入れた(2026-07-10 昼・commit 4428201)。「ダサい・一見性がない・毎回同じ指摘」への手当ては様式の差し替えでなく4層の機構:
+
+- 制約層 ── view-style.css に部品 kit(リード文・大節番号・callout・ステップ・大数字タイル等)+見本2枚。新規 view は必ず見本のコピーから: 読んで確認する資料 = view-editorial.html(白シート・文字階層・箱は数と注意だけ)/ 会議で配る・映す = view-deck.html(1画面1主張・印刷で1節1ページ)。
+- コンテキスト層 ── reference/design.md。原則と、あなたの過去の刺しを般化した禁則台帳(濃紺バナー・箱スープ・小さい文字…)。
+- 検証層 ── rebake に様式 lint。12px 未満や token 再定義を機械で弾く。
+- フィードバック層 ── 見た目への刺しを直したら、同じ commit で禁則に1行足す規約。同じ指摘は2度目から機構が止める。
+
+実証として logic-ivy.html を editorial で焼き直した ── :8090 の右ペインで開くと新様式が見える。旧様式の他ページは番が来た時に移行(一斉変換はしない)。lint は初日に rebake 自体のバグ2件(二重焼きで view 破壊/鮮度ハッシュ不発)を見つけて修正済み(bugs/2026-07-10)。workbench 本体の質感は今 worker(w4)が磨いている ── ADE 画面で覗ける。
+
+## agent
+harness engineering の導入を1周実装した(commit 01b5a40・/implement: 踏査 Explore 4体 → implementer 4体並列 → main 検算)。入ったもの:
+- 禁止線の二層化 ── preamble 文言に加え、PreToolUse guard(templates/worker-guard.sh)が worker の kill/再起動/ポート奪取系 Bash を exit 2 で機械 block。daemon が全 worker の hook-settings.json に自動配線。テスト green(8 block/7 allow)。
+- 起床の二種 ── idle に加え stall: working のまま30分無イベントの worker(loop/長考)で watch_idle が別文面で起こす。従来この場合 main は永久に起きなかった。
+- 回収の前段 gate ── sh scripts/triage_gate.sh <worktree> が repo の .ivy/gate.sh を流し GATE: pass/fail/none を添える(ivy の gate = e2e_fake)。
+- worker 台帳 ── ~/.ivy-ade/worker-ledger.jsonl に spawn/adopt/cleanup を1行 JSONL(model の永続化は初)。将来の token 削減 lever 分析の燃料。
+- 亡霊掃除(P1 bug 消化)── /state が死んだ tmux の handle を残す件を has-session 突合で修正。実行中に実際に亡霊12 handle の偽起床が起きて実測裏付けになった。
+- 規約3点 ── scar→preamble 蒸留(上限5行)/ junctures の doc-drift worker / 反肥大 gate(protocol 再導入・preamble 肥大は won't do)。
+e2e 3本+HTTP 実経路の台帳実射 green。残検算は guard の実 worker 実射(次の配りで1度試させる)。デザインハーネス側の session と w4 には触っていない。
