@@ -5,6 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
+- P2 html-deck 吸収の grill ── 木の O-hd-吸収 が open(gate 3問: 何を生むか / 納品物と内部面の境界 / 吸収の深さ a・b・c)。owner の刺し待ち。様式層の一本化は済(2026-07-10 w5)。
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
 - P1 dogfooding-2 の常用化 ── 初回1周は完走(2026-07-09 朝)、idle-trigger 実射で全周も実証(2026-07-10 朝・w4 で bug 記録タスク→adopt→cleanup)。以後、分解できる在庫は既定で ADE 経由に。
 - P2 ADE 残在庫(格下げ 2026-07-09)── タブ DnD ゴースト・ports 検出・agent 設定・floating panel 移動。[覗き窓として使って痛みが出たら]※hunk 単位 stage は orca 自体に無い→ won't do 候補。
