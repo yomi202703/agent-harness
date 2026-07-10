@@ -1,4 +1,4 @@
-<!-- repo-shape パス ── 散らかった tree を AI-native へ安全移行(git mv・可逆)。tidy の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
+<!-- repo-shape パス ── 散らかった tree を AI-native へ安全移行(git mv・可逆)。hone の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 # repo-shape
 

@@ -1,4 +1,4 @@
-<!-- claude-md パス ── repo メモリ層(CLAUDE.md・四役 doc・orientation)の著述/整備。tidy の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
+<!-- claude-md パス ── repo メモリ層(CLAUDE.md・四役 doc・orientation)の著述/整備。hone の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the CLAUDE.md, (2) the working-doc governance, (3) the orientation map. The user owns every result — propose and let them edit, never overwrite without a diff. Output style: no `**` emphasis, `#`/`-` structure only.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # deadcode pass (hone) — toolchain setup
 # Idempotent: re-running skips anything already installed.
-# Usage: bash ~/.claude/skills/hone/reference/deadcode/setup.sh [--all | --js | --python | --ast-grep]
+# Usage: bash reference/deadcode/setup.sh [--all | --js | --python | --ast-grep]
 
 set -euo pipefail
 

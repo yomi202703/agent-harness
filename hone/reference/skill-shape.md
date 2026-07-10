@@ -1,7 +1,4 @@
----
-name: skill-shape
-description: Author and reshape Claude Code skills — the discipline of writing a SKILL.md as a thin, forward instruction to the instance that will execute it, not a README. Kills the bloat: README-voice, dragged-in history and past versions, defensive hedging about irrelevant conflicts and edge cases, and WHY that belongs in maintenance notes. Ecosystem-independent core: the three-audience split (description→router, body→executor, supporting files→on-demand, maintenance→never loaded), the runtime-vs-maintenance directory contract, and a ship gate. Pair with ivy (grill) when you also need to decide whether the skill should exist. Use when creating, reviewing, tightening, or de-bloating a skill or its SKILL.md. Triggers — "/skill-shape".
----
+<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。hone の targeted パス(対象は SKILL.md・通常の repo hone では自己スキップ)。元 skill から統合(2026-07-11)。 手順の真実はこの1箇所。 -->
 
 # skill-shape
 
@@ -16,7 +13,7 @@ A SKILL.md is a forward instruction to the model instance that will execute it �
 The audiences below place a line inside a skill. First catch the lines that do not belong in a skill at all. A skill is on-demand: its description reaches the router only on budget, its body only on a matching intent. A line needed every session does not fit — it waits for a trigger an always-true need never fires, and it spends the always-visible trigger surface, a scarce resource, on knowledge that will not auto-fire. Route such a line out before you write the skill:
 - Needed every session as live state (current TODO/STATUS, open items) → a SessionStart hook.
 - Needed every session as a standing rule (a convention, an output constant) → repo or global CLAUDE.md.
-Hand both ambient cases to tidy's claude-md pass; it owns their placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
+Hand both ambient cases to hone's claude-md pass; it owns their placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
 
 ## Write the body for the executor (the core)
 The body is read only by the future instance running the skill. Write to it: imperative, forward, only what it acts on. Cut everything else:

@@ -1,4 +1,4 @@
-<!-- windows-share パス ── Windows 受け渡し前の送り手側・静的プリフライト監査+修正。tidy の1パス手順(handoff 時のみ)。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
+<!-- windows-share パス ── Windows 受け渡し前の送り手側・静的プリフライト監査+修正。hone の1パス手順(handoff 時のみ)。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
 
 # windows-share
 
