@@ -12,6 +12,7 @@ view を焼く agent が毎回ゼロから見た目を発明し、owner が毎�
 - editorial(view-editorial.html)── 読んで確認する資料。logic 確認・仕組みの説明・review の verdict 一覧。白いシート・文字階層・余白。
 - deck(view-deck.html)── 会議で配る・映す資料。1画面=1主張・大数字・印刷で1節=1ページ。
 - 迷ったら editorial。深い内容を deck に詰めない ── 節を割るか editorial にする。
+- 幅の使い分け: 散文が主役の view は読める列幅(シート 880px)・表や一覧が主役の view は幅を活かす(max-width を張らず左右 padding だけ ── 広いペインで両サイドを余らせない。owner 刺し 2026-07-10)。
 
 ## 原則
 
