@@ -42,7 +42,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 ## 確定制約(実装時に従う)
 - 相互作用面は poll 送信のみ。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
 - 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。刺し層は canonical 単一ソース templates/strike-layer.js の配信時展開(手写しコピー禁止)。ADE 画面も同型: templates/ade-icons.js + ade-screen-*.js を ivy-serve が連結展開(shell との契約は window.AdeScreen のみ)。
-- 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。
+- 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
 - ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 端末 = ttyd+tmux(真実は tmux session)、worker = `claude` CLI、orca 実行系 = ade/vendor/ の逐語 vendoring(改変禁止・翻訳は vendor の外)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。

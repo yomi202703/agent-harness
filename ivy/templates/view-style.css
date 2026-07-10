@@ -4,6 +4,7 @@
    供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
+   禁則の機械可読 registry(検証層が page CSS に照合する分)= templates/view-rules.json。
 
    token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
    肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、

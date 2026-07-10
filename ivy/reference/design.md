@@ -4,8 +4,8 @@ view を焼く agent が毎回ゼロから見た目を発明し、owner が毎�
 
 - 制約層 = `templates/view-style.css`(token+部品 kit)と2枚の template(`templates/view-editorial.html` / `templates/view-deck.html`)。新規 view は必ずどちらかのコピーから始める ── 素の HTML から書き起こさない。bespoke CSS はページ固有レイアウトだけ。
 - コンテキスト層 = この file。焼く前に「原則」と「禁則」を読む。
-- 検証層 = `scripts/rebake.py` の様式 lint(`<main data-style=…>` を宣言した view のみ・旧様式 view は黙って通る)。
-- フィードバック層 = 見た目への owner の刺しを直したら、同じ commit でこの file の禁則台帳に1行足す(個別の直しで終わらせず、般化した禁則にする)。追記のみ・消さない。
+- 検証層 = `scripts/rebake.py` の様式 lint(`<main data-style=…>` を宣言した view のみ・旧様式 view は黙って通る)。detector は機械可読な禁則 registry `templates/view-rules.json`(id/category/severity/detector/alternative)から読む ── error は焼いた上で exit 1、warn は注意を出して通す。
+- フィードバック層 = 見た目への owner の刺しを直したら、同じ commit で禁則を1行足す(個別の直しで終わらせず般化する。追記のみ・消さない)。二段: detector で機械化できる刺しは `view-rules.json` に detector 1件も足す(検証層が自動で捕まえる)。散文でしか表せない審美(diagram 様式・箱スープ・官公庁様式 等)はこの file の台帳に散文で残す。判断の分け目は「モデルが賢くなっても要る機械的 gate か」── Yes だけが registry へ。
 
 ## template の使い分け
 
@@ -36,3 +36,4 @@ view を焼く agent が毎回ゼロから見た目を発明し、owner が毎�
 - 2026-07-10 地の色を変えたら枠の視認性を同時に検算する ── card と bg の明度差・line と bg のコントラストが枠の認識を担保する(warm 化初版で近すぎて owner「枠が認識しづらい」── card/bg/line の三点セットで調整する)。
 - 2026-07-10 内容ブロックを地に直置きしない・背景色のリテラル直書き禁止(--panel 経由)── steps も枠付きに(owner「ここらへんに枠がない・背景直書き NG」。同日の「箱を持つ部品は3つだけ」の精密化はこれで上書き ── 枠は例外でなく既定)。
 - 2026-07-10 地は白に近い灰色(bg #e9ebee / card #f8f9fb / line #ccd2da)── 同日の肌色紙はこれで撤回(owner「背景が一生肌色。白に近い灰色の方が良い」)。真っ白 #fff の大面禁止と枠の三点検算はそのまま生きる。色の好みは1日で2転した ── 地の色は暫定と扱い、変える時は token 3点+panel を一括で。
+- 2026-07-11 上記「背景直書き NG」「真っ白 #fff の大面禁止」を機械化(COLOR_NO_LITERAL・severity=warn)── page CSS の background/color/border 等に #hex・rgb()・hsl() を直書きすると注意を出す(var()・box-shadow は対象外)。既存 live view 3枚に latent な background:#fff を検出済み(warn ゆえ焼きは止めない・token 化は追って)。melta-ui(AI-Ready DS)の rules.json パターンを ivy idiom へ翻訳した反映。詳細 = `templates/view-rules.json`。

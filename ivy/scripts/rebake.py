@@ -8,8 +8,9 @@
 #   4. <!-- ivy:strike-layer gen=N --> マーカーがあれば、中身を strike-layer.js の今の版で焼き直す
 #   5. <!-- ivy:view-style --> マーカーがあれば、中身を view-style.css の今の版で焼き直す
 #   6. 様式 lint(検証層・reference/design.md の4層ハーネス)── <main data-style=…> を宣言した
-#      view のみ: ページ CSS の 12px 未満 font-size と canonical token の :root 再定義を機械検出し、
-#      違反があれば exit 1(焼き自体は済ませた上で報せる)。旧様式 view は黙って通る。
+#      view のみ: page CSS(canonical は除外)を templates/view-rules.json の禁則 registry に
+#      照合する。detector は id/severity/alternative 付き ── error は exit 1(焼き自体は済ませた
+#      上で報せる)、warn は注意を出して通す。旧様式 view は黙って通る。registry 欠損でも止めない。
 # logic 図は 1〜5 全部を持つ。grill(decision)/logic-tokens は 1〜3 を持たないので、
 # 該当マーカーが無い step は黙って飛ばし、刺し層(4)だけ焼き直す ── これで全 genre に通る。
 # 使い方: python3 ~/.claude/skills/ivy/scripts/rebake.py <view.html>
@@ -17,9 +18,83 @@
 import datetime
 import hashlib
 import html
+import json
 import os
 import re
 import sys
+
+
+# ── 検証層の detector 群(reference/design.md 4層ハーネス)。禁則の機械可読 registry =
+#    templates/view-rules.json。各 detector は page CSS 文字列 + rule params を受け、
+#    (hard[], warn[]) への寄与を id 付きメッセージで返す。canonical(view-style/strike-layer
+#    マーカー内)は真実ゆえ呼び出し側で除外済み ── ページ側 <style> だけを見る。
+def _det_font_size_min(css, p, msg):
+    hard, warn = [], []
+    hf, wf = p.get("hardFloorPx", 12), p.get("warnFloorPx", 12.5)
+    for m in re.finditer(r"font-size:\s*([\d.]+)px", css):
+        px = float(m.group(1))
+        if px < hf:
+            hard.append(f"{msg}: font-size {px}px")
+        elif px < wf:
+            warn.append(f"{msg}: font-size {px}px")
+    return hard, warn
+
+
+def _det_token_root_redef(css, p, msg):
+    names = p.get("tokens", [])
+    alt = "|".join(re.escape(n) for n in names)
+    for m in re.finditer(r":root\s*{([^}]*)}", css):
+        toks = re.findall(r"--(" + alt + r")\s*:", m.group(1)) if alt else []
+        if toks:
+            return [f"{msg}: --" + ",--".join(sorted(set(toks)))], []
+    return [], []
+
+
+def _det_literal_color(css, p, msg):
+    # color リテラル: #hex / rgb( / rgba( / hsl( / hsla(。var()・transparent・inherit・
+    # currentColor・none は正当。対象は色を担うプロパティだけ(box-shadow 等は除外)。
+    props = "|".join(re.escape(x) for x in p.get("properties", []))
+    if not props:
+        return [], []
+    warn = []
+    for m in re.finditer(r"\b(" + props + r")\s*:\s*([^;{}]+)", css):
+        val = m.group(2)
+        if re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(", val):
+            warn.append(f"{msg}: {m.group(1)}: {val.strip()}")
+    return warn, []  # severity=warn は呼び出し側が仕分ける(ここは検出のみ)
+
+
+_DETECTORS = {
+    "css-font-size-min": _det_font_size_min,
+    "css-token-root-redef": _det_token_root_redef,
+    "css-literal-color": _det_literal_color,
+}
+
+
+def _load_rules():
+    path = os.path.expanduser("~/.claude/skills/ivy/templates/view-rules.json")
+    try:
+        return json.load(open(path, encoding="utf-8")).get("rules", [])
+    except (OSError, ValueError):
+        return []  # registry 欠損/壊れでも rebake 自体は止めない(単体完結の耐性)
+
+
+def _style_lint(css):
+    hard, warn = [], []
+    for rule in _load_rules():
+        det = _DETECTORS.get(rule.get("detector"))
+        if not det:
+            continue
+        tag = f"[{rule.get('id', '?')}] {rule.get('alternative', '')}".strip()
+        h, w = det(css, rule.get("params", {}), tag)
+        # severity で仕分け: error の検出は hard、warn は常に warn へ。
+        # detector が返す hard/warn は「検出の強さ」ではなく font-size のような二段閾値専用。
+        if rule.get("severity") == "error":
+            hard += h
+            warn += w
+        else:
+            warn += h + w
+    return hard, warn
 
 
 def main():
@@ -100,17 +175,7 @@ def main():
         page = re.sub(r"<!-- ivy:view-style -->.*?^<!-- /ivy:view-style -->", "", t, flags=re.S | re.M)
         page = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?^<!-- /ivy:strike-layer -->", "", page, flags=re.S | re.M)
         css = "\n".join(m.group(1) for m in re.finditer(r"<style[^>]*>(.*?)</style>", page, re.S))
-        hard, warn = [], []
-        for m in re.finditer(r"font-size:\s*([\d.]+)px", css):
-            px = float(m.group(1))
-            if px < 12:
-                hard.append(f"font-size {px}px(12px 未満は禁則)")
-            elif px < 12.5:
-                warn.append(f"font-size {px}px(床12 ── 情報を載せないこと)")
-        for m in re.finditer(r":root\s*{([^}]*)}", css):
-            toks = re.findall(r"--(ink|muted|faint|line|bg|card|accent|ok|warn|danger|mono)\s*:", m.group(1))
-            if toks:
-                hard.append("canonical token の :root 再定義 --" + ",--".join(sorted(set(toks))) + "(canonical に譲る)")
+        hard, warn = _style_lint(css)  # detector は templates/view-rules.json 由来
         for w in warn:
             print(f"lint 注意: {w}")
         if hard:
