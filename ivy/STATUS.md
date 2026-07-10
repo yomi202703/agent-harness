@@ -33,8 +33,8 @@ registry の worktree 汚染)を修正・bugs/ 記録(8b6ac05)。
 
 owner 号令で ivy を全 repo に展開した。`.lavish`→`.ivy` の一斉改名・過渡期残骸の一掃(旧 serve.sh/
 lavish kernel/:8076 home 残骸)・配線(server/watcher/各 repo CLAUDE.md)・global CLAUDE.md の
-ivy 前提化まで完了。ivy 活性 repo = akatsuki(:8078)/ agentic-engineering(:8077)/ hotaru(:8081)/
-consult-cockpit(:8080)/ ivy 本体(:8090)。休眠 repo は global CLAUDE.md + reference/onboarding.md
+ivy 前提化まで完了。ivy 活性 repo = akatsuki(:8078)/ agentic-engineering(:8077)/
+consult-cockpit(:8080)/ ivy 本体(:8090)(hotaru〔:8081〕は 2026-07-10 に repo ごと削除)。休眠 repo は global CLAUDE.md + reference/onboarding.md
 が番が来た時にカバーする。詳細 = _dev/decisions.md 2026-07-09 午後。
 
 ## 何が動くか
