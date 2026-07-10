@@ -1,6 +1,6 @@
 ---
 name: claude-md
-description: Scaffold and maintain a repo's memory — its CLAUDE.md, its working-doc governance (TODO / STATUS / decisions / archive), and its orientation map. A method, not a generator: it guides authoring/reviewing, it does not blast out boilerplate. Covers the global-vs-repo split, what belongs where, and the hygiene that keeps it high-signal. Use when the user wants to create/review/improve a CLAUDE.md, set up a repo's working docs, or scaffold a project's memory; or says "/claude-md". Composed by judge-loop's Scaffold step.
+description: Scaffold and maintain a repo's memory — its CLAUDE.md, its working-doc governance (TODO / STATUS / decisions / archive), and its orientation map. A method, not a generator: it guides authoring/reviewing, it does not blast out boilerplate. Covers the global-vs-repo split, what belongs where, and the hygiene that keeps it high-signal. Use when the user wants to create/review/improve a CLAUDE.md, set up a repo's working docs, or scaffold a project's memory; or says "/claude-md".
 ---
 
 Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the CLAUDE.md, (2) the working-doc governance, (3) the orientation map. The user owns every result — propose and let them edit, never overwrite without a diff. Output style: no `**` emphasis, `#`/`-` structure only.
@@ -26,7 +26,6 @@ Completed work moves TODO → decisions (not left checked-off). "Won't do" is re
 ## 3. Orientation map + .gitignore
 - Author orientation, not a tree dump: the load-bearing directories, the design intent that survives refactors (domain logic lives in X; do not edit `generated/`), and the spots a fresh session first gets lost. Write invariants, not the current tree — a stale map misleads and live layout is discoverable by exploring. Leave repository overviews out.
 - Own the `.gitignore`: secrets and data never get committed (`.env`, raw data dirs, per-unit outputs, snapshots, answer DBs). Commit a `.env.example` template instead of `.env`.
-- When the repo is a judge-loop project, the canonical tree is judge-loop's Scaffold output (sources / per-axis modules / single contract source / tiered GT store / outputs / review_server / eval harness / docs). This skill owns only the memory layer (CLAUDE.md + governance docs); judge-loop owns the judgment-specific tree. Reflect that tree's stable slots in the map; do not reinvent it or mirror its volatile contents.
 
 ## How to do it
 1. Explore the repo first: build config, entry points, key files, existing CLAUDE.md and docs. Do not write from assumptions. If exploration shows the tree itself needs reshaping (files in the wrong place, no gen/source firewall, missing base slots), that is repo-shape — run it first to fix and settle the tree, then write the map. Documenting a messy tree just records the mess.
@@ -38,6 +37,5 @@ Completed work moves TODO → decisions (not left checked-off). "Won't do" is re
 Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior, and surface contradicting pairs — the model silently picks one side of a contradiction. Shorter and current beats long and comprehensive.
 
 ## Composition
-- Invoked by judge-loop's Scaffold step (day 1) to stand up CLAUDE.md + governance docs alongside the judgment tree.
 - repo-shape owns the tree shape and is the main entrance for foundation work; it composes this skill to author content into the slots it reserves. This skill owns the memory-layer content only. When the tree is already sound, run standalone; when it needs moving, enter via repo-shape first (it calls back here). Do not duplicate the tree-shape schema.
 - Governance definitions are owned by global CLAUDE.md; this skill enacts them, never restates them.

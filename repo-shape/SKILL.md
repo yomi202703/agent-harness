@@ -1,6 +1,6 @@
 ---
 name: repo-shape
-description: 散らかった既存リポを安全に AI-native 構造へ寄せ直す(主)＋新規リポに base を最初に敷く(従)スキル。単位非依存層の正準スキーマを単一所有し、ツリーを実際に動かす安全移行手順(branch→git mv→ripple-check パス→テスト→オーナー diff・可逆)を持つ。正準名は紙で凍結せず初回の実リポ走行で結晶化する。claude-md(メモリ層の中身)と aftercare の ripple-check パス(参照追従)へ compose、judge-loop §3.5 の base を単一所有。
+description: 散らかった既存リポを安全に AI-native 構造へ寄せ直す(主)＋新規リポに base を最初に敷く(従)スキル。単位非依存層の正準スキーマを単一所有し、ツリーを実際に動かす安全移行手順(branch→git mv→ripple-check パス→テスト→オーナー diff・可逆)を持つ。正準名は紙で凍結せず初回の実リポ走行で結晶化する。claude-md(メモリ層の中身)と aftercare の ripple-check パス(参照追従)へ compose。
 ---
 
 # repo-shape
@@ -35,7 +35,7 @@ Treat these canonical names as the default the first real run confirms or adjust
 
 Reserve but defer (unit-dependent): `outputs/<unit>/` and any serving/delivery/carve-out dirs — reserve the name, leave the internal shape until the unit settles.
 
-Do not place these (judgment-specific — judge-loop owns them): `contract/` `factlayer/` `gt/` `spike/` `review_server/` `eval/` `access/`. Fix the base; judge-loop adds its judgment delta on top.
+Do not place these (judgment-specific — outside the base layer): `contract/` `factlayer/` `gt/` `spike/` `review_server/` `eval/` `access/`. Fix the base; a judgment layer adds its own delta on top.
 
 ## Safe-move procedure
 Per category, in order, never skipping:
@@ -51,5 +51,4 @@ The discipline (firewall, early-fix / defer-settle, safe-move steps) is repo-ind
 ## Composition
 - claude-md — owns memory-layer content (CLAUDE.md, four-role governance, orientation map) and secret discipline. repo-shape owns the tree-shape schema and calls claude-md for that content. Do not duplicate either single source.
 - the ripple-check pass (aftercare/reference/ripple-check.md) — owns reference-following after each move; never reimplement it.
-- judge-loop — composes repo-shape as its Scaffold base (§3.5) and adds only the judgment-specific delta. repo-shape stands alone for any repo, judgment or not.
 - ivy — owns the view content in both genres: logic (`logic-*`, how it works now) and decision (`decision-*` briefings, frozen to `narrative/` at settle). repo-shape reserves the slots and fixes their firewall class; it never authors the views, and ivy defers slot placement back here. `narrative/` holds the repo-local 5th role plus ivy's frozen decision briefings.
