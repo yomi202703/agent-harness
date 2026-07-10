@@ -10,7 +10,7 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 - P2 ADE 残在庫(格下げ 2026-07-09)── タブ DnD ゴースト・ports 検出・agent 設定・floating panel 移動。[覗き窓として使って痛みが出たら]※hunk 単位 stage は orca 自体に無い→ won't do 候補。
 - P1 専用シェル(localhost ブラウザ)── 方向確定+hotaru は無視して OK(owner)。順序は任された→ ADE の中身の後(そのまま載る)。scope=webview+xterm.js・Tabby 機能移植(workspace タブ/glow/IME fix)・ペイン tear-out。
 ## Deferred
-- 旧様式 view の editorial 移行(decision-ivy-dogfooding / logic-tokens / logic-worker-preamble ── reference/migration.md・一斉変換はしない)。[その view を次に内容ごと焼き直す時]
+- 旧様式 view の editorial 移行(decision-ivy-dogfooding / logic-tokens / logic-worker-preamble / ivy-logic-ade-20260708 / ivy-logic-mermaid-20260708 ── reference/migration.md・一斉変換はしない。後2者は旧命名の日付付きで、焼き直す時に中身ごと現行名へ・repo-shape 2026-07-10 の指摘)。[その view を次に内容ごと焼き直す時]
 - watcher の引き継ぎ(残り agentic-engineering/hotaru/consult-cockpit の暫定3本 ── akatsuki は 2026-07-09 夕に実証済み・撤退完了)。[各 repo で自前 session が立った時]
 - token 削減の lever 分析と実施。[token 消費ログ(logic-tokens)がたまってから]※畳み係の外注(fold-worker)は won't do(decisions 2026-07-08)── 受動 log の蓄積だけ続ける。
 - overlapping-text 監査(gen=4 は overflow/clipped のみ)。[誤検出許容度が要る場面が出たら]

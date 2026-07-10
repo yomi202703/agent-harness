@@ -11,7 +11,9 @@ owner 依頼の harness engineering 調査(deep-strict・要約 = チャット�
   偽起床が起きており実測で裏付け(実在は w4 のみ = デザインハーネス側 session の worker・触らず)。
 並列 main の worker 所有(owner tag)も導入 ── spawn の body.owner + `OWNER=<tag>` watcher で
 自分の worker だけ起床(実測の他家起床が契機・昼3)。運用規約3点(scar→preamble 蒸留・doc-drift worker・反肥大 gate)を SKILL.md に敷設。e2e 3本+HTTP 実経路の
-台帳実射 green。残検算: guard の実 worker 実射(次の配りで1度試させる)。詳細 = decisions 2026-07-10 昼。
+台帳実射 green。残検算は消化済み ── 保守走行(昼4)の aftercare worker が実 worker として guard に block され実測完了。
+保守走行3本(aftercare/repo-shape/claude-md・owner 名指し)も完了: gate に guard_fake 追加、木は settle 判定、
+reference/ の doc-drift 5点追従(adopt 89c04e3・26bdbc8)。詳細 = decisions 2026-07-10 昼〜昼4。
 
 ## 現在地(2026-07-10 昼 ── デザインハーネス導入)
 view 様式の4層機構を導入(owner 裁定: 用途別2 template+フル4層+workbench も磨く)。

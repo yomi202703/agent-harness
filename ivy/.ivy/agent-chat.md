@@ -69,3 +69,33 @@ harness engineering の導入を1周実装した(commit 01b5a40・/implement: �
 - 亡霊掃除(P1 bug 消化)── /state が死んだ tmux の handle を残す件を has-session 突合で修正。実行中に実際に亡霊12 handle の偽起床が起きて実測裏付けになった。
 - 規約3点 ── scar→preamble 蒸留(上限5行)/ junctures の doc-drift worker / 反肥大 gate(protocol 再導入・preamble 肥大は won't do)。
 e2e 3本+HTTP 実経路の台帳実射 green。残検算は guard の実 worker 実射(次の配りで1度試させる)。デザインハーネス側の session と w4 には触っていない。
+
+## agent
+workbench の磨きも回収した(w4 → adopt 0243d79)。角丸の統一・影の軽量化・画面タブの neon 除去・サイドバーの行間と余白・プロジェクト名と port の階層 ── CSS のみで JS/構造は不変。ブラウザを再読込すれば効いている(毎リクエスト読み直しなので再起動不要)。
+
+これでデザインハーネスの初日分は全部入った: 見本2枚(読む資料 = editorial / 会議資料 = deck)+部品 kit+原則と禁則の台帳+機械 lint+「刺しを禁則に般化する」規約。logic-ivy が新様式の実物なので、右ペインで開いて刺してほしい ── その刺しが最初の禁則蓄積になる。端末ポート満杯の件は残骸5本の kill で解消、恒久修正は bugs/ に起票済み(ttyd の生存突合)。
+
+## agent
+読む面の地を白から肌色系の紙に替えた(ab4d6e2)。bg #f2e9db / シート #fbf6ec / 罫 #e6dccb ── 文字と状態色はそのまま、workbench(道具側)は冷色のまま意図的に別調。logic-ivy を開き直すと新しい紙で出る。この指摘は規約どおり禁則台帳に般化して同 commit に入れた(「真っ白の大面を読む面の地にしない」)── 以後どの repo で焼く view にも自動で効く。色味が濃い/薄いがあればまた刺して。
+
+## agent
+枠を立て直した ── 地を一段深く(#ede1cc)、シートを明るく(#fdf9f0)、罫線を濃く(#d8c8ab)。紙の温かさはそのままに、シートの輪郭・kpi/callout の枠・表の横罫が地から浮くようにした。再読込で効く。この学びも台帳に般化済み: 「地の色を変えたら枠の視認性(card/bg/line の三点)を同時に検算する」。まだ沈むようなら罫をもう一段濃くするか、シートに薄い影を足す ── 刺して。
+
+## you
+![添付](.ivy/attachments/1783649484-スクリーンショット 2026-07-10 11.11.23.png)
+
+## agent
+「枠が見えない」(§左への刺し・画像も見た)を直した。3領域の並びに枠を戻した ── ただし元の箱スープに戻すのではなく、「並置された区画(領域・役割・選択肢)だけは枠で見せる」という部品(tile)を canonical に足した。薄い肌色の地+実線で、シートの上でも区画が立つ。流れ(番号ステップ)と散文は引き続き枠なし。再読込で効く。原則も精密化して台帳に入れた: 箱を持つのは 数(kpi)・注意(callout)・区画(tiles)の3つだけ。
+
+## agent
+html-deck も今回の案に揃えた(w5 → adopt 7ff951a)。濃紺バナーと冷色地を全廃し、肌色紙+横罫のみ+状態色 token へ。判定表の機能(閾値の着色・行順・モノクロ印刷でも該当が読める二重符号化)は不変で、49口座のデータと該当セル数も変わっていないことを worker が検証済み。背景色のリテラルは :root に全部集約した ── 「背景直書き NG」はこちらにも効いている。生成スクリプトも同期済みで、再生成するとテンプレが byte 一致で出る。
+
+worker の判断1点だけ共有: 判定行列の縦罫を ivy 禁則(横罫のみ)に合わせて外した。密な行列には縦罫が欲しい、なら戻せる ── 気になったら刺して。
+
+## agent
+保守走行3本(/aftercare /repo-shape /claude-md)を完了した。aftercare は ADE worker(覗き窓に出ていた w4)、repo-shape→claude-md は新既定の型付き subagent+worktree 隔離で連鎖1配り。
+- aftercare: green gate に guard_fake が入っていない見落としを修正(+doc 2箇所同 commit)。おまけの Step 0 で、昨日入れた PreToolUse guard が実 worker の `sh .ivy/serve.sh` を実際に block ── harness 導入の最後の残検算が実測で消えた。
+- repo-shape: 木は settle 済み・移動ゼロが結論(根拠は decisions 昼4)。
+- claude-md 連鎖: reference/ の doc-drift 5点を追従 ── logic の見本ポインタが退役済み logic-ivy.html のままだった件(migration.md は「退役様式への移行」を指示していた)、onboarding が撤去済み watch_gates.sh を張らせていた件。
+- 拾い残しの裁き: 旧命名の日付付き view 2枚は TODO の移行リストへ(番が来た時に)。server.ts の古いコメント1つは次の ade/ 編集に同乗。
+adopt = 89c04e3・26bdbc8。gate green。並列 main(デザイン側)とは owner tag 運用で衝突なし。
