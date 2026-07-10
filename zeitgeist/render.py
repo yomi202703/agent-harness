@@ -42,6 +42,7 @@ tr.row:hover td{background:#f7faff}
 .c-vel{white-space:nowrap;width:1%;text-align:right}
 table.feed a{color:#1a1a1a;text-decoration:none;font-weight:600}
 table.feed a:hover{color:#2a6fd6}
+.orig{font-size:11.5px;color:#999;margin-top:.15em;font-weight:400}
 .new{font-size:12px;color:#555;margin-top:.2em;font-weight:400}
 .src{display:inline-block;font-size:11px;color:#666;background:#f0f0f0;
  border-radius:4px;padding:1px 6px}
@@ -59,6 +60,7 @@ footer{margin-top:3em;color:#aaa;font-size:11px;border-top:1px solid #eee;paddin
  border-radius:12px;padding:2px 10px;margin:0 4px;cursor:pointer;user-select:none}
 .sortbtn.on{background:#1a1a1a;color:#fff;border-color:#1a1a1a}
 tr.row.hide{display:none}
+tr.row.hide-lang{display:none}
 """
 
 JS = """
@@ -89,10 +91,21 @@ function _sort(byDate){
     b.classList.toggle('on',(b.dataset.sort==='date')===byDate);
   });
 }
-document.querySelectorAll('.sortbtn').forEach(function(b){
+document.querySelectorAll('.sortbtn[data-sort]').forEach(function(b){
   b.addEventListener('click',function(){_sort(b.dataset.sort==='date')});
 });
 _sort(true);   // 既定は新着順（日次ユーザーが昨日の既視を上で切れる）
+// 「非日本語だけ」トグル。日本語題名しか見ない癖を構造で外す — 原題が日本語
+// (data-lang=ja)の行を隠して、翻訳グロス付きの非日本語だけを総ざらいする。
+// 状態は保存しない（反 SNS 線）・源チップの .hide とは別クラスで直交。
+document.querySelectorAll('[data-langfilter]').forEach(function(b){
+  b.addEventListener('click',function(){
+    var on=b.classList.toggle('on');
+    document.querySelectorAll('.row').forEach(function(k){
+      k.classList.toggle('hide-lang',on&&(k.dataset.lang!=='other'));
+    });
+  });
+});
 (function(){
   var el=document.getElementById('age');
   if(!el)return;
@@ -148,24 +161,38 @@ def _vel_cell(it: dict) -> str:
     return f'<div class=vsub>{html.escape(str(r))}</div>' if r else ""
 
 
+def _has_kana(s: str) -> bool:
+    # fetch.has_kana と同判定。原題が日本語かどうか＝「非日本語だけ」フィルタと
+    # アンカー選択に使う。ひらがな＋カタカナ。
+    return any("぀" <= c <= "ヿ" for c in (s or ""))
+
+
 def _row(it: dict, idx: int) -> str:
     # data-ts（created_at の生 ISO・UTC で同フォーマット＝辞書順＝時刻順）と
     # data-i（元の並び順＝velocity/選抜順）を持たせ、並び替えは JS が client 側で
     # やる。源チップと同じく表示切替のみ・状態は保存しない（反 SNS 線）。
-    title = html.escape(str(it.get("title", "")))
+    orig_title = str(it.get("title", ""))
+    title_ja = str(it.get("title_ja", "")).strip()
+    # 面の一等地(太字アンカー)は日本語グロスがあればそれ、無ければ原題。日本人
+    # 読者の目が非日本語題名を滑るのを止める。原題は真実でリンクの手掛かりなので
+    # 消さずグレー副行に併記する(翻訳の誤読を原題で照合できる)。
+    anchor = html.escape(title_ja or orig_title)
     url = it.get("url") or ""
-    head = f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{title}</a>' if url else f"<b>{title}</b>"
+    head = f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{anchor}</a>' if url else f"<b>{anchor}</b>"
+    orig = (f'<div class=orig>{html.escape(orig_title)}</div>'
+            if title_ja and title_ja != orig_title else "")
     srcname = str(it.get("source", ""))
     src = f'<span class=src>{html.escape(srcname)}</span>' if srcname else ""
     dt = _fmt_date(it.get("created_at", ""))
     ts = _epoch(it.get("created_at", ""))
     flags = "".join(f'<span class=flag>{html.escape(str(f))}</span>' for f in it.get("flags", []))
     new = f'<div class=new>{html.escape(str(it["whats_new"]))}</div>' if it.get("whats_new") else ""
+    lang = "ja" if _has_kana(orig_title) else "other"
     return (
-        f'<tr class=row data-src="{html.escape(srcname)}" data-ts="{ts}" data-i="{idx}">'
+        f'<tr class=row data-src="{html.escape(srcname)}" data-ts="{ts}" data-i="{idx}" data-lang="{lang}">'
         f'<td class=c-date>{html.escape(dt)}</td>'
         f'<td class=c-src>{src}</td>'
-        f'<td class=c-main>{head}{flags}{new}</td>'
+        f'<td class=c-main>{head}{flags}{orig}{new}</td>'
         f'<td class=c-vel>{_vel_cell(it)}</td>'
         f'</tr>'
     )
@@ -210,7 +237,8 @@ def render(feed: dict) -> str:
         f' · 更新は <code>zeitgeist</code> 再走</div>',
         '<div class=sort>並び: '
         '<span class="sortbtn on" data-sort="date">新着順（日付降順）</span>'
-        '<span class=sortbtn data-sort="vel">勢い順（velocity）</span></div>',
+        '<span class=sortbtn data-sort="vel">勢い順（velocity）</span>'
+        '　絞り: <span class=sortbtn data-langfilter="other">非日本語だけ</span></div>',
         _chips(feed),
     ]
 

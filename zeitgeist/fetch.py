@@ -21,9 +21,13 @@ velocity:
 使い方:
   python3 fetch.py                  # 全源 fetch → feed.json 上書き + stdout digest
   python3 fetch.py --limit 300      # raw 件数上限（既定 300）
+  python3 fetch.py --no-translate    # 非日本語題名の日本語グロスを打たない
   python3 fetch.py merge notes.json # LLM 注釈/レンズを feed.json へ合流
-    notes.json: {"annotations":[{"url":..., "whats_new":...}],
+    notes.json: {"annotations":[{"url":..., "whats_new":..., "title_ja":...}],
                  "lenses":[{"name":..., "items":[...]}], "lenses_applied":[...]}
+
+非日本語題名は build 中に gtx で日本語グロス(title_ja)を打つ(網羅=script)。
+LLM は title_ja を merge で上書きして誤訳補正できる(判断=LLM)。
 """
 from __future__ import annotations
 
@@ -33,6 +37,7 @@ import os
 import re
 import statistics
 import sys
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -311,7 +316,52 @@ def is_image_url(url: str) -> bool:
     return "/pictrs/image/" in u or u.endswith(IMG_EXT)
 
 
-def build(limit: int):
+def has_kana(s: str) -> bool:
+    # ひらがな(U+3040-309F)＋カタカナ(U+30A0-30FF)を含めば日本語題名とみなす。
+    # 中国語(V2EX)は漢字だけで kana を持たない＝日本人読者には読めないので
+    # 「翻訳対象(非日本語)」側に落ちる。source ラベルに依らない unicode 判定。
+    return any("぀" <= c <= "ヿ" for c in (s or ""))
+
+
+def translate_ja(text: str) -> str | None:
+    # 非日本語題名 → 日本語グロス。網羅(非日本語の全項目)は script の仕事＝
+    # ここで決定論的に翻訳し、LLM の whats_new は上位への判断注釈に温存する
+    # (SKILL の「網羅=スクリプト、判断=LLM」線)。無認証の公開 gtx 口。失敗は
+    # None を返し、render 側が元題名にフォールバックする(翻訳落ち≠行の欠落)。
+    q = urllib.parse.quote((text or "")[:500])
+    try:
+        data = get_json(
+            "https://translate.googleapis.com/translate_a/single"
+            f"?client=gtx&sl=auto&tl=ja&dt=t&q={q}"
+        )
+        segs = data[0] or []
+        ja = "".join(s[0] for s in segs if s and s[0]).strip()
+        return ja or None
+    except Exception:
+        return None
+
+
+def translate_items(items: list) -> int:
+    # kana を含む＝日本語なので触らない。含まない(英/中/ヘブライ等)だけ翻訳。
+    # dedup と選抜を通った後の raw+fresh にだけ掛けるので件数は有界(~数百)。
+    # 1件ずつ gtx を叩くのを thread pool で並列化。失敗項目は title_ja 無しで
+    # 素通り(元題名表示)。
+    targets = [it for it in items if not has_kana(it.get("title", ""))]
+    hit = 0
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        pairs = [(it, ex.submit(translate_ja, it.get("title", ""))) for it in targets]
+        for it, fut in pairs:
+            try:
+                ja = fut.result()
+            except Exception:
+                ja = None
+            if ja and ja != it.get("title"):
+                it["title_ja"] = ja
+                hit += 1
+    return hit
+
+
+def build(limit: int, translate: bool = True):
     items, failures = [], []
     with ThreadPoolExecutor(max_workers=len(SOURCES)) as ex:
         futs = {name: ex.submit(fn) for name, fn in SOURCES.items()}
@@ -389,6 +439,11 @@ def build(limit: int):
         score = f"・{it['score']}{it['unit']}" if it["score"] is not None else "・score無し"
         it["reason"] = f"{age}{score}（勢い未確定）"
 
+    # 非日本語題名を日本語グロス化(title_ja)。日本人読者の「日本語題名しか
+    # 見ない」癖で非日本語の高 velocity 項目が読み飛ばされるのを、面の一等地を
+    # 日本語にして殴る。網羅なので script 側(決定論)が持つ。
+    translated = translate_items(ranked + fresh) if translate else 0
+
     return {
         "generated_at": t.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "lenses_applied": [],
@@ -397,6 +452,7 @@ def build(limit: int):
         "lenses": [],
         "failures": failures,
         "img_dropped": img_dropped,
+        "translated": translated,
     }, len(items)
 
 
@@ -410,11 +466,14 @@ def digest(feed: dict, total: int):
           + " ".join(f"{k}={v}" for k, v in sorted(by_src.items(), key=lambda x: -x[1])))
     if feed.get("img_dropped"):
         print(f"画像直リン除外: {feed['img_dropped']}件（pictrs/画像拡張子）")
+    if feed.get("translated"):
+        print(f"日本語グロス: {feed['translated']}件（非日本語題名を title_ja に翻訳）")
     for f in feed["failures"]:
         print(f"取得失敗: {f}")
     print("--- velocity top 40（注釈対象の候補。全量は feed.html） ---")
     for i, it in enumerate(feed["raw"][:40], 1):
-        print(f"{i:2}. {it['why_now']} | {it['title'][:90]} | {it['url']}")
+        ja = f" 〔{it['title_ja']}〕" if it.get("title_ja") else ""
+        print(f"{i:2}. {it['why_now']} | {it['title'][:90]}{ja} | {it['url']}")
     print(f"--- fresh {len(feed['fresh'])}件（新着・勢い未確定・順位付けなし、上位のみ表示） ---")
     for it in feed["fresh"][:15]:
         print(f"    [{it['source']}] {it['reason']} | {it['title'][:90]}")
@@ -425,12 +484,17 @@ def merge(notes_path: str):
         feed = json.load(fh)
     with open(notes_path, encoding="utf-8") as fh:
         notes = json.load(fh)
-    ann = {norm_url(a["url"]): a.get("whats_new", "") for a in notes.get("annotations", [])}
+    ann = {norm_url(a["url"]): a for a in notes.get("annotations", [])}
     hit = 0
     for it in feed.get("raw", []) + feed.get("fresh", []):
         k = norm_url(it.get("url", ""))
         if k in ann:
-            it["whats_new"] = ann[k]
+            a = ann[k]
+            if "whats_new" in a:
+                it["whats_new"] = a.get("whats_new", "")
+            # LLM は上位項目の title_ja を判断で上書きできる(MT の誤訳補正)。
+            if a.get("title_ja"):
+                it["title_ja"] = a["title_ja"]
             hit += 1
     if notes.get("lenses"):
         feed["lenses"] = notes["lenses"]
@@ -447,12 +511,14 @@ def main():
     ap.add_argument("cmd", nargs="?", default="fetch", choices=["fetch", "merge"])
     ap.add_argument("notes", nargs="?", help="merge: notes.json のパス")
     ap.add_argument("--limit", type=int, default=300)
+    ap.add_argument("--no-translate", action="store_true",
+                    help="非日本語題名の日本語グロス(title_ja)を打たない")
     args = ap.parse_args()
     if args.cmd == "merge":
         if not args.notes:
             sys.exit("merge には notes.json のパスが要る")
         return merge(args.notes)
-    feed, total = build(args.limit)
+    feed, total = build(args.limit, translate=not args.no_translate)
     with open(FEED, "w", encoding="utf-8") as fh:
         json.dump(feed, fh, ensure_ascii=False, indent=1)
     out = render.write_html(feed)

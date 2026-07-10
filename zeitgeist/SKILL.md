@@ -5,22 +5,22 @@ description: 問いをまだ持たない「探索」のためのフィード生�
 
 ## 分業 — 網羅はスクリプト、判断は LLM
 
-網羅（数百件）は fetch.py が決定論的にやる。あなたを fetch パイプラインにしない — WebFetch 要約経由は量が context コストに比例し取りこぼす。あなたの仕事は whats_new 注釈・レンズ読み・WebSearch 広さ撃ちだけ。server は立てない — 静的な feed.html を `open` で開くだけ。
+網羅（数百件）は fetch.py が決定論的にやる。あなたを fetch パイプラインにしない — WebFetch 要約経由は量が context コストに比例し取りこぼす。非日本語題名の日本語グロス（title_ja）も網羅なので fetch.py が build 中に gtx で一括翻訳する（kana を持たない＝非日本語）。あなたの仕事は whats_new 注釈・レンズ読み・WebSearch 広さ撃ち・上位の title_ja 誤訳補正だけ（300件を訳し直さない）。server は立てない — 静的な feed.html を `open` で開くだけ。
 
 反 SNS 線: クリック・既読・pick を一切記録しない。既読 dedup も入れない（古いホットは velocity で自然に沈む）。pickup は人間の目だけがやる。SNS の毒は量ではなく「あなた向け最適化」— 量を増やすのは可、挙動 state を持つのは不可。
 
 ## 実行手順
 
 1. `python3 ~/.claude/skills/zeitgeist/fetch.py` — feed.json＋feed.html を上書きし、digest（源別件数・velocity top 40・fresh 上位）を stdout に出す。
-2. digest の top 40 から上位 ~30 件に whats_new（一言で何が新しい）を書く。タイトルと自分の知識で足りるものはそのまま、不明瞭なものだけ WebFetch。明白なスパム（中転站プロモ・bot 臭 repo 等）は whats_new に ⚠ を付ける。
+2. digest の top 40 から上位 ~30 件に whats_new（一言で何が新しい）を書く。タイトルと自分の知識で足りるものはそのまま、不明瞭なものだけ WebFetch。明白なスパム（中転站プロモ・bot 臭 repo 等）は whats_new に ⚠ を付ける。非日本語題名の title_ja は fetch.py が既に打っている（digest に 〔…〕 で出る）— 上位で MT が明らかに誤訳・意味不明な項目だけ notes.json の annotations に title_ja を入れて上書きする。
 3. レンズ指定があれば feed.json の title プール全体を Read し、各目で読み直して lens ブロックを作る（後述）。
 4. scratchpad に notes.json を書き `python3 ~/.claude/skills/zeitgeist/fetch.py merge <path>` で合流する（feed.html も焼き直る）。
 5. `open ~/.claude/skills/zeitgeist/feed.html` でブラウザに出す。
 6. ターミナルには digest だけ返す: top 10 前後（題・一言・velocity 根拠）＋件数＋取得失敗＋feed.html を開いた旨。300件をターミナル表にしない — 本体はブラウザ。勢い記号（🔥/📈 等）は付けない — velocity 降順の並びと根拠の数字が既に序列を語る。
 
-notes.json の形:
+notes.json の形（title_ja は上位の誤訳補正のときだけ・任意）:
 ```json
-{"annotations": [{"url": "...", "whats_new": "..."}],
+{"annotations": [{"url": "...", "whats_new": "...", "title_ja": "..."}],
  "lenses": [{"name": "逆張りの目", "items": [{"title": "...", "url": "...", "source": "...", "reason": "..."}]}],
  "lenses_applied": ["逆張りの目"]}
 ```
