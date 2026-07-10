@@ -8,7 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync } from 'node:fs'
+import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync, appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { OrchestrationDb } from './vendor/main/runtime/orchestration/db.ts'
@@ -20,12 +20,14 @@ import { TmuxRuntime } from './runtime.ts'
 import { TerminalStore, LineageStore } from './stores.ts'
 import {
   ADE_HOME, ADE_PORT, ADE_DIR, DB_PATH, DAEMON_PID,
-  ENDPOINT_ENV_PATH, HOOK_SETTINGS_PATH, HOOK_POST_SH, ensureAdeHome
+  ENDPOINT_ENV_PATH, HOOK_SETTINGS_PATH, HOOK_POST_SH, WORKER_LEDGER, ensureAdeHome
 } from './paths.ts'
 
 // worker preamble ── /spawn が prompt に自動前置する canonical な定型枠(templates/worker-preamble.md)。
 // タスク固有の目的だけを main が書き、worktree 規約・禁止線・報告/質問経路はここに一本化する。
 const PREAMBLE_PATH = join(ADE_DIR, '..', 'templates', 'worker-preamble.md')
+// PreToolUse guard 本体(templates/worker-guard.sh)── canonical な禁止線の機械化。
+const WORKER_GUARD_PATH = join(ADE_DIR, '..', 'templates', 'worker-guard.sh')
 
 ensureAdeHome()
 const db = new OrchestrationDb(DB_PATH)
@@ -77,7 +79,9 @@ exit 0
       UserPromptSubmit: hook('UserPromptSubmit'),
       PostToolUse: hook('PostToolUse'),
       Notification: hook('Notification'),
-      Stop: hook('Stop')
+      Stop: hook('Stop'),
+      // PreToolUse guard = 禁止線の機械化(canonical: templates/worker-guard.sh・exit 2 で block)
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `sh ${WORKER_GUARD_PATH}` }] }]
     }
   }, null, 2))
 }
@@ -159,6 +163,13 @@ setInterval(automationTick, 60_000)
 
 type AgentState = { handle: string; state: string; at: number; event: string }
 const agentStates = new Map<string, AgentState>()
+
+// worker 台帳 ── model×harness の効果測定用 1行 JSONL(spawn/adopt/cleanup)。
+function ledger(entry: Record<string, unknown>): void {
+  try {
+    appendFileSync(WORKER_LEDGER, JSON.stringify({ at: Date.now(), ...entry }) + '\n')
+  } catch { /* 台帳は API を壊さない */ }
+}
 const EVENT_STATE: Record<string, string> = {
   SessionStart: 'listening',
   UserPromptSubmit: 'working',
@@ -388,6 +399,18 @@ function send(res: ServerResponse, code: number, value: unknown): void {
 async function stateSnapshot(): Promise<unknown> {
   const terminals = new TerminalStore()
   const lineage = new LineageStore()
+  // 亡霊掃除 ── cleanup 済み・tmux が死んだ handle が waiting/permission のまま agentStates に残り、
+  // watch_idle を偽起床させる(bugs/2026-07-10_ade-state-retains-dead-tmux-ghosts.md)。
+  // 台帳(terminals.json)に無い handle は即 drop、あるものは has-session 突合(=で完全一致・prefix 誤爆防止)。
+  // stale-drop(経過時間)案は長考 worker を誤 drop しうるため不採用。
+  const termList = terminals.all()
+  const sessByHandle = new Map(termList.map((t) => [t.handle, t.tmuxSession]))
+  for (const handle of [...agentStates.keys()]) {
+    const sess = sessByHandle.get(handle)
+    if (!sess) { agentStates.delete(handle); continue }
+    const alive = spawnSync('tmux', ['has-session', '-t', `=${sess}`], { timeout: 5_000 }).status === 0
+    if (!alive) agentStates.delete(handle)
+  }
   // listTasksWithDispatch は pending/dispatched の dispatch しか JOIN しない ── 完了 task の
   // assignee は null になる。UI が採用/回収を出せるよう、最新 dispatch の handle を上書きで足す
   // (真実は台帳のまま・表示用の補完)。
@@ -411,7 +434,7 @@ async function stateSnapshot(): Promise<unknown> {
     })),
     agents: [...agentStates.values()],
     automations: loadAutomations(),
-    terminals: terminals.all(),
+    terminals: termList,
     lineage: lineage.all()
   }
 }
@@ -642,6 +665,19 @@ const server = createServer(async (req, res) => {
         } catch { /* preamble 不在/読取失敗 ── 素の prompt をそのまま送る */ }
         await runtime.sendTerminal(created.handle, { text: prompt, enter: true })
       }
+      // createTerminal の返りは {handle, worktreeId} のみ ── worktreePath/branch は台帳から引く
+      const createdRec = new TerminalStore().get(created.handle)
+      ledger({
+        ev: 'spawn',
+        handle: created.handle,
+        repoRoot,
+        worktreePath: createdRec?.worktreePath ?? null,
+        branch: createdRec?.branch ?? null,
+        model: body.model ?? 'opus',
+        permissionMode: body.permissionMode ?? 'bypassPermissions',
+        taskId: taskId || null,
+        promptChars: typeof body.prompt === 'string' ? body.prompt.length : 0
+      })
       send(res, 200, { handle: created.handle, worktreeId: created.worktreeId, ...(taskId ? { taskId } : {}) })
       return
     }
@@ -926,6 +962,7 @@ const server = createServer(async (req, res) => {
       }
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       const head = await runtime.adopt(rec.branch, `ade adopt ${label}`)
+      ledger({ ev: 'adopt', handle: rec.handle, branch: rec.branch, repoRoot: rec.repoRoot, head })
       send(res, 200, { ok: true, merged: rec.branch, head })
       return
     }
@@ -957,6 +994,7 @@ const server = createServer(async (req, res) => {
       }
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       await runtime.cleanup(handle, Boolean(body.force))
+      ledger({ ev: 'cleanup', handle, force: Boolean(body.force) })
       send(res, 200, { ok: true })
       return
     }

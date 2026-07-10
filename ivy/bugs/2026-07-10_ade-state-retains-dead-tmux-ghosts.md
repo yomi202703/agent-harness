@@ -12,3 +12,4 @@
   - watch_idle の baseline も亡霊分ぶん膨らむ。
 - 根因: /state 組み立て時に agent handle の liveness reconciliation が欠如している。agentStates は「event 到着=生存の実測」という揮発前提で設計されているが(`ade/server.ts:158` 付近のコメント)、tmux が非 clean に死ぬと最後のイベント状態が真実として残り続け、揮発前提が破れる。
 - 修正の方向性(候補・未実装 ── 妥当性は要検討): (a) /state の agents 組み立て時に各 handle を `tmux has-session` と突合し、死んだ handle を落とす(runtime.ts の tmuxAlive を流用)。(b) last-event(at)からの経過時間で stale を落とす。(a) は正確だが N 回の tmux 呼び出しコスト、(b) は安いが長考 worker を誤って落とす risk ── どちらが妥当かは要検討。
+- 修正(2026-07-10 昼): stateSnapshot(ade/server.ts)に liveness reconciliation を実装 ── terminals.json に無い handle は即 drop、あるものは `tmux has-session -t =<sess>`(=で完全一致)突合で死んだ handle を agentStates から delete。候補 (b) stale-drop は長考 worker 誤 drop の risk で不採用。実射: 台帳無しの亡霊(ghost-test)を /hook 注入→/state から消える・実在 w4→残る。この修正の直前、実運用でも本 bug が watch_idle を w4〜w15 の12 handle で偽起床させ(実在は w4 のみ)、影響欄の記述が実測で裏付けられた。

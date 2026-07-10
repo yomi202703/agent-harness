@@ -26,6 +26,7 @@
 - worker への配り方(タスク固有の目的だけ書く・定型枠は preamble 自動前置)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
 - 回収の起床(idle-trigger・2026-07-09 夜5): worker は完了/質問を専用コマンドで報せない ── 普段の Claude としてターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす。main は worker の transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読んで三択で捌く: adopt / 追加指示(/steer)/ 出力の最後に書かれた詰まり・質問に答える。重要な判断は decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳んでから worker へ返す。ask/worker_done protocol と gate 自動生成の配線は撤去した(decisions 2026-07-09 夜5)。
 - worker の既定モデルは opus(spawn/run の body.model で上書き可)。
+- harness の機械層(2026-07-10 昼): 禁止線は preamble 文言+PreToolUse guard の二層(canonical = templates/worker-guard.sh・daemon が hook-settings.json に配線)。watch_idle は stall(working のまま既定30分無イベント)でも起きる。回収前に `sh scripts/triage_gate.sh <worktree>` で repo の green gate(.ivy/gate.sh)を流す。worker 台帳 = ~/.ivy-ade/worker-ledger.jsonl(spawn/adopt/cleanup の1行 JSONL)。/state は亡霊 handle を has-session 突合で落とす。harness 追加の gate =「モデルが賢くなったら消せるか」(protocol 再導入・preamble 肥大はしない)。
 
 ## commit 規約
 - 成果物更新のたびに commit ── ドキュメント更新と commit を同一化する。号令を待たない。TODO を更新したら木も更新する。

@@ -6,7 +6,6 @@ grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼�
 
 ## Active(優先順)
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
-- P1 ADE /state の亡霊 handle 掃除 ── /api/ade/state が死んだ tmux の handle を permission のまま残す(bugs/2026-07-10)。修正候補: /state 組み立て時に has-session 突合で dead handle を落とす(runtime.ts:29 tmuxAlive 流用)or last-event 経過で stale drop。どちらが妥当か(正確さ vs コスト vs 長考 worker 誤 drop)未検討。※これは daemon=生きたサービスの改変ゆえ main 直(worker 禁止線)。
 - P1 dogfooding-2 の常用化 ── 初回1周は完走(2026-07-09 朝)、idle-trigger 実射で全周も実証(2026-07-10 朝・w4 で bug 記録タスク→adopt→cleanup)。以後、分解できる在庫は既定で ADE 経由に。
 - P2 ADE 残在庫(格下げ 2026-07-09)── タブ DnD ゴースト・ports 検出・agent 設定・floating panel 移動。[覗き窓として使って痛みが出たら]※hunk 単位 stage は orca 自体に無い→ won't do 候補。
 - P1 専用シェル(localhost ブラウザ)── 方向確定+hotaru は無視して OK(owner)。順序は任された→ ADE の中身の後(そのまま載る)。scope=webview+xterm.js・Tabby 機能移植(workspace タブ/glow/IME fix)・ペイン tear-out。

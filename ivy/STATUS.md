@@ -1,5 +1,17 @@
 # STATUS — Ivy
 
+## 現在地(2026-07-10 昼2 ── ADE harness 機械化・harness engineering 導入1周)
+owner 依頼の harness engineering 調査(deep-strict・要約 = チャット面 dea28b4)から、/implement
+(踏査 Explore 4体 → implementer 4体並列 → main 検算)で ADE harness を機械化:
+- 禁止線の二層化: preamble 文言 + PreToolUse guard(templates/worker-guard.sh・exit 2 block・tests/guard_fake.ts)。
+- 起床の二種: idle に加え stall(working のまま STALL_MIN 分無イベント・既定30・watch_idle.sh)。
+- 回収の前段 gate: scripts/triage_gate.sh(repo の .ivy/gate.sh を流し GATE: pass/fail/none を添付)。
+- worker 台帳: ~/.ivy-ade/worker-ledger.jsonl(spawn/adopt/cleanup・model 永続化は初)。
+- /state の亡霊掃除(P1 消化): 台帳無し handle 即 drop + has-session(=)突合。実運用でも亡霊12 handle の
+  偽起床が起きており実測で裏付け(実在は w4 のみ = デザインハーネス側 session の worker・触らず)。
+運用規約3点(scar→preamble 蒸留・doc-drift worker・反肥大 gate)を SKILL.md に敷設。e2e 3本+HTTP 実経路の
+台帳実射 green。残検算: guard の実 worker 実射(次の配りで1度試させる)。詳細 = decisions 2026-07-10 昼。
+
 ## 現在地(2026-07-10 昼 ── デザインハーネス導入)
 view 様式の4層機構を導入(owner 裁定: 用途別2 template+フル4層+workbench も磨く)。
 制約層 = view-style.css の部品 kit+見本2枚(templates/view-editorial.html=読む資料 / view-deck.html=会議資料・
@@ -51,7 +63,6 @@ owner の settings.json model 変更で adopt 500 → settings のみ一時 stas
 
 ## 次(TODO 参照)
 - P0 review genre の凍結(owner の刺し待ち・経路 gate は木の A-review-impl)。
-- P1 ADE /state の亡霊 handle 掃除(bugs 2026-07-10・has-session 突合 or stale drop・要検討)。
 - P1 dogfooding-2 の常用化(次の tracked な分解可能在庫から ADE 既定 ── global CLAUDE.md にも敷いた・実射で1周実証)。
 - P1 専用シェル(app モード試行の gate が木に)・P2 ADE 残在庫。
 

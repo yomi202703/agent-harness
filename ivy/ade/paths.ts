@@ -17,6 +17,7 @@ export const HOOK_SETTINGS_PATH = join(ADE_HOME, 'hook-settings.json')
 export const HOOK_POST_SH = join(ADE_HOME, 'hook-post.sh')
 export const DAEMON_LOG = join(ADE_HOME, 'daemon.log')
 export const DAEMON_PID = join(ADE_HOME, 'daemon.pid')
+export const WORKER_LEDGER = join(ADE_HOME, 'worker-ledger.jsonl')
 
 // worktree の置き場は ivy の既存規約(~/ivy-worktrees/<repoName>/)と同じ屋根
 export const WORKTREES_ROOT = join(homedir(), 'ivy-worktrees')
