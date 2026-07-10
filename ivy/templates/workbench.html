@@ -848,10 +848,12 @@
     });
   }
 
-  /* ── タブ DnD → 5ゾーン(中央=合流・上下左右=分割)── */
-  var dragKey = null;
+  /* ── タブ DnD → 5ゾーン(中央=合流・上下左右=分割)。Files ツリーの行も同じゾーンに
+     drag して開ける(owner 2026-07-10「左サイドから直接ファイルを引っ張って持って行きたい」──
+     2026-07-09 に全廃したのは pill への「添付」DnD で、これは「開く」DnD ── 別物)。 ── */
+  var dragKey = null, dragFile = null;
   function addDropZones(){
-    if (!dragKey) return;
+    if (!dragKey && !dragFile) return;
     walkLeaves(lay, function(n){
       if (!n._cnt || n._cnt.querySelector('.dzs')) return;
       var z = document.createElement('div'); z.className = 'dzs';
@@ -859,16 +861,25 @@
         var d = document.createElement('div'); d.className = 'dz dz-' + zone;
         d.addEventListener('dragover', function(e){ e.preventDefault(); d.classList.add('on'); });
         d.addEventListener('dragleave', function(){ d.classList.remove('on'); });
-        d.addEventListener('drop', function(e){ e.preventDefault(); dropTab(n, zone, null); });
+        d.addEventListener('drop', function(e){ e.preventDefault(); if (dragFile) dropFile(n, zone); else dropTab(n, zone, null); });
         z.appendChild(d);
       });
       n._cnt.appendChild(z);
     });
   }
   function endTabDrag(){
-    dragKey = null;
+    dragKey = null; dragFile = null;
     document.body.classList.remove('tab-drag');
     Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs'), function(z){ z.remove(); });
+  }
+  function dropFile(target, zone){
+    var f = dragFile; endTabDrag(); if (!f) return;
+    setCurLeaf(target);
+    openFile(f.full, f.name);                   // まず対象ペインにタブとして開く
+    if (zone !== 'center') {                    // 分割 zone は、開いた直後のタブを既存機構で移す
+      dragKey = 'file:' + f.full;
+      dropTab(target, zone, null);
+    }
   }
   function dropTab(target, zone, beforeKey){
     var k = dragKey; if (!k || !tabs[k]) { endTabDrag(); return; }
@@ -1155,7 +1166,16 @@
               body: JSON.stringify({path: ent.full})});
           });
         }
-        // Files ツリーからの D&D 添付は全廃(owner 2026-07-09)── クリックで開くだけ。
+        // ツリーの行を drag → 中タブの5ゾーンに落として開く(owner 2026-07-10)。
+        // ※2026-07-09 に全廃したのは pill への「添付」DnD ── これは「開く」DnD で別物。
+        row.draggable = true;
+        row.addEventListener('dragstart', function(e){
+          dragFile = {full: ent.full, name: ent.name};
+          try { e.dataTransfer.setData('text/plain', ent.full); e.dataTransfer.effectAllowed = 'copy'; } catch (err) {}
+          document.body.classList.add('tab-drag');
+          setTimeout(addDropZones, 0);   // dragstart 中の DOM 変更は drag を即死させる(Chrome)
+        });
+        row.addEventListener('dragend', endTabDrag);
       }
       wrap.appendChild(row);
     });
