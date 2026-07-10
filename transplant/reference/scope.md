@@ -32,7 +32,7 @@ capture の最終ステップで secret_scan.sh を bundle 展開物へ当てる
 - `bytecompute_[A-Za-z0-9]{8,}`(WORKER_LLM の API key)
 - `gh[pousr]_[A-Za-z0-9]{20,}`(GitHub token)
 - `AKIA[0-9A-Z]{16}`(AWS access key)
-- `BEGIN (OPENSSH|RSA|EC|DSA|PGP) PRIVATE KEY`(秘密鍵)
+- `-----BEGIN [A-Z]+ ?PRIVATE KEY-----`(秘密鍵の PEM ヘッダ・dashes 込みで厳格化しソース中の "PRIVATE KEY" 言及を誤検出しない)
 - `xox[baprs]-[A-Za-z0-9-]{10,}`(Slack token)
 
 新しい secret 源を捕捉範囲に足すたび、この台帳とパターンに1行足す。

@@ -23,7 +23,7 @@ Mac の setup を別 PC へ移す skill。決定的な梱包/復元は scripts�
 - `zshrc.template`: `.zshrc` の `WORKER_LLM_API_KEY` の値だけ伏せ字にしたもの。生 `.zshrc` は入れない。
 - `manifest.md`: 同梱物・OS 別復元手順・secret チェックリスト・`~/.claude` の clone URL。
 
-最後に `secret_scan.sh` を bundle へ当て、既知パターン(reference/scope.md)が1件でも出たら tarball を破棄して止まる。これが「secret を bundle に入れない」の機械的担保。捕捉/除外を変えたら scope.md と capture.sh を同 commit で追従する。
+最後に `secret_scan.sh` を bundle へ当て、既知パターン(reference/scope.md)が1件でも出たら tarball を破棄して止まる。これが「secret を bundle に入れない」の機械的担保。
 
 ### restore-mac(新 Mac で走らせる)
 
@@ -35,7 +35,7 @@ Mac の setup を別 PC へ移す skill。決定的な梱包/復元は scripts�
 
 ## secret 方針
 
-bundle には secret を入れない。除外して復元側で手動 re-auth させるもの: `.zshrc` の `WORKER_LLM_API_KEY`(template のみ運ぶ)、`~/.config/gh` の OAuth token(`gh auth login` し直す)、`~/.zsh_history`、`~/.ssh` の秘密鍵。一次記述と走査パターンは reference/scope.md。新しい secret 源を捕捉範囲へ足すたび scope.md とパターンに1行足す。
+bundle には secret を入れない。除外して復元側で手動 re-auth させるもの: `.zshrc` の `WORKER_LLM_API_KEY`(template のみ運ぶ)、`~/.config/gh` の OAuth token(`gh auth login` し直す)、`~/.zsh_history`、`~/.ssh` の秘密鍵。一次記述と走査パターンは reference/scope.md。
 
 ## 完了レポートの形
 
