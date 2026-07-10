@@ -1,6 +1,6 @@
 ---
 name: zeitgeist
-description: 問いをまだ持たない「探索」のためのフィード生成 — fetch.py で多火元から数百件の firehose を集めて velocity で選抜した feed.html を焼き、指定があれば「目」（解釈の角度。トピック絞りではない）で同じプールを読み直す。トリガー: 「zeitgeist」「今の勢い」「最近何が起きてる」「いろんな目で見せて」。特定の問いに答える検索ではない（それは素の WebSearch/WebFetch）。嗜好の保存・学習・既読管理は一切しない。
+description: 問いをまだ持たない「探索」のためのフィード生成 — fetch.py で多火元から数百件の firehose を集めて velocity で選抜した feed.html を焼き、指定があれば「目」（解釈の角度。トピック絞りではない）で同じプールを読み直す。拾った hit を登録した主要 repo の実装に当てる consult（適用相談）も持つ。トリガー: 「zeitgeist」「今の勢い」「最近何が起きてる」「いろんな目で見せて」「これを<repo>に当てて」「適用相談」。特定の問いに答える検索ではない（それは素の WebSearch/WebFetch）。嗜好の保存・学習・既読管理は一切しない。
 ---
 
 ## 分業 — 網羅はスクリプト、判断は LLM
@@ -31,6 +31,28 @@ notes.json の形（title_ja は上位の誤訳補正のときだけ・任意）
 - CN 火元の対象リスト・作法は cn-search の reference/sources.md が所有（V2EX はそのうち per-item タイムスタンプ露出の1つ）。
 - 広さ = WebSearch。固定 API の外、ロングテールのブログ・非定番ドメインへ目を増やす方向で、鮮度の土台にはしない。レンズの角度をクエリにして出し惜しみせず複数本撃つ — 広さは量で稼ぐ。拾ったものは lens ブロックの items に入れる。
 - 広さ補助 = Antigravity（Gemini）。CN・動画系を撃つ機構（撃ち方・受け方・承認 grant・cache パス）は cn-search が所有。広さの一手としてそれを呼ぶ。
+
+## consult（適用相談）— hit を登録 repo の実装に当てる
+
+feed は「問いを持たない探索」だが、拾った hit を「自分の主要 repo に効くか」まで接地するのが consult。feed とは別レイヤ・後段の判断で、feed 本体には一切影響しない。登録 repo で feed を並べ替え・強調しない ── それは personalization ＝反 SNS 線に抵触する。consult は人が目で拾った hit にだけ後段でかける（pickup は人間の目、線は SKILL 冒頭のまま）。
+
+対象 repo は登録制（config・fetch/velocity には無関係の宛先台帳）:
+- `fetch.py repos add <name> <path> [note]` / `fetch.py repos list` / `fetch.py repos rm <name>`
+- repos.json は gitignore（個人パス・per-machine の使い捨て config、嗜好モデルではない）。未登録なら consult 前に登録を促す。
+
+トリガ: feed の hit 指定＋「これを <repo> に当てて」「consult」「適用相談」。
+
+手順（判断＝LLM。fetch パイプラインにしない・「do it yourself」で一次情報を読む）:
+1. `fetch.py item <番号 or url/題名>` で対象 hit を解決（正確な url/題名/why_now を掴む）。番号は digest の velocity プール順（1-index）。
+2. hit の中身を一次情報まで読む ── WebFetch で README/論文/記事本体。タイトルだけで当てない。
+3. 登録 repo を該当箇所まで読む ── grep で効きそうな場所を当て、ファイルを開いて実装を確認。CLAUDE.md/decisions があれば設計線も読む（repo の不変条件に反する提案をしない）。
+4. 接地した判定をターミナルに返す:
+   - 効く箇所（repo のどこ・file:line）
+   - 変更の当たり（何がどう変わるか）
+   - 入れる価値: yes / no / 条件付き ── 根拠込み
+   - 見送るなら理由（既存実装で足りる・trade-off が合わない 等）
+
+適用先が無ければ「この repo には適用先なし」と正直に返す ── 関連を捏造しない（feed の ⚠ スパム印と同じ、hype マシンにしない線）。複数 hit を1回で当ててよい。出力は HTML を焼かずターミナルに返す（consult は view を凍結しない ── feed 同様の使い捨て判断）。
 
 ## velocity
 

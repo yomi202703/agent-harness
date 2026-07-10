@@ -3,3 +3,5 @@ feed.json
 feed.html
 .cache/
 __pycache__/
+# consult 対象の登録台帳（個人パス・per-machine の config）
+repos.json

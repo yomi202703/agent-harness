@@ -25,9 +25,17 @@ velocity:
   python3 fetch.py merge notes.json # LLM 注釈/レンズを feed.json へ合流
     notes.json: {"annotations":[{"url":..., "whats_new":..., "title_ja":...}],
                  "lenses":[{"name":..., "items":[...]}], "lenses_applied":[...]}
+  python3 fetch.py repos [list]                 # consult 対象 repo の台帳を表示
+  python3 fetch.py repos add <name> <path> [note...]  # 登録/上書き
+  python3 fetch.py repos rm <name>              # 削除
+  python3 fetch.py item <番号 or url/題名>       # consult 対象 hit を feed.json から解決
 
 非日本語題名は build 中に gtx で日本語グロス(title_ja)を打つ(網羅=script)。
 LLM は title_ja を merge で上書きして誤訳補正できる(判断=LLM)。
+
+repos/item は consult(適用相談)の下ごしらえだけ — feed/velocity には一切
+影響しない(feed は純 velocity のまま=反SNS線)。consult の判断そのものは LLM の
+仕事で SKILL.md「consult」節が持つ。この script は宛先台帳と hit 解決だけ。
 """
 from __future__ import annotations
 
@@ -47,6 +55,7 @@ import render
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FEED = os.path.join(HERE, "feed.json")
+REPOS = os.path.join(HERE, "repos.json")  # consult 対象の宛先台帳(gitignore・個人パス)
 TIMEOUT = 20
 UA = {"User-Agent": "zeitgeist-fetch/1.0 (personal snapshot tool)"}
 
@@ -506,18 +515,108 @@ def merge(notes_path: str):
     print(f"merge 完了: 注釈 {hit}/{len(ann)} 件一致・レンズ {len(feed.get('lenses', []))} ブロック → {out}")
 
 
+# ---------------- consult 下ごしらえ（登録台帳 + hit 解決） ----------------
+# ここは決定論の config 管理と feed.json 参照だけ。consult の判断（hit を repo の
+# 実装に当てて価値を判定する）は LLM の仕事＝SKILL「consult」節。fetch/velocity
+# には触れない — 登録 repo で feed を並べ替え/強調しない（それは personalization
+# ＝反SNS線に抵触）。feed は純 velocity のまま、consult は後段の別レイヤ。
+
+def load_repos() -> list:
+    try:
+        with open(REPOS, encoding="utf-8") as fh:
+            return json.load(fh).get("repos", [])
+    except (FileNotFoundError, ValueError):
+        return []
+
+
+def save_repos(repos: list) -> None:
+    with open(REPOS, "w", encoding="utf-8") as fh:
+        json.dump({"repos": repos}, fh, ensure_ascii=False, indent=1)
+
+
+def repos_cmd(rest: list) -> None:
+    action = rest[0] if rest else "list"
+    repos = load_repos()
+    if action == "list":
+        if not repos:
+            print("登録 repo なし。 fetch.py repos add <name> <path> [note] で登録。")
+            return
+        for r in repos:
+            note = f"  — {r['note']}" if r.get("note") else ""
+            print(f"{r['name']}\t{r['path']}{note}")
+        return
+    if action == "add":
+        if len(rest) < 3:
+            sys.exit("repos add <name> <path> [note...]")
+        name = rest[1]
+        path = os.path.abspath(os.path.expanduser(rest[2]))
+        if not os.path.isdir(path):
+            sys.exit(f"パスが dir でない: {path}")
+        note = " ".join(rest[3:])
+        repos = [r for r in repos if r["name"] != name]
+        repos.append({"name": name, "path": path, "note": note})
+        save_repos(repos)
+        print(f"登録: {name} → {path}" + (f"  ({note})" if note else ""))
+        return
+    if action in ("rm", "remove"):
+        if len(rest) < 2:
+            sys.exit("repos rm <name>")
+        name = rest[1]
+        new = [r for r in repos if r["name"] != name]
+        save_repos(new)
+        print(f"削除: {name}" if len(new) < len(repos) else f"該当なし: {name}")
+        return
+    sys.exit(f"未知の repos サブコマンド: {action}（list/add/rm）")
+
+
+def item_cmd(ref: str) -> None:
+    # consult 対象の hit を feed.json から解決して全項目を印字（LLM が正確な
+    # url/題名/why_now を掴む用）。整数 N は velocity プール(raw)の N 番目＝digest
+    # と同じ 1-index。文字列は url/原題/title_ja の部分一致で raw+fresh を探す。
+    try:
+        with open(FEED, encoding="utf-8") as fh:
+            feed = json.load(fh)
+    except FileNotFoundError:
+        sys.exit("feed.json が無い。先に fetch.py を走らせる。")
+    raw, fresh = feed.get("raw", []), feed.get("fresh", [])
+    hit = None
+    if ref.isdigit():
+        i = int(ref) - 1
+        if 0 <= i < len(raw):
+            hit = raw[i]
+    if hit is None:
+        needle = ref.lower()
+        for it in raw + fresh:
+            hay = " ".join(str(it.get(k, "")) for k in ("url", "title", "title_ja")).lower()
+            if needle in hay:
+                hit = it
+                break
+    if hit is None:
+        sys.exit(f"該当 hit なし: {ref}（番号は velocity プール[raw]の 1-index、"
+                 "文字列は url/題名の部分一致）")
+    print(json.dumps(hit, ensure_ascii=False, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", nargs="?", default="fetch", choices=["fetch", "merge"])
-    ap.add_argument("notes", nargs="?", help="merge: notes.json のパス")
+    ap.add_argument("cmd", nargs="?", default="fetch",
+                    choices=["fetch", "merge", "repos", "item"])
+    ap.add_argument("rest", nargs="*",
+                    help="merge:notes.json / repos:サブコマンド / item:番号 or url/題名")
     ap.add_argument("--limit", type=int, default=300)
     ap.add_argument("--no-translate", action="store_true",
                     help="非日本語題名の日本語グロス(title_ja)を打たない")
     args = ap.parse_args()
     if args.cmd == "merge":
-        if not args.notes:
+        if not args.rest:
             sys.exit("merge には notes.json のパスが要る")
-        return merge(args.notes)
+        return merge(args.rest[0])
+    if args.cmd == "repos":
+        return repos_cmd(args.rest)
+    if args.cmd == "item":
+        if not args.rest:
+            sys.exit("item には参照（番号 or url/題名）が要る")
+        return item_cmd(args.rest[0])
     feed, total = build(args.limit, translate=not args.no_translate)
     with open(FEED, "w", encoding="utf-8") as fh:
         json.dump(feed, fh, ensure_ascii=False, indent=1)
