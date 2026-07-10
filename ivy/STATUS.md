@@ -33,9 +33,17 @@ consult-cockpit(:8080)/ ivy 本体(:8090)。休眠 repo は global CLAUDE.md + r
 - ADE 委譲の見分け基準を SKILL.md に追加(untracked 資材・生きたサービス・枠に近い判定 → main 直)。
   owner の刺し「ADE で作業させないのは bug か」への回答 = チャット面 2026-07-09。
 
+## idle-trigger 実射(2026-07-10 朝・全周初通し)
+夜5 で残した検算を消化。worker w4 に bug 記録タスクを spawn → worker は普段の Claude としてターンを終え →
+watch_idle が起床 → main が transcript+diff 現物読み → adopt(2197059)→ cleanup、の全周が設計どおり green。
+副産物2件: 実バグ発見(bugs/2026-07-10_ade-state-retains-dead-tmux-ghosts.md ── /state が死んだ tmux の
+handle を permission のまま残す。TODO P1 へ)+ 運用の踏み石2点(daemon の handle 再利用 / parent dirty=
+owner の settings.json model 変更で adopt 500 → settings のみ一時 stash で温存)。詳細 = decisions 2026-07-10 朝。
+
 ## 次(TODO 参照)
 - P0 review genre の凍結(owner の刺し待ち・経路 gate は木の A-review-impl)。
-- P1 dogfooding-2 の常用化(次の tracked な分解可能在庫から ADE 既定 ── global CLAUDE.md にも敷いた)。
+- P1 ADE /state の亡霊 handle 掃除(bugs 2026-07-10・has-session 突合 or stale drop・要検討)。
+- P1 dogfooding-2 の常用化(次の tracked な分解可能在庫から ADE 既定 ── global CLAUDE.md にも敷いた・実射で1周実証)。
 - P1 専用シェル(app モード試行の gate が木に)・P2 ADE 残在庫。
 
 ## 器の実装
