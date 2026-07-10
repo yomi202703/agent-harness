@@ -22,8 +22,8 @@
     --line:#e7e9ee;--line-2:#eef0f4;--bg:#f5f6f8;--card:#fff;--surface-2:#f3f4f6;--hover:#eef0f4;
     --accent:#4c6ef5;--accent-hover:#3b5bdb;--accent-soft:rgba(76,110,245,.10);--accent-ring:rgba(76,110,245,.30);
     --ok:#16a34a;--ok-soft:rgba(22,163,74,.12);--danger:#dc2626;--warn:#d97706;
-    --r-sm:6px;--r:8px;--r-lg:11px;
-    --sh-sm:0 1px 2px rgba(18,24,40,.05);--sh:0 6px 18px rgba(18,24,40,.09);--sh-lg:0 14px 36px rgba(18,24,40,.14);
+    --r-sm:7px;--r:9px;--r-lg:12px;
+    --sh-sm:0 1px 2px rgba(18,24,40,.06);--sh:0 4px 14px rgba(18,24,40,.08);--sh-lg:0 12px 32px rgba(18,24,40,.13),0 2px 6px rgba(18,24,40,.05);
     --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--ease:cubic-bezier(.2,.6,.2,1);
   }
   *{box-sizing:border-box}
@@ -68,8 +68,8 @@
     border-radius:var(--r-sm);padding:4px 15px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;
     letter-spacing:.4px;transition:background .14s var(--ease),color .14s var(--ease),box-shadow .14s var(--ease)}
   .screen-tab:hover{background:rgba(255,255,255,.07);color:#e7e9ee}
-  .screen-tab.active{background:var(--accent-soft);color:#fff;border-color:rgba(124,150,247,.55);
-    box-shadow:0 0 0 1px rgba(124,150,247,.22),0 0 12px rgba(76,110,245,.5)}
+  .screen-tab.active{background:var(--accent-soft);color:#fff;border-color:rgba(124,150,247,.5);
+    box-shadow:0 0 0 1px rgba(124,150,247,.35),0 1px 8px rgba(76,110,245,.26)}
   .screen-tab.glow{box-shadow:0 0 0 2px rgba(217,119,6,.85);animation:tabGlow 1.4s ease-in-out infinite}
   @keyframes tabGlow{50%{box-shadow:0 0 11px 3px rgba(217,119,6,.5)}}
   #left{position:absolute;left:0;top:0;bottom:0;width:290px;z-index:5;background:var(--card);
@@ -87,24 +87,24 @@
   body.gutter-drag{cursor:col-resize;user-select:none}
   body.gutter-drag iframe{pointer-events:none}
 
-  .pane-head{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:9px 12px;
+  .pane-head{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:10px 14px;
     border-bottom:1px solid var(--line);flex:0 0 auto;background:linear-gradient(var(--card),var(--card))}
   .pane-title{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
   .collapse-btn{background:none;border:1px solid var(--line);border-radius:var(--r-sm);font-size:12.5px;
     padding:2px 7px;cursor:pointer;color:var(--muted);font-family:inherit;transition:all .14s var(--ease)}
   .collapse-btn:hover{background:var(--hover);color:var(--ink);border-color:var(--faint)}
 
-  .pane-section{border-bottom:1px solid var(--line-2);padding:10px 12px}
-  .pane-section h2{font-size:12.5px;font-weight:700;color:var(--muted);margin:0 0 7px;text-transform:uppercase;letter-spacing:.7px}
+  .pane-section{border-bottom:1px solid var(--line-2);padding:12px 14px}
+  .pane-section h2{font-size:12.5px;font-weight:700;color:var(--muted);margin:0 0 9px;text-transform:uppercase;letter-spacing:.7px}
 
-  .proj-group{margin-bottom:8px}
-  .proj-h{font-size:13px;margin-bottom:2px}
-  .proj-h .port{color:var(--muted);font-size:12.5px;margin-left:4px;font-family:var(--mono)}
-  .view-item{font-size:12.5px;padding:4px 7px 4px 14px;border-radius:var(--r-sm);cursor:pointer;transition:background .12s var(--ease)}
+  .proj-group{margin-bottom:12px}
+  .proj-h{font-size:13px;font-weight:600;margin-bottom:5px;line-height:1.5}
+  .proj-h .port{color:var(--muted);font-size:12.5px;margin-left:4px;font-family:var(--mono);font-weight:400}
+  .view-item{font-size:12.5px;padding:5px 9px 5px 16px;line-height:1.5;border-radius:var(--r-sm);cursor:pointer;transition:background .12s var(--ease)}
   .view-item:hover{background:var(--hover)}
-  .empty-note{font-size:12.5px;color:var(--muted);padding:2px 4px}
+  .empty-note{font-size:12.5px;color:var(--muted);padding:3px 6px}
 
-  .tree-row{font-size:12.5px;padding:4px 7px;border-radius:var(--r-sm);cursor:pointer;
+  .tree-row{font-size:12.5px;padding:5px 8px;line-height:1.5;border-radius:var(--r-sm);cursor:pointer;
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s var(--ease)}
   .tree-row:hover{background:var(--hover)}
   .tree-arrow{display:inline-block;width:12px;color:var(--faint);font-size:12px}
