@@ -61,7 +61,8 @@ description: クライアント/取引先/経営層に見せる単一HTMLのレ�
 
 ## 雛形(templates / scripts)
 
-- 推奨雛形は templates/template.html。見た目は作り込む(濃色ヘッダー・罫線・角丸・カード影・メリハリ)が、情報設計だけ規律を効かせた最小デッキ。装飾を削れという意味ではない ── 削るのは死に列・verdictラベル・免責注釈であって、見た目ではない。
+- 見た目の canonical は ivy デザインハーネス(skills/ivy/templates/view-style.css の token・reference/design.md の原則/禁則)。肌色紙(--bg/--card)・横罫のみの表(全張り格子は出さない)・角丸の枠・状態色は token(ok/warn/danger)・accent は1色。背景色はリテラルで直書きせず :root token に集約する。
+- 推奨雛形は templates/template.html。上の token/質感に揃えつつ、情報設計だけ規律を効かせた最小デッキ。装飾を削れという意味ではない ── 削るのは死に列・verdictラベル・免責注釈であって、見た目ではない。
 - scripts/gen_template.py がその生成元(データ先・スクリプトで算出→HTML)。rows と閾値を案件に差し替えて実行すれば template.html を上書き生成する。軸が2本でなければ列定義と該当判定を増減する。
 - templates/antipattern.html は対の悪い版(verdict列の二重持ち・死に列・免責注釈・ID順)。review 時の「これをやっていないか」の具体物として参照する。
 - templates/sample_judgment_table.html は実案件由来の正準サンプル(匿名化済み)。1ファイルで2系統を兼ねる: タブ1=判定表(下記「判定表の型」)、タブ2=抽出一覧(下記「抽出一覧の型」)。template.html の上位互換で、判定・抽出の一覧を作るときの到達目標として読む。
