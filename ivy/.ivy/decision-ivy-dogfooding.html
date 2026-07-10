@@ -118,7 +118,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 <style>
   /* 基礎 token・素の要素は canonical(templates/view-style.css)が上のマーカーで供給。
      ここはこの木のページ固有レイアウトだけ ── 衝突する token 色・12px 未満は canonical に譲って除去済み。 */
-  :root{--hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--okbg:#eef6f1;}
+  :root{--hot:#c0392b;--hotbg:#fdeeec;--hotline:#f0c6bf;--okbg:#eef6f1;--panelgray:#eceae5;/* 根ノードの地 = 薄い灰色(owner 刺し 2026-07-10「やっぱこれ背景薄い灰色とかの方が良いかもね」)*/}
   body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;/* スクロールは main(本文右肩バー・owner 刺し 2026-07-08) */
     line-height:1.7}
   header.top{background:#1f2429;color:#fff;padding:16px 28px;flex:0 0 auto}
@@ -131,7 +131,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   .legend .g{color:var(--ok);font-weight:700}.legend .o{color:var(--accent);font-weight:700}
 
   .node{border:1px solid var(--line);border-radius:10px;background:var(--card);padding:8px 12px;margin:8px 0;font-size:13px}
-  .node.root{border-left:4px solid #6b727b;background:var(--panel)}
+  .node.root{border-left:4px solid #6b727b;background:var(--panelgray)}
   .node.done{border-left:4px solid var(--ok);background:var(--okbg)}
   .node.open{border-left:4px solid var(--accent)}
   .node.defer{border-left:4px solid #d97706;background:#fdf6ec;color:#7a5a1e}
@@ -245,12 +245,10 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
         <div class="a"><span class="you">owner「こっちの画面は AI が使う前提でもいい。人間が操作するのが想像しづらい。worktree なども AI が操作した方が良くね? /handoff みたいに、main が worker を生成し、動き始めたところで私とそいつらが grill をある程度行い、tree が実ったら main に返して実装計画。振り分けはあなたの役目」</span>(2026-07-09)→ 決着は選択肢の外: ADE = AI の実行プール+人の覗き窓。操作 UI への投資を止め、残在庫は P2 へ格下げ。振り分け = main(発注・統合・回収)/ worker(実行・gate で質問)/ owner(枠と好み・触るのは ivy の view だけ)。詳細 _dev/decisions.md 2026-07-09。</div></div>
       <div class="node done" data-k="Q-gate-bridge"><div class="q">gate→grill bridge ── 決着(v3・owner 2026-07-09 朝): 宛先は main・木に出すのは「枠」だけ</div>
         <div class="a"><span class="you">owner「agent の疑問とか意思決定は基本的にあなた(最も実装を理解している、そして tree で人間エスカレーションする対象は framework, 制約についてであると知っている)に投げて、あなたが人間に聞くべきと判断したものを tree、そうでないものはあなたがベスト案を提案し回答」+「model は opus が良い(fable は token 消費がエグい)」</span>→ 実装済み: worker ask → gate → watch_gates.sh が main を起こす → main が triage(枠だけ /gate/escalate で木へ・他は即答)→ 木に出た分は刺しが v2 で逐語・即時に返る。worker 既定モデル = opus(spawn/run の model で上書き可)。選択肢 (a)常設の木 は「escalated のみ表示」の形で採用。初例 = w2 の「検知時の挙動」を main が即答(a: orca 準拠)。</div></div>
-      <div class="node open" data-k="Q-hunk-stage"><div class="q">hunk 単位 stage は won't do にして良い?(解析の結果 orca 自体に存在しなかった)</div>
-        <div class="a">事実: orca の stage 粒度はファイル単位+セクション一括のみ(SourceControl.tsx 全走査で hunk 系コード無し・2026-07-08 解析)。「丸パクリ」の枠内では作らないのが忠実。作るなら orca 超えの独自拡張になる。</div>
-        <div class="opt">(a) won't do(ファイル単位で足りる・decisions に記録して在庫から消す)/ (b) orca 超えで実装する(diff ビューに hunk ボタンを足す)</div></div>
-      <div class="node open" data-k="Q-shell-timing2"><div class="q">専用シェル(1窓の殻)、ADE 中身が一段落した今が着手時?</div>
-        <div class="a">事実: 中身(ADE renderer)が載ったので「殻に載せる物が無い」状態は解消済み。最小の一歩はゼロ実装 ── Chrome app モード(<code>open -na "Google Chrome" --args --app=http://localhost:8090</code>)でタブバー無しの専用窓が今日から試せる。Tauri 殻(server 管理・複数窓)はその痛みを見てから。</div>
-        <div class="opt">(a) まず app モードを1日使う(ゼロ実装)/ (b) Tauri 殻の設計に入る / (c) まだ ── ADE の使い込みが先</div></div>
+      <div class="node done" data-k="Q-hunk-stage"><div class="q">hunk 単位 stage は won't do にして良い?(解析の結果 orca 自体に存在しなかった)</div>
+        <div class="a">事実: orca の stage 粒度はファイル単位+セクション一括のみ(SourceControl.tsx 全走査で hunk 系コード無し・2026-07-08 解析)。<span class="you">owner「a」(2026-07-10)</span> → won't do。ファイル単位で足りる ── decisions に記録し在庫から消した。</div></div>
+      <div class="node done" data-k="Q-shell-timing2"><div class="q">専用シェル(1窓の殻)、ADE 中身が一段落した今が着手時?</div>
+        <div class="a">事実: 中身(ADE renderer)が載ったので「殻に載せる物が無い」状態は解消済み。<span class="you">owner「a」(2026-07-10)</span> → まず app モードを1日使う(ゼロ実装): <code>open -na "Google Chrome" --args --app=http://localhost:8090</code> でタブバー無しの専用窓。Tauri 殻はその痛みを見てから。</div></div>
     </div>
     <div class="node done" data-k="Q-live-conv"><div class="q">主会話を poll から「workbench 内の生き session」へ移すか? ── 移さない(owner 2026-07-08)。会話は外 CLI・Conversation は残す</div>
       <div class="a"><span class="you">owner「うーん。でも確かに、画面がギチギチになっているんだよな。。。。agentは外cliにいる方が良いかもだが、そうなるとADE側serverもちゃんと設計するべきですね。じゃないとworktree機能とか使えないし。」「ここにあるagentとのチャット画面自体は残しておいて問題ないと思います。ここまできて思ったことは、lavish + ivyで統合、そしてorcaはマジで元のものを丸ごとパクるlevelみたいなのでも良いかもなって思いました。」</span> → 決着: (c) 系 ── 主会話は外 CLI(poll 維持)・Conversation 残置・全面移行はしない(画面がギチギチになる)。方向の言語化: 注釈と意思決定の面 = lavish+ivy の統合(いまの形)・agent 実行の面 = orca を忠実に写す ── 後者が新しい P1(上の A-ade-redesign)。サイドバー右移動は保留(ギチギチ問題は ADE 再設計と一緒に見る)。</div>
@@ -326,23 +324,24 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   </div>
 
   <div class="node root" data-k="根:要望">
-    <div class="q">要望 ── 開いた問い1(html-deck 吸収)・実装完了2(chat-sidebar・repo-finder)</div>
+    <div class="q">要望 ── html-deck 吸収は決着(形c・実装は TODO P1)・実装完了2(chat-sidebar・repo-finder)</div>
     <div class="from">← owner「todo にない要望もこの html にまとめるべき」(2026-07-07)</div>
   </div>
   <div class="kids">
-    <div class="node open" data-k="O-hd-吸収"><div class="q">html-deck skill を ivy に吸収するか</div>
+    <div class="node done" data-k="O-hd-吸収"><div class="q">html-deck skill を ivy に吸収するか ── 決着(2026-07-10): 吸収する・形は AI 裁量で (c) 新 genre</div>
+      <div class="a">gate 3問が同日の刺しで全て決着(下)。形の裁量委任を受けて main の判断 = (c) 納品物(deliverable)genre の新設: 刺し層を焼かない独立ファイルを出す第4 genre として吸収し、6原則はその doctrine、納品フロー(匿名化→export→検収)も設計する。実装は TODO P1 へ。</div>
       <div class="from">← owner「てことは htmldeck 自体を ivy に吸収できそうだよね」(2026-07-10・様式移植 w5 回収直後)</div></div>
     <div class="kids">
       <div class="node done" data-k="A-hd-事実"><div class="q">調べた事実(2026-07-10)</div>
         <div class="a">見た目の正は今日 ivy に一本化された ── html-deck の SKILL.md 自身が「見た目 canonical = ivy の view-style/design.md」と明記(= html-deck は既に単体で完結していない)。ivy 側には会議資料の見本(view-deck.html)も既にある。html-deck に固有で残るもの: 6原則(客に見せる判定表の内容規律 ── 削る・生数値・二重符号化・並び・相手の言葉・氾濫させない)/ 生成・匿名化スクリプト2本 / 反面教師見本 / 呼び出し語(「MTG資料」「デッキ作って」「UIレビュー」)。外部から html-deck を名指しする生きた参照はゼロ(台帳と Windows 共有 doc のみ)。履歴(_dev 88行)は吸収時に ivy の archive へ凍結+ポインタで足りる。</div></div>
-      <div class="node open" data-k="Q-hd-gate1"><div class="q">これは何を生むか ── 観測可能な変化を1文で</div>
-        <div class="a">skill が1個減り呼び出し語が ivy に集まる、の先に何があるか。見た目の一本化は吸収なしで既に済んでいる ── 吸収しないと今後何が困るか(例: 原則の二重進化・直しの二度手間)を1つ挙げられるか。</div>
+      <div class="node done" data-k="Q-hd-gate1"><div class="q">これは何を生むか ── 観測可能な変化を1文で</div>
+        <div class="a"><span class="you">owner「集約できます。そしてpoll対応もするので今ないhtmldeckの機能を合わせ持たせることができる」</span> → gate 通過。吸収は集約に加えて機能を生む: 納品物の下書きが ivy の面に載り、ページ上で刺して磨ける(html-deck 単体には無い loop)。</div>
         <div class="from">← A-hd-事実</div></div>
-      <div class="node open" data-k="Q-hd-gate2"><div class="q">最も危うい前提 ── 納品物と内部面の境界を保てるか</div>
-        <div class="a">ivy の view は「配信+ページ上の指摘+localhost」前提の内部の面。html-deck の出力は客へ渡す独立ファイル(指摘の仕掛けを絶対に焼き込んではいけない・匿名化がある)。吸収後もこの境界を genre の壁として機械的に守れるか(納品物 view には刺し層を焼かない、が rebake/lint で強制できるか)。</div>
+      <div class="node done" data-k="Q-hd-gate2"><div class="q">最も危うい前提 ── 納品物と内部面の境界を保てるか</div>
+        <div class="a"><span class="you">owner「納品フローとかも設計するべきかもしれないです」</span> → 境界は genre の壁+納品フローの設計で守る: 下書き(刺せる・localhost)と納品物(刺し層なし・独立ファイル・匿名化済み)を別の状態として持ち、export が機械的に変換+検収する。</div>
         <div class="from">← A-hd-事実</div></div>
-      <div class="node open" data-k="Q-hd-gate3"><div class="q">形 ── どの深さで吸収するか</div>
-        <div class="a">(a) 丸ごと: 6原則も trigger も ivy の genre doctrine へ・html-deck は抹消 /(b) 様式層だけ(=現状): 見た目は ivy が正・内容規律と納品物作りは html-deck に残す /(c) 吸収+新 genre: ivy に「納品物(deliverable)」genre を新設(刺し層なし・匿名化 gate 付き)し、6原則はその doctrine になる。</div>
+      <div class="node done" data-k="Q-hd-gate3"><div class="q">形 ── どの深さで吸収するか</div>
+        <div class="a"><span class="you">owner「両者のベストなものを選択したいです。あなたの裁量に任せます」</span> → main の判断で (c): 新 genre として丸ごと吸収(6原則 = doctrine 化・trigger も ivy へ・html-deck は archive 凍結)。(b) 現状維持は原則の二重進化が残るため不採用。</div>
         <div class="from">← Q-hd-gate2</div></div>
     </div>
     <div class="node done" data-k="O-chat-sidebar"><div class="q">agent の発話を workbench 右サイドバーに出す ── 実装完了</div>
@@ -454,13 +453,15 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
     <div class="q">トリガ待ち ── この段ではやらない</div>
   </div>
   <div class="kids">
-    <div class="node defer" data-k="D-token-fix"><div class="q">token 削減の lever 分析と実施(fold-worker 含む具体策の選定)</div><div class="trigger">[token 消費ログ(①)がたまってから]</div></div>
+    <div class="node open" data-k="D-token-fix"><div class="q">token 削減の lever 分析と実施 ── Deferred 解除(owner 2026-07-10)</div>
+      <div class="a"><span class="you">owner「そろそろ溜まってきた気がします」(2026-07-10)</span> → trigger(消費ログの蓄積)発火。次の一手 = logic-tokens のログを読んで lever 候補(playbook 化済みの genre 開示のほか、preamble/view の焼き量・transcript 読み量)を実測で並べ、効く順に提案する。TODO Active P2 へ。</div></div>
     <div class="node done" data-k="D-fold-worker"><div class="q">fold-worker 化 ── Deferred 解除(owner「実装計画に含めてOK」→「やりましょう」2026-07-08)。実行キューの A-fold-worker へ移動</div>
       <div class="a"><span class="you">owner「後にしましょう」(2026-07-07)→「実装計画に含めてOK」「やりましょう」(2026-07-08)</span>。gate 4疑問は実行キュー側に。</div></div>
     <div class="node done" data-k="D-multisession"><div class="q">複数セッション/複数 repo ── Deferred 解除(owner「やって良いと思うよ」2026-07-08)。実行キューの A-multisession へ移動</div>
       <div class="a"><span class="you">owner「後にしましょう。まず 1 workbench 1 port。やりすぎかも。今の私の Tabby(app plugin)の実装がそれに似ている」</span>(2026-07-07)→ <span class="you">「やって良いと思うよ。」「こいつらgrillしていこうかな」</span>(2026-07-08)。gate は実行キュー側に。</div></div>
     <div class="node done" data-k="D-genre-rename"><div class="q">doc の「decision genre」→「grill」改名 ── 実装完了</div><div class="a">reference/decision-genre.md→grill-genre.md(git mv)。SKILL・CLAUDE・architecture・logic-genre・briefing の prose を grill へ。frozen(narrative)・append-only(decisions)・live view 名は不変。</div></div>
-    <div class="node defer" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す</div><div class="trigger">[grill ラベル撤去後にどの資料か分からなくなったら]</div></div>
+    <div class="node done" data-k="D-genre-indicator"><div class="q">ペインに genre 表示を足す ── won't do(owner 2026-07-10)</div>
+      <div class="a"><span class="you">owner「これ完全撤去でOK」(2026-07-10)</span> → won't do。decisions に記録し TODO から消した。</div></div>
     <div class="node done" data-k="D-review-genre"><div class="q">判定結果一覧(review genre)の設計 grill ── Q-review-genre で決着(2026-07-08)</div><div class="a">owner 回答で設計確定(理由類似グルーピング・自由記述主体・diff+描画並置)。実装は TODO Active。</div></div>
     <div class="node done" data-k="D-xlsx"><div class="q">xlsx/pdf をページ内で表示 ── 実装済み(v2/v3)。Deferred に残っていたのは「磨き」だけ</div>
       <div class="a"><span class="you">owner「あれ?xlsxとpdfって対応しているようにも見えるんだけど。」</span>(2026-07-08)→ その通り、対応済み(xlsx=原型維持の表・pdf=iframe・csv=表)。残っているのは表示の磨きだけで、文言が誤解を招いた。実運用で不足が出たら刺してほしい。</div></div>
