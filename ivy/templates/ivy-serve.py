@@ -64,7 +64,7 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
-import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, html as htmllib
+import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -213,6 +213,53 @@ def term_registry():
         if m:
             reg[m.group(2)] = int(m.group(1))
     return reg
+
+def reap_dead_ttyd():
+    """tmux session が死んだ ttyd を落として端末ポート枠(8091-8099)を回収する。ttyd を立てる
+    側で毎回突合する自己修復 ── どの cleanup 経路が ttyd を落とし損ねても枠が詰まらない
+    (bugs/2026-07-10 ttyd-port-pool)。返り値 = 回収した port 数。"""
+    reaped = 0
+    try:
+        out = subprocess.run(["pgrep", "-fl", "ttyd"], capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return reaped
+    for line in out.splitlines():
+        m = re.match(r"\s*(\d+)\s+.*-s ivy-([a-z0-9_-]+)", line)
+        if not m:
+            continue
+        pid, name = int(m.group(1)), m.group(2)
+        alive = subprocess.run([TMUX, "has-session", "-t", f"=ivy-{name}"],
+                               capture_output=True, timeout=5).returncode == 0
+        if alive:
+            continue
+        try:
+            os.kill(pid, signal.SIGTERM)
+            reaped += 1
+        except ProcessLookupError:
+            pass
+    return reaped
+
+def reap_under_cwd(path):
+    """path 配下に cwd を張ったまま生き残る process を SIGTERM する。worktree 削除の前に呼ぶ
+    ── worker が worktree 内で立てた ivy-serve.py 等が、削除後も消えたディレクトリを配信し
+    続けポートを食う漏れの封じ(bugs/2026-07-10)。lsof は一致0件で非0終了する ── 握り潰す。"""
+    try:
+        out = subprocess.run(["lsof", "-nP", "-w", "-a", "-d", "cwd", "+D", path],
+                             capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        out = ""
+    pids, killed = set(), []
+    for line in out.splitlines()[1:]:               # ヘッダ行を捨てる
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].isdigit():
+            pids.add(int(parts[1]))
+    for pid in pids:
+        try:
+            os.kill(pid, signal.SIGTERM)
+            killed.append(pid)
+        except ProcessLookupError:
+            pass
+    return killed
 
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
@@ -961,6 +1008,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         reg = term_registry()
         if name in reg:
             return f"http://127.0.0.1:{reg[name]}/", None
+        reap_dead_ttyd()                        # 割当前に死んだ session の ttyd で枠を回収(自己修復)
+        reg = term_registry()                   # 回収後の実在で再構成する
         used = set(reg.values())
         port = next((p for p in range(TERM_PORT_BASE, TERM_PORT_BASE + 9) if p not in used and not port_listening(p)), None)
         if port is None:
@@ -1187,6 +1236,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                     "dirty_lines": len(dirty.splitlines())})
         subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5)
         subprocess.run(["pkill", "-f", f"ttyd.*ivy-{name}"], capture_output=True, timeout=5)
+        reap_under_cwd(wt)                           # worktree 内で worker が立てた serve 等を対で落とす
         args = ["git", "-C", repo, "worktree", "remove"] + (["--force"] if force else []) + [wt]
         r = subprocess.run(args, capture_output=True, text=True, timeout=60)
         if r.returncode != 0:

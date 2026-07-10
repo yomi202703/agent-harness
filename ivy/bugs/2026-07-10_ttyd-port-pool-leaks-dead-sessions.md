@@ -10,6 +10,18 @@
   「死んだ tmux の掃除漏れ」クラス。
 - 当日の手当て: 残骸5本を手で kill(owner 実行 ── main の kill は auto mode classifier が
   「自分が作っていない process」として拒否)。
-- 恒久修正の候補(未実装): ポート割当前に各 ttyd の `-s <session>` を tmux has-session で突合し、
-  死んでいれば その ttyd を落として枠を回収する(ivy-serve.py の端末口)。cleanup 経路でも
-  worker の ttyd を対で落とす。
+- 恒久修正(実装 2026-07-10 昼、owner「着手して」):
+  - 自己修復(割当側・本命): ivy-serve.py `reap_dead_ttyd()` を `_ensure_term` の port 割当直前に
+    呼ぶ。`pgrep -fl ttyd` の各 `-s ivy-<name>` を `tmux has-session` で突合し、死んでいれば
+    その pid を SIGTERM して枠を回収 → 再 term_registry。どの cleanup 経路が ttyd を落とし
+    損ねても、次に窓を割る時に枠が詰まらない。
+  - 対で落とす(cleanup 側): ade/runtime.ts `cleanup()` は session kill 後に `reapTtyd(session)`
+    (`pkill -f "ttyd.*-s <session>$"` ── 末尾 $ で w1↔w10 の巻き込み防止)。
+  - 兄弟漏れ(worker が worktree 内に立てた ivy-serve.py): worktree remove の前に、その配下に
+    cwd を張った process を落とす。ade/runtime.ts `reapUnderCwd()`(lsof `-a -d cwd +D <wt>`)+
+    ivy-serve.py `reap_under_cwd()` を `_api_agentcleanup` の remove 前に。囮プロセスで
+    end-to-end 実証済み(worktree 深部に cwd を張った process を拾って SIGTERM)。
+- 兄弟症状の実例: 2026-07-10 昼、終了済み worker(ade-w2-4 / ade-w3-3)が worktree 内で
+  `sh .ivy/serve.sh` で立てた ivy-serve.py 3本が、worktree 削除後も 18091-18093 で消えた
+  ディレクトリを配信し続けていた(owner が手 kill)。上記「兄弟漏れ」修正が対象。
+- 反映運用: ade/ 編集は daemon kill で常駐が拾い直す・ivy-serve.py 編集は :8090 再起動が要る。

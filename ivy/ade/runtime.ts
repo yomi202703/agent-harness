@@ -39,6 +39,43 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
+// worktree 配下に cwd を張ったまま生き残る process を SIGTERM する。worktree remove の
+// 前に呼ぶ ── worker が `sh .ivy/serve.sh` で立てた ivy-serve.py 等が、worktree 削除後も
+// 消えたディレクトリを配信し続けポート枠を食う漏れの封じ(bugs/2026-07-10)。lsof の +D は
+// 対象ディレクトリが在ることを要求する。lsof は一致0件でも非0終了するので失敗は握り潰す。
+async function reapUnderCwd(dir: string): Promise<number[]> {
+  let out = ''
+  try {
+    ;({ stdout: out } = await run('lsof', ['-nP', '-w', '-a', '-d', 'cwd', '+D', dir], { timeout: 10_000 }))
+  } catch (e: any) {
+    out = e?.stdout ?? '' // 一致はあるが一部 stat 不能でも非0 ── stdout は使う
+  }
+  const pids = [
+    ...new Set(
+      out
+        .split('\n')
+        .slice(1) // ヘッダ行(COMMAND PID ...)を捨てる
+        .map((l) => Number(l.trim().split(/\s+/)[1]))
+        .filter((n) => Number.isInteger(n) && n > 0),
+    ),
+  ]
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM')
+    } catch {
+      /* 既に消えている */
+    }
+  }
+  return pids
+}
+
+// session の view を配信していた ttyd を落とす。session 名は ttyd argv の末尾なので $ で
+// 末尾固定し ivy-ade-w1 が ivy-ade-w10 を巻き込むのを防ぐ(bugs/2026-07-10 ttyd-port-pool)。
+async function reapTtyd(session: string): Promise<void> {
+  const pat = `ttyd.*-s ${session.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`
+  await run('pkill', ['-f', pat], { timeout: 5_000 }).catch(() => {})
+}
+
 export type TmuxRuntimeOptions = {
   repoRoot: string
   permissionMode?: string
@@ -326,6 +363,9 @@ export class TmuxRuntime implements CoordinatorRuntime {
     if (await tmuxAlive(rec.tmuxSession)) {
       await tmux('kill-session', '-t', `${rec.tmuxSession}`)
     }
+    // session を殺したら、その view を配信していた ttyd も対で落とす ── 残すと死んだ
+    // session を待つ残骸が端末ポート枠(8091-8099)を食う(bugs/2026-07-10 ttyd-port-pool)。
+    await reapTtyd(rec.tmuxSession)
     // 同じ worktree を共有する agent が他に居れば session だけ回収し、worktree は残す
     const sharers = this.terminals.all().filter((t) => t.handle !== handle && t.worktreePath === rec.worktreePath)
     if (sharers.length > 0) {
@@ -338,6 +378,11 @@ export class TmuxRuntime implements CoordinatorRuntime {
       const dirty = await git(rec.worktreePath, 'status', '--porcelain').catch(() => '')
       if (dirty && !force) {
         throw new Error(`worktree has uncommitted changes; pass force to remove: ${rec.worktreePath}`)
+      }
+      // worktree を消す前に、その中に cwd を張った process(worker が立てた serve 等)を落とす。
+      const reaped = await reapUnderCwd(rec.worktreePath)
+      if (reaped.length) {
+        this.log(`reaped ${reaped.length} orphan process(es) rooted in ${rec.worktreePath}: ${reaped.join(',')}`)
       }
       const args = ['worktree', 'remove', rec.worktreePath]
       if (force || dirty) {
