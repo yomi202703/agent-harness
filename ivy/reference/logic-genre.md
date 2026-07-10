@@ -21,4 +21,4 @@ throughline 由来の抽象的な node/矢印ダイアグラム(小さい文字�
 
 ## 焼き手順
 
-見本(logic-ivy.html)をコピーして中身を差し替える。CSS(報告様式)と末尾の刺し層 script は触らない。逐語ブロック・鮮度ハッシュ・gen マーカーの機械焼き直しは scripts/rebake.py <view.html> で回す。中身の直しは自分でやる。焼き上げ確認(3点検証)は reference/poll-mechanism.md に従う。
+見本(templates/view-editorial.html ── 会議用は view-deck.html)をコピーして中身を差し替える(部品・原則・禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。逐語ブロック・鮮度ハッシュ・gen マーカーの機械焼き直しは scripts/rebake.py <view.html> で回す。中身の直しは自分でやる。焼き上げ確認(3点検証)は reference/poll-mechanism.md に従う。
