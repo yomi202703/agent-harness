@@ -42,10 +42,14 @@ fi
 
 deny="$here/.leak-denylist"
 
+# python は python3 優先・無ければ python(Windows は python3 が無いことがある ── windows-share A3)
+PY="$(command -v python3 || command -v python)"
+[ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
+
 # ファイルリストは temp 経由で渡す(heredoc が stdin を占有するため pipe は使えない)。
 flist="$(mktemp)"
 printf '%s\n' "$files" > "$flist"
-python3 - "$deny" "$flist" <<'PY'
+"$PY" - "$deny" "$flist" <<'PY'
 import re, sys, os
 
 deny_path = sys.argv[1]
