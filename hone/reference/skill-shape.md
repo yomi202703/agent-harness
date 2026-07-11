@@ -1,4 +1,4 @@
-<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。hone の targeted パス(対象は SKILL.md・通常の repo hone では自己スキップ)。元 skill から統合(2026-07-11)。 手順の真実はこの1箇所。 -->
+<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。hone のパス: 名指し単独走行のほか、総合走行でも step 0 の scope に作成・実質変更された SKILL.md がある時にその1枚を対象に走る(無ければ自己スキップ)。元 skill から統合(2026-07-11)。 手順の真実はこの1箇所。 -->
 
 # skill-shape
 
