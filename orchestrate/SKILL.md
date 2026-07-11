@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: 任意のゴールを渡すと、main が指揮者になって subagent(4-15体)に分解配布し、回収して統合する駆動ループ。タスクごとに git worktree を立てるか否かを判断し、立てる=ADE worker(隔離 worktree・覗き窓・idle-trigger 回収)、立てない=会話内 subagent(/implement の機構)へ振り分ける router。ivy の ADE 基盤(daemon/worktree/preamble/guard/回収)を、workbench 全体を積まず・plan の事前承認も要らずに起動する前口上。owner が「分解して worker に配って進めて」「ADE で回して」等、任意の分解可能な実装をゴールごと投げた時に起動する。
+description: 任意のゴールを渡すと、main が指揮者になって subagent(4-15体)に分解配布し、回収して統合する駆動ループ。タスクごとに git worktree を立てるか否かを判断し、立てる=ADE worker(隔離 worktree・覗き窓・idle-trigger 回収)、立てない=会話内 subagent(旧 /implement の実行委譲を吸収)へ振り分ける router。ivy の ADE 基盤(daemon/worktree/preamble/guard/回収)を、workbench 全体を積まず・plan の事前承認も要らずに起動する前口上。owner が「分解して worker に配って進めて」「ADE で回して」等、任意の分解可能な実装をゴールごと投げた時に起動する。
 ---
 
 これは ivy の ADE 基盤の起動 skill。機構(daemon・worktree・preamble・guard・口)は ivy が一次記述で持つ ── ここでは複製せず、「ゴール → 分解 → 配る → 回収 → 統合」の駆動ループだけを担い、機構詳細は ivy のパスへ送る。
@@ -8,7 +8,7 @@ description: 任意のゴールを渡すと、main が指揮者になって suba
 ## いつ使う(隣接手段との境界)
 - この skill = 任意の分解可能なゴールを subagent に配り倒す一般 dispatch の前口上。第一の判断は「worktree を立てるか否か」で、それが下の2枝へ振り分ける。owner が言った「subagent に作業させまくる」はこれ。
 - worktree を立てる枝 = ADE worktree worker。過程が覗き窓に出る durable な実行。
-- worktree を立てない枝 = 会話内 subagent(Agent tool)。これは `/implement` と同じ機構 ── `/implement` は「worktree なし枝 × 承認済み plan step」の特化入口で、この skill の一部と同型。plan が既にあるなら `/implement`、ゴールから分解するならこの skill。
+- worktree を立てない枝 = 会話内 subagent(Agent tool)。旧 /implement(承認済み plan step の実行委譲)はこの枝に吸収した ── plan step があるならそのまま worktree なし枝で implementer に投げる。global CLAUDE.md「Execution delegation goes through /orchestrate」がこの入口を指す。
 - Workflow tool = 決定論的な in-context fan-out(pipeline/parallel・揮発 subagent・worktree なし)。research/review/migrate の型。ループ/条件分岐を決定論で回したい時。
 - `hone`/`teardown` 等 = 名指しで typed 保守 agent を配る。保守目的はそちら。
 - 迷ったら global CLAUDE.md の既定に従う: 分解可能な実装は配る(=この skill)。main 直に残すのは3つだけ ── 生きたサービスの操作・owner の枠に近い判定(PII 等)・adopt/統合。
@@ -26,7 +26,7 @@ description: 任意のゴールを渡すと、main が指揮者になって suba
    - 立てない → 会話内 subagent(Agent tool)。条件: ①書かない仕事(観点分担の調査・read/探索) ②互いに素で短く・仕様を絞り切った編集(=/implement の型)。衝突しないなら worktree の設営コストを払わない。
    - agent のモデルはどちらの枝でも opus か sonnet に固定(judgment=opus / 機械実行=sonnet)── session モデルを継承させない・Fable agent は不可。
 3a. 配る(worktree 枝)── `POST /api/ade/spawn {repoRoot, prompt, permissionMode, model?, worktreePath?, spec?, owner?}`。prompt に書くのは タスク固有の目的・対象・固有の縛り・受入条件 だけ(worktree 規約と生きたサービス禁止線は canonical preamble を daemon が自動前置する)。実装計画は書かない(worker が立てる)。既定モデルは opus。収束型タスク(総数不明の探索: bug hunt・doc-drift 突合・sweep)は完了の上限句を per-task spec に必ず書く(「2連続で新規ゼロ、または N ラウンドで打ち切り」)── 無いと枯渇と諦めを差分から見分けられず stall 誤検知される。
-3b. 配る(worktree なし枝)── Agent tool で subagent(subagent_type は implementer〔仕様を絞り切った実装〕/ Explore〔調査〕/ general-purpose)に投げる。model は opus/sonnet を明示。互いに素なら1メッセージに複数 tool use で同時起動する。これは /implement と同じ機構 ── 承認済み plan step があるなら /implement をそのまま使う。
+3b. 配る(worktree なし枝)── Agent tool で subagent(subagent_type は implementer〔仕様を絞り切った実装〕/ Explore〔調査〕/ general-purpose)に投げる。model は opus/sonnet を明示。互いに素なら1メッセージに複数 tool use で同時起動する。implementer に渡す prompt はステップ仕様を全文入れる(agent は会話文脈を見られない)── 判断を絞り切ったステップだけを渡す。
 4. 回収 ── 枝で異なる。
    - worktree 枝(idle-trigger の三択): watch_idle が新たに 'waiting' へ落ちた worker で main を起こす。(a) `sh ~/.claude/skills/ivy/scripts/triage_gate.sh <worktree>` で repo の green gate を流し、(b) `/api/ade/transcript`(会話)と `/api/ade/agentdiff`(worktree 差分)を現物で読む ── agent の要約を検算の根拠にしない ── (c) 三択で捌く: 成果を採る(統合へ)/ 追加指示(`/api/ade/steer` で working へ戻す)/ 出力末尾の詰まり・質問に答える。真に owner 枠の判断なら ivy の decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳んでから worker へ返す。stall(working のまま既定30分無イベント)でも watch_idle は別文面で起こす。
    - worktree なし枝: subagent の返りごとに触ったファイルの diff を現物で読む(要約を根拠にしない)。BLOCKED なら仕様を更新して再委譲、答えが設計判断ならそのステップを main が引き取る。
