@@ -12,7 +12,7 @@ hone が repo に入って `.git` が無い時、または owner が「git 入�
 3. allow-list の .gitignore を置く(下のテンプレ)。「全部無視 → 意図した物だけ復活」── 追跡は明示した物だけになり、secrets/状態/PII の事故混入を構造的に防ぐ。
 4. leak-check を噛ませる:
    - denylist: `cp <hone>/reference/.leak-denylist.example ./.leak-denylist`(または repo 直下の任意箇所)に実名・勤務先・顧客名を書く。**.leak-denylist は gitignore 必須**。
-   - pre-commit hook: `cp <hone>/reference/hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit`。以後の全 commit で staged を自動検査。
+   - hook 2枚(commit と push): `cp <hone>/reference/hooks/pre-commit .git/hooks/pre-commit && cp <hone>/reference/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-commit .git/hooks/pre-push`。pre-commit は staged を、pre-push は push 差分全体を検査(feature branch 経由の漏洩の最後の砦)。
 5. 初回 commit の前に全数監査: `sh <hone>/reference/leak_scan.sh --tracked`。fail なら redact/gitignore してから。
 6. `git add -A && git commit`(hook が最終ゲート)。remote を付けるなら **private を既定**にし、public 化は leak_scan --tracked が pass してから。
 
@@ -35,7 +35,7 @@ hone が repo に入って `.git` が無い時、または owner が「git 入�
 **/.env
 !**/.env.example
 # 開発履歴・実データ・個人設定はローカル保持(公開しない)。
-**/_dev/corpus-private/
+**/*-private/          # 実データ・機密の退避先(顧客ファイル等)
 **/local_defaults.json
 .leak-denylist
 ```

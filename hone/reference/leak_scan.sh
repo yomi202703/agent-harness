@@ -28,6 +28,8 @@ if [ "$mode" = "--tracked" ]; then
   files="$(git ls-files 2>/dev/null)"
 elif [ "$mode" = "--staged" ]; then
   files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)"
+elif [ "$mode" = "--files-from" ]; then
+  files="$(cat "$2" 2>/dev/null)"   # pre-push hook 用: 走査ファイル一覧をファイルで受ける(特殊文字対策)
 elif [ "$mode" = "--auto" ]; then
   files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)"
   [ -z "$files" ] && files="$(git ls-files 2>/dev/null)"

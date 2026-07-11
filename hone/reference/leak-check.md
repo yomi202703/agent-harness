@@ -26,5 +26,21 @@ hone が commit する前(step 1 の C0・step 6 の締め commit)に必ず挟�
 - 入れるもの: 実名の全表記ゆれ(姓・フルネーム・ローマ字)・勤務先・過去に扱った顧客名・その他 generic パターンでは拾えない固有語。
 - 初期化: `cp reference/.leak-denylist.example reference/.leak-denylist` して自分の語を書く。
 
+## 実データ隔離(根本原因の予防 ── 検出より上流)
+
+今回の client データ漏洩の根本は「実案件のデータを tracked な test corpus に置いた」こと。検出(leak_scan)は最後の網であって、そもそも実データを追跡パスに入れないのが上流の防御。規約:
+
+- 実/機密の入力(顧客ファイル・実案件データ・個人データ)は tracked パスに置かない。gitignore 下の `*-private/`(例 `_dev/corpus-private/`)に置く。
+- tracked な test corpus/fixtures は「合成 or 生成物だけ」。生成スクリプト(例 xlsx-router の generate_corpus.py)で作れる物だけを追跡する。実ファイルを corpus に cp して回帰 golden を焼くと、その golden にも中身が転写されて二重に漏れる(今回そうなった)。
+- 新しい実データで skill を試す時は corpus-private/ に置いて回す。golden を残すなら合成版で。
+- `.gitignore` に恒久パターン: `**/*-private/`(実データ退避先)を allow-list 内で落とす。git-init.md のテンプレにも含める。
+
+leak_scan の DATAFILE(warn)はこの規約の網 ── tracked に binary データが出たら「これは corpus-private に移すべきでは?」を毎回問う。
+
+## 二段の hook(commit と push)
+
+- pre-commit(`hooks/pre-commit`): staged を検査。日々の commit の一次ゲート。
+- pre-push(`hooks/pre-push`): push される差分全体を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。
+
 ## 反肥大 gate
 判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わない ── 「実際に漏れた種別(email・home path・secret・実データ・固有名)」を確実に殺すことに絞る。誤検出は保守側(fail)に倒し、既知 FP は `leak-ok` か denylist 調整で個別に解く。モデルが賢くなっても「現実の公開面を平文で照合する」価値は消えない。

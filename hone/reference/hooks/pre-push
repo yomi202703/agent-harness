@@ -1,0 +1,40 @@
+#!/bin/sh
+# hone leak-check ── pre-push hook。push される差分に PII/secret/実データが無いか最終検査。
+# 漏洩の本質は「remote に何が届くか」── feature branch に commit 済みで pre-commit を
+# すり抜けた分も、公開の直前でここが止める(今回の client データ漏洩はこの経路で起きた)。
+# 導入: .git/hooks/pre-push に置く(cp+chmod)か core.hooksPath で。迂回: git push --no-verify
+# 注意: leak_scan は working tree のファイルを読む ── clean tree で checkout 中の branch を push する
+#       通常運用を前提にする(push 内容 = 作業ツリー)。
+
+SCAN=""
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+for cand in "$top/skills/hone/reference/leak_scan.sh" "$HOME/.claude/skills/hone/reference/leak_scan.sh"; do
+  [ -f "$cand" ] && { SCAN="$cand"; break; }
+done
+[ -z "$SCAN" ] && { echo "leak-check(push): leak_scan.sh 不在 ── skip"; exit 0; }
+
+z40="0000000000000000000000000000000000000000"
+flist="$(mktemp)"
+while read local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$z40" ] && continue           # ref 削除は対象外
+  if [ "$remote_sha" = "$z40" ]; then
+    base="$(git for-each-ref --format='%(objectname)' refs/remotes 2>/dev/null | head -1)"
+    if [ -n "$base" ] && git merge-base "$base" "$local_sha" >/dev/null 2>&1; then
+      git diff --name-only "$(git merge-base "$base" "$local_sha")" "$local_sha"
+    else
+      git ls-tree -r --name-only "$local_sha"      # 基準不明は全 tree を走査(安全側)
+    fi
+  else
+    git diff --name-only "$remote_sha" "$local_sha"
+  fi
+done | sort -u > "$flist"
+
+rc=0
+[ -s "$flist" ] && { sh "$SCAN" --files-from "$flist" || rc=1; }
+rm -f "$flist"
+if [ "$rc" != 0 ]; then
+  echo ""
+  echo "leak-check(push): push を中止 ── 上の hit を処置してから再 push"
+  echo "  緊急で通す時のみ: git push --no-verify"
+fi
+exit $rc
