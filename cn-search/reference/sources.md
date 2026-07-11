@@ -13,7 +13,7 @@ API/RSS を直に叩ける。velocity = score / 経過h を呼び出し側が cr
 | 36氪 | `https://36kr.com/feed`（RSS） | `pubDate` | proven | 業界動向・lab 横断調査。score はフィードに無いので created のみ＝新着順／✨枠で扱う |
 | 少数派 sspai | `https://sspai.com/feed`（RSS） | `pubDate` | proven | 消費者寄り tech だが AI ワークフロー記事が出る |
 | IT之家 ithome | `https://www.ithome.com/rss/`（RSS） | `pubDate` | proven | 速報系 tech ニュース。AI/モデル告知を拾う |
-| 掘金/Juejin | recommend API は POST ルートで頻繁に変わる | — | probe | GET で取れなければ grey 扱い |
+| 掘金/Juejin | recommend API は POST ルートで頻繁に変わる | - | probe | GET で取れなければ grey 扱い |
 
 RSS（36氪・少数派・IT之家）は score を持たないので、velocity の分子が無い＝created だけで新着順に並べ、勢い判定は付けず「✨新着・勢い未確定」枠で出す。score を持つのは V2EX(replies) と Bilibili(view/like)。
 
@@ -54,7 +54,7 @@ RSS（36氪・少数派・IT之家）は score を持たないので、velocity 
 
 pre-ranked の単眼ランキングで per-item の信頼できるタイムスタンプ無し。固有名・検索語の発見にだけ使う。
 
-- 微博热搜 — `m.weibo.cn` の hot 系は visitor passport へ 302（認証壁）で直叩き不可。固有名の発見に使うなら Gemini 橋経由か、トレンド語を拾って他火元へ展開
+- 微博热搜: `m.weibo.cn` の hot 系は visitor passport へ 302（認証壁）で直叩き不可。固有名の発見に使うなら Gemini 橋経由か、トレンド語を拾って他火元へ展開
 - 知乎热榜 / 百度热搜 / 今日头条
 
 ## 人手枠（fetch 対象外・あなた個人の辺境アクセス）

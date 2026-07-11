@@ -1,22 +1,22 @@
 ---
 name: zeitgeist
-description: 問いをまだ持たない「探索」のためのフィード生成 — fetch.py で多火元から数百件の firehose を集めて velocity で選抜した feed.html を焼き、指定があれば「目」（解釈の角度。トピック絞りではない）で同じプールを読み直す。拾った hit を登録した主要 repo の実装に当てる consult（適用相談）も持つ。トリガー: 「zeitgeist」「今の勢い」「最近何が起きてる」「いろんな目で見せて」「これを<repo>に当てて」「適用相談」。特定の問いに答える検索ではない（それは素の WebSearch/WebFetch）。嗜好の保存・学習・既読管理は一切しない。
+description: 問いをまだ持たない「探索」のためのフィード生成: fetch.py で多火元から数百件の firehose を集めて velocity で選抜した feed.html を焼き、指定があれば「目」（解釈の角度。トピック絞りではない）で同じプールを読み直す。拾った hit を登録した主要 repo の実装に当てる consult（適用相談）も持つ。トリガー: 「zeitgeist」「今の勢い」「最近何が起きてる」「いろんな目で見せて」「これを<repo>に当てて」「適用相談」。特定の問いに答える検索ではない（それは素の WebSearch/WebFetch）。嗜好の保存・学習・既読管理は一切しない。
 ---
 
-## 分業 — 網羅はスクリプト、判断は LLM
+## 分業: 網羅はスクリプト、判断は LLM
 
-網羅（数百件）は fetch.py が決定論的にやる。あなたを fetch パイプラインにしない — WebFetch 要約経由は量が context コストに比例し取りこぼす。非日本語題名の日本語グロス（title_ja）も網羅なので fetch.py が build 中に gtx で一括翻訳する（kana を持たない＝非日本語）。あなたの仕事は whats_new 注釈・レンズ読み・WebSearch 広さ撃ち・上位の title_ja 誤訳補正だけ（300件を訳し直さない）。server は立てない — 静的な feed.html を `open` で開くだけ。
+網羅（数百件）は fetch.py が決定論的にやる。あなたを fetch パイプラインにしない: WebFetch 要約経由は量が context コストに比例し取りこぼす。非日本語題名の日本語グロス（title_ja）も網羅なので fetch.py が build 中に gtx で一括翻訳する（kana を持たない＝非日本語）。あなたの仕事は whats_new 注釈・レンズ読み・WebSearch 広さ撃ち・上位の title_ja 誤訳補正だけ（300件を訳し直さない）。server は立てない: 静的な feed.html を `open` で開くだけ。
 
-反 SNS 線: クリック・既読・pick を一切記録しない。既読 dedup も入れない（古いホットは velocity で自然に沈む）。pickup は人間の目だけがやる。SNS の毒は量ではなく「あなた向け最適化」— 量を増やすのは可、挙動 state を持つのは不可。
+反 SNS 線: クリック・既読・pick を一切記録しない。既読 dedup も入れない（古いホットは velocity で自然に沈む）。pickup は人間の目だけがやる。SNS の毒は量ではなく「あなた向け最適化」: 量を増やすのは可、挙動 state を持つのは不可。
 
 ## 実行手順
 
-1. `python3 ~/.claude/skills/zeitgeist/fetch.py` — feed.json＋feed.html を上書きし、digest（源別件数・velocity top 40・fresh 上位）を stdout に出す。
-2. digest の top 40 から上位 ~30 件に whats_new（一言で何が新しい）を書く。タイトルと自分の知識で足りるものはそのまま、不明瞭なものだけ WebFetch。明白なスパム（中転站プロモ・bot 臭 repo 等）は whats_new に ⚠ を付ける。非日本語題名の title_ja は fetch.py が既に打っている（digest に 〔…〕 で出る）— 上位で MT が明らかに誤訳・意味不明な項目だけ notes.json の annotations に title_ja を入れて上書きする。
+1. `python3 ~/.claude/skills/zeitgeist/fetch.py`: feed.json＋feed.html を上書きし、digest（源別件数・velocity top 40・fresh 上位）を stdout に出す。
+2. digest の top 40 から上位 ~30 件に whats_new（一言で何が新しい）を書く。タイトルと自分の知識で足りるものはそのまま、不明瞭なものだけ WebFetch。明白なスパム（中転站プロモ・bot 臭 repo 等）は whats_new に ⚠ を付ける。非日本語題名の title_ja は fetch.py が既に打っている（digest に 〔…〕 で出る）: 上位で MT が明らかに誤訳・意味不明な項目だけ notes.json の annotations に title_ja を入れて上書きする。
 3. レンズ指定があれば feed.json の title プール全体を Read し、各目で読み直して lens ブロックを作る（後述）。
 4. scratchpad に notes.json を書き `python3 ~/.claude/skills/zeitgeist/fetch.py merge <path>` で合流する（feed.html も焼き直る）。
 5. `open ~/.claude/skills/zeitgeist/feed.html` でブラウザに出す。
-6. ターミナルには digest だけ返す: top 10 前後（題・一言・velocity 根拠）＋件数＋取得失敗＋feed.html を開いた旨。300件をターミナル表にしない — 本体はブラウザ。勢い記号（🔥/📈 等）は付けない — velocity 降順の並びと根拠の数字が既に序列を語る。
+6. ターミナルには digest だけ返す: top 10 前後（題・一言・velocity 根拠）＋件数＋取得失敗＋feed.html を開いた旨。300件をターミナル表にしない: 本体はブラウザ。勢い記号（🔥/📈 等）は付けない: velocity 降順の並びと根拠の数字が既に序列を語る。
 
 notes.json の形（title_ja は上位の誤訳補正のときだけ・任意）:
 ```json
@@ -27,12 +27,12 @@ notes.json の形（title_ja は上位の誤訳補正のときだけ・任意）
 
 ## 源
 
-- 鮮度バックボーン = fetch.py。エンドポイント・閾値・件数ノブはすべて fetch.py の SOURCES と定数にある。源の追加は fetcher 関数を1つ足す — 条件は score＋per-item timestamp が無認証の公開口で取れること。timestamp を出さない trending 口（Mastodon trends 等）は入れない＝単眼ランキングの混入。score を持たない口は fresh 軸にしかならないので原則見送り（例外はオーナー指名で個別採用、詳細は _dev/decisions）。地域を足す第一手は当地の Lemmy インスタンス — 同一 API で score+timestamp が揃う。
+- 鮮度バックボーン = fetch.py。エンドポイント・閾値・件数ノブはすべて fetch.py の SOURCES と定数にある。源の追加は fetcher 関数を1つ足す: 条件は score＋per-item timestamp が無認証の公開口で取れること。timestamp を出さない trending 口（Mastodon trends 等）は入れない＝単眼ランキングの混入。score を持たない口は fresh 軸にしかならないので原則見送り（例外はオーナー指名で個別採用、詳細は _dev/decisions）。地域を足す第一手は当地の Lemmy インスタンス: 同一 API で score+timestamp が揃う。
 - CN 火元の対象リスト・作法は cn-search の reference/sources.md が所有（V2EX はそのうち per-item タイムスタンプ露出の1つ）。
-- 広さ = WebSearch。固定 API の外、ロングテールのブログ・非定番ドメインへ目を増やす方向で、鮮度の土台にはしない。レンズの角度をクエリにして出し惜しみせず複数本撃つ — 広さは量で稼ぐ。拾ったものは lens ブロックの items に入れる。
+- 広さ = WebSearch。固定 API の外、ロングテールのブログ・非定番ドメインへ目を増やす方向で、鮮度の土台にはしない。レンズの角度をクエリにして出し惜しみせず複数本撃つ: 広さは量で稼ぐ。拾ったものは lens ブロックの items に入れる。
 - 広さ補助 = Antigravity（Gemini）。CN・動画系を撃つ機構（撃ち方・受け方・承認 grant・cache パス）は cn-search が所有。広さの一手としてそれを呼ぶ。
 
-## consult（適用相談）— hit を登録 repo の実装に当てる
+## consult（適用相談）: hit を登録 repo の実装に当てる
 
 feed は「問いを持たない探索」だが、拾った hit を「自分の主要 repo に効くか」まで接地するのが consult。feed とは別レイヤ・後段の判断で、feed 本体には一切影響しない。登録 repo で feed を並べ替え・強調しない ── それは personalization ＝反 SNS 線に抵触する。consult は人が目で拾った hit にだけ後段でかける（pickup は人間の目、線は SKILL 冒頭のまま）。
 
@@ -56,7 +56,7 @@ feed は「問いを持たない探索」だが、拾った hit を「自分の�
 
 ## velocity
 
-velocity = score / 経過h。絶対人気より velocity 優先 — 絶対 score トップは既に主流＝枠の中、velocity はまだ飽和前＝枠の外に残りやすい。正規化・減衰・fresh 振り分けの計算はすべて fetch.py が持ち、digest の why_now にそのまま出る（あなたは再計算しない）。score か timestamp を持たない源は順位付けせず fresh（新着・勢い未確定）へ。stateless — 履歴を持たず、古いホットは経過で自然に沈む。
+velocity = score / 経過h。絶対人気より velocity 優先: 絶対 score トップは既に主流＝枠の中、velocity はまだ飽和前＝枠の外に残りやすい。正規化・減衰・fresh 振り分けの計算はすべて fetch.py が持ち、digest の why_now にそのまま出る（あなたは再計算しない）。score か timestamp を持たない源は順位付けせず fresh（新着・勢い未確定）へ。stateless: 履歴を持たず、古いホットは経過で自然に沈む。
 
 ## 目（レンズ）= 解釈の角度、トピックではない
 

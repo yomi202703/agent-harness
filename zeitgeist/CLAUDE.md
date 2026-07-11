@@ -1,4 +1,4 @@
-# CLAUDE.md — zeitgeist(探索フィード skill)保守スコープ
+# CLAUDE.md: zeitgeist(探索フィード skill)保守スコープ
 
 ここは zeitgeist の開発/保守ホーム。運用仕様(実行手順・レンズ・velocity・源列挙)は SKILL.md が一次記述 ── ここには保守時に次の session が間違える「器の不変条件」だけ置く。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 

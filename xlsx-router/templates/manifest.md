@@ -10,8 +10,8 @@
 |---|---|---|---|---|
 | <sheet1> | 11×21 / 18マージ | html | 187/187 | `<slug1>.html` |
 | <sheet2> | 60×32 / 147マージ | html (図形あり) | 232/232 | `<slug2>.html` |
-| <sheet3> | 3862×11 | sqlite | — | `<slug3>.sqlite` |
-| <sheet4> | 7472×3 | sqlite | — | `<slug4>.sqlite` |
+| <sheet3> | 3862×11 | sqlite | - | `<slug3>.sqlite` |
+| <sheet4> | 7472×3 | sqlite | - | `<slug4>.sqlite` |
 
 ## Detected relationships (heuristic)
 
@@ -19,7 +19,7 @@
 
 - `<slug3>.sqlite` と `<slug4>.sqlite` に共通カラム候補: `プランコード`
   - 推定JOIN: `SELECT * FROM <table3> JOIN <table4> USING (プランコード)`
-  - 備考: heuristic — 人間確認が必要
+  - 備考: heuristic - 人間確認が必要
 
 ## Notes
 

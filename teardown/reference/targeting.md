@@ -1,4 +1,4 @@
-# Targeting and stop conditions — where mining pays, when to stop
+# Targeting and stop conditions: where mining pays, when to stop
 
 Read this when scoping a mechanism or scars run: before choosing what to grep, and at each subsystem boundary when deciding whether to continue. Grounded in measured yield (external binary runs promoted 3→4→3→1 per run, all weight ≤0.5; one own-repo bugfix capture promoted 12 at weight 1.0).
 
@@ -12,7 +12,7 @@ Track new promotions per subsystem as the run proceeds. After two consecutive su
 
 ## Dedup before authoring
 
-Before writing a candidate, check whether it merely corroborates an existing entry's guard invariant (the dedup rule in `schema.md`). If it does, merge it as an occurrence on the existing entry; do not author a new candidate — authoring first and letting the reviewer catch the duplicate wastes a review cycle.
+Before writing a candidate, check whether it merely corroborates an existing entry's guard invariant (the dedup rule in `schema.md`). If it does, merge it as an occurrence on the existing entry; do not author a new candidate: authoring first and letting the reviewer catch the duplicate wastes a review cycle.
 
 ## Spend effort by evidence-type ROI
 

@@ -12,20 +12,20 @@ description: 結論を後で再現・検証する必要がある重い web 調�
 論文・研究ベースのトピックでのみ、Phase 1a・3 で OpenAlex (`api.openalex.org`) を WebFetch で叩く。技術選定・製品比較など査読文献が一次にならない種類では起動しない。
 素の HTTP GET で JSON が返るので新規ツール不要。全 URL に `&mailto=your-email@example.com`（polite pool）を付ける。
 
-## Phase 1a — 並列メタスイープ
+## Phase 1a: 並列メタスイープ
 
 Agent ツールで Explore 型 subagent を複数本並列起動。各 subagent への prompt:
 ```
 WebSearchして「{クエリ}」。URL / title / 1行 snippet の表だけ返す。
 ```
 
-### Step 0 — 語彙ブートストラップ
+### Step 0: 語彙ブートストラップ
 
 ```
 WebSearchして「{トピックの素朴な言い換え}」。URL / title だけ 15-20 件返す。
 ```
 
-### Step 1 — 精密スイープ（並列）
+### Step 1: 精密スイープ（並列）
 
 クエリ設計:
 - 2 軸に割る（年トークンで標準解を隠さないため）:
@@ -48,14 +48,14 @@ https://api.openalex.org/works?search={topic}&filter=from_publication_date:2026-
 
 Checkpoint: 鮮度・canonical 両軸を撃ったか／収穫した用語で組んだか／言語配分は適切かを自問し、欠けがあれば 1 度だけ追補。
 
-## Phase 1b — アンカー fetch（条件付き、最大 1 件）
+## Phase 1b: アンカー fetch（条件付き、最大 1 件）
 
 バッファに以下があれば 1 件だけ WebFetch、無ければスキップ:
 - タイトルに `survey` / `overview` / `awesome-` / `guide` / `comprehensive`
 - 公式 doc のインデックス
 - 発行日 1 年以上前のサーベイは対象外
 
-## Phase 1c — Adversarial Sweep（必須）
+## Phase 1c: Adversarial Sweep（必須）
 
 ```
 あなたは fact-checker です。「{主張}」の真偽を中立的に検証してください。
@@ -79,7 +79,7 @@ URL / title / 1行 snippet の表だけ返す。賛成・反対・不明を区�
 
 Checkpoint: 反対論が本当に独立 critique か（擁護記事内の小さな注意書きを critique と誤認していないか）を自問。もし fact-checker が「賛成方向に固まった、反論なし」と返した場合、Phase 3 で明示的に「反証 fetch」を 1 件追加すること。
 
-## Phase 2 — 未知語解決（必須）
+## Phase 2: 未知語解決（必須）
 
 Phase 1 結果を見て自問:
 1. 自分が知らない固有名詞・術語はあるか
@@ -90,7 +90,7 @@ Phase 1 結果を見て自問:
 未知語解決は定義取得が目的なので、canonical 軸（日付なし）を既定にする（1a の鮮度軸と逆）。新語で定義が出ないときだけ literal 2026-MM を付けて鮮度軸へ。
 Checkpoint: 未解決語をリストアップして「これは本当に既知か、雰囲気で既知扱いしていないか」を再自問。
 
-## Phase 3 — Atomic Claim Extraction + Per-Claim Corroboration
+## Phase 3: Atomic Claim Extraction + Per-Claim Corroboration
 
 ### Step 1: Atomic Claim 抽出
 
@@ -137,7 +137,7 @@ Checkpoint: 各 claim の supporting_sources が本当に独立か（同じ著�
 
 抽出内容: ベンチ数値 / バージョン / 日付 / 相対表現（「現在は推奨されない」「以前は X だったが今は Y」）/ 対立点（Phase 1c の反対論との衝突）。
 
-## Phase 3.5 — Evidence Sufficiency Gate
+## Phase 3.5: Evidence Sufficiency Gate
 
 - Gap: 問いの全側面に証拠があるか
 - Corroboration: 各 claim が stakes に応じた独立 source 数を満たすか
@@ -150,7 +150,7 @@ NG が残る限り Phase 4 に進まない。WebFetch 予算なし → 解決す
 
 例外: stakes=high の claim を 3 source で裏取りできない場合、強制的に `contested` or `unverified` タグを付けて進む（捏造で埋めない）。
 
-## Phase 4 — 構造化出力
+## Phase 4: 構造化出力
 
 ```
 ## 結論

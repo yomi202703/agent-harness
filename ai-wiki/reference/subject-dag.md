@@ -25,7 +25,7 @@ Invoke via `python3 ~/.claude/skills/ai-wiki/scripts/dispatcher.py <cmd> [args]`
 
 1. 全 tree を自分で読む。見出し + ROOT + 各節の「だから次の問題」+ 本文。出所を grep で済ませない。
 2. トポロジーを発見する (押し付けない)。形はフィールドが決める。実例: 計量経済学=収斂 (多数の問題→1 標準)、産業関係論=拡散 (1 核→5 領域、再収斂せず)、産業組織論=基準+逸脱 (需給を合流させ基準→逸脱を枝で)。同じ表現が分野ごとに逆の地形を映すのが価値。一本道に潰さない。
-3. 疎な骨格ノードへ再切断。章と 1 対 1 にしない — 散った一問題を merge、一章の別問題を split。各ノード `desc` は参照ゼロの数行、`trees` に出所 tree (複数可) を配線。
+3. 疎な骨格ノードへ再切断。章と 1 対 1 にしない: 散った一問題を merge、一章の別問題を split。各ノード `desc` は参照ゼロの数行、`trees` に出所 tree (複数可) を配線。
 4. エッジを問題構造で張る。`kind`: `flow` (論理の本筋) / `join` (合流=複数親、木で描けない核) / `fan` (分岐・拡散) / `cross` (枝間に残る細い共有の糸) / `dissolve` (消滅)。`label` 任意。
 5. 決定論的レイアウト。`layer` (縦=論理段) と `col` (横) を手で置く。背骨 + 分岐/合流で、force 配置の毛玉を避ける。同層の水平エッジは避ける。
 6. `maps/<slug>-dag.json` を書く → `subject-dag-validate <slug>` で検査 → `subject-dag-render <slug>` で HTML 生成 (`maps/_index.md` も自動更新)。一覧 `maps/_index.md` のリンクから外部ブラウザで開く。

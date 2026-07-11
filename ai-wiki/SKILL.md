@@ -9,7 +9,7 @@ description: Personal study vault (`~/ai-wiki/`) for learning from educational s
 
 1. narrative trees are the primary content unit, and the user's read surface is the tree rendered through chat. Do not file-ize concept definitions.
 2. Source is the single source of truth. `sources/` pages are never overwritten. 
-3. Wikilinks are the primary currency. Unresolved `[[slug]]` renders as Obsidian "unresolved" — acceptable and normal.
+3. Wikilinks are the primary currency. Unresolved `[[slug]]` renders as Obsidian "unresolved" - acceptable and normal.
 4. narrative tree = working hypothesis. No citations / confidence tags in tree bodies. Verification is the machine's job. 
 
 ## Vault layout
@@ -23,7 +23,7 @@ description: Personal study vault (`~/ai-wiki/`) for learning from educational s
 ├── derivations/_index.md     # auto-generated, grouped by anchor narrative
 ├── derivations/_targets/<src>.md  # derivation-scan manifests (台帳)
 ├── notes/<slug>.md           # friction-driven, user-curated (lazy-created)
-├── maps/<subject>-dag.json   # 教科 DAG (俯瞰地図) の真実源 — 手書き (LLM authoring)
+├── maps/<subject>-dag.json   # 教科 DAG (俯瞰地図) の真実源 - 手書き (LLM authoring)
 ├── maps/<subject>-dag.html   # 上記から subject-dag-render が生成する静的 SVG ビュー (file:// 可)
 ├── maps/_index.md            # auto-generated 全マップ一覧表 (file:// リンク, 外部ブラウザで開く)
 ├── index.md                  # auto-generated stats + dead links

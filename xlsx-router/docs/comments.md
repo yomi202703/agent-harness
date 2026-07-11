@@ -8,15 +8,15 @@ the cell value, in the same `<span class="anno">` used for shape notes).
 
 Excel has two, and a workbook can mix them:
 
-- **Legacy comments / メモ** — `xl/comments{N}.xml`, linked from the sheet's
+- Legacy comments / メモ: `xl/comments{N}.xml`, linked from the sheet's
   `.rels` (rel type ending `/comments`). Author comes from the file's
   `<authors>` list by `authorId`. openpyxl can read these via `cell.comment`,
   but we parse the OOXML directly (same posture as `xlsx_drawings.py`) to
   control dedup and author resolution ourselves.
-- **Threaded comments / スレッドコメント** — `xl/threadedComments/threadedComment{N}.xml`
+- Threaded comments / スレッドコメント: `xl/threadedComments/threadedComment{N}.xml`
   (rel type ending `/threadedComment`). Each `<threadedComment>` carries a
   `personId`; display names live in `xl/persons/person*.xml`. A thread is
-  several `<threadedComment>` elements sharing one `ref` — kept in document
+  several `<threadedComment>` elements sharing one `ref` - kept in document
   order so root→reply reads correctly.
 
 ## Threaded-wins dedup
@@ -36,10 +36,10 @@ to the trailing `<ul class="drawings">` list as `〔コメント <ref>: …〕`.
 
 ## Coverage & limits
 
-- The faithfulness hard gate checks source **cell values** only. Comments are
-  additive and not gated — same as shape text. The manifest reports
+- The faithfulness hard gate checks source cell values only. Comments are
+  additive and not gated, same as shape text. The manifest reports
   `comment_count` per HTML sheet so their presence is visible.
-- **Huge (SQLite-path) sheets**: comments are not carried into materialization.
+- Huge (SQLite-path) sheets: comments are not carried into materialization.
   The manifest flags `comments_dropped: true` (and logs a `[warn]`). Read such a
   sheet's comments directly with `xlsx_comments.py <file> --sheet "<sheet>"` if
   they matter.
