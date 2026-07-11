@@ -52,9 +52,13 @@ import re, sys
 src_path, outdir, cap = sys.argv[1], sys.argv[2], int(sys.argv[3])
 text = open(src_path, encoding='utf-8', errors='surrogatepass').read()
 # longest-first の交替 ── <= を < が食う overlap を tokenizer 的に防ぐ。挙動を変えるが構文を壊しにくい演算子に限る。
-MASTER = re.compile(r'===|!==|<=|>=|==|!=|&&|\|\||<|>|\btrue\b|\bfalse\b|\bTrue\b|\bFalse\b|\band\b|\bor\b')
+# C系(比較/論理/真偽値)に加え shell の test 演算子(-eq/-ne/-lt.. -z/-n)も ── ivy の harness 層は大半が
+# shell スクリプトで、分岐は [ "$x" -eq 0 ] 型。前後空白/括弧を lookaround で要求し token 誤爆を防ぐ(dogfood 発・decisions 2026-07-11)。
+MASTER = re.compile(r'===|!==|<=|>=|==|!=|&&|\|\||<|>|\btrue\b|\bfalse\b|\bTrue\b|\bFalse\b|\band\b|\bor\b'
+                    r'|(?<=[\s(])-(?:eq|ne|lt|le|gt|ge|z|n)(?=[\s)])')
 REPL = {'===':'!==','!==':'===','<=':'>','>=':'<','==':'!=','!=':'==','&&':'||','||':'&&',
-        '<':'>','>':'<','true':'false','false':'true','True':'False','False':'True','and':'or','or':'and'}
+        '<':'>','>':'<','true':'false','false':'true','True':'False','False':'True','and':'or','or':'and',
+        '-eq':'-ne','-ne':'-eq','-lt':'-ge','-ge':'-lt','-gt':'-le','-le':'-gt','-z':'-n','-n':'-z'}
 n = 0
 for m in MASTER.finditer(text):
     tok = m.group()
