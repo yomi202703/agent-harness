@@ -10,7 +10,7 @@ description: 結論を後で再現・検証する必要がある重い web 調�
 ## 学術トピック判定
 
 論文・研究ベースのトピックでのみ、Phase 1a・3 で OpenAlex (`api.openalex.org`) を WebFetch で叩く。技術選定・製品比較など査読文献が一次にならない種類では起動しない。
-素の HTTP GET で JSON が返るので新規ツール不要。全 URL に `&mailto=redacted@example.com`（polite pool）を付ける。
+素の HTTP GET で JSON が返るので新規ツール不要。全 URL に `&mailto=your-email@example.com`（polite pool）を付ける。
 
 ## Phase 1a — 並列メタスイープ
 
@@ -42,7 +42,7 @@ subagent 戻り値を本体 context に集約。
 
 学術トピックなら追加軸: 次の WebFetch を 2 本足す。
 ```
-https://api.openalex.org/works?search={topic}&filter=from_publication_date:2026-01-01&sort=publication_date:desc&per_page=10&mailto=redacted@example.com
+https://api.openalex.org/works?search={topic}&filter=from_publication_date:2026-01-01&sort=publication_date:desc&per_page=10&mailto=your-email@example.com
 ```
 戻り値から `title` / `id` / `doi` / `publication_date` / `cited_by_count` を拾い、他の検索結果と同じバッファに入れる。
 
@@ -126,8 +126,8 @@ for each claim in atomic_claims:
 
 学術なら独立性補強（OpenAlex 被引用）: high/medium の論文 claim は OpenAlex で当該 work を引き、citing works を独立 source 候補にする。
 ```
-https://api.openalex.org/works?filter=doi:{doi}&mailto=redacted@example.com   # cited_by_count / cited_by_api_url
-{cited_by_api_url}&per_page=5&mailto=redacted@example.com                       # citing works
+https://api.openalex.org/works?filter=doi:{doi}&mailto=your-email@example.com   # cited_by_count / cited_by_api_url
+{cited_by_api_url}&per_page=5&mailto=your-email@example.com                       # citing works
 ```
 著者・組織が異なる citing works のみ独立に数える（自己引用は除外＝Phase 3 Step 1 の独立定義）。
 
