@@ -1,6 +1,8 @@
 // scripts/repro_gate.sh(bug-hunt の PoC オラクル gate)を実 git repo + worktree で検証する。
 // 3判定を実射: fix-confirmed(base 再現→HEAD 解消)・repro-only(base 再現・HEAD 未修正)・
 // not-reproduced(未改変 base で再現しない=自作/幻覚 → fail)。tmux/claude には依存しない軽量 e2e。
+// さらに error/guard の3分岐も実射: 引数不足の usage(exit 64)・poc_path 不在の GATE error(exit 2)・
+// base_ref 未解決の GATE error(exit 2)── 出力と exit code の両方を分岐ごとに assert する。
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -61,7 +63,26 @@ try {
   const r3 = run(w3)
   assert(r3.status === 1 && /not-reproduced/.test(r3.stdout), `expected not-reproduced fail, got status=${r3.status} out=${r3.stdout}`)
 
-  console.log('REPRO GATE FAKE OK — fix-confirmed pass, repro-only pass, not-reproduced blocked')
+  // 4. usage エラー: 引数不足(run_cmd 欠落)→ stderr に usage 文言・exit 64
+  const r4 = spawnSync('sh', [gate, repo, 'poc.mjs'], { encoding: 'utf8' })
+  assert(r4.status === 64 && /usage: sh scripts\/repro_gate\.sh/.test(r4.stderr),
+    `expected usage error exit 64, got status=${r4.status} err=${r4.stderr}`)
+
+  // 5. poc_path 不在: worktree はあるが poc ファイルが無い → GATE error(poc_path 不在)・exit 2
+  const w5 = mkWt('nopoc') // poc.mjs を書かない
+  const r5 = run(w5)
+  assert(r5.status === 2 && /GATE: error \(poc_path 不在: poc\.mjs\)/.test(r5.stdout),
+    `expected poc_path 不在 error exit 2, got status=${r5.status} out=${r5.stdout}`)
+
+  // 6. base_ref 未解決: poc はあるが branch.<b>.base 未設定 かつ 第4引数なし → GATE error(base_ref 未解決)・exit 2
+  const w6 = path.join(root, 'nobase')
+  git(repo, 'worktree', 'add', '-q', '-b', 'ade/nobase', w6, 'HEAD') // mkWt と違い base config を焼かない
+  writeFileSync(path.join(w6, 'poc.mjs'), POC) // poc_path 存在チェック(step 5 の分岐)を通す
+  const r6 = run(w6)
+  assert(r6.status === 2 && /GATE: error \(base_ref 未解決/.test(r6.stdout),
+    `expected base_ref 未解決 error exit 2, got status=${r6.status} out=${r6.stdout}`)
+
+  console.log('REPRO GATE FAKE OK — fix-confirmed pass, repro-only pass, not-reproduced blocked, usage/poc-missing/base-unresolved errors caught')
 } finally {
   try { rmSync(root, { recursive: true, force: true }) } catch {}
 }
