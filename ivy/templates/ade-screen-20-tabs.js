@@ -199,6 +199,17 @@ function closeTab(lay, gid, i){
   }
   commitFocus(lay);   // 閉じた後に active になったタブの worktree へ追従
 }
+/* ペインごと閉じる(タブが無い空ペイン・分割の後始末)── そのペインの全タブの pane cache を掃除して
+   leaf を木から外し、兄弟が全面を取る。最後の1枚は残す。 */
+function closePane(lay, gid){
+  if (Object.keys(lay.groups).length <= 1) return;
+  var g = lay.groups[gid];
+  if (g) g.tabs.forEach(function(t){ if (paneCache[t.id]){ paneCache[t.id].remove(); delete paneCache[t.id]; } });
+  delete lay.groups[gid];
+  lay.node = removeLeaf(lay.node, gid);
+  if (lay.focus === gid) lay.focus = Object.keys(lay.groups)[0];
+  commitFocus(lay);
+}
 function splitPane(lay, gid, direction){
   var ngid = newGid(lay);
   lay.groups[ngid] = {tabs: [], active: -1};
@@ -442,6 +453,13 @@ function renderLeaf(lay, gid){
   plus.type = 'button'; plus.title = 'New tab';
   plus.onclick = function(){ newTabMenu(plus, lay, gid); };
   strip.appendChild(plus);
+  /* ペインを閉じる ── 分割で空ペインが残った時にも消せるよう、strip に常時出す(最後の1枚だけは残す)*/
+  if (Object.keys(lay.groups).length > 1){
+    var closep = el('button', 'wb-plus', adeIcon('x', 14));
+    closep.type = 'button'; closep.title = 'Close pane (このペインを閉じる)';
+    closep.onclick = function(){ closePane(lay, gid); };
+    strip.appendChild(closep);
+  }
   leaf.appendChild(strip);
   var body = el('div', 'wb-body');
   /* drop ゾーン(orca resolveDropZone: 中央=移動 / 端 1/3・上下=分割)*/

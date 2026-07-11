@@ -310,7 +310,6 @@ A.refreshPorts = function(){
     A.ports = j.ports || [];
     if (A.mounted && A.visible()){
       if (A.renderStatusbar) A.renderStatusbar();
-      if (A.rightTab === 'ports' && A.rightOpen && A.view === 'terminal' && A.renderRightbar) A.renderRightbar();
     }
   }).catch(function(){});
 };
@@ -340,20 +339,16 @@ function mount(){
       '<span class="o-app-name">ADE</span>' +
       '<span style="flex:1"></span>' +
       '<span id="oViewBtns"></span>' +
-      '<button type="button" class="o-tbtn" id="oRbToggle" title="Toggle right sidebar">' + adeIcon('panel-right', 16) + '</button>' +
     '</div>' +
     '<div class="o-main">' +
       '<div id="oSidebar"></div>' +
       '<div class="o-gutter-x" id="oSbGutter"></div>' +
       '<div class="o-center" id="oCenter"></div>' +
-      '<div class="o-gutter-x" id="oRbGutter"></div>' +
-      '<div id="oRightbar"></div>' +
     '</div>' +
     '<div class="o-statusbar" id="oStatusbar"></div>';
   A.els = {
     sidebar: document.getElementById('oSidebar'),
     center: document.getElementById('oCenter'),
-    rightbar: document.getElementById('oRightbar'),
     statusbar: document.getElementById('oStatusbar'),
     viewBtns: document.getElementById('oViewBtns'),
   };
@@ -362,14 +357,8 @@ function mount(){
     try{ localStorage.setItem('ade-sb', A.sidebarOpen ? '1' : '0'); }catch(e){}
     A.renderAll();
   };
-  document.getElementById('oRbToggle').onclick = function(){
-    A.rightOpen = !A.rightOpen;
-    try{ localStorage.setItem('ade-rb', A.rightOpen ? '1' : '0'); }catch(e){}
-    A.renderAll();
-  };
-  /* サイドバー幅ドラッグ(orca: 220-500px、右: 220px-) */
+  /* サイドバー幅ドラッグ(orca: 220-500px)── 右サイドバーは撤去(owner 2026-07-11)*/
   installXDrag(document.getElementById('oSbGutter'), A.els.sidebar, 220, 500, 'ade-sbw');
-  installXDrag(document.getElementById('oRbGutter'), A.els.rightbar, 220, 900, 'ade-rbw', true);
   /* view 切替ボタン(orca の activeView: terminal/tasks/automations/activity) */
   renderViewBtns();
   A.installKeys();     // 20-tabs が定義
@@ -437,12 +426,8 @@ A.renderAll = function(){
   if (A.state) A._sig = stateSig(A.state);   // 直後の poll が二重描画しないように
   A.els.sidebar.style.display = A.sidebarOpen ? '' : 'none';
   document.getElementById('oSbGutter').style.display = A.sidebarOpen ? '' : 'none';
-  var showRight = A.rightOpen && A.view === 'terminal';
-  A.els.rightbar.style.display = showRight ? '' : 'none';
-  document.getElementById('oRbGutter').style.display = showRight ? '' : 'none';
   if (A.renderSidebar) A.renderSidebar();
   if (A.renderCenter) A.renderCenter();
-  if (A.renderRightbar && showRight) A.renderRightbar();
   if (A.renderStatusbar) A.renderStatusbar();
 };
 
