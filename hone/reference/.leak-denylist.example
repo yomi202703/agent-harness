@@ -1,0 +1,11 @@
+# leak_scan denylist ── 自分固有の語(実名・勤務先・顧客名など)を1行1語で。
+# generic パターン(email/path/secret)では拾えない固有名詞をここに置くと DENY で fail 検出される。
+# 使い方: cp .leak-denylist.example .leak-denylist して下に実値を書く。
+# ★ .leak-denylist(実ファイル)は PII そのものなので必ず gitignore すること(.example だけ追跡)。
+#
+# 記入例(コメントを外して実値に置き換える):
+# 山田太郎
+# ヤマダタロウ
+# Taro Yamada
+# 株式会社サンプル
+# 過去に扱った顧客名

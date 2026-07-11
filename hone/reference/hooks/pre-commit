@@ -1,0 +1,24 @@
+#!/bin/sh
+# hone leak-check ── pre-commit hook。staged 集合に PII/secret/実データが無いか検査し、
+# fail(exit 1)なら commit を止める。warn(binary データ)は通す。
+# 導入: このファイルを .git/hooks/pre-commit に置く(cp + chmod +x)か、
+#       git config core.hooksPath skills/hone/reference/hooks で丸ごと有効化(git-init.md 参照)。
+# 緊急で迂回: git commit --no-verify
+
+SCAN=""
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+for cand in \
+  "$top/skills/hone/reference/leak_scan.sh" \
+  "$HOME/.claude/skills/hone/reference/leak_scan.sh"; do
+  [ -f "$cand" ] && { SCAN="$cand"; break; }
+done
+[ -z "$SCAN" ] && { echo "leak-check: leak_scan.sh 不在 ── skip"; exit 0; }
+
+sh "$SCAN" --staged || {
+  echo ""
+  echo "leak-check: commit を中止 ── 上の hit を処置してから再 commit"
+  echo "  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 leak-ok"
+  echo "  緊急で通す時のみ: git commit --no-verify"
+  exit 1
+}
+exit 0
