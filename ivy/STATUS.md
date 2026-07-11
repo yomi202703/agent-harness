@@ -2,6 +2,12 @@
 
 ## 現在地(2026-07-11)
 ivy = 単体完結の統合ワークベンチ(:8090)、dogfooding 中。到達点:
+- ADE 画面の簡素化(owner 2026-07-11)── 「走る worker を見る覗き窓」へ絞り込み: 右サイドバー(Explorer/検索/
+  Source Control/Ports パネル/Agents)撤去・画面分割の完全廃止(タブのみ・常に全画面の単一 leaf・flattenLayout が
+  旧分割木も畳む)・通知/未読/attention glow/activity view 撤去・IVY↔ADE 同一ページトグル廃止で /ade 独立 URL 化
+  (端末は macOS クリップボード連携 = tmux mouse on + pbcopy copy-pipe-no-clear)。撤去に伴う死にコード
+  (renderRightbar/renderSourceControl/renderPortsPanel・split-tree の eachLeaf/replaceLeaf/renderNode split 分岐・
+  no-op の A.unread 散在・dead CSS〔rb-/ex-/sr-/ac-/screen-tab〕)は hone 到達性/残骸パスで掃いた(decisions 参照)。
 - test-forge harness の試作(2026-07-11・bug-hunt の構造的双子)── owner「世の中の色々なハーネスから次に足すべきは」を /implement で現状把握 →/deep-strict で harness の地形を一次資料で精査(6候補を ivy 不変条件で足切り)。生き残り筆頭 = テスト生成×変異オラクル。芯は bug-hunt と同じ「値打ちは書く側でなく殺す側(filter)に宿る」── LLM 生成テストは現挙動を写して欠陥を検出しない(TOGA で assertion 47%/exception 81% 偽陽性)。gap = テスト領域のオラクル(変異スコア)。実装 = scripts/mutate_gate.sh(repro_gate の反転・二相・stdlib python 最小変異器・mutmut 非依存で単体完結・4判定 oracle-strong/vacuous/fails-on-correct/error)+ templates/mutant-adversary-prompt.md(反証専任)+ tests/mutate_gate_fake.ts(実射で4判定)を .ivy/gate.sh 連結 + SKILL/architecture/decisions + logic-testforge view。daemon 無改変。却下候補と 2位 behavior-lock は decisions 2026-07-11。未検証 = 実 ADE の writer→mutate_gate→adversary→adopt 全周(ivy 自身の tests/ を的に)。
 - bug-hunt harness の試作(昼14・ivy 未経験の「研究→機構+view」試作)── owner 提示の Cloudflare 記事を /deep-strict で一次資料8系統に広げ best-practice 8原則を導出、ivy の gap = ground-truth オラクルと反証専任検証の2つを最小実装。scripts/repro_gate.sh(未改変 base で PoC 再現するかの機械オラクル・3判定・実 git worktree で実射確認・gate 連結)+ templates/verifier-prompt.md(反証専任 verifier 定型)+ SKILL/architecture/decisions + logic-bughunt view。daemon 無改変。live 全周 dogfooding も実射で完走(2026-07-11 未明・合成 target で hunter→repro_gate=fix-confirmed→反証 verifier=upheld→adopt→cleanup を実 ADE で1本・decisions 参照)。
 - ADE harness の機械化1周完了 ── 禁止線の二層(preamble 文言+PreToolUse guard・templates/worker-guard.sh)・
@@ -21,11 +27,12 @@ ivy = 単体完結の統合ワークベンチ(:8090)、dogfooding 中。到達�
 詳細な why は全て _dev/decisions.md(2026-07-10 昼〜昼11)。
 
 ## 何が動くか
-- ADE 画面(orca renderer 写し・操作者は AI): sidebar は agent フラット行が既定(データ階層は repo→worktree→agent・
-  2体以上同居の worktree だけ入れ子)・クリック=今のタブ空間にタブ追加/フォーカス(VSCode 流)・ドラッグでも
-  開ける(5ゾーン分割・⌘クリックで複製)・タブ木は scope に1本(どの worktree の agent も同居)・右パネルは
-  active タブの worktree に追従・native chat(permission カード)・Explorer/検索・Source Control・diff(行注記→
-  steer)・⌘J・Ports(statusbar 🔌+右バー)・floating terminal。deep-link #ade=<worktreePath>。
+- ADE 画面(orca renderer 写し・操作者は AI・/ade 独立 URL で全画面): sidebar は走る worker の agent フラット行
+  (データ階層は repo→worktree→agent・2体以上同居の worktree だけ入れ子)・クリック=今のタブ空間にタブ追加/
+  フォーカス(VSCode 流・⌘クリックで複製)・タブは常に全画面の単一グループ(画面分割は廃止)・active タブの
+  worktree に A.sel が追従・native chat(permission カード)・diff タブ(行注記→steer・renderDiffView)・⌘J palette・
+  floating terminal・statusbar に worker 状態カウント+Ports 数(count 表示のみ)。右サイドバー・通知/未読・activity は
+  撤去済み(上「現在地」)。deep-link #ade=<worktreePath>。
 - 回収の起床(idle-trigger・2026-07-09 夜5): worker は完了/質問の protocol(worker_done/ask)を持たず、普段の Claude として
   ターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす → main が
   transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読み、三択(adopt / 追加指示 /steer / 質問に回答)で捌く。
