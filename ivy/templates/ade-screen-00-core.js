@@ -124,7 +124,6 @@ var ADE_CSS = `
 /* ══ 4. 状態 ══ */
 var A = window.ADE = {
   state: null,            // /api/ade/state の生スナップショット(3秒ポーリング)
-  ports: [],              // /api/ade/ports の生スナップショット(表示中のみ低頻度ポーリング)
   gitStatus: {},          // worktreePath -> {status, branch}(source-control 用キャッシュ)
   sel: null,              // 選択中 worktree key(= worktreePath か repoRoot)
   view: 'terminal',       // terminal | tasks | automations | settings
@@ -269,9 +268,6 @@ function poll(){
       if (A.mounted && A.visible() && A.renderSidebar && A.sidebarOpen) A.renderSidebar();   // 次 poll を待たず即描く
     }
   }).catch(function(){});
-  /* ports は重い(daemon 側で lsof)ので 3 tick に 1 回・画面表示中のみ */
-  A._portTick = (A._portTick || 0) + 1;
-  if (A.visible() && A._portTick % 3 === 1) A.refreshPorts();
   A.pollTimer = setTimeout(poll, 3000);
 }
 /* 消えた worktree への選択残留を掃除(owner 2026-07-09: 旧 ade-w1 が別 repo の Explorer に出ていた)──
@@ -301,14 +297,6 @@ function stateSig(s){
     r: (s.runs || []).map(function(r){ return (r.runId || '') + ':' + (r.status || ''); })
   });
 }
-A.refreshPorts = function(){
-  return api('ports').then(function(j){
-    A.ports = j.ports || [];
-    if (A.mounted && A.visible()){
-      if (A.renderStatusbar) A.renderStatusbar();
-    }
-  }).catch(function(){});
-};
 A.visible = function(){ return A.host && A.host.style.display !== 'none'; };
 
 /* ══ 8. mount / show / hide(shell との契約)══ */
