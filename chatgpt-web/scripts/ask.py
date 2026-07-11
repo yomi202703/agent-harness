@@ -274,7 +274,9 @@ def main():
             && /^(log ?in|sign ?up|ログイン|登録)$/i.test((e.textContent||'').trim()));
           return {editor: !!document.querySelector('#prompt-textarea'), cf, login};
         })()""") or {}
-        if state.get("cf"):
+        # cf テキストは会話本文にも現れうる(例: プロンプト中の英単語 challenge)。
+        # challenge ページには editor が無いので、editor 不在のときだけ BLOCKED と判定する。
+        if state.get("cf") and not state.get("editor"):
             print("BLOCKED: Cloudflare/human-check on chatgpt.com. Solve it once in "
                   "the dedicated Chrome window, then retry. See SKILL.md.", file=sys.stderr)
             sys.exit(3)
