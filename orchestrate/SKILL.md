@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: 任意のゴールを渡すと、main が指揮者になって subagent(4-15体)に分解配布し、回収して統合する駆動ループ。タスクごとに git worktree を立てるか否かを判断し、立てる=ADE worker(隔離 worktree・覗き窓・idle-trigger 回収)、立てない=会話内 subagent(旧 /implement の実行委譲を吸収)へ振り分ける router。ivy の ADE 基盤(daemon/worktree/preamble/guard/回収)を、workbench 全体を積まず・plan の事前承認も要らずに起動する前口上。
+description: 任意のゴールを渡すと、main が指揮者になって subagent(下限4・上限15体)に分解配布し、回収して統合する駆動ループ。タスクごとに git worktree を立てるか否かを判断し、立てる=ADE worker(隔離 worktree・覗き窓・idle-trigger 回収)、立てない=会話内 subagent(判断を絞り切ったタスクを in-context 実行)へ振り分ける router。ivy の ADE 基盤(daemon/worktree/preamble/guard/回収)を、workbench 全体を積まず・plan 不要で起動する前口上。owner が「worker に分解して配って進めて」「ADE で回して」等、実装ゴールをまるごと投げた時に発火。
 ---
 
 これは ivy の ADE 基盤の起動 skill。機構(daemon・worktree・preamble・guard・口)は ivy が一次記述で持つ ── ここでは複製せず、「ゴール → 分解 → 配る → 回収 → 統合」の駆動ループだけを担い、機構詳細は ivy のパスへ送る。

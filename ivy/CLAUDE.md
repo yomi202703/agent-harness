@@ -1,4 +1,4 @@
-# CLAUDE.md — Ivy(統合ワークベンチ)作業スコープ
+# CLAUDE.md: Ivy(統合ワークベンチ)作業スコープ
 
 ここは Ivy stream の作業ホーム。ivy は単体完結 skill(render/serve/刺し層/rebake を自前・他 skill を実行時に参照しない。外部口は lavish-axi と ttyd/tmux/claude CLI のみ)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 

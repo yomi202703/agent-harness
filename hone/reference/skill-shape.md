@@ -28,7 +28,7 @@ The body is read only by the future instance running the skill. Write to it: imp
 Test each line: does the executor do something different because of it? If not, cut it.
 
 ## Three audiences (decides where a line goes)
-- description → the router deciding whether to load the skill, from this string alone. Discriminative: what it is, what it is not, concrete triggers. The highest-leverage text in the skill; write it last.
+- description → the router deciding whether to load the skill, from this string alone. Discriminative: what it is, what it is not, concrete triggers. No history or changelog voice: not "旧 X を吸収", "previously", "now unified", "統合した" — the description states what the skill currently is and does, never how it came to be. Parenthetical origin notes are the tell; strip them. The highest-leverage text in the skill; write it last.
 - body → the executor: thin, imperative, forward (above).
 - supporting files (scripts/ reference/ templates/) → loaded on demand: code, lookup knowledge, emitted skeletons. Referenced from the body, never inlined. When you reference one, name what it holds and when to open it, so the executor can decide without loading it.
 - maintenance material → never loaded at runtime: design notes, decisions, tests, history. Where WHY and the past go to live.
