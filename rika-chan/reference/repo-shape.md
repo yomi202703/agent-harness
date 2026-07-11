@@ -1,4 +1,4 @@
-<!-- repo-shape パス ── 散らかった tree を AI-native へ安全移行(git mv・可逆)。hone の1パス手順。手順の真実はこの1箇所。 -->
+<!-- repo-shape パス ── 散らかった tree を AI-native へ安全移行(git mv・可逆)。rika-chan の1パス手順。手順の真実はこの1箇所。 -->
 
 # repo-shape
 

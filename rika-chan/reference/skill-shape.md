@@ -1,4 +1,4 @@
-<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。hone のパス: 名指し単独走行のほか、総合走行でも step 0 の scope に作成・実質変更された SKILL.md がある時にその1枚を対象に走る(無ければ自己スキップ)。手順の真実はこの1箇所。 -->
+<!-- skill-shape パス ── SKILL.md を「実行 instance への前向き指示」に整える(README 声/履歴/hedging/emphasis/WHY bloat を削る)。rika-chan のパス: 名指し単独走行のほか、総合走行でも step 0 の scope に作成・実質変更された SKILL.md がある時にその1枚を対象に走る(無ければ自己スキップ)。手順の真実はこの1箇所。 -->
 
 # skill-shape
 
@@ -6,7 +6,7 @@ A SKILL.md is a forward instruction to the model instance that will execute it: 
 
 ## Scope
 - Shapes one skill: its description, its body, its reference/*.md files, its directory. A reference/*.md is also read by the executor at runtime, so the same forward-voice rules below apply to it, not just to SKILL.md.
-- The forward-voice discipline (below) is the standard for every model-facing instruction doc. CLAUDE.md is such a doc too; hone's claude-md pass shapes it to this same standard (no history, no dates, no emphasis, forward voice), so route CLAUDE.md there rather than here.
+- The forward-voice discipline (below) is the standard for every model-facing instruction doc. CLAUDE.md is such a doc too; rika-chan's claude-md pass shapes it to this same standard (no history, no dates, no emphasis, forward voice), so route CLAUDE.md there rather than here.
 - Does not decide whether the skill should exist. Invoke ivy (grill) alongside for that.
 - Present the result as a diff; the author ratifies. Do not silently overwrite.
 
@@ -14,7 +14,7 @@ A SKILL.md is a forward instruction to the model instance that will execute it: 
 The audiences below place a line inside a skill. First catch the lines that do not belong in a skill at all. A skill is on-demand: its description reaches the router only on budget, its body only on a matching intent. A line needed every session does not fit: it waits for a trigger an always-true need never fires, and it spends the always-visible trigger surface, a scarce resource, on knowledge that will not auto-fire. Route such a line out before you write the skill:
 - Needed every session as live state (current TODO/STATUS, open items) → a SessionStart hook.
 - Needed every session as a standing rule (a convention, an output constant) → repo or global CLAUDE.md.
-Hand both ambient cases to hone's claude-md pass; it owns their placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
+Hand both ambient cases to rika-chan's claude-md pass; it owns their placement, freshness, and removal. Keep a line in a skill only when the executor recognizes a specific intent that should load the body. Every-session is necessary, not sufficient: a line that matters only inside one task stays a skill even if it recurs.
 
 ## Write the body for the executor (the core)
 The body is read only by the future instance running the skill. Write to it: imperative, forward, only what it acts on. Cut everything else:

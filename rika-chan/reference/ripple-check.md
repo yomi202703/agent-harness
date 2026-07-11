@@ -1,6 +1,6 @@
 # ripple-check pass (forward consistency)
 
-Loaded by hone's cleanup pass, and by repo-shape for reference-following after a git mv. After a logic change, check that everything depending on the changed premises follows, and simplify what the change made redundant.
+Loaded by rika-chan's cleanup pass, and by repo-shape for reference-following after a git mv. After a logic change, check that everything depending on the changed premises follows, and simplify what the change made redundant.
 
 ## Principles
 
@@ -12,7 +12,7 @@ Loaded by hone's cleanup pass, and by repo-shape for reference-following after a
 
 ## Phase 0: Scope
 
-The caller hands the change surface (hone's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). Cross-check both. If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
+The caller hands the change surface (rika-chan's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). Cross-check both. If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
 
 ## Phase 1: Extract changed premises (deltas)
 

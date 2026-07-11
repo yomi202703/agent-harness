@@ -22,7 +22,7 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 注意が要る
 - chatgpt-web — Chrome パスを OS 判定で解決するよう修正済み。Windows でも Chrome が
   インストール済み + ChatGPT に手動ログイン済みなら動く。
-- hone の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
+- rika-chan の deadcode パス — `reference/deadcode/setup.sh` は `brew` 前提で Windows では自動セットアップ不可。ast-grep 等を
   winget/choco/手動で入れれば dead-code 検出は動く。
 - ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 

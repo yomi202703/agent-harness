@@ -1,6 +1,6 @@
 # deadcode pass (reachability)
 
-Loaded by hone for the reachability pass: either a repo-wide scan, or the candidate orphans hone hands in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items; never treat tool output as the final verdict.
+Loaded by rika-chan for the reachability pass: either a repo-wide scan, or the candidate orphans rika-chan hands in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items; never treat tool output as the final verdict.
 
 ## Rules
 

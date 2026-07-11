@@ -1,5 +1,5 @@
 #!/bin/sh
-# leak_scan.sh ── commit に PII/secret/実データを巻き込まないかの事前ゲート(hone の commit 前に挟む)。
+# leak_scan.sh ── commit に PII/secret/実データを巻き込まないかの事前ゲート(rika-chan の commit 前に挟む)。
 # usage:
 #   sh leak_scan.sh                # 既定: staged 集合(git diff --cached)。無ければ tracked 全体。
 #   sh leak_scan.sh --tracked      # 追跡ファイル全体を監査

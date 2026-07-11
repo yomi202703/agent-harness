@@ -1,4 +1,4 @@
-<!-- windows-share パス ── Windows 受け渡し前の送り手側・静的プリフライト監査+修正。hone の1パス手順(handoff 時のみ)。手順の真実はこの1箇所。 -->
+<!-- windows-share パス ── Windows 受け渡し前の送り手側・静的プリフライト監査+修正。rika-chan の1パス手順(handoff 時のみ)。手順の真実はこの1箇所。 -->
 
 # windows-share
 

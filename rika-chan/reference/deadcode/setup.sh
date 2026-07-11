@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# deadcode pass (hone) — toolchain setup
+# deadcode pass (rika-chan) — toolchain setup
 # Idempotent: re-running skips anything already installed.
 # Usage: bash reference/deadcode/setup.sh [--all | --js | --python | --ast-grep]
 

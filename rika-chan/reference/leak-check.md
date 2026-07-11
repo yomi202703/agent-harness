@@ -1,12 +1,12 @@
 # leak-check パス ── commit に PII/secret/実データを巻き込まないゲート
 
-hone が commit する前(step 1 の C0・step 6 の締め commit)に必ず挟む決定論ゲート。公開 repo に個人情報・秘密・実業務データが焼き込まれる事故を、人の目でなく機構で止める。実装 = `leak_scan.sh`(同ディレクトリ)。
+rika-chan が commit する前(step 1 の C0・step 6 の締め commit)に必ず挟む決定論ゲート。公開 repo に個人情報・秘密・実業務データが焼き込まれる事故を、人の目でなく機構で止める。実装 = `leak_scan.sh`(同ディレクトリ)。
 
 ## いつ走るか
-- hone の commit-first(C0)の直前 ── 既存の未 commit を種にする前に、その diff を走査。
-- hone の締め commit(step 6)の直前 ── パイプラインが生んだ変更を走査。
+- rika-chan の commit-first(C0)の直前 ── 既存の未 commit を種にする前に、その diff を走査。
+- rika-chan の締め commit(step 6)の直前 ── パイプラインが生んだ変更を走査。
 - 独立にも: `sh reference/leak_scan.sh --staged`(commit 直前)/ `--tracked`(公開面の全数監査)。
-- 恒久化: pre-commit hook(`reference/hooks/pre-commit`)を入れると全 commit で自動発火する(git-init.md 参照)。hone のゲートは「hook を入れていない repo でも効かせる」ための doctrine 層。
+- 恒久化: pre-commit hook(`reference/hooks/pre-commit`)を入れると全 commit で自動発火する(git-init.md 参照)。rika-chan のゲートは「hook を入れていない repo でも効かせる」ための doctrine 層。
 
 ## 何を見るか(高信号・保守側に倒す)
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。

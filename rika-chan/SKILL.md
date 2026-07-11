@@ -1,11 +1,17 @@
 ---
-name: hone
+name: rika-chan
 description: repo 保守を1 skill に統合したもの。pre-commit 掃除・tree 寄せ直し・repo メモリ整備・Windows 受け渡し前監査・PII/実データの漏洩監査(leak-check)・SKILL.md 整形を内包する。目的が総合(整えて/掃除して/commit 前に整えて)なら commit checkpoint を打ち repo を1回探索して全パスを固定順で通す。特定(整合性を精査して/残骸を片付けて/ツリーを寄せ直して/CLAUDE.md を整備/Windows に渡す前に/この skill を整えて)なら該当パスだけ走らせる。バグ探索でも新規実装でもない、既存 repo と skill を綺麗にする走行。手順は reference/ が単一所有。
 ---
 
-# hone
+# rika-chan
 
-repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-7)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 hone がその形を整えない」死に配線を避ける。
+## 呼び出し(スコープの決め方 ── main の責務)
+
+- 「全部だ」= そのセッションで main が実質触れた repo 全部が対象。各 repo に総合走行(下の全パス固定順)を配る(repo ごとに1 rika-chan 走行・並列可)。対象集合の解決は main が行う ── 会話中にどの repo を編集/commit したかを main が知っている。里香の力を全部解き放つ=触れた全 repo へ一斉に掛ける、の意。
+- 「全部だ」と言わなければ = scope を確定してから走る。曖昧なら質問し返す(どの repo か・総合走行か特定パスか)。単一 repo が文脈で自明ならそれを既定にしてよい。
+- どちらの枝でも 1 repo あたりの実行は下の「走行(固定順)」そのもの。~/.claude を含む repo は worktree を張らない(固定パスを runtime が読む)── 各 repo で typed agent を in-context に配る。
+
+repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-7)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 rika-chan がその形を整えない」死に配線を避ける。
 
 ## 走行(固定順)
 
@@ -21,7 +27,7 @@ repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前�
 ## Gates
 
 - commit-first は必須。未 commit の tree で変異パスを走らせない。clean なら C0 を打たず直近 commit を種にする。
-- leak-check は全 commit の関所。hone が打つ commit は leak_scan を通す(pre-commit/pre-push hook を入れていない repo でも hone がゲートする)。一次予防は実データを追跡パスに置かない(`*-private/` 隔離)こと ── 検出は最後の網。既に履歴へ漏れていたら reference/history-rewrite.md(共有ツリー安全手順)。未 git の repo を載せるなら reference/git-init.md(allow-list + noreply + hook を最初から)。
+- leak-check は全 commit の関所。rika-chan が打つ commit は leak_scan を通す(pre-commit/pre-push hook を入れていない repo でも rika-chan がゲートする)。一次予防は実データを追跡パスに置かない(`*-private/` 隔離)こと ── 検出は最後の網。既に履歴へ漏れていたら reference/history-rewrite.md(共有ツリー安全手順)。未 git の repo を載せるなら reference/git-init.md(allow-list + noreply + hook を最初から)。
 - 探索は1回。step 0 の理解を全パスに渡し、パスに repo を再読させない。読むのは reference/ のパス手順だけ。
 - claude-md は1回。repo-shape の末尾内包か単独のどちらか。
 - windows-share が mutate するのは Windows 受け渡しの時だけ。POSIX に留まる repo に Windows 正規化(改行反転・予約名回避リネーム)を自動適用しない。
@@ -46,7 +52,7 @@ repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前�
 ## 返り
 
 ```
-DONE hone(<総合 or パス名>)
+DONE rika-chan(<総合 or パス名>)
 - 探索: 1回
 - checkpoint: C0 <sha>(clean なら「clean・種=直近commit」)
 - leak-check: <全数監査 clean or hit N件の処置 or 対象外>

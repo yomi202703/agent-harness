@@ -10,7 +10,7 @@ description: 任意のゴールを渡すと、main が指揮者になって suba
 - worktree を立てる枝 = ADE worktree worker。過程が覗き窓に出る durable な実行。
 - worktree を立てない枝 = 会話内 subagent(Agent tool)。互いに素で判断を絞り切ったタスク全般をここへ配る(書く仕事も読む仕事も)── plan の事前承認は要らない。承認済み plan step の実行委譲はその一例で、その時は implementer に投げる。global CLAUDE.md「Execution delegation goes through /orchestrate」がこの入口を指す。
 - Workflow tool = 決定論的な in-context fan-out(pipeline/parallel・揮発 subagent・worktree なし)。research/review/migrate の型。ループ/条件分岐を決定論で回したい時。
-- `hone`/`teardown` 等 = 名指しで typed 保守 agent を配る。保守目的はそちら。
+- `rika-chan`/`teardown` 等 = 名指しで typed 保守 agent を配る。保守目的はそちら。
 - 迷ったら global CLAUDE.md の既定に従う: 分解可能な実装は配る(=この skill)。main 直に残すのは3つだけ ── 生きたサービスの操作・owner の枠に近い判定(PII 等)・adopt/統合。
 
 ## 前提を立てる(worktree 枝を使う時・なければ立てる・立っていれば触らない)
