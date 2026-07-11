@@ -785,7 +785,18 @@ const server = createServer(async (req, res) => {
       const handle = String(body.handle ?? '')
       const event = String(body.event ?? '')
       if (handle && EVENT_STATE[event]) {
-        agentStates.set(handle, { handle, state: EVENT_STATE[event], at: Date.now(), event })
+        let state = EVENT_STATE[event]
+        if (event === 'Notification') {
+          // Notification は権限要求以外でも発火する(bypass 走行でも Stop の約60秒後に
+          // 「入力待ち」idle 通知が来る ── 実測 2026-07-11 w5)。payload の message で
+          // 入力待ちだけ waiting へ写し、それ以外(権限要求・未知)は安全側の permission のまま。
+          try {
+            const payload = JSON.parse(String(body.stdin ?? '""'))
+            const msg = String((typeof payload === 'string' ? JSON.parse(payload) : payload)?.message ?? '')
+            if (/waiting for your input/i.test(msg)) state = 'waiting'
+          } catch { /* 途中切断等で parse できなければ既定のまま */ }
+        }
+        agentStates.set(handle, { handle, state, at: Date.now(), event })
         // hook 到着 = 生存の実測。dispatched 中の heartbeat として台帳に記録する
         // (orca の「straggler は status='dispatched' の行にしか効かない」規約は
         // recordHeartbeat 側が守る)
