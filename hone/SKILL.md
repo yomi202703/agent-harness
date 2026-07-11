@@ -5,7 +5,7 @@ description: repo 保守を1 skill に統合したもの。pre-commit 掃除・t
 
 # hone
 
-repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-6)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスの対象は SKILL.md なので repo 衛生の 0-6 には並ばず、skill を名指しした時だけ走る(通常の repo hone では自己スキップ)。
+repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-6)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスの対象は SKILL.md なので repo 衛生の 0-6 には並ばず、skill を名指しした時だけ走る。
 
 ## 走行(固定順)
 

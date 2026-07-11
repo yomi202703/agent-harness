@@ -7,7 +7,8 @@
 (function(){
   // 自分の script 要素も返却時に剥がす(中身に data-fe/fe-bar 文字列を含むため)
   if(document.currentScript) document.currentScript.setAttribute('data-fe','');
-  var root = document.querySelector('main') || document.body;
+  // content root は自分のバー(body 直下)を含まない内側の容器を選ぶ(undo が bar を巻き込まないため)
+  var root = document.querySelector('main') || document.querySelector('.wrap') || document.querySelector('.sheet') || document.body;
   var editing = true, mode = 'edit', sel = null, hov = null, comments = [], pins = [];
   var undoS = [], redoS = [], pending = null;
 

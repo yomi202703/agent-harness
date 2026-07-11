@@ -12,6 +12,7 @@
    供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
+   禁則の機械可読 registry(検証層が page CSS に照合する分)= templates/view-rules.json。
 
    token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
    肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、
@@ -126,10 +127,10 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
       data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)"
       data-sent-msg="送信した — 担当が直す。ページが変わったら再読込"
       data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh"
-      data-hash-src="scripts/repro_gate.sh templates/verifier-prompt.md">
+      data-hash-src="scripts/repro_gate.sh templates/verifier-prompt.md bugs/2026-07-11_api-file-cors-arbitrary-home-read.md">
 <div class="sheet">
 
-  <p class="kicker">仕組みの説明 · バグ探索の関所 · <span class="rev">ed3e661f4aae</span></p>
+  <p class="kicker">仕組みの説明 · バグ探索の関所 · <span class="rev">3c4a26d1cd4e</span></p>
   <h1>バグ探索ハーネス ── 見つけるより、殺す</h1>
   <p class="lead" data-k="一言">AI が「ここにバグがある」と言ってきた主張を、元のコードで本当に再現するかで機械的にふるいにかけ、別の検証役が反証しきれなかったものだけを取り込む。値打ちは、賢く見つけることでなく、偽物を殺すことにある。</p>
   <hr class="rule">
@@ -163,13 +164,26 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
     <div class="tile" data-k="§原則8"><div class="h">⑧ 道具 &gt; モデル(既存)</div><div class="d">個々のモデルは揮発する。永続するのは仕組みの側。見つける役と検証役を別モデルにできる。</div></div>
   </div>
 
+  <div class="sec" data-k="§4"><span class="num">04</span><h2>実際に、この道具で ivy 自身から捕まえた一件</h2></div>
+  <p>2026-07-11、このハーネスを ivy 自身のサーバコードへ向けた。理論でなく、本番のコードから本物が出た。</p>
+  <div class="trace" data-k="§トレース">
+    <ol>
+      <li>見つける役が ivy のサーバ(ivy-serve.py)を読み、ファイルを返す口が全応答に「どこからでも読んでよい」印を付けていると気づいた。悪性サイトを開くだけで、被害者の localhost 越しに SSH 秘密鍵などが読める穴。</li>
+      <li>再現テストを書き、手を付けていない元コードで走らせた。悪性サイトを名乗った要求に秘密ファイルの中身が返った。実在の再現。ソースには「localhost だから安全」という誤ったコメントが添えられていた。</li>
+      <li>機械のオラクルが確定した。元コードで漏れ、修正後は漏れない(失敗から成功への反転)。幻覚ではない。</li>
+      <li>別の検証役が反証を試みた。ブラウザ側の各種防御で救われないか崩しにいったが、どれも崩れず、本物と独立に裏づけた。</li>
+      <li>修正を取り込み、localhost 越しの各サーバを立て直した。穴は塞がった。</li>
+    </ol>
+  </div>
+  <div class="callout" data-k="§教訓">この一件の芯は「localhost だから安全」という思い込みそのものだった。人が見過ごす類の穴を、道具は見つける役の賢さでなく、機械のオラクルと独立の反証で殴って確定した。記録は bugs/2026-07-11_api-file-cors-arbitrary-home-read.md。</div>
+
   <div class="callout" data-k="§写し">この資料は、実際のスクリプトと配布定型(再現オラクル=scripts/repro_gate.sh、検証役の定型=templates/verifier-prompt.md)から起こした写し。正しい中身はそのコードと記録の側にあり、食い違っていればそちらを直す。導出の根拠は _dev/decisions.md の 2026-07-10 昼14。</div>
 
   <div class="callout" data-k="§出所">この設計を駆動した owner の指示と一次資料(逐語):<br>
   「バグ探索とかで一回 /deep-strict かけて、どのようなハーネスが最適かのbest practiceを得るべきかもしれません」<br>
   https://blog.cloudflare.com/build-your-own-vulnerability-harness/ ・ https://zenn.dev/gvatech_blog/articles/1c20901b5aecde</div>
 
-  <p class="stamp">2026-07-10 時点 · <span class="rev">ed3e661f4aae</span></p>
+  <p class="stamp">2026-07-11 時点 · <span class="rev">3c4a26d1cd4e</span></p>
 </div>
 </main>
 <!-- ivy:strike-layer gen=14 -->
