@@ -210,6 +210,14 @@ export class TmuxRuntime implements CoordinatorRuntime {
     // これが無いとホイールで端末履歴を遡れない(wheel が死ぬ)。mouse on で wheel が copy-mode に
     // 入り履歴を辿れる。TUI(claude)実行中はアプリ側へ mouse を渡すので共存する。
     await tmux('set-option', '-t', `${session}`, 'mouse', 'on').catch(() => {})
+    // mouse on は tmux が選択を握るので、素の ⌘C(xterm 選択→クリップボード)が死ぬ。
+    // ドラッグ選択の確定で pbcopy に流し、ブラウザと同じ macOS クリップボードへ入れる(同一ホスト)。
+    // set-clipboard on は OSC52 経路も開ける。bind はサーバ global(冪等に上書き)。
+    await tmux('set-option', '-t', `${session}`, 'set-clipboard', 'on').catch(() => {})
+    // copy-pipe-no-clear: pbcopy へ流しつつ copy-mode を抜けない ── and-cancel だと確定時に
+    // 一番下(live)へ飛んで、履歴を読みながらのコピーでスクロール位置を失う(owner 2026-07-11)。
+    await tmux('bind-key', '-T', 'copy-mode', 'MouseDragEnd1Pane', 'send-keys', '-X', 'copy-pipe-no-clear', 'pbcopy').catch(() => {})
+    await tmux('bind-key', '-T', 'copy-mode-vi', 'MouseDragEnd1Pane', 'send-keys', '-X', 'copy-pipe-no-clear', 'pbcopy').catch(() => {})
 
     // worker 起動: PATH 先頭に ade/bin(preamble の `orca` CLI shim)、hook 注入、許可モード。
     // shell モードは env だけ整えて生シェルのまま留まる(bare-shell worker / e2e)。

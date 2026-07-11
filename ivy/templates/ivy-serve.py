@@ -1072,6 +1072,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # アプリへ mouse を渡すので共存)。session 単位で付ける(利用者の ~/.tmux.conf は触らない)。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mouse", "on"],
                        capture_output=True, timeout=5, cwd=ROOT)
+        # mouse on はドラッグ選択を tmux が握るので素の ⌘C が死ぬ。選択確定を pbcopy に流し、ブラウザと
+        # 同じ macOS クリップボードへ入れる(同一ホスト)。set-clipboard on は OSC52 経路も開ける。
+        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "set-clipboard", "on"],
+                       capture_output=True, timeout=5, cwd=ROOT)
+        # copy-pipe-no-clear: pbcopy へ流しつつ copy-mode を抜けない ── and-cancel だと確定時に
+        # 一番下(live)へ飛んで履歴読み中のコピーでスクロール位置を失う(owner 2026-07-11)。
+        for tbl in ("copy-mode", "copy-mode-vi"):
+            subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
+                            "send-keys", "-X", "copy-pipe-no-clear", "pbcopy"],
+                           capture_output=True, timeout=5, cwd=ROOT)
         reg = term_registry()
         if name in reg:
             return f"http://127.0.0.1:{reg[name]}/", None
