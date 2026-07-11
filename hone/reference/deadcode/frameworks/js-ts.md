@@ -4,7 +4,7 @@
 
 All lenses output schema: `[{file, line, name, kind, lens, safety}]`. Monorepo (`pnpm-workspace.yaml` / `turbo.json` / `nx.json` / `lerna.json`): knip handles workspaces in one run.
 
-### L1 — knip strict production (safety: 2)
+### L1: knip strict production (safety: 2)
 
 Requires `entry` patterns in `knip.json` to carry `!` suffix for production marking. If `knip.json` is absent, create a minimal one auto-detecting `main` from `package.json`.
 
@@ -19,7 +19,7 @@ npx -y knip --production --strict --reporter json \
 
 knip 単体で L1 (unused export), L2 (orphan file), unused dep を兼ねる。`--fix` で auto-removable (unused import / unused devDep) は即適用可能だが、本 skill では Phase 3a で per-commit に管理するため使わない。
 
-### L3 — unreachable code (safety: 1)
+### L3: unreachable code (safety: 1)
 
 `tsc --noEmit --noFallthroughCasesInSwitch --allowUnreachableCode false` を実行し diagnostic を集める。
 
@@ -35,7 +35,7 @@ npx -y tsc --noEmit --noFallthroughCasesInSwitch --allowUnreachableCode false 2>
 Run `scripts.test` from `package.json`: `npm test` / `pnpm test` / `yarn test` (pick by lockfile).
 Typecheck: `scripts.typecheck` if defined, else `npx tsc --noEmit`.
 
-## FRAMEWORK_HOOKS (skip — treated as live)
+## FRAMEWORK_HOOKS (skip: treated as live)
 
 ### File-name / decorator conventions
 
@@ -61,11 +61,11 @@ Typecheck: `scripts.typecheck` if defined, else `npx tsc --noEmit`.
 
 ### Express / runtime-routed handlers
 
-- functions registered via `app.get(...)` / `app.post(...)` / `app.put(...)` / `app.delete(...)` / `app.use(...)` / `router.<verb>(...)` — invoked by the framework, never referenced directly
+- functions registered via `app.get(...)` / `app.post(...)` / `app.put(...)` / `app.delete(...)` / `app.use(...)` / `router.<verb>(...)`: invoked by the framework, never referenced directly
 
 ### CommonJS barrel / re-export chains
 
-- `module.exports = require('./x')` and `exports.Y = require('./y').Y` re-exports — knip's resolver can miss these chains, so a symbol reachable only through a CJS barrel reads as unused. Treat the re-exported target as live; verify with `rg` for the `require('./<file>')` link before trusting an "unused" verdict.
+- `module.exports = require('./x')` and `exports.Y = require('./y').Y` re-exports: knip's resolver can miss these chains, so a symbol reachable only through a CJS barrel reads as unused. Treat the re-exported target as live; verify with `rg` for the `require('./<file>')` link before trusting an "unused" verdict.
 
 ### Monorepo
 
@@ -79,7 +79,7 @@ Typecheck: `scripts.typecheck` if defined, else `npx tsc --noEmit`.
 
 ### File-name conventions
 
-- `index.ts` / `index.tsx` re-exports — always keep
+- `index.ts` / `index.tsx` re-exports: always keep
 - `*.d.ts` declarations
 - `__tests__/` directories
 

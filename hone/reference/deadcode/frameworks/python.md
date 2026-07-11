@@ -4,7 +4,7 @@
 
 `<pkg>` = `[project].name` in `pyproject.toml` or top package under `src/`. All lenses output schema: `[{file, line, name, kind, lens, safety}]`.
 
-### L1 — vulture (safety: 3)
+### L1: vulture (safety: 3)
 
 ```
 vulture <pkg> --min-confidence 60 --exclude '*/tests/*' \
@@ -15,7 +15,7 @@ vulture <pkg> --min-confidence 60 --exclude '*/tests/*' \
   | jq '[.[] | {file, line, name: (.raw | capture("'\''(?<n>[^'\'']+)'\''") .n // "?"), kind: (.raw | capture("unused (?<k>\\w+)") .k // "unused"), lens: "vulture", safety: 3}]'
 ```
 
-### L1b — deadcode (safety: 3, used as cross-check)
+### L1b: deadcode (safety: 3, used as cross-check)
 
 ```
 deadcode <pkg> --no-color | jq -R 'split(":") | {file: .[0], line: (.[1] | tonumber), name: .[2], kind: "unused", lens: "deadcode", safety: 3}' | jq -s '.'
@@ -23,7 +23,7 @@ deadcode <pkg> --no-color | jq -R 'split(":") | {file: .[0], line: (.[1] | tonum
 
 UNION with L1; if a finding appears in both, raise safety to 2.
 
-### L2 — orphan files (safety: 1)
+### L2: orphan files (safety: 1)
 
 ```
 for f in $(rg --files <pkg> -tpy); do
@@ -37,7 +37,7 @@ done | jq -s '.'
 
 Skip `__init__.py`, `setup.py`, `manage.py`, files matching `tests/**`.
 
-### L3 — unreachable code (safety: 1)
+### L3: unreachable code (safety: 1)
 
 ```
 mypy <pkg> --warn-unreachable --no-error-summary 2>/dev/null \
@@ -53,7 +53,7 @@ mypy が configured されてなければスキップ。
 `pytest` if `[tool.pytest.ini_options]` in `pyproject.toml`, else `python -m unittest discover`.
 Typecheck: `pyright` or `mypy` if configured.
 
-## FRAMEWORK_HOOKS (skip — treated as live)
+## FRAMEWORK_HOOKS (skip: treated as live)
 
 ### Decorators
 
@@ -67,8 +67,8 @@ Typecheck: `pyright` or `mypy` if configured.
 - `@cached_property` / `@functools.lru_cache` / `@functools.cache`
 - `@dataclass` / `@dataclasses.dataclass` field declarations
 - `@app.exception_handler` (FastAPI)
-- `@app.middleware` (FastAPI), `dispatch` method of a `BaseHTTPMiddleware` subclass (Starlette — called by the runtime, never referenced directly)
-- `@app.template_global` / `@app.template_filter` / `@app.context_processor` (Flask Jinja — invoked at render time)
+- `@app.middleware` (FastAPI), `dispatch` method of a `BaseHTTPMiddleware` subclass (Starlette: called by the runtime, never referenced directly)
+- `@app.template_global` / `@app.template_filter` / `@app.context_processor` (Flask Jinja: invoked at render time)
 - `@app.before_request` / `@app.after_request` / `@app.teardown_request` (Flask lifecycle)
 - `@receiver` (Django signals)
 
@@ -87,10 +87,10 @@ Typecheck: `pyright` or `mypy` if configured.
 
 ### File-name conventions
 
-- `tests/**/*.py`: all `test_*` functions and `Test*` classes — always keep
-- `conftest.py` fixtures — always keep
-- `__init__.py`: `from .X import Y` re-exports — always keep
-- `setup.py` / `manage.py` / `wsgi.py` / `asgi.py` top-level definitions — entrypoint
+- `tests/**/*.py`: all `test_*` functions and `Test*` classes: always keep
+- `conftest.py` fixtures: always keep
+- `__init__.py`: `from .X import Y` re-exports: always keep
+- `setup.py` / `manage.py` / `wsgi.py` / `asgi.py` top-level definitions: entrypoint
 
 ### Types & schemas
 
@@ -100,7 +100,7 @@ Typecheck: `pyright` or `mypy` if configured.
 
 ### __all__ export
 
-Names listed in `__all__ = [...]` are public — skip.
+Names listed in `__all__ = [...]` are public: skip.
 
 ## ENTRYPOINTS
 

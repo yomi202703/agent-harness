@@ -1,37 +1,37 @@
-<!-- claude-md パス ── repo メモリ層(CLAUDE.md・四役 doc・orientation)の著述/整備。hone の1パス手順。 元 skill から統合(2026-07-11)。手順の真実はこの1箇所。 -->
+<!-- claude-md パス ── repo メモリ層(CLAUDE.md・四役 doc・orientation)の著述/整備。hone の1パス手順。手順の真実はこの1箇所。 -->
 
 Set up and maintain a repo's memory layer. Three responsibilities, all method-not-boilerplate: (1) the CLAUDE.md, (2) the working-doc governance, (3) the orientation map. The user owns every result: propose and let them edit, never overwrite without a diff. Output style: no `**` emphasis and no em-dash (—); use `#`/`-` structure and plain hyphen/colon. Apply the same forward-voice discipline skill-shape uses on SKILL.md: strip dates and history/changelog voice from the standing rules (the model needs the current rule, not when it was set).
 
-## 1. CLAUDE.md — two layers, do not duplicate
+## 1. CLAUDE.md: two layers, do not duplicate
 - Global `~/.claude/CLAUDE.md`: cross-repo constants (output style, doc governance, prompt rules, do-it-yourself bias). Loads everywhere. Assume it is already loaded.
 - Repo `CLAUDE.md`: only what is specific to this repo. Do not repeat global rules; if a repo rule overrides a global one, say so explicitly.
-- Belongs in the repo file: build/test/run commands that work here; local conventions a newcomer gets wrong (new logic goes in X not Y); non-obvious gotchas (required env, generated files, things that look editable but are not); and just enough orientation to stop a fresh session getting lost — the one or two load-bearing directories and what not to touch.
-- The test for every line: would it still be true after a refactor moves files around? If it only describes current structure, it does not belong — the agent discovers that by exploring.
+- Belongs in the repo file: build/test/run commands that work here; local conventions a newcomer gets wrong (new logic goes in X not Y); non-obvious gotchas (required env, generated files, things that look editable but are not); and just enough orientation to stop a fresh session getting lost: the one or two load-bearing directories and what not to touch.
+- The test for every line: would it still be true after a refactor moves files around? If it only describes current structure, it does not belong: the agent discovers that by exploring.
 - Budget: aim under ~200 lines; adherence falls roughly linearly as rules grow, so the high-signal band is far lower. Overflow routes by scope, not by import: domain rules go to path-scoped rules (`.claude/rules/` with `paths:` frontmatter, loaded on match) or a nested CLAUDE.md in the module dir; `@import` reorganizes but still loads at startup, so it reduces nothing.
-- Rule form: positive and concrete. Name the command or convention to use, not the vice to avoid — "use named exports" beats "don't use default exports"; "run `npm test` before commit" beats "test your changes". A negation activates the pattern it forbids.
-- A rule the agent keeps breaking (≈3 violations) gets no more emphasis — it leaves prose for deterministic enforcement (a hook, a permission rule, a lint). CLAUDE.md is context, not enforcement.
+- Rule form: positive and concrete. Name the command or convention to use, not the vice to avoid: "use named exports" beats "don't use default exports"; "run `npm test` before commit" beats "test your changes". A negation activates the pattern it forbids.
+- A rule the agent keeps breaking (≈3 violations) gets no more emphasis: it leaves prose for deterministic enforcement (a hook, a permission rule, a lint). CLAUDE.md is context, not enforcement.
 - Keep out: anything in the global file; a full directory tree / file inventory (discoverable, and it rots every refactor); dated progress / "we recently did X" (→ commits or decisions); long rationale (one line of why is fine); restating the README or code.
 
-## 2. Working-doc governance — scaffold the four roles (per global CLAUDE.md; do not redefine them here)
-Create them under the repo's chosen docs dir (akatsuki: `成果物/`). Do not duplicate the governance definitions that live in global CLAUDE.md — enact them.
-- TODO.md — future queue, single source of what's next. Two states: Active (P0–P2) / Deferred (each names its unblock trigger). One line per item; rationale lives in decisions. Delete when done. Adopt it aggressively from day 1.
-- STATUS.md — current snapshot, rewritten each session, short.
-- decisions/ — append-only ADR ledger; split by topic once large (one file per module + a cross-cutting bucket + a README index). Never rewrite past entries.
-- archive/ — frozen history, reference only.
+## 2. Working-doc governance: scaffold the four roles (per global CLAUDE.md; do not redefine them here)
+Create them under the repo's chosen docs dir (akatsuki: `成果物/`). Do not duplicate the governance definitions that live in global CLAUDE.md: enact them.
+- TODO.md: future queue, single source of what's next. Two states: Active (P0–P2) / Deferred (each names its unblock trigger). One line per item; rationale lives in decisions. Delete when done. Adopt it aggressively from day 1.
+- STATUS.md: current snapshot, rewritten each session, short.
+- decisions/: append-only ADR ledger; split by topic once large (one file per module + a cross-cutting bucket + a README index). Never rewrite past entries.
+- archive/: frozen history, reference only.
 Completed work moves TODO → decisions (not left checked-off). "Won't do" is recorded in decisions only and removed from TODO.
 
 ## 3. Orientation map + .gitignore
-- Author orientation, not a tree dump: the load-bearing directories, the design intent that survives refactors (domain logic lives in X; do not edit `generated/`), and the spots a fresh session first gets lost. Write invariants, not the current tree — a stale map misleads and live layout is discoverable by exploring. Leave repository overviews out.
+- Author orientation, not a tree dump: the load-bearing directories, the design intent that survives refactors (domain logic lives in X; do not edit `generated/`), and the spots a fresh session first gets lost. Write invariants, not the current tree: a stale map misleads and live layout is discoverable by exploring. Leave repository overviews out.
 - Own the `.gitignore`: secrets and data never get committed (`.env`, raw data dirs, per-unit outputs, snapshots, answer DBs). Commit a `.env.example` template instead of `.env`.
 
 ## How to do it
-1. Explore the repo first: build config, entry points, key files, existing CLAUDE.md and docs. Do not write from assumptions. If exploration shows the tree itself needs reshaping (files in the wrong place, no gen/source firewall, missing base slots), that is repo-shape — run it first to fix and settle the tree, then write the map. Documenting a messy tree just records the mess.
+1. Explore the repo first: build config, entry points, key files, existing CLAUDE.md and docs. Do not write from assumptions. If exploration shows the tree itself needs reshaping (files in the wrong place, no gen/source firewall, missing base slots), that is repo-shape: run it first to fix and settle the tree, then write the map. Documenting a messy tree just records the mess.
 2. Draft only the repo-specific layer, in the user's voice, concise.
 3. For each line ask: does this change what the next session does? If not, cut it.
 4. Propose; show the diff for anything existing; let the user edit.
 
 ## Hygiene over time
-Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior, and surface contradicting pairs — the model silently picks one side of a contradiction. Shorter and current beats long and comprehensive.
+Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior, and surface contradicting pairs: the model silently picks one side of a contradiction. Shorter and current beats long and comprehensive.
 
 ## Composition
 - repo-shape owns the tree shape and is the main entrance for foundation work; it composes this skill to author content into the slots it reserves. This skill owns the memory-layer content only. When the tree is already sound, run standalone; when it needs moving, enter via repo-shape first (it calls back here). Do not duplicate the tree-shape schema.

@@ -1,17 +1,17 @@
 # deadcode pass (reachability)
 
-Loaded by hone for the reachability pass: either a repo-wide scan, or the candidate orphans hone hands in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests — end to end. Never escalate "needs review" items; never treat tool output as the final verdict.
+Loaded by hone for the reachability pass: either a repo-wide scan, or the candidate orphans hone hands in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items; never treat tool output as the final verdict.
 
 ## Rules
 
-R1. Passing tests is the minimum gate for deletion — necessary, not sufficient.
+R1. Passing tests is the minimum gate for deletion: necessary, not sufficient.
 R2. Make a safety commit before any deletion.
 R3. Tool output is a candidate list. Final judgment is by your own grep + code reading.
 R4. "Zero dead reports" does not mean "no dead code exists".
-R5. Test-green ≠ safe. Dead code can revive through feature flags, config, serialization, or reflection, none of which a passing suite exercises. `safety: 3` candidates (functions / methods / classes) are not deleted on the test gate alone — they pass through the Phase 2.5 runtime-evidence gate first; where runtime evidence is unobtainable they are deferred, not deleted.
-R6. Dynamic-dispatch indicators in a file — `getattr` / `setattr`, `importlib` / `__import__`, `__getattr__` / `__getattribute__`, `eval` / `exec`, or other reflection — make every finding in that file low-confidence. Low-confidence findings are excluded from auto-delete and routed to Phase 2.5.
+R5. Test-green ≠ safe. Dead code can revive through feature flags, config, serialization, or reflection, none of which a passing suite exercises. `safety: 3` candidates (functions / methods / classes) are not deleted on the test gate alone: they pass through the Phase 2.5 runtime-evidence gate first; where runtime evidence is unobtainable they are deferred, not deleted.
+R6. Dynamic-dispatch indicators in a file - `getattr` / `setattr`, `importlib` / `__import__`, `__getattr__` / `__getattribute__`, `eval` / `exec`, or other reflection - make every finding in that file low-confidence. Low-confidence findings are excluded from auto-delete and routed to Phase 2.5.
 
-## Phase 0 — Stack detection & route
+## Phase 0: Stack detection & route
 
 | manifest | language | framework file |
 |----------|----------|----------------|
@@ -22,13 +22,13 @@ Multi-language repo: ask via AskUserQuestion to pick one.
 
 Load `LENSES`, `TEST_CMD`, `FRAMEWORK_HOOKS`, `ENTRYPOINTS` from the framework file.
 
-## Phase 1 — Baseline & safety commit
+## Phase 1: Baseline & safety commit
 
 1. Run `TEST_CMD`
    - exit 0 → continue
    - no tests configured → AskUserQuestion: "No tests found. Proceed conservatively with grep + typecheck only?". yes → replace R1 with "grep + typecheck green" (`status: no_tests_conservative`)
    - exit ≠ 0 → exit with `status: tests_red_before_start`
-2. Capture the typecheck baseline: run the typechecker now and record the pre-existing error set. The deletion gate (Phase 3a) is "no new errors versus this baseline", not "absolute green" — a repo that already has unrelated typecheck errors must not make every deletion look unsafe.
+2. Capture the typecheck baseline: run the typechecker now and record the pre-existing error set. The deletion gate (Phase 3a) is "no new errors versus this baseline", not "absolute green": a repo that already has unrelated typecheck errors must not make every deletion look unsafe.
 3. `git add -A && git commit -m "wip: pre-deadcode-scan snapshot" --allow-empty`
 4. Run all `LENSES` in parallel, union the outputs, dedup by `(file, line, name)`. Each lens has `name` and `safety` (1 = safest, 3 = riskiest). Carry `lens` and `safety` on every finding.
    - A lens that is `command not found` → AskUserQuestion to run `bash reference/deadcode/setup.sh --<lang>`. no → `status: aborted_no_tool`.
@@ -36,7 +36,7 @@ Load `LENSES`, `TEST_CMD`, `FRAMEWORK_HOOKS`, `ENTRYPOINTS` from the framework f
 
 Output schema: `[{file, line, name, kind, lens, safety}]`.
 
-## Phase 2 — Per-finding verification
+## Phase 2: Per-finding verification
 
 For each finding, decide silently (do not surface to user):
 
@@ -48,9 +48,9 @@ For each finding, decide silently (do not surface to user):
 6. None matched → add to candidate list
 7. Tag confidence (R6): if the finding's file contains any dynamic-dispatch indicator (`getattr`/`setattr`, `importlib`/`__import__`, `__getattr__`/`__getattribute__`, `eval`/`exec`), mark the candidate `low_confidence`. low_confidence candidates and every `safety: 3` candidate go to Phase 2.5 instead of straight to deletion; `safety: 1–2` non-low-confidence candidates form the deletion list directly.
 
-## Phase 2.5 — Runtime-evidence gate (safety:3 and low_confidence)
+## Phase 2.5: Runtime-evidence gate (safety:3 and low_confidence)
 
-`safety: 1–2` candidates skip this gate by design: unused imports / variables, compiler-proven unreachable branches, and orphan files are statically decidable, so a passing typecheck is sufficient proof for them. `safety: 3` (functions / methods / classes) and any `low_confidence` candidate are not statically decidable — liveness for dynamic code is undecidable in general — so they need evidence they are actually unexecuted before deletion.
+`safety: 1–2` candidates skip this gate by design: unused imports / variables, compiler-proven unreachable branches, and orphan files are statically decidable, so a passing typecheck is sufficient proof for them. `safety: 3` (functions / methods / classes) and any `low_confidence` candidate are not statically decidable - liveness for dynamic code is undecidable in general - so they need evidence they are actually unexecuted before deletion.
 
 1. Instrument each candidate's definition site with a lightweight execution marker: a single log line (or counter increment) emitted on entry, tagged with the candidate's `file:name`.
 2. Run `TEST_CMD` plus any other exercising workload the repo provides (a `make`/script target that runs the app, a seed/CLI invocation). "Exercising workload" means something that drives production code paths, not just imports modules.
@@ -60,9 +60,9 @@ For each finding, decide silently (do not surface to user):
 
 Remove the instrumentation before Phase 3 (it is not part of the deletion).
 
-## Phase 3 — Batch delete + bisect
+## Phase 3: Batch delete + bisect
 
-### 3a — Stack N commits (sorted safest first)
+### 3a: Stack N commits (sorted safest first)
 
 Sort `deletion_list` by `safety` ascending (1 → 3). This puts unreachable-code and unused-import deletions first; aggressive function/class removals last. If bisect later finds a bad commit, the earlier (safer) ones are more likely to stay.
 
@@ -74,7 +74,7 @@ for c in sorted(deletion_list, by safety):
     new error(s) introduced → git reset --hard HEAD, record in rejected_by_typecheck
 ```
 
-### 3b — Single test pass + bisect
+### 3b: Single test pass + bisect
 
 ```
 TEST_CMD
@@ -83,13 +83,13 @@ TEST_CMD
 green → accept all, go to Phase 4.
 red → `git bisect start HEAD <safety_commit> && git bisect run TEST_CMD` to find bad commit → `git revert --no-edit <bad>` → rerun TEST_CMD → repeat until green. Record in `rejected_by_test`.
 
-### 3c — AST delete (functions/methods/classes)
+### 3c: AST delete (functions/methods/classes)
 
 ```
 ast-grep run --pattern '<pattern>' --rewrite '' --lang <lang> <file>
 ```
 
-## Phase 4 — Final commit & report
+## Phase 4: Final commit & report
 
 If ≥1 deletion:
 
@@ -107,7 +107,7 @@ removed: [{file, name, kind}]
 rejected_by_test: [{file, name, kind}]
 rejected_by_typecheck: [{file, name, kind}]
 kept_by_runtime_evidence: [{file, name, kind}]          # observed executing in Phase 2.5
-deferred_needs_runtime_evidence: [{file, name, kind}]   # safety:3 / low_confidence, no way to observe — NOT deleted
+deferred_needs_runtime_evidence: [{file, name, kind}]   # safety:3 / low_confidence, no way to observe: NOT deleted
 limitations: <free text>
 revert_cmd: "git reset --hard <safety_commit>"
 ```

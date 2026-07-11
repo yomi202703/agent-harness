@@ -22,7 +22,7 @@ hone が commit する前(step 1 の C0・step 6 の締め commit)に必ず挟�
 4. 既知 FP は明示抑制: どうしても残す行(テスト用の "SECRET" 定数など)は行末に `leak-ok` を書く。安易に使わない ── 抑制した理由が自明な時だけ。
 
 ## denylist(自分固有語の登録)
-- 置き場: `reference/.leak-denylist`(1行1語・`#` コメント可)。**これ自体が PII なので gitignore 必須**(テンプレ = `.leak-denylist.example`)。
+- 置き場: `reference/.leak-denylist`(1行1語・`#` コメント可)。これ自体が PII なので gitignore 必須(テンプレ = `.leak-denylist.example`)。
 - 入れるもの: 実名の全表記ゆれ(姓・フルネーム・ローマ字)・勤務先・過去に扱った顧客名・その他 generic パターンでは拾えない固有語。
 - 初期化: `cp reference/.leak-denylist.example reference/.leak-denylist` して自分の語を書く。
 
