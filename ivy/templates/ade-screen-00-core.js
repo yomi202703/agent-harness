@@ -171,11 +171,6 @@ A.api = api; A.apiPost = apiPost; A.ivyPost = ivyPost;
 /* agent の tmux 名は ade-<handle>(spawn 時の規約)── 生キー送信・kill はこの名で */
 A.tmuxName = function(handle){ return 'ade-' + handle; };
 A.sendKeys = function(handle, keys){ return ivyPost('/api/agentsend', {name: A.tmuxName(handle), keys: keys}); };
-/* Explorer から端末へパスを差し込む(Enter は打たない ── コマンド組み立て中に挿す)。space/特殊を含めば単一引用。*/
-A.insertPath = function(handle, p){
-  var q = /[^\w@%+=:,./-]/.test(p) ? "'" + String(p).replace(/'/g, "'\\''") + "'" : p;
-  return ivyPost('/api/agentsend', {name: A.tmuxName(handle), text: q + ' ', enter: false});
-};
 A.sendText = function(handle, text){ return apiPost('steer', {handle: handle, text: text}); };
 A.interrupt = function(handle){ return ivyPost('/api/agentkill', {name: A.tmuxName(handle), mode: 'interrupt'}); };
 
