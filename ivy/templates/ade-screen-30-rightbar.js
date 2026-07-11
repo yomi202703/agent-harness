@@ -179,6 +179,13 @@ function renderExplorer(body){
         var row = el('button', 'ex-row');
         row.type = 'button';
         row.style.paddingLeft = (depth * 16 + 8) + 'px';
+        /* 端末へパス drag / 端ゾーンへ drag して editor 分割(20-tabs の 5ゾーン DnD を使う)*/
+        row.draggable = true;
+        row.addEventListener('dragstart', function(ev){
+          ev.stopPropagation();
+          if (A.fileDragStart) A.fileDragStart(ev, {path: full, name: e2.name, dir: e2.dir});
+        });
+        row.addEventListener('dragend', function(){ document.body.classList.remove('ade-tab-drag'); });
         var rel = full.slice(root.length + 1);
         var color = colors[rel];
         row.innerHTML = (e2.dir ?

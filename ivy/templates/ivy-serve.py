@@ -1322,7 +1322,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 subprocess.run([TMUX, "paste-buffer", "-p", "-b", "ivybuf", "-t", target], capture_output=True, timeout=5, check=True)
             else:                                # -l = テキストとして送る(Enter 等のキー名誤爆を封じる)
                 subprocess.run([TMUX, "send-keys", "-t", target, "-l", text], capture_output=True, timeout=5, check=True)
-            subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
+            # enter=false は Enter を打たず挿入だけ(Explorer からのパス drag ── コマンドを組み立て中に差し込む)
+            if req.get("enter", True):
+                subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
         except Exception:
             return self._json(404, {"error": "送れない(session が無いか死んでいる)"})
         return self._json(200, {"ok": True})

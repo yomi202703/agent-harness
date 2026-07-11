@@ -356,6 +356,34 @@ A.agentDragStart = function(ev, agent){
   document.body.classList.add('ade-tab-drag');
   startGhost({type: 'chat', title: agent.title || agent.handle}, ev);
 };
+/* Explorer のファイル行から pane 木へドラッグ。center を端末に落とせばパス挿入、端ゾーンなら分割して
+   editor で開く(20-tabs の 5ゾーンをそのまま使う)。 */
+A.fileDragStart = function(ev, file){
+  ev.dataTransfer.setData('text/ade-file', JSON.stringify({path: file.path, name: file.name, dir: !!file.dir}));
+  ev.dataTransfer.effectAllowed = 'copy';
+  document.body.classList.add('ade-tab-drag');
+  startGhost({type: file.dir ? 'folder' : 'editor', title: file.name}, ev);
+};
+/* file drop: center かつ端末なら端末へパス挿入(タブは変えない)。それ以外は editor タブを開く
+   (端ゾーンなら splitPane で新ペインに)。dir は editor で開けないので常にパス挿入寄り。 */
+function placeFileTab(lay, gid, zone, file){
+  var grp = lay.groups[gid];
+  var act = grp && grp.active >= 0 ? grp.tabs[grp.active] : null;
+  if (zone === 'center' && act && act.type === 'terminal' && act.handle){
+    A.insertPath(act.handle, file.path); return;
+  }
+  if (file.dir){                                  // dir は editor で開けない ── center は端末があれば挿入、無ければ何もしない
+    if (act && act.type === 'terminal' && act.handle) A.insertPath(act.handle, file.path);
+    return;
+  }
+  var tgt = gid;
+  if (zone !== 'center') tgt = splitPane(lay, gid, zone);
+  var nt = {type: 'editor', path: file.path, title: file.name,
+            id: 't' + Date.now() + Math.floor(Math.random() * 1000)};
+  var g2 = lay.groups[tgt];
+  g2.tabs.push(nt); g2.active = g2.tabs.length - 1; lay.focus = tgt;
+  commitFocus(lay);
+}
 function startGhost(t, ev){
   endGhost();
   var g = el('div', 'wb-ghost',
@@ -425,6 +453,8 @@ function renderLeaf(lay, gid){
       var before = ev.clientX < tb.getBoundingClientRect().left + tb.offsetWidth / 2;
       var ag = JSON.parse(ev.dataTransfer.getData('text/ade-agent') || 'null');
       if (ag){ placeAgentTab(lay, gid, 'center', ag, i + (before ? 0 : 1)); return; }
+      var fl = JSON.parse(ev.dataTransfer.getData('text/ade-file') || 'null');
+      if (fl){ placeFileTab(lay, gid, 'center', fl); return; }
       var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
       var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0];
       var dst = lay.groups[gid];
@@ -460,6 +490,8 @@ function renderLeaf(lay, gid){
     var z = dropZone(body, ev);
     var ag = JSON.parse(ev.dataTransfer.getData('text/ade-agent') || 'null');
     if (ag){ placeAgentTab(lay, gid, z, ag); return; }   // sidebar 発の agent ドロップ
+    var fl = JSON.parse(ev.dataTransfer.getData('text/ade-file') || 'null');
+    if (fl){ placeFileTab(lay, gid, z, fl); return; }     // Explorer 発のファイルドロップ
     var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
     var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0]; if (!t2) return;
     var target = gid;
