@@ -116,6 +116,7 @@ A.layout = function(){
   if (!A.layouts[k]){
     try { var saved = JSON.parse(localStorage.getItem('ade-' + k) || 'null'); } catch(e){ saved = null; }
     A.layouts[k] = saved || null;
+    if (A.layouts[k]) flattenLayout(A.layouts[k]);   // split 廃止 ── 保存済みの分割木も1グループに畳む
     if (!A.layouts[k]){
       var lay = {node: null, groups: {}, focus: null, _n: 0};
       var gid = newGid(lay);
@@ -127,6 +128,16 @@ A.layout = function(){
   }
   return A.layouts[k];
 };
+/* split 廃止(owner 2026-07-11)── レイアウトは常に1グループ(タブの平置き)。全グループのタブを
+   1つに寄せ、木を単一 leaf にする。保存済みの分割木を読み込んだ時と、念のための正規化に使う。 */
+function flattenLayout(lay){
+  var all = [];
+  Object.keys(lay.groups || {}).forEach(function(g){ (lay.groups[g].tabs || []).forEach(function(t){ all.push(t); }); });
+  lay.groups = { g1: {tabs: all, active: all.length ? 0 : -1} };
+  lay.node = {type: 'leaf', groupId: 'g1'};
+  lay.focus = 'g1'; lay._n = 1;
+  return lay;
+}
 function saveLayout(){
   var k = layKey();
   var lay = A.layouts[k];
@@ -199,48 +210,9 @@ function closeTab(lay, gid, i){
   }
   commitFocus(lay);   // 閉じた後に active になったタブの worktree へ追従
 }
-/* ペインごと閉じる(タブが無い空ペイン・分割の後始末)── そのペインの全タブの pane cache を掃除して
-   leaf を木から外し、兄弟が全面を取る。最後の1枚は残す。 */
-function closePane(lay, gid){
-  if (Object.keys(lay.groups).length <= 1) return;
-  var g = lay.groups[gid];
-  if (g) g.tabs.forEach(function(t){ if (paneCache[t.id]){ paneCache[t.id].remove(); delete paneCache[t.id]; } });
-  delete lay.groups[gid];
-  lay.node = removeLeaf(lay.node, gid);
-  if (lay.focus === gid) lay.focus = Object.keys(lay.groups)[0];
-  commitFocus(lay);
-}
-function splitPane(lay, gid, direction){
-  var ngid = newGid(lay);
-  lay.groups[ngid] = {tabs: [], active: -1};
-  var dir = (direction === 'down' || direction === 'up') ? 'vertical' : 'horizontal';
-  var leaf = {type: 'leaf', groupId: gid};
-  var nleaf = {type: 'leaf', groupId: ngid};
-  var first = (direction === 'up' || direction === 'left') ? nleaf : leaf;
-  var second = (direction === 'up' || direction === 'left') ? leaf : nleaf;
-  lay.node = replaceLeaf(lay.node, gid, {type: 'split', direction: dir, first: first, second: second, ratio: 0.5});
-  lay.focus = ngid;
-  return ngid;
-}
-/* タブを新しい分割ペインへ移す(右クリックメニューの Split ── 2026-07-09 owner「分割の自由度が無い」で
-   発覚した実装漏れ: 参照だけあって本体が無かった) */
-function moveTabToSplit(lay, gid, i, direction){
-  var g = lay.groups[gid];
-  var t = g.tabs.splice(i, 1)[0];
-  if (!t) return;
-  if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
-  var ngid = splitPane(lay, gid, direction);
-  lay.groups[ngid].tabs.push(t);
-  lay.groups[ngid].active = 0;
-  /* 元 group が空になったら畳む(1タブを右に割った時に空ペインを残さない) */
-  if (!g.tabs.length && Object.keys(lay.groups).length > 2){
-    delete lay.groups[gid];
-    lay.node = removeLeaf(lay.node, gid);
-  }
-  commitFocus(lay);
-}
-/* sidebar からドラッグした agent を pane 木へ落とす ── 既存タブ DnD の 5ゾーン(center/上下左右)を
-   そのまま使う。既にその agent の chat タブがあれば重複作成しない:
+/* split 廃止(owner 2026-07-11)── レイアウトは常に単一 leaf・タブの平置き。drop は全て center 相当で
+   同一グループへ入る(dropZone は 'center' 固定)。旧 splitPane/pane 分割ゾーンは撤去。 */
+/* sidebar からドラッグした agent を pane 木へ落とす。既にその agent の chat タブがあれば重複作成しない:
      center      → そのタブへ移動(複製しない)
      分割ゾーン  → そのタブを新しい分割ペインへ移す
    無ければ新しい chat タブを開く(insertAt は tab 帯 drop の挿入位置・center のみ有効)。 */
@@ -252,29 +224,13 @@ function placeAgentTab(lay, gid, zone, a, insertAt){
     });
   });
   if (a.handle) delete A.unread[a.handle];
-  if (found){
-    if (zone === 'center'){                        // 既存タブへ(移動も複製もしない)
-      lay.groups[found.gid].active = found.i; lay.focus = found.gid;
-      commitFocus(lay); return;
-    }
-    var target = splitPane(lay, gid, zone);        // 分割ゾーン → 既存タブを新ペインへ移す
-    var src = lay.groups[found.gid];
-    var t2 = src.tabs.splice(found.i, 1)[0];
-    lay.groups[target].tabs.push(t2); lay.groups[target].active = lay.groups[target].tabs.length - 1;
-    lay.focus = target;
-    if (!src.tabs.length && Object.keys(lay.groups).length > 1){
-      delete lay.groups[found.gid]; lay.node = removeLeaf(lay.node, found.gid);
-    } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
-    commitFocus(lay); return;
-  }
-  var tgt = gid;
-  if (zone !== 'center') tgt = splitPane(lay, gid, zone);
+  if (found){ lay.groups[found.gid].active = found.i; lay.focus = found.gid; commitFocus(lay); return; }
   var nt = {type: 'chat', handle: a.handle, title: a.title || a.handle, wkey: a.wkey,
             id: 't' + Date.now() + Math.floor(Math.random() * 1000)};
-  var grp = lay.groups[tgt];
-  if (insertAt != null && zone === 'center'){ grp.tabs.splice(insertAt, 0, nt); grp.active = insertAt; }
+  var grp = lay.groups[gid];
+  if (insertAt != null){ grp.tabs.splice(insertAt, 0, nt); grp.active = insertAt; }
   else { grp.tabs.push(nt); grp.active = grp.tabs.length - 1; }
-  lay.focus = tgt;
+  lay.focus = gid;
   commitFocus(lay);
 }
 
@@ -405,9 +361,6 @@ function renderLeaf(lay, gid){
     tb.oncontextmenu = function(e2){
       e2.preventDefault();
       A.showMenu(e2, [
-        {label: 'Split terminal right', icon: 'panel-right-close', hint: '⌘D', go: function(){ moveTabToSplit(lay, gid, i, 'right'); }},
-        {label: 'Split terminal down', icon: 'panel-bottom-close', hint: '⌘⇧D', go: function(){ moveTabToSplit(lay, gid, i, 'down'); }},
-        '-',
         {label: 'Close tab', icon: 'x', hint: '⌘W', danger: true, go: function(){ closeTab(lay, gid, i); }},
       ]);
     };
@@ -453,13 +406,6 @@ function renderLeaf(lay, gid){
   plus.type = 'button'; plus.title = 'New tab';
   plus.onclick = function(){ newTabMenu(plus, lay, gid); };
   strip.appendChild(plus);
-  /* ペインを閉じる ── 分割で空ペインが残った時にも消せるよう、strip に常時出す(最後の1枚だけは残す)*/
-  if (Object.keys(lay.groups).length > 1){
-    var closep = el('button', 'wb-plus', adeIcon('x', 14));
-    closep.type = 'button'; closep.title = 'Close pane (このペインを閉じる)';
-    closep.onclick = function(){ closePane(lay, gid); };
-    strip.appendChild(closep);
-  }
   leaf.appendChild(strip);
   var body = el('div', 'wb-body');
   /* drop ゾーン(orca resolveDropZone: 中央=移動 / 端 1/3・上下=分割)*/
@@ -480,14 +426,10 @@ function renderLeaf(lay, gid){
     if (ag){ placeAgentTab(lay, gid, z, ag); return; }   // sidebar 発の agent ドロップ
     var d = JSON.parse(ev.dataTransfer.getData('text/ade-tab') || 'null'); if (!d) return;
     var src = lay.groups[d.gid]; var t2 = src.tabs.splice(d.i, 1)[0]; if (!t2) return;
-    var target = gid;
-    if (z !== 'center') target = splitPane(lay, gid, z);
-    lay.groups[target].tabs.push(t2);
-    lay.groups[target].active = lay.groups[target].tabs.length - 1;
-    lay.focus = target;
-    if (!src.tabs.length && Object.keys(lay.groups).length > 1){
-      delete lay.groups[d.gid]; lay.node = removeLeaf(lay.node, d.gid);
-    } else if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
+    lay.groups[gid].tabs.push(t2);
+    lay.groups[gid].active = lay.groups[gid].tabs.length - 1;
+    lay.focus = gid;
+    if (src.active >= src.tabs.length) src.active = src.tabs.length - 1;
     commitFocus(lay);
   });
   body.addEventListener('mousedown', function(){
@@ -502,13 +444,7 @@ function renderLeaf(lay, gid){
   leaf.appendChild(body);
   return leaf;
 }
-function dropZone(body, ev){
-  var r = body.getBoundingClientRect();
-  var x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
-  if (x > .1 && x < .9 && y > .1 && y < .9) return 'center';
-  if (x < 1/3) return 'left'; if (x > 2/3) return 'right';
-  return y < .5 ? 'up' : 'down';
-}
+function dropZone(body, ev){ return 'center'; }   // split 廃止 ── drop は常に同一グループへ(分割ゾーン無し)
 function positionOverlay(ov, body, z){
   var m = {center: [0,0,0,0], left: [0,'50%',0,0], right: ['50%',0,0,0], up: [0,0,0,'50%'], down: [0,0,'50%',0]}[z];
   ov.style.left = m[0]; ov.style.right = m[1]; ov.style.top = m[3] || 0; ov.style.bottom = m[2] || 0;
@@ -549,18 +485,9 @@ function paneFor(t, lay, gid){
 }
 function titleBar(t, extra){
   return '<div class="pt-bar"><span class="t">' + esc(t.title || '') + '</span>' +
-    '<span class="acts">' + (extra || '') +
-    '<button type="button" class="pt-ib" data-pt="split" title="Split Terminal Right">' + adeIcon('square-split-vertical', 13) + '</button>' +
-    '</span></div>';
+    '<span class="acts">' + (extra || '') + '</span></div>';
 }
 function wireTitleBar(p, t){
-  var b = p.querySelector('[data-pt="split"]');
-  if (b) b.onclick = function(){
-    var lay = A.layout();
-    for (var gid in lay.groups){
-      if (lay.groups[gid].tabs.some(function(x){ return x.id === t.id; })){ splitPane(lay, gid, 'right'); commitFocus(lay); return; }
-    }
-  };
   var tg = p.querySelector('[data-pt="chatswap"]');
   if (tg) tg.onclick = function(){
     var nt = {type: t.type === 'chat' ? 'terminal' : 'chat', handle: t.handle, title: t.title};
@@ -766,16 +693,6 @@ A.installKeys = function(){
     else if (ev.key === 'w' && lay){
       var g = lay.groups[lay.focus];
       if (g && g.active >= 0){ ev.preventDefault(); closeTab(lay, lay.focus, g.active); }
-    }
-    else if (ev.key === 'd' && lay){
-      ev.preventDefault(); splitPane(lay, lay.focus, ev.shiftKey ? 'down' : 'right'); commitFocus(lay);
-    }
-    else if ((ev.key === ']' || ev.key === '[') && lay){
-      ev.preventDefault();
-      var gids = []; eachLeaf(lay.node, function(n){ gids.push(n.groupId); });
-      var idx = gids.indexOf(lay.focus);
-      lay.focus = gids[(idx + (ev.key === ']' ? 1 : gids.length - 1)) % gids.length];
-      commitFocus(lay);
     }
     else if (/^[1-9]$/.test(ev.key) && lay && ev.ctrlKey){
       var g2 = lay.groups[lay.focus];
