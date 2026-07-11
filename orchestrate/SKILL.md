@@ -8,7 +8,7 @@ description: 任意のゴールを渡すと、main が指揮者になって suba
 ## いつ使う(隣接手段との境界)
 - この skill = 任意の分解可能なゴールを subagent に配り倒す一般 dispatch の前口上。第一の判断は「worktree を立てるか否か」で、それが下の2枝へ振り分ける。owner が言った「subagent に作業させまくる」はこれ。
 - worktree を立てる枝 = ADE worktree worker。過程が覗き窓に出る durable な実行。
-- worktree を立てない枝 = 会話内 subagent(Agent tool)。旧 /implement(承認済み plan step の実行委譲)はこの枝に吸収した ── plan step があるならそのまま worktree なし枝で implementer に投げる。global CLAUDE.md「Execution delegation goes through /orchestrate」がこの入口を指す。
+- worktree を立てない枝 = 会話内 subagent(Agent tool)。承認済み plan step の実行委譲(判断を絞り切った実装)もこの枝 ── plan step があるならそのまま worktree なし枝で implementer に投げる。global CLAUDE.md「Execution delegation goes through /orchestrate」がこの入口を指す。
 - Workflow tool = 決定論的な in-context fan-out(pipeline/parallel・揮発 subagent・worktree なし)。research/review/migrate の型。ループ/条件分岐を決定論で回したい時。
 - `hone`/`teardown` 等 = 名指しで typed 保守 agent を配る。保守目的はそちら。
 - 迷ったら global CLAUDE.md の既定に従う: 分解可能な実装は配る(=この skill)。main 直に残すのは3つだけ ── 生きたサービスの操作・owner の枠に近い判定(PII 等)・adopt/統合。
@@ -23,7 +23,7 @@ description: 任意のゴールを渡すと、main が指揮者になって suba
 1. 分解 ── ゴールを worker タスクに割る。目安 4-15 体(下限を割るなら分解せず main 直・上限は Agent/ADE の同時実行上限 min(16, cores-2) に収める)。割り方は3つ(ivy「並列の使い分け」): ①互いに素な別作業 ②A/B 検証(変数だけ変えて並走) ③観点分担の調査。同一課題の競争は例外。同じファイルに触る/依存があるタスクは並列化せず順に。
 2. worktree 判断(タスクごと)── 各タスクで「git worktree を立てるか否か」を判断し、下の2枝へ振り分ける。
    - 立てる → ADE worktree worker。条件: ①複数 worker が同時にファイルを書き換える(隔離しないと衝突) ②owner の覗き窓で過程を見せたい durable な実行 ③長めの自律走行・実イテレーション。
-   - 立てない → 会話内 subagent(Agent tool)。条件: ①書かない仕事(観点分担の調査・read/探索) ②互いに素で短く・仕様を絞り切った編集(=旧 /implement の型)。衝突しないなら worktree の設営コストを払わない。
+   - 立てない → 会話内 subagent(Agent tool)。条件: ①書かない仕事(観点分担の調査・read/探索) ②互いに素で短く・仕様を絞り切った編集(承認済み plan step の実行委譲)。衝突しないなら worktree の設営コストを払わない。
    - agent のモデルはどちらの枝でも opus か sonnet に固定(judgment=opus / 機械実行=sonnet)── session モデルを継承させない・Fable agent は不可。
 3a. 配る(worktree 枝)── `POST /api/ade/spawn {repoRoot, prompt, permissionMode, model?, worktreePath?, spec?, owner?}`。prompt に書くのは タスク固有の目的・対象・固有の縛り・受入条件 だけ(worktree 規約と生きたサービス禁止線は canonical preamble を daemon が自動前置する)。実装計画は書かない(worker が立てる)。既定モデルは opus。収束型タスク(総数不明の探索: bug hunt・doc-drift 突合・sweep)は完了の上限句を per-task spec に必ず書く(「2連続で新規ゼロ、または N ラウンドで打ち切り」)── 無いと枯渇と諦めを差分から見分けられず stall 誤検知される。
 3b. 配る(worktree なし枝)── Agent tool で subagent(subagent_type は implementer〔仕様を絞り切った実装〕/ Explore〔調査〕/ general-purpose)に投げる。model は opus/sonnet を明示。互いに素なら1メッセージに複数 tool use で同時起動する。implementer に渡す prompt はステップ仕様を全文入れる(agent は会話文脈を見られない)── 判断を絞り切ったステップだけを渡す。
