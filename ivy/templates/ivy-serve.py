@@ -9,6 +9,8 @@
 #   GET  /                     索引 ── いま立っている全部(repo カード・live server・worker 数)。
 #   GET  /<repo名>              その repo に固定した workbench(IVY_SCOPE 焼き込み・人は repo を変更できない。
 #                               owner 決定 2026-07-09「repo 指定は main・変更は URL でだけ」)
+#   GET  /ade                   ADE 全画面(_serve_workbench(mode="ade")── 注記面を出さず ADE のみで起動し
+#                               window.IVY_ADE_ONLY を焼き込む。同一ページ内トグルは廃止 2026-07-11)
 #   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない・
 #                               刺し層マーカーを strike-layer.js で、ADE 画面マーカー
 #                               <!-- ivy:ade-screen --> を ade-screen.js で配信時展開)
