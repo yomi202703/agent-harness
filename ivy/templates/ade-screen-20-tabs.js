@@ -11,7 +11,6 @@ var A = window.ADE;
 
 (window.adeCssParts = window.adeCssParts || []).push(`
 .wb-root{flex:1;min-height:0;display:flex;flex-direction:column}
-.wb-node{display:flex;flex:1;min-width:0;min-height:0}
 .wb-leaf{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
 .wb-leaf.unfocus{opacity:.95}
 .wb-band{height:4px;background:var(--card);flex-shrink:0}
@@ -27,7 +26,6 @@ var A = window.ADE;
 .wb-tab.on{background:color-mix(in srgb,var(--foreground) 6%,var(--card));color:var(--foreground)}
 .wb-tab.on::after{content:'';pointer-events:none;position:absolute;left:0;right:0;bottom:0;height:2px;
   background:color-mix(in srgb,var(--foreground) 60%,var(--card));z-index:10}
-.wb-tab.attn{background:rgba(245,158,11,.1)}
 .wb-tab .lbl{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-tab .x{display:inline-flex;width:16px;height:16px;border-radius:4px;align-items:center;justify-content:center;color:transparent}
 .wb-tab:hover .x,.wb-tab.on .x{color:var(--muted-foreground)}
@@ -45,9 +43,6 @@ var A = window.ADE;
   align-items:center;justify-content:center;color:var(--muted-foreground)}
 .wb-plus:hover{background:var(--accent);color:var(--foreground)}
 .wb-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;background:var(--background)}
-.wb-hx{width:4px;cursor:col-resize;background:var(--border);flex-shrink:0}
-.wb-hy{height:4px;cursor:row-resize;background:var(--border);flex-shrink:0}
-.wb-hx:hover,.wb-hy:hover{background:color-mix(in srgb,var(--accent-foreground) 25%,var(--border))}
 .wb-drop{position:absolute;z-index:50;background:rgba(59,130,246,.2);border:2px solid rgba(59,130,246,.5);
   border-radius:4px;pointer-events:none;display:none}
 .wb-drop .nl{position:absolute;bottom:8px;left:8px;background:var(--popover);border:1px solid var(--border);
@@ -157,24 +152,14 @@ function commitFocus(lay){
   if (changed){ A._sig = ''; A.renderAll(); }
   else A.renderCenter();
 }
-function eachLeaf(node, fn){
-  if (!node) return;
-  if (node.type === 'leaf'){ fn(node); return; }
-  eachLeaf(node.first, fn); eachLeaf(node.second, fn);
-}
+/* removeLeaf: 分割は廃止(常に単一グループ)なので groups.length>1 のガード下でしか呼ばれない
+   ── 保存済みの旧分割木を畳む正規化の保険として残す。 */
 function removeLeaf(node, gid){
   if (!node || node.type === 'leaf') return node;
   if (node.first.type === 'leaf' && node.first.groupId === gid) return node.second;
   if (node.second.type === 'leaf' && node.second.groupId === gid) return node.first;
   node.first = removeLeaf(node.first, gid);
   node.second = removeLeaf(node.second, gid);
-  return node;
-}
-function replaceLeaf(node, gid, repl){
-  if (!node) return node;
-  if (node.type === 'leaf') return node.groupId === gid ? repl : node;
-  node.first = replaceLeaf(node.first, gid, repl);
-  node.second = replaceLeaf(node.second, gid, repl);
   return node;
 }
 
@@ -223,7 +208,6 @@ function placeAgentTab(lay, gid, zone, a, insertAt){
       if (found == null && x.type === 'chat' && x.handle === a.handle) found = {gid: g, i: i};
     });
   });
-  if (a.handle) delete A.unread[a.handle];
   if (found){ lay.groups[found.gid].active = found.i; lay.focus = found.gid; commitFocus(lay); return; }
   var nt = {type: 'chat', handle: a.handle, title: a.title || a.handle, wkey: a.wkey,
             id: 't' + Date.now() + Math.floor(Math.random() * 1000)};
@@ -273,28 +257,10 @@ A.renderCenter = function(){
     });
   });
 };
+/* 分割は廃止(owner 2026-07-11)── レイアウトは常に単一 leaf。flattenLayout が保存済みの
+   旧分割木も畳むので node は必ず {type:'leaf'}。分割木の再帰描画と gutter は撤去した。 */
 function renderNode(lay, node){
-  if (node.type === 'leaf') return renderLeaf(lay, node.groupId);
-  var box = el('div', 'wb-node');
-  box.style.flexDirection = node.direction === 'horizontal' ? 'row' : 'column';
-  var f = renderNode(lay, node.first), s = renderNode(lay, node.second);
-  var r = node.ratio == null ? 0.5 : node.ratio;
-  f.style.flex = r + ' 1 0'; s.style.flex = (1 - r) + ' 1 0';
-  var h = el('div', node.direction === 'horizontal' ? 'wb-hx' : 'wb-hy');
-  h.addEventListener('mousedown', function(ev){
-    ev.preventDefault();
-    var rect = box.getBoundingClientRect();
-    function mv(e2){
-      var ratio = node.direction === 'horizontal' ?
-        (e2.clientX - rect.left) / rect.width : (e2.clientY - rect.top) / rect.height;
-      node.ratio = Math.max(0.15, Math.min(0.85, ratio));
-      f.style.flex = node.ratio + ' 1 0'; s.style.flex = (1 - node.ratio) + ' 1 0';
-    }
-    function up(){ document.removeEventListener('mousemove', mv); document.removeEventListener('mouseup', up); saveLayout(); }
-    document.addEventListener('mousemove', mv); document.addEventListener('mouseup', up);
-  });
-  box.appendChild(f); box.appendChild(h); box.appendChild(s);
-  return box;
+  return renderLeaf(lay, node.groupId);
 }
 var TAB_ICON = {terminal: 'square-terminal', chat: 'message-square', browser: 'globe',
                 editor: 'file-text', diff: 'git-branch', task: 'list-checks'};
@@ -347,15 +313,14 @@ function renderLeaf(lay, gid){
   var strip = el('div', 'wb-strip');
   var tabs = el('div', 'wb-tabs');
   g.tabs.forEach(function(t, i){
-    var tb = el('div', 'wb-tab' + (i === g.active ? ' on' : '') + (t.handle && A.unread[t.handle] ? ' attn' : ''));
+    var tb = el('div', 'wb-tab' + (i === g.active ? ' on' : ''));
     tb.draggable = true;
-    tb.innerHTML = (t.handle && A.unread[t.handle] ? adeIcon('bell', 12) : adeIcon(TAB_ICON[t.type] || 'square-terminal', 12)) +
+    tb.innerHTML = adeIcon(TAB_ICON[t.type] || 'square-terminal', 12) +
       '<span class="lbl" title="' + esc(t.title || '') + '">' + esc(t.title || t.type) + '</span>' +
       '<span class="x" title="Close tab (⌘W)">' + adeIcon('x', 12) + '</span>';
     tb.onclick = function(e2){
       if (e2.target.closest('.x')){ closeTab(lay, gid, i); return; }
       g.active = i; lay.focus = gid;
-      if (t.handle) delete A.unread[t.handle];
       commitFocus(lay);   // VSCode 同様: タブを選ぶと右パネルがそのタブの worktree に変わる
     };
     tb.oncontextmenu = function(e2){
@@ -445,11 +410,8 @@ function renderLeaf(lay, gid){
   return leaf;
 }
 function dropZone(body, ev){ return 'center'; }   // split 廃止 ── drop は常に同一グループへ(分割ゾーン無し)
-function positionOverlay(ov, body, z){
-  var m = {center: [0,0,0,0], left: [0,'50%',0,0], right: ['50%',0,0,0], up: [0,0,0,'50%'], down: [0,0,'50%',0]}[z];
-  ov.style.left = m[0]; ov.style.right = m[1]; ov.style.top = m[3] || 0; ov.style.bottom = m[2] || 0;
-  if (z === 'up'){ ov.style.top = 0; ov.style.bottom = '50%'; }
-  if (z === 'down'){ ov.style.top = '50%'; ov.style.bottom = 0; }
+function positionOverlay(ov){   // z は常に center ── overlay は pane 全面ハイライト
+  ov.style.left = ov.style.right = ov.style.top = ov.style.bottom = 0;
 }
 function newTabMenu(anchor, lay, gid){
   lay.focus = gid;

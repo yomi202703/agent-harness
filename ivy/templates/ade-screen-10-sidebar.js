@@ -47,7 +47,6 @@ var esc = A.esc, el = A.el;
 .sb-agent:hover{background:var(--worktree-sidebar-accent)}
 .sb-agent.dragging{opacity:.4}
 .sb-agent .tx{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
-.sb-agent.unread .tx{font-weight:600;color:var(--foreground)}
 .sb-agent .tm{font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 60%,transparent);flex-shrink:0}
 /* フラット agent 行(既定 ── 1 worktree に agent 1体の時。行=状態dot+agent名+worktree名(小)+経過)*/
 .sb-arow{position:relative;display:flex;align-items:center;gap:6px;height:30px;margin:0 6px 2px 4px;
@@ -58,7 +57,6 @@ var esc = A.esc, el = A.el;
 .sb-arow.sel{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.015)}
 @media (prefers-color-scheme: dark){ .sb-arow.sel{background:rgba(255,255,255,.10);border-color:color-mix(in srgb,var(--border) 40%,transparent)} }
 .sb-arow .nm4{min-width:0;flex-shrink:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted-foreground)}
-.sb-arow.unread .nm4{font-weight:600;color:var(--foreground)}
 .sb-arow .wt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 70%,transparent)}
 .sb-arow .tm{font-size:10px;color:color-mix(in srgb,var(--muted-foreground) 60%,transparent);flex-shrink:0}
@@ -116,7 +114,7 @@ A.renderSidebar = function(){
          agent が2体以上いる時だけ、その worktree を見出しにした入れ子(旧カード)で出す。0体は器として見出しで残す。 */
       if (agents.length === 1){
         var a = agents[0];
-        h += '<div class="sb-arow' + (A.unread[a.handle] ? ' unread' : '') + (A.sel === wkey ? ' sel' : '') +
+        h += '<div class="sb-arow' + (A.sel === wkey ? ' sel' : '') +
             '" data-agent="' + esc(a.handle) + '" data-wkey="' + esc(wkey) + '" draggable="true">' +
           A.dotHtml(a.state, true, A.stateLabel(a.state) + (a.event ? ' · ' + a.event : '')) +
           adeIcon('square-terminal', 13) +
@@ -138,7 +136,7 @@ A.renderSidebar = function(){
         '</div>';
       /* 入れ子 agent 行(orca DashboardAgentRow: dot + identity + テキスト + 時刻)*/
       agents.forEach(function(a){
-        h += '<div class="sb-agent' + (A.unread[a.handle] ? ' unread' : '') + '" data-agent="' + esc(a.handle) + '" data-wkey="' + esc(wkey) + '">' +
+        h += '<div class="sb-agent" data-agent="' + esc(a.handle) + '" data-wkey="' + esc(wkey) + '">' +
           A.dotHtml(a.state, true, A.stateLabel(a.state) + (a.event ? ' · ' + a.event : '')) +
           adeIcon('square-terminal', 13) +
           '<span class="tx">' + esc(a.title || a.handle) + '</span>' +
@@ -223,7 +221,6 @@ A.renderSidebar = function(){
     a2.onclick = function(e2){
       if (e2.target.closest('[data-wtmenu]')) return;   // フラット行の … は worktree メニュー(別処理)
       e2.stopPropagation();
-      delete A.unread[a2.dataset.agent];
       if (A.view !== 'terminal') A.setView('terminal');   // タブは terminal 面でしか見えないので合わせる
       /* 既定=terminal(worker の実画面)。chat 既定は空の「Start a chat」ばかり見せて
          worker の様子が確認できない(owner 2026-07-10・二度目の同摩擦)。chat は右クリック
@@ -239,7 +236,6 @@ A.renderSidebar = function(){
         {label: 'Open terminal', icon: 'square-terminal', go: function(){ if (A.view !== 'terminal') A.setView('terminal'); A.openTab({type: 'terminal', handle: handle, title: agentTitle(handle), wkey: wkey}); }},
         '-',
         {label: 'Interrupt (Esc)', icon: 'square', go: function(){ A.interrupt(handle); }},
-        {label: 'Mark Read', icon: 'bell-off', go: function(){ delete A.unread[handle]; A.renderAll(); }},
       ]);
     };
   });
@@ -301,9 +297,8 @@ A.showHelp = function(){
   A.showMenu({clientX: 60, clientY: innerHeight - 220}, [
     {label: 'Keyboard Shortcuts', header: true},
     {label: '⌘J パレット / ⌘T 端末 / ⌘W タブを閉じる', icon: 'keyboard', go: function(){}},
-    {label: '⌘D 右に分割 / ⌘⇧D 下に分割 / ⌘] [ ペイン移動', icon: 'keyboard', go: function(){}},
     '-',
-    {label: '流れ: 左で workspace を作る → agent が走る → 右の Source Control で diff を見て commit/回収', icon: 'circle-help', go: function(){}},
+    {label: '流れ: 左で workspace を作る → agent が走る → タブの Diff で差分を見て worktree メニューから commit/回収', icon: 'circle-help', go: function(){}},
     {label: 'ドット: 黄回転=作業中 / 琥珀=要応答 / 緑=完了 / 灰=待機', icon: 'circle-help', go: function(){}},
   ]);
 };

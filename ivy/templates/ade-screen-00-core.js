@@ -127,11 +127,9 @@ var A = window.ADE = {
   ports: [],              // /api/ade/ports の生スナップショット(表示中のみ低頻度ポーリング)
   gitStatus: {},          // worktreePath -> {status, branch}(source-control 用キャッシュ)
   sel: null,              // 選択中 worktree key(= worktreePath か repoRoot)
-  view: 'terminal',       // terminal | tasks | automations | activity | settings
+  view: 'terminal',       // terminal | tasks | automations | settings
   layouts: {},            // scope key -> {node, groups:{gid:{tabs,active}}, focus:gid}（scope ごとに1本・どの worktree の agent タブも同居）
-  unread: {},             // handle -> true(working→非working 遷移で立て、表示で消す)
-  lastAgentState: {},     // handle -> state(unread 判定用)
-  sidebarOpen: true, rightOpen: true, rightTab: 'sc',
+  sidebarOpen: true,
   mounted: false, pollTimer: null, host: null,
   els: {},                // 主要 DOM 参照
 };
@@ -141,7 +139,6 @@ var A = window.ADE = {
 var SELKEY = 'ade-sel:all';
 try {
   A.sidebarOpen = localStorage.getItem('ade-sb') !== '0';
-  A.rightOpen = localStorage.getItem('ade-rb') !== '0';
   A.sel = localStorage.getItem(SELKEY) || null;
 } catch(e){}
 
@@ -301,8 +298,7 @@ function stateSig(s){
     a: (s.agents || []).map(function(a){ return a.handle + ':' + a.state; }),
     t: (s.terminals || []).map(function(t){ return t.handle + ':' + (t.title || ''); }),
     g: (s.gates || []).filter(function(g){ return g.status === 'pending'; }).map(function(g){ return g.id; }),
-    r: (s.runs || []).map(function(r){ return (r.runId || '') + ':' + (r.status || ''); }),
-    u: Object.keys(A.unread).length
+    r: (s.runs || []).map(function(r){ return (r.runId || '') + ':' + (r.status || ''); })
   });
 }
 A.refreshPorts = function(){

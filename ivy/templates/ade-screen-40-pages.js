@@ -99,29 +99,6 @@ var esc = A.esc, el = A.el;
 .tk-chip.failed,.tk-chip.circuit_broken{color:#ef4444;border-color:#ef444455}
 .tk-chip.ready,.tk-chip.pending{color:var(--muted-foreground)}
 .tk-card .r2{margin-top:4px;font-size:11px;color:var(--muted-foreground)}
-/* activity page */
-.ac-root{flex:1;display:flex;min-height:0}
-.ac-list{width:480px;min-width:320px;max-width:720px;border-right:1px solid var(--border);display:flex;
-  flex-direction:column;overflow:hidden}
-.ac-tools{display:flex;gap:6px;align-items:center;padding:8px;border-bottom:1px solid var(--border)}
-.ac-tools .ex-q{flex:1}
-.ac-gh{position:sticky;top:0;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);
-  background:color-mix(in srgb,var(--background) 95%,transparent);backdrop-filter:blur(6px);
-  padding:5px 12px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-foreground)}
-.ac-gh .n2{margin-left:auto;border:1px solid var(--border);background:var(--accent);border-radius:999px;
-  font-size:10px;padding:0 7px}
-.ac-row{position:relative;display:flex;flex-direction:column;gap:4px;border-bottom:1px solid var(--border);
-  padding:10px 12px 12px;cursor:pointer}
-.ac-row:hover{background:color-mix(in srgb,var(--accent) 40%,transparent)}
-.ac-row.sel3{background:rgba(0,0,0,.08)}
-@media (prefers-color-scheme: dark){ .ac-row.sel3{background:rgba(255,255,255,.10)} }
-.ac-row.unread::before{content:'';position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--primary)}
-.ac-row .r1{display:flex;align-items:center;gap:8px;min-width:0}
-.ac-row .tt{flex:1;min-width:0;font-size:12px;line-height:1.4;overflow:hidden;display:-webkit-box;
-  -webkit-line-clamp:3;-webkit-box-orient:vertical}
-.ac-row.unread .tt{font-weight:600}
-.ac-row .r2{padding-left:42px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted-foreground)}
-.ac-main{flex:1;min-width:0;display:flex;flex-direction:column}
 `);
 
 /* ══ Landing ══ */
@@ -517,7 +494,6 @@ function renderAutomations(c){
   });
 }
 
-/* ── Activity(agents フィード)── */
 /* ── Settings(最小)── */
 function renderSettings(c){
   var s = A.state || {};
@@ -546,16 +522,12 @@ A.renderStatusbar = function(){
     '<span class="seg" title="Waiting">' + A.dotHtml('waiting', true, '') + n.waiting + '</span>' +
     (runs.length ? '<span class="seg">' + adeIcon('play', 11) + runs.length + ' run</span>' : '') +
     '<span class="sp"></span>' +
-    /* orca の Ports(Plug アイコン): agent の dev server 数。クリックで右バー Ports タブ */
-    '<button type="button" class="seg" data-sb="ports" title="Listening ports (agent dev servers)">' +
+    /* orca の Ports(Plug アイコン): agent の dev server 数。右サイドバー撤去後は count 表示のみ ── クリックで再取得 */
+    '<button type="button" class="seg" data-sb="ports" title="Listening ports (agent dev servers) — クリックで再取得">' +
       adeIcon('plug', 13) + (A.ports || []).length + '</button>' +
     '<button type="button" class="seg" data-sb="refresh" title="Refresh">' + adeIcon('refresh-cw', 11) + '</button>' +
     '<button type="button" class="seg" data-sb="float" title="Show Floating Terminal">' + adeIcon('panels-top-left', 13) + '</button>';
-  A.els.statusbar.querySelector('[data-sb="ports"]').onclick = function(){
-    A.rightTab = 'ports'; A.rightOpen = true;
-    if (A.view !== 'terminal') A.setView('terminal'); else A.renderAll();
-    A.refreshPorts();
-  };
+  A.els.statusbar.querySelector('[data-sb="ports"]').onclick = function(){ A.refreshPorts(); };
   A.els.statusbar.querySelector('[data-sb="refresh"]').onclick = function(){ A.renderAll(); };
   A.els.statusbar.querySelector('[data-sb="float"]').onclick = toggleFloat;
 };
