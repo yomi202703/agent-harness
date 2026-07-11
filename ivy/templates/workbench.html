@@ -69,6 +69,14 @@
   .chat-b.agent{background:var(--surface-2);margin-right:36px}
   .chat-b .who{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
   .chat-ft{border-top:1px solid var(--line);padding:10px 12px;flex:0 0 auto}
+  /* Conversation に相乗りした刺し(gen=15)── 左下 pill バーと同じ queue を映し、送信で自由文と一緒に流す */
+  #chatStrikes{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+  #chatStrikes:empty{display:none}
+  .chat-strike{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;
+    border-radius:9px;padding:5px 9px;font-size:12px;color:#7a5a1e}
+  .chat-strike .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .chat-strike .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}
+  .chat-strike-hd{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:1px}
   #chatIn{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;font-family:inherit;font-size:13px;
     border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
   .chat-send{margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:var(--r);
@@ -344,6 +352,7 @@
     <button type="button" class="x" id="chatClose">閉じる</button></div>
   <div id="chatLog"></div>
   <div class="chat-ft">
+    <div id="chatStrikes"></div>
     <textarea id="chatIn" placeholder="agent への言葉(⌘Enter で送信)── 送ると agent が起きる"></textarea>
     <button type="button" class="chat-send" id="chatSend">送信</button>
   </div>
@@ -352,7 +361,7 @@
        ため独立させた(owner 2026-07-08)。 -->
   <div id="adeScreen" style="display:none"></div>
 </main>
-<footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・送信は左下の pill バーか view の送信に相乗り・タブはドラッグで分割/移動</footer>
+<footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・刺しは Conversation(💬)に集まり送信で自由文と一緒に届く・タブはドラッグで分割/移動</footer>
 <script>
 /* Ivy アプリ本体 — layout(ドラッグ幅・collapse)/ Views・Files 左バー / 中央タブ / 右 grill / 画像 D&D。
    刺し層(次の <script>)とは別経路 ── こちらはワークベンチの通常操作。 */
@@ -1255,7 +1264,9 @@
   var chatRepo = null;
   (function(){
     var ov = document.getElementById('chatOv'), log = document.getElementById('chatLog'),
-        inp = document.getElementById('chatIn'), rp = document.getElementById('chatRepoName');
+        inp = document.getElementById('chatIn'), rp = document.getElementById('chatRepoName'),
+        strikesEl = document.getElementById('chatStrikes');
+    window.__ivyConversationSink = true;   // 刺し層へ「送信は Conversation に来る」と知らせる(gen=15)
     function base(){
       if (!chatRepo || !chatRepo.views) return null;
       var v = chatRepo.views.filter(function(x){ return x.url; })[0];
@@ -1282,24 +1293,51 @@
         .then(function(d){ render(d.content || ''); })
         .catch(function(){ log.innerHTML = '<div class="chat-note">会話ログを取得できない(' + esc(b) + ')</div>'; });
     }
+    // 左下 pill バーの刺し queue を Conversation に映す(gen=15)。送信すると自由文と一緒に流す。
+    function strikes(){ return (window.ivyStrikeList && window.ivyStrikeList()) || []; }
+    function renderStrikes(){
+      var list = strikes();
+      if (!list.length) { strikesEl.innerHTML = ''; return; }
+      var h = '<div class="chat-strike-hd">刺し ' + list.length + ' 件(送信で一緒に届く)</div>';
+      list.forEach(function(s){
+        h += '<div class="chat-strike" data-k="' + esc(s.key).replace(/"/g, '&quot;') + '">' +
+          '<span class="t">' + esc(s.key.replace(/^(任意|文):/, '') + ' — ' + s.note) + '</span>' +
+          '<span class="x" title="取り消す">×</span></div>';
+      });
+      strikesEl.innerHTML = h;
+      Array.prototype.forEach.call(strikesEl.querySelectorAll('.chat-strike .x'), function(x){
+        x.onclick = function(){ if (window.ivyStrikeRemove) window.ivyStrikeRemove(x.parentNode.getAttribute('data-k')); };
+      });
+    }
     function send(){
-      var t = inp.value.trim(); if (!t) return;
+      var t = inp.value.trim();
+      var list = strikes();
+      if (!t && !list.length) return;
       var b = base(); if (!b) return;
+      var body = '';
+      if (list.length) body += list.map(function(s){ return '- ' + s.key.replace(/^(任意|文):/, '') + ' — ' + s.note; }).join('\n');
+      if (t) body += (body ? '\n\n' : '') + t;
       var post = function(src){
         return fetch(b + '/api/chatappend', {method: 'POST', headers: {'Content-Type': 'text/plain'},
-          body: JSON.stringify({src: src, role: 'you', text: t})});
+          body: JSON.stringify({src: src, role: 'you', text: body})});
       };
       post('.ivy/agent-chat.md')
         .then(function(){ return post('.ivy/agent-chat.strikes.md'); })  // strikes 追記 = watcher の起床
-        .then(function(){ inp.value = ''; refresh(); })
+        .then(function(){ inp.value = ''; if (window.ivyStrikeClear) window.ivyStrikeClear(); refresh(); })
         .catch(function(){ log.innerHTML += '<div class="chat-note">送信できなかった ── server を確認</div>'; });
     }
-    document.getElementById('chatBtn').onclick = function(){ ov.classList.toggle('open'); if (ov.classList.contains('open')) refresh(); };
+    function open(){ ov.classList.add('open'); renderStrikes(); refresh(); }
+    document.getElementById('chatBtn').onclick = function(){ if (ov.classList.contains('open')) ov.classList.remove('open'); else open(); };
     document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); };
     document.getElementById('chatSend').onclick = send;
     inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
+    // 刺しが積まれたら Conversation を開いて映す(owner「Conversation に届かない」の是正)
+    window.addEventListener('ivy:strikes-changed', function(){
+      if (strikes().length && !ov.classList.contains('open')) open(); else renderStrikes();
+    });
+    window.addEventListener('ivy:strike-send', function(){ if (!ov.classList.contains('open')) open(); send(); });
     document.addEventListener('visibilitychange', function(){
-      if (document.visibilityState === 'visible' && ov.classList.contains('open')) refresh();
+      if (document.visibilityState === 'visible' && ov.classList.contains('open')) { refresh(); renderStrikes(); }
     });
   })();
   /* ペイン開閉(owner 2026-07-10「全画面ボタンではなく、片方のペインを閉じるボタンが欲しい」)。

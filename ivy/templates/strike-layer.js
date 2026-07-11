@@ -1,4 +1,9 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=14
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=15
+// gen=15(owner 刺し 2026-07-11「md や左バーでの刺しが Conversation のほうに届かないから送信できない」):
+//        APP_FACE(workbench 本体)の刺しの送信先を workbench.strikes.md → 殻の Conversation に一本化。
+//        左下 pill バーは queue 表示のまま、送信は Conversation(選んだ repo の agent-chat)へ相乗り ──
+//        刺し+自由文を1通で送る。口 = window.ivyStrikeList/ivyStrikeRemove/ivyStrikeClear と
+//        'ivy:strikes-changed'/'ivy:strike-send' イベント。殻が window.__ivyConversationSink を立てる。
 // gen=14(owner 刺し 2026-07-09「html を切り替えると Conversation が消える。横断的に刺したいので
 //        全 html に対応してほしい」): Conversation を view ごとの <view>.chat.md から repo 1枚の
 //        agent-chat.md(strikes と同じディレクトリ)に一本化 ── どの view でも同じ会話が続く。
@@ -210,8 +215,16 @@
     function hasPayload(){
       return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
     }
-    // 添付経路は全廃(gen=13・owner 2026-07-09)── pill は ⌥クリック刺しの queue 専用
-    sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
+    // 送信は Conversation に一本化(gen=15・owner 2026-07-11「md や左バーでの刺しが Conversation に
+    // 届かない」)── 左下 pill バーは刺しの queue 表示のまま、送信は殻(workbench)の Conversation へ委ねる。
+    // 殻の Conversation が ivyStrikeList を読み、選んだ repo の agent-chat へ刺し+自由文を1通で送り、
+    // 送信後に ivyStrikeClear で queue を空にする。殻が居ない APP_FACE(現状 workbench のみ)なら
+    // 従来どおり workbench.strikes.md へ appSave する fallback を残す。
+    sendBtnApp.addEventListener('click', function(){
+      if (!hasPayload()) return;
+      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));
+      else appSave();
+    });
     // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
     function queueStrike(key, note){
       if (!note || !String(note).trim()) return;
@@ -220,9 +233,19 @@
       renderAppPills(); draft();
     }
     window.ivyQueueStrike = queueStrike;
+    // 殻(Conversation)が queue を読む/畳む口(gen=15)── 送信先は Conversation なので
+    // ここでの clear はメモリ+下書きだけ(workbench.strikes.md には元々未書き込み)。
+    window.ivyStrikeList = function(){
+      return Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); })
+        .map(function(k){ return {key: k, note: state[k].note}; });
+    };
+    window.ivyStrikeRemove = function(key){ if (state[key]) { delete state[key]; renderAppPills(); draft(); } };
+    window.ivyStrikeClear = function(){ state = {}; renderAppPills(); draft(); };
     window.addEventListener('message', function(ev){
       if (ev.data !== 'ivy:send') return;
-      if (hasPayload()) appSave();
+      if (!hasPayload()) return;
+      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));  // 相乗りも Conversation へ(gen=15)
+      else appSave();
     });
     fetch('/file?src=' + encodeURIComponent(src))
       .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
@@ -254,6 +277,7 @@
         pillsList.appendChild(pill);
       });
       sendBtnApp.disabled = !hasPayload();
+      try { window.dispatchEvent(new CustomEvent('ivy:strikes-changed')); } catch (e) {}  // 殻の Conversation が queue を映す(gen=15)
     }
     var cardEl = null;
     function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }
