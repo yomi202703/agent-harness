@@ -405,13 +405,22 @@ async function stateSnapshot(): Promise<unknown> {
   // watch_idle を偽起床させる(bugs/2026-07-10_ade-state-retains-dead-tmux-ghosts.md)。
   // 台帳(terminals.json)に無い handle は即 drop、あるものは has-session 突合(=で完全一致・prefix 誤爆防止)。
   // stale-drop(経過時間)案は長考 worker を誤 drop しうるため不採用。
-  const termList = terminals.all()
-  const sessByHandle = new Map(termList.map((t) => [t.handle, t.tmuxSession]))
+  // terminal ごとに「生きているか」を判定 ── tmux session が死んでいる、または worktree 隔離
+  // terminal の worktree dir が既に消えている(adopt/cleanup 済み・手動 remove)ものはゴースト。
+  // worktree は terminals.set より前に git worktree add される(runtime.ts)ので、台帳に載った
+  // 時点で dir は必ず在る ── 「worktree dir が無い」は隔離が解かれた=もう働けない証拠であり、
+  // 生きた worker(worktree dir は在る)を誤って落とさない。plain terminal(worktreePath 無し)は
+  // tmux 実在だけで判定する。
+  const allTerms = terminals.all()
+  const isLive = new Map<string, boolean>()
+  for (const t of allTerms) {
+    const tmuxOk = spawnSync('tmux', ['has-session', '-t', `=${t.tmuxSession}`], { timeout: 5_000 }).status === 0
+    const wtOk = !t.worktreePath || existsSync(t.worktreePath)
+    isLive.set(t.handle, tmuxOk && wtOk)
+  }
+  const termList = allTerms.filter((t) => isLive.get(t.handle))
   for (const handle of [...agentStates.keys()]) {
-    const sess = sessByHandle.get(handle)
-    if (!sess) { agentStates.delete(handle); continue }
-    const alive = spawnSync('tmux', ['has-session', '-t', `=${sess}`], { timeout: 5_000 }).status === 0
-    if (!alive) agentStates.delete(handle)
+    if (!isLive.get(handle)) agentStates.delete(handle)
   }
   // listTasksWithDispatch は pending/dispatched の dispatch しか JOIN しない ── 完了 task の
   // assignee は null になる。UI が採用/回収を出せるよう、最新 dispatch の handle を上書きで足す

@@ -206,6 +206,11 @@ export class TmuxRuntime implements CoordinatorRuntime {
       throw new Error(`隔離できないので中止: ${session} の cwd が worktree に固定できない`)
     }
 
+    // mouse on ── ttyd 越しの xterm は自前の scrollback を持たず、tmux が全画面で握るため、
+    // これが無いとホイールで端末履歴を遡れない(wheel が死ぬ)。mouse on で wheel が copy-mode に
+    // 入り履歴を辿れる。TUI(claude)実行中はアプリ側へ mouse を渡すので共存する。
+    await tmux('set-option', '-t', `${session}`, 'mouse', 'on').catch(() => {})
+
     // worker 起動: PATH 先頭に ade/bin(preamble の `orca` CLI shim)、hook 注入、許可モード。
     // shell モードは env だけ整えて生シェルのまま留まる(bare-shell worker / e2e)。
     const envPrefix = `export ADE_HANDLE=${handle}; export PATH="${join(ADE_DIR, 'bin')}:$PATH"; `

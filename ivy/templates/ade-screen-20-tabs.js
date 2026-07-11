@@ -109,9 +109,8 @@ body.ade-tab-drag iframe{pointer-events:none}
 
 /* ══ layout 木(scope ごとに1本)══ */
 function newGid(lay){ lay._n = (lay._n || 0) + 1; return 'g' + lay._n; }
-/* localStorage キーは scope 単位の新キー 'ade-lay4:<scope>'。旧 per-worktree キー(ade-lay-<path>)は
-   読まない ── タブ空間の1本化に伴う移行なしの新規(owner 確定)。 */
-function layKey(){ return 'lay4' + (window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all'); }
+/* ADE はグローバル監視面なのでタブ空間も URL に依らず単一 'ade-lay4:all'(SELKEY と同じ理由)。 */
+function layKey(){ return 'lay4:all'; }
 A.layout = function(){
   var k = layKey();
   if (!A.layouts[k]){

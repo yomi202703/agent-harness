@@ -1048,6 +1048,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             subprocess.run(cmd, capture_output=True, timeout=10, cwd=ROOT)
         except Exception:
             return None, (502, "tmux session を作れない")
+        # mouse on ── ttyd 越しの xterm は自前 scrollback を持たず tmux が全画面で握るので、これが無いと
+        # ホイールで端末履歴を遡れない。mouse on で wheel が copy-mode に入り履歴を辿れる(TUI 実行中は
+        # アプリへ mouse を渡すので共存)。session 単位で付ける(利用者の ~/.tmux.conf は触らない)。
+        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mouse", "on"],
+                       capture_output=True, timeout=5, cwd=ROOT)
         reg = term_registry()
         if name in reg:
             return f"http://127.0.0.1:{reg[name]}/", None

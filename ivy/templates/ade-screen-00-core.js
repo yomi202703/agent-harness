@@ -135,9 +135,10 @@ var A = window.ADE = {
   mounted: false, pollTimer: null, host: null,
   els: {},                // 主要 DOM 参照
 };
-/* 選択の保存キーは repo scope ごと(owner 2026-07-09: 別 repo の URL に前の選択〔消えた ade-w1 等〕が
-   漏れて Explorer が開けなくなっていた)── /<repo名> ごとに独立。 */
-var SELKEY = 'ade-sel' + (window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all');
+/* ADE は全 workspace 横断の1つのグローバル監視面 ── どの /<repo名> URL で開いても同じ ADE を見る
+   (IVY_SCOPE は注記=IVY 面だけを絞る)。よって選択キーは URL に依らず単一 ':all'。消えた worktree の
+   選択は pruneSel が terminal/lineage 実在で外す。 */
+var SELKEY = 'ade-sel:all';
 try {
   A.sidebarOpen = localStorage.getItem('ade-sb') !== '0';
   A.rightOpen = localStorage.getItem('ade-rb') !== '0';
@@ -293,9 +294,6 @@ function pruneSel(){
   var s = A.state || {};
   if (!(s.terminals || []).length && !Object.keys(s.lineage || {}).length) return;
   var projects = A.model();
-  if (window.IVY_SCOPE){
-    Object.keys(projects).forEach(function(r){ if (r !== window.IVY_SCOPE.path) delete projects[r]; });
-  }
   var ok = Object.keys(projects).some(function(r){ return !!projects[r].worktrees[A.sel]; });
   if (!ok){
     A.sel = null;
