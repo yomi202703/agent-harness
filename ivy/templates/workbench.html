@@ -282,12 +282,7 @@
       <button type="button" id="toggleLeftBtn" class="rescan-btn" title="サイドバー開閉">☰</button>
       <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
     </div>
-    <!-- トップレベルの画面切替(owner 2026-07-08: 2画面は完全に別の全画面・同時に見えない・タブで切替)。
-         名前は IVY / ADE の2切り替え(owner 2026-07-09「注記の意味がわかりづらい。IVYでいい」・h1 の Ivy は撤去)。 -->
-    <div class="screen-tabs" id="screenTabs" data-k="画面切替">
-      <button type="button" class="screen-tab active" data-screen="work" title="IVY ── view を見て刺す面">IVY</button>
-      <button type="button" class="screen-tab" data-screen="ade" title="ADE ── agent を並列で走らせる面(orca 移植)">ADE</button>
-    </div>
+    <!-- IVY(注記)と ADE は別 URL(/​<repo> と /ade)── 同一ページ内トグルは廃止(owner 2026-07-11)。 -->
     <div class="top-actions">
       <!-- ペイン開閉(owner 2026-07-10「片方のペインを閉じるボタンが欲しい」── 右だけ/中だけで見る)。
            IVY 画面のみ・両方は閉じない(最後の1枚は残す)。状態は localStorage 持続。 -->
@@ -1012,25 +1007,18 @@
   /* ── トップレベル画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない)──
      work=注記(workspace)/ ade=ADE 全画面。ADE UI は配信時展開の ade-screen-*.js(orca 丸パクリ・
      window.AdeScreen が唯一の契約)。attention glow / ⌘J も ADE モジュール側が持つ。 */
-  var screen = 'work';
+  /* 画面は URL で決まる ── /ade(IVY_ADE_ONLY)なら ADE 全画面、それ以外は IVY(注記)面。
+     同一ページ内トグルは廃止(owner 2026-07-11)。setScreen は起動時に1回だけ確定する。 */
+  var screen = window.IVY_ADE_ONLY ? 'ade' : 'work';
   function setScreen(s){
     screen = s;
     document.body.classList.toggle('ade-on', s === 'ade');   // 注記専用の chrome(footer/刺し pill)を隠す
     document.getElementById('workspace').style.display = (s === 'work') ? 'flex' : 'none';
     document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
-    document.querySelectorAll('.screen-tab').forEach(function(b){
-      b.classList.toggle('active', b.dataset.screen === s);
-    });
-    try { localStorage.setItem('ivy-screen', s); } catch (e) {}
     if (s === 'ade' && window.AdeScreen) { window.AdeScreen.show(); }
   }
-  document.querySelectorAll('.screen-tab').forEach(function(b){
-    b.addEventListener('click', function(){ setScreen(b.dataset.screen); });
-  });
-  // 画面の復元は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。#ade は deep-link。
-  setTimeout(function(){ try {
-    if (location.hash.indexOf('#ade') === 0 || localStorage.getItem('ivy-screen') === 'ade') setScreen('ade');
-  } catch (e) {} }, 0);
+  // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
+  setTimeout(function(){ try { setScreen(screen); } catch (e) {} }, 0);
 
   /* ── Cmd+数字でタブ切替(orca の作法)── 対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){

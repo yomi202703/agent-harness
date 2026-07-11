@@ -245,12 +245,6 @@ A.stateLabel = function(st){
 function poll(){
   api('state').then(function(s){
     A.state = s;
-    /* orca createAgentStatusTracker: working → 非 working で未読を立てる */
-    (s.agents || []).forEach(function(a){
-      var prev = A.lastAgentState[a.handle];
-      if (prev === 'working' && a.state !== 'working') A.unread[a.handle] = true;
-      A.lastAgentState[a.handle] = a.state;
-    });
     try {
       if (A._deepSel){ var d = A._deepSel; A._deepSel = null; A.select(d); }
       else pruneSel();
@@ -265,7 +259,6 @@ function poll(){
           if (A.renderStatusbar) A.renderStatusbar();
         }
       }
-      updateAttention(s);
     } catch (err) {
       console.error('[ade] render error:', err);   // 握り潰すと「空のまま沈黙」になる(2026-07-08 実測)
     }
@@ -321,16 +314,6 @@ A.refreshPorts = function(){
     }
   }).catch(function(){});
 };
-/* 画面タブの glow(要対応 agent がいれば注記画面にいても光る)── shell の .screen-tab を直接叩く */
-function updateAttention(s){
-  var need = (s.agents || []).some(function(a){ return a.state === 'permission'; }) ||
-             (s.gates || []).some(function(g){ return g.status === 'pending'; }) ||   // worker の質問も要対応
-             Object.keys(A.unread).length > 0;
-  var tab = document.querySelector('.screen-tab[data-screen="ade"]');
-  if (tab) tab.classList.toggle('glow', need);
-  var t = document.title.replace(/^● /, '');
-  document.title = need ? '● ' + t : t;
-}
 A.visible = function(){ return A.host && A.host.style.display !== 'none'; };
 
 /* ══ 8. mount / show / hide(shell との契約)══ */

@@ -572,8 +572,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_workbench(self, scope=None):
+    def _serve_workbench(self, scope=None, mode=None):
         # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
+        # mode = "ade" ── /ade で入った時。IVY(注記)面を出さず ADE 全画面で起動しトグルを消す。
         wb_path = os.path.join(TPL_DIR, "workbench.html")
         try:
             with open(wb_path, "rb") as f:
@@ -616,10 +617,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:ade-screen[^>]*-->.*?<!-- /ivy:ade-screen -->",
                           lambda _: ade_repl, html, flags=re.S)
             data = html.encode("utf-8")
+        inj = ""
         if scope is not None:
+            inj += ("<script>window.IVY_SCOPE = %s;</script>"
+                    % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
+        if mode == "ade":
+            inj += "<script>window.IVY_ADE_ONLY = true;</script>"
+        if inj:
             html = data.decode("utf-8")
-            inj = ("<script>window.IVY_SCOPE = %s;</script>"
-                   % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
             html = html.replace("<body>", "<body>\n" + inj, 1)
             data = html.encode("utf-8")
         self.send_response(200)
@@ -871,6 +876,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._ade_proxy(rest)
         if parsed.path == "/":
             return self._serve_index()
+        if parsed.path == "/ade":
+            # ADE は全 workspace 横断の独立面(注記=IVY 面とは別 URL・トグル無し)。
+            return self._serve_workbench(mode="ade")
         if parsed.path == "/workbench.html":
             return self._serve_workbench()
         # /<repo名> = その repo に固定した workbench(1階層・英数と -_. のみ)
