@@ -1,5 +1,5 @@
 /* ADE ページ群 ── orca Landing / WorktreeJumpPalette(⌘J)/ NewWorkspaceComposer /
-   TaskPage / AutomationsPage / ActivityPrototypePage / StatusBar の写し。 */
+   TaskPage / AutomationsPage / StatusBar の写し。 */
 (function(){
 'use strict';
 var A = window.ADE;
@@ -186,7 +186,6 @@ A.openPalette = function(){
       {t1: 'Create Worktree', t2: 'Start a new worktree.', icon: 'folder-plus', go: function(){ A.openComposer({}); }},
       {t1: 'Tasks', t2: 'Open the orchestration task board.', icon: 'list-checks', go: function(){ A.setView('tasks'); }},
       {t1: 'Automations', t2: 'Scheduled runs.', icon: 'calendar-clock', go: function(){ A.setView('automations'); }},
-      {t1: 'Agents', t2: 'Agent activity feed.', icon: 'bell', go: function(){ A.setView('activity'); }},
     ];
     acts.forEach(function(a){
       if (!q || a.t1.toLowerCase().indexOf(q) >= 0) out.push({sec: 'Actions & Settings', t1: a.t1, t2: a.t2, icon: a.icon, bdg: 'Action', go: a.go});
@@ -416,7 +415,6 @@ A.openComposer = function(opt){
 A.renderPage = function(c){
   if (A.view === 'tasks') return renderTasks(c);
   if (A.view === 'automations') return renderAutomations(c);
-  if (A.view === 'activity') return renderActivity(c);
   if (A.view === 'settings') return renderSettings(c);
   c.innerHTML = '<div class="o-empty">?</div>';
 };
@@ -520,83 +518,6 @@ function renderAutomations(c){
 }
 
 /* ── Activity(agents フィード)── */
-var acSel = null, acFilter = '';
-function renderActivity(c){
-  var projects = A.model();
-  var rows = [];
-  for (var root in projects){
-    for (var wkey in projects[root].worktrees){
-      var w = projects[root].worktrees[wkey];
-      w.agents.forEach(function(a){
-        rows.push({handle: a.handle, wkey: wkey, repo: projects[root].name, wname: w.name,
-                   state: a.state, at: a.at, title: a.title || a.handle, unread: !!A.unread[a.handle]});
-      });
-    }
-  }
-  if (acFilter) rows = rows.filter(function(r2){
-    return (r2.title + r2.repo + r2.wname).toLowerCase().indexOf(acFilter.toLowerCase()) >= 0; });
-  var order = ['permission', 'working', 'blocked', 'waiting', 'done', 'idle'];
-  var groups = {};
-  rows.forEach(function(r2){ (groups[r2.state] = groups[r2.state] || []).push(r2); });
-  var h = '<div class="ac-root"><div class="ac-list">' +
-    '<div class="ac-tools"><div class="ex-q">' + adeIcon('search', 13) +
-      '<input placeholder="Filter..." value="' + esc(acFilter) + '"></div>' +
-    '<button type="button" class="sc-ib" data-ac="readall" title="Mark all read">' + adeIcon('bell-off', 13) + '</button></div>' +
-    '<div style="flex:1;overflow:auto">';
-  order.forEach(function(st){
-    var g = groups[st]; if (!g || !g.length) return;
-    h += '<div class="ac-gh">' + A.dotHtml(st, true, '') + '<span>' + esc(A.stateLabel(st)) + '</span><span class="n2">' + g.length + '</span></div>';
-    g.sort(function(a, b){ return (b.at || 0) - (a.at || 0); }).forEach(function(r2){
-      h += '<div class="ac-row' + (r2.unread ? ' unread' : '') + (acSel === r2.handle ? ' sel3' : '') + '" data-h="' + esc(r2.handle) + '" data-w="' + esc(r2.wkey) + '">' +
-        '<div class="r1">' + A.dotHtml(r2.state, false, A.stateLabel(r2.state)) +
-          adeIcon('square-terminal', 14) + '<span class="tt">' + esc(r2.title) + '</span>' +
-          '<span style="font-size:11px;color:var(--muted-foreground);flex-shrink:0">' + (r2.at ? esc(A.age(r2.at)) : '') + '</span></div>' +
-        '<div class="r2"><span style="font-weight:600;text-transform:lowercase;font-size:10px">' + esc(r2.repo) + '</span>' +
-          '<span>' + esc(r2.wname) + '</span>' +
-          '<button type="button" class="sc-ib" data-jump="' + esc(r2.wkey) + '" title="Jump to workspace">' + adeIcon('external-link', 12) + '</button></div></div>';
-    });
-  });
-  if (!rows.length) h += '<div class="o-empty">' + adeIcon('message-square-text', 26) + '<div>No activity yet.</div></div>';
-  h += '</div></div><div class="ac-main" id="acMain"></div></div>';
-  c.innerHTML = h;
-  var inp = c.querySelector('.ac-tools input');
-  inp.addEventListener('input', function(){ acFilter = inp.value; renderActivity(c); c.querySelector('.ac-tools input').focus(); });
-  c.querySelector('[data-ac="readall"]').onclick = function(){ A.unread = {}; A.renderAll(); };
-  c.querySelectorAll('.ac-row').forEach(function(r2){
-    r2.onclick = function(e2){
-      if (e2.target.closest('[data-jump]')) return;
-      acSel = r2.dataset.h; delete A.unread[acSel];
-      renderActivity(c);
-    };
-  });
-  c.querySelectorAll('[data-jump]').forEach(function(b){
-    b.onclick = function(){
-      if (A.view !== 'terminal') A.setView('terminal');
-      A.openTab({type: 'chat', handle: b.closest('.ac-row').dataset.h, title: b.closest('.ac-row').dataset.h, wkey: b.dataset.jump});
-    };
-  });
-  var main = c.querySelector('#acMain');
-  if (!acSel){
-    main.innerHTML = '<div class="o-empty">' + adeIcon('square-terminal', 26) + '<div>Select an agent to view its activity</div></div>';
-  } else {
-    main.innerHTML = '<div style="flex:1;display:flex;flex-direction:column;overflow:hidden" class="ac-chat"></div>';
-    /* chat pane を間借り(20-tabs の transcript 描画と同じ形の簡易版) */
-    var box = main.querySelector('.ac-chat');
-    box.innerHTML = '<div class="nc-list"><div class="nc-inner"><div class="o-empty">読み込み中…</div></div></div>';
-    fetch('/api/ade/transcript?handle=' + encodeURIComponent(acSel)).then(function(r){ return r.json(); }).then(function(j){
-      var inner = box.querySelector('.nc-inner');
-      var h2 = '';
-      (j.events || []).forEach(function(ev){
-        if (ev.kind === 'user') h2 += '<div class="nc-u">' + esc(ev.text || '') + '</div>';
-        else if (ev.kind === 'assistant') h2 += '<div class="nc-a">' + esc(ev.text || '') + '</div>';
-        else if (ev.kind === 'tool') h2 += '<div class="nc-tool">' + adeIcon('wrench', 11) + '<code>' + esc(ev.name || '') + '</code><span>' + esc(ev.detail || '') + '</span></div>';
-      });
-      inner.innerHTML = h2 || '<div class="o-empty">No activity yet.</div>';
-      var list = box.querySelector('.nc-list'); list.scrollTop = list.scrollHeight;
-    });
-  }
-}
-
 /* ── Settings(最小)── */
 function renderSettings(c){
   var s = A.state || {};

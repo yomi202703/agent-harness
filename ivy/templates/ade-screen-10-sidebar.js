@@ -79,12 +79,10 @@ A.renderSidebar = function(){
   var roots = Object.keys(projects).sort();
   var h = '';
 
-  /* nav(orca SidebarNav: Automations / Agents / Search)*/
+  /* nav ── Automations / Search(通知系の Agents/activity は撤去 owner 2026-07-11)*/
   h += '<div class="sb-nav">' +
     '<button type="button" class="nb' + (A.view === 'automations' ? ' on' : '') + '" data-nav="automations">' +
       adeIcon('calendar-clock', 16) + 'Automations</button>' +
-    '<button type="button" class="nb' + (A.view === 'activity' ? ' on' : '') + '" data-nav="activity">' +
-      adeIcon('bell', 16) + 'Agents' + unreadBadge() + '</button>' +
     '<button type="button" class="sb-search" data-nav="palette">' + adeIcon('search', 12) +
       'Search<span class="kbd">⌘J</span></button>' +
   '</div>';
@@ -95,13 +93,15 @@ A.renderSidebar = function(){
     '<button type="button" class="sb-ib" data-act="newws" title="New workspace">' + adeIcon('plus', 14) + '</button>' +
   '</div></div>';
 
-  /* worktree list */
+  /* worktree list ── primary(repo の元 checkout)は用途が薄いので出さない。worker のいない repo も畳む
+     (owner 2026-07-11)。ADE は「走っている worker を見る面」に寄せる。 */
   h += '<div class="sb-list">';
-  if (!roots.length){
-    h += '<div class="sb-empty">No workspaces found<br><br>右上の ＋ か下の「New workspace」で<br>agent 入りの worktree を作れます</div>';
-  }
+  var shown = 0;
   roots.forEach(function(root){
     var p = projects[root];
+    var wkeys = Object.keys(p.worktrees).filter(function(k){ return !p.worktrees[k].primary; }).sort();
+    if (!wkeys.length) return;   // primary しか無い repo は畳む
+    shown++;
     h += '<div class="sb-repo" data-root="' + esc(root) + '">' +
       '<span style="display:inline-flex;width:16px;justify-content:center">' + adeIcon('folder-tree', 14) + '</span>' +
       '<span class="nm">' + esc(p.name) + '</span>' +
@@ -109,9 +109,6 @@ A.renderSidebar = function(){
         '<button type="button" class="sb-ib" data-ract="menu" title="Project actions">' + adeIcon('ellipsis', 14) + '</button>' +
         '<button type="button" class="sb-ib" data-ract="new" title="Create workspace for ' + esc(p.name) + '">' + adeIcon('plus', 12) + '</button>' +
       '</span></div>';
-    var wkeys = Object.keys(p.worktrees).sort(function(a, b){
-      return (p.worktrees[a].primary ? 0 : 1) - (p.worktrees[b].primary ? 0 : 1) || a.localeCompare(b);
-    });
     wkeys.forEach(function(wkey){
       var w = p.worktrees[wkey];
       var agents = w.agents.slice().sort(function(a, b){ return (a.createdAt || 0) - (b.createdAt || 0); });
@@ -134,7 +131,6 @@ A.renderSidebar = function(){
       h += '<div class="sb-card' + (A.sel === wkey ? ' sel' : '') + '" data-wkey="' + esc(wkey) + '">' +
         '<div class="row1">' + A.dotHtml(st, false, A.stateLabel(st)) +
           '<span class="ttl">' + esc(w.name) + '</span>' +
-          (w.primary ? '<span class="o-badge" title="Primary worktree (original clone directory)">primary</span>' : '') +
         '</div>' +
         (w.branch && !w.primary ? '<div class="meta">' + adeIcon('git-branch', 11) + '<span class="br">' + esc(w.branch) + '</span></div>' : '') +
         '<div class="cacts">' +
@@ -151,6 +147,9 @@ A.renderSidebar = function(){
       h += '</div>';
     });
   });
+  if (!shown){
+    h += '<div class="sb-empty">走っている worker がありません<br><br>右上の ＋ で worker 入りの worktree を作れます</div>';
+  }
   h += '</div>';
 
   /* footer toolbar(Settings / Help | Crosshair)*/
@@ -294,11 +293,6 @@ A.renderSidebar = function(){
     if (m < 1) return 'now'; if (m < 60) return m + 'm';
     var hh = Math.floor(m/60); if (hh < 24) return hh + 'h';
     return Math.floor(hh/24) + 'd';
-  }
-  function unreadBadge(){
-    var n = Object.keys(A.unread).length;
-    return n ? '<span style="margin-left:auto;background:var(--primary);color:var(--primary-foreground);' +
-      'border-radius:999px;font-size:10px;padding:0 6px;line-height:16px">' + n + '</span>' : '';
   }
 };
 

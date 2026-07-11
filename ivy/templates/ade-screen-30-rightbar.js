@@ -1,5 +1,4 @@
-/* ADE 右サイドバー ── orca right-sidebar の写し(Explorer / Source Control / activity bar)。
-   Explorer: Names(ファイル名)/Contents(全文)トグル・ツリー行 16px/段・git 状態色。
+/* ADE 右サイドバー ── Source Control と Ports のみ(Explorer/Agents パネルは撤去 owner 2026-07-11)。
    Source Control: Staged/Changes/Untracked セクション・ファイル単位 stage/unstage/discard・
    commit textarea + split ボタン。diff ビュー(A.renderDiffView)はここが canonical(20-tabs も使う)。 */
 (function(){
@@ -110,13 +109,13 @@ var esc = A.esc, el = A.el;
 A.renderRightbar = function(){
   var host = A.els.rightbar;
   var tab = A.rightTab;
+  if (tab !== 'ports') tab = A.rightTab = 'sc';   // Explorer/Agents 撤去 ── 右バーは Source Control と Ports のみ
   host.innerHTML = '<div class="rb-panel">' +
-    '<div class="rb-head"><span class="t">' + ({explorer: 'Explorer', sc: 'Source Control', agents: 'Agents', ports: 'Ports'})[tab] + '</span>' +
+    '<div class="rb-head"><span class="t">' + ({sc: 'Source Control', ports: 'Ports'})[tab] + '</span>' +
     '<button type="button" class="sc-ib" data-rb="close" title="Toggle right sidebar">' + adeIcon('panel-right', 15) + '</button></div>' +
     '<div class="rb-body" style="flex:1;display:flex;flex-direction:column;overflow:hidden"></div></div>' +
     '<div class="rb-abar">' +
-      abBtn('explorer', 'files', 'Explorer') + abBtn('sc', 'git-branch', 'Source Control') + abBtn('agents', 'bell', 'Agents') +
-      abBtn('ports', 'plug', 'Ports') +
+      abBtn('sc', 'git-branch', 'Source Control') + abBtn('ports', 'plug', 'Ports') +
     '</div>';
   host.querySelector('[data-rb="close"]').onclick = function(){ document.getElementById('oRbToggle').click(); };
   host.querySelectorAll('.rb-ab').forEach(function(b){
@@ -124,140 +123,13 @@ A.renderRightbar = function(){
   });
   var body = host.querySelector('.rb-body');
   if (tab === 'ports'){ renderPortsPanel(body); return; }   // ports は machine 横断 ── worktree 選択に依存しない
-  if (!A.sel){ body.innerHTML = '<div class="o-empty">Select a workspace to browse files</div>'; return; }
-  if (tab === 'explorer') renderExplorer(body);
-  else if (tab === 'sc') renderSourceControl(body);
-  else renderAgentsPanel(body);
+  if (!A.sel){ body.innerHTML = '<div class="o-empty">Select a workspace to see changes</div>'; return; }
+  renderSourceControl(body);
   function abBtn(t, icon, title){
     return '<button type="button" class="rb-ab' + (tab === t ? ' on' : '') + '" data-t="' + t + '" title="' + title + '">' +
       adeIcon(icon, 18) + '</button>';
   }
 };
-
-/* ══ Explorer(Names/Contents)══ */
-var exState = {mode: 'files', q: '', open: {}};
-function renderExplorer(body){
-  var root = A.sel;
-  body.innerHTML =
-    '<div class="ex-toolbar"><span class="nm">' + esc(root.split('/').pop()) + '</span>' +
-      '<button type="button" class="sc-ib" data-ex="refresh" title="Refresh Explorer">' + adeIcon('refresh-cw', 12) + '</button></div>' +
-    '<div class="ex-strip">' +
-      '<div class="ex-q">' + adeIcon(exState.mode === 'files' ? 'list-filter' : 'search', 13) +
-        '<input placeholder="' + (exState.mode === 'files' ? 'Find files' : 'Search') + '" value="' + esc(exState.q) + '"></div>' +
-      '<div class="ex-switch">' +
-        '<button type="button" class="' + (exState.mode === 'files' ? 'on' : '') + '" data-m="files">Names</button>' +
-        '<button type="button" class="' + (exState.mode === 'search' ? 'on' : '') + '" data-m="search">Contents</button></div>' +
-    '</div>' +
-    '<div class="ex-tree"></div>';
-  var tree = body.querySelector('.ex-tree');
-  var inp = body.querySelector('input');
-  body.querySelector('[data-ex="refresh"]').onclick = function(){ renderExplorer(body); };
-  body.querySelectorAll('.ex-switch button').forEach(function(b){
-    b.onclick = function(){ exState.mode = b.dataset.m; renderExplorer(body); body.querySelector('input').focus(); };
-  });
-  inp.addEventListener('input', function(){ exState.q = inp.value; if (exState.mode === 'files') drawTree(); });
-  inp.addEventListener('keydown', function(ev){
-    if (ev.key === 'Enter' && exState.mode === 'search') doSearch();
-  });
-  if (exState.mode === 'files') drawTree();
-  else tree.innerHTML = '<div class="o-empty">Press Enter to search</div>';
-
-  function drawTree(){
-    tree.innerHTML = '';
-    gitColors(root, function(colors){
-      addDir(tree, root, 0, colors);
-    });
-  }
-  function addDir(container, dir, depth, colors){
-    fetch('/api/ls?path=' + encodeURIComponent(dir)).then(function(r){ return r.json(); }).then(function(j){
-      var ents = (j.entries || []).filter(function(e2){ return e2.name !== '.git'; });
-      ents.sort(function(a, b){ return (b.dir ? 1 : 0) - (a.dir ? 1 : 0) || a.name.localeCompare(b.name); });
-      var frag = document.createDocumentFragment();
-      ents.forEach(function(e2){
-        var full = dir + '/' + e2.name;
-        if (exState.q && !e2.dir && e2.name.toLowerCase().indexOf(exState.q.toLowerCase()) < 0) return;
-        var row = el('button', 'ex-row');
-        row.type = 'button';
-        row.style.paddingLeft = (depth * 16 + 8) + 'px';
-        var rel = full.slice(root.length + 1);
-        var color = colors[rel];
-        row.innerHTML = (e2.dir ?
-            adeIcon(exState.open[full] ? 'chevron-down' : 'chevron-right', 12) + adeIcon(exState.open[full] ? 'folder-open' : 'folder', 12) :
-            '<span style="width:12px"></span>' + adeIcon('file-text', 12)) +
-          '<span class="nm2"' + (color ? ' style="color:var(--git-decoration-' + color.k + ')"' : '') + '>' + esc(e2.name) + '</span>' +
-          (color ? '<span class="st" style="color:var(--git-decoration-' + color.k + ')">' + color.c + '</span>' : '');
-        var sub = el('div');
-        row.onclick = function(){
-          if (e2.dir){
-            exState.open[full] = !exState.open[full];
-            if (exState.open[full]){ addDir(sub, full, depth + 1, colors); }
-            else sub.innerHTML = '';
-            row.replaceWith(row); drawTree();
-          } else {
-            A.openTab({type: 'editor', path: full, title: e2.name});
-          }
-        };
-        frag.appendChild(row); frag.appendChild(sub);
-        if (e2.dir && exState.open[full]) addDir(sub, full, depth + 1, colors);
-      });
-      if (!ents.length && depth === 0) container.innerHTML = '<div class="o-empty">No files in this workspace</div>';
-      container.appendChild(frag);
-    });
-  }
-  function doSearch(){
-    tree.innerHTML = '<div class="o-empty">searching…</div>';
-    A.apiPost('search', {root: root, query: exState.q}).then(function(j){
-      if (j.error){ tree.innerHTML = '<div class="o-empty">' + esc(j.error) + '</div>'; return; }
-      var byFile = {};
-      (j.results || []).forEach(function(r2){ (byFile[r2.file] = byFile[r2.file] || []).push(r2); });
-      var files = Object.keys(byFile);
-      var total = (j.results || []).length;
-      tree.innerHTML = '<div class="sr-sum">' + total + ' result' + (total === 1 ? '' : 's') + ' in ' +
-        files.length + ' file' + (files.length === 1 ? '' : 's') + (j.truncated ? ' (results truncated)' : '') + '</div>';
-      files.forEach(function(f){
-        var fb = el('button', 'sr-file');
-        fb.type = 'button';
-        fb.innerHTML = adeIcon('chevron-down', 12) + adeIcon('file-text', 13) +
-          '<span class="nm2">' + esc(f.split('/').pop()) + '</span>' +
-          '<span style="font-size:11px;color:var(--muted-foreground);overflow:hidden;text-overflow:ellipsis">' + esc(f) + '</span>' +
-          '<span class="cnt">' + byFile[f].length + '</span>';
-        tree.appendChild(fb);
-        var wrap = el('div');
-        byFile[f].forEach(function(m){
-          var mb = el('button', 'sr-match');
-          mb.type = 'button';
-          var t = esc(m.text);
-          var qi = m.text.toLowerCase().indexOf(exState.q.toLowerCase());
-          if (qi >= 0) t = esc(m.text.slice(0, qi)) + '<mark>' + esc(m.text.slice(qi, qi + exState.q.length)) + '</mark>' + esc(m.text.slice(qi + exState.q.length));
-          mb.innerHTML = '<span class="ln">' + m.line + '</span><span style="overflow:hidden;text-overflow:ellipsis">' + t + '</span>';
-          mb.onclick = function(){ A.openTab({type: 'editor', path: root + '/' + m.file, title: m.file.split('/').pop()}); };
-          wrap.appendChild(mb);
-        });
-        tree.appendChild(wrap);
-        fb.onclick = function(){ wrap.style.display = wrap.style.display === 'none' ? '' : 'none'; };
-      });
-      if (!files.length) tree.innerHTML += '<div class="o-empty">No results match your search</div>';
-    });
-  }
-}
-/* porcelain → {rel: {k: cssKey, c: letter}} */
-function gitColors(root, cb){
-  A.apiPost('gitops', {worktreePath: root, action: 'status'}).then(function(j){
-    var map = {};
-    String(j.status || '').split('\n').forEach(function(l){
-      if (!l) return;
-      var x = l[0], y = l[1], p = l.slice(3);
-      var k = 'modified', c = 'M';
-      if (x === '?' || y === '?'){ k = 'untracked'; c = 'U'; }
-      else if (x === 'A' || y === 'A'){ k = 'added'; c = 'A'; }
-      else if (x === 'D' || y === 'D'){ k = 'deleted'; c = 'D'; }
-      else if (x === 'R'){ k = 'renamed'; c = 'R'; }
-      map[p] = {k: k, c: c};
-    });
-    A.gitStatus[root] = j;
-    cb(map);
-  }).catch(function(){ cb({}); });
-}
 
 /* ══ Source Control ══ */
 function renderSourceControl(body){
@@ -521,30 +393,4 @@ function renderPortsPanel(body){
   });
 }
 
-/* ══ Agents panel(右バー: 稼働中 agent 一覧)══ */
-function renderAgentsPanel(body){
-  var projects = A.model();
-  var h = '<div style="flex:1;overflow:auto;padding:8px 0">';
-  var any = false;
-  for (var root in projects){
-    for (var wkey in projects[root].worktrees){
-      projects[root].worktrees[wkey].agents.forEach(function(a){
-        any = true;
-        h += '<div class="sc-row" data-h="' + esc(a.handle) + '" data-w="' + esc(wkey) + '" style="padding-left:12px">' +
-          A.dotHtml(a.state, true, A.stateLabel(a.state)) +
-          '<span class="nm3">' + esc(a.title || a.handle) + '</span>' +
-          '<span class="pm" style="color:var(--muted-foreground)">' + esc(A.stateLabel(a.state)) + '</span></div>';
-      });
-    }
-  }
-  h += any ? '' : '<div class="o-empty">' + adeIcon('message-square-text', 24) + '<div>No activity yet.</div></div>';
-  h += '</div>';
-  body.innerHTML = h;
-  body.querySelectorAll('.sc-row').forEach(function(r2){
-    r2.onclick = function(){
-      if (A.view !== 'terminal') A.setView('terminal');
-      A.openTab({type: 'chat', handle: r2.dataset.h, title: r2.dataset.h, wkey: r2.dataset.w});
-    };
-  });
-}
 })();

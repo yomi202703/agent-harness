@@ -131,7 +131,7 @@ var A = window.ADE = {
   layouts: {},            // scope key -> {node, groups:{gid:{tabs,active}}, focus:gid}（scope ごとに1本・どの worktree の agent タブも同居）
   unread: {},             // handle -> true(working→非working 遷移で立て、表示で消す)
   lastAgentState: {},     // handle -> state(unread 判定用)
-  sidebarOpen: true, rightOpen: true, rightTab: 'explorer',
+  sidebarOpen: true, rightOpen: true, rightTab: 'sc',
   mounted: false, pollTimer: null, host: null,
   els: {},                // 主要 DOM 参照
 };
@@ -377,7 +377,7 @@ function mount(){
 }
 function renderViewBtns(){
   var defs = [['terminal','square-terminal','Workspace'],['tasks','list-checks','Tasks'],
-              ['automations','calendar-clock','Automations'],['activity','bell','Agents']];
+              ['automations','calendar-clock','Automations']];
   A.els.viewBtns.innerHTML = defs.map(function(d){
     return '<button type="button" class="o-tbtn' + (A.view === d[0] ? ' on' : '') + '" data-v="' + d[0] + '" title="' + d[2] + '">' +
       adeIcon(d[1], 15) + '<span style="font-size:11px">' + d[2] + '</span></button>';
