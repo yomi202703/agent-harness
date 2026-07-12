@@ -591,23 +591,29 @@
         body: JSON.stringify({path: tab.path})});
     });
   }
-  /* サイドバー .md の直接編集 ── 今 open してる repo scope 配下だけ書ける(server 側 /api/savefile が再検証)。
-     grill tree・prompts・TODO/decisions のように「html より md が素直」な面を、刺しループを介さず直に直す口。 */
-  function mdEditable(tab){
+  /* サイドバーで開いたテキストファイルの直接編集 ── 今 open してる repo scope 配下だけ書ける
+     (server 側 /api/savefile が再検証)。grill tree・prompts のような md も、コードにハードコード
+     された prompt(.py/.js/.ts の文字列)も、刺しループを介さず直に直す口。owner 2026-07-13。 */
+  function fileEditable(tab){
     if (!window.IVY_SCOPE || !tab.path) return false;
     var base = window.IVY_SCOPE.path;
     return tab.path === base || tab.path.indexOf(base + '/') === 0;
   }
-  function mdViewMode(el, tab){
-    var editable = mdEditable(tab);
+  function fileRender(tab){
+    return tab.type === 'md'
+      ? '<div class="md-body">' + mdRender(tab._src) + '</div>'
+      : codeRender(tab._src);
+  }
+  function fileViewMode(el, tab){
+    var editable = fileEditable(tab);
     var tools = editable
       ? '<div class="md-tools"><span class="sp"></span><span class="msg"></span>' +
         '<button type="button" class="edit">編集</button></div>'
       : '';
-    el.innerHTML = tools + '<div class="md-body">' + mdRender(tab._src) + '</div>';
-    if (editable) el.querySelector('.edit').addEventListener('click', function(){ mdEditMode(el, tab); });
+    el.innerHTML = tools + fileRender(tab);
+    if (editable) el.querySelector('.edit').addEventListener('click', function(){ fileEditMode(el, tab); });
   }
-  function mdEditMode(el, tab){
+  function fileEditMode(el, tab){
     el.innerHTML =
       '<div class="md-tools"><button type="button" class="save">保存</button>' +
       '<button type="button" class="cancel">取消</button>' +
@@ -616,7 +622,7 @@
     var ta = el.querySelector('.md-edit'), msg = el.querySelector('.msg');
     ta.value = tab._src;
     ta.focus();
-    el.querySelector('.cancel').addEventListener('click', function(){ mdViewMode(el, tab); });
+    el.querySelector('.cancel').addEventListener('click', function(){ fileViewMode(el, tab); });
     el.querySelector('.save').addEventListener('click', function(){
       var btn = this; btn.disabled = true; msg.className = 'msg'; msg.textContent = '保存中…';
       var content = ta.value;
@@ -626,7 +632,7 @@
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
           btn.disabled = false;
-          if (res.ok){ tab._sha = res.j.sha; tab._src = content; mdViewMode(el, tab); return; }
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; fileViewMode(el, tab); return; }
           if (res.status === 409){
             msg.className = 'msg warn';
             msg.textContent = 'ディスク上で変わっている(agent が触った?)── 取消して読み直して';
@@ -734,8 +740,7 @@
         return r.json();
       }).then(function(j){
         tab._sha = j.sha; tab._src = j.content;
-        if (tab.type === 'md') mdViewMode(el, tab);
-        else el.innerHTML = codeRender(j.content);
+        fileViewMode(el, tab);
       }).catch(function(){
         tab.type = 'external';
         openExternalBody(el, tab);
