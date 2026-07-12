@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
-"""Symbol-walk card generation: narrative tree → atomic Q-A deck.
+"""Symbol-walk card generation: narrative tree → vocabulary-specialized deck.
 
-The narrative DSL's bracketed symbols ([?] [★] [✕] [∴] [⟳] …) are a structural
-index of the tree's atomic knowledge units. This module walks them
-**deterministically** — every bracketed-symbol node (plus every ⟳ section
-transition) becomes at least one card — so coverage is guaranteed by
-construction, not by LLM discretion or by what happened to come up in a drill.
-That removes the two failure modes we kept hitting: blind spots from cherry-
-picked questions, and the redundancy of carding conversation misses one by one.
+Cards are the **discrete-fact** layer only: term↔definition, proper noun→what/
+who, date→event, classification, fixed enumeration, named law/index→statement.
+Everything that is *reasoning* — causal links (⟳ "why does A lead to B"), the
+logic of a contrast (∥), the mechanism of a pitfall (!), why a conclusion holds
+(∴) — is deliberately **not** carded. Atomizing a causal chain or a derivation
+into single Q-A destroys the very thing being learned; that layer belongs to the
+discovery drill (which the new prompt drives for both causal and procedural
+knowledge). So cards specialize in what SRS is evidence-strongest at (arbitrary
+discrete facts) and cede the relational/procedural layer to the drill.
 
 Division of responsibility, on purpose:
-- **WHAT to card = deterministic** (`extract_nodes`, pure Python, no LLM). The
-  set of cards is pinned to the tree the user actually reads.
-- **HOW to phrase = LLM** (`draft_cards`). The model only turns each node's
-  prose into a clean atomic question keyed to its symbol's role; it never
-  decides which nodes deserve a card. Python then verifies every node got ≥1.
-
-The symbol determines the *question type*, so causal spine cards (⟳ "why does A
-lead to B"), consequence cards (∴), rejected-candidate cards (✕) etc. all fall
-out for free — the same questions a human tutor would ask, generated structurally.
+- **WHERE to look = deterministic** (`extract_nodes`, pure Python, no LLM). Every
+  bracketed-symbol node (plus every ⟳ transition) is still surfaced, so nothing
+  is invisible to the classifier.
+- **fact-or-reasoning + phrasing = LLM** (`draft_cards`). For each node the model
+  either emits ≥1 atomic vocab card (discrete fact) or marks it `skip` with a
+  reason (reasoning → discovery drill). Every node must come back as card *or*
+  skip; a node the model neither carded nor classified is a coverage bug and is
+  retried once. `skip` is the normal outcome for reasoning nodes, not a failure.
 """
 from __future__ import annotations
 
@@ -160,9 +161,12 @@ def _group_by_section(nodes: list[Node]) -> list[tuple[str, list[Node]]]:
 def _phrase_section(
     vault: Vault, slug: str, title: str, section: str, nodes: list[Node],
     *, model: str | None = None,
-) -> tuple[dict[str, list[tuple[str, str]]], float]:
-    """Ask the LLM to phrase a section's nodes into atomic Q-A cards.
-    Returns ({node_id: [(q, a), ...]}, cost)."""
+) -> tuple[dict[str, list[tuple[str, str]]], dict[str, str], float]:
+    """Ask the LLM to classify+phrase a section's nodes.
+
+    Each node comes back either as ≥1 atomic vocab card (discrete fact) or as a
+    `skip` with a reason (reasoning → discovery drill).
+    Returns ({node_id: [(q, a), ...]}, {node_id: skip_reason}, cost)."""
     nodes_json = json.dumps(
         [{"id": n.id, "symbol": n.symbol, "text": n.text} for n in nodes],
         ensure_ascii=False,
@@ -176,17 +180,26 @@ def _phrase_section(
     )
     llm.log_call(vault.append_log, "card_draft", slug, result)
     out: dict[str, list[tuple[str, str]]] = {}
+    skips: dict[str, str] = {}
     if result.is_error or not isinstance(result.parsed, list):
-        return out, result.cost_usd
+        return out, skips, result.cost_usd
     for item in result.parsed:
         if not isinstance(item, dict):
             continue
         nid = str(item.get("node_id", "")).strip()
+        if not nid:
+            continue
+        if item.get("skip"):
+            # First classification wins; don't let a later card for the same
+            # node be shadowed — a node with both a name-card and a why-skip is
+            # resolved as carded below (skips are only surfaced for pure-skip nodes).
+            skips.setdefault(nid, str(item.get("reason", "")).strip() or "routed to discovery drill")
+            continue
         q = str(item.get("q", "")).strip()
         a = str(item.get("a", "")).strip()
-        if nid and q and a:
+        if q and a:
             out.setdefault(nid, []).append((q, a))
-    return out, result.cost_usd
+    return out, skips, result.cost_usd
 
 
 def draft_cards(vault: Vault, slug: str, *, model: str | None = None) -> dict:
@@ -207,21 +220,29 @@ def draft_cards(vault: Vault, slug: str, *, model: str | None = None) -> dict:
         return {"ok": False, "error": "no bracketed-symbol nodes found"}
 
     cards_by_node: dict[str, list[tuple[str, str]]] = {}
+    skips: dict[str, str] = {}
     total_cost = 0.0
     for section, sec_nodes in _group_by_section(nodes):
-        phrased, cost = _phrase_section(vault, slug, title, section, sec_nodes, model=model)
+        phrased, sec_skips, cost = _phrase_section(vault, slug, title, section, sec_nodes, model=model)
         total_cost += cost
         cards_by_node.update(phrased)
+        skips.update(sec_skips)
 
-    # Coverage check: retry uncovered nodes once, as a single batch.
-    uncovered = [n for n in nodes if n.id not in cards_by_node]
-    if uncovered:
-        phrased, cost = _phrase_section(vault, slug, title, "(retry)", uncovered, model=model)
+    # A node is "accounted for" if it was carded or explicitly skipped (routed
+    # to the discovery drill). Only a node the model neither carded nor
+    # classified is a coverage bug — retry those once, as a single batch.
+    def _accounted(n: Node) -> bool:
+        return n.id in cards_by_node or n.id in skips
+
+    unaccounted = [n for n in nodes if not _accounted(n)]
+    if unaccounted:
+        phrased, sec_skips, cost = _phrase_section(vault, slug, title, "(retry)", unaccounted, model=model)
         total_cost += cost
         cards_by_node.update(phrased)
-    uncovered = [n for n in nodes if n.id not in cards_by_node]
+        skips.update(sec_skips)
+    unaccounted = [n for n in nodes if not _accounted(n)]
 
-    # Write, preserving node order.
+    # Write cards, preserving node order.
     written = 0
     for n in nodes:
         for q, a in cards_by_node.get(n.id, []):
@@ -229,12 +250,17 @@ def draft_cards(vault: Vault, slug: str, *, model: str | None = None) -> dict:
             if r.get("ok"):
                 written += 1
 
+    # Pure-skip nodes: classified as reasoning, no card (a node with both a
+    # name-card and a why-skip counts as carded, not routed).
+    routed = [n for n in nodes if n.id in skips and n.id not in cards_by_node]
+
     vault.append_log(
         "card_draft_done",
         {
             "slug": slug,
             "nodes": len(nodes),
-            "carded": len(nodes) - len(uncovered),
+            "carded": len(cards_by_node),
+            "routed_to_drill": len(routed),
             "cards": written,
             "cost_usd": f"{total_cost:.4f}",
         },
@@ -243,8 +269,12 @@ def draft_cards(vault: Vault, slug: str, *, model: str | None = None) -> dict:
         "ok": True,
         "deck": str((vault.root / "cards" / f"{slug}.tsv")),
         "nodes_total": len(nodes),
-        "nodes_carded": len(nodes) - len(uncovered),
-        "uncovered_nodes": [{"id": n.id, "symbol": n.symbol, "text": n.text[:60]} for n in uncovered],
+        "nodes_carded": len(cards_by_node),
+        "nodes_routed_to_drill": [
+            {"id": n.id, "symbol": n.symbol, "reason": skips.get(n.id, ""), "text": n.text[:50]}
+            for n in routed
+        ],
+        "unaccounted_nodes": [{"id": n.id, "symbol": n.symbol, "text": n.text[:60]} for n in unaccounted],
         "cards_written": written,
         "cost_usd": round(total_cost, 4),
     }
