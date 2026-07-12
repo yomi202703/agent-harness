@@ -29,17 +29,20 @@ CARDS_SUBDIR = "cards"
 
 # Anki import directives, written once as the file header. `#` lines are
 # configuration the text importer reads (and skips as notes). Two data columns
-# (Front, Back) only — keeping it to exactly the Basic note type's fields means
+# (表面, 裏面) only — keeping it to exactly the 基本 note type's fields means
 # Anki auto-maps positionally with zero dialog fiddling, which is the whole point
 # (a stray third column is what lets the answer leak into Tags). `#deck:` auto-
 # creates/routes into a per-narrative deck instead of dumping into Default.
+# Note type + field names are the Japanese-locale defaults (基本 / 表面・裏面):
+# a localized Anki has no "Basic" model, so the English names would force a
+# manual note-type pick on import and stall the whole import.
 def _header(slug: str) -> str:
     return (
         "#separator:tab\n"
         "#html:true\n"
-        "#notetype:Basic\n"
+        "#notetype:基本\n"
         f"#deck:{slug}\n"
-        "#columns:Front\tBack\n"
+        "#columns:表面\t裏面\n"
     )
 
 

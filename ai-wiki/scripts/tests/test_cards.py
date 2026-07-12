@@ -22,9 +22,9 @@ def test_add_card_creates_deck_with_header(tmp_path):
     deck = Path(res["deck"])
     text = deck.read_text(encoding="utf-8")
     assert text.startswith("#separator:tab")
-    assert "#notetype:Basic" in text
+    assert "#notetype:基本" in text
     assert "#deck:lec6" in text
-    assert "#columns:Front\tBack" in text
+    assert "#columns:表面\t裏面" in text
     # exactly 2 columns (one tab) on the data line
     assert "問い？\t答え\n" in text
 
