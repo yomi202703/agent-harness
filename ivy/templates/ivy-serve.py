@@ -19,7 +19,7 @@
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
 #                               (各 view に gen_ok 同上)
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
-#   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content": ...}、2MB 上限)
+#   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
@@ -54,6 +54,10 @@
 #   POST /api/agentcleanup       {name,force?} 敗者の worktree を preflight つきで除去(branch は残す)
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
+#   POST /api/savefile           {path,base_sha,content,scope} サイドバーの .md を上書き保存。
+#                               scope(= window.IVY_SCOPE.path)配下の実在 .md だけ書ける
+#                               (読みは全 HOME・書きは今 open してる repo に絞る 2026-07-13)。
+#                               sha12 楽観ロック(古ければ 409)。新規作成しない・scope 外は 403
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
 #   GET/POST /api/ade/<rest>     ADE daemon(node ade/server.ts・127.0.0.1:8123)への proxy。
@@ -64,7 +68,8 @@
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
 #
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
-# 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。新規作成しない・ROOT 外は拒否。
+# 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。/api/savefile は scope(今 open してる
+# repo)配下に実在する .md のみ。どちらも新規作成しない・範囲外は拒否。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
 import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
 
@@ -801,7 +806,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(413, {"error": "too large"})
         with open(real, "rb") as f:
             data = f.read()
-        return self._json(200, {"path": real, "size": size,
+        return self._json(200, {"path": real, "size": size, "sha": sha12(data),
                                 "content": data.decode("utf-8", errors="replace")})
 
     def _raw(self, qs):
@@ -1651,6 +1656,33 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return None
 
+    def _api_savefile(self, length):
+        # サイドバーの .md を今 open している repo スコープ配下に限って上書き保存する
+        # (読みは /api/file が全 HOME だが、書きは scope 配下だけに絞る ── owner 2026-07-13)。
+        # 楽観ロック(sha12)で agent 並走の上書き衝突を 409 で弾く。新規作成はしない。
+        try:
+            req = json.loads(self.rfile.read(length).decode("utf-8"))
+            path, base_sha, content = req["path"], req["base_sha"], req["content"]
+            scope = req.get("scope", "")
+        except Exception:
+            return self._json(400, {"error": "bad request body"})
+        real = os.path.realpath(path)
+        if not (under_home(real) and real.endswith(".md") and os.path.isfile(real)):
+            return self._json(404, {"error": "not a HOME .md file"})
+        scope_real = os.path.realpath(scope) if scope else ""
+        if not (scope_real and under_home(scope_real) and os.path.isdir(scope_real)
+                and (real == scope_real or real.startswith(scope_real + os.sep))):
+            return self._json(403, {"error": "outside current repo scope"})
+        current = open(real, "rb").read()
+        if sha12(current) != base_sha:
+            return self._json(409, {"error": "file changed on disk", "sha": sha12(current)})
+        if not content.endswith("\n"):
+            content += "\n"
+        data = content.encode("utf-8")
+        with open(real, "wb") as f:
+            f.write(data)
+        return self._json(200, {"sha": sha12(data)})
+
     def _save(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1700,6 +1732,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_layoutreport(length)
         if path == "/api/upload":
             return self._api_upload(length)
+        if path == "/api/savefile":
+            return self._api_savefile(length)
         return self._json(404, {"error": "unknown endpoint"})
 
 if __name__ == "__main__":

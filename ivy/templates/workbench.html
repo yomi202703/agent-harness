@@ -205,6 +205,19 @@
   .md-body a{color:var(--accent);text-decoration:none}
   .md-body a:hover{text-decoration:underline}
   .md-body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
+  /* サイドバー .md の直接編集(今 open してる repo scope 配下のみ・書きは /api/savefile) */
+  .md-tools{display:flex;gap:8px;align-items:center;max-width:900px;margin:0 0 12px}
+  .md-tools .sp{flex:1}
+  .md-tools button{font:inherit;font-size:12.5px;padding:4px 12px;border:1px solid var(--line);
+    border-radius:var(--r-sm);background:var(--surface-2);color:var(--ink);cursor:pointer}
+  .md-tools button:hover{background:var(--hover)}
+  .md-tools button.save{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .md-tools button.save:hover{background:var(--accent-hover)}
+  .md-tools .msg{font-size:12px;color:var(--muted)}
+  .md-tools .msg.warn{color:#c92a2a}
+  .md-edit{width:100%;max-width:900px;min-height:58vh;box-sizing:border-box;font-family:var(--mono);
+    font-size:13px;line-height:1.65;border:1px solid var(--line);border-radius:var(--r);padding:14px;
+    background:var(--surface-2);color:var(--ink);resize:vertical}
 
   .code-pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#1b1e26;
     color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
@@ -578,6 +591,54 @@
         body: JSON.stringify({path: tab.path})});
     });
   }
+  /* サイドバー .md の直接編集 ── 今 open してる repo scope 配下だけ書ける(server 側 /api/savefile が再検証)。
+     grill tree・prompts・TODO/decisions のように「html より md が素直」な面を、刺しループを介さず直に直す口。 */
+  function mdEditable(tab){
+    if (!window.IVY_SCOPE || !tab.path) return false;
+    var base = window.IVY_SCOPE.path;
+    return tab.path === base || tab.path.indexOf(base + '/') === 0;
+  }
+  function mdViewMode(el, tab){
+    var editable = mdEditable(tab);
+    var tools = editable
+      ? '<div class="md-tools"><span class="sp"></span><span class="msg"></span>' +
+        '<button type="button" class="edit">編集</button></div>'
+      : '';
+    el.innerHTML = tools + '<div class="md-body">' + mdRender(tab._src) + '</div>';
+    if (editable) el.querySelector('.edit').addEventListener('click', function(){ mdEditMode(el, tab); });
+  }
+  function mdEditMode(el, tab){
+    el.innerHTML =
+      '<div class="md-tools"><button type="button" class="save">保存</button>' +
+      '<button type="button" class="cancel">取消</button>' +
+      '<span class="msg"></span><span class="sp"></span></div>' +
+      '<textarea class="md-edit" spellcheck="false"></textarea>';
+    var ta = el.querySelector('.md-edit'), msg = el.querySelector('.msg');
+    ta.value = tab._src;
+    ta.focus();
+    el.querySelector('.cancel').addEventListener('click', function(){ mdViewMode(el, tab); });
+    el.querySelector('.save').addEventListener('click', function(){
+      var btn = this; btn.disabled = true; msg.className = 'msg'; msg.textContent = '保存中…';
+      var content = ta.value;
+      fetch('/api/savefile', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content,
+          scope: window.IVY_SCOPE ? window.IVY_SCOPE.path : ''})})
+        .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
+        .then(function(res){
+          btn.disabled = false;
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; mdViewMode(el, tab); return; }
+          if (res.status === 409){
+            msg.className = 'msg warn';
+            msg.textContent = 'ディスク上で変わっている(agent が触った?)── 取消して読み直して';
+          } else if (res.status === 403){
+            msg.className = 'msg warn'; msg.textContent = 'この repo scope の外は書けない';
+          } else {
+            msg.className = 'msg warn'; msg.textContent = (res.j && res.j.error) || '保存できない';
+          }
+        })
+        .catch(function(){ btn.disabled = false; msg.className = 'msg warn'; msg.textContent = 'server に届かない'; });
+    });
+  }
   function renderTabBody(tab){
     var el = document.createElement('div');
     el.className = 'tab-body';
@@ -672,9 +733,9 @@
         if (!r.ok) throw new Error('fetch failed');
         return r.json();
       }).then(function(j){
-        el.innerHTML = tab.type === 'md'
-          ? '<div class="md-body">' + mdRender(j.content) + '</div>'
-          : codeRender(j.content);
+        tab._sha = j.sha; tab._src = j.content;
+        if (tab.type === 'md') mdViewMode(el, tab);
+        else el.innerHTML = codeRender(j.content);
       }).catch(function(){
         tab.type = 'external';
         openExternalBody(el, tab);
