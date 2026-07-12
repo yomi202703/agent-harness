@@ -5,3 +5,6 @@
 !.ivy/attachments/.gitkeep
 __pycache__/
 .ivy/serve.log
+# vendored Monaco 本体 ── version 固定で再取得できる生成状態(script + PROVENANCE は追跡)
+vendor/monaco/vs/
+vendor/monaco/.pack/

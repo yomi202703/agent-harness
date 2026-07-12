@@ -21,6 +21,9 @@
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
+#   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
+#                               AMD loader がここから editor 本体+worker を fetch する
+#                               (traversal ガードつき・資産不在なら 404 で ADE は旧 diff レンダに fallback)
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
 #   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す
@@ -810,6 +813,26 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"path": real, "size": size, "sha": sha12(data),
                                 "content": data.decode("utf-8", errors="replace")})
 
+    def _vendor_monaco(self, rest):
+        # vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の AMD loader が
+        # ここから loader.js / editor.main / base/worker/workerMain.js を fetch する。
+        # path traversal ガード ── realpath が vendor/monaco 配下に留まる時だけ返す。
+        base = os.path.realpath(os.path.join(SKILL_DIR, "vendor", "monaco"))
+        real = os.path.realpath(os.path.join(base, rest))
+        if not (real == base or real.startswith(base + os.sep)) or not os.path.isfile(real):
+            return self._json(404, {"error": "not a vendored monaco file"})
+        ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
+        if real.endswith(".js"):
+            ctype = "text/javascript; charset=utf-8"
+        with open(real, "rb") as f:
+            data = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "max-age=86400")   # version pin 済み ── 1日キャッシュ可
+        self.end_headers()
+        self.wfile.write(data)
+
     def _raw(self, qs):
         vals = qs.get("path")
         path = vals[0] if vals else ""
@@ -915,6 +938,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_ls(qs)
         if parsed.path == "/api/file":
             return self._api_file(qs)
+        if parsed.path.startswith("/vendor/monaco/"):
+            return self._vendor_monaco(parsed.path[len("/vendor/monaco/"):])
         if parsed.path == "/raw":
             return self._raw(qs)
         if parsed.path == "/api/viewdiff":
