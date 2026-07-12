@@ -87,6 +87,7 @@ function monacoReady(){       // 遅延ロード(1回だけ)・AMD loader を /v
   });
   return _monacoP;
 }
+A.monacoReady = monacoReady;   // workbench の file/code タブも同じ loader を再利用(canonical 単一)
 
 function agentsOf(wt){
   var projects = A.model();

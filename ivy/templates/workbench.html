@@ -218,6 +218,8 @@
   .md-edit{width:100%;max-width:900px;min-height:58vh;box-sizing:border-box;font-family:var(--mono);
     font-size:13px;line-height:1.65;border:1px solid var(--line);border-radius:var(--r);padding:14px;
     background:var(--surface-2);color:var(--ink);resize:vertical}
+  /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 仮想化+シンタックス。要明示高さ。 */
+  .mo-edit,.mo-view{height:72vh;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
 
   .code-pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#1b1e26;
     color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
@@ -599,10 +601,31 @@
     var base = window.IVY_SCOPE.path;
     return tab.path === base || tab.path.indexOf(base + '/') === 0;
   }
-  function fileRender(tab){
-    return tab.type === 'md'
-      ? '<div class="md-body">' + mdRender(tab._src) + '</div>'
-      : codeRender(tab._src);
+  /* file/code タブの Monaco 化(2026-07-13)── code は仮想化+シンタックスで閲覧、編集は本物の
+     エディタ。md は読みやすさ優先で rendered のまま、編集だけ Monaco(markdown)。ADE の loader
+     (window.ADE.monacoReady)を再利用。資産不在/ADE 未載なら textarea / codeRender に fallback。 */
+  function monacoLang(name){
+    var e = extOf(name);
+    var map = {js:'javascript', jsx:'javascript', mjs:'javascript', cjs:'javascript', ts:'typescript', tsx:'typescript',
+      py:'python', rb:'ruby', go:'go', rs:'rust', java:'java', c:'c', h:'c', cpp:'cpp', cc:'cpp', hpp:'cpp', cs:'csharp',
+      css:'css', scss:'scss', less:'less', html:'html', htm:'html', xml:'xml', vue:'html',
+      json:'json', jsonl:'json', yaml:'yaml', yml:'yaml', toml:'ini', ini:'ini', cfg:'ini', conf:'ini',
+      md:'markdown', markdown:'markdown', sh:'shell', bash:'shell', zsh:'shell', sql:'sql', php:'php'};
+    return map[e] || 'plaintext';
+  }
+  function monacoTheme(){
+    try {
+      var bg = getComputedStyle(document.body).backgroundColor;
+      var m = bg.match(/\d+/g);
+      if (m && m.length >= 3){
+        var lum = 0.299 * +m[0] + 0.587 * +m[1] + 0.114 * +m[2];
+        return lum < 128 ? 'vs-dark' : 'vs';
+      }
+    } catch (e){}
+    return 'vs';   // workbench 既定は light
+  }
+  function monacoReadyOrNull(){
+    return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
   }
   function fileViewMode(el, tab){
     var editable = fileEditable(tab);
@@ -610,7 +633,16 @@
       ? '<div class="md-tools"><span class="sp"></span><span class="msg"></span>' +
         '<button type="button" class="edit">編集</button></div>'
       : '';
-    el.innerHTML = tools + fileRender(tab);
+    if (tab.type === 'md'){
+      el.innerHTML = tools + '<div class="md-body">' + mdRender(tab._src) + '</div>';
+    } else {
+      el.innerHTML = tools + '<div class="mo-view"></div>';
+      var host = el.querySelector('.mo-view');
+      monacoReadyOrNull().then(function(monaco){
+        monaco.editor.create(host, { value: tab._src, language: monacoLang(tab.title), theme: monacoTheme(),
+          readOnly: true, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false });
+      }).catch(function(){ host.className = ''; host.innerHTML = codeRender(tab._src); });
+    }
     if (editable) el.querySelector('.edit').addEventListener('click', function(){ fileEditMode(el, tab); });
   }
   function fileEditMode(el, tab){
@@ -618,21 +650,33 @@
       '<div class="md-tools"><button type="button" class="save">保存</button>' +
       '<button type="button" class="cancel">取消</button>' +
       '<span class="msg"></span><span class="sp"></span></div>' +
-      '<textarea class="md-edit" spellcheck="false"></textarea>';
-    var ta = el.querySelector('.md-edit'), msg = el.querySelector('.msg');
-    ta.value = tab._src;
-    ta.focus();
-    el.querySelector('.cancel').addEventListener('click', function(){ fileViewMode(el, tab); });
+      '<div class="mo-edit"></div>';
+    var host = el.querySelector('.mo-edit'), msg = el.querySelector('.msg');
+    var editor = null;                              // Monaco。fallback 時は textarea を置く
+    function getVal(){
+      if (editor) return editor.getValue();
+      var ta = el.querySelector('.md-edit'); return ta ? ta.value : tab._src;
+    }
+    monacoReadyOrNull().then(function(monaco){
+      editor = monaco.editor.create(host, { value: tab._src, language: monacoLang(tab.title), theme: monacoTheme(),
+        automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
+        wordWrap: tab.type === 'md' ? 'on' : 'off' });
+      editor.focus();
+    }).catch(function(){
+      host.className = ''; host.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
+      var ta = el.querySelector('.md-edit'); ta.value = tab._src; ta.focus();
+    });
+    el.querySelector('.cancel').addEventListener('click', function(){ if (editor) editor.dispose(); fileViewMode(el, tab); });
     el.querySelector('.save').addEventListener('click', function(){
       var btn = this; btn.disabled = true; msg.className = 'msg'; msg.textContent = '保存中…';
-      var content = ta.value;
+      var content = getVal();
       fetch('/api/savefile', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content,
           scope: window.IVY_SCOPE ? window.IVY_SCOPE.path : ''})})
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
           btn.disabled = false;
-          if (res.ok){ tab._sha = res.j.sha; tab._src = content; fileViewMode(el, tab); return; }
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; if (editor) editor.dispose(); fileViewMode(el, tab); return; }
           if (res.status === 409){
             msg.className = 'msg warn';
             msg.textContent = 'ディスク上で変わっている(agent が触った?)── 取消して読み直して';
