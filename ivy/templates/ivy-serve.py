@@ -1249,18 +1249,25 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 送る resize が PTY winsize を変え、tmux が window を追う。固定サイズ由来のチカチカを断つ。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "window-size", "latest"],
                        capture_output=True, timeout=5, cwd=ROOT)
-        # mouse on ── in-page xterm でも screen は tmux が全画面で握る。wheel を copy-mode に入れて
-        # 履歴を辿れるようにする(session 単位で付ける ── 利用者の ~/.tmux.conf は触らない)。
+        # mouse on ── in-page xterm でも screen は tmux が全画面で握る(pane は scroll region で grid 固定 ──
+        # xterm 自前 scrollback には溜まらない: 実測 baseY=0)。wheel を copy-mode に入れて履歴を辿れるように
+        # する(session 単位で付ける ── 利用者の ~/.tmux.conf は触らない)。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mouse", "on"],
+                       capture_output=True, timeout=5, cwd=ROOT)
+        # 選択ハイライトを控えめに ── tmux 既定 mode-style は bg=yellow で、選択が残るとスクロール中に
+        # 画面が黄色まみれに見える(owner 2026-07-14)。dim な青反転にして刺激を下げる。
+        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mode-style", "bg=colour24,fg=colour231"],
                        capture_output=True, timeout=5, cwd=ROOT)
         # 選択確定を pbcopy に流し、ブラウザと同じ macOS クリップボードへ(set-clipboard on は OSC52 経路も開く)。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "set-clipboard", "on"],
                        capture_output=True, timeout=5, cwd=ROOT)
-        # copy-pipe-no-clear: pbcopy へ流しつつ copy-mode を抜けない ── and-cancel だと確定時に
-        # 一番下(live)へ飛んで履歴読み中のコピーでスクロール位置を失う(owner 2026-07-11)。
+        # copy-pipe(no-clear ではない): pbcopy へ流した後に選択ハイライトを消す・copy-mode は抜けない。
+        # no-clear は「選択が残って黄色まみれ・スクロールしても消えない」の主因だった(owner 2026-07-14)。
+        # and-cancel は copy-mode を抜けて live へ飛び scroll 位置を失う(owner 2026-07-11)── copy-mode に
+        # 留まりつつ選択だけ消す copy-pipe が両立解。純粋な wheel スクロールは既定どおり選択を作らない。
         for tbl in ("copy-mode", "copy-mode-vi"):
             subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
-                            "send-keys", "-X", "copy-pipe-no-clear", "pbcopy"],
+                            "send-keys", "-X", "copy-pipe", "pbcopy"],
                            capture_output=True, timeout=5, cwd=ROOT)
         return f"/api/termws?name={name}", None
 
