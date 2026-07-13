@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 import personal_ops
+import attention_events
 
 
 def hook_input() -> dict[str, Any]:
@@ -60,6 +61,35 @@ def collect_transcript(root: Path, payload: dict[str, Any], device: str | None) 
         sys.stdout = saved_stdout
 
 
+def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, device: str | None, telemetry_root: Path) -> None:
+    kind_by_event = {
+        "SessionStart": "ai.session_started",
+        "UserPromptSubmit": "ai.user_prompted",
+        "Stop": "ai.turn_completed",
+        "SessionEnd": "ai.session_ended",
+        "Notification": "ai.notification",
+        "SubagentStart": "ai.subagent_started",
+        "SubagentStop": "ai.subagent_completed",
+    }
+    kind = kind_by_event[event_name]
+    notification_type = str(payload.get("notification_type") or "")
+    if event_name == "Notification" and notification_type == "permission_prompt":
+        kind = "ai.permission_waiting"
+    event = attention_events.make_event(
+        kind=kind,
+        source="claude-code",
+        device=device,
+        session=str(payload.get("session_id") or payload.get("sessionId") or ""),
+        project=str(payload.get("project") or ""),
+        cwd=str(payload.get("cwd") or ""),
+        data={
+            "notification_type": notification_type,
+            "agent_type": str(payload.get("agent_type") or ""),
+        },
+    )
+    attention_events.write_event(event, raw_root=telemetry_root, personal_root=root)
+
+
 def review_reminder(root: Path) -> str | None:
     yesterday = personal_ops.now().date() - timedelta(days=1)
     date = yesterday.isoformat()
@@ -70,19 +100,46 @@ def review_reminder(root: Path) -> str | None:
     return None
 
 
+def prepare_yesterday_evidence(root: Path) -> None:
+    """Build yesterday's deterministic telemetry report once, when data exists."""
+    yesterday = personal_ops.now().date() - timedelta(days=1)
+    date = yesterday.isoformat()
+    telemetry = root / "00-inbox" / "pending" / "telemetry"
+    shards = list(telemetry.glob(f"{date}.*.jsonl"))
+    report = root / "30-reviews" / "daily" / date[:4] / date[5:7] / date[8:10] / "EVIDENCE.md"
+    if not shards or report.exists():
+        return
+    args = argparse.Namespace(ops_home=str(root), date=date)
+    saved_stdout = sys.stdout
+    try:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+        attention_events.report(args)
+    finally:
+        if sys.stdout is not saved_stdout:
+            sys.stdout.close()
+        sys.stdout = saved_stdout
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--event", choices=("SessionStart", "Stop", "SessionEnd"), required=True)
+    parser.add_argument(
+        "--event",
+        choices=("SessionStart", "UserPromptSubmit", "Stop", "SessionEnd", "Notification", "SubagentStart", "SubagentStop"),
+        required=True,
+    )
     parser.add_argument("--home", default=os.environ.get("PERSONAL_OPS_HOME", "~/personal-ops"))
     parser.add_argument("--device", default=os.environ.get("PERSONAL_OPS_DEVICE"))
+    parser.add_argument("--telemetry-home", default=os.environ.get("PERSONAL_OPS_TELEMETRY_HOME", "~/.local/share/personal-ops-telemetry"))
     args = parser.parse_args()
     root = Path(args.home).expanduser().resolve()
     try:
         payload = hook_input()
         personal_ops.init_home(root)
+        collect_lifecycle(root, payload, args.event, args.device, Path(args.telemetry_home).expanduser().resolve())
         if args.event in ("Stop", "SessionEnd"):
             collect_transcript(root, payload, args.device)
         elif args.event == "SessionStart":
+            prepare_yesterday_evidence(root)
             reminder = review_reminder(root)
             if reminder:
                 print(reminder)

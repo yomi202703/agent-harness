@@ -39,6 +39,8 @@ python3 scripts/personal_ops.py idea set I-... --status "current shape" --next "
 python3 scripts/personal_ops.py idea promote I-... --outcome "observable result" --done-when "closure condition" --next "first action"
 python3 scripts/personal_ops.py task add --project P-... --action "next action" --done-when "observable completion"
 python3 scripts/personal_ops.py decision set --scope I-... --target capture.implicit --decision "Keep inferred captures as candidates" --why "Do not create obligations silently"
+python3 scripts/personal_ops.py investigation create --question "Why is free time disappearing?" --hypothesis "Parallel agent supervision adds human work" --days 7
+python3 scripts/attention_events.py --ops-home ~/personal-ops report 2026-07-13
 python3 scripts/personal_ops.py index
 ```
 
@@ -54,3 +56,5 @@ Read `references/schema.md` before changing storage shape or decision semantics.
 - Treat generated indexes and views as rebuildable, never canonical.
 - Keep hook work deterministic and fast; never invoke an LLM from a lifecycle hook.
 - Never mutate external grill, plan, TODO, STATUS, or decisions through an adapter.
+- Keep raw attention telemetry outside the personal-ops root. Sync only allowlisted normalized metadata.
+- Treat evidence reports as observations. Never infer productivity, cognitive load, work purpose, or causality from lifecycle counts alone.

@@ -11,6 +11,7 @@ personal-ops/
 ├── 10-ideas/
 ├── 20-work/
 ├── 30-reviews/
+├── 40-investigations/
 └── 90-system/
 ```
 
@@ -82,3 +83,25 @@ Use timestamp-and-random IDs instead of shared counters. Append events to device
 ```
 
 Generated global indexes may be rebuilt after sync and are not conflict authority.
+
+## Investigations and telemetry
+
+An investigation is a time-bounded personal question, not a task:
+
+```text
+40-investigations/
+├── INDEX.md
+├── active/Q-.../
+│   ├── meta.json
+│   ├── FRAME.md
+│   ├── STATUS.md
+│   ├── HYPOTHESES.md
+│   ├── EXPERIMENT.md
+│   └── EVIDENCE.md
+├── resolved/
+└── parked/
+```
+
+Raw attention telemetry stays machine-local under `~/.local/share/personal-ops-telemetry/raw/`. Only the normalized allowlist is written to device-specific `00-inbox/pending/telemetry/*.jsonl` shards. The normalized schema contains timestamp, device, source, event kind, session/project/cwd identifiers, and a small allowlisted data object. It excludes prompt text, notification bodies, full URLs, screenshots, and audio.
+
+Daily `EVIDENCE.md` and `EVIDENCE.json` files are rebuildable reductions under the matching review directory. They are not decisions or causal conclusions.

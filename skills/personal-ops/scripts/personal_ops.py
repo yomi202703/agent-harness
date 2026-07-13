@@ -13,7 +13,7 @@ import socket
 import sys
 import tempfile
 import unicodedata
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from secrets import token_hex
 from typing import Any, Iterable
@@ -117,6 +117,9 @@ def init_home(root: Path) -> None:
         "30-reviews/daily",
         "30-reviews/weekly",
         "30-reviews/patterns",
+        "40-investigations/active",
+        "40-investigations/resolved",
+        "40-investigations/parked",
         "90-system/decisions/_unrouted",
     )
     for item in dirs:
@@ -612,6 +615,70 @@ def review_prepare(args: argparse.Namespace) -> None:
     print(json.dumps({"review": str(review), "shards": len(shards)}, ensure_ascii=False))
 
 
+def investigation_dirs(root: Path) -> Iterable[Path]:
+    base = root / "40-investigations"
+    if base.exists():
+        for meta in base.rglob("meta.json"):
+            yield meta.parent
+
+
+def find_investigation(root: Path, investigation_id: str) -> Path:
+    matches = [path for path in investigation_dirs(root) if read_json(path / "meta.json", {}).get("id") == investigation_id]
+    if len(matches) != 1:
+        raise SystemExit(f"expected one investigation for {investigation_id}, found {len(matches)}")
+    return matches[0]
+
+
+def investigation_create(args: argparse.Namespace) -> None:
+    root = home_from(args)
+    init_home(root)
+    investigation_id = new_id("Q")
+    created = now()
+    expires = created + timedelta(days=args.days)
+    path = root / "40-investigations" / "active" / f"{investigation_id}-{safe_slug(args.question, 'question')}"
+    path.mkdir(parents=True, exist_ok=True)
+    meta = {
+        "id": investigation_id,
+        "kind": "investigation",
+        "state": "active",
+        "question": args.question,
+        "created_at": created.isoformat(timespec="seconds"),
+        "updated_at": created.isoformat(timespec="seconds"),
+        "expires_at": expires.isoformat(timespec="seconds"),
+        "source": args.source or "",
+    }
+    hypotheses = args.hypothesis or []
+    atomic_json(path / "meta.json", meta)
+    atomic_text(
+        path / "FRAME.md",
+        f"# Question\n\n{args.question}\n\n# Why now\n\n{args.why or '_Not specified._'}\n\n"
+        "# Boundary\n\nThis investigation may produce evidence and proposed experiments. It does not create tasks automatically.\n",
+    )
+    atomic_text(path / "STATUS.md", "# Current state\n\nCollecting baseline evidence; no causal conclusion yet.\n")
+    atomic_text(
+        path / "HYPOTHESES.md",
+        "# Competing hypotheses\n\n" + ("\n".join(f"- H{index}: {value}" for index, value in enumerate(hypotheses, 1)) or "_None yet._") + "\n",
+    )
+    atomic_text(
+        path / "EXPERIMENT.md",
+        f"# Experiment\n\n- Baseline window: {args.days} days\n- Expires: {expires.isoformat(timespec='seconds')}\n"
+        "- Intervention: _Choose only after baseline evidence._\n- Outcome measures: _Not yet fixed._\n- Confounders: _Not yet recorded._\n",
+    )
+    atomic_text(path / "EVIDENCE.md", "# Evidence links\n\n_None yet._\n")
+    source_index(path, args.source or "")
+    event(root, "investigation.created", investigation_id, {"expires_at": meta["expires_at"]})
+    render_indexes(root)
+    print(json.dumps({"id": investigation_id, "path": str(path), "expires_at": meta["expires_at"]}, ensure_ascii=False))
+
+
+def investigation_show(args: argparse.Namespace) -> None:
+    root = home_from(args)
+    path = find_investigation(root, args.id)
+    for name in ("FRAME.md", "STATUS.md", "HYPOTHESES.md", "EXPERIMENT.md", "EVIDENCE.md"):
+        print(f"\n## {name}\n")
+        print((path / name).read_text(encoding="utf-8").rstrip())
+
+
 def render_indexes(root: Path) -> None:
     entities = []
     for path in capsule_dirs(root):
@@ -637,6 +704,18 @@ def render_indexes(root: Path) -> None:
             view.append("| - | - | - | None. |")
         atomic_text(root / "20-work" / f"{state.upper()}.md", "\n".join(view) + "\n")
     render_decision_index(root / "90-system" / "decisions")
+    investigations = []
+    for path in investigation_dirs(root):
+        meta = read_json(path / "meta.json", {})
+        investigations.append((meta.get("id", ""), meta.get("state", ""), meta.get("question", ""), meta.get("expires_at", ""), path))
+    investigations.sort(key=lambda row: row[3])
+    investigation_lines = ["# Investigations", "", "| id | state | question | expires |", "|---|---|---|---|"]
+    for investigation_id, state, question, expires, path in investigations:
+        rel = (path / "STATUS.md").relative_to(root)
+        investigation_lines.append(f"| [{investigation_id}]({rel.as_posix()}) | {state} | {str(question).replace('|', '/')} | {expires} |")
+    if not investigations:
+        investigation_lines.append("| - | - | None. | - |")
+    atomic_text(root / "40-investigations" / "INDEX.md", "\n".join(investigation_lines) + "\n")
     active_ideas = sum(1 for row in entities if row[1] == "idea" and row[2] == "active")
     active_projects = sum(1 for row in entities if row[1] == "project" and row[2] == "active")
     pending = sum(1 for _ in (root / "00-inbox" / "pending").rglob("*.jsonl"))
@@ -739,6 +818,19 @@ def build_parser() -> argparse.ArgumentParser:
     review = sub.add_parser("review-prepare")
     review.add_argument("date", nargs="?")
     review.set_defaults(func=review_prepare)
+
+    investigation = sub.add_parser("investigation")
+    investigation_sub = investigation.add_subparsers(dest="investigation_command", required=True)
+    create_investigation = investigation_sub.add_parser("create")
+    create_investigation.add_argument("--question", required=True)
+    create_investigation.add_argument("--hypothesis", action="append")
+    create_investigation.add_argument("--why")
+    create_investigation.add_argument("--source")
+    create_investigation.add_argument("--days", type=int, default=7)
+    create_investigation.set_defaults(func=investigation_create)
+    show_investigation = investigation_sub.add_parser("show")
+    show_investigation.add_argument("id")
+    show_investigation.set_defaults(func=investigation_show)
     return parser
 
 
