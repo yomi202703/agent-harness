@@ -46,24 +46,25 @@ const FLOW = (path) => `(async () => {
   }
   if (!ed) return {ok:false, step:'no monaco editor'};
   await sleep(500);
+  // ヘッダの「✎ 刺す」トグルで刺しモードを ON にできるか(owner: 端末ボタンの左)
+  const hb = document.getElementById('strikeBtn');
+  if (!hb) return {ok:false, step:'no header strikeBtn'};
+  hb.click();
+  const armed = window.ivyStrikeArmed === true;
   const model = ed.getModel();
   const lastLine = Math.min(2, model.getLineCount());
   ed.setSelection(new monaco.Range(1, 1, lastLine, Math.max(2, model.getLineMaxColumn(lastLine))));
   const quote = model.getValueInRange(ed.getSelection());
-  const btn = document.querySelector('.tab-strike');
-  if (!btn) return {ok:false, step:'no .tab-strike button'};
-  const btnVisible = getComputedStyle(btn).display !== 'none';
   const before = (window.ivyStrikeList ? window.ivyStrikeList() : []).length;
-  btn.click();
+  ed.getAction('ivy.strike').run();     // 刺し(⌘⇧K と同経路)── strikeSelection→ivyQueueStrike
   await sleep(400);
   const after = window.ivyStrikeList ? window.ivyStrikeList() : [];
   const mine = after.filter(s => s.key && s.key.indexOf(${JSON.stringify(path)}) === 0);
   return {
-    ok: btnVisible && mine.length >= 1 && (mine[0].note || '').indexOf('>') >= 0,
-    btnVisible, before, after: after.length,
+    ok: armed && mine.length >= 1 && (mine[0].note || '').indexOf('>') >= 0,
+    armed, before, after: after.length,
     mineKey: mine[0] && mine[0].key,
     noteHasQuote: !!(mine[0] && (mine[0].note || '').indexOf('>') >= 0),
-    noteHasE2eNote: !!(mine[0] && (mine[0].note || '').indexOf('e2e-note') >= 0),
     quoteLen: quote.length
   };
 })()`;

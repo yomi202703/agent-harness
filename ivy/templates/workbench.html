@@ -42,6 +42,7 @@
     padding:4px 11px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:background .14s var(--ease),border-color .14s var(--ease),color .14s var(--ease)}
   .rescan-btn:hover{background:#24262e;color:#fff;border-color:#474b57}
   .rescan-btn:active{transform:translateY(.5px)}
+  .rescan-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}  /* 刺しモード ON */
   .top-actions{display:flex;gap:8px}
   /* Conversation overlay ── 本文の上に浮く(gen=13 の view 内 Conversation と同じ流儀・潰さない) */
   #chatOv{position:fixed;top:54px;right:10px;bottom:10px;width:400px;max-width:92vw;z-index:40;
@@ -230,11 +231,6 @@
   .tab-fs{position:absolute;top:8px;right:14px;z-index:6;background:rgba(22,24,29,.72);color:#fff;border:0;
     border-radius:var(--r-sm);font-size:13px;line-height:1;padding:5px 8px;cursor:pointer;opacity:.5}
   .tab-fs:hover{opacity:1}
-  /* どのファイルタブでも見境なく刺せる「✎ 刺す」ボタン(右上・全ファイル共通) */
-  .tab-strike{position:absolute;top:8px;right:14px;z-index:6;background:var(--accent);color:#fff;border:0;
-    border-radius:var(--r-sm);font-size:12px;line-height:1;padding:6px 11px;cursor:pointer;opacity:.85;
-    box-shadow:0 2px 8px var(--accent-ring)}
-  .tab-strike:hover{opacity:1}
   /* 全画面 annotate オーバーレイ */
   #fsView{position:fixed;inset:0;z-index:10050;background:var(--bg);display:none;flex-direction:column}
   #fsView.open{display:flex}
@@ -282,6 +278,9 @@
     </div>
     <!-- IVY(注記)と ADE は別 URL(/​<repo> と /ade)── 同一ページ内トグルは廃止(owner 2026-07-11)。 -->
     <div class="top-actions">
+      <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
+           ファイルタブ内の選択/クリックが刺しになる。Option+範囲選択はモードに関係なく刺す。 -->
+      <button type="button" class="rescan-btn" id="strikeBtn" title="刺しモード ── ON 中はタブ内の選択/クリックで刺す(Option+選択でも刺せる)">✎ 刺す</button>
       <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。 -->
       <button type="button" class="rescan-btn" id="termBtn" title="ターミナルを開く(⌘\` / Ctrl+\`)">▤ 端末</button>
       <!-- Conversation overlay(repo 横断ログ ── workbench 本体からも開ける)。 -->
@@ -622,11 +621,12 @@
         'if(document.getElementById("__ivyStrikeBtn"))return;' +
         'var b=document.createElement("button");b.id="__ivyStrikeBtn";b.textContent="✎ 刺す";' +
         'b.setAttribute("style","position:fixed;top:8px;right:8px;z-index:2147483647;background:#4c6ef5;color:#fff;border:0;border-radius:8px;padding:6px 11px;font:12px -apple-system,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)");' +
-        'b.onclick=function(){var q=String((window.getSelection&&window.getSelection())||"");' +
-          'if(!q.trim()){alert("範囲を選択してから刺す");return;}' +
-          'var note=prompt("この引用へのメモ(空でも可):","");if(note===null)return;' +
-          'parent.postMessage({__ivyStrike:1,file:'+fp+',quote:q,note:note},"*");' +
-          'b.textContent="✓ 刺した";setTimeout(function(){b.textContent="✎ 刺す";},1200);};' +
+        'function strike(){var q=String((window.getSelection&&window.getSelection())||"");' +
+          'if(!q.trim())return false;' +
+          'parent.postMessage({__ivyStrike:1,file:'+fp+',quote:q},"*");' +
+          'b.textContent="✓ 刺した";setTimeout(function(){b.textContent="✎ 刺す";},1200);return true;}' +
+        'b.onclick=function(){if(!strike())alert("範囲を選択してから刺す");};' +
+        'document.addEventListener("mouseup",function(e){if(e.altKey)strike();});' +   // Option+選択で刺す
         'document.body.appendChild(b);}' +
       'if(document.body)mk();else document.addEventListener("DOMContentLoaded",mk);' +
     '})();<\/script>';
@@ -641,15 +641,10 @@
     var canPreview = (tab.type === 'md' || tab.type === 'html');
     // 既定: html はレンダ表示(⌘⇧V でソース)/ それ以外はエディタ(普通の IDE)。owner 2026-07-13。
     var mode = tab._mode || (tab.type === 'html' ? 'preview' : 'edit');
-    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>' +
-      '<button type="button" class="tab-strike" title="選択を刺す(⌘⇧K)">✎ 刺す</button>';
+    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
-    var strikeBtn = el.querySelector('.tab-strike');
     var editor = null;
-    // どのファイルでも見境なく刺せる(owner 2026-07-13)── 全ファイルタブに「✎ 刺す」を出す。
-    // Monaco(edit)は選択→ここが処理、html レンダ(preview)は iframe 内の橋ボタンが処理する。
-    strikeBtn.addEventListener('click', function(){ if (editor) strikeSelection(editor); });
 
     var flashT = null;
     function flash(text, warn){        // 一時トースト(ツールバーを持たないので保存の成否だけ瞬間表示)
@@ -685,12 +680,16 @@
         // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
-        // 汎用刺し(owner 2026-07-13): 範囲選択 → その引用を agent へ。刺し = {file+行, 引用, メモ}。
-        // 配線不要 ── 既存の刺しキュー(window.ivyQueueStrike)→ pill → Conversation → agent に相乗り。
+        // 汎用刺し(owner 2026-07-13): (1)⌘⇧K / 右クリック、(2)刺しモード ON 中の選択/クリック、
+        // (3)Option(Alt)+範囲選択。どれも {file+行, 引用} を刺しキュー → Conversation。配線不要。
         editor.addAction({ id: 'ivy.strike', label: '刺す ── この引用を agent へ(⌘⇧K)',
           contextMenuGroupId: 'ivy', contextMenuOrder: 1,
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
           run: function(ed){ strikeSelection(ed); } });
+        editor.onMouseUp(function(e){
+          var alt = e && e.event && (e.event.altKey || (e.event.browserEvent && e.event.browserEvent.altKey));
+          if (window.ivyStrikeArmed || alt) strikeSelection(editor);   // モード ON か Option+選択で刺す
+        });
         if (mode === 'edit') editor.focus();
       }).catch(function(){
         editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
@@ -704,27 +703,30 @@
       if (m === 'edit'){
         ensureEditor();
         editEl.style.display = ''; previewEl.style.display = 'none';
-        strikeBtn.style.display = '';                 // Monaco 選択を刺す
         if (editor && editor.focus) editor.focus();
       } else {
         renderPreview();
         editEl.style.display = 'none'; previewEl.style.display = '';
-        strikeBtn.style.display = 'none';             // preview は iframe 内の橋ボタンが刺す
       }
     }
     /* 汎用刺し ── Monaco の選択範囲を「file:行 + 引用 + メモ」として刺しキューへ。特殊配線なし:
        どのテキストファイルでも成立し、送信は Conversation(既存の sink)一本。 */
     function strikeSelection(ed){
+      var m = ed.getModel(); if (!m) return;
       var sel = ed.getSelection();
-      var quote = (sel ? ed.getModel().getValueInRange(sel) : '').replace(/\s+$/, '');
-      if (!quote.trim()){ flash('範囲を選択してから ⌘⇧K で刺す'); return; }
-      var ls = sel.startLineNumber, le = sel.endLineNumber;
+      var quote = (sel ? m.getValueInRange(sel) : '').replace(/\s+$/, '');
+      var ls, le;
+      if (quote.trim()){ ls = sel.startLineNumber; le = sel.endLineNumber; }
+      else {   // 選択が無い(刺しモードで単クリック)── その行を引用する
+        var ln = sel ? sel.positionLineNumber : 1;
+        quote = m.getLineContent(ln).replace(/\s+$/, ''); ls = le = ln;
+        if (!quote.trim()){ flash('空行 ── 範囲を選択して刺す'); return; }
+      }
       var key = tab.path + ':L' + ls + (le !== ls ? '-L' + le : '');   // 対象ファイル+行 = 引用の在り処
-      var userNote = window.prompt('この引用への指摘・メモ(空でも可・引用は自動で付く):', '');
-      if (userNote === null) return;                                   // キャンセル
       var qshort = quote.length > 240 ? quote.slice(0, 240) + '…' : quote;
-      var note = (userNote.trim() ? userNote.trim() + '\n' : '') + '> ' + qshort.replace(/\n/g, '\n> ');
-      if (window.ivyQueueStrike){ window.ivyQueueStrike(key, note); flash('刺した ── 💬 Conversation で送信'); }
+      // メモは Conversation で書く(引用前提)── ここでは prompt を出さず引用だけキューへ。
+      var note = '> ' + qshort.replace(/\n/g, '\n> ');
+      if (window.ivyQueueStrike){ window.ivyQueueStrike(key, note); flash('刺した ── 💬 で送信'); }
       else flash('刺しキューが無い', true);
     }
     function doSave(){
@@ -1276,6 +1278,15 @@
       e.preventDefault(); openTerminal('main', '▤ ターミナル');
     }
   });
+  /* 刺しモード ── ヘッダの ✎ 刺す をトグル。ON 中はファイルタブ内の選択/クリックが刺しになる
+     (Monaco の onMouseUp と html 橋が window.ivyStrikeArmed を見る)。Option+選択はモード外でも刺す。 */
+  window.ivyStrikeArmed = false;
+  (function(){
+    var sb = document.getElementById('strikeBtn');
+    function apply(){ sb.classList.toggle('on', window.ivyStrikeArmed); sb.textContent = window.ivyStrikeArmed ? '✎ 刺し中' : '✎ 刺す'; }
+    sb.addEventListener('click', function(){ window.ivyStrikeArmed = !window.ivyStrikeArmed; apply(); });
+    apply();
+  })();
   // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
   setTimeout(function(){
     try { setScreen(screen); } catch (e) {}
