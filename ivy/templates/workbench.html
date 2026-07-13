@@ -210,8 +210,9 @@
   .wk-row:hover{background:var(--hover)}
   .wk-name{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
   .wk-repo{color:var(--faint);font-size:11px;margin-left:auto}
-  .wk-ade{margin-left:auto;font-size:11px;opacity:.55;padding:0 2px}
-  .wk-ade:hover{opacity:1}
+  .wk-act{font-size:11px;opacity:.5;padding:0 3px;cursor:pointer}
+  .wk-act:hover{opacity:1}
+  .wk-diff{margin-left:auto}
   .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
   .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
 
@@ -753,6 +754,12 @@
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
         .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
+    } else if (tab.type === 'diff') {
+      /* worker/worktree の diff を IDE 中央タブに(ADE 統合 stage4 2026-07-13)── ADE の Monaco 一級
+         diff editor(A.renderDiffView・刺し→steer つき)をそのまま IDE のタブで使う。 */
+      el.style.padding = '0';
+      if (window.ADE && window.ADE.renderDiffView) window.ADE.renderDiffView(el, {worktreePath: tab.wkey});
+      else el.innerHTML = '<div class="empty-note">ADE 未ロード ── diff を出せない</div>';
     } else if (tab.type === 'compare' || tab.type === 'agentdiff') {
       /* 旧 fan-out 比較面は撤去(到達不能・並列ドクトリン 2026-07-09 で won't do)── 万一の残存タブ用の受け皿 */
       el.innerHTML = '<div class="empty-note">この面は ADE 画面(🐋)へ移行しました</div>';
@@ -1030,7 +1037,7 @@
   function restoreTabs(){
     // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
     // 端末/agent 系のタブも復元しない(ADE 画面へ移動)。
-    var DROP = {view: 1, ade: 1, term: 1, compare: 1, agentdiff: 1};
+    var DROP = {view: 1, ade: 1, term: 1, diff: 1, compare: 1, agentdiff: 1};
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
     if (raw && raw.defs) {
@@ -1110,6 +1117,7 @@
      ターミナルを IDE 中央タブに開く(VS Code 相当・ADE へ切替えず同じ場所で)。🐋 で ADE 全画面へ
      ジャンプ(spawn/steer/adopt はそちら)。データは ADE の state poll(A.model・非表示でも回る)。 */
   function jumpAde(wkey){ setScreen('ade'); if (window.ADE.select) window.ADE.select(wkey); else window.ADE._deepSel = wkey; }
+  function openDiffTab(wkey, name){ openTab({type: 'diff', wkey: wkey, title: '± ' + name, key: 'diff:' + wkey}); }
   function renderWorkers(){
     var host = document.getElementById('workersList');
     if (!host) return;
@@ -1131,14 +1139,17 @@
       var h0 = row.agents[0] ? row.agents[0].handle : '';
       return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" data-handle="' + escHtml(h0) + '" title="' + escHtml(row.wkey) + '">' +
         '<span class="wk-name">' + escHtml(row.name) + '</span>' + dots +
-        '<span class="wk-ade" title="ADE 全画面で開く(spawn/steer/adopt)">🐋</span></div>';
+        '<span class="wk-act wk-diff" title="この worktree の diff を IDE で開く">±</span>' +
+        '<span class="wk-act wk-ade" title="ADE 全画面で開く(spawn/steer/adopt)">🐋</span></div>';
     }).join('');
     Array.prototype.forEach.call(host.querySelectorAll('.wk-row'), function(elx){
       elx.addEventListener('click', function(ev){
         var wkey = elx.getAttribute('data-wkey'), handle = elx.getAttribute('data-handle');
-        if (ev.target.closest('.wk-ade')){ jumpAde(wkey); return; }   // 🐋 = ADE 全画面
+        var nm = elx.querySelector('.wk-name').textContent || wkey.split('/').pop();
+        if (ev.target.closest('.wk-ade')){ jumpAde(wkey); return; }    // 🐋 = ADE 全画面
+        if (ev.target.closest('.wk-diff')){ openDiffTab(wkey, nm); return; }  // ± = diff を IDE に
         if (handle && window.ADE.tmuxName){                            // 行 = worker 端末を IDE 中央に
-          openTerminal(window.ADE.tmuxName(handle), '▤ ' + (elx.querySelector('.wk-name').textContent || handle));
+          openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm);
         } else { jumpAde(wkey); }
       });
     });
