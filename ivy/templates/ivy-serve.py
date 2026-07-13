@@ -982,7 +982,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 rest += "?" + parsed.query
             return self._ade_proxy(rest)
         if parsed.path == "/":
-            return self._serve_index()
+            # index(repo カード一覧)は退役(owner 2026-07-13「この画面もう要らない」)── 全 repo は
+            # workbench から辿れ(~ ホーム全体 / Finder / Files)、ADE も統合済み。/ は workbench に直行。
+            return self._serve_workbench()
         if parsed.path == "/ade":
             # ADE は全 workspace 横断の独立面(注記=IVY 面とは別 URL・トグル無し)。
             return self._serve_workbench(mode="ade")
