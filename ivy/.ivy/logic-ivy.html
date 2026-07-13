@@ -133,7 +133,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 <main data-style="editorial" data-strikes=".ivy/logic-ivy.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="templates/ivy-serve.py templates/workbench.html">
 <div class="sheet">
 
-  <p class="kicker">仕組みの説明 · <span class="rev">ddbe00b8e6a0</span></p>
+  <p class="kicker">仕組みの説明 · <span class="rev">e0a51194d7bb</span></p>
   <h1>Ivy — この道具は何をするか</h1>
   <p class="lead" data-k="一言">散らばった説明ページを1枚の画面に集めて開き、気になった所を直接つついて送るだけで、担当が起きて直す。読む場所と直させる場所を1つにした道具。</p>
   <hr class="rule">
@@ -177,7 +177,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 
   <div class="callout" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
-  <p class="stamp"><span class="rev">ddbe00b8e6a0</span></p>
+  <p class="stamp"><span class="rev">e0a51194d7bb</span></p>
 </div>
 </main>
 <!-- ivy:strike-layer gen=15 -->
@@ -516,6 +516,10 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
           return;
         }
         var t = keyFor(e.target);
+        // pane 容器(#centerRoot「中:タブ」や左 sidebar 節)は node 刺し(Option+click)の対象外 ──
+        // 中央/左枠を Option+click した時にカードが量産される誤発火の是正(owner 07-14「謎 chatbox が複数」)。
+        // 大枠を丸ごと刺すのは無意味。text 選択刺し(上の lastSel 枝)はこの前で return 済みなので無傷。
+        if (t.host && t.host.closest && t.host.closest('[data-strike-skip]')) return;
         openCardApp(t.key, t.host.getBoundingClientRect(), null);
       });
       // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。

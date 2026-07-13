@@ -509,6 +509,10 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
           return;
         }
         var t = keyFor(e.target);
+        // pane 容器(#centerRoot「中:タブ」や左 sidebar 節)は node 刺し(Option+click)の対象外 ──
+        // 中央/左枠を Option+click した時にカードが量産される誤発火の是正(owner 07-14「謎 chatbox が複数」)。
+        // 大枠を丸ごと刺すのは無意味。text 選択刺し(上の lastSel 枝)はこの前で return 済みなので無傷。
+        if (t.host && t.host.closest && t.host.closest('[data-strike-skip]')) return;
         openCardApp(t.key, t.host.getBoundingClientRect(), null);
       });
       // 自由記述は完全退役(owner 決定 2026-07-08)── 紐づかない話は view の Conversation。
