@@ -797,8 +797,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"path": real, "entries": []})
         entries = []
         for name in names:
-            if name.startswith(".") and name not in (".lavish", ".ivy", ".claude"):
-                continue
+            # 隠しファイルも全部見せる(owner 2026-07-13「.claude 等のエンジニア側が見えない・全部見えるように」)。
             entries.append({"name": name, "dir": os.path.isdir(os.path.join(real, name))})
         entries.sort(key=lambda e: (not e["dir"], e["name"]))
         return self._json(200, {"path": real, "entries": entries})
@@ -865,8 +864,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             real = HOME
         # AppleScript 文字列に埋める前に " をエスケープ(パスに " は稀だが安全側)
         loc = real.replace("\\", "\\\\").replace('"', '\\"')
+        # with invisibles = 隠しフォルダ(.claude 等)も native ダイアログに出す(owner 2026-07-13)。
         script = ('POSIX path of (choose folder with prompt "ivy: 開くフォルダを選ぶ" '
-                  'default location POSIX file "' + loc + '")')
+                  'default location POSIX file "' + loc + '" with invisibles)')
         try:
             out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180)
         except Exception as e:

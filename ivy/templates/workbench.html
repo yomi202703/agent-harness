@@ -375,8 +375,10 @@
 <header class="top">
   <div class="top-row">
     <div class="top-left">
-      <button type="button" id="toggleLeftBtn" class="rescan-btn" title="サイドバー開閉">☰</button>
-      <select id="repoSelect" class="repo-select" title="repo を選ぶ(サイドバーがこの repo に同期する)"></select>
+      <!-- 左上の ☰+repo ドロップダウンは撤去(owner 2026-07-13「この左上いらない・Finder を開く文字ボタンを」)。
+           repo select は検索/spawn/chat のスコープを裏で駆動するので DOM には残し非表示にする。 -->
+      <button type="button" id="pickFolderBtn" class="rescan-btn" title="Finder でフォルダを開く(そのフォルダを Files の根にする)">📂 Finderを開く</button>
+      <select id="repoSelect" class="repo-select" style="display:none" title="scope(非表示)"></select>
     </div>
     <!-- IVY(注記)と ADE は別 URL(/​<repo> と /ade)── 同一ページ内トグルは廃止(owner 2026-07-11)。 -->
     <div class="top-actions">
@@ -397,8 +399,8 @@
       <div class="pane-head">
         <span class="pane-title">フォルダ</span>
         <span style="flex:1"></span>
-        <button type="button" id="pickFolderBtn" class="collapse-btn" title="Finder でフォルダを開く(このフォルダを Files の根にする)">📂</button>
-        <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる">✕</button>
+        <!-- Finder ボタンはヘッダの「📂 Finderを開く」へ移設(owner 2026-07-13)。ここは閉じるだけ。 -->
+        <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる(⌘B)">✕</button>
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
@@ -456,7 +458,7 @@
   <div id="adeScreen" style="display:none"></div>
 </main>
 <footer>
-  <span class="sb-l">✎ 刺す(端末の左)で刺しモード → タブ内で範囲選択/クリックすると刺しカードが出る・Option+選択でも・Queue で 💬 Conversation へ・タブはドラッグで分割</span>
+  <span class="sb-l"></span>
   <span class="sb-r" id="sbMode">Ivy · IDE</span>
 </footer>
 <script>
@@ -468,7 +470,7 @@
   /* ── layout: 左バーは overlay の開閉のみ(1:2 は CSS 固定・owner 刺し 2026-07-07)── */
   var LAYOUT_KEY = 'ivy-layout2';
   var leftEl = document.getElementById('left');
-  var layout = {leftOpen: false};
+  var layout = {leftOpen: true};   // 既定でサイドバー表示(☰ 撤去・開閉は ⌘B / ✕・owner 2026-07-13)
   try { var savedLayout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if (savedLayout) layout = savedLayout; } catch (e) {}
   function applyLayout(){ leftEl.classList.toggle('open', !!layout.leftOpen); }
   function toggleLeft(){
@@ -476,7 +478,6 @@
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
   }
   applyLayout();
-  document.getElementById('toggleLeftBtn').addEventListener('click', toggleLeft);
   document.getElementById('leftCollapse').addEventListener('click', toggleLeft);
 
   /* ── 送信は各 view の右下1個(owner 刺し 2026-07-07)──
