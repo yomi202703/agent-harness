@@ -5,9 +5,7 @@ output path: 器の実装 = ivy/templates/ + ivy/.ivy/。決定は _dev/decision
 grill 木(.ivy/decision-ivy-dogfooding.html)と常に同期する。TODO の焼き直しにしない ── 各項目に本物の疑問を(reference/grill-genre.md)。
 
 ## Active(優先順)
-- P1 grill 独立 skill の実装 ── 骨子は済み(~/.claude/skills/grill/ SKILL.md+reference/forge.md+plan.md・ADR 2026-07-13)。残: forge の N体 opus 配線(Agent fan-out・レンズ割り当て・統合)と plan compiler(問い木→plan.md の構造化)。
-- P1 grill を ivy 自身で dogfooding 1周(使えるようになったら)── 実測を governance 改修の前提にする。[grill 実装が動いたら]
-- P2 governance 大改修: grill/ を durable な役へ ── global CLAUDE.md の documentation governance(役の定義)+ rika-chan の repo-shape(repo ツリー整形)に波及。[grill 実装+ivy dogfooding の実測が出たら]
+- grill(独立 skill)の TODO・決定は grill 自身へ移設(owner 2026-07-13)── ~/.claude/skills/grill/TODO.md + _dev/decisions.md。実装・dogfooding・governance 大改修はそちらで追う。
 - P2 logic + mermaid ── logic genre は html 維持のまま mermaid を採用して図を分かりやすく。[次に logic view を焼き直す時]
 - P0 review genre ── 器の実装は完了(1号 = akatsuki 判定の review 木を焼き済み・リンク設計の刺しも畳み済み)。止まっているのは owner の刺し待ちのみ: 本丸4問(同意止まり/不安混在/相づち固定/端)→ 畳んで判定基準化 → reference/review-genre.md に凍結。経路の gate は木の A-review-impl(akatsuki で刺す / ivy に転記 / AI 仮決め+事後 review)。
 - P1 dogfooding-2 の常用化 ── 初回1周は完走(2026-07-09 朝)、idle-trigger 実射で全周も実証(2026-07-10 朝・w4 で bug 記録タスク→adopt→cleanup)。以後、分解できる在庫は既定で ADE 経由に。
