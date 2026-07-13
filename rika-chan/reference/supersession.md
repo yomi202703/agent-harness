@@ -8,19 +8,16 @@ Lenses (collect candidates):
 - Git deletion or rename still grepped live: history removed or renamed X, and grep still finds the old form.
 - Git metadata residue: a fully-merged branch still present, a worktree whose branch is gone, remote-tracking refs for deleted remotes: VCS-layer residue no file grep sees. Candidate feeds: `git branch --merged`, `git worktree list`, `git fetch --prune --dry-run`.
 - Version-duplicate or deprecation marker: `foo_old`, `v2`, commented-out blocks, 旧 / deprecated / `TODO(remove)`.
-- Ledger-staleness signature: STATUS older than the latest decision; a completed item still in TODO Active; a decision reversed by a later one whose artifact still exists.
 
-Governance mask (apply before deciding which side is the old one; the repo's four-role docs):
+Four-role ledger currency (STATUS/TODO/decisions staleness, grill fold) is the doc-sync pass, run just before this one; do not re-author ledgers here. This pass sweeps code/file/git-metadata residue. When a residue candidate is itself a governance doc, two masks from doc-sync still hold here:
 
 - `archive/` is out of scope: frozen-old by design.
 - A decisions entry is never a deletion target: the ledger is append-only; the residue is the artifact an old decision produced (old code or file), not the entry text.
-- A stale STATUS is rewritten to current, never deleted.
-- A completed-but-Active TODO item moves to decisions; a Deferred item with no unblock trigger is surfaced as a governance smell.
 
 Four-way classification (every candidate gets one before any action):
 
 - delete: no current use and no preserved value.
-- rewrite: a current-snapshot doc (STATUS, README) describing an old world: update it to current.
+- rewrite: a current-snapshot doc (a README or design note) describing an old world: update it to current. Four-role ledgers (STATUS/TODO) are doc-sync's, not this pass.
 - redirect: a live reference to a renamed or moved target: re-point it to the new side.
 - preserve: old but load-bearing: a compat alias, migration shim, old API / CLI / env name, negative or regression test, golden file or fixture, changelog, or anything an external consumer reads. Never auto-delete these.
 

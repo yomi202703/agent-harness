@@ -1,0 +1,39 @@
+# doc-sync pass (ledger currency)
+
+Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. Bring the repo's four-role ledgers and its grill/plan to current: author what the scope's work changed into STATUS / TODO / decisions, and fold decided grill trees into plan and TODO. The inverse of supersession: supersession removes doc residue that points at a dead world, doc-sync writes the current world into the docs. Runs before the cleanup passes so the ledgers are current when the residue sweep reads them. Enacts the four-role governance defined in global CLAUDE.md; it does not redefine those roles.
+
+## Scope
+- Input is the step-0 understanding: the C0 diff and recent commits (what work happened), plus the repo's four-role docs and any `_dev/grill/` trees.
+- Self-skip when the scope carries no material work and the ledgers already read current. Zero change is a valid result; say so.
+
+## The four roles (author to current)
+- STATUS: rewrite to a current snapshot, short. What is true now, not how it got there. A STATUS older than the latest decision is the signal it needs rewriting.
+- TODO: future queue only. Move completed items out to decisions (do not leave them checked-off). Re-rank Active P0-P2. Every Deferred item names its concrete unblock trigger; a Deferred item with no trigger is surfaced as a governance smell, not kept. Delete done lines; rationale lives in decisions, never here.
+- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry. When the ledger is split by topic, route the entry to its topic file, defaulting to the cross-cutting bucket when unsure.
+- archive: untouched (frozen history).
+
+## grill fold
+- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md` and cut the next execution fragment into TODO. The fold method is owned by the grill skill (its reference/plan.md); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read grill's reference/plan.md for the plan shape rather than restating it.
+- A grill tree with open questions is left as-is. Do not fold an undecided tree, and do not answer its questions here (that is grill's forge, and owner-facing questions wait for the owner).
+- plan is a durable upstream role; TODO is the fragment cut from it, and TODO stays the single source of what is next. Do not invert plan and TODO.
+
+## Governance mask (four-role rules, enacted here)
+- decisions is append-only: never a deletion or rewrite target. The residue an old decision produced (old code or a file) is supersession's to sweep; the entry text stays.
+- A stale STATUS is rewritten to current, never deleted.
+- A completed-but-Active TODO item moves to decisions. A Deferred item with no unblock trigger is a governance smell to surface.
+- archive is out of scope: frozen-old by design.
+
+## Staleness signatures (what to catch)
+- STATUS older than the latest decision.
+- A completed item still sitting in TODO Active.
+- A decision reversed by a later one whose TODO or STATUS still asserts the old state.
+- A decided grill tree that was never folded into plan/TODO.
+
+## How
+- Author in the owner's voice, concise. For a STATUS or TODO rewrite of existing content, propose and show the diff, and let the owner edit. A decisions append is safe to write directly (append-only, additive).
+- Truth comes from executed/entrypoint-reachable code and the scope's diff, not from what an old doc asserts. When code and the latest decision disagree, that conflict is itself a finding: surface it, do not auto-resolve.
+
+## Boundary
+- Enacts global CLAUDE.md's four-role governance; does not redefine the roles.
+- The grill fold method is the grill skill's; this pass enacts it, never restates it.
+- Memory-layer content (CLAUDE.md, orientation map) is claude-md's pass. Code, file, and git-metadata residue is supersession's. This pass owns only the four-role ledger currency and the grill fold.
