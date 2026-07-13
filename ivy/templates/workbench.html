@@ -1169,11 +1169,11 @@
       // store キーを v2 に更新(2026-07-09)── 既定 1:1 への変更を旧保存値が上書きしないように
   })();
 
-  /* ── トップレベル画面切替(owner 2026-07-08: 注記と ADE は完全に別の全画面・同時に見えない)──
-     work=注記(workspace)/ ade=ADE 全画面。ADE UI は配信時展開の ade-screen-*.js(orca 丸パクリ・
-     window.AdeScreen が唯一の契約)。attention glow / ⌘J も ADE モジュール側が持つ。 */
-  /* 画面は URL で決まる ── /ade(IVY_ADE_ONLY)なら ADE 全画面、それ以外は IVY(注記)面。
-     同一ページ内トグルは廃止(owner 2026-07-11)。setScreen は起動時に1回だけ確定する。 */
+  /* ── トップレベル画面切替 ── work=IDE(files+editor+viewers)/ ade=ADE(worker プール)。
+     owner 2026-07-13「ADE を完全統合」── その第一歩として同一ページ内トグルを復活(2026-07-11 の
+     URL 排他を統合方向へ戻す)。URL(IVY_ADE_ONLY)は初期画面を決めるだけで、⌘⇧A と浮きスイッチで
+     いつでも往復できる。annotate は別モードとして現状維持(この2画面とは無関係)。
+     ※ 最終形は2画面を1シェルに融合(サイドバーに Files+Worktrees、diff/端末をタブ統合)── 多段で進める。 */
   var screen = window.IVY_ADE_ONLY ? 'ade' : 'work';
   function setScreen(s){
     screen = s;
@@ -1181,7 +1181,27 @@
     document.getElementById('workspace').style.display = (s === 'work') ? 'flex' : 'none';
     document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
     if (s === 'ade' && window.AdeScreen) { window.AdeScreen.show(); }
+    else if (s === 'work' && window.AdeScreen && window.AdeScreen.hide) { window.AdeScreen.hide(); }
+    var sw = document.getElementById('screenSwitch');
+    if (sw) sw.textContent = (s === 'ade') ? '🐋 ADE → 📝 IDE' : '📝 IDE → 🐋 ADE';
   }
+  function toggleScreen(){ setScreen(screen === 'ade' ? 'work' : 'ade'); }
+  // 浮きスイッチ(両画面で見える・小さく右下)── 完全統合までの導線
+  (function(){
+    var sw = document.createElement('button');
+    sw.id = 'screenSwitch'; sw.type = 'button';
+    sw.title = 'IDE ⇄ ADE を切替(⌘⇧A)';
+    sw.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:10030;font:12px system-ui;padding:6px 12px;' +
+      'border:1px solid var(--line,#ccc);border-radius:20px;background:var(--card,#fff);color:var(--ink,#111);' +
+      'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer';
+    sw.addEventListener('click', toggleScreen);
+    document.body.appendChild(sw);
+  })();
+  document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a'){
+      e.preventDefault(); toggleScreen();
+    }
+  });
   // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
   setTimeout(function(){ try { setScreen(screen); } catch (e) {} }, 0);
 
