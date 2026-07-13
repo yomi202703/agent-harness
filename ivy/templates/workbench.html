@@ -249,6 +249,52 @@
   .wk-diff{margin-left:auto}
   .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
   .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
+  /* Workers 節ヘッダの ＋(spawn)── ADE を IDE に完全統合(owner 2026-07-13)。 */
+  .sec-h{display:flex;align-items:center;justify-content:space-between}
+  .sec-add{background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--muted);
+    font-size:13px;line-height:1;padding:1px 7px;cursor:pointer;font-family:inherit}
+  .sec-add:hover{background:var(--hover);color:var(--ink);border-color:var(--faint)}
+  /* worker 行アクション menu(端末/diff/adopt/cleanup/commit/push)*/
+  .wk-more{margin-left:auto;font-size:13px;opacity:.5;padding:0 4px;cursor:pointer}
+  .wk-more:hover{opacity:1}
+  .wk-menu{position:fixed;z-index:4100;background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    box-shadow:var(--sh-lg);padding:4px;min-width:180px;font-size:12.5px}
+  .wk-menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-sm);
+    padding:6px 10px;font-size:12.5px;color:var(--ink);cursor:pointer;font-family:inherit}
+  .wk-menu button:hover{background:var(--hover)}
+  .wk-menu button.danger{color:#c92a2a}
+  .wk-menu .sep{height:1px;background:var(--line-2);margin:4px 2px}
+  /* IDE ネイティブ spawn overlay(ADE composer の workbench 版・CSS スコープ非依存)*/
+  .spawn-ovl{position:fixed;inset:0;z-index:4200;background:rgba(18,24,40,.32);display:flex;
+    align-items:center;justify-content:center}
+  .spawn-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
+    padding:18px 20px;width:440px;max-width:92vw;font-family:inherit}
+  .spawn-box h3{margin:0 0 12px;font-size:14px;color:var(--ink)}
+  .spawn-f{margin-bottom:11px}
+  .spawn-f label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;
+    text-transform:uppercase;letter-spacing:.5px}
+  .spawn-f select,.spawn-f input,.spawn-f textarea{width:100%;box-sizing:border-box;font-family:inherit;
+    font-size:12.5px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);
+    color:var(--ink);outline:none}
+  .spawn-f textarea{min-height:70px;resize:vertical}
+  .spawn-f select:focus,.spawn-f input:focus,.spawn-f textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--card)}
+  .spawn-row2{display:flex;gap:10px}.spawn-row2>*{flex:1}
+  .spawn-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+  .spawn-foot button{border-radius:var(--r);padding:7px 16px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .spawn-foot button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .spawn-foot button.pri:hover{background:var(--accent-hover)}
+  .spawn-foot button:disabled{opacity:.5;cursor:default}
+  /* diff タブのツールバー(adopt/steer/cleanup)*/
+  .diff-toolbar{display:flex;align-items:center;gap:7px;padding:6px 10px;border-bottom:1px solid var(--line);
+    background:var(--surface-2);flex:0 0 auto}
+  .diff-toolbar .dt-nm{font-size:12px;color:var(--muted);font-family:var(--mono);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .diff-toolbar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--r-sm);
+    padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
+  .diff-toolbar button:hover{background:var(--hover)}
+  .diff-toolbar button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .diff-toolbar button.danger{color:#c92a2a}
+  .diff-scroll{flex:1;min-height:0;overflow:auto}
+  .tab-diff{display:flex;flex-direction:column;overflow:hidden;padding:0}
 
   .code-pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#1b1e26;
     color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
@@ -370,8 +416,11 @@
       </div>
       <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
            クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
+      <!-- Workers = ADE を IDE に完全統合(owner 2026-07-13)── ＋ で worker を spawn、行の … で
+           端末/diff/adopt/cleanup/commit/push。別画面 /ade への導線は撤去。 -->
       <div class="pane-section" data-k="左:Workers">
-        <h2>Workers <span class="sec-hint">🐋 ADE</span></h2>
+        <div class="sec-h"><h2>Workers</h2>
+          <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></div>
         <div id="workersList"></div>
       </div>
     </div>
@@ -972,11 +1021,23 @@
         .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
     } else if (tab.type === 'diff') {
-      /* worker/worktree の diff を IDE 中央タブに(ADE 統合 stage4 2026-07-13)── ADE の Monaco 一級
-         diff editor(A.renderDiffView・刺し→steer つき)をそのまま IDE のタブで使う。 */
-      el.style.padding = '0';
-      if (window.ADE && window.ADE.renderDiffView) window.ADE.renderDiffView(el, {worktreePath: tab.wkey});
-      else el.innerHTML = '<div class="empty-note">ADE 未ロード ── diff を出せない</div>';
+      /* worker/worktree の diff を IDE 中央タブに(ADE 完全統合 2026-07-13)── ADE の Monaco 一級
+         diff editor(A.renderDiffView・刺し→steer つき)をそのまま使い、上に adopt/steer/cleanup の
+         ツールバーを足す(別画面 /ade へ行かず、回収まで IDE で閉じる)。 */
+      el.style.padding = '0'; el.classList.add('tab-diff');   // active 時に flex 縦(ツールバー+scroll)
+      var dtBar = document.createElement('div'); dtBar.className = 'diff-toolbar';
+      dtBar.innerHTML = '<span class="dt-nm"></span>' +
+        '<button type="button" class="dt-steer">steer</button>' +
+        '<button type="button" class="dt-adopt pri">回収(merge)</button>' +
+        '<button type="button" class="dt-clean danger">破棄(cleanup)</button>';
+      dtBar.querySelector('.dt-nm').textContent = (tab.wkey || '').split('/').pop();
+      var dtScroll = document.createElement('div'); dtScroll.className = 'diff-scroll';
+      el.appendChild(dtBar); el.appendChild(dtScroll);
+      if (window.ADE && window.ADE.renderDiffView) window.ADE.renderDiffView(dtScroll, {worktreePath: tab.wkey});
+      else dtScroll.innerHTML = '<div class="empty-note">ADE 未ロード ── diff を出せない</div>';
+      dtBar.querySelector('.dt-steer').addEventListener('click', function(){ workerSteer(tab.wkey); });
+      dtBar.querySelector('.dt-adopt').addEventListener('click', function(){ workerAdopt(tab.wkey, tab.key); });
+      dtBar.querySelector('.dt-clean').addEventListener('click', function(){ workerCleanup(tab.wkey, tab.key); });
     } else if (tab.type === 'compare' || tab.type === 'agentdiff') {
       /* 旧 fan-out 比較面は撤去(到達不能・並列ドクトリン 2026-07-09 で won't do)── 万一の残存タブ用の受け皿 */
       el.innerHTML = '<div class="empty-note">この面は ADE 画面(🐋)へ移行しました</div>';
@@ -1337,24 +1398,94 @@
      URL 排他を統合方向へ戻す)。URL(IVY_ADE_ONLY)は初期画面を決めるだけで、⌘⇧A と浮きスイッチで
      いつでも往復できる。annotate は別モードとして現状維持(この2画面とは無関係)。
      ※ 最終形は2画面を1シェルに融合(サイドバーに Files+Worktrees、diff/端末をタブ統合)── 多段で進める。 */
+  /* ADE 完全統合(owner 2026-07-13)── spawn/steer/adopt/cleanup を IDE 側に持ち込み、別画面 /ade への
+     導線(浮きスイッチ・🐋・⌘⇧A)を撤去。ADE core(model/poll/diff/Monaco)は読み込んだまま裏で回す。
+     /ade URL(IVY_ADE_ONLY)だけは旧全画面の保険として残すが、通常フローからは到達しない。 */
   var screen = window.IVY_ADE_ONLY ? 'ade' : 'work';
   function setScreen(s){
     screen = s;
-    document.body.classList.toggle('ade-on', s === 'ade');   // 注記専用の chrome(footer/刺し pill)を隠す
+    document.body.classList.toggle('ade-on', s === 'ade');
     document.getElementById('workspace').style.display = (s === 'work') ? 'flex' : 'none';
     document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
     if (s === 'ade' && window.AdeScreen) { window.AdeScreen.show(); }
     else if (s === 'work' && window.AdeScreen && window.AdeScreen.hide) { window.AdeScreen.hide(); }
     if (s === 'work') { try { renderWorkers(); } catch (e) {} }
-    var sw = document.getElementById('screenSwitch');
-    if (sw) sw.textContent = (s === 'ade') ? '🐋 ADE → 📝 IDE' : '📝 IDE → 🐋 ADE';
   }
-  function toggleScreen(){ setScreen(screen === 'ade' ? 'work' : 'ade'); }
-  /* ADE 統合 stage2/3: IDE 左サイドバーの Workers 節 ── worktree/worker を出す。行クリックで worker の
-     ターミナルを IDE 中央タブに開く(VS Code 相当・ADE へ切替えず同じ場所で)。🐋 で ADE 全画面へ
-     ジャンプ(spawn/steer/adopt はそちら)。データは ADE の state poll(A.model・非表示でも回る)。 */
-  function jumpAde(wkey){ setScreen('ade'); if (window.ADE.select) window.ADE.select(wkey); else window.ADE._deepSel = wkey; }
   function openDiffTab(wkey, name){ openTab({type: 'diff', wkey: wkey, title: '± ' + name, key: 'diff:' + wkey}); }
+
+  /* ── ADE 操作(すべて /api/ade/* 直叩き ── ADE 画面の CSS スコープに依存しない)── */
+  function adePost(rest, body){
+    return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
+  }
+  function toast(msg){                              // 保存トースト(strike-save バッジを流用)
+    var b = document.querySelector('.strike-save');
+    if (!b){ b = document.createElement('div'); b.className = 'strike-save'; document.body.appendChild(b); }
+    b.textContent = msg; b.classList.remove('off'); b.style.display = '';
+    setTimeout(function(){ b.style.display = 'none'; }, 2600);
+  }
+  function workerSteer(wkey){
+    var A = window.ADE; var handle = handleForWkey(wkey);
+    if (!handle){ toast('この worktree に agent が居ない'); return; }
+    var text = prompt('steer ── この worker への追加指示');
+    if (!text || !text.trim()) return;
+    (A.sendText ? A.sendText(handle, text.trim()) : adePost('steer', {handle: handle, text: text.trim()}))
+      .then(function(j){ toast(j && j.error ? j.error : 'steer 送信'); });
+  }
+  function workerAdopt(wkey, tabKey){
+    if (!confirm('この worktree の branch を親 repo に回収(no-ff merge)しますか?')) return;
+    // adopt は handle か worktreePath のどちらでも引ける(server /adopt)。両方渡して確実に。
+    var body = {worktreePath: wkey}; var h = handleForWkey(wkey); if (h) body.handle = h;
+    adePost('adopt', body).then(function(j){
+      toast(j && j.error ? j.error : '回収した(merged ' + (j.head || '') + ')');
+      if (!(j && j.error)){ if (tabKey) closeTab(tabKey); renderWorkers(); }
+    });
+  }
+  function workerCleanup(wkey, tabKey){
+    // cleanup は handle でしか引けない(server /cleanup は body.handle)。wkey から handle を解決する。
+    var h = handleForWkey(wkey);
+    if (!h){ toast('この worktree に agent が居ない(cleanup は handle 必須)'); return; }
+    if (!confirm('この worktree を破棄(cleanup)しますか?未回収の変更は失われます。')) return;
+    adePost('cleanup', {handle: h, force: true}).then(function(j){
+      toast(j && j.error ? j.error : '破棄した(cleanup)');
+      if (!(j && j.error)){ if (tabKey) closeTab(tabKey); renderWorkers(); }
+    });
+  }
+  function workerGit(wkey, action){
+    var body = {worktreePath: wkey, action: action};
+    if (action === 'commit'){ var m = prompt('commit message'); if (!m) return; body.message = m; }
+    adePost('gitops', body).then(function(j){ toast(j && j.error ? j.error : (action + ' 完了' + (j.head ? ' ' + j.head : ''))); });
+  }
+  function handleForWkey(wkey){
+    var A = window.ADE; var projects = (A && A.model && A.model()) || {};
+    for (var r in projects){ var w = projects[r].worktrees[wkey]; if (w && w.agents && w.agents[0]) return w.agents[0].handle; }
+    return '';
+  }
+  // worker 行の … メニュー(端末/diff/adopt/cleanup/commit/push)
+  var _wkMenu = null;
+  function closeWkMenu(){ if (_wkMenu){ _wkMenu.remove(); _wkMenu = null; } }
+  document.addEventListener('mousedown', function(e){ if (_wkMenu && !_wkMenu.contains(e.target)) closeWkMenu(); }, true);
+  function openWkMenu(wkey, handle, nm, anchor){
+    closeWkMenu();
+    var m = document.createElement('div'); m.className = 'wk-menu';
+    function item(label, fn, cls){ var b = document.createElement('button'); if (cls) b.className = cls; b.textContent = label;
+      b.addEventListener('click', function(){ closeWkMenu(); fn(); }); m.appendChild(b); }
+    function sep(){ var s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); }
+    if (handle) item('▤ 端末を開く', function(){ openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm); });
+    item('± diff を開く', function(){ openDiffTab(wkey, nm); });
+    if (handle) item('steer(追加指示)', function(){ workerSteer(wkey); });
+    sep();
+    item('commit', function(){ workerGit(wkey, 'commit'); });
+    item('push', function(){ workerGit(wkey, 'push'); });
+    sep();
+    item('回収(親 repo へ merge)', function(){ workerAdopt(wkey, 'diff:' + wkey); }, 'pri');
+    item('破棄(cleanup)', function(){ workerCleanup(wkey, 'diff:' + wkey); }, 'danger');
+    document.body.appendChild(m);
+    var r = anchor.getBoundingClientRect();
+    m.style.top = Math.min(r.bottom + 4, window.innerHeight - m.offsetHeight - 8) + 'px';
+    m.style.left = Math.min(r.left, window.innerWidth - m.offsetWidth - 8) + 'px';
+    _wkMenu = m;
+  }
   function renderWorkers(){
     var host = document.getElementById('workersList');
     if (!host) return;
@@ -1370,43 +1501,79 @@
         rows.push({wkey: wkey, name: (w.branch || wkey.split('/').pop()), repo: p.name, agents: w.agents || []});
       });
     });
-    if (!rows.length){ host.innerHTML = '<div class="wk-empty">worktree なし ── 🐋 で worker を spawn</div>'; return; }
+    if (!rows.length){ host.innerHTML = '<div class="wk-empty">worker なし ── ＋ で spawn</div>'; return; }
     host.innerHTML = rows.map(function(row){
       var dots = row.agents.map(function(a){ return '<span class="wk-dot wk-' + escHtml(a.state || 'idle') + '"></span>'; }).join('');
       var h0 = row.agents[0] ? row.agents[0].handle : '';
       return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" data-handle="' + escHtml(h0) + '" title="' + escHtml(row.wkey) + '">' +
         '<span class="wk-name">' + escHtml(row.name) + '</span>' + dots +
-        '<span class="wk-act wk-diff" title="この worktree の diff を IDE で開く">±</span>' +
-        '<span class="wk-act wk-ade" title="ADE 全画面で開く(spawn/steer/adopt)">🐋</span></div>';
+        '<span class="wk-more" title="操作(端末/diff/回収/破棄)">⋯</span></div>';
     }).join('');
     Array.prototype.forEach.call(host.querySelectorAll('.wk-row'), function(elx){
       elx.addEventListener('click', function(ev){
         var wkey = elx.getAttribute('data-wkey'), handle = elx.getAttribute('data-handle');
         var nm = elx.querySelector('.wk-name').textContent || wkey.split('/').pop();
-        if (ev.target.closest('.wk-ade')){ jumpAde(wkey); return; }    // 🐋 = ADE 全画面
-        if (ev.target.closest('.wk-diff')){ openDiffTab(wkey, nm); return; }  // ± = diff を IDE に
-        if (handle && window.ADE.tmuxName){                            // 行 = worker 端末を IDE 中央に
-          openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm);
-        } else { jumpAde(wkey); }
+        if (ev.target.closest('.wk-more')){ openWkMenu(wkey, handle, nm, ev.target); return; }
+        if (handle && window.ADE.tmuxName) openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm);  // 行 = 端末
+        else openDiffTab(wkey, nm);
       });
     });
   }
-  // 浮きスイッチ(両画面で見える・小さく右下)── 完全統合までの導線
-  (function(){
-    var sw = document.createElement('button');
-    sw.id = 'screenSwitch'; sw.type = 'button';
-    sw.title = 'IDE ⇄ ADE を切替(⌘⇧A)';
-    sw.style.cssText = 'position:fixed;bottom:12px;right:12px;z-index:10030;font:12px system-ui;padding:6px 12px;' +
-      'border:1px solid var(--line,#ccc);border-radius:20px;background:var(--card,#fff);color:var(--ink,#111);' +
-      'box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:pointer';
-    sw.addEventListener('click', toggleScreen);
-    document.body.appendChild(sw);
-  })();
-  document.addEventListener('keydown', function(e){
-    if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a'){
-      e.preventDefault(); toggleScreen();
+
+  /* IDE ネイティブ spawn(ADE composer の workbench 版)── /api/ade/spawn を叩く。ADE 画面の
+     CSS スコープに依存しない。成功したら worker の端末を IDE タブに開く。 */
+  function openSpawn(){
+    var A = window.ADE;
+    var projects = (A && A.model && A.model()) || {};
+    var roots = Object.keys(projects);
+    var cur = (typeof currentRepo === 'function' && currentRepo()) ? currentRepo().path : '';
+    var ovl = document.createElement('div'); ovl.className = 'spawn-ovl'; ovl.setAttribute('data-ivy-ui', '1');
+    var opts = roots.map(function(r){ return '<option value="' + escHtml(r) + '"' + (r === cur ? ' selected' : '') + '>' + escHtml(projects[r].name || r) + '</option>'; }).join('');
+    ovl.innerHTML = '<div class="spawn-box">' +
+      '<h3>worker を spawn</h3>' +
+      '<div class="spawn-f"><label>Project(git repo)</label><select class="sp-root">' + opts +
+        '<option value="__cur"' + (roots.indexOf(cur) < 0 ? ' selected' : '') + '>現在の repo(' + escHtml(cur.split('/').pop() || '?') + ')</option></select></div>' +
+      '<div class="spawn-f"><label>最初の指示(空なら素の agent)</label><textarea class="sp-prompt" placeholder="worker への最初のプロンプト…"></textarea></div>' +
+      '<div class="spawn-row2">' +
+        '<div class="spawn-f"><label>Model</label><select class="sp-model"><option value="opus">opus(既定)</option><option value="sonnet">sonnet</option></select></div>' +
+        '<div class="spawn-f"><label>権限</label><select class="sp-mode"><option value="bypassPermissions">yolo(bypass)</option><option value="acceptEdits">acceptEdits</option><option value="default">default(訊く)</option><option value="shell">シェルだけ</option></select></div>' +
+      '</div>' +
+      '<div class="spawn-f"><label>名前(任意)</label><input class="sp-name" placeholder="workspace 名"></div>' +
+      '<div class="spawn-foot"><button type="button" class="sp-cancel">Cancel</button>' +
+        '<button type="button" class="sp-go pri">spawn（⌘↵）</button></div>' +
+    '</div>';
+    document.body.appendChild(ovl);
+    var box = ovl.querySelector('.spawn-box');
+    box.addEventListener('click', function(e){ e.stopPropagation(); });
+    ovl.addEventListener('click', function(){ ovl.remove(); });
+    ovl.querySelector('.sp-cancel').addEventListener('click', function(){ ovl.remove(); });
+    ovl.querySelector('.sp-prompt').focus();
+    function go(){
+      var rootSel = ovl.querySelector('.sp-root'); var root = rootSel.value === '__cur' ? cur : rootSel.value;
+      if (!root){ toast('Project のパスが要る'); return; }
+      var mode = ovl.querySelector('.sp-mode').value;
+      var body = { repoRoot: root, prompt: ovl.querySelector('.sp-prompt').value.trim(),
+        model: ovl.querySelector('.sp-model').value };
+      if (mode === 'shell'){ body.workerCmd = 'exec $SHELL -l'; } else { body.permissionMode = mode; }
+      var nm = ovl.querySelector('.sp-name').value.trim(); if (nm) body.title = nm;
+      var btn = ovl.querySelector('.sp-go'); btn.disabled = true; btn.textContent = 'spawn 中…';
+      adePost('spawn', body).then(function(j){
+        if (j && j.error){ toast(j.error); btn.disabled = false; btn.textContent = 'spawn（⌘↵）'; return; }
+        ovl.remove(); toast('worker ' + (j.handle || '') + ' を起動');
+        if (window.ADE && window.ADE.ensurePolling) window.ADE.ensurePolling();
+        setTimeout(renderWorkers, 900);
+        if (j && j.handle && window.ADE && window.ADE.tmuxName){
+          setTimeout(function(){ openTerminal(window.ADE.tmuxName(j.handle), '▤ ' + (nm || j.handle)); }, 700);
+        }
+      }).catch(function(){ toast('spawn に失敗'); btn.disabled = false; btn.textContent = 'spawn（⌘↵）'; });
     }
-  });
+    ovl.querySelector('.sp-go').addEventListener('click', go);
+    ovl.addEventListener('keydown', function(e){
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter'){ e.preventDefault(); go(); }
+      if (e.key === 'Escape'){ ovl.remove(); }
+    });
+  }
+  document.getElementById('spawnBtn').addEventListener('click', openSpawn);
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(ttyd/tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0;
