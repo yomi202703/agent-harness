@@ -221,6 +221,8 @@
   /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 仮想化+シンタックス。要明示高さ。 */
   .mo-edit,.mo-view{height:72vh;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .ft-preview.mo-view{padding:0}
+  .ft-html-iframe{width:100%;height:74vh;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+  .md-tools .hint{font-size:11px;color:var(--faint)}
   /* プレビュー ⇄ 編集 の segmented トグル(annotate トグルと同じ発想) */
   .md-tools .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
   .md-tools .seg .sg{border:0;border-radius:0;background:var(--surface-2);color:var(--muted);padding:4px 14px}
@@ -470,7 +472,7 @@
     var e = extOf(name);
     if (e === 'md') return 'md';
     if (CODE_EXT.indexOf(e) !== -1) return 'code';
-    if (e === 'html') return 'htmlfile';
+    if (e === 'html') return 'html';                  // Files の html はエディタで開く(md/code と同じ場所・⌘⇧V で rendered iframe プレビュー)。Views の view は別途 type 'view'
     if (IMG_EXT.indexOf(e) !== -1) return 'img';
     if (e === 'pdf') return 'pdf';                    // browser ネイティブ描画(owner 要望 2026-07-08)
     if (e === 'xlsx') return 'xlsx';                  // stdlib パース→表描画
@@ -634,52 +636,40 @@
   function monacoReadyOrNull(){
     return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
   }
-  /* file タブ = プレビュー ⇄ 編集 のトグル(annotate トグルと同じ発想・owner 2026-07-13
-     「基本は md を直したい」)。md は主用途 ── プレビュー=rendered markdown / 編集=Monaco source。
-     code は プレビュー=Monaco readonly(シンタックス)/ 編集=Monaco editable。編集内容は draft に
-     保持し、トグルで往復してもプレビューは今の編集を反映。保存は /api/savefile(sha 楽観ロック)。
-     scope 外(編集不可)はプレビュー固定・トグルなし。 */
+  /* file タブ = 普通の IDE エディタ(owner 2026-07-13「プレビューボタンすらいらない・cmd で十分」)。
+     既定は Monaco エディタ。保存 = ⌘S、md/html のプレビューは ⌘⇧V でトグル(rendered markdown /
+     html は iframe レンダ)。code はプレビューなし。編集は draft に保持。保存は /api/savefile
+     (sha 楽観ロック・書ける範囲は HOME 全体)。コマンドパレット/検索/マルチカーソルは Monaco 内蔵。 */
   function renderFileTab(el, tab){
     var editable = fileEditable(tab);
     if (tab._draft == null) tab._draft = tab._src;
-    var mode = tab._mode || 'preview';            // 既定はプレビュー(眺める)
+    var canPreview = (tab.type === 'md' || tab.type === 'html');
+    var mode = tab._mode || 'edit';               // 既定はエディタ(普通の IDE)
+    var hint = editable ? (canPreview ? '⌘S 保存 ・ ⌘⇧V プレビュー' : '⌘S 保存') : '読取専用';
     el.innerHTML =
-      (editable
-        ? '<div class="md-tools"><div class="seg">'
-          + '<button type="button" class="sg" data-m="preview">プレビュー</button>'
-          + '<button type="button" class="sg" data-m="edit">編集</button></div>'
-          + '<span class="sp"></span><span class="msg"></span><button type="button" class="save">保存</button></div>'
-        : '')
-      + '<div class="ft-preview"></div>'
-      + '<div class="ft-edit mo-edit" style="display:none"></div>';
+      '<div class="md-tools">' + (editable ? '<button type="button" class="save">保存</button>' : '')
+        + '<span class="msg"></span><span class="sp"></span><span class="hint">' + hint + '</span></div>'
+      + '<div class="ft-preview" style="display:none"></div>'
+      + '<div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
     var msg = el.querySelector('.msg');
     var saveBtn = el.querySelector('.save');
-    var editor = null, viewer = null;             // Monaco(編集用/コードプレビュー用)。fallback は textarea/pre
+    var editor = null;
 
     function curVal(){ return editor ? editor.getValue() : tab._draft; }
     function dirty(){ return curVal() !== tab._src; }
     function refreshChrome(){
-      if (!editable) return;
-      Array.prototype.forEach.call(el.querySelectorAll('.sg'), function(b){ b.classList.toggle('on', b.getAttribute('data-m') === mode); });
-      saveBtn.disabled = !dirty();
-      saveBtn.textContent = dirty() ? '保存 ●' : '保存';
+      if (saveBtn){ saveBtn.disabled = !dirty(); saveBtn.textContent = dirty() ? '保存 ●' : '保存'; }
     }
     function renderPreview(){
       var src = curVal();
-      if (tab.type === 'md'){
-        previewEl.className = 'ft-preview';
-        previewEl.innerHTML = '<div class="md-body">' + mdRender(src) + '</div>';
-      } else {
-        // code プレビュー = Monaco readonly(fallback codeRender)。毎回作り直さず値だけ更新。
-        if (viewer){ viewer.setValue(src); return; }
+      if (tab.type === 'html'){
         previewEl.innerHTML = '';
-        monacoReadyOrNull().then(function(monaco){
-          previewEl.classList.add('mo-view');
-          viewer = monaco.editor.create(previewEl, { value: src, language: monacoLang(tab.title), theme: monacoTheme(),
-            readOnly: true, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false });
-        }).catch(function(){ previewEl.className = 'ft-preview'; previewEl.innerHTML = codeRender(src); });
+        var ifr = document.createElement('iframe'); ifr.className = 'ft-html-iframe'; ifr.setAttribute('sandbox', '');
+        ifr.srcdoc = src; previewEl.appendChild(ifr);
+      } else {                                    // md
+        previewEl.innerHTML = '<div class="md-body">' + mdRender(src) + '</div>';
       }
     }
     function ensureEditor(){
@@ -687,13 +677,16 @@
       editEl._building = true;
       monacoReadyOrNull().then(function(monaco){
         editor = monaco.editor.create(editEl, { value: tab._draft, language: monacoLang(tab.title), theme: monacoTheme(),
-          automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
-          wordWrap: tab.type === 'md' ? 'on' : 'off' });
+          readOnly: !editable, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
+          wordWrap: (tab.type === 'md') ? 'on' : 'off' });
         editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); refreshChrome(); });
+        // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
+        editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
+        if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
         if (mode === 'edit') editor.focus();
       }).catch(function(){
         editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
-        var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft;
+        var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
         ta.addEventListener('input', function(){ tab._draft = ta.value; refreshChrome(); });
         editor = { getValue: function(){ return ta.value; }, focus: function(){ ta.focus(); }, dispose: function(){} };
       });
@@ -708,43 +701,40 @@
         renderPreview();
         editEl.style.display = 'none'; previewEl.style.display = '';
       }
-      refreshChrome();
+    }
+    function doSave(){
+      if (!editable || !dirty()) return;
+      if (saveBtn) saveBtn.disabled = true;
+      msg.className = 'msg'; msg.textContent = '保存中…';
+      var content = curVal();
+      fetch('/api/savefile', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content})})
+        .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
+        .then(function(res){
+          if (res.ok){
+            tab._sha = res.j.sha; tab._src = content; tab._draft = content;
+            msg.className = 'msg'; msg.textContent = '保存した'; refreshChrome();
+            return;
+          }
+          if (res.status === 409){
+            msg.className = 'msg warn'; msg.textContent = 'ディスク上で変わっている(agent が触った?)── 再オープンで読み直して';
+          } else { msg.className = 'msg warn'; msg.textContent = (res.j && res.j.error) || '保存できない'; }
+          refreshChrome();
+        })
+        .catch(function(){ msg.className = 'msg warn'; msg.textContent = 'server に届かない'; refreshChrome(); });
     }
 
-    if (editable){
-      Array.prototype.forEach.call(el.querySelectorAll('.sg'), function(b){
-        b.addEventListener('click', function(){ setMode(b.getAttribute('data-m')); });
-      });
-      saveBtn.addEventListener('click', function(){
-        if (!dirty()) return;
-        saveBtn.disabled = true; msg.className = 'msg'; msg.textContent = '保存中…';
-        var content = curVal();
-        fetch('/api/savefile', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content,
-            scope: window.IVY_SCOPE ? window.IVY_SCOPE.path : ''})})
-          .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
-          .then(function(res){
-            if (res.ok){
-              tab._sha = res.j.sha; tab._src = content; tab._draft = content;
-              msg.className = 'msg'; msg.textContent = '保存した';
-              if (viewer){ viewer.setValue(content); }
-              refreshChrome();
-              return;
-            }
-            if (res.status === 409){
-              msg.className = 'msg warn';
-              msg.textContent = 'ディスク上で変わっている(agent が触った?)── 再オープンで読み直して';
-            } else if (res.status === 403){
-              msg.className = 'msg warn'; msg.textContent = 'この repo scope の外は書けない';
-            } else {
-              msg.className = 'msg warn'; msg.textContent = (res.j && res.j.error) || '保存できない';
-            }
-            refreshChrome();
-          })
-          .catch(function(){ msg.className = 'msg warn'; msg.textContent = 'server に届かない'; refreshChrome(); });
-      });
-    }
+    if (saveBtn) saveBtn.addEventListener('click', doSave);
+    // ⌘S 保存 / ⌘⇧V プレビュー(preview モードや fallback textarea でも効くよう capture で拾う)
+    el.addEventListener('keydown', function(e){
+      var mod = e.metaKey || e.ctrlKey;
+      if (mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's'){ e.preventDefault(); doSave(); }
+      else if (mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'v' && canPreview){
+        e.preventDefault(); setMode(mode === 'preview' ? 'edit' : 'preview');
+      }
+    }, true);
     setMode(mode);
+    refreshChrome();
   }
   function renderTabBody(tab){
     var el = document.createElement('div');
@@ -833,7 +823,7 @@
       el.innerHTML = '<div class="empty-note">この面は ADE 画面(🐋)へ移行しました</div>';
     } else if (tab.type === 'external') {
       openExternalBody(el, tab);
-    } else if (tab.type === 'md' || tab.type === 'code') {
+    } else if (tab.type === 'md' || tab.type === 'code' || tab.type === 'html') {
       el.innerHTML = '<div class="empty-note">読み込み中…</div>';
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){
         if (r.status === 413) { var err = new Error('too large'); err.tooLarge = true; throw err; }
