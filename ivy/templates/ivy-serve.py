@@ -60,7 +60,7 @@
 #   POST /api/agentmerge         {name} 勝者を base repo に squash で stage(commit は人間)
 #   POST /api/agentcleanup       {name,force?} 敗者の worktree を preflight つきで除去(branch は残す)
 #   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
-#   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url を返す
+#   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url/abs(絶対パス)を返す
 #   POST /api/savefile           {path,base_sha,content} サイドバーで開いたテキストファイル
 #                               (.md でもコードでも)を上書き保存。書ける範囲 = HOME 全体
 #                               (owner 2026-07-13「~ 全体を1 workspace に」で repo scope 限定を撤廃)。
@@ -1690,9 +1690,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         fname = f"{int(time.time())}-{safe}"
         attach_dir = os.path.join(os.getcwd(), "attachments")
         os.makedirs(attach_dir, exist_ok=True)
-        with open(os.path.join(attach_dir, fname), "wb") as f:
+        abs_path = os.path.abspath(os.path.join(attach_dir, fname))
+        with open(abs_path, "wb") as f:
             f.write(data)
-        return self._json(200, {"rel": f".ivy/attachments/{fname}", "url": f"/attachments/{fname}"})
+        # abs = agent が直接読める絶対パス(owner 2026-07-14「D&D で絶対パスが差し込まれていた」)。
+        return self._json(200, {"rel": f".ivy/attachments/{fname}", "url": f"/attachments/{fname}", "abs": abs_path})
 
     def _chatappend(self, length):
         # チャットログは追記のみ(read-modify-write は競合で取りこぼす)。役は2値固定・ROOT の .md だけ。

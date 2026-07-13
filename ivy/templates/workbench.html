@@ -82,6 +82,8 @@
   .chat-strike-hd{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:1px}
   #chatIn{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;font-family:inherit;font-size:13px;
     border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
+  /* D&D 受け口のハイライト(screenshot / 左バーのファイルを落とせる box・owner 2026-07-14)*/
+  .drop-hot{border-color:var(--accent) !important;box-shadow:0 0 0 3px var(--accent-soft) !important;background:var(--accent-soft)}
   .chat-send{margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:var(--r);
     padding:7px 20px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
   .chat-send:hover{background:var(--accent-hover)}
@@ -568,6 +570,57 @@
   /* 刺しカード ── 選択位置に浮く小欄(textarea+Queue)。Queue で ivyQueueStrike(key, note)→ Conversation。
      元 strike-layer の openCardApp/openCard 相当を workbench 本体へ持ち上げ、Monaco と html で共有する
      (owner 2026-07-13「lavish や元 ivy のようにチャット枠が出て Queue で Conversation に移る」)。 */
+  /* ── D&D で box に絶対パスを差し込む(owner 2026-07-14「screenshot / 左サイドバーの
+     ファイルをドロップしても反映されない ── 以前は絶対パスが差し込まれていた」の是正)──
+     OS ファイル(screenshot 等)は /api/upload に保存して server の絶対パスを挿す(agent が
+     読める)。左サイドバーからの drag は text/plain(絶対パス)をそのまま挿す。要素ごとに
+     stopPropagation して、下の document 遷移封じ(preventDefault)より先に捌く。 */
+  function insertAtCursor(el, text){
+    var s = el.selectionStart == null ? el.value.length : el.selectionStart;
+    var e = el.selectionEnd == null ? el.value.length : el.selectionEnd;
+    var pre = el.value.slice(0, s), post = el.value.slice(e);
+    var sep = (pre && !/\s$/.test(pre)) ? ' ' : '';
+    var ins = sep + text;
+    el.value = pre + ins + post;
+    var pos = (pre + ins).length;
+    try { el.selectionStart = el.selectionEnd = pos; } catch (err) {}
+    el.focus();
+    el.dispatchEvent(new Event('input', {bubbles: true}));   // Conversation の高さ追従等へ通知
+  }
+  function wireDropInsert(el, onErr){
+    el.addEventListener('dragover', function(ev){
+      ev.preventDefault(); ev.stopPropagation();
+      try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
+      el.classList.add('drop-hot');
+    });
+    el.addEventListener('dragleave', function(){ el.classList.remove('drop-hot'); });
+    el.addEventListener('drop', function(ev){
+      ev.preventDefault(); ev.stopPropagation();
+      el.classList.remove('drop-hot');
+      var dt = ev.dataTransfer; if (!dt) return;
+      var files = dt.files || [];
+      if (files.length){                       // OS ファイル(screenshot 等)= 保存して絶対パスを挿す
+        Array.prototype.forEach.call(files, function(f){
+          var reader = new FileReader();
+          reader.onload = function(){
+            var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
+            fetch(window.location.origin + '/api/upload', {method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({name: f.name, data_b64: b64})})
+              .then(function(r){ if (!r.ok) throw r; return r.json(); })
+              .then(function(j){ insertAtCursor(el, j.abs || j.rel); })
+              .catch(function(){ if (onErr) onErr('添付を保存できなかった ── server を確認'); });
+          };
+          reader.readAsDataURL(f);
+        });
+        return;
+      }
+      var txt = dt.getData('text/plain') || dt.getData('text/uri-list') || '';   // 左バー drag = 絶対パス
+      txt = txt.replace(/^file:\/\//, '').trim();
+      if (txt) insertAtCursor(el, txt);
+    });
+  }
+
   var _scard = null;
   function closeStrikeCard(){ if (_scard){ _scard.remove(); _scard = null; } }
   function openStrikeCard(key, quote, rect){
@@ -582,6 +635,7 @@
     var qEl = card.querySelector('.sc-q');
     if (qs.trim()) qEl.textContent = qs; else qEl.style.display = 'none';
     var ta = card.querySelector('textarea');
+    wireDropInsert(ta);   // screenshot / 左バーのファイルを刺しboxに落として絶対パスを挿す
     var top = Math.max(8, Math.min((rect ? rect.bottom : 90) + 8, window.innerHeight - 230));
     var left = Math.min(Math.max(8, rect ? rect.left : 90), window.innerWidth - 336);
     card.style.top = top + 'px'; card.style.left = left + 'px';
@@ -2097,6 +2151,8 @@
         .catch(function(){ log.innerHTML += '<div class="chat-note">クリアできなかった ── server を確認</div>'; });
     };
     document.getElementById('chatSend').onclick = send;
+    // screenshot / 左サイドバーのファイルを Conversation に落として絶対パスを挿す(owner 2026-07-14)
+    wireDropInsert(inp, function(msg){ log.innerHTML += '<div class="chat-note">' + msg + '</div>'; });
     inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
     // 刺しが積まれたら Conversation を開いて映す(owner「Conversation に届かない」の是正)
     window.addEventListener('ivy:strikes-changed', function(){
