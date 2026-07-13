@@ -210,6 +210,8 @@
   .wk-row:hover{background:var(--hover)}
   .wk-name{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
   .wk-repo{color:var(--faint);font-size:11px;margin-left:auto}
+  .wk-ade{margin-left:auto;font-size:11px;opacity:.55;padding:0 2px}
+  .wk-ade:hover{opacity:1}
   .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
   .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
 
@@ -263,9 +265,9 @@
     </div>
     <!-- IVY(注記)と ADE は別 URL(/​<repo> と /ade)── 同一ページ内トグルは廃止(owner 2026-07-11)。 -->
     <div class="top-actions">
-      <!-- 中/右のペイン開閉トグルは撤去(owner 2026-07-13「左右分割は一切不要」)── 右パネル削除に伴う。 -->
-      <!-- Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
-           view 内 Conversation と同じ repo 横断ログ(.ivy/agent-chat.md)を、workbench 本体からも開ける。 -->
+      <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。 -->
+      <button type="button" class="rescan-btn" id="termBtn" title="ターミナルを開く(⌘\` / Ctrl+\`)">▤ 端末</button>
+      <!-- Conversation overlay(repo 横断ログ ── workbench 本体からも開ける)。 -->
       <button type="button" class="rescan-btn" id="chatBtn" title="agent との会話(repo 横断の1枚)">💬</button>
     </div>
   </div>
@@ -1104,8 +1106,10 @@
     if (sw) sw.textContent = (s === 'ade') ? '🐋 ADE → 📝 IDE' : '📝 IDE → 🐋 ADE';
   }
   function toggleScreen(){ setScreen(screen === 'ade' ? 'work' : 'ade'); }
-  /* ADE 統合 stage2: IDE 左サイドバーの Workers 節 ── ADE の worktree/worker を出し、クリックで
-     ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。ADE 非表示でも poll は回る。 */
+  /* ADE 統合 stage2/3: IDE 左サイドバーの Workers 節 ── worktree/worker を出す。行クリックで worker の
+     ターミナルを IDE 中央タブに開く(VS Code 相当・ADE へ切替えず同じ場所で)。🐋 で ADE 全画面へ
+     ジャンプ(spawn/steer/adopt はそちら)。データは ADE の state poll(A.model・非表示でも回る)。 */
+  function jumpAde(wkey){ setScreen('ade'); if (window.ADE.select) window.ADE.select(wkey); else window.ADE._deepSel = wkey; }
   function renderWorkers(){
     var host = document.getElementById('workersList');
     if (!host) return;
@@ -1124,15 +1128,18 @@
     if (!rows.length){ host.innerHTML = '<div class="wk-empty">worktree なし ── 🐋 で worker を spawn</div>'; return; }
     host.innerHTML = rows.map(function(row){
       var dots = row.agents.map(function(a){ return '<span class="wk-dot wk-' + escHtml(a.state || 'idle') + '"></span>'; }).join('');
-      return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" title="' + escHtml(row.wkey) + '">' +
-        '<span class="wk-name">' + escHtml(row.name) + '</span>' +
-        '<span class="wk-repo">' + escHtml(row.repo) + '</span>' + dots + '</div>';
+      var h0 = row.agents[0] ? row.agents[0].handle : '';
+      return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" data-handle="' + escHtml(h0) + '" title="' + escHtml(row.wkey) + '">' +
+        '<span class="wk-name">' + escHtml(row.name) + '</span>' + dots +
+        '<span class="wk-ade" title="ADE 全画面で開く(spawn/steer/adopt)">🐋</span></div>';
     }).join('');
     Array.prototype.forEach.call(host.querySelectorAll('.wk-row'), function(elx){
-      elx.addEventListener('click', function(){
-        var wkey = elx.getAttribute('data-wkey');
-        setScreen('ade');
-        if (window.ADE.select) window.ADE.select(wkey); else window.ADE._deepSel = wkey;
+      elx.addEventListener('click', function(ev){
+        var wkey = elx.getAttribute('data-wkey'), handle = elx.getAttribute('data-handle');
+        if (ev.target.closest('.wk-ade')){ jumpAde(wkey); return; }   // 🐋 = ADE 全画面
+        if (handle && window.ADE.tmuxName){                            // 行 = worker 端末を IDE 中央に
+          openTerminal(window.ADE.tmuxName(handle), '▤ ' + (elx.querySelector('.wk-name').textContent || handle));
+        } else { jumpAde(wkey); }
       });
     });
   }
@@ -1150,6 +1157,19 @@
   document.addEventListener('keydown', function(e){
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a'){
       e.preventDefault(); toggleScreen();
+    }
+  });
+  /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(ttyd/tmux)を開く。ADE へ切替えずに
+     同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
+  var _termN = 0;
+  function openTerminal(name, title){
+    name = name || 'main';
+    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name});
+  }
+  document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
+  document.addEventListener('keydown', function(e){
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '`' || e.code === 'Backquote')){
+      e.preventDefault(); openTerminal('main', '▤ ターミナル');
     }
   });
   // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
