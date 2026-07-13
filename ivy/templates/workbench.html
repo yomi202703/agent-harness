@@ -1954,12 +1954,12 @@
         inp = document.getElementById('chatIn'), rp = document.getElementById('chatRepoName'),
         strikesEl = document.getElementById('chatStrikes');
     window.__ivyConversationSink = true;   // 刺し層へ「送信は Conversation に来る」と知らせる(gen=15)
-    function base(){
-      if (!chatRepo || !chatRepo.views) return null;
-      var v = chatRepo.views.filter(function(x){ return x.url; })[0];
-      if (!v) return null;
-      try { return new URL(v.url).origin; } catch (e) { return null; }
-    }
+    // 送信先 = この workbench を配信しているセッション自身(その server の origin)。
+    // owner 2026-07-13「ivy は Claude(セッション)が立てる前提。poll の送信先を自分に指定させる」──
+    // ファイルの repo を marker から推測する方式(.claude 内の skill 同士を区別できない・server が無いと
+    // orphan)をやめ、「この画面を出しているセッション」を宛先にする。別セッションへ届けたいなら、その
+    // セッションが立てた workbench(別ポート)を開く。宛先はセッション=server と1対1。
+    function base(){ return window.location.origin; }
     function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
     function render(md){
       var parts = md.split(/\n(?=## (?:you|agent)\s*$)/m), h = '';
@@ -1996,68 +1996,24 @@
         x.onclick = function(){ if (window.ivyStrikeRemove) window.ivyStrikeRemove(x.parentNode.getAttribute('data-k')); };
       });
     }
-    /* 刺しは「対象ファイルの所有 repo」のセッションへ配る(owner 2026-07-13「以前は repo ごとに返して
-       機能していた」)── server は自分の ROOT 内にしか書けない(resolve_md)ので、各 repo 自身の server
-       (= その repo の view URL の origin)へ投げる。全 repo を1画面から触っても、刺した repo の watcher
-       が起きる。server の無い repo/フォルダの刺しは orphan として明示(黙って死なせない)。 */
-    function originOf(repo){
-      if (!repo || !repo.views) return null;
-      var v = repo.views.filter(function(x){ return x.url; })[0];
-      if (!v) return null;
-      try { return new URL(v.url).origin; } catch (e) { return null; }
-    }
-    function repoForPath(p){                         // p を含む repo(最長プレフィックス一致)
-      var best = null;
-      repos.forEach(function(rp){
-        if (rp.path && (p === rp.path || p.indexOf(rp.path + '/') === 0)){
-          if (!best || rp.path.length > best.path.length) best = rp;
-        }
-      });
-      return best;
-    }
-    function strikePath(key){                         // strike key → 対象ファイルの絶対パス(自由文は null)
-      var s = String(key).replace(/ \((md|rendered)\)$/, '').replace(/:L\d+(-L\d+)?$/, '');
-      return s.charAt(0) === '/' ? s : null;
-    }
-    function postTo(origin, body){                    // その repo の server へ会話+刺しを追記(watcher 起床)
-      var one = function(src){
-        return fetch(origin + '/api/chatappend', {method: 'POST', headers: {'Content-Type': 'text/plain'},
-          body: JSON.stringify({src: src, role: 'you', text: body})});
-      };
-      return one('.ivy/agent-chat.md').then(function(){ return one('.ivy/agent-chat.strikes.md'); });
-    }
+    /* 送信 = 配信元セッション(base()=自 origin)の agent-chat へ。刺し+自由文を1通で。
+       agent-chat.strikes.md への追記が、そのセッションの watcher を起こす。どのファイルの刺しでも
+       宛先は「この画面を出しているセッション」── 別セッションへは、そのセッションの workbench を開く。 */
     function send(){
       var t = inp.value.trim();
       var list = strikes();
       if (!t && !list.length) return;
-      var groups = {}, orphan = [];                   // origin -> {items}・所有不明/server 無しは orphan
-      list.forEach(function(s){
-        var p = strikePath(s.key);
-        var origin = originOf(p ? repoForPath(p) : chatRepo);
-        if (!origin){ orphan.push(s); return; }
-        (groups[origin] = groups[origin] || []).push(s);
-      });
-      // 自由文の宛先 = 選択中 repo、無ければ刺しの最多 origin(それも無ければ orphan 扱い)
-      var freeOrigin = originOf(chatRepo) || Object.keys(groups)[0] || null;
-      if (t && !freeOrigin){ log.innerHTML += '<div class="chat-note">送信先が決まらない ── repo を選ぶか、server が立っている repo のファイルを刺す</div>'; return; }
-      var posts = [];
-      Object.keys(groups).forEach(function(origin){
-        var body = groups[origin].map(function(s){ return '- ' + s.key.replace(/^(任意|文):/, '') + ' — ' + s.note; }).join('\n');
-        if (t && origin === freeOrigin) body += '\n\n' + t;
-        posts.push(postTo(origin, body));
-      });
-      if (t && !groups[freeOrigin]) posts.push(postTo(freeOrigin, t));   // 自由文だけ(刺し無し or 別 origin)
-      if (orphan.length){
-        log.innerHTML += '<div class="chat-note">' + orphan.length + ' 件の刺しは server の無い repo/フォルダ ── 送れないので残す(その repo で serve.sh を立てる)</div>';
-      }
-      if (!posts.length) return;
-      Promise.all(posts)
-        .then(function(){
-          inp.value = '';
-          if (window.ivyStrikeClear && !orphan.length) window.ivyStrikeClear();   // orphan は残す
-          else if (window.ivyStrikeRemove) list.forEach(function(s){ if (strikePath(s.key) && originOf(repoForPath(strikePath(s.key)))) window.ivyStrikeRemove(s.key); });
-          refresh();
-        })
+      var b = base();
+      var body = '';
+      if (list.length) body += list.map(function(s){ return '- ' + s.key.replace(/^(任意|文):/, '') + ' — ' + s.note; }).join('\n');
+      if (t) body += (body ? '\n\n' : '') + t;
+      var post = function(src){
+        return fetch(b + '/api/chatappend', {method: 'POST', headers: {'Content-Type': 'text/plain'},
+          body: JSON.stringify({src: src, role: 'you', text: body})});
+      };
+      post('.ivy/agent-chat.md')
+        .then(function(){ return post('.ivy/agent-chat.strikes.md'); })   // strikes 追記 = watcher の起床
+        .then(function(){ inp.value = ''; if (window.ivyStrikeClear) window.ivyStrikeClear(); refresh(); })
         .catch(function(){ log.innerHTML += '<div class="chat-note">送信できなかった ── server を確認</div>'; });
     }
     function open(){ ov.classList.add('open'); renderStrikes(); refresh(); }
