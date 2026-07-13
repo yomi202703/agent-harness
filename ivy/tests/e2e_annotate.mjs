@@ -36,7 +36,6 @@ const FLOW = (path) => `(async () => {
   for (let i = 0; i < 80 && typeof window.ivyOpenTab !== 'function'; i++) await sleep(200);
   if (typeof window.ivyOpenTab !== 'function')
     return {ok:false, step:'no ivyOpenTab', href:location.href, ready:document.readyState};
-  window.prompt = () => 'e2e-note';               // 刺しのメモを自動注入(dialog を出さない)
   window.ivyOpenTab({type:'md', title:'e2e.md', key:'file:'+${JSON.stringify(path)}, path:${JSON.stringify(path)}});
   let ed = null;
   for (let i = 0; i < 70; i++) {
@@ -56,16 +55,28 @@ const FLOW = (path) => `(async () => {
   ed.setSelection(new monaco.Range(1, 1, lastLine, Math.max(2, model.getLineMaxColumn(lastLine))));
   const quote = model.getValueInRange(ed.getSelection());
   const before = (window.ivyStrikeList ? window.ivyStrikeList() : []).length;
-  ed.getAction('ivy.strike').run();     // 刺し(⌘⇧K と同経路)── strikeSelection→ivyQueueStrike
+  // 刺し(⌘⇧K と同経路)── strikeSelection が「選択位置に刺しカードを出す」ようになった。
+  // カードに出たら textarea にメモを書いて Queue を押す → ivyQueueStrike → Conversation。
+  ed.getAction('ivy.strike').run();
+  let card = null;
+  for (let i = 0; i < 30 && !card; i++) { await sleep(100); card = document.querySelector('.ivy-scard'); }
+  if (!card) return {ok:false, step:'no strike card', armed};
+  const ta = card.querySelector('textarea');
+  ta.value = 'e2e-note'; ta.dispatchEvent(new Event('input', {bubbles:true}));
+  const qShown = (card.querySelector('.sc-q') || {}).textContent || '';
+  card.querySelector('.sc-q-btn').click();     // Queue
   await sleep(400);
+  const cardGone = !document.querySelector('.ivy-scard');
   const after = window.ivyStrikeList ? window.ivyStrikeList() : [];
   const mine = after.filter(s => s.key && s.key.indexOf(${JSON.stringify(path)}) === 0);
   return {
-    ok: armed && mine.length >= 1 && (mine[0].note || '').indexOf('>') >= 0,
-    armed, before, after: after.length,
+    ok: armed && cardGone && mine.length >= 1
+        && (mine[0].note || '').indexOf('e2e-note') >= 0 && (mine[0].note || '').indexOf('>') >= 0,
+    armed, cardShown: true, cardGone, before, after: after.length,
     mineKey: mine[0] && mine[0].key,
+    noteHasNote: !!(mine[0] && (mine[0].note || '').indexOf('e2e-note') >= 0),
     noteHasQuote: !!(mine[0] && (mine[0].note || '').indexOf('>') >= 0),
-    quoteLen: quote.length
+    qShownLen: qShown.length, quoteLen: quote.length
   };
 })()`;
 

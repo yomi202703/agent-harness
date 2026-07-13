@@ -266,6 +266,25 @@
      strike-layer の左下 pill バーは常に隠す。queue(ivyStrikeList)は生きたまま Conversation が映す。 */
   .app-pills{display:none!important}
 
+  /* 刺しカード ── 範囲選択/クリックで選択位置に浮く inline チャット枠(元 strike-layer の lv-card 相当・
+     owner 2026-07-13「lavish や元 ivy のようにチャット枠が出て Queue で Conversation に移る」)。
+     Monaco でも html プレビュー(iframe)でも同じ1枚を親が出す。 */
+  .ivy-scard{position:fixed;z-index:4000;background:var(--card);border:1px solid var(--line);border-radius:12px;
+    box-shadow:0 14px 36px rgba(18,24,40,.22);padding:12px;width:320px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}
+  .ivy-scard .sc-tg{font-size:12px;color:var(--muted);margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font-family:var(--mono)}
+  .ivy-scard .sc-q{font-size:12px;color:var(--ink);background:var(--bg);border-radius:7px;padding:6px 9px;
+    margin-bottom:8px;max-height:96px;overflow:auto;white-space:pre-wrap;word-break:break-word;border-left:3px solid var(--accent)}
+  .ivy-scard textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid var(--line);border-radius:8px;
+    padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none}
+  .ivy-scard textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+  .ivy-scard .sc-row{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+  .ivy-scard button{border-radius:8px;padding:5px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;
+    border:1px solid var(--line);background:var(--card);color:var(--ink)}
+  .ivy-scard button:hover{background:var(--hover)}
+  .ivy-scard button.sc-q-btn{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+  .ivy-scard button.sc-q-btn:hover{background:var(--accent-hover)}
+
   /* view 差分パネル(旧右パネル)の CSS は撤去(owner 2026-07-13 右パネル削除)。 */
 </style>
 </head>
@@ -340,7 +359,7 @@
        中タブに同居させると 1:2 でギチギチになるため独立させた(owner 2026-07-08)。 -->
   <div id="adeScreen" style="display:none"></div>
 </main>
-<footer>⌥クリックで刺し(範囲選択してから ⌥クリック=選択全文)・刺しは Conversation(💬)に集まり送信で自由文と一緒に届く・タブはドラッグで分割/移動</footer>
+<footer>✎ 刺す(端末の左)で刺しモード ON → タブ内で範囲選択/クリックすると刺しカードが出る・Option+選択でもカード・Queue で刺しは Conversation(💬)へ・送信で自由文と一緒に届く・タブはドラッグで分割/移動</footer>
 <script>
 /* Ivy アプリ本体 — layout(ドラッグ幅・collapse)/ Views・Files 左バー / 中央タブ / 右 grill / 画像 D&D。
    刺し層(次の <script>)とは別経路 ── こちらはワークベンチの通常操作。 */
@@ -370,16 +389,69 @@
     if (ev.data && ev.data.ivy === 'open' && typeof ev.data.path === 'string') {
       openFile(ev.data.path, ev.data.path.split('/').pop());
     }
-    // レンダした html プレビュー(sandbox iframe)の「刺す」橋 ── 選択の引用を親の刺しキューへ。
-    // 特殊配線なし: {file, quote} を受けて ivyQueueStrike → pill → Conversation → agent(2026-07-13)。
-    if (ev.data && ev.data.__ivyStrike && window.ivyQueueStrike) {
+    // レンダした html プレビュー(sandbox iframe)の刺し橋 ── 選択の引用+位置を親へ送る。
+    // 親が選択位置に刺しカードを出し、Queue で ivyQueueStrike → Conversation(owner 2026-07-13)。
+    // 刺しモード ON か Option+選択の時だけカードを出す(判定は親に集約 ── iframe は状態を持たない)。
+    if (ev.data && ev.data.__ivyStrike) {
+      if (!(window.ivyStrikeArmed || ev.data.alt)) return;   // モード外/非 Option の選択は素通し
       var q = (ev.data.quote || '').trim();
       if (!q) return;
-      var qs = q.length > 240 ? q.slice(0, 240) + '…' : q;
-      var nt = (ev.data.note && ev.data.note.trim() ? ev.data.note.trim() + '\n' : '') + '> ' + qs.replace(/\n/g, '\n> ');
-      window.ivyQueueStrike((ev.data.file || 'html') + ' (rendered)', nt);
+      var rect = null;
+      if (ev.data.rect) {                                    // iframe 内座標 → 親 viewport 座標へ
+        var ifr = null;
+        var frames = document.querySelectorAll('iframe.ft-html-iframe');
+        for (var fi = 0; fi < frames.length; fi++){ if (frames[fi].contentWindow === ev.source){ ifr = frames[fi]; break; } }
+        var base = ifr ? ifr.getBoundingClientRect() : null;
+        if (base) rect = {left: base.left + ev.data.rect.left, top: base.top + ev.data.rect.top, bottom: base.top + ev.data.rect.bottom};
+      }
+      openStrikeCard((ev.data.file || 'html') + ' (rendered)', q, rect);
     }
   });
+
+  /* 刺しカード ── 選択位置に浮く小欄(textarea+Queue)。Queue で ivyQueueStrike(key, note)→ Conversation。
+     元 strike-layer の openCardApp/openCard 相当を workbench 本体へ持ち上げ、Monaco と html で共有する
+     (owner 2026-07-13「lavish や元 ivy のようにチャット枠が出て Queue で Conversation に移る」)。 */
+  var _scard = null;
+  function closeStrikeCard(){ if (_scard){ _scard.remove(); _scard = null; } }
+  function openStrikeCard(key, quote, rect){
+    closeStrikeCard();
+    var q = String(quote || '');
+    var qs = q.length > 240 ? q.slice(0, 240) + '…' : q;
+    var card = document.createElement('div'); card.className = 'ivy-scard'; card.setAttribute('data-ivy-ui', '1');
+    card.innerHTML = '<div class="sc-tg"></div><div class="sc-q"></div>' +
+      '<textarea placeholder="この引用への指摘・メモ(任意・空でも Queue できる)…"></textarea>' +
+      '<div class="sc-row"><button type="button" class="sc-c">Cancel</button><button type="button" class="sc-q-btn">Queue</button></div>';
+    card.querySelector('.sc-tg').textContent = key;
+    var qEl = card.querySelector('.sc-q');
+    if (qs.trim()) qEl.textContent = qs; else qEl.style.display = 'none';
+    var ta = card.querySelector('textarea');
+    var top = Math.max(8, Math.min((rect ? rect.bottom : 90) + 8, window.innerHeight - 230));
+    var left = Math.min(Math.max(8, rect ? rect.left : 90), window.innerWidth - 336);
+    card.style.top = top + 'px'; card.style.left = left + 'px';
+    function queue(){
+      var v = ta.value.trim();
+      var note = (v ? v + '\n' : '') + (qs.trim() ? '> ' + qs.replace(/\n/g, '\n> ') : '');
+      if (!note.trim()){ closeStrikeCard(); return; }
+      if (window.ivyQueueStrike) window.ivyQueueStrike(key, note);
+      closeStrikeCard();
+    }
+    card.querySelector('.sc-q-btn').addEventListener('click', queue);
+    card.querySelector('.sc-c').addEventListener('click', closeStrikeCard);
+    ta.addEventListener('keydown', function(e){
+      if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定の Enter は Queue しない
+      if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); queue(); }
+      if (e.key === 'Escape'){ e.preventDefault(); closeStrikeCard(); }
+    });
+    card.addEventListener('click', function(e){ e.stopPropagation(); });
+    document.body.appendChild(card);
+    _scard = card;
+    ta.focus();
+  }
+  window.__ivyOpenStrikeCard = openStrikeCard;   // Monaco 側(別スコープの renderFileTab)から呼ぶ口
+  // カード外クリック/Esc で閉じる(textarea 内クリックは stopPropagation で守られる)
+  document.addEventListener('mousedown', function(e){
+    if (_scard && !_scard.contains(e.target)) closeStrikeCard();
+  }, true);
 
   /* ── 共通: キャッシュバスター ── view は常にディスクの今を映す(no-store だけでは、
      修正前に溜まった旧エントリや動的 iframe への親ハードリロード不達をバイパスできない)。 */
@@ -611,24 +683,20 @@
   function monacoReadyOrNull(){
     return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
   }
-  /* レンダした html プレビューに「✎ 刺す」ボタンを注入する橋 ── 任意 html でも annotate できる。
-     選択 → メモ → parent.postMessage({__ivyStrike,file,quote,note})。特殊配線なし・送信は Conversation。
+  /* レンダした html プレビュー(sandbox iframe)へ差し込む刺し橋 ── ボタンは出さない(owner 2026-07-13
+     「html にさすボタンが残っている・不整合」)。選択の mouseup で引用+選択位置+Option 状態を親へ送り、
+     親が刺しモード/Option を判定して選択位置にカードを出す。Monaco の面と同じ操作系に一本化。
      ※ 外側 script を壊さないため、閉じタグは必ずバックスラッシュ付きで書く(下の文字列参照)。 */
   function strikeBridge(filePath){
     var fp = JSON.stringify(filePath || 'html');
     return '<script>(function(){' +
-      'function mk(){' +
-        'if(document.getElementById("__ivyStrikeBtn"))return;' +
-        'var b=document.createElement("button");b.id="__ivyStrikeBtn";b.textContent="✎ 刺す";' +
-        'b.setAttribute("style","position:fixed;top:8px;right:8px;z-index:2147483647;background:#4c6ef5;color:#fff;border:0;border-radius:8px;padding:6px 11px;font:12px -apple-system,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)");' +
-        'function strike(){var q=String((window.getSelection&&window.getSelection())||"");' +
-          'if(!q.trim())return false;' +
-          'parent.postMessage({__ivyStrike:1,file:'+fp+',quote:q},"*");' +
-          'b.textContent="✓ 刺した";setTimeout(function(){b.textContent="✎ 刺す";},1200);return true;}' +
-        'b.onclick=function(){if(!strike())alert("範囲を選択してから刺す");};' +
-        'document.addEventListener("mouseup",function(e){if(e.altKey)strike();});' +   // Option+選択で刺す
-        'document.body.appendChild(b);}' +
-      'if(document.body)mk();else document.addEventListener("DOMContentLoaded",mk);' +
+      'document.addEventListener("mouseup",function(e){' +
+        'var s=window.getSelection&&window.getSelection();var q=String(s||"");' +
+        'if(!q.trim())return;' +
+        'var r=null;try{var rs=s.getRangeAt(0).getClientRects();r=rs[rs.length-1];}catch(_){}' +
+        'parent.postMessage({__ivyStrike:1,file:'+fp+',quote:q,alt:!!e.altKey,' +
+          'rect:r?{left:r.left,top:r.top,bottom:r.bottom}:null},"*");' +
+      '});' +
     '})();<\/script>';
   }
   /* file タブ = 普通の IDE エディタ(owner 2026-07-13「保存ボタンもヒントもいらない・cmd で十分」)。
@@ -681,14 +749,14 @@
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
         // 汎用刺し(owner 2026-07-13): (1)⌘⇧K / 右クリック、(2)刺しモード ON 中の選択/クリック、
-        // (3)Option(Alt)+範囲選択。どれも {file+行, 引用} を刺しキュー → Conversation。配線不要。
-        editor.addAction({ id: 'ivy.strike', label: '刺す ── この引用を agent へ(⌘⇧K)',
+        // (3)Option(Alt)+範囲選択。どれも選択位置に刺しカードを出し、Queue で Conversation へ。配線不要。
+        editor.addAction({ id: 'ivy.strike', label: '刺す ── この引用にカードを出す(⌘⇧K)',
           contextMenuGroupId: 'ivy', contextMenuOrder: 1,
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
           run: function(ed){ strikeSelection(ed); } });
         editor.onMouseUp(function(e){
           var alt = e && e.event && (e.event.altKey || (e.event.browserEvent && e.event.browserEvent.altKey));
-          if (window.ivyStrikeArmed || alt) strikeSelection(editor);   // モード ON か Option+選択で刺す
+          if (window.ivyStrikeArmed || alt) strikeSelection(editor);   // モード ON か Option+選択でカード
         });
         if (mode === 'edit') editor.focus();
       }).catch(function(){
@@ -709,25 +777,29 @@
         editEl.style.display = 'none'; previewEl.style.display = '';
       }
     }
-    /* 汎用刺し ── Monaco の選択範囲を「file:行 + 引用 + メモ」として刺しキューへ。特殊配線なし:
-       どのテキストファイルでも成立し、送信は Conversation(既存の sink)一本。 */
+    /* 汎用刺し ── Monaco の選択(無ければクリックした行)を「file:行 + 引用」として、選択位置に
+       刺しカードを出す。カードにメモを書いて Queue → ivyQueueStrike → Conversation。特殊配線なし:
+       どのテキストファイルでも成立する(owner 2026-07-13「選択/クリックでチャット枠 → Queue で移る」)。 */
     function strikeSelection(ed){
       var m = ed.getModel(); if (!m) return;
       var sel = ed.getSelection();
       var quote = (sel ? m.getValueInRange(sel) : '').replace(/\s+$/, '');
-      var ls, le;
-      if (quote.trim()){ ls = sel.startLineNumber; le = sel.endLineNumber; }
-      else {   // 選択が無い(刺しモードで単クリック)── その行を引用する
+      var ls, le, anchorLine;
+      if (quote.trim()){ ls = sel.startLineNumber; le = sel.endLineNumber; anchorLine = le; }
+      else {   // 選択が無い(クリック)── その行を引用の在り処にする
         var ln = sel ? sel.positionLineNumber : 1;
-        quote = m.getLineContent(ln).replace(/\s+$/, ''); ls = le = ln;
+        quote = m.getLineContent(ln).replace(/\s+$/, ''); ls = le = anchorLine = ln;
         if (!quote.trim()){ flash('空行 ── 範囲を選択して刺す'); return; }
       }
       var key = tab.path + ':L' + ls + (le !== ls ? '-L' + le : '');   // 対象ファイル+行 = 引用の在り処
-      var qshort = quote.length > 240 ? quote.slice(0, 240) + '…' : quote;
-      // メモは Conversation で書く(引用前提)── ここでは prompt を出さず引用だけキューへ。
-      var note = '> ' + qshort.replace(/\n/g, '\n> ');
-      if (window.ivyQueueStrike){ window.ivyQueueStrike(key, note); flash('刺した ── 💬 で送信'); }
-      else flash('刺しキューが無い', true);
+      var rect = null;                                                 // カードを選択行の直下に置く
+      try {
+        var vp = ed.getScrolledVisiblePosition({ lineNumber: anchorLine, column: 1 });
+        var host = editEl.getBoundingClientRect();
+        if (vp) rect = { left: host.left + 44, top: host.top + vp.top, bottom: host.top + vp.top + (vp.height || 18) };
+      } catch (e){}
+      if (window.__ivyOpenStrikeCard) window.__ivyOpenStrikeCard(key, quote, rect);
+      else flash('刺しカードが無い', true);
     }
     function doSave(){
       if (!editable){ return; }
