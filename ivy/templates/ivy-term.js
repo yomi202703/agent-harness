@@ -16,20 +16,26 @@
         l.id = 'ivy-xterm-css'; l.rel = 'stylesheet'; l.href = '/vendor/xterm/xterm.css';
         document.head.appendChild(l);
       }
-      function script(src){
-        return new Promise(function(ok, ng){
-          var s = document.createElement('script');
-          s.src = src; s.onload = ok; s.onerror = function(){ ng(new Error('load '+src)); };
-          document.head.appendChild(s);
-        });
+      // Monaco の AMD loader(window.define + define.amd)がページに居ると、xterm/addon の UMD ラッパは
+      // 「global へ付与」でなく「匿名 AMD define」の経路に流れ、window.Terminal が生えず
+      // 「Terminal is not a constructor」で落ちる(owner 2026-07-14 ── md を Monaco ソース表示で
+      // 開いた後に端末を開くと再現)。xterm 一式を読む間だけ define を退避し UMD を global-attach に強制する。
+      // 順次ロード(define を隠す窓を最短化 ── 間に Monaco の module 定義を挟ませない)。
+      var savedDefine = window.define;
+      var srcs = ['/vendor/xterm/xterm.js',            // Terminal を先に(addon が依存)
+                  '/vendor/xterm/addon-fit.js',
+                  '/vendor/xterm/addon-webgl.js'];
+      function restore(){ window.define = savedDefine; }
+      function step(i){
+        if (i >= srcs.length){ restore(); res(window.Terminal); return; }
+        var s = document.createElement('script');
+        s.src = srcs[i];
+        s.onload = function(){ step(i + 1); };
+        s.onerror = function(){ restore(); rej(new Error('load ' + srcs[i])); };
+        window.define = undefined;                     // この script 実行時に AMD 経路を避ける
+        document.head.appendChild(s);
       }
-      script('/vendor/xterm/xterm.js')                       // Terminal を先に(addon が依存)
-        .then(function(){ return Promise.all([
-          script('/vendor/xterm/addon-fit.js'),
-          script('/vendor/xterm/addon-webgl.js')
-        ]); })
-        .then(function(){ res(window.Terminal); })
-        .catch(rej);
+      step(0);
     });
     return _ready;
   }

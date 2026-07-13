@@ -37,6 +37,12 @@ const FLOW = `(async () => {
   window.addEventListener('unhandledrejection', e => errs.push('rej:'+String(e.reason)));
   for (let i=0;i<80 && typeof window.ivyOpenTab!=='function';i++) await sleep(200);
   if (typeof window.ivyOpenTab!=='function') return {ok:false,step:'no ivyOpenTab'};
+  // 先に Monaco(AMD loader = window.define/define.amd)を載せる ── md をソース表示/コードを開くと
+  // 載る。これが居ると xterm UMD が AMD 経路に食われ「Terminal is not a constructor」で落ちた回帰の
+  // 再現条件(owner 2026-07-14)。端末はこの後に開く。
+  try { if (window.ADE && window.ADE.monacoReady) window.ADE.monacoReady(); } catch(e){}
+  for (let i=0;i<60 && !(window.define && window.define.amd);i++) await sleep(200);
+  const amdPresent = !!(window.define && window.define.amd);
   window.ivyOpenTab({type:'term', name:'e2eterm', title:'e2e', key:'term:e2eterm'});
   let host=null;
   for (let i=0;i<60;i++){ host=document.querySelector('.tab-term .xterm'); if(host) break; await sleep(200); }
@@ -53,7 +59,7 @@ const FLOW = `(async () => {
   handle.ws.send(new TextEncoder().encode('echo E2E_OK_$((3*3))\\n'));
   let out='';
   for(let i=0;i<40;i++){ await sleep(150); out=readBuf(); if(out.indexOf('E2E_OK_9')>=0) break; }
-  return {ok:true, wsOpen, promptNonEmpty, roundTrip: out.indexOf('E2E_OK_9')>=0,
+  return {ok:true, wsOpen, promptNonEmpty, roundTrip: out.indexOf('E2E_OK_9')>=0, amdPresent,
           canvasCount: document.querySelectorAll('.tab-term canvas').length,
           cols: handle.term.cols, rows: handle.term.rows, errs};
 })()`;
@@ -94,6 +100,7 @@ async function main() {
     val = res.result && res.result.result && res.result.result.value;
     ws.close();
     ok = val && val.ok && val.wsOpen && val.roundTrip && val.promptNonEmpty
+         && val.amdPresent            // Monaco の AMD loader 同居下で(= 回帰の再現条件)通ること
          && val.canvasCount >= 1 && (!val.errs || val.errs.length === 0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
@@ -101,7 +108,7 @@ async function main() {
     cleanupServer(server);
   }
   if (ok) {
-    console.log(`E2E TERM OK — xterm 描画 + WS open + echo 往復(E2E_OK_9)+ fit ${val.cols}x${val.rows} + canvas ${val.canvasCount} + JS エラー0`);
+    console.log(`E2E TERM OK — AMD loader 同居下で xterm 描画 + WS open + echo 往復(E2E_OK_9)+ fit ${val.cols}x${val.rows} + canvas ${val.canvasCount} + JS エラー0`);
     process.exit(0);
   } else {
     console.error('E2E TERM FAIL —', JSON.stringify(val));
