@@ -22,6 +22,8 @@
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)を rg/grep で全文検索し
 #                               [{path,line,text}] を返す(explorer の検索・上限200件・8秒)
+#   GET  /api/pickfolder?start= macOS native の folder 選択(osascript choose folder)を出し、選んだ
+#                               POSIX path を返す({"path"} / cancel は {"cancelled":true})
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
@@ -853,6 +855,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 break
         return self._json(200, {"matches": matches, "scope": root})
 
+    def _api_pickfolder(self, qs):
+        # macOS native の folder 選択(osascript choose folder)── ADE の自前ブラウザでなく OS の Finder
+        # ダイアログを出す(owner 2026-07-13「finder を表示して選べる方がありがたい」)。ThreadingHTTPServer
+        # なので選択中も他リクエストは生きる。返した path は呼び手が Files ツリーの根にする。
+        start = qs.get("start", [""])[0]
+        real = os.path.realpath(start) if start else HOME
+        if not os.path.isdir(real):
+            real = HOME
+        # AppleScript 文字列に埋める前に " をエスケープ(パスに " は稀だが安全側)
+        loc = real.replace("\\", "\\\\").replace('"', '\\"')
+        script = ('POSIX path of (choose folder with prompt "ivy: 開くフォルダを選ぶ" '
+                  'default location POSIX file "' + loc + '")')
+        try:
+            out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180)
+        except Exception as e:
+            return self._json(200, {"error": str(e)})
+        if out.returncode != 0:                       # cancel は -128(returncode 1)
+            return self._json(200, {"cancelled": True})
+        path = out.stdout.strip().rstrip("/")
+        if not path:
+            return self._json(200, {"cancelled": True})
+        return self._json(200, {"path": path})
+
     def _vendor_monaco(self, rest):
         # vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の AMD loader が
         # ここから loader.js / editor.main / base/worker/workerMain.js を fetch する。
@@ -980,6 +1005,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_file(qs)
         if parsed.path == "/api/search":
             return self._api_search(qs)
+        if parsed.path == "/api/pickfolder":
+            return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
             return self._vendor_monaco(parsed.path[len("/vendor/monaco/"):])
         if parsed.path == "/raw":

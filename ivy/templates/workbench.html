@@ -396,6 +396,8 @@
     <div id="left">
       <div class="pane-head">
         <span class="pane-title">フォルダ</span>
+        <span style="flex:1"></span>
+        <button type="button" id="pickFolderBtn" class="collapse-btn" title="Finder でフォルダを開く(このフォルダを Files の根にする)">📂</button>
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる">✕</button>
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
@@ -1582,10 +1584,43 @@
     openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name});
   }
   document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
+
+  /* 右 split ── アクティブなタブを右の新 leaf に複製(normalize が空 leaf を落とすので、単一タブでも
+     可視の split にするには中身が要る)。同一ファイルの2ペイン(独立エディタ)。owner 2026-07-13 ⌘D。 */
+  var _splitN = 0;
+  function splitRight(){
+    var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+    if (!lf || !lf.act || !tabs[lf.act]) return;
+    var src = tabs[lf.act];
+    var nkey = src.key + '::split' + (++_splitN);
+    var nt = {}; for (var p in src) nt[p] = src[p];
+    nt.key = nkey; nt._draft = null; nt._mode = null; nt._reveal = null;   // 独立ドラフト
+    tabs[nkey] = nt; renderTabBody(nt);
+    var nl = {leaf: 1, ts: [nkey], act: nkey};
+    var sp = {split: 1, dir: 'row', size: 0.5, a: lf, b: nl};
+    replaceNode(null, lf, sp);
+    curLeaf = nl;
+    renderCenter(); saveTabs();
+  }
+  function closeActiveTab(){
+    var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+    if (lf && lf.act) closeTab(lf.act);
+  }
+  /* VS Code 風キーバインド一式(owner 2026-07-13「こういうコマンド一式をどんどん追加してほしい」)。
+     追加はここへ足していく。ブラウザが食う ⌘W は使わない(⌘⇧W を close に充てる)。 */
   document.addEventListener('keydown', function(e){
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && (e.key === '`' || e.code === 'Backquote')){
-      e.preventDefault(); openTerminal('main', '▤ ターミナル');
-    }
+    if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
+    var k = (e.key || '').toLowerCase();
+    // ⌘` / ⌘J = ターミナル(VS Code の panel トグル相当 ── ここでは端末タブを開く)
+    if (!e.shiftKey && (e.key === '`' || e.code === 'Backquote' || k === 'j')){ e.preventDefault(); openTerminal('main', '▤ ターミナル'); return; }
+    // ⌘D / ⌘\ = 右 split
+    if (!e.shiftKey && (k === 'd' || e.key === '\\' || e.code === 'Backslash')){ e.preventDefault(); splitRight(); return; }
+    // ⌘B = サイドバー開閉
+    if (!e.shiftKey && k === 'b'){ e.preventDefault(); toggleLeft(); return; }
+    // ⌘P = 検索欄へフォーカス(quick open 相当)
+    if (!e.shiftKey && k === 'p'){ e.preventDefault(); if (!leftEl.classList.contains('open')) toggleLeft(); var si = document.getElementById('searchIn'); if (si) si.focus(); return; }
+    // ⌘⇧W = アクティブタブを閉じる(⌘W はブラウザが食うため)
+    if (e.shiftKey && k === 'w'){ e.preventDefault(); closeActiveTab(); return; }
   });
   /* 刺しモード ── ヘッダの ✎ 刺す をトグル。ON 中はファイルタブ内の選択/クリックが刺しになる
      (Monaco の onMouseUp と html 橋が window.ivyStrikeArmed を見る)。Option+選択はモード外でも刺す。 */
@@ -1704,6 +1739,30 @@
   repoSelectEl.addEventListener('change', function(){
     selectRepo(repoSelectEl.value);
     try { localStorage.setItem(REPO_KEY, repoSelectEl.value); } catch (e) {}  // 保存は人が選んだ時だけ
+  });
+
+  /* Finder でフォルダを開く(owner 2026-07-13「finder を表示して選べる方がありがたい」)── OS の native
+     ダイアログ(server /api/pickfolder = osascript choose folder)で選び、そのフォルダを Files ツリーの
+     根にする(marker 非依存・repo セレクトに一過性 option を足して選択状態に)。 */
+  function openFolderRoot(path){
+    var name = path.split('/').pop() || path;
+    if (!repos.some(function(rp){ return rp.path === path; })) repos.push({name: name, path: path, views: []});
+    var exists = false;
+    for (var i = 0; i < repoSelectEl.options.length; i++){ if (repoSelectEl.options[i].value === path){ exists = true; break; } }
+    if (!exists){ var op = document.createElement('option'); op.value = path; op.textContent = name + '(選択)'; repoSelectEl.appendChild(op); }
+    repoSelectEl.value = path; selectRepo(path);
+    try { localStorage.setItem(REPO_KEY, path); } catch (e){}
+  }
+  document.getElementById('pickFolderBtn').addEventListener('click', function(){
+    var cr = (typeof currentRepo === 'function' && currentRepo()) ? currentRepo().path : '';
+    fetch('/api/pickfolder' + (cr ? '?start=' + encodeURIComponent(cr) : ''))
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (j.cancelled) return;
+        if (j.error){ toast('フォルダ選択に失敗: ' + j.error); return; }
+        if (j.path) openFolderRoot(j.path);
+      })
+      .catch(function(){ toast('Finder ダイアログを出せない'); });
   });
 
   /* ── 左バー: Files(遅延ツリー、ルート = 選択 repo)── */
