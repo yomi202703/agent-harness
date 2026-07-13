@@ -1672,14 +1672,17 @@
   function loadRepos(){
     fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
       repos = j.repos || [];
-      /* URL scope(/<repo名>)── 人は repo を変更できない(owner 2026-07-09)。select は表示専用に封印 */
-      if (window.IVY_SCOPE){
-        repos = repos.filter(function(rp){ return rp.path === window.IVY_SCOPE.path; });
-        if (!repos.length) repos = [{name: window.IVY_SCOPE.name, path: window.IVY_SCOPE.path, views: []}];
-        repoSelectEl.disabled = true;
-        repoSelectEl.title = 'この workbench は ' + window.IVY_SCOPE.name + ' に固定(変更は URL でだけ)';
-      }
+      /* scope(/<repo名> URL)は「既定 repo を決める」だけに緩める(owner 2026-07-13「ちゃんと全 repo 対応
+         してほしい」)── 2026-07-09 の repo 固定(select 封印・repos を1件に絞る)を解除。marker(.git/.ivy)の
+         無い dir(例 skills/grill/)にも「~ ホーム全体」で届く。select は常に有効。 */
+      var scoped = window.IVY_SCOPE || null;
+      if (scoped && !repos.some(function(rp){ return rp.path === scoped.path; }))
+        repos.push({name: scoped.name, path: scoped.path, views: []});
+      repoSelectEl.disabled = false;
       repoSelectEl.innerHTML = '';
+      // HOME 全体(1 workspace)── 値 __home は Files ツリーを HOME 根にする(loadRoot(null))。
+      var oh = document.createElement('option'); oh.value = '__home'; oh.textContent = '~ ホーム全体';
+      repoSelectEl.appendChild(oh);
       repos.forEach(function(rp){
         var op = document.createElement('option'); op.value = rp.path;
         op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
@@ -1687,10 +1690,10 @@
       });
       var saved = null;
       try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
-      var pick = repos.some(function(rp){ return rp.path === saved; }) ? saved : null;
-      if (!pick) {   // 既定 = ivy 自身(dogfooding・owner 刺し 2026-07-07)。無ければ先頭。
-        var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0];
-        pick = ivy ? ivy.path : (repos.length ? repos[0].path : null);
+      var pick = (saved === '__home' || repos.some(function(rp){ return rp.path === saved; })) ? saved : null;
+      if (!pick) {   // 既定 = scope があればそれ、無ければ ivy 自身、無ければ HOME 全体。
+        if (scoped) pick = scoped.path;
+        else { var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0]; pick = ivy ? ivy.path : '__home'; }
       }
       if (pick) selectRepo(pick); else renderRepoNotice(null);
     }).catch(function(){
