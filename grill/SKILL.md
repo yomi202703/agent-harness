@@ -1,6 +1,6 @@
 ---
 name: grill
-description: 作る前の「何を決めるか」を、複数 opus agent と main で網羅的に鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = N体の opus agent が視点を散らして「最も危うい問い」を独立生成し、main が網羅の穴を埋め・重複を畳み・gate 先行で1本の md 問い木にする(推し禁止・履歴つき)。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。出力は md(html にしない・わかりづらい表現を避ける)。plan は _dev/plan/ に溜まる durable な役(四役の次の役として立てる方向・owner 2026-07-13)で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。役の定義と repo-shape に波及する大改修のため段階導入。トリガ: "/grill"・"詰めて"・"問いを立てて"・"plan を立てて"・設計に詰まった時。実装対象を自分で決める skill ではない(問いと計画を作る skill)。
+description: 作る前の「何を決めるか」を、複数 opus agent と main で網羅的に鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = N体の opus agent が視点を散らして「最も危うい問い」を独立生成し、main が網羅の穴を埋め・重複を畳み・gate 先行で1本の md 問い木にする(推し禁止・履歴つき)。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。出力は md(html にしない・わかりづらい表現を避ける)。plan は _dev/plan/ に溜まる durable な役で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。トリガ: "/grill"・"詰めて"・"問いを立てて"・"plan を立てて"・設計に詰まった時。実装対象を自分で決める skill ではない(問いと計画を作る skill)。
 ---
 
 # grill
@@ -31,7 +31,7 @@ description: 作る前の「何を決めるか」を、複数 opus agent と mai
 ## 出力の置き場
 - 問い木: `<repo>/_dev/grill/<topic>.md`(md・append で答えを残す・畳んで消さない)。
 - plan: `<repo>/_dev/plan/<topic>.md`(md・phase + 失敗代替)。
-- 置き場は _dev 配下(governance/planning の working doc は _dev に集約・owner 2026-07-13)。人は ivy で _dev の md を直接開いて刺す/編集する(全 repo 対応で _dev も辿れる)。
+- 置き場は _dev 配下(governance/planning の working doc は _dev に集約)。人は ivy で _dev の md を直接開いて刺す/編集する(全 repo 対応で _dev も辿れる)。
 - 人が答える面は ivy(汎用刺しで md をそのまま刺せる)。この skill は生成側・ivy は読む/刺す面。
 
 ## 実装状況(骨子)
