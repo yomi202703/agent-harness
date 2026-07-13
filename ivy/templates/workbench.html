@@ -144,6 +144,22 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s var(--ease)}
   .tree-row:hover{background:var(--hover)}
   .tree-arrow{display:inline-block;width:12px;color:var(--faint);font-size:12px}
+  /* Files ツリーのキーボード操作(owner 2026-07-14)── VS Code/Finder 風の選択+フォーカス */
+  #filesTree:focus{outline:none}
+  .tree-row.selected{background:var(--accent-soft, rgba(120,150,255,.18))}
+  .tree-row.focused{box-shadow:inset 0 0 0 1px var(--accent, #5b8dff)}
+  .tree-row.selected.focused{background:var(--accent-soft, rgba(120,150,255,.26))}
+  .tree-rename{font:inherit;border:1px solid var(--accent,#5b8dff);border-radius:3px;
+    background:var(--card,#fff);color:inherit;padding:0 3px;min-width:80px;outline:none}
+  /* 右クリックメニュー */
+  .ctx-menu{position:fixed;z-index:10050;min-width:170px;background:var(--card,#1b1f27);
+    border:1px solid var(--border,#333);border-radius:8px;box-shadow:0 12px 40px rgba(0,0,0,.4);
+    padding:4px;font-size:12.5px}
+  .ctx-menu button{display:flex;width:100%;gap:8px;align-items:center;background:none;border:0;
+    color:inherit;text-align:left;padding:6px 10px;border-radius:5px;cursor:pointer}
+  .ctx-menu button:hover{background:var(--hover)}
+  .ctx-menu button.danger:hover{background:rgba(224,108,117,.22)}
+  .ctx-menu .sep{height:1px;background:var(--border,#333);margin:4px 6px}
 
   /* explorer 検索(Cursor の Search 相当)*/
   .search-in{width:100%;box-sizing:border-box;font-family:inherit;font-size:12.5px;padding:6px 9px;
@@ -442,8 +458,14 @@
         <div id="searchResults"></div>
       </div>
       <div class="pane-section" data-k="左:Files" data-strike-skip>
-        <h2>Files</h2>
-        <div id="filesTree"></div>
+        <div class="sec-h"><h2>Files</h2>
+          <span style="display:flex;gap:4px">
+            <button type="button" id="newFileBtn" class="sec-add" title="新規ファイル(選択フォルダ内)">＋</button>
+            <button type="button" id="newDirBtn" class="sec-add" title="新規フォルダ(選択フォルダ内)">🗀＋</button>
+          </span></div>
+        <!-- キーボード: ↑↓ 移動 / ←→ 開閉 / Enter 開く / Shift+↑↓ 範囲選択 / ⌘click 追加選択 /
+             F2 リネーム / ⌘⌫ ゴミ箱へ / 右クリックでメニュー(owner 2026-07-14)。 -->
+        <div id="filesTree" tabindex="0"></div>
       </div>
       <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
            クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
@@ -1930,66 +1952,245 @@
   /* ── 左バー: Files(遅延ツリー、ルート = 選択 repo)── */
   var filesTreeEl = document.getElementById('filesTree');
   function joinPath(base, name){ return base.replace(/\/+$/, '') + '/' + name; }
-  function buildTreeLevel(entries, depth){
-    var wrap = document.createElement('div');
-    entries.forEach(function(ent){
-      var row = document.createElement('div'); row.className = 'tree-row';
-      row.style.paddingLeft = (depth * 14 + 4) + 'px';
-      if (ent.dir) {
-        var arrow = document.createElement('span'); arrow.className = 'tree-arrow'; arrow.textContent = '▸';
-        var label = document.createElement('span'); label.textContent = ent.name;
-        row.appendChild(arrow); row.appendChild(label);
-        var childWrap = null, expanded = false;
-        row.addEventListener('click', function(){
-          if (!childWrap) {
-            fetch('/api/ls?path=' + encodeURIComponent(ent.full)).then(function(r){ return r.json(); }).then(function(j){
-              var children = (j.entries || []).map(function(c){ c.full = joinPath(j.path, c.name); return c; });
-              childWrap = buildTreeLevel(children, depth + 1);
-              row.after(childWrap);
-              expanded = true; arrow.textContent = '▾';
-            }).catch(function(){});
-          } else {
-            expanded = !expanded;
-            childWrap.style.display = expanded ? '' : 'none';
-            arrow.textContent = expanded ? '▾' : '▸';
-          }
-        });
-      } else {
-        var label2 = document.createElement('span'); label2.textContent = ent.name;
-        row.appendChild(label2);
-        row.addEventListener('click', function(){ openFile(ent.full, ent.name); });
-        // xlsx・pdf 等はダブルクリックで外部アプリに直接開く(owner 刺し 2026-07-07)
-        if (classifyFile(ent.name) === 'external') {
-          row.addEventListener('dblclick', function(){
-            fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
-              body: JSON.stringify({path: ent.full})});
-          });
-        }
-        // ツリーの行を drag → 中タブの5ゾーンに落として開く(owner 2026-07-10)。
-        // ※2026-07-09 に全廃したのは pill への「添付」DnD ── これは「開く」DnD で別物。
-        row.draggable = true;
-        row.addEventListener('dragstart', function(e){
-          dragFile = {full: ent.full, name: ent.name};
-          try { e.dataTransfer.setData('text/plain', ent.full); e.dataTransfer.effectAllowed = 'copy'; } catch (err) {}
-          document.body.classList.add('tab-drag');
-          setTimeout(addDropZones, 0);   // dragstart 中の DOM 変更は drag を即死させる(Chrome)
-        });
-        row.addEventListener('dragend', endTabDrag);
-      }
-      wrap.appendChild(row);
+
+  /* ── Files ツリーのキーボード操作+複数選択+ファイル操作(VS Code/Finder 風・owner 2026-07-14)──
+     ↑↓ 移動 / ←→ 開閉・親子移動 / Enter 開く / Shift+↑↓ 範囲選択 / ⌘click 追加選択 /
+     F2 リネーム / ⌘⌫ ゴミ箱へ移動(確認つき)/ 右クリックでメニュー・＋で新規。 */
+  var treeRoot = null;          // 現在のルート dir(新規作成/再読込の基準)
+  var treeSel = [];             // 選択された行要素
+  var treeFocus = null;         // フォーカス行
+  var treeAnchor = null;        // Shift 範囲選択の起点
+
+  function visibleRows(){
+    return Array.prototype.filter.call(filesTreeEl.querySelectorAll('.tree-row'),
+      function(r){ return r.offsetParent !== null; });
+  }
+  function findDirRow(path){
+    var rows = filesTreeEl.querySelectorAll('.tree-row');
+    for (var i = 0; i < rows.length; i++) if (rows[i].dataset.dir === '1' && rows[i].dataset.path === path) return rows[i];
+    return null;
+  }
+  function parentRow(row){
+    var wrap = row.parentElement;                       // buildTreeLevel の wrap
+    if (!wrap || wrap === filesTreeEl) return null;
+    var prev = wrap.previousElementSibling;             // childWrap は親 dir 行の直後に挿入される
+    return (prev && prev.classList && prev.classList.contains('tree-row')) ? prev : null;
+  }
+  function clearSel(){ treeSel.forEach(function(r){ r.classList.remove('selected'); }); treeSel = []; }
+  function addToSel(row){ if (treeSel.indexOf(row) < 0){ treeSel.push(row); row.classList.add('selected'); } }
+  function removeFromSel(row){ var i = treeSel.indexOf(row); if (i >= 0){ treeSel.splice(i, 1); row.classList.remove('selected'); } }
+  function setFocus(row){
+    if (treeFocus) treeFocus.classList.remove('focused');
+    treeFocus = row;
+    if (row){ row.classList.add('focused'); row.scrollIntoView({block: 'nearest'}); }
+  }
+  function selectOnly(row){ clearSel(); addToSel(row); treeAnchor = row; setFocus(row); }
+  function rangeTo(row){
+    var rows = visibleRows(), a = rows.indexOf(treeAnchor || row), b = rows.indexOf(row);
+    if (a < 0) a = b;
+    clearSel();
+    for (var i = Math.min(a, b); i <= Math.max(a, b); i++) addToSel(rows[i]);
+    setFocus(row);
+  }
+  function moveFocus(dir, shift){
+    var rows = visibleRows(); if (!rows.length) return;
+    var idx = treeFocus ? rows.indexOf(treeFocus) : -1;
+    var ni = idx < 0 ? (dir > 0 ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, idx + dir));
+    if (shift) rangeTo(rows[ni]); else selectOnly(rows[ni]);
+  }
+
+  function makeRow(ent, depth, dirPath){
+    var row = document.createElement('div'); row.className = 'tree-row';
+    row.style.paddingLeft = (depth * 14 + 4) + 'px';
+    row.dataset.path = ent.full; row.dataset.dir = ent.dir ? '1' : '0';
+    row._ent = ent; row._depth = depth; row._dirPath = dirPath;
+    var arrow = document.createElement('span'); arrow.className = 'tree-arrow'; arrow.textContent = ent.dir ? '▸' : '';
+    var label = document.createElement('span'); label.className = 'tree-label'; label.textContent = ent.name;
+    row.appendChild(arrow); row.appendChild(label);
+    row._label = label; row._arrow = arrow;
+    if (ent.dir){
+      row._expanded = false; row._childWrap = null;
+      row._loadChildren = function(cb){
+        fetch('/api/ls?path=' + encodeURIComponent(ent.full)).then(function(r){ return r.json(); }).then(function(j){
+          var children = (j.entries || []).map(function(c){ c.full = joinPath(j.path, c.name); return c; });
+          row._childWrap = buildTreeLevel(children, depth + 1, ent.full);
+          row.after(row._childWrap); row._expanded = true; arrow.textContent = '▾';
+          if (cb) cb();
+        }).catch(function(){});
+      };
+      row._expand = function(cb){
+        if (row._expanded){ if (cb) cb(); return; }
+        if (row._childWrap){ row._childWrap.style.display = ''; row._expanded = true; arrow.textContent = '▾'; if (cb) cb(); }
+        else row._loadChildren(cb);
+      };
+      row._collapse = function(){ if (row._childWrap) row._childWrap.style.display = 'none'; row._expanded = false; arrow.textContent = '▸'; };
+      row._toggle = function(){ row._expanded ? row._collapse() : row._expand(); };
+      row._reload = function(){ if (row._childWrap){ row._childWrap.remove(); row._childWrap = null; } row._expanded = false; row._loadChildren(); };
+    }
+    row.addEventListener('click', function(e){
+      filesTreeEl.focus();
+      if (e.metaKey || e.ctrlKey){ if (treeSel.indexOf(row) >= 0) removeFromSel(row); else addToSel(row); treeAnchor = row; setFocus(row); return; }
+      if (e.shiftKey){ rangeTo(row); return; }
+      selectOnly(row);
+      if (ent.dir) row._toggle(); else openFile(ent.full, ent.name);
     });
+    row.addEventListener('contextmenu', function(e){
+      e.preventDefault(); e.stopPropagation();
+      if (treeSel.indexOf(row) < 0) selectOnly(row); else setFocus(row);
+      openCtxMenu(e.clientX, e.clientY, row);
+    });
+    if (!ent.dir && classifyFile(ent.name) === 'external'){
+      row.addEventListener('dblclick', function(){
+        fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: ent.full})});
+      });
+    }
+    // ツリーの行を drag → 中タブの5ゾーンに落として開く(owner 2026-07-10)。
+    row.draggable = true;
+    row.addEventListener('dragstart', function(e){
+      dragFile = {full: ent.full, name: ent.name};
+      try { e.dataTransfer.setData('text/plain', ent.full); e.dataTransfer.effectAllowed = 'copy'; } catch (err) {}
+      document.body.classList.add('tab-drag');
+      setTimeout(addDropZones, 0);   // dragstart 中の DOM 変更は drag を即死させる(Chrome)
+    });
+    row.addEventListener('dragend', endTabDrag);
+    return row;
+  }
+  function buildTreeLevel(entries, depth, dirPath){
+    var wrap = document.createElement('div');
+    entries.forEach(function(ent){ wrap.appendChild(makeRow(ent, depth, dirPath)); });
     return wrap;
   }
   function loadRoot(rootPath){
     var q = rootPath ? ('?path=' + encodeURIComponent(rootPath)) : '';
     fetch('/api/ls' + q).then(function(r){ return r.json(); }).then(function(j){
+      treeRoot = j.path || rootPath || null;
       var entries = (j.entries || []).map(function(e){ e.full = joinPath(j.path, e.name); return e; });
-      filesTreeEl.innerHTML = '';
-      filesTreeEl.appendChild(buildTreeLevel(entries, 0));
+      filesTreeEl.innerHTML = ''; clearSel(); treeFocus = null; treeAnchor = null;
+      filesTreeEl.appendChild(buildTreeLevel(entries, 0, treeRoot));
     }).catch(function(){
       filesTreeEl.innerHTML = '<div class="empty-note">読み込めない</div>';
     });
   }
+  function refreshDir(dir){       // mutation 後にその dir の子を作り直して見せる
+    if (!dir || dir === treeRoot){ loadRoot(treeRoot); return; }
+    var drow = findDirRow(dir);
+    if (!drow){ loadRoot(treeRoot); return; }
+    if (drow._childWrap) drow._reload(); else drow._expand();
+  }
+  function removeRow(row){ if (row._childWrap) row._childWrap.remove(); row.remove(); }
+
+  /* ── ファイル操作 ── */
+  function startRename(row){
+    if (!row) return;
+    var ent = row._ent, label = row._label;
+    var input = document.createElement('input'); input.className = 'tree-rename'; input.value = ent.name;
+    label.replaceWith(input);
+    var dot = ent.name.lastIndexOf('.');
+    var done = false, engaged = false, refocus = 0;
+    function selRange(){ if (dot > 0) input.setSelectionRange(0, dot); else input.select(); }   // 拡張子前まで(Finder 風)
+    function finish(commit){
+      if (done) return; done = true;
+      var nv = input.value.trim();
+      if (input.parentNode) input.replaceWith(label);
+      if (!commit || !nv || nv === ent.name) return;
+      fetch('/api/rename', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({path: ent.full, newName: nv})})
+        .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+        .then(function(res){ if (!res.ok){ toast(res.j.error || 'リネーム失敗'); return; } refreshDir(row._dirPath); })
+        .catch(function(){ toast('リネームに届かない'); });
+    }
+    input.addEventListener('keydown', function(e){
+      e.stopPropagation(); engaged = true;
+      if (e.key === 'Enter'){ e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape'){ e.preventDefault(); finish(false); }
+    });
+    input.addEventListener('input', function(){ engaged = true; });
+    // ファイルを開いた直後は Monaco 等が非同期でフォーカスを奪い、入力が即 blur→消滅してしまう。
+    // ユーザーが触る(engaged)まで blur は commit せず再フォーカスして入力を生かす(上限つき無限ループ回避)。
+    input.addEventListener('blur', function(){
+      if (done) return;
+      if (!engaged && refocus < 12){ refocus++; setTimeout(function(){ if (!done && input.parentNode) input.focus(); }, 0); return; }
+      finish(true);
+    });
+    input.focus(); selRange();
+    setTimeout(function(){ if (!done && input.parentNode){ input.focus(); selRange(); } }, 0);
+  }
+  function trashSelected(){
+    var rows = treeSel.length ? treeSel.slice() : (treeFocus ? [treeFocus] : []);
+    if (!rows.length) return;
+    var paths = rows.map(function(r){ return r.dataset.path; });
+    var msg = paths.length === 1 ? ('「' + paths[0].split('/').pop() + '」をゴミ箱へ移動しますか?')
+                                 : (paths.length + '件をゴミ箱へ移動しますか?');
+    if (!window.confirm(msg)) return;
+    fetch('/api/trash', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paths: paths})})
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (!res.ok){ toast(res.j.error || 'ゴミ箱移動に失敗'); return; }
+        rows.forEach(removeRow); clearSel(); treeFocus = null;
+        toast(res.j.trashed.length + '件をゴミ箱へ移動(Finder のゴミ箱から戻せます)');
+      })
+      .catch(function(){ toast('ゴミ箱移動に届かない'); });
+  }
+  function newEntry(kind){
+    var dir = treeRoot;
+    if (treeFocus) dir = treeFocus.dataset.dir === '1' ? treeFocus.dataset.path : treeFocus._dirPath;
+    var name = window.prompt(kind === 'dir' ? '新規フォルダ名:' : '新規ファイル名:', '');
+    if (name === null) return; name = (name || '').trim(); if (!name) return;
+    fetch('/api/newentry', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({dir: dir, name: name, kind: kind})})
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (!res.ok){ toast(res.j.error || '作成に失敗'); return; }
+        refreshDir(dir);
+        if (kind === 'file') setTimeout(function(){ openFile(res.j.path, res.j.name); }, 200);
+      })
+      .catch(function(){ toast('作成に届かない'); });
+  }
+
+  /* ── 右クリックメニュー ── */
+  var ctxEl = null;
+  function closeCtx(){ if (ctxEl){ ctxEl.remove(); ctxEl = null; document.removeEventListener('mousedown', ctxOutside, true); } }
+  function ctxOutside(e){ if (ctxEl && !ctxEl.contains(e.target)) closeCtx(); }
+  function openCtxMenu(x, y, row){
+    closeCtx();
+    var m = document.createElement('div'); m.className = 'ctx-menu';
+    function item(text, fn, danger){ var b = document.createElement('button'); if (danger) b.className = 'danger'; b.textContent = text; b.addEventListener('click', function(){ closeCtx(); fn(); }); m.appendChild(b); }
+    function sep(){ var s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); }
+    item('新規ファイル', function(){ newEntry('file'); });
+    item('新規フォルダ', function(){ newEntry('dir'); });
+    if (row){
+      sep();
+      item('開く', function(){ if (row.dataset.dir === '1') row._expand(); else openFile(row._ent.full, row._ent.name); });
+      item('リネーム (F2)', function(){ startRename(row); });
+      sep();
+      item((treeSel.length > 1 ? treeSel.length + '件を ' : '') + 'ゴミ箱へ移動 (⌘⌫)', function(){ trashSelected(); }, true);
+    }
+    document.body.appendChild(m);
+    var r = m.getBoundingClientRect();
+    m.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';
+    m.style.top = Math.min(y, window.innerHeight - r.height - 8) + 'px';
+    ctxEl = m;
+    setTimeout(function(){ document.addEventListener('mousedown', ctxOutside, true); }, 0);
+  }
+  filesTreeEl.addEventListener('contextmenu', function(e){
+    if (e.target.closest('.tree-row')) return;      // 行の contextmenu は row 側が処理
+    e.preventDefault(); openCtxMenu(e.clientX, e.clientY, null);
+  });
+  filesTreeEl.addEventListener('keydown', function(e){
+    if (filesTreeEl.querySelector('.tree-rename')) return;      // リネーム中は素通し
+    var row = treeFocus;
+    if (e.key === 'ArrowDown'){ e.preventDefault(); moveFocus(1, e.shiftKey); }
+    else if (e.key === 'ArrowUp'){ e.preventDefault(); moveFocus(-1, e.shiftKey); }
+    else if (e.key === 'ArrowRight'){ if (row && row.dataset.dir === '1'){ e.preventDefault(); if (!row._expanded) row._expand(); else moveFocus(1, false); } }
+    else if (e.key === 'ArrowLeft'){ if (row){ e.preventDefault(); if (row.dataset.dir === '1' && row._expanded) row._collapse(); else { var p = parentRow(row); if (p) selectOnly(p); } } }
+    else if (e.key === 'Enter'){ if (row){ e.preventDefault(); if (row.dataset.dir === '1') row._toggle(); else openFile(row._ent.full, row._ent.name); } }
+    else if (e.key === 'F2'){ if (row){ e.preventDefault(); startRename(row); } }
+    else if ((e.key === 'Backspace' || e.key === 'Delete') && (e.metaKey || e.ctrlKey)){ e.preventDefault(); trashSelected(); }
+    else if (e.key === 'a' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); clearSel(); visibleRows().forEach(addToSel); }
+    else if (e.key === 'Escape'){ clearSel(); }
+  });
+  document.getElementById('newFileBtn').addEventListener('click', function(){ newEntry('file'); });
+  document.getElementById('newDirBtn').addEventListener('click', function(){ newEntry('dir'); });
 
   /* ── 左バー: 検索(Cursor の Search 相当)── scope は開いている repo(無ければ HOME 全体)。
      /api/search が rg/grep で走査し [{path,line,text}] を返す。結果クリックで file:line を開く。 */

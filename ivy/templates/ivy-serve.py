@@ -70,6 +70,10 @@
 #                               (owner 2026-07-13「~ 全体を1 workspace に」で repo scope 限定を撤廃)。
 #                               sha12 楽観ロック(古ければ 409)。新規作成しない・2MB 上限は 413。
 #                               scope パラメタは後方互換で受けるが無視
+#   POST /api/trash              {paths:[...]} 選択を macOS ゴミ箱(~/.Trash)へ移動(復元可・直接 mv)。
+#                               HOME 配下の実在パスのみ・HOME 自体は不可・permanent rm はしない
+#   POST /api/rename             {path,newName} 同一 dir 内リネーム(スラッシュ不可・同名は 409)
+#   POST /api/newentry           {dir,name,kind:file|dir} 空ファイル/フォルダを新規作成(同名は 409)
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
 #   GET/POST /api/ade/<rest>     ADE daemon(node ade/server.ts・127.0.0.1:8123)への proxy。
@@ -1948,6 +1952,81 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write(data)
         return self._json(200, {"sha": sha12(data)})
 
+    def _api_trash(self, length):
+        # 選択したファイル/フォルダを macOS のゴミ箱(~/.Trash)へ移動(復元可)── permanent rm はしない
+        # (owner 2026-07-14)。osascript の Finder delete は「正規ゴミ箱+Put Back」だが、background server から
+        # 呼ぶと automation 権限(python→Finder)の GUI 承認待ちでハングする ── 直接 mv に一本化(TCC 不要・確実)。
+        # ~/.Trash は Finder のゴミ箱そのものなので、そこへ入れれば Finder で見え・ドラッグで復元できる。
+        # scope = HOME 配下の実在パスのみ・HOME 自体は不可。同名衝突は時刻付与で回避。
+        req = self._read_body(length)
+        if not req or not isinstance(req.get("paths"), list) or not req["paths"]:
+            return self._json(400, {"error": "paths[] が要る"})
+        home_real = os.path.realpath(HOME)
+        reals = []
+        for p in req["paths"]:
+            real = os.path.realpath(os.path.expanduser(str(p)))
+            if not (under_home(real) and os.path.exists(real)):
+                return self._json(400, {"error": f"HOME 配下の実在パスでない: {p}"})
+            if real == home_real:
+                return self._json(400, {"error": "HOME 自体は消せない"})
+            reals.append(real)
+        trash = os.path.join(HOME, ".Trash")
+        try:
+            os.makedirs(trash, exist_ok=True)
+            for real in reals:
+                base = os.path.basename(real.rstrip("/")) or "item"
+                dest = os.path.join(trash, base)
+                if os.path.exists(dest):
+                    dest = os.path.join(trash, f"{base} {int(time.time())}")
+                shutil.move(real, dest)
+        except Exception as e:
+            return self._json(500, {"error": f"ゴミ箱へ移動できない: {e}"})
+        return self._json(200, {"trashed": reals})
+
+    def _api_rename(self, length):
+        # 同一ディレクトリ内でのリネーム(移動はしない)。scope = HOME 配下・新名にスラッシュ不可・同名衝突は 409。
+        req = self._read_body(length)
+        if not req:
+            return self._json(400, {"error": "bad request body"})
+        new = str(req.get("newName", "")).strip()
+        if not req.get("path") or not new or "/" in new or new in (".", ".."):
+            return self._json(400, {"error": "newName が不正(スラッシュ不可)"})
+        real = os.path.realpath(os.path.expanduser(str(req["path"])))
+        if not (under_home(real) and os.path.exists(real)):
+            return self._json(400, {"error": "HOME 配下の実在パスでない"})
+        dest = os.path.join(os.path.dirname(real), new)
+        if os.path.exists(dest):
+            return self._json(409, {"error": "同名が既にある"})
+        try:
+            os.rename(real, dest)
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        return self._json(200, {"path": dest, "name": new})
+
+    def _api_newentry(self, length):
+        # 指定ディレクトリに空ファイル or フォルダを新規作成。scope = HOME 配下の実在ディレクトリ・同名衝突は 409。
+        req = self._read_body(length)
+        if not req:
+            return self._json(400, {"error": "bad request body"})
+        name = str(req.get("name", "")).strip()
+        kind = req.get("kind", "file")
+        if not req.get("dir") or not name or "/" in name or name in (".", ".."):
+            return self._json(400, {"error": "name が不正(スラッシュ不可)"})
+        rdir = os.path.realpath(os.path.expanduser(str(req["dir"])))
+        if not (under_home(rdir) and os.path.isdir(rdir)):
+            return self._json(400, {"error": "dir が HOME 配下の実在ディレクトリでない"})
+        dest = os.path.join(rdir, name)
+        if os.path.exists(dest):
+            return self._json(409, {"error": "同名が既にある"})
+        try:
+            if kind == "dir":
+                os.mkdir(dest)
+            else:
+                open(dest, "x").close()
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        return self._json(200, {"path": dest, "name": name, "kind": kind})
+
     def _save(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -1999,6 +2078,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_upload(length)
         if path == "/api/savefile":
             return self._api_savefile(length)
+        if path == "/api/trash":
+            return self._api_trash(length)
+        if path == "/api/rename":
+            return self._api_rename(length)
+        if path == "/api/newentry":
+            return self._api_newentry(length)
         return self._json(404, {"error": "unknown endpoint"})
 
 if __name__ == "__main__":

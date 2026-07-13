@@ -1,0 +1,89 @@
+// e2e: Files ツリーのキーボード操作+複数選択+新規/リネーム/ゴミ箱を実 Chrome(CDP)で検証。
+// 実ファイル操作(HOME 配下に一時ファイルを作り、リネームしてゴミ箱へ)を行うため .ivy/gate.sh の外
+// (e2e_term / e2e_runtime と同じ扱い)。自前で ivy-serve を立てて回し、残骸を fs で後始末する。
+import { spawn, execSync } from 'node:child_process';
+import { mkdtempSync, rmSync, readdirSync, unlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SKILL = dirname(HERE);
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const IVY_PORT = 8096, DBG_PORT = 9357;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function cdp(ws) {
+  let id = 0; const pending = new Map();
+  ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } });
+  return (method, params = {}) => new Promise((resolve) => { const mid = ++id; pending.set(mid, resolve); ws.send(JSON.stringify({ id: mid, method, params })); });
+}
+
+const FLOW = `(async () => {
+  const s = (ms) => new Promise(r => setTimeout(r, ms));
+  const errs = []; window.addEventListener('error', e => errs.push(String(e.message)));
+  const tree = document.getElementById('filesTree');
+  if (!tree) return {ok:false, step:'no filesTree'};
+  for (let i=0;i<80 && tree.querySelectorAll('.tree-row').length===0;i++) await s(200);
+  const rows = () => Array.from(tree.querySelectorAll('.tree-row')).filter(r => r.offsetParent!==null);
+  if (!rows().length) return {ok:false, step:'no rows', errs};
+  const key = (k, opt={}) => tree.dispatchEvent(new KeyboardEvent('keydown', Object.assign({key:k, bubbles:true}, opt)));
+  tree.focus(); rows()[0].click();
+  const selClick = tree.querySelectorAll('.tree-row.selected').length;
+  const focClick = !!tree.querySelector('.tree-row.focused');
+  const before = tree.querySelector('.tree-row.focused').dataset.path;
+  key('ArrowDown');
+  const navMoved = before !== tree.querySelector('.tree-row.focused').dataset.path;
+  key('ArrowDown', {shiftKey:true});
+  const multiSel = tree.querySelectorAll('.tree-row.selected').length >= 2;
+  const marker = 'ivy_uitest_' + Date.now() + '.txt';
+  window.prompt = () => marker; window.confirm = () => true;
+  tree.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
+  document.getElementById('newFileBtn').click();
+  let made=null; for (let i=0;i<40;i++){ await s(150); made=rows().find(r=>r.dataset.path.endsWith('/'+marker)); if(made) break; }
+  const created = !!made;
+  let renamed=false; const marker2 = marker.replace('.txt','_rn.txt');
+  if (made){ made.click(); key('F2'); await s(200);
+    const inp = tree.querySelector('.tree-rename');
+    if (inp){ inp.value = marker2; inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+      for (let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+marker2))){renamed=true;break;} } } }
+  let trashed=false;
+  const target = rows().find(r=>r.dataset.path.endsWith('/'+marker2)) || rows().find(r=>r.dataset.path.endsWith('/'+marker));
+  if (target){ target.click(); key('Backspace',{metaKey:true});
+    for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path.endsWith('/'+marker2) || r.dataset.path.endsWith('/'+marker))){trashed=true;break;} } }
+  rows()[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));
+  const ctx = !!document.querySelector('.ctx-menu'); if(ctx) document.querySelector('.ctx-menu').remove();
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, trashed, ctx, errs};
+})()`;
+
+function cleanupLeftovers() {
+  try { for (const f of readdirSync(SKILL)) if (f.startsWith('ivy_uitest_')) { try { unlinkSync(join(SKILL, f)); } catch {} } } catch {}
+}
+
+async function main() {
+  const server = spawn('python3', [join(SKILL, 'templates', 'ivy-serve.py'), String(IVY_PORT)], { cwd: join(SKILL, '.ivy'), stdio: 'ignore' });
+  const prof = mkdtempSync(join(tmpdir(), 'tree-'));
+  let chrome, val = null, ok = false;
+  try {
+    for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${IVY_PORT}/api/watcherstatus`); if(r.ok) break; } catch {} await sleep(200); }
+    chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG_PORT}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', `http://127.0.0.1:${IVY_PORT}/workbench.html`], { stdio: 'ignore' });
+    let t; for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${DBG_PORT}/json`); const l=await r.json(); t=l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl); if(t) break; } catch {} await sleep(250); }
+    if (!t) throw new Error('no CDP target');
+    const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r, { once: true }));
+    const send = cdp(ws); await send('Runtime.enable'); await sleep(400);
+    const res = await send('Runtime.evaluate', { expression: FLOW, awaitPromise: true, returnByValue: true });
+    val = res.result && res.result.result && res.result.result.value;
+    ws.close();
+    ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
+         && val.created && val.renamed && val.trashed && val.ctx && (!val.errs || val.errs.length===0);
+  } finally {
+    try { chrome && chrome.kill('SIGKILL'); } catch {}
+    try { rmSync(prof, { recursive: true, force: true }); } catch {}
+    try { server.kill('SIGKILL'); } catch {}
+    try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
+    cleanupLeftovers();
+  }
+  if (ok) { console.log('E2E TREE OK — ↑↓ナビ + Shift 複数選択 + 新規 + リネーム(F2) + ⌘⌫ゴミ箱 + 右クリック + JS エラー0'); process.exit(0); }
+  console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
+}
+main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });
