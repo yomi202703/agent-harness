@@ -48,4 +48,12 @@ assert(r.code === 0 && !/COLOR_NO_LITERAL/.test(r.out), `var/box-shadow は誤�
 r = bake('.x{font-size:9px;background:#fff}', { style: '' })
 assert(r.code === 0, `旧様式 view は lint を回さず通過すべき (code=${r.code}, err=${r.err})`)
 
-console.log('rebake_lint_fake: OK (registry-driven 検証層 4+1 ケース)')
+// 5. font-size 12.2px(warn 床 [hardFloor 12, warnFloor 12.5))── FONT_SIZE_FLOOR warn: 焼きは止めず(exit0)
+//    情報床の注意を出す。12px 未満の hard とは別の二段閾値の下段 ── この帯を assert しないと
+//    detector の elif(px < warnFloorPx)の比較演算子変異が素通りする(mutate_gate dogfood 2026-07-14)。
+r = bake('.x{font-size:12.2px}')
+assert(r.code === 0, `warn 床(12〜12.5px)は焼きを止めない (code=${r.code}, err=${r.err})`)
+assert(/FONT_SIZE_FLOOR/.test(r.out) && /12\.2px/.test(r.out),
+  `warn 床は FONT_SIZE_FLOOR の注意を id 付きで出すべき (out=${r.out})`)
+
+console.log('rebake_lint_fake: OK (registry-driven 検証層 5+1 ケース)')
