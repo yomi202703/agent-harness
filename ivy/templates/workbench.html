@@ -430,18 +430,18 @@
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる(⌘B)">✕</button>
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
-      <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
+      <div class="pane-section" id="repoNotice" data-k="左:repo状態" data-strike-skip style="display:none"></div>
       <!-- Views 節は撤去(owner 2026-07-13「Files explorer に既にあるので独立させる価値がない」)。
            生成 view(.ivy/*.html)は Files ツリーから開く ── 既知 view は rendered(正規化)で開く。 -->
       <!-- 検索(Cursor の Search 相当)── scope(既定=開いている repo)を全文検索し、
            結果クリックでその file:line を開く(owner 2026-07-13「explore に検索機能」)。 -->
-      <div class="pane-section" data-k="左:検索">
+      <div class="pane-section" data-k="左:検索" data-strike-skip>
         <h2>検索</h2>
         <input id="searchIn" class="search-in" type="text" spellcheck="false"
           placeholder="全文検索(Enter)…" />
         <div id="searchResults"></div>
       </div>
-      <div class="pane-section" data-k="左:Files">
+      <div class="pane-section" data-k="左:Files" data-strike-skip>
         <h2>Files</h2>
         <div id="filesTree"></div>
       </div>
@@ -449,7 +449,7 @@
            クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
       <!-- Workers = ADE を IDE に完全統合(owner 2026-07-13)── ＋ で worker を spawn、行の … で
            端末/diff/adopt/cleanup/commit/push。別画面 /ade への導線は撤去。 -->
-      <div class="pane-section" data-k="左:Workers">
+      <div class="pane-section" data-k="左:Workers" data-strike-skip>
         <div class="sec-h"><h2>Workers</h2>
           <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></div>
         <div id="workersList"></div>
@@ -457,7 +457,7 @@
     </div>
     <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
     <div id="center">
-      <div id="centerRoot" data-k="中:タブ"></div>
+      <div id="centerRoot" data-k="中:タブ" data-strike-skip></div>
       <div id="tabHolder" style="display:none"></div>
     </div>
     <!-- 右パネル(grill/決定面/diff)は撤去(owner 2026-07-13「右画面は完全削除・左右分割は一切不要」)。
@@ -1848,6 +1848,10 @@
     renderRepoNotice(repo);
     renderViews(repo);          // view は左 Views 節に一覧し、クリックで中央タブに開く(2026-07-13)
     loadRoot(repo ? repo.path : null);
+    // 現在の scope を常に保存 ── reload で「最後にいた repo」を復元する(owner 2026-07-14「reload で
+    // ivy に戻ってしまう」)。旧: 保存は Finder/select 変更時だけで、URL scope やプログラム選択は
+    // 残らず root に戻ると ivy 既定に落ちていた。
+    try { if (path) localStorage.setItem(REPO_KEY, path); } catch (e) {}
   }
 
   /* Repos ツリーは撤去(owner 刺し 2026-07-08)── 切替はヘッダの select、中身は Files ツリーが担う。 */
@@ -1881,11 +1885,13 @@
       });
       var saved = null;
       try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
-      var pick = (saved === '__home' || repos.some(function(rp){ return rp.path === saved; })) ? saved : null;
-      if (!pick) {   // 既定 = scope があればそれ、無ければ ivy 自身、無ければ HOME 全体。
-        if (scoped) pick = scoped.path;
-        else { var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0]; pick = ivy ? ivy.path : '__home'; }
-      }
+      // 優先: 明示 URL scope(/<repo>)> 直前に保存した scope > ivy 既定 > HOME 全体。
+      // URL scope は「今この repo を見たい」の明示なので保存より優先。root(/)では saved が効き、
+      // reload しても最後の repo が残る(selectRepo が毎回保存するので URL/プログラム選択も残る)。
+      var pick;
+      if (scoped) pick = scoped.path;
+      else if (saved === '__home' || repos.some(function(rp){ return rp.path === saved; })) pick = saved;
+      else { var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0]; pick = ivy ? ivy.path : '__home'; }
       if (pick) selectRepo(pick); else renderRepoNotice(null);
     }).catch(function(){
       repoNoticeEl.style.display = '';
