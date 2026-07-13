@@ -28,6 +28,8 @@
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
 #                               (traversal ガードつき・資産不在なら 404 で ADE は旧 diff レンダに fallback)
+#   GET  /vendor/xterm/<rest>   vendored xterm.js(SKILL_DIR/vendor/xterm)の静的配信。in-page 端末の
+#                               <script> が xterm.js / addon-fit.js / addon-webgl.js / xterm.css を fetch
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
 #   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す
@@ -36,8 +38,10 @@
 #   GET  /api/lavishpresence?name=  その view の lavish session の agent presence を SSE 覗き読みで返す
 #                               ({"presence": listening|working|waiting|ended|none} ── CORS 回避のプロキシ)
 #   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
-#   GET  /api/term?name=<slug>  名前つき端末(ttyd -W + tmux new -A -s ivy-<slug>・127.0.0.1:8091〜)を
-#                               確保して URL を返す ── 端末の真実は tmux(host-owned)・browser は stateless view
+#   GET  /api/termws?name=<slug> WebSocket 端末。tmux session(ivy-<slug>)を確保し PTY 内で tmux attach を
+#                               起動、WS<->PTY を双方向ポンプ ── in-page xterm.js(VS Code/Cursor 設計)へ配る。
+#                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)
+#   GET  /api/term?name=<slug>  端末の tmux session を事前確保し attach 用 WS パス {"ws"} を返す(表示は /api/termws)
 #   GET  /api/agents            ivy-* の tmux 群を agent として一覧+状態(公式 claude agents --json →
 #                               pane_title 分類(orca 移植)→ 3秒静穏、の3層)。ADE の背骨(2026-07-08)
 #   GET  /api/agentdiff?name=   その agent の cwd の git diff(branch.<b>.base 基準の merge-base 比較・
@@ -80,6 +84,7 @@
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
 import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
+import threading, pty, select, fcntl, termios, struct   # in-page xterm.js 端末の WS<->PTY ポンプ用
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -253,6 +258,55 @@ def reap_dead_ttyd():
         except ProcessLookupError:
             pass
     return reaped
+
+# ── in-page xterm.js 端末の WebSocket 層 ──────────────────────────────────
+# 旧構造(ttyd + 別オリジン iframe)を捨て、xterm.js を workbench が in-page で所有する
+# (VS Code / Cursor と同じ設計)。真実は依然 tmux session(ivy-<name>)── ここは view の
+# 配送口。ivy-serve が WS で PTY を張り `tmux attach` を流す。ThreadingHTTPServer なので
+# 接続ごとに1スレッド ── そのスレッドが「WS→PTY」を回し、子スレッドが「PTY→WS」を回す。
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+def ws_accept(key):
+    return base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
+
+def ws_frame(payload, opcode=0x2):
+    """server→client フレーム(マスク無し)。opcode 0x2=binary(PTY バイト列)/0x8=close/0xA=pong。"""
+    b = bytearray([0x80 | opcode])
+    n = len(payload)
+    if n < 126:
+        b.append(n)
+    elif n < 65536:
+        b.append(126); b += struct.pack(">H", n)
+    else:
+        b.append(127); b += struct.pack(">Q", n)
+    b += payload
+    return bytes(b)
+
+def ws_read_frame(rfile):
+    """client→server フレームを1つ読む。(opcode, payload) か、EOF で None。client 側は必ずマスク。"""
+    h = rfile.read(2)
+    if len(h) < 2:
+        return None
+    b1 = h[1]
+    opcode = h[0] & 0x0f
+    ln = b1 & 0x7f
+    if ln == 126:
+        ext = rfile.read(2)
+        if len(ext) < 2:
+            return None
+        ln = struct.unpack(">H", ext)[0]
+    elif ln == 127:
+        ext = rfile.read(8)
+        if len(ext) < 8:
+            return None
+        ln = struct.unpack(">Q", ext)[0]
+    mask = rfile.read(4) if (b1 & 0x80) else b"\x00\x00\x00\x00"
+    data = rfile.read(ln) if ln else b""
+    if len(data) < ln:
+        return None
+    if b1 & 0x80:
+        data = bytes(data[i] ^ mask[i & 3] for i in range(ln))
+    return opcode, data
 
 def reap_under_cwd(path):
     """path 配下に cwd を張ったまま生き残る process を SIGTERM する。worktree 削除の前に呼ぶ
@@ -632,6 +686,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:ade-screen[^>]*-->.*?<!-- /ivy:ade-screen -->",
                           lambda _: ade_repl, html, flags=re.S)
             data = html.encode("utf-8")
+        # in-page 端末(xterm.js)も canonical 単一ソースから配信時展開(strike-layer と同型)。
+        # workbench の term タブと ADE の terminal ペインが共用する window.IvyTerm を1回だけ定義。
+        try:
+            with open(os.path.join(tpl_dir, "ivy-term.js"), "r", encoding="utf-8") as f:
+                term_js = f.read()
+        except OSError:
+            term_js = None
+        if term_js is not None:
+            html = data.decode("utf-8")
+            term_repl = "<!-- ivy:ivy-term -->\n<script>\n%s</script>\n<!-- /ivy:ivy-term -->" % term_js
+            html = re.sub(r"<!-- ivy:ivy-term[^>]*-->.*?<!-- /ivy:ivy-term -->",
+                          lambda _: term_repl, html, flags=re.S)
+            data = html.encode("utf-8")
         inj = ""
         if scope is not None:
             inj += ("<script>window.IVY_SCOPE = %s;</script>"
@@ -878,14 +945,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"cancelled": True})
         return self._json(200, {"path": path})
 
-    def _vendor_monaco(self, rest):
-        # vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の AMD loader が
-        # ここから loader.js / editor.main / base/worker/workerMain.js を fetch する。
-        # path traversal ガード ── realpath が vendor/monaco 配下に留まる時だけ返す。
-        base = os.path.realpath(os.path.join(SKILL_DIR, "vendor", "monaco"))
+    def _vendor_static(self, sub, rest):
+        # vendored 資産(SKILL_DIR/vendor/<sub>)の静的配信。monaco = no-build AMD loader が
+        # loader.js / editor.main を、xterm = <script> が xterm.js / addon-*.js / xterm.css を fetch。
+        # path traversal ガード ── realpath が vendor/<sub> 配下に留まる時だけ返す。
+        base = os.path.realpath(os.path.join(SKILL_DIR, "vendor", sub))
         real = os.path.realpath(os.path.join(base, rest))
         if not (real == base or real.startswith(base + os.sep)) or not os.path.isfile(real):
-            return self._json(404, {"error": "not a vendored monaco file"})
+            return self._json(404, {"error": f"not a vendored {sub} file"})
         ctype = mimetypes.guess_type(real)[0] or "application/octet-stream"
         if real.endswith(".js"):
             ctype = "text/javascript; charset=utf-8"
@@ -1010,7 +1077,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if parsed.path == "/api/pickfolder":
             return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
-            return self._vendor_monaco(parsed.path[len("/vendor/monaco/"):])
+            return self._vendor_static("monaco", parsed.path[len("/vendor/monaco/"):])
+        if parsed.path.startswith("/vendor/xterm/"):
+            return self._vendor_static("xterm", parsed.path[len("/vendor/xterm/"):])
         if parsed.path == "/raw":
             return self._raw(qs)
         if parsed.path == "/api/viewdiff":
@@ -1023,6 +1092,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_lavishpresence(qs)
         if parsed.path == "/api/watcherstatus":
             return self._api_watcherstatus()
+        if parsed.path == "/api/termws":
+            return self._api_termws(qs)
         if parsed.path == "/api/term":
             return self._api_term(qs)
         if parsed.path == "/api/agents":
@@ -1157,27 +1228,32 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"alive": False})
 
     def _ensure_term(self, name, cwd=None):
-        """tmux session(真実)と ttyd(view)を確保して (url, err) を返す。/api/term と agent spawn の共通部。
-        detached 作成は -x 220 -y 50 必須(既定 80x24 は TUI agent の表示を壊す ── tmux 実測 2026-07-08)。"""
-        ttyd = shutil.which("ttyd") or "/opt/homebrew/bin/ttyd"
+        """端末の真実 = tmux session(ivy-<name>)を冪等に確保し、view の口(WS パス)を (path, err) で返す。
+        表示は workbench の in-page xterm.js が /api/termws?name= で attach する ── 旧 ttyd + 別オリジン
+        iframe を退役(2026-07-14)。設計は orca の host-owned 原則の tmux 翻訳のまま: 真実は tmux・
+        browser は stateless(タブを閉じても・server を再起動しても process と scrollback は tmux に生きる)。
+        detached 作成は -x 200 -y 50(既定 80x24 は detached の TUI agent 表示を壊す)。client attach 時は
+        window-size latest で実寸へ追従する(旧: 固定 220x50 と iframe 実寸のズレが折り返し再描画=チカチカの主因)。"""
         tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
-        if not os.path.isfile(ttyd) or not os.path.isfile(tmux):
-            return None, (501, "ttyd/tmux が無い(brew install ttyd tmux)")
+        if not os.path.isfile(tmux):
+            return None, (501, "tmux が無い(brew install tmux)")
         # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
-        cmd = [tmux, "new-session", "-Ad", "-x", "220", "-y", "50", "-s", f"ivy-{name}"]
+        cmd = [tmux, "new-session", "-Ad", "-x", "200", "-y", "50", "-s", f"ivy-{name}"]
         if cwd:
             cmd += ["-c", cwd]
         try:
             subprocess.run(cmd, capture_output=True, timeout=10, cwd=ROOT)
         except Exception:
             return None, (502, "tmux session を作れない")
-        # mouse on ── ttyd 越しの xterm は自前 scrollback を持たず tmux が全画面で握るので、これが無いと
-        # ホイールで端末履歴を遡れない。mouse on で wheel が copy-mode に入り履歴を辿れる(TUI 実行中は
-        # アプリへ mouse を渡すので共存)。session 単位で付ける(利用者の ~/.tmux.conf は触らない)。
+        # attach した client の実寸へ window を追従させる ── in-page xterm の fit が /api/termws 経由で
+        # 送る resize が PTY winsize を変え、tmux が window を追う。固定サイズ由来のチカチカを断つ。
+        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "window-size", "latest"],
+                       capture_output=True, timeout=5, cwd=ROOT)
+        # mouse on ── in-page xterm でも screen は tmux が全画面で握る。wheel を copy-mode に入れて
+        # 履歴を辿れるようにする(session 単位で付ける ── 利用者の ~/.tmux.conf は触らない)。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mouse", "on"],
                        capture_output=True, timeout=5, cwd=ROOT)
-        # mouse on はドラッグ選択を tmux が握るので素の ⌘C が死ぬ。選択確定を pbcopy に流し、ブラウザと
-        # 同じ macOS クリップボードへ入れる(同一ホスト)。set-clipboard on は OSC52 経路も開ける。
+        # 選択確定を pbcopy に流し、ブラウザと同じ macOS クリップボードへ(set-clipboard on は OSC52 経路も開く)。
         subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "set-clipboard", "on"],
                        capture_output=True, timeout=5, cwd=ROOT)
         # copy-pipe-no-clear: pbcopy へ流しつつ copy-mode を抜けない ── and-cancel だと確定時に
@@ -1186,29 +1262,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
                             "send-keys", "-X", "copy-pipe-no-clear", "pbcopy"],
                            capture_output=True, timeout=5, cwd=ROOT)
-        reg = term_registry()
-        if name in reg:
-            return f"http://127.0.0.1:{reg[name]}/", None
-        reap_dead_ttyd()                        # 割当前に死んだ session の ttyd で枠を回収(自己修復)
-        reg = term_registry()                   # 回収後の実在で再構成する
-        used = set(reg.values())
-        port = next((p for p in range(TERM_PORT_BASE, TERM_PORT_BASE + 9) if p not in used and not port_listening(p)), None)
-        if port is None:
-            return None, (507, "端末ポート(8091-8099)が満杯")
-        subprocess.Popen([ttyd, "-p", str(port), "-i", "127.0.0.1", "-W",
-                          tmux, "new", "-A", "-s", f"ivy-{name}"],
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                         start_new_session=True, cwd=ROOT)
-        for _ in range(20):                     # 起動待ち(最大2秒)
-            if port_listening(port):
-                return f"http://127.0.0.1:{port}/", None
-            time.sleep(0.1)
-        return None, (502, "ttyd が起動しない")
+        return f"/api/termws?name={name}", None
 
     def _api_term(self, qs):
-        # 名前つき端末を確保して URL を返す。設計 = orca の host-owned 原則の tmux 翻訳
-        # (_dev/shell-analysis-2026-07-08.md): 真実は tmux session(ivy-<name>)・ttyd は view 配信・
-        # browser は stateless(タブを閉じてもプロセスは生きる)。127.0.0.1 bind・-W(書き込み可)。
+        # 端末の真実(tmux session)を確保し、in-page xterm.js が attach する WS パスを返す(表示は
+        # /api/termws)。旧 ttyd + iframe を退役(2026-07-14)── WS ハンドラ自身も接続時に _ensure_term
+        # を呼ぶので、この口は「事前確保して ws パスを得たい」呼び手向け(frontend は直接 WS を開ける)。
         name = qs.get("name", ["main"])[0]
         if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
             return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
@@ -1218,10 +1277,111 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cwd = os.path.realpath(os.path.expanduser(cwd))
             if not (under_home(cwd) and os.path.isdir(cwd)):
                 return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
-        url, err = self._ensure_term(name, cwd=cwd)
+        ws, err = self._ensure_term(name, cwd=cwd)
         if err:
             return self._json(err[0], {"error": err[1]})
-        return self._json(200, {"url": url, "name": name})
+        return self._json(200, {"name": name, "ws": ws})
+
+    def _api_termws(self, qs):
+        # WebSocket で in-page xterm.js に PTY を配る。真実 = tmux session(ivy-<name>)、この口は view。
+        # ThreadingHTTPServer の接続スレッドがここに常駐 ── このスレッドが WS→PTY、子スレッドが PTY→WS。
+        name = qs.get("name", ["main"])[0]
+        if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
+            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
+        cwd = qs.get("cwd", [None])[0]
+        if cwd:
+            cwd = os.path.realpath(os.path.expanduser(cwd))
+            if not (under_home(cwd) and os.path.isdir(cwd)):
+                return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
+        key = self.headers.get("Sec-WebSocket-Key")
+        if not key or "websocket" not in (self.headers.get("Upgrade", "") or "").lower():
+            return self._json(426, {"error": "WebSocket upgrade が必要"})
+        _, err = self._ensure_term(name, cwd=cwd)       # 真実を先に確定(冪等)
+        if err:
+            return self._json(err[0], {"error": err[1]})
+        # ── WS ハンドシェイク(101)。以降 self.wfile/self.rfile を hijack する ──
+        self.send_response_only(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", ws_accept(key))
+        self.end_headers()
+        self.wfile.flush()
+        self.close_connection = True                    # base loop が hijack 後の socket を触らない
+        self._pty_pump(name)
+
+    def _pty_pump(self, name):
+        # tmux attach を PTY 内で起動し、PTY<->WS を双方向ポンプする。真実 tmux session は attach が
+        # 切れても生きる(host-owned)── だから detach/切断で session は殺さない。
+        master, slave = pty.openpty()
+        try:
+            proc = subprocess.Popen(
+                [TMUX, "attach", "-t", f"=ivy-{name}"],
+                stdin=slave, stdout=slave, stderr=slave, close_fds=True,
+                preexec_fn=lambda: (os.setsid(), fcntl.ioctl(0, termios.TIOCSCTTY, 0)),
+                cwd=ROOT)
+        except Exception:
+            os.close(master); os.close(slave)
+            return
+        os.close(slave)
+        lock = threading.Lock()
+        alive = [True]
+        def send(payload, opcode=0x2):
+            if not alive[0]:
+                return
+            with lock:
+                try:
+                    self.wfile.write(ws_frame(payload, opcode)); self.wfile.flush()
+                except Exception:
+                    alive[0] = False
+        def pty_to_ws():
+            while alive[0]:
+                try:
+                    r, _, _ = select.select([master], [], [], 1.0)
+                    if master in r:
+                        data = os.read(master, 65536)
+                        if not data:
+                            break
+                        send(data, 0x2)
+                except OSError:
+                    break
+            alive[0] = False
+            send(b"", 0x8)                              # close フレーム
+        reader = threading.Thread(target=pty_to_ws, daemon=True)
+        reader.start()
+        try:
+            while alive[0]:
+                fr = ws_read_frame(self.rfile)
+                if fr is None:
+                    break
+                opcode, data = fr
+                if opcode == 0x8:                       # close
+                    break
+                elif opcode == 0x9:                     # ping → pong
+                    send(data, 0xA)
+                elif opcode == 0x1:                     # text = 制御 JSON(resize)
+                    try:
+                        m = json.loads(data.decode("utf-8"))
+                        if m.get("t") == "r":
+                            cols, rows = int(m["c"]), int(m["r"])
+                            fcntl.ioctl(master, termios.TIOCSWINSZ,
+                                        struct.pack("HHHH", rows, cols, 0, 0))
+                    except Exception:
+                        pass
+                elif opcode == 0x2:                     # binary = キーストローク
+                    try:
+                        os.write(master, data)
+                    except OSError:
+                        break
+        finally:
+            alive[0] = False
+            try:
+                proc.terminate()                        # attach client だけ落とす ── tmux session は生存
+            except Exception:
+                pass
+            try:
+                os.close(master)
+            except Exception:
+                pass
 
     # ── ADE(Agent Development Environment)の口 ── 2026-07-08 夜間 yolo v2。
     # 状態検出3層: 公式 claude agents --json(主柱)→ pane_title 分類(orca 移植)→ 静穏フォールバック。

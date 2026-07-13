@@ -505,7 +505,7 @@ function renderSettings(c){
       '<span class="tk-chip">bypassPermissions</span></div>' +
     '<div class="r2">spawn/run の composer で都度選べます。escalation は gate を立てて続行が既定。</div></div>' +
     '<div class="tk-card"><div class="r1"><span class="sp1">端末</span></div>' +
-    '<div class="r2">ttyd + tmux(host-owned)。タブを閉じてもプロセスは生きる。真実は tmux session。</div></div></div>';
+    '<div class="r2">in-page xterm.js + tmux(host-owned)。タブを閉じてもプロセスは生きる。真実は tmux session。</div></div></div>';
 }
 
 /* ── statusbar ── */
@@ -541,11 +541,15 @@ function toggleFloat(){
     '<span class="acts" style="opacity:1"><button type="button" class="pt-ib" data-f="x">' + adeIcon('x', 13) + '</button></span></div>' +
     '<div style="flex:1;display:flex"></div>';
   (A.host || document.body).appendChild(f);
-  f.querySelector('[data-f="x"]').onclick = function(){ f.remove(); };
+  f.querySelector('[data-f="x"]').onclick = function(){
+    if (f._ivyTerm){ try { f._ivyTerm.dispose(); } catch(e){} }
+    f.remove();
+  };
   installFloatDrag(f, f.querySelector('.pt-bar'), W, H);
-  fetch('/api/term?name=ade-float' + (A.sel ? '&cwd=' + encodeURIComponent(A.sel) : '')).then(function(r){ return r.json(); }).then(function(j){
-    if (j.url){ var fr = document.createElement('iframe'); fr.src = j.url; fr.style.cssText = 'flex:1;border:0'; f.lastElementChild.appendChild(fr); }
-  });
+  // in-page xterm.js(旧 ttyd + iframe を退役)。真実 = tmux session ade-float、/api/termws で PTY を受ける。
+  var thost = el('div'); thost.style.cssText = 'flex:1;min-height:0;background:#0b0e14;padding:4px 0 0 6px;box-sizing:border-box';
+  f.lastElementChild.appendChild(thost);
+  if (window.IvyTerm){ f._ivyTerm = window.IvyTerm.mount(thost, {name: 'ade-float', cwd: A.sel || undefined}); }
 }
 /* floating terminal を .pt-bar 掴みで移動(installXDrag と同じ mousedown→move→up・localStorage 流儀）。
    位置は left/top で持ち、画面外に出ないよう viewport に clamp。復元時も現在の窓に対して再 clamp。*/

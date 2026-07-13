@@ -3,7 +3,7 @@
    どの worktree の agent タブも同じ木に同居する(VSCode のタブ空間)。active タブに worktree(t.wkey)が
    紐づいていれば A.sel をそれに追従させ、右パネル(Explorer/Source Control/diff)がそのタブの世界に変わる。
    タブ帯 32px(+上 4px 帯)・タブ min88/max280 flex 1 1 180・active は前景6%mix+下辺2pxマーカー。
-   pane 中身: terminal(ttyd iframe)/ chat(native chat 写し)/ browser / editor / diff。
+   pane 中身: terminal(in-page xterm.js ← /api/termws)/ chat(native chat 写し)/ browser / editor / diff。
    terminal・chat の実体はタブ移動で再マウントしない(pane cache ── orca のオーバーレイ層の簡約)。 */
 (function(){
 'use strict';
@@ -60,6 +60,7 @@ body.ade-tab-drag iframe{pointer-events:none}
 .pane-el{flex:1;min-height:0;display:none;flex-direction:column;overflow:hidden}
 .pane-el.on{display:flex}
 .pane-el iframe{flex:1;border:0;width:100%;min-height:0;background:var(--term-bg)}
+.pane-el .ade-term{flex:1;min-height:0;width:100%;background:#0b0e14;padding:4px 0 0 6px;box-sizing:border-box}
 /* native chat(orca components/native-chat の写し)*/
 .nc-list{flex:1;overflow-y:auto;padding:12px 0}
 .nc-inner{max-width:768px;margin:0 auto;padding:0 16px;display:flex;flex-direction:column;gap:10px}
@@ -186,7 +187,11 @@ A.openTab = function(t, forceNew){
 function closeTab(lay, gid, i){
   var g = lay.groups[gid];
   var t = g.tabs.splice(i, 1)[0];
-  if (t && paneCache[t.id]){ paneCache[t.id].remove(); delete paneCache[t.id]; }
+  if (t && paneCache[t.id]){
+    var pc = paneCache[t.id];
+    if (pc._ivyTerm){ try { pc._ivyTerm.dispose(); } catch(e){} pc._ivyTerm = null; }
+    pc.remove(); delete paneCache[t.id];
+  }
   if (g.active >= g.tabs.length) g.active = g.tabs.length - 1;
   if (!g.tabs.length && Object.keys(lay.groups).length > 1){
     delete lay.groups[gid];
@@ -461,12 +466,12 @@ function buildPane(p, t){
     p.innerHTML = titleBar(t, t.handle ?
       '<button type="button" class="pt-ib" data-pt="chatswap" title="Show chat view">' + adeIcon('message-square', 13) + '</button>' : '');
     wireTitleBar(p, t);
+    // in-page xterm.js(VS Code/Cursor 設計)── 真実は tmux(host)、/api/termws の WS が PTY を配る。
+    // paneCache 済みなので mount は1回。pane 除去時に closeTab が dispose する。旧 ttyd + iframe を退役。
     var name = t.handle ? A.tmuxName(t.handle) : ('ade-' + (t.shell || 'sh'));
-    var q = '/api/term?name=' + encodeURIComponent(name) + (t.cwd ? '&cwd=' + encodeURIComponent(t.cwd) : '');
-    fetch(q).then(function(r){ return r.json(); }).then(function(j){
-      if (j.url){ var f = document.createElement('iframe'); f.src = j.url; p.appendChild(f); }
-      else p.appendChild(el('div', 'o-empty', esc(j.error || '端末を確保できない')));
-    }).catch(function(){ p.appendChild(el('div', 'o-empty', '端末サーバに届かない')); });
+    var thost = el('div', 'ade-term'); p.appendChild(thost);
+    if (window.IvyTerm){ p._ivyTerm = window.IvyTerm.mount(thost, {name: name, cwd: t.cwd}); }
+    else p.appendChild(el('div', 'o-empty', '端末コンポーネント未載(serve を立て直す)'));
   } else if (t.type === 'chat'){
     p.innerHTML = titleBar(t,
       '<button type="button" class="pt-ib" data-pt="chatswap" title="Show terminal">' + adeIcon('square-terminal', 13) + '</button>') +

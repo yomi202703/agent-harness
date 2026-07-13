@@ -1,0 +1,114 @@
+/* ivy:ivy-term ── in-page xterm.js 端末(canonical 単一ソース)。
+   VS Code / Cursor と同じ設計: xterm.js を workbench が in-page で所有し、/api/termws の
+   WebSocket が PTY(tmux attach)を配る。旧 ttyd + 別オリジン iframe を退役(2026-07-14)。
+   真実は依然 tmux session(host-owned)── この面は stateless view。
+   window.IvyTerm.mount(el, {name, cwd}) が端末を貼り handle({dispose,fit,term,ws})を返す。
+   workbench の中央 term タブと ADE の terminal ペイン/floating が共用する(手写しコピー禁止)。 */
+(function(){
+  if (window.IvyTerm) return;
+
+  var _ready = null;
+  function load(){                         // xterm 資産を1回だけロード(monacoReady と同型)
+    if (_ready) return _ready;
+    _ready = new Promise(function(res, rej){
+      if (!document.getElementById('ivy-xterm-css')){
+        var l = document.createElement('link');
+        l.id = 'ivy-xterm-css'; l.rel = 'stylesheet'; l.href = '/vendor/xterm/xterm.css';
+        document.head.appendChild(l);
+      }
+      function script(src){
+        return new Promise(function(ok, ng){
+          var s = document.createElement('script');
+          s.src = src; s.onload = ok; s.onerror = function(){ ng(new Error('load '+src)); };
+          document.head.appendChild(s);
+        });
+      }
+      script('/vendor/xterm/xterm.js')                       // Terminal を先に(addon が依存)
+        .then(function(){ return Promise.all([
+          script('/vendor/xterm/addon-fit.js'),
+          script('/vendor/xterm/addon-webgl.js')
+        ]); })
+        .then(function(){ res(window.Terminal); })
+        .catch(rej);
+    });
+    return _ready;
+  }
+
+  // ivy の暗い面に寄せた端末テーマ(ADE token 近似の黒基調・詳細は view-style/design には縛られない)。
+  var THEME = {
+    background: '#0b0e14', foreground: '#c8ccd4', cursor: '#c8ccd4', cursorAccent: '#0b0e14',
+    selectionBackground: '#33415588',
+    black:'#1b1f27', red:'#e06c75', green:'#98c379', yellow:'#e5c07b', blue:'#61afef',
+    magenta:'#c678dd', cyan:'#56b6c2', white:'#c8ccd4',
+    brightBlack:'#5c6370', brightRed:'#e06c75', brightGreen:'#98c379', brightYellow:'#e5c07b',
+    brightBlue:'#61afef', brightMagenta:'#c678dd', brightCyan:'#56b6c2', brightWhite:'#ffffff'
+  };
+
+  function mount(el, opts){
+    opts = opts || {};
+    var name = opts.name || 'main';
+    var handle = { disposed: false, term: null, ws: null, ro: null, fit: function(){} };
+
+    load().then(function(Terminal){
+      if (handle.disposed) return;
+      el.classList.add('ivy-term-host');
+      var term = new Terminal({
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+        fontSize: 12, cursorBlink: true, scrollback: 10000,
+        allowProposedApi: true, macOptionIsMeta: true, theme: THEME
+      });
+      handle.term = term;
+      var fitAddon = new window.FitAddon.FitAddon();
+      term.loadAddon(fitAddon);
+      term.open(el);
+      try {                                    // GPU レンダラ(Cursor 相当の滑らかさ)── 不可なら既定へ
+        var webgl = new window.WebglAddon.WebglAddon();
+        webgl.onContextLoss(function(){ try { webgl.dispose(); } catch(e){} });
+        term.loadAddon(webgl);
+      } catch(e){ /* WebGL 不可 → canvas/dom レンダラのまま */ }
+
+      var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      var url = proto + '://' + location.host + '/api/termws?name=' + encodeURIComponent(name)
+              + (opts.cwd ? '&cwd=' + encodeURIComponent(opts.cwd) : '');
+      var ws = new WebSocket(url);
+      ws.binaryType = 'arraybuffer';
+      handle.ws = ws;
+      var enc = new TextEncoder();
+
+      function sendResize(){                   // fit で cols/rows を実寸へ → tmux が window-size latest で追従
+        if (handle.disposed) return;
+        try { fitAddon.fit(); } catch(e){}
+        if (ws.readyState === 1) ws.send(JSON.stringify({ t:'r', c: term.cols, r: term.rows }));
+      }
+      handle.fit = sendResize;
+
+      ws.onopen = function(){ sendResize(); term.focus(); };
+      ws.onmessage = function(ev){
+        if (typeof ev.data === 'string') term.write(ev.data);
+        else term.write(new Uint8Array(ev.data));
+      };
+      ws.onclose = function(){
+        if (!handle.disposed) term.write('\r\n\x1b[2m[端末が切れました ── タブを開き直すと再接続]\x1b[0m\r\n');
+      };
+      term.onData(function(d){ if (ws.readyState === 1) ws.send(enc.encode(d)); });    // キーストローク=binary
+      term.onResize(function(){ if (ws.readyState === 1) ws.send(JSON.stringify({ t:'r', c: term.cols, r: term.rows })); });
+
+      var ro = new ResizeObserver(function(){ sendResize(); });   // gutter ドラッグ/分割/窓変化に追従
+      ro.observe(el);
+      handle.ro = ro;
+      requestAnimationFrame(sendResize);        // open 直後はレイアウト未確定のことがある
+    }).catch(function(e){
+      el.textContent = '端末アセットの読み込みに失敗: ' + (e && e.message || e);
+    });
+
+    handle.dispose = function(){
+      handle.disposed = true;
+      try { handle.ro && handle.ro.disconnect(); } catch(e){}
+      try { handle.ws && handle.ws.close(); } catch(e){}
+      try { handle.term && handle.term.dispose(); } catch(e){}
+    };
+    return handle;
+  }
+
+  window.IvyTerm = { mount: mount, ready: load };
+})();
