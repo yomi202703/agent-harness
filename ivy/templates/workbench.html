@@ -604,9 +604,9 @@
      (server 側 /api/savefile が再検証)。grill tree・prompts のような md も、コードにハードコード
      された prompt(.py/.js/.ts の文字列)も、刺しループを介さず直に直す口。owner 2026-07-13。 */
   function fileEditable(tab){
-    if (!window.IVY_SCOPE || !tab.path) return false;
-    var base = window.IVY_SCOPE.path;
-    return tab.path === base || tab.path.indexOf(base + '/') === 0;
+    // ~ 全体が1 workspace(owner 2026-07-13「repo 切替をやめ home を workspace に」)── 開けた
+    // テキストは何でも編集可。読みは元から全 HOME・server(/api/savefile)が HOME+実在+sha で再検証。
+    return !!tab.path;
   }
   /* file/code タブの Monaco 化(2026-07-13)── code は仮想化+シンタックスで閲覧、編集は本物の
      エディタ。md は読みやすさ優先で rendered のまま、編集だけ Monaco(markdown)。ADE の loader
