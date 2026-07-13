@@ -11,13 +11,13 @@ description: repo 保守を1 skill に統合したもの。pre-commit 掃除・t
 - main は各パスの手順(reference/*.md)を Read で読み、この1 context で固定順に通す。探索は step 0 の1回に畳み各パスに再探索させない ── shared exploration の経済は main でそのまま成立する。
 - 「全部だ」= その session で main が実質触れた repo 全部が対象。対象集合の解決は main(どの repo を編集/commit したか会話が知っている)。各 repo の総合走行を main が順に回す。
 - 名指しが無ければ scope を確定してから走る。曖昧なら訊き返す(どの repo か・総合走行か特定パスか)。単一 repo が文脈で自明ならそれを既定にしてよい。
-- subagent/ADE worktree へ配ってよい唯一の枝: 多 repo 跨ぎの純機械 fan-out で並列が要る、または 覗き窓 が要る時だけ。その時も判断パス(skill-shape/claude-md/supersession)は main に残し、判断劣化の代償を承知で使う。実行体 = agents/rika-chan.md。~/.claude を含む repo は固定パスを runtime が読むため worktree を張らない。
+- rika-chan は subagent に配らない ── typed agent も ADE worktree も使わない。多 repo「全部だ」も main が順に回す。判断が要約で劣化し cold context が保守側へ自己スキップする代償を、並列の速さでは買わない。
 
 repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-7)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 rika-chan がその形を整えない」死に配線を避ける。
 
 ## 走行(固定順)
 
-0. 共有探索: repo を1回だけ読む。git の staged+working diff と直近 commit、tree、CLAUDE.md と四役 governance doc、build/依存設定、Windows 渡しなら共有セット。以降のパスにこの理解を渡し、パスに再探索させない。
+0. 共有探索: repo を1回だけ読む。git の staged+working diff と直近 commit、tree、CLAUDE.md と四役 governance doc、build/依存設定、Windows 渡しなら共有セット。走行前に skills/rika-chan/MEMORY.md(repo 横断の hygiene メモ ── repo 固有の残骸の型・参照経路・benign な warn)があれば読み、走行後に次回を速くする発見を書き足す。以降のパスにこの理解を渡し、パスに再探索させない。
 1. checkpoint commit C0: 未 commit の作業があれば現在の branch に commit する。tree が clean なら C0 を打たず、種を直近 commit にする。commit の前に leak-check(reference/leak-check.md・`leak_scan.sh` で staged を検査)を通し、PII/secret/実データの巻き込みを止める。総合走行では step 0 で `leak_scan.sh --tracked` の全数監査も回す ── hook 導入前に紛れ込んだ既存の漏洩(公開面に残った実データ・PII)を surface する backstop。hit は redact/placeholder/`*-private/` 隔離で処置してから C0。
 2. 掃除(pre-commit cleanup)= 3パスを固定順で。2a 整合追従(reference/ripple-check.md): 改名/契約変更の依存を新契約に追従させる。2b 残骸(reference/supersession.md): もう存在しない世界を指す残骸(dangling 参照・改名跡・stale doc/STATUS/TODO・superseded file)を掃く。2c 到達性(reference/deadcode/deadcode.md): 2b が残骸除去で生んだ二次 orphan の到達不能コードを掃く。順序は固定で、整合(2a)を残骸判定(2b)の前に置き(「まだ load-bearing か」は整合済みを前提にする)、到達性(2c)は 2b の後。2c の削除が新たな不整合を生んだ時だけ 2a を1回だけ再走する。種は step 0(commit-first なので pre-commit 形の未 commit diff を C0 の diff に読み替える)。
 3. repo-shape パス(reference/repo-shape.md): tree が散らかっている時だけ。目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。末尾で claude-md パスを内包するので、走ったら step 4 は済む。tree が AI-native なら素通り。
