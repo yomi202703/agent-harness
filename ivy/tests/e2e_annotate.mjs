@@ -37,10 +37,18 @@ const FLOW = (path) => `(async () => {
   if (typeof window.ivyOpenTab !== 'function')
     return {ok:false, step:'no ivyOpenTab', href:location.href, ready:document.readyState};
   window.ivyOpenTab({type:'md', title:'e2e.md', key:'file:'+${JSON.stringify(path)}, path:${JSON.stringify(path)}});
+  // md は既定レンダ表示(owner 2026-07-13)── 右上チップ「</> ソース」で編集(Monaco)へ切り替えてから刺す。
+  await sleep(500);
+  for (let i = 0; i < 30; i++) {
+    const tb = [].slice.call(document.querySelectorAll('.tab-body')).find(x => x.style.display !== 'none');
+    const chip = tb && tb.querySelector('.ft-toggle');
+    if (chip && /ソース/.test(chip.textContent)) { chip.click(); break; }   // preview → edit
+    await sleep(150);
+  }
   let ed = null;
   for (let i = 0; i < 70; i++) {
     await sleep(200);
-    const es = (window.monaco && monaco.editor && monaco.editor.getEditors) ? monaco.editor.getEditors() : [];
+    const es = (window.monaco && window.monaco.editor && window.monaco.editor.getEditors) ? window.monaco.editor.getEditors() : [];
     if (es.length) { ed = es[es.length - 1]; break; }
   }
   if (!ed) return {ok:false, step:'no monaco editor'};
