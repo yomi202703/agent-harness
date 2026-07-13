@@ -226,15 +226,10 @@
   .ef-open:hover{background:var(--accent-hover)}
 
   /* ── Views 節(左サイドバー・クリックで中央タブに開く)── */
-  .view-item{font-size:12.5px;padding:5px 9px 5px 16px;border-radius:var(--r-sm);cursor:pointer;color:var(--ink);
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .view-item{display:flex;align-items:center;gap:6px}
-  .view-item:hover{background:var(--hover)}
-  .view-item .vi-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .view-item .vi-fs{opacity:0;font-size:12px;padding:0 3px}
-  .view-item:hover .vi-fs{opacity:.55}
-  .view-item .vi-fs:hover{opacity:1}
-  .view-empty{font-size:11.5px;color:var(--faint);padding:4px 16px}
+  /* view タブ右上の 全画面 annotate ボタン */
+  .tab-fs{position:absolute;top:8px;right:14px;z-index:6;background:rgba(22,24,29,.72);color:#fff;border:0;
+    border-radius:var(--r-sm);font-size:13px;line-height:1;padding:5px 8px;cursor:pointer;opacity:.5}
+  .tab-fs:hover{opacity:1}
   /* 全画面 annotate オーバーレイ */
   #fsView{position:fixed;inset:0;z-index:10050;background:var(--bg);display:none;flex-direction:column}
   #fsView.open{display:flex}
@@ -266,7 +261,9 @@
   footer{padding:7px 16px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card);letter-spacing:.1px;line-height:1.5}
   /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
   body.ade-on footer{display:none}
-  body.ade-on .app-pills{display:none}
+  /* 刺しの表示・送信は Conversation(💬)一本(owner 2026-07-13「左下にも出るのが二重」)──
+     strike-layer の左下 pill バーは常に隠す。queue(ivyStrikeList)は生きたまま Conversation が映す。 */
+  .app-pills{display:none!important}
 
   /* view 差分パネル(旧右パネル)の CSS は撤去(owner 2026-07-13 右パネル削除)。 */
 </style>
@@ -297,12 +294,8 @@
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
-      <!-- Views = その repo の生成 view(grill/logic/review)。クリックで中央タブに開く(annotate は全画面)。
-           旧・右パネルの grillSelect を左サイドバーへ移し、view をタブ化(owner 2026-07-13)。 -->
-      <div class="pane-section" data-k="左:Views">
-        <h2>Views</h2>
-        <div id="viewsList"></div>
-      </div>
+      <!-- Views 節は撤去(owner 2026-07-13「Files explorer に既にあるので独立させる価値がない」)。
+           生成 view(.ivy/*.html)は Files ツリーから開く ── 既知 view は rendered(正規化)で開く。 -->
       <div class="pane-section" data-k="左:Files">
         <h2>Files</h2>
         <div id="filesTree"></div>
@@ -613,7 +606,8 @@
     var editable = fileEditable(tab);
     if (tab._draft == null) tab._draft = tab._src;
     var canPreview = (tab.type === 'md' || tab.type === 'html');
-    var mode = tab._mode || 'edit';               // 既定はエディタ(普通の IDE)
+    // 既定: html はレンダ表示(⌘⇧V でソース)/ それ以外はエディタ(普通の IDE)。owner 2026-07-13。
+    var mode = tab._mode || (tab.type === 'html' ? 'preview' : 'edit');
     el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
@@ -632,7 +626,9 @@
       var src = curVal();
       if (tab.type === 'html'){
         previewEl.innerHTML = '';
-        var ifr = document.createElement('iframe'); ifr.className = 'ft-html-iframe'; ifr.setAttribute('sandbox', '');
+        // allow-scripts で中の JS を動かす(canvas/チャート等が正しく描かれる)。allow-same-origin は
+        // 付けない ── srcdoc は null origin 隔離のまま親に触れない(owner 2026-07-13「コードのまま出るのは NG」)。
+        var ifr = document.createElement('iframe'); ifr.className = 'ft-html-iframe'; ifr.setAttribute('sandbox', 'allow-scripts allow-popups allow-forms');
         ifr.srcdoc = src; previewEl.appendChild(ifr);
       } else {                                    // md
         previewEl.innerHTML = '<div class="md-body">' + mdRender(src) + '</div>';
@@ -726,6 +722,13 @@
       ifr.src = bust(tab.type === 'view' ? tab.url : ('/raw?path=' + encodeURIComponent(tab.path)));
       el.style.padding = '0';
       el.appendChild(ifr);
+      if (tab.type === 'view'){    // 全画面 annotate への入口(タブ右上の ⛶)
+        var fsBtn = document.createElement('button');
+        fsBtn.className = 'tab-fs'; fsBtn.type = 'button'; fsBtn.textContent = '⛶';
+        fsBtn.title = '全画面 annotate';
+        fsBtn.addEventListener('click', function(){ openFullView(tab.title, tab.url); });
+        el.appendChild(fsBtn);
+      }
     } else if (tab.type === 'term') {
       /* 端末タブ ── 真実は tmux(host 側)・この iframe は stateless な view(orca の host-owned 原則)。
          URL は開くたびに /api/term で引き直す(ttyd のポートは server 再起動で変わりうる)。 */
@@ -1073,6 +1076,12 @@
     saveTabs();
   }
   function openFile(path, name){
+    // 既知の生成 view(.ivy/*.html)は rendered(正規化)+ annotate で開く ── Files からでも
+    // ダッシュボードとして見える(Views 節撤去の代替・owner 2026-07-13)。それ以外は通常のタブ。
+    if (/\.html$/i.test(name)){
+      var v = viewForFile(name);
+      if (v){ openViewTab(v.name, v.url); return; }
+    }
     var type = classifyFile(name);
     openTab({type: type, title: name, key: 'file:' + path, path: path});
   }
@@ -1398,13 +1407,11 @@
 
   /* ── Views 節(左サイドバー)── その repo の生成 view(grill/logic/review)を一覧し、クリックで
      中央タブに開く(iframe = html 正規化描画・annotate は全画面)。旧・右パネルの grillSelect の後継。 */
-  var viewsListEl = document.getElementById('viewsList');
   function openViewTab(name, url){
     openTab({type: 'view', title: name, key: 'view:' + name, url: url});
   }
-  /* 全画面 annotate ── view を全画面オーバーレイで開く(annotate は刺し層の既定 on)。owner 2026-07-13
-     「annotate を全画面で切り替えたい」。刺し層はビュー文書内で動く(配信時注入・単一ソース)ので、
-     シェルは「view を全画面で出す」入口だけ提供する。Esc / 閉じるで戻る。 */
+  /* 全画面 annotate ── view を全画面オーバーレイで開く(annotate は刺し層の既定 on)。刺し層は
+     ビュー文書内で動く(配信時注入・単一ソース)ので、シェルは全画面表示の入口だけ持つ。Esc で戻る。 */
   var fsViewEl = document.getElementById('fsView');
   var fsFrame = document.getElementById('fsFrame');
   var fsName = document.getElementById('fsName');
@@ -1416,31 +1423,20 @@
   function closeFullView(){ fsViewEl.classList.remove('open'); fsFrame.src = 'about:blank'; }
   document.getElementById('fsClose').addEventListener('click', closeFullView);
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && fsViewEl.classList.contains('open')) closeFullView(); });
+  /* Views 節は撤去(owner 2026-07-13「Files explorer に既にある」)。ここは chatRepo 追従と
+     「既知 view(url 付き)」の保持だけ ── Files から .html を開く時、既知 view なら rendered で開く。 */
+  var repoViews = [];
   function renderViews(repo){
-    chatRepo = repo || null;                        // Conversation overlay が同じ repo に追従する
-    var all = [];
-    if (repo) repo.views.forEach(function(v){ if (v.url) all.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
-    /* 旧世代(gen_ok=false)は archive 扱いで隠す。ただし現世代が1枚も無い repo は全部出す(未移行なだけ)。 */
-    var cur = all.filter(function(o){ return o.gen_ok !== false; });
-    var opts = cur.length ? cur : all;
-    if (!opts.length){
-      viewsListEl.innerHTML = '<div class="view-empty">生きた view が無い(server 停止中か未生成)</div>';
-      return;
-    }
-    viewsListEl.innerHTML = '';
-    opts.forEach(function(o){
-      var row = document.createElement('div');
-      row.className = 'view-item';
-      row.title = o.name;
-      var nm = document.createElement('span'); nm.className = 'vi-name'; nm.textContent = o.name;
-      var fs = document.createElement('span'); fs.className = 'vi-fs'; fs.textContent = '⛶'; fs.title = '全画面 annotate で開く';
-      row.appendChild(nm); row.appendChild(fs);
-      row.addEventListener('click', function(ev){
-        if (ev.target.closest('.vi-fs')) openFullView(o.name, o.url);   // ⛶ = 全画面 annotate
-        else openViewTab(o.name, o.url);                                // 行 = 中央タブに開く
-      });
-      viewsListEl.appendChild(row);
-    });
+    chatRepo = repo || null;
+    repoViews = [];
+    if (repo) repo.views.forEach(function(v){ if (v.url) repoViews.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
+  }
+  function viewForFile(name){    // 開いた .html が既知の生成 view か(basename 一致)── なら {name,url}
+    var base = name.replace(/\.html$/i, '');
+    return repoViews.filter(function(v){
+      return v.gen_ok !== false && (v.name === name || v.name === base ||
+        (v.url && v.url.split('/').pop().split('?')[0].replace(/\.html$/i, '') === base));
+    })[0] || null;
   }
   /* view タブへ戻ってきた時に古い木を見せ続けないよう、focus 復帰で開いている view タブの iframe を
      引き直す(ポーリングは作らない決定のまま)。 */
