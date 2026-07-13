@@ -237,6 +237,11 @@
     background:var(--ink);color:#fff;opacity:0;transform:translateY(-4px);transition:opacity .16s,transform .16s;pointer-events:none}
   .ft-flash.on{opacity:.92;transform:none}
   .ft-flash.warn{background:#c92a2a}
+  /* md/html の レンダ⇄ソース 切替チップ(右上・控えめ)。owner 2026-07-13。 */
+  .ft-toggle{position:absolute;right:14px;top:10px;z-index:15;font-size:11px;padding:3px 11px;border-radius:20px;
+    border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit;
+    opacity:.7;box-shadow:0 1px 3px rgba(18,24,40,.08);transition:opacity .14s var(--ease),background .14s var(--ease),color .14s var(--ease)}
+  .ft-toggle:hover{opacity:1;background:var(--hover);color:var(--ink)}
   /* Workers 節(ADE 統合 stage2)*/
   .sec-hint{font-size:10px;color:var(--faint);font-weight:400}
   .wk-empty{font-size:11.5px;color:var(--faint);padding:4px 16px}
@@ -807,13 +812,21 @@
     var editable = fileEditable(tab);
     if (tab._draft == null) tab._draft = tab._src;
     var canPreview = (tab.type === 'md' || tab.type === 'html');
-    // 既定: html はレンダ表示(⌘⇧V でソース)/ それ以外はエディタ(普通の IDE)。owner 2026-07-13。
-    var mode = tab._mode || (tab.type === 'html' ? 'preview' : 'edit');
+    // 既定: md/html はレンダ表示(読みやすさ優先・⌘⇧V か右上チップでソースへ)/ code はエディタ。
+    // owner 2026-07-13「md はレンタリングの方が良い・見づらい・切り替えられる形式が良い」。
+    var mode = tab._mode || (canPreview ? 'preview' : 'edit');
     el.style.padding = '0';   // file タブは枠なしで貼り付く(tab-body の余白を殺す・owner 2026-07-13)
     el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
     var editor = null;
+    // md/html の レンダ⇄ソース 切替チップ(owner 2026-07-13「切り替えられる形式が良い」)── ⌘⇧V と同経路。
+    var toggleBtn = null;
+    if (canPreview){
+      toggleBtn = document.createElement('button'); toggleBtn.type = 'button'; toggleBtn.className = 'ft-toggle';
+      toggleBtn.addEventListener('click', function(){ setMode(mode === 'preview' ? 'edit' : 'preview'); });
+      el.appendChild(toggleBtn);
+    }
     // 検索結果から開いた時に指定行へジャンプ(editor が未生成でも tab._gotoLine を消費するのは編集時)。
     tab._reveal = function(){
       if (!tab._gotoLine || !editor || !editor.revealLineInCenter) return;
@@ -884,6 +897,7 @@
         renderPreview();
         editEl.style.display = 'none'; previewEl.style.display = '';
       }
+      if (toggleBtn) toggleBtn.textContent = (m === 'preview') ? '</> ソース' : '◱ 表示';
     }
     /* 汎用刺し ── Monaco の選択(無ければクリックした行)を「file:行 + 引用」として、選択位置に
        刺しカードを出す。カードにメモを書いて Queue → ivyQueueStrike → Conversation。特殊配線なし:
