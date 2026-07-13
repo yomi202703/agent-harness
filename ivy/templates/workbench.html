@@ -189,7 +189,7 @@
   .tab:hover .tab-close{opacity:1}
   .tab-close:hover{background:var(--line);color:var(--ink)}
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
-  .tab-body{height:100%;overflow:auto;padding:16px 22px}
+  .tab-body{height:100%;overflow:auto;padding:16px 22px;position:relative}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
   /* xlsx = print 矯正 PDF を PNG 化して <img width:100%> で縦積み(ペイン幅同期・readonly) */
   .xlsx-pages{background:#525659;min-height:100%}
@@ -205,24 +205,19 @@
   .md-body a{color:var(--accent);text-decoration:none}
   .md-body a:hover{text-decoration:underline}
   .md-body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
-  /* サイドバー .md の直接編集(今 open してる repo scope 配下のみ・書きは /api/savefile) */
-  .md-tools{display:flex;gap:8px;align-items:center;max-width:900px;margin:0 0 12px}
-  .md-tools .sp{flex:1}
-  .md-tools button{font:inherit;font-size:12.5px;padding:4px 12px;border:1px solid var(--line);
-    border-radius:var(--r-sm);background:var(--surface-2);color:var(--ink);cursor:pointer}
-  .md-tools button:hover{background:var(--hover)}
-  .md-tools button.save{background:var(--accent);color:#fff;border-color:var(--accent)}
-  .md-tools button.save:hover{background:var(--accent-hover)}
-  .md-tools .msg{font-size:12px;color:var(--muted)}
-  .md-tools .msg.warn{color:#c92a2a}
+  /* file タブ fallback(Monaco 不在時)の素 textarea */
   .md-edit{width:100%;max-width:900px;min-height:58vh;box-sizing:border-box;font-family:var(--mono);
     font-size:13px;line-height:1.65;border:1px solid var(--line);border-radius:var(--r);padding:14px;
     background:var(--surface-2);color:var(--ink);resize:vertical}
-  /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 仮想化+シンタックス。要明示高さ。 */
-  .mo-edit,.mo-view{height:72vh;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+  /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── ツールバー無しの全画面エディタ。 */
+  .mo-edit,.mo-view{height:calc(100vh - 130px);min-height:300px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
   .ft-preview.mo-view{padding:0}
-  .ft-html-iframe{width:100%;height:74vh;border:1px solid var(--line);border-radius:var(--r);background:#fff}
-  .md-tools .hint{font-size:11px;color:var(--faint)}
+  .ft-html-iframe{width:100%;height:calc(100vh - 130px);min-height:300px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+  /* 保存の成否だけ出す一時トースト(ツールバーを持たないため)*/
+  .ft-flash{position:absolute;right:28px;top:22px;z-index:20;font-size:12px;padding:5px 12px;border-radius:20px;
+    background:var(--ink);color:#fff;opacity:0;transform:translateY(-4px);transition:opacity .16s,transform .16s;pointer-events:none}
+  .ft-flash.on{opacity:.92;transform:none}
+  .ft-flash.warn{background:#c92a2a}
   /* Workers 節(ADE 統合 stage2)*/
   .sec-hint{font-size:10px;color:var(--faint);font-weight:400}
   .wk-empty{font-size:11.5px;color:var(--faint);padding:4px 16px}
@@ -232,12 +227,6 @@
   .wk-repo{color:var(--faint);font-size:11px;margin-left:auto}
   .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
   .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
-  /* プレビュー ⇄ 編集 の segmented トグル(annotate トグルと同じ発想) */
-  .md-tools .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
-  .md-tools .seg .sg{border:0;border-radius:0;background:var(--surface-2);color:var(--muted);padding:4px 14px}
-  .md-tools .seg .sg + .sg{border-left:1px solid var(--line)}
-  .md-tools .seg .sg.on{background:var(--accent);color:#fff}
-  .md-tools .seg .sg:hover:not(.on){background:var(--hover)}
 
   .code-pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#1b1e26;
     color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
@@ -317,8 +306,8 @@
       <!-- ペイン開閉(owner 2026-07-10「片方のペインを閉じるボタンが欲しい」── 右だけ/中だけで見る)。
            IVY 画面のみ・両方は閉じない(最後の1枚は残す)。状態は localStorage 持続。 -->
       <div class="pane-tgls" id="paneTgls" title="ペインの表示/非表示(片方だけで見る)">
-        <button type="button" class="pane-tgl on" id="paneTglC">中</button>
-        <button type="button" class="pane-tgl on" id="paneTglR">右</button>
+        <button type="button" class="pane-tgl on" id="paneTglC" title="編集面(タブ)を表示/非表示">中</button>
+        <button type="button" class="pane-tgl on" id="paneTglR" title="決定面(grill/logic/review)を表示/非表示 ⌘⇧D">右</button>
       </div>
       <!-- Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
            view 内 Conversation と同じ repo 横断ログ(.ivy/agent-chat.md)を、workbench 本体からも開ける。 -->
@@ -649,32 +638,29 @@
   function monacoReadyOrNull(){
     return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
   }
-  /* file タブ = 普通の IDE エディタ(owner 2026-07-13「プレビューボタンすらいらない・cmd で十分」)。
-     既定は Monaco エディタ。保存 = ⌘S、md/html のプレビューは ⌘⇧V でトグル(rendered markdown /
-     html は iframe レンダ)。code はプレビューなし。編集は draft に保持。保存は /api/savefile
-     (sha 楽観ロック・書ける範囲は HOME 全体)。コマンドパレット/検索/マルチカーソルは Monaco 内蔵。 */
+  /* file タブ = 普通の IDE エディタ(owner 2026-07-13「保存ボタンもヒントもいらない・cmd で十分」)。
+     ツールバーなし ── 全画面エディタ。保存 = ⌘S、md/html プレビュー = ⌘⇧V トグル、コマンド
+     パレット/検索/マルチカーソルは Monaco 内蔵(F1)。保存の成否だけ一時トーストで出す。
+     編集は draft に保持。保存は /api/savefile(sha 楽観ロック・書ける範囲は HOME 全体)。 */
   function renderFileTab(el, tab){
     var editable = fileEditable(tab);
     if (tab._draft == null) tab._draft = tab._src;
     var canPreview = (tab.type === 'md' || tab.type === 'html');
     var mode = tab._mode || 'edit';               // 既定はエディタ(普通の IDE)
-    var hint = editable ? (canPreview ? '⌘S 保存 ・ ⌘⇧V プレビュー' : '⌘S 保存') : '読取専用';
-    el.innerHTML =
-      '<div class="md-tools">' + (editable ? '<button type="button" class="save">保存</button>' : '')
-        + '<span class="msg"></span><span class="sp"></span><span class="hint">' + hint + '</span></div>'
-      + '<div class="ft-preview" style="display:none"></div>'
-      + '<div class="ft-edit mo-edit"></div>';
+    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
-    var msg = el.querySelector('.msg');
-    var saveBtn = el.querySelector('.save');
     var editor = null;
 
+    var flashT = null;
+    function flash(text, warn){        // 一時トースト(ツールバーを持たないので保存の成否だけ瞬間表示)
+      var f = el.querySelector('.ft-flash');
+      if (!f){ f = document.createElement('div'); f.className = 'ft-flash'; el.appendChild(f); }
+      f.textContent = text; f.classList.toggle('warn', !!warn); f.classList.add('on');
+      clearTimeout(flashT); flashT = setTimeout(function(){ f.classList.remove('on'); }, warn ? 4000 : 1400);
+    }
     function curVal(){ return editor ? editor.getValue() : tab._draft; }
     function dirty(){ return curVal() !== tab._src; }
-    function refreshChrome(){
-      if (saveBtn){ saveBtn.disabled = !dirty(); saveBtn.textContent = dirty() ? '保存 ●' : '保存'; }
-    }
     function renderPreview(){
       var src = curVal();
       if (tab.type === 'html'){
@@ -692,7 +678,7 @@
         editor = monaco.editor.create(editEl, { value: tab._draft, language: monacoLang(tab.title), theme: monacoTheme(),
           readOnly: !editable, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
           wordWrap: (tab.type === 'md') ? 'on' : 'off' });
-        editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); refreshChrome(); });
+        editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); });
         // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
@@ -700,7 +686,7 @@
       }).catch(function(){
         editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
         var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
-        ta.addEventListener('input', function(){ tab._draft = ta.value; refreshChrome(); });
+        ta.addEventListener('input', function(){ tab._draft = ta.value; });
         editor = { getValue: function(){ return ta.value; }, focus: function(){ ta.focus(); }, dispose: function(){} };
       });
     }
@@ -716,28 +702,20 @@
       }
     }
     function doSave(){
-      if (!editable || !dirty()) return;
-      if (saveBtn) saveBtn.disabled = true;
-      msg.className = 'msg'; msg.textContent = '保存中…';
+      if (!editable){ return; }
+      if (!dirty()){ flash('変更なし'); return; }
       var content = curVal();
       fetch('/api/savefile', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content})})
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
-          if (res.ok){
-            tab._sha = res.j.sha; tab._src = content; tab._draft = content;
-            msg.className = 'msg'; msg.textContent = '保存した'; refreshChrome();
-            return;
-          }
-          if (res.status === 409){
-            msg.className = 'msg warn'; msg.textContent = 'ディスク上で変わっている(agent が触った?)── 再オープンで読み直して';
-          } else { msg.className = 'msg warn'; msg.textContent = (res.j && res.j.error) || '保存できない'; }
-          refreshChrome();
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); return; }
+          if (res.status === 409){ flash('ディスク上で変わっている(agent が触った?)── 再オープンで読み直して', true); }
+          else { flash((res.j && res.j.error) || '保存できない', true); }
         })
-        .catch(function(){ msg.className = 'msg warn'; msg.textContent = 'server に届かない'; refreshChrome(); });
+        .catch(function(){ flash('server に届かない', true); });
     }
 
-    if (saveBtn) saveBtn.addEventListener('click', doSave);
     // ⌘S 保存 / ⌘⇧V プレビュー(preview モードや fallback textarea でも効くよう capture で拾う)
     el.addEventListener('keydown', function(e){
       var mod = e.metaKey || e.ctrlKey;
@@ -747,7 +725,6 @@
       }
     }, true);
     setMode(mode);
-    refreshChrome();
   }
   function renderTabBody(tab){
     var el = document.createElement('div');
@@ -1565,8 +1542,15 @@
      直前の全画面ボタン(単独タブで開く)は撤去 ── 同じ欲求はこちらで満たす。 */
   (function(){
     var KEY = 'ivy-panes';
-    var st = {c: true, r: true};
-    try { st = JSON.parse(localStorage.getItem(KEY)) || st; } catch (e) {}
+    /* 既定 = 右(決定面)は畳む ── IDE として編集面を全幅に(owner 2026-07-13「中/右を分ける必要ある?」)。
+       決定面(grill/logic/review)は「右」ボタン(⌘⇧D)でワンタッチで出す。差別化の核なので消さずトグルに。
+       v2 移行: 旧既定(両開き)の保存設定は1回だけ新既定へ寄せ、以後のユーザ設定は尊重する。 */
+    var st = {c: true, r: false};
+    try {
+      var saved = JSON.parse(localStorage.getItem(KEY));
+      if (saved && localStorage.getItem('ivy-panes-v2') === '1') st = saved;
+    } catch (e) {}
+    try { localStorage.setItem('ivy-panes-v2', '1'); } catch (e) {}
     var btnC = document.getElementById('paneTglC'), btnR = document.getElementById('paneTglR');
     var elC = document.getElementById('center'), elR = document.getElementById('right'),
         elG = document.getElementById('gutterCR');
@@ -1581,6 +1565,12 @@
     }
     btnC.onclick = function(){ st.c = !st.c; if (!st.c && !st.r) st.r = true; apply(); };
     btnR.onclick = function(){ st.r = !st.r; if (!st.c && !st.r) st.c = true; apply(); };
+    // ⌘⇧D で決定面(右)をトグル ── IDE の副パネル開閉(既定は畳み)
+    document.addEventListener('keydown', function(e){
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd'){
+        e.preventDefault(); st.r = !st.r; if (!st.c && !st.r) st.c = true; apply();
+      }
+    });
     apply();
   })();
   /* ── 差分パネル(前の版から何が変わったか・owner O-prevdiff)── git が版の保管庫。
