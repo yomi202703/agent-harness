@@ -1854,6 +1854,15 @@
       var scoped = window.IVY_SCOPE || null;
       if (scoped && !repos.some(function(rp){ return rp.path === scoped.path; }))
         repos.push({name: scoped.name, path: scoped.path, views: []});
+      // reload で scope を保つ ── 人が Finder/select で開いた dir は REPO_KEY に保存済みだが、それが
+      // /api/repos(marker .git/.ivy 持ち)に無い非マーカー dir(多くの skill フォルダ)だと下の復元で
+      // repos.some に一致せず捨てられ ivy に戻っていた(owner 2026-07-14)。saved を repo として補い、
+      // option と pick の両方に載るようにする(openFolderRoot の一過性合成と同型)。
+      var savedPath = null;
+      try { savedPath = localStorage.getItem(REPO_KEY); } catch (e) {}
+      if (savedPath && savedPath !== '__home' && savedPath.charAt(0) === '/'
+          && !repos.some(function(rp){ return rp.path === savedPath; }))
+        repos.push({name: savedPath.split('/').pop() || savedPath, path: savedPath, views: []});
       repoSelectEl.disabled = false;
       repoSelectEl.innerHTML = '';
       // HOME 全体(1 workspace)── 値 __home は Files ツリーを HOME 根にする(loadRoot(null))。
