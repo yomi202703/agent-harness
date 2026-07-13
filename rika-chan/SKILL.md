@@ -5,11 +5,13 @@ description: repo 保守を1 skill に統合したもの。pre-commit 掃除・t
 
 # rika-chan
 
-## 呼び出し(スコープの決め方 ── main の責務)
+## 呼び出し(スコープと実行体 ── どちらも main)
 
-- 「全部だ」= そのセッションで main が実質触れた repo 全部が対象。各 repo に総合走行(下の全パス固定順)を配る(repo ごとに1 rika-chan 走行・並列可)。対象集合の解決は main が行う ── 会話中にどの repo を編集/commit したかを main が知っている。里香の力を全部解き放つ=触れた全 repo へ一斉に掛ける、の意。
-- 「全部だ」と言わなければ = scope を確定してから走る。曖昧なら質問し返す(どの repo か・総合走行か特定パスか)。単一 repo が文脈で自明ならそれを既定にしてよい。
-- どちらの枝でも 1 repo あたりの実行は下の「走行(固定順)」そのもの。~/.claude を含む repo は worktree を張らない(固定パスを runtime が読む)── 各 repo で typed agent を in-context に配る。
+- 実行体は main 自身。rika-chan は subagent に配らず main の loop で回す。保守は一次資料(doc/memory)を読んで load-bearing か残骸かを判断する仕事で、判断を subagent の要約に落とすと劣化し、cold context の worker は保守側に倒れて自己スキップする(global CLAUDE.md「Do it yourself」の適用)。main は会話文脈(直前の revert・owner がこの session で示した load-bearing の線)を持ったまま走れる。
+- main は各パスの手順(reference/*.md)を Read で読み、この1 context で固定順に通す。探索は step 0 の1回に畳み各パスに再探索させない ── shared exploration の経済は main でそのまま成立する。
+- 「全部だ」= その session で main が実質触れた repo 全部が対象。対象集合の解決は main(どの repo を編集/commit したか会話が知っている)。各 repo の総合走行を main が順に回す。
+- 名指しが無ければ scope を確定してから走る。曖昧なら訊き返す(どの repo か・総合走行か特定パスか)。単一 repo が文脈で自明ならそれを既定にしてよい。
+- subagent/ADE worktree へ配ってよい唯一の枝: 多 repo 跨ぎの純機械 fan-out で並列が要る、または 覗き窓 が要る時だけ。その時も判断パス(skill-shape/claude-md/supersession)は main に残し、判断劣化の代償を承知で使う。実行体 = agents/rika-chan.md。~/.claude を含む repo は固定パスを runtime が読むため worktree を張らない。
 
 repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-7)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 rika-chan がその形を整えない」死に配線を避ける。
 
