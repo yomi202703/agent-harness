@@ -74,6 +74,35 @@ def pending_paths(root: Path, day: date) -> list[Path]:
     return sorted(base.rglob(f"{day.isoformat()}.*.jsonl")) if base.exists() else []
 
 
+def load_lifecycle(root: Path, day: date, limit: int) -> tuple[list[dict[str, Any]], int]:
+    base = root / "00-inbox" / "routed"
+    paths = sorted(base.glob(f"{day.isoformat()}.*.jsonl")) if base.exists() else []
+    events = []
+    for path in paths:
+        with path.open(encoding="utf-8") as handle:
+            for line_number, line in enumerate(handle, 1):
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                payload = json.loads(redact(json.dumps(value.get("payload") or {}, ensure_ascii=False)))
+                events.append(
+                    {
+                        "id": f"lifecycle:{day}:{len(events) + 1}",
+                        "at": value.get("at"),
+                        "device": value.get("device"),
+                        "kind": value.get("kind"),
+                        "entity": value.get("entity"),
+                        "payload": payload,
+                        "source_ref": {"shard": str(path), "line": line_number},
+                    }
+                )
+    sampled = even_sample(events, limit)
+    for index, event in enumerate(sampled, 1):
+        event["id"] = f"lifecycle:{day}:{index}"
+    return sampled, len(events)
+
+
 def load_pending(root: Path, day: date, max_events: int, max_chars: int) -> dict[str, Any]:
     events = []
     for path in pending_paths(root, day):
@@ -100,7 +129,15 @@ def load_pending(root: Path, day: date, max_events: int, max_chars: int) -> dict
     sampled = even_sample(events, max_events)
     for index, event in enumerate(sampled, 1):
         event["id"] = f"event:{day}:{index}"
-    return {"date": day.isoformat(), "mode": "pending-fallback", "events": sampled, "available_events": len(events)}
+    lifecycle, available_lifecycle = load_lifecycle(root, day, max_events)
+    return {
+        "date": day.isoformat(),
+        "mode": "event-fallback",
+        "events": sampled,
+        "available_events": len(events),
+        "lifecycle_events": lifecycle,
+        "available_lifecycle_events": available_lifecycle,
+    }
 
 
 def build_pack(args: argparse.Namespace) -> dict[str, Any]:

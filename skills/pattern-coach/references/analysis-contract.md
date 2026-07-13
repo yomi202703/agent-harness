@@ -5,7 +5,7 @@
 Read the smallest sufficient layer:
 
 1. daily or weekly review;
-2. bounded personal-ops pending events for uncovered days;
+2. bounded personal-ops pending and routed lifecycle events for uncovered days;
 3. cited source slice when a material claim needs verification;
 4. raw transcript only for an explicit audit.
 
