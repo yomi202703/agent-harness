@@ -223,6 +223,15 @@
   .ft-preview.mo-view{padding:0}
   .ft-html-iframe{width:100%;height:74vh;border:1px solid var(--line);border-radius:var(--r);background:#fff}
   .md-tools .hint{font-size:11px;color:var(--faint)}
+  /* Workers 節(ADE 統合 stage2)*/
+  .sec-hint{font-size:10px;color:var(--faint);font-weight:400}
+  .wk-empty{font-size:11.5px;color:var(--faint);padding:4px 16px}
+  .wk-row{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 9px 5px 16px;border-radius:var(--r-sm);cursor:pointer}
+  .wk-row:hover{background:var(--hover)}
+  .wk-name{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
+  .wk-repo{color:var(--faint);font-size:11px;margin-left:auto}
+  .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
+  .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
   /* プレビュー ⇄ 編集 の segmented トグル(annotate トグルと同じ発想) */
   .md-tools .seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
   .md-tools .seg .sg{border:0;border-radius:0;background:var(--surface-2);color:var(--muted);padding:4px 14px}
@@ -331,8 +340,12 @@
         <h2>Files</h2>
         <div id="filesTree"></div>
       </div>
-      <!-- Agents 節は撤去(owner 2026-07-08「注記画面で shell/terminal は操作しない」)──
-           agent/worktree/端末の操作は ADE 画面(🐋)に一本化。注記画面は見る・刺すだけ。 -->
+      <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
+           クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
+      <div class="pane-section" data-k="左:Workers">
+        <h2>Workers <span class="sec-hint">🐋 ADE</span></h2>
+        <div id="workersList"></div>
+      </div>
     </div>
     <div id="center">
       <div id="centerRoot" data-k="中:タブ"></div>
@@ -1172,10 +1185,43 @@
     document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
     if (s === 'ade' && window.AdeScreen) { window.AdeScreen.show(); }
     else if (s === 'work' && window.AdeScreen && window.AdeScreen.hide) { window.AdeScreen.hide(); }
+    if (s === 'work') { try { renderWorkers(); } catch (e) {} }
     var sw = document.getElementById('screenSwitch');
     if (sw) sw.textContent = (s === 'ade') ? '🐋 ADE → 📝 IDE' : '📝 IDE → 🐋 ADE';
   }
   function toggleScreen(){ setScreen(screen === 'ade' ? 'work' : 'ade'); }
+  /* ADE 統合 stage2: IDE 左サイドバーの Workers 節 ── ADE の worktree/worker を出し、クリックで
+     ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。ADE 非表示でも poll は回る。 */
+  function renderWorkers(){
+    var host = document.getElementById('workersList');
+    if (!host) return;
+    var A = window.ADE;
+    if (!A || !A.model){ host.innerHTML = '<div class="wk-empty">ADE 未ロード</div>'; return; }
+    var projects = A.model() || {};
+    var rows = [];
+    Object.keys(projects).forEach(function(r){
+      var p = projects[r];
+      Object.keys(p.worktrees).forEach(function(wkey){
+        var w = p.worktrees[wkey];
+        if (w.primary) return;
+        rows.push({wkey: wkey, name: (w.branch || wkey.split('/').pop()), repo: p.name, agents: w.agents || []});
+      });
+    });
+    if (!rows.length){ host.innerHTML = '<div class="wk-empty">worktree なし ── 🐋 で worker を spawn</div>'; return; }
+    host.innerHTML = rows.map(function(row){
+      var dots = row.agents.map(function(a){ return '<span class="wk-dot wk-' + escHtml(a.state || 'idle') + '"></span>'; }).join('');
+      return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" title="' + escHtml(row.wkey) + '">' +
+        '<span class="wk-name">' + escHtml(row.name) + '</span>' +
+        '<span class="wk-repo">' + escHtml(row.repo) + '</span>' + dots + '</div>';
+    }).join('');
+    Array.prototype.forEach.call(host.querySelectorAll('.wk-row'), function(elx){
+      elx.addEventListener('click', function(){
+        var wkey = elx.getAttribute('data-wkey');
+        setScreen('ade');
+        if (window.ADE.select) window.ADE.select(wkey); else window.ADE._deepSel = wkey;
+      });
+    });
+  }
   // 浮きスイッチ(両画面で見える・小さく右下)── 完全統合までの導線
   (function(){
     var sw = document.createElement('button');
@@ -1193,7 +1239,15 @@
     }
   });
   // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
-  setTimeout(function(){ try { setScreen(screen); } catch (e) {} }, 0);
+  setTimeout(function(){
+    try { setScreen(screen); } catch (e) {}
+    // ADE 統合: state poll を起動時から回し(ADE 未表示でも worktree を出す)、更新のたび Workers 節を描く
+    try {
+      if (window.ADE && window.ADE.ensurePolling) window.ADE.ensurePolling();
+      if (window.ADE) window.ADE.onState = function(){ if (screen === 'work') renderWorkers(); };
+      renderWorkers();
+    } catch (e) {}
+  }, 0);
 
   /* ── Cmd+数字でタブ切替(orca の作法)── 対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){

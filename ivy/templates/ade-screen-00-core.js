@@ -241,6 +241,7 @@ A.stateLabel = function(st){
 function poll(){
   api('state').then(function(s){
     A.state = s;
+    if (A.onState){ try { A.onState(s); } catch (e){} }   // IDE(work 画面)の Workers 節へ通知(ADE 非表示でも)
     try {
       if (A._deepSel){ var d = A._deepSel; A._deepSel = null; A.select(d); }
       else pruneSel();
@@ -346,8 +347,16 @@ function mount(){
   /* view 切替ボタン(orca の activeView: terminal/tasks/automations/activity) */
   renderViewBtns();
   A.installKeys();     // 20-tabs が定義
-  poll();
+  A.ensurePolling();
 }
+/* state poll を1回だけ起動(冪等)── IDE(work 画面)からも呼べる。ADE 統合で IDE サイドバーの
+   Workers 節が worktree/worker を出すため、mount(ADE 表示)を待たず state を回す(描画は mounted
+   /visible ガードで抑止・2026-07-13)。 */
+A.ensurePolling = function(){
+  if (A._pollStarted) return;
+  A._pollStarted = true;
+  poll();
+};
 function renderViewBtns(){
   var defs = [['terminal','square-terminal','Workspace'],['tasks','list-checks','Tasks'],
               ['automations','calendar-clock','Automations']];
