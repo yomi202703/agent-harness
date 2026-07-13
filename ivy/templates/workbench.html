@@ -130,6 +130,10 @@
 
   /* ── 中央タブ(2026-07-09 二分木化: leaf ごとに tabstrip+content・split は .csplit)── */
   #centerRoot{flex:1;min-height:0;min-width:0;display:flex}
+  /* 単一ペイン(分割なし)= #centerRoot 直下の .cpane/.csplit は .cnode の外に居るため
+     .cnode>* の flex:1 が効かず、中の iframe が既定 300px 幅にしぼんでいた(右の大余白の原因)。
+     直下の子にも伸長を与えて中央を必ず埋める(owner 2026-07-13「1画面の時に変な余白」)。 */
+  #centerRoot>.cpane,#centerRoot>.csplit,#centerRoot>.cnode{flex:1 1 0;min-width:0;min-height:0}
   .csplit{flex:1;min-width:0;min-height:0;display:flex}
   .crow{flex-direction:row}
   .ccol{flex-direction:column}
@@ -137,7 +141,16 @@
   .cnode>*{flex:1;min-width:0;min-height:0}
   .cpane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--card)}
   .cpane.cur .tabstrip{background:#eef1fc}
+  /* 中央が空の時の案内 ── Cursor の empty state 風(中央マーク + キーキャップ付きヒント一覧)。 */
   .center-empty{flex:1;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12.5px;letter-spacing:.2px}
+  .ide-empty{display:flex;flex-direction:column;align-items:center;gap:24px;user-select:none}
+  .ide-mark{font-size:58px;line-height:1;color:var(--line);filter:drop-shadow(0 2px 0 var(--line-2))}
+  .ide-hints{display:flex;flex-direction:column;gap:10px;min-width:300px}
+  .ide-hint{display:flex;align-items:center;font-size:13px;color:var(--faint)}
+  .ide-hint>.lb{flex:1}
+  .ide-hint .kc{margin-left:6px;min-width:20px;text-align:center;font-size:11px;color:var(--muted);
+    background:var(--surface-2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;
+    padding:2px 7px;font-family:var(--mono);letter-spacing:0}
   .tabstrip{display:flex;align-items:stretch;background:var(--surface-2);border-bottom:1px solid var(--line);flex:0 0 auto;min-height:34px;transition:background .14s var(--ease)}
   .tabbar{display:flex;overflow-x:auto;flex:1 1 auto;min-width:0}
   /* タブ DnD: drag 中は iframe にイベントを食わせない+各ペインに5ゾーンの受け皿 */
@@ -259,7 +272,11 @@
   .send{display:none}
   .strike-save{right:auto;left:14px}
 
-  footer{padding:7px 16px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card);letter-spacing:.1px;line-height:1.5}
+  /* ステータスバー ── Cursor 風の細い下帯(左=案内・右=モード表示)。 */
+  footer{display:flex;align-items:center;gap:12px;padding:0 14px;height:26px;color:var(--muted);
+    font-size:11.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card);letter-spacing:.1px}
+  footer .sb-l{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  footer .sb-r{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
   /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
   body.ade-on footer{display:none}
   /* 刺しの表示・送信は Conversation(💬)一本(owner 2026-07-13「左下にも出るのが二重」)──
@@ -359,7 +376,10 @@
        中タブに同居させると 1:2 でギチギチになるため独立させた(owner 2026-07-08)。 -->
   <div id="adeScreen" style="display:none"></div>
 </main>
-<footer>✎ 刺す(端末の左)で刺しモード ON → タブ内で範囲選択/クリックすると刺しカードが出る・Option+選択でもカード・Queue で刺しは Conversation(💬)へ・送信で自由文と一緒に届く・タブはドラッグで分割/移動</footer>
+<footer>
+  <span class="sb-l">✎ 刺す(端末の左)で刺しモード → タブ内で範囲選択/クリックすると刺しカードが出る・Option+選択でも・Queue で 💬 Conversation へ・タブはドラッグで分割</span>
+  <span class="sb-r" id="sbMode">Ivy · IDE</span>
+</footer>
 <script>
 /* Ivy アプリ本体 — layout(ドラッグ幅・collapse)/ Views・Files 左バー / 中央タブ / 右 grill / 画像 D&D。
    刺し層(次の <script>)とは別経路 ── こちらはワークベンチの通常操作。 */
@@ -1002,7 +1022,14 @@
     centerRootEl.innerHTML = '';
     if (!lay) {
       curLeaf = null; leafCount = 0;
-      centerRootEl.innerHTML = '<div class="center-empty">☰ の Files からファイルを開く</div>';
+      centerRootEl.innerHTML = '<div class="center-empty"><div class="ide-empty">' +
+        '<div class="ide-mark">◈</div><div class="ide-hints">' +
+        '<div class="ide-hint"><span class="lb">ファイルを開く</span><span class="kc">☰</span></div>' +
+        '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
+        '<div class="ide-hint"><span class="lb">Conversation</span><span class="kc">💬</span></div>' +
+        '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +
+        '<div class="ide-hint"><span class="lb">コマンドパレット(タブ内)</span><span class="kc">F1</span></div>' +
+        '</div></div></div>';
       return;
     }
     var leaves = [];
