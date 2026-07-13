@@ -230,6 +230,11 @@
   .tab-fs{position:absolute;top:8px;right:14px;z-index:6;background:rgba(22,24,29,.72);color:#fff;border:0;
     border-radius:var(--r-sm);font-size:13px;line-height:1;padding:5px 8px;cursor:pointer;opacity:.5}
   .tab-fs:hover{opacity:1}
+  /* どのファイルタブでも見境なく刺せる「✎ 刺す」ボタン(右上・全ファイル共通) */
+  .tab-strike{position:absolute;top:8px;right:14px;z-index:6;background:var(--accent);color:#fff;border:0;
+    border-radius:var(--r-sm);font-size:12px;line-height:1;padding:6px 11px;cursor:pointer;opacity:.85;
+    box-shadow:0 2px 8px var(--accent-ring)}
+  .tab-strike:hover{opacity:1}
   /* 全画面 annotate オーバーレイ */
   #fsView{position:fixed;inset:0;z-index:10050;background:var(--bg);display:none;flex-direction:column}
   #fsView.open{display:flex}
@@ -365,6 +370,15 @@
     // view 内のファイル参照リンク(gen=11 data-open)── 中央タブに実ファイルを開く
     if (ev.data && ev.data.ivy === 'open' && typeof ev.data.path === 'string') {
       openFile(ev.data.path, ev.data.path.split('/').pop());
+    }
+    // レンダした html プレビュー(sandbox iframe)の「刺す」橋 ── 選択の引用を親の刺しキューへ。
+    // 特殊配線なし: {file, quote} を受けて ivyQueueStrike → pill → Conversation → agent(2026-07-13)。
+    if (ev.data && ev.data.__ivyStrike && window.ivyQueueStrike) {
+      var q = (ev.data.quote || '').trim();
+      if (!q) return;
+      var qs = q.length > 240 ? q.slice(0, 240) + '…' : q;
+      var nt = (ev.data.note && ev.data.note.trim() ? ev.data.note.trim() + '\n' : '') + '> ' + qs.replace(/\n/g, '\n> ');
+      window.ivyQueueStrike((ev.data.file || 'html') + ' (rendered)', nt);
     }
   });
 
@@ -598,6 +612,25 @@
   function monacoReadyOrNull(){
     return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
   }
+  /* レンダした html プレビューに「✎ 刺す」ボタンを注入する橋 ── 任意 html でも annotate できる。
+     選択 → メモ → parent.postMessage({__ivyStrike,file,quote,note})。特殊配線なし・送信は Conversation。
+     ※ 外側 script を壊さないため、閉じタグは必ずバックスラッシュ付きで書く(下の文字列参照)。 */
+  function strikeBridge(filePath){
+    var fp = JSON.stringify(filePath || 'html');
+    return '<script>(function(){' +
+      'function mk(){' +
+        'if(document.getElementById("__ivyStrikeBtn"))return;' +
+        'var b=document.createElement("button");b.id="__ivyStrikeBtn";b.textContent="✎ 刺す";' +
+        'b.setAttribute("style","position:fixed;top:8px;right:8px;z-index:2147483647;background:#4c6ef5;color:#fff;border:0;border-radius:8px;padding:6px 11px;font:12px -apple-system,sans-serif;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.35)");' +
+        'b.onclick=function(){var q=String((window.getSelection&&window.getSelection())||"");' +
+          'if(!q.trim()){alert("範囲を選択してから刺す");return;}' +
+          'var note=prompt("この引用へのメモ(空でも可):","");if(note===null)return;' +
+          'parent.postMessage({__ivyStrike:1,file:'+fp+',quote:q,note:note},"*");' +
+          'b.textContent="✓ 刺した";setTimeout(function(){b.textContent="✎ 刺す";},1200);};' +
+        'document.body.appendChild(b);}' +
+      'if(document.body)mk();else document.addEventListener("DOMContentLoaded",mk);' +
+    '})();<\/script>';
+  }
   /* file タブ = 普通の IDE エディタ(owner 2026-07-13「保存ボタンもヒントもいらない・cmd で十分」)。
      ツールバーなし ── 全画面エディタ。保存 = ⌘S、md/html プレビュー = ⌘⇧V トグル、コマンド
      パレット/検索/マルチカーソルは Monaco 内蔵(F1)。保存の成否だけ一時トーストで出す。
@@ -608,10 +641,15 @@
     var canPreview = (tab.type === 'md' || tab.type === 'html');
     // 既定: html はレンダ表示(⌘⇧V でソース)/ それ以外はエディタ(普通の IDE)。owner 2026-07-13。
     var mode = tab._mode || (tab.type === 'html' ? 'preview' : 'edit');
-    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
+    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>' +
+      '<button type="button" class="tab-strike" title="選択を刺す(⌘⇧K)">✎ 刺す</button>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
+    var strikeBtn = el.querySelector('.tab-strike');
     var editor = null;
+    // どのファイルでも見境なく刺せる(owner 2026-07-13)── 全ファイルタブに「✎ 刺す」を出す。
+    // Monaco(edit)は選択→ここが処理、html レンダ(preview)は iframe 内の橋ボタンが処理する。
+    strikeBtn.addEventListener('click', function(){ if (editor) strikeSelection(editor); });
 
     var flashT = null;
     function flash(text, warn){        // 一時トースト(ツールバーを持たないので保存の成否だけ瞬間表示)
@@ -626,10 +664,12 @@
       var src = curVal();
       if (tab.type === 'html'){
         previewEl.innerHTML = '';
-        // allow-scripts で中の JS を動かす(canvas/チャート等が正しく描かれる)。allow-same-origin は
-        // 付けない ── srcdoc は null origin 隔離のまま親に触れない(owner 2026-07-13「コードのまま出るのは NG」)。
-        var ifr = document.createElement('iframe'); ifr.className = 'ft-html-iframe'; ifr.setAttribute('sandbox', 'allow-scripts allow-popups allow-forms');
-        ifr.srcdoc = src; previewEl.appendChild(ifr);
+        // allow-scripts で中の JS を動かす(canvas/チャート等)。allow-same-origin は付けない ──
+        // null origin 隔離のまま。allow-modals は「刺す」橋の prompt 用。親には postMessage で届く。
+        var ifr = document.createElement('iframe'); ifr.className = 'ft-html-iframe';
+        ifr.setAttribute('sandbox', 'allow-scripts allow-modals allow-popups allow-forms');
+        ifr.srcdoc = src + strikeBridge(tab.path);   // レンダ html に「✎ 刺す」ボタンを注入
+        previewEl.appendChild(ifr);
       } else {                                    // md
         previewEl.innerHTML = '<div class="md-body">' + mdRender(src) + '</div>';
       }
@@ -664,10 +704,12 @@
       if (m === 'edit'){
         ensureEditor();
         editEl.style.display = ''; previewEl.style.display = 'none';
+        strikeBtn.style.display = '';                 // Monaco 選択を刺す
         if (editor && editor.focus) editor.focus();
       } else {
         renderPreview();
         editEl.style.display = 'none'; previewEl.style.display = '';
+        strikeBtn.style.display = 'none';             // preview は iframe 内の橋ボタンが刺す
       }
     }
     /* 汎用刺し ── Monaco の選択範囲を「file:行 + 引用 + メモ」として刺しキューへ。特殊配線なし:
