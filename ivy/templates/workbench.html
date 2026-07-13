@@ -649,6 +649,12 @@
         // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
+        // 汎用刺し(owner 2026-07-13): 範囲選択 → その引用を agent へ。刺し = {file+行, 引用, メモ}。
+        // 配線不要 ── 既存の刺しキュー(window.ivyQueueStrike)→ pill → Conversation → agent に相乗り。
+        editor.addAction({ id: 'ivy.strike', label: '刺す ── この引用を agent へ(⌘⇧K)',
+          contextMenuGroupId: 'ivy', contextMenuOrder: 1,
+          keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
+          run: function(ed){ strikeSelection(ed); } });
         if (mode === 'edit') editor.focus();
       }).catch(function(){
         editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
@@ -667,6 +673,21 @@
         renderPreview();
         editEl.style.display = 'none'; previewEl.style.display = '';
       }
+    }
+    /* 汎用刺し ── Monaco の選択範囲を「file:行 + 引用 + メモ」として刺しキューへ。特殊配線なし:
+       どのテキストファイルでも成立し、送信は Conversation(既存の sink)一本。 */
+    function strikeSelection(ed){
+      var sel = ed.getSelection();
+      var quote = (sel ? ed.getModel().getValueInRange(sel) : '').replace(/\s+$/, '');
+      if (!quote.trim()){ flash('範囲を選択してから ⌘⇧K で刺す'); return; }
+      var ls = sel.startLineNumber, le = sel.endLineNumber;
+      var key = tab.path + ':L' + ls + (le !== ls ? '-L' + le : '');   // 対象ファイル+行 = 引用の在り処
+      var userNote = window.prompt('この引用への指摘・メモ(空でも可・引用は自動で付く):', '');
+      if (userNote === null) return;                                   // キャンセル
+      var qshort = quote.length > 240 ? quote.slice(0, 240) + '…' : quote;
+      var note = (userNote.trim() ? userNote.trim() + '\n' : '') + '> ' + qshort.replace(/\n/g, '\n> ');
+      if (window.ivyQueueStrike){ window.ivyQueueStrike(key, note); flash('刺した ── 💬 Conversation で送信'); }
+      else flash('刺しキューが無い', true);
     }
     function doSave(){
       if (!editable){ return; }
