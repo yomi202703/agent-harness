@@ -399,8 +399,11 @@
 <header class="top">
   <div class="top-row">
     <div class="top-left">
-      <!-- 左上の ☰+repo ドロップダウンは撤去(owner 2026-07-13「この左上いらない・Finder を開く文字ボタンを」)。
-           repo select は検索/spawn/chat のスコープを裏で駆動するので DOM には残し非表示にする。 -->
+      <!-- 左上の repo ドロップダウンは撤去(owner 2026-07-13)。repo select は検索/spawn/chat の
+           スコープを裏で駆動するので DOM には残し非表示にする。
+           サイドバー開閉 ☰ は常設 ── 閉じると ✕ もサイドバーごと消えて ⌘B しか無く再表示できなく
+           なる不具合(owner 2026-07-14)の恒久 affordance。閉じている時でも押せる。 -->
+      <button type="button" id="sideToggle" class="rescan-btn" title="サイドバー開閉(⌘B)">☰</button>
       <button type="button" id="pickFolderBtn" class="rescan-btn" title="Finder でフォルダを開く(そのフォルダを Files の根にする)">📂 Finderを開く</button>
       <select id="repoSelect" class="repo-select" style="display:none" title="scope(非表示)"></select>
     </div>
@@ -508,6 +511,8 @@
   function applyLayout(){
     leftEl.classList.toggle('open', !!layout.leftOpen);
     leftGutter.style.display = layout.leftOpen ? 'block' : 'none';   // gutter は左が開いている時だけ
+    var st = document.getElementById('sideToggle');                 // 常設トグルに開閉状態を映す
+    if (st) st.classList.toggle('on', !!layout.leftOpen);
   }
   applyLeftWidth();
   /* 左 explorer の幅ドラッグ(owner 2026-07-14)── 中央 gutter と同じ挙動・幅は layout に保存。 */
@@ -541,6 +546,7 @@
   }
   applyLayout();
   document.getElementById('leftCollapse').addEventListener('click', toggleLeft);
+  document.getElementById('sideToggle').addEventListener('click', toggleLeft);   // 常設 ☰(閉じていても押せる)
 
   /* ── 送信は各 view の右下1個(owner 刺し 2026-07-07)──
      view の送信成功が親へ 'ivy:sent' を撒く → workbench は自分の自由記述を相乗りで流す
