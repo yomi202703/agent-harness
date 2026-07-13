@@ -28,7 +28,7 @@ global CLAUDE.md「Writing prompts for LLM executors」に従う:
 - dispatch する opus agent は model を明示的に opus に固定する(global CLAUDE.md「Do it yourself」── session model を継がせない・Fable agent は NG)。
 
 ## 出力
-- `<repo>/grill/<topic>.md`(md)。terse なノード(問い + 短く2行まで)。全枝を一度に。厳選しない。
+- `<repo>/_dev/grill/<topic>.md`(md)。terse なノード(問い + 短く2行まで)。全枝を一度に。厳選しない。
 - 些細で可逆な選択は問いにせず、答え済みノードとして見せる。
 
 ## 実装状況

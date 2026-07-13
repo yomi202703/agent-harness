@@ -1,16 +1,11 @@
 ---
 name: grill
-description: 作る前の「何を決めるか」を、複数 opus agent と main で網羅的に鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = N体の opus agent が視点を散らして「最も危うい問い」を独立生成し、main が網羅の穴を埋め・重複を畳み・gate 先行で1本の md 問い木にする(推し禁止・履歴つき)。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。出力は md(html にしない・わかりづらい表現を避ける)。plan は grill/ フォルダに溜まる durable な役(四役の次の役として立てる方向・owner 2026-07-13)で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。役の定義と repo-shape に波及する大改修のため段階導入(骨子→実装→dogfooding→doctrine 改訂)。トリガ: "/grill"・"詰めて"・"問いを立てて"・"plan を立てて"・設計に詰まった時。実装対象を自分で決める skill ではない(問いと計画を作る skill)。
+description: 作る前の「何を決めるか」を、複数 opus agent と main で網羅的に鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = N体の opus agent が視点を散らして「最も危うい問い」を独立生成し、main が網羅の穴を埋め・重複を畳み・gate 先行で1本の md 問い木にする(推し禁止・履歴つき)。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。出力は md(html にしない・わかりづらい表現を避ける)。plan は _dev/plan/ に溜まる durable な役(四役の次の役として立てる方向・owner 2026-07-13)で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。役の定義と repo-shape に波及する大改修のため段階導入。トリガ: "/grill"・"詰めて"・"問いを立てて"・"plan を立てて"・設計に詰まった時。実装対象を自分で決める skill ではない(問いと計画を作る skill)。
 ---
 
 # grill
 
 作る前に「何を決めるか」を鍛造し、詰めきった問いから yolo で走れる plan まで落とす。設計をストレステストしたい・詰まっている・「そもそも要るのか」を問う時に開く。いま動く仕組みの説明は ivy の logic genre、判定結果の一覧は review genre。この skill は「問いを立てて詰め、plan にする」ところだけを持つ。
-
-## なぜ独立させるか
-- 問い鍛造は単一 agent の思考では網羅が漏れる。視点を散らした複数 opus + main の統合で「最も危うい問い」を取りこぼさないのが肝。
-- 詰めきった問いは plan の材料。厳密な plan(phase + 失敗時の代替)が無いと AI は yolo で走れず、エスカレーション常態になる。grill → plan を1つの思想として持つ。
-- 出力は md で十分。html の様式ハーネスは logic/review 向き。問いと計画は平易な md が最も読める(わかりづらい表現を完全に避ける前提)。
 
 ## パイプライン(3段)
 1. forge(問い鍛造)── 枠 or 詰まった設計を入力に、N体の opus agent が独立に「この設計で最も危うい問い」を起こす(視点を散らす)。手順は reference/forge.md。
@@ -34,15 +29,10 @@ description: 作る前の「何を決めるか」を、複数 opus agent と mai
 - 先にコードを読む。何が変わるか・呼び出し元・直近の decisions/TODO を自分で調べ、なぜこの仕事が始まったかを事実から再構成する。探せば分かることを人に訊かない。
 
 ## 出力の置き場
-- 問い木: `<repo>/grill/<topic>.md`(md・append で答えを残す・畳んで消さない)。
-- plan: `<repo>/plan/<topic>.md`(md・phase + 失敗代替)。
+- 問い木: `<repo>/_dev/grill/<topic>.md`(md・append で答えを残す・畳んで消さない)。
+- plan: `<repo>/_dev/plan/<topic>.md`(md・phase + 失敗代替)。
+- 置き場は _dev 配下(governance/planning の working doc は _dev に集約・owner 2026-07-13)。人は ivy で _dev の md を直接開いて刺す/編集する(全 repo 対応で _dev も辿れる)。
 - 人が答える面は ivy(汎用刺しで md をそのまま刺せる)。この skill は生成側・ivy は読む/刺す面。
-
-## 四役との関係(grill/ を新しい役へ ── 大改修・段階的)
-- 方向(owner 2026-07-13 mid-turn 修正): 四役の次の durable な役として `grill/` フォルダを設け、そこに plan を書き足していく。当初の「plan は別成果物・四役不変」から、grill/ を役として立てる方向へ上げた。
-- TODO は「次にやること」の単一ソースのまま(反転しない)。plan は grill/ に溜まる上流の durable 資料で、TODO はそこから切り出した実行断片。真実は TODO 側。
-- これは global CLAUDE.md の documentation governance(役の定義)と rika-chan の repo-shape(repo ツリー整形)まで波及する大改修 ── 一度には入れない。この skill の骨子 → 実装 → dogfooding(ivy 自身で1周)→ その実測を踏まえて global doctrine と repo-shape を改訂、の順で進める。
-- 決着した問い木の知見は decisions 台帳へ。plan は将来の作業を生む参照として grill/ に残す。
 
 ## 実装状況(骨子)
 - この skill は現状 骨子(方法論 + 出力契約)。多 agent 配線(forge の N体 opus 実行)と plan compiler の実装は次段。
