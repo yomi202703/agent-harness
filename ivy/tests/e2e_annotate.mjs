@@ -9,8 +9,9 @@ import { join } from 'node:path';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const PORT = 9345;
 const IVY = 'http://localhost:8090/ivy';
-// 既定は ivy 自身の TODO.md(~ 相対 ── 絶対ホームパスを埋め込まない)。第1引数で上書き可。
-const FILE = process.argv[2] || join(homedir(), '.claude/skills/ivy/TODO.md');
+// 既定は ivy 自身の _dev/TODO.md(~ 相対 ── 絶対ホームパスを埋め込まない・四役で TODO は _dev 配下)。
+// 第1引数で上書き可。実在する md を渡すこと(不在だと external-pane に落ちて Monaco が出ない)。
+const FILE = process.argv[2] || join(homedir(), '.claude/skills/ivy/_dev/TODO.md');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
