@@ -1,28 +1,26 @@
-# CLAUDE.md: Ivy(統合ワークベンチ)作業スコープ
-
 ここは Ivy stream の作業ホーム。ivy は単体完結 skill(render/serve/刺し層/rebake を自前・他 skill を実行時に参照しない。外部口は lavish-axi と ttyd/tmux/claude CLI のみ)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
 ## セッション開始時に必ず
-- server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`(serve.sh が cwd を .ivy に固定する ── 手で cd して立てると ROOT がずれ /file 404 で poll が死ぬ)。ADE daemon(:8123)は /api/ade/* が自動で立てる。
+- server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ADE daemon(:8123)は /api/ade/* が自動で立てる。
 - watcher 2本を harness 追跡の background task で張り直す(session と共に死ぬ・nohup 切り離しは exit が通知されず沈黙する):
   - `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh` ── 引数なしで ivy 自身の .ivy 1ディレクトリだけ。他 repo は横取りしない(各 repo の session が引数付きで自分の分を張る)。
   - `sh ~/.claude/skills/ivy/scripts/watch_idle.sh` ── worker のターン終端(idle='waiting')と stall(working のまま既定30分無イベント)で起きる。worker は完了/質問を専用コマンドで報せない ── ターンが終われば main が transcript+差分を読んで triage する(2026-07-09 夜5)。main が並走している気配(自分の知らない worker が state に居る)があれば、spawn に body.owner を付けて `OWNER=<tag>` で張る(2026-07-10)。
 - 開始時点で非空の自 strikes は startup で畳む(watcher は既存内容を watch しない): 読む → 畳む → 0 バイトに戻す → watcher 再起動。
-- 読み順: STATUS.md → TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
+- 読み順: _dev/STATUS.md → _dev/TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 
 ## 器の不変条件(次の session が間違える所)
-- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、worker preamble(spawn が prompt に自動前置する定型枠)= worker-preamble.md、読む面の基礎様式+部品 kit = view-style.css(ivy:view-style マーカーへ rebake が焼き込む・詳細 reference/view-style.md)、読む面の禁則 registry(機械可読)= view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・id/severity/detector/alternative・詳細 reference/design.md)、view の見本 = view-editorial.html(読む資料)/ view-deck.html(会議資料)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。新規 view は必ず見本のコピーから(様式の原則・禁則台帳・4層ハーネス = reference/design.md ── 見た目への owner 刺しを直したら同 commit で禁則に1行足す)。canonical ファイルのコメントにマーカーの逐語文字列を書かない(bugs/2026-07-10 rebake 破壊)。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
+- canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、ADE 画面 = ade-icons.js + ade-screen-*.js、worker preamble(spawn が prompt に自動前置する定型枠)= worker-preamble.md、読む面の基礎様式+部品 kit = view-style.css(ivy:view-style マーカーへ rebake が焼き込む・詳細 reference/view-style.md)、読む面の禁則 registry(機械可読)= view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・id/severity/detector/alternative・詳細 reference/design.md)、view の見本 = view-editorial.html(読む資料)/ view-deck.html(会議資料)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。新規 view は必ず見本のコピーから(様式の原則・禁則台帳・4層ハーネス = reference/design.md ── 見た目への owner 刺しを直したら同 commit で禁則に1行足す)。canonical ファイルのコメントにマーカーの逐語文字列を書かない。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
 - ade/vendor/ は orca の逐語 vendoring ── 改変禁止。翻訳・修正は vendor の外(runtime.ts / server.ts / stores.ts)。再生成は scripts/vendor_orca.py。
 - ade/ を編集したら daemon を kill(常駐が古いコードを握る): `kill $(cat ~/.ivy-ade/daemon.pid)` → 次の /api/ade/* が立て直す。同様に ivy-serve.py を編集したら :8090 を立て直す。
 - 生成状態(.ivy/*.seen.html / *.layout.json / attachments / __pycache__)は commit しない(.gitignore 済み)。view 本体(.ivy/*.html)は commit する(人の面 ── 意図的例外)。
 - テストは tests/(.ivy/gate.sh = node tests/e2e_fake.ts + guard_fake.ts が安価な green ゲート・e2e_runtime は実 worktree を作るため gate 外)。
 
 ## 人の面(注記画面)の規約
-- live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。決着した単発決定は narrative/ へ凍結して live から外す。
+- live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(_dev/TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。決着した単発決定は narrative/ へ凍結して live から外す。
 - agent の返答面 = agent チャット面(.ivy/agent-chat.md・追記のみ・人の送信は POST /api/chatappend)。端末回答は最小限にし、返答はチャット面へ畳む。
-- lavish 口: 1枚の view の刺し loop は lavish-axi(外部 MIT CLI)に委ねられる。agent 側は `npx -y lavish-axi poll <view 絶対パス>` を background task で張り、feedback を木に畳んでから `--agent-reply` で返す。owner が End session したら再 open しない。
+- lavish 口: 1枚の view の刺し loop は lavish-axiに委ねられる。agent 側は `npx -y lavish-axi poll <view 絶対パス>` を background task で張り、feedback を木に畳んでから `--agent-reply` で返す。owner が End session したら再 open しない。
 
-## AI の面(ADE)の規約 ── 操作者は main・人は覗き窓
+## AI の面(ADE)の規約
 - worker への配り方(タスク固有の目的だけ書く・定型枠は preamble 自動前置)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
 - 回収の起床(idle-trigger・2026-07-09 夜5): worker は完了/質問を専用コマンドで報せない ── 普段の Claude としてターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす。main は worker の transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読んで三択で捌く: adopt / 追加指示(/steer)/ 出力の最後に書かれた詰まり・質問に答える。重要な判断は decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳んでから worker へ返す。ask/worker_done protocol と gate 自動生成の配線は撤去した(decisions 2026-07-09 夜5)。
 - worker の既定モデルは opus(spawn/run の body.model で上書き可)。
@@ -32,7 +30,7 @@
 - 成果物更新のたびに commit ── ドキュメント更新と commit を同一化する。号令を待たない。TODO を更新したら木も更新する。
 
 ## 四役の置き場
-- TODO = TODO.md / STATUS = STATUS.md / decisions = _dev/decisions.md(追記のみ)/ 設計(保守)= _dev/architecture.md / 凍結 = narrative/ と _dev/archive/ / bugs = bugs/(1件1md・修正しても消さない)。
+- TODO = _dev/TODO.md / STATUS = _dev/STATUS.md / decisions = _dev/decisions.md(追記のみ)/ 設計(保守)= _dev/architecture.md / 凍結 = narrative/ と _dev/archive/ / bugs = bugs/(1件1md・修正しても消さない)/ grill(役)= grill/(作る前に決める問い木・plan ── grill skill の出力先。owner 2026-07-13「四役の次の役」)。_dev は gitignore(governance は on-disk 運用)・grill/ と bugs/ と narrative/ は tracked(人が読む面)。
 
 ## 生きている外部ポインタ(移設せず辿る)
 - 凍結済みの単発決定 → narrative/(workbench-name・physical-fold・grill-count)
