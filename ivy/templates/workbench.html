@@ -303,12 +303,7 @@
     </div>
     <!-- IVY(注記)と ADE は別 URL(/​<repo> と /ade)── 同一ページ内トグルは廃止(owner 2026-07-11)。 -->
     <div class="top-actions">
-      <!-- ペイン開閉(owner 2026-07-10「片方のペインを閉じるボタンが欲しい」── 右だけ/中だけで見る)。
-           IVY 画面のみ・両方は閉じない(最後の1枚は残す)。状態は localStorage 持続。 -->
-      <div class="pane-tgls" id="paneTgls" title="ペインの表示/非表示(片方だけで見る)">
-        <button type="button" class="pane-tgl on" id="paneTglC" title="編集面(タブ)を表示/非表示">中</button>
-        <button type="button" class="pane-tgl on" id="paneTglR" title="決定面(grill/logic/review)を表示/非表示 ⌘⇧D">右</button>
-      </div>
+      <!-- 中/右のペイン開閉トグルは撤去(owner 2026-07-13「左右分割は一切不要」)── 右パネル削除に伴う。 -->
       <!-- Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
            view 内 Conversation と同じ repo 横断ログ(.ivy/agent-chat.md)を、workbench 本体からも開ける。 -->
       <button type="button" class="rescan-btn" id="chatBtn" title="agent との会話(repo 横断の1枚)">💬</button>
@@ -325,6 +320,12 @@
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
+      <!-- Views = その repo の生成 view(grill/logic/review)。クリックで中央タブに開く(annotate は全画面)。
+           旧・右パネルの grillSelect を左サイドバーへ移し、view をタブ化(owner 2026-07-13)。 -->
+      <div class="pane-section" data-k="左:Views">
+        <h2>Views</h2>
+        <div id="viewsList"></div>
+      </div>
       <div class="pane-section" data-k="左:Files">
         <h2>Files</h2>
         <div id="filesTree"></div>
@@ -340,26 +341,8 @@
       <div id="centerRoot" data-k="中:タブ"></div>
       <div id="tabHolder" style="display:none"></div>
     </div>
-    <div id="gutterCR" class="gutter" data-resize="center-right" title="ドラッグで幅を変える"></div>
-    <div id="right">
-      <div class="pane-head" data-k="右:view">
-        <select id="grillSelect" class="grill-select"></select>
-        <button type="button" id="diffBtn" class="diff-btn" title="前の版から何が変わったか">差分</button>
-        <span id="genreChip" class="genre-chip" style="display:none"></span>
-        <span id="presenceChip" class="presence-chip" title="strikes watcher が生きているか(view ごとの presence は view 内 Conversation のバナー)"></span>
-      </div>
-      <div id="grillBody" class="grill-body"></div>
-      <div id="diffPanel">
-        <div class="diff-head"><span>この資料の変更 <span id="diffBase" style="font-weight:400"></span></span>
-          <span style="display:flex;gap:6px">
-            <button type="button" id="diffSeen" class="diff-btn" title="基準を今の版へ更新(以後の変更をここに出す)">既読にする</button>
-            <button type="button" id="diffClose" class="collapse-btn" title="閉じる">✕</button>
-          </span></div>
-        <div id="diffBody"></div>
-      </div>
-    </div>
-<!-- agent チャットは view 内の Conversation(lavish chrome・gen=5)に一本化。ivy 独自の 💬 サイドバーは
-     撤去した(owner 刺し 2026-07-08「チャット場所が2箇所あるのが気になる」+ lavish 準拠方針)。 -->
+    <!-- 右パネル(grill/決定面/diff)は撤去(owner 2026-07-13「右画面は完全削除・左右分割は一切不要」)。
+         決定/logic/review の view は左の Views 節から中央タブに開き、annotate は全画面で見る。 -->
   </div>
   <!-- Conversation overlay(本文の上に浮く・chatBtn で開閉) -->
 <div id="chatOv">
@@ -1141,13 +1124,7 @@
       if (opts.store){ try { localStorage.setItem(opts.store, opts.target.style.flexBasis); } catch (e) {} }
     });
   }
-  // 注記画面: center|right の境界(右ペインを可変幅に)
-  (function(){
-    var g = document.getElementById('gutterCR');
-    if (g) installGutter(g, {target: document.getElementById('right'), axis: 'x', side: 'after',
-      min: 260, max: 0.8, container: document.getElementById('workspace'), store: 'ivy-right-w2'});
-      // store キーを v2 に更新(2026-07-09)── 既定 1:1 への変更を旧保存値が上書きしないように
-  })();
+  // center|right の gutter は撤去(右パネル削除・owner 2026-07-13)。中央は タブ DnD で split する。
 
   /* ── トップレベル画面切替 ── work=IDE(files+editor+viewers)/ ade=ADE(worker プール)。
      owner 2026-07-13「ADE を完全統合」── その第一歩として同一ページ内トグルを復活(2026-07-11 の
@@ -1283,7 +1260,7 @@
     repoSelectEl.value = path;
     var repo = currentRepo();
     renderRepoNotice(repo);
-    renderGrillForRepo(repo);   // view はタブに開かず右の選択 box に入るだけ(owner 刺し 2026-07-07)
+    renderViews(repo);          // view は左 Views 節に一覧し、クリックで中央タブに開く(2026-07-13)
     loadRoot(repo ? repo.path : null);
   }
 
@@ -1386,71 +1363,45 @@
     });
   }
 
-  /* ── 右 grill ペイン ── */
-  var grillSelectEl = document.getElementById('grillSelect');
-  var grillBodyEl = document.getElementById('grillBody');
-  var grillUrl = null;
-  var GRILL_KEY = 'ivy-grill-view' + SCOPE_SUF;   // 開いていた view を名前で覚える(scope ごと・port は変わるので url は使わない)
-  function showGrill(url){
-    grillUrl = url;
-    var dp = document.getElementById('diffPanel'); if (dp) dp.classList.remove('open');
-    grillBodyEl.innerHTML = '';
-    var ifr = document.createElement('iframe');
-    ifr.className = 'grill-iframe';
-    ifr.src = bust(url);
-    grillBodyEl.appendChild(ifr);
-    try { refreshPresence(); } catch (e) {}   // 選択が変わるたび presence を引き直す(イベント駆動)
-    // genre チップ(Deferred 発火 2026-07-08)── view 名の接頭辞から genre を表示
-    try {
-      var gc = document.getElementById('genreChip');
-      var nm = url.split('/').pop().split('?')[0];
-      var g = /^decision-|-grill-/.test(nm) ? 'grill' : (/^logic-|-logic-/.test(nm) ? 'logic' : (/^review-|-review-/.test(nm) ? 'review' : ''));
-      gc.textContent = g; gc.style.display = g ? '' : 'none';
-    } catch (e2) {}
+  /* ── Views 節(左サイドバー)── その repo の生成 view(grill/logic/review)を一覧し、クリックで
+     中央タブに開く(iframe = html 正規化描画・annotate は全画面)。旧・右パネルの grillSelect の後継。 */
+  var viewsListEl = document.getElementById('viewsList');
+  function openViewTab(name, url){
+    openTab({type: 'view', title: name, key: 'view:' + name, url: url});
   }
-  /* agent が畳んだ後、開きっぱなしの画面が古い木を見せ続けないように ──
-     ウィンドウへ戻ってきた時だけ grill を引き直す(ポーリング/ライブ層は作らない決定のまま)。 */
-  document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible' && grillUrl) showGrill(grillUrl);
-  });
-  /* 右ペイン = 選択 repo の全 live view(選択 box で切替・別 repo は混ぜない ── owner 刺し 2026-07-07)。
-     既定は decision-* 優先。 */
-  function renderGrillForRepo(repo){
+  function renderViews(repo){
     chatRepo = repo || null;                        // Conversation overlay が同じ repo に追従する
     var all = [];
-    if (repo) repo.views.forEach(function(v){
-      if (v.url) all.push({name: v.name, url: v.url, gen_ok: v.gen_ok});
-    });
-    /* 旧世代(gen_ok=false)は archive 扱いで一覧に出さない(owner 2026-07-10)── ファイルは残り、
-       焼き直せば自動で戻る。ただし現世代が1枚も無い repo(未移行なだけ)は全部出す ──
-       全 view を隠すと右ペインが空になる(akatsuki/cockpit で実発・owner 刺し)。 */
+    if (repo) repo.views.forEach(function(v){ if (v.url) all.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
+    /* 旧世代(gen_ok=false)は archive 扱いで隠す。ただし現世代が1枚も無い repo は全部出す(未移行なだけ)。 */
     var cur = all.filter(function(o){ return o.gen_ok !== false; });
     var opts = cur.length ? cur : all;
-    if (!opts.length) {
-      grillSelectEl.style.display = 'none';
-      grillBodyEl.innerHTML = '<div class="grill-empty">この repo に生きた view が無い(server 停止中か未生成)</div>';
+    if (!opts.length){
+      viewsListEl.innerHTML = '<div class="view-empty">生きた view が無い(server 停止中か未生成)</div>';
       return;
     }
-    grillSelectEl.style.display = '';
-    grillSelectEl.innerHTML = '';
+    viewsListEl.innerHTML = '';
     opts.forEach(function(o){
-      var op = document.createElement('option'); op.value = o.url;
-      op.textContent = o.name;
-      grillSelectEl.appendChild(op);
+      var row = document.createElement('div');
+      row.className = 'view-item';
+      row.textContent = o.name;
+      row.title = o.name;
+      row.addEventListener('click', function(){ openViewTab(o.name, o.url); });
+      viewsListEl.appendChild(row);
     });
-    grillSelectEl.onchange = function(){
-      showGrill(grillSelectEl.value);
-      var sel = opts.filter(function(o){ return o.url === grillSelectEl.value; })[0];
-      if (sel) { try { localStorage.setItem(GRILL_KEY, sel.name); } catch (e) {} }
-    };
-    var savedName = null;
-    try { savedName = localStorage.getItem(GRILL_KEY); } catch (e) {}
-    var def = opts.filter(function(o){ return o.name === savedName; })[0]
-           || opts.filter(function(o){ return o.name.indexOf('decision-') === 0; })[0]
-           || opts[0];
-    grillSelectEl.value = def.url;
-    showGrill(def.url);
   }
+  /* view タブへ戻ってきた時に古い木を見せ続けないよう、focus 復帰で開いている view タブの iframe を
+     引き直す(ポーリングは作らない決定のまま)。 */
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState !== 'visible') return;
+    Object.keys(tabs).forEach(function(k){
+      var t = tabs[k];
+      if (t && t.type === 'view' && tabEls[k]){
+        var ifr = tabEls[k].querySelector('iframe');
+        if (ifr) ifr.src = bust(t.url);
+      }
+    });
+  });
 
   /* Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
      表示 = 選択 repo の .ivy/agent-chat.md(gen=14 の repo 横断1枚・その repo の server から取得)。
@@ -1537,108 +1488,8 @@
       if (document.visibilityState === 'visible' && ov.classList.contains('open')) { refresh(); renderStrikes(); }
     });
   })();
-  /* ペイン開閉(owner 2026-07-10「全画面ボタンではなく、片方のペインを閉じるボタンが欲しい」)。
-     中(タブ)と右(view)を独立に閉じられる ── 右だけで読む/中だけで作業する。両方は閉じない。
-     直前の全画面ボタン(単独タブで開く)は撤去 ── 同じ欲求はこちらで満たす。 */
-  (function(){
-    var KEY = 'ivy-panes';
-    /* 既定 = 右(決定面)は畳む ── IDE として編集面を全幅に(owner 2026-07-13「中/右を分ける必要ある?」)。
-       決定面(grill/logic/review)は「右」ボタン(⌘⇧D)でワンタッチで出す。差別化の核なので消さずトグルに。
-       v2 移行: 旧既定(両開き)の保存設定は1回だけ新既定へ寄せ、以後のユーザ設定は尊重する。 */
-    var st = {c: true, r: false};
-    try {
-      var saved = JSON.parse(localStorage.getItem(KEY));
-      if (saved && localStorage.getItem('ivy-panes-v2') === '1') st = saved;
-    } catch (e) {}
-    try { localStorage.setItem('ivy-panes-v2', '1'); } catch (e) {}
-    var btnC = document.getElementById('paneTglC'), btnR = document.getElementById('paneTglR');
-    var elC = document.getElementById('center'), elR = document.getElementById('right'),
-        elG = document.getElementById('gutterCR');
-    function apply(){
-      elC.classList.toggle('pane-closed', !st.c);
-      elR.classList.toggle('pane-closed', !st.r);
-      elG.classList.toggle('pane-closed', !(st.c && st.r));  // 片方だけの時は仕切りも消す
-      elR.style.flex = st.c ? '' : '1 1 auto';               // 中が閉じたら右が全幅を取る
-      btnC.classList.toggle('on', st.c);
-      btnR.classList.toggle('on', st.r);
-      try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {}
-    }
-    btnC.onclick = function(){ st.c = !st.c; if (!st.c && !st.r) st.r = true; apply(); };
-    btnR.onclick = function(){ st.r = !st.r; if (!st.c && !st.r) st.c = true; apply(); };
-    // ⌘⇧D で決定面(右)をトグル ── IDE の副パネル開閉(既定は畳み)
-    document.addEventListener('keydown', function(e){
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'd'){
-        e.preventDefault(); st.r = !st.r; if (!st.c && !st.r) st.c = true; apply();
-      }
-    });
-    apply();
-  })();
-  /* ── 差分パネル(前の版から何が変わったか・owner O-prevdiff)── git が版の保管庫。
-     grill/logic は data-k ノード単位の diff(追加=緑・削除=赤・変更=黄で前→後)、それ以外は行 diff。 */
-  var diffPanel = document.getElementById('diffPanel');
-  var diffBody = document.getElementById('diffBody');
-  var diffBase = document.getElementById('diffBase');
-  function viewLoc(){
-    var u = grillUrl || grillSelectEl.value;
-    if (!u) return null;
-    var a = document.createElement('a'); a.href = u;
-    return {origin: a.origin, name: a.pathname.replace(/^\//, '').split('?')[0]};
-  }
-  function renderDiff(d){
-    if (d.first || d.none){
-      diffBase.textContent = '';
-      diffBody.innerHTML = '<div class="chat-empty">' + escHtml(d.msg || '基準がまだ無い') + '</div>';
-      return;
-    }
-    diffBase.textContent = '(前回見た版と比べて)';
-    if (d.mode === 'line'){
-      var h = (d.lines || []).map(function(l){
-        return '<div class="dl ' + (l.charAt(0) === '+' ? 'add' : 'rm') + '">' + escHtml(l) + '</div>';
-      }).join('');
-      diffBody.innerHTML = h || '<div class="chat-empty">変更なし</div>';
-      return;
-    }
-    var parts = [];
-    (d.added || []).forEach(function(n){
-      parts.push('<div class="dcard add"><div class="dk">追加 · ' + escHtml(n.key) + '</div>' + escHtml(n.text) + '</div>'); });
-    (d.changed || []).forEach(function(n){
-      parts.push('<div class="dcard chg"><div class="dk">変更 · ' + escHtml(n.key) + '</div>' +
-        '<div class="dbefore">' + escHtml(n.before) + '</div><div class="dafter">' + escHtml(n.after) + '</div></div>'); });
-    (d.removed || []).forEach(function(n){
-      parts.push('<div class="dcard rm"><div class="dk">削除 · ' + escHtml(n.key) + '</div>' + escHtml(n.text) + '</div>'); });
-    diffBody.innerHTML = parts.length ? parts.join('') : '<div class="chat-empty">この版で項目の変更はない</div>';
-  }
-  function openDiff(){
-    var loc = viewLoc();
-    if (!loc){ return; }
-    diffBody.innerHTML = '<div class="chat-empty">読み込み中…</div>';
-    diffPanel.classList.add('open');
-    fetch(loc.origin + '/api/viewdiff?name=' + encodeURIComponent(loc.name))
-      .then(function(r){ return r.json(); }).then(renderDiff)
-      .catch(function(){ diffBody.innerHTML = '<div class="chat-empty">差分を取得できない(git 外か別 server)</div>'; });
-  }
-  document.getElementById('diffBtn').addEventListener('click', openDiff);
-  document.getElementById('diffClose').addEventListener('click', function(){ diffPanel.classList.remove('open'); });
-  document.getElementById('diffSeen').addEventListener('click', function(){    // 基準を今へ = 既読
-    var loc = viewLoc(); if (!loc) return;
-    fetch(loc.origin + '/api/viewseen?name=' + encodeURIComponent(loc.name))
-      .then(function(){ openDiff(); }).catch(function(){});
-  });
-
-  /* ── presence チップ ── 「刺しても誰も起きない沈黙」(bugs/2026-07-07_watcher-wake-silent.md)を
-     殻の側で可視化する。左=strikes watcher の生死・右=選択中 view の lavish presence。
-     イベント駆動(選択変更・lavish 起動・focus 復帰)── ポーリングは作らない。 */
-  var presenceChipEl = document.getElementById('presenceChip');
-  function refreshPresence(){
-    // watcher の生死だけを出す ── view ごとの presence は view 内 Conversation のバナーが持つ
-    // (二重表示の解消・owner 承認 2026-07-08。lavish: 部は gen=5 自前化で退役)。
-    fetch('/api/watcherstatus').then(function(r){ return r.json(); })
-      .then(function(j){ presenceChipEl.innerHTML = j.alive ? '<span class="on">watcher✓</span>' : '<span class="offp">watcher✗</span>'; })
-      .catch(function(){ presenceChipEl.innerHTML = '<span class="offp">watcher✗</span>'; });
-  }
-  document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible') { refreshPresence(); }
-  });
+  /* 中/右のペイン開閉・view 差分パネル・presence チップは撤去(owner 2026-07-13「右画面は完全削除・
+     左右分割は一切不要」)── 右パネルと一緒に消えた。view 差分は各 view 内の chrome / git が担う。 */
 
   /* lavish ボタンと lavish presence は撤去(owner 承認 2026-07-08)── 刺し面は gen=5 以降
      自前の lavish chrome(strike-layer.js)が持つ。lavish-axi 委譲の経緯は _dev/decisions.md。 */
