@@ -93,9 +93,10 @@
      左バーは overlay ── 開いても layout を押さず、中身の上に部分的に被さる。 ── */
   main{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;margin:0;padding:0;max-width:none}
   #workspace{flex:1;min-height:0;display:flex;position:relative}
-  #left{position:absolute;left:0;top:0;bottom:0;width:290px;z-index:5;background:var(--card);
-    border-right:1px solid var(--line);box-shadow:var(--sh-lg);
-    overflow-y:auto;display:none;flex-direction:column}
+  /* 左 explorer は Cursor と同じく docked ── overlay で被せず、開くと中央の file を圧迫する
+     (owner 2026-07-13「file に重なるのではなく圧迫/同居する方が良い」)。既定は閉(file 全画面)。 */
+  #left{position:relative;flex:0 0 264px;width:264px;background:var(--card);
+    border-right:1px solid var(--line);overflow-y:auto;display:none;flex-direction:column}
   #left.open{display:flex}
   #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
   /* VSCode 風の可変 gutter(中央 split のペイン境界・ドラッグで比率可変・owner 2026-07-08)*/
@@ -127,6 +128,21 @@
     white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:background .12s var(--ease)}
   .tree-row:hover{background:var(--hover)}
   .tree-arrow{display:inline-block;width:12px;color:var(--faint);font-size:12px}
+
+  /* explorer 検索(Cursor の Search 相当)*/
+  .search-in{width:100%;box-sizing:border-box;font-family:inherit;font-size:12.5px;padding:6px 9px;
+    border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--ink);outline:none}
+  .search-in:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--card)}
+  #searchResults{margin-top:8px;display:flex;flex-direction:column;gap:1px}
+  #searchResults:empty{display:none}
+  .sr-file{font-size:11px;font-weight:700;color:var(--muted);margin:7px 0 2px;overflow:hidden;
+    text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)}
+  .sr-hit{display:flex;gap:7px;font-size:12px;padding:3px 7px;border-radius:var(--r-sm);cursor:pointer;
+    line-height:1.45;white-space:nowrap;overflow:hidden}
+  .sr-hit:hover{background:var(--hover)}
+  .sr-hit .ln{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
+  .sr-hit .tx{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis}
+  .sr-note{font-size:12px;color:var(--faint);padding:4px 2px}
 
   /* ── 中央タブ(2026-07-09 二分木化: leaf ごとに tabstrip+content・split は .csplit)── */
   #centerRoot{flex:1;min-height:0;min-width:0;display:flex}
@@ -208,10 +224,14 @@
   .md-edit{width:100%;max-width:900px;min-height:58vh;box-sizing:border-box;font-family:var(--mono);
     font-size:13px;line-height:1.65;border:1px solid var(--line);border-radius:var(--r);padding:14px;
     background:var(--surface-2);color:var(--ink);resize:vertical}
-  /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── ツールバー無しの全画面エディタ。 */
-  .mo-edit,.mo-view{height:calc(100vh - 130px);min-height:300px;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
-  .ft-preview.mo-view{padding:0}
-  .ft-html-iframe{width:100%;height:calc(100vh - 130px);min-height:300px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
+  /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 枠なしでペインに貼り付く全画面
+     エディタ(owner 2026-07-13「若干枠が残るのが気になる・貼り付けられないか」)。file タブは
+     tab-body の padding を 0 にし、editor/iframe/preview を 100% で埋める。 */
+  .ft-edit,.ft-preview{height:100%;min-height:0}
+  .ft-preview{overflow:auto}
+  .ft-preview .md-body{padding:20px 26px}                       /* md プレビューだけ読み用の余白を戻す */
+  .mo-edit,.mo-view{height:100%;min-height:0;border:0;border-radius:0;overflow:hidden}
+  .ft-html-iframe{width:100%;height:100%;min-height:0;border:0;border-radius:0;background:#fff}
   /* 保存の成否だけ出す一時トースト(ツールバーを持たないため)*/
   .ft-flash{position:absolute;right:28px;top:22px;z-index:20;font-size:12px;padding:5px 12px;border-radius:20px;
     background:var(--ink);color:#fff;opacity:0;transform:translateY(-4px);transition:opacity .16s,transform .16s;pointer-events:none}
@@ -336,6 +356,14 @@
       <div class="pane-section" id="repoNotice" data-k="左:repo状態" style="display:none"></div>
       <!-- Views 節は撤去(owner 2026-07-13「Files explorer に既にあるので独立させる価値がない」)。
            生成 view(.ivy/*.html)は Files ツリーから開く ── 既知 view は rendered(正規化)で開く。 -->
+      <!-- 検索(Cursor の Search 相当)── scope(既定=開いている repo)を全文検索し、
+           結果クリックでその file:line を開く(owner 2026-07-13「explore に検索機能」)。 -->
+      <div class="pane-section" data-k="左:検索">
+        <h2>検索</h2>
+        <input id="searchIn" class="search-in" type="text" spellcheck="false"
+          placeholder="全文検索(Enter)…" />
+        <div id="searchResults"></div>
+      </div>
       <div class="pane-section" data-k="左:Files">
         <h2>Files</h2>
         <div id="filesTree"></div>
@@ -729,10 +757,17 @@
     var canPreview = (tab.type === 'md' || tab.type === 'html');
     // 既定: html はレンダ表示(⌘⇧V でソース)/ それ以外はエディタ(普通の IDE)。owner 2026-07-13。
     var mode = tab._mode || (tab.type === 'html' ? 'preview' : 'edit');
+    el.style.padding = '0';   // file タブは枠なしで貼り付く(tab-body の余白を殺す・owner 2026-07-13)
     el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
     var editor = null;
+    // 検索結果から開いた時に指定行へジャンプ(editor が未生成でも tab._gotoLine を消費するのは編集時)。
+    tab._reveal = function(){
+      if (!tab._gotoLine || !editor || !editor.revealLineInCenter) return;
+      try { editor.revealLineInCenter(tab._gotoLine); editor.setPosition({lineNumber: tab._gotoLine, column: 1}); editor.focus(); } catch (e){}
+      tab._gotoLine = 0;
+    };
 
     var flashT = null;
     function flash(text, warn){        // 一時トースト(ツールバーを持たないので保存の成否だけ瞬間表示)
@@ -779,6 +814,7 @@
           if (window.ivyStrikeArmed || alt) strikeSelection(editor);   // モード ON か Option+選択でカード
         });
         if (mode === 'edit') editor.focus();
+        tab._reveal();                           // 検索から開いた場合、指定行へジャンプ
       }).catch(function(){
         editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
         var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
@@ -1190,7 +1226,12 @@
   function openTab(tab){
     if (tabs[tab.key]) {
       var lf = findLeafOf(tab.key);
-      if (lf) { lf.act = tab.key; setCurLeaf(lf); renderStrip(lf); showLeafActive(lf); saveTabs(); return; }
+      if (lf) {
+        if (tab._gotoLine) tabs[tab.key]._gotoLine = tab._gotoLine;   // 検索から再オープン ── 行を更新
+        lf.act = tab.key; setCurLeaf(lf); renderStrip(lf); showLeafActive(lf); saveTabs();
+        var t = tabs[tab.key]; if (t._reveal) setTimeout(t._reveal, 30);
+        return;
+      }
     }
     tabs[tab.key] = tab;
     if (!tabEls[tab.key]) renderTabBody(tab);
@@ -1218,15 +1259,17 @@
     }
     saveTabs();
   }
-  function openFile(path, name){
+  function openFile(path, name, line){
     // 既知の生成 view(.ivy/*.html)は rendered(正規化)+ annotate で開く ── Files からでも
     // ダッシュボードとして見える(Views 節撤去の代替・owner 2026-07-13)。それ以外は通常のタブ。
-    if (/\.html$/i.test(name)){
+    if (/\.html$/i.test(name) && !line){
       var v = viewForFile(name);
       if (v){ openViewTab(v.name, v.url); return; }
     }
     var type = classifyFile(name);
-    openTab({type: type, title: name, key: 'file:' + path, path: path});
+    var key = 'file:' + path;
+    if (line && tabs[key]) tabs[key]._gotoLine = line;   // 既存タブなら行だけ更新
+    openTab({type: type, title: name, key: key, path: path, _gotoLine: line || 0});
   }
   function restoreTabs(){
     // view タブは復元しない ── view は右ペインの選択 box に住む(owner 刺し 2026-07-07)。
@@ -1556,6 +1599,43 @@
       filesTreeEl.innerHTML = '<div class="empty-note">読み込めない</div>';
     });
   }
+
+  /* ── 左バー: 検索(Cursor の Search 相当)── scope は開いている repo(無ければ HOME 全体)。
+     /api/search が rg/grep で走査し [{path,line,text}] を返す。結果クリックで file:line を開く。 */
+  var searchInEl = document.getElementById('searchIn');
+  var searchResEl = document.getElementById('searchResults');
+  function runSearch(){
+    var q = (searchInEl.value || '').trim();
+    if (!q){ searchResEl.innerHTML = ''; return; }
+    searchResEl.innerHTML = '<div class="sr-note">検索中…</div>';
+    var repo = currentRepo();
+    var url = '/api/search?q=' + encodeURIComponent(q) + (repo ? '&scope=' + encodeURIComponent(repo.path) : '');
+    fetch(url).then(function(r){ return r.json(); }).then(function(j){
+      var hits = j.matches || [];
+      if (!hits.length){ searchResEl.innerHTML = '<div class="sr-note">一致なし</div>'; return; }
+      searchResEl.innerHTML = '';
+      var byFile = {};                                   // ファイルごとに束ねて file ヘッダ + 行
+      hits.forEach(function(h){ (byFile[h.path] = byFile[h.path] || []).push(h); });
+      Object.keys(byFile).forEach(function(p){
+        var name = p.split('/').pop();
+        var fh = document.createElement('div'); fh.className = 'sr-file'; fh.textContent = name; fh.title = p;
+        searchResEl.appendChild(fh);
+        byFile[p].forEach(function(h){
+          var row = document.createElement('div'); row.className = 'sr-hit'; row.title = h.text;
+          var ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = h.line || '';
+          var tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = h.text;
+          row.appendChild(ln); row.appendChild(tx);
+          row.addEventListener('click', function(){ openFile(h.path, name, h.line || 0); });
+          searchResEl.appendChild(row);
+        });
+      });
+    }).catch(function(){ searchResEl.innerHTML = '<div class="sr-note">検索に失敗</div>'; });
+  }
+  searchInEl.addEventListener('keydown', function(e){
+    if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定の Enter は検索しない
+    if (e.key === 'Enter'){ e.preventDefault(); runSearch(); }
+    if (e.key === 'Escape'){ searchInEl.value = ''; searchResEl.innerHTML = ''; }
+  });
 
   /* ── Views 節(左サイドバー)── その repo の生成 view(grill/logic/review)を一覧し、クリックで
      中央タブに開く(iframe = html 正規化描画・annotate は全画面)。旧・右パネルの grillSelect の後継。 */

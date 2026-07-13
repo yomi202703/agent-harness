@@ -20,6 +20,8 @@
 #                               (各 view に gen_ok 同上)
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
+#   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)を rg/grep で全文検索し
+#                               [{path,line,text}] を返す(explorer の検索・上限200件・8秒)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
@@ -813,6 +815,44 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"path": real, "size": size, "sha": sha12(data),
                                 "content": data.decode("utf-8", errors="replace")})
 
+    def _api_search(self, qs):
+        # explorer の全文検索 ── scope(既定 HOME・HOME 配下のみ許可)を rg があれば rg、無ければ
+        # grep で走査し [{path,line,text}] を返す。上限200件・8秒・大ファイル/バイナリは除外。
+        q = (qs.get("q", [""])[0] or "").strip()
+        if not q:
+            return self._json(200, {"matches": []})
+        scope = qs.get("scope", [HOME])[0]
+        root = os.path.realpath(scope)
+        if not (under_home(root) and os.path.isdir(root)):
+            root = HOME
+        rg = shutil.which("rg")
+        if rg:
+            cmd = [rg, "--line-number", "--no-heading", "--color", "never", "-i",
+                   "--max-count", "20", "--max-filesize", "1M",
+                   "-g", "!.git", "-g", "!node_modules", "-g", "!*.seen.html",
+                   "--", q, root]
+        else:
+            cmd = ["grep", "-rniI", "--max-count=20",
+                   "--exclude-dir=.git", "--exclude-dir=node_modules", "--", q, root]
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=8).stdout
+        except Exception as e:
+            return self._json(200, {"matches": [], "error": str(e)})
+        matches = []
+        for line in out.splitlines():
+            parts = line.split(":", 2)
+            if len(parts) < 3:
+                continue
+            p, ln, text = parts
+            rp = os.path.realpath(p)
+            if not under_home(rp):
+                continue
+            matches.append({"path": rp, "line": int(ln) if ln.isdigit() else 0,
+                            "text": text.strip()[:240]})
+            if len(matches) >= 200:
+                break
+        return self._json(200, {"matches": matches, "scope": root})
+
     def _vendor_monaco(self, rest):
         # vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の AMD loader が
         # ここから loader.js / editor.main / base/worker/workerMain.js を fetch する。
@@ -938,6 +978,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_ls(qs)
         if parsed.path == "/api/file":
             return self._api_file(qs)
+        if parsed.path == "/api/search":
+            return self._api_search(qs)
         if parsed.path.startswith("/vendor/monaco/"):
             return self._vendor_monaco(parsed.path[len("/vendor/monaco/"):])
         if parsed.path == "/raw":
