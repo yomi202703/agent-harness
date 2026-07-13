@@ -19,6 +19,7 @@
    供給は3段: :root token / 素の要素の基礎値 / 共有部品(kit ── lead・sec・callout・steps・kpi・trace・pr・stamp)。
    ページ固有のレイアウト(シート幅・スライド等)は各 view/template の仕事。canonical は先頭 <head> に
    置かれるので、ページの明示指定が後で上書きして勝つ。様式の原則と禁則台帳 = reference/design.md(4層ハーネス)。
+   禁則の機械可読 registry(検証層が page CSS に照合する分)= templates/view-rules.json。
 
    token 表(読む面): 地は白に近い灰色 ── owner 2026-07-10「背景が一生肌色なのが気になる。白に近い灰色が良い」で
    肌色紙(同日の前案)を撤回し gray 化。真っ白 #fff の大面は引き続き禁則(card はごく薄い灰)、
@@ -36,6 +37,7 @@
   --line:#ccd2da;
   --bg:#e9ebee;
   --card:#f8f9fb;
+  --paper:#fff; /* 印刷面の紙白 ── @media print の body 地だけに使う(画面地は --bg・大面 #fff は禁則) */
   --panel:rgba(96,110,130,.08); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
   --accent:#4c6ef5;
   --ok:#16a34a;
@@ -125,14 +127,14 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
   .sheet h1{font-size:28px;letter-spacing:-.3px;margin:0 0 10px}
   .flow-h{font-size:14px;font-weight:700;margin:22px 0 4px}
   @media (max-width:720px){.sheet{margin:0;border-radius:0;padding:28px 22px}}
-  @media print{body{background:#fff}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
+  @media print{body{background:var(--paper)}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
 </style>
 </head>
 <body>
-<main data-style="editorial" data-strikes=".ivy/logic-ade.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="SKILL.md ade/server.ts ade/runtime.ts scripts/watch_idle.sh templates/worker-preamble.md">
+<main data-style="editorial" data-strikes=".ivy/logic-ade.strikes.md" data-strike-header="# この資料への指摘(担当が読んで直し、空に戻す)" data-sent-msg="送信した — 担当が直す。ページが変わったら再読込" data-serve-cmd="sh ~/.claude/skills/ivy/.ivy/serve.sh" data-hash-src="SKILL.md ade/server.ts ade/runtime.ts scripts/watch_idle.sh templates/worker-guard.sh">
 <div class="sheet">
 
-  <p class="kicker">仕組みの説明 · <span class="rev">67a0cbade61d</span></p>
+  <p class="kicker">仕組みの説明 · <span class="rev">df354328b63a</span></p>
   <h1>ADE — 手伝いに仕事を配って回収する画面</h1>
   <p class="lead" data-k="一言">手伝いの担当を、それぞれ隔離された作業場に立てて仕事を配り、手が止まったら中身を読んで取り込む ── その全部を1つの画面で見張れる仕組み。操作するのは親の担当(AI)で、人はこの画面から進み具合を覗く。</p>
   <hr class="rule">
@@ -168,12 +170,17 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
 
   <div class="callout" data-k="§写し">この資料は、元のコードや記録から起こした写し。正しい中身はコードや記録の側にあり、食い違っていればそちらを直す。ここでの指摘は担当が受け取り、元を直したうえで資料を焼き直す。</div>
 
-  <p class="stamp"><span class="rev">67a0cbade61d</span></p>
+  <p class="stamp"><span class="rev">df354328b63a</span></p>
 </div>
 </main>
-<!-- ivy:strike-layer gen=14 -->
+<!-- ivy:strike-layer gen=15 -->
 <script>
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=14
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=15
+// gen=15(owner 刺し 2026-07-11「md や左バーでの刺しが Conversation のほうに届かないから送信できない」):
+//        APP_FACE(workbench 本体)の刺しの送信先を workbench.strikes.md → 殻の Conversation に一本化。
+//        左下 pill バーは queue 表示のまま、送信は Conversation(選んだ repo の agent-chat)へ相乗り ──
+//        刺し+自由文を1通で送る。口 = window.ivyStrikeList/ivyStrikeRemove/ivyStrikeClear と
+//        'ivy:strikes-changed'/'ivy:strike-send' イベント。殻が window.__ivyConversationSink を立てる。
 // gen=14(owner 刺し 2026-07-09「html を切り替えると Conversation が消える。横断的に刺したいので
 //        全 html に対応してほしい」): Conversation を view ごとの <view>.chat.md から repo 1枚の
 //        agent-chat.md(strikes と同じディレクトリ)に一本化 ── どの view でも同じ会話が続く。
@@ -385,8 +392,16 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
     function hasPayload(){
       return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
     }
-    // 添付経路は全廃(gen=13・owner 2026-07-09)── pill は ⌥クリック刺しの queue 専用
-    sendBtnApp.addEventListener('click', function(){ if (hasPayload()) appSave(); });
+    // 送信は Conversation に一本化(gen=15・owner 2026-07-11「md や左バーでの刺しが Conversation に
+    // 届かない」)── 左下 pill バーは刺しの queue 表示のまま、送信は殻(workbench)の Conversation へ委ねる。
+    // 殻の Conversation が ivyStrikeList を読み、選んだ repo の agent-chat へ刺し+自由文を1通で送り、
+    // 送信後に ivyStrikeClear で queue を空にする。殻が居ない APP_FACE(現状 workbench のみ)なら
+    // 従来どおり workbench.strikes.md へ appSave する fallback を残す。
+    sendBtnApp.addEventListener('click', function(){
+      if (!hasPayload()) return;
+      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));
+      else appSave();
+    });
     // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
     function queueStrike(key, note){
       if (!note || !String(note).trim()) return;
@@ -395,9 +410,19 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
       renderAppPills(); draft();
     }
     window.ivyQueueStrike = queueStrike;
+    // 殻(Conversation)が queue を読む/畳む口(gen=15)── 送信先は Conversation なので
+    // ここでの clear はメモリ+下書きだけ(workbench.strikes.md には元々未書き込み)。
+    window.ivyStrikeList = function(){
+      return Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); })
+        .map(function(k){ return {key: k, note: state[k].note}; });
+    };
+    window.ivyStrikeRemove = function(key){ if (state[key]) { delete state[key]; renderAppPills(); draft(); } };
+    window.ivyStrikeClear = function(){ state = {}; renderAppPills(); draft(); };
     window.addEventListener('message', function(ev){
       if (ev.data !== 'ivy:send') return;
-      if (hasPayload()) appSave();
+      if (!hasPayload()) return;
+      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));  // 相乗りも Conversation へ(gen=15)
+      else appSave();
     });
     fetch('/file?src=' + encodeURIComponent(src))
       .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
@@ -429,6 +454,7 @@ hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
         pillsList.appendChild(pill);
       });
       sendBtnApp.disabled = !hasPayload();
+      try { window.dispatchEvent(new CustomEvent('ivy:strikes-changed')); } catch (e) {}  // 殻の Conversation が queue を映す(gen=15)
     }
     var cardEl = null;
     function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }

@@ -22,6 +22,7 @@
   --line:#ccd2da;
   --bg:#e9ebee;
   --card:#f8f9fb;
+  --paper:#fff; /* 印刷面の紙白 ── @media print の body 地だけに使う(画面地は --bg・大面 #fff は禁則) */
   --panel:rgba(96,110,130,.08); /* 枠付き区画の地 ── 背景色の直書き禁止・必ずこの token を使う(owner 2026-07-10) */
   --accent:#4c6ef5;
   --ok:#16a34a;
