@@ -1,6 +1,6 @@
 ---
 name: grill
-description: 作る前の「何を決めるか」を、人の要望を受けた main がその why/真意の本物の不確かさから数問に絞って鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = main が生の会話文脈から「最も危うい問い」を精度優先で起こし、gate 先行で1本の md 問い木にする(推し禁止・土台は clean=決着は残し・棄却/陳腐化は消して理由は decisions へ)。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。出力は md(html にしない・わかりづらい表現を避ける)。plan は _dev/plan/ に溜まる durable な役で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。トリガ: "/grill"・"詰めて"・"問いを立てて"・"plan を立てて"・設計に詰まった時。実装対象を自分で決める skill ではない(問いと計画を作る skill)。
+description: 作る前の「何を決めるか」を、人の要望を受けた main がその why/真意の本物の不確かさから数問に絞って鍛造し、詰めきった問いから実装 plan(phase + 失敗時の衝突回避分岐)まで落とす skill。問い鍛造 = main が生の会話文脈から「最も危うい問い」を精度優先で起こし、gate 先行で1本の md 問い木にする。詰めきったら plan compiler が実装計画+phase+各 phase の失敗代替を md で吐く。plan は _dev/plan/ に溜まる durable な役で、TODO は plan から切り出す次の単一ソースのまま(反転しない)。
 ---
 
 # grill
@@ -10,7 +10,7 @@ description: 作る前の「何を決めるか」を、人の要望を受けた 
 built-in の /plan(Plan mode)とは思想が違う。/plan は実行前の1回の承認ゲート(read-only で調べる→plan→人が承認→実行の一方通行・「どう作るか」主眼・単発使い捨て)。grill は gate 先行(そもそも存在すべきか=drop/defer/もっと小さく を根に置く)で、grill ⇄ plan を何度も往復する反復鍛造の上流。plan は durable な役(_dev/plan/)で TODO はそこから切り出す。人の生の goal(セッション冒頭の言及等)は gate への入力であって、鍛造済みの完了条件そのものではない ── grill がそれを観測可能な受入基準+選択肢分岐に鍛造する。
 
 ## パイプライン(2段)
-1. forge(問い鍛造)── 枠 or 詰まった設計を入力に、main が生の会話文脈から本物の不確かさが残る問いを精度優先で起こし、gate を根に1本の md 問い木にする。cold context の agent には投げない(その不確かさは main の状態・decisions 2026-07-14)。推し禁止・土台を clean に保つ(下記「作法」)。手順は reference/forge.md。
+1. forge(問い鍛造)── 枠 or 詰まった設計を入力に、main が生の会話文脈から本物の不確かさが残る問いを精度優先で起こし、gate を根に1本の md 問い木にする。cold context の agent には投げない。推し禁止・土台を clean に保つ(下記「作法」)。手順は reference/forge.md。
 2. plan compile ── 木に開いた問いが無くなったら、答えを土台に実装 plan を md で吐く。phase まで落とし、各 phase に失敗時の衝突回避代替を書く。手順は reference/plan.md。
 
 ## まず gate ── この仕事は存在すべきか
@@ -30,8 +30,8 @@ built-in の /plan(Plan mode)とは思想が違う。/plan は実行前の1回�
 - 先にコードを読む。何が変わるか・呼び出し元・直近の decisions/TODO を自分で調べ、なぜこの仕事が始まったかを事実から再構成する。探せば分かることを人に訊かない。
 
 ## 出力の置き場
-- 問い木: `<repo>/_dev/grill/<topic>.md`(md・clean 土台は上記「作法」)。
-- plan: `<repo>/_dev/plan/<topic>.md`(md・phase + 失敗代替)。
+- 問い木(live): `<repo>/_dev/grill/<topic>.md`(md・clean 土台は上記「作法」)。全問決着し plan に落ちたら `<repo>/_dev/archive/grill/<topic>.md` へ移す(frozen history)── `_dev/grill/` は live な木だけを持つ(reference/plan.md「settle」)。
+- plan: `<repo>/_dev/plan/<topic>.md`(md・phase + 失敗代替・durable な役で archive しない)。
 - 置き場は _dev 配下(governance/planning の working doc は _dev に集約)。人は ivy で _dev の md を直接開いて刺す/編集する(全 repo 対応で _dev も辿れる)。
 - 人が答える面は ivy(汎用刺しで md をそのまま刺せる)。この skill は生成側・ivy は読む/刺す面。
 

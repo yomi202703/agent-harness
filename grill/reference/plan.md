@@ -10,6 +10,12 @@
 - ループ1: grill に開いた問いが残るうちは plan に落とさない(上記)。詰まる/問いが尽きて初めて compile。
 - ループ2: plan を書く行為そのものが新しい問いを生む ── grill 時点では見えず、実装を具体化して初めて見える判断。これは失敗でなく想定内。plan を無理に書き進めず forge に戻し、選択肢+完了条件に鍛造してから plan へ返す。何度でも往復してよい(grill は1回で終わる儀式でない)。
 
+## settle ── 決着した問い木は archive へ
+- plan に落とし切り、問い木に開いた問いが無くなった(全問決着)ら、その `_dev/grill/<topic>.md` は役目を終える ── plan が土台の上に乗ったので、live な `_dev/grill/` に置き続けると土台が汚れる。
+- 決着した問い木は `<repo>/_dev/archive/grill/<topic>.md` へ移す(frozen history 役・global CLAUDE.md「archive = frozen history」)。`_dev/grill/` は live(まだ開いた問いのある木)だけを持つ。
+- plan(`_dev/plan/<topic>.md`)は durable な役として残る(archive しない・TODO はここから切り出す)。知見は decisions 台帳へ。
+- この移動は保守走行で enact される ── rika-chan doc-sync が決着問い木を plan/TODO へ畳む時に、併せて archive へ移す(契約はこの skill・enact は rika-chan)。手で settle した時はその場で移してよい。
+
 ## plan.md の構造
 `<repo>/_dev/plan/<topic>.md` に md で書く:
 

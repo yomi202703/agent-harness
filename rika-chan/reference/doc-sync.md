@@ -13,7 +13,7 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 - archive: untouched (frozen history).
 
 ## grill fold
-- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md` and cut the next execution fragment into TODO. The fold method is owned by the grill skill (its reference/plan.md); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read grill's reference/plan.md for the plan shape rather than restating it.
+- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the grill skill (its reference/plan.md "settle"); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read grill's reference/plan.md for the plan shape and the settle→archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
 - A grill tree with open questions is left as-is. Do not fold an undecided tree, and do not answer its questions here (that is grill's forge, and owner-facing questions wait for the owner).
 - plan is a durable upstream role; TODO is the fragment cut from it, and TODO stays the single source of what is next. Do not invert plan and TODO.
 
