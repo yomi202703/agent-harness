@@ -829,7 +829,7 @@
     }
     // レンダ md の直接刺し(owner 2026-07-13「レンダで読みながら刺したい」)── preview 中に md-body を
     // 範囲選択すると、Monaco と同じ刺しカードを出す。刺しモード ON か Option+選択が発火条件。key に (md) を
-    // 付け、per-file ルーティング(Conversation)が所有 repo を引けるようにする。
+    // 付けて刺しの出所(レンダ md)を示す(宛先は自 origin 一本化・下の Conversation send)。
     if (tab.type === 'md'){
       previewEl.addEventListener('mouseup', function(e){
         if (mode !== 'preview') return;
@@ -1153,7 +1153,7 @@
       curLeaf = null; leafCount = 0;
       centerRootEl.innerHTML = '<div class="center-empty"><div class="ide-empty">' +
         '<div class="ide-mark">◈</div><div class="ide-hints">' +
-        '<div class="ide-hint"><span class="lb">ファイルを開く</span><span class="kc">☰</span></div>' +
+        '<div class="ide-hint"><span class="lb">サイドバー開閉</span><span class="kc">⌘</span><span class="kc">B</span></div>' +
         '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
         '<div class="ide-hint"><span class="lb">Conversation</span><span class="kc">💬</span></div>' +
         '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +

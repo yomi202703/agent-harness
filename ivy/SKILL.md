@@ -19,7 +19,7 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - API 契約の一次記述 → templates/ivy-serve.py 冒頭コメント。ADE の一次記述 → ade/README.md。器の確定設計 → _dev/architecture.md。判断の経緯 → _dev/decisions.md。
 
 ## 注記画面(人が刺す面)
-- 形: 中:右 = 1:1 既定(gutter で可変・右 = grill 常設)。左バーは overlay(☰)。repo の view はタブでなく右ペインの選択 box(decision-* 優先・⚠旧世代付き)。中タブは ADE と同型の二分木 ── タブをドラッグして5ゾーン(中央=合流・上下左右=分割)で移動/分割できる。view 内 Conversation は本文に被さる overlay(潰さない)。
+- 形: 中:右 = 1:1 既定(gutter で可変・右 = grill 常設)。左 explorer は docked・既定表示(⌘B 開閉・左上は「📂 Finderを開く」1本)。repo の view はタブでなく右ペインの選択 box(decision-* 優先・⚠旧世代付き)。中タブは ADE と同型の二分木 ── タブをドラッグして5ゾーン(中央=合流・上下左右=分割)で移動/分割できる。view 内 Conversation は本文に被さる overlay(潰さない)。
 - 中タブの xlsx は見た目最忠実の readonly 1画面。LibreOffice で print 矯正 PDF 化(変換前に worksheet XML へ グリッド線+行番号/列名ヘッダ+幅フィット を注入・force_print_layout)→ poppler(pdftoppm)で各ページを PNG 化し、workbench が <img width:100%> で縦に積む(/api/xlsximg)。<img> なのでブラウザ PDF viewer の fit 依存を排し確実にペイン幅へ同期する(#view=FitH を無視する viewer 対策)。fallback は自動: poppler 不在 → PDF iframe(#view=FitH)、soffice 不在 → HTML グリッド(/api/xlsx→renderGridTable)。いずれも読取専用。
 - 送信 = 各 view の右下1個。workbench の ⌥クリック刺しは view の送信に相乗り。pill への添付機能は無い ── 画像等を渡す時は view 内 Conversation の composer に落とす。
 - 実行キューの木(.ivy/decision-ivy-dogfooding.html): _dev/TODO.md と同期する常設の面。真実は TODO、木上の回答は畳み時に TODO/decisions へ書き戻す。TODO の鏡にしない ── 各項目に本物の疑問(gate)をぶら下げる。
