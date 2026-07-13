@@ -1962,6 +1962,8 @@
     function base(){ return window.location.origin; }
     function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
     function render(md){
+      // poll 再描画で読書中の履歴を下へ引っ張らない: 既に最下部付近の時だけ追従。
+      var nearBottom = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
       var parts = md.split(/\n(?=## (?:you|agent)\s*$)/m), h = '';
       parts.forEach(function(p){
         p = p.trim(); if (!p) return;
@@ -1970,14 +1972,15 @@
         else h += '<div class="chat-b agent">' + esc(p) + '</div>';
       });
       log.innerHTML = h || '<div class="chat-note">まだ会話が無い ── 下から送ると agent が起きて返す</div>';
-      log.scrollTop = log.scrollHeight;
+      if (nearBottom) log.scrollTop = log.scrollHeight;
     }
+    var lastMd = null;
     function refresh(){
       var b = base();
       if (!b) { log.innerHTML = '<div class="chat-note">この repo の view server が立っていない ── 会話ログを取得できない</div>'; return; }
       rp.textContent = chatRepo ? chatRepo.name || '' : '';
       fetch(b + '/file?src=.ivy/agent-chat.md').then(function(r){ return r.json(); })
-        .then(function(d){ render(d.content || ''); })
+        .then(function(d){ var md = d.content || ''; if (md === lastMd) return; lastMd = md; render(md); })  // 無変化なら再描画しない(poll のちらつき/scroll 跳ねを防ぐ)
         .catch(function(){ log.innerHTML = '<div class="chat-note">会話ログを取得できない(' + esc(b) + ')</div>'; });
     }
     // 左下 pill バーの刺し queue を Conversation に映す(gen=15)。送信すると自由文と一緒に流す。
@@ -2016,9 +2019,16 @@
         .then(function(){ inp.value = ''; if (window.ivyStrikeClear) window.ivyStrikeClear(); refresh(); })
         .catch(function(){ log.innerHTML += '<div class="chat-note">送信できなかった ── server を確認</div>'; });
     }
-    function open(){ ov.classList.add('open'); renderStrikes(); refresh(); }
-    document.getElementById('chatBtn').onclick = function(){ if (ov.classList.contains('open')) ov.classList.remove('open'); else open(); };
-    document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); };
+    // agent の返信を動的に映す(owner 07-14「動的にここに出力できないか」)── overlay が開いていて
+    // タブが可視な間だけ 2.5s poll で agent-chat.md を引き直す。閉じたら止める(background 負荷ゼロ)。
+    var pollTimer = null;
+    function startPoll(){ if (pollTimer) return; pollTimer = setInterval(function(){
+      if (document.visibilityState === 'visible' && ov.classList.contains('open')) refresh();
+    }, 2500); }
+    function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
+    function open(){ ov.classList.add('open'); lastMd = null; renderStrikes(); refresh(); startPoll(); }
+    document.getElementById('chatBtn').onclick = function(){ if (ov.classList.contains('open')) { ov.classList.remove('open'); stopPoll(); } else open(); };
+    document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); stopPoll(); };
     document.getElementById('chatSend').onclick = send;
     inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
     // 刺しが積まれたら Conversation を開いて映す(owner「Conversation に届かない」の是正)
