@@ -56,7 +56,18 @@
     font-size:12.5px;padding:2px 8px;cursor:pointer;color:var(--muted);font-family:inherit}
   .chat-hd .x:hover{background:var(--hover);color:var(--ink)}
   #chatLog{flex:1;overflow-y:auto;padding:12px;font-size:13px;line-height:1.7}
-  .chat-b{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;white-space:pre-wrap;word-break:break-word}
+  .chat-b{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;word-break:break-word}
+  /* 会話本文を md で描く時の詰め様式(file プレビューの .md-body を chat 用に縮める・owner 2026-07-14)*/
+  .chat-b .md-body.chat-md{font-size:13px;line-height:1.65;color:inherit;max-width:none;white-space:normal}
+  .chat-md p{margin:0 0 6px}
+  .chat-md p:last-child,.chat-md ul:last-child,.chat-md ol:last-child,.chat-md pre:last-child{margin-bottom:0}
+  .chat-md h1,.chat-md h2,.chat-md h3,.chat-md h4{margin:9px 0 4px;font-size:13.5px;color:inherit}
+  .chat-md h1:first-child,.chat-md h2:first-child,.chat-md h3:first-child,.chat-md h4:first-child,.chat-md p:first-child{margin-top:0}
+  .chat-md ul,.chat-md ol{margin:4px 0;padding-left:20px}
+  .chat-md li{margin:1px 0}
+  .chat-md pre{margin:6px 0;font-size:12px;padding:9px 11px}
+  .chat-md code{font-size:12px}
+  .chat-md blockquote{margin:5px 0}
   .chat-b.you{background:var(--accent-soft);border-color:rgba(76,110,245,.25);margin-left:36px}
   .chat-b.agent{background:var(--surface-2);margin-right:36px}
   .chat-b .who{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
@@ -98,6 +109,9 @@
   #left{position:relative;flex:0 0 264px;width:264px;background:var(--card);
     border-right:1px solid var(--line);overflow-y:auto;display:none;flex-direction:column}
   #left.open{display:flex}
+  /* 左 explorer の幅を可変に(owner 2026-07-14「左サイドのサイズ変更ができない」)──
+     中央 split と同じ gutter 作法。左が開いている時だけ出す。ドラッグ幅は layout に保存。 */
+  #leftGutter{display:none}
   #center{flex:1 1 0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
   /* VSCode 風の可変 gutter(中央 split のペイン境界・ドラッグで比率可変・owner 2026-07-08)*/
   .gutter{flex:0 0 6px;cursor:col-resize;background:transparent;position:relative;z-index:4;transition:background .12s var(--ease)}
@@ -433,6 +447,7 @@
         <div id="workersList"></div>
       </div>
     </div>
+    <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
     <div id="center">
       <div id="centerRoot" data-k="中:タブ"></div>
       <div id="tabHolder" style="display:none"></div>
@@ -443,6 +458,7 @@
   <!-- Conversation overlay(本文の上に浮く・chatBtn で開閉) -->
 <div id="chatOv">
   <div class="chat-hd"><span class="t">Conversation</span><span class="rp" id="chatRepoName"></span>
+    <button type="button" class="x" id="chatClear" title="会話を退避して空にする(履歴は archive に残る)">クリア</button>
     <button type="button" class="x" id="chatClose">閉じる</button></div>
   <div id="chatLog"></div>
   <div class="chat-ft">
@@ -475,9 +491,45 @@
   /* ── layout: 左バーは overlay の開閉のみ(1:2 は CSS 固定・owner 刺し 2026-07-07)── */
   var LAYOUT_KEY = 'ivy-layout2';
   var leftEl = document.getElementById('left');
+  var leftGutter = document.getElementById('leftGutter');
   var layout = {leftOpen: true};   // 既定でサイドバー表示(☰ 撤去・開閉は ⌘B / ✕・owner 2026-07-13)
   try { var savedLayout = JSON.parse(localStorage.getItem(LAYOUT_KEY) || 'null'); if (savedLayout) layout = savedLayout; } catch (e) {}
-  function applyLayout(){ leftEl.classList.toggle('open', !!layout.leftOpen); }
+  var LEFT_MIN = 180, LEFT_MAX = 620;
+  function applyLeftWidth(){
+    if (!layout.leftWidth) return;
+    var w = Math.max(LEFT_MIN, Math.min(LEFT_MAX, layout.leftWidth));
+    leftEl.style.flexBasis = w + 'px'; leftEl.style.width = w + 'px';
+  }
+  function applyLayout(){
+    leftEl.classList.toggle('open', !!layout.leftOpen);
+    leftGutter.style.display = layout.leftOpen ? 'block' : 'none';   // gutter は左が開いている時だけ
+  }
+  applyLeftWidth();
+  /* 左 explorer の幅ドラッグ(owner 2026-07-14)── 中央 gutter と同じ挙動・幅は layout に保存。 */
+  (function(){
+    var dragging = false;
+    leftGutter.addEventListener('mousedown', function(e){
+      dragging = true; leftGutter.classList.add('dragging'); document.body.classList.add('gutter-drag'); e.preventDefault();
+    });
+    window.addEventListener('mousemove', function(e){
+      if (!dragging) return;
+      var rect = document.getElementById('workspace').getBoundingClientRect();
+      var w = Math.max(LEFT_MIN, Math.min(LEFT_MAX, e.clientX - rect.left));
+      leftEl.style.flexBasis = w + 'px'; leftEl.style.width = w + 'px';
+    });
+    window.addEventListener('mouseup', function(){
+      if (!dragging) return; dragging = false;
+      leftGutter.classList.remove('dragging'); document.body.classList.remove('gutter-drag');
+      layout.leftWidth = Math.round(leftEl.getBoundingClientRect().width);
+      try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+    });
+    // ダブルクリックで既定幅(264px)へ戻す
+    leftGutter.addEventListener('dblclick', function(){
+      leftEl.style.flexBasis = '264px'; leftEl.style.width = '264px';
+      layout.leftWidth = 264;
+      try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
+    });
+  })();
   function toggleLeft(){
     layout.leftOpen = !layout.leftOpen; applyLayout();
     try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {}
@@ -1961,6 +2013,10 @@
     // セッションが立てた workbench(別ポート)を開く。宛先はセッション=server と1対1。
     function base(){ return window.location.origin; }
     function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
+    // 本文は markdown で描く(owner 2026-07-14「md のレンダリングが見づらい」)── file プレビューと
+    // 同じ mdRender + .md-body 様式を借り、chat 用に余白を詰める(.chat-md)。見出し/箇条書き/code が
+    // 素の記号でなく整形されて出る。mdRender は同じ外側 IIFE 内で定義済み(scope 内)。
+    function body(md){ return '<div class="md-body chat-md">' + mdRender(md.trim()) + '</div>'; }
     function render(md){
       // poll 再描画で読書中の履歴を下へ引っ張らない: 既に最下部付近の時だけ追従。
       var nearBottom = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
@@ -1968,8 +2024,8 @@
       parts.forEach(function(p){
         p = p.trim(); if (!p) return;
         var m = p.match(/^## (you|agent)\s*\n?([\s\S]*)$/);
-        if (m) h += '<div class="chat-b ' + m[1] + '"><div class="who">' + (m[1] === 'you' ? 'あなた' : 'agent') + '</div>' + esc(m[2].trim()) + '</div>';
-        else h += '<div class="chat-b agent">' + esc(p) + '</div>';
+        if (m) h += '<div class="chat-b ' + m[1] + '"><div class="who">' + (m[1] === 'you' ? 'あなた' : 'agent') + '</div>' + body(m[2]) + '</div>';
+        else h += '<div class="chat-b agent">' + body(p) + '</div>';
       });
       log.innerHTML = h || '<div class="chat-note">まだ会話が無い ── 下から送ると agent が起きて返す</div>';
       if (nearBottom) log.scrollTop = log.scrollHeight;
@@ -2029,6 +2085,17 @@
     function open(){ ov.classList.add('open'); lastMd = null; renderStrikes(); refresh(); startPoll(); }
     document.getElementById('chatBtn').onclick = function(){ if (ov.classList.contains('open')) { ov.classList.remove('open'); stopPoll(); } else open(); };
     document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); stopPoll(); };
+    /* クリア = 削除ではなく退避(/api/chatclear が .archive.md へ日付見出しで移してから空にする)。
+       履歴は消えない ── owner 2026-07-14「chat clear のボタンが欲しい」。 */
+    document.getElementById('chatClear').onclick = function(){
+      if (!confirm('会話をクリアします。履歴は agent-chat.archive.md へ退避され消えません。よろしいですか?')) return;
+      var b = base();
+      if (!b) return;
+      fetch(b + '/api/chatclear', {method: 'POST', headers: {'Content-Type': 'text/plain'},
+        body: JSON.stringify({src: '.ivy/agent-chat.md'})})
+        .then(function(r){ if (!r.ok) throw new Error('clear failed'); lastMd = null; refresh(); })
+        .catch(function(){ log.innerHTML += '<div class="chat-note">クリアできなかった ── server を確認</div>'; });
+    };
     document.getElementById('chatSend').onclick = send;
     inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
     // 刺しが積まれたら Conversation を開いて映す(owner「Conversation に届かない」の是正)
