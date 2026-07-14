@@ -47,8 +47,12 @@
 #                               起動、WS<->PTY を双方向ポンプ ── in-page xterm.js(VS Code/Cursor 設計)へ配る。
 #                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)。
 #                               name=main は ROOT の claude 常設端末 ── session を新規確保した時だけ `claude` を
-#                               1回起動(既存 attach では起動しない=二重起動回避・リロードは同じ claude に再接続)
+#                               1回起動(既存 attach では起動しない=二重起動回避・リロードは同じ claude に再接続)。
+#                               &claude=1 を付けると name=main 以外の workspace 端末でも同じ初回1回 spawn を行う
+#                               (宣言的 workspace タブが cwd 別の claude を立てる経路・素シェル時のみ・逐次)
 #   GET  /api/term?name=<slug>  端末の tmux session を事前確保し attach 用 WS パス {"ws"} を返す(表示は /api/termws)
+#   GET  /api/workspaces        宣言的 workspace 定義(.ivy/workspaces.json)を [{name,cwd,title?}] で返す。
+#                               無ければ/不正なら {"workspaces":[]}(client は従来どおり main 1本にフォールバック)
 #   GET  /api/agents            ivy-* の tmux 群を agent として一覧+状態(公式 claude agents --json →
 #                               pane_title 分類(orca 移植)→ 3秒静穏、の3層)。ADE の背骨(2026-07-08)
 #   GET  /api/agentdiff?name=   その agent の cwd の git diff(branch.<b>.base 基準の merge-base 比較・
@@ -1134,6 +1138,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_termws(qs)
         if parsed.path == "/api/term":
             return self._api_term(qs)
+        if parsed.path == "/api/workspaces":
+            return self._api_workspaces()
         if parsed.path == "/api/agents":
             return self._api_agents()
         if parsed.path == "/api/agentdiff":
@@ -1267,7 +1273,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(200, {"alive": False})
 
-    def _ensure_term(self, name, cwd=None):
+    def _ensure_term(self, name, cwd=None, spawn_claude=False):
         """端末の真実 = tmux session(ivy-<name>)を冪等に確保し、view の口(WS パス)を (path, err) で返す。
         表示は workbench の in-page xterm.js が /api/termws?name= で attach する ── 旧 ttyd + 別オリジン
         iframe を退役(2026-07-14)。設計は orca の host-owned 原則の tmux 翻訳のまま: 真実は tmux・
@@ -1313,16 +1319,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
                             "send-keys", "-X", "copy-pipe", "pbcopy"],
                            capture_output=True, timeout=5, cwd=ROOT)
-        # claude 常設: ROOT の main 端末は tmux session(ivy-main)を初めて確保した時だけ `claude` を1回投入する。
+        # claude 常設: tmux session(ivy-<name>)を初めて確保した時だけ `claude` を1回投入する。対象は
+        #   - name=='main': ROOT の常設 claude 端末(Phase 0)。
+        #   - spawn_claude=True: 宣言的 workspace 端末(Phase 2)── /api/termws?claude=1 で client が要求する。
+        #     session は上の new-session -Ad で cwd(-c)込みで作られているので、claude はその cwd で立ち上がる。
         # ADE runtime が worker の tmux へ `claude --settings … --permission-mode … --model …` を send-keys するのと
-        # 同型 ── こちらは非 worktree・ROOT・worker hook 無しの常設版なので素の `claude`(無指定)。既存 session への
+        # 同型 ── こちらは非 worktree・worker hook 無しの常設版なので素の `claude`(無指定)。既存 session への
         # attach では投入しない(existed=True → 二重起動回避)。リロードは生きている同じ claude session に再接続する。
-        if name == "main" and not existed:
-            cur = subprocess.run([tmux, "display-message", "-p", "-t", "=ivy-main",
+        # 一斉 spawn は避け、client(workbench)が workspace を1つ mount してから次を開く逐次で駆動する。
+        if (name == "main" or spawn_claude) and not existed:
+            cur = subprocess.run([tmux, "display-message", "-p", "-t", f"=ivy-{name}",
                                   "#{pane_current_command}"], capture_output=True, text=True,
                                  timeout=5, cwd=ROOT).stdout.strip()
             if cur in ("", "zsh", "bash", "sh", "fish"):     # 素のシェルの時だけ(claude on claude を避ける)
-                subprocess.run([tmux, "send-keys", "-t", "=ivy-main", "claude", "Enter"],
+                subprocess.run([tmux, "send-keys", "-t", f"=ivy-{name}", "claude", "Enter"],
                                capture_output=True, timeout=5, cwd=ROOT)
         return f"/api/termws?name={name}", None
 
@@ -1339,10 +1349,45 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cwd = os.path.realpath(os.path.expanduser(cwd))
             if not (under_home(cwd) and os.path.isdir(cwd)):
                 return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
-        ws, err = self._ensure_term(name, cwd=cwd)
+        spawn_claude = qs.get("claude", ["0"])[0] in ("1", "true")   # workspace 端末の初回1回 claude spawn
+        ws, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)
         if err:
             return self._json(err[0], {"error": err[1]})
         return self._json(200, {"name": name, "ws": ws})
+
+    def _api_workspaces(self):
+        # 宣言的 workspace 定義(.ivy/workspaces.json)を [{name, cwd, title?}] で返す(cwd = 検証済み絶対パス)。
+        # 無ければ/不正なら [] を返し、client は従来どおり main 1本にフォールバックする(黙って壊れない)。
+        # cwd は HOME 配下の実在ディレクトリのみ通す(既存 under_home の流儀)。name は client が tab 名
+        # `ws-<name>` へ前置するので、ws- 3文字 + 名前が termws の [a-z0-9_-]{1,24} に収まるよう {1,21} に制限。
+        path = os.path.join(os.getcwd(), "workspaces.json")   # cwd = .ivy(view 群と同じ置き場)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            return self._json(200, {"workspaces": []})        # ファイル無し/JSON 不正 → 既定 main へ
+        if not isinstance(data, list):
+            return self._json(200, {"workspaces": []})
+        out, seen = [], set()
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            name = str(item.get("name", "")).strip()
+            if not re.fullmatch(r"[a-z0-9_-]{1,21}", name) or name in seen:
+                continue
+            cwd = item.get("cwd")
+            if not cwd:
+                continue
+            real = os.path.realpath(os.path.expanduser(str(cwd)))
+            if not (under_home(real) and os.path.isdir(real)):
+                continue
+            seen.add(name)
+            entry = {"name": name, "cwd": real}
+            title = item.get("title")
+            if title:
+                entry["title"] = str(title)
+            out.append(entry)
+        return self._json(200, {"workspaces": out})
 
     def _api_termws(self, qs):
         # WebSocket で in-page xterm.js に PTY を配る。真実 = tmux session(ivy-<name>)、この口は view。
@@ -1355,10 +1400,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cwd = os.path.realpath(os.path.expanduser(cwd))
             if not (under_home(cwd) and os.path.isdir(cwd)):
                 return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
+        spawn_claude = qs.get("claude", ["0"])[0] in ("1", "true")   # workspace 端末の初回1回 claude spawn
         key = self.headers.get("Sec-WebSocket-Key")
         if not key or "websocket" not in (self.headers.get("Upgrade", "") or "").lower():
             return self._json(426, {"error": "WebSocket upgrade が必要"})
-        _, err = self._ensure_term(name, cwd=cwd)       # 真実を先に確定(冪等)
+        _, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)   # 真実を先に確定(冪等)
         if err:
             return self._json(err[0], {"error": err[1]})
         # ── WS ハンドシェイク(101)。以降 self.wfile/self.rfile を hijack する ──

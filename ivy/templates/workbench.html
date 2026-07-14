@@ -1173,7 +1173,7 @@
       thost.className = 'tab-term';
       el.appendChild(thost);
       if (window.IvyTerm) {
-        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null });
+        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null, claude: !!tab.claude });
       } else {
         el.innerHTML = '<div class="empty-note">端末コンポーネント未載(serve を立て直す)</div>';
       }
@@ -2010,9 +2010,11 @@
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0;
-  function openTerminal(name, title, cwd){
+  // claude=true ── 宣言的 workspace 端末: server が tmux session 初回確保時に cwd で `claude` を1回 spawn する
+  // (name=='main' は server 側で常に spawn ── ここは非 main の workspace 端末が明示要求する経路)。
+  function openTerminal(name, title, cwd, claude){
     name = name || 'main';
-    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name, cwd: cwd || null});
+    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name, cwd: cwd || null, claude: !!claude});
   }
   document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
 
@@ -2858,16 +2860,29 @@
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
   loadRepos();
-  // claude 常設(pull 型・2026-07-15): 中央タブに ROOT の claude 端末(tmux session ivy-main)を既定表示する。
-  // openTerminal('main') → /api/termws?name=main → server が session を初回確保する時だけ `claude` を1回起動し、
-  // リロードでは生きている同じ session に再接続する(二重起動は server 側の existed 判定で回避)。openTab は
-  // key 'term:main' で重複を弾き既存タブへ focus するだけなので、復元タブがあっても安全に前面へ出せる。
-  // window.IvyTerm(端末コンポーネント)は この主 script より後の inline script で定義される ── startup で
-  // 即 openTerminal すると renderTabBody が window.IvyTerm 未定義で「未載」分岐に落ち mount しない。定義される
-  // まで待ってから開く(2026-07-15 修正・CDP 検証で race を検出)。
-  if (screen === 'work') (function bootMainTerm(){
-    if (window.IvyTerm) { openTerminal('main', '▤ claude'); return; }
-    setTimeout(bootMainTerm, 30);
+  // claude 常設(pull 型・2026-07-15): 中央タブに claude 端末を既定表示する。
+  //   - 宣言的 workspace(.ivy/workspaces.json)が有れば、各 workspace の cwd 別 claude 端末タブ(name=ws-<name>・
+  //     /api/termws?claude=1)を「逐次」開く ── 1つ開いて mount させてから次(一斉 spawn 直後の Force Quit 実績を
+  //     避けるため 800ms 刻み)。宣言が無ければ従来どおり main 1本(ROOT の常設 claude・server が name=main で spawn)。
+  // openTerminal → /api/termws → server が session を初回確保する時だけ `claude` を1回起動し、リロードでは生きて
+  // いる同じ session に再接続する(二重起動は server 側の existed 判定で回避)。openTab は key 'term:<name>' で重複を
+  // 弾き既存タブへ focus するだけなので、restoreTabs が term を落とす仕様と併せ安全に前面へ出せる。
+  // window.IvyTerm(端末コンポーネント)は この主 script より後の inline script で定義される ── startup で即
+  // openTerminal すると renderTabBody が window.IvyTerm 未定義で「未載」分岐に落ち mount しない。定義されるまで
+  // 待ってから開く(2026-07-15 修正・CDP 検証で race を検出)。
+  if (screen === 'work') (function bootTerms(){
+    if (!window.IvyTerm) { setTimeout(bootTerms, 30); return; }   // 端末コンポーネント定義を待つ(mount race 回避)
+    function bootMain(){ openTerminal('main', '▤ claude'); }
+    fetch('/api/workspaces').then(function(r){ return r.json(); }).then(function(j){
+      var wss = (j && j.workspaces) || [];
+      if (!wss.length) { bootMain(); return; }                    // 宣言なし/不正 → 従来どおり main 1本
+      (function openNext(i){                                      // 逐次 spawn ── 1つ mount してから次へ
+        if (i >= wss.length) return;
+        var w = wss[i];
+        openTerminal('ws-' + w.name, w.title || ('▤ ' + w.name), w.cwd, true);
+        setTimeout(function(){ openNext(i + 1); }, 800);
+      })(0);
+    }).catch(function(){ bootMain(); });                          // /api/workspaces 不達 → main へフォールバック
   })();
 })();
 </script>

@@ -1,0 +1,11 @@
+[
+  {
+    "name": "self",
+    "cwd": "~/.claude/skills/ivy",
+    "title": "▤ ivy"
+  },
+  {
+    "name": "personal-ops",
+    "cwd": "~/.claude/skills/personal-ops"
+  }
+]

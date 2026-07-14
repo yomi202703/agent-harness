@@ -2,7 +2,8 @@
    VS Code / Cursor と同じ設計: xterm.js を workbench が in-page で所有し、/api/termws の
    WebSocket が PTY(tmux attach)を配る。旧 ttyd + 別オリジン iframe を退役(2026-07-14)。
    真実は依然 tmux session(host-owned)── この面は stateless view。
-   window.IvyTerm.mount(el, {name, cwd}) が端末を貼り handle({dispose,fit,term,ws})を返す。
+   window.IvyTerm.mount(el, {name, cwd, claude}) が端末を貼り handle({dispose,fit,term,ws})を返す。
+   claude=true は宣言的 workspace 端末で server に初回1回の `claude` spawn を要求する(/api/termws?claude=1)。
    workbench の中央 term タブと ADE の terminal ペイン/floating が共用する(手写しコピー禁止)。 */
 (function(){
   if (window.IvyTerm) return;
@@ -110,8 +111,11 @@
       });
 
       var proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      // opts.claude=true ── 宣言的 workspace 端末: server が session 初回確保時に cwd で `claude` を1回投入する
+      // (name=main は server 側で常に投入・ここでは非 main の workspace 端末が明示要求する経路)。
       var url = proto + '://' + location.host + '/api/termws?name=' + encodeURIComponent(name)
-              + (opts.cwd ? '&cwd=' + encodeURIComponent(opts.cwd) : '');
+              + (opts.cwd ? '&cwd=' + encodeURIComponent(opts.cwd) : '')
+              + (opts.claude ? '&claude=1' : '');
       var ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
       handle.ws = ws;
