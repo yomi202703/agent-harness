@@ -62,8 +62,15 @@ def cmd_add(path):
         e.setdefault("logged", today())
         e.setdefault("status", "new")
         if url in by_url:
-            # 既出 ── 初出日付は保持し、再観測を1行足す(捨てない)
             prev = by_url[url]
+            if e.get("verified"):
+                # 段2b(一次資料)の確定 ── 要旨判定を上書きする(初出日付は保持)
+                prev["merit"] = e.get("merit", prev.get("merit"))
+                prev["why"] = e.get("why", prev.get("why"))
+                prev["verified"] = True
+                if e.get("verdict"):
+                    prev["verdict"] = e["verdict"]
+            # 既出は初出日付を保持し、再観測を1行足す(捨てない)
             seen = prev.setdefault("reobserved", [])
             seen.append(e["logged"])
             reobserved += 1

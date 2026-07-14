@@ -20,9 +20,13 @@ description: AI 開発ツール/agent 設計の領域で、設計として重要
    `python3 ~/.claude/skills/graft/fetch.py`
    低遅延の源(新着 arxiv〔cs.AI/SE/CL/MA/HC〕・作成が新しい GitHub repo・watchlist の release)を新着順に集め candidates.json を上書き、digest を stdout に出す。
 
-2. 良さ判定(複数 agent・難所): candidates.json を読み、候補を複数の agent に散らして独立に読ませ、「設計として重要か」を人気でなく中身で判定する。基準は「既知パターンに対する新規性・自分の env で効くか・一般化できる思想か」。star 数やトレンドを根拠にしない。実物(abstract/changelog/repo)を読んで下す ── 要約スニペットだけで結論しない。
-   - 散らす agent はモデル明示(判断=opus)。session 継承・Fable は使わない。
-   - 判定が割れて信号が薄い候補は捨てず merit="hold" で低確度で残す(後で人気が来た時に被薦テストで拾い直せる)。
+2. 良さ判定(複数 agent・難所)── 2段。star 数やトレンドを根拠にしない。
+   - 段2a 短リスト化(安い・要旨で): candidates.json を agent に読ませ、excerpt/abstract/changelog の中身だけで「設計として見込みあり」を 15-20 件に絞る。ここは要旨判断でよい(まだ確定でない)。この段は sonnet でよい。
+   - 段2b 一次資料で確定(質の芯・deep-strict): 短リストの各件を、agent が実物を WebFetch して読み(ブログ本文/論文/repo README ── 要旨でなく本体)、確定判定を下す。要旨だけで結論しない。
+     - 独立性を効かせる: 同じ判定を複製しない。レンズを散らす ── (i)転用性〔自分の skill/harness/CLAUDE.md/ivy に具体的に効くか〕(ii)新規性〔本当に新しい機構か・既知の言い換えでないか、反証寄りに読む〕(iii)射程〔その1件に閉じず設計原則として一般化するか〕。件ごとにレンズを回すか、重要候補は2レンズに当てて一致を取る。
+     - 判定 agent はモデル明示(段2b の確定=opus / 段2a の短リスト=sonnet)。session 継承・Fable は使わない。
+   - 収束で merit を決める: 独立に複数が高評価へ収束=high、割れる=mid、片方だけ/信号薄=hold。hold は捨てず低確度で残す(後で人気が来た時に被薦テストで拾い直せる)。
+   - LLM-as-judge は表現レベルの bias を持つ(radar ログ 2607.11871)。だから単一判定に依らず、独立レンズの収束を取る ── この skill 自身の判定設計への戒め。
 
 3. radar ログ化: 判定を notes.json(下記の形)に書き、
    `python3 ~/.claude/skills/graft/log.py add <notes.json>`
