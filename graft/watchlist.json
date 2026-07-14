@@ -12,7 +12,8 @@
     {"name": "Chip Huyen", "url": "https://huyenchip.com/feed.xml"},
     {"name": "Addy Osmani", "url": "https://addyosmani.com/rss/index.xml"},
     {"name": "LangChain blog", "url": "https://blog.langchain.dev/rss/"},
-    {"name": "Sourcegraph blog", "url": "https://sourcegraph.com/blog/rss.xml"}
+    {"name": "Sourcegraph blog", "url": "https://sourcegraph.com/blog/rss.xml"},
+    {"name": "IndyDevDan (YouTube)", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x36zCEGilGpB1m-V4gmjg"}
   ],
 
   "people_github": [
