@@ -14,6 +14,14 @@
 - `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` で :8090(ivy-serve.py が配信+保存受け・9口の契約はファイル冒頭コメント)。serve.sh が cwd を .ivy に固定してから exec する ── 手起動で cwd を誤ると ROOT がずれ /file 404 で poll が立たない。serve.sh 経由を既定にする。
 - ivy が配信できない外部 repo の view は、その repo 自身の server が配信し、ivy は lsof 集約で iframe に載せる(reference/aggregation.md)。
 
+## 宛先モデル ── 窓=セッション(新セッションのハマりどころ)
+
+送信の宛先は「その view / workbench を配信している origin」= それを立てたセッション。Conversation は `window.location.origin` の `/api/chatappend` へ、刺しは配信元の `/save` へ戻る(どちらも相対 POST・owner 2026-07-13「宛先=セッション=server と1対1」)。人の入口は「話したいセッションが立てた窓(その repo の port)」の1つに固定される。
+
+- 集約(:8090 や他ポートの workbench が lsof で他 repo の view を iframe 表示する層・aggregation.md)は display 専用。全 repo が並んで見えても、Conversation / 刺しの宛先は「今開いている workbench を配信するセッション」であって、選択中 repo ではない。集約窓を interaction hub と誤解すると、別 repo の workspace に送信が落ちる(症状: 送信は 200 だが自 repo の watcher が起きない・presence が waiting のまま)。
+- server はセッションを越えて常駐、watcher はセッション寿命。ゆえに新セッションの2大ハマり = (a) watcher 未起動で無音失敗 (b) 別セッションの集約窓で話して別 workspace に落ちる。どちらも「送信は成功して見えるのに反応が無い」無音失敗なので、原因の切り分けが要る(watcher 生死 = `/api/watcherstatus`・落ち先 = 各 `.ivy` の `*.strikes.md` / `agent-chat.strikes.md` の mtime)。
+- 対策(推奨)= SessionStart boot。セッション開始で (1) 自 repo の view server の生存確認と自動起動 (2)「単一の窓 URL」と watcher 生死の可視化 を行い、watcher DOWN なら main が「起きて畳む」の watcher を harness 追跡 bg task で張る。実装例 = lab_akatsuki_pipeline の `.ivy/session_boot.sh` + settings.local の SessionStart hook。hook は状態報告だけに徹する(hook のデタッチ起動で watcher を立てると exit=起床が沈黙するため・server 常駐 / watcher 毎回立て直しの役割分担を報せ、起こすのは main)。セッション寿命依存そのものを断つ恒久解は watcher の fold-worker 化。
+
 ## 起きて畳む
 
 - 焼いた/更新したら、strikes ファイルが空でなくなったら exit する watcher を harness 追跡の background task で起動する。1枚だけ狙うなら repo ルートで `while [ ! -s .ivy/<genre>-<slug>.strikes.md ]; do sleep 2; done`。session の standing watcher(自 workspace の全 view を待つ)は `scripts/watch_strikes.sh` を使う ── スコープが「自 workspace 1ディレクトリ」にコードで固定されている。nohup 等で切り離すと exit が通知されず沈黙する(bugs/2026-07-07_watcher-wake-silent.md)。恒久解は fold-worker 化(使い捨て headless worker が起床先)。
