@@ -10,7 +10,7 @@ workbench 上はタブも xterm も正常 mount するので気づきにくい(�
 tmux 3.7 では target の解決が command の種類で違う:
 - session を取る command(has-session / attach / kill-session)は "=ivy-<name>"(exact-match の = 前置)で解決する。
 - pane を取る command(send-keys / display-message / capture-pane)は "=ivy-<name>"(コロン無し)を
-  「pane 名」として探し `can't find pane: =ivy-<name>` で **rc=1・黙って失敗**する。exact-match の = を効かせて
+  「pane 名」として探し `can't find pane: =ivy-<name>` で rc=1・黙って失敗する。exact-match の = を効かせて
   pane も取るには session 形の末尾コロン "=ivy-<name>:" が要る(= が exact・: が「その session の既定 window/pane」)。
 Phase 0/2 の claude 投入は send-keys / display-message を "=ivy-{name}"(コロン無し)で叩いていたため、
 guard(display-message の pane_current_command)は "" を返して素通り、続く send-keys が silent-fail し claude が

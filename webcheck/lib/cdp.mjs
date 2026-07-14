@@ -92,7 +92,7 @@ export async function withPage(url, fn, opts = {}) {
     await send('Page.enable', {}, sid);
 
     const evalExpr = async (expr) => {
-      const r = await send('Runtime.evaluate', { expression: `(${'async'} () => { return (${expr}); })()`, awaitPromise: true, returnByValue: true }, sid);
+      const r = await send('Runtime.evaluate', { expression: `(async () => { return (${expr}); })()`, awaitPromise: true, returnByValue: true }, sid);
       if (r.result && r.result.exceptionDetails) {
         const ex = r.result.exceptionDetails;
         throw new Error('eval 例外: ' + (ex.exception && ex.exception.description || ex.text || 'unknown'));
