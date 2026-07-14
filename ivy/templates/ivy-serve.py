@@ -887,8 +887,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         entries = []
         for name in names:
             # 隠しファイルも全部見せる(owner 2026-07-13「.claude 等のエンジニア側が見えない・全部見えるように」)。
-            entries.append({"name": name, "dir": os.path.isdir(os.path.join(real, name))})
-        entries.sort(key=lambda e: (not e["dir"], e["name"]))
+            full = os.path.join(real, name)
+            try:
+                mtime = os.stat(full).st_mtime
+            except OSError:
+                mtime = 0.0
+            entries.append({"name": name, "dir": os.path.isdir(full), "mtime": mtime})
+        # 並び: フォルダ先頭 → 各群を更新日時の新しい順(owner 2026-07-15「更新日付が新しい順」)。
+        # 純粋な日付混在(dir/file 混ぜ)より tree の可読性を優先しフォルダは先頭に束ねる。
+        entries.sort(key=lambda e: (not e["dir"], -e["mtime"]))
         return self._json(200, {"path": real, "entries": entries})
 
     def _api_file(self, qs):
