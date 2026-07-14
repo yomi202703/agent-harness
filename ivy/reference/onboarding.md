@@ -22,7 +22,7 @@
 - 確認: `curl -s localhost:8090/api/scan` にその server と repo が出れば集約成功。dir 名(.ivy/.lavish)には非依存 ── 走っている server を lsof で拾うだけ。
 
 ### ③ 最初の view を焼く
-- genre を選ぶ。新規 repo の初手は通例 grill(作る前に決める問いの木)か logic(いま動く仕組みの図)。見本をコピーして中身を差し替える ── grill/briefing は templates/briefing.html、logic は templates/view-editorial.html(会議用は view-deck.html・様式の原則と禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。
+- genre を選ぶ。html genre は logic(いま動く仕組みの図)と review(判定結果の一覧)の2つ。見本をコピーして中身を差し替える ── logic は templates/view-editorial.html(会議用は view-deck.html)、review も同型の editorial(様式の原則と禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。決めごとの問い木(grill)は html genre でなく独立 skill `skills/grill/` の md 出力(`_dev/grill/`)── ここでは焼かない。
 - 命名は `<repo>-<genre>-<yyyymmdd>`(例 `myrepo-logic-20260709`)。既存 live view のファイル名は識別子なので後で改名しない。
 - `<main data-strikes="...">` を、その view の repo ルート相対 strikes パスに合わせる。
 - 空の `.strikes.md` を必ず用意する ── 無いと /file 404 で poll が立たない(ここを落とすのが最頻の初手ミス)。

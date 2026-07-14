@@ -14,4 +14,4 @@ logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由
 
 ## やらないこと
 - 旧様式 view を一括変換するスクリプトは作らない(中身の書き換えは LLM の仕事・rebake は部品だけ)。
-- live view のファイル名(logic-ivy・decision-ivy-dogfooding 等)は識別子なので改名しない。新規 view から命名規則 `<repo>-<genre>-<yyyymmdd>` を適用。
+- live view のファイル名(logic-ivy 等)は識別子なので改名しない。新規 view から命名規則 `<repo>-<genre>-<yyyymmdd>` を適用。(decision-ivy-dogfooding は grill html 撤去 2026-07-14 で narrative/ へ凍結済み。)

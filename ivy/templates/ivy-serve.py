@@ -63,7 +63,9 @@
 #                               1プロンプトを N 体へ fan-out(各自 worktree 隔離)
 #   POST /api/agentmerge         {name} 勝者を base repo に squash で stage(commit は人間)
 #   POST /api/agentcleanup       {name,force?} 敗者の worktree を preflight つきで除去(branch は残す)
-#   POST /api/open              HOME 配下の実在パスを macOS の `open` コマンドに渡す
+#   POST /api/open              {path,reveal?} HOME 配下の実在パスを `open`(reveal で `open -R`=Finder 表示)へ
+#   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
+#                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url/abs(絶対パス)を返す
 #   POST /api/savefile           {path,base_sha,content} サイドバーで開いたテキストファイル
 #                               (.md でもコードでも)を上書き保存。書ける範囲 = HOME 全体
@@ -72,7 +74,11 @@
 #                               scope パラメタは後方互換で受けるが無視
 #   POST /api/trash              {paths:[...]} 選択を macOS ゴミ箱(~/.Trash)へ移動(復元可・直接 mv)。
 #                               HOME 配下の実在パスのみ・HOME 自体は不可・permanent rm はしない
-#   POST /api/rename             {path,newName} 同一 dir 内リネーム(スラッシュ不可・同名は 409)
+#   POST /api/rename             {path,newName} リネーム。newName にスラッシュ可(親 dir 基準の相対パス=別 dir へ
+#                               移動・移動先 dir は実在必須)。HOME 配下・同名は 409
+#   POST /api/move               {src,destDir} src を destDir 直下へ basename 保って移動(drag&drop・cut/paste)。
+#                               HOME 配下・自分/子孫へは不可・同名は 409
+#   POST /api/copy               {src,destDir,name?} src を destDir 直下へコピー(⌘C⌘V・複製。dir は再帰)。同名は 409
 #   POST /api/newentry           {dir,name,kind:file|dir} 空ファイル/フォルダを新規作成(同名は 409)
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
@@ -1078,6 +1084,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_file(qs)
         if parsed.path == "/api/search":
             return self._api_search(qs)
+        if parsed.path == "/api/gitstatus":
+            return self._api_gitstatus(qs)
         if parsed.path == "/api/pickfolder":
             return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
@@ -1834,6 +1842,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def _api_open(self, length):
+        # reveal:true なら `open -R`(Finder で選択表示・VS Code の Reveal in Finder 相当)。
+        # 既定は `open`(既定アプリで開く)。
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
             path = req["path"]
@@ -1842,11 +1852,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         real = os.path.realpath(path)
         if not (under_home(real) and os.path.exists(real)):
             return self._json(404, {"error": "not a HOME path"})
+        cmd = ["open", "-R", real] if req.get("reveal") else ["open", real]
         try:
-            subprocess.run(["open", real], timeout=5, check=True)
+            subprocess.run(cmd, timeout=5, check=True)
         except Exception:
             return self._json(500, {"error": "open failed"})
         return self._json(200, {"ok": True})
+
+    def _api_gitstatus(self, qs):
+        # scope(repo 絶対パス)配下の `git status --porcelain` を {絶対パス: code} で返す(C-git 装飾用)。
+        # code は porcelain の2文字(例 " M"変更 "??"未追跡 "A "追加)。git 不在/非 repo は空 {} で劣化。
+        scope = (qs.get("scope", [""])[0] or "").strip()
+        real = os.path.realpath(os.path.expanduser(scope)) if scope else ""
+        if not (real and under_home(real) and os.path.isdir(real)):
+            return self._json(200, {"status": {}})
+        try:
+            r = subprocess.run(["git", "-C", real, "status", "--porcelain", "-z", "--no-renames"],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode != 0:
+                return self._json(200, {"status": {}})
+        except Exception:
+            return self._json(200, {"status": {}})
+        out = {}
+        for rec in r.stdout.split("\0"):
+            if len(rec) < 4:
+                continue
+            code, rel = rec[:2], rec[3:]
+            out[os.path.join(real, rel.rstrip("/"))] = code
+        return self._json(200, {"status": out})
 
     def _api_upload(self, length):
         try:
@@ -1984,24 +2017,84 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"trashed": reals})
 
     def _api_rename(self, length):
-        # 同一ディレクトリ内でのリネーム(移動はしない)。scope = HOME 配下・新名にスラッシュ不可・同名衝突は 409。
+        # リネーム。newName にスラッシュを許す(VS Code 挙動)── `sub/name.md` は親 dir 基準の相対パスと
+        # 解釈し別 dir へ移動する(rename でパス移動・owner 2026-07-14 裁定の機構 iii)。scope = HOME 配下・
+        # 移動先 dir は実在必須・同名衝突は 409。
         req = self._read_body(length)
         if not req:
             return self._json(400, {"error": "bad request body"})
         new = str(req.get("newName", "")).strip()
-        if not req.get("path") or not new or "/" in new or new in (".", ".."):
-            return self._json(400, {"error": "newName が不正(スラッシュ不可)"})
+        if not req.get("path") or not new or new in (".", "..") or new.endswith("/"):
+            return self._json(400, {"error": "newName が不正"})
         real = os.path.realpath(os.path.expanduser(str(req["path"])))
         if not (under_home(real) and os.path.exists(real)):
             return self._json(400, {"error": "HOME 配下の実在パスでない"})
-        dest = os.path.join(os.path.dirname(real), new)
+        dest = os.path.realpath(os.path.join(os.path.dirname(real), new))
+        if not under_home(dest):
+            return self._json(400, {"error": "移動先が HOME 配下でない"})
+        if not os.path.isdir(os.path.dirname(dest)):
+            return self._json(400, {"error": "移動先ディレクトリが存在しない"})
         if os.path.exists(dest):
             return self._json(409, {"error": "同名が既にある"})
         try:
             os.rename(real, dest)
         except Exception as e:
             return self._json(500, {"error": str(e)})
-        return self._json(200, {"path": dest, "name": new})
+        return self._json(200, {"path": dest, "name": os.path.basename(dest)})
+
+    def _api_move(self, length):
+        # src(ファイル/フォルダ)を destDir 直下へ basename を保って移動(ツリー内 drag&drop・cut/paste)。
+        # scope = HOME 配下・destDir は実在ディレクトリ・自分自身/子への移動は拒否・同名衝突は 409。
+        req = self._read_body(length)
+        if not req or not req.get("src") or not req.get("destDir"):
+            return self._json(400, {"error": "src と destDir が要る"})
+        src = os.path.realpath(os.path.expanduser(str(req["src"])))
+        ddir = os.path.realpath(os.path.expanduser(str(req["destDir"])))
+        if not (under_home(src) and os.path.exists(src)):
+            return self._json(400, {"error": "src が HOME 配下の実在パスでない"})
+        if not (under_home(ddir) and os.path.isdir(ddir)):
+            return self._json(400, {"error": "destDir が HOME 配下の実在ディレクトリでない"})
+        if ddir == src or ddir.startswith(src + os.sep):
+            return self._json(400, {"error": "自分自身/子孫へは移動できない"})
+        dest = os.path.join(ddir, os.path.basename(src))
+        if os.path.realpath(dest) == src:
+            return self._json(200, {"path": src, "name": os.path.basename(src)})  # 同じ場所は no-op
+        if os.path.exists(dest):
+            return self._json(409, {"error": "移動先に同名がある"})
+        try:
+            shutil.move(src, dest)
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        return self._json(200, {"path": dest, "name": os.path.basename(dest)})
+
+    def _api_copy(self, length):
+        # src を destDir 直下へコピー(⌘C→⌘V・複製)。name 指定があればその名で(複製時の "... copy")。
+        # dir は再帰コピー。scope = HOME 配下・同名衝突は 409・自分の子へのコピーは拒否。
+        req = self._read_body(length)
+        if not req or not req.get("src") or not req.get("destDir"):
+            return self._json(400, {"error": "src と destDir が要る"})
+        src = os.path.realpath(os.path.expanduser(str(req["src"])))
+        ddir = os.path.realpath(os.path.expanduser(str(req["destDir"])))
+        if not (under_home(src) and os.path.exists(src)):
+            return self._json(400, {"error": "src が HOME 配下の実在パスでない"})
+        if not (under_home(ddir) and os.path.isdir(ddir)):
+            return self._json(400, {"error": "destDir が HOME 配下の実在ディレクトリでない"})
+        name = str(req.get("name") or os.path.basename(src)).strip()
+        if not name or "/" in name or name in (".", ".."):
+            return self._json(400, {"error": "name が不正"})
+        dest = os.path.join(ddir, name)
+        if os.path.isdir(src) and (ddir == src or ddir.startswith(src + os.sep)):
+            return self._json(400, {"error": "自分自身/子孫へはコピーできない"})
+        if os.path.exists(dest):
+            return self._json(409, {"error": "コピー先に同名がある"})
+        try:
+            if os.path.isdir(src):
+                shutil.copytree(src, dest)
+            else:
+                shutil.copy2(src, dest)
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        return self._json(200, {"path": dest, "name": name})
 
     def _api_newentry(self, length):
         # 指定ディレクトリに空ファイル or フォルダを新規作成。scope = HOME 配下の実在ディレクトリ・同名衝突は 409。
@@ -2082,6 +2175,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_trash(length)
         if path == "/api/rename":
             return self._api_rename(length)
+        if path == "/api/move":
+            return self._api_move(length)
+        if path == "/api/copy":
+            return self._api_copy(length)
         if path == "/api/newentry":
             return self._api_newentry(length)
         return self._json(404, {"error": "unknown endpoint"})

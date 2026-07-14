@@ -4,13 +4,12 @@
 # 該当 id を指定した時だけ本文(reference/*.md)を出す ── 全 reference の常時読み込みを避ける token 削減口。
 # 使い方:
 #   python3 ~/.claude/skills/ivy/scripts/playbook.py            # 索引(1行/id)
-#   python3 ~/.claude/skills/ivy/scripts/playbook.py grill      # 該当 doctrine の全文
+#   python3 ~/.claude/skills/ivy/scripts/playbook.py logic      # 該当 doctrine の全文
 import os, sys
 
 REF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "reference")
 
 PLAYBOOKS = {
-    "grill":       ("grill-genre.md",    "決めごとを問いの木にする(gate 先行・履歴つき・推し禁止・settle 凍結)"),
     "logic":       ("logic-genre.md",    "いま動く仕組みを1枚の報告様式にする(実構造・逐語プロンプト・平易語)"),
     "design":      ("design.md",         "読む面の様式ハーネス(template 選び・部品 kit・原則・禁則台帳)── view を焼く前に読む"),
     "poll":        ("poll-mechanism.md", "配信・刺し・watcher/lavish poll・畳み・3点検証(全 genre 共通の仕組み)"),

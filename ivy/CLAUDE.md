@@ -16,13 +16,13 @@
 - テストは tests/(.ivy/gate.sh = node tests/e2e_fake.ts + guard_fake.ts が安価な green ゲート・e2e_runtime は実 worktree を作るため gate 外)。
 
 ## 人の面(注記画面)の規約
-- live な grill/decision は .ivy/decision-ivy-dogfooding.html の1枚だけ(_dev/TODO.md と同期する常設の木)。決めごとを別ページに乱立させない。決着した単発決定は narrative/ へ凍結して live から外す。
+- html grill genre は 2026-07-14 撤去。決めごとの問い木は独立 skill grill の md(`_dev/grill/`)+ 真実は `_dev/TODO.md` ── owner は IDE で md を直接触る。旧 live view は narrative/2026-07-14_decision-ivy-dogfooding.html に凍結。live な html view は logic/review のみ。決着した単発 review は narrative/ へ凍結して live から外す。
 - agent の返答面 = agent チャット面(.ivy/agent-chat.md・追記のみ・人の送信は POST /api/chatappend)。端末回答は最小限にし、返答はチャット面へ畳む。
 - lavish 口: 1枚の view の刺し loop は lavish-axiに委ねられる。agent 側は `npx -y lavish-axi poll <view 絶対パス>` を background task で張り、feedback を木に畳んでから `--agent-reply` で返す。owner が End session したら再 open しない。
 
 ## AI の面(ADE)の規約
 - worker への配り方(タスク固有の目的だけ書く)・回収(diff 現物読み→adopt→cleanup)・並列の使い分けは SKILL.md「ADE 画面」節が一次記述。
-- 回収の起床: worker は完了/質問を専用コマンドで報せない ── 普段の Claude としてターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす。main は worker の transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読んで三択で捌く: adopt / 追加指示(/steer)/ 出力の最後に書かれた詰まり・質問に答える。重要な判断は decisions に記録。真に owner 枠なら main が decision 木に問いを育て(grill 作法)、owner の刺しを watch_strikes で受けて畳んでから worker へ返す。
+- 回収の起床: worker は完了/質問を専用コマンドで報せない ── 普段の Claude としてターンを終えるだけ。Claude Code の Stop hook が worker を 'waiting' にし、watch_idle.sh がそれで main を起こす。main は worker の transcript(/api/ade/transcript)と worktree 差分(/api/ade/agentdiff)を読んで三択で捌く: adopt / 追加指示(/steer)/ 出力の最後に書かれた詰まり・質問に答える。重要な判断は decisions に記録。真に owner 枠なら main が md 問い木(grill 作法・`_dev/grill/`)に問いを育て、owner が IDE で md を編集して返す ── main が読んで畳んでから worker へ返す(md 編集は watch_strikes 起床を経ない in-session 応答前提・SKILL.md 参照)。
 - worker の既定モデルは opus(spawn/run の body.model で上書き可)。
 - harness の機械層: 禁止線は PreToolUse guard の機械層(canonical = templates/worker-guard.sh・daemon が hook-settings.json に配線)。watch_idle は stall(working のまま既定30分無イベント)でも起きる。回収前に `sh scripts/triage_gate.sh <worktree>` で repo の green gate(.ivy/gate.sh)を流す。worker 台帳 = ~/.ivy-ade/worker-ledger.jsonl(spawn/adopt/cleanup の1行 JSONL)。/state は亡霊 handle を has-session 突合で落とす。harness 追加の gate =「モデルが賢くなったら消せるか」(protocol 再導入・preamble 肥大はしない)。
 
