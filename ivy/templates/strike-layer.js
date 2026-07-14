@@ -71,7 +71,10 @@
   function dead(msg){
     var d = document.querySelector('.poll-dead');
     if (!d) { d = document.createElement('div'); d.className = 'poll-dead'; document.body.prepend(d); }
-    d.textContent = '⚠ poll 不能 — ' + msg;
+    d.textContent = '⚠ ' + msg;              // pull 型(gen=16)── 「poll 不能」の語は退役。message が自明に述べる
+  }
+  function revive(){                          // server 復帰でバナーを消す(一度の失敗で貼り付かないように)
+    var d = document.querySelector('.poll-dead'); if (d) d.remove();
   }
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
     dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと刺しを保存できる');
@@ -224,14 +227,25 @@
       renderAppPills(); draft(); appSave();
     }
     window.ivyQueueStrike = queueStrike;
-    fetch('/file?src=' + encodeURIComponent(src))
-      .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
-      .then(function(j){ baseSha = j.sha; appInit(parse(j.content)); })
-      .catch(function(st){
-        badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
-        dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。' + P.serve + ' で立て直す'
-                        : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
-      });
+    // strikes ファイルを読む ── 失敗しても4秒ごとに再試行し、server 復帰(再起動等)で自動リカバリする
+    // (旧: 一度の失敗でバナーが貼り付き、server が戻っても reload するまで消えなかった)。成功で1回だけ
+    // appInit してバナー/badge を消す(retry 中の成功は最初の1回のみ appInit ── 二重初期化しない)。
+    var _inited = false;
+    function loadStrikes(){
+      fetch('/file?src=' + encodeURIComponent(src))
+        .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+        .then(function(j){
+          if (!_inited){ _inited = true; baseSha = j.sha; appInit(parse(j.content)); }
+          revive(); badge.classList.remove('off'); badge.style.display = 'none';
+        })
+        .catch(function(st){
+          badge.textContent = '保存サーバー停止中 — 読むだけ'; badge.classList.add('off'); badge.style.display = '';
+          dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。' + P.serve + ' で立て直す(復帰で自動で消える)'
+                          : 'server に届かない。' + P.serve + ' を実行(復帰で自動で消える)');
+          setTimeout(loadStrikes, 4000);
+        });
+    }
+    loadStrikes();
     function renderAppPills(){
       pillsList.innerHTML = '';
       Object.keys(state).forEach(function(key){

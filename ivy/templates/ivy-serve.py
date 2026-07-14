@@ -119,7 +119,18 @@ import threading, pty, select, fcntl, termios, struct   # in-page xterm.js 端�
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
 
-ROOT = os.path.dirname(os.getcwd())        # serve.sh が .ivy に cd してから exec する
+# cwd を .ivy に固定 ── serve.sh は `cd .ivy` してから exec するが、どの cwd から起動しても正しく
+# 動くよう server 自身でも __file__ から .ivy を解決して chdir する(serve.sh 相当を内蔵)。これが無いと
+# 別 cwd(例: skill dir から直に python3 templates/ivy-serve.py)で起動した時、ROOT=dirname(cwd) が
+# 1段ずれ、resolve_md が /file?src=<相対 .md> を 404 にする(静的配信は cwd 相対なので 200 のまま=
+# 「HTML は出るが strikes が読めない」の分かりにくい壊れ方になる)。self-chdir でこの起動事故を封じる。
+_IVY_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".ivy")
+try:
+    if os.path.isdir(_IVY_DIR):
+        os.chdir(_IVY_DIR)
+except Exception:
+    pass
+ROOT = os.path.dirname(os.getcwd())        # cwd=.ivy(上で固定)→ ROOT = ivy skill dir
 HOME = os.path.expanduser("~")
 HOME_REAL = os.path.realpath(HOME)
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
