@@ -2,7 +2,7 @@
 // 実ファイル操作(HOME 配下に一時ファイルを作り、リネームしてゴミ箱へ)を行うため .ivy/gate.sh の外
 // (e2e_term / e2e_runtime と同じ扱い)。自前で ivy-serve を立てて回し、残骸を fs で後始末する。
 import { spawn, execSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readdirSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,8 +36,11 @@ const FLOW = `(async () => {
   const navMoved = before !== tree.querySelector('.tree-row.focused').dataset.path;
   key('ArrowDown', {shiftKey:true});
   const multiSel = tree.querySelectorAll('.tree-row.selected').length >= 2;
-  const marker = 'ivy_uitest_' + Date.now() + '.txt';
-  window.prompt = () => marker; window.confirm = () => true;
+  const stamp = Date.now();
+  const marker = 'ivy_uitest_' + stamp + '.txt';
+  const markerDir = 'ivy_uitest_dir_' + stamp;
+  window.prompt = (msg) => (/フォルダ/.test(String(msg)) ? markerDir : marker);
+  window.confirm = () => true;
   tree.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
   document.getElementById('newFileBtn').click();
   let made=null; for (let i=0;i<40;i++){ await s(150); made=rows().find(r=>r.dataset.path.endsWith('/'+marker)); if(made) break; }
@@ -47,17 +50,36 @@ const FLOW = `(async () => {
     const inp = tree.querySelector('.tree-rename');
     if (inp){ inp.value = marker2; inp.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
       for (let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+marker2))){renamed=true;break;} } } }
+  // ── Phase1: 複製(⌘D)→ undo(⌘Z)/ コピー(⌘C)→ フォルダへ貼付(⌘V)──
+  const cur = () => rows().find(r=>r.dataset.path.endsWith('/'+marker2)) || rows().find(r=>r.dataset.path.endsWith('/'+marker));
+  const dupName = marker2.replace('.txt',' copy.txt');
+  let duped=false, undone=false, pasted=false;
+  const f0 = cur();
+  if (f0){ f0.click(); key('d',{metaKey:true});
+    for (let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+dupName))){duped=true;break;} } }
+  if (duped){ key('z',{metaKey:true});
+    for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path.endsWith('/'+dupName))){undone=true;break;} } }
+  // 新規フォルダを作り、コピー元を ⌘C → フォルダ選択 → ⌘V で中に入るか
+  document.getElementById('newDirBtn').click();
+  let dirRow=null; for (let i=0;i<40;i++){ await s(150); dirRow=rows().find(r=>r.dataset.dir==='1'&&r.dataset.path.endsWith('/'+markerDir)); if(dirRow) break; }
+  const f1 = cur();
+  if (dirRow && f1){ f1.click(); key('c',{metaKey:true}); dirRow.click(); await s(200); key('v',{metaKey:true});
+    for (let i=0;i<50;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+markerDir+'/'+baseNameOf(f1)))){pasted=true;break;} } }
+  function baseNameOf(row){ return row.dataset.path.split('/').pop(); }
   let trashed=false;
-  const target = rows().find(r=>r.dataset.path.endsWith('/'+marker2)) || rows().find(r=>r.dataset.path.endsWith('/'+marker));
+  // 根の元ファイル(貼付けで dir 内にも同名コピーが出来るので、exact path で狙う)
+  const target = rows().find(r=>(r.dataset.path.endsWith('/'+marker2)||r.dataset.path.endsWith('/'+marker)) && r._dirPath && !r.dataset.path.includes('/'+markerDir+'/'));
+  const targetPath = target ? target.dataset.path : null;
   if (target){ target.click(); key('Backspace',{metaKey:true});
-    for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path.endsWith('/'+marker2) || r.dataset.path.endsWith('/'+marker))){trashed=true;break;} } }
+    for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path===targetPath)){trashed=true;break;} } }
   rows()[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));
   const ctx = !!document.querySelector('.ctx-menu'); if(ctx) document.querySelector('.ctx-menu').remove();
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, trashed, ctx, errs};
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, errs};
 })()`;
 
 function cleanupLeftovers() {
-  try { for (const f of readdirSync(SKILL)) if (f.startsWith('ivy_uitest_')) { try { unlinkSync(join(SKILL, f)); } catch {} } } catch {}
+  // ファイルもフォルダ(貼付けで作った dir とその中身)も再帰で消す。
+  try { for (const f of readdirSync(SKILL)) if (f.startsWith('ivy_uitest_')) { try { rmSync(join(SKILL, f), { recursive: true, force: true }); } catch {} } } catch {}
 }
 
 async function main() {
@@ -75,7 +97,8 @@ async function main() {
     val = res.result && res.result.result && res.result.result.value;
     ws.close();
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
-         && val.created && val.renamed && val.trashed && val.ctx && (!val.errs || val.errs.length===0);
+         && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
+         && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
@@ -83,7 +106,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ↑↓ナビ + Shift 複数選択 + 新規 + リネーム(F2) + ⌘⌫ゴミ箱 + 右クリック + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ↑↓ナビ + Shift 複数選択 + 新規 + リネーム(F2) + 複製(⌘D) + 元に戻す(⌘Z) + コピー貼付(⌘C⌘V) + ⌘⌫ゴミ箱 + 右クリック + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });

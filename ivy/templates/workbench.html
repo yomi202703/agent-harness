@@ -149,6 +149,12 @@
   .tree-row.selected{background:var(--accent-soft, rgba(120,150,255,.18))}
   .tree-row.focused{box-shadow:inset 0 0 0 1px var(--accent, #5b8dff)}
   .tree-row.selected.focused{background:var(--accent-soft, rgba(120,150,255,.26))}
+  .tree-row.cut{opacity:.45}                                   /* 切り取り待ち(⌘X) */
+  .tree-row.drop-into{box-shadow:inset 0 0 0 2px var(--accent,#5b8dff);border-radius:3px}  /* ツリー内 drag の受け皿 */
+  /* git 装飾(Phase3・/api/gitstatus)── 変更/未追跡/追加/削除 の色。label に付ける */
+  .tree-label.git-M{color:#d8a13a}   .tree-label.git-A{color:#4fae5a}
+  .tree-label.git-U{color:#4fae5a}   .tree-label.git-D{color:#c25b57}
+  .tree-label.git-ignored{opacity:.5}
   .tree-rename{font:inherit;border:1px solid var(--accent,#5b8dff);border-radius:3px;
     background:var(--card,#fff);color:inherit;padding:0 3px;min-width:80px;outline:none}
   /* 右クリックメニュー */
@@ -464,7 +470,8 @@
             <button type="button" id="newDirBtn" class="sec-add" title="新規フォルダ(選択フォルダ内)">🗀＋</button>
           </span></div>
         <!-- キーボード: ↑↓ 移動 / ←→ 開閉 / Enter 開く / Shift+↑↓ 範囲選択 / ⌘click 追加選択 /
-             F2 リネーム / ⌘⌫ ゴミ箱へ / 右クリックでメニュー(owner 2026-07-14)。 -->
+             F2 リネーム(スラッシュで別 dir 移動)/ ⌘X 切取 ⌘C コピー ⌘V 貼付 ⌘D 複製 / ⌥⌘C 相対パス /
+             ⌘Z 元に戻す / ⌘⌫ ゴミ箱へ / ドラッグでフォルダへ移動 / 右クリックでメニュー(owner 2026-07-14)。 -->
         <div id="filesTree" tabindex="0"></div>
       </div>
       <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
@@ -2044,15 +2051,32 @@
         fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: ent.full})});
       });
     }
-    // ツリーの行を drag → 中タブの5ゾーンに落として開く(owner 2026-07-10)。
+    // ツリーの行を drag → 中タブの5ゾーンに落として開く(copy)/ 別フォルダ行に落として移動(move・Phase1)。
     row.draggable = true;
     row.addEventListener('dragstart', function(e){
-      dragFile = {full: ent.full, name: ent.name};
-      try { e.dataTransfer.setData('text/plain', ent.full); e.dataTransfer.effectAllowed = 'copy'; } catch (err) {}
+      dragFile = {full: ent.full, name: ent.name}; dragSourceRow = row;
+      try { e.dataTransfer.setData('text/plain', ent.full); e.dataTransfer.effectAllowed = 'copyMove'; } catch (err) {}
       document.body.classList.add('tab-drag');
       setTimeout(addDropZones, 0);   // dragstart 中の DOM 変更は drag を即死させる(Chrome)
     });
-    row.addEventListener('dragend', endTabDrag);
+    row.addEventListener('dragend', function(){ dragSourceRow = null; row.classList.remove('drop-into'); endTabDrag(); });
+    // ツリー内 drop の受け皿(中央ゾーンとは別経路 ── row は centerRoot の外なので競合しない)。
+    row.addEventListener('dragover', function(e){
+      if (!dragFile || !dragSourceRow) return;         // OS からの drop は Phase5 で扱う
+      e.preventDefault(); e.stopPropagation();
+      try { e.dataTransfer.dropEffect = 'move'; } catch (err) {}
+      row.classList.add('drop-into');
+    });
+    row.addEventListener('dragleave', function(){ row.classList.remove('drop-into'); });
+    row.addEventListener('drop', function(e){
+      if (!dragFile || !dragSourceRow) return;
+      e.preventDefault(); e.stopPropagation();
+      row.classList.remove('drop-into');
+      var destDir = ent.dir ? ent.full : dirPath;      // dir 行=その中へ / file 行=その親へ
+      var paths = (treeSel.indexOf(dragSourceRow) >= 0 ? treeSel.map(function(r){ return r.dataset.path; }) : [dragFile.full]);
+      dragSourceRow = null; endTabDrag();
+      treeMove(paths, destDir);
+    });
     return row;
   }
   function buildTreeLevel(entries, depth, dirPath){
@@ -2078,6 +2102,114 @@
     if (drow._childWrap) drow._reload(); else drow._expand();
   }
   function removeRow(row){ if (row._childWrap) row._childWrap.remove(); row.remove(); }
+
+  /* ── Phase1: クリップボード(cut/copy/paste)・複製・パスコピー・移動・Undo(owner 2026-07-14 像2)──
+     server = /api/move・/api/copy(Phase0)。Undo は直前操作の逆を client が記憶して実行(trash は Finder 復元)。 */
+  var treeClip = null;          // {mode:'cut'|'copy', paths:[...]}
+  var treeUndo = [];            // {label, undo:fn} スタック(上限20)
+  var dragSourceRow = null;     // ツリー内 drag の起点行
+  function pathParent(p){ return p.replace(/\/+$/, '').replace(/\/[^/]+$/, '') || '/'; }
+  function baseName(p){ return p.replace(/\/+$/, '').split('/').pop(); }
+  function rowByPath(p){ var rows = filesTreeEl.querySelectorAll('.tree-row'); for (var i = 0; i < rows.length; i++) if (rows[i].dataset.path === p) return rows[i]; return null; }
+  function rowDir(row){ return row.dataset.dir === '1' ? row.dataset.path : row._dirPath; }
+  function targetDir(){ return treeFocus ? rowDir(treeFocus) : treeRoot; }
+  function selPaths(){ var rows = treeSel.length ? treeSel : (treeFocus ? [treeFocus] : []); return rows.map(function(r){ return r.dataset.path; }); }
+  function refreshDirs(dirs){ var seen = {}; dirs.forEach(function(d){ if (d && !seen[d]){ seen[d] = 1; refreshDir(d); } }); }
+  function pushUndo(label, fn){ treeUndo.push({label: label, undo: fn}); if (treeUndo.length > 20) treeUndo.shift(); }
+  function undoLast(){
+    var e = treeUndo.pop();
+    if (!e){ toast('元に戻す操作がない'); return; }
+    Promise.resolve(e.undo()).then(function(){ toast(e.label + 'を元に戻した'); })
+      .catch(function(){ toast('元に戻せない'); });
+  }
+  function trashPaths(paths){
+    return fetch('/api/trash', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paths: paths})})
+      .then(function(r){ return r.json(); });
+  }
+  // src 群を destDir へ順に移動。成功分だけ undo(逆 move)を積む。
+  function treeMove(paths, destDir, opts){
+    opts = opts || {};
+    var moved = [], chain = Promise.resolve();
+    paths.forEach(function(p){
+      chain = chain.then(function(){
+        return fetch('/api/move', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: p, destDir: destDir})})
+          .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+          .then(function(res){ if (res.ok) moved.push({to: res.j.path, origin: pathParent(p)}); else toast(res.j.error || '移動失敗'); });
+      });
+    });
+    return chain.then(function(){
+      var dirs = [destDir]; moved.forEach(function(m){ dirs.push(m.origin); }); refreshDirs(dirs);
+      if (moved.length && !opts.noUndo){
+        pushUndo('移動', function(){
+          var c = Promise.resolve();
+          moved.forEach(function(m){ c = c.then(function(){ return fetch('/api/move', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: m.to, destDir: m.origin})}).then(function(){}); }); });
+          return c.then(function(){ refreshDirs(dirs); });
+        });
+      }
+      if (moved.length) toast(moved.length + '件を移動');
+    });
+  }
+  // src 群を destDir へコピー。undo は作られたコピーを trash。
+  function treeCopy(paths, destDir){
+    var made = [], chain = Promise.resolve();
+    paths.forEach(function(p){
+      chain = chain.then(function(){
+        return fetch('/api/copy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: p, destDir: destDir})})
+          .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+          .then(function(res){ if (res.ok) made.push(res.j.path); else toast(res.j.error || 'コピー失敗'); });
+      });
+    });
+    return chain.then(function(){
+      refreshDir(destDir);
+      if (made.length){ pushUndo('コピー', function(){ return trashPaths(made).then(function(){ refreshDir(destDir); }); }); toast(made.length + '件をコピー'); }
+    });
+  }
+  function markCut(){
+    Array.prototype.forEach.call(filesTreeEl.querySelectorAll('.tree-row.cut'), function(r){ r.classList.remove('cut'); });
+    if (treeClip && treeClip.mode === 'cut') treeClip.paths.forEach(function(p){ var r = rowByPath(p); if (r) r.classList.add('cut'); });
+  }
+  function clipCut(){ var p = selPaths(); if (!p.length) return; treeClip = {mode: 'cut', paths: p}; markCut(); toast(p.length + '件を切り取り(⌘V で移動)'); }
+  function clipCopy(){ var p = selPaths(); if (!p.length) return; treeClip = {mode: 'copy', paths: p}; markCut(); toast(p.length + '件をコピー(⌘V で貼り付け)'); }
+  function clipPaste(){
+    if (!treeClip || !treeClip.paths.length) return;
+    var dest = targetDir(); if (!dest) return;
+    if (treeClip.mode === 'cut'){ var paths = treeClip.paths; treeClip = null; markCut(); treeMove(paths, dest); }
+    else treeCopy(treeClip.paths, dest);
+  }
+  function duplicateSel(){
+    var rows = treeSel.length ? treeSel : (treeFocus ? [treeFocus] : []);
+    if (!rows.length) return;
+    var made = [], chain = Promise.resolve(), dirs = [];
+    rows.forEach(function(r){
+      var p = r.dataset.path, dir = r._dirPath, nm = baseName(p), dot = nm.lastIndexOf('.');
+      var copyName = dot > 0 ? (nm.slice(0, dot) + ' copy' + nm.slice(dot)) : (nm + ' copy');
+      dirs.push(dir);
+      chain = chain.then(function(){
+        return fetch('/api/copy', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({src: p, destDir: dir, name: copyName})})
+          .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+          .then(function(res){ if (res.ok) made.push(res.j.path); else toast(res.j.error || '複製失敗'); });
+      });
+    });
+    chain.then(function(){ refreshDirs(dirs); if (made.length){ pushUndo('複製', function(){ return trashPaths(made).then(function(){ refreshDirs(dirs); }); }); toast(made.length + '件を複製'); } });
+  }
+  function copyPathsToClip(relative){
+    var p = selPaths(); if (!p.length) return;
+    var txt = p.join('\n');
+    if (relative){
+      var repo = currentRepo(), base = repo ? repo.path : treeRoot;
+      txt = p.map(function(x){ return (base && x.indexOf(base) === 0) ? x.slice(base.length).replace(/^\/+/, '') : x; }).join('\n');
+    }
+    var ok = function(){ toast(relative ? '相対パスをコピー' : 'パスをコピー'); };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(txt).then(ok, function(){ execCopy(txt, ok); });
+    } else execCopy(txt, ok);
+  }
+  function execCopy(txt, ok){
+    var ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); ok(); } catch (e){ toast('コピー不可'); }
+    ta.remove();
+  }
 
   /* ── ファイル操作 ── */
   function startRename(row){
@@ -2158,12 +2290,21 @@
     function sep(){ var s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); }
     item('新規ファイル', function(){ newEntry('file'); });
     item('新規フォルダ', function(){ newEntry('dir'); });
+    if (treeClip && treeClip.paths.length) item('貼り付け (⌘V)', function(){ clipPaste(); });
     if (row){
       sep();
       item('開く', function(){ if (row.dataset.dir === '1') row._expand(); else openFile(row._ent.full, row._ent.name); });
       item('リネーム (F2)', function(){ startRename(row); });
+      var n = treeSel.length > 1 ? treeSel.length + '件を ' : '';
       sep();
-      item((treeSel.length > 1 ? treeSel.length + '件を ' : '') + 'ゴミ箱へ移動 (⌘⌫)', function(){ trashSelected(); }, true);
+      item(n + '切り取り (⌘X)', function(){ clipCut(); });
+      item(n + 'コピー (⌘C)', function(){ clipCopy(); });
+      item(n + '複製 (⌘D)', function(){ duplicateSel(); });
+      sep();
+      item('パスをコピー', function(){ copyPathsToClip(false); });
+      item('相対パスをコピー (⌥⌘C)', function(){ copyPathsToClip(true); });
+      sep();
+      item(n + 'ゴミ箱へ移動 (⌘⌫)', function(){ trashSelected(); }, true);
     }
     document.body.appendChild(m);
     var r = m.getBoundingClientRect();
@@ -2186,8 +2327,14 @@
     else if (e.key === 'Enter'){ if (row){ e.preventDefault(); if (row.dataset.dir === '1') row._toggle(); else openFile(row._ent.full, row._ent.name); } }
     else if (e.key === 'F2'){ if (row){ e.preventDefault(); startRename(row); } }
     else if ((e.key === 'Backspace' || e.key === 'Delete') && (e.metaKey || e.ctrlKey)){ e.preventDefault(); trashSelected(); }
-    else if (e.key === 'a' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); clearSel(); visibleRows().forEach(addToSel); }
-    else if (e.key === 'Escape'){ clearSel(); }
+    else if (e.key === 'a' && (e.metaKey || e.ctrlKey) && !e.shiftKey){ e.preventDefault(); clearSel(); visibleRows().forEach(addToSel); }
+    else if (e.key === 'x' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); clipCut(); }
+    else if (e.code === 'KeyC' && (e.metaKey || e.ctrlKey) && e.altKey){ e.preventDefault(); copyPathsToClip(true); }
+    else if (e.key === 'c' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); clipCopy(); }
+    else if (e.key === 'v' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); clipPaste(); }
+    else if (e.key === 'd' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); duplicateSel(); }
+    else if (e.key === 'z' && (e.metaKey || e.ctrlKey)){ e.preventDefault(); undoLast(); }
+    else if (e.key === 'Escape'){ clearSel(); if (treeClip){ treeClip = null; markCut(); } }
   });
   document.getElementById('newFileBtn').addEventListener('click', function(){ newEntry('file'); });
   document.getElementById('newDirBtn').addEventListener('click', function(){ newEntry('dir'); });
