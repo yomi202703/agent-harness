@@ -12,6 +12,8 @@ main が走行前に読み、走行後に repo 固有の発見を書き足す横
 ## よく残る残骸の型(ivy)
 - 撤回した routing/UI の「理由コメント」が本体撤去後も残る。例: per-file routing(4f74a9a→699f68e で自 origin に撤回)の justification が workbench.html の刺しコメントに残った。実配線(base()=location.origin)は撤回済みなのでコメントだけ直す。
 - UI 素子撤去(☰→⌘B/Finder)後、empty-center の ide-hint・SKILL.md・architecture.md line 12 に旧素子descriptor が残る。STATUS(その session が書いた現況)を ground truth にして追従。
+- session 途中で「実装→撤去」した機能は STATUS の achievement 行と削除済みテスト参照が stale で残る(例 2026-07-14 Phase4 検索拡張:トグル/glob/置換を実装後に owner「全文検索だけで十分」で撤去)。doc-sync は STATUS の該当行を「実装→撤去(commit)」へ書き換え+削除テスト参照を消す。code 側の dangling シンボル/orphan CSS/id は撤去 id と CSS クラスをまとめて grep すると 0 件確認が速い。
+- Files ツリーは 2026-07-14 に VS Code 化(move/copy/delete/rename移動/gitstatus/filelog/import/outline/lint + クリップボード/preview タブ/Outline/Timeline/問題)。API 契約は ivy-serve.py 冒頭・client は workbench.html ツリー節が canonical。e2e = tests/e2e_tree.mjs(gate 外・実 Chrome CDP)。
 
 ## 参照経路
 - workbench.html: 刺し送信 = 自 origin(line ~1957-2002 base())/ 刺しカード生成 = __ivyOpenStrikeCard / keybind handler ~1641 / empty-hint ~1154。
