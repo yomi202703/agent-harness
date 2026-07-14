@@ -136,7 +136,23 @@
       ws.onclose = function(){
         if (!handle.disposed) term.write('\r\n\x1b[2m[端末が切れました ── タブを開き直すと再接続]\x1b[0m\r\n');
       };
-      term.onData(function(d){ if (ws.readyState === 1) ws.send(enc.encode(d)); });    // キーストローク=binary
+      // 日本語 IME の二重入力対策(Phase 4)── 変換中(compositionstart〜compositionend)は onData を
+      // PTY へ流さない。確定文字列は xterm 自身が compositionend で onData に1回だけ流すので、それだけを送る。
+      // 二重入力の主因は「変換中に romaji/keydown が onData に漏れて、確定文字列と二重に届く」こと(keyCode 229
+      // 前提の脆さ ── Tabby tabby-ime-fix と同型の問題)。composing フラグで変換中の漏れを落とす。
+      // 重要: compositionend は capture フェーズで掴む ── xterm 自身の compositionend リスナ(bubble・open 時登録)が
+      // 確定文字列を onData へ流すより「先に」composing=false へ戻す必要がある(capture は常に bubble より先に走る)。
+      // これを怠ると確定文字列の onData が composing=true で落ち、日本語が一切送れなくなる。
+      // ASCII 入力(IME off)は compositionstart が発火しないので composing は常に false ── 挙動は不変(安全)。
+      var composing = false;
+      if (term.textarea){
+        term.textarea.addEventListener('compositionstart', function(){ composing = true; }, true);
+        term.textarea.addEventListener('compositionend', function(){ composing = false; }, true);
+      }
+      term.onData(function(d){                                                          // キーストローク=binary
+        if (composing) return;                       // 変換中の漏れは送らない(確定は compositionend 後に来る)
+        if (ws.readyState === 1) ws.send(enc.encode(d));
+      });
       term.onResize(function(){ if (ws.readyState === 1) ws.send(JSON.stringify({ t:'r', c: term.cols, r: term.rows })); });
 
       var ro = new ResizeObserver(function(){ sendResize(); });   // gutter ドラッグ/分割/窓変化に追従
