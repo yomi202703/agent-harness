@@ -1,0 +1,60 @@
+---
+name: graft
+description: AI 開発ツール/agent 設計の領域で、設計として重要な物を「人気になる前に」拾う早期警戒レーダー。既存のレジストリ・トレンドは人気順=構造的に遅い(人気になった頃=薦められる頃に出る)ので使わない。低遅延の源(新着 arxiv・作成の新しい GitHub repo・release note)から新着順に広く集め、複数 agent が「人気でなく設計の中身」で重要度を判定し、日付つきの radar ログに貯める。他人が後から薦めてきた時に既にログ済み(被薦テスト)なら遅れていない。値する hit だけ深く理解し、採用できる設計パターンを抽出して自分の設計への反映を提案する(提案止まり・自動編集しない)。トリガー: 「graft」「レーダー回して」「最近の設計、遅れてない?」「これ取り込める?」。特定の問いに答える検索ではない。
+---
+
+# graft
+
+痛みは「気づくのが遅い」こと ── 優れた設計思想を、他人に薦められて初めて知る。AI 時代に遅れることは禁忌。graft はその遅れを潰す早期警戒レーダー。
+
+芯: 人気順を使わない。既存のレジストリ・トレンド・star 順は全て人気順で、人気になった頃に出る = 薦められる頃に出る = 構造的に遅い。graft は recency(新着)で広く集め、良さ(設計的重要性)は人気でなく中身で判定する。
+
+## 分業(zeitgeist と同型・向きが逆)
+- 網羅は script。fetch.py が低遅延の源を新着順に集め candidates.json に書く。人気順の並べ替えはしない。
+- 判定は LLM(複数 agent)。候補を読んで「設計として重要か」を中身で判定し、radar ログへ。ここが唯一の難所で唯一の差別化。
+- 反 SNS 線(zeitgeist 継承): 既読/クリック/pick の挙動 state は持たない。持つのは radar ログ(何をいつ拾ったか)だけ。
+
+## radar を回す(Phase 1-3・最小形)
+
+1. 網羅 fetch:
+   `python3 ~/.claude/skills/graft/fetch.py`
+   低遅延の源(新着 arxiv〔cs.AI/SE/CL/MA/HC〕・作成が新しい GitHub repo・watchlist の release)を新着順に集め candidates.json を上書き、digest を stdout に出す。
+
+2. 良さ判定(複数 agent・難所): candidates.json を読み、候補を複数の agent に散らして独立に読ませ、「設計として重要か」を人気でなく中身で判定する。基準は「既知パターンに対する新規性・自分の env で効くか・一般化できる思想か」。star 数やトレンドを根拠にしない。実物(abstract/changelog/repo)を読んで下す ── 要約スニペットだけで結論しない。
+   - 散らす agent はモデル明示(判断=opus)。session 継承・Fable は使わない。
+   - 判定が割れて信号が薄い候補は捨てず merit="hold" で低確度で残す(後で人気が来た時に被薦テストで拾い直せる)。
+
+3. radar ログ化: 判定を notes.json(下記の形)に書き、
+   `python3 ~/.claude/skills/graft/log.py add <notes.json>`
+   で radar ログ(~/.claude/graft-lib/radar/log.jsonl)へ合流する。url で dedup、既出は初出日付を保持して再観測を追記。
+
+notes.json の形:
+```json
+{"entries": [
+  {"url": "...", "title": "...", "source": "arxiv:cs.AI",
+   "why": "なぜ設計的に重要か 1-2行(中身)", "merit": "high"}
+]}
+```
+
+## 被薦テスト(遅れていないかの確かめ)
+`python3 ~/.claude/skills/graft/log.py recall <語>`
+他人に薦められた物の名/URL/語で radar ログを引く。既にログ済み(薦められた日付より前)なら遅れていない。無ければ源の穴 ── その分野の源を足す(fetch.py の GH_QUERIES / ARXIV_CATS / watchlist)。
+`python3 ~/.claude/skills/graft/log.py digest` で直近のログを見る。
+
+## ワークショップ(Phase 4・値する hit だけ・提案止まり)
+radar の上位で「深く取り込む価値あり」と判断した hit だけ、複数 agent で深く解析(一次資料)→ 採用できる設計パターンを検証つきで抽出 → `~/.claude/graft-lib/patterns/` へ entry 化 → 自分の env(既存 skill 群/CLAUDE.md)への採用ブリーフ+具体編集案。編集はしない ── 実換は人が別途承認する。
+
+## 定期化(Phase 5・忘れて遅れないため)
+「遅れない」は継続前提。気が向いた時だけ回すと忘れる。radar を定期実行に載せる(/loop か cron・既定案 週次)。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
+
+## 触ってはいけない線
+- 人気順の源を主軸にしない(それが遅さの原因)。star/トレンド順で並べ替えない。
+- 挙動 state を持たない(radar ログ以外)。personalization は入れない。
+- 出口は提案まで。自分の skill/CLAUDE.md/設定を勝手に書き換えない。
+- 散らす agent はモデル明示(判断=opus / 機械=sonnet)。session 継承・Fable は禁止。
+- 良さ判定・パターン抽出は一次資料(実物)を読んで下す。要約だけで結論しない。
+
+## ファイル
+- fetch.py: 低遅延 fetcher(新着軸・stdlib)。源の追加は fetcher 関数を1つ足す(条件=per-item timestamp が無認証の公開口で取れること)。watchlist.json = release を追う repo 台帳。
+- log.py: radar ログ管理(add / recall〔被薦テスト〕/ digest)。
+- 生成物(candidates.json)と ~/.claude/graft-lib/ は commit しない。

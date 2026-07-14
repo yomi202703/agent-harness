@@ -1,0 +1,10 @@
+{
+  "_note": "GitHub releases(changelog)を追う repo。低遅延・設計向きの源。AI 開発ツール/agent 設計の芯を握る repo を少数だけ。",
+  "repos": [
+    "anthropics/claude-code",
+    "openai/codex",
+    "microsoft/autogen",
+    "langchain-ai/langgraph",
+    "modelcontextprotocol/servers"
+  ]
+}
