@@ -1,10 +1,31 @@
 {
-  "_note": "GitHub releases(changelog)を追う repo。低遅延・設計向きの源。AI 開発ツール/agent 設計の芯を握る repo を少数だけ。",
+  "_note": "人軸(主) = 設計センスで信頼する人/組織。ブログ RSS と GitHub 活動を低遅延で追う。人気でなく出典の評判で早く気づく。X はリンク経由で二次的に拾う(本人が貼る GitHub/ブログを下2レーンが捕まえる)。",
+
+  "people_rss": [
+    {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/"},
+    {"name": "Latent Space (swyx)", "url": "https://www.latent.space/feed"},
+    {"name": "Kun Chen", "url": "https://blog.kunchenguid.com/feed"},
+    {"name": "Jason Liu", "url": "https://jxnl.co/index.xml"},
+    {"name": "Hamel Husain", "url": "https://hamel.dev/index.xml"},
+    {"name": "Geoffrey Litt", "url": "https://www.geoffreylitt.com/feed.xml"},
+    {"name": "Eugene Yan", "url": "https://eugeneyan.com/rss/"},
+    {"name": "Chip Huyen", "url": "https://huyenchip.com/feed.xml"},
+    {"name": "Addy Osmani", "url": "https://addyosmani.com/rss/index.xml"},
+    {"name": "LangChain blog", "url": "https://blog.langchain.dev/rss/"},
+    {"name": "Sourcegraph blog", "url": "https://sourcegraph.com/blog/rss.xml"}
+  ],
+
+  "people_github": [
+    "simonw", "sw-yx", "kunchenguid", "jxnl", "hamelsmu",
+    "geoffreylitt", "mitchellh", "addyosmani"
+  ],
+
+  "_repos_note": "release(changelog)を追う repo。設計の芯を握る少数だけ。",
   "repos": [
     "anthropics/claude-code",
     "openai/codex",
-    "microsoft/autogen",
     "langchain-ai/langgraph",
-    "modelcontextprotocol/servers"
+    "modelcontextprotocol/servers",
+    "humanlayer/12-factor-agents"
   ]
 }

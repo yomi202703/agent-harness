@@ -85,7 +85,7 @@ def fetch_arxiv():
     query = "+OR+".join(f"cat:{c}" for c in ARXIV_CATS)
     raw = get(
         f"http://export.arxiv.org/api/query?search_query={query}"
-        "&sortBy=submittedDate&sortOrder=descending&max_results=120"
+        "&sortBy=submittedDate&sortOrder=descending&max_results=50"
     )
     out = []
     for e in ET.fromstring(raw).findall("a:entry", ARXIV_NS):
@@ -99,12 +99,109 @@ def fetch_arxiv():
     return out
 
 
-# 新規 repo は「作成が新しい」順で引く(star 順=人気軸は使わない)。
-# keyword で AI 開発ツール/agent 設計に寄せ、client 側で created_at 降順に並べる。
-GH_QUERIES = [
-    "claude code skill", "agent harness", "llm agent framework",
-    "mcp server", "ai agent orchestration", "coding agent",
-]
+# ── 人軸(主) ── 信頼する人/組織を低遅延で追う。出典の評判で人気になる前に気づく。
+
+def load_watch():
+    return json.load(open(WATCH)) if os.path.exists(WATCH) else {}
+
+
+def _rss_dt(node):
+    # RSS(pubDate・RFC822 or ISO)/ Atom(published/updated・ISO)両対応
+    for tag in ("pubDate", "{http://www.w3.org/2005/Atom}published",
+                "{http://www.w3.org/2005/Atom}updated",
+                "{http://purl.org/dc/elements/1.1/}date"):
+        t = node.find(tag)
+        if t is not None and t.text:
+            dt = parse_dt(t.text)
+            if dt:
+                return dt
+            # RFC822(Wed, 02 Oct 2002 …)を試す
+            try:
+                from email.utils import parsedate_to_datetime
+                d = parsedate_to_datetime(t.text)
+                return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+            except Exception:
+                pass
+    return None
+
+
+def fetch_blogs():
+    """信頼する人のブログ RSS/Atom を新着で引く(人気でなく出典で早い)。"""
+    people = load_watch().get("people_rss", [])
+    out = []
+
+    def one(p):
+        got = []
+        try:
+            raw = get(p["url"])
+            root = ET.fromstring(raw)
+        except Exception:
+            return got
+        atom = "{http://www.w3.org/2005/Atom}"
+        # RSS: channel/item / Atom: feed/entry
+        entries = root.findall(".//item") or root.findall(f".//{atom}entry")
+        for e in entries[:8]:
+            title = (e.findtext("title") or e.findtext(f"{atom}title") or "").strip()
+            link = e.findtext("link") or ""
+            if not link:  # Atom は <link href=…>
+                lk = e.find(f"{atom}link")
+                link = lk.get("href") if lk is not None else ""
+            summ = (e.findtext("description") or e.findtext(f"{atom}summary") or "").strip()
+            summ = re.sub(r"<[^>]+>", "", summ)
+            got.append(item(f"{p['name']}: {title}", link, "blog",
+                            _rss_dt(e), {"who": p["name"], "excerpt": summ[:300]}))
+        return got
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for got in ex.map(one, people):
+            out.extend(got)
+    return out
+
+
+def fetch_github_users():
+    """信頼する人の GitHub 活動(新 repo・release・公開)を新着で引く。"""
+    users = load_watch().get("people_github", [])
+    out = []
+
+    def one(login):
+        got = []
+        try:
+            events = get_json(f"https://api.github.com/users/{login}/events/public?per_page=30",
+                              headers={"Accept": "application/vnd.github+json"})
+        except Exception:
+            return got
+        for ev in events if isinstance(events, list) else []:
+            et = ev.get("type")
+            repo = ev.get("repo", {}).get("name", "")
+            when = parse_dt(ev.get("created_at"))
+            if et == "CreateEvent" and ev.get("payload", {}).get("ref_type") == "repository":
+                got.append(item(f"{login} 新 repo: {repo}", f"https://github.com/{repo}",
+                                "GH-user", when, {"who": login, "kind": "new-repo"}))
+            elif et == "ReleaseEvent":
+                rel = ev.get("payload", {}).get("release", {})
+                got.append(item(f"{login} release: {repo} {rel.get('tag_name','')}",
+                                rel.get("html_url") or f"https://github.com/{repo}",
+                                "GH-user", when, {"who": login, "kind": "release"}))
+            elif et == "PublicEvent":
+                got.append(item(f"{login} 公開: {repo}", f"https://github.com/{repo}",
+                                "GH-user", when, {"who": login, "kind": "made-public"}))
+        return got
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for got in ex.map(one, users):
+            out.extend(got)
+    # url で dedup
+    seen, uniq = set(), []
+    for it in out:
+        if it["url"] in seen:
+            continue
+        seen.add(it["url"])
+        uniq.append(it)
+    return uniq
+
+
+# 網羅の補助(脇) ── watchlist 外の新 repo も取りこぼさないための keyword 探索。
+GH_QUERIES = ["claude code skill", "agent harness", "coding agent"]
 
 
 def fetch_github_new():
@@ -115,7 +212,7 @@ def fetch_github_new():
         try:
             data = get_json(
                 "https://api.github.com/search/repositories"
-                f"?q={q}&sort=updated&order=desc&per_page=20",
+                f"?q={q}&sort=updated&order=desc&per_page=15",
                 headers={"Accept": "application/vnd.github+json"},
             )
         except Exception:
@@ -127,7 +224,6 @@ def fetch_github_new():
             out.append(item(title, r.get("html_url"), "GH-new",
                             parse_dt(r.get("created_at")),
                             {"stars": r.get("stargazers_count"), "kw": kw}))
-    # url で dedup(複数 keyword に跨る repo)
     seen, uniq = set(), []
     for it in out:
         if it["url"] in seen:
@@ -139,9 +235,7 @@ def fetch_github_new():
 
 def fetch_github_releases():
     """watchlist.json の repo の最新リリース(changelog)を引く。低遅延・設計向き。"""
-    if not os.path.exists(WATCH):
-        return []
-    repos = json.load(open(WATCH)).get("repos", [])
+    repos = load_watch().get("repos", [])
     out = []
     for full in repos:
         try:
@@ -159,9 +253,14 @@ def fetch_github_releases():
 
 
 SOURCES = {
-    "arxiv": fetch_arxiv,
-    "GH-new": fetch_github_new,
+    # 人軸(主) ── 信頼する人/組織を低遅延で。出典の評判で人気になる前に気づく。
+    "blog": fetch_blogs,
+    "GH-user": fetch_github_users,
     "GH-release": fetch_github_releases,
+    # 網羅の補助 ── watchlist 外の取りこぼし防止。
+    "GH-new": fetch_github_new,
+    # 研究レーン(脇) ── 論文発の設計思想。
+    "arxiv": fetch_arxiv,
 }
 
 
