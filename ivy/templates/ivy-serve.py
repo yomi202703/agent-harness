@@ -20,7 +20,8 @@
 #                               (各 view に gen_ok 同上)
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
-#   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)を rg/grep で全文検索し
+#   GET  /api/search?q=&scope=&case=&word=&re=&glob=  scope を rg/grep で全文検索(case/word/regex トグル・
+#                               glob は ',' 区切り '!' 前置で exclude)し
 #                               [{path,line,text}] を返す(explorer の検索・上限200件・8秒)
 #   GET  /api/pickfolder?start= macOS native の folder 選択(osascript choose folder)を出し、選んだ
 #                               POSIX path を返す({"path"} / cancel は {"cancelled":true})
@@ -81,6 +82,8 @@
 #                               HOME 配下・自分/子孫へは不可・同名は 409
 #   POST /api/copy               {src,destDir,name?} src を destDir 直下へコピー(⌘C⌘V・複製。dir は再帰)。同名は 409
 #   POST /api/newentry           {dir,name,kind:file|dir} 空ファイル/フォルダを新規作成(同名は 409)
+#   POST /api/replace            {q,replace,scope,case?,word?,re?,glob?} 全文置換(rg/grep -l で候補→re.sub で書換)。
+#                               replace は常にリテラル・可逆性=git 追跡。{changed:[...],count} を返す
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
 #   GET/POST /api/ade/<rest>     ADE daemon(node ade/server.ts・127.0.0.1:8123)への proxy。
@@ -894,9 +897,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"path": real, "size": size, "sha": sha12(data),
                                 "content": data.decode("utf-8", errors="replace")})
 
+    def _search_opts(self, qs):
+        # 検索トグル(case/word/regex)と glob をパース。glob は ',' 区切り・'!' 前置で exclude。
+        return {
+            "case": qs.get("case", ["0"])[0] == "1",     # 大文字小文字を区別
+            "word": qs.get("word", ["0"])[0] == "1",     # 単語一致
+            "regex": qs.get("re", ["0"])[0] == "1",      # 正規表現(既定は固定文字列)
+            "globs": [g for g in (qs.get("glob", [""])[0] or "").split(",") if g.strip()],
+        }
+
     def _api_search(self, qs):
         # explorer の全文検索 ── scope(既定 HOME・HOME 配下のみ許可)を rg があれば rg、無ければ
         # grep で走査し [{path,line,text}] を返す。上限200件・8秒・大ファイル/バイナリは除外。
+        # トグル case/word/re と include/exclude glob(Phase4)に対応。
         q = (qs.get("q", [""])[0] or "").strip()
         if not q:
             return self._json(200, {"matches": []})
@@ -904,15 +917,33 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         root = os.path.realpath(scope)
         if not (under_home(root) and os.path.isdir(root)):
             root = HOME
+        o = self._search_opts(qs)
         rg = shutil.which("rg")
         if rg:
-            cmd = [rg, "--line-number", "--no-heading", "--color", "never", "-i",
-                   "--max-count", "20", "--max-filesize", "1M",
-                   "-g", "!.git", "-g", "!node_modules", "-g", "!*.seen.html",
-                   "--", q, root]
+            cmd = [rg, "--line-number", "--no-heading", "--color", "never",
+                   "--max-count", "20", "--max-filesize", "1M"]
+            if not o["case"]:
+                cmd.append("-i")
+            if o["word"]:
+                cmd.append("-w")
+            if not o["regex"]:
+                cmd.append("-F")
+            cmd += ["-g", "!.git", "-g", "!node_modules", "-g", "!*.seen.html"]
+            for g in o["globs"]:
+                cmd += ["-g", g.strip()]
+            cmd += ["--", q, root]
         else:
-            cmd = ["grep", "-rniI", "--max-count=20",
-                   "--exclude-dir=.git", "--exclude-dir=node_modules", "--", q, root]
+            cmd = ["grep", "-rnI", "--max-count=20",
+                   "--exclude-dir=.git", "--exclude-dir=node_modules"]
+            if not o["case"]:
+                cmd.append("-i")
+            if o["word"]:
+                cmd.append("-w")
+            cmd.append("-E" if o["regex"] else "-F")
+            for g in o["globs"]:
+                g = g.strip()
+                cmd.append(("--exclude=" + g[1:]) if g.startswith("!") else ("--include=" + g))
+            cmd += ["--", q, root]
         try:
             out = subprocess.run(cmd, capture_output=True, text=True, timeout=8).stdout
         except Exception as e:
@@ -931,6 +962,70 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if len(matches) >= 200:
                 break
         return self._json(200, {"matches": matches, "scope": root})
+
+    def _api_replace(self, length):
+        # 全文置換(Phase4)── scope 配下で q に一致する箇所を replace に置き換える。まず rg -l(無ければ
+        # grep -rl)で候補ファイルを絞り、各ファイルを HOME 配下・テキスト・1MB 上限で読み、Python の
+        # re.sub で置換して書き戻す。変更したファイル一覧と件数を返す。可逆性 = git 追跡(revert 可)。
+        req = self._read_body(length)
+        if not req:
+            return self._json(400, {"error": "bad request body"})
+        q = str(req.get("q", "")).strip()
+        replace = str(req.get("replace", ""))
+        if not q:
+            return self._json(400, {"error": "検索語が要る"})
+        root = os.path.realpath(str(req.get("scope", HOME)))
+        if not (under_home(root) and os.path.isdir(root)):
+            root = HOME
+        case = bool(req.get("case")); word = bool(req.get("word")); regex = bool(req.get("re"))
+        globs = [g.strip() for g in str(req.get("glob", "")).split(",") if g.strip()]
+        # 候補ファイルを列挙(-l = 一致ファイル名のみ)
+        rg = shutil.which("rg")
+        if rg:
+            cmd = [rg, "-l", "--max-filesize", "1M", "-g", "!.git", "-g", "!node_modules", "-g", "!*.seen.html"]
+            if not case: cmd.append("-i")
+            if word: cmd.append("-w")
+            if not regex: cmd.append("-F")
+            for g in globs: cmd += ["-g", g]
+            cmd += ["--", q, root]
+        else:
+            cmd = ["grep", "-rlI", "--exclude-dir=.git", "--exclude-dir=node_modules"]
+            if not case: cmd.append("-i")
+            if word: cmd.append("-w")
+            cmd.append("-E" if regex else "-F")
+            cmd += ["--", q, root]
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=15).stdout
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        pat = q if regex else re.escape(q)
+        if word:
+            pat = r"\b" + pat + r"\b"
+        flags = 0 if case else re.IGNORECASE
+        try:
+            rx = re.compile(pat, flags)
+        except re.error as e:
+            return self._json(400, {"error": f"正規表現エラー: {e}"})
+        changed, total = [], 0
+        for p in out.splitlines():
+            rp = os.path.realpath(p)
+            if not (under_home(rp) and os.path.isfile(rp)):
+                continue
+            try:
+                if os.path.getsize(rp) > 1024 * 1024:
+                    continue
+                text = open(rp, "r", encoding="utf-8").read()
+            except Exception:
+                continue                                  # バイナリ/読めないは飛ばす
+            new, n = rx.subn(lambda m: replace, text)     # replace は常にリテラル(backref 展開しない)
+            if n:
+                try:
+                    with open(rp, "w", encoding="utf-8") as f:
+                        f.write(new)
+                    changed.append(rp); total += n
+                except Exception:
+                    continue
+        return self._json(200, {"changed": changed, "count": total})
 
     def _api_pickfolder(self, qs):
         # macOS native の folder 選択(osascript choose folder)── ADE の自前ブラウザでなく OS の Finder
@@ -2209,6 +2304,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_copy(length)
         if path == "/api/newentry":
             return self._api_newentry(length)
+        if path == "/api/replace":
+            return self._api_replace(length)
         return self._json(404, {"error": "unknown endpoint"})
 
 if __name__ == "__main__":

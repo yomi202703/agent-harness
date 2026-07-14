@@ -171,6 +171,15 @@
   .search-in{width:100%;box-sizing:border-box;font-family:inherit;font-size:12.5px;padding:6px 9px;
     border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--ink);outline:none}
   .search-in:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--card)}
+  .search-row{display:flex;gap:4px;align-items:center;margin-top:4px}
+  .search-row .search-in{margin-top:0}
+  .search-glob{margin-top:4px;font-size:11.5px}
+  .search-toggles{display:flex;gap:2px;flex:0 0 auto}
+  .stog{font-family:var(--mono,monospace);font-size:11px;min-width:26px;padding:4px 5px;cursor:pointer;
+    border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface-2);color:var(--muted)}
+  .stog:hover{background:var(--hover);color:var(--ink)}
+  .stog.on{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
+  .stog-do{min-width:auto;padding:4px 8px;font-family:inherit}
   #searchResults{margin-top:8px;display:flex;flex-direction:column;gap:1px}
   #searchResults:empty{display:none}
   .sr-file{font-size:11px;font-weight:700;color:var(--muted);margin:7px 0 2px;overflow:hidden;
@@ -459,8 +468,20 @@
            結果クリックでその file:line を開く(owner 2026-07-13「explore に検索機能」)。 -->
       <div class="pane-section" data-k="左:検索" data-strike-skip>
         <h2>検索</h2>
-        <input id="searchIn" class="search-in" type="text" spellcheck="false"
-          placeholder="全文検索(Enter)…" />
+        <div class="search-row">
+          <input id="searchIn" class="search-in" type="text" spellcheck="false" placeholder="全文検索(Enter)…" />
+          <span class="search-toggles">
+            <button type="button" id="tgCase" class="stog" title="大文字小文字を区別 (Aa)">Aa</button>
+            <button type="button" id="tgWord" class="stog" title="単語一致 (\b)">W</button>
+            <button type="button" id="tgRe" class="stog" title="正規表現 (.*)">.*</button>
+          </span>
+        </div>
+        <input id="searchGlob" class="search-in search-glob" type="text" spellcheck="false"
+          placeholder="含める/除外 glob(例 *.py,!*.min.js)…" />
+        <div class="search-row">
+          <input id="replaceIn" class="search-in" type="text" spellcheck="false" placeholder="置換後…" />
+          <button type="button" id="replaceBtn" class="stog stog-do" title="scope 全体を置換(確認あり)">全置換</button>
+        </div>
         <div id="searchResults"></div>
       </div>
       <div class="pane-section" data-k="左:Files" data-strike-skip>
@@ -2444,12 +2465,28 @@
      /api/search が rg/grep で走査し [{path,line,text}] を返す。結果クリックで file:line を開く。 */
   var searchInEl = document.getElementById('searchIn');
   var searchResEl = document.getElementById('searchResults');
+  var searchGlobEl = document.getElementById('searchGlob');
+  var replaceInEl = document.getElementById('replaceIn');
+  // トグル(case/word/regex)── クリックで on/off、on クラスで色。値は searchFlags() が集める。
+  var sOpt = {case: false, word: false, re: false};
+  function bindTog(id, key){ var b = document.getElementById(id); b.addEventListener('click', function(){ sOpt[key] = !sOpt[key]; b.classList.toggle('on', sOpt[key]); runSearch(); }); }
+  bindTog('tgCase', 'case'); bindTog('tgWord', 'word'); bindTog('tgRe', 're');
+  function searchScope(){ var repo = currentRepo(); return repo ? repo.path : (treeRoot || null); }
+  function searchParams(){
+    var p = '';
+    if (sOpt.case) p += '&case=1';
+    if (sOpt.word) p += '&word=1';
+    if (sOpt.re) p += '&re=1';
+    var g = (searchGlobEl.value || '').trim();
+    if (g) p += '&glob=' + encodeURIComponent(g);
+    return p;
+  }
   function runSearch(){
     var q = (searchInEl.value || '').trim();
     if (!q){ searchResEl.innerHTML = ''; return; }
     searchResEl.innerHTML = '<div class="sr-note">検索中…</div>';
-    var repo = currentRepo();
-    var url = '/api/search?q=' + encodeURIComponent(q) + (repo ? '&scope=' + encodeURIComponent(repo.path) : '');
+    var scope = searchScope();
+    var url = '/api/search?q=' + encodeURIComponent(q) + (scope ? '&scope=' + encodeURIComponent(scope) : '') + searchParams();
     fetch(url).then(function(r){ return r.json(); }).then(function(j){
       var hits = j.matches || [];
       if (!hits.length){ searchResEl.innerHTML = '<div class="sr-note">一致なし</div>'; return; }
@@ -2476,6 +2513,28 @@
     if (e.key === 'Enter'){ e.preventDefault(); runSearch(); }
     if (e.key === 'Escape'){ searchInEl.value = ''; searchResEl.innerHTML = ''; }
   });
+  searchGlobEl.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); runSearch(); } });
+  // 全置換 ── scope 全体で q→replace(確認あり・可逆性は git 追跡)。実行後に検索を回して結果を更新。
+  function runReplace(){
+    var q = (searchInEl.value || '').trim();
+    if (!q){ toast('先に検索語を入れて'); return; }
+    var scope = searchScope();
+    var body = {q: q, replace: replaceInEl.value || '', scope: scope || '',
+                case: sOpt.case, word: sOpt.word, re: sOpt.re, glob: (searchGlobEl.value || '').trim()};
+    if (!window.confirm('scope 全体で「' + q + '」を「' + (replaceInEl.value || '') + '」に置換しますか?\n\n複数ファイルを書き換えます(元に戻すには git revert)。')) return;
+    searchResEl.innerHTML = '<div class="sr-note">置換中…</div>';
+    fetch('/api/replace', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (!res.ok){ toast(res.j.error || '置換に失敗'); return; }
+        toast(res.j.count + '箇所 / ' + res.j.changed.length + 'ファイルを置換');
+        try { fetchGitStatus(); } catch (e) {}
+        runSearch();
+      })
+      .catch(function(){ toast('置換に届かない'); });
+  }
+  document.getElementById('replaceBtn').addEventListener('click', runReplace);
+  replaceInEl.addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); runReplace(); } });
 
   /* ── Views 節(左サイドバー)── その repo の生成 view(grill/logic/review)を一覧し、クリックで
      中央タブに開く(iframe = html 正規化描画・annotate は全画面)。旧・右パネルの grillSelect の後継。 */
