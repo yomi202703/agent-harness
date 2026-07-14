@@ -50,6 +50,10 @@ notes.json の形:
 ## ワークショップ(Phase 4・値する hit だけ・提案止まり)
 radar の上位で「深く取り込む価値あり」と判断した hit だけ、複数 agent で深く解析(一次資料)→ 採用できる設計パターンを検証つきで抽出 → `~/.claude/graft-lib/patterns/` へ entry 化 → 自分の env(既存 skill 群/CLAUDE.md)への採用ブリーフ+具体編集案。編集はしない ── 実換は人が別途承認する。
 
+動画 hit(YouTube レーン・IndyDevDan 等)は Phase 4 の入力を動画にしただけ ── 見る手間を消す:
+- `python3 ~/.claude/skills/graft/video.py <youtube-url> <outfile>` で transcript を落とす(yt-dlp 経由・手動字幕優先/無ければ自動字幕・`--lang en,ja`)。yt-dlp が無ければ導入を促して止まる。
+- transcript を一次資料に、上のワークショップを回す(DESIGN-OPINIONS.md を taste rubric に読み、ivy/env への適用ブリーフ)。浅い/宣伝的な動画は「採用なし+一言」で畳む ── 見ないで済ませるのが値。
+
 ## 定期化(Phase 5・忘れて遅れないため)
 「遅れない」は継続前提。気が向いた時だけ回すと忘れる。radar を定期実行に載せる(/loop か cron・既定案 週次)。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
 
