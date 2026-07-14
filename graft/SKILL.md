@@ -25,6 +25,7 @@ description: AI 開発ツール/agent 設計の領域で、設計として重要
    - 段2b 一次資料で確定(質の芯・deep-strict): 短リストの各件を、実物の全文を読んで確定判定を下す。要旨だけで結論しない ── 全文でしか読めない核(論文の ablation 等)が要旨判定を覆すことがある。
      - 全文の取り方: `python3 ~/.claude/skills/graft/fulltext.py <url> <outfile>` で本体を落とす(arxiv は全文 HTML、その他 PDF は pdftotext)。WebFetch の 10MB 上限はツール制限で本体でない ── 論文 PDF は数百KB、自分で取れる。取った全文を agent に読ませて判定する。
      - 独立性を効かせる: 同じ判定を複製しない。レンズを散らす ── (i)転用性〔自分の skill/harness/CLAUDE.md/ivy に具体的に効くか〕(ii)新規性〔本当に新しい機構か・既知の言い換えでないか、反証寄りに読む〕(iii)射程〔その1件に閉じず設計原則として一般化するか〕。件ごとにレンズを回すか、重要候補は2レンズに当てて一致を取る。
+     - taste rubric: `~/.claude/DESIGN-OPINIONS.md` があれば読み、転用性レンズの基準に owner の明示した設計信条を使う(判定の暗黙 prior 依存を接地する)。無ければこの一手は飛ばす。
      - 判定 agent はモデル明示(段2b の確定=opus / 段2a の短リスト=sonnet)。session 継承・Fable は使わない。
    - 収束で merit を決める: 独立に複数が高評価へ収束=high、割れる=mid、片方だけ/信号薄=hold。hold は捨てず低確度で残す(後で人気が来た時に被薦テストで拾い直せる)。
    - LLM-as-judge は表現レベルの bias を持つ(radar ログ 2607.11871)。だから単一判定に依らず、独立レンズの収束を取る ── この skill 自身の判定設計への戒め。
