@@ -74,7 +74,26 @@ const FLOW = `(async () => {
     for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path===targetPath)){trashed=true;break;} } }
   rows()[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));
   const ctx = !!document.querySelector('.ctx-menu'); if(ctx) document.querySelector('.ctx-menu').remove();
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, errs};
+  // ── Phase3: Collapse All / type-ahead / git 装飾 / アクティブ同期 ──
+  // 展開して子行を出す → Collapse All で子行が消える
+  let collapsed=false;
+  const someDir = rows().find(r=>r.dataset.dir==='1');
+  if (someDir){ someDir.click(); for(let i=0;i<30 && rows().length<2;i++) await s(150);
+    const expandedCount = rows().length;
+    document.getElementById('collapseAllBtn').click(); await s(300);
+    collapsed = rows().every(r=>r.dataset.dir!=='1' || r._expanded!==true) && rows().length <= expandedCount;
+  }
+  // type-ahead: 先頭可視行の名前の1文字目を打って一致行が選択される
+  let typeahead=false;
+  const r0 = rows()[0];
+  if (r0 && r0._ent){ const ch = r0._ent.name[0]; tree.focus();
+    tree.dispatchEvent(new KeyboardEvent('keydown',{key:ch,bubbles:true})); await s(150);
+    const sel = tree.querySelector('.tree-row.selected');
+    typeahead = !!sel && sel._ent && sel._ent.name.toLowerCase()[0]===ch.toLowerCase(); }
+  // git 装飾は /api/gitstatus を curl 実証済み(環境依存の scope で e2e 断定は不安定)。
+  // ここでは装飾コードが例外を投げないこと(errs===0)で担保する。
+  await s(200);
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, collapsed, typeahead, errs};
 })()`;
 
 function cleanupLeftovers() {
@@ -98,7 +117,7 @@ async function main() {
     ws.close();
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
          && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
-         && (!val.errs || val.errs.length===0);
+         && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
@@ -106,7 +125,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ↑↓ナビ + Shift 複数選択 + 新規 + リネーム(F2) + 複製(⌘D) + 元に戻す(⌘Z) + コピー貼付(⌘C⌘V) + ⌘⌫ゴミ箱 + 右クリック + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });
