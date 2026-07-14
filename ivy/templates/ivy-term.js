@@ -24,7 +24,8 @@
       var savedDefine = window.define;
       var srcs = ['/vendor/xterm/xterm.js',            // Terminal を先に(addon が依存)
                   '/vendor/xterm/addon-fit.js',
-                  '/vendor/xterm/addon-webgl.js'];
+                  '/vendor/xterm/addon-webgl.js',
+                  '/vendor/xterm/addon-unicode11.js'];  // Unicode 11 幅表(全角/曖昧幅の桁ズレ是正)
       function restore(){ window.define = savedDefine; }
       function step(i){
         if (i >= srcs.length){ restore(); res(window.Terminal); return; }
@@ -53,7 +54,7 @@
   function mount(el, opts){
     opts = opts || {};
     var name = opts.name || 'main';
-    var handle = { disposed: false, term: null, ws: null, ro: null, fit: function(){} };
+    var handle = { disposed: false, term: null, ws: null, ro: null, fit: function(){}, redrawAtlas: function(){} };
 
     load().then(function(Terminal){
       if (handle.disposed) return;
@@ -66,12 +67,47 @@
       handle.term = term;
       var fitAddon = new window.FitAddon.FitAddon();
       term.loadAddon(fitAddon);
+      try {                                    // Unicode 11 幅表を term.unicode へ(loadAddon は open 前でよい)
+        var uni11 = new window.Unicode11Addon.Unicode11Addon();
+        term.loadAddon(uni11);
+        term.unicode.activeVersion = '11';     // 幅計算を Unicode 11 表へ(全角/East Asian Ambiguous)
+      } catch(e){ /* unicode11 未取得 → 既定の幅表のまま */ }
       term.open(el);
+      var webgl = null;
       try {                                    // GPU レンダラ(Cursor 相当の滑らかさ)── 不可なら既定へ
-        var webgl = new window.WebglAddon.WebglAddon();
-        webgl.onContextLoss(function(){ try { webgl.dispose(); } catch(e){} });
+        webgl = new window.WebglAddon.WebglAddon();
+        webgl.onContextLoss(function(){ try { webgl.dispose(); } catch(e){} webgl = null; });
         term.loadAddon(webgl);
-      } catch(e){ /* WebGL 不可 → canvas/dom レンダラのまま */ }
+      } catch(e){ webgl = null; /* WebGL 不可 → canvas/dom レンダラのまま */ }
+
+      // atlas 腐り(WebGL グリフキャッシュ破損)の手動再描画。clearTextureAtlas() があればそれ+
+      // 全行 refresh、無ければ webgl を作り直す(dispose→新規 loadAddon)。WebGL 不可時は全行 refresh のみ。
+      handle.redrawAtlas = function(){
+        try {
+          if (webgl && typeof webgl.clearTextureAtlas === 'function'){
+            webgl.clearTextureAtlas();
+          } else if (webgl){
+            try { webgl.dispose(); } catch(e){}
+            webgl = new window.WebglAddon.WebglAddon();
+            webgl.onContextLoss(function(){ try { webgl.dispose(); } catch(e){} webgl = null; });
+            term.loadAddon(webgl);
+          }
+          term.refresh(0, term.rows - 1);
+        } catch(e){ /* 再描画失敗は無害に握り潰す(次のスクロールで自然回復) */ }
+      };
+
+      // 再描画ホットキー = Cmd+Shift+K(mac)/ Ctrl+Shift+K。理由: xterm はキーの多くを PTY へ渡すが
+      // Cmd(metaKey)は既定でアプリへ渡さない ── tmux(Ctrl+B 前提)や shell の bind と衝突しない安全帯。
+      // Shift 併用で「K でクリア系」の誤爆域からも離す。handler が true を返すと xterm が処理、false で握る。
+      term.attachCustomKeyEventHandler(function(e){
+        if (e.type === 'keydown' && (e.metaKey || e.ctrlKey) && e.shiftKey
+            && (e.key === 'K' || e.key === 'k')){
+          handle.redrawAtlas();
+          try { e.preventDefault(); } catch(_){}
+          return false;                        // PTY へ送らない(K の入力を消す)
+        }
+        return true;
+      });
 
       var proto = location.protocol === 'https:' ? 'wss' : 'ws';
       var url = proto + '://' + location.host + '/api/termws?name=' + encodeURIComponent(name)

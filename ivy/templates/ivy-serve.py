@@ -33,7 +33,8 @@
 #                               AMD loader がここから editor 本体+worker を fetch する
 #                               (traversal ガードつき・資産不在なら 404 で ADE は旧 diff レンダに fallback)
 #   GET  /vendor/xterm/<rest>   vendored xterm.js(SKILL_DIR/vendor/xterm)の静的配信。in-page 端末の
-#                               <script> が xterm.js / addon-fit.js / addon-webgl.js / xterm.css を fetch
+#                               <script> が xterm.js / addon-fit.js / addon-webgl.js /
+#                               addon-unicode11.js / xterm.css を fetch
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
 #   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す

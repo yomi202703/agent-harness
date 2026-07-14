@@ -14,20 +14,23 @@
 
 置き場: vendor/xterm/(本体は .gitignore ── 生成状態扱い。version 固定でいつでも再取得)。
 再生成: python3 scripts/vendor_xterm.py
-取得法: npm pack @xterm/xterm / @xterm/addon-fit / @xterm/addon-webgl(tarball)→
+取得法: npm pack @xterm/xterm / @xterm/addon-fit / @xterm/addon-webgl /
+        @xterm/addon-unicode11(tarball)→
         package/lib/*.js と package/css/*.css を配信レイアウトへ平坦コピー。
 配信レイアウト(/vendor/xterm/ 直下):
-  xterm.js  xterm.css  addon-fit.js  addon-webgl.js
+  xterm.js  xterm.css  addon-fit.js  addon-webgl.js  addon-unicode11.js
 """
 import os, sys, subprocess, tarfile, shutil, glob
 
 # xterm 6.x 系に pin ── UMD lib/xterm.js(window.Terminal を生やす古典レイアウト)。
-# addon-fit 0.11 / addon-webgl 0.19 は xterm 6.x 互換(2026-07-14 実測)。上げる時は
-# lib/*.js が UMD のままか(ESM 単独化していないか)要確認。
+# addon-fit 0.11 / addon-webgl 0.19 / addon-unicode11 0.9 は xterm 6.x 互換(2026-07-14 実測)。
+# 上げる時は lib/*.js が UMD のままか(ESM 単独化していないか)要確認。
+# addon-unicode11: Unicode 11 の東アジア幅表を term.unicode へ供給(全角/曖昧幅の桁ズレ是正)。
 PKGS = {
-    "@xterm/xterm":        ("6.0.0",  ["lib/xterm.js"], ["css/xterm.css"]),
-    "@xterm/addon-fit":    ("0.11.0", ["lib/addon-fit.js"], []),
-    "@xterm/addon-webgl":  ("0.19.0", ["lib/addon-webgl.js"], []),
+    "@xterm/xterm":            ("6.0.0",  ["lib/xterm.js"], ["css/xterm.css"]),
+    "@xterm/addon-fit":        ("0.11.0", ["lib/addon-fit.js"], []),
+    "@xterm/addon-webgl":      ("0.19.0", ["lib/addon-webgl.js"], []),
+    "@xterm/addon-unicode11":  ("0.9.0",  ["lib/addon-unicode11.js"], []),
 }
 SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEST = os.path.join(SKILL, "vendor", "xterm")
