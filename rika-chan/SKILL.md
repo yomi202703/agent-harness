@@ -13,13 +13,13 @@ description: repo 保守を1 skill に統合したもの。pre-commit 掃除・t
 - 名指しが無ければ scope を確定してから走る。曖昧なら訊き返す(どの repo か・総合走行か特定パスか)。単一 repo が文脈で自明ならそれを既定にしてよい。
 - rika-chan は subagent に配らない ── typed agent も ADE worktree も使わない。多 repo「全部だ」も main が順に回す。判断が要約で劣化し cold context が保守側へ自己スキップする代償を、並列の速さでは買わない。
 
-repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-8)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 台帳を最新化して/decisions・TODO・STATUS を現況へ/決着した grill を畳んで → doc-sync パス、整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 rika-chan がその形を整えない」死に配線を避ける。
+repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前に整えて)なら repo 衛生の全パス(下の 0-8)を固定順で1 context で通す。目的が特定なら該当パスだけ走らせる: 台帳を最新化して/decisions・TODO・STATUS を現況へ/決着した grill を畳んで/global CLAUDE.md に準拠しているか判定して → doc-sync パス、整合性を精査して/残骸を片付けて → 掃除パス(整合追従/残骸/到達性)、ツリーを寄せ直して → repo-shape パス、CLAUDE.md を整備して → claude-md パス、Windows に渡す前に → windows-share パス、PII/実データを巻き込んでいないか監査して/公開前に → leak-check パス、この skill を整えて/SKILL.md を整えて → skill-shape パス。commit-first と単一探索の gate はどちらでも同じ。skill-shape パスは名指しで単独走行するほか、総合走行でも step 0 の scope(diff/seed)に作成・実質変更された SKILL.md または reference/*.md が含まれる時は、その doc だけを対象に走る(無関係な doc は触らない)。scope 内に変更された該当 doc が無ければ自己スキップ ── 「instruction doc を書いた/直した直後の総合 rika-chan がその形を整えない」死に配線を避ける。
 
 ## 走行(固定順)
 
 0. 共有探索: repo を1回だけ読む。git の staged+working diff と直近 commit、tree、CLAUDE.md と四役 governance doc、build/依存設定、Windows 渡しなら共有セット。走行前に skills/rika-chan/MEMORY.md(repo 横断の hygiene メモ ── repo 固有の残骸の型・参照経路・benign な warn)があれば読み、走行後に次回を速くする発見を書き足す。以降のパスにこの理解を渡し、パスに再探索させない。
 1. checkpoint commit C0: 未 commit の作業があれば現在の branch に commit する。tree が clean なら C0 を打たず、種を直近 commit にする。commit の前に leak-check(reference/leak-check.md・`leak_scan.sh` で staged を検査)を通し、PII/secret/実データの巻き込みを止める。総合走行では step 0 で `leak_scan.sh --tracked` の全数監査も回す ── hook 導入前に紛れ込んだ既存の漏洩(公開面に残った実データ・PII)を surface する backstop。hit は redact/placeholder/`*-private/` 隔離で処置してから C0。
-2. doc-sync パス(reference/doc-sync.md): 四役台帳と grill/plan を現況へ。scope(C0 diff+直近 commit)の作業を STATUS/TODO/decisions へ書き戻し(STATUS 書き換え・完了 TODO を decisions へ移動+再ランク・材料判断を decisions へ追記)、決着した `_dev/grill/<topic>.md` を plan へ畳み TODO 断片を切り出す(fold の方法は grill skill 所有・reference は grill の plan.md を参照)。掃除の前に置くのは、台帳を現況にしてから残骸掃除に読ませるため。開いた問いの残る grill 木・材料作業ゼロで台帳が既に現況なら素通り。
+2. doc-sync パス(reference/doc-sync.md): 四役台帳と grill/plan を現況へ + global CLAUDE.md 準拠判定。scope(C0 diff+直近 commit)の作業を STATUS/TODO/decisions へ書き戻し(STATUS 書き換え・完了 TODO を decisions へ移動+再ランク・材料判断を decisions へ追記)、決着した `_dev/grill/<topic>.md` を plan へ畳み TODO 断片を切り出す(fold の方法は grill skill 所有・reference は grill の plan.md を参照)。現況化の上で、四役の構造ルール(完了が TODO に残る/Deferred の unblock トリガ無し/rationale が TODO に溜まる/won't-do を TODO に index 化/STATUS が最新 decision より古い/STATUS↔TODO 矛盾/decisions の過去エントリ書き換え)と出力体裁(bold 強調と em-dash の混入禁止〔箱罫 ── は house style で許可・検出子の逐語は reference/doc-sync.md〕)を判定し、準拠 or 違反N件を返りに載せる ── 機械的に確実なものは直し、判断ものは owner に surface(確信ゲート)。掃除の前に置くのは、台帳を現況にしてから残骸掃除に読ませるため。開いた問いの残る grill 木・材料作業ゼロで台帳が既に現況・準拠なら素通り。
 3. 掃除(pre-commit cleanup)= 3パスを固定順で。3a 整合追従(reference/ripple-check.md): 改名/契約変更の依存を新契約に追従させる。3b 残骸(reference/supersession.md): もう存在しない世界を指す code/file/git-meta 残骸(dangling 参照・改名跡・superseded file・version-dup)を掃く(四役台帳の currency は doc-sync が持つ)。3c 到達性(reference/deadcode/deadcode.md): 3b が残骸除去で生んだ二次 orphan の到達不能コードを掃く。順序は固定で、整合(3a)を残骸判定(3b)の前に置き(「まだ load-bearing か」は整合済みを前提にする)、到達性(3c)は 3b の後。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。種は step 0(commit-first なので pre-commit 形の未 commit diff を C0 の diff に読み替える)。
 4. repo-shape パス(reference/repo-shape.md): tree が散らかっている時だけ。目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。末尾で claude-md パスを内包するので、走ったら step 5 は済む。tree が AI-native なら素通り。
 5. claude-md パス(reference/claude-md.md): repo-shape が走らなかった時だけ。CLAUDE.md・四役 doc・orientation map を整備する。
@@ -41,7 +41,7 @@ repo 保守の統合走行。目的が総合(整えて/掃除して/commit 前�
 
 ## reference/
 
-- doc-sync.md: 四役台帳(STATUS/TODO/decisions)の現況化 + 決着 grill の plan/TODO 畳み。四役 governance mask を所有。grill fold の方法は grill skill を参照。
+- doc-sync.md: 四役台帳(STATUS/TODO/decisions)の現況化 + 決着 grill の plan/TODO 畳み + global CLAUDE.md 準拠判定(四役構造ルール + 出力体裁 bold/em-dash)。四役 governance mask を所有。grill fold の方法は grill skill を参照。
 - ripple-check.md: 整合追従。repo-shape の移動後にも使う。
 - supersession.md: 残骸掃除(code/file/git-meta/version-dup)。台帳 currency は doc-sync 所有。
 - deadcode/: 到達性(deadcode.md + frameworks/ + setup.sh)。
@@ -61,6 +61,7 @@ DONE rika-chan(<総合 or パス名>)
 - checkpoint: C0 <sha>(clean なら「clean・種=直近commit」)
 - leak-check: <全数監査 clean or hit N件の処置 or 対象外>
 - doc-sync(四役+grill): <最新化した STATUS/TODO/decisions・畳んだ grill 一行 or clean or 対象外>
+- 準拠判定(global CLAUDE.md): <準拠 or 違反N件(四役構造/出力体裁・file:line・直した/surface した)>
 - 掃除(整合/残骸/到達): <処置一行 or clean or 対象外>
 - repo-shape: <目標提示/移動 or tree clean or 対象外>(走ったら claude-md 内包済み)
 - claude-md: <処置一行 or repo-shape 内包で済 or 対象外>

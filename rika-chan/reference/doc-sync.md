@@ -29,6 +29,27 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 - A decision reversed by a later one whose TODO or STATUS still asserts the old state.
 - A decided grill tree that was never folded into plan/TODO.
 
+## Compliance verdict (global CLAUDE.md 準拠判定)
+An explicit judgment layer on top of currency: after bringing the ledgers current, judge the four-role docs and the scope's output style against global CLAUDE.md and report a verdict (準拠 / N violations with locations). Currency fixes the mechanical; this makes the judgment explicit in the return so a lapsed convention is surfaced, not silently carried. Fix the mechanically-certain, surface the judgment calls (confidence gate).
+
+### Four-role structural conformance (decisions / STATUS / TODO)
+Check each against the global-CLAUDE.md role definitions:
+- TODO: no completed item left Active (belongs in decisions); every Deferred item names a concrete unblock trigger (a trigger-less Deferred is either Active or a won't-do, not Deferred); no rationale hoarded (multi-line why belongs in decisions, one line per item here); no won't-do index kept in TODO (won't-do lives in decisions only; grep decisions to recall rejected items); two states only, Active ranked P0-P2 and Deferred.
+- STATUS: not older than the latest decision; short snapshot (current state, not history); rewritten for the session.
+- decisions: append-only. If the scope's diff rewrote or deleted a past decisions entry (check the C0 diff / git history against the decisions file), that is a violation to surface and revert; corrections are appended, never in-place.
+- Cross-role: no STATUS↔TODO contradiction; rationale sits in decisions, not TODO; state (Active/Deferred) is orthogonal to priority.
+
+### Output-style conformance (AI-writing tells)
+Applies to the scope's AI-authored surface: the scope's commit messages and the docs created or changed in the scope (the four-role docs are always in scope, since STATUS/TODO get rewritten each run). Not a full-repo historical sweep of owner-typed prose.
+- No `**` bold emphasis. Structure is `#` headings and `-` bullets. Detector: `grep -n '\*\*' <files>`.
+- No em-dash `—` (U+2014). The house separator `──` (U+2500 box-drawing, doubled) and the plain hyphen `-` are allowed; the detector matches the em-dash codepoint only, so it does not false-positive on `──`. Detector: `grep -n '—' <files>` (literal U+2014). For commit messages: `git log <C0>..HEAD --format='%H %s%n%b' | grep -n '—\|\*\*'`.
+- Known self-referential FP: this detector spec must contain the literal `**` and `—` to define what it matches, so a run whose scope includes this file will flag its own detector lines. That is expected; this section is the canonical detector, not a violation. Judge by whether the token is used as emphasis/AI-tell (a violation) or named as the thing being detected (not one).
+
+### Fix vs report (confidence gate)
+- doc-sync fixes directly: currency (completed TODO → decisions, STATUS rewrite) and unambiguous style in docs the pass itself authors (strip `**`; never emit an em-dash).
+- Surface for the owner (do not auto-rewrite owner-authored text): em-dash replacement in existing prose (the right substitution is context-dependent: `-`, `:`, a new bullet, or `──`), and the judgment calls (is this rationale-hoarding, is this Deferred trigger concrete). Report location and the suggested fix.
+- The run's return carries a 準拠判定 line: `準拠` or `N件違反` with file:line and whether each was fixed or surfaced.
+
 ## How
 - Author in the owner's voice, concise. For a STATUS or TODO rewrite of existing content, propose and show the diff, and let the owner edit. A decisions append is safe to write directly (append-only, additive).
 - Truth comes from executed/entrypoint-reachable code and the scope's diff, not from what an old doc asserts. When code and the latest decision disagree, that conflict is itself a finding: surface it, do not auto-resolve.
