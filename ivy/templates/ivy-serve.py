@@ -67,6 +67,7 @@
 #   POST /api/open              {path,reveal?} HOME 配下の実在パスを `open`(reveal で `open -R`=Finder 表示)へ
 #   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
 #                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
+#   GET  /api/filelog?path=     そのファイルの git 履歴 [{hash,short,date,subject}] 最大40(Timeline・非 repo は空)
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url/abs(絶対パス)を返す
 #   POST /api/import             {destDir,name,data_b64} OS からツリーへ drop したファイルを destDir へ書く
 #                               (HOME 配下・20MB 上限・同名は " N" で回避)
@@ -1184,6 +1185,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_search(qs)
         if parsed.path == "/api/gitstatus":
             return self._api_gitstatus(qs)
+        if parsed.path == "/api/filelog":
+            return self._api_filelog(qs)
         if parsed.path == "/api/pickfolder":
             return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
@@ -1956,6 +1959,29 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(500, {"error": "open failed"})
         return self._json(200, {"ok": True})
+
+    def _api_filelog(self, qs):
+        # そのファイルの git 履歴(Timeline・E-lite)── そのファイルを含む repo で git log を引く。
+        # [{hash,short,date,subject}] を最大40件。非 repo/未追跡は空 [] で劣化。
+        path = (qs.get("path", [""])[0] or "").strip()
+        real = os.path.realpath(os.path.expanduser(path)) if path else ""
+        if not (real and under_home(real) and os.path.isfile(real)):
+            return self._json(200, {"log": []})
+        d = os.path.dirname(real)
+        try:
+            r = subprocess.run(["git", "-C", d, "log", "--follow", "-n", "40",
+                                "--format=%H%x1f%h%x1f%ad%x1f%s", "--date=short", "--", real],
+                               capture_output=True, text=True, timeout=10)
+            if r.returncode != 0:
+                return self._json(200, {"log": []})
+        except Exception:
+            return self._json(200, {"log": []})
+        log = []
+        for line in r.stdout.splitlines():
+            parts = line.split("\x1f")
+            if len(parts) == 4:
+                log.append({"hash": parts[0], "short": parts[1], "date": parts[2], "subject": parts[3]})
+        return self._json(200, {"log": log})
 
     def _api_gitstatus(self, qs):
         # scope(repo 絶対パス)配下の `git status --porcelain` を {絶対パス: code} で返す(C-git 装飾用)。

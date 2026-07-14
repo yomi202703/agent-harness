@@ -114,7 +114,15 @@ const FLOW = `(async () => {
     tree.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:dt}));
     for(let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+iname))){imported=true;break;} }
   } catch(e){ errs.push('import:'+e.message); }
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, errs};
+  // ── E-lite: Open Editors + Timeline ── tracked ファイル(workbench.html)を開いて両セクションを確認
+  let openEd=false, timeline=false;
+  try {
+    const tracked = '${SKILL}/templates/workbench.html';
+    window.ivyOpenTab({type:'md', title:'workbench.html', key:'file:'+tracked, path:tracked, name:'workbench.html'});
+    for(let i=0;i<30;i++){ await s(150); if(document.querySelectorAll('#openEditors .oe-row').length){openEd=true;break;} }
+    for(let i=0;i<40;i++){ await s(200); if(document.querySelectorAll('#timeline .tl-row').length){timeline=true;break;} }
+  } catch(e){ errs.push('elite:'+e.message); }
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, openEd, timeline, errs};
 })()`;
 
 function cleanupLeftovers() {
@@ -138,7 +146,8 @@ async function main() {
     ws.close();
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
          && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
-         && val.deleted && val.imported && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
+         && val.deleted && val.imported && val.collapsed && val.typeahead
+         && val.openEd && val.timeline && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
@@ -146,7 +155,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead/OpenEditors/Timeline + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });

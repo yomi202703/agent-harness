@@ -181,6 +181,18 @@
   .stog.on{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
   .stog-do{min-width:auto;padding:4px 8px;font-family:inherit}
   #searchResults{margin-top:8px;display:flex;flex-direction:column;gap:1px}
+  /* Open Editors / Timeline(E-lite)*/
+  .oe-row{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 6px;border-radius:var(--r-sm);cursor:pointer}
+  .oe-row:hover{background:var(--hover)}
+  .oe-row.cur{background:var(--accent-soft)}
+  .oe-row .nm{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .oe-row .x{flex:0 0 auto;color:var(--faint);opacity:0;font-size:13px}
+  .oe-row:hover .x{opacity:1}
+  .oe-row .x:hover{color:var(--ink)}
+  .tl-row{display:flex;gap:7px;font-size:12px;padding:3px 6px;border-radius:var(--r-sm)}
+  .tl-row .dt{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
+  .tl-row .sub{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tl-note,.oe-note{color:var(--faint);font-size:11.5px;padding:4px 6px}
   #searchResults:empty{display:none}
   .sr-file{font-size:11px;font-weight:700;color:var(--muted);margin:7px 0 2px;overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)}
@@ -484,6 +496,11 @@
         </div>
         <div id="searchResults"></div>
       </div>
+      <!-- Open Editors(E-lite)── 今開いているタブ一覧。クリックで activate・✕ で閉じる。tabs 変化で再描画。 -->
+      <div class="pane-section" data-k="左:OpenEditors" data-strike-skip id="openEdSection" style="display:none">
+        <div class="sec-h"><h2>開いているエディタ</h2></div>
+        <div id="openEditors"></div>
+      </div>
       <div class="pane-section" data-k="左:Files" data-strike-skip>
         <div class="sec-h"><h2>Files</h2>
           <span style="display:flex;gap:4px">
@@ -495,6 +512,11 @@
              F2 リネーム(スラッシュで別 dir 移動)/ ⌘X 切取 ⌘C コピー ⌘V 貼付 ⌘D 複製 / ⌥⌘C 相対パス /
              ⌘Z 元に戻す / ⌘⌫ ゴミ箱へ / ドラッグでフォルダへ移動 / 右クリックでメニュー(owner 2026-07-14)。 -->
         <div id="filesTree" tabindex="0"></div>
+      </div>
+      <!-- Timeline(E-lite)── アクティブなファイルの git 履歴。ファイルを切り替えると更新。 -->
+      <div class="pane-section" data-k="左:Timeline" data-strike-skip id="timelineSection" style="display:none">
+        <div class="sec-h"><h2>タイムライン</h2></div>
+        <div id="timeline"></div>
       </div>
       <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
            クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
@@ -1306,6 +1328,51 @@
         lay: stripLay(lay)
       }));
     } catch (e) {}
+    try { renderOpenEditors(); updateTimeline(); } catch (e) {}   // E-lite: タブ変化で追随
+  }
+  function activeTabKey(){ return (curLeaf && curLeaf.act) ? curLeaf.act : null; }
+  function activeFilePath(){ var k = activeTabKey(); return (k && tabs[k]) ? tabs[k].path : null; }
+  /* Open Editors ── 開いているタブ一覧(クリックで activate・✕ で閉じる)。 */
+  function renderOpenEditors(){
+    var host = document.getElementById('openEditors'), sec = document.getElementById('openEdSection');
+    if (!host) return;
+    var keys = Object.keys(tabs);
+    sec.style.display = keys.length ? '' : 'none';
+    host.innerHTML = '';
+    var act = activeTabKey();
+    keys.forEach(function(k){
+      var t = tabs[k];
+      var row = document.createElement('div'); row.className = 'oe-row' + (k === act ? ' cur' : '');
+      var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = t.title || t.name || t.key; nm.title = t.path || t.key;
+      var x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = '閉じる';
+      row.appendChild(nm); row.appendChild(x);
+      row.addEventListener('click', function(e){ if (e.target === x){ e.stopPropagation(); closeTab(k); return; } openTab(t); });
+      host.appendChild(row);
+    });
+  }
+  /* Timeline ── アクティブファイルの git 履歴(/api/filelog)。 */
+  var _tlPath = null;
+  function updateTimeline(){
+    var host = document.getElementById('timeline'), sec = document.getElementById('timelineSection');
+    if (!host) return;
+    var path = activeFilePath();
+    if (path === _tlPath) return;     // 変化なしなら再取得しない
+    _tlPath = path;
+    if (!path){ sec.style.display = 'none'; host.innerHTML = ''; return; }
+    sec.style.display = ''; host.innerHTML = '<div class="tl-note">読み込み中…</div>';
+    fetch('/api/filelog?path=' + encodeURIComponent(path)).then(function(r){ return r.json(); }).then(function(j){
+      if (path !== _tlPath) return;   // 取得中に別ファイルへ移ったら破棄
+      var log = j.log || [];
+      if (!log.length){ host.innerHTML = '<div class="tl-note">履歴なし(未追跡 or 非 repo)</div>'; return; }
+      host.innerHTML = '';
+      log.forEach(function(c){
+        var row = document.createElement('div'); row.className = 'tl-row'; row.title = c.short + '  ' + c.subject;
+        var dt = document.createElement('span'); dt.className = 'dt'; dt.textContent = c.date;
+        var sub = document.createElement('span'); sub.className = 'sub'; sub.textContent = c.subject;
+        row.appendChild(dt); row.appendChild(sub);
+        host.appendChild(row);
+      });
+    }).catch(function(){ if (path === _tlPath) host.innerHTML = '<div class="tl-note">履歴取得に失敗</div>'; });
   }
 
   /* ── 描画 ── 構造変更時だけ全再構築(bodies は holder に退避してから作り直す)。 */
