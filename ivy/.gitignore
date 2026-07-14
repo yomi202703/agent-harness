@@ -12,3 +12,7 @@ vendor/monaco/.pack/
 vendor/xterm/*.js
 vendor/xterm/*.css
 vendor/xterm/.pack/
+# Ivy.app 生成物(source = app/make_icon.py・launch.sh・Info.plist・build.sh のみ追跡)
+app/Ivy.iconset/
+app/Ivy.icns
+app/Ivy.app/
