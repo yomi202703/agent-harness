@@ -1,4 +1,4 @@
 interface:
   display_name: "Self Model"
-  short_description: "セッション横断で自分固有の特徴候補を発見・反証する"
-  default_prompt: "Use $self-model to analyze my recent sessions and update a falsifiable model of my recurring traits."
+  short_description: "ClaudeとChatGPTから反証可能な人物モデルを自動更新"
+  default_prompt: "Use $self-model to compile recent Claude Code and ChatGPT prompts into a falsifiable weekly self-model."

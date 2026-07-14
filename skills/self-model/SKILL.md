@@ -1,6 +1,6 @@
 ---
 name: self-model
-description: Discover, challenge, and update a falsifiable model of the user's recurring cognitive and working tendencies from multiple independent sessions. Use when the user asks what is distinctive about them, wants Claude/ChatGPT/Codex sessions analyzed across domains, questions whether a perceived weakness is personal or situational, or wants a durable self-understanding layer that can later inform coaching. Do not use for clinical diagnosis, personality typing, employee evaluation, or a one-session verdict.
+description: Discover, challenge, and update a falsifiable model of the user's recurring cognitive and working tendencies from independent Claude Code and ChatGPT sessions. Use for automatic prompt analysis, weekly self-model compilation, questions about what is distinctive about the user, cross-domain session analysis, or testing whether a perceived weakness is personal or situational. Do not use for clinical diagnosis, personality typing, employee evaluation, or a one-session verdict.
 ---
 
 # Self Model
@@ -25,9 +25,19 @@ Use:
 python3 scripts/collect_claude_sessions.py --history ~/.claude/history.jsonl --days 30
 python3 scripts/collect_claude_sessions.py --history ~/.claude/history.jsonl \
   --session SESSION_ID --session OTHER_SESSION_ID --max-messages 80
+python3 scripts/self_model_automation.py --date 2026-07-13 daily
+python3 scripts/self_model_automation.py --date 2026-07-13 weekly
 ```
 
-Read `references/model-contract.md` before interpreting evidence. Read `references/surfaces.md` before acquiring session material. Read `references/storage.md` only when saving or updating a model.
+## Automatic compiler
+
+Keep raw Claude Code and ChatGPT prompts device-local. Extract bounded daily observations with source references, then compile seven days of observations against the current feature ledger. Apply the evidence gates deterministically before writing `CURRENT.md`; archive every replaced version. A prompt timestamp is not attention or continuous work.
+
+Install the macOS collector and schedules with `scripts/install_automation.py install`. Claude Code reads `~/.claude/history.jsonl`. ChatGPT capture requires loading the generated unpacked extension once in a Chromium-compatible browser; after that, user-authored messages are posted only to the loopback collector. Never inspect cookies, browser account stores, or assistant messages.
+
+Daily extraction may create observations only. The weekly compiler may update features, but `PROVISIONAL` requires two independent contexts plus alternatives, and `SUPPORTED` requires three contexts, counterevidence, and a falsifier. Report the weekly diff once at the next Claude Code `SessionStart`; do not require routine approval.
+
+Read `references/model-contract.md` before interpreting evidence. Read `references/surfaces.md` before acquiring session material. Read `references/storage.md` before saving, updating, or automating a model.
 
 ## Output contract
 

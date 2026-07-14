@@ -7,6 +7,12 @@ Store under:
 ```text
 ~/personal-ops/30-reviews/self-model/
   INDEX.md
+  observations/
+    YYYY-MM-DD.json
+  weekly/
+    YYYY/
+      YYYY-MM-DD.json
+    latest-summary.txt
   features/
     <feature-id>/
       CURRENT.md
@@ -19,5 +25,17 @@ Store under:
 `CURRENT.md` is the compact working model for one feature. Evidence files contain bounded observations and source references. Before a material revision, copy the old `CURRENT.md` into `history/`; then update the current file and `INDEX.md`.
 
 Keep source locations local and portable where possible. Do not copy whole transcripts into the model. Store a short paraphrase, timestamp or line reference, surface, device, session ID, and the interpretation boundary.
+
+Raw prompts and bounded analysis packs are not part of the synced self-model store. Keep them device-local under:
+
+```text
+~/.local/share/personal-ops-self-model/
+  raw/chatgpt/
+  packs/
+  logs/
+  chatgpt-extension/
+```
+
+Daily observation files are generated reductions, not stable traits. Weekly compilation is the only automatic writer for feature `CURRENT.md`; it must archive the previous version first and enforce the model-contract evidence ceiling in deterministic code.
 
 The self-model describes; it does not schedule. Ideas go to `10-ideas`, commitments to `20-work`, decisions to the target-scoped decision store, and behavior experiments to `30-reviews/coaching` through `pattern-coach`.

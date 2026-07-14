@@ -14,6 +14,8 @@ Use the `claude-desktop` capability when available to list or open visible sessi
 
 A `chatgpt-conversation://` link supplied in conversation can expose that linked conversation as user-provided context. Analyze only the supplied conversation. For Codex tasks, use task-reading capabilities when available rather than account or browser storage.
 
+For continuous ChatGPT collection explicitly authorized by the user, use the bundled browser extension and loopback collector. Capture only DOM nodes marked as user-authored messages. Keep prompt text under `~/.local/share/personal-ops-self-model/raw/chatgpt/`; never sync it, capture assistant messages, inspect cookies, or read browser account databases. Deduplicate by conversation, message ID, and prompt hash. Treat missing or changed DOM attributes as missing coverage rather than broadening selectors to arbitrary page text.
+
 ## Multi-device coverage
 
 Record device IDs or user labels with every context. Never silently merge clocks or duplicate synced events. A model may be updated with partial coverage, but the gap must remain visible.

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -120,6 +121,20 @@ def prepare_yesterday_evidence(root: Path) -> None:
         sys.stdout = saved_stdout
 
 
+def self_model_update_notice(root: Path) -> str | None:
+    base = root / "30-reviews" / "self-model" / "weekly"
+    summary = base / "latest-summary.txt"
+    if not summary.exists():
+        return None
+    text = summary.read_text(encoding="utf-8").strip()
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+    marker = base / "latest-summary.seen"
+    if marker.exists() and marker.read_text(encoding="utf-8").strip() == digest:
+        return None
+    personal_ops.atomic_text(marker, digest + "\n")
+    return text
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -140,9 +155,9 @@ def main() -> None:
             collect_transcript(root, payload, args.device)
         elif args.event == "SessionStart":
             prepare_yesterday_evidence(root)
-            reminder = review_reminder(root)
-            if reminder:
-                print(reminder)
+            messages = [value for value in (self_model_update_notice(root), review_reminder(root)) if value]
+            if messages:
+                print("\n".join(messages))
     except Exception as exc:
         log_error(root, args.event, exc)
         return
