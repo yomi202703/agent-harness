@@ -74,6 +74,7 @@
 #                               scope パラメタは後方互換で受けるが無視
 #   POST /api/trash              {paths:[...]} 選択を macOS ゴミ箱(~/.Trash)へ移動(復元可・直接 mv)。
 #                               HOME 配下の実在パスのみ・HOME 自体は不可・permanent rm はしない
+#   POST /api/delete             {paths:[...]} 完全削除(ゴミ箱を経ず不可逆・client で強確認)。HOME 配下のみ
 #   POST /api/rename             {path,newName} リネーム。newName にスラッシュ可(親 dir 基準の相対パス=別 dir へ
 #                               移動・移動先 dir は実在必須)。HOME 配下・同名は 409
 #   POST /api/move               {src,destDir} src を destDir 直下へ basename 保って移動(drag&drop・cut/paste)。
@@ -2016,6 +2017,31 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(500, {"error": f"ゴミ箱へ移動できない: {e}"})
         return self._json(200, {"trashed": reals})
 
+    def _api_delete(self, length):
+        # 完全削除(ゴミ箱を経ず不可逆)── /api/trash と別口。VS Code の Delete Permanently 相当。
+        # client 側で強い確認を出す前提。scope = HOME 配下の実在パスのみ・HOME 自体は不可。
+        req = self._read_body(length)
+        if not req or not isinstance(req.get("paths"), list) or not req["paths"]:
+            return self._json(400, {"error": "paths[] が要る"})
+        home_real = os.path.realpath(HOME)
+        reals = []
+        for p in req["paths"]:
+            real = os.path.realpath(os.path.expanduser(str(p)))
+            if not (under_home(real) and os.path.exists(real)):
+                return self._json(400, {"error": f"HOME 配下の実在パスでない: {p}"})
+            if real == home_real:
+                return self._json(400, {"error": "HOME 自体は消せない"})
+            reals.append(real)
+        try:
+            for real in reals:
+                if os.path.isdir(real) and not os.path.islink(real):
+                    shutil.rmtree(real)
+                else:
+                    os.remove(real)
+        except Exception as e:
+            return self._json(500, {"error": f"削除できない: {e}"})
+        return self._json(200, {"deleted": reals})
+
     def _api_rename(self, length):
         # リネーム。newName にスラッシュを許す(VS Code 挙動)── `sub/name.md` は親 dir 基準の相対パスと
         # 解釈し別 dir へ移動する(rename でパス移動・owner 2026-07-14 裁定の機構 iii)。scope = HOME 配下・
@@ -2173,6 +2199,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_savefile(length)
         if path == "/api/trash":
             return self._api_trash(length)
+        if path == "/api/delete":
+            return self._api_delete(length)
         if path == "/api/rename":
             return self._api_rename(length)
         if path == "/api/move":

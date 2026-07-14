@@ -74,6 +74,17 @@ const FLOW = `(async () => {
     for (let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path===targetPath)){trashed=true;break;} } }
   rows()[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:100,clientY:100}));
   const ctx = !!document.querySelector('.ctx-menu'); if(ctx) document.querySelector('.ctx-menu').remove();
+  // ── Phase2: 完全削除をメニュー経由で(pasted で dir 内に残るコピーを狙う)──
+  let deleted=false;
+  const victim = rows().find(r=>r.dataset.path.includes('/'+markerDir+'/'));
+  if (victim){ const vp = victim.dataset.path; victim.click();
+    victim.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:120,clientY:120})); await s(120);
+    const menu = document.querySelector('.ctx-menu');
+    const btn = menu && Array.from(menu.querySelectorAll('button')).find(b=>/完全に削除/.test(b.textContent));
+    if (btn){ btn.click();
+      for(let i=0;i<40;i++){ await s(150); if(!rows().find(r=>r.dataset.path===vp)){deleted=true;break;} } }
+    const m2 = document.querySelector('.ctx-menu'); if(m2) m2.remove();
+  } else deleted = true;  // 貼付けが無ければスキップ扱い
   // ── Phase3: Collapse All / type-ahead / git 装飾 / アクティブ同期 ──
   // 展開して子行を出す → Collapse All で子行が消える
   let collapsed=false;
@@ -93,7 +104,7 @@ const FLOW = `(async () => {
   // git 装飾は /api/gitstatus を curl 実証済み(環境依存の scope で e2e 断定は不安定)。
   // ここでは装飾コードが例外を投げないこと(errs===0)で担保する。
   await s(200);
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, collapsed, typeahead, errs};
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, collapsed, typeahead, errs};
 })()`;
 
 function cleanupLeftovers() {
@@ -117,7 +128,7 @@ async function main() {
     ws.close();
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
          && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
-         && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
+         && val.deleted && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
@@ -125,7 +136,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });

@@ -1138,7 +1138,7 @@
       thost.className = 'tab-term';
       el.appendChild(thost);
       if (window.IvyTerm) {
-        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main' });
+        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null });
       } else {
         el.innerHTML = '<div class="empty-note">端末コンポーネント未載(serve を立て直す)</div>';
       }
@@ -1757,9 +1757,9 @@
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0;
-  function openTerminal(name, title){
+  function openTerminal(name, title, cwd){
     name = name || 'main';
-    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name});
+    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name, cwd: cwd || null});
   }
   document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
 
@@ -2216,6 +2216,40 @@
     ta.remove();
   }
 
+  /* ── Phase2: コンテキストメニュー拡充(Finder 表示 / 横に開く / 端末で開く / 完全削除)── */
+  function revealInFinder(row){
+    fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: row.dataset.path, reveal: true})})
+      .then(function(r){ if (!r.ok) toast('Finder で表示できない'); });
+  }
+  function openToSide(row){
+    if (row.dataset.dir === '1'){ row._expand(); return; }
+    openFile(row._ent.full, row._ent.name);
+    setTimeout(function(){ try { splitRight(); } catch (e){ toast('横に開けない'); } }, 60);
+  }
+  var _termSlug = 0;
+  function openTerminalHere(row){
+    var dir = rowDir(row);
+    var base = (baseName(dir) || 'dir').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16) || 'dir';
+    openTerminal('t-' + base + '-' + (++_termSlug), '▤ ' + baseName(dir), dir);
+  }
+  function deleteForever(){
+    var rows = treeSel.length ? treeSel.slice() : (treeFocus ? [treeFocus] : []);
+    if (!rows.length) return;
+    var paths = rows.map(function(r){ return r.dataset.path; });
+    var names = paths.map(function(p){ return baseName(p); });
+    var msg = (paths.length === 1 ? '「' + names[0] + '」' : paths.length + '件') +
+              'を完全に削除しますか?\n\nゴミ箱を経由せず、元に戻せません。';
+    if (!window.confirm(msg)) return;
+    fetch('/api/delete', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({paths: paths})})
+      .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+      .then(function(res){
+        if (!res.ok){ toast(res.j.error || '削除に失敗'); return; }
+        rows.forEach(removeRow); clearSel(); treeFocus = null;
+        toast(res.j.deleted.length + '件を完全削除');
+      })
+      .catch(function(){ toast('削除に届かない'); });
+  }
+
   /* ── Phase3: git 装飾 / type-ahead / アクティブファイル同期 / Collapse All(owner 2026-07-14 像2)── */
   var gitStatus = {};           // {絶対パス: porcelain 2文字}
   function gitClass(code){
@@ -2354,6 +2388,7 @@
     if (row){
       sep();
       item('開く', function(){ if (row.dataset.dir === '1') row._expand(); else openFile(row._ent.full, row._ent.name); });
+      if (row.dataset.dir !== '1') item('横に開く', function(){ openToSide(row); });
       item('リネーム (F2)', function(){ startRename(row); });
       var n = treeSel.length > 1 ? treeSel.length + '件を ' : '';
       sep();
@@ -2361,10 +2396,13 @@
       item(n + 'コピー (⌘C)', function(){ clipCopy(); });
       item(n + '複製 (⌘D)', function(){ duplicateSel(); });
       sep();
+      item('Finder で表示', function(){ revealInFinder(row); });
+      item('統合ターミナルで開く', function(){ openTerminalHere(row); });
       item('パスをコピー', function(){ copyPathsToClip(false); });
       item('相対パスをコピー (⌥⌘C)', function(){ copyPathsToClip(true); });
       sep();
       item(n + 'ゴミ箱へ移動 (⌘⌫)', function(){ trashSelected(); }, true);
+      item(n + '完全に削除', function(){ deleteForever(); }, true);
     }
     document.body.appendChild(m);
     var r = m.getBoundingClientRect();
