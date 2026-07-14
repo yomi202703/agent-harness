@@ -2862,7 +2862,13 @@
   // openTerminal('main') → /api/termws?name=main → server が session を初回確保する時だけ `claude` を1回起動し、
   // リロードでは生きている同じ session に再接続する(二重起動は server 側の existed 判定で回避)。openTab は
   // key 'term:main' で重複を弾き既存タブへ focus するだけなので、復元タブがあっても安全に前面へ出せる。
-  if (screen === 'work') openTerminal('main', '▤ claude');
+  // window.IvyTerm(端末コンポーネント)は この主 script より後の inline script で定義される ── startup で
+  // 即 openTerminal すると renderTabBody が window.IvyTerm 未定義で「未載」分岐に落ち mount しない。定義される
+  // まで待ってから開く(2026-07-15 修正・CDP 検証で race を検出)。
+  if (screen === 'work') (function bootMainTerm(){
+    if (window.IvyTerm) { openTerminal('main', '▤ claude'); return; }
+    setTimeout(bootMainTerm, 30);
+  })();
 })();
 </script>
 <!-- ivy:strike-layer gen=2 -->
