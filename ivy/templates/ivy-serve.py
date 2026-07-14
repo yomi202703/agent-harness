@@ -2357,6 +2357,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(404, {"error": "unknown endpoint"})
 
 if __name__ == "__main__":
-    with http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as httpd:
+    # single-instance(自己健全化・orca gap 実装 2026-07-14): 既に :PORT が居れば静かに譲る。
+    # serve.sh も LISTEN を見るが、python を直起動した時に traceback でなく1行で落ちるための保険。
+    try:
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as e:
+        if getattr(e, "errno", None) in (48, 98):   # EADDRINUSE (macOS 48 / Linux 98)
+            print(f":{PORT} は使用中 ── 既存 ivy-serve に譲って exit")
+            sys.exit(0)
+        raise
+    with httpd:
         print(f"ivy workbench serve at http://localhost:{PORT}/  root={ROOT}")
         httpd.serve_forever()

@@ -1158,6 +1158,41 @@ const server = createServer(async (req, res) => {
   }
 })
 
+// ── 自己健全化(orca gap 実装・2026-07-14)──
+// single-instance: 既存 daemon が生きていれば静かに譲る。ivy-serve の auto-restart や手起動で
+// 二重起動すると、旧コードは EADDRINUSE を unhandled throw して落ちていた(実測 2026-07-14)。
+function isAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true } catch { return false }
+}
+if (existsSync(DAEMON_PID)) {
+  const prev = Number(readFileSync(DAEMON_PID, 'utf-8').trim())
+  if (prev && prev !== process.pid && isAlive(prev)) {
+    console.log(`ivy-ade daemon すでに走行中(pid ${prev})── この起動は譲って exit`)
+    process.exit(0)
+  }
+}
+// port 衝突の最終防波堤 ── pid 再利用の誤判定や race で preflight を抜けても、port が真の資源。
+// 黙って throw せず譲る。それ以外の listen error は従来どおり投げる。
+server.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') {
+    console.log(`:${ADE_PORT} は使用中 ── 既存 daemon に譲って exit`)
+    process.exit(0)
+  }
+  throw err
+})
+
+// stall/heap probe: event loop の遅延と heap を監視し、閾値超で log(覗き窓は log で足りる・UI 無し)。
+// at ベースの stall(worker 側)とは別 ── これは daemon 自身の健全性。
+const PROBE_MS = 10_000, STALL_WARN_MS = 5_000
+let lastTick = Date.now()
+setInterval(() => {
+  const now = Date.now()
+  const drift = now - lastTick - PROBE_MS
+  lastTick = now
+  const heapMB = Math.round(process.memoryUsage().heapUsed / 1_048_576)
+  if (drift > STALL_WARN_MS) console.warn(`[health] event-loop stall ${drift}ms・heap ${heapMB}MB (pid ${process.pid})`)
+}, PROBE_MS).unref()
+
 server.listen(ADE_PORT, '127.0.0.1', () => {
   writeFileSync(DAEMON_PID, String(process.pid))
   console.log(`ivy-ade daemon on 127.0.0.1:${ADE_PORT} (db: ${DB_PATH}, home: ${ADE_HOME})`)
