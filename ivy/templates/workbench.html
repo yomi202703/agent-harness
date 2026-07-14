@@ -2221,6 +2221,25 @@
   var filesTreeEl = document.getElementById('filesTree');
   function joinPath(base, name){ return base.replace(/\/+$/, '') + '/' + name; }
 
+  /* file watcher(orca gap 実装 2026-07-14): Files ツリーが worker/外部の変更をライブ反映する。
+     HTTP/1.1 の同時接続上限を守るため SSE は常に1本だけ ── 最後に開いた(=最も深い)dir を追う。
+     dir を開くと watchTreeDir でそこへ張り替え、change で その dir の子だけ作り直す(上位は保つ)。
+     何も展開していない間は root を監視(root 変化は tree 全体を作り直す ── 展開ゼロなので非破壊)。 */
+  var treeWatchES = null, treeWatchRow = null;
+  function stopTreeWatch(){ if (treeWatchES){ try { treeWatchES.close(); } catch(e){} } treeWatchES = null; treeWatchRow = null; }
+  function watchTreeDir(dir, row){
+    stopTreeWatch();
+    if (!dir) return;
+    try {
+      var es = new EventSource('/api/treeevents?path=' + encodeURIComponent(dir));
+      es.addEventListener('change', function(){
+        if (row){ if (row._expanded && row._reload) row._reload(); }
+        else { loadRoot(treeRoot); }
+      });
+      treeWatchES = es; treeWatchRow = row;   // onerror は既定の自動再接続に任せる(server は10分で切る)
+    } catch(e){}
+  }
+
   /* ── Files ツリーのキーボード操作+複数選択+ファイル操作(VS Code/Finder 風・owner 2026-07-14)──
      ↑↓ 移動 / ←→ 開閉・親子移動 / Enter 開く / Shift+↑↓ 範囲選択 / ⌘click 追加選択 /
      F2 リネーム / ⌘⌫ ゴミ箱へ移動(確認つき)/ 右クリックでメニュー・＋で新規。 */
@@ -2284,15 +2303,16 @@
           var children = (j.entries || []).map(function(c){ c.full = joinPath(j.path, c.name); return c; });
           row._childWrap = buildTreeLevel(children, depth + 1, ent.full);
           row.after(row._childWrap); row._expanded = true; arrow.textContent = '▾';
+          watchTreeDir(ent.full, row);          // file watcher: この dir をライブ監視(最後に開いた1本)
           if (cb) cb();
         }).catch(function(){});
       };
       row._expand = function(cb){
         if (row._expanded){ if (cb) cb(); return; }
-        if (row._childWrap){ row._childWrap.style.display = ''; row._expanded = true; arrow.textContent = '▾'; if (cb) cb(); }
+        if (row._childWrap){ row._childWrap.style.display = ''; row._expanded = true; arrow.textContent = '▾'; watchTreeDir(ent.full, row); if (cb) cb(); }
         else row._loadChildren(cb);
       };
-      row._collapse = function(){ if (row._childWrap) row._childWrap.style.display = 'none'; row._expanded = false; arrow.textContent = '▸'; };
+      row._collapse = function(){ if (row._childWrap) row._childWrap.style.display = 'none'; row._expanded = false; arrow.textContent = '▸'; if (treeWatchRow === row) stopTreeWatch(); };
       row._toggle = function(){ row._expanded ? row._collapse() : row._expand(); };
       row._reload = function(){ if (row._childWrap){ row._childWrap.remove(); row._childWrap = null; } row._expanded = false; row._loadChildren(); };
     }
@@ -2356,6 +2376,7 @@
       filesTreeEl.innerHTML = ''; clearSel(); treeFocus = null; treeAnchor = null;
       filesTreeEl.appendChild(buildTreeLevel(entries, 0, treeRoot));
       fetchGitStatus();
+      watchTreeDir(treeRoot, null);      // 展開ゼロの間は root をライブ監視(展開すると deepest へ張り替え)
     }).catch(function(){
       filesTreeEl.innerHTML = '<div class="empty-note">読み込めない</div>';
     });

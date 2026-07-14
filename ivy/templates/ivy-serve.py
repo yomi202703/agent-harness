@@ -20,6 +20,8 @@
 #                               (各 view に gen_ok 同上)
 #   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
+#   GET  /api/treeevents?path=<dir>  SSE: その dir 直下の署名(name+mtime+size)を1s poll し変化で
+#                               `event: change` を押す(Files ツリーのライブ反映・_api_viewevents の dir 版)
 #   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)を rg/grep で全文検索し
 #                               [{path,line,text}] を返す(explorer の検索・上限200件・8秒)
 #   GET  /api/pickfolder?start= macOS native の folder 選択(osascript choose folder)を出し、選んだ
@@ -1132,6 +1134,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_xlsximg(qs)
         if parsed.path == "/api/viewevents":
             return self._api_viewevents(qs)
+        if parsed.path == "/api/treeevents":
+            return self._api_treeevents(qs)
         if parsed.path == "/file":
             src = qs.get("src", [""])[0]
             path = resolve_md(src)
@@ -1714,6 +1718,53 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if m != last:
                     last = m
                     self.wfile.write(b"event: reload\ndata: {}\n\n")
+                    self.wfile.flush()
+                elif i % 15 == 0:
+                    self.wfile.write(b": hb\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def _api_treeevents(self, qs):
+        # SSE: あるディレクトリ直下 entries の署名(name+mtime+size)を1秒ごとに見て、変わったら change を
+        # 押す(Files ツリーのライブ反映・worker/外部の変更を open 中に映す)。_api_viewevents の dir 版。
+        # 新規 dep を入れず stdlib の scandir poll(単体完結)。10分で切る(client が自動再接続)。
+        vals = qs.get("path")
+        path = vals[0] if vals else HOME
+        real = os.path.realpath(path)
+        if not (under_home(real) and os.path.isdir(real)):
+            return self._json(404, {"error": "not a HOME directory"})
+
+        def sig():
+            try:
+                items = []
+                with os.scandir(real) as it:
+                    for e in it:
+                        try:
+                            st = e.stat(follow_symlinks=False)
+                            items.append((e.name, int(st.st_mtime), st.st_size))
+                        except OSError:
+                            items.append((e.name, 0, 0))
+                items.sort()
+                return hash(tuple(items))
+            except OSError:
+                return None
+
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self._send_cors()
+        self.end_headers()
+        try:
+            last = sig()
+            for i in range(600):
+                time.sleep(1)
+                cur = sig()
+                if cur is None:
+                    break
+                if cur != last:
+                    last = cur
+                    self.wfile.write(b"event: change\ndata: {}\n\n")
                     self.wfile.flush()
                 elif i % 15 == 0:
                     self.wfile.write(b": hb\n\n")
