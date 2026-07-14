@@ -68,6 +68,8 @@
 #   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
 #                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
 #   GET  /api/filelog?path=     そのファイルの git 履歴 [{hash,short,date,subject}] 最大40(Timeline・非 repo は空)
+#   GET  /api/outline?path=     言語別 regex でシンボル [{name,kind,line,indent}](Outline・Phase6a 軽量・非対応 ext は空)
+#   GET  /api/lint?path=        構文チェック(py_compile/node --check/json.tool/bash -n)を [{line,col,msg}](Problems・保存時)
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url/abs(絶対パス)を返す
 #   POST /api/import             {destDir,name,data_b64} OS からツリーへ drop したファイルを destDir へ書く
 #                               (HOME 配下・20MB 上限・同名は " N" で回避)
@@ -1187,6 +1189,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_gitstatus(qs)
         if parsed.path == "/api/filelog":
             return self._api_filelog(qs)
+        if parsed.path == "/api/outline":
+            return self._api_outline(qs)
+        if parsed.path == "/api/lint":
+            return self._api_lint(qs)
         if parsed.path == "/api/pickfolder":
             return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
@@ -1959,6 +1965,85 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(500, {"error": "open failed"})
         return self._json(200, {"ok": True})
+
+    # Outline(Phase6a・軽量)── 言語別の正規表現でシンボルを起こす(LSP/tree-sitter 非依存)。
+    # ctags(BSD)は JSON 非対応で不安定なため使わない。返し = [{name,kind,line}]。
+    _OUTLINE_PATS = {
+        "py": [(re.compile(r"^(\s*)(async\s+def|def)\s+(\w+)"), 3, "def"),
+               (re.compile(r"^(\s*)class\s+(\w+)"), 2, "class")],
+        "js": [(re.compile(r"^\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s+(\w+)"), 1, "function"),
+               (re.compile(r"^\s*(?:export\s+)?class\s+(\w+)"), 1, "class"),
+               (re.compile(r"^\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?\(?[^=]*=>"), 1, "const")],
+        "go": [(re.compile(r"^func\s+(?:\([^)]*\)\s*)?(\w+)"), 1, "func"),
+               (re.compile(r"^type\s+(\w+)"), 1, "type")],
+        "rs": [(re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)"), 1, "fn"),
+               (re.compile(r"^\s*(?:pub\s+)?(?:struct|enum|trait)\s+(\w+)"), 1, "type")],
+        "sh": [(re.compile(r"^\s*(?:function\s+)?(\w+)\s*\(\)\s*\{"), 1, "func")],
+    }
+
+    def _api_outline(self, qs):
+        path = (qs.get("path", [""])[0] or "").strip()
+        real = os.path.realpath(os.path.expanduser(path)) if path else ""
+        if not (real and under_home(real) and os.path.isfile(real)):
+            return self._json(200, {"outline": []})
+        ext = os.path.splitext(real)[1].lstrip(".").lower()
+        key = {"py": "py", "js": "js", "jsx": "js", "ts": "js", "tsx": "js", "mjs": "js", "cjs": "js",
+               "go": "go", "rs": "rs", "sh": "sh", "bash": "sh"}.get(ext)
+        pats = self._OUTLINE_PATS.get(key or "")
+        if not pats:
+            return self._json(200, {"outline": []})
+        try:
+            if os.path.getsize(real) > 1024 * 1024:
+                return self._json(200, {"outline": []})
+            lines = open(real, "r", encoding="utf-8", errors="replace").read().splitlines()
+        except Exception:
+            return self._json(200, {"outline": []})
+        out = []
+        for i, line in enumerate(lines):
+            for rx, gi, kind in pats:
+                m = rx.match(line)
+                if m:
+                    indent = len(m.group(1)) if key == "py" else 0   # py だけ group(1)=インデント
+                    out.append({"name": m.group(gi), "kind": kind, "line": i + 1, "indent": indent})
+                    break
+            if len(out) >= 400:
+                break
+        return self._json(200, {"outline": out})
+
+    def _api_lint(self, qs):
+        # Problems(Phase6a・軽量・保存時)── 言語別の構文チェックをシェルアウトし [{line,col,msg}] を返す。
+        # pyflakes/tsc 非依存: py_compile / node --check / json.tool / bash -n。対象外 ext は空 []。
+        path = (qs.get("path", [""])[0] or "").strip()
+        real = os.path.realpath(os.path.expanduser(path)) if path else ""
+        if not (real and under_home(real) and os.path.isfile(real)):
+            return self._json(200, {"problems": []})
+        ext = os.path.splitext(real)[1].lstrip(".").lower()
+        node = shutil.which("node")
+        specs = {
+            "py": [sys.executable, "-m", "py_compile", real],
+            "json": [sys.executable, "-m", "json.tool", real, os.devnull],
+            "sh": ["bash", "-n", real], "bash": ["bash", "-n", real],
+        }
+        if node:
+            for e in ("js", "mjs", "cjs"):
+                specs[e] = [node, "--check", real]
+        cmd = specs.get(ext)
+        if not cmd:
+            return self._json(200, {"problems": []})
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+        except Exception as e:
+            return self._json(200, {"problems": [], "error": str(e)})
+        if r.returncode == 0:
+            return self._json(200, {"problems": []})
+        err = (r.stderr or r.stdout or "").strip()
+        problems = []
+        # 行番号を拾う(":line:col:" / "line N" / "line N column M" の各形)
+        m = re.search(r":(\d+):(\d+):", err) or re.search(r"[Ll]ine (\d+)(?:\s+column\s+(\d+))?", err)
+        line = int(m.group(1)) if m else 0
+        col = int(m.group(2)) if (m and m.lastindex and m.group(2)) else 0
+        problems.append({"line": line, "col": col, "msg": err[:400]})
+        return self._json(200, {"problems": problems})
 
     def _api_filelog(self, qs):
         # そのファイルの git 履歴(Timeline・E-lite)── そのファイルを含む repo で git log を引く。

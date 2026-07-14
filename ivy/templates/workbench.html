@@ -193,6 +193,16 @@
   .tl-row .dt{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
   .tl-row .sub{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tl-note,.oe-note{color:var(--faint);font-size:11.5px;padding:4px 6px}
+  /* Outline / Problems(Phase6a)*/
+  .ol-row{display:flex;gap:6px;font-size:12.5px;padding:2px 6px;border-radius:var(--r-sm);cursor:pointer;align-items:center}
+  .ol-row:hover{background:var(--hover)}
+  .ol-row .kd{flex:0 0 auto;font-size:10px;font-family:var(--mono);color:var(--faint);width:34px;text-align:right}
+  .ol-row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pr-row{display:flex;gap:7px;font-size:12px;padding:3px 6px;border-radius:var(--r-sm);cursor:pointer}
+  .pr-row:hover{background:var(--hover)}
+  .pr-row .ln{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
+  .pr-row .msg{color:var(--c-danger,#c25b57);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prob-count{font-size:11px;color:var(--c-danger,#c25b57);margin-left:6px}
   #searchResults:empty{display:none}
   .sr-file{font-size:11px;font-weight:700;color:var(--muted);margin:7px 0 2px;overflow:hidden;
     text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono)}
@@ -514,6 +524,16 @@
              F2 リネーム(スラッシュで別 dir 移動)/ ⌘X 切取 ⌘C コピー ⌘V 貼付 ⌘D 複製 / ⌥⌘C 相対パス /
              ⌘Z 元に戻す / ⌘⌫ ゴミ箱へ / ドラッグでフォルダへ移動 / 右クリックでメニュー(owner 2026-07-14)。 -->
         <div id="filesTree" tabindex="0"></div>
+      </div>
+      <!-- アウトライン(Phase6a 軽量)── アクティブファイルのシンボル(regex 抽出)。クリックで行へ。 -->
+      <div class="pane-section" data-k="左:Outline" data-strike-skip id="outlineSection" style="display:none">
+        <div class="sec-h"><h2>アウトライン</h2></div>
+        <div id="outline"></div>
+      </div>
+      <!-- 問題(Phase6a 軽量)── アクティブファイルの構文チェック(保存時)。クリックで行へ。 -->
+      <div class="pane-section" data-k="左:Problems" data-strike-skip id="problemsSection" style="display:none">
+        <div class="sec-h"><h2>問題</h2><span id="problemsCount" class="prob-count"></span></div>
+        <div id="problems"></div>
       </div>
       <!-- Timeline(E-lite)── アクティブなファイルの git 履歴。ファイルを切り替えると更新。 -->
       <div class="pane-section" data-k="左:Timeline" data-strike-skip id="timelineSection" style="display:none">
@@ -1136,7 +1156,7 @@
         body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content})})
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
-          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); try { pinTab(tab.key); fetchGitStatus(); } catch (e) {} return; }
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); try { pinTab(tab.key); fetchGitStatus(); updateProblems(true); updateOutline(true); } catch (e) {} return; }
           if (res.status === 409){ flash('ディスク上で変わっている(agent が触った?)── 再オープンで読み直して', true); }
           else { flash((res.j && res.j.error) || '保存できない', true); }
         })
@@ -1330,7 +1350,7 @@
         lay: stripLay(lay)
       }));
     } catch (e) {}
-    try { renderOpenEditors(); updateTimeline(); } catch (e) {}   // E-lite: タブ変化で追随
+    try { renderOpenEditors(); updateTimeline(); updateOutline(); updateProblems(); } catch (e) {}   // E-lite/Phase6a: タブ変化で追随
   }
   function activeTabKey(){ return (curLeaf && curLeaf.act) ? curLeaf.act : null; }
   function activeFilePath(){ var k = activeTabKey(); return (k && tabs[k]) ? tabs[k].path : null; }
@@ -1375,6 +1395,55 @@
         host.appendChild(row);
       });
     }).catch(function(){ if (path === _tlPath) host.innerHTML = '<div class="tl-note">履歴取得に失敗</div>'; });
+  }
+  /* Outline(Phase6a)── アクティブファイルのシンボル一覧。クリックで行へジャンプ。 */
+  var _olPath = null;
+  function updateOutline(force){
+    var host = document.getElementById('outline'), sec = document.getElementById('outlineSection');
+    if (!host) return;
+    var path = activeFilePath();
+    if (path === _olPath && !force) return;
+    _olPath = path;
+    if (!path){ sec.style.display = 'none'; host.innerHTML = ''; return; }
+    fetch('/api/outline?path=' + encodeURIComponent(path)).then(function(r){ return r.json(); }).then(function(j){
+      if (path !== _olPath) return;
+      var syms = j.outline || [];
+      if (!syms.length){ sec.style.display = 'none'; host.innerHTML = ''; return; }   // 非対応 ext は節ごと隠す
+      sec.style.display = ''; host.innerHTML = '';
+      syms.forEach(function(sm){
+        var row = document.createElement('div'); row.className = 'ol-row'; row.title = sm.kind + ' ' + sm.name + ' :' + sm.line;
+        var kd = document.createElement('span'); kd.className = 'kd'; kd.textContent = sm.kind;
+        var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = sm.name;
+        nm.style.paddingLeft = ((sm.indent || 0) * 3) + 'px';
+        row.appendChild(kd); row.appendChild(nm);
+        row.addEventListener('click', function(){ openFile(path, path.split('/').pop(), sm.line); });
+        host.appendChild(row);
+      });
+    }).catch(function(){});
+  }
+  /* Problems(Phase6a)── アクティブファイルの構文チェック(保存時に再取得)。クリックで行へ。 */
+  var _prPath = null;
+  function updateProblems(force){
+    var host = document.getElementById('problems'), sec = document.getElementById('problemsSection'), cnt = document.getElementById('problemsCount');
+    if (!host) return;
+    var path = activeFilePath();
+    if (path === _prPath && !force) return;
+    _prPath = path;
+    if (!path){ sec.style.display = 'none'; host.innerHTML = ''; cnt.textContent = ''; return; }
+    fetch('/api/lint?path=' + encodeURIComponent(path)).then(function(r){ return r.json(); }).then(function(j){
+      if (path !== _prPath) return;
+      var probs = j.problems || [];
+      if (!probs.length){ sec.style.display = 'none'; host.innerHTML = ''; cnt.textContent = ''; return; }
+      sec.style.display = ''; cnt.textContent = probs.length; host.innerHTML = '';
+      probs.forEach(function(p){
+        var row = document.createElement('div'); row.className = 'pr-row'; row.title = p.msg;
+        var ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = p.line ? ('L' + p.line) : '';
+        var msg = document.createElement('span'); msg.className = 'msg'; msg.textContent = (p.msg || '').split('\n').pop();
+        row.appendChild(ln); row.appendChild(msg);
+        row.addEventListener('click', function(){ if (p.line) openFile(path, path.split('/').pop(), p.line); });
+        host.appendChild(row);
+      });
+    }).catch(function(){});
   }
 
   /* ── 描画 ── 構造変更時だけ全再構築(bodies は holder に退避してから作り直す)。 */
