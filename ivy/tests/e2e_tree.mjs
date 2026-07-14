@@ -114,14 +114,15 @@ const FLOW = `(async () => {
     tree.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:dt}));
     for(let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+iname))){imported=true;break;} }
   } catch(e){ errs.push('import:'+e.message); }
-  // ── プレビュータブ: file 行 single click=preview(italic)、double click=固定 ──
+  // ── プレビュータブ: file 行 single click=preview(italic)、double click=固定 ── frow 固有のタブで判定
+  // .html は view で開き、external(.DS_Store 等)は dblclick で Finder ── テキスト系ファイルを狙う。
   let previewed=false, pinned=false;
-  const frow = rows().find(r=>r.dataset.dir!=='1');
-  if (frow){ frow.click();
-    for(let i=0;i<30;i++){ await s(150); if(document.querySelector('.tab.preview')){previewed=true;break;} }
+  const frow = rows().find(r=>r.dataset.dir!=='1' && r._ent && /\\.(md|txt|js|mjs|py|json|css|sh)$/.test(r._ent.name));
+  const tabByName = (nm) => Array.from(document.querySelectorAll('.tab')).find(b=>b.querySelector('span') && b.querySelector('span').textContent===nm);
+  if (frow){ const fnm = frow._ent.name; frow.click();
+    for(let i=0;i<30;i++){ await s(150); const tb=tabByName(fnm); if(tb && tb.classList.contains('preview')){previewed=true;break;} }
     frow.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); await s(300);
-    // dblclick 後、その file のタブが preview でなくなる(固定)── preview タブが消えていれば固定成功
-    pinned = !document.querySelector('.tab.preview');
+    const tb2 = tabByName(fnm); pinned = !!tb2 && !tb2.classList.contains('preview');   // 同名タブが固定に
   } else { previewed=true; pinned=true; }
   // ── E-lite: Open Editors + Timeline ── tracked ファイル(workbench.html)を開いて両セクションを確認
   let openEd=false, timeline=false;
@@ -164,7 +165,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead/OpenEditors/Timeline + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead/OpenEditors/Timeline/プレビュータブ + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });
