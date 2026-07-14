@@ -43,6 +43,9 @@
 #   GET  /api/lavishpresence?name=  その view の lavish session の agent presence を SSE 覗き読みで返す
 #                               ({"presence": listening|working|waiting|ended|none} ── CORS 回避のプロキシ)
 #   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
+#   GET  /api/termstate         常設 claude 端末の状態 {"states": {name: 'working'|'waiting'}}。hook が書いた
+#                               ~/.ivy-term-state/<name>.json を読むだけ(副作用ゼロ・生きた session 分のみ)──
+#                               完了 glow の presence 口。claude 起動は claude --settings で hook を仕込む。
 #   GET  /api/termws?name=<slug> WebSocket 端末。tmux session(ivy-<slug>)を確保し PTY 内で tmux attach を
 #                               起動、WS<->PTY を双方向ポンプ ── in-page xterm.js(VS Code/Cursor 設計)へ配る。
 #                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)。
@@ -128,6 +131,12 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 TPL_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(TPL_DIR)
 CANON = os.path.join(TPL_DIR, "strike-layer.js")
+# 完了 glow の配線: 常設 claude 端末を `claude --settings <TERM_HOOK_SETTINGS>` で起動すると、
+# Claude Code の hook(UserPromptSubmit=働き出す / Stop=入力待ちに戻る / SessionStart)が
+# TERM_STATE_DIR/<name>.json に {state} を書く(端末名は起動時に env IVY_TERM_NAME で注入)。
+# /api/termstate がそれを読み、workbench が presence poll して waiting タブに glow を付ける。
+TERM_HOOK_SETTINGS = os.path.join(TPL_DIR, "claude-hooks", "settings.json")
+TERM_STATE_DIR = os.path.join(HOME, ".ivy-term-state")
 
 # lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
 LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
@@ -1134,6 +1143,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_lavishpresence(qs)
         if parsed.path == "/api/watcherstatus":
             return self._api_watcherstatus()
+        if parsed.path == "/api/termstate":
+            return self._api_termstate()
         if parsed.path == "/api/termws":
             return self._api_termws(qs)
         if parsed.path == "/api/term":
@@ -1273,6 +1284,35 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(200, {"alive": False})
 
+    def _api_termstate(self):
+        # 完了 glow の presence 口 ── TERM_STATE_DIR/<name>.json 群を読み {name: 'working'|'waiting'} を返す。
+        # 副作用ゼロ(read only ── file を消さない・session を立てない)。workbench が数秒間隔で軽く poll する。
+        # 生きた ivy-<name> session に対応する state だけ返す(殺した端末の亡霊 state file は無視 ── 見えなく
+        # なるだけで file は残す)。24h より古い state(mtime)も脱落扱いにする。
+        live = {r["name"] for r in tmux_panes()}       # 現在生きている ivy-<name> 群(list-panes 1発)
+        out = {}
+        now = time.time()
+        try:
+            names = os.listdir(TERM_STATE_DIR)
+        except Exception:
+            names = []
+        for fn in names:
+            if not fn.endswith(".json"):
+                continue
+            name = fn[:-5]
+            if name not in live:
+                continue                                # 亡霊(session が無い)は出さない
+            fp = os.path.join(TERM_STATE_DIR, fn)
+            try:
+                if now - os.path.getmtime(fp) > 86400:  # 24h 以上更新なし = stale(古い state を glow に出さない)
+                    continue
+                st = json.load(open(fp, encoding="utf-8")).get("state")
+            except Exception:
+                continue
+            if st in ("working", "waiting"):
+                out[name] = st
+        return self._json(200, {"states": out})
+
     def _ensure_term(self, name, cwd=None, spawn_claude=False):
         """端末の真実 = tmux session(ivy-<name>)を冪等に確保し、view の口(WS パス)を (path, err) で返す。
         表示は workbench の in-page xterm.js が /api/termws?name= で attach する ── 旧 ttyd + 別オリジン
@@ -1327,13 +1367,28 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 同型 ── こちらは非 worktree・worker hook 無しの常設版なので素の `claude`(無指定)。既存 session への
         # attach では投入しない(existed=True → 二重起動回避)。リロードは生きている同じ claude session に再接続する。
         # 一斉 spawn は避け、client(workbench)が workspace を1つ mount してから次を開く逐次で駆動する。
+        # 端末ターゲットは "=ivy-<name>:"(exact-match + 末尾コロン=session 形)── tmux 3.7 では pane を取る
+        # コマンド(send-keys / display-message)に対し "=ivy-<name>"(コロン無し)が「can't find pane」で解決
+        # できず claude 投入が黙って失敗する。has-session は session ターゲットなのでコロン無しの "=" で効く。
+        term_t = f"=ivy-{name}:"
         if (name == "main" or spawn_claude) and not existed:
-            cur = subprocess.run([tmux, "display-message", "-p", "-t", f"=ivy-{name}",
+            cur = subprocess.run([tmux, "display-message", "-p", "-t", term_t,
                                   "#{pane_current_command}"], capture_output=True, text=True,
                                  timeout=5, cwd=ROOT).stdout.strip()
             if cur in ("", "zsh", "bash", "sh", "fish"):     # 素のシェルの時だけ(claude on claude を避ける)
-                subprocess.run([tmux, "send-keys", "-t", f"=ivy-{name}", "claude", "Enter"],
-                               capture_output=True, timeout=5, cwd=ROOT)
+                # 完了 glow の hook つき claude を投入する ── IVY_TERM_NAME を env で前置き(hook が端末名を
+                # 知り <name>.json を書く)。--settings は追加マージなので trust/permission は変えない(素の対話
+                # claude のまま状態だけ報告)。hook 束が無ければ従来どおり素の `claude`(glow 無しで劣化しない)。
+                if os.path.isfile(TERM_HOOK_SETTINGS):
+                    import shlex
+                    cmdline = f"IVY_TERM_NAME={shlex.quote(name)} claude --settings {shlex.quote(TERM_HOOK_SETTINGS)}"
+                    subprocess.run([tmux, "send-keys", "-t", term_t, "-l", cmdline],
+                                   capture_output=True, timeout=5, cwd=ROOT)
+                    subprocess.run([tmux, "send-keys", "-t", term_t, "Enter"],
+                                   capture_output=True, timeout=5, cwd=ROOT)
+                else:
+                    subprocess.run([tmux, "send-keys", "-t", term_t, "claude", "Enter"],
+                                   capture_output=True, timeout=5, cwd=ROOT)
         return f"/api/termws?name={name}", None
 
     def _api_term(self, qs):

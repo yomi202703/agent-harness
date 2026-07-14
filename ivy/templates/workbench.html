@@ -221,6 +221,11 @@
   .tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
   .tab.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
   .tab.preview span:first-child{font-style:italic}                 /* プレビュータブ(仮)*/
+  /* 完了 glow ── 常設 claude 端末が入力待ち(waiting)= owner の注目を待っている。左に accent の縁を立て、
+     背景を穏やかに脈打たせる(ADE の wk-waiting と同じ青)。working では付かない(下地に戻る)。 */
+  .tab.tab-glow{color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);animation:tabglow 1.6s ease-in-out infinite}
+  .tab.tab-glow.active{box-shadow:inset 0 2px 0 var(--accent),inset 3px 0 0 var(--accent)}
+  @keyframes tabglow{0%,100%{background:var(--accent-soft)}50%{background:rgba(76,110,245,.22)}}
   .oe-row.preview .nm{font-style:italic}
   .tab-close{color:var(--muted);font-size:13px;padding:0 4px;border-radius:var(--r-sm);opacity:.5;transition:opacity .12s var(--ease),background .12s var(--ease)}
   .tab:hover .tab-close{opacity:1}
@@ -457,6 +462,8 @@
       <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。
            中央タブの既定は ROOT の claude 常設端末(pull 型・2026-07-15)── 💬 Conversation は退役。 -->
       <button type="button" class="rescan-btn" id="termBtn" title="ターミナルを開く(⌘\` / Ctrl+\`)">▤ 端末</button>
+      <!-- 常設 claude 端末 ── 入力待ちで見出しが glow(完了 glow)。素シェル端末(▤ 端末)とは別枠。 -->
+      <button type="button" class="rescan-btn" id="claudeTermBtn" title="claude 端末を開く(入力待ちで見出しが光る)">✳ claude</button>
     </div>
   </div>
 </header>
@@ -1508,6 +1515,10 @@
       var b = document.createElement('div');
       b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '');
       b.draggable = true;
+      if (t.type === 'term' && t.claude) {           // 完了 glow の対象タブ ── name で state を引く
+        b.dataset.termName = t.name;
+        b.classList.toggle('tab-glow', !!termStates && termStates[t.name] === 'waiting');
+      }
       var title = document.createElement('span'); title.textContent = t.title;
       var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
       close.addEventListener('click', function(e){ e.stopPropagation(); closeTab(k); });
@@ -2009,14 +2020,40 @@
   (function(){ var pb = document.getElementById('portsRefreshBtn'); if (pb) pb.addEventListener('click', function(){ renderPorts(true); }); })();
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
-  var _termN = 0;
+  var _termN = 0, _claudeN = 0;
   // claude=true ── 宣言的 workspace 端末: server が tmux session 初回確保時に cwd で `claude` を1回 spawn する
   // (name=='main' は server 側で常に spawn ── ここは非 main の workspace 端末が明示要求する経路)。
   function openTerminal(name, title, cwd, claude){
     name = name || 'main';
     openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name, cwd: cwd || null, claude: !!claude});
   }
+  /* 常設 claude 端末 ── server が新規 session の初回だけ hook つき claude を投入する。タブ見出しは
+     入力待ち(waiting)で glow(下の pollTermStates)。素シェル端末(termBtn)とは別枠(端末名 c<N>)。 */
+  function openClaudeTerminal(){ openTerminal('c' + (++_claudeN), '✳ claude ' + _claudeN, null, true); }
   document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
+  var _claudeBtn = document.getElementById('claudeTermBtn');
+  if (_claudeBtn) _claudeBtn.addEventListener('click', openClaudeTerminal);
+
+  /* ── 完了 glow の presence poll ── /api/termstate を数秒間隔で軽く読み(可視時のみ)、waiting の
+     claude 端末タブの見出しに glow を付ける。lavishpresence/watcherstatus と同じ presence 系の軽量 poll
+     (truth は tmux 側の state file ── これは presence 表示だけで、注記の pull 原則とは別枠)。 */
+  var termStates = {};
+  function applyTermGlow(){
+    var els = document.querySelectorAll('.tab[data-term-name]');
+    for (var i = 0; i < els.length; i++){
+      els[i].classList.toggle('tab-glow', termStates[els[i].dataset.termName] === 'waiting');
+    }
+  }
+  function pollTermStates(){
+    if (document.hidden) return;                       // 可視時のみ(presence 系の作法)
+    fetch('/api/termstate').then(function(r){ return r.json(); }).then(function(j){
+      termStates = (j && j.states) || {};
+      applyTermGlow();
+    }).catch(function(){ /* server 停止中は glow を触らない(既存表示を残す) */ });
+  }
+  setInterval(pollTermStates, 4000);
+  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pollTermStates(); });
+  pollTermStates();
 
   /* 右 split ── アクティブなタブを右の新 leaf に複製(normalize が空 leaf を落とすので、単一タブでも
      可視の split にするには中身が要る)。同一ファイルの2ペイン(独立エディタ)。owner 2026-07-13 ⌘D。 */
@@ -2872,7 +2909,7 @@
   // 待ってから開く(2026-07-15 修正・CDP 検証で race を検出)。
   if (screen === 'work') (function bootTerms(){
     if (!window.IvyTerm) { setTimeout(bootTerms, 30); return; }   // 端末コンポーネント定義を待つ(mount race 回避)
-    function bootMain(){ openTerminal('main', '▤ claude'); }
+    function bootMain(){ openTerminal('main', '▤ claude', null, true); }   /* claude:true = 完了 glow 対象 */
     fetch('/api/workspaces').then(function(r){ return r.json(); }).then(function(j){
       var wss = (j && j.workspaces) || [];
       if (!wss.length) { bootMain(); return; }                    // 宣言なし/不正 → 従来どおり main 1本
