@@ -722,6 +722,34 @@ const server = createServer(async (req, res) => {
 
     const body = req.method === 'POST' ? JSON.parse((await readBody(req)) || '{}') : {}
 
+    if (req.method === 'POST' && path === '/portkill') {
+      // worker が立てた dev server を落とす。安全線: detectPorts が worker(worktree)帰属した
+      // port の pid のみ kill ── 非帰属の system listener は落とさない(誤爆防止)。
+      const port = Number(body.port)
+      const force = body.force === true
+      if (!port) {
+        send(res, 400, { error: 'port が要る' })
+        return
+      }
+      const row = (await detectPorts()).find((r) => r.port === port)
+      if (!row) {
+        send(res, 403, { error: `:${port} は worker 帰属の listener ではない(kill 不可)` })
+        return
+      }
+      try {
+        process.kill(row.pid, force ? 'SIGKILL' : 'SIGTERM')
+      } catch (e) {
+        // 既に死んでいれば冪等に成功扱い(ESRCH)。それ以外は 500。
+        if ((e as NodeJS.ErrnoException).code !== 'ESRCH') {
+          send(res, 500, { error: e instanceof Error ? e.message : String(e) })
+          return
+        }
+      }
+      portsCache.at = 0   // 次 fetch で反映(4s キャッシュを無効化)
+      send(res, 200, { ok: true, port, pid: row.pid, handle: row.handle })
+      return
+    }
+
     if (req.method === 'POST' && path === '/project') {
       const op = String(body.op ?? 'add')
       const root = String(body.path ?? '')
