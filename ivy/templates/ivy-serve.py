@@ -68,6 +68,8 @@
 #   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
 #                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
 #   POST /api/upload             base64 添付を .ivy/attachments/ に保存し rel/url/abs(絶対パス)を返す
+#   POST /api/import             {destDir,name,data_b64} OS からツリーへ drop したファイルを destDir へ書く
+#                               (HOME 配下・20MB 上限・同名は " N" で回避)
 #   POST /api/savefile           {path,base_sha,content} サイドバーで開いたテキストファイル
 #                               (.md でもコードでも)を上書き保存。書ける範囲 = HOME 全体
 #                               (owner 2026-07-13「~ 全体を1 workspace に」で repo scope 限定を撤廃)。
@@ -1977,6 +1979,36 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             out[os.path.join(real, rel.rstrip("/"))] = code
         return self._json(200, {"status": out})
 
+    def _api_import(self, length):
+        # OS(Finder)からツリーへ drop したファイルを destDir 直下へ書き込む(Phase5)。base64 で受け、
+        # HOME 配下の実在ディレクトリのみ・20MB 上限・同名は " N" を付けて衝突回避(上書きしない)。
+        req = self._read_body(length)
+        if not req:
+            return self._json(400, {"error": "bad request body"})
+        try:
+            data = base64.b64decode(req["data_b64"])
+        except Exception:
+            return self._json(400, {"error": "data_b64 が不正"})
+        if len(data) > 20 * 1024 * 1024:
+            return self._json(413, {"error": "20MB 上限"})
+        rdir = os.path.realpath(os.path.expanduser(str(req.get("destDir", ""))))
+        if not (under_home(rdir) and os.path.isdir(rdir)):
+            return self._json(400, {"error": "destDir が HOME 配下の実在ディレクトリでない"})
+        name = os.path.basename(str(req.get("name", ""))).replace("/", "") or "file"
+        dest = os.path.join(rdir, name)
+        if os.path.exists(dest):
+            stem, ext = os.path.splitext(name)
+            n = 1
+            while os.path.exists(os.path.join(rdir, f"{stem} {n}{ext}")):
+                n += 1
+            dest = os.path.join(rdir, f"{stem} {n}{ext}")
+        try:
+            with open(dest, "wb") as f:
+                f.write(data)
+        except Exception as e:
+            return self._json(500, {"error": str(e)})
+        return self._json(200, {"path": dest, "name": os.path.basename(dest)})
+
     def _api_upload(self, length):
         try:
             req = json.loads(self.rfile.read(length).decode("utf-8"))
@@ -2290,6 +2322,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_layoutreport(length)
         if path == "/api/upload":
             return self._api_upload(length)
+        if path == "/api/import":
+            return self._api_import(length)
         if path == "/api/savefile":
             return self._api_savefile(length)
         if path == "/api/trash":

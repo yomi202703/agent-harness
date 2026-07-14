@@ -104,7 +104,17 @@ const FLOW = `(async () => {
   // git 装飾は /api/gitstatus を curl 実証済み(環境依存の scope で e2e 断定は不安定)。
   // ここでは装飾コードが例外を投げないこと(errs===0)で担保する。
   await s(200);
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, collapsed, typeahead, errs};
+  // ── Phase5: OS からのファイル drop 取込(最後に ── refreshDir の非同期が他判定に混ざらないよう)──
+  let imported=false;
+  try {
+    const iname = 'ivy_uitest_drop_'+stamp+'.txt';
+    const dt = new DataTransfer();
+    dt.items.add(new File(['dropped'], iname, {type:'text/plain'}));
+    tree.dispatchEvent(new DragEvent('dragover', {bubbles:true, cancelable:true, dataTransfer:dt}));
+    tree.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:dt}));
+    for(let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+iname))){imported=true;break;} }
+  } catch(e){ errs.push('import:'+e.message); }
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, errs};
 })()`;
 
 function cleanupLeftovers() {
@@ -128,7 +138,7 @@ async function main() {
     ws.close();
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
          && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
-         && val.deleted && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
+         && val.deleted && val.imported && val.collapsed && val.typeahead && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
@@ -136,7 +146,7 @@ async function main() {
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
     cleanupLeftovers();
   }
-  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
+  if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
 }
 main().catch(e => { console.error('E2E TREE FAIL —', e.message); process.exit(1); });

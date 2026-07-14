@@ -2436,6 +2436,46 @@
     if (e.target.closest('.tree-row')) return;      // 行の contextmenu は row 側が処理
     e.preventDefault(); openCtxMenu(e.clientX, e.clientY, null);
   });
+
+  /* ── Phase5: OS(Finder)からツリーへファイルを drop して取り込む ── dataTransfer.files を base64 で
+     /api/import に送る。内部 drag(dragSourceRow)や書出は扱わない(書出はブラウザ制約で不可)。 */
+  function isOsFileDrag(e){ return !dragSourceRow && e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; }
+  function importFiles(fileList, destDir){
+    var files = Array.prototype.slice.call(fileList || []);
+    if (!files.length) return;
+    var chain = Promise.resolve(), made = [];
+    files.forEach(function(f){
+      if (f.size > 20 * 1024 * 1024){ toast('「' + f.name + '」は 20MB 超で取り込めない'); return; }
+      chain = chain.then(function(){
+        return new Promise(function(resolve){
+          var rd = new FileReader();
+          rd.onload = function(){
+            var b64 = String(rd.result).split(',')[1] || '';
+            fetch('/api/import', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({destDir: destDir, name: f.name, data_b64: b64})})
+              .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, j: j}; }); })
+              .then(function(res){ if (res.ok) made.push(res.j.path); else toast(res.j.error || '取込失敗'); resolve(); })
+              .catch(function(){ toast('取込に届かない'); resolve(); });
+          };
+          rd.onerror = function(){ resolve(); };
+          rd.readAsDataURL(f);
+        });
+      });
+    });
+    chain.then(function(){ refreshDir(destDir); if (made.length) toast(made.length + '件を取り込んだ'); });
+  }
+  filesTreeEl.addEventListener('dragover', function(e){
+    if (!isOsFileDrag(e)) return;
+    e.preventDefault(); try { e.dataTransfer.dropEffect = 'copy'; } catch (err) {}
+    var r = e.target.closest('.tree-row'); if (r) r.classList.add('drop-into');
+  });
+  filesTreeEl.addEventListener('drop', function(e){
+    if (!isOsFileDrag(e)) return;
+    e.preventDefault(); e.stopPropagation();
+    Array.prototype.forEach.call(filesTreeEl.querySelectorAll('.drop-into'), function(x){ x.classList.remove('drop-into'); });
+    var r = e.target.closest('.tree-row');
+    var dest = r ? rowDir(r) : treeRoot;
+    if (dest) importFiles(e.dataTransfer.files, dest);
+  });
   filesTreeEl.addEventListener('keydown', function(e){
     if (filesTreeEl.querySelector('.tree-rename')) return;      // リネーム中は素通し
     var row = treeFocus;
