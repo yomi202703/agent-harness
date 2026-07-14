@@ -354,6 +354,38 @@
   .spawn-foot button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
   .spawn-foot button.pri:hover{background:var(--accent-hover)}
   .spawn-foot button:disabled{opacity:.5;cursor:default}
+  /* Workers 節ヘッダの複数ボタン(🗄 過去・＋ spawn)*/
+  .sec-h-btns{display:flex;align-items:center;gap:5px}
+  /* AI Vault-lite overlay(過去 worker の transcript+diff・覗き窓)*/
+  .vault-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
+    width:min(1040px,94vw);height:min(80vh,760px);padding:16px;display:flex;flex-direction:column}
+  .vault-cols{display:flex;gap:12px;flex:1 1 auto;min-height:0}
+  .vault-list{flex:0 0 300px;display:flex;flex-direction:column;min-height:0}
+  .vault-list h3{margin:0 0 8px;font-size:14px;color:var(--ink)}
+  .vault-rows{overflow:auto;flex:1 1 auto;border:1px solid var(--line);border-radius:var(--r);padding:4px}
+  .vault-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:var(--r-sm);cursor:pointer;font-size:12px}
+  .vault-row:hover{background:var(--hover)}
+  .vault-row.sel{background:var(--accent);color:#fff}
+  .vault-row.sel .vault-br,.vault-row.sel .vault-repo,.vault-row.sel .vault-when{color:rgba(255,255,255,.8)}
+  .vault-h{font-weight:600;color:var(--ink)}.vault-row.sel .vault-h{color:#fff}
+  .vault-br{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+  .vault-repo{color:var(--faint);font-size:11px}
+  .vault-when{margin-left:auto;color:var(--faint);font-size:10px;white-space:nowrap}
+  .vault-nosnap{font-size:9.5px;color:var(--faint);border:1px solid var(--line);border-radius:8px;padding:0 4px}
+  .vault-detail{flex:1 1 auto;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:0}
+  .vault-empty{color:var(--faint);font-size:12px;padding:8px}
+  .vault-meta{font-size:12px;color:var(--muted);margin-bottom:8px;font-family:var(--mono,monospace)}
+  .vault-diff{margin-bottom:8px;border:1px solid var(--line);border-radius:var(--r-sm)}
+  .vault-diff summary{cursor:pointer;padding:5px 8px;font-size:11.5px;color:var(--ink);font-weight:600}
+  .vault-patch{margin:0;padding:8px;overflow:auto;max-height:280px;font-size:11px;line-height:1.45;
+    font-family:var(--mono,monospace);white-space:pre;background:var(--surface-2);border-top:1px solid var(--line)}
+  .vault-tr-h{font-size:11.5px;font-weight:600;color:var(--ink);margin:8px 0 4px}
+  .vault-tr{display:flex;flex-direction:column;gap:3px}
+  .vev{font-size:11.5px;line-height:1.4;display:flex;gap:7px;padding:2px 0;border-bottom:1px dashed var(--line)}
+  .vev-k{flex:0 0 auto;color:var(--faint);font-family:var(--mono,monospace);min-width:64px}
+  .vev-t{color:var(--ink);white-space:pre-wrap;word-break:break-word}
+  .vev-assistant .vev-t{color:var(--ink)}.vev-user .vev-t{color:var(--muted)}
+  .vev-tool .vev-k{color:var(--accent)}
   /* diff タブのツールバー(adopt/steer/cleanup)*/
   .diff-toolbar{display:flex;align-items:center;gap:7px;padding:6px 10px;border-bottom:1px solid var(--line);
     background:var(--surface-2);flex:0 0 auto}
@@ -525,7 +557,9 @@
            端末/diff/adopt/cleanup/commit/push。別画面 /ade への導線は撤去。 -->
       <div class="pane-section" data-k="左:Workers" data-strike-skip>
         <div class="sec-h"><h2>Workers</h2>
-          <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></div>
+          <span class="sec-h-btns">
+            <button type="button" id="vaultBtn" class="sec-add" title="過去の worker(終了/回収済みの transcript+diff)">🗄</button>
+            <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></span></div>
         <div id="workersList"></div>
       </div>
     </div>
@@ -1755,6 +1789,73 @@
     return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
   }
+  function adeGet(rest){ return fetch('/api/ade/' + rest).then(function(r){ return r.json(); }); }
+
+  /* AI Vault-lite: 終了/回収済み worker の durable snapshot(transcript+diff)を覗く。
+     tab 木には触れず自己完結の overlay で出す(覗き窓・spawn-ovl と同型・data-ivy-ui)。 */
+  function openVault(){
+    var ovl = document.createElement('div'); ovl.className = 'spawn-ovl'; ovl.setAttribute('data-ivy-ui', '1');
+    ovl.innerHTML = '<div class="vault-box"><div class="vault-cols">' +
+      '<div class="vault-list"><h3>過去の worker</h3><div class="vault-rows">読み込み中…</div></div>' +
+      '<div class="vault-detail"><div class="vault-empty">左から worker を選ぶ</div></div>' +
+      '</div><div class="spawn-foot"><button type="button" class="sp-cancel">閉じる</button></div></div>';
+    document.body.appendChild(ovl);
+    ovl.querySelector('.vault-box').addEventListener('click', function(e){ e.stopPropagation(); });
+    function close(){ ovl.remove(); }
+    ovl.addEventListener('click', close);
+    ovl.querySelector('.sp-cancel').addEventListener('click', close);
+    var rowsHost = ovl.querySelector('.vault-rows');
+    adeGet('vault').then(function(j){
+      var ws = (j && j.workers) || [];
+      // 現在 live な worker(cleanup 前)は Workers 節が出す ── ここは終わったもの主体。
+      var past = ws.filter(function(w){ return w.cleanedAt || w.adoptedAt || w.hasSnapshot; });
+      if (!past.length){ rowsHost.innerHTML = '<div class="vault-empty">まだ記録なし</div>'; return; }
+      rowsHost.innerHTML = past.map(function(w){
+        var when = w.cleanedAt || w.adoptedAt || w.spawnAt;
+        var tag = w.hasSnapshot ? '' : '<span class="vault-nosnap" title="snapshot 前の履歴のみ">履歴のみ</span>';
+        var repo = (w.repoRoot || '').split('/').pop() || '';
+        return '<div class="vault-row" data-handle="' + escHtml(w.handle) + '"' + (w.hasSnapshot ? '' : ' data-nosnap="1"') + '>' +
+          '<span class="vault-h">' + escHtml(w.handle) + '</span>' +
+          '<span class="vault-br" title="' + escHtml(w.branch || '') + '">' + escHtml((w.branch || '').split('/').pop()) + '</span>' +
+          '<span class="vault-repo">' + escHtml(repo) + '</span>' + tag +
+          '<span class="vault-when">' + (when ? new Date(when).toLocaleString() : '') + '</span></div>';
+      }).join('');
+      Array.prototype.forEach.call(rowsHost.querySelectorAll('.vault-row'), function(row){
+        row.addEventListener('click', function(){
+          Array.prototype.forEach.call(rowsHost.querySelectorAll('.vault-row'), function(r){ r.classList.remove('sel'); });
+          row.classList.add('sel');
+          if (row.getAttribute('data-nosnap')){ renderVaultDetail(ovl, null); return; }
+          adeGet('vault/' + encodeURIComponent(row.getAttribute('data-handle'))).then(function(d){
+            renderVaultDetail(ovl, d);
+          }).catch(function(){ renderVaultDetail(ovl, null); });
+        });
+      });
+    }).catch(function(){ rowsHost.innerHTML = '<div class="vault-empty">vault の取得に失敗</div>'; });
+  }
+  function renderVaultDetail(ovl, d){
+    var host = ovl.querySelector('.vault-detail');
+    if (!d){ host.innerHTML = '<div class="vault-empty">この worker の snapshot は無い(ledger の履歴のみ)</div>'; return; }
+    var meta = d.meta || {};
+    var evs = (d.events || []).map(function(e){
+      var head = escHtml(e.kind) + (e.name ? ' ' + escHtml(e.name) : '');
+      var txt = e.text ? escHtml(e.text) : (e.detail ? escHtml(e.detail) : '');
+      return '<div class="vev vev-' + escHtml(e.kind) + '"><span class="vev-k">' + head + '</span>' +
+        (txt ? '<span class="vev-t">' + txt + '</span>' : '') + '</div>';
+    }).join('');
+    function diffBlock(title, patch){
+      if (!patch) return '';
+      return '<details class="vault-diff"' + '><summary>' + title + '</summary><pre class="vault-patch">' + escHtml(patch) + '</pre></details>';
+    }
+    host.innerHTML =
+      '<div class="vault-meta">' + escHtml(meta.handle || '') +
+        (meta.model ? ' · ' + escHtml(meta.model) : '') +
+        (meta.branch ? ' · ' + escHtml(meta.branch) : '') +
+        (meta.lastReason ? ' · ' + escHtml(meta.lastReason) : '') + '</div>' +
+      diffBlock('committed diff(採用された分)', d.committedDiff) +
+      diffBlock('uncommitted diff(未 commit・force 破棄分)', d.uncommittedDiff) +
+      '<div class="vault-tr-h">transcript(' + (d.events || []).length + ' events)</div>' +
+      '<div class="vault-tr">' + (evs || '<div class="vault-empty">transcript なし</div>') + '</div>';
+  }
   function toast(msg){                              // 保存トースト(strike-save バッジを流用)
     var b = document.querySelector('.strike-save');
     if (!b){ b = document.createElement('div'); b.className = 'strike-save'; document.body.appendChild(b); }
@@ -1911,6 +2012,7 @@
     });
   }
   document.getElementById('spawnBtn').addEventListener('click', openSpawn);
+  (function(){ var vb = document.getElementById('vaultBtn'); if (vb) vb.addEventListener('click', openVault); })();
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0;

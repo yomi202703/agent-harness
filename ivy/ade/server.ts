@@ -8,7 +8,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { randomBytes } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync, appendFileSync } from 'node:fs'
+import { writeFileSync, chmodSync, existsSync, readFileSync, readdirSync, statSync, renameSync, appendFileSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { OrchestrationDb } from './vendor/main/runtime/orchestration/db.ts'
@@ -20,7 +20,7 @@ import { TmuxRuntime } from './runtime.ts'
 import { TerminalStore, LineageStore } from './stores.ts'
 import {
   ADE_HOME, ADE_PORT, ADE_DIR, DB_PATH, DAEMON_PID,
-  ENDPOINT_ENV_PATH, HOOK_SETTINGS_PATH, HOOK_POST_SH, WORKER_LEDGER, ensureAdeHome
+  ENDPOINT_ENV_PATH, HOOK_SETTINGS_PATH, HOOK_POST_SH, WORKER_LEDGER, VAULT_DIR, ensureAdeHome
 } from './paths.ts'
 
 // worker preamble ── /spawn が prompt に自動前置する canonical な定型枠(templates/worker-preamble.md)。
@@ -172,6 +172,185 @@ function ledger(entry: Record<string, unknown>): void {
   try {
     appendFileSync(WORKER_LEDGER, JSON.stringify({ at: Date.now(), ...entry }) + '\n')
   } catch { /* 台帳は API を壊さない */ }
+}
+
+// ── AI Vault-lite ── 終了/回収済み worker の durable snapshot(transcript+diff)。
+// worktree は cleanup で消え、branch は adopt で親に融ける ── 消える前に写す。
+
+type TranscriptEv = { kind: string; text?: string; name?: string; detail?: string; ok?: boolean }
+
+// worktree に紐づく Claude Code session JSONL(~/.claude/projects/<munged-cwd>/*.jsonl)を
+// 描画可能なイベント列へ要約する。真実は JSONL(Claude Code 所有)・ここは読むだけ。
+// GET /transcript と Vault snapshot の共有実装(2026-07-14 に inline から切り出し)。
+function readTranscript(worktreePath: string):
+  { events: TranscriptEv[]; model: string; sessionFile: string } | { events: []; note: string } {
+  const munged = worktreePath.replace(/[/.]/g, '-')
+  const dir = join(homedir(), '.claude', 'projects', munged)
+  if (!existsSync(dir)) return { events: [], note: 'session がまだ無い(agent が起動中か)' }
+  const files = readdirSync(dir).filter((f) => f.endsWith('.jsonl'))
+    .map((f) => ({ f: join(dir, f), m: statSync(join(dir, f)).mtimeMs }))
+    .sort((a, b) => b.m - a.m)
+  if (!files.length) return { events: [], note: 'session がまだ無い' }
+  const raw = readFileSync(files[0].f, 'utf-8').split('\n').filter(Boolean)
+  const events: TranscriptEv[] = []
+  const toolById = new Map<string, TranscriptEv>()
+  let model = ''
+  for (const line of raw) {
+    let d: Record<string, unknown>
+    try { d = JSON.parse(line) } catch { continue }
+    const type = d.type
+    const msg = d.message as { role?: string; model?: string; content?: unknown } | undefined
+    if (type === 'user' && msg) {
+      const content = msg.content
+      if (typeof content === 'string') {
+        if (!content.startsWith('<')) events.push({ kind: 'user', text: content.slice(0, 2000) })
+        continue
+      }
+      for (const block of (content as { type: string; content?: unknown; tool_use_id?: string; is_error?: boolean }[]) ?? []) {
+        if (block.type === 'tool_result' && block.tool_use_id) {
+          const t = toolById.get(block.tool_use_id)
+          if (t) {
+            t.ok = !block.is_error
+            const c = block.content
+            const s = typeof c === 'string' ? c
+              : Array.isArray(c) ? c.map((x) => (x as { text?: string }).text ?? '').join(' ') : ''
+            t.detail = (t.detail ? t.detail + ' — ' : '') + s.replace(/\s+/g, ' ').slice(0, 160)
+          }
+        } else if (block.type === 'text') {
+          const s = String((block as { text?: string }).text ?? '')
+          if (s && !s.startsWith('<')) events.push({ kind: 'user', text: s.slice(0, 2000) })
+        }
+      }
+    } else if (type === 'assistant' && msg) {
+      if (msg.model) model = msg.model
+      for (const block of (msg.content as { type: string; text?: string; name?: string; id?: string; input?: Record<string, unknown> }[]) ?? []) {
+        if (block.type === 'text' && block.text) {
+          events.push({ kind: 'assistant', text: block.text.slice(0, 4000) })
+        } else if (block.type === 'tool_use') {
+          const input = block.input ?? {}
+          let name = block.name ?? 'Tool'
+          let detail = ''
+          if (name === 'Bash') {
+            detail = String(input.description ?? input.command ?? '').split('\n')[0].slice(0, 120)
+          } else if (name === 'Read' || name === 'Edit' || name === 'Write') {
+            detail = String(input.file_path ?? '').split('/').slice(-2).join('/')
+            if (name === 'Edit' || name === 'Write') {
+              const oldS = String(input.old_string ?? ''), newS = String(input.new_string ?? input.content ?? '')
+              const del = oldS ? oldS.split('\n').length : 0
+              const add = newS ? newS.split('\n').length : 0
+              detail += `  +${add} −${del}`
+            }
+          } else {
+            detail = JSON.stringify(input).slice(0, 100)
+          }
+          const ev: TranscriptEv = { kind: 'tool', name, detail }
+          events.push(ev)
+          if (block.id) toolById.set(block.id, ev)
+        } else if (block.type === 'thinking') {
+          events.push({ kind: 'thinking' })
+        }
+      }
+    }
+  }
+  // thinking は最後の1個だけ意味を持つ(進行中表示)── 途中のは落とす
+  const compact = events.filter((e, i) => e.kind !== 'thinking' || i === events.length - 1)
+  return { events: compact, model, sessionFile: files[0].f }
+}
+
+// branch の親からの寄与(committed 分)。adopt の merge で branch が親に融ける前に呼ぶ
+// ── 融けた後は merge-base HEAD branch = branch tip となり base..branch が空になる。
+function captureBranchDiff(repoRoot: string, branch: string | null): string {
+  if (!repoRoot || !branch) return ''
+  try {
+    const mb = spawnSync('git', ['-C', repoRoot, 'merge-base', 'HEAD', branch], { encoding: 'utf-8' })
+    if (mb.status !== 0) return ''
+    const base = mb.stdout.trim()
+    const d = spawnSync('git', ['-C', repoRoot, 'diff', `${base}..${branch}`], { encoding: 'utf-8', maxBuffer: 16_000_000 })
+    return d.status === 0 ? (d.stdout ?? '').slice(0, 400_000) : ''
+  } catch { return '' }
+}
+
+// worktree の working tree 差分(未 commit・untracked 込み)。force cleanup で消える作業を写す。
+function captureWorktreeDiff(worktreePath: string): string {
+  if (!worktreePath || !existsSync(worktreePath)) return ''
+  try {
+    let patch = spawnSync('git', ['-C', worktreePath, 'diff'], { encoding: 'utf-8', maxBuffer: 16_000_000 }).stdout ?? ''
+    const unt = spawnSync('git', ['-C', worktreePath, 'ls-files', '--others', '--exclude-standard'], { encoding: 'utf-8' }).stdout ?? ''
+    for (const u of unt.split('\n').filter(Boolean)) {
+      const p = spawnSync('git', ['-C', worktreePath, 'diff', '--no-index', '--', '/dev/null', u], { encoding: 'utf-8', maxBuffer: 8_000_000 })
+      patch += (patch ? '\n' : '') + (p.stdout ?? '')
+    }
+    return patch.slice(0, 400_000)
+  } catch { return '' }
+}
+
+type VaultRec = { handle: string; repoRoot?: string; worktreePath?: string; branch?: string | null }
+
+// snapshot を vault/<handle>/ へ写す(meta.json 追記マージ・transcript.json・*.patch)。
+// vault は生成物 ── API を壊さない(try/catch)。
+function writeVault(rec: VaultRec, reason: string,
+  parts: { committedDiff?: string; uncommittedDiff?: string }): void {
+  try {
+    const dir = join(VAULT_DIR, rec.handle)
+    mkdirSync(dir, { recursive: true })
+    const metaPath = join(dir, 'meta.json')
+    let meta: Record<string, unknown> = {}
+    if (existsSync(metaPath)) { try { meta = JSON.parse(readFileSync(metaPath, 'utf-8')) } catch { /* 壊れは上書き */ } }
+    const t = rec.worktreePath ? readTranscript(rec.worktreePath) : { events: [] as TranscriptEv[] }
+    const model = ('model' in t && t.model) ? t.model : (meta.model as string | undefined)
+    meta = {
+      ...meta,
+      handle: rec.handle,
+      repoRoot: rec.repoRoot ?? meta.repoRoot,
+      worktreePath: rec.worktreePath ?? meta.worktreePath,
+      branch: rec.branch ?? meta.branch,
+      ...(model ? { model } : {}),
+      lastReason: reason,
+      [`${reason}At`]: Date.now()
+    }
+    writeFileSync(metaPath, JSON.stringify(meta, null, 2))
+    if ('events' in t && t.events.length) writeFileSync(join(dir, 'transcript.json'), JSON.stringify(t.events))
+    if (parts.committedDiff) writeFileSync(join(dir, 'committed.patch'), parts.committedDiff)
+    if (parts.uncommittedDiff) writeFileSync(join(dir, 'uncommitted.patch'), parts.uncommittedDiff)
+  } catch { /* vault は API を壊さない */ }
+}
+
+// worker-ledger.jsonl を handle でライフサイクル record へ畳み、vault snapshot の有無を合流する。
+function vaultList(): Array<Record<string, unknown>> {
+  const byHandle = new Map<string, Record<string, unknown>>()
+  try {
+    const lines = readFileSync(WORKER_LEDGER, 'utf-8').split('\n').filter(Boolean)
+    for (const line of lines) {
+      let e: Record<string, unknown>
+      try { e = JSON.parse(line) } catch { continue }
+      const h = String(e.handle ?? '')
+      if (!h) continue
+      const cur = byHandle.get(h) ?? { handle: h }
+      const ev = String(e.ev ?? '')
+      if (ev === 'spawn') {
+        cur.spawnAt = e.at; cur.repoRoot = e.repoRoot; cur.branch = e.branch
+        cur.model = e.model; cur.worktreePath = e.worktreePath; cur.taskId = e.taskId; cur.owner = e.owner
+      } else if (ev === 'adopt') { cur.adoptedAt = e.at; cur.head = e.head; if (!cur.branch) cur.branch = e.branch }
+      else if (ev === 'cleanup') { cur.cleanedAt = e.at; cur.force = e.force }
+      byHandle.set(h, cur)
+    }
+  } catch { /* 台帳無し = 空 */ }
+  return [...byHandle.values()].map((r) => ({
+    ...r,
+    hasSnapshot: existsSync(join(VAULT_DIR, String(r.handle)))
+  })).sort((a, b) => Number(b.spawnAt ?? 0) - Number(a.spawnAt ?? 0))
+}
+
+// 単一 worker の vault 中身(meta + transcript events + patch 本文)。
+function vaultDetail(handle: string): Record<string, unknown> | null {
+  const dir = join(VAULT_DIR, handle)
+  if (!existsSync(dir)) return null
+  const read = (f: string) => { try { return readFileSync(join(dir, f), 'utf-8') } catch { return '' } }
+  let meta: Record<string, unknown> = {}
+  try { meta = JSON.parse(read('meta.json') || '{}') } catch { /* noop */ }
+  let events: unknown[] = []
+  try { events = JSON.parse(read('transcript.json') || '[]') } catch { /* noop */ }
+  return { meta, events, committedDiff: read('committed.patch'), uncommittedDiff: read('uncommitted.patch') }
 }
 const EVENT_STATE: Record<string, string> = {
   SessionStart: 'listening',
@@ -483,101 +662,43 @@ const server = createServer(async (req, res) => {
       return
     }
     if (req.method === 'GET' && path === '/transcript') {
-      // agent transcript(orca の中央面)── worker の worktree に紐づく Claude Code session JSONL
-      // (~/.claude/projects/<munged-cwd>/*.jsonl)を読み、描画可能なイベント列に要約して返す。
-      // 真実は JSONL(Claude Code 所有)・ここは読むだけ。
+      // agent transcript(orca の中央面)。実体は readTranscript(共有・Vault snapshot と同じ)。
       const handle = url.searchParams.get('handle') ?? ''
       const rec = new TerminalStore().get(handle)
       if (!rec) {
         send(res, 404, { error: `terminal not found: ${handle}` })
         return
       }
-      const munged = rec.worktreePath.replace(/[/.]/g, '-')
-      const dir = join(homedir(), '.claude', 'projects', munged)
-      if (!existsSync(dir)) {
-        send(res, 200, { events: [], note: 'session がまだ無い(agent が起動中か)' })
+      const t = readTranscript(rec.worktreePath)
+      if ('note' in t) {
+        send(res, 200, { events: [], note: t.note })
         return
       }
-      const files = readdirSync(dir).filter((f) => f.endsWith('.jsonl'))
-        .map((f) => ({ f: join(dir, f), m: statSync(join(dir, f)).mtimeMs }))
-        .sort((a, b) => b.m - a.m)
-      if (!files.length) {
-        send(res, 200, { events: [], note: 'session がまだ無い' })
-        return
-      }
-      const raw = readFileSync(files[0].f, 'utf-8').split('\n').filter(Boolean)
-      type Ev = { kind: string; text?: string; name?: string; detail?: string; ok?: boolean }
-      const events: Ev[] = []
-      const toolById = new Map<string, Ev>()
-      let model = ''
-      for (const line of raw) {
-        let d: Record<string, unknown>
-        try { d = JSON.parse(line) } catch { continue }
-        const type = d.type
-        const msg = d.message as { role?: string; model?: string; content?: unknown } | undefined
-        if (type === 'user' && msg) {
-          const content = msg.content
-          if (typeof content === 'string') {
-            if (!content.startsWith('<')) events.push({ kind: 'user', text: content.slice(0, 2000) })
-            continue
-          }
-          for (const block of (content as { type: string; content?: unknown; tool_use_id?: string; is_error?: boolean }[]) ?? []) {
-            if (block.type === 'tool_result' && block.tool_use_id) {
-              const t = toolById.get(block.tool_use_id)
-              if (t) {
-                t.ok = !block.is_error
-                const c = block.content
-                const s = typeof c === 'string' ? c
-                  : Array.isArray(c) ? c.map((x) => (x as { text?: string }).text ?? '').join(' ') : ''
-                t.detail = (t.detail ? t.detail + ' — ' : '') + s.replace(/\s+/g, ' ').slice(0, 160)
-              }
-            } else if (block.type === 'text') {
-              const s = String((block as { text?: string }).text ?? '')
-              if (s && !s.startsWith('<')) events.push({ kind: 'user', text: s.slice(0, 2000) })
-            }
-          }
-        } else if (type === 'assistant' && msg) {
-          if (msg.model) model = msg.model
-          for (const block of (msg.content as { type: string; text?: string; name?: string; id?: string; input?: Record<string, unknown> }[]) ?? []) {
-            if (block.type === 'text' && block.text) {
-              events.push({ kind: 'assistant', text: block.text.slice(0, 4000) })
-            } else if (block.type === 'tool_use') {
-              const input = block.input ?? {}
-              let name = block.name ?? 'Tool'
-              let detail = ''
-              if (name === 'Bash') {
-                detail = String(input.description ?? input.command ?? '').split('\n')[0].slice(0, 120)
-              } else if (name === 'Read' || name === 'Edit' || name === 'Write') {
-                detail = String(input.file_path ?? '').split('/').slice(-2).join('/')
-                if (name === 'Edit' || name === 'Write') {
-                  const oldS = String(input.old_string ?? ''), newS = String(input.new_string ?? input.content ?? '')
-                  const del = oldS ? oldS.split('\n').length : 0
-                  const add = newS ? newS.split('\n').length : 0
-                  detail += `  +${add} −${del}`
-                }
-              } else {
-                detail = JSON.stringify(input).slice(0, 100)
-              }
-              const ev: Ev = { kind: 'tool', name, detail }
-              events.push(ev)
-              if (block.id) toolById.set(block.id, ev)
-            } else if (block.type === 'thinking') {
-              events.push({ kind: 'thinking' })
-            }
-          }
-        }
-      }
-      // thinking は最後の1個だけ意味を持つ(進行中表示)── 途中のは落とす
-      const compact = events.filter((e, i) => e.kind !== 'thinking' || i === events.length - 1)
       const limit = Number(url.searchParams.get('limit') ?? 120)
       send(res, 200, {
-        events: compact.slice(-limit),
-        model,
+        events: t.events.slice(-limit),
+        model: t.model,
         cwd: rec.worktreePath,
         branch: rec.branch,
-        sessionFile: files[0].f,
+        sessionFile: t.sessionFile,
         state: agentStates.get(handle)?.state ?? 'idle'
       })
+      return
+    }
+    if (req.method === 'GET' && path === '/vault') {
+      // AI Vault-lite: 終了/回収済み worker のライフサイクル一覧(ledger 畳み + snapshot 有無)。
+      send(res, 200, { workers: vaultList() })
+      return
+    }
+    if (req.method === 'GET' && path.startsWith('/vault/')) {
+      // 単一 worker の snapshot 本文(meta + transcript + patch)。proxy が query を落とすため path 引数。
+      const handle = decodeURIComponent(path.slice('/vault/'.length))
+      const detail = vaultDetail(handle)
+      if (!detail) {
+        send(res, 404, { error: `vault snapshot not found: ${handle}` })
+        return
+      }
+      send(res, 200, detail)
       return
     }
     if (req.method === 'GET' && path === '/ports') {
@@ -988,6 +1109,8 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: 'terminal record not found(taskId / handle / worktreePath のどれかで指す)' })
         return
       }
+      // Vault: merge で branch が親に融ける前に committed 分を写す(融けた後は base..branch が空)。
+      writeVault(rec, 'adopt', { committedDiff: captureBranchDiff(rec.repoRoot, rec.branch) })
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       const head = await runtime.adopt(rec.branch, `ade adopt ${label}`)
       ledger({ ev: 'adopt', handle: rec.handle, branch: rec.branch, repoRoot: rec.repoRoot, head })
@@ -1020,6 +1143,8 @@ const server = createServer(async (req, res) => {
           return
         }
       }
+      // Vault: worktree を消す前に未 commit 作業を写す(force cleanup で失われる分を durable 化)。
+      writeVault(rec, 'cleanup', { uncommittedDiff: captureWorktreeDiff(rec.worktreePath) })
       const runtime = new TmuxRuntime({ repoRoot: rec.repoRoot })
       await runtime.cleanup(handle, Boolean(body.force))
       ledger({ ev: 'cleanup', handle, force: Boolean(body.force) })

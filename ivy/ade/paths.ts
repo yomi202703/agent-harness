@@ -18,6 +18,9 @@ export const HOOK_POST_SH = join(ADE_HOME, 'hook-post.sh')
 export const DAEMON_LOG = join(ADE_HOME, 'daemon.log')
 export const DAEMON_PID = join(ADE_HOME, 'daemon.pid')
 export const WORKER_LEDGER = join(ADE_HOME, 'worker-ledger.jsonl')
+// AI Vault-lite: 終了/回収済み worker の durable snapshot(transcript+diff)。
+// worktree は cleanup で消えるため、消える前にここへ写して後から辿れるようにする。
+export const VAULT_DIR = join(ADE_HOME, 'vault')
 
 // worktree の置き場は ivy の既存規約(~/ivy-worktrees/<repoName>/)と同じ屋根
 export const WORKTREES_ROOT = join(homedir(), 'ivy-worktrees')
