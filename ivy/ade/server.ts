@@ -64,7 +64,10 @@ function ensureHookAssets(): void {
 EV="$1"
 [ -f "${ENDPOINT_ENV_PATH}" ] || exit 0
 . "${ENDPOINT_ENV_PATH}"
-BODY=$(head -c 2000 | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' 2>/dev/null || echo '""')
+# stdin は EOF まで全量吸ってから先頭を切る ── head -c 2000 は 2000B で pipe を閉じ、
+# 大きい hook payload を書く claude 側に SIGPIPE/EPIPE を出して event を落とす(2026-07-14 修正)。
+# python3 の read() が EOF まで drain し [:2000] で truncate。python3 不在時は cat で drain してから空に。
+BODY=$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()[:2000]))' 2>/dev/null || (cat >/dev/null 2>&1; echo '""'))
 curl -s -m 2 -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook" \\
   -H "X-ADE-Token: \${ORCA_AGENT_HOOK_TOKEN}" -H 'Content-Type: application/json' \\
   --data-binary "{\\"event\\":\\"$EV\\",\\"handle\\":\\"\${ADE_HANDLE:-}\\",\\"cwd\\":\\"$PWD\\",\\"stdin\\":$BODY}" \\
