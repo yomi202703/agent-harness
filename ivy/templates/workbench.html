@@ -2148,8 +2148,8 @@
      server 停止中なら起動ヒントを左バー上部に出す。 */
   var repoNoticeEl = document.getElementById('repoNotice');
   var repoSelectEl = document.getElementById('repoSelect');
-  var REPO_KEY = 'ivy-repo';
   var repos = [];
+  var markerBasename = {};   // marker repo の basename → path(URL 追従の round-trip 判定・loadRepos で構築)
   function currentRepo(){
     var p = repoSelectEl.value;
     for (var i = 0; i < repos.length; i++) { if (repos[i].path === p) return repos[i]; }
@@ -2190,10 +2190,20 @@
     renderRepoNotice(repo);
     renderViews(repo);          // view は左 Views 節に一覧し、クリックで中央タブに開く(2026-07-13)
     loadRoot(repo ? repo.path : null);
-    // 現在の scope を常に保存 ── reload で「最後にいた repo」を復元する(owner 2026-07-14「reload で
-    // ivy に戻ってしまう」)。旧: 保存は Finder/select 変更時だけで、URL scope やプログラム選択は
-    // 残らず root に戻ると ivy 既定に落ちていた。
-    try { if (path) localStorage.setItem(REPO_KEY, path); } catch (e) {}
+    reflectRepoUrl(path);       // URL を開いている repo に追従(owner 2026-07-14: /ivy=ivy・素の / =home)
+  }
+
+  // URL を「今開いている repo」に同期する(owner 2026-07-14「URL を開く repo と同じに」)。marker repo
+  // (サーバの GET /<repo名> が basename で解決できる = /api/repos 由来かつ basename が一意)は /<basename>
+  // へ、~ ホーム全体と URL 化できない Finder フォルダは / へ。history.replaceState なので履歴を汚さず、
+  // reload はこの追従後 URL 上で起きる ── 最後の repo は URL が保持するので localStorage 復元は要らない。
+  function reflectRepoUrl(path){
+    var target = '/';
+    if (path && path !== '__home') {
+      var seg = path.split('/').pop();
+      if (markerBasename[seg] === path && /^[A-Za-z0-9._-]+$/.test(seg)) target = '/' + seg;
+    }
+    try { if (window.location.pathname !== target) history.replaceState(null, '', target); } catch (e) {}
   }
 
   /* Repos ツリーは撤去(owner 刺し 2026-07-08)── 切替はヘッダの select、中身は Files ツリーが担う。 */
@@ -2203,18 +2213,16 @@
       /* scope(/<repo名> URL)は「既定 repo を決める」だけに緩める(owner 2026-07-13「ちゃんと全 repo 対応
          してほしい」)── 2026-07-09 の repo 固定(select 封印・repos を1件に絞る)を解除。marker(.git/.ivy)の
          無い dir(例 skills/grill/)にも「~ ホーム全体」で届く。select は常に有効。 */
+      // marker repo の basename → path(サーバ GET /<repo名> は basename で解決する)。URL 追従は
+      // これで round-trip できる repo にだけ /<basename> を出す。衝突する basename は URL 化しない(2件目で null)。
+      markerBasename = {};
+      repos.forEach(function(rp){
+        var b = rp.path.split('/').pop();
+        markerBasename[b] = (b in markerBasename) ? null : rp.path;
+      });
       var scoped = window.IVY_SCOPE || null;
       if (scoped && !repos.some(function(rp){ return rp.path === scoped.path; }))
         repos.push({name: scoped.name, path: scoped.path, views: []});
-      // reload で scope を保つ ── 人が Finder/select で開いた dir は REPO_KEY に保存済みだが、それが
-      // /api/repos(marker .git/.ivy 持ち)に無い非マーカー dir(多くの skill フォルダ)だと下の復元で
-      // repos.some に一致せず捨てられ ivy に戻っていた(owner 2026-07-14)。saved を repo として補い、
-      // option と pick の両方に載るようにする(openFolderRoot の一過性合成と同型)。
-      var savedPath = null;
-      try { savedPath = localStorage.getItem(REPO_KEY); } catch (e) {}
-      if (savedPath && savedPath !== '__home' && savedPath.charAt(0) === '/'
-          && !repos.some(function(rp){ return rp.path === savedPath; }))
-        repos.push({name: savedPath.split('/').pop() || savedPath, path: savedPath, views: []});
       repoSelectEl.disabled = false;
       repoSelectEl.innerHTML = '';
       // HOME 全体(1 workspace)── 値 __home は Files ツリーを HOME 根にする(loadRoot(null))。
@@ -2225,24 +2233,18 @@
         op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
         repoSelectEl.appendChild(op);
       });
-      var saved = null;
-      try { saved = localStorage.getItem(REPO_KEY); } catch (e) {}
-      // 優先: 明示 URL scope(/<repo>)> 直前に保存した scope > ivy 既定 > HOME 全体。
-      // URL scope は「今この repo を見たい」の明示なので保存より優先。root(/)では saved が効き、
-      // reload しても最後の repo が残る(selectRepo が毎回保存するので URL/プログラム選択も残る)。
-      var pick;
-      if (scoped) pick = scoped.path;
-      else if (saved === '__home' || repos.some(function(rp){ return rp.path === saved; })) pick = saved;
-      else { var ivy = repos.filter(function(rp){ return rp.name === 'ivy'; })[0]; pick = ivy ? ivy.path : '__home'; }
-      if (pick) selectRepo(pick); else renderRepoNotice(null);
+      // URL が唯一のソース(owner 2026-07-14「URL を開く repo と同じに・素の / は home」)。明示 URL scope
+      // (/<repo>)があればその repo、無ければ ~ ホーム全体。reload は追従後 URL 上で起きるので最後の repo は
+      // URL が保持する(旧 localStorage 既定復元は撤去)。
+      var pick = scoped ? scoped.path : '__home';
+      selectRepo(pick);
     }).catch(function(){
       repoNoticeEl.style.display = '';
       repoNoticeEl.innerHTML = '<div class="empty-note">repo 一覧が読めない</div>';
     });
   }
   repoSelectEl.addEventListener('change', function(){
-    selectRepo(repoSelectEl.value);
-    try { localStorage.setItem(REPO_KEY, repoSelectEl.value); } catch (e) {}  // 保存は人が選んだ時だけ
+    selectRepo(repoSelectEl.value);   // selectRepo が URL を追従させる(localStorage 保存は撤去)
   });
 
   /* Finder でフォルダを開く(owner 2026-07-13「finder を表示して選べる方がありがたい」)── OS の native
@@ -2255,7 +2257,6 @@
     for (var i = 0; i < repoSelectEl.options.length; i++){ if (repoSelectEl.options[i].value === path){ exists = true; break; } }
     if (!exists){ var op = document.createElement('option'); op.value = path; op.textContent = name + '(選択)'; repoSelectEl.appendChild(op); }
     repoSelectEl.value = path; selectRepo(path);
-    try { localStorage.setItem(REPO_KEY, path); } catch (e){}
   }
   document.getElementById('pickFolderBtn').addEventListener('click', function(){
     var cr = (typeof currentRepo === 'function' && currentRepo()) ? currentRepo().path : '';

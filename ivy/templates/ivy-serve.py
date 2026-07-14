@@ -6,9 +6,11 @@
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
 # 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
-#   GET  /                     索引 ── いま立っている全部(repo カード・live server・worker 数)。
-#   GET  /<repo名>              その repo に固定した workbench(IVY_SCOPE 焼き込み・人は repo を変更できない。
-#                               owner 決定 2026-07-09「repo 指定は main・変更は URL でだけ」)
+#   GET  /                     workbench(scope 無し)── 素の / は ~ ホーム全体を開く(owner 2026-07-14
+#                               「素の localhost:8090 は ivymee 自体=home」)。旧 index は退役(2026-07-13)。
+#   GET  /<repo名>              その repo を既定に開いた workbench(IVY_SCOPE 焼き込み)。select での切替は
+#                               有効(2026-07-13 で repo 固定を解除)で、切替は URL に追従する(client
+#                               reflectRepoUrl・owner 2026-07-14「URL を開く repo と同じに」)。
 #   GET  /ade                   ADE 全画面(_serve_workbench(mode="ade")── 注記面を出さず ADE のみで起動し
 #                               window.IVY_ADE_ONLY を焼き込む。同一ページ内トグルは廃止 2026-07-11)
 #   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない・
