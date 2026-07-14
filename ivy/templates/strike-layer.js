@@ -1,4 +1,13 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=15
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=16
+// gen=16(pull 型刺しへの転換 2026-07-15): APP_FACE(workbench 本体)の「送信で agent を起こす」経路を退役。
+//        本物の claude が workbench に常設される前提に立ち、刺しは pull にした ── 人が刺すと即 strikes ファイル
+//        (.ivy/*.strikes.md)へ書かれ(捕捉=書き込みは不変)、人は claude に「刺した」と言い、claude が読む。
+//        退役: appBar の「送信」ボタン・window.__ivyConversationSink 相乗り・'ivy:send' postMessage 経路・
+//        殻の Conversation へ queue を渡す口(ivyStrikeList/ivyStrikeRemove/ivyStrikeClear)と
+//        'ivy:strikes-changed'/'ivy:strike-send' イベント。捕捉の口 window.ivyQueueStrike は存続。
+//        Queue した瞬間に appSave で strikes ファイルへ焼く(旧: 送信まで未書き込み)。pill は「焼いた=claude が
+//        まだ畳んでいない刺し」の現物ミラー(× で消すと strikes ファイルも書き戻る)。document view 側(lavish
+//        chrome の Conversation/Send to Agent)は本 gen の対象外 ── 別サブシステムとして現状維持。
 // gen=15(owner 刺し 2026-07-11「md や左バーでの刺しが Conversation のほうに届かないから送信できない」):
 //        APP_FACE(workbench 本体)の刺しの送信先を workbench.strikes.md → 殻の Conversation に一本化。
 //        左下 pill バーは queue 表示のまま、送信は Conversation(選んだ repo の agent-chat)へ相乗り ──
@@ -52,8 +61,8 @@
   if (!src || src.charAt(0) === '(') return;       // プレースホルダ未差し替え
   if (window.lavish) return;                       // lavish-axi 配信下 ── 注記面は lavish SDK が持つ
   var P = {
-    header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(AI は起きた時に読み、ソースと突き合わせて view に畳み、空にする)',
-    sent: main.getAttribute('data-sent-msg') || '送信した — agent が起きて直す',
+    header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(claude に「刺した」と伝えると読み、ソースと突き合わせて view に畳み、空にする)',
+    sent: main.getAttribute('data-sent-msg') || '刺した — claude に「刺した」と伝えると読む',
     serve: main.getAttribute('data-serve-cmd') || 'sh ~/.claude/skills/ivy/.ivy/serve.sh',
     alt: main.getAttribute('data-strike-alt') === '1',
     float: main.getAttribute('data-strike-float') === '1'
@@ -65,7 +74,7 @@
     d.textContent = '⚠ poll 不能 — ' + msg;
   }
   if (location.protocol !== 'http:' && location.protocol !== 'https:') {
-    dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと送信できる');
+    dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと刺しを保存できる');
     return;
   }
   // view への D&D でブラウザが遷移しないよう封じる(iframe 内の view に落とした事故の防止・
@@ -194,12 +203,7 @@
       '.app-pill:hover{border-color:#d9c084}',
       '.lv-flash{outline:3px solid #f4c95d !important;outline-offset:3px}',
       '.app-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
-      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
-      '.app-bar{display:flex;gap:6px;margin-top:6px}',
-      '.app-bar button{border:1px solid #e7e9ee;background:#fff;border-radius:8px;padding:6px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;transition:background .14s}',
-      '.app-bar button.send{background:#16181d;color:#fff;border-color:#16181d;font-weight:600;flex:1;box-shadow:0 2px 6px rgba(18,24,40,.18)}',
-      '.app-bar button.send:hover:not(:disabled){background:#2a2d36}',
-      '.app-bar button.send:disabled{opacity:.4;cursor:default;box-shadow:none}'
+      '.app-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}'
     ].join('\n');
     document.head.appendChild(appCss);
     var badge = document.createElement('div');
@@ -207,46 +211,19 @@
     document.body.appendChild(badge);
     var pillsBox = document.createElement('div'); pillsBox.className = 'app-pills'; pillsBox.setAttribute('data-ivy-ui', '1');
     var pillsList = document.createElement('div');
-    var appBar = document.createElement('div'); appBar.className = 'app-bar';
-    appBar.innerHTML = '<button type="button" class="send" disabled>送信</button>';
-    pillsBox.appendChild(pillsList); pillsBox.appendChild(appBar);
+    pillsBox.appendChild(pillsList);
     document.body.appendChild(pillsBox);
-    var sendBtnApp = appBar.querySelector('.send');
-    function hasPayload(){
-      return Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
-    }
-    // 送信は Conversation に一本化(gen=15・owner 2026-07-11「md や左バーでの刺しが Conversation に
-    // 届かない」)── 左下 pill バーは刺しの queue 表示のまま、送信は殻(workbench)の Conversation へ委ねる。
-    // 殻の Conversation が ivyStrikeList を読み、選んだ repo の agent-chat へ刺し+自由文を1通で送り、
-    // 送信後に ivyStrikeClear で queue を空にする。殻が居ない APP_FACE(現状 workbench のみ)なら
-    // 従来どおり workbench.strikes.md へ appSave する fallback を残す。
-    sendBtnApp.addEventListener('click', function(){
-      if (!hasPayload()) return;
-      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));
-      else appSave();
-    });
-    // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口
+    // pull 型(gen=16): 送信ボタン・Conversation 相乗り・'ivy:send' 経路は退役。刺しは Queue した瞬間に
+    // strikes ファイルへ焼き(appSave)、人は claude に「刺した」と言い、claude が .ivy/*.strikes.md を読む。
+    // pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラー(× で消すと strikes ファイルも書き戻る)。
+    // 外(workbench 本体の D&D 経路・生成促し)から刺しを積む公式の口 ── 積んだら即 strikes へ焼く。
     function queueStrike(key, note){
       if (!note || !String(note).trim()) return;
       state[key] = state[key] || {};
       state[key].note = state[key].note ? state[key].note + '\n' + note : String(note);
-      renderAppPills(); draft();
+      renderAppPills(); draft(); appSave();
     }
     window.ivyQueueStrike = queueStrike;
-    // 殻(Conversation)が queue を読む/畳む口(gen=15)── 送信先は Conversation なので
-    // ここでの clear はメモリ+下書きだけ(workbench.strikes.md には元々未書き込み)。
-    window.ivyStrikeList = function(){
-      return Object.keys(state).filter(function(k){ return (state[k].note || '').trim(); })
-        .map(function(k){ return {key: k, note: state[k].note}; });
-    };
-    window.ivyStrikeRemove = function(key){ if (state[key]) { delete state[key]; renderAppPills(); draft(); } };
-    window.ivyStrikeClear = function(){ state = {}; renderAppPills(); draft(); };
-    window.addEventListener('message', function(ev){
-      if (ev.data !== 'ivy:send') return;
-      if (!hasPayload()) return;
-      if (window.__ivyConversationSink) window.dispatchEvent(new CustomEvent('ivy:strike-send'));  // 相乗りも Conversation へ(gen=15)
-      else appSave();
-    });
     fetch('/file?src=' + encodeURIComponent(src))
       .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
       .then(function(j){ baseSha = j.sha; appInit(parse(j.content)); })
@@ -264,7 +241,7 @@
         pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
         pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
         pill.querySelector('.t').textContent = key.replace(/^任意:/, '') + ' — ' + s.note;
-        pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderAppPills(); draft(); });
+        pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderAppPills(); draft(); appSave(); });  // 消したら strikes ファイルへ書き戻す(pull・gen=16)
         pill.addEventListener('click', function(){                     // 刺し先へ飛ぶ(gen=10)
           var el = null;
           try { el = document.querySelector('[data-k="' + key.replace(/"/g, '\\"') + '"]'); } catch (e) {}
@@ -276,8 +253,6 @@
         });
         pillsList.appendChild(pill);
       });
-      sendBtnApp.disabled = !hasPayload();
-      try { window.dispatchEvent(new CustomEvent('ivy:strikes-changed')); } catch (e) {}  // 殻の Conversation が queue を映す(gen=15)
     }
     var cardEl = null;
     function closeCard(){ if (cardEl) { cardEl.remove(); cardEl = null; } }
@@ -293,7 +268,7 @@
       cardEl.style.left = Math.min(Math.max(8, window.scrollX + rect.left), window.scrollX + window.innerWidth - 320) + 'px';
       function queue(){
         var v = ta.value.trim();
-        if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
+        if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; appSave(); }  // Queue で即 strikes へ焼く(pull・gen=16)
         renderAppPills(); draft(); closeCard();
       }
       cardEl.querySelector('.q').addEventListener('click', queue);
@@ -343,19 +318,18 @@
       var legacyFree = st.free || (saved && saved.free) || '';
       if (legacyFree.trim()) queueStrike('自由記述(旧)', legacyFree.trim());
     }
+    // pull 型の焼き込み(gen=16): Queue / pill 消しのたびに strikes ファイルを現況で上書きする。
+    // state は消さない ── pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーとして残す
+    // (claude が畳んで 0 バイトに戻したら、次のリロードで appInit がファイルを読み直して空に揃う)。
     function appSave(){
       fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
         .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
         .then(function(j){
           baseSha = j.sha;
-          try { localStorage.removeItem(DKEY); } catch (e) {}
-          state = {};
-          renderAppPills();
-          try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
           badge.textContent = P.sent; badge.classList.remove('off'); badge.style.display = '';
         })
-        .catch(function(){ badge.textContent = '送信失敗'; badge.classList.add('off'); badge.style.display = ''; });
+        .catch(function(){ badge.textContent = '保存失敗 — ' + P.serve + ' を確認'; badge.classList.add('off'); badge.style.display = ''; });
     }
     return;   // app 面はここまで(chrome・監査・reload は document view 専用)
   }

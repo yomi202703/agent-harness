@@ -44,7 +44,9 @@
 #   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
 #   GET  /api/termws?name=<slug> WebSocket 端末。tmux session(ivy-<slug>)を確保し PTY 内で tmux attach を
 #                               起動、WS<->PTY を双方向ポンプ ── in-page xterm.js(VS Code/Cursor 設計)へ配る。
-#                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)
+#                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)。
+#                               name=main は ROOT の claude 常設端末 ── session を新規確保した時だけ `claude` を
+#                               1回起動(既存 attach では起動しない=二重起動回避・リロードは同じ claude に再接続)
 #   GET  /api/term?name=<slug>  端末の tmux session を事前確保し attach 用 WS パス {"ws"} を返す(表示は /api/termws)
 #   GET  /api/agents            ivy-* の tmux 群を agent として一覧+状態(公式 claude agents --json →
 #                               pane_title 分類(orca 移植)→ 3秒静穏、の3層)。ADE の背骨(2026-07-08)
@@ -1267,6 +1269,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
         if not os.path.isfile(tmux):
             return None, (501, "tmux が無い(brew install tmux)")
+        # claude 常設(name=='main')の二重起動回避 ── session を新規作成する時だけ後で claude を投入する。
+        # attach 前に存在を確定させておく(new-session -Ad は作成/attach を区別しないため)。
+        existed = subprocess.run([tmux, "has-session", "-t", f"=ivy-{name}"],
+                                 capture_output=True, timeout=5).returncode == 0
         # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
         cmd = [tmux, "new-session", "-Ad", "-x", "200", "-y", "50", "-s", f"ivy-{name}"]
         if cwd:
@@ -1299,6 +1305,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
                             "send-keys", "-X", "copy-pipe", "pbcopy"],
                            capture_output=True, timeout=5, cwd=ROOT)
+        # claude 常設: ROOT の main 端末は tmux session(ivy-main)を初めて確保した時だけ `claude` を1回投入する。
+        # ADE runtime が worker の tmux へ `claude --settings … --permission-mode … --model …` を send-keys するのと
+        # 同型 ── こちらは非 worktree・ROOT・worker hook 無しの常設版なので素の `claude`(無指定)。既存 session への
+        # attach では投入しない(existed=True → 二重起動回避)。リロードは生きている同じ claude session に再接続する。
+        if name == "main" and not existed:
+            cur = subprocess.run([tmux, "display-message", "-p", "-t", "=ivy-main",
+                                  "#{pane_current_command}"], capture_output=True, text=True,
+                                 timeout=5, cwd=ROOT).stdout.strip()
+            if cur in ("", "zsh", "bash", "sh", "fish"):     # 素のシェルの時だけ(claude on claude を避ける)
+                subprocess.run([tmux, "send-keys", "-t", "=ivy-main", "claude", "Enter"],
+                               capture_output=True, timeout=5, cwd=ROOT)
         return f"/api/termws?name={name}", None
 
     def _api_term(self, qs):

@@ -1,4 +1,4 @@
-// e2e: 汎用刺し(どのファイルでも選択→✎刺す→Conversation キュー)を実ブラウザで検証する。
+// e2e: 汎用刺し(どのファイルでも選択→✎刺す→Queue で strikes ファイルへ焼く・pull 型)を実ブラウザで検証する。
 // puppeteer 不要 ── Chrome の remote-debugging(CDP)を node 組込 WebSocket で直接叩く。
 // 前提: ivy-serve が :8090 で稼働。使い方: node tests/e2e_annotate.mjs [file-path]
 import { spawn, execSync } from 'node:child_process';
@@ -63,9 +63,9 @@ const FLOW = (path) => `(async () => {
   const lastLine = Math.min(2, model.getLineCount());
   ed.setSelection(new monaco.Range(1, 1, lastLine, Math.max(2, model.getLineMaxColumn(lastLine))));
   const quote = model.getValueInRange(ed.getSelection());
-  const before = (window.ivyStrikeList ? window.ivyStrikeList() : []).length;
+  const before = document.querySelectorAll('.app-pill').length;
   // 刺し(⌘⇧K と同経路)── strikeSelection が「選択位置に刺しカードを出す」ようになった。
-  // カードに出たら textarea にメモを書いて Queue を押す → ivyQueueStrike → Conversation。
+  // カードに出たら textarea にメモを書いて Queue を押す → ivyQueueStrike → strikes ファイルへ焼く(pull・pill に映る)。
   ed.getAction('ivy.strike').run();
   let card = null;
   for (let i = 0; i < 30 && !card; i++) { await sleep(100); card = document.querySelector('.ivy-scard'); }
@@ -76,7 +76,17 @@ const FLOW = (path) => `(async () => {
   card.querySelector('.sc-q-btn').click();     // Queue
   await sleep(400);
   const cardGone = !document.querySelector('.ivy-scard');
-  const after = window.ivyStrikeList ? window.ivyStrikeList() : [];
+  // pull 型: 刺しは Queue で strikes ファイルへ焼かれ、左下 pill(.app-pill)に現物ミラーされる。
+  // ivyStrikeList は退役したので pill の title(= 'Target: <key>\\n\\n<note>\\n(クリック…)')から {key,note} を復元する。
+  const NL = String.fromCharCode(10);
+  const after = [].slice.call(document.querySelectorAll('.app-pill')).map(p => {
+    const title = p.title || '';
+    const key = title.replace(/^Target: /, '').split(NL)[0] || '';
+    let note = title.split(NL + NL)[1] || '';
+    const ci = note.indexOf(NL + '(クリック');
+    if (ci >= 0) note = note.slice(0, ci);
+    return {key, note};
+  });
   const mine = after.filter(s => s.key && s.key.indexOf(${JSON.stringify(path)}) === 0);
   return {
     ok: armed && cardGone && mine.length >= 1

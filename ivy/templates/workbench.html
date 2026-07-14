@@ -44,50 +44,10 @@
   .rescan-btn:active{transform:translateY(.5px)}
   .rescan-btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}  /* 刺しモード ON */
   .top-actions{display:flex;gap:8px}
-  /* Conversation overlay ── 本文の上に浮く(gen=13 の view 内 Conversation と同じ流儀・潰さない) */
-  #chatOv{position:fixed;top:54px;right:10px;bottom:10px;width:400px;max-width:92vw;z-index:40;
-    background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
-    display:none;flex-direction:column;overflow:hidden}
-  #chatOv.open{display:flex}
-  .chat-hd{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);flex:0 0 auto}
-  .chat-hd .t{font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.7px}
-  .chat-hd .rp{font-size:12.5px;color:var(--accent);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chat-hd .x{margin-left:auto;background:none;border:1px solid var(--line);border-radius:var(--r-sm);
-    font-size:12.5px;padding:2px 8px;cursor:pointer;color:var(--muted);font-family:inherit}
-  .chat-hd .x:hover{background:var(--hover);color:var(--ink)}
-  #chatLog{flex:1;overflow-y:auto;padding:12px;font-size:13px;line-height:1.7}
-  .chat-b{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0 0 10px;word-break:break-word}
-  /* 会話本文を md で描く時の詰め様式(file プレビューの .md-body を chat 用に縮める・owner 2026-07-14)*/
-  .chat-b .md-body.chat-md{font-size:13px;line-height:1.65;color:inherit;max-width:none;white-space:normal}
-  .chat-md p{margin:0 0 6px}
-  .chat-md p:last-child,.chat-md ul:last-child,.chat-md ol:last-child,.chat-md pre:last-child{margin-bottom:0}
-  .chat-md h1,.chat-md h2,.chat-md h3,.chat-md h4{margin:9px 0 4px;font-size:13.5px;color:inherit}
-  .chat-md h1:first-child,.chat-md h2:first-child,.chat-md h3:first-child,.chat-md h4:first-child,.chat-md p:first-child{margin-top:0}
-  .chat-md ul,.chat-md ol{margin:4px 0;padding-left:20px}
-  .chat-md li{margin:1px 0}
-  .chat-md pre{margin:6px 0;font-size:12px;padding:9px 11px}
-  .chat-md code{font-size:12px}
-  .chat-md blockquote{margin:5px 0}
-  .chat-b.you{background:var(--accent-soft);border-color:rgba(76,110,245,.25);margin-left:36px}
-  .chat-b.agent{background:var(--surface-2);margin-right:36px}
-  .chat-b .who{font-size:12.5px;font-weight:700;color:var(--muted);margin-bottom:2px}
-  .chat-ft{border-top:1px solid var(--line);padding:10px 12px;flex:0 0 auto}
-  /* Conversation に相乗りした刺し(gen=15)── 左下 pill バーと同じ queue を映し、送信で自由文と一緒に流す */
-  #chatStrikes{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
-  #chatStrikes:empty{display:none}
-  .chat-strike{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;
-    border-radius:9px;padding:5px 9px;font-size:12px;color:#7a5a1e}
-  .chat-strike .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .chat-strike .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}
-  .chat-strike-hd{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:1px}
-  #chatIn{width:100%;box-sizing:border-box;min-height:64px;resize:vertical;font-family:inherit;font-size:13px;
-    border:1px solid var(--line);border-radius:var(--r);padding:8px 10px}
-  /* D&D 受け口のハイライト(screenshot / 左バーのファイルを落とせる box・owner 2026-07-14)*/
+  /* Conversation overlay(#chatOv / .chat-*)は退役(pull 型・2026-07-15)── 送信で agent を起こす面を撤去。
+     刺しは strike-layer が Queue 時に strikes ファイルへ焼き、人は常設 claude に「刺した」と言って読ませる。 */
+  /* D&D 受け口のハイライト(screenshot / 左バーのファイルを刺しカードに落とせる box・owner 2026-07-14)*/
   .drop-hot{border-color:var(--accent) !important;box-shadow:0 0 0 3px var(--accent-soft) !important;background:var(--accent-soft)}
-  .chat-send{margin-top:8px;background:var(--accent);color:#fff;border:0;border-radius:var(--r);
-    padding:7px 20px;font-size:13px;font-weight:700;cursor:pointer;font-family:inherit}
-  .chat-send:hover{background:var(--accent-hover)}
-  .chat-note{font-size:12.5px;color:var(--muted);padding:12px}
   .top-left{display:flex;align-items:center;gap:10px}
   .repo-select{background:#24262e;color:#e7e9ee;border:1px solid #33363f;border-radius:var(--r);
     padding:4px 26px 4px 10px;font-size:13px;font-family:inherit;max-width:280px;cursor:pointer;
@@ -437,16 +397,11 @@
      pill に置換 ── UI と CSS は刺し層(strike-layer.js)が持つ。 */
   .strike-save{position:fixed;right:14px;bottom:12px;font-size:12.5px;background:var(--ok-soft);color:#15803d;border:1px solid rgba(22,163,74,.28);border-radius:999px;padding:3px 11px;z-index:9;font-weight:600;box-shadow:var(--sh-sm)}
   .strike-save.off{background:rgba(220,38,38,.1);color:var(--danger);border-color:rgba(220,38,38,.28)}
-  .send{position:fixed;right:14px;bottom:44px;font-size:12.5px;font-weight:700;background:var(--accent);color:#fff;border:0;border-radius:var(--r);padding:7px 16px;cursor:pointer;z-index:9;font-family:inherit;box-shadow:0 2px 8px var(--accent-ring)}
-  .send:active{transform:translateY(1px)}
+  /* 送信ボタン(.send)は退役(pull 型・2026-07-15)── strike-layer は Queue 時に strikes ファイルへ焼く。 */
   .poll-dead{position:sticky;top:0;z-index:99;background:var(--danger);color:#fff;font-size:13px;font-weight:700;
     padding:10px 24px;border-bottom:2px solid #a01d1d;font-family:inherit}
-  @media print{.poll-dead,.strike-save,.send{display:none}}
-
-  /* workbench 適応: 送信は右上ヘッダの1個だけ(owner 刺し 2026-07-07)──
-     刺し層が作る自分用の浮き送信ボタンは出さない(ivy:send を自分にも撒いて送る)。
-     バッジ(送信結果)は左下・view iframe の右下と重ならない位置。 */
-  .send{display:none}
+  @media print{.poll-dead,.strike-save{display:none}}
+  /* 刺しの焼き結果バッジ(送信ではなく保存)は左下・view iframe の右下と重ならない位置。 */
   .strike-save{right:auto;left:14px}
 
   /* ステータスバー ── Cursor 風の細い下帯(左=案内・右=モード表示)。 */
@@ -456,9 +411,9 @@
   footer .sb-r{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
   /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
   body.ade-on footer{display:none}
-  /* 刺しの表示・送信は Conversation(💬)一本(owner 2026-07-13「左下にも出るのが二重」)──
-     strike-layer の左下 pill バーは常に隠す。queue(ivyStrikeList)は生きたまま Conversation が映す。 */
-  .app-pills{display:none!important}
+  /* 左下の刺し pill バー(strike-layer の .app-pills)── pull 型(2026-07-15)で「焼いた=claude がまだ
+     畳んでいない刺し」の現物ミラーとして再表示(Conversation 退役に伴い gen=15 の常時 hide を撤去)。
+     × で消すと strikes ファイルへ書き戻る。位置決めは strike-layer 側(左下・footer を避ける)。 */
 
   /* 刺しカード ── 範囲選択/クリックで選択位置に浮く inline チャット枠(元 strike-layer の lv-card 相当・
      owner 2026-07-13「lavish や元 ivy のようにチャット枠が出て Queue で Conversation に移る」)。
@@ -499,15 +454,14 @@
       <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
            ファイルタブ内の選択/クリックが刺しになる。Option+範囲選択はモードに関係なく刺す。 -->
       <button type="button" class="rescan-btn" id="strikeBtn" title="刺しモード ── ON 中はタブ内の選択/クリックで刺す(Option+選択でも刺せる)">✎ 刺す</button>
-      <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。 -->
+      <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。
+           中央タブの既定は ROOT の claude 常設端末(pull 型・2026-07-15)── 💬 Conversation は退役。 -->
       <button type="button" class="rescan-btn" id="termBtn" title="ターミナルを開く(⌘\` / Ctrl+\`)">▤ 端末</button>
-      <!-- Conversation overlay(repo 横断ログ ── workbench 本体からも開ける)。 -->
-      <button type="button" class="rescan-btn" id="chatBtn" title="agent との会話(repo 横断の1枚)">💬</button>
     </div>
   </div>
 </header>
 <main data-strikes=".ivy/workbench.strikes.md"
-  data-strike-header="# 刺し — この workbench への刺し(AI は起きた時に読み、畳んで空にする)" data-sent-msg="送信した — agent が起きて畳む。ページが変わったら Cmd-R" data-serve-cmd="sh .ivy/serve.sh" data-strike-alt="1" data-strike-float="1">
+  data-strike-header="# 刺し — この workbench への刺し(claude に「刺した」と伝えると読み、畳んで空にする)" data-sent-msg="刺した — 中央の claude 端末で「刺した」と伝えて読ませる" data-serve-cmd="sh .ivy/serve.sh" data-strike-alt="1" data-strike-float="1">
   <div id="workspace">
     <div id="left">
       <div class="pane-head">
@@ -586,18 +540,8 @@
     <!-- 右パネル(grill/決定面/diff)は撤去(owner 2026-07-13「右画面は完全削除・左右分割は一切不要」)。
          決定/logic/review の view は左の Views 節から中央タブに開き、annotate は全画面で見る。 -->
   </div>
-  <!-- Conversation overlay(本文の上に浮く・chatBtn で開閉) -->
-<div id="chatOv">
-  <div class="chat-hd"><span class="t">Conversation</span><span class="rp" id="chatRepoName"></span>
-    <button type="button" class="x" id="chatClear" title="会話を退避して空にする(履歴は archive に残る)">クリア</button>
-    <button type="button" class="x" id="chatClose">閉じる</button></div>
-  <div id="chatLog"></div>
-  <div class="chat-ft">
-    <div id="chatStrikes"></div>
-    <textarea id="chatIn" placeholder="agent への言葉(⌘Enter で送信)── 送ると agent が起きる"></textarea>
-    <button type="button" class="chat-send" id="chatSend">送信</button>
-  </div>
-</div>
+  <!-- Conversation overlay(#chatOv)は退役(pull 型・2026-07-15)── 送信で agent を起こす面を撤去。
+       刺しは strike-layer が Queue 時に strikes ファイルへ焼き、常設 claude 端末で「刺した」と伝えて読ませる。 -->
 <!-- 全画面 annotate(view を全画面で開いて刺す・owner 2026-07-13)── 刺し層(annotate 既定 on)は
      view 文書内で動くので、シェルは全画面表示の入口だけ持つ。Esc / ✕ で戻る。 -->
 <div id="fsView">
@@ -671,17 +615,15 @@
   document.getElementById('leftCollapse').addEventListener('click', toggleLeft);
   document.getElementById('sideToggle').addEventListener('click', toggleLeft);   // 常設 ☰(閉じていても押せる)
 
-  /* ── 送信は各 view の右下1個(owner 刺し 2026-07-07)──
-     view の送信成功が親へ 'ivy:sent' を撒く → workbench は自分の自由記述を相乗りで流す
-     (自分の刺し層の 'ivy:send' listener が拾い、書いたものが無ければ黙る)。 */
+  /* ── iframe(view / html プレビュー)からの postMessage 橋 ── data-open リンクと刺しカード。
+     旧 'ivy:sent'→'ivy:send' の送信増幅は退役(pull 型・2026-07-15)── APP_FACE の送信ボタンごと撤去した。 */
   window.addEventListener('message', function(ev){
-    if (ev.data === 'ivy:sent') window.postMessage('ivy:send', '*');
     // view 内のファイル参照リンク(gen=11 data-open)── 中央タブに実ファイルを開く
     if (ev.data && ev.data.ivy === 'open' && typeof ev.data.path === 'string') {
       openFile(ev.data.path, ev.data.path.split('/').pop());
     }
     // レンダした html プレビュー(sandbox iframe)の刺し橋 ── 選択の引用+位置を親へ送る。
-    // 親が選択位置に刺しカードを出し、Queue で ivyQueueStrike → Conversation(owner 2026-07-13)。
+    // 親が選択位置に刺しカードを出し、Queue で ivyQueueStrike → strikes ファイルへ焼く(pull・2026-07-15)。
     // 刺しモード ON か Option+選択の時だけカードを出す(判定は親に集約 ── iframe は状態を持たない)。
     if (ev.data && ev.data.__ivyStrike) {
       if (!(window.ivyStrikeArmed || ev.data.alt)) return;   // モード外/非 Option の選択は素通し
@@ -2870,11 +2812,10 @@
   function closeFullView(){ fsViewEl.classList.remove('open'); fsFrame.src = 'about:blank'; }
   document.getElementById('fsClose').addEventListener('click', closeFullView);
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && fsViewEl.classList.contains('open')) closeFullView(); });
-  /* Views 節は撤去(owner 2026-07-13「Files explorer に既にある」)。ここは chatRepo 追従と
-     「既知 view(url 付き)」の保持だけ ── Files から .html を開く時、既知 view なら rendered で開く。 */
+  /* Views 節は撤去(owner 2026-07-13「Files explorer に既にある」)。ここは「既知 view(url 付き)」の
+     保持だけ ── Files から .html を開く時、既知 view なら rendered で開く。 */
   var repoViews = [];
   function renderViews(repo){
-    chatRepo = repo || null;
     repoViews = [];
     if (repo) repo.views.forEach(function(v){ if (v.url) repoViews.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
   }
@@ -2898,121 +2839,12 @@
     });
   });
 
-  /* Conversation overlay(owner 2026-07-10「この画面表示でも agent との conversation はできるように」)。
-     表示 = 選択 repo の .ivy/agent-chat.md(gen=14 の repo 横断1枚・その repo の server から取得)。
-     送信 = 同 server の /api/chatappend で agent-chat.md('you')と agent-chat.strikes.md の両方へ ──
-     strikes 側の追記が watch_strikes を起こす(view の送信と同じ起床経路)。POST は text/plain で
-     送って preflight を避ける(server は body しか読まない・応答 JSON に ACAO * 付き)。
-     引き直しは open 時と focus 復帰時だけ(ポーリングは作らない決定のまま)。 */
-  var chatRepo = null;
-  (function(){
-    var ov = document.getElementById('chatOv'), log = document.getElementById('chatLog'),
-        inp = document.getElementById('chatIn'), rp = document.getElementById('chatRepoName'),
-        strikesEl = document.getElementById('chatStrikes');
-    window.__ivyConversationSink = true;   // 刺し層へ「送信は Conversation に来る」と知らせる(gen=15)
-    // 送信先 = この workbench を配信しているセッション自身(その server の origin)。
-    // owner 2026-07-13「ivy は Claude(セッション)が立てる前提。poll の送信先を自分に指定させる」──
-    // ファイルの repo を marker から推測する方式(.claude 内の skill 同士を区別できない・server が無いと
-    // orphan)をやめ、「この画面を出しているセッション」を宛先にする。別セッションへ届けたいなら、その
-    // セッションが立てた workbench(別ポート)を開く。宛先はセッション=server と1対1。
-    function base(){ return window.location.origin; }
-    function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
-    // 本文は markdown で描く(owner 2026-07-14「md のレンダリングが見づらい」)── file プレビューと
-    // 同じ mdRender + .md-body 様式を借り、chat 用に余白を詰める(.chat-md)。見出し/箇条書き/code が
-    // 素の記号でなく整形されて出る。mdRender は同じ外側 IIFE 内で定義済み(scope 内)。
-    function body(md){ return '<div class="md-body chat-md">' + mdRender(md.trim()) + '</div>'; }
-    function render(md){
-      // poll 再描画で読書中の履歴を下へ引っ張らない: 既に最下部付近の時だけ追従。
-      var nearBottom = (log.scrollHeight - log.scrollTop - log.clientHeight) < 40;
-      var parts = md.split(/\n(?=## (?:you|agent)\s*$)/m), h = '';
-      parts.forEach(function(p){
-        p = p.trim(); if (!p) return;
-        var m = p.match(/^## (you|agent)\s*\n?([\s\S]*)$/);
-        if (m) h += '<div class="chat-b ' + m[1] + '"><div class="who">' + (m[1] === 'you' ? 'あなた' : 'agent') + '</div>' + body(m[2]) + '</div>';
-        else h += '<div class="chat-b agent">' + body(p) + '</div>';
-      });
-      log.innerHTML = h || '<div class="chat-note">まだ会話が無い ── 下から送ると agent が起きて返す</div>';
-      if (nearBottom) log.scrollTop = log.scrollHeight;
-    }
-    var lastMd = null;
-    function refresh(){
-      var b = base();
-      if (!b) { log.innerHTML = '<div class="chat-note">この repo の view server が立っていない ── 会話ログを取得できない</div>'; return; }
-      rp.textContent = chatRepo ? chatRepo.name || '' : '';
-      fetch(b + '/file?src=.ivy/agent-chat.md').then(function(r){ return r.json(); })
-        .then(function(d){ var md = d.content || ''; if (md === lastMd) return; lastMd = md; render(md); })  // 無変化なら再描画しない(poll のちらつき/scroll 跳ねを防ぐ)
-        .catch(function(){ log.innerHTML = '<div class="chat-note">会話ログを取得できない(' + esc(b) + ')</div>'; });
-    }
-    // 左下 pill バーの刺し queue を Conversation に映す(gen=15)。送信すると自由文と一緒に流す。
-    function strikes(){ return (window.ivyStrikeList && window.ivyStrikeList()) || []; }
-    function renderStrikes(){
-      var list = strikes();
-      if (!list.length) { strikesEl.innerHTML = ''; return; }
-      var h = '<div class="chat-strike-hd">刺し ' + list.length + ' 件(送信で一緒に届く)</div>';
-      list.forEach(function(s){
-        h += '<div class="chat-strike" data-k="' + esc(s.key).replace(/"/g, '&quot;') + '">' +
-          '<span class="t">' + esc(s.key.replace(/^(任意|文):/, '') + ' — ' + s.note) + '</span>' +
-          '<span class="x" title="取り消す">×</span></div>';
-      });
-      strikesEl.innerHTML = h;
-      Array.prototype.forEach.call(strikesEl.querySelectorAll('.chat-strike .x'), function(x){
-        x.onclick = function(){ if (window.ivyStrikeRemove) window.ivyStrikeRemove(x.parentNode.getAttribute('data-k')); };
-      });
-    }
-    /* 送信 = 配信元セッション(base()=自 origin)の agent-chat へ。刺し+自由文を1通で。
-       agent-chat.strikes.md への追記が、そのセッションの watcher を起こす。どのファイルの刺しでも
-       宛先は「この画面を出しているセッション」── 別セッションへは、そのセッションの workbench を開く。 */
-    function send(){
-      var t = inp.value.trim();
-      var list = strikes();
-      if (!t && !list.length) return;
-      var b = base();
-      var body = '';
-      if (list.length) body += list.map(function(s){ return '- ' + s.key.replace(/^(任意|文):/, '') + ' — ' + s.note; }).join('\n');
-      if (t) body += (body ? '\n\n' : '') + t;
-      var post = function(src){
-        return fetch(b + '/api/chatappend', {method: 'POST', headers: {'Content-Type': 'text/plain'},
-          body: JSON.stringify({src: src, role: 'you', text: body})});
-      };
-      post('.ivy/agent-chat.md')
-        .then(function(){ return post('.ivy/agent-chat.strikes.md'); })   // strikes 追記 = watcher の起床
-        .then(function(){ inp.value = ''; if (window.ivyStrikeClear) window.ivyStrikeClear(); refresh(); })
-        .catch(function(){ log.innerHTML += '<div class="chat-note">送信できなかった ── server を確認</div>'; });
-    }
-    // agent の返信を動的に映す(owner 07-14「動的にここに出力できないか」)── overlay が開いていて
-    // タブが可視な間だけ 2.5s poll で agent-chat.md を引き直す。閉じたら止める(background 負荷ゼロ)。
-    var pollTimer = null;
-    function startPoll(){ if (pollTimer) return; pollTimer = setInterval(function(){
-      if (document.visibilityState === 'visible' && ov.classList.contains('open')) refresh();
-    }, 2500); }
-    function stopPoll(){ if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } }
-    function open(){ ov.classList.add('open'); lastMd = null; renderStrikes(); refresh(); startPoll(); }
-    document.getElementById('chatBtn').onclick = function(){ if (ov.classList.contains('open')) { ov.classList.remove('open'); stopPoll(); } else open(); };
-    document.getElementById('chatClose').onclick = function(){ ov.classList.remove('open'); stopPoll(); };
-    /* クリア = 削除ではなく退避(/api/chatclear が .archive.md へ日付見出しで移してから空にする)。
-       履歴は消えない ── owner 2026-07-14「chat clear のボタンが欲しい」。 */
-    document.getElementById('chatClear').onclick = function(){
-      if (!confirm('会話をクリアします。履歴は agent-chat.archive.md へ退避され消えません。よろしいですか?')) return;
-      var b = base();
-      if (!b) return;
-      fetch(b + '/api/chatclear', {method: 'POST', headers: {'Content-Type': 'text/plain'},
-        body: JSON.stringify({src: '.ivy/agent-chat.md'})})
-        .then(function(r){ if (!r.ok) throw new Error('clear failed'); lastMd = null; refresh(); })
-        .catch(function(){ log.innerHTML += '<div class="chat-note">クリアできなかった ── server を確認</div>'; });
-    };
-    document.getElementById('chatSend').onclick = send;
-    // screenshot / 左サイドバーのファイルを Conversation に落として絶対パスを挿す(owner 2026-07-14)
-    wireDropInsert(inp, function(msg){ log.innerHTML += '<div class="chat-note">' + msg + '</div>'; });
-    inp.addEventListener('keydown', function(e){ if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') send(); });
-    // 刺しが積まれたら Conversation を開いて映す(owner「Conversation に届かない」の是正)
-    window.addEventListener('ivy:strikes-changed', function(){
-      if (strikes().length && !ov.classList.contains('open')) open(); else renderStrikes();
-    });
-    window.addEventListener('ivy:strike-send', function(){ if (!ov.classList.contains('open')) open(); send(); });
-    document.addEventListener('visibilitychange', function(){
-      if (document.visibilityState === 'visible' && ov.classList.contains('open')) { refresh(); renderStrikes(); }
-    });
-  })();
+  /* Conversation overlay(owner 2026-07-10)は退役(pull 型・2026-07-15)── agent-chat.md への送信で
+     watcher を起こす poll 経路・__ivyConversationSink・宛先=origin セッション解決・gen=15 の刺し相乗り送信を
+     まるごと撤去した。刺しは strike-layer が Queue 時に .ivy/*.strikes.md へ焼き、中央タブの常設 claude 端末で
+     「刺した」と伝えて読ませる(pull)。agent-chat.md の口(/api/chatappend・/api/chatclear)は server 側に
+     残るが workbench からは叩かない。 */
+
   /* 中/右のペイン開閉・view 差分パネル・presence チップは撤去(owner 2026-07-13「右画面は完全削除・
      左右分割は一切不要」)── 右パネルと一緒に消えた。view 差分は各 view 内の chrome / git が担う。 */
 
@@ -3026,6 +2858,11 @@
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
   loadRepos();
+  // claude 常設(pull 型・2026-07-15): 中央タブに ROOT の claude 端末(tmux session ivy-main)を既定表示する。
+  // openTerminal('main') → /api/termws?name=main → server が session を初回確保する時だけ `claude` を1回起動し、
+  // リロードでは生きている同じ session に再接続する(二重起動は server 側の existed 判定で回避)。openTab は
+  // key 'term:main' で重複を弾き既存タブへ focus するだけなので、復元タブがあっても安全に前面へ出せる。
+  if (screen === 'work') openTerminal('main', '▤ claude');
 })();
 </script>
 <!-- ivy:strike-layer gen=2 -->
