@@ -66,9 +66,12 @@ export async function withPage(url, fn, opts = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'webcheck-'));
   const args = [
     headed ? '--new-window' : '--headless=new',
-    '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--no-first-run', '--no-default-browser-check',
     `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, 'about:blank',
   ];
+  // --disable-gpu はヘッドレスの時だけ ── headed(GPU あり)で付けると WebGL 等 GPU 依存の描画を
+  // 潰して「実 Chrome での見た目/性能」を測れなくなる(headed テストの意味が消える)。
+  if (!headed) args.splice(1, 0, '--disable-gpu');
   if (process.env.WEBCHECK_NO_SANDBOX) args.splice(1, 0, '--no-sandbox');
   const proc = spawn(chrome, args, { stdio: 'ignore' });
   try {
