@@ -259,6 +259,8 @@
     transition:background .12s var(--ease),color .12s var(--ease)}
   .tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
   .tab.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
+  .tab.preview span:first-child{font-style:italic}                 /* プレビュータブ(仮)*/
+  .oe-row.preview .nm{font-style:italic}
   .tab-close{color:var(--muted);font-size:13px;padding:0 4px;border-radius:var(--r-sm);opacity:.5;transition:opacity .12s var(--ease),background .12s var(--ease)}
   .tab:hover .tab-close{opacity:1}
   .tab-close:hover{background:var(--line);color:var(--ink)}
@@ -1134,7 +1136,7 @@
         body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content})})
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
-          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); try { fetchGitStatus(); } catch (e) {} return; }
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); try { pinTab(tab.key); fetchGitStatus(); } catch (e) {} return; }
           if (res.status === 409){ flash('ディスク上で変わっている(agent が触った?)── 再オープンで読み直して', true); }
           else { flash((res.j && res.j.error) || '保存できない', true); }
         })
@@ -1342,7 +1344,7 @@
     var act = activeTabKey();
     keys.forEach(function(k){
       var t = tabs[k];
-      var row = document.createElement('div'); row.className = 'oe-row' + (k === act ? ' cur' : '');
+      var row = document.createElement('div'); row.className = 'oe-row' + (k === act ? ' cur' : '') + (t._preview ? ' preview' : '');
       var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = t.title || t.name || t.key; nm.title = t.path || t.key;
       var x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = '閉じる';
       row.appendChild(nm); row.appendChild(x);
@@ -1465,7 +1467,7 @@
     n.ts.forEach(function(k){
       var t = tabs[k]; if (!t) return;
       var b = document.createElement('div');
-      b.className = 'tab' + (k === n.act ? ' active' : '');
+      b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '');
       b.draggable = true;
       var title = document.createElement('span'); title.textContent = t.title;
       var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
@@ -1474,6 +1476,8 @@
       b.addEventListener('click', function(){
         n.act = k; setCurLeaf(n); renderStrip(n); showLeafActive(n); saveTabs();
       });
+      b.addEventListener('dblclick', function(){ pinTab(k); });      // double click で固定
+      b.title = t._preview ? 'プレビュー(ダブルクリック or 編集で固定)' : (t.path || t.title);
       b.addEventListener('dragstart', function(e){
         dragKey = k;
         try { e.dataTransfer.setData('text/plain', k); e.dataTransfer.effectAllowed = 'move'; } catch (err) {}
@@ -1587,9 +1591,19 @@
     }
     saveTabs();
   }
-  function openFile(path, name, line){
+  var previewKey = null;   // プレビュータブ(single click の仮タブ)は同時に1つ。double click / 編集で固定。
+  function pinTab(key){
+    if (!key || !tabs[key] || !tabs[key]._preview) return;
+    tabs[key]._preview = false;
+    if (previewKey === key) previewKey = null;
+    var lf = findLeafOf(key); if (lf) renderStrip(lf);
+    renderOpenEditors();
+  }
+  function openFile(path, name, line, opts){
     // 既知の生成 view(.ivy/*.html)は rendered(正規化)+ annotate で開く ── Files からでも
     // ダッシュボードとして見える(Views 節撤去の代替・owner 2026-07-13)。それ以外は通常のタブ。
+    // opts.preview = プレビュータブで開く(single click)。既存の preview を置き換える(VS Code 挙動)。
+    opts = opts || {};
     try { revealInTree(path); } catch (e) {}              // アクティブファイル同期(Phase3)
     if (/\.html$/i.test(name) && !line){
       var v = viewForFile(name);
@@ -1598,6 +1612,13 @@
     var type = classifyFile(name);
     var key = 'file:' + path;
     if (line && tabs[key]) tabs[key]._gotoLine = line;   // 既存タブなら行だけ更新
+    if (opts.preview && !tabs[key]){
+      if (previewKey && tabs[previewKey] && previewKey !== key) closeTab(previewKey);   // 既存 preview を閉じて再利用
+      openTab({type: type, title: name, key: key, path: path, _gotoLine: line || 0, _preview: true});
+      previewKey = key;
+      return;
+    }
+    if (!opts.preview) pinTab(key);                       // 明示 open(double click/検索)は固定
     openTab({type: type, title: name, key: key, path: path, _gotoLine: line || 0});
   }
   function restoreTabs(){
@@ -2130,16 +2151,18 @@
       if (e.metaKey || e.ctrlKey){ if (treeSel.indexOf(row) >= 0) removeFromSel(row); else addToSel(row); treeAnchor = row; setFocus(row); return; }
       if (e.shiftKey){ rangeTo(row); return; }
       selectOnly(row);
-      if (ent.dir) row._toggle(); else openFile(ent.full, ent.name);
+      if (ent.dir) row._toggle(); else openFile(ent.full, ent.name, 0, {preview: true});   // single=プレビュー
     });
     row.addEventListener('contextmenu', function(e){
       e.preventDefault(); e.stopPropagation();
       if (treeSel.indexOf(row) < 0) selectOnly(row); else setFocus(row);
       openCtxMenu(e.clientX, e.clientY, row);
     });
-    if (!ent.dir && classifyFile(ent.name) === 'external'){
+    if (!ent.dir){
       row.addEventListener('dblclick', function(){
-        fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: ent.full})});
+        if (classifyFile(ent.name) === 'external')
+          fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: ent.full})});
+        else openFile(ent.full, ent.name);                // double click = 固定タブで開く
       });
     }
     // ツリーの行を drag → 中タブの5ゾーンに落として開く(copy)/ 別フォルダ行に落として移動(move・Phase1)。

@@ -114,6 +114,15 @@ const FLOW = `(async () => {
     tree.dispatchEvent(new DragEvent('drop', {bubbles:true, cancelable:true, dataTransfer:dt}));
     for(let i=0;i<40;i++){ await s(150); if(rows().find(r=>r.dataset.path.endsWith('/'+iname))){imported=true;break;} }
   } catch(e){ errs.push('import:'+e.message); }
+  // ── プレビュータブ: file 行 single click=preview(italic)、double click=固定 ──
+  let previewed=false, pinned=false;
+  const frow = rows().find(r=>r.dataset.dir!=='1');
+  if (frow){ frow.click();
+    for(let i=0;i<30;i++){ await s(150); if(document.querySelector('.tab.preview')){previewed=true;break;} }
+    frow.dispatchEvent(new MouseEvent('dblclick',{bubbles:true})); await s(300);
+    // dblclick 後、その file のタブが preview でなくなる(固定)── preview タブが消えていれば固定成功
+    pinned = !document.querySelector('.tab.preview');
+  } else { previewed=true; pinned=true; }
   // ── E-lite: Open Editors + Timeline ── tracked ファイル(workbench.html)を開いて両セクションを確認
   let openEd=false, timeline=false;
   try {
@@ -122,7 +131,7 @@ const FLOW = `(async () => {
     for(let i=0;i<30;i++){ await s(150); if(document.querySelectorAll('#openEditors .oe-row').length){openEd=true;break;} }
     for(let i=0;i<40;i++){ await s(200); if(document.querySelectorAll('#timeline .tl-row').length){timeline=true;break;} }
   } catch(e){ errs.push('elite:'+e.message); }
-  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, openEd, timeline, errs};
+  return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, previewed, pinned, openEd, timeline, errs};
 })()`;
 
 function cleanupLeftovers() {
@@ -147,7 +156,7 @@ async function main() {
     ok = val && val.ok && val.selClick>=1 && val.focClick && val.navMoved && val.multiSel
          && val.created && val.renamed && val.duped && val.undone && val.pasted && val.trashed && val.ctx
          && val.deleted && val.imported && val.collapsed && val.typeahead
-         && val.openEd && val.timeline && (!val.errs || val.errs.length===0);
+         && val.previewed && val.pinned && val.openEd && val.timeline && (!val.errs || val.errs.length===0);
   } finally {
     try { chrome && chrome.kill('SIGKILL'); } catch {}
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
