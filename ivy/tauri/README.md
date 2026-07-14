@@ -38,6 +38,18 @@ instead would serialize as a JSON array of numbers (the known throughput trap);
 
 ## Run the benchmarks
 
+### 0. One-command go/no-go (recommended) — needs a VISIBLE desktop
+
+```sh
+sh measure.sh
+```
+
+Generates the bench file, arms auto-run, builds the app if missing, opens it,
+waits for the result, then prints the numbers plus a GREEN/AMBER/RED verdict and
+a `document.hidden` validity check. Keep the window visible/frontmost while it
+runs. This is the morning gate for the Tauri migration: GREEN e2e (>= 50 MB/s)
+means T1 (move the terminal onto the Channel) is worth building.
+
 ### 1. Headless raw baseline (portable-pty read ceiling, no GUI) — VERIFIED HERE
 
 ```sh
