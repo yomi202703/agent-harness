@@ -13,12 +13,16 @@
     {"name": "Addy Osmani", "url": "https://addyosmani.com/rss/index.xml"},
     {"name": "LangChain blog", "url": "https://blog.langchain.dev/rss/"},
     {"name": "Sourcegraph blog", "url": "https://sourcegraph.com/blog/rss.xml"},
-    {"name": "IndyDevDan (YouTube)", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x36zCEGilGpB1m-V4gmjg"}
+    {"name": "IndyDevDan (YouTube)", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UC_x36zCEGilGpB1m-V4gmjg"},
+    {"name": "Josh Comeau (design eng)", "url": "https://www.joshwcomeau.com/rss.xml"},
+    {"name": "Vercel blog (generative UI)", "url": "https://vercel.com/blog/rss.xml"},
+    {"name": "tldraw (canvas/make-real)", "url": "https://tldraw.dev/rss.xml"}
   ],
 
   "people_github": [
     "simonw", "sw-yx", "kunchenguid", "jxnl", "hamelsmu",
-    "geoffreylitt", "mitchellh", "addyosmani"
+    "geoffreylitt", "mitchellh", "addyosmani",
+    "shadcn", "steveruizok", "emilkowalski", "rauno", "jaredpalmer"
   ],
 
   "_repos_note": "release(changelog)を追う repo。設計の芯を握る少数だけ。",
@@ -27,6 +31,7 @@
     "openai/codex",
     "langchain-ai/langgraph",
     "modelcontextprotocol/servers",
-    "humanlayer/12-factor-agents"
+    "humanlayer/12-factor-agents",
+    "nousresearch/hermes-agent"
   ]
 }

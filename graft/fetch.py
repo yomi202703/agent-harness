@@ -201,7 +201,9 @@ def fetch_github_users():
 
 
 # 網羅の補助(脇) ── watchlist 外の新 repo も取りこぼさないための keyword 探索。
-GH_QUERIES = ["claude code skill", "agent harness", "coding agent"]
+# agent 系 + design(生成 UI・デザインエージェント)系の両輪。
+GH_QUERIES = ["claude code skill", "agent harness", "coding agent",
+              "generative ui", "ai design agent", "figma mcp"]
 
 
 def fetch_github_new():
