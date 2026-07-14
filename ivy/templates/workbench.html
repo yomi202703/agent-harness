@@ -318,6 +318,15 @@
   .wk-act:hover{opacity:1}
   .wk-diff{margin-left:auto}
   .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
+  /* Ports 節(worker dev server)*/
+  .pt-row{display:flex;align-items:center;gap:7px;font-size:12px;padding:4px 9px 4px 16px;border-radius:var(--r-sm)}
+  .pt-row:hover{background:var(--hover)}
+  .pt-port{color:var(--ink);font-family:var(--mono,monospace);font-weight:600}
+  .pt-br{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
+  .pt-act{margin-left:auto;font-size:12px;opacity:.55;cursor:pointer;padding:0 2px}
+  .pt-act+.pt-act{margin-left:2px}
+  .pt-act:hover{opacity:1}
+  .pt-kill:hover{color:#e5484d}
   .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
   /* Workers 節ヘッダの ＋(spawn)── ADE を IDE に完全統合(owner 2026-07-13)。 */
   .sec-h{display:flex;align-items:center;justify-content:space-between}
@@ -561,6 +570,12 @@
             <button type="button" id="vaultBtn" class="sec-add" title="過去の worker(終了/回収済みの transcript+diff)">🗄</button>
             <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></span></div>
         <div id="workersList"></div>
+      </div>
+      <!-- Ports = worker が立てた dev server を覗いて開く/落とす(orca gap 次点・detectPorts 帰属分のみ)。 -->
+      <div class="pane-section" data-k="左:Ports" data-strike-skip>
+        <div class="sec-h"><h2>Ports</h2>
+          <button type="button" id="portsRefreshBtn" class="sec-add" title="ポートを再取得">🔄</button></div>
+        <div id="portsList"></div>
       </div>
     </div>
     <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
@@ -1924,6 +1939,42 @@
     m.style.left = Math.min(r.left, window.innerWidth - m.offsetWidth - 8) + 'px';
     _wkMenu = m;
   }
+  /* Ports 節(orca gap 次点): worker が立てた dev server(detectPorts 帰属分)を出し、開く/落とす。
+     state poll に相乗り+throttle 5s(daemon も 4s cache)。kill は worker 帰属 port のみ(daemon 側で 403 ガード)。 */
+  var _portsAt = 0, _portsBusy = false;
+  function renderPorts(force){
+    var host = document.getElementById('portsList');
+    if (!host) return;
+    var now = Date.now();
+    if (!force && now - _portsAt < 5000) return;
+    if (_portsBusy) return;
+    _portsBusy = true; _portsAt = now;
+    adeGet('ports').then(function(j){
+      _portsBusy = false;
+      var ports = (j && j.ports) || [];
+      if (!ports.length){ host.innerHTML = '<div class="wk-empty">開いている dev server なし</div>'; return; }
+      host.innerHTML = ports.map(function(p){
+        var br = (p.branch || p.handle || '').split('/').pop() || '';
+        return '<div class="pt-row" data-port="' + p.port + '" title="' + escHtml((p.command || '') + ' · ' + (p.worktreePath || '')) + '">' +
+          '<span class="pt-port">:' + p.port + '</span>' +
+          '<span class="pt-br">' + escHtml(br) + '</span>' +
+          '<span class="pt-act pt-open" title="ブラウザで開く">↗</span>' +
+          '<span class="pt-act pt-kill" title="落とす(SIGTERM)">✕</span></div>';
+      }).join('');
+      Array.prototype.forEach.call(host.querySelectorAll('.pt-row'), function(row){
+        var port = Number(row.getAttribute('data-port'));
+        row.querySelector('.pt-open').addEventListener('click', function(e){ e.stopPropagation(); window.open('http://localhost:' + port, '_blank'); });
+        row.querySelector('.pt-kill').addEventListener('click', function(e){ e.stopPropagation();
+          if (!confirm(':' + port + ' を落とす?')) return;
+          adePost('portkill', {port: port}).then(function(r){
+            if (r && r.error){ toast(r.error); return; }
+            toast(':' + port + ' を落とした'); renderPorts(true);
+          });
+        });
+      });
+    }).catch(function(){ _portsBusy = false; });
+  }
+
   function renderWorkers(){
     var host = document.getElementById('workersList');
     if (!host) return;
@@ -2013,6 +2064,7 @@
   }
   document.getElementById('spawnBtn').addEventListener('click', openSpawn);
   (function(){ var vb = document.getElementById('vaultBtn'); if (vb) vb.addEventListener('click', openVault); })();
+  (function(){ var pb = document.getElementById('portsRefreshBtn'); if (pb) pb.addEventListener('click', function(){ renderPorts(true); }); })();
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0;
@@ -2074,8 +2126,8 @@
     // ADE 統合: state poll を起動時から回し(ADE 未表示でも worktree を出す)、更新のたび Workers 節を描く
     try {
       if (window.ADE && window.ADE.ensurePolling) window.ADE.ensurePolling();
-      if (window.ADE) window.ADE.onState = function(){ if (screen === 'work') renderWorkers(); };
-      renderWorkers();
+      if (window.ADE) window.ADE.onState = function(){ if (screen === 'work'){ renderWorkers(); renderPorts(); } };
+      renderWorkers(); renderPorts(true);
     } catch (e) {}
   }, 0);
 
