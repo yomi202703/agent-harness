@@ -1,0 +1,11 @@
+# build output
+target/
+node_modules/
+dist/
+
+# tauri generated
+src-tauri/gen/
+src-tauri/target/
+
+# runtime bench output (regenerated on every run)
+BENCH_RESULT.json

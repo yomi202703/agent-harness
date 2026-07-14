@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ivy PTY throughput probe</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b0e14; color: #cdd6f4; font-family: ui-monospace, Menlo, monospace; }
+      #bar { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid #1f2430; }
+      button { background: #2a3550; color: #cdd6f4; border: 1px solid #3a4770; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+      button:hover { background: #35426a; }
+      #status { font-size: 12px; opacity: 0.85; }
+      #term { position: absolute; top: 46px; left: 0; right: 0; bottom: 0; padding: 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <button id="run-bench">Run throughput test</button>
+      <button id="echo-bench">Keystroke echo test</button>
+      <span id="status">booting…</span>
+    </div>
+    <div id="term"></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
