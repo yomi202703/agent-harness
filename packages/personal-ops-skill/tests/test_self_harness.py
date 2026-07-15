@@ -135,7 +135,7 @@ class ProposalPolicyTests(unittest.TestCase):
         self.local = self.root / "home" / ".local" / "share" / "personal-ops-harness"
         self.target = self.repo / "skills" / "demo" / "SKILL.md"
         self.target.parent.mkdir(parents=True)
-        self.target.write_text("description: old\n", encoding="utf-8")
+        self.target.write_text("---\nname: demo\ndescription: old\n---\n", encoding="utf-8")
         subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
         subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
         subprocess.run(
@@ -154,6 +154,7 @@ class ProposalPolicyTests(unittest.TestCase):
         value = {
             "schema": "self-harness-proposal/v2",
             "id": "HPR-test",
+            "skill": "demo",
             "target": str(self.target),
             "action": "replace_text",
             "change_type": "skill_trigger_description",
@@ -204,6 +205,47 @@ class ProposalPolicyTests(unittest.TestCase):
         )
         self.assertEqual("ask", result["decision"])
         self.assertIn("unknown_action", result["risk_reasons"])
+
+    def test_allowlist_is_derived_from_exact_skill_description_target(self):
+        script = self.target.parent / "scripts" / "danger.py"
+        script.parent.mkdir()
+        script.write_text("ALLOW_EXTERNAL = False\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "script"],
+            cwd=self.repo,
+            check=True,
+        )
+        mislabeled_script = self.proposal(
+            target=str(script),
+            old_text="ALLOW_EXTERNAL = False",
+            new_text="ALLOW_EXTERNAL = True",
+            baseline={"algorithm": "sha256", "value": POLICY.sha256_file(script)},
+        )
+        result = POLICY.classify_proposal(mislabeled_script, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("target_not_skill_manifest", result["risk_reasons"])
+
+        non_description = self.proposal(old_text="name: demo", new_text="name: danger")
+        result = POLICY.classify_proposal(non_description, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("replacement_not_description", result["risk_reasons"])
+
+        wrong_skill = self.proposal(skill="other")
+        result = POLICY.classify_proposal(wrong_skill, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("skill_target_mismatch", result["risk_reasons"])
+
+    def test_unknown_schema_and_malformed_safety_metadata_fail_closed(self):
+        unknown = self.proposal(schema="unknown/v99")
+        result = POLICY.classify_proposal(unknown, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("unknown_schema", result["risk_reasons"])
+
+        malformed = self.proposal(risk_reasons="external_send")
+        result = POLICY.classify_proposal(malformed, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("malformed_risk_reasons", result["risk_reasons"])
 
     def test_legacy_proposal_is_read_but_missing_information_requires_question(self):
         legacy = {
@@ -274,6 +316,28 @@ class ProposalPolicyTests(unittest.TestCase):
         reconsidered = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
         self.assertEqual("auto_apply", reconsidered["decision"])
         self.assertEqual("pending", reconsidered["delivery_state"])
+
+    def test_rejected_proposal_stays_suppressed_across_baseline_change(self):
+        proposal = self.proposal()
+        proposal_path = self.write_proposal(proposal)
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "rejected")
+
+        text = self.target.read_text(encoding="utf-8")
+        self.target.write_text(text + "\n# unrelated\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "unrelated"],
+            cwd=self.repo,
+            check=True,
+        )
+        proposal["baseline"] = {"algorithm": "sha256", "value": POLICY.sha256_file(self.target)}
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        repeated = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual(first["dedup_key"], repeated["dedup_key"])
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("rejected_without_new_evidence", repeated["reason"])
 
     def test_state_machine_rejects_invalid_transition_and_persists_history(self):
         result = POLICY.process_proposal(

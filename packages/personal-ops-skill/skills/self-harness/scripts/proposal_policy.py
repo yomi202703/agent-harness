@@ -14,6 +14,7 @@ from typing import Any
 
 
 SCHEMA_PROPOSAL = "self-harness-proposal/v2"
+SUPPORTED_PROPOSAL_SCHEMAS = {"self-harness-proposal/v1", SCHEMA_PROPOSAL}
 ALLOWLISTED_ACTIONS = {"replace_text"}
 ALLOWLISTED_CHANGE_TYPES = {"skill_trigger_description"}
 REQUIRED_VALIDATION = {"golden_replay", "skill_validate", "package_tests"}
@@ -76,22 +77,40 @@ def _nonnegative_int(value: Any) -> int:
 
 def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     """Return the v2 view of a proposal without trusting missing legacy fields."""
-    evidence = raw.get("evidence") if isinstance(raw.get("evidence"), dict) else {
+    normalization_risks: set[str] = set()
+    source_schema = raw.get("schema")
+    if source_schema not in SUPPORTED_PROPOSAL_SCHEMAS:
+        normalization_risks.add("unknown_schema")
+    raw_evidence = raw.get("evidence")
+    if "evidence" in raw and not isinstance(raw_evidence, dict):
+        normalization_risks.add("malformed_evidence")
+    evidence = raw_evidence if isinstance(raw_evidence, dict) else {
         "count": raw.get("evidence_count", 0),
         "ids": raw.get("evidence_ids", []),
         "rationale": raw.get("rationale", ""),
     }
-    baseline = raw.get("baseline") if isinstance(raw.get("baseline"), dict) else {
+    raw_baseline = raw.get("baseline")
+    if "baseline" in raw and not isinstance(raw_baseline, dict):
+        normalization_risks.add("malformed_baseline")
+    baseline = raw_baseline if isinstance(raw_baseline, dict) else {
         "algorithm": "sha256",
         "value": raw.get("baseline_sha256", ""),
     }
     validation = raw.get("validation")
     if not isinstance(validation, list):
+        if "validation" in raw:
+            normalization_risks.add("malformed_validation")
         validation = []
+    elif any(not isinstance(item, str) for item in validation):
+        normalization_risks.add("malformed_validation")
     risk_reasons = raw.get("risk_reasons")
     if not isinstance(risk_reasons, list):
+        if "risk_reasons" in raw:
+            normalization_risks.add("malformed_risk_reasons")
         risk_reason = raw.get("risk_reason")
         risk_reasons = [str(risk_reason)] if risk_reason else []
+    elif any(not isinstance(item, str) for item in risk_reasons):
+        normalization_risks.add("malformed_risk_reasons")
     category = str(raw.get("category") or "")
     action = raw.get("action")
     if not action and raw.get("old_text") is not None and raw.get("new_text") is not None:
@@ -101,9 +120,14 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         change_type = "skill_trigger_description"
     evidence_ids = evidence.get("ids", [])
     if not isinstance(evidence_ids, list):
+        normalization_risks.add("malformed_evidence_ids")
         evidence_ids = []
+    elif any(not isinstance(item, str) for item in evidence_ids):
+        normalization_risks.add("malformed_evidence_ids")
     return {
         "schema": SCHEMA_PROPOSAL,
+        "source_schema": str(source_schema or ""),
+        "normalization_risks": sorted(normalization_risks),
         "id": str(raw.get("id") or ""),
         "created_at": str(raw.get("created_at") or ""),
         "skill": str(raw.get("skill") or ""),
@@ -135,7 +159,6 @@ def proposal_dedup_key(proposal: dict[str, Any]) -> str:
         "change_type": normalized["change_type"],
         "old_text": normalized["old_text"],
         "new_text": normalized["new_text"],
-        "baseline": normalized["baseline"],
     }
     return sha256_text(json.dumps(identity, ensure_ascii=False, sort_keys=True))
 
@@ -170,17 +193,52 @@ def _target_is_dirty(target: Path, canonical_root: Path) -> bool | None:
     return bool(proc.stdout.strip())
 
 
+def _manifest_skill(target: Path, canonical_root: Path) -> str | None:
+    try:
+        relative = target.relative_to(canonical_root)
+    except ValueError:
+        return None
+    if len(relative.parts) != 3 or relative.parts[0] != "skills" or relative.parts[2] != "SKILL.md":
+        return None
+    return relative.parts[1]
+
+
+def _frontmatter_description_line(text: str) -> str:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return ""
+    try:
+        closing = next(index for index, line in enumerate(lines[1:], start=1) if line.strip() == "---")
+    except StopIteration:
+        return ""
+    descriptions = [line for line in lines[1:closing] if line.startswith("description: ")]
+    return descriptions[0] if len(descriptions) == 1 and descriptions[0] != "description: " else ""
+
+
+def _is_description_replacement(old_text: str, new_text: str, target_text: str) -> bool:
+    if old_text != _frontmatter_description_line(target_text):
+        return False
+    if "\n" in new_text or "\r" in new_text:
+        return False
+    return new_text == _frontmatter_description_line(f"---\n{new_text}\n---\n")
+
+
 def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[str, Any]:
     """Classify without applying. Anything outside the narrow allowlist asks."""
     proposal = normalize_proposal(raw)
     root = Path(canonical_root).expanduser().resolve()
     target = Path(proposal["target"]).expanduser().resolve() if proposal["target"] else root
-    reasons = set(proposal["risk_reasons"])
+    reasons = set(proposal["risk_reasons"]) | set(proposal["normalization_risks"])
+    manifest_skill = _manifest_skill(target, root)
 
     if not proposal["target"]:
         reasons.add("missing_target")
     elif not _inside(target, root / "skills"):
         reasons.add("unmanaged_target")
+    if manifest_skill is None:
+        reasons.add("target_not_skill_manifest")
+    elif proposal["skill"] != manifest_skill:
+        reasons.add("skill_target_mismatch")
     if proposal["action"] not in ALLOWLISTED_ACTIONS:
         reasons.add("unknown_action")
     if proposal["change_type"] not in ALLOWLISTED_CHANGE_TYPES:
@@ -194,10 +252,13 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
     if not target.is_file():
         reasons.add("missing_target_file")
     else:
+        target_text = target.read_text(encoding="utf-8")
         if proposal["baseline"]["value"] and sha256_file(target) != proposal["baseline"]["value"]:
             reasons.add("baseline_mismatch")
-        if not proposal["old_text"] or target.read_text(encoding="utf-8").count(proposal["old_text"]) != 1:
+        if not proposal["old_text"] or target_text.count(proposal["old_text"]) != 1:
             reasons.add("replacement_not_unique")
+        if not _is_description_replacement(proposal["old_text"], proposal["new_text"], target_text):
+            reasons.add("replacement_not_description")
         dirty = _target_is_dirty(target, root)
         if dirty is True:
             reasons.add("dirty_target")
