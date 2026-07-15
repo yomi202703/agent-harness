@@ -19,3 +19,11 @@ Of the guard's four checks, two were inert under the shipped registration. The w
 The one capability worth salvaging is that classifier's wrapper piercing, which sees through `ssh`, `bash -c`, and `docker exec` to a depth native string patterns cannot reach. If wanted, it should be vendored into this harness deliberately under its own ADR rather than left as an unmanaged orphan.
 
 `agent-harness` is canonical for both runtime surfaces going forward. `harnessctl probe` returns ok and `audit` reports no drift after the removal.
+
+## 2026-07-15 (correction: the residue included the quota scripts)
+
+The Removed and Retained lists above cover the settings blocks and the three hook scripts, and are correct on both. They are not the whole residue. The same accident also left `statusline.py` and `agent-quota.py`, upstream's under Apache-2.0 like the three, and those two were retained rather than removed: `9e22236` folded them into `harness/quota/`, where they are this repository's live quota surfaces. A reader of this file alone would take `permissions` for the only thing kept from upstream. Two files of upstream code were kept as well, and they are the part still running.
+
+The `statusLine` sentence above is that gap in miniature. This entry verified that the `statusLine` block was identical to the upstream template, then reverted the `_python` shim to plain `python3` without asking where the script that block names had come from. It had come from the same place.
+
+Nothing above is withdrawn. The three scripts named are the three that were removed, they were byte-identical as recorded, and the quota pair was never in that set. The provenance of those two, the verification against the research clone, and the settled attribution policy are recorded in the statusline-consolidation topic; both files now carry a provenance line. The origin index is `_dev/sources.md`.

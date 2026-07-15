@@ -1,3 +1,4 @@
+# Derived from github.com/yzhao062/anywhere-agents (Apache-2.0)
 """Claude Code statusLine: show session context pressure + Claude/Codex quota.
 
 Claude data: v2.1.80+ injects `rate_limits` into statusLine stdin JSON for

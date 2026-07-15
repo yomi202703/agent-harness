@@ -1,3 +1,4 @@
+# Derived from github.com/yzhao062/anywhere-agents (Apache-2.0)
 """Cross-agent quota: show Claude 5h / 7d and Codex 7d remaining from disk.
 
 Runs in any terminal, in either agent's session. This is the symmetric,
