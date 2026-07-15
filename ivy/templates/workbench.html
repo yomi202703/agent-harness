@@ -1564,6 +1564,10 @@
   }
   function showLeafActive(n){
     n.ts.forEach(function(k){ if (tabEls[k]) tabEls[k].style.display = (k === n.act) ? '' : 'none'; });
+    // 端末タブを表示した瞬間に fit ── display:none 中は xterm がサイズ0で描けず、切替時に古い/空のまま
+    // 見える(反映が遅れる)。表示直後に fit を呼んで即再レイアウト+再描画させる。
+    var ae = tabEls[n.act];
+    if (ae && ae._ivyTerm && ae._ivyTerm.fit) setTimeout(function(){ try { ae._ivyTerm.fit(); } catch (e) {} }, 0);
   }
   function renderStrip(n){
     n._bar.innerHTML = '';
@@ -2095,20 +2099,24 @@
   }
   /* ── 下部端末パネル(P2)── Cmd+J 開閉 + ヘッダ action + リサイズ。端末は下部にオンデマンドで開く。 */
   function saveLayout(){ try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {} }
+  // 端末名は毎回ユニーク(page load 毎の nonce + 連番)── 固定名だと de-tmux の同名 PTY を冪等再利用して
+  // 前の claude プロセスに再接続してしまう(owner「毎回 clean を」)。ユニーク名なら必ず新規シェルが立つ。
+  var TERM_NONCE = Math.random().toString(36).slice(2, 7);
+  function freshTermName(){ return 'sh' + TERM_NONCE + (++_termN); }
   function bottomActiveLeaf(){
     return (curLeaf && regionOf(curLeaf) === regionBottom) ? curLeaf : firstLeafIn(regionBottom);
   }
   function toggleBottom(){
-    if (!layB) { openTerminal('main', '▤ claude', null, true); layout.bottomHidden = false; }  // 端末が無ければ1本開く
+    if (!layB) { newBottomTerminal(); }   // 端末が無ければ clean な素シェルを1本(claude は自分で打つ)
     else { layout.bottomHidden = (layout.bottomHidden !== true) ? true : false; }
     applyBottomVisibility(); saveLayout();
     if (!layout.bottomHidden){ var lf = bottomActiveLeaf(); if (lf) setCurLeaf(lf); }
   }
-  function newBottomTerminal(){ layout.bottomHidden = false; openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); }
+  function newBottomTerminal(){ layout.bottomHidden = false; openTerminal(freshTermName(), '▤ 端末 ' + _termN); }  // claude 自動起動しない
   function splitBottomTerminal(){   // Cursor の端末 split = 新しいシェルを横に(既存端末の複製ではない)
     var lf = bottomActiveLeaf();
     if (!lf){ newBottomTerminal(); return; }
-    var name = 'sh' + (++_termN), key = 'term:' + name;
+    var name = freshTermName(), key = 'term:' + name;
     tabs[key] = {type: 'term', name: name, title: '▤ 端末 ' + _termN, key: key, cwd: null, claude: false};
     renderTabBody(tabs[key]);
     var nl = {leaf: 1, ts: [key], act: key};
@@ -2145,7 +2153,7 @@
   /* 常設 claude 端末 ── server が新規 session の初回だけ hook つき claude を投入する。タブ見出しは
      入力待ち(waiting)で glow(下の pollTermStates)。素シェル端末(termBtn)とは別枠(端末名 c<N>)。 */
   function openClaudeTerminal(){ openTerminal('c' + (++_claudeN), '✳ claude ' + _claudeN, null, true); }
-  document.getElementById('termBtn').addEventListener('click', function(){ openTerminal('sh' + (++_termN), '▤ 端末 ' + _termN); });
+  document.getElementById('termBtn').addEventListener('click', function(){ layout.bottomHidden = false; openTerminal(freshTermName(), '▤ 端末 ' + _termN); });
   var _claudeBtn = document.getElementById('claudeTermBtn');
   if (_claudeBtn) _claudeBtn.addEventListener('click', openClaudeTerminal);
 
