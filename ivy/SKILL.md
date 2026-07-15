@@ -46,4 +46,4 @@ Ivy は人の意思決定面(注記画面)と AI の実行プール(ADE 画面)�
 - 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
-- ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 人間端末(main/ws-*)= in-process PTY(templates/terminal.py・tmux 退役 2026-07-15)、ADE worker 端末(ade-*)= tmux(daemon 所有・Task#8 まで延命)、worker = `claude` CLI、orca 実行系 = ade/vendor/ の逐語 vendoring(改変禁止・翻訳は vendor の外)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
+- ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 人間端末(main/ws-*)= in-process PTY(templates/terminal.py)、ADE worker 端末(ade-*)= tmux(daemon 所有)、worker = `claude` CLI、orca 実行系 = ade/vendor/ の逐語 vendoring(改変禁止・翻訳は vendor の外)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
