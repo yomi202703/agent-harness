@@ -4,7 +4,7 @@
 - One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
 - Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
 - Skill `_dev/` state remains protected by the pre-install hash gate.
-- Full isolated-HOME install, probe, rollback, and two-clone Git transport pass as part of the eighteen-test suite.
+- Full isolated-HOME install, probe, rollback, status-line dependency check, and two-clone Git transport pass as part of the nineteen-test suite.
 - The mac-main live runtime was transactionally cut over as group `20260715T154510-42485180`.
 - Fresh Claude and Codex processes discover global guidance. Lifecycle hooks from both clients write personal-ops telemetry.
 - Codex CLI was upgraded from `0.139.0` to `0.144.4`; the harness probe now guards that empirically required minimum.

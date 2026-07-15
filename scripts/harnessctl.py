@@ -413,13 +413,47 @@ class HarnessManager:
             if not path.is_file():
                 failures.append(f"missing {path}")
         try:
-            read_json(self.home / ".claude" / "settings.json", {})
+            claude_settings = read_json(self.home / ".claude" / "settings.json", {})
             read_json(self.home / ".codex" / "hooks.json", {})
             config = self.home / ".codex" / "config.toml"
             if config.is_file() and config.read_text(encoding="utf-8").strip():
                 tomllib.loads(config.read_text(encoding="utf-8"))
         except (SkillError, tomllib.TOMLDecodeError) as error:
             failures.append(str(error))
+            claude_settings = {}
+        status_line = claude_settings.get("statusLine")
+        if isinstance(status_line, dict) and status_line.get("type") == "command":
+            command = status_line.get("command")
+            if not isinstance(command, str) or not command.strip():
+                failures.append("claude statusLine command is empty")
+            else:
+                sample = json.dumps(
+                    {
+                        "model": {"display_name": "harness-probe"},
+                        "workspace": {"current_dir": str(self.repo)},
+                        "context_window": {"used_percentage": 0},
+                    }
+                )
+                try:
+                    result = subprocess.run(
+                        command,
+                        shell=True,
+                        executable="/bin/sh",
+                        input=sample,
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                        timeout=5,
+                        env={**os.environ, "HOME": str(self.home)},
+                    )
+                    if result.returncode:
+                        detail = (result.stderr or result.stdout).strip().splitlines()
+                        suffix = f": {detail[0]}" if detail else ""
+                        failures.append(
+                            f"claude statusLine command failed with {result.returncode}{suffix}"
+                        )
+                except subprocess.TimeoutExpired:
+                    failures.append("claude statusLine command timed out after 5 seconds")
         bad = [row for row in self.audit() if row["status"] not in GOOD_STATUSES]
         failures.extend(f"{row['target']}/{row['name']}={row['status']}" for row in bad)
         if check_binaries:

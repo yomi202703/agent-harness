@@ -73,6 +73,33 @@ class HarnessE2ETest(unittest.TestCase):
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])
             self.assertFalse((home / ".codex" / "hooks.json").exists())
 
+    def test_probe_reports_broken_claude_status_line(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            state = root / "state"
+            settings = home / ".claude" / "settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(
+                json.dumps(
+                    {
+                        "statusLine": {
+                            "type": "command",
+                            "command": '"$HOME/.claude/hooks/missing"',
+                        }
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            manager = harnessctl.HarnessManager(
+                ROOT, home=home, state_root=state, machine="mac-main"
+            )
+            manager.install(replace=True, retire_legacy=True, dry_run=False)
+            self.assertTrue(
+                any("statusLine command failed" in failure for failure in manager.probe())
+            )
+
     def test_git_transport_is_fast_forward_only_and_refuses_dirty_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
