@@ -1367,7 +1367,7 @@
       localStorage.setItem(TABS_KEY, JSON.stringify({
         defs: Object.keys(tabs).map(function(k){ var t = tabs[k];
           return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path, name: t.name}; }),
-        lay: stripLay(lay)
+        lay: stripLay(lay), layB: stripLay(layB)
       }));
     } catch (e) {}
     try { renderOpenEditors(); updateTimeline(); updateOutline(); updateProblems(); } catch (e) {}   // E-lite/Phase6a: タブ変化で追随
@@ -1745,6 +1745,8 @@
       raw.defs.filter(function(t){ return !DROP[t.type]; })
         .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); });
       lay = raw.lay || null;
+      layB = raw.layB || null;   // bottom 領域も復元 ── 端末 def は上で drop 済みなので normalize が畳む
+                                 // (端末は reload をまたがない・下部へ移した file 等は復元される)
     } else if (!window.IVY_SCOPE) {
       // 旧形式(ivy-tabs: 平タブ列・scope 以前)からの移行 ── 1 leaf に流し込む。
       // scope 付き URL では移行しない(別 repo で開いたタブが漏れてくる)。
