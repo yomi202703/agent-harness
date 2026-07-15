@@ -1,5 +1,6 @@
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -25,6 +26,23 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertIn('name = "implementer"', rendered)
         self.assertIn("developer_instructions = ", rendered)
         self.assertIn('model = "gpt-5.6-terra"', rendered)
+
+    def test_runtime_render_uses_machine_overlay_and_isolated_home(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            home = Path(temporary) / "home"
+            out = Path(temporary) / "out"
+            context = render_harness.machine_context("mac-main", home=home)
+            values = render_harness.runtime_expected(out, context)
+            hooks = values[out / "codex-hooks.json"]
+            self.assertIn("--device mac-main", hooks)
+            self.assertIn(str(home / "personal-ops"), hooks)
+            self.assertIn(str(render_harness.ROOT), hooks)
+
+    def test_secret_scanner_rejects_known_token_shapes(self):
+        self.assertTrue(render_harness.contains_secret("sk-FAKE"))
+        self.assertTrue(render_harness.contains_secret({"api_key": "plain-value"}))
+        self.assertFalse(render_harness.contains_secret("{env:OPENAI_API_KEY}"))
+        self.assertFalse(render_harness.contains_secret({"api_key": "{env:OPENAI_API_KEY}"}))
 
 
 if __name__ == "__main__":

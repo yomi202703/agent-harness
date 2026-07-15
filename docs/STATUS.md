@@ -1,8 +1,8 @@
 # Current status
 
-- The canonical harness contains exact Claude global guidance and a generated Codex adapter.
-- Seven Claude typed agents generate seven Codex custom-agent TOML files.
-- Twenty-seven shared skills pass strict skill-creator validation.
-- Sixteen skill `_dev/` directories and other declared runtime-local paths are protected by pre-install hash gates.
-- Codex personal-ops lifecycle hooks are implemented and the personal-ops suite has 36 passing tests.
-- Runtime surfaces remain on the pre-migration layout until the final transactional cutover.
+- Exact Claude global guidance, seven typed agents, and twenty-seven skills are shared with Codex through generated adapters.
+- One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
+- Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
+- Skill `_dev/` state remains protected by the pre-install hash gate.
+- Full isolated-HOME install, probe, and rollback pass as part of the sixteen-test suite.
+- The mac-main live runtime is ready for transactional cutover.

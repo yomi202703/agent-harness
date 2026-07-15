@@ -23,8 +23,14 @@ from typing import Any, Iterable
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
 
 
-def expand_path(value: str) -> Path:
-    return Path(os.path.expandvars(os.path.expanduser(value))).resolve()
+def expand_path(value: str, home: Path | None = None) -> Path:
+    """Expand a registry path, optionally against an isolated HOME."""
+    expanded = os.path.expandvars(value)
+    if home is not None and (expanded == "~" or expanded.startswith("~/")):
+        expanded = str(home) + expanded[1:]
+    else:
+        expanded = os.path.expanduser(expanded)
+    return Path(expanded).resolve()
 
 
 def lexists(path: Path) -> bool:
@@ -82,18 +88,24 @@ class SkillError(RuntimeError):
 
 
 class Manager:
-    def __init__(self, repo: Path, state_root: Path | None = None) -> None:
+    def __init__(
+        self,
+        repo: Path,
+        state_root: Path | None = None,
+        home: Path | None = None,
+    ) -> None:
         self.repo = repo.resolve()
+        self.home = (home or Path.home()).resolve()
         registry_path = self.repo / "registry.toml"
         if not registry_path.is_file():
             raise SkillError(f"registry missing: {registry_path}")
         self.registry = tomllib.loads(registry_path.read_text(encoding="utf-8"))
         self.targets = {
-            name: expand_path(config["root"])
+            name: expand_path(config["root"], self.home)
             for name, config in self.registry.get("targets", {}).items()
         }
         self.inventory_roots = {
-            name: expand_path(value)
+            name: expand_path(value, self.home)
             for name, value in self.registry.get("inventory_roots", {}).items()
         }
         self.skills = {
@@ -111,7 +123,8 @@ class Manager:
             state_root
             or expand_path(
                 os.environ.get("AGENT_HARNESS_STATE")
-                or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness")
+                or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness"),
+                self.home,
             )
         )
 

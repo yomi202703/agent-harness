@@ -1,0 +1,22 @@
+version = 1
+
+[[hooks]]
+id = "personal-ops"
+script = "packages/personal-ops-skill/skills/stream/scripts/hook_collect.py"
+claude_events = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"]
+codex_events = ["SessionStart", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop"]
+args = [
+  "--event", "{event}",
+  "--surface", "{surface}",
+  "--home", "{personal_ops_home}",
+  "--telemetry-home", "{telemetry_home}",
+  "--device", "{device}",
+]
+default_timeout = 5
+
+[hooks.timeouts]
+Stop = 10
+SessionEnd = 10
+
+[hooks.status_messages]
+SessionStart = "Loading personal operations context"

@@ -9,10 +9,11 @@ on-disk state. Never replace a runtime skill while protected state is absent
 from or differs from the canonical skill. Run `adopt-state` first; a mismatch
 is a hard stop.
 
-Use `python3 scripts/skillctl.py` for inventory, validation, installation,
-auditing, adoption, and rollback. Every mutation must support a dry run, keep a
+Use `python3 scripts/skillctl.py` for skill inventory and adoption, and
+`python3 scripts/harnessctl.py` for full render, install, audit, probe, Git
+transport, and rollback. Every mutation must support a dry run, keep a
 transaction backup, and fail on an unmanaged collision unless replacement was
-explicitly requested.
+explicitly requested. Git pull is fast-forward only and requires a clean tree.
 
 Keep each installed skill as a flat directory package with one root
 `SKILL.md`. Do not symlink an individual `SKILL.md`, and do not add nested
@@ -25,4 +26,6 @@ registry. Run `python3 scripts/skillctl.py validate --all` after changing skill
 content or paths.
 
 Never commit credentials, transcripts, telemetry, runtime state, or private
-datasets. Store transaction state under `~/.local/state/agent-harness`.
+datasets. Canonical hook and MCP config must remain secret-free. Put per-PC
+paths and device names in `harness/machines/`; store rendered and transaction
+state under `~/.local/state/agent-harness`.

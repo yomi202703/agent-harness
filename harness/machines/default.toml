@@ -1,0 +1,5 @@
+version = 1
+device = "auto"
+python = "python3"
+personal_ops_home = "{home}/personal-ops"
+telemetry_home = "{home}/.local/share/personal-ops-telemetry"

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install and audit the shared Claude and Codex harness transactionally."""
+"""Render, install, audit, sync, and roll back the shared agent harness."""
 
 from __future__ import annotations
 
@@ -7,14 +7,23 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tomllib
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-from skillctl import Manager, SkillError, expand_path, lexists, remove_path
+import render_harness
+from skillctl import Manager, SkillError, expand_path, lexists
+
+
+GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "not-managed"}
+MCP_BEGIN = "# BEGIN agent-harness managed MCP"
+MCP_END = "# END agent-harness managed MCP"
 
 
 @dataclass(frozen=True)
@@ -24,14 +33,107 @@ class SurfaceEntry:
     dest: Path
 
 
+def read_json(path: Path, default: Any) -> Any:
+    if not path.is_file():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise SkillError(f"invalid JSON: {path}: {error}") from error
+
+
+def hook_commands(group: dict[str, Any]) -> list[str]:
+    return [
+        str(hook.get("command", ""))
+        for hook in group.get("hooks", [])
+        if isinstance(hook, dict)
+    ]
+
+
+def managed_hook_group(group: dict[str, Any]) -> bool:
+    commands = hook_commands(group)
+    return any(
+        "AGENT_HARNESS_HOOK=" in command
+        or (
+            "hook_collect.py" in command
+            and ("personal-ops-skill" in command or "/stream/scripts/" in command)
+        )
+        for command in commands
+    )
+
+
+def merge_hooks(settings: dict[str, Any], fragment: dict[str, Any]) -> dict[str, Any]:
+    result = json.loads(json.dumps(settings))
+    hooks = result.setdefault("hooks", {})
+    for event in set(hooks) | set(fragment.get("hooks", {})):
+        preserved = [
+            group
+            for group in hooks.get(event, [])
+            if isinstance(group, dict) and not managed_hook_group(group)
+        ]
+        managed = fragment.get("hooks", {}).get(event, [])
+        combined = preserved + managed
+        if combined:
+            hooks[event] = combined
+        else:
+            hooks.pop(event, None)
+    return result
+
+
+def managed_hook_projection(settings: dict[str, Any]) -> dict[str, Any]:
+    hooks: dict[str, Any] = {}
+    for event, groups in settings.get("hooks", {}).items():
+        selected = [group for group in groups if isinstance(group, dict) and managed_hook_group(group)]
+        if selected:
+            hooks[event] = selected
+    return {"hooks": hooks}
+
+
+def replace_managed_mcp_block(text: str, block: str) -> str:
+    pattern = re.compile(
+        rf"(?ms)^\s*{re.escape(MCP_BEGIN)}\n.*?^\s*{re.escape(MCP_END)}\n?"
+    )
+    stripped = pattern.sub("", text).rstrip()
+    if not block.strip():
+        return stripped + ("\n" if stripped else "")
+    suffix = f"{MCP_BEGIN}\n{block.rstrip()}\n{MCP_END}\n"
+    return (stripped + "\n\n" if stripped else "") + suffix
+
+
 class HarnessManager:
-    def __init__(self, repo: Path, home: Path | None = None, state_root: Path | None = None) -> None:
+    def __init__(
+        self,
+        repo: Path,
+        home: Path | None = None,
+        state_root: Path | None = None,
+        machine: str | None = None,
+    ) -> None:
         self.repo = repo.resolve()
         self.home = (home or Path.home()).resolve()
-        self.state_root = state_root or expand_path(
-            os.environ.get("AGENT_HARNESS_STATE", "~/.local/state/agent-harness")
+        self.state_root = (
+            state_root
+            or expand_path(
+                os.environ.get("AGENT_HARNESS_STATE", "~/.local/state/agent-harness"),
+                self.home,
+            )
+        ).resolve()
+        self.machine = machine or os.environ.get("AGENT_HARNESS_MACHINE") or "default"
+        self.skills = Manager(self.repo, self.state_root, self.home)
+        self.render_dir = (
+            self.state_root
+            / "rendered"
+            / self.machine
+            / (dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8])
         )
-        self.skills = Manager(self.repo, self.state_root)
+        try:
+            context = render_harness.machine_context(
+                self.machine, repo=self.repo, home=self.home
+            )
+            render_harness.write_values(
+                render_harness.runtime_expected(self.render_dir, context)
+            )
+        except (ValueError, KeyError, tomllib.TOMLDecodeError) as error:
+            raise SkillError(f"render failed: {error}") from error
 
     def entries(self) -> list[SurfaceEntry]:
         result = [
@@ -47,46 +149,139 @@ class HarnessManager:
             ),
             SurfaceEntry(
                 "codex/hooks",
-                self.repo / "harness" / "hooks" / "codex" / "hooks.json",
+                self.render_dir / "codex-hooks.json",
                 self.home / ".codex" / "hooks.json",
             ),
         ]
         for source in sorted((self.repo / "harness" / "agents" / "claude").glob("*.md")):
-            result.append(SurfaceEntry(f"claude/agent/{source.stem}", source, self.home / ".claude" / "agents" / source.name))
+            result.append(
+                SurfaceEntry(
+                    f"claude/agent/{source.stem}",
+                    source,
+                    self.home / ".claude" / "agents" / source.name,
+                )
+            )
         for source in sorted((self.repo / "harness" / "agents" / "codex").glob("*.toml")):
-            result.append(SurfaceEntry(f"codex/agent/{source.stem}", source, self.home / ".codex" / "agents" / source.name))
+            result.append(
+                SurfaceEntry(
+                    f"codex/agent/{source.stem}",
+                    source,
+                    self.home / ".codex" / "agents" / source.name,
+                )
+            )
         return result
 
-    def _new_transaction(self, operation: str) -> tuple[str, Path, dict]:
+    def _new_transaction(self, operation: str) -> tuple[str, Path, dict[str, Any]]:
         transaction_id = dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         txdir = self.state_root / "transactions" / transaction_id
         return transaction_id, txdir, {"id": transaction_id, "operation": operation, "actions": []}
 
     @staticmethod
-    def _restore(actions: list[dict]) -> None:
+    def _restore(actions: list[dict[str, Any]]) -> None:
         Manager._restore_actions(actions)
+
+    @staticmethod
+    def _same_content(source: Path, dest: Path) -> bool:
+        try:
+            return source.is_file() and dest.is_file() and source.read_bytes() == dest.read_bytes()
+        except OSError:
+            return False
+
+    def _surface_status(self, entry: SurfaceEntry) -> str:
+        if not lexists(entry.dest):
+            return "missing"
+        if entry.dest.is_symlink() and not entry.dest.exists():
+            return "broken"
+        if entry.dest.is_symlink() and self._same_content(entry.source, entry.dest):
+            return "ok-link"
+        return "drift"
+
+    @staticmethod
+    def _backup_and_write(
+        dest: Path,
+        text: str,
+        *,
+        backup: Path,
+        manifest: dict[str, Any],
+        mode: int | None = None,
+    ) -> None:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        saved: Path | None = None
+        if lexists(dest):
+            saved = backup
+            saved.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(dest), str(saved))
+        manifest["actions"].append({"dest": str(dest), "backup": str(saved) if saved else None})
+        temporary = dest.parent / f".{dest.name}.write-{uuid.uuid4().hex[:8]}"
+        temporary.write_text(text, encoding="utf-8")
+        if mode is not None:
+            temporary.chmod(mode)
+        os.replace(temporary, dest)
+
+    def _mutable_expected(self) -> tuple[dict[str, Any], dict[str, Any], str, list[str]]:
+        claude_hooks = read_json(self.render_dir / "claude-hooks.json", {"hooks": {}})
+        claude_mcp = read_json(self.render_dir / "claude-mcp.json", {"mcpServers": {}})
+        codex_mcp = (self.render_dir / "codex-mcp.toml").read_text(encoding="utf-8")
+        manifest = read_json(self.render_dir / "manifest.json", {})
+        return claude_hooks, claude_mcp, codex_mcp, manifest.get("managed_mcp", [])
 
     def install_surfaces(self, *, replace: bool, dry_run: bool) -> tuple[str | None, list[str]]:
         entries = self.entries()
         for entry in entries:
             if not entry.source.is_file():
                 raise SkillError(f"surface source missing: {entry.source}")
-            if entry.dest.is_symlink() and entry.dest.exists() and entry.dest.resolve() == entry.source.resolve():
+            if self._surface_status(entry) == "ok-link":
                 continue
             if lexists(entry.dest) and not replace:
                 raise SkillError(f"collision: {entry.dest}; rerun with --replace")
+
+        claude_hooks, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
+        settings_path = self.home / ".claude" / "settings.json"
+        settings = read_json(settings_path, {})
+        merged_settings = merge_hooks(settings, claude_hooks)
+        settings_changed = merged_settings != settings
+
+        claude_state_path = self.home / ".claude.json"
+        claude_state = read_json(claude_state_path, {})
+        merged_claude_state = json.loads(json.dumps(claude_state))
+        mcp_changed = False
+        if managed_mcp:
+            servers = merged_claude_state.setdefault("mcpServers", {})
+            for name in managed_mcp:
+                desired = claude_mcp["mcpServers"][name]
+                if name in servers and servers[name] != desired and not replace:
+                    raise SkillError(f"Claude MCP collision: {name}; rerun with --replace")
+                if servers.get(name) != desired:
+                    servers[name] = desired
+                    mcp_changed = True
+
+        codex_config_path = self.home / ".codex" / "config.toml"
+        codex_config = codex_config_path.read_text(encoding="utf-8") if codex_config_path.is_file() else ""
+        merged_codex_config = replace_managed_mcp_block(codex_config, codex_mcp)
+        codex_mcp_changed = merged_codex_config != codex_config
+        try:
+            if merged_codex_config.strip():
+                tomllib.loads(merged_codex_config)
+        except tomllib.TOMLDecodeError as error:
+            raise SkillError(f"Codex MCP merge produced invalid TOML: {error}") from error
+
         messages = [
             f"OK {entry.label} already linked"
-            if entry.dest.is_symlink() and entry.dest.exists() and entry.dest.resolve() == entry.source.resolve()
+            if self._surface_status(entry) == "ok-link"
             else f"LINK {entry.label} -> {entry.source}"
             for entry in entries
         ]
+        messages.append("MERGE claude/settings hooks" if settings_changed else "OK claude/settings hooks")
+        if managed_mcp:
+            messages.append("MERGE claude MCP" if mcp_changed else "OK claude MCP")
+            messages.append("MERGE codex MCP" if codex_mcp_changed else "OK codex MCP")
         if dry_run:
             return None, messages
+
         transaction_id, txdir, manifest = self._new_transaction("install-surfaces")
         try:
             for entry in entries:
-                if entry.dest.is_symlink() and entry.dest.exists() and entry.dest.resolve() == entry.source.resolve():
+                if self._surface_status(entry) == "ok-link":
                     continue
                 entry.dest.parent.mkdir(parents=True, exist_ok=True)
                 backup = None
@@ -100,6 +295,29 @@ class HarnessManager:
                 temporary = entry.dest.parent / f".{entry.dest.name}.link-{uuid.uuid4().hex[:8]}"
                 os.symlink(entry.source, temporary)
                 os.replace(temporary, entry.dest)
+            if settings_changed:
+                self._backup_and_write(
+                    settings_path,
+                    json.dumps(merged_settings, ensure_ascii=False, indent=2) + "\n",
+                    backup=txdir / "backups" / "claude" / "settings.json",
+                    manifest=manifest,
+                )
+            if mcp_changed:
+                self._backup_and_write(
+                    claude_state_path,
+                    json.dumps(merged_claude_state, ensure_ascii=False, indent=2) + "\n",
+                    backup=txdir / "backups" / "claude" / "state.json",
+                    manifest=manifest,
+                    mode=0o600,
+                )
+            if codex_mcp_changed:
+                self._backup_and_write(
+                    codex_config_path,
+                    merged_codex_config,
+                    backup=txdir / "backups" / "codex" / "config.toml",
+                    manifest=manifest,
+                    mode=0o600,
+                )
             txdir.mkdir(parents=True, exist_ok=True)
             (txdir / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -118,6 +336,9 @@ class HarnessManager:
         )
         if render.returncode:
             raise SkillError("generated harness is stale; run scripts/render_harness.py")
+        validation = self.skills.validate()
+        if validation:
+            raise SkillError("skill validation failed: " + json.dumps(validation, ensure_ascii=False))
         skill_tx, skill_messages = self.skills.install(
             replace=replace,
             retire_legacy=retire_legacy,
@@ -156,21 +377,78 @@ class HarnessManager:
     def audit(self) -> list[dict[str, str]]:
         rows = self.skills.audit()
         for entry in self.entries():
-            if not lexists(entry.dest):
-                status = "missing"
-            elif entry.dest.is_symlink() and not entry.dest.exists():
-                status = "broken"
-            elif entry.dest.is_symlink() and entry.dest.resolve() == entry.source.resolve():
-                status = "ok-link"
-            else:
-                status = "drift"
-            rows.append({"target": "surface", "name": entry.label, "status": status})
+            rows.append({"target": "surface", "name": entry.label, "status": self._surface_status(entry)})
+        claude_hooks, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
+        settings = read_json(self.home / ".claude" / "settings.json", {})
+        hook_status = "ok-merge" if managed_hook_projection(settings) == claude_hooks else "drift"
+        rows.append({"target": "surface", "name": "claude/settings-hooks", "status": hook_status})
+        if managed_mcp:
+            state = read_json(self.home / ".claude.json", {})
+            desired = claude_mcp.get("mcpServers", {})
+            actual = state.get("mcpServers", {})
+            status = "ok-merge" if all(actual.get(name) == desired[name] for name in managed_mcp) else "drift"
+            rows.append({"target": "surface", "name": "claude/mcp", "status": status})
+            codex_text = (self.home / ".codex" / "config.toml").read_text(encoding="utf-8") if (self.home / ".codex" / "config.toml").is_file() else ""
+            status = "ok-merge" if replace_managed_mcp_block("", codex_mcp).strip() in codex_text else "drift"
+            rows.append({"target": "surface", "name": "codex/mcp", "status": status})
+        else:
+            rows.append({"target": "surface", "name": "mcp", "status": "not-managed"})
         return rows
+
+    def probe(self, *, check_binaries: bool = False) -> list[str]:
+        failures: list[str] = []
+        for path in (
+            self.home / ".claude" / "CLAUDE.md",
+            self.home / ".codex" / "AGENTS.md",
+            self.home / ".codex" / "hooks.json",
+        ):
+            if not path.is_file():
+                failures.append(f"missing {path}")
+        try:
+            read_json(self.home / ".claude" / "settings.json", {})
+            read_json(self.home / ".codex" / "hooks.json", {})
+            config = self.home / ".codex" / "config.toml"
+            if config.is_file() and config.read_text(encoding="utf-8").strip():
+                tomllib.loads(config.read_text(encoding="utf-8"))
+        except (SkillError, tomllib.TOMLDecodeError) as error:
+            failures.append(str(error))
+        bad = [row for row in self.audit() if row["status"] not in GOOD_STATUSES]
+        failures.extend(f"{row['target']}/{row['name']}={row['status']}" for row in bad)
+        if check_binaries:
+            for command in ("claude", "codex"):
+                result = subprocess.run([command, "--version"], text=True, capture_output=True, check=False)
+                if result.returncode:
+                    failures.append(f"{command} --version failed")
+        return failures
+
+
+def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
+    repo = repo.resolve()
+    status = subprocess.run(
+        ["git", "status", "--porcelain"], cwd=repo, text=True, capture_output=True, check=True
+    ).stdout
+    branch = subprocess.run(
+        ["git", "branch", "--show-current"], cwd=repo, text=True, capture_output=True, check=True
+    ).stdout.strip()
+    if action == "status":
+        return [f"branch={branch}", f"dirty={'yes' if status else 'no'}"]
+    if status:
+        raise SkillError("sync requires a clean worktree")
+    command = ["git", "pull", "--ff-only"] if action == "pull" else ["git", "push"]
+    if dry_run:
+        return ["DRY-RUN " + " ".join(command)]
+    result = subprocess.run(command, cwd=repo, text=True, capture_output=True, check=False)
+    if result.returncode:
+        raise SkillError((result.stderr or result.stdout).strip())
+    return [(result.stdout or result.stderr).strip() or "OK"]
 
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
+    result.add_argument("--home", type=Path)
+    result.add_argument("--state-root", type=Path)
+    result.add_argument("--machine")
     sub = result.add_subparsers(dest="command", required=True)
     install = sub.add_parser("install")
     install.add_argument("--replace", action="store_true")
@@ -179,14 +457,23 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("audit")
     rollback = sub.add_parser("rollback")
     rollback.add_argument("transaction_id")
-    sub.add_parser("doctor")
+    doctor = sub.add_parser("doctor")
+    doctor.add_argument("--source-only", action="store_true")
+    probe = sub.add_parser("probe")
+    probe.add_argument("--check-binaries", action="store_true")
+    sync = sub.add_parser("sync")
+    sync.add_argument("action", choices=("status", "pull", "push"))
+    sync.add_argument("--dry-run", action="store_true")
     return result
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
-        manager = HarnessManager(args.repo)
+        if args.command == "sync":
+            print("\n".join(git_sync(args.repo, args.action, args.dry_run)))
+            return 0
+        manager = HarnessManager(args.repo, args.home, args.state_root, args.machine)
         if args.command == "install":
             txid, messages = manager.install(
                 replace=args.replace,
@@ -200,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
             rows = manager.audit()
             for row in rows:
                 print(" ".join(f"{key}={value}" for key, value in row.items()))
-            if any(row["status"] not in {"ok-link", "ok-copy"} for row in rows):
+            if any(row["status"] not in GOOD_STATUSES for row in rows):
                 return 1
         elif args.command == "rollback":
             print("\n".join(manager.rollback(args.transaction_id)))
@@ -211,13 +498,28 @@ def main(argv: list[str] | None = None) -> int:
             )
             if render.returncode:
                 return render.returncode
+            validation = manager.skills.validate()
+            if validation:
+                print(json.dumps(validation, ensure_ascii=False, indent=2), file=sys.stderr)
+                return 1
+            if args.source_only:
+                print("SOURCE valid")
+                return 0
             rows = manager.audit()
             counts: dict[str, int] = {}
             for row in rows:
                 counts[row["status"]] = counts.get(row["status"], 0) + 1
             print("AUDIT " + " ".join(f"{key}={value}" for key, value in sorted(counts.items())))
+            if any(row["status"] not in GOOD_STATUSES for row in rows):
+                return 1
+        elif args.command == "probe":
+            failures = manager.probe(check_binaries=args.check_binaries)
+            if failures:
+                print("\n".join(f"FAIL {failure}" for failure in failures), file=sys.stderr)
+                return 1
+            print("PROBE ok")
         return 0
-    except SkillError as error:
+    except (SkillError, subprocess.CalledProcessError, FileNotFoundError) as error:
         print(f"ERROR {error}", file=sys.stderr)
         return 2
 

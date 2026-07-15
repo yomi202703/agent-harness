@@ -36,3 +36,20 @@ Windows で動かない(降りてくるが起動しないこと)
 
 「Windows で実際に動くか」は実機がないため未検証。上記は送り手側・静的監査の結論であり、
 runtime の pass/fail は受領側で確認すること。
+
+## harness の受け取り
+
+Windows 側では `harness/machines/default.toml` を基準に、必要なら端末名と
+Python launcher を上書きする machine overlay を追加する。canonical config
+へ credential を書かない。clone 後は次の順で確認する。
+
+```powershell
+py scripts/render_harness.py
+py scripts/harnessctl.py --machine <device> doctor --source-only
+py scripts/harnessctl.py --machine <device> install --replace --retire-legacy --dry-run
+py scripts/harnessctl.py --machine <device> install --replace --retire-legacy
+py scripts/harnessctl.py --machine <device> probe
+```
+
+`sync pull` は dirty tree を拒否し `git pull --ff-only` だけを実行する。
+Windows実機でのHook command quotingとClaude/Codexプロセス探索は引き続きW1である。

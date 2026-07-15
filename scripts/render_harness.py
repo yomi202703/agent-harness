@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
-"""Render Codex global guidance and custom agents from Claude canonical files."""
+"""Render portable Claude and Codex surfaces from canonical harness config."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import platform
 import re
+import shlex
 import sys
+import tomllib
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -16,6 +22,83 @@ CODEX_ADAPTER = ROOT / "harness" / "global" / "codex-adapter.md"
 GENERATED_AGENTS = ROOT / "harness" / "generated" / "AGENTS.md"
 CLAUDE_AGENTS = ROOT / "harness" / "agents" / "claude"
 CODEX_AGENTS = ROOT / "harness" / "agents" / "codex"
+HOOKS_CONFIG = ROOT / "harness" / "config" / "hooks.toml"
+MCP_CONFIG = ROOT / "harness" / "config" / "mcp.toml"
+MACHINES = ROOT / "harness" / "machines"
+SECRET_PATTERN = re.compile(
+    r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
+)
+
+
+@dataclass(frozen=True)
+class RenderContext:
+    repo: Path
+    home: Path
+    machine: str
+    values: dict[str, str]
+
+
+def load_toml(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ValueError(f"config missing: {path}")
+    return tomllib.loads(path.read_text(encoding="utf-8"))
+
+
+def merge(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
+    result = dict(base)
+    for key, value in overlay.items():
+        if isinstance(value, dict) and isinstance(result.get(key), dict):
+            result[key] = merge(result[key], value)
+        else:
+            result[key] = value
+    return result
+
+
+def contains_secret(value: Any) -> bool:
+    if isinstance(value, str):
+        return bool(SECRET_PATTERN.search(value))
+    if isinstance(value, dict):
+        for key, item in value.items():
+            if re.search(r"(?i)(token|secret|password|api[_-]?key|credential|authorization|cookie)", str(key)):
+                if not (isinstance(item, str) and re.fullmatch(r"\{env:[A-Za-z_][A-Za-z0-9_]*\}", item)):
+                    return True
+            if contains_secret(item):
+                return True
+        return False
+    if isinstance(value, list):
+        return any(contains_secret(item) for item in value)
+    return False
+
+
+def machine_context(
+    machine: str | None = None,
+    *,
+    repo: Path = ROOT,
+    home: Path | None = None,
+) -> RenderContext:
+    resolved_home = (home or Path.home()).resolve()
+    name = machine or os.environ.get("AGENT_HARNESS_MACHINE") or platform.node() or "default"
+    machines = repo.resolve() / "harness" / "machines"
+    config = load_toml(machines / "default.toml")
+    overlay = machines / f"{name}.toml"
+    if overlay.is_file() and overlay.name != "default.toml":
+        config = merge(config, load_toml(overlay))
+    if contains_secret(config):
+        raise ValueError(f"machine config appears to contain a credential: {overlay}")
+    raw = {
+        "repo": str(repo.resolve()),
+        "home": str(resolved_home),
+        "machine": name,
+    }
+    values: dict[str, str] = {}
+    for key, value in config.items():
+        if key == "version":
+            continue
+        if not isinstance(value, (str, int, float, bool)):
+            raise ValueError(f"machine value must be scalar: {key}")
+        rendered = str(value).format_map(raw | values)
+        values[key] = platform.node() if key == "device" and rendered == "auto" else rendered
+    return RenderContext(repo.resolve(), resolved_home, name, raw | values)
 
 
 def split_agent(path: Path) -> tuple[dict[str, str], str]:
@@ -63,6 +146,8 @@ def render_agent(path: Path) -> tuple[str, str]:
     ]
     if metadata.get("model") == "sonnet":
         values.extend(['model = "gpt-5.6-terra"', 'model_reasoning_effort = "medium"'])
+    elif metadata.get("model") == "opus":
+        values.extend(['model = "gpt-5.6"', 'model_reasoning_effort = "high"'])
     return metadata["name"], "\n".join(values) + "\n"
 
 
@@ -74,30 +159,130 @@ def expected() -> dict[Path, str]:
     return result
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    values = expected()
+def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
+    config = load_toml(context.repo / "harness" / "config" / "hooks.toml")
+    if config.get("version") != 1 or contains_secret(config):
+        raise ValueError("invalid or secret-bearing hooks config")
+    outputs: dict[str, dict[str, list[dict[str, Any]]]] = {
+        "claude": {},
+        "codex": {},
+    }
+    for spec in config.get("hooks", []):
+        hook_id = spec["id"]
+        script = context.repo / spec["script"]
+        if not script.is_file():
+            raise ValueError(f"hook script missing: {script}")
+        for surface in outputs:
+            for event in spec.get(f"{surface}_events", []):
+                values = context.values | {"event": event, "surface": surface}
+                args = [str(item).format_map(values) for item in spec.get("args", [])]
+                command = (
+                    f"AGENT_HARNESS_HOOK={shlex.quote(hook_id)} "
+                    + shlex.join([context.values["python"], str(script), *args])
+                )
+                hook: dict[str, Any] = {
+                    "type": "command",
+                    "command": command,
+                    "timeout": spec.get("timeouts", {}).get(event, spec.get("default_timeout", 5)),
+                }
+                if surface == "codex" and event in spec.get("status_messages", {}):
+                    hook["statusMessage"] = spec["status_messages"][event]
+                outputs[surface].setdefault(event, []).append({"hooks": [hook]})
+    return {"hooks": outputs["claude"]}, {"hooks": outputs["codex"]}
+
+
+def toml_value(value: Any) -> str:
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, str):
+        return json.dumps(value, ensure_ascii=False)
+    if isinstance(value, list):
+        return "[" + ", ".join(toml_value(item) for item in value) + "]"
+    raise ValueError(f"unsupported TOML value: {value!r}")
+
+
+def render_mcp(root: Path = ROOT) -> tuple[dict[str, Any], str, list[str]]:
+    config = load_toml(root / "harness" / "config" / "mcp.toml")
+    if config.get("version") != 1 or contains_secret(config):
+        raise ValueError("invalid or secret-bearing MCP config")
+    claude: dict[str, Any] = {"mcpServers": {}}
+    codex: list[str] = []
+    names: list[str] = []
+    for server in config.get("servers", []):
+        name = server["name"]
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name) or name in names:
+            raise ValueError(f"invalid or duplicate MCP server name: {name}")
+        names.append(name)
+        transport = server.get("transport", "stdio")
+        shared = {key: value for key, value in server.items() if key not in {"name", "transport"}}
+        if any(re.search(r"(?i)(token|secret|password|api.?key)", key) for key in shared.get("env", {})):
+            raise ValueError(f"secret env must stay machine-local: {name}")
+        claude["mcpServers"][name] = {"type": transport, **shared}
+        codex.append(f"[mcp_servers.{json.dumps(name)}]")
+        for key, value in shared.items():
+            if key == "env":
+                continue
+            codex.append(f"{key} = {toml_value(value)}")
+        if shared.get("env"):
+            codex.append(f"[mcp_servers.{json.dumps(name)}.env]")
+            codex.extend(f"{key} = {toml_value(value)}" for key, value in shared["env"].items())
+        codex.append("")
+    text = "\n".join(codex).rstrip()
+    return claude, (text + "\n" if text else ""), names
+
+
+def runtime_expected(out: Path, context: RenderContext) -> dict[Path, str]:
+    claude_hooks, codex_hooks = render_hooks(context)
+    claude_mcp, codex_mcp, names = render_mcp(context.repo)
+    return {
+        out / "claude-hooks.json": json.dumps(claude_hooks, ensure_ascii=False, indent=2) + "\n",
+        out / "codex-hooks.json": json.dumps(codex_hooks, ensure_ascii=False, indent=2) + "\n",
+        out / "claude-mcp.json": json.dumps(claude_mcp, ensure_ascii=False, indent=2) + "\n",
+        out / "codex-mcp.toml": codex_mcp,
+        out / "manifest.json": json.dumps(
+            {"version": 1, "machine": context.machine, "managed_mcp": names},
+            ensure_ascii=False,
+            indent=2,
+        ) + "\n",
+    }
+
+
+def write_values(values: dict[Path, str], *, check: bool = False) -> list[str]:
     stale: list[str] = []
     for path, text in values.items():
-        if args.check:
+        if check:
             if not path.is_file() or path.read_text(encoding="utf-8") != text:
-                stale.append(str(path.relative_to(ROOT)))
+                stale.append(str(path))
             continue
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-        print(f"WROTE {path.relative_to(ROOT)}")
-    extra = sorted(CODEX_AGENTS.glob("*.toml"))
-    wanted = {path for path in values if path.parent == CODEX_AGENTS}
-    for path in extra:
+        print(f"WROTE {path}")
+    return stale
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--runtime-out", type=Path)
+    parser.add_argument("--machine")
+    parser.add_argument("--home", type=Path)
+    args = parser.parse_args(argv)
+    static_values = expected()
+    stale = write_values(static_values, check=args.check)
+    wanted = {path for path in static_values if path.parent == CODEX_AGENTS}
+    for path in sorted(CODEX_AGENTS.glob("*.toml")):
         if path in wanted:
             continue
         if args.check:
-            stale.append(str(path.relative_to(ROOT)))
+            stale.append(str(path))
         else:
             path.unlink()
-            print(f"REMOVED {path.relative_to(ROOT)}")
+            print(f"REMOVED {path}")
+    if args.runtime_out:
+        context = machine_context(args.machine, home=args.home)
+        stale.extend(write_values(runtime_expected(args.runtime_out.resolve(), context), check=args.check))
     if stale:
         print("STALE " + " ".join(stale), file=sys.stderr)
         return 1

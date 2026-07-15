@@ -46,9 +46,25 @@ targets = ["claude", "codex"]
         files = {
             "harness/global/CLAUDE.md": "# Global\n",
             "harness/generated/AGENTS.md": "# Global\n# Codex adapter\n",
-            "harness/hooks/codex/hooks.json": '{"hooks": {}}\n',
             "harness/agents/claude/demo.md": "---\nname: demo\n---\n",
             "harness/agents/codex/demo.toml": 'name = "demo"\n',
+            "harness/machines/default.toml": '''version = 1
+device = "test-device"
+python = "python3"
+personal_ops_home = "{home}/personal-ops"
+telemetry_home = "{home}/telemetry"
+''',
+            "harness/config/hooks.toml": '''version = 1
+[[hooks]]
+id = "test"
+script = "hook.py"
+claude_events = ["Stop"]
+codex_events = ["Stop"]
+args = ["--event", "{event}", "--surface", "{surface}"]
+default_timeout = 5
+''',
+            "harness/config/mcp.toml": "version = 1\nservers = []\n",
+            "hook.py": "raise SystemExit(0)\n",
             "scripts/render_harness.py": "raise SystemExit(0)\n",
         }
         for relative, text in files.items():
@@ -58,6 +74,10 @@ targets = ["claude", "codex"]
         global_file = self.home / ".claude" / "CLAUDE.md"
         global_file.parent.mkdir(parents=True)
         global_file.write_text("old global\n", encoding="utf-8")
+        (self.home / ".claude" / "settings.json").write_text(
+            '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"keep-me"}]}]}}\n',
+            encoding="utf-8",
+        )
         self.manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
 
     def tearDown(self):
@@ -68,10 +88,60 @@ targets = ["claude", "codex"]
         self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_symlink())
         self.assertTrue((self.home / ".codex" / "AGENTS.md").is_symlink())
         self.assertTrue((self.home / ".agents" / "skills" / "demo").is_symlink())
+        settings = harnessctl.read_json(self.home / ".claude" / "settings.json", {})
+        commands = [
+            command
+            for group in settings["hooks"]["Stop"]
+            for command in harnessctl.hook_commands(group)
+        ]
+        self.assertIn("keep-me", commands)
+        self.assertTrue(any("AGENT_HARNESS_HOOK=test" in command for command in commands))
+        self.assertEqual(
+            {row["status"] for row in self.manager.audit()},
+            {"ok-link", "ok-merge", "not-managed"},
+        )
         self.manager.rollback(transaction)
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").is_symlink())
         self.assertEqual((self.home / ".claude" / "CLAUDE.md").read_text(), "old global\n")
         self.assertFalse((self.home / ".agents" / "skills" / "demo").exists())
+        restored = harnessctl.read_json(self.home / ".claude" / "settings.json", {})
+        self.assertEqual(harnessctl.hook_commands(restored["hooks"]["Stop"][0]), ["keep-me"])
+
+    def test_legacy_personal_ops_hook_is_replaced_without_touching_other_hooks(self):
+        settings = {
+            "hooks": {
+                "Stop": [
+                    {"hooks": [{"type": "command", "command": "keep-me"}]},
+                    {
+                        "hooks": [
+                            {
+                                "type": "command",
+                                "command": "python3 /old/personal-ops-skill/skills/stream/scripts/hook_collect.py --event Stop",
+                            }
+                        ]
+                    },
+                ]
+            }
+        }
+        fragment = harnessctl.read_json(self.manager.render_dir / "claude-hooks.json", {})
+        merged = harnessctl.merge_hooks(settings, fragment)
+        commands = [
+            command
+            for group in merged["hooks"]["Stop"]
+            for command in harnessctl.hook_commands(group)
+        ]
+        self.assertIn("keep-me", commands)
+        self.assertEqual(sum("AGENT_HARNESS_HOOK=test" in command for command in commands), 1)
+        self.assertTrue(any("AGENT_HARNESS_HOOK=test" in command for command in commands))
+
+    def test_managed_mcp_block_is_replaced_not_duplicated(self):
+        original = 'model = "test"\n\n# BEGIN agent-harness managed MCP\nold = true\n# END agent-harness managed MCP\n'
+        merged = harnessctl.replace_managed_mcp_block(
+            original, '[mcp_servers."demo"]\ncommand = "demo"\n'
+        )
+        self.assertEqual(merged.count(harnessctl.MCP_BEGIN), 1)
+        self.assertIn('model = "test"', merged)
+        self.assertIn('[mcp_servers."demo"]', merged)
 
 
 if __name__ == "__main__":

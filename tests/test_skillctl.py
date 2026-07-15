@@ -125,6 +125,29 @@ targets = ["claude", "codex"]
         errors = self.manager.validate(["demo"])
         self.assertIn("skill-creator validation", " ".join(errors["demo"]))
 
+    def test_tilde_targets_resolve_against_supplied_home(self):
+        (self.repo / "registry.toml").write_text(
+            '''version = 1
+protected_runtime_paths = ["_dev"]
+[targets.claude]
+root = "~/.claude/skills"
+[targets.codex]
+root = "~/.agents/skills"
+[inventory_roots]
+claude = "~/.claude/skills"
+codex = "~/.agents/skills"
+[skills.demo]
+source = "skills/demo"
+targets = ["claude", "codex"]
+''',
+            encoding="utf-8",
+        )
+        isolated_home = self.root / "isolated-home"
+        manager = skillctl.Manager(self.repo, self.state, isolated_home)
+        manager.install()
+        self.assertTrue((isolated_home / ".claude" / "skills" / "demo").is_symlink())
+        self.assertTrue((isolated_home / ".agents" / "skills" / "demo").is_symlink())
+
 
 if __name__ == "__main__":
     unittest.main()
