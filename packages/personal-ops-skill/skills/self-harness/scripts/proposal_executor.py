@@ -144,6 +144,16 @@ def atomic_private_json(path: Path, value: Any, local_root: str | Path) -> None:
 
 
 def _atomic_bytes(path: Path, content: bytes, mode: int) -> None:
+    """Atomically replace ``path`` without destructively cleaning a temp name.
+
+    The temporary lives in the destination directory so replacement is atomic.
+    Once it is created, however, its pathname is mutable shared state: after a
+    successful replace, or after any failure, another writer can recreate or
+    replace that name.  Never unlink it by pathname in cleanup.  A failed write
+    may therefore leave an owned temporary behind, which is preferable to
+    deleting an entry now owned by another writer.  Successful replacement
+    consumes the owned entry and any later entry remains reachable.
+    """
     flags = os.O_RDONLY
     if hasattr(os, "O_DIRECTORY"):
         flags |= os.O_DIRECTORY
@@ -172,10 +182,6 @@ def _atomic_bytes(path: Path, content: bytes, mode: int) -> None:
     finally:
         if descriptor is not None:
             os.close(descriptor)
-        try:
-            os.unlink(temporary, dir_fd=directory)
-        except FileNotFoundError:
-            pass
         os.close(directory)
 
 

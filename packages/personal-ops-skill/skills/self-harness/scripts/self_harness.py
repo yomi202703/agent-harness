@@ -69,16 +69,15 @@ def redact(text: str, limit: int = 4000) -> str:
 
 
 def atomic_json(path: Path, value: Any) -> None:
+    """Replace JSON atomically without unlinking a mutable temp pathname."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(tmp, path)
+    # The temp name is shared mutable state after replace or failure. A later
+    # entry at that name must never be deleted as cleanup.
 
 
 def append_jsonl(path: Path, values: Iterable[dict[str, Any]]) -> int:

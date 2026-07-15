@@ -45,6 +45,30 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertNotIn("xyz987", value)
         self.assertNotIn("sk-abcdefghijklmnop", value)  # leak-ok: synthetic redaction fixture
 
+    def test_json_atomic_writers_preserve_recreated_private_temp_names(self):
+        for module in (HARNESS, POLICY):
+            with self.subTest(module=module.__name__):
+                directory = self.root / module.__name__
+                directory.mkdir()
+                target = directory / "state.json"
+                target.write_text("{}", encoding="utf-8")
+                original_replace = module.os.replace
+                replacement = b"third-party-private-temp"
+                recreated = []
+
+                def race_replace(source, destination, *args, **kwargs):
+                    result = original_replace(source, destination, *args, **kwargs)
+                    Path(source).write_bytes(replacement)
+                    recreated.append(Path(source))
+                    return result
+
+                with mock.patch.object(module.os, "replace", side_effect=race_replace):
+                    module.atomic_json(target, {"updated": True})
+
+                self.assertEqual(replacement, recreated[0].read_bytes())
+                module.atomic_json(target, {"retried": True})
+                self.assertEqual(replacement, recreated[0].read_bytes())
+
     def test_stream_routing_has_positive_and_negative_examples(self):
         self.assertEqual("capture", HARNESS.route_stream("これをアイデアとして覚えておいて")[0])
         self.assertIsNone(HARNESS.route_stream("このPythonの例外を直して")[0])
@@ -1347,6 +1371,176 @@ module.rollback_application(local,key)
         rolled = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
         self.assertEqual("rolled_back", rolled["status"])
         self.assertEqual(0o640, self.target.stat().st_mode & 0o777)
+
+    def test_validation_rollback_preserves_recreated_public_atomic_temp(self):
+        original_replace = EXECUTOR.os.replace
+        replacement = b"third-party-public-temp"
+        recreated = []
+
+        def race_replace(source, destination, *args, **kwargs):
+            result = original_replace(source, destination, *args, **kwargs)
+            if destination == self.target.name and ".SKILL.md.tmp-" in os.fspath(source):
+                directory_fd = kwargs["src_dir_fd"]
+                descriptor = os.open(
+                    source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                    dir_fd=directory_fd,
+                )
+                with os.fdopen(descriptor, "wb") as handle:
+                    handle.write(replacement)
+                recreated.append(self.target.parent / os.fspath(source))
+            return result
+
+        with mock.patch.object(EXECUTOR.os, "replace", side_effect=race_replace):
+            result = EXECUTOR.process(
+                self.write_proposal(self.proposal()), self.repo, self.local,
+                self.failing_validation,
+            )
+
+        self.assertEqual("rolled_back", result["status"])
+        self.assertEqual(1, len(recreated))
+        self.assertEqual(replacement, recreated[0].read_bytes())
+        repeated = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local,
+            self.failing_validation,
+        )
+        self.assertEqual("no_op", repeated["status"])
+        self.assertEqual(replacement, recreated[0].read_bytes())
+
+    def test_manual_rollback_preserves_recreated_public_atomic_temp(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local,
+            self.passing_validation,
+        )
+        original_replace = EXECUTOR.os.replace
+        replacement = b"third-party-manual-rollback-temp"
+        recreated = []
+
+        def race_replace(source, destination, *args, **kwargs):
+            result = original_replace(source, destination, *args, **kwargs)
+            if destination == self.target.name and ".SKILL.md.tmp-" in os.fspath(source):
+                directory_fd = kwargs["src_dir_fd"]
+                descriptor = os.open(
+                    source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                    dir_fd=directory_fd,
+                )
+                with os.fdopen(descriptor, "wb") as handle:
+                    handle.write(replacement)
+                recreated.append(self.target.parent / os.fspath(source))
+            return result
+
+        with mock.patch.object(EXECUTOR.os, "replace", side_effect=race_replace):
+            result = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+
+        self.assertEqual("rolled_back", result["status"])
+        self.assertEqual(1, len(recreated))
+        self.assertEqual(replacement, recreated[0].read_bytes())
+        repeated = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("no_op", repeated["status"])
+        self.assertEqual(replacement, recreated[0].read_bytes())
+
+    def test_atomic_bytes_never_unlinks_mutable_temp_name_on_failures(self):
+        scenarios = ("regular", "symlink", "directory")
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario):
+                directory = self.root / f"atomic-{scenario}"
+                directory.mkdir()
+                target = directory / "artifact"
+                target.write_bytes(b"baseline")
+                outside = self.root / f"outside-atomic-{scenario}"
+                outside.write_bytes(b"outside")
+                original_replace = EXECUTOR.os.replace
+                retained = []
+
+                def fail_replace(source, destination, *args, **kwargs):
+                    directory_fd = kwargs["src_dir_fd"]
+                    original_replace(
+                        source, f"owned-{scenario}",
+                        src_dir_fd=directory_fd, dst_dir_fd=directory_fd,
+                    )
+                    if scenario == "regular":
+                        descriptor = os.open(
+                            source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                            dir_fd=directory_fd,
+                        )
+                        with os.fdopen(descriptor, "wb") as handle:
+                            handle.write(b"third-party-regular")
+                    elif scenario == "symlink":
+                        os.symlink(outside, source, dir_fd=directory_fd)
+                    else:
+                        os.mkdir(source, dir_fd=directory_fd)
+                        (directory / os.fspath(source) / "payload").write_bytes(b"third-party-directory")
+                    retained.append(directory / os.fspath(source))
+                    raise OSError("injected replace failure")
+
+                with mock.patch.object(EXECUTOR.os, "replace", side_effect=fail_replace):
+                    with self.assertRaisesRegex(OSError, "injected replace failure"):
+                        EXECUTOR._atomic_bytes(target, b"candidate", 0o600)
+
+                self.assertEqual(b"baseline", target.read_bytes())
+                self.assertEqual(b"candidate", (directory / f"owned-{scenario}").read_bytes())
+                if scenario == "regular":
+                    self.assertEqual(b"third-party-regular", retained[0].read_bytes())
+                elif scenario == "symlink":
+                    self.assertTrue(retained[0].is_symlink())
+                    self.assertEqual(b"outside", outside.read_bytes())
+                else:
+                    self.assertEqual(
+                        b"third-party-directory", (retained[0] / "payload").read_bytes(),
+                    )
+
+                EXECUTOR._atomic_bytes(target, b"retry", 0o600)
+                self.assertEqual(b"retry", target.read_bytes())
+                self.assertTrue(retained[0].exists() or retained[0].is_symlink())
+
+    def test_atomic_bytes_retains_pre_replace_and_post_replace_fsync_entries(self):
+        directory = self.root / "atomic-fsync"
+        directory.mkdir()
+        target = directory / "artifact"
+        target.write_bytes(b"baseline")
+
+        with mock.patch.object(EXECUTOR.os, "fchmod", side_effect=OSError("pre-replace")):
+            with self.assertRaisesRegex(OSError, "pre-replace"):
+                EXECUTOR._atomic_bytes(target, b"candidate-one", 0o600)
+        pre_replace = list(directory.glob(".artifact.tmp-*"))
+        self.assertEqual(1, len(pre_replace))
+        self.assertEqual(b"", pre_replace[0].read_bytes())
+        self.assertEqual(b"baseline", target.read_bytes())
+
+        original_replace = EXECUTOR.os.replace
+        original_fsync = EXECUTOR.os.fsync
+        replacement = b"third-party-after-replace-before-fsync"
+        exchanged = False
+        recreated = []
+
+        def race_replace(source, destination, *args, **kwargs):
+            nonlocal exchanged
+            result = original_replace(source, destination, *args, **kwargs)
+            descriptor = os.open(
+                source, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600,
+                dir_fd=kwargs["src_dir_fd"],
+            )
+            with os.fdopen(descriptor, "wb") as handle:
+                handle.write(replacement)
+            recreated.append(directory / os.fspath(source))
+            exchanged = True
+            return result
+
+        def fail_directory_fsync(descriptor):
+            if exchanged:
+                raise OSError("post-replace-fsync")
+            return original_fsync(descriptor)
+
+        with mock.patch.object(EXECUTOR.os, "replace", side_effect=race_replace), \
+             mock.patch.object(EXECUTOR.os, "fsync", side_effect=fail_directory_fsync):
+            with self.assertRaisesRegex(OSError, "post-replace-fsync"):
+                EXECUTOR._atomic_bytes(target, b"candidate-two", 0o600)
+
+        self.assertEqual(b"candidate-two", target.read_bytes())
+        self.assertEqual(replacement, recreated[0].read_bytes())
+        EXECUTOR._atomic_bytes(target, b"retry", 0o600)
+        self.assertEqual(b"retry", target.read_bytes())
+        self.assertTrue(pre_replace[0].is_file())
+        self.assertEqual(replacement, recreated[0].read_bytes())
 
     def test_external_write_after_policy_check_is_not_overwritten(self):
         proposal_path = self.write_proposal(self.proposal())

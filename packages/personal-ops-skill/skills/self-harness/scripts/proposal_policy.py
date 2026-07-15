@@ -54,6 +54,7 @@ def sha256_file(path: str | Path) -> str:
 
 
 def atomic_json(path: Path, value: Any) -> None:
+    """Replace JSON atomically without unlinking a mutable temp pathname."""
     missing = []
     cursor = path.parent
     while not cursor.exists():
@@ -71,21 +72,19 @@ def atomic_json(path: Path, value: Any) -> None:
         finally:
             os.close(parent_fd)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+    parent_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-        parent_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try:
-            os.fsync(parent_fd)
-        finally:
-            os.close(parent_fd)
+        os.fsync(parent_fd)
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        os.close(parent_fd)
+    # Never unlink ``temporary`` by pathname. After replace or failure another
+    # writer may own that name; a failed owned temp is intentionally retained.
 
 
 def read_json(path: Path) -> dict[str, Any]:
