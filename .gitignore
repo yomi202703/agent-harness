@@ -1,5 +1,7 @@
 __pycache__/
 *.py[cod]
+/_dev/
+/.worktrees/
 /skills/*/_dev/
 /skills/*/scripts/.venv/
 /skills/*/.ivy/.watch-*
