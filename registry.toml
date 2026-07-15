@@ -1,4 +1,5 @@
 version = 1
+protected_runtime_paths = ["_dev", "scripts/.venv", "reference/.leak-denylist", "local_defaults.json"]
 
 [targets.claude]
 root = "~/.claude/skills"

@@ -104,9 +104,15 @@ class Manager:
             )
             for name, config in self.registry.get("skills", {}).items()
         }
+        self.protected_runtime_paths = tuple(
+            self.registry.get("protected_runtime_paths", ("_dev",))
+        )
         self.state_root = (
             state_root
-            or expand_path(os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-skills"))
+            or expand_path(
+                os.environ.get("AGENT_HARNESS_STATE")
+                or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness")
+            )
         )
 
     def selected(self, names: Iterable[str] | None = None) -> list[Skill]:
@@ -133,6 +139,20 @@ class Manager:
         declared = frontmatter_name(skill_file)
         if declared != skill.name:
             errors.append(f"frontmatter name={declared!r}, expected {skill.name!r}")
+        validator = expand_path(
+            "~/.codex/skills/.system/skill-creator/scripts/quick_validate.py"
+        )
+        system_python = Path("/usr/bin/python3")
+        if validator.is_file() and system_python.is_file():
+            completed = subprocess.run(
+                [str(system_python), str(validator), str(skill.source)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            if completed.returncode:
+                message = (completed.stdout or completed.stderr).strip()
+                errors.append(f"skill-creator validation: {message}")
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
         nested = [
@@ -223,6 +243,29 @@ class Manager:
         errors = self.validate(skill.name for skill in skills)
         if errors:
             raise SkillError("validation failed: " + json.dumps(errors, ensure_ascii=False))
+        protected_errors: list[str] = []
+        for skill in skills:
+            for target_name in skill.targets:
+                dest = self.targets[target_name] / skill.name
+                if dest.is_symlink() and dest.exists() and dest.resolve() == skill.source:
+                    continue
+                for relative in self.protected_runtime_paths:
+                    runtime_path = dest / relative
+                    canonical_path = skill.source / relative
+                    if not runtime_path.exists():
+                        continue
+                    if not canonical_path.exists():
+                        protected_errors.append(
+                            f"{target_name}/{skill.name}/{relative} exists only in runtime; "
+                            "run adopt-state before install"
+                        )
+                    elif tree_hash(runtime_path) != tree_hash(canonical_path):
+                        protected_errors.append(
+                            f"{target_name}/{skill.name}/{relative} differs from canonical; "
+                            "resolve it before install"
+                        )
+        if protected_errors:
+            raise SkillError("protected runtime state: " + "; ".join(protected_errors))
         transaction_id, txdir, manifest = self._new_transaction("install")
         messages: list[str] = []
         try:
@@ -290,6 +333,49 @@ class Manager:
             json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
         return [f"RESTORED {action['dest']}" for action in reversed(manifest["actions"])]
+
+    def adopt_state(
+        self,
+        names: Iterable[str] | None = None,
+        *,
+        from_target: str = "claude",
+        dry_run: bool = False,
+    ) -> tuple[str | None, list[str]]:
+        if from_target not in self.targets:
+            raise SkillError(f"unknown target: {from_target}")
+        candidates: list[tuple[Path, Path]] = []
+        messages: list[str] = []
+        for skill in self.selected(names):
+            runtime_skill = self.targets[from_target] / skill.name
+            for relative in self.protected_runtime_paths:
+                source = runtime_skill / relative
+                dest = skill.source / relative
+                if not source.exists():
+                    continue
+                label = f"{from_target}/{skill.name}/{relative}"
+                if dest.exists():
+                    if tree_hash(source) != tree_hash(dest):
+                        raise SkillError(f"protected state collision: {label}")
+                    messages.append(f"UNCHANGED {label}")
+                    continue
+                messages.append(f"ADOPT-STATE {label} -> {dest}")
+                candidates.append((source, dest))
+        if dry_run or not candidates:
+            return None, messages
+        transaction_id, txdir, manifest = self._new_transaction("adopt-state")
+        try:
+            for source, dest in candidates:
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                manifest["actions"].append({"dest": str(dest), "backup": None})
+                shutil.copytree(source, dest, symlinks=True)
+            txdir.mkdir(parents=True, exist_ok=True)
+            (txdir / "manifest.json").write_text(
+                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+            return transaction_id, messages
+        except Exception:
+            self._restore_actions(manifest["actions"])
+            raise
 
     def audit(self, names: Iterable[str] | None = None) -> list[dict[str, str]]:
         rows: list[dict[str, str]] = []
@@ -391,6 +477,12 @@ def parser() -> argparse.ArgumentParser:
     adopt.add_argument("--replace-canonical", action="store_true")
     adopt.add_argument("--dry-run", action="store_true")
 
+    adopt_state = sub.add_parser("adopt-state")
+    adopt_state.add_argument("names", nargs="*")
+    adopt_state.add_argument("--all", action="store_true")
+    adopt_state.add_argument("--from", dest="from_target", default="claude")
+    adopt_state.add_argument("--dry-run", action="store_true")
+
     sub.add_parser("doctor")
     return result
 
@@ -434,6 +526,15 @@ def main(argv: list[str] | None = None) -> int:
                     dry_run=args.dry_run,
                 )
             )
+        elif args.command == "adopt-state":
+            txid, messages = manager.adopt_state(
+                args.names or None,
+                from_target=args.from_target,
+                dry_run=args.dry_run,
+            )
+            print("\n".join(messages))
+            if txid:
+                print(f"transaction={txid}")
         elif args.command == "doctor":
             for command in ("claude", "codex", "python3", "git"):
                 executable = shutil.which(command)

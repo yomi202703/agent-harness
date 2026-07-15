@@ -1,0 +1,4 @@
+interface:
+  display_name: "AI Wiki"
+  short_description: "Build study trees and source-grounded problem sets"
+  default_prompt: "Use $ai-wiki to turn this material into a narrative tree or a source-grounded problem set."

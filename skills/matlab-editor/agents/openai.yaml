@@ -1,0 +1,4 @@
+interface:
+  display_name: "MATLAB Editor"
+  short_description: "Control the live MATLAB Editor session"
+  default_prompt: "Use $matlab-editor to edit this file in the live MATLAB Editor."

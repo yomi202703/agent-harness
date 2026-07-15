@@ -1,4 +1,4 @@
-# Claude Code hooks
+# Claude Code and Codex hooks
 
 Run `hook_collect.py` as deterministic collection infrastructure. Keep it free of LLM calls and project-repository writes, and let collection failures exit successfully.
 
@@ -7,11 +7,11 @@ Use absolute paths in Claude settings. Point `--home` at a synced personal-ops r
 ```json
 {
   "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/hook_collect.py --event SessionStart --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/hook_collect.py --event UserPromptSubmit --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
-    "Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/hook_collect.py --event Notification --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/hook_collect.py --event Stop --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 10}]}],
-    "SessionEnd": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/hook_collect.py --event SessionEnd --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 10}]}]
+    "SessionStart": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/hook_collect.py --event SessionStart --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/hook_collect.py --event UserPromptSubmit --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
+    "Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/hook_collect.py --event Notification --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 5}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/hook_collect.py --event Stop --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 10}]}],
+    "SessionEnd": [{"hooks": [{"type": "command", "command": "python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/hook_collect.py --event SessionEnd --home /Users/<user>/personal-ops --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry --device mac-main", "timeout": 10}]}]
   }
 }
 ```
@@ -26,12 +26,19 @@ Claude Desktop does not emit these Claude Code lifecycle hooks. Feed its export 
 
 `hook_collect.py` writes lifecycle metadata before transcript ingestion. It never stores prompt text in telemetry. `UserPromptSubmit -> Stop` pairs are observational agent-turn intervals; they are not evidence of human attention or productive work.
 
+Codex supports the shared `SessionStart`, `UserPromptSubmit`, `Stop`,
+`SubagentStart`, and `SubagentStop` events. Pass `--surface codex` so Codex and
+Claude trajectories remain distinguishable. Install the repository-owned
+`harness/hooks/codex/hooks.json` as `~/.codex/hooks.json`; do not merge it into
+`config.toml`, because Codex warns when both hook representations exist in one
+layer.
+
 ## ActivityWatch bridge
 
 ActivityWatch is optional. Export JSON and import it without full URL paths:
 
 ```bash
-python3 /Users/<user>/Projects/personal-ops-skill/skills/stream/scripts/attention_events.py \
+python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/attention_events.py \
   --ops-home /Users/<user>/personal-ops \
   --telemetry-home /Users/<user>/.local/share/personal-ops-telemetry \
   --device mac-main \

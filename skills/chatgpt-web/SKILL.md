@@ -1,6 +1,7 @@
 ---
 name: chatgpt-web
-description: Drive chatgpt.com from Claude over Chrome's DevTools Protocol - send a prompt, capture the reply - reusing a dedicated, signed-in Chrome profile with no API cost. Triggers: "ask ChatGPT via Chrome", "/chatgpt-web".
+description: >-
+  Drive chatgpt.com from Claude over Chrome's DevTools Protocol - send a prompt, capture the reply - reusing a dedicated, signed-in Chrome profile with no API cost. Triggers: "ask ChatGPT via Chrome", "/chatgpt-web".
 ---
 
 Drives chatgpt.com in a dedicated Chrome instance: one signed-in browser, debug port 9333, profile `~/.gemini-chrome` (the name is a relic of the retired gemini-web skill; the profile is kept because it holds the sign-in). Inference runs on the user's signed-in ChatGPT account.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "ChatGPT Web"
+  short_description: "Consult signed-in ChatGPT through local Chrome"
+  default_prompt: "Use $chatgpt-web to consult ChatGPT through the signed-in browser."

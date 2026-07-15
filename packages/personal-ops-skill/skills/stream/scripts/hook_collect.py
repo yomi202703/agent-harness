@@ -41,7 +41,7 @@ def log_error(root: Path, event_name: str, exc: Exception) -> None:
         pass
 
 
-def collect_transcript(root: Path, payload: dict[str, Any], device: str | None) -> None:
+def collect_transcript(root: Path, payload: dict[str, Any], device: str | None, surface: str) -> None:
     raw_path = payload.get("transcript_path")
     if not isinstance(raw_path, str) or not raw_path.strip():
         return
@@ -49,7 +49,7 @@ def collect_transcript(root: Path, payload: dict[str, Any], device: str | None) 
     if not path.is_file():
         return
     args = argparse.Namespace(
-        home=str(root), path=str(path), surface="claude-code", device=device,
+        home=str(root), path=str(path), surface=surface, device=device,
         text_mode="excerpt", max_chars=4000, start_at="beginning",
     )
     saved_stdout = sys.stdout
@@ -62,7 +62,7 @@ def collect_transcript(root: Path, payload: dict[str, Any], device: str | None) 
         sys.stdout = saved_stdout
 
 
-def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, device: str | None, telemetry_root: Path) -> None:
+def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, device: str | None, telemetry_root: Path, surface: str) -> None:
     kind_by_event = {
         "SessionStart": "ai.session_started",
         "UserPromptSubmit": "ai.user_prompted",
@@ -78,7 +78,7 @@ def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, devi
         kind = "ai.permission_waiting"
     event = attention_events.make_event(
         kind=kind,
-        source="claude-code",
+        source=surface,
         device=device,
         session=str(payload.get("session_id") or payload.get("sessionId") or ""),
         project=str(payload.get("project") or ""),
@@ -144,15 +144,16 @@ def main() -> None:
     )
     parser.add_argument("--home", default=os.environ.get("PERSONAL_OPS_HOME", "~/personal-ops"))
     parser.add_argument("--device", default=os.environ.get("PERSONAL_OPS_DEVICE"))
+    parser.add_argument("--surface", default="claude-code")
     parser.add_argument("--telemetry-home", default=os.environ.get("PERSONAL_OPS_TELEMETRY_HOME", "~/.local/share/personal-ops-telemetry"))
     args = parser.parse_args()
     root = Path(args.home).expanduser().resolve()
     try:
         payload = hook_input()
         personal_ops.init_home(root)
-        collect_lifecycle(root, payload, args.event, args.device, Path(args.telemetry_home).expanduser().resolve())
+        collect_lifecycle(root, payload, args.event, args.device, Path(args.telemetry_home).expanduser().resolve(), args.surface)
         if args.event in ("Stop", "SessionEnd"):
-            collect_transcript(root, payload, args.device)
+            collect_transcript(root, payload, args.device, args.surface)
         elif args.event == "SessionStart":
             prepare_yesterday_evidence(root)
             messages = [value for value in (self_model_update_notice(root), review_reminder(root)) if value]

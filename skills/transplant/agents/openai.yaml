@@ -1,0 +1,4 @@
+interface:
+  display_name: "Transplant"
+  short_description: "Package and restore a portable workstation setup"
+  default_prompt: "Use $transplant to prepare this Mac setup for migration to another machine."

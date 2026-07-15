@@ -1,6 +1,7 @@
 ---
 name: claude-desktop
-description: Drive the locally-running Claude desktop app (Electron) from Claude: open a new session, optionally bind it to a folder, send a prompt, capture the reply, and list sidebar sessions by state. Uses the macOS Accessibility API (not CDP: the app blocks it; not AppleScript: the app has no scripting dictionary). For delegating/handing off work to the desktop app's own Claude sessions and monitoring them. Triggers: "hand this to the Claude app", "/claude-desktop".
+description: >-
+  Drive the locally-running Claude desktop app (Electron) from Claude: open a new session, optionally bind it to a folder, send a prompt, capture the reply, and list sidebar sessions by state. Uses the macOS Accessibility API (not CDP: the app blocks it; not AppleScript: the app has no scripting dictionary). For delegating/handing off work to the desktop app's own Claude sessions and monitoring them. Triggers: "hand this to the Claude app", "/claude-desktop".
 ---
 
 ## Use it

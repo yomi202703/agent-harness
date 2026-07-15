@@ -1,0 +1,4 @@
+interface:
+  display_name: "Rika-chan"
+  short_description: "Run an integrated repository maintenance pass"
+  default_prompt: "Use $rika-chan to clean and maintain this repository."

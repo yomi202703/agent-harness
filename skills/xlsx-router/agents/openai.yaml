@@ -1,0 +1,4 @@
+interface:
+  display_name: "XLSX Router"
+  short_description: "Convert complex workbooks into faithful readable artifacts"
+  default_prompt: "Use $xlsx-router to convert this workbook into faithful readable artifacts."

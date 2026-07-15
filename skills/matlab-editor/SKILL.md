@@ -1,6 +1,7 @@
 ---
 name: matlab-editor
-description: Drive the MATLAB Editor in the user's live desktop session from Claude: open, create, read, write, and navigate .m files as real editor tabs, with edits reflected in the GUI and reads seeing the live (even unsaved) buffer. Uses MATLAB's official matlab.desktop.editor API over a shared Engine session (not screen-scraping). Editor only: the Command Window scrollback is not driveable on this build. Triggers: "edit this in MATLAB", "open the file in MATLAB", "/matlab-editor".
+description: >-
+  Drive the MATLAB Editor in the user's live desktop session from Claude: open, create, read, write, and navigate .m files as real editor tabs, with edits reflected in the GUI and reads seeing the live (even unsaved) buffer. Uses MATLAB's official matlab.desktop.editor API over a shared Engine session (not screen-scraping). Editor only: the Command Window scrollback is not driveable on this build. Triggers: "edit this in MATLAB", "open the file in MATLAB", "/matlab-editor".
 ---
 
 # matlab-editor

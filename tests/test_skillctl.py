@@ -31,6 +31,7 @@ class SkillctlTest(unittest.TestCase):
         )
         (self.repo / "registry.toml").write_text(
             f'''version = 1
+protected_runtime_paths = ["_dev"]
 [targets.claude]
 root = "{self.claude}"
 [targets.codex]
@@ -89,6 +90,22 @@ targets = ["claude", "codex"]
         self.manager.rollback(transaction)
         self.assertEqual((legacy / "SKILL.md").read_text(encoding="utf-8"), "legacy")
 
+    def test_protected_runtime_state_must_be_adopted(self):
+        existing = self.claude / "demo"
+        protected = existing / "_dev"
+        protected.mkdir(parents=True)
+        (protected / "TODO.md").write_text("keep me", encoding="utf-8")
+        with self.assertRaisesRegex(skillctl.SkillError, "run adopt-state"):
+            self.manager.install(replace=True)
+        transaction, messages = self.manager.adopt_state(["demo"])
+        self.assertIsNotNone(transaction)
+        self.assertIn("ADOPT-STATE claude/demo/_dev", messages[0])
+        install_transaction, _ = self.manager.install(["demo"], replace=True)
+        self.assertTrue((self.repo / "skills" / "demo" / "_dev" / "TODO.md").is_file())
+        self.manager.rollback(install_transaction)
+        self.manager.rollback(transaction)
+        self.assertFalse((self.repo / "skills" / "demo" / "_dev").exists())
+
     def test_nested_skill_is_rejected(self):
         nested = self.repo / "skills" / "demo" / "internal"
         nested.mkdir()
@@ -98,6 +115,15 @@ targets = ["claude", "codex"]
         errors = self.manager.validate()
         self.assertIn("demo", errors)
         self.assertIn("nested SKILL.md", errors["demo"][0])
+
+    def test_invalid_yaml_description_is_rejected(self):
+        skill = self.repo / "skills" / "demo" / "SKILL.md"
+        skill.write_text(
+            "---\nname: demo\ndescription: Invalid: unquoted colon.\n---\n",
+            encoding="utf-8",
+        )
+        errors = self.manager.validate(["demo"])
+        self.assertIn("skill-creator validation", " ".join(errors["demo"]))
 
 
 if __name__ == "__main__":

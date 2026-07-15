@@ -1,6 +1,7 @@
 ---
 name: pdf-to-md
-description: Convert a PDF, scanned document, or a sequence of page images/screenshots (Kindle captures, slide photos, scanned manuals: png/jpg/webp/heic/tif/bmp) into faithful, AI-readable markdown. Claude itself is the engine: it reads each page (vision) and transcribes to markdown, using the PDF's text layer as verbatim character ground-truth when present (hybrid) and vision-only OCR otherwise. Long documents are split into page batches processed by transcription subagents and stitched; a char-multiset coverage gate verifies no source content was dropped. Use when asked to convert/ingest/OCR/"markdown-ify" a PDF, manual, scanned doc, or screenshot set: especially Japanese business manuals with headings, clauses, tables, and diagrams. Not for authoring new PDFs.
+description: >-
+  Convert a PDF, scanned document, or a sequence of page images/screenshots (Kindle captures, slide photos, scanned manuals: png/jpg/webp/heic/tif/bmp) into faithful, AI-readable markdown. Claude itself is the engine: it reads each page (vision) and transcribes to markdown, using the PDF's text layer as verbatim character ground-truth when present (hybrid) and vision-only OCR otherwise. Long documents are split into page batches processed by transcription subagents and stitched; a char-multiset coverage gate verifies no source content was dropped. Use when asked to convert/ingest/OCR/"markdown-ify" a PDF, manual, scanned doc, or screenshot set: especially Japanese business manuals with headings, clauses, tables, and diagrams. Not for authoring new PDFs.
 ---
 
 # pdf-to-md (Claude-native)

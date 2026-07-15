@@ -1,26 +1,35 @@
-# agent-skills
+# agent-harness
 
-Canonical, Git-managed source for personal Agent Skills used by Claude Code and
-Codex. Each agent receives a per-skill directory symlink; independent runtime
-copies are treated as drift.
+Canonical source for the user's Claude Code and Codex harness.
+
+## Owned surfaces
+
+- `harness/global/CLAUDE.md`: exact global Claude guidance.
+- `harness/generated/AGENTS.md`: generated Codex guidance containing the exact
+  Claude guidance followed by a Codex surface adapter.
+- `harness/agents/`: Claude typed agents and generated Codex custom agents.
+- `skills/` and `packages/personal-ops-skill/skills/`: shared skills.
+- `harness/hooks/codex/hooks.json`: Codex lifecycle collection hooks.
+- `scripts/harnessctl.py`: transactional install, audit, and rollback.
+
+Machine-local settings, credentials, transcripts, telemetry, caches, and
+private datasets stay outside this repository. Protected ignored state such as
+skill `_dev/` remains on disk inside the canonical skill and is checked before
+any runtime replacement.
 
 ## Commands
 
 ```sh
-python3 scripts/skillctl.py inventory
+python3 scripts/render_harness.py
+python3 scripts/skillctl.py adopt-state --all --from claude --dry-run
 python3 scripts/skillctl.py validate --all
-python3 scripts/skillctl.py install --all --dry-run
-python3 scripts/skillctl.py install rika-chan --replace --retire-legacy
-python3 scripts/skillctl.py audit
-python3 scripts/skillctl.py rollback <transaction-id>
-python3 scripts/skillctl.py doctor
+python3 scripts/harnessctl.py install --replace --retire-legacy --dry-run
+python3 scripts/harnessctl.py install --replace --retire-legacy
+python3 scripts/harnessctl.py audit
+python3 scripts/harnessctl.py rollback <transaction-id>
 ```
 
-`install` writes Claude skills to `~/.claude/skills` and Codex skills to
-`~/.agents/skills`. Legacy user copies under `~/.codex/skills` are inventoried
-but not used as a new install target. OpenAI system skills and plugin caches are
-outside this repository.
-
-Existing destinations are never replaced implicitly. `--replace` moves them
-into a transaction backup under `~/.local/state/agent-skills/transactions`
-before creating the new link. `rollback` restores the previous directories.
+Claude skills are linked into `~/.claude/skills`; Codex skills into
+`~/.agents/skills`. Global guidance is linked into `~/.claude/CLAUDE.md` and
+`~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
+Claude typed agents under `~/.claude/agents`.

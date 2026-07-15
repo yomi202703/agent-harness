@@ -1,0 +1,4 @@
+interface:
+  display_name: "Recall"
+  short_description: "Search and expand local recall corpus passages"
+  default_prompt: "Use $recall to find relevant passages in my local corpus."

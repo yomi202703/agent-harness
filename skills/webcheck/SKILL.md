@@ -1,6 +1,7 @@
 ---
 name: webcheck
-description: Drive a local web page over Chrome DevTools Protocol to self-verify UI that static checks miss - mount, click, evaluate, assert, console-error capture. Headless by default. Triggers: "CDP でテスト", "ブラウザで自己検証", "/webcheck".
+description: >-
+  Drive a local web page over Chrome DevTools Protocol to self-verify UI that static checks miss - mount, click, evaluate, assert, console-error capture. Headless by default. Triggers: "CDP でテスト", "ブラウザで自己検証", "/webcheck".
 ---
 
 ローカルの web ページ(自作の workbench・view・SPA)を実 Chrome で開いて DOM/JS を実測し、

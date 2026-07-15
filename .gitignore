@@ -1,2 +1,7 @@
 __pycache__/
 *.py[cod]
+/skills/*/_dev/
+/skills/*/scripts/.venv/
+/skills/*/.ivy/.watch-*
+/skills/*/reference/.leak-denylist
+/skills/*/local_defaults.json

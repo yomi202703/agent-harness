@@ -1,6 +1,7 @@
 ---
 name: cn-search
-description: CN 一次ソースの取得スキル。単独で完結して使える:CN の AI/モデル/市場/規制トピックについて「どの中文火元を・どう壁越えして・どんな ZH クエリで」取りに行き、取得素材（火元別のタイトル/要点/リンク）を返す。同時に、この取得知識の単一所有者として deep-strict（claim 裏取り）と zeitgeist（複数の目）が同じ取得層を compose する。所有物＝CN火元カタログ（reference/sources.md）＋到達手段（WebSearch allowed_domains の cn 寄せ・Gemini 橋・直 WebFetch）＋ZHクエリ作法（中文語彙ブートストラップ・鮮度/canonical 軸）＋CN一次トピック判定の固有名リスト＋pick-best/ランキングガード。やらないこと＝取った素材の読み込み・裏取り・複数の目（要るなら deep-strict / zeitgeist へ）。Triggers: 「中国の源から取りたい」「CN火元」「中国系を取得」「中国で何が話されてる」。
+description: >-
+  CN 一次ソースの取得スキル。単独で完結して使える:CN の AI/モデル/市場/規制トピックについて「どの中文火元を・どう壁越えして・どんな ZH クエリで」取りに行き、取得素材（火元別のタイトル/要点/リンク）を返す。同時に、この取得知識の単一所有者として deep-strict（claim 裏取り）と zeitgeist（複数の目）が同じ取得層を compose する。所有物＝CN火元カタログ（reference/sources.md）＋到達手段（WebSearch allowed_domains の cn 寄せ・Gemini 橋・直 WebFetch）＋ZHクエリ作法（中文語彙ブートストラップ・鮮度/canonical 軸）＋CN一次トピック判定の固有名リスト＋pick-best/ランキングガード。やらないこと＝取った素材の読み込み・裏取り・複数の目（要るなら deep-strict / zeitgeist へ）。Triggers: 「中国の源から取りたい」「CN火元」「中国系を取得」「中国で何が話されてる」。
 ---
 
 CN 一次トピックを中文火元から取りに行く取得スキル。単独で完結して使える。

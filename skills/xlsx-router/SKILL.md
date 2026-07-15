@@ -1,6 +1,7 @@
 ---
 name: xlsx-router
-description: Convert an existing business .xlsx into a faithful, LLM-readable artifact for reading/extraction (not authoring). Each sheet becomes structure-preserving HTML (merges→rowspan/colspan, static colors→inline style, date serials→ISO, shape/textbox text and cell comments→anchored notes); oversized sheets go to SQLite; layout/diagram sheets to PNG. A self-verify gate guarantees no source cell is dropped. Use when asked to read, extract from, summarize, or convert/ingest a spreadsheet (.xlsx/.xlsm) for an LLM: especially complex Japanese business workbooks with merged cells, multi-tier headers, transposed layouts, cell comments, or embedded drawings. Not for creating or editing spreadsheets.
+description: >-
+  Convert an existing business .xlsx into a faithful, LLM-readable artifact for reading/extraction (not authoring). Each sheet becomes structure-preserving HTML (merges→rowspan/colspan, static colors→inline style, date serials→ISO, shape/textbox text and cell comments→anchored notes); oversized sheets go to SQLite; layout/diagram sheets to PNG. A self-verify gate guarantees no source cell is dropped. Use when asked to read, extract from, summarize, or convert/ingest a spreadsheet (.xlsx/.xlsm) for an LLM: especially complex Japanese business workbooks with merged cells, multi-tier headers, transposed layouts, cell comments, or embedded drawings. Not for creating or editing spreadsheets.
 ---
 
 # XLSX → LLM-native converter
