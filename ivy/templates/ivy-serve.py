@@ -1625,6 +1625,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     fr = ws_read_frame(self.rfile)
                     if fr is None or not handle(fr):
                         break
+        except Exception:
+            pass                                          # peer reset / socket 断 = client 離脱(traceback にしない)
         finally:
             alive[0] = False
             with TERM_CONTROL_LOCK:
