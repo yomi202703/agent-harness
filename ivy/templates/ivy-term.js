@@ -146,19 +146,28 @@
       // expectedOffset は parse 時に同期で進む「受け取った所まで」。ACK は renderedThrough のまま。
       var expectedOffset = renderedThrough;
 
-      var ckptTimer = null;
+      var ckptTimer = null, lastCkptAt = 0;
       function saveCheckpoint(){
-        if (ckptTimer){ clearTimeout(ckptTimer); ckptTimer = null; }
         if (handle.disposed || !serializeAddon) return;
         try {
           sessionStorage.setItem(CKPT_KEY, JSON.stringify({
-            serialized: serializeAddon.serialize(), renderedThrough: renderedThrough
+            // scrollback を 1000 行に絞る ── 10000 行の全直列化は claude の連続再描画下で main thread を固める
+            // (入力/選択ラグ・たまの激重の主因)。reload で戻すのは可視画面+直近履歴で足りる割り切り。
+            serialized: serializeAddon.serialize({ scrollback: 1000 }), renderedThrough: renderedThrough
           }));
+          lastCkptAt = Date.now();
         } catch(e){ /* quota / serialize 失敗 → 次回は素で開くだけ(無害) */ }
       }
-      function scheduleCheckpoint(){           // 出力が落ち着いてから1回(1frame 毎に serialize しない)
-        if (ckptTimer) clearTimeout(ckptTimer);
-        ckptTimer = setTimeout(saveCheckpoint, 400);
+      // 出力毎の checkpoint は crash 用の低頻度バックアップに徹する(最短 8s 間隔・idle で焼く)。通常の
+      // reload/タブ切替/閉じは下の hidden/pagehide が離脱の瞬間に1回焼くので、連続再描画中は serialize しない。
+      function scheduleCheckpoint(){
+        if (ckptTimer) return;                 // 予約済みなら積み増さない(1frame 毎に timer を張り直さない)
+        var wait = Math.max(0, 8000 - (Date.now() - lastCkptAt));
+        ckptTimer = setTimeout(function(){
+          ckptTimer = null;
+          if (window.requestIdleCallback) requestIdleCallback(saveCheckpoint, { timeout: 2000 });
+          else saveCheckpoint();
+        }, wait);
       }
       // 離脱経路は debounce を待てない ── hidden / pagehide で即座に焼く(bfcache/タブ切替/閉じ)。
       var onHidden = function(){ if (document.visibilityState === 'hidden') saveCheckpoint(); };
