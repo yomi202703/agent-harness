@@ -112,10 +112,6 @@ targets = ["claude", "codex"]
 source = "skills/xlsx-router"
 targets = ["claude", "codex"]
 
-[skills.yolo]
-source = "skills/yolo"
-targets = ["claude", "codex"]
-
 [skills.zeitgeist]
 source = "skills/zeitgeist"
 targets = ["claude", "codex"]

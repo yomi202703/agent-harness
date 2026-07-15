@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: >-
-  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。
+  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。「yolo」「承認済みの計画を走らせて」と言われた時も、承認済み計画を task graph の入口にしてこのループを回す ── owner にとって yolo は「合意した計画を確認なしで最後まで走らせてよい」の許可語であり、別の skill ではない。
 ---
 
 # Orchestrate
@@ -41,7 +41,7 @@ Agent toolでtaskを渡す。promptには会話履歴を丸ごと貼らず、次
 workerの返りは次に固定する。
 
 ```text
-STATUS: DONE | BLOCKED | NEEDS_CONTEXT
+STATUS: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
 CHANGED: paths または none
 VALIDATION: command と exit/result
 EVIDENCE: acceptanceを満たすfile:line・artifact
@@ -51,6 +51,17 @@ BLOCKER_OR_MISSING: none または具体的な不足
 
 実装workerには、自分でtask briefを立て、実装・focused test・self-reviewまで行わせる。scope外の設計判断はさせない。
 
+`DONE_WITH_CONCERNS`は、仕事は終わったが正しさに疑いが残る時、またはmainの前提が違っていた時に使わせる。これが無いと、workerは黙って`DONE`を返すか`BLOCKED`で止まるかの二択になる。mainは受け取ったら疑いを読み、正しさとscopeに関わる物はreview前に解消し、それ以外は記録して進める。
+
+### 契約の重さをtaskに合わせる
+
+上の6項目は最低限であって上限ではない。冷えたworkerは到着に費用を払うので、契約を厚くするほど遅くなる。判断を含まないtaskに厚い契約を渡すと、workerは仕事ではなく契約を満たすことに時間を使う。
+
+- そのtaskがworker側の設計判断を含むか、で分ける。行数やfile数では分けない。
+- 判断を含む: 何を作るかは決まっているが、どう作るかをworkerが決める。制約・禁止・失敗時の代替・検証・報告先まで書く。
+- 判断を含まない: 何をどこに足すかまで決まっている。内容・対象path・commit方法・返す物だけ書く。TDDやself-reviewの定型は載せない。
+- 判別できない時は厚い側へ倒す。薄くしすぎて出戻ると、委譲でmainのcontextを守るという目的そのものを失う。
+
 ## Accept and review loop
 
 1. workerの要約を完了根拠にしない。mainは実際のdiff、artifact、validation証拠を読む。
@@ -59,6 +70,7 @@ BLOCKER_OR_MISSING: none または具体的な不足
 4. 修正後はfresh reviewerで再reviewする。重要な指摘が残る限り`done`にしない。
 5. review/fixは最大3 round。収束しなければ`blocked`にし、残る論点と証拠をユーザーへ返す。
 6. 全taskが`done`になった後だけ、mainがcombined diffと統合validationを確認する。不合格なら原因taskを`in_progress`へ戻してownerへ差し戻す。
+7. 統合validationが通ったら、最も高価なモデルのfresh reviewerへ、ゴールまたは計画・combined diff・各taskで持ち越したminor指摘を渡す。mainは全taskを配った当事者でcontextを溜めているので、6のmain確認は独立reviewではない。task単位のreviewerもbriefと単taskのdiffしか見ないので、ブランチ全体としての矛盾は構造的に見えない。ここが最後の独立した目になる。
 
 ## Blocked routing
 
@@ -69,6 +81,8 @@ BLOCKER_OR_MISSING: none または具体的な不足
 - 同じblockerが2回続く、または外部入力が不可欠 → `blocked`としてユーザーへ上げる。
 
 ## Continuous execution
+
+承認済み計画を渡された時は、その計画が task graph の入口になる。main は計画を読んで矛盾だけを先に洗い、無ければ確認せず回し始める。計画に無い判断が出たらそこで止まる ── それは計画の穴なので、埋めるのは owner。
 
 task間で「続けますか」と止まらない。ユーザー判断が必要な設計分岐、解消不能なblocker、全task完了の時だけ止まる。worker待機中のmainは、次taskのbrief作成、返りの検算、review準備だけを行い、同じscopeを実装しない。
 
