@@ -6,10 +6,8 @@
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
 # 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
-#   GET  /                     workbench(scope 無し)。素の / は ~ ホーム全体を開く。
-#   GET  /<repo名>              その repo を既定に開いた workbench(IVY_SCOPE 焼き込み)。select での切替は
-#                               有効で、切替は URL に追従する(client reflectRepoUrl)。
-#   GET  /workbench.html        全 repo workbench を毎リクエスト読んで返す(キャッシュしない)。
+#   GET  /                     workbench。ツリーは常に ~ ホーム根(repo 切替は 2026-07-15 に退役)。
+#   GET  /workbench.html        同上を毎リクエスト読んで返す(キャッシュしない)。
 #                               canonical 単一ソースをマーカーへ配信時展開する:
 #                               <!-- ivy:strike-layer --> = strike-layer.js(刺し層)
 #                               <!-- ivy:monaco-loader --> = monaco-loader.js(window.IvyMonaco)
@@ -648,8 +646,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_workbench(self, scope=None):
-        # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
+    def _serve_workbench(self):
         wb_path = os.path.join(TPL_DIR, "workbench.html")
         try:
             with open(wb_path, "rb") as f:
@@ -697,9 +694,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                           lambda _: term_repl, html, flags=re.S)
             data = html.encode("utf-8")
         inj = "<script>window.__IVY_WS_TOKEN = %s;</script>" % json.dumps(WS_TOKEN)
-        if scope is not None:
-            inj += ("<script>window.IVY_SCOPE = %s;</script>"
-                    % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
         if inj:
             html = data.decode("utf-8")
             html = html.replace("<body>", "<body>\n" + inj, 1)
@@ -971,13 +965,16 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._serve_workbench()
         if parsed.path == "/workbench.html":
             return self._serve_workbench()
-        # /<repo名> = その repo に固定した workbench(1階層・英数と -_. のみ)
-        m_scope = re.fullmatch(r"/([A-Za-z0-9._-]+)", parsed.path)
-        if m_scope and not parsed.path.endswith(".html"):
-            name = m_scope.group(1)
-            for rp in find_repos():
-                if os.path.basename(rp["path"]) == name:
-                    return self._serve_workbench(scope={"name": name, "path": rp["path"]})
+        # /<repo名>(その repo を既定に開く workbench)は 2026-07-15 に退役 ── repo 切替そのものが
+        # 消えた(owner「開く repo を変える機能は必要がない」)。ツリーは常に HOME 根で、Files が全部を見せる。
+        # 旧 URL は / へ 302 で流す ── owner のブックマークは /ivy(decisions 2026-07-08)なので、
+        # 黙って 404 にせず窓へ着地させる。拡張子つき(静的配信)は対象外。
+        if re.fullmatch(r"/[A-Za-z0-9._-]+", parsed.path) and "." not in parsed.path[1:]:
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if parsed.path == "/api/scan":
             return self._json(200, {"servers": scan_servers()})
         if parsed.path == "/api/repos":

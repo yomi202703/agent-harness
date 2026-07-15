@@ -49,13 +49,6 @@
   /* D&D 受け口のハイライト(screenshot / 左バーのファイルを刺しカードに落とせる box・owner 2026-07-14)*/
   .drop-hot{border-color:var(--accent) !important;box-shadow:0 0 0 3px var(--accent-soft) !important;background:var(--accent-soft)}
   .top-left{display:flex;align-items:center;gap:10px}
-  .repo-select{background:#24262e;color:#e7e9ee;border:1px solid #33363f;border-radius:var(--r);
-    padding:4px 26px 4px 10px;font-size:13px;font-family:inherit;max-width:280px;cursor:pointer;
-    -webkit-appearance:none;appearance:none;transition:border-color .14s var(--ease);
-    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5L5 6.5L8 3.5' stroke='%239aa0ab' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-    background-repeat:no-repeat;background-position:right 9px center}
-  .repo-select:hover{border-color:#474b57}
-  .repo-select:disabled{opacity:.7;cursor:default}
   .view-item.dead{color:var(--muted);cursor:default}
   .view-item.dead:hover{background:none}
   .gen-btn{display:block;width:100%;margin:4px 0;background:var(--accent-soft);border:1px dashed rgba(76,110,245,.5);
@@ -381,7 +374,6 @@
            なる不具合(owner 2026-07-14)の恒久 affordance。閉じている時でも押せる。 -->
       <button type="button" id="sideToggle" class="rescan-btn" title="サイドバー開閉(⌘B)">☰</button>
       <button type="button" id="pickFolderBtn" class="rescan-btn" title="Finder でフォルダを開く(そのフォルダを Files の根にする)">📂 Finderを開く</button>
-      <select id="repoSelect" class="repo-select" style="display:none" title="scope(非表示)"></select>
     </div>
     <div class="top-actions">
       <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
@@ -403,7 +395,6 @@
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる(⌘B)">✕</button>
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
-      <div class="pane-section" id="repoNotice" data-k="左:repo状態" data-strike-skip style="display:none"></div>
       <!-- Views 節は撤去(owner 2026-07-13「Files explorer に既にあるので独立させる価値がない」)。
            生成 view(.ivy/*.html)は Files ツリーから開く ── 既知 view は rendered(正規化)で開く。 -->
       <!-- 検索(Cursor の Search 相当)── scope(既定=開いている repo)を全文検索し、
@@ -842,10 +833,10 @@
      leaf = {leaf:1, ts:[key...], act:key} / split = {split:1, dir:'row'|'col', size:0..1, a, b}。
      タブをドラッグ → 各ペインに5ゾーン(中央=合流・上下左右=分割)。gutter で比率可変。
      構造変更(分割/移動/空ペイン回収)だけ全再構築 ── その際 iframe は再読込される(許容)。 */
-  /* storage は repo scope ごとに分ける(owner 2026-07-09「他repoで開いた結果が別repoのurlでも
-     表示されるのはおかしい」)── /<repo名> ごとに独立、/workbench.html は 'all' バケツ。 */
-  var SCOPE_SUF = window.IVY_SCOPE ? ':' + window.IVY_SCOPE.name : ':all';
-  var TABS_KEY = 'ivy-tabs3' + SCOPE_SUF;
+  /* storage のバケツは1つ(2026-07-15 の repo 切替撤去)── 窓が1つしか無いので分ける理由が消えた。
+     旧: /<repo名> ごとに 'ivy-tabs3:<name>' へ分けていた(owner 2026-07-09「他repoで開いた結果が
+     別repoのurlでも表示されるのはおかしい」── scope 付き URL が在った頃の話)。 */
+  var TABS_KEY = 'ivy-tabs3:all';
   var tabs = {};            // key -> {type,title,key,url,path,name}
   var tabEls = {};          // key -> DOM body 要素(タブ切替は display 切替・再読み込みしない)
   var lay = null;           // center 領域の layout 木(null = タブなし)
@@ -1626,15 +1617,29 @@
     var RESTORE = {code:1, csv:1, external:1, html:1, htmlfile:1, img:1, md:1, pdf:1, xlsx:1};
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
+    // scope 付きバケツ('ivy-tabs3:<repo名>')からの移行(2026-07-15 の repo 切替撤去)── owner は
+    // /ivy をブックマークしていたので、素朴に ':all' へ倒すとそこで開いていたタブが行方不明になる。
+    // ':all' が空の時だけ、最初に見つかった scope 付きバケツを引き取って ':all' へ書き戻す(1回きり)。
+    if (!raw || !raw.defs) {
+      try {
+        for (var si = 0; si < localStorage.length; si++) {
+          var sk = localStorage.key(si);
+          if (!sk || sk.indexOf('ivy-tabs3:') !== 0 || sk === TABS_KEY) continue;
+          var cand = JSON.parse(localStorage.getItem(sk) || 'null');
+          if (cand && cand.defs && cand.defs.length) {
+            raw = cand; localStorage.setItem(TABS_KEY, JSON.stringify(cand)); break;
+          }
+        }
+      } catch (e) {}
+    }
     if (raw && raw.defs) {
       raw.defs.filter(function(t){ return RESTORE[t.type]; })
         .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); });
       lay = raw.lay || null;
       layB = raw.layB || null;   // bottom 領域も復元 ── 端末 def は上で drop 済みなので normalize が畳む
                                  // (端末は reload をまたがない・下部へ移した file 等は復元される)
-    } else if (!window.IVY_SCOPE) {
+    } else {
       // 旧形式(ivy-tabs: 平タブ列・scope 以前)からの移行 ── 1 leaf に流し込む。
-      // scope 付き URL では移行しない(別 repo で開いたタブが漏れてくる)。
       var old = null;
       try { old = JSON.parse(localStorage.getItem('ivy-tabs') || 'null'); } catch (e) {}
       if (old && old.tabs) {
@@ -1835,123 +1840,40 @@
     lf.act = lf.ts[n - 1]; renderStrip(lf); showLeafActive(lf); saveTabs();
   });
 
-  /* ── repo スコープ。開いている repo に全面同期する。
-     repo の live view はタブに自動で開く。
-     view が無い repo は「まだ焼かれていない」異常として生成を促すボタン、
-     server 停止中なら起動ヒントを左バー上部に出す。 */
-  var repoNoticeEl = document.getElementById('repoNotice');
-  var repoSelectEl = document.getElementById('repoSelect');
+  /* ── repo 一覧。切替は持たない(owner 2026-07-15「開く repo を変える機能は必要がない。全部の
+     ディレクトリが見える感じで問題ない」)── ツリーは常に HOME 根で、Files ツリーが全部を見せる。
+     ここが repos を持つ理由は1つだけ: 全 repo の live view を repoViews に集めて viewForFile を
+     生かす(Files から .html を開いた時に rendered で開く判定)。
+     旧: #repoSelect / selectRepo / currentRepo / reflectRepoUrl / markerBasename / #repoNotice /
+     URL scope(GET /<repo> + IVY_SCOPE)── 2026-07-15 に全撤去。 */
   var repos = [];
-  var markerBasename = {};   // marker repo の basename → path(URL 追従の round-trip 判定・loadRepos で構築)
-  function currentRepo(){
-    var p = repoSelectEl.value;
-    for (var i = 0; i < repos.length; i++) { if (repos[i].path === p) return repos[i]; }
-    return null;
+  /* window.IVY_ROOT = ツリー根の指定(絶対パス)。repo 切替ではない ── 人の導線は持たず、UI も URL も
+     server route も無い。唯一の使い手は e2e で、根を使い捨て fixture に固定して HOME を汚さないため
+     (bugs/2026-07-15_test-residue-in-home.md)。人の既定は常に HOME 根。 */
+  function initialRoot(){
+    var r = window.IVY_ROOT;
+    return (typeof r === 'string' && r.charAt(0) === '/') ? r : null;
   }
-  function askGenerate(repo, kind){
-    var badge = document.querySelector('.strike-save');
-    if (!window.ivyQueueStrike) { if (badge) { badge.textContent = '刺し層が無効 — 送信できない'; badge.style.display = ''; } return; }
-    window.ivyQueueStrike('生成依頼:' + repo.name, kind + ' の view 生成を頼む(path: ' + repo.path + ')');
-    if (badge) { badge.textContent = '生成依頼を pill に積んだ — 左下の送信で agent が起きる'; badge.style.display = ''; }
-  }
-  function renderRepoNotice(repo){
-    repoNoticeEl.innerHTML = '';
-    repoNoticeEl.style.display = 'none';
-    if (!repo) return;
-    var live = repo.views.filter(function(v){ return v.url; });
-    if (!repo.views.length) {
-      repoNoticeEl.style.display = '';
-      var note = document.createElement('div'); note.className = 'empty-note';
-      note.textContent = 'view が無い — この repo の仕組み図/決定ブリーフィングはまだ焼かれていない';
-      repoNoticeEl.appendChild(note);
-      [['logic(仕組みの資料)', 'logic'], ['review(判定結果)', 'review']].forEach(function(k){
-        var b = document.createElement('button'); b.type = 'button'; b.className = 'gen-btn';
-        b.textContent = '✎ ' + k[0] + ' を促す';
-        b.addEventListener('click', function(){ askGenerate(repo, k[1]); });
-        repoNoticeEl.appendChild(b);
-      });
-    } else if (!live.length) {
-      repoNoticeEl.style.display = '';
-      var hint = document.createElement('div'); hint.className = 'empty-note';
-      hint.textContent = 'view server 停止中 — repo で sh ' + repo.views[0].dir + '/serve.sh を実行すると view がタブに開く';
-      repoNoticeEl.appendChild(hint);
-    }
-  }
-  function selectRepo(path){
-    repoSelectEl.value = path;
-    var repo = currentRepo();
-    renderRepoNotice(repo);
-    renderViews(repo);          // view は左 Views 節に一覧し、クリックで中央タブに開く(2026-07-13)
-    loadRoot(repo ? repo.path : null);
-    reflectRepoUrl(path);       // URL を開いている repo に追従(owner 2026-07-14: /ivy=ivy・素の / =home)
-  }
-
-  // URL を「今開いている repo」に同期する(owner 2026-07-14「URL を開く repo と同じに」)。marker repo
-  // (サーバの GET /<repo名> が basename で解決できる = /api/repos 由来かつ basename が一意)は /<basename>
-  // へ、~ ホーム全体と URL 化できない Finder フォルダは / へ。history.replaceState なので履歴を汚さず、
-  // reload はこの追従後 URL 上で起きる ── 最後の repo は URL が保持するので localStorage 復元は要らない。
-  function reflectRepoUrl(path){
-    var target = '/';
-    if (path && path !== '__home') {
-      var seg = path.split('/').pop();
-      if (markerBasename[seg] === path && /^[A-Za-z0-9._-]+$/.test(seg)) target = '/' + seg;
-    }
-    try { if (window.location.pathname !== target) history.replaceState(null, '', target); } catch (e) {}
-  }
-
-  /* Repos ツリーは撤去(owner 刺し 2026-07-08)── 切替はヘッダの select、中身は Files ツリーが担う。 */
   function loadRepos(){
+    var root = initialRoot();
     fetch('/api/repos').then(function(r){ return r.json(); }).then(function(j){
       repos = j.repos || [];
-      /* scope(/<repo名> URL)は「既定 repo を決める」だけに緩める(owner 2026-07-13「ちゃんと全 repo 対応
-         してほしい」)── 2026-07-09 の repo 固定(select 封印・repos を1件に絞る)を解除。marker(.git/.ivy)の
-         無い dir(例 skills/grill/)にも「~ ホーム全体」で届く。select は常に有効。 */
-      // marker repo の basename → path(サーバ GET /<repo名> は basename で解決する)。URL 追従は
-      // これで round-trip できる repo にだけ /<basename> を出す。衝突する basename は URL 化しない(2件目で null)。
-      markerBasename = {};
-      repos.forEach(function(rp){
-        var b = rp.path.split('/').pop();
-        markerBasename[b] = (b in markerBasename) ? null : rp.path;
-      });
-      var scoped = window.IVY_SCOPE || null;
-      if (scoped && !repos.some(function(rp){ return rp.path === scoped.path; }))
-        repos.push({name: scoped.name, path: scoped.path, views: []});
-      repoSelectEl.disabled = false;
-      repoSelectEl.innerHTML = '';
-      // HOME 全体(1 workspace)── 値 __home は Files ツリーを HOME 根にする(loadRoot(null))。
-      var oh = document.createElement('option'); oh.value = '__home'; oh.textContent = '~ ホーム全体';
-      repoSelectEl.appendChild(oh);
-      repos.forEach(function(rp){
-        var op = document.createElement('option'); op.value = rp.path;
-        op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
-        repoSelectEl.appendChild(op);
-      });
-      // URL が唯一のソース。明示 URL scope(/<repo>)があればその repo、無ければ ~ ホーム全体。
-      // reload は追従後 URL 上で起きるので最後の repo は URL が保持する。
-      var pick = scoped ? scoped.path : '__home';
-      selectRepo(pick);
+      collectViews(repos);      // 全 repo の live view を集める(旧: 選択中 repo の分だけだった)
+      loadRoot(root);           // 既定は HOME 根(null)
     }).catch(function(){
-      repoNoticeEl.style.display = '';
-      repoNoticeEl.innerHTML = '<div class="empty-note">repo 一覧が読めない</div>';
+      loadRoot(root);           // repo 一覧が読めなくてもツリーは出す(view の rendered 判定だけが効かない)
     });
   }
-  repoSelectEl.addEventListener('change', function(){
-    selectRepo(repoSelectEl.value);   // selectRepo が URL を追従させる
-  });
 
   /* Finder でフォルダを開く(owner 2026-07-13「finder を表示して選べる方がありがたい」)── OS の native
      ダイアログ(server /api/pickfolder = osascript choose folder)で選び、そのフォルダを Files ツリーの
-     根にする(marker 非依存・repo セレクトに一過性 option を足して選択状態に)。 */
+     根にする(marker 非依存)。repo 切替の撤去(2026-07-15)で select への option 追加は消え、
+     ツリーの根を差し替えるだけになった。 */
   function openFolderRoot(path){
-    var name = path.split('/').pop() || path;
-    if (!repos.some(function(rp){ return rp.path === path; })) repos.push({name: name, path: path, views: []});
-    var exists = false;
-    for (var i = 0; i < repoSelectEl.options.length; i++){ if (repoSelectEl.options[i].value === path){ exists = true; break; } }
-    if (!exists){ var op = document.createElement('option'); op.value = path; op.textContent = name + '(選択)'; repoSelectEl.appendChild(op); }
-    repoSelectEl.value = path; selectRepo(path);
+    loadRoot(path);
   }
   document.getElementById('pickFolderBtn').addEventListener('click', function(){
-    var cr = (typeof currentRepo === 'function' && currentRepo()) ? currentRepo().path : '';
+    var cr = treeRoot || '';   // 今のツリー根から開く(旧: 選択中 repo)
     fetch('/api/pickfolder' + (cr ? '?start=' + encodeURIComponent(cr) : ''))
       .then(function(r){ return r.json(); })
       .then(function(j){
@@ -2285,7 +2207,7 @@
     var p = selPaths(); if (!p.length) return;
     var txt = p.join('\n');
     if (relative){
-      var repo = currentRepo(), base = repo ? repo.path : treeRoot;
+      var base = treeRoot;   // repo 切替の撤去(2026-07-15)── ツリー根が唯一の基準
       txt = p.map(function(x){ return (base && x.indexOf(base) === 0) ? x.slice(base.length).replace(/^\/+/, '') : x; }).join('\n');
     }
     var ok = function(){ toast(relative ? '相対パスをコピー' : 'パスをコピー'); };
@@ -2351,7 +2273,7 @@
     if (c) row._label.classList.add(c);
   }
   function fetchGitStatus(){
-    var repo = currentRepo(), scope = repo ? repo.path : treeRoot;
+    var scope = treeRoot;   // repo 切替の撤去(2026-07-15)── ツリー根が唯一の基準
     if (!scope) return;
     fetch('/api/gitstatus?scope=' + encodeURIComponent(scope)).then(function(r){ return r.json(); }).then(function(j){
       gitStatus = j.status || {};
@@ -2576,7 +2498,7 @@
     var q = (searchInEl.value || '').trim();
     if (!q){ searchResEl.innerHTML = ''; return; }
     var seq = ++_srSeq;
-    var scope = treeRoot || (currentRepo() && currentRepo().path) || '';
+    var scope = treeRoot || '';
     var url = '/api/search?q=' + encodeURIComponent(q) + (scope ? '&scope=' + encodeURIComponent(scope) : '');
     fetch(url).then(function(r){ return r.json(); }).then(function(j){
       if (seq !== _srSeq) return;                        // 追い越された古い応答は捨てる
@@ -2640,11 +2562,15 @@
   document.getElementById('fsClose').addEventListener('click', closeFullView);
   document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && fsViewEl.classList.contains('open')) closeFullView(); });
   /* Views 節は撤去(owner 2026-07-13「Files explorer に既にある」)。ここは「既知 view(url 付き)」の
-     保持だけ ── Files から .html を開く時、既知 view なら rendered で開く。 */
+     保持だけ ── Files から .html を開く時、既知 view なら rendered で開く。
+     repo 切替の撤去(2026-07-15)で、集める対象は「選択中 repo」から「全 repo」になった ── ツリーが
+     HOME 根で全部を見せる以上、どの repo の .html を開いても rendered 判定が要る。 */
   var repoViews = [];
-  function renderViews(repo){
+  function collectViews(rs){
     repoViews = [];
-    if (repo) repo.views.forEach(function(v){ if (v.url) repoViews.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
+    (rs || []).forEach(function(repo){
+      (repo.views || []).forEach(function(v){ if (v.url) repoViews.push({name: v.name, url: v.url, gen_ok: v.gen_ok}); });
+    });
   }
   function viewForFile(name){    // 開いた .html が既知の生成 view か(basename 一致)── なら {name,url}
     var base = name.replace(/\.html$/i, '');
