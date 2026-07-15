@@ -62,19 +62,6 @@ def read_json(path: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _legacy_state(status: Any) -> str:
-    value = str(status or "")
-    return value if value in DELIVERY_STATES else "pending"
-
-
-def _nonnegative_int(value: Any) -> int:
-    try:
-        parsed = int(value)
-    except (TypeError, ValueError):
-        return 0
-    return max(0, parsed)
-
-
 def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     """Return the v2 view of a proposal without trusting missing legacy fields."""
     normalization_risks: set[str] = set()
@@ -124,6 +111,23 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         evidence_ids = []
     elif any(not isinstance(item, str) for item in evidence_ids):
         normalization_risks.add("malformed_evidence_ids")
+    evidence_count = evidence.get("count")
+    if type(evidence_count) is not int or evidence_count < 0:
+        normalization_risks.add("malformed_evidence_count")
+        evidence_count = 0
+    normalized_evidence_ids = sorted({str(item) for item in evidence_ids if item})
+    if "malformed_evidence_count" not in normalization_risks and evidence_count != len(normalized_evidence_ids):
+        normalization_risks.add("inconsistent_evidence_count")
+    raw_delivery_state = raw.get("delivery_state", raw.get("status"))
+    if isinstance(raw_delivery_state, str) and raw_delivery_state in DELIVERY_STATES:
+        delivery_state = str(raw_delivery_state)
+    elif source_schema == "self-harness-proposal/v1" and raw_delivery_state in (None, "", "proposed"):
+        delivery_state = "pending"
+    elif raw_delivery_state in (None, ""):
+        delivery_state = "pending"
+    else:
+        normalization_risks.add("unknown_delivery_state")
+        delivery_state = "pending"
     return {
         "schema": SCHEMA_PROPOSAL,
         "source_schema": str(source_schema or ""),
@@ -137,8 +141,8 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         "old_text": str(raw.get("old_text") or ""),
         "new_text": str(raw.get("new_text") or ""),
         "evidence": {
-            "count": _nonnegative_int(evidence.get("count")),
-            "ids": sorted({str(item) for item in evidence_ids if item}),
+            "count": evidence_count,
+            "ids": normalized_evidence_ids,
             "rationale": str(evidence.get("rationale") or ""),
         },
         "baseline": {
@@ -147,14 +151,23 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         },
         "validation": sorted({str(item) for item in validation if item}),
         "risk_reasons": sorted({str(item) for item in risk_reasons if item}),
-        "delivery_state": _legacy_state(raw.get("delivery_state", raw.get("status"))),
+        "delivery_state": delivery_state,
     }
 
 
-def proposal_dedup_key(proposal: dict[str, Any]) -> str:
+def _resolved_target(target: str, canonical_root: str | Path) -> Path:
+    root = Path(canonical_root).expanduser().resolve()
+    path = Path(target).expanduser()
+    return path.resolve() if path.is_absolute() else (root / path).resolve()
+
+
+def proposal_dedup_key(proposal: dict[str, Any], canonical_root: str | Path | None = None) -> str:
     normalized = normalize_proposal(proposal)
+    target = normalized["target"]
+    if canonical_root is not None and target:
+        target = str(_resolved_target(target, canonical_root))
     identity = {
-        "target": normalized["target"],
+        "target": target,
         "action": normalized["action"],
         "change_type": normalized["change_type"],
         "old_text": normalized["old_text"],
@@ -165,7 +178,7 @@ def proposal_dedup_key(proposal: dict[str, Any]) -> str:
 
 def evidence_key(proposal: dict[str, Any]) -> str:
     evidence = normalize_proposal(proposal)["evidence"]
-    identity = {"count": evidence["count"], "ids": evidence["ids"]}
+    identity = {"ids": evidence["ids"]}
     return sha256_text(json.dumps(identity, ensure_ascii=False, sort_keys=True))
 
 
@@ -227,7 +240,7 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
     """Classify without applying. Anything outside the narrow allowlist asks."""
     proposal = normalize_proposal(raw)
     root = Path(canonical_root).expanduser().resolve()
-    target = Path(proposal["target"]).expanduser().resolve() if proposal["target"] else root
+    target = _resolved_target(proposal["target"], root) if proposal["target"] else root
     reasons = set(proposal["risk_reasons"]) | set(proposal["normalization_risks"])
     manifest_skill = _manifest_skill(target, root)
 
@@ -270,7 +283,7 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
         "decision": "ask" if ordered else "auto_apply",
         "risk_reasons": ordered,
         "proposal": proposal,
-        "dedup_key": proposal_dedup_key(proposal),
+        "dedup_key": proposal_dedup_key(proposal, root),
         "evidence_key": evidence_key(proposal),
         "delivery_state": proposal["delivery_state"],
     }
@@ -307,9 +320,13 @@ def process_proposal(
         }
     prior = read_json(path)
     if prior:
-        same_evidence = prior.get("evidence_key") == classified["evidence_key"]
-        if same_evidence:
-            reason = "rejected_without_new_evidence" if prior.get("delivery_state") == "rejected" else "duplicate"
+        prior_state = prior.get("delivery_state")
+        prior_evidence = (prior.get("proposal") or {}).get("evidence") or {}
+        prior_ids = {str(item) for item in prior_evidence.get("ids", []) if item}
+        current_ids = set(classified["proposal"]["evidence"]["ids"])
+        has_new_evidence = bool(current_ids - prior_ids)
+        if prior_state in {"observed", "rejected"} and not has_new_evidence:
+            reason = f"{prior_state}_without_new_evidence"
             return {
                 "decision": "no_op",
                 "reason": reason,
@@ -317,7 +334,7 @@ def process_proposal(
                 "delivery_state": prior.get("delivery_state"),
                 "state_path": str(path),
             }
-        if prior.get("delivery_state") not in {"observed", "rejected"}:
+        if prior_state not in {"observed", "rejected"}:
             return {
                 "decision": "no_op",
                 "reason": "duplicate",

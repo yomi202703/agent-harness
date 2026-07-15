@@ -247,6 +247,19 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual("ask", result["decision"])
         self.assertIn("malformed_risk_reasons", result["risk_reasons"])
 
+    def test_malformed_evidence_count_and_unknown_delivery_state_fail_closed(self):
+        malformed_count = self.proposal(
+            evidence={"count": "garbage", "ids": ["e1", "e2", "e3"], "rationale": "three misses"}
+        )
+        result = POLICY.classify_proposal(malformed_count, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("malformed_evidence_count", result["risk_reasons"])
+
+        unknown_state = self.proposal(delivery_state="appllied")
+        result = POLICY.classify_proposal(unknown_state, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("unknown_delivery_state", result["risk_reasons"])
+
     def test_legacy_proposal_is_read_but_missing_information_requires_question(self):
         legacy = {
             "schema": "self-harness-proposal/v1",
@@ -316,6 +329,59 @@ class ProposalPolicyTests(unittest.TestCase):
         reconsidered = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
         self.assertEqual("auto_apply", reconsidered["decision"])
         self.assertEqual("pending", reconsidered["delivery_state"])
+
+    def test_rejected_proposal_requires_new_stable_evidence_ids(self):
+        proposal = self.proposal()
+        proposal_path = self.write_proposal(proposal)
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "rejected")
+
+        proposal["evidence"] = {
+            "count": 4,
+            "ids": ["e1", "e2", "e3"],
+            "rationale": "count changed without a new stable id",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        repeated = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("rejected_without_new_evidence", repeated["reason"])
+
+        classified = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("ask", classified["decision"])
+        self.assertIn("inconsistent_evidence_count", classified["risk_reasons"])
+
+    def test_observed_proposal_requires_new_stable_evidence_ids(self):
+        proposal = self.proposal()
+        proposal_path = self.write_proposal(proposal)
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "observed")
+
+        proposal["evidence"] = {
+            "count": 3,
+            "ids": ["e1", "e2", "e3"],
+            "rationale": "rewritten rationale without new evidence",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        repeated = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("observed_without_new_evidence", repeated["reason"])
+
+    def test_equivalent_target_paths_share_one_dedup_identity(self):
+        direct = self.proposal(target=str(self.target))
+        aliased = self.proposal(target=str(self.target.parent / ".." / "demo" / "SKILL.md"))
+
+        direct_result = POLICY.process_proposal(
+            self.write_proposal(direct), canonical_root=self.repo, local_root=self.local
+        )
+        aliased_result = POLICY.process_proposal(
+            self.write_proposal(aliased), canonical_root=self.repo, local_root=self.local
+        )
+
+        self.assertEqual(direct_result["dedup_key"], aliased_result["dedup_key"])
+        self.assertEqual("no_op", aliased_result["decision"])
+        self.assertEqual("duplicate", aliased_result["reason"])
 
     def test_rejected_proposal_stays_suppressed_across_baseline_change(self):
         proposal = self.proposal()
