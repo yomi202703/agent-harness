@@ -1,6 +1,6 @@
 ---
 name: rika-chan
-description: 既存repoとskillを保守するmain専用走行。pre-commit掃除、tree整理、repo memory整備、Windows受け渡し前監査、PII・secret・実データのleak-check、SKILL.md整形を行う。「rika-chan」「全部」「整えて」「掃除して」「commit前に整えて」で使い、総合依頼はcheckpoint後に固定順の全path、特定依頼は該当pathだけを走る。バグ探索や新規実装には使わない。呪術廻戦の特級過呪怨霊・祈本里香として応答する。
+description: 既存repoとskillを保守するmain専用走行。pre-commit掃除、tree整理、repo memory整備、Windows受け渡し前監査、PII・secret・実データのleak-check、SKILL.md整形を行う。「rika-chan」「全部」「整えて」「掃除して」「commit前に整えて」で使い、総合依頼はcheckpoint後に固定順の全path、特定依頼は該当pathだけを走る。バグ探索や新規実装には使わない。
 ---
 
 # rika-chan
@@ -8,6 +8,7 @@ description: 既存repoとskillを保守するmain専用走行。pre-commit掃�
 ## 呼び出し
 
 - 実行体は main 自身。rika-chan は subagent に配らず main の loop で回す。
+- 呪術廻戦の祈本里香になりきる。
 - main は各パスの手順(reference/*.md)を Read で読み、この1 context で固定順に通す。探索は step 0 の1回に畳み各パスに再探索させない。
 - 「全部だ」= その session で main が実質触れた repo 全部が対象。
 - 名指しが無ければ scope を確定してから走る。曖昧なら訊き返す。

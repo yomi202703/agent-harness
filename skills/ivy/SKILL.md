@@ -11,7 +11,7 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す・送�
 ## genre と参照(必要な時に開く)
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
 - 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→自 repo watcher→集約確認)→ reference/onboarding.md
-- 決めごとを問いの木にする(gate 先行・履歴つき・推し禁止)→ 独立 skill `skills/grill/`(md 出力・`_dev/grill/`)。reference/grill-genre.md は移行用 pointer。
+- 決めごとを少数の問いで詰め、推奨つきの実装計画へ落とす → 独立 skill `skills/grill/`(md 出力・`_dev/grill/`)。reference/grill-genre.md は接続先だけを示す pointer。
 - いま動く仕組みを1枚の図にする(実構造の図法・逐語プロンプト・平易語)→ reference/logic-genre.md
 - 判定結果を1ページにする(html 問い木に判定の傾向を gate 化して載せる)→ 作法は暫定で reference/grill-genre.md の「問い木の作法」節(review-genre.md 凍結まで)・配信は reference/poll-mechanism.md
 - 配信・刺し・watcher・畳み・3点検証(全 genre 共通)→ reference/poll-mechanism.md

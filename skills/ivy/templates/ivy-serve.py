@@ -6,12 +6,10 @@
 #   exec python3 ~/.claude/skills/ivy/templates/ivy-serve.py "$PORT"
 #
 # 口(契約)── ここが一次記述。増減したらこの一覧を必ず更新する。
-#   GET  /                     workbench(scope 無し)── 素の / は ~ ホーム全体を開く(owner 2026-07-14
-#                               「素の localhost:8090 は ivymee 自体=home」)。旧 index は退役(2026-07-13)。
+#   GET  /                     workbench(scope 無し)。素の / は ~ ホーム全体を開く。
 #   GET  /<repo名>              その repo を既定に開いた workbench(IVY_SCOPE 焼き込み)。select での切替は
-#                               有効(2026-07-13 で repo 固定を解除)で、切替は URL に追従する(client
-#                               reflectRepoUrl・owner 2026-07-14「URL を開く repo と同じに」)。
-#   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない)。
+#                               有効で、切替は URL に追従する(client reflectRepoUrl)。
+#   GET  /workbench.html        全 repo workbench を毎リクエスト読んで返す(キャッシュしない)。
 #                               canonical 単一ソースをマーカーへ配信時展開する:
 #                               <!-- ivy:strike-layer --> = strike-layer.js(刺し層)
 #                               <!-- ivy:monaco-loader --> = monaco-loader.js(window.IvyMonaco)

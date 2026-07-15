@@ -1105,8 +1105,8 @@
         el.appendChild(fsBtn);
       }
     } else if (tab.type === 'term') {
-      /* 端末タブ ── in-page xterm.js(VS Code/Cursor 設計)。真実は tmux(host 側)、この面は
-         /api/termws の WebSocket で PTY(tmux attach)を受ける stateless view(旧 ttyd + iframe を退役)。
+      /* 端末タブ ── in-page xterm.js。真実は server の in-process PTY registry、この面は
+         /api/termws の WebSocket で PTY を受ける view。
          tabEls[key] は永続(タブ切替=display 切替)・div の移動は xterm を壊さない(iframe と違う)ので
          mount は1回。dispose は closeTab で。 */
       el.style.padding = '0';
@@ -1926,9 +1926,8 @@
         op.textContent = rp.name + (rp.views.length ? '(' + rp.views.length + ')' : '(view無し)');
         repoSelectEl.appendChild(op);
       });
-      // URL が唯一のソース(owner 2026-07-14「URL を開く repo と同じに・素の / は home」)。明示 URL scope
-      // (/<repo>)があればその repo、無ければ ~ ホーム全体。reload は追従後 URL 上で起きるので最後の repo は
-      // URL が保持する(旧 localStorage 既定復元は撤去)。
+      // URL が唯一のソース。明示 URL scope(/<repo>)があればその repo、無ければ ~ ホーム全体。
+      // reload は追従後 URL 上で起きるので最後の repo は URL が保持する。
       var pick = scoped ? scoped.path : '__home';
       selectRepo(pick);
     }).catch(function(){
@@ -1937,7 +1936,7 @@
     });
   }
   repoSelectEl.addEventListener('change', function(){
-    selectRepo(repoSelectEl.value);   // selectRepo が URL を追従させる(localStorage 保存は撤去)
+    selectRepo(repoSelectEl.value);   // selectRepo が URL を追従させる
   });
 
   /* Finder でフォルダを開く(owner 2026-07-13「finder を表示して選べる方がありがたい」)── OS の native
