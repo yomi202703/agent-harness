@@ -20,7 +20,6 @@ from typing import Any, Iterable
 
 
 IDEA_STATES = ("active", "parked", "promoted", "dropped")
-PROJECT_STATES = ("active", "waiting", "scheduled", "done", "dropped")
 TASK_STATES = ("open", "waiting", "scheduled", "done", "dropped")
 SECRET_PATTERNS = (
     (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}\b"), "[REDACTED_OPENAI_KEY]"),
