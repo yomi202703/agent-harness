@@ -3,12 +3,14 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import importlib.util
 import json
 import os
 import stat
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable
 
@@ -28,6 +30,21 @@ ValidationRunner = Callable[[Path, dict[str, Any]], tuple[bool, Any]]
 EXECUTION_IGNORABLE_REASONS = {
     "missing_evidence", "malformed_evidence", "malformed_evidence_count",
     "malformed_evidence_ids", "malformed_evidence_rationale", "inconsistent_evidence_count",
+}
+JOURNAL_PHASES = {
+    "prepared": {"replaced", "restored_failure"},
+    "replaced": {"validated_success", "validated_failure", "restored_failure"},
+    "validated_success": {"state_written"},
+    "validated_failure": {"restored_failure", "rollback_failed"},
+    "rollback_failed": {"restored_failure"},
+    "restored_failure": {"rollback_state_written"},
+    "state_written": {"report_bound"},
+    "rollback_state_written": {"report_bound"},
+    "report_bound": {"report_written"},
+    "report_written": {"complete"},
+    "complete": {"manual_rollback_prepared"},
+    "manual_rollback_prepared": {"manual_target_restored"},
+    "manual_target_restored": {"rollback_state_written"},
 }
 
 
@@ -51,7 +68,22 @@ def _real_directory(path: Path, root: Path | None = None, create: bool = True) -
     """Return a real directory, rejecting a symlink at the directory boundary."""
     raw = path.expanduser().absolute()
     if not raw.exists() and not raw.is_symlink() and create:
-        raw.mkdir(parents=True, mode=0o700, exist_ok=True)
+        missing = []
+        cursor = raw
+        while not cursor.exists():
+            missing.append(cursor)
+            cursor = cursor.parent
+        for directory in reversed(missing):
+            try:
+                directory.mkdir(mode=0o700)
+            except FileExistsError:
+                if not directory.is_dir() or directory.is_symlink():
+                    raise
+            parent_fd = os.open(directory.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(parent_fd)
+            finally:
+                os.close(parent_fd)
     if raw.is_symlink() or not raw.is_dir():
         raise ValueError(f"private path is not a real directory: {raw}")
     resolved = raw.resolve()
@@ -143,6 +175,25 @@ def _read_regular_nofollow(path: Path) -> tuple[bytes, int]:
         os.close(descriptor)
 
 
+@contextmanager
+def _target_transaction(local_root: str | Path, target: Path):
+    lock_dir = _child_dir(local_root, "target-locks")
+    lock_name = hashlib.sha256(str(target.resolve()).encode("utf-8")).hexdigest() + ".lock"
+    flags = os.O_RDWR | os.O_CREAT
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = os.open(lock_dir / lock_name, flags, 0o600)
+    try:
+        os.fchmod(descriptor, 0o600)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
+
+
 def restore_backup_bytes(content: bytes, target: Path, mode: int) -> None:
     _atomic_bytes(target, content, mode)
 
@@ -196,52 +247,104 @@ def _read_json(path: Path) -> dict[str, Any]:
 
 def _write_question(local_root: str | Path, record: dict[str, Any]) -> Path:
     path = _artifact_path(local_root, "questions", record["dedup_key"])
+    if path.is_symlink():
+        raise ValueError("question artifact is a symlink")
+    command = record.get("command") if isinstance(record.get("command"), dict) else None
+    resolution = None
+    resolution_phase = "open"
+    if command is not None and command.get("status") == "complete":
+        resolution = command.get("desired_state")
+        resolution_phase = "complete"
+    elif record.get("delivery_state") in {"applied", "rolled_back"}:
+        resolution = record["delivery_state"]
+        resolution_phase = "complete"
     artifact = {
         "schema": "self-harness-question/v1", "dedup_key": record["dedup_key"],
         "proposal_id": record["proposal_id"], "target": record["proposal"]["target"],
         "change_type": record["proposal"]["change_type"], "old_text": record["proposal"]["old_text"],
         "new_text": record["proposal"]["new_text"], "risk_reasons": record["risk_reasons"],
-        "created_at": POLICY.now_iso(), "resolution": None, "resolution_phase": "open",
+        "proposal_binding": _digest(record["proposal"]),
+        "created_at": record.get("question_created_at") or POLICY.now_iso(),
+        "resolution": resolution, "resolution_phase": resolution_phase,
     }
+    if resolution is not None:
+        artifact["resolved_at"] = command.get("completed_at") if command is not None else POLICY.now_iso()
     atomic_private_json(path, artifact, local_root)
     return path
 
 
-def _resolve_question(local_root: str | Path, dedup_key: str, resolution: str) -> None:
-    path = _artifact_path(local_root, "questions", dedup_key)
-    if not path.is_file():
-        return
+def _validate_open_question(local_root: str | Path, record: dict[str, Any]) -> None:
+    path = _artifact_path(local_root, "questions", record["dedup_key"])
+    if path.is_symlink():
+        raise ValueError("question artifact is a symlink")
     artifact = _read_json(path)
-    artifact["resolution"] = resolution
-    artifact["resolved_at"] = POLICY.now_iso()
-    artifact["resolution_phase"] = "complete"
-    atomic_private_json(path, artifact, local_root)
+    expected = {
+        "schema": "self-harness-question/v1", "dedup_key": record["dedup_key"],
+        "proposal_id": record["proposal_id"], "target": record["proposal"]["target"],
+        "change_type": record["proposal"]["change_type"], "old_text": record["proposal"]["old_text"],
+        "new_text": record["proposal"]["new_text"], "risk_reasons": record["risk_reasons"],
+        "proposal_binding": _digest(record["proposal"]), "created_at": record.get("question_created_at"),
+        "resolution": None, "resolution_phase": "open",
+    }
+    if artifact != expected:
+        raise ValueError("question artifact binding mismatch")
 
 
-def _prepare_question_resolution(local_root: str | Path, dedup_key: str, resolution: str) -> None:
-    path = _artifact_path(local_root, "questions", dedup_key)
-    artifact = _read_json(path)
-    artifact["pending_resolution"] = resolution
-    artifact["resolution_phase"] = "prepared"
-    atomic_private_json(path, artifact, local_root)
+def _validate_command(record: dict[str, Any]) -> dict[str, Any] | None:
+    command = record.get("command")
+    if command is None:
+        return None
+    if not isinstance(command, dict):
+        raise ValueError("invalid durable owner command")
+    desired = command.get("desired_state")
+    expected = {
+        "schema": "self-harness-owner-command/v1",
+        "dedup_key": record["dedup_key"],
+        "proposal_binding": _digest(record["proposal"]),
+        "prior_state": "asked",
+    }
+    allowed = set(expected) | {"command_id", "response", "desired_state", "status", "prepared_at"}
+    if command.get("status") == "complete":
+        allowed.add("completed_at")
+    if (set(command) != allowed
+            or any(command.get(key) != value for key, value in expected.items())
+            or desired not in {"observed", "rejected"}
+            or command.get("response") != {"observed": "observe", "rejected": "reject"}[desired]
+            or command.get("status") not in {"prepared", "complete"}
+            or not isinstance(command.get("command_id"), str)
+            or not command["command_id"]
+            or not isinstance(command.get("prepared_at"), str)
+            or not command["prepared_at"]
+            or (command.get("status") == "complete"
+                and (not isinstance(command.get("completed_at"), str) or not command["completed_at"]))):
+        raise ValueError("invalid durable owner command")
+    return command
+
+
+def _prepare_question_resolution(record: dict[str, Any], state_path: Path, response: str) -> None:
+    desired = "observed" if response == "observe" else "rejected"
+    record["command"] = {
+        "schema": "self-harness-owner-command/v1", "command_id": uuid.uuid4().hex,
+        "dedup_key": record["dedup_key"], "proposal_binding": _digest(record["proposal"]),
+        "prior_state": "asked", "response": response, "desired_state": desired,
+        "status": "prepared", "prepared_at": POLICY.now_iso(),
+    }
+    POLICY.atomic_json(state_path, record)
 
 
 def _recover_question_resolution(local_root: str | Path, record: dict[str, Any], state_path: Path) -> None:
-    path = _artifact_path(local_root, "questions", record["dedup_key"])
-    if not path.is_file():
+    command = _validate_command(record)
+    if command is None:
         return
-    artifact = _read_json(path)
-    if artifact.get("resolution_phase") != "prepared":
-        return
-    resolution = artifact.get("pending_resolution")
-    desired = {"observe": "observed", "reject": "rejected"}.get(resolution, resolution)
-    if desired not in {"observed", "rejected", "applied", "rolled_back"}:
-        raise ValueError("invalid pending question resolution")
+    desired = command["desired_state"]
     if record["delivery_state"] == "asked" and desired in {"observed", "rejected"}:
         _append_state(record, desired, state_path)
     if record["delivery_state"] != desired:
-        raise ValueError("question resolution conflicts with durable state")
-    _resolve_question(local_root, record["dedup_key"], desired)
+        raise ValueError("owner command conflicts with durable state")
+    command["status"] = "complete"
+    command.setdefault("completed_at", POLICY.now_iso())
+    POLICY.atomic_json(state_path, record)
+    _write_question(local_root, record)
 
 
 def _write_report(local_root: str | Path, record: dict[str, Any], report: dict[str, Any]) -> Path:
@@ -260,11 +363,75 @@ def _transaction_paths(local_root: str | Path, rollback_id: str) -> tuple[Path, 
     return transaction, transaction / "manifest.json", transaction / "journal.json", transaction / "backup"
 
 
-def _write_journal(local_root: str | Path, journal_path: Path, manifest_sha256: str, phase: str, **extra: Any) -> None:
+def _journal_binding(record: dict[str, Any], application: dict[str, Any]) -> str:
+    return _digest({
+        "dedup_key": record["dedup_key"], "proposal_id": record["proposal_id"],
+        "proposal_binding": _digest(record["proposal"]), "rollback_id": application["rollback_id"],
+        "manifest_sha256": application["manifest_sha256"], "target": record["proposal"]["target"],
+    })
+
+
+def _write_journal(local_root: str | Path, journal_path: Path, manifest_sha256: str, phase: str,
+                   *, record: dict[str, Any], history: list[str] | None = None, **_extra: Any) -> None:
+    application = record["application"]
+    phase_history = list(history if history is not None else application["phase_history"])
     atomic_private_json(journal_path, {
-        "schema": "self-harness-mutation-journal/v1", "manifest_sha256": manifest_sha256,
-        "phase": phase, "updated_at": POLICY.now_iso(), **extra,
+        "schema": "self-harness-mutation-journal/v2", "manifest_sha256": manifest_sha256,
+        "dedup_key": record["dedup_key"], "rollback_id": application["rollback_id"],
+        "target": record["proposal"]["target"], "intent": "mutation_recovery_only",
+        "phase": phase, "phase_history": phase_history,
+        "state_binding": _journal_binding(record, application), "updated_at": POLICY.now_iso(),
     }, local_root)
+
+
+def _validate_phase_history(history: Any, current: str) -> list[str]:
+    if (not isinstance(history, list) or not history or history[0] != "prepared"
+            or history[-1] != current or any(not isinstance(item, str) for item in history)):
+        raise ValueError("invalid transaction phase history")
+    for before, after in zip(history, history[1:]):
+        if after not in JOURNAL_PHASES.get(before, set()):
+            raise ValueError("invalid transaction phase graph")
+    return history
+
+
+def _validate_journal(record: dict[str, Any], journal: dict[str, Any]) -> None:
+    application = record["application"]
+    state_phase = application.get("phase")
+    state_history = _validate_phase_history(application.get("phase_history"), state_phase)
+    required = {
+        "schema", "manifest_sha256", "dedup_key", "rollback_id", "target", "intent",
+        "phase", "phase_history", "state_binding", "updated_at",
+    }
+    if set(journal) != required:
+        raise ValueError("invalid transaction journal schema")
+    journal_history = _validate_phase_history(journal.get("phase_history"), journal.get("phase"))
+    if journal_history != state_history:
+        raise ValueError("transaction journal phase conflicts with durable state")
+    checks = (
+        journal.get("schema") == "self-harness-mutation-journal/v2",
+        journal.get("manifest_sha256") == application.get("manifest_sha256"),
+        journal.get("dedup_key") == record["dedup_key"],
+        journal.get("rollback_id") == application.get("rollback_id"),
+        journal.get("target") == record["proposal"]["target"],
+        journal.get("intent") == "mutation_recovery_only",
+        journal.get("state_binding") == _journal_binding(record, application),
+        isinstance(journal.get("updated_at"), str) and bool(journal.get("updated_at")),
+    )
+    if not all(checks):
+        raise ValueError("transaction journal binding mismatch")
+
+
+def _set_phase(local_root: str | Path, state_path: Path, record: dict[str, Any],
+               journal_path: Path, phase: str, **application_updates: Any) -> None:
+    application = record["application"]
+    current = application["phase"]
+    if phase not in JOURNAL_PHASES.get(current, set()):
+        raise ValueError(f"invalid transaction phase: {current} -> {phase}")
+    application.update(application_updates)
+    application["phase"] = phase
+    application["phase_history"] = list(application["phase_history"]) + [phase]
+    POLICY.atomic_json(state_path, record)
+    _write_journal(local_root, journal_path, application["manifest_sha256"], phase, record=record)
 
 
 def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], Path, Path, bytes]:
@@ -297,6 +464,7 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
     )
     if not all(checks):
         raise ValueError("application transaction binding mismatch")
+    _validate_journal(record, journal)
     backup_bytes, backup_mode = _read_regular_nofollow(expected_backup)
     if backup_mode != 0o600 or hashlib.sha256(backup_bytes).hexdigest() != manifest.get("baseline_sha256"):
         raise ValueError("backup hash mismatch")
@@ -307,6 +475,28 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
         raise ValueError("application transaction binding mismatch") from exc
     if hashlib.sha256(expected_applied.encode("utf-8")).hexdigest() != manifest.get("applied_sha256"):
         raise ValueError("application transaction binding mismatch")
+    phase = application["phase"]
+    delivery = record["delivery_state"]
+    pending_phases = {"prepared", "replaced", "validated_success", "validated_failure",
+                      "rollback_failed", "restored_failure"}
+    if phase in pending_phases and delivery not in {"pending", "asked"}:
+        raise ValueError("transaction phase and durable state conflict")
+    if phase == "manual_rollback_prepared" and delivery != "applied":
+        raise ValueError("transaction phase and durable state conflict")
+    if phase == "manual_target_restored" and delivery not in {"applied", "rolled_back"}:
+        raise ValueError("transaction phase and durable state conflict")
+    if phase == "state_written" and delivery != "applied":
+        raise ValueError("transaction phase and durable state conflict")
+    if phase == "rollback_state_written" and delivery != "rolled_back":
+        raise ValueError("transaction phase and durable state conflict")
+    if phase in {"report_bound", "report_written", "complete"} and delivery not in {"applied", "rolled_back"}:
+        raise ValueError("transaction phase and durable state conflict")
+    if phase in {"report_bound", "report_written", "complete"}:
+        expected_status = "applied" if delivery == "applied" else "rolled_back"
+        report_value = application.get("report_value")
+        if (not isinstance(report_value, dict) or report_value.get("status") != expected_status
+                or application.get("report_sha256") != _digest(report_value)):
+            raise ValueError("transaction report and durable state conflict")
     return application, manifest, journal_path, expected_backup, backup_bytes
 
 
@@ -322,15 +512,52 @@ def _application_report(application: dict[str, Any], status: str) -> dict[str, A
     }
 
 
+def _bind_and_write_report(local_root: str | Path, state_path: Path, record: dict[str, Any],
+                           journal_path: Path, status: str) -> Path:
+    application = record["application"]
+    path = _write_report(local_root, record, _application_report(application, status))
+    value = _read_json(path)
+    _set_phase(local_root, state_path, record, journal_path, "report_bound",
+               report_path=str(path), report_value=value, report_sha256=_digest(value))
+    _set_phase(local_root, state_path, record, journal_path, "report_written")
+    return path
+
+
+def _verify_or_recreate_report(local_root: str | Path, record: dict[str, Any]) -> Path:
+    application = record["application"]
+    expected = _artifact_path(local_root, "applied-reports", record["dedup_key"])
+    value = application.get("report_value")
+    if (application.get("report_path") != str(expected) or not isinstance(value, dict)
+            or application.get("report_sha256") != _digest(value)):
+        raise ValueError("invalid bound application report")
+    if expected.is_symlink():
+        raise ValueError("application report is a symlink")
+    if not expected.exists():
+        atomic_private_json(expected, value, local_root)
+    elif _digest(_read_json(expected)) != application["report_sha256"]:
+        raise ValueError("application report binding mismatch")
+    return expected
+
+
 def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, Any]) -> dict[str, Any] | None:
     if not isinstance(record.get("application"), dict):
         _recover_question_resolution(local_root, record, state_path)
         return None
     application, manifest, journal_path, _backup, backup_bytes = _load_bound_transaction(local_root, record)
-    journal = _read_json(journal_path)
-    phase = journal.get("phase")
+    phase = application["phase"]
     if phase == "complete":
+        target = Path(manifest["target"])
+        expected_hash = (manifest["applied_sha256"] if record["delivery_state"] == "applied"
+                         else manifest["baseline_sha256"])
+        expected_mode = (manifest["applied_mode"] if record["delivery_state"] == "applied"
+                         else manifest["original_mode"])
+        target_bytes, target_mode = _read_regular_nofollow(target)
+        if hashlib.sha256(target_bytes).hexdigest() != expected_hash or target_mode != expected_mode:
+            raise ValueError("complete transaction target conflict")
         _recover_question_resolution(local_root, record, state_path)
+        _verify_or_recreate_report(local_root, record)
+        if _artifact_path(local_root, "questions", record["dedup_key"]).exists():
+            _write_question(local_root, record)
         return None
     target = Path(manifest["target"])
     target_hash = POLICY.sha256_file(target) if target.is_file() else None
@@ -342,28 +569,28 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
             restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
         elif target_hash != baseline_hash:
             raise ValueError("transaction recovery target conflict")
-        application.update({"validation_passed": False, "validation": [{
+        recovery_validation = [{
             "name": "crash_recovery", "passed": False, "output": "interrupted before durable validation",
-        }], "rollback_succeeded": True})
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "restored_failure")
+        }]
+        _set_phase(local_root, state_path, record, journal_path, "restored_failure",
+                   validation_passed=False, validation=recovery_validation, rollback_succeeded=True)
         phase = "restored_failure"
     elif phase == "validated_failure":
         if target_hash == applied_hash:
             restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
         elif target_hash != baseline_hash:
             raise ValueError("transaction recovery target conflict")
-        application["rollback_succeeded"] = True
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "restored_failure")
+        _set_phase(local_root, state_path, record, journal_path, "restored_failure", rollback_succeeded=True)
         phase = "restored_failure"
     elif phase in {"manual_rollback_prepared", "manual_target_restored"}:
         if target_hash == applied_hash:
             restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
         elif target_hash != baseline_hash:
             raise ValueError("transaction recovery target conflict")
-        application["rollback_succeeded"] = True
-        application["rolled_back_at"] = POLICY.now_iso()
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "manual_target_restored")
-        phase = "manual_target_restored"
+        if phase == "manual_rollback_prepared":
+            _set_phase(local_root, state_path, record, journal_path, "manual_target_restored",
+                       rollback_succeeded=True, rolled_back_at=POLICY.now_iso())
+            phase = "manual_target_restored"
 
     if phase == "validated_success":
         if target_hash != applied_hash or stat.S_IMODE(target.stat().st_mode) != manifest["applied_mode"]:
@@ -372,38 +599,50 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
             _append_state(record, "applied", state_path)
         elif record["delivery_state"] != "applied":
             raise ValueError("validated transaction state conflict")
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "state_written")
+        _set_phase(local_root, state_path, record, journal_path, "state_written")
         phase = "state_written"
     if phase == "restored_failure":
         if record["delivery_state"] in {"pending", "asked"}:
             _append_state(record, "rolled_back", state_path)
         elif record["delivery_state"] != "rolled_back":
             raise ValueError("restored transaction state conflict")
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "rollback_state_written")
+        _set_phase(local_root, state_path, record, journal_path, "rollback_state_written")
         phase = "rollback_state_written"
     if phase == "manual_target_restored":
         if record["delivery_state"] == "applied":
             _append_state(record, "rolled_back", state_path)
         elif record["delivery_state"] != "rolled_back":
             raise ValueError("manual rollback state conflict")
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "rollback_state_written")
+        _set_phase(local_root, state_path, record, journal_path, "rollback_state_written")
         phase = "rollback_state_written"
     if phase in {"state_written", "rollback_state_written"}:
         status = "applied" if phase == "state_written" else "rolled_back"
-        report_path = _write_report(local_root, record, _application_report(application, status))
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "report_written", report_path=str(report_path))
+        report_path = _bind_and_write_report(local_root, state_path, record, journal_path, status)
+        phase = "report_written"
+    if phase == "report_bound":
+        report_path = _verify_or_recreate_report(local_root, record)
+        _set_phase(local_root, state_path, record, journal_path, "report_written")
         phase = "report_written"
     if phase == "report_written":
-        _resolve_question(local_root, record["dedup_key"], record["delivery_state"])
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "complete")
+        report_path = _verify_or_recreate_report(local_root, record)
+        _set_phase(local_root, state_path, record, journal_path, "complete")
+        if _artifact_path(local_root, "questions", record["dedup_key"]).exists():
+            _write_question(local_root, record)
         return {"status": record["delivery_state"], "dedup_key": record["dedup_key"],
-                "report_path": str(_artifact_path(local_root, "applied-reports", record["dedup_key"])),
+                "report_path": str(report_path),
                 "rollback_id": application["rollback_id"], "recovered": True}
     raise ValueError(f"unknown transaction phase: {phase}")
 
 
 def _execute_locked(local_root: str | Path, canonical_root: str | Path, path: Path,
                     record: dict[str, Any], validation_runner: ValidationRunner) -> dict[str, Any]:
+    target = Path(record["proposal"]["target"]).expanduser().resolve()
+    with _target_transaction(local_root, target):
+        return _execute_target_locked(local_root, canonical_root, path, record, validation_runner)
+
+
+def _execute_target_locked(local_root: str | Path, canonical_root: str | Path, path: Path,
+                           record: dict[str, Any], validation_runner: ValidationRunner) -> dict[str, Any]:
     recovered = _recover_locked(local_root, path, record)
     if recovered is not None:
         return recovered
@@ -422,7 +661,13 @@ def _execute_locked(local_root: str | Path, canonical_root: str | Path, path: Pa
     proposal = record["proposal"]
     target = Path(proposal["target"]).expanduser().resolve()
     original, original_mode = _read_regular_nofollow(target)
+    if (hashlib.sha256(original).hexdigest() != proposal["baseline"]["value"]
+            or original_mode != stat.S_IMODE(target.stat().st_mode)):
+        return {"status": "blocked", "reasons": ["baseline_mismatch"], "dedup_key": record["dedup_key"]}
     original_text = original.decode("utf-8")
+    if original_text.count(proposal["old_text"]) != 1:
+        return {"status": "blocked", "reasons": ["replacement_shape_mismatch"],
+                "dedup_key": record["dedup_key"]}
     changed = original_text.replace(proposal["old_text"], proposal["new_text"], 1).encode("utf-8")
     applied_mode = original_mode
     rollback_id = f"{POLICY.now_iso().replace(':', '').replace('+', '-')}-{uuid.uuid4().hex[:8]}"
@@ -438,25 +683,27 @@ def _execute_locked(local_root: str | Path, canonical_root: str | Path, path: Pa
     }
     manifest_sha256 = _digest(manifest)
     atomic_private_json(manifest_path, manifest, local_root)
-    _write_journal(local_root, journal_path, manifest_sha256, "prepared")
     record["application"] = {
         "rollback_id": rollback_id, "backup": str(backup), "manifest_sha256": manifest_sha256,
         "baseline_sha256": manifest["baseline_sha256"], "applied_sha256": manifest["applied_sha256"],
         "original_mode": original_mode, "applied_mode": applied_mode,
         "validation_passed": None, "rollback_succeeded": None,
+        "phase": "prepared", "phase_history": ["prepared"],
     }
+    _write_journal(local_root, journal_path, manifest_sha256, "prepared", record=record)
     POLICY.atomic_json(path, record)
     _atomic_bytes(target, changed, applied_mode)
-    _write_journal(local_root, journal_path, manifest_sha256, "replaced")
+    replaced_bytes, replaced_mode = _read_regular_nofollow(target)
+    if replaced_bytes != changed or replaced_mode != applied_mode:
+        raise ValueError("target changed during atomic replacement")
+    _set_phase(local_root, path, record, journal_path, "replaced")
     try:
         validation_passed, evidence = validation_runner(target, proposal)
     except Exception as exc:
         validation_passed, evidence = False, [{"name": "validation_runner", "passed": False, "output": str(exc)}]
-    record["application"]["validation_passed"] = bool(validation_passed)
-    record["application"]["validation"] = evidence
-    POLICY.atomic_json(path, record)
-    _write_journal(local_root, journal_path, manifest_sha256,
-                   "validated_success" if validation_passed else "validated_failure", validation=evidence)
+    _set_phase(local_root, path, record, journal_path,
+               "validated_success" if validation_passed else "validated_failure",
+               validation_passed=bool(validation_passed), validation=evidence)
     try:
         recovered = _recover_locked(local_root, path, record)
         if recovered is None:
@@ -465,9 +712,8 @@ def _execute_locked(local_root: str | Path, canonical_root: str | Path, path: Pa
     except Exception as exc:
         # Leave the journal recoverable. Report the immediate failure without claiming application.
         if not validation_passed:
-            record["application"]["rollback_succeeded"] = False
-            POLICY.atomic_json(path, record)
-            _write_journal(local_root, journal_path, manifest_sha256, "rollback_failed", error=str(exc))
+            _set_phase(local_root, path, record, journal_path, "rollback_failed",
+                       rollback_succeeded=False, rollback_error=str(exc))
             report_path = _write_report(local_root, record, {
                 **_application_report(record["application"], "rollback_failed"), "rollback_error": str(exc),
             })
@@ -481,7 +727,9 @@ def _recover_by_key(local_root: str | Path, dedup_key: str) -> dict[str, Any] | 
         record = POLICY._load_state(path, dedup_key)
         if record is None:
             return None
-        return _recover_locked(local_root, path, record)
+        target = Path(record["proposal"]["target"]).expanduser().resolve()
+        with _target_transaction(local_root, target):
+            return _recover_locked(local_root, path, record)
 
 
 def process(proposal_path: str | Path, canonical_root: str | Path, local_root: str | Path,
@@ -499,9 +747,14 @@ def process(proposal_path: str | Path, canonical_root: str | Path, local_root: s
         if record is None:
             raise ValueError(f"unknown proposal state: {dedup_key}")
         try:
-            recovered = _recover_locked(local_root, path, record)
+            target = Path(record["proposal"]["target"]).expanduser().resolve()
+            with _target_transaction(local_root, target):
+                recovered = _recover_locked(local_root, path, record)
         except ValueError as exc:
-            reason = "backup_hash_mismatch" if "backup hash" in str(exc) else "invalid_application_transaction"
+            if "complete transaction target conflict" in str(exc):
+                reason = "rollback_conflict"
+            else:
+                reason = "backup_hash_mismatch" if "backup hash" in str(exc) else "invalid_application_transaction"
             return {"status": "blocked", "reason": reason, "dedup_key": dedup_key}
         if recovered is not None:
             return recovered
@@ -509,7 +762,14 @@ def process(proposal_path: str | Path, canonical_root: str | Path, local_root: s
             return {"status": "no_op", **decision}
         if record["decision"] == "ask":
             if record["delivery_state"] == "pending":
+                record["question_created_at"] = POLICY.now_iso()
                 _append_state(record, "asked", path)
+            elif not isinstance(record.get("question_created_at"), str) or not record["question_created_at"]:
+                record["question_created_at"] = POLICY.now_iso()
+                POLICY.atomic_json(path, record)
+            question_path = _artifact_path(local_root, "questions", dedup_key)
+            if question_path.exists() or question_path.is_symlink():
+                _validate_open_question(local_root, record)
             question = _write_question(local_root, record)
             return {"status": "asked", "dedup_key": dedup_key, "question_path": str(question),
                     "risk_reasons": record["risk_reasons"]}
@@ -525,18 +785,21 @@ def respond(local_root: str | Path, dedup_key: str, response: str, canonical_roo
         record = POLICY._load_state(path, dedup_key)
         if record is None:
             raise ValueError(f"unknown proposal state: {dedup_key}")
-        recovered = _recover_locked(local_root, path, record)
+        target = Path(record["proposal"]["target"]).expanduser().resolve()
+        with _target_transaction(local_root, target):
+            recovered = _recover_locked(local_root, path, record)
         if recovered is not None:
             return recovered
         current = record["delivery_state"]
         if current != "asked":
             return {"status": "no_op", "reason": f"already_{current}", "dedup_key": dedup_key}
         if response == "apply":
+            _validate_open_question(local_root, record)
             return _execute_locked(local_root, canonical_root, path, record, validation_runner)
         new_state = "observed" if response == "observe" else "rejected"
-        _prepare_question_resolution(local_root, dedup_key, new_state)
-        _append_state(record, new_state, path)
-        _resolve_question(local_root, dedup_key, new_state)
+        _validate_open_question(local_root, record)
+        _prepare_question_resolution(record, path, response)
+        _recover_question_resolution(local_root, record, path)
         return {"status": new_state, "dedup_key": dedup_key}
 
 
@@ -546,38 +809,49 @@ def rollback_application(local_root: str | Path, dedup_key: str) -> dict[str, An
         record = POLICY._load_state(path, dedup_key)
         if record is None:
             raise ValueError(f"unknown proposal state: {dedup_key}")
-        try:
-            recovered = _recover_locked(local_root, path, record)
-        except ValueError as exc:
+        target = Path(record["proposal"]["target"]).expanduser().resolve()
+        with _target_transaction(local_root, target):
+            return _rollback_locked(local_root, path, record)
+
+
+def _rollback_locked(local_root: str | Path, path: Path, record: dict[str, Any]) -> dict[str, Any]:
+    dedup_key = record["dedup_key"]
+    try:
+        recovered = _recover_locked(local_root, path, record)
+    except ValueError as exc:
+        if "complete transaction target conflict" in str(exc):
+            reason = "rollback_conflict"
+        else:
             reason = "backup_hash_mismatch" if "backup hash" in str(exc) else "invalid_application_transaction"
-            return {"status": "blocked", "reason": reason, "dedup_key": dedup_key}
-        if recovered is not None and recovered["status"] != "applied":
-            return recovered
-        if record["delivery_state"] == "rolled_back":
-            return {"status": "no_op", "reason": "already_rolled_back", "dedup_key": dedup_key}
-        if record["delivery_state"] != "applied":
-            return {"status": "blocked", "reason": "not_applied", "dedup_key": dedup_key}
-        try:
-            application, manifest, journal_path, _backup, backup_bytes = _load_bound_transaction(local_root, record)
-        except ValueError as exc:
-            reason = "backup_hash_mismatch" if "backup hash" in str(exc) else "invalid_application_transaction"
-            return {"status": "blocked", "reason": reason, "dedup_key": dedup_key}
-        target = Path(manifest["target"])
-        if (not target.is_file() or POLICY.sha256_file(target) != manifest["applied_sha256"]
-                or stat.S_IMODE(target.stat().st_mode) != manifest["applied_mode"]):
-            return {"status": "blocked", "reason": "rollback_conflict", "dedup_key": dedup_key}
-        _write_journal(local_root, journal_path, application["manifest_sha256"], "manual_rollback_prepared")
-        try:
-            restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
-            _write_journal(local_root, journal_path, application["manifest_sha256"], "manual_target_restored")
-            result = _recover_locked(local_root, path, record)
-            if result is None:
-                raise RuntimeError("rollback recovery did not reach a terminal result")
-            return result
-        except Exception as exc:
-            report_path = _write_report(local_root, record, {
-                **_application_report(application, "rollback_failed"), "rollback_succeeded": False,
-                "rollback_error": str(exc),
-            })
-            return {"status": "rollback_failed", "reason": str(exc), "dedup_key": dedup_key,
-                    "report_path": str(report_path)}
+        return {"status": "blocked", "reason": reason, "dedup_key": dedup_key}
+    if recovered is not None and recovered["status"] != "applied":
+        return recovered
+    if record["delivery_state"] == "rolled_back":
+        return {"status": "no_op", "reason": "already_rolled_back", "dedup_key": dedup_key}
+    if record["delivery_state"] != "applied":
+        return {"status": "blocked", "reason": "not_applied", "dedup_key": dedup_key}
+    try:
+        application, manifest, journal_path, backup, backup_bytes = _load_bound_transaction(local_root, record)
+    except ValueError as exc:
+        reason = "backup_hash_mismatch" if "backup hash" in str(exc) else "invalid_application_transaction"
+        return {"status": "blocked", "reason": reason, "dedup_key": dedup_key}
+    target = Path(manifest["target"])
+    if (not target.is_file() or POLICY.sha256_file(target) != manifest["applied_sha256"]
+            or stat.S_IMODE(target.stat().st_mode) != manifest["applied_mode"]):
+        return {"status": "blocked", "reason": "rollback_conflict", "dedup_key": dedup_key}
+    _set_phase(local_root, path, record, journal_path, "manual_rollback_prepared")
+    try:
+        restore_backup(backup, target, manifest["original_mode"], backup_bytes)
+        _set_phase(local_root, path, record, journal_path, "manual_target_restored",
+                   rollback_succeeded=True, rolled_back_at=POLICY.now_iso())
+        result = _recover_locked(local_root, path, record)
+        if result is None:
+            raise RuntimeError("rollback recovery did not reach a terminal result")
+        return result
+    except Exception as exc:
+        report_path = _write_report(local_root, record, {
+            **_application_report(application, "rollback_failed"), "rollback_succeeded": False,
+            "rollback_error": str(exc),
+        })
+        return {"status": "rollback_failed", "reason": str(exc), "dedup_key": dedup_key,
+                "report_path": str(report_path)}

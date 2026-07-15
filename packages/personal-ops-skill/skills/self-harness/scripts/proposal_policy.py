@@ -54,13 +54,35 @@ def sha256_file(path: str | Path) -> str:
 
 
 def atomic_json(path: Path, value: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    missing = []
+    cursor = path.parent
+    while not cursor.exists():
+        missing.append(cursor)
+        cursor = cursor.parent
+    for directory in reversed(missing):
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            if not directory.is_dir() or directory.is_symlink():
+                raise
+        parent_fd = os.open(directory.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
             handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
         os.replace(temporary, path)
+        parent_fd = os.open(path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -389,7 +411,14 @@ def _state_transaction(local_root: str | Path, dedup_key: str):
     """Serialize one proposal key across processes while its state is inspected and changed."""
     path = state_path(local_root, dedup_key)
     lock_path = path.with_suffix(".lock")
-    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    parent_created = not lock_path.parent.exists()
+    lock_path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
+    if parent_created:
+        parent_fd = os.open(lock_path.parent.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        try:
+            os.fsync(parent_fd)
+        finally:
+            os.close(parent_fd)
     flags = os.O_RDWR | os.O_CREAT
     if hasattr(os, "O_CLOEXEC"):
         flags |= os.O_CLOEXEC
@@ -503,6 +532,17 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
             or DEDUP_KEY_PATTERN.fullmatch(manifest_sha256) is None
         ):
             raise ValueError(f"invalid proposal application: {path}")
+        application_phase = application.get("phase")
+        application_history = application.get("phase_history")
+        if (
+            not isinstance(application_phase, str)
+            or not isinstance(application_history, list)
+            or not application_history
+            or application_history[0] != "prepared"
+            or application_history[-1] != application_phase
+            or any(not isinstance(item, str) or not item for item in application_history)
+        ):
+            raise ValueError(f"invalid proposal application phase: {path}")
         local_root = path.parent.parent.resolve()
         transaction_root = (local_root / "transactions").resolve()
         raw_transaction = transaction_root / rollback_id
@@ -540,6 +580,17 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
         if (
             actual_manifest_sha256 != manifest_sha256
             or journal.get("manifest_sha256") != manifest_sha256
+            or journal.get("schema") != "self-harness-mutation-journal/v2"
+            or journal.get("dedup_key") != expected_dedup_key
+            or journal.get("rollback_id") != rollback_id
+            or journal.get("target") != proposal["target"]
+            or journal.get("intent") != "mutation_recovery_only"
+            or not isinstance(journal.get("phase"), str)
+            or not isinstance(journal.get("phase_history"), list)
+            or not journal.get("phase_history")
+            or journal.get("phase_history")[-1] != journal.get("phase")
+            or not isinstance(journal.get("state_binding"), str)
+            or DEDUP_KEY_PATTERN.fullmatch(journal.get("state_binding", "")) is None
             or manifest.get("schema") != "self-harness-mutation-transaction/v2"
             or manifest.get("dedup_key") != expected_dedup_key
             or manifest.get("proposal_id") != value.get("proposal_id")

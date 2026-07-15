@@ -1347,6 +1347,177 @@ module.rollback_application(local,key)
         self.assertEqual("rolled_back", rolled["status"])
         self.assertEqual(0o640, self.target.stat().st_mode & 0o777)
 
+    def test_external_write_after_policy_check_is_not_overwritten(self):
+        proposal_path = self.write_proposal(self.proposal())
+        original_reasons = EXECUTOR._execution_reasons
+
+        def race(record, canonical_root):
+            reasons = original_reasons(record, canonical_root)
+            self.target.write_text(self.target.read_text(encoding="utf-8") + "# external\n", encoding="utf-8")
+            subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+            subprocess.run(
+                ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "-qm", "external"], cwd=self.repo, check=True,
+            )
+            return reasons
+
+        with mock.patch.object(EXECUTOR, "_execution_reasons", side_effect=race):
+            result = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("blocked", result["status"])
+        self.assertIn("baseline_mismatch", result["reasons"])
+        self.assertIn("# external", self.target.read_text(encoding="utf-8"))
+        self.assertNotIn("description: new", self.target.read_text(encoding="utf-8"))
+
+    def test_two_different_proposals_for_same_target_are_serialized(self):
+        first = self.root / "first.json"
+        second = self.root / "second.json"
+        first.write_text(json.dumps(self.proposal(id="HPR-first")), encoding="utf-8")
+        second.write_text(json.dumps(self.proposal(
+            id="HPR-second", new_text="description: alternate",
+        )), encoding="utf-8")
+        runner = self.root / "same-target-runner.py"
+        runner.write_text(
+            """import importlib.util,json,sys,time
+script,proposal,repo,local=sys.argv[1:]
+spec=importlib.util.spec_from_file_location('executor_same_target',script)
+m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+def validate(target,proposal): time.sleep(.2); return True,[{'name':'test','passed':True,'output':'ok'}]
+print(json.dumps(m.process(proposal,repo,local,validate)))
+""", encoding="utf-8",
+        )
+        children = [subprocess.Popen(
+            ["/usr/bin/python3", str(runner), str(EXECUTOR_SCRIPT), str(proposal),
+             str(self.repo), str(self.local)], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        ) for proposal in (first, second)]
+        results = []
+        for child in children:
+            stdout, stderr = child.communicate(timeout=15)
+            self.assertEqual(0, child.returncode, stderr)
+            results.append(json.loads(stdout))
+        self.assertEqual(1, sum(row["status"] == "applied" for row in results))
+        self.assertEqual(1, sum(row["status"] == "blocked" for row in results))
+        content = self.target.read_text(encoding="utf-8")
+        self.assertEqual(1, sum(text in content for text in ("description: new", "description: alternate")))
+
+    def test_journal_substitution_replay_and_malformed_schema_fail_closed(self):
+        for variant in ("substitution", "replay", "unknown", "malformed"):
+            with self.subTest(variant=variant):
+                local = self.local / variant
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+                applied = EXECUTOR.process(
+                    self.write_proposal(self.proposal()), self.repo, local, self.passing_validation
+                )
+                before = self.target.read_bytes()
+                state = POLICY.load_proposal_state(local, applied["dedup_key"])
+                journal_path = Path(state["application"]["backup"]).with_name("journal.json")
+                journal = json.loads(journal_path.read_text(encoding="utf-8"))
+                if variant == "substitution":
+                    journal["phase"] = "manual_target_restored"
+                    journal["phase_history"][-1] = "manual_target_restored"
+                elif variant == "replay":
+                    journal["phase_history"] = journal["phase_history"][:-1]
+                    journal["phase"] = journal["phase_history"][-1]
+                elif variant == "unknown":
+                    journal["phase"] = "invented"
+                    journal["phase_history"][-1] = "invented"
+                else:
+                    journal["phase_history"] = "complete"
+                journal_path.write_text(json.dumps(journal), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "journal|phase|application binding"):
+                    EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, local, self.passing_validation)
+                self.assertEqual(before, self.target.read_bytes())
+
+    def test_complete_journal_cannot_authorize_pending_state(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        state_path = POLICY.state_path(self.local, applied["dedup_key"])
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["delivery_state"] = "pending"
+        state["history"] = state["history"][:1]
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "phase|state|history"):
+            EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation)
+        self.assertIn("description: new", self.target.read_text(encoding="utf-8"))
+
+    def test_forged_question_is_ignored_and_symlink_question_is_rejected(self):
+        proposal_path = self.write_proposal(self.proposal(risk_reasons=["owner_approval"]))
+        asked = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        question_path = Path(asked["question_path"])
+        original_question = question_path.read_text(encoding="utf-8")
+        forged = json.loads(question_path.read_text(encoding="utf-8"))
+        forged.update({"resolution_phase": "prepared", "pending_resolution": "rejected"})
+        question_path.write_text(json.dumps(forged), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "question artifact binding"):
+            EXECUTOR.respond(self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation)
+        self.assertEqual("asked", POLICY.load_proposal_state(self.local, asked["dedup_key"])["delivery_state"])
+        self.assertIn("description: old", self.target.read_text(encoding="utf-8"))
+        question_path.write_text(original_question, encoding="utf-8")
+        applied = EXECUTOR.respond(self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation)
+        self.assertEqual("applied", applied["status"])
+
+        local = self.local / "symlink-question"
+        subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+        asked = EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+        question_path = Path(asked["question_path"])
+        outside = self.root / "outside-question.json"
+        outside.write_text("{}", encoding="utf-8")
+        question_path.unlink()
+        question_path.symlink_to(outside)
+        with self.assertRaisesRegex(ValueError, "symlink"):
+            EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+        self.assertEqual("{}", outside.read_text(encoding="utf-8"))
+
+    def test_completed_report_is_recreated_when_missing_and_forgery_blocks(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        report = Path(applied["report_path"])
+        report.unlink()
+        repeated = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        self.assertEqual("no_op", repeated["status"])
+        self.assertTrue(report.is_file())
+        report.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "report binding"):
+            EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation)
+
+    def test_durable_writes_fsync_before_target_replacement(self):
+        events = []
+        original_atomic = EXECUTOR._atomic_bytes
+        original_state = EXECUTOR.POLICY.atomic_json
+
+        def state_write(path, value):
+            original_state(path, value)
+            events.append(("state", str(path)))
+
+        def bytes_write(path, content, mode):
+            original_atomic(path, content, mode)
+            events.append(("bytes", str(path)))
+
+        with mock.patch.object(EXECUTOR.POLICY, "atomic_json", side_effect=state_write), \
+             mock.patch.object(EXECUTOR, "_atomic_bytes", side_effect=bytes_write):
+            EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation)
+        target_index = next(index for index, event in enumerate(events)
+                            if event == ("bytes", str(self.target.resolve())))
+        self.assertTrue(any(kind == "state" and path.endswith(".json")
+                            for kind, path in events[:target_index]))
+        self.assertTrue(any(kind == "bytes" and path.endswith("/backup")
+                            for kind, path in events[:target_index]))
+
+    def test_prerequisite_fsync_failure_does_not_replace_target(self):
+        proposal_path = self.write_proposal(self.proposal(risk_reasons=["owner_approval"]))
+        asked = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        before = self.target.read_bytes()
+        with mock.patch.object(EXECUTOR.os, "fsync", side_effect=OSError("injected fsync failure")):
+            with self.assertRaisesRegex(OSError, "injected fsync failure"):
+                EXECUTOR.respond(
+                    self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation
+                )
+        self.assertEqual(before, self.target.read_bytes())
+        self.assertEqual("asked", POLICY.load_proposal_state(self.local, asked["dedup_key"])["delivery_state"])
+
 
 if __name__ == "__main__":
     unittest.main()
