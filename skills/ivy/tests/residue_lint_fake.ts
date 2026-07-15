@@ -103,7 +103,7 @@ let bad = 0
 const ids = (src: string) => scan(src).map((f) => f.id).join(',')
 const t = (name: string, src: string, want: string) => {
   const got = ids(src)
-  if (got !== want) { console.error(`FAIL: ${name} — want "${want}", got "${got}"`); bad++ }
+  if (got !== want) { console.error(`FAIL: ${name} ── want "${want}", got "${got}"`); bad++ }
 }
 
 t('exit inside try+finally', `try { process.exit(0) } finally { rmSync(d) }`, 'EXIT_SKIPS_CLEANUP')

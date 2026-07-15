@@ -10,7 +10,7 @@
 //   3. 選択モード中は隠した物も出る(取り消せる)
 //   4. チェックを戻すと .ivyignore から行が消え、ツリーに戻る
 //   5. 人が手で書いたパターン(*.log 等)や注釈を UI が壊さない
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { withPage, report } from '../../webcheck/lib/cdp.mjs';
