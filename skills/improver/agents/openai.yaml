@@ -1,4 +1,0 @@
-interface:
-  display_name: "Improver"
-  short_description: "Run an autonomous Gemma-assisted improvement loop"
-  default_prompt: "Use $improver to discover and execute the next valuable improvement in this project."

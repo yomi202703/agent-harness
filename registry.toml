@@ -48,10 +48,6 @@ targets = ["claude", "codex"]
 source = "skills/grill"
 targets = ["claude", "codex"]
 
-[skills.improver]
-source = "skills/improver"
-targets = ["claude", "codex"]
-
 [skills.ivy]
 source = "skills/ivy"
 targets = ["claude", "codex"]
