@@ -394,7 +394,8 @@
         <!-- Finder ボタンはヘッダの「📂 Finderを開く」へ移設(owner 2026-07-13)。ここは閉じるだけ。 -->
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる(⌘B)">✕</button>
       </div>
-      <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替はヘッダの select。 -->
+      <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替そのものも
+           2026-07-15 に退役。ツリーは常に HOME 根で Files が全部を見せる。 -->
       <!-- Views 節は撤去(owner 2026-07-13「Files explorer に既にあるので独立させる価値がない」)。
            生成 view(.ivy/*.html)は Files ツリーから開く ── 既知 view は rendered(正規化)で開く。 -->
       <!-- 検索(⌘P 相当)── scope(=今のツリー根)配下のファイル名を検索し、結果クリックで開く。
@@ -561,7 +562,7 @@
     }
   });
 
-  /* 刺しカード ── 選択位置に浮く小欄(textarea+Queue)。Queue で ivyQueueStrike(key, note)→ Conversation。
+  /* 刺しカード ── 選択位置に浮く小欄(textarea+Queue)。Queue で ivyQueueStrike(key, note)→ strikes ファイルへ即焼き。
      元 strike-layer の openCardApp/openCard 相当を workbench 本体へ持ち上げ、Monaco と html で共有する
      (owner 2026-07-13「lavish や元 ivy のようにチャット枠が出て Queue で Conversation に移る」)。 */
   /* ── D&D で box に絶対パスを差し込む(owner 2026-07-14「screenshot / 左サイドバーの
@@ -579,7 +580,7 @@
     var pos = (pre + ins).length;
     try { el.selectionStart = el.selectionEnd = pos; } catch (err) {}
     el.focus();
-    el.dispatchEvent(new Event('input', {bubbles: true}));   // Conversation の高さ追従等へ通知
+    el.dispatchEvent(new Event('input', {bubbles: true}));   // 値を機械で入れた時の作法(listener へ通知)
   }
   function wireDropInsert(el, onErr){
     el.addEventListener('dragover', function(ev){
@@ -942,7 +943,7 @@
     }
     // レンダ md の直接刺し(owner 2026-07-13「レンダで読みながら刺したい」)── preview 中に md-body を
     // 範囲選択すると、Monaco と同じ刺しカードを出す。刺しモード ON か Option+選択が発火条件。key に (md) を
-    // 付けて刺しの出所(レンダ md)を示す(宛先は自 origin 一本化・下の Conversation send)。
+    // 付けて刺しの出所(レンダ md)を示す(宛先は自 origin の strikes ファイル一本)。
     if (tab.type === 'md'){
       previewEl.addEventListener('mouseup', function(e){
         if (mode !== 'preview') return;
@@ -997,7 +998,7 @@
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
         // 汎用刺し(owner 2026-07-13): (1)⌘⇧K / 右クリック、(2)刺しモード ON 中の選択/クリック、
-        // (3)Option(Alt)+範囲選択。どれも選択位置に刺しカードを出し、Queue で Conversation へ。配線不要。
+        // (3)Option(Alt)+範囲選択。どれも選択位置に刺しカードを出し、Queue で strikes ファイルへ焼く。配線不要。
         editor.addAction({ id: 'ivy.strike', label: '刺す ── この引用にカードを出す(⌘⇧K)',
           contextMenuGroupId: 'ivy', contextMenuOrder: 1,
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyK],
@@ -1028,7 +1029,7 @@
       if (toggleBtn) toggleBtn.textContent = (m === 'preview') ? '</> ソース' : '◱ 表示';
     }
     /* 汎用刺し ── Monaco の選択(無ければクリックした行)を「file:行 + 引用」として、選択位置に
-       刺しカードを出す。カードにメモを書いて Queue → ivyQueueStrike → Conversation。特殊配線なし:
+       刺しカードを出す。カードにメモを書いて Queue → ivyQueueStrike → strikes ファイル。特殊配線なし:
        どのテキストファイルでも成立する(owner 2026-07-13「選択/クリックでチャット枠 → Queue で移る」)。 */
     function strikeSelection(ed){
       var m = ed.getModel(); if (!m) return;
@@ -1342,7 +1343,6 @@
     '<div class="ide-mark">◈</div><div class="ide-hints">' +
     '<div class="ide-hint"><span class="lb">サイドバー開閉</span><span class="kc">⌘</span><span class="kc">B</span></div>' +
     '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
-    '<div class="ide-hint"><span class="lb">Conversation</span><span class="kc">💬</span></div>' +
     '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +
     '<div class="ide-hint"><span class="lb">コマンドパレット(タブ内)</span><span class="kc">F1</span></div>' +
     '</div></div></div>';
@@ -2604,9 +2604,8 @@
   /* lavish ボタンと lavish presence は撤去(owner 承認 2026-07-08)── 刺し面は gen=5 以降
      自前の lavish chrome(strike-layer.js)が持つ。lavish-axi 委譲の経緯は _dev/decisions.md。 */
 
-  /* agent チャットは view 内 Conversation(lavish chrome・gen=5)へ一本化。
-     旧 💬 サイドバー(agent-chat.md・chatappend)は撤去(owner 刺し 2026-07-08)。
-     各 view の会話は <view>.chat.md、送信は刺し層(Send to Agent)経由。 */
+  /* agent チャット面は全廃(2026-07-15)── 💬 サイドバー(2026-07-08 撤去)に続き、view 内 Conversation
+     (lavish chrome gen=5)も strike-layer gen=17 で退役した。返答面は下部パネルの claude 端末そのもの。 */
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();

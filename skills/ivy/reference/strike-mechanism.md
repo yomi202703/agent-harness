@@ -1,4 +1,4 @@
-# 刺し機構 — view を配信し、刺しを焼き、言われたら畳む
+# 刺し機構 ── view を配信し、刺しを焼き、言われたら畳む
 
 全 genre(logic / review)に共通の仕組み。ivy 本体が持つ単一ソース。genre ごとに違うのは中身の見せ方と畳み方だけで、この配線は同じ。刺し層の canonical 実装は ivy/templates/strike-layer.js(手写しコピー禁止・配信時にマーカー展開)。
 
@@ -6,7 +6,7 @@
 
 人が刺す → その瞬間に strikes ファイルへ焼かれる → 人が端末の claude に「刺した」と言う → claude が読んで畳み、0 バイトに戻して捌いた印にする。
 
-送信ボタン・watcher・poll・presence・宛先解決は持たない(gen=17 で全廃)。これらは「agent が画面の外に居る」時代の配達層で、端末が workbench の中に入り claude がそこに居る今は、配達も起床も宛先解決も問題として存在しない。agent の返答面はその端末そのもの。
+送信ボタン・watcher・poll・presence・宛先解決は持たない ── claude は同じ画面の端末に居るので、配達も起床も宛先解決も問題として存在しない。agent の返答面はその端末そのもの。
 
 「モデルが賢くなったら消せるか」の反肥大 gate に照らして、protocol を足さない ── claude は「言われたら strikes を丸ごと読む」だけでよく、差分印を機械で持たない。
 
@@ -27,9 +27,7 @@
 
 刺しは配信元の `/save` へ相対 POST で戻り、その server の ROOT 配下しか書けない。よって view も write-back も repo 分離が構造で保証されている ── 別 repo の workspace へ落ちることはない。
 
-集約(:8090 の workbench が lsof で他 repo の view を iframe 表示する層・aggregation.md)は display 専用。全 repo が並んで見えても、刺しの宛先は常に「その view を配信している server」── 窓の側で repo を選ぶ概念は無い(repo 切替は 2026-07-15 に退役)。
-
-かつてここには「起こす宛先=どのセッションか」という難所があり、cross-repo で他 repo の刺しを横取りする傷を生んだ(bugs/2026-07-07_cross-repo-watcher-wake.md)。起こす層ごと消えたので、その難所も消えた。
+集約(:8090 の workbench が lsof で他 repo の view を iframe 表示する層・aggregation.md)は display 専用。全 repo が並んで見えても、刺しの宛先は常に「その view を配信している server」── 窓の側で repo を選ぶ概念は無い。
 
 ## 畳む
 
@@ -45,7 +43,7 @@
 2. `curl -s -o /dev/null -w '%{http_code}' 'http://localhost:<port>/file?src=.ivy/<genre>-<slug>.strikes.md'` が 200。
 3. 刺し層が実行時に注入する上部バー(`class="lv-bar"`)が DOM に出る ── `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --virtual-time-budget=2000 --dump-dom http://localhost:<port>/<genre>-<slug>.html | grep -c 'lv-bar'` が 1 以上。配信時でなく inline script が実行時に注入するので、raw curl の grep でなく rendered-DOM(virtual-time-budget で JS を走らせる)で見る ── curl では常に 0 に見える。
 
-## gen=4 の注記(自前層の中身)
+## 刺し層が持つ他の機構
 
 - text-range 刺し: 選択文字列の mouseup で range anchor(commonAncestor の CSS selector + start/end の {selector,path,offset})を作り、strikes 行に `- [文:<抜粋>] メモ: <note> ⟦<target JSON>⟧` で機械部を併記(parse↔serialize 対称)。畳む agent は selector/抜粋から本文の一文を特定する。
 - layout 監査: 描画後(fonts.ready→rAF×2)に page/element の水平 overflow・clipped-text を検査し /api/layoutreport へ(<view>.layout.json・strikes と混ぜない=人の刺しの畳みと機械所見のレビューを分離)。error は上部バナーで報せる。同一所見は signature で再送しない。判定器は lavish artifact-sdk.js(MIT)からの移植。

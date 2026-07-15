@@ -16,7 +16,7 @@
 
 ## 人の面(注記画面)の規約
 - 決めごとの問い木は独立 skill grill の md(`_dev/grill/`)で扱い、実行キューは `_dev/TODO.md` に置く。owner は IDE で md を直接触る。live な html view は logic/review だけにし、決着した単発 review は narrative/ へ凍結する。
-- 刺しは pull 一本(gen=17)── owner が刺した瞬間に `.ivy/*.strikes.md` へ焼かれ、owner が端末の claude に「刺した」と言い、claude が読んで畳んで 0 バイトに戻す。押し付ける層(送信ボタン・watcher・poll・宛先解決)は持たない: agent は同じ画面の端末に居るので、配達も起床も問題として存在しない。agent の返答面はその端末そのもの。
+- 刺しは pull 一本 ── owner が刺した瞬間に `.ivy/*.strikes.md` へ焼かれ、owner が端末の claude に「刺した」と言い、claude が読んで畳んで 0 バイトに戻す。押し付ける層(送信ボタン・watcher・poll・宛先解決)は持たない: agent は同じ画面の端末に居るので、配達も起床も問題として存在しない。agent の返答面はその端末そのもの。
 - 左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラー。未送信キューではない ── × で消すと strikes ファイルへ書き戻る。
 
 ## 実装の配り方

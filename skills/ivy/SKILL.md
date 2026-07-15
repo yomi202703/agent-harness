@@ -21,10 +21,10 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 ## 注記画面(人が刺す面)
 - 形: 左 explorer は docked・既定表示(⌘B 開閉・左上は「📂 Finderを開く」1本)。logic/review view とファイルは中央タブで開く。中央タブは二分木で、ドラッグの5ゾーン(中央=合流・上下左右=分割)により移動・分割できる。端末は下部パネル(Cmd+J)に開き、editor 領域へも移せる。annotate は全画面で開く。
 - 中タブの xlsx は見た目最忠実の readonly 1画面。LibreOffice で print 矯正 PDF 化(変換前に worksheet XML へ グリッド線+行番号/列名ヘッダ+幅フィット を注入・force_print_layout)→ poppler(pdftoppm)で各ページを PNG 化し、workbench が <img width:100%> で縦に積む(/api/xlsximg)。<img> なのでブラウザ PDF viewer の fit 依存を排し確実にペイン幅へ同期する(#view=FitH を無視する viewer 対策)。fallback は自動: poppler 不在 → PDF iframe(#view=FitH)、soffice 不在 → HTML グリッド(/api/xlsx→renderGridTable)。いずれも読取専用。
-- 刺すと即 strikes ファイルへ焼かれる ── 送信ボタンは無い(gen=17)。左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーで、× で消すとファイルへ書き戻る。画像等を渡す時は端末の claude にパスを言うか、ツリーへ D&D して取り込む。
+- 刺すと即 strikes ファイルへ焼かれる ── 送信ボタンは無い。左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーで、× で消すとファイルへ書き戻る。画像等を渡す時は端末の claude にパスを言うか、ツリーへ D&D して取り込む。
 - 実行キューの真実は `_dev/TODO.md`、作る前に決める問いの深掘りは独立 skill grill の `_dev/grill/` へ置く。owner は ivy の IDE で md を直接開いて刺す/編集する。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO(_dev/TODO.md 等)に1行起票する。
-- 起こす層は持たない(gen=17 で全廃)── watcher も poll も presence も宛先解決も無い。これらは「agent が画面の外に居る」時代の配達層で、端末が workbench の中に入った時点で解くべき問題ごと消えた。session 頭で非空の strikes を一瞥するのが唯一の拾い所。agent の返答面はその端末そのもの。
+- 起こす層は持たない ── watcher も poll も presence も宛先解決も無い。session 頭で非空の strikes を一瞥するのが唯一の拾い所。agent の返答面は下部パネルの claude 端末そのもの。
 
 ## 実装の配り方
 - native subagentへ配り、同時writeが衝突する時だけworktree isolationを使う。利用するmodelは明示し、判断を含む仕事には高推論のmodelを使う。
@@ -44,4 +44,4 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
-- ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 端末 = in-process PTY(templates/terminal.py)、worker = native subagent。刺し loop は自前の pull(gen=17 で lavish-axi 委譲を退役 ── 外部口は claude CLI だけになった)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
+- ivy は単体完結する ── 他 skill を実行時に参照しない。外部口は claude CLI だけ。外部を使う所: 端末 = in-process PTY(templates/terminal.py)、worker = native subagent。刺し loop は自前の pull。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
