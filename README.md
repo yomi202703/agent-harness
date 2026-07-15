@@ -55,9 +55,9 @@ carry a marker and no way to be shared. Every undeclared key is left alone:
 permissions, and the other keys the Claude UI writes at runtime, are never
 written by the harness and are rejected from the declaration. Codex hooks are
 rendered into a versioned state directory before the runtime symlink changes,
-so a render cannot mutate the active hook file outside a transaction. MCP entries are merged only when
-declared; credentials and secret-looking values are rejected from canonical
-configuration.
+so a render cannot mutate the active hook file outside a transaction. MCP
+entries are merged only when declared; credentials and secret-looking values
+are rejected from canonical configuration.
 
 For another PC, clone this repository, add or select a machine overlay, run
 `doctor --source-only`, then run the dry-run and install commands. `sync pull`
