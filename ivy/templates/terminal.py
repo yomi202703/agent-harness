@@ -219,10 +219,10 @@ class TerminalManager:
                 pass
 
     # ── attach / 配送 ────────────────────────────────────────────────────
-    def attach(self, name, send_cb, hello_through=0):
-        """唯一の attachment を張り替える。返り値の .needs_reset が真なら、呼び手は OUTPUT より
-        先に {"t":"reset"} を送る ── client の offset が ring から溢れており、画面を捨てて
-        ring_start から作り直させるため。"""
+    def attach(self, name, send_cb, hello_through=0, reset_cb=None):
+        """唯一の attachment を張り替える。needs_reset が真なら、OUTPUT を1バイトも流す前に
+        reset_cb() を呼ぶ(呼び手が {"t":"reset"} を送る)── sender スレッドを起こす前に同期で
+        呼ぶので、reset は必ず最初の OUTPUT フレームより先に届く。返り値の .needs_reset でも判る。"""
         sess = self.get(name)
         if sess is None:
             return None
@@ -249,6 +249,11 @@ class TerminalManager:
             att = Attachment(sess.generation, send_cb, replay, replay_from, needs_reset)
             sess.att = att
 
+        if needs_reset and reset_cb is not None:
+            try:
+                reset_cb()          # sender を起こす前に ── reset は最初の OUTPUT より必ず先
+            except Exception:
+                pass
         att.thread = threading.Thread(target=self._send_loop, args=(att,),
                                       name=f"ivy-send-{name}-{att.generation}", daemon=True)
         att.thread.start()

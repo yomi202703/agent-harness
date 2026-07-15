@@ -46,13 +46,15 @@
 #   GET  /api/termstate         常設 claude 端末の状態 {"states": {name: 'working'|'waiting'}}。hook が書いた
 #                               ~/.ivy-term-state/<name>.json を読むだけ(副作用ゼロ・生きた session 分のみ)──
 #                               完了 glow の presence 口。claude 起動は claude --settings で hook を仕込む。
-#   GET  /api/termws?name=<slug> WebSocket 端末。tmux session(ivy-<slug>)を確保し PTY 内で tmux attach を
-#                               起動、WS<->PTY を双方向ポンプ ── in-page xterm.js(VS Code/Cursor 設計)へ配る。
-#                               真実は tmux(host-owned)・browser は stateless。旧 ttyd + iframe を退役(2026-07-14)。
-#                               name=main は ROOT の claude 常設端末 ── session を新規確保した時だけ `claude` を
-#                               1回起動(既存 attach では起動しない=二重起動回避・リロードは同じ claude に再接続)。
-#                               &claude=1 を付けると name=main 以外の workspace 端末でも同じ初回1回 spawn を行う
-#                               (宣言的 workspace タブが cwd 別の claude を立てる経路・素シェル時のみ・逐次)
+#   GET  /api/termws?name=<slug>&token=<t> WebSocket 端末。in-page xterm.js(VS Code/Cursor 設計)へ PTY を配る。
+#                               認証(必須): loopback + 厳密 Origin/Host(localhost|127.0.0.1:PORT)+ 起動 token
+#                               (window.__IVY_WS_TOKEN・欠落 Origin は 403)。分岐: name が ade-* = ADE 所有の
+#                               tmux session に attach(従来経路・Task#8 まで延命)/ それ以外(main/ws-*)= de-tmux
+#                               = in-process PTY registry(templates/terminal.py)── 0.29→~70 MB/s。wire = offset
+#                               frame [>Q startOffset][payload] + client hello/ack(render credit)+ reset/exit 制御。
+#                               name=main は ROOT の claude 常設 ── 新規確保時だけ login shell に `claude` を1回打鍵
+#                               (既存 attach では投入しない=二重起動回避・reload は同じ claude process へ再接続)。
+#                               &claude=1 で main 以外の workspace 端末も同じ初回1回 spawn(cwd 別 claude・逐次)。
 #   GET  /api/term?name=<slug>  端末の tmux session を事前確保し attach 用 WS パス {"ws"} を返す(表示は /api/termws)
 #   GET  /api/workspaces        宣言的 workspace 定義(.ivy/workspaces.json)を [{name,cwd,title?}] で返す。
 #                               無ければ/不正なら {"workspaces":[]}(client は従来どおり main 1本にフォールバック)
@@ -115,6 +117,7 @@
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
 import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
 import threading, pty, select, fcntl, termios, struct   # in-page xterm.js 端末の WS<->PTY ポンプ用
+import secrets, hmac, atexit, shlex                     # de-tmux 端末の token 認証 + shutdown
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -148,6 +151,35 @@ CANON = os.path.join(TPL_DIR, "strike-layer.js")
 # /api/termstate がそれを読み、workbench が presence poll して waiting タブに glow を付ける。
 TERM_HOOK_SETTINGS = os.path.join(TPL_DIR, "claude-hooks", "settings.json")
 TERM_STATE_DIR = os.path.join(HOME, ".ivy-term-state")
+
+# ── de-tmux 端末(in-process PTY registry・templates/terminal.py)──────────────
+# 人間の workbench 端末(main / ws-*)は tmux attach(0.29 MB/s の隘路)を退役し、この module が
+# PTY を直に持つ(ring + render-ACK + generation fence・plan detmux-terminal)。ADE worker 端末
+# (ade-*)は daemon 所有の tmux のまま(Task#8 の ADE 退役で画面ごと消えるまで延命)── /api/termws
+# は名前 prefix で分岐する。
+sys.path.insert(0, TPL_DIR)
+from terminal import TerminalManager                    # noqa: E402
+TERM_MANAGER = TerminalManager()
+# 子プロセス終了 → 現 attachment へ {"t":"exit"} を届けるための name→raw_send 台帳(接続ごとに張替)。
+TERM_CONTROL = {}
+TERM_CONTROL_LOCK = threading.Lock()
+
+def _term_on_exit(name, code):
+    with TERM_CONTROL_LOCK:
+        cb = TERM_CONTROL.get(name)
+    if cb:
+        try:
+            cb(json.dumps({"t": "exit", "code": code}).encode(), 0x1)
+        except Exception:
+            pass
+
+def _is_ade_term(name):
+    return name.startswith("ade-")                      # ADE 所有(daemon tmux)── de-tmux 対象外
+
+# WS 認証(plan Security): 起動ごとの token + 厳密 Origin/Host。ページに window.__IVY_WS_TOKEN を注入。
+WS_TOKEN = secrets.token_urlsafe(32)
+EXPECTED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
+EXPECTED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 # lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
 LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
@@ -308,9 +340,10 @@ def reap_dead_ttyd():
 
 # ── in-page xterm.js 端末の WebSocket 層 ──────────────────────────────────
 # 旧構造(ttyd + 別オリジン iframe)を捨て、xterm.js を workbench が in-page で所有する
-# (VS Code / Cursor と同じ設計)。真実は依然 tmux session(ivy-<name>)── ここは view の
-# 配送口。ivy-serve が WS で PTY を張り `tmux attach` を流す。ThreadingHTTPServer なので
-# 接続ごとに1スレッド ── そのスレッドが「WS→PTY」を回し、子スレッドが「PTY→WS」を回す。
+# (VS Code / Cursor と同じ設計)。ここは view の配送口。ThreadingHTTPServer なので接続ごとに1スレッド。
+# ade-* 端末は依然 tmux session に attach(ADE 所有・_pty_pump ── 接続スレッドが WS→PTY・子が PTY→WS)。
+# main/ws-* は de-tmux(templates/terminal.py の TerminalManager・_term_pump ── offset frame + render-ACK)。
+# ws_frame/ws_read_frame/ws_accept は両経路が共用する低層。
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 def ws_accept(key):
@@ -679,6 +712,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def log_message(self, format, *args):
+        # WS token(?token=…)を access log から伏せる ── 起動 token は秘密。
+        msg = format % args
+        msg = re.sub(r"token=[^&\s\"]+", "token=REDACTED", msg)
+        sys.stderr.write("%s - - [%s] %s\n" % (self.address_string(), self.log_date_time_string(), msg))
+
     def _json(self, code, obj):
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
@@ -746,7 +785,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:ivy-term[^>]*-->.*?<!-- /ivy:ivy-term -->",
                           lambda _: term_repl, html, flags=re.S)
             data = html.encode("utf-8")
-        inj = ""
+        inj = "<script>window.__IVY_WS_TOKEN = %s;</script>" % json.dumps(WS_TOKEN)
         if scope is not None:
             inj += ("<script>window.IVY_SCOPE = %s;</script>"
                     % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
@@ -1300,7 +1339,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # 副作用ゼロ(read only ── file を消さない・session を立てない)。workbench が数秒間隔で軽く poll する。
         # 生きた ivy-<name> session に対応する state だけ返す(殺した端末の亡霊 state file は無視 ── 見えなく
         # なるだけで file は残す)。24h より古い state(mtime)も脱落扱いにする。
-        live = {r["name"] for r in tmux_panes()}       # 現在生きている ivy-<name> 群(list-panes 1発)
+        # 生きている端末 = ADE の tmux pane ∪ de-tmux registry(人間端末 main/ws-*)。どちらの真実にも
+        # 居ない名前(殺した端末)の亡霊 state file は出さない。
+        live = {r["name"] for r in tmux_panes()} | set(TERM_MANAGER.live_names())
         out = {}
         now = time.time()
         try:
@@ -1456,8 +1497,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(200, {"workspaces": out})
 
     def _api_termws(self, qs):
-        # WebSocket で in-page xterm.js に PTY を配る。真実 = tmux session(ivy-<name>)、この口は view。
-        # ThreadingHTTPServer の接続スレッドがここに常駐 ── このスレッドが WS→PTY、子スレッドが PTY→WS。
+        # WebSocket で in-page xterm.js に PTY を配る。接続スレッドがここに常駐する。
+        # 分岐: ade-* = ADE 所有 tmux(従来 _pty_pump)/ それ以外(main/ws-*)= de-tmux(_term_pump)。
         name = qs.get("name", ["main"])[0]
         if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
             return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
@@ -1470,7 +1511,21 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         key = self.headers.get("Sec-WebSocket-Key")
         if not key or "websocket" not in (self.headers.get("Upgrade", "") or "").lower():
             return self._json(426, {"error": "WebSocket upgrade が必要"})
-        _, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)   # 真実を先に確定(冪等)
+        # ── WS 認証(plan Security): loopback + 厳密 Origin/Host + 起動 token。欠落 Origin は拒否。──
+        if self.client_address[0] not in ("127.0.0.1", "::1"):
+            return self._json(403, {"error": "forbidden"})
+        if self.headers.get("Origin") not in EXPECTED_ORIGINS:
+            return self._json(403, {"error": "bad origin"})
+        if self.headers.get("Host") not in EXPECTED_HOSTS:
+            return self._json(403, {"error": "bad host"})
+        tok = qs.get("token", [""])[0]
+        if not tok or not hmac.compare_digest(tok, WS_TOKEN):
+            return self._json(403, {"error": "bad token"})
+        # ── 真実を先に確定(冪等)──
+        if _is_ade_term(name):
+            _, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)   # ADE = tmux session
+        else:
+            err = self._ensure_term_tm(name, cwd=cwd, spawn_claude=spawn_claude)   # de-tmux = PTY registry
         if err:
             return self._json(err[0], {"error": err[1]})
         # ── WS ハンドシェイク(101)。以降 self.wfile/self.rfile を hijack する ──
@@ -1481,7 +1536,101 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.flush()
         self.close_connection = True                    # base loop が hijack 後の socket を触らない
-        self._pty_pump(name)
+        if _is_ade_term(name):
+            self._pty_pump(name)                        # tmux attach
+        else:
+            self._term_pump(name)                       # de-tmux wire protocol
+
+    def _ensure_term_tm(self, name, cwd=None, spawn_claude=False):
+        """de-tmux 端末(main / ws-*)を TerminalManager で冪等に確保する。err(tuple)か None を返す。
+        新規作成時だけ claude を1回投入する(Phase 0/2 の常設)── 対話 login shell を PTY 子として起こし、
+        claude コマンドを打鍵として流す(tmux send-keys の翻訳・claude 終了で shell に戻る・full env)。
+        IVY_TERM_NAME を子 env に渡すので glow hook は端末名を知る(Phase 3・tmux 非依存)。"""
+        prev = TERM_MANAGER.get(name)
+        fresh = prev is None or not prev.live()
+        shell = os.environ.get("SHELL") or "/bin/zsh"
+        env = {"IVY_TERM_NAME": name}
+        try:
+            TERM_MANAGER.create(name, [shell, "-il"], env=env, cwd=cwd, on_exit=_term_on_exit)
+        except Exception as e:
+            return (502, f"端末を作れない: {e}")
+        if fresh and (name == "main" or spawn_claude):
+            if os.path.isfile(TERM_HOOK_SETTINGS):
+                cmd = "claude --settings %s\n" % shlex.quote(TERM_HOOK_SETTINGS)
+            else:
+                cmd = "claude\n"
+            # login shell の ZLE 初期化を待ってから打鍵する(tmux が ready な shell に send-keys するのの翻訳)。
+            # 即書きは初期化前の canonical buffer に落ちて取りこぼす恐れ ── 遅延を別スレッドに逃がし handshake は止めない。
+            threading.Timer(0.35, lambda: TERM_MANAGER.input(name, cmd.encode())).start()
+        return None
+
+    def _term_pump(self, name):
+        # de-tmux 端末の wire protocol。接続スレッドが client→server(hello/ack/resize/input/close)を読み、
+        # TerminalManager の sender スレッドが offset frame を send_cb で流す。offset frame = [>Q][payload]。
+        lock = threading.Lock()
+        alive = [True]
+        def raw_send(payload, opcode=0x2):
+            if not alive[0]:
+                return
+            with lock:
+                try:
+                    self.wfile.write(ws_frame(payload, opcode)); self.wfile.flush()
+                except Exception:
+                    alive[0] = False
+        # client は open 直後に hello を1本送る。attach の replay 起点にするため先に読む。
+        hello_through, pending = 0, None
+        fr = ws_read_frame(self.rfile)
+        if fr is not None and fr[0] == 0x1:
+            try:
+                m = json.loads(fr[1].decode("utf-8"))
+                if m.get("t") == "hello":
+                    hello_through = int(m.get("through", 0))
+                else:
+                    pending = fr
+            except Exception:
+                pending = fr
+        elif fr is not None:
+            pending = fr
+        att = TERM_MANAGER.attach(name, lambda frame: raw_send(frame, 0x2), hello_through,
+                                  reset_cb=lambda: raw_send(b'{"t":"reset"}', 0x1))
+        if att is None:
+            raw_send(b"", 0x8); return
+        with TERM_CONTROL_LOCK:
+            TERM_CONTROL[name] = raw_send                # 子終了時の {"t":"exit"} 宛先
+        gen = att.generation
+        def handle(fr):
+            opcode, data = fr
+            if opcode == 0x8:
+                return False
+            if opcode == 0x9:
+                raw_send(data, 0xA)
+            elif opcode == 0x1:
+                try:
+                    m = json.loads(data.decode("utf-8"))
+                    t = m.get("t")
+                    if t == "r":
+                        TERM_MANAGER.resize(name, int(m["c"]), int(m["r"]))
+                    elif t == "ack":
+                        TERM_MANAGER.ack(name, int(m["through"]))
+                except Exception:
+                    pass
+            elif opcode == 0x2:
+                TERM_MANAGER.input(name, data, generation=gen)
+            return True
+        try:
+            if pending is not None and not handle(pending):
+                pass
+            else:
+                while alive[0]:
+                    fr = ws_read_frame(self.rfile)
+                    if fr is None or not handle(fr):
+                        break
+        finally:
+            alive[0] = False
+            with TERM_CONTROL_LOCK:
+                if TERM_CONTROL.get(name) is raw_send:
+                    del TERM_CONTROL[name]
+            TERM_MANAGER.detach(name, gen)               # 世代一致時のみ剥がす(reload の旧接続を無視)
 
     def _pty_pump(self, name):
         # tmux attach を PTY 内で起動し、PTY<->WS を双方向ポンプする。真実 tmux session は attach が
@@ -2556,6 +2705,18 @@ if __name__ == "__main__":
             print(f":{PORT} は使用中 ── 既存 ivy-serve に譲って exit")
             sys.exit(0)
         raise
+    # de-tmux 移行: 旧経路が残した人間端末の tmux(ivy-main / ivy-ws-*)を掃除する ── de-tmux 後は
+    # main/ws-* を TerminalManager が持つので、古い tmux session が生き続けると claude が二重に走る。
+    # ADE(ivy-ade-*)は daemon 所有なので触らない。
+    try:
+        for r in tmux_panes():
+            nm = r["name"]
+            if nm == "main" or nm.startswith("ws-"):
+                subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{nm}"],
+                               capture_output=True, timeout=5)
+    except Exception:
+        pass
+    atexit.register(TERM_MANAGER.shutdown)               # 二段 shutdown(SIGHUP→SIGTERM→SIGKILL)
     with httpd:
         print(f"ivy workbench serve at http://localhost:{PORT}/  root={ROOT}")
         httpd.serve_forever()
