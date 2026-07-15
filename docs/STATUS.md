@@ -4,6 +4,7 @@
 - One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
 - Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
 - The `~/.claude` surface carries no competing config system. The anywhere-agents template applied during the research sweep was removed, leaving only owner hooks and harness-managed personal-ops hooks.
+- The statusLine and the cross-agent quota command are harness-managed surfaces sharing one module, which owns both sides of the rate-limits cache contract. The superseded bash statusline and its SwiftBar reader are gone.
 - Skill `_dev/` state remains protected by the pre-install hash gate.
 - Full isolated-HOME install, probe, rollback, Claude hook dependency checks, and two-clone Git transport pass as part of the twenty-test suite.
 - The mac-main live runtime was transactionally cut over as group `20260715T154510-42485180`.
