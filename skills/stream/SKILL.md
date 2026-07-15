@@ -9,12 +9,12 @@ Turn an unstructured thought into durable context, then into a commitment only w
 
 ## Route the request
 
-- **Capture**: preserve the user's original wording as an idea seed. Do not add dates, priority, or a completion condition.
-- **Wall**: read the idea capsule and continue the conversation. Update `STATUS.md`, `NEXT.md`, `QUESTIONS.md`, or `BRANCHES.md` only after the shape materially changes.
-- **Promote**: create a project only when outcome, done condition, and next action are expressible.
-- **Execute**: manage personal tasks locally. Mirror repo-owned tasks read-only; never make personal-ops a second writer for repo `TODO.md`.
-- **Decide**: write the current rule under a stable target. Preserve the old rule in history and regenerate the target index.
-- **Review**: read only new ingress shards for the requested day. Surface candidate ideas, work evidence, decisions, open loops, and the next entry point. Do not score productivity.
+- Capture: preserve the user's original wording as an idea seed. Do not add dates, priority, or a completion condition.
+- Wall: read the idea capsule and continue the conversation. Update `STATUS.md`, `NEXT.md`, `QUESTIONS.md`, or `BRANCHES.md` only after the shape materially changes.
+- Promote: create a project only when outcome, done condition, and next action are expressible.
+- Execute: manage personal tasks locally. Mirror repo-owned tasks read-only; never make personal-ops a second writer for repo `TODO.md`.
+- Decide: write the current rule under a stable target. Preserve the old rule in history and regenerate the target index.
+- Review: read only new ingress shards for the requested day. Surface candidate ideas, work evidence, decisions, open loops, and the next entry point. Do not score productivity.
 
 Use `scripts/personal_ops.py`. The data root defaults to `~/personal-ops`; override with `PERSONAL_OPS_HOME` or `--home`.
 
@@ -40,7 +40,7 @@ python3 scripts/personal_ops.py idea promote I-... --outcome "observable result"
 python3 scripts/personal_ops.py task add --project P-... --action "next action" --done-when "observable completion"
 python3 scripts/personal_ops.py decision set --scope I-... --target capture.implicit --decision "Keep inferred captures as candidates" --why "Do not create obligations silently"
 python3 scripts/personal_ops.py investigation create --question "Why is free time disappearing?" --hypothesis "Parallel agent supervision adds human work" --days 7
-python3 scripts/attention_events.py --ops-home ~/personal-ops report 2026-07-13
+python3 scripts/attention_events.py --ops-home ~/personal-ops report <YYYY-MM-DD>
 python3 scripts/personal_ops.py index
 ```
 

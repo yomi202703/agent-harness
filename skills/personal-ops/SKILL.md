@@ -1,8 +1,8 @@
 ---
 name: personal-ops
-description: Compatibility alias for the renamed stream skill. Use only when an existing prompt, hook, or installation still invokes personal-ops; route the request through stream with identical seed-versus-commitment safeguards.
+description: Route legacy personal-ops invocations through the canonical stream skill with identical seed-versus-commitment safeguards. Use only when an existing prompt, hook, or installation explicitly invokes personal-ops.
 ---
 
 # personal-ops compatibility alias
 
-This skill was renamed to `stream`. Load `../stream/SKILL.md` and follow it as the canonical workflow. Use scripts and references from `../stream/`. Do not create a second data root or duplicate writes.
+Load `../stream/SKILL.md` and follow it as the canonical workflow. Use scripts and references from `../stream/`. Keep one data root and one writer for each fact.

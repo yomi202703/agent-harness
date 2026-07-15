@@ -79,7 +79,7 @@ The generated decision index contains target, active decision, one-line rule, an
 Use timestamp-and-random IDs instead of shared counters. Append events to device-specific daily shards:
 
 ```text
-00-inbox/routed/2026-07-13.mac-main.jsonl
+00-inbox/routed/<YYYY-MM-DD>.<device>.jsonl
 ```
 
 Generated global indexes may be rebuilt after sync and are not conflict authority.
