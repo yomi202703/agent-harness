@@ -2076,9 +2076,17 @@
     var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
     if (lf && lf.act) closeTab(lf.act);
   }
+  /* 端末フォーカス中か(active element が xterm 内)。Ctrl 系は端末の制御キー(Ctrl+D=EOF・Ctrl+B・
+     Ctrl+P 等)なので、端末に居る時は workbench ショートカットが横取りせず PTY へ通す。Cmd 系は macOS の
+     app 修飾で端末は消費しないため workbench 側に残す(VS Code 同様 ⌘B 等は端末フォーカスでも効く)。 */
+  function inTerminal(){
+    var a = document.activeElement;
+    return !!(a && a.closest && a.closest('.xterm'));
+  }
   /* VS Code 風キーバインド一式(owner 2026-07-13「こういうコマンド一式をどんどん追加してほしい」)。
      追加はここへ足していく。ブラウザが食う ⌘W は使わない(⌘⇧W を close に充てる)。 */
   document.addEventListener('keydown', function(e){
+    if (e.ctrlKey && !e.metaKey && inTerminal()) return;   // 端末の Ctrl 制御キーは奪わない
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
     var k = (e.key || '').toLowerCase();
     // ⌘` / ⌘J = ターミナル(VS Code の panel トグル相当 ── ここでは端末タブを開く)
@@ -2114,6 +2122,7 @@
 
   /* ── Cmd+数字でタブ切替(orca の作法)── 対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){
+    if (e.ctrlKey && !e.metaKey && inTerminal()) return;   // 端末で Ctrl+数字を奪わない(PTY へ)
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     var n = parseInt(e.key, 10);
     if (isNaN(n) || n < 1 || n > 9) return;
