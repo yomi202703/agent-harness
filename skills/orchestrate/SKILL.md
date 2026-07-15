@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: >-
-  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。「yolo」「承認済みの計画を走らせて」と言われた時も、承認済み計画を task graph の入口にしてこのループを回す ── owner にとって yolo は「合意した計画を確認なしで最後まで走らせてよい」の許可語であり、別の skill ではない。
+  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。「yolo」「承認済みの計画を走らせて」と言われた時も、その計画を task graph の入口にしてこのループを回す ── yolo は「合意した計画を確認なしで最後まで走らせてよい」の許可語。
 ---
 
 # Orchestrate
@@ -55,7 +55,7 @@ BLOCKER_OR_MISSING: none または具体的な不足
 
 ### 契約の重さをtaskに合わせる
 
-上の6項目は最低限であって上限ではない。冷えたworkerは到着に費用を払うので、契約を厚くするほど遅くなる。判断を含まないtaskに厚い契約を渡すと、workerは仕事ではなく契約を満たすことに時間を使う。
+上の6項目は最低限であって上限ではない。冷えたworkerは到着に費用を払うので、契約はtaskに合わせて薄くする。
 
 - そのtaskがworker側の設計判断を含むか、で分ける。行数やfile数では分けない。
 - 判断を含む: 何を作るかは決まっているが、どう作るかをworkerが決める。制約・禁止・失敗時の代替・検証・報告先まで書く。
@@ -70,7 +70,7 @@ BLOCKER_OR_MISSING: none または具体的な不足
 4. 修正後はfresh reviewerで再reviewする。重要な指摘が残る限り`done`にしない。
 5. review/fixは最大3 round。収束しなければ`blocked`にし、残る論点と証拠をユーザーへ返す。
 6. 全taskが`done`になった後だけ、mainがcombined diffと統合validationを確認する。不合格なら原因taskを`in_progress`へ戻してownerへ差し戻す。
-7. 統合validationが通ったら、最も高価なモデルのfresh reviewerへ、ゴールまたは計画・combined diff・各taskで持ち越したminor指摘を渡す。mainは全taskを配った当事者でcontextを溜めているので、6のmain確認は独立reviewではない。task単位のreviewerもbriefと単taskのdiffしか見ないので、ブランチ全体としての矛盾は構造的に見えない。ここが最後の独立した目になる。
+7. 統合validationが通ったら、最も高価なモデルのfresh reviewerへ、ゴールまたは計画・combined diff・各taskで持ち越したminor指摘を渡す。6のmain確認もtask単位のreviewerもブランチ全体の矛盾は構造的に見えないので、ここが最後の独立した目になる。
 
 ## Blocked routing
 

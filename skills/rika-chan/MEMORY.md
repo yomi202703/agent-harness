@@ -50,7 +50,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
 - このrepoは独立skill群の集合でrootのPython/Node manifestを持たない。deadcode検出器は候補抽出に使い、HTTP handler、parser callback、unittest lifecycleはframework到達点として保持する。
-- Yolo helperは一時git repoから `sdd-workspace`、`task-brief`、`review-package` を順に実行すると副作用をrepo外へ隔離して検証できる。
+- registryからskillを外しても、両surfaceのsymlinkは残る。`--retire-legacy` は `~/.codex/skills`(退役したcodex置き場)専用で、registryから消えたskillを掃く経路ではない。手で落とす。improverの退役も同じ手作業だったはず。
+- 承認済み計画の連続実行と一般の委譲は両方 `orchestrate`。`yolo` はownerの許可語でそこへ routes する ── skillではない。`.ivy/*.archive.md` に出る「完全yolo」「夜間yolo」はownerが語として使った跡で、撤去の残骸ではない。到達性で語のhitを残骸と読まない。
 - probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。
 - `harnessctl.py:130` の `candidate.name == "_python"` は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
 
@@ -68,6 +69,11 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - em-dash は題だけでなくコード内の「人が読むメッセージ」にも出る ── test の失敗出力、console.error のテンプレート文字列、banner。2026-07-15 は自分が当日書いた `console.error(\`FAIL: ${name} — want ...\`)` が hit した。detector は md だけでなく当日触った .ts/.mjs にも当てる。
 - 是正の線引きは「その行を自分が足したか」。`git show <自分のsha> -- <file> | grep '^+' | grep '—'` で判る。同じファイルに既存の em-dash が並んでいても、自分の追加行でなければ surface に留める。
 - detector の pattern 自身と、違反例として引用する em-dash は対象外 ── 禁じているのは散文の句読点としての使用で、検出対象として引く分は literal が要る(leak gate の `leak-ok` と同じ扱い)。この MEMORY の直上2行がその実例で、走行のたびに自分の detector が拾うが是正しない。
+
+## 出典索引(第7の役)
+
+- harnessの四役に `sources` が足された。置き場は `_dev/sources.md`(gitignore・Google Driveで全PCへ配る前提)。書くのは「何を・どこから」と「借りたか/見送ったか」の2つだけで、改変内容は書かない ── 次の編集で腐って索引が嘘をつき始めるから。git がdiffを持つ。
+- 外から来た物を見たら索引を引く。逆に、索引に無い外来物を見つけたら足す。2026-07-15 に superpowers(yolo の祖先)が索引に無かった。
 
 ## 出自を仮定しない
 
