@@ -24,8 +24,12 @@ version = 1
 
 # The registration, not the script: harnessctl already installs statusline.py
 # as a symlink. The same bootstrap replaced this and nothing noticed. {python}
-# comes from harness/machines/, and $HOME stays unresolved so probe's
-# missing-dependency check sees the token.
+# comes from harness/machines/. $HOME stays unresolved because that is the
+# value already live: rendering {home} here would change nothing about what
+# runs, and would still report drift on a correct machine and make every
+# install rewrite a working line. Probe checks this key by executing the
+# command and reading the exit code, not through the missing-dependency scan,
+# which walks hook commands only and never reaches statusLine.
 [statusLine]
 type = "command"
 command = '{python} "$HOME/.claude/statusline.py"'
