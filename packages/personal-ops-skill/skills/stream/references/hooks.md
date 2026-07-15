@@ -16,7 +16,16 @@ Use absolute paths in Claude settings. Point `--home` at a synced personal-ops r
 }
 ```
 
-`Stop` and `SessionEnd` consume only bytes after the saved cursor. The first `SessionStart` after a day with telemetry deterministically creates that day's `EVIDENCE.md` and `EVIDENCE.json` without an LLM. It stays silent unless other pending shards still need a daily review.
+`Stop` and `SessionEnd` consume only bytes after the saved cursor. The first `SessionStart` after a day with telemetry deterministically creates that day's `EVIDENCE.md` and `EVIDENCE.json` without an LLM. When `COMPLETION.json` changes, it announces the ready review path and cumulative source-event count once. It independently continues to warn when late pending shards remain, even if a valid review already exists.
+
+The lifecycle hook never runs the model. Install the stream-owned 03:00 LaunchAgent separately:
+
+```sh
+python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/install_automation.py install
+python3 /Users/<user>/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/install_automation.py status
+```
+
+The label is `com.ivymee.personal-ops-stream.daily`; logs stay machine-local under `~/.local/share/personal-ops-stream/logs`. Ready and pending notices intentionally inspect yesterday only. Older backlog reviews remain available at their manifest paths but are not announced by lifecycle hooks, keeping hooks bounded and avoiding a second automation surface.
 
 When the automatic self-model compiler writes a new weekly summary, the next `SessionStart` prints it once and records a digest marker. This notice does not ask for approval and does not create a task.
 

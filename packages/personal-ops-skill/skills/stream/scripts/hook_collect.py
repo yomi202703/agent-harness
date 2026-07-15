@@ -91,14 +91,32 @@ def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, devi
     attention_events.write_event(event, raw_root=telemetry_root, personal_root=root)
 
 
-def review_reminder(root: Path) -> str | None:
+def review_notifications(root: Path) -> list[str]:
     yesterday = personal_ops.now().date() - timedelta(days=1)
     date = yesterday.isoformat()
     shards = list((root / "00-inbox" / "pending").rglob(f"{date}.*.jsonl"))
     review = root / "30-reviews" / "daily" / date[:4] / date[5:7] / date[8:10]
-    if shards and not review.exists():
-        return f"personal-ops: {date} has {len(shards)} pending source shard(s). Run the daily review when convenient."
-    return None
+    messages = []
+    manifest = review / "COMPLETION.json"
+    if manifest.is_file():
+        raw = manifest.read_bytes()
+        digest = hashlib.sha256(raw).hexdigest()
+        marker = review / ".completion-announced"
+        if not marker.is_file() or marker.read_text(encoding="utf-8").strip() != digest:
+            value = json.loads(raw)
+            counts = value.get("counts", {}) if isinstance(value, dict) else {}
+            ready = sum(int(count) for count in counts.values()) if isinstance(counts, dict) else 0
+            messages.append(f"personal-ops: {date} daily review is ready ({ready} source event(s)): {review}")
+            personal_ops.atomic_text(marker, digest + "\n")
+    if shards:
+        messages.append(f"personal-ops: {date} still has {len(shards)} pending source shard(s); the next daily review will include them.")
+    return messages
+
+
+def review_reminder(root: Path) -> str | None:
+    """Compatibility wrapper for callers expecting one message."""
+    messages = review_notifications(root)
+    return "\n".join(messages) if messages else None
 
 
 def prepare_yesterday_evidence(root: Path) -> None:
@@ -156,7 +174,7 @@ def main() -> None:
             collect_transcript(root, payload, args.device, args.surface)
         elif args.event == "SessionStart":
             prepare_yesterday_evidence(root)
-            messages = [value for value in (self_model_update_notice(root), review_reminder(root)) if value]
+            messages = [value for value in (self_model_update_notice(root), *review_notifications(root)) if value]
             if messages:
                 print("\n".join(messages))
     except Exception as exc:

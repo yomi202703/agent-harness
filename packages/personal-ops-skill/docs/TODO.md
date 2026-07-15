@@ -2,6 +2,7 @@
 
 - P1: Forward-test the new `agent-harness` canonical links and scheduled automation paths.
 - P1: Forward-test stream capture, wall, promote, decision, and daily-review routes with natural Codex and Claude Code sessions.
+- P1: Forward-test the 03:00 stream LaunchAgent, late-delta review update, and one-time SessionStart notice on a live machine.
 - P1: Review self-harness routing evidence after seven days and accept or reject any generated proposal.
 - P2: Reconcile the canonical project STATUS/NEXT records under `~/personal-ops` with the implemented repository state.
 

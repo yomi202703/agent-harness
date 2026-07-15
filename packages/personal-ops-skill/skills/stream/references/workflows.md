@@ -24,7 +24,7 @@ Read `FRAME.md`, `STATUS.md`, `NEXT.md`, open tasks, and active decisions. Reply
 
 ## Daily review
 
-Prepare a review from that day's pending ingress only. Produce:
+The scheduled stream reviewer processes pending ingress through yesterday. For a late delta it supplies the prior validated structured state and requires every prior supported item and original citation to survive, but never rescans raw transcripts or routed history. Produce populated projections when supported input exists:
 
 - outcomes and artifacts;
 - decisions and their targets;
@@ -35,6 +35,8 @@ Prepare a review from that day's pending ingress only. Produce:
 - source references and uncertainty.
 
 Implicit candidates remain candidates until confirmed. Do not infer productivity, wasted time, priority, or deadlines.
+
+Automatic review is classification and synthesis only. It must not call idea capture, promote, project, task, or decision mutation paths. A candidate in `HARVEST.md` becomes durable idea state only through a later explicit user action.
 
 ## Weekly review
 

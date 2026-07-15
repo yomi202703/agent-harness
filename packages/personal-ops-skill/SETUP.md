@@ -29,9 +29,12 @@ python3 scripts/harnessctl.py install --replace --retire-legacy
 Install the scheduled collectors on macOS:
 
 ```sh
+python3 ~/Projects/agent-harness/packages/personal-ops-skill/skills/stream/scripts/install_automation.py install
 python3 ~/Projects/agent-harness/packages/personal-ops-skill/skills/self-model/scripts/install_automation.py install
 python3 ~/Projects/agent-harness/packages/personal-ops-skill/skills/self-harness/scripts/self_harness.py install
 ```
+
+The stream job runs at 03:00 with `RunAtLoad`, before self-model at 03:10 and self-harness at 03:25. It reviews pending ingress through yesterday, writes only daily-review and reviewed-ingress state, and keeps logs under `~/.local/share/personal-ops-stream/logs`.
 
 Follow `skills/stream/references/hooks.md` to install Claude Code lifecycle hooks. Substitute the local absolute user path and a stable device name.
 
@@ -53,6 +56,7 @@ Run the same link and installation commands from the first-machine section. Use 
 readlink ~/.agents/skills/stream
 readlink ~/.claude/skills/stream
 python3 -m unittest discover -s ~/Projects/agent-harness/packages/personal-ops-skill/tests
+launchctl print gui/$(id -u)/com.ivymee.personal-ops-stream.daily
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-model.daily
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-harness.daily
 ```
