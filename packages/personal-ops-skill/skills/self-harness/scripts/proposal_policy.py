@@ -34,6 +34,8 @@ TRANSITIONS = {
 }
 HISTORY_TRANSITIONS = {
     **TRANSITIONS,
+    "pending": TRANSITIONS["pending"] | {"rolled_back"},
+    "asked": TRANSITIONS["asked"] | {"rolled_back"},
     "observed": {"pending"},
     "rejected": {"pending"},
 }
@@ -481,6 +483,17 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
         for previous, current in zip(history_states, history_states[1:])
     ):
         raise ValueError(f"invalid proposal state history: {path}")
+    restored_failed_attempt = any(
+        previous in {"pending", "asked"} and current == "rolled_back"
+        for previous, current in zip(history_states, history_states[1:])
+    )
+    application = value.get("application")
+    if restored_failed_attempt and (
+        not isinstance(application, dict)
+        or application.get("validation_passed") is not False
+        or application.get("rollback_succeeded") is not True
+    ):
+        raise ValueError(f"invalid proposal state rollback history: {path}")
     if decision != "auto_apply" and any(
         previous == "pending" and current == "applied"
         for previous, current in zip(history_states, history_states[1:])

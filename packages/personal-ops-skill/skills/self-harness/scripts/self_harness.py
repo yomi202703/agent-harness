@@ -11,7 +11,6 @@ import json
 import os
 import platform
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -439,6 +438,7 @@ def frontmatter_description(text: str) -> str:
 
 
 _PROPOSAL_POLICY = None
+_PROPOSAL_EXECUTOR = None
 
 
 def proposal_policy_module():
@@ -452,6 +452,19 @@ def proposal_policy_module():
         spec.loader.exec_module(module)
         _PROPOSAL_POLICY = module
     return _PROPOSAL_POLICY
+
+
+def proposal_executor_module():
+    global _PROPOSAL_EXECUTOR
+    if _PROPOSAL_EXECUTOR is None:
+        script = Path(__file__).with_name("proposal_executor.py")
+        spec = importlib.util.spec_from_file_location("self_harness_proposal_executor", script)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"cannot load proposal executor: {script}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PROPOSAL_EXECUTOR = module
+    return _PROPOSAL_EXECUTOR
 
 
 def durable_delivery_state(proposal: dict[str, Any], local_root: str | Path) -> str:
@@ -568,57 +581,67 @@ def evaluate_proposal(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-def run_validation(target: Path) -> tuple[bool, str]:
+def run_validation(target: Path, _proposal: dict[str, Any] | None = None) -> tuple[bool, list[dict[str, Any]]]:
     root = repo_root()
     validator = Path.home() / ".codex" / "skills" / ".system" / "skill-creator" / "scripts" / "quick_validate.py"
-    commands = [["/usr/bin/python3", str(validator), str(target.parent)], [sys.executable, "-m", "unittest", "discover", "-s", "tests"]]
-    output = []
-    for command in commands:
+    evidence: list[dict[str, Any]] = [
+        {"name": "golden_replay", "passed": golden_metrics()["passed"], "output": json.dumps(golden_metrics(), sort_keys=True)}
+    ]
+    commands = [
+        ("skill_validate", ["/usr/bin/python3", str(validator), str(target.parent)]),
+        ("package_tests", ["/usr/bin/python3", "-m", "unittest", "discover", "-s", "tests"]),
+    ]
+    for name, command in commands:
         proc = subprocess.run(command, cwd=root, text=True, capture_output=True)
-        output.append(proc.stdout + proc.stderr)
+        evidence.append(
+            {
+                "name": name,
+                "passed": proc.returncode == 0,
+                "command": command,
+                "output": (proc.stdout + proc.stderr)[-4000:],
+            }
+        )
         if proc.returncode:
-            return False, "\n".join(output)
-    return True, "\n".join(output)
+            return False, evidence
+    return all(item["passed"] for item in evidence), evidence
 
 
 def apply_proposal(args: argparse.Namespace) -> dict[str, Any]:
-    proposal_path = expand(args.proposal)
-    proposal = read_json(proposal_path, {})
-    gate = evaluate_proposal(argparse.Namespace(proposal=str(proposal_path)))
-    if not gate["passed"]:
-        raise SystemExit(f"proposal gate failed: {json.dumps(gate, ensure_ascii=False)}")
-    target = expand(proposal["target"])
-    original = target.read_text(encoding="utf-8")
-    changed = original.replace(proposal["old_text"], proposal["new_text"], 1)
-    local = expand(args.local_root)
-    backup = local / "backups" / proposal["id"] / target.name
-    backup.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(target, backup)
-    target.write_text(changed, encoding="utf-8")
-    ok, output = run_validation(target)
-    if not ok:
-        shutil.copy2(backup, target)
-        raise SystemExit("validation failed; restored backup\n" + output)
-    proposal.update({"status": "applied", "applied_at": now_iso(), "backup": str(backup), "applied_sha256": sha256_text(changed), "validation": output[-4000:]})
-    atomic_json(proposal_path, proposal)
-    atomic_json(local / "applications" / f"{proposal['id']}.json", proposal)
-    return {"applied": proposal["id"], "target": str(target), "backup": str(backup)}
+    executor = proposal_executor_module()
+    canonical_root = expand(args.canonical_root)
+    result = executor.process(args.proposal, canonical_root, args.local_root, run_validation)
+    if result["status"] == "asked":
+        result = executor.respond(
+            args.local_root,
+            result["dedup_key"],
+            "apply",
+            canonical_root,
+            run_validation,
+        )
+    return result
+
+
+def process_proposal_command(args: argparse.Namespace) -> dict[str, Any]:
+    return proposal_executor_module().process(
+        args.proposal,
+        expand(args.canonical_root),
+        args.local_root,
+        run_validation,
+    )
+
+
+def respond_proposal(args: argparse.Namespace) -> dict[str, Any]:
+    return proposal_executor_module().respond(
+        args.local_root,
+        args.dedup_key,
+        args.response,
+        expand(args.canonical_root),
+        run_validation,
+    )
 
 
 def rollback(args: argparse.Namespace) -> dict[str, Any]:
-    local = expand(args.local_root)
-    record_path = local / "applications" / f"{args.id}.json"
-    record = read_json(record_path, {})
-    if not record:
-        raise SystemExit(f"unknown application: {args.id}")
-    target = expand(record["target"])
-    current = target.read_text(encoding="utf-8")
-    if sha256_text(current) != record.get("applied_sha256"):
-        raise SystemExit("rollback conflict: target changed after application")
-    shutil.copy2(expand(record["backup"]), target)
-    record.update({"status": "rolled_back", "rolled_back_at": now_iso()})
-    atomic_json(record_path, record)
-    return {"rolled_back": args.id, "target": str(target)}
+    return proposal_executor_module().rollback_application(args.local_root, args.dedup_key)
 
 
 def curate(args: argparse.Namespace) -> dict[str, Any]:
@@ -676,8 +699,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("derive"); add_common(p); p.add_argument("--date")
     p = sub.add_parser("review"); add_common(p); p.add_argument("--days", type=int, default=14); p.add_argument("--threshold", type=int, default=3); p.add_argument("--min-sessions", type=int, default=3)
     p = sub.add_parser("evaluate"); p.add_argument("--proposal", required=True)
-    p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True)
-    p = sub.add_parser("rollback"); add_common(p); p.add_argument("--id", required=True)
+    p = sub.add_parser("process"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("respond"); add_common(p); p.add_argument("--dedup-key", required=True); p.add_argument("--response", required=True, choices=["apply", "observe", "reject"]); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("rollback"); add_common(p); p.add_argument("--dedup-key", required=True)
     p = sub.add_parser("curate"); add_common(p); p.add_argument("--days", type=int, default=30)
     p = sub.add_parser("install"); add_common(p)
     p = sub.add_parser("run"); add_common(p)
@@ -691,7 +716,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "derive": result = evaluate_recent(args)
     elif args.command == "review": result = review(args)
     elif args.command == "evaluate": result = evaluate_proposal(args)
+    elif args.command == "process": result = process_proposal_command(args)
     elif args.command == "apply": result = apply_proposal(args)
+    elif args.command == "respond": result = respond_proposal(args)
     elif args.command == "rollback": result = rollback(args)
     elif args.command == "curate": result = curate(args)
     elif args.command == "install": result = install(args)

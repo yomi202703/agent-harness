@@ -22,6 +22,13 @@ if POLICY_SCRIPT.exists():
     POLICY = importlib.util.module_from_spec(POLICY_SPEC)
     POLICY_SPEC.loader.exec_module(POLICY)
 
+EXECUTOR_SCRIPT = SCRIPT.with_name("proposal_executor.py")
+EXECUTOR = None
+if EXECUTOR_SCRIPT.exists():
+    EXECUTOR_SPEC = importlib.util.spec_from_file_location("proposal_executor", EXECUTOR_SCRIPT)
+    EXECUTOR = importlib.util.module_from_spec(EXECUTOR_SPEC)
+    EXECUTOR_SPEC.loader.exec_module(EXECUTOR)
+
 
 class SelfHarnessTests(unittest.TestCase):
     def setUp(self):
@@ -937,6 +944,235 @@ print(json.dumps(result, sort_keys=True))
         self.assertEqual(["pending", "asked", "observed"], [row["state"] for row in observed["history"]])
         with self.assertRaisesRegex(ValueError, "invalid proposal transition"):
             POLICY.transition_proposal(self.local, result["dedup_key"], "applied")
+
+
+class ProposalExecutorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.local = self.root / "home" / ".local" / "share" / "personal-ops-harness"
+        self.target = self.repo / "skills" / "demo" / "SKILL.md"
+        self.target.parent.mkdir(parents=True)
+        self.target.write_text("---\nname: demo\ndescription: old\n---\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline"],
+            cwd=self.repo,
+            check=True,
+        )
+        self.home_patch = mock.patch.dict(os.environ, {"HOME": str(self.root / "home")})
+        self.home_patch.start()
+        self.assertIsNotNone(EXECUTOR, "proposal executor module is not implemented")
+
+    def tearDown(self):
+        self.home_patch.stop()
+        self.tmp.cleanup()
+
+    def proposal(self, **updates):
+        value = {
+            "schema": "self-harness-proposal/v2",
+            "id": "HPR-test",
+            "skill": "demo",
+            "target": str(self.target),
+            "action": "replace_text",
+            "change_type": "skill_trigger_description",
+            "old_text": "description: old",
+            "new_text": "description: new",
+            "evidence": {"count": 3, "ids": ["e1", "e2", "e3"], "rationale": "three independent misses"},
+            "baseline": {"algorithm": "sha256", "value": POLICY.sha256_file(self.target)},
+            "validation": ["golden_replay", "skill_validate", "package_tests"],
+            "risk_reasons": [],
+            "delivery_state": "pending",
+        }
+        value.update(updates)
+        return value
+
+    def write_proposal(self, value):
+        path = self.root / "proposal.json"
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def passing_validation(_target, _proposal):
+        return True, [{"name": "test", "passed": True, "output": "ok"}]
+
+    @staticmethod
+    def failing_validation(_target, _proposal):
+        return False, [{"name": "test", "passed": False, "output": "failed"}]
+
+    def test_auto_apply_mutates_validates_and_records_private_transaction(self):
+        result = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        self.assertEqual("applied", result["status"])
+        self.assertIn("description: new", self.target.read_text(encoding="utf-8"))
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        self.assertEqual("applied", state["delivery_state"])
+        report = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
+        self.assertEqual("applied", report["status"])
+        self.assertTrue(Path(report["backup"]).is_file())
+        self.assertEqual(0o600, Path(result["report_path"]).stat().st_mode & 0o777)
+        self.assertEqual(0o700, Path(result["report_path"]).parent.stat().st_mode & 0o777)
+        self.assertEqual(0o700, self.local.stat().st_mode & 0o777)
+        self.assertFalse(list(Path(result["report_path"]).parent.glob(".*.tmp-*")))
+
+    def test_ask_writes_question_and_approval_applies_in_same_invocation(self):
+        proposal = self.proposal(risk_reasons=["owner_approval"])
+        asked = EXECUTOR.process(
+            self.write_proposal(proposal), self.repo, self.local, self.passing_validation
+        )
+        self.assertEqual("asked", asked["status"])
+        question = Path(asked["question_path"])
+        self.assertTrue(question.is_file())
+        self.assertEqual(0o600, question.stat().st_mode & 0o777)
+        self.assertEqual(0o700, question.parent.stat().st_mode & 0o777)
+        self.assertEqual("description: old", self.target.read_text(encoding="utf-8").splitlines()[2])
+        approved = EXECUTOR.respond(
+            self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation
+        )
+        self.assertEqual("applied", approved["status"])
+        self.assertIn("description: new", self.target.read_text(encoding="utf-8"))
+        self.assertEqual("applied", POLICY.load_proposal_state(self.local, asked["dedup_key"])["delivery_state"])
+
+    def test_stale_baseline_and_dirty_overlap_fail_closed(self):
+        for scenario in ("stale", "dirty"):
+            with self.subTest(scenario=scenario):
+                local = self.local / scenario
+                proposal = self.proposal(risk_reasons=["owner_approval"])
+                asked = EXECUTOR.process(self.write_proposal(proposal), self.repo, local, self.passing_validation)
+                if scenario == "stale":
+                    self.target.write_text(self.target.read_text(encoding="utf-8") + "# drift\n", encoding="utf-8")
+                    subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+                    subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "drift"], cwd=self.repo, check=True)
+                else:
+                    self.target.write_text(self.target.read_text(encoding="utf-8") + "# dirty\n", encoding="utf-8")
+                before = self.target.read_bytes()
+                blocked = EXECUTOR.respond(local, asked["dedup_key"], "apply", self.repo, self.passing_validation)
+                self.assertEqual("blocked", blocked["status"])
+                self.assertIn("baseline_mismatch" if scenario == "stale" else "dirty_target", blocked["reasons"])
+                self.assertEqual(before, self.target.read_bytes())
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+
+    def test_validation_failure_restores_backup_and_records_rolled_back(self):
+        original = self.target.read_bytes()
+        result = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.failing_validation
+        )
+        self.assertEqual("rolled_back", result["status"])
+        self.assertEqual(original, self.target.read_bytes())
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        self.assertEqual("rolled_back", state["delivery_state"])
+        report = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
+        self.assertFalse(report["validation_passed"])
+        self.assertTrue(report["rollback_succeeded"])
+
+    def test_rollback_failure_stops_without_false_applied_state(self):
+        with mock.patch.object(EXECUTOR, "restore_backup", side_effect=OSError("restore unavailable")):
+            result = EXECUTOR.process(
+                self.write_proposal(self.proposal()), self.repo, self.local, self.failing_validation
+            )
+        self.assertEqual("rollback_failed", result["status"])
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        self.assertEqual("pending", state["delivery_state"])
+        report = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
+        self.assertFalse(report["rollback_succeeded"])
+        self.assertNotEqual("applied", state["delivery_state"])
+
+    def test_double_approval_and_double_processing_are_idempotent(self):
+        proposal = self.proposal(risk_reasons=["owner_approval"])
+        path = self.write_proposal(proposal)
+        asked = EXECUTOR.process(path, self.repo, self.local, self.passing_validation)
+        first = EXECUTOR.respond(self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation)
+        applied_hash = POLICY.sha256_file(self.target)
+        second = EXECUTOR.respond(self.local, asked["dedup_key"], "apply", self.repo, self.passing_validation)
+        repeated = EXECUTOR.process(path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("applied", first["status"])
+        self.assertEqual("no_op", second["status"])
+        self.assertEqual("no_op", repeated["status"])
+        self.assertEqual(applied_hash, POLICY.sha256_file(self.target))
+
+    def test_cross_process_processing_applies_once(self):
+        proposal_path = self.write_proposal(self.proposal())
+        runner = self.root / "executor_runner.py"
+        runner.write_text(
+            """import importlib.util, json, sys, time
+path, proposal, repo, local = sys.argv[1:]
+spec = importlib.util.spec_from_file_location('executor_child', path)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+def validate(target, proposal):
+    time.sleep(0.2)
+    return True, [{'name': 'test', 'passed': True, 'output': 'ok'}]
+print(json.dumps(module.process(proposal, repo, local, validate)))
+""",
+            encoding="utf-8",
+        )
+        command = [
+            "/usr/bin/python3",
+            str(runner),
+            str(EXECUTOR_SCRIPT),
+            str(proposal_path),
+            str(self.repo),
+            str(self.local),
+        ]
+        children = [subprocess.Popen(command, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(2)]
+        results = []
+        for child in children:
+            stdout, stderr = child.communicate(timeout=10)
+            self.assertEqual(0, child.returncode, stderr)
+            results.append(json.loads(stdout))
+        self.assertEqual(["applied", "no_op"], sorted((row["status"] for row in results)))
+        state = POLICY.load_proposal_state(self.local, results[0]["dedup_key"])
+        self.assertEqual(1, [row["state"] for row in state["history"]].count("applied"))
+
+    def test_observe_and_reject_do_not_mutate_and_resolve_question(self):
+        for response in ("observe", "reject"):
+            with self.subTest(response=response):
+                local = self.local / response
+                asked = EXECUTOR.process(
+                    self.write_proposal(self.proposal(risk_reasons=["owner_approval"])),
+                    self.repo,
+                    local,
+                    self.passing_validation,
+                )
+                before = self.target.read_bytes()
+                result = EXECUTOR.respond(local, asked["dedup_key"], response, self.repo, self.passing_validation)
+                self.assertEqual("observed" if response == "observe" else "rejected", result["status"])
+                self.assertEqual(before, self.target.read_bytes())
+                question = json.loads(Path(asked["question_path"]).read_text(encoding="utf-8"))
+                self.assertEqual(result["status"], question["resolution"])
+
+    def test_manual_rollback_is_idempotent_and_refuses_changed_target(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        rolled = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("rolled_back", rolled["status"])
+        again = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("no_op", again["status"])
+
+        other_local = self.local / "conflict"
+        subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, other_local, self.passing_validation
+        )
+        self.target.write_text(self.target.read_text(encoding="utf-8") + "# later\n", encoding="utf-8")
+        conflict = EXECUTOR.rollback_application(other_local, applied["dedup_key"])
+        self.assertEqual("blocked", conflict["status"])
+        self.assertEqual("rollback_conflict", conflict["reason"])
+
+    def test_manual_rollback_refuses_tampered_backup(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        state = POLICY.load_proposal_state(self.local, applied["dedup_key"])
+        Path(state["application"]["backup"]).write_text("tampered", encoding="utf-8")
+        blocked = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("blocked", blocked["status"])
+        self.assertEqual("backup_hash_mismatch", blocked["reason"])
+        self.assertIn("description: new", self.target.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
