@@ -27,3 +27,11 @@ Run a stream-owned LaunchAgent at 03:00 with `RunAtLoad` to compile pending ingr
 Use validated structured state, non-overwriting content-addressed routing, and a day-scoped recovery journal so late deltas retain prior citations and interrupted cross-directory publication can be reconciled. Process at most 240 records per day per run and continue across later eligible days. Keep lifecycle review notices intentionally scoped to yesterday.
 
 Record exact original, selected, and remainder byte identities in the journal rather than inferring publication state from content prefixes. Restore a stranded canonical backup before retrying model work. Treat a delta fingerprint already named by the current manifest as a journaled replay no-op, preserving projection, counts, fingerprints, and audit sources.
+
+## ADR-007: Automate only narrow reversible self-improvement
+
+Classify self-harness proposals with durable evidence identity and ask whenever ownership, baseline, target shape, validation, or risk metadata is uncertain. Automatically apply only a tracked canonical `skills/<skill>/SKILL.md` description replacement with an exact clean baseline and required validation. Treat questions as unanswered until an explicit apply, observe, or reject response.
+
+Run every accepted mutation through a durable transaction with target-scoped serialization, bound backup and manifest, validation, atomic rollback, conflict isolation, and a private report. Prefer retaining ambiguous temporary content over deleting a mutable pathname. Never turn observed ideas into tasks or projects.
+
+Give Codex a single idempotent `deliver-next` boundary after nightly processing. Show applied reports and pending judgment questions once, remain quiet on no-op, and ask the independent monthly correction question even when no proposal exists.

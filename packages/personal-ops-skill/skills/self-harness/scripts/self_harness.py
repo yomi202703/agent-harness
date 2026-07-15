@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
 import importlib.util
 import json
 import os
 import platform
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -643,6 +645,96 @@ def rollback(args: argparse.Namespace) -> dict[str, Any]:
     return proposal_executor_module().rollback_application(args.local_root, args.dedup_key)
 
 
+def _delivery_result(result: dict[str, Any]) -> dict[str, Any]:
+    status = str(result.get("status") or "blocked")
+    artifact = result.get("report_path") or result.get("question_path")
+    emitted = status in {"applied", "asked", "blocked", "rollback_failed", "rolled_back"}
+    value: dict[str, Any] = {
+        "schema": "self-harness-delivery/v1",
+        "status": status if emitted else "no_op",
+        "emit": emitted,
+    }
+    if isinstance(result.get("dedup_key"), str):
+        value["dedup_key"] = result["dedup_key"]
+    if isinstance(artifact, str):
+        value["artifact_path"] = artifact
+    if status == "asked":
+        value["risk_reasons"] = list(result.get("risk_reasons") or [])
+        value["response_command"] = (
+            "python3 packages/personal-ops-skill/skills/self-harness/scripts/self_harness.py respond "
+            f"--dedup-key {result['dedup_key']} --response apply|observe|reject"
+        )
+    elif status == "no_op":
+        value["reason"] = str(result.get("reason") or "not_actionable")
+    elif status not in {"applied", "rolled_back"}:
+        reasons = result.get("reasons") or result.get("reason")
+        value["reason"] = reasons
+    if isinstance(result.get("rollback_id"), str):
+        value["rollback_id"] = result["rollback_id"]
+    return value
+
+
+def deliver_next(args: argparse.Namespace) -> dict[str, Any]:
+    """Process and expose at most one newest proposal, exactly once."""
+    executor = proposal_executor_module()
+    local_root = expand(args.local_root)
+    proposal_root = expand(args.proposal_root)
+    candidates = sorted(
+        (path for path in proposal_root.glob("*.json") if path.is_file()),
+        key=lambda path: (path.stat().st_mtime_ns, path.name),
+        reverse=True,
+    ) if proposal_root.is_dir() else []
+    if not candidates:
+        return {"schema": "self-harness-delivery/v1", "status": "no_op", "emit": False,
+                "reason": "no_candidate"}
+    proposal = candidates[0].resolve()
+    source_key = hashlib.sha256(str(proposal).encode("utf-8") + b"\0" + proposal.read_bytes()).hexdigest()
+    if args.dry_run:
+        return {"schema": "self-harness-delivery/v1", "status": "candidate", "emit": False,
+                "proposal_path": str(proposal), "source_key": source_key}
+
+    delivery_dir = executor._child_dir(local_root, "delivery")
+    delivery_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock_path = delivery_dir / "delivery.lock"
+    lock_flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    lock_fd = os.open(lock_path, lock_flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+            raise ValueError("delivery lock is not a regular file")
+        os.fchmod(lock_fd, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        ledger_path = delivery_dir / "ledger.json"
+        if ledger_path.is_symlink():
+            raise ValueError("delivery ledger must not be a symlink")
+        ledger = read_json(ledger_path, {"schema": "self-harness-delivery-ledger/v1", "processed": {}})
+        if (not isinstance(ledger, dict)
+                or ledger.get("schema") != "self-harness-delivery-ledger/v1"
+                or not isinstance(ledger.get("processed"), dict)):
+            raise ValueError("invalid self-harness delivery ledger")
+        selected: tuple[Path, str] | None = None
+        for candidate in candidates:
+            resolved = candidate.resolve()
+            key = hashlib.sha256(str(resolved).encode("utf-8") + b"\0" + resolved.read_bytes()).hexdigest()
+            if key not in ledger["processed"]:
+                selected = (resolved, key)
+                break
+        if selected is None:
+            return {"schema": "self-harness-delivery/v1", "status": "no_op", "emit": False,
+                    "reason": "already_delivered"}
+        proposal, source_key = selected
+        result = executor.process(proposal, expand(args.canonical_root), local_root, run_validation)
+        delivery = _delivery_result(result)
+        ledger["processed"][source_key] = {
+            "proposal_path": str(proposal), "processed_at": now_iso(),
+            "status": delivery["status"], "dedup_key": delivery.get("dedup_key"),
+            "artifact_path": delivery.get("artifact_path"),
+        }
+        executor.atomic_private_json(ledger_path, ledger, local_root)
+        return delivery
+    finally:
+        os.close(lock_fd)
+
+
 def curate(args: argparse.Namespace) -> dict[str, Any]:
     local = expand(args.local_root)
     cutoff = dt.date.today() - dt.timedelta(days=args.days)
@@ -702,6 +794,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--canonical-root", default=str(repo_root()))
     p = sub.add_parser("respond"); add_common(p); p.add_argument("--dedup-key", required=True); p.add_argument("--response", required=True, choices=["apply", "observe", "reject"]); p.add_argument("--canonical-root", default=str(repo_root()))
     p = sub.add_parser("rollback"); add_common(p); p.add_argument("--dedup-key", required=True)
+    p = sub.add_parser("deliver-next"); add_common(p); p.add_argument("--canonical-root", default=str(repo_root())); p.add_argument("--proposal-root", default="~/personal-ops/90-system/harness/proposals"); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("curate"); add_common(p); p.add_argument("--days", type=int, default=30)
     p = sub.add_parser("install"); add_common(p)
     p = sub.add_parser("run"); add_common(p)
@@ -719,6 +812,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "apply": result = apply_proposal(args)
     elif args.command == "respond": result = respond_proposal(args)
     elif args.command == "rollback": result = rollback(args)
+    elif args.command == "deliver-next": result = deliver_next(args)
     elif args.command == "curate": result = curate(args)
     elif args.command == "install": result = install(args)
     elif args.command == "run":

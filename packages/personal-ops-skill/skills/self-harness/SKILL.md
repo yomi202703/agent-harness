@@ -20,10 +20,13 @@ python3 scripts/self_harness.py respond --dedup-key SHA256 --response apply
 python3 scripts/self_harness.py respond --dedup-key SHA256 --response observe
 python3 scripts/self_harness.py respond --dedup-key SHA256 --response reject
 python3 scripts/self_harness.py rollback --dedup-key SHA256
+python3 scripts/self_harness.py deliver-next
 python3 scripts/self_harness.py curate --days 30
 ```
 
 `run` incrementally collects Codex and Claude Code traces, derives deterministic routing events, updates usage statistics, and writes proposals only after repeated evidence. `process` is the separate mutation boundary: it applies only a policy-approved safe proposal or emits a private question artifact. `respond --response apply` closes an approved question in the same invocation. The compatibility `apply --proposal` command means explicit approval and immediately processes and applies an executable proposal.
+
+`deliver-next` is the stable Codex automation boundary. It processes only the newest proposal, emits an applied report or one judgment question, records delivery durably, and returns a quiet `no_op` for an absent or already delivered candidate. Read `references/codex-automation.md` before changing its prompt or schedule contract.
 
 ## Interpret evidence
 

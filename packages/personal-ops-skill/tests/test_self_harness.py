@@ -74,6 +74,79 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertIsNone(HARNESS.route_stream("このPythonの例外を直して")[0])
         self.assertTrue(HARNESS.golden_metrics()["passed"])
 
+    def test_deliver_next_emits_applied_once(self):
+        proposals = self.root / "proposals"
+        proposals.mkdir()
+        proposal = proposals / "HPR-new.json"
+        proposal.write_text(json.dumps({"id": "HPR-new"}), encoding="utf-8")
+        report = self.root / "applied.json"
+        report.write_text("{}", encoding="utf-8")
+        fake = mock.Mock()
+        fake.process.return_value = {
+            "status": "applied", "dedup_key": "a" * 64,
+            "report_path": str(report), "rollback_id": "rb-1",
+        }
+        fake._child_dir.side_effect = lambda root, part: Path(root, part)
+        fake.atomic_private_json.side_effect = lambda path, value, _root: HARNESS.atomic_json(path, value)
+        args = argparse.Namespace(
+            local_root=str(self.root / "local"), proposal_root=str(proposals),
+            canonical_root=str(self.root), ops_home=str(self.root / "ops"), dry_run=False,
+        )
+        with mock.patch.object(HARNESS, "proposal_executor_module", return_value=fake):
+            first = HARNESS.deliver_next(args)
+            second = HARNESS.deliver_next(args)
+        self.assertEqual("applied", first["status"])
+        self.assertTrue(first["emit"])
+        self.assertEqual("no_op", second["status"])
+        self.assertFalse(second["emit"])
+        fake.process.assert_called_once()
+
+    def test_deliver_next_emits_question_and_no_candidate_is_quiet(self):
+        proposals = self.root / "proposals"
+        proposals.mkdir()
+        args = argparse.Namespace(
+            local_root=str(self.root / "local"), proposal_root=str(proposals),
+            canonical_root=str(self.root), ops_home=str(self.root / "ops"), dry_run=False,
+        )
+        fake = mock.Mock()
+        fake._child_dir.side_effect = lambda root, part: Path(root, part)
+        fake.atomic_private_json.side_effect = lambda path, value, _root: HARNESS.atomic_json(path, value)
+        with mock.patch.object(HARNESS, "proposal_executor_module", return_value=fake):
+            quiet = HARNESS.deliver_next(args)
+        self.assertEqual({"schema": "self-harness-delivery/v1", "status": "no_op", "emit": False,
+                          "reason": "no_candidate"}, quiet)
+        proposal = proposals / "HPR-question.json"
+        proposal.write_text(json.dumps({"id": "HPR-question"}), encoding="utf-8")
+        question = self.root / "question.json"
+        question.write_text("{}", encoding="utf-8")
+        fake.process.return_value = {
+            "status": "asked", "dedup_key": "b" * 64,
+            "question_path": str(question), "risk_reasons": ["approval_required"],
+        }
+        with mock.patch.object(HARNESS, "proposal_executor_module", return_value=fake):
+            asked = HARNESS.deliver_next(args)
+        self.assertEqual("asked", asked["status"])
+        self.assertTrue(asked["emit"])
+        self.assertEqual(str(question), asked["artifact_path"])
+
+    def test_deliver_next_dry_run_does_not_process_or_mark(self):
+        proposals = self.root / "proposals"
+        proposals.mkdir()
+        proposal = proposals / "HPR-dry.json"
+        proposal.write_text(json.dumps({"id": "HPR-dry"}), encoding="utf-8")
+        fake = mock.Mock()
+        fake._child_dir.side_effect = lambda root, part: Path(root, part)
+        fake.atomic_private_json.side_effect = lambda path, value, _root: HARNESS.atomic_json(path, value)
+        args = argparse.Namespace(
+            local_root=str(self.root / "local"), proposal_root=str(proposals),
+            canonical_root=str(self.root), ops_home=str(self.root / "ops"), dry_run=True,
+        )
+        with mock.patch.object(HARNESS, "proposal_executor_module", return_value=fake):
+            result = HARNESS.deliver_next(args)
+        self.assertEqual("candidate", result["status"])
+        self.assertFalse(result["emit"])
+        fake.process.assert_not_called()
+
     def test_missed_trigger_and_fulfillment_are_distinct(self):
         base = {
             "schema": HARNESS.SCHEMA_TURN,
