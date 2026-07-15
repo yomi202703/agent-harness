@@ -1,6 +1,6 @@
 # logic genre — 今どう動くかを一見性の資料にする
 
-いま動いている仕組みを、一般の人が一目で掴める1枚の資料に起こす/最新化する。源は今のコード/設計/プロンプトで、台帳ではない。決めごと・計画の内容は混ぜない ── それは grill genre。配信・指摘・畳みの仕組みは reference/poll-mechanism.md。
+いま動いている仕組みを、一般の人が一目で掴める1枚の資料に起こす/最新化する。源は今のコード/設計/プロンプトで、台帳ではない。決めごと・計画の内容は混ぜない ── それは grill genre。配信・指摘・畳みの仕組みは reference/strike-mechanism.md。
 
 ## 様式 — 抽象図でなく、読める資料(owner 決定 2026-07-07)
 
@@ -21,4 +21,4 @@ throughline 由来の抽象的な node/矢印ダイアグラム(小さい文字�
 
 ## 焼き手順
 
-見本(templates/view-editorial.html ── 会議用は view-deck.html)をコピーして中身を差し替える(部品・原則・禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。逐語ブロック・鮮度ハッシュ・gen マーカーの機械焼き直しは scripts/rebake.py <view.html> で回す。中身の直しは自分でやる。焼き上げ確認(3点検証)は reference/poll-mechanism.md に従う。
+見本(templates/view-editorial.html ── 会議用は view-deck.html)をコピーして中身を差し替える(部品・原則・禁則 = reference/design.md)。CSS の token/部品と末尾の刺し層 script は触らない。逐語ブロック・鮮度ハッシュ・gen マーカーの機械焼き直しは scripts/rebake.py <view.html> で回す。中身の直しは自分でやる。焼き上げ確認(3点検証)は reference/strike-mechanism.md に従う。

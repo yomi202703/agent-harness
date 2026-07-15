@@ -17,4 +17,4 @@ review genre は今も html の問い木で、判定の傾向を gate 化して�
 - 判定材料と推奨を区別して書く。推奨には根拠を添え、人が最終判断する。
 - settle ── 開いた問いが無く終端の判断が下ったら narrative/ へ凍結(data-strikes を剥がす)。
 
-配信・刺し・畳みは reference/poll-mechanism.md、様式は reference/design.md を参照する。
+配信・刺し・畳みは reference/strike-mechanism.md、様式は reference/design.md を参照する。

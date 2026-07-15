@@ -10,7 +10,7 @@ logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由
 1. 見本 templates/view-editorial.html(会議用は view-deck.html)をコピーし、対象の中身(見出し・流れのステップ・一本トレース・callout)に差し替える。CSS の token/部品と末尾の刺し層 script は触らない。
 2. `<main data-strikes="...">` を対象 view の repo ルート相対 strikes に合わせ、空 strikes ファイルを用意する(無いと /file 404 で poll が立たない)。
 3. 逐語ブロック・鮮度ハッシュ・日付・刺し層 gen の機械焼き直しは `python3 scripts/rebake.py <view.html>`。rebake は stamp/rev/pr が無い view でも刺し層だけ焼き直して通る。
-4. 焼き上げ確認(3点検証)は reference/poll-mechanism.md。
+4. 焼き上げ確認(3点検証)は reference/strike-mechanism.md。
 
 ## やらないこと
 - 旧様式 view を一括変換するスクリプトは作らない(中身の書き換えは LLM の仕事・rebake は部品だけ)。

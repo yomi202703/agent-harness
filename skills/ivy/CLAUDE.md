@@ -1,10 +1,8 @@
-ここは Ivy stream の作業ホーム。ivy は render/serve/刺し層/rebake を自前で持つ単体完結 skill。外部口は lavish-axi と claude CLI だけで、端末は in-process PTY を使う。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
+ここは Ivy stream の作業ホーム。ivy は render/serve/刺し層/rebake を自前で持つ単体完結 skill。外部口は claude CLI だけで、端末は in-process PTY を使う。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
 ## セッション開始時に必ず
-- server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ivy が立てる常駐は :8090 だけ。
-- watcher を harness 追跡の background task で張り直す(session と共に死ぬ・nohup 切り離しは exit が通知されず沈黙する):
-  - `sh ~/.claude/skills/ivy/scripts/watch_strikes.sh` ── 引数なしで ivy 自身の .ivy 1ディレクトリだけ。他 repo は横取りしない(各 repo の session が引数付きで自分の分を張る)。
-- 開始時点で非空の自 strikes は startup で畳む(watcher は既存内容を watch しない): 読む → 畳む → 0 バイトに戻す → watcher 再起動。
+- server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
+- 非空の strikes があれば畳む: 読む → 畳む → 0 バイトに戻す(=捌いた印)。起こしてくれる物は無いので、ここで一瞥するのが唯一の拾い所。
 - 読み順: _dev/STATUS.md → _dev/TODO.md → _dev/decisions.md(末尾)→ _dev/architecture.md → SKILL.md。genre 作法は `python3 scripts/playbook.py` の索引から該当だけ開く。
 
 ## 器の不変条件(次の session が間違える所)
@@ -18,8 +16,8 @@
 
 ## 人の面(注記画面)の規約
 - 決めごとの問い木は独立 skill grill の md(`_dev/grill/`)で扱い、実行キューは `_dev/TODO.md` に置く。owner は IDE で md を直接触る。live な html view は logic/review だけにし、決着した単発 review は narrative/ へ凍結する。
-- agent の返答面 = agent チャット面(.ivy/agent-chat.md・追記のみ・人の送信は POST /api/chatappend)。端末回答は最小限にし、返答はチャット面へ畳む。
-- lavish 口: 1枚の view の刺し loop は lavish-axiに委ねられる。agent 側は `npx -y lavish-axi poll <view 絶対パス>` を background task で張り、feedback を木に畳んでから `--agent-reply` で返す。owner が End session したら再 open しない。
+- 刺しは pull 一本(gen=17)── owner が刺した瞬間に `.ivy/*.strikes.md` へ焼かれ、owner が端末の claude に「刺した」と言い、claude が読んで畳んで 0 バイトに戻す。押し付ける層(送信ボタン・watcher・poll・宛先解決)は持たない: agent は同じ画面の端末に居るので、配達も起床も問題として存在しない。agent の返答面はその端末そのもの。
+- 左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラー。未送信キューではない ── × で消すと strikes ファイルへ書き戻る。
 
 ## 実装の配り方
 - 分解できる実装は native subagent へ配り、同時writeが衝突する時だけworktree isolationを使う。回収は main が現物 diff を読んで判断し、判断は decisions に記録する。

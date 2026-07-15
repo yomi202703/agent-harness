@@ -70,7 +70,6 @@
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return;       // プレースホルダ未差し替え
-  if (window.lavish) return;                       // lavish-axi 配信下 ── 注記面は lavish SDK が持つ
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(claude に「刺した」と伝えると読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '刺した — claude に「刺した」と伝えると読む',

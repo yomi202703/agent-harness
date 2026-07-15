@@ -1,31 +1,30 @@
 ---
 name: ivy
-description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺し、送信が agent を起こして畳む poll 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・端末(in-process PTY)・全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。
+description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が同じ画面の端末の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・端末(in-process PTY)・全 repo の view server を lsof で集約。単体完結(render/serve/刺し層/rebake を自前で持つ)。
 ---
 
-Ivy は人の意思決定面。人の操作は「view を開く・刺す・送信」と、IDE としてのファイル編集・端末。実装を worker へ配る仕事は main の AI が native subagent で行う。
+Ivy は人の意思決定面。人の操作は「view を開く・刺す」と、IDE としてのファイル編集・端末。刺しは押し付けでなく引き取り(pull)── 刺した瞬間にファイルへ焼かれ、人が同じ画面の端末に居る claude に「刺した」と言う。実装を worker へ配る仕事は main の AI が native subagent で行う。
 
 ## 起動
-- `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file 404 で poll が立たない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ。
+- `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
 
 ## genre と参照(必要な時に開く)
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
-- 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→自 repo watcher→集約確認)→ reference/onboarding.md
+- 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→集約確認)→ reference/onboarding.md
 - 決めごとを少数の問いで詰め、推奨つきの実装計画へ落とす → 独立 skill `skills/grill/`(md 出力・`_dev/grill/`)。reference/grill-genre.md は接続先だけを示す pointer。
 - いま動く仕組みを1枚の図にする(実構造の図法・逐語プロンプト・平易語)→ reference/logic-genre.md
-- 判定結果を1ページにする(html 問い木に判定の傾向を gate 化して載せる)→ 作法は暫定で reference/grill-genre.md の「問い木の作法」節(review-genre.md 凍結まで)・配信は reference/poll-mechanism.md
-- 配信・刺し・watcher・畳み・3点検証(全 genre 共通)→ reference/poll-mechanism.md
+- 判定結果を1ページにする(html 問い木に判定の傾向を gate 化して載せる)→ 作法は暫定で reference/grill-genre.md の「問い木の作法」節(review-genre.md 凍結まで)・配信は reference/strike-mechanism.md
+- 配信・刺し・畳み・3点検証(全 genre 共通)→ reference/strike-mechanism.md
 - 全 repo の view server を lsof で寄せる(scan・ポート規約・gen_ok)→ reference/aggregation.md
 - API 契約の一次記述 → templates/ivy-serve.py 冒頭コメント。器の確定設計 → _dev/architecture.md。判断の経緯 → _dev/decisions.md。
 
 ## 注記画面(人が刺す面)
 - 形: 左 explorer は docked・既定表示(⌘B 開閉・左上は「📂 Finderを開く」1本)。logic/review view とファイルは中央タブで開く。中央タブは二分木で、ドラッグの5ゾーン(中央=合流・上下左右=分割)により移動・分割できる。端末は下部パネル(Cmd+J)に開き、editor 領域へも移せる。annotate は全画面で開く。
 - 中タブの xlsx は見た目最忠実の readonly 1画面。LibreOffice で print 矯正 PDF 化(変換前に worksheet XML へ グリッド線+行番号/列名ヘッダ+幅フィット を注入・force_print_layout)→ poppler(pdftoppm)で各ページを PNG 化し、workbench が <img width:100%> で縦に積む(/api/xlsximg)。<img> なのでブラウザ PDF viewer の fit 依存を排し確実にペイン幅へ同期する(#view=FitH を無視する viewer 対策)。fallback は自動: poppler 不在 → PDF iframe(#view=FitH)、soffice 不在 → HTML グリッド(/api/xlsx→renderGridTable)。いずれも読取専用。
-- 送信 = 各 view の右下1個。workbench の ⌥クリック刺しは view の送信に相乗り。pill への添付機能は無い ── 画像等を渡す時は view 内 Conversation の composer に落とす。
+- 刺すと即 strikes ファイルへ焼かれる ── 送信ボタンは無い(gen=17)。左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーで、× で消すとファイルへ書き戻る。画像等を渡す時は端末の claude にパスを言うか、ツリーへ D&D して取り込む。
 - 実行キューの真実は `_dev/TODO.md`、作る前に決める問いの深掘りは独立 skill grill の `_dev/grill/` へ置く。owner は ivy の IDE で md を直接開いて刺す/編集する。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO(_dev/TODO.md 等)に1行起票する。
-- watcher: `scripts/watch_strikes.sh [workspace]` を harness 追跡の background task で(nohup 切り離しは exit が通知されず沈黙する)。自 workspace 1ディレクトリだけを見張る ── 他 repo を見張ると poll を横取りする。
-- Conversation は repo 横断の1枚 = agent-chat.md(strikes と同じディレクトリ)── 全 view の Conversation パネルが同じログを映すので、view を切り替えても会話は消えない。追記のみ: 人の送信は composer(strikes への /save+/api/chatappend 'you')、agent の返答は `## agent` を末尾に追記 ── 過去を書き換えない。
+- 起こす層は持たない(gen=17 で全廃)── watcher も poll も presence も宛先解決も無い。これらは「agent が画面の外に居る」時代の配達層で、端末が workbench の中に入った時点で解くべき問題ごと消えた。session 頭で非空の strikes を一瞥するのが唯一の拾い所。agent の返答面はその端末そのもの。
 
 ## 実装の配り方
 - native subagentへ配り、同時writeが衝突する時だけworktree isolationを使う。利用するmodelは明示し、判断を含む仕事には高推論のmodelを使う。
@@ -40,9 +39,9 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す・送�
 - harness 運用規約: ①worker 起因の bug を bugs/ に畳んだら、再発防止を回収側の検算手順か、その形の task の prompt 作法へ工学する(指示文の常設層は持たない)。②junctures では doc-drift 突合(STATUS↔TODO↔decisions↔code)を配ってよい(entropy 管理)。③反肥大 gate: harness への追加は「モデルが賢くなったら消せるか」を自問 ── protocol の再導入・preamble の指示肥大はしない。
 
 ## 確定制約(実装時に従う)
-- 相互作用面は poll 送信のみ。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
+- 相互作用面は刺し1つ(pull)。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
 - 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。刺し層は canonical 単一ソース templates/strike-layer.js の配信時展開(手写しコピー禁止)。Monaco ローダー(monaco-loader.js = window.IvyMonaco)と端末(ivy-term.js = window.IvyTerm)も同型のマーカー展開。
 - 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
-- ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 端末 = in-process PTY(templates/terminal.py)、worker = native subagent、刺し loop = lavish-axi。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
+- ivy は単体完結する ── 他 skill を実行時に参照しない。外部を使う所: 端末 = in-process PTY(templates/terminal.py)、worker = native subagent。刺し loop は自前の pull(gen=17 で lavish-axi 委譲を退役 ── 外部口は claude CLI だけになった)。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
