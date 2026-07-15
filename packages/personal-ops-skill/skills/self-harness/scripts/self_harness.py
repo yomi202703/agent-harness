@@ -470,27 +470,41 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
         result["note"] = "known trigger vocabulary is already declared; keep monitoring instead of emitting a no-op proposal"
         return result
     proposal_id = "HPR-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-stream-routing"
+    baseline = sha256_text(original)
+    evidence_ids = [e.get("evidence_hash") for e in relevant[:20]]
     proposal = {
-        "schema": "self-harness-proposal/v1",
+        "schema": "self-harness-proposal/v2",
         "id": proposal_id,
         "created_at": now_iso(),
-        "status": "proposed",
         "skill": "stream",
         "category": "trigger",
+        "action": "replace_text",
+        "change_type": "skill_trigger_description",
         "target": str(target),
-        "baseline_sha256": sha256_text(original),
+        "baseline": {"algorithm": "sha256", "value": baseline},
+        "baseline_sha256": baseline,
         "old_text": old,
         "new_text": new,
         "evidence_count": len(relevant),
-        "evidence_ids": [e.get("evidence_hash") for e in relevant[:20]],
+        "evidence_ids": evidence_ids,
         "routes": dict(by_route),
         "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
+        "evidence": {
+            "count": len(relevant),
+            "ids": evidence_ids,
+            "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
+        },
         "replay": golden_metrics(),
+        "validation": ["golden_replay", "package_tests", "skill_validate"],
+        "risk_reasons": [],
+        "delivery_state": "pending",
     }
     path = ops / "90-system" / "harness" / "proposals" / f"{proposal_id}.json"
     for existing in sorted(path.parent.glob("*.json")) if path.parent.exists() else []:
         prior = read_json(existing, {})
-        if prior.get("status") == "proposed" and prior.get("baseline_sha256") == proposal["baseline_sha256"] and prior.get("category") == "trigger":
+        prior_state = prior.get("delivery_state", prior.get("status"))
+        prior_baseline = prior.get("baseline_sha256") or (prior.get("baseline") or {}).get("value")
+        if prior_state in {"pending", "proposed", "asked"} and prior_baseline == proposal["baseline_sha256"] and prior.get("category") == "trigger":
             result["proposal"] = str(existing)
             return result
     atomic_json(path, proposal)

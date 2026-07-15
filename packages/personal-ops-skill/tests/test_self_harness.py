@@ -1,15 +1,26 @@
 import argparse
+import datetime as dt
 import importlib.util
 import json
+import os
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 SCRIPT = Path(__file__).parents[1] / "skills" / "self-harness" / "scripts" / "self_harness.py"
 SPEC = importlib.util.spec_from_file_location("self_harness", SCRIPT)
 HARNESS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(HARNESS)
+
+POLICY_SCRIPT = SCRIPT.with_name("proposal_policy.py")
+POLICY = None
+if POLICY_SCRIPT.exists():
+    POLICY_SPEC = importlib.util.spec_from_file_location("proposal_policy", POLICY_SCRIPT)
+    POLICY = importlib.util.module_from_spec(POLICY_SPEC)
+    POLICY_SPEC.loader.exec_module(POLICY)
 
 
 class SelfHarnessTests(unittest.TestCase):
@@ -81,6 +92,198 @@ class SelfHarnessTests(unittest.TestCase):
         row = HARNESS.event(turn, "opportunity", "capture", "rule", 0.8)
         self.assertLessEqual(len(row["cue"]), 160)
         self.assertNotIn("assistant_text", row)
+
+    def test_review_emits_complete_v2_proposal(self):
+        ops = self.root / "ops"
+        events = ops / "90-system" / "harness" / "events" / f"{dt.date.today().isoformat()}.test.jsonl"
+        events.parent.mkdir(parents=True)
+        rows = [
+            {
+                "event": "missed_trigger",
+                "skill": "stream",
+                "route": "capture",
+                "surface": "codex",
+                "session_id": f"s{index}",
+                "evidence_hash": f"e{index}",
+            }
+            for index in range(3)
+        ]
+        events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        target = self.root / "SKILL.md"
+        target.write_text("---\ndescription: Existing trigger description.\n---\n", encoding="utf-8")
+        with mock.patch.object(HARNESS, "stream_skill_path", return_value=target):
+            result = HARNESS.review(
+                argparse.Namespace(ops_home=str(ops), local_root=str(self.root / "local"), days=30, threshold=3, min_sessions=3)
+            )
+        proposal = json.loads(Path(result["proposal"]).read_text(encoding="utf-8"))
+        self.assertEqual("self-harness-proposal/v2", proposal["schema"])
+        self.assertEqual("replace_text", proposal["action"])
+        self.assertEqual("skill_trigger_description", proposal["change_type"])
+        self.assertEqual(3, proposal["evidence"]["count"])
+        self.assertEqual("sha256", proposal["baseline"]["algorithm"])
+        self.assertEqual(["golden_replay", "package_tests", "skill_validate"], proposal["validation"])
+        self.assertEqual([], proposal["risk_reasons"])
+        self.assertEqual("pending", proposal["delivery_state"])
+
+
+class ProposalPolicyTests(unittest.TestCase):
+    def setUp(self):
+        self.assertIsNotNone(POLICY, "proposal policy module is not implemented")
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.repo = self.root / "repo"
+        self.local = self.root / "home" / ".local" / "share" / "personal-ops-harness"
+        self.target = self.repo / "skills" / "demo" / "SKILL.md"
+        self.target.parent.mkdir(parents=True)
+        self.target.write_text("description: old\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=self.repo, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "baseline"],
+            cwd=self.repo,
+            check=True,
+        )
+        self.home_patch = mock.patch.dict(os.environ, {"HOME": str(self.root / "home")})
+        self.home_patch.start()
+
+    def tearDown(self):
+        self.home_patch.stop()
+        self.tmp.cleanup()
+
+    def proposal(self, **updates):
+        value = {
+            "schema": "self-harness-proposal/v2",
+            "id": "HPR-test",
+            "target": str(self.target),
+            "action": "replace_text",
+            "change_type": "skill_trigger_description",
+            "old_text": "description: old",
+            "new_text": "description: new",
+            "evidence": {"count": 3, "ids": ["e1", "e2", "e3"], "rationale": "three independent misses"},
+            "baseline": {"algorithm": "sha256", "value": POLICY.sha256_file(self.target)},
+            "validation": ["golden_replay", "skill_validate", "package_tests"],
+            "risk_reasons": [],
+            "delivery_state": "pending",
+        }
+        value.update(updates)
+        return value
+
+    def write_proposal(self, value):
+        path = self.root / "proposal.json"
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return path
+
+    def test_allowlisted_clean_proposal_is_auto_apply_candidate(self):
+        result = POLICY.process_proposal(
+            self.write_proposal(self.proposal()), canonical_root=self.repo, local_root=self.local
+        )
+        self.assertEqual("auto_apply", result["decision"])
+        self.assertEqual([], result["risk_reasons"])
+        self.assertEqual("pending", result["delivery_state"])
+        self.assertTrue(Path(result["state_path"]).is_file())
+
+    def test_baseline_mismatch_is_sent_to_question(self):
+        proposal = self.proposal(baseline={"algorithm": "sha256", "value": "0" * 64})
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("baseline_mismatch", result["risk_reasons"])
+
+    def test_dirty_target_is_sent_to_question(self):
+        self.target.write_text("description: user edit\n", encoding="utf-8")
+        proposal = self.proposal(
+            baseline={"algorithm": "sha256", "value": POLICY.sha256_file(self.target)},
+            old_text="description: user edit",
+        )
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("dirty_target", result["risk_reasons"])
+
+    def test_unknown_action_is_sent_to_question(self):
+        result = POLICY.classify_proposal(
+            self.proposal(action="rewrite_workflow"), canonical_root=self.repo
+        )
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("unknown_action", result["risk_reasons"])
+
+    def test_legacy_proposal_is_read_but_missing_information_requires_question(self):
+        legacy = {
+            "schema": "self-harness-proposal/v1",
+            "id": "legacy",
+            "status": "proposed",
+            "target": str(self.target),
+            "category": "trigger",
+            "baseline_sha256": POLICY.sha256_file(self.target),
+            "old_text": "description: old",
+            "new_text": "description: new",
+            "evidence_count": 3,
+            "evidence_ids": ["e1", "e2", "e3"],
+            "rationale": "legacy evidence",
+        }
+        result = POLICY.classify_proposal(legacy, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("missing_validation", result["risk_reasons"])
+        self.assertEqual("replace_text", result["proposal"]["action"])
+
+    def test_malformed_legacy_evidence_fails_closed(self):
+        legacy = {
+            "schema": "self-harness-proposal/v1",
+            "target": str(self.target),
+            "old_text": "description: old",
+            "new_text": "description: new",
+            "evidence_count": "not-a-number",
+            "evidence_ids": "not-a-list",
+            "baseline_sha256": POLICY.sha256_file(self.target),
+        }
+        try:
+            result = POLICY.classify_proposal(legacy, canonical_root=self.repo)
+        except (TypeError, ValueError) as exc:
+            self.fail(f"malformed legacy input must fail closed, not raise: {exc}")
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("missing_evidence", result["risk_reasons"])
+
+    def test_duplicate_processing_is_noop(self):
+        proposal_path = self.write_proposal(self.proposal())
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        second = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("auto_apply", first["decision"])
+        self.assertEqual("no_op", second["decision"])
+        self.assertEqual("duplicate", second["reason"])
+
+    def test_preexisting_terminal_proposal_is_noop(self):
+        proposal_path = self.write_proposal(self.proposal(delivery_state="applied"))
+        result = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("no_op", result["decision"])
+        self.assertEqual("already_applied", result["reason"])
+
+    def test_rejected_proposal_is_suppressed_until_evidence_changes(self):
+        proposal = self.proposal()
+        proposal_path = self.write_proposal(proposal)
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "rejected")
+        repeated = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("rejected_without_new_evidence", repeated["reason"])
+
+        proposal["evidence"] = {
+            "count": 4,
+            "ids": ["e1", "e2", "e3", "e4"],
+            "rationale": "one new independent miss",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        reconsidered = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("auto_apply", reconsidered["decision"])
+        self.assertEqual("pending", reconsidered["delivery_state"])
+
+    def test_state_machine_rejects_invalid_transition_and_persists_history(self):
+        result = POLICY.process_proposal(
+            self.write_proposal(self.proposal()), canonical_root=self.repo, local_root=self.local
+        )
+        asked = POLICY.transition_proposal(self.local, result["dedup_key"], "asked")
+        observed = POLICY.transition_proposal(self.local, result["dedup_key"], "observed")
+        self.assertEqual(["pending", "asked", "observed"], [row["state"] for row in observed["history"]])
+        with self.assertRaisesRegex(ValueError, "invalid proposal transition"):
+            POLICY.transition_proposal(self.local, result["dedup_key"], "applied")
 
 
 if __name__ == "__main__":
