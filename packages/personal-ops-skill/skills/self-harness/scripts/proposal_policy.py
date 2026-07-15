@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
 import re
 import subprocess
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -226,6 +228,15 @@ def evidence_key(proposal: dict[str, Any]) -> str:
     return sha256_text(json.dumps(identity, ensure_ascii=False, sort_keys=True))
 
 
+def classification_key(proposal: dict[str, Any], decision: str, risk_reasons: list[str]) -> str:
+    identity = {
+        "proposal": proposal,
+        "decision": decision,
+        "risk_reasons": risk_reasons,
+    }
+    return sha256_text(json.dumps(identity, ensure_ascii=False, sort_keys=True))
+
+
 def _inside(path: Path, parent: Path) -> bool:
     try:
         path.relative_to(parent)
@@ -371,6 +382,32 @@ def state_path(local_root: str | Path, dedup_key: str) -> Path:
     return path
 
 
+@contextmanager
+def _state_transaction(local_root: str | Path, dedup_key: str):
+    """Serialize one proposal key across processes while its state is inspected and changed."""
+    path = state_path(local_root, dedup_key)
+    lock_path = path.with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    flags = os.O_RDWR | os.O_CREAT
+    if hasattr(os, "O_CLOEXEC"):
+        flags |= os.O_CLOEXEC
+    if hasattr(os, "O_NOFOLLOW"):
+        flags |= os.O_NOFOLLOW
+    descriptor = None
+    try:
+        descriptor = os.open(lock_path, flags, 0o600)
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield path
+    except OSError as exc:
+        raise ValueError(f"proposal state lock failed: {dedup_key}") from exc
+    finally:
+        if descriptor is not None:
+            try:
+                fcntl.flock(descriptor, fcntl.LOCK_UN)
+            finally:
+                os.close(descriptor)
+
+
 def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
@@ -382,12 +419,24 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
         raise ValueError(f"invalid proposal state schema: {path}")
     if value.get("dedup_key") != expected_dedup_key:
         raise ValueError(f"state identity mismatch: {expected_dedup_key}")
+    decision = value.get("decision")
+    risk_reasons = value.get("risk_reasons")
+    if (
+        decision not in {"ask", "auto_apply"}
+        or not isinstance(risk_reasons, list)
+        or any(not isinstance(reason, str) or not reason for reason in risk_reasons)
+        or risk_reasons != sorted(set(risk_reasons))
+        or (decision == "auto_apply") != (not risk_reasons)
+    ):
+        raise ValueError(f"invalid proposal state decision: {path}")
     delivery_state = value.get("delivery_state")
     if not isinstance(delivery_state, str) or delivery_state not in DELIVERY_STATES:
         raise ValueError(f"invalid proposal state delivery state: {path}")
     proposal = value.get("proposal")
     if not isinstance(proposal, dict) or proposal_dedup_key(proposal) != expected_dedup_key:
         raise ValueError(f"state identity mismatch: {expected_dedup_key}")
+    if value.get("classification_key") != classification_key(proposal, decision, risk_reasons):
+        raise ValueError(f"invalid proposal state classification: {path}")
     current_evidence_key = value.get("evidence_key")
     if (
         not isinstance(current_evidence_key, str)
@@ -468,8 +517,8 @@ def process_proposal(
     """Persist one policy decision and make repeated processing idempotent."""
     raw = read_json(Path(proposal_path).expanduser().resolve())
     classified = classify_proposal(raw, canonical_root)
-    path = state_path(local_root, classified["dedup_key"])
     source_state = classified["delivery_state"]
+    path = state_path(local_root, classified["dedup_key"])
     if source_state != "pending":
         reasons = {
             "applied": "already_applied",
@@ -485,75 +534,84 @@ def process_proposal(
             "delivery_state": source_state,
             "state_path": str(path),
         }
-    prior = _load_state(path, classified["dedup_key"])
-    current_ids = set(classified["proposal"]["evidence"]["ids"])
-    if prior is not None:
-        prior_state = prior.get("delivery_state")
-        seen_ids = set(prior["seen_evidence_ids"])
-        has_new_evidence = bool(current_ids - seen_ids)
-        if prior_state in {"observed", "rejected"} and not has_new_evidence:
-            reason = f"{prior_state}_without_new_evidence"
-            return {
-                "decision": "no_op",
-                "reason": reason,
-                "dedup_key": classified["dedup_key"],
-                "delivery_state": prior.get("delivery_state"),
-                "state_path": str(path),
-            }
-        if prior_state not in {"observed", "rejected"}:
-            return {
-                "decision": "no_op",
-                "reason": "duplicate",
-                "dedup_key": classified["dedup_key"],
-                "delivery_state": prior.get("delivery_state"),
-                "state_path": str(path),
-            }
-        history = list(prior.get("history") or [])
-    else:
-        history = []
-        seen_ids = set()
+    with _state_transaction(local_root, classified["dedup_key"]) as path:
+        prior = _load_state(path, classified["dedup_key"])
+        current_ids = set(classified["proposal"]["evidence"]["ids"])
+        if prior is not None:
+            prior_state = prior.get("delivery_state")
+            seen_ids = set(prior["seen_evidence_ids"])
+            has_new_evidence = bool(current_ids - seen_ids)
+            if prior_state in {"observed", "rejected"} and not has_new_evidence:
+                reason = f"{prior_state}_without_new_evidence"
+                return {
+                    "decision": "no_op",
+                    "reason": reason,
+                    "dedup_key": classified["dedup_key"],
+                    "delivery_state": prior.get("delivery_state"),
+                    "state_path": str(path),
+                }
+            if prior_state not in {"observed", "rejected"}:
+                return {
+                    "decision": "no_op",
+                    "reason": "duplicate",
+                    "dedup_key": classified["dedup_key"],
+                    "delivery_state": prior.get("delivery_state"),
+                    "state_path": str(path),
+                }
+            history = list(prior.get("history") or [])
+        else:
+            history = []
+            seen_ids = set()
 
-    history.append({"state": "pending", "at": now_iso(), "evidence_key": classified["evidence_key"]})
-    stored_proposal = dict(classified["proposal"])
-    stored_proposal["target"] = str(
-        _resolved_target(stored_proposal["target"], canonical_root)
-    )
-    record = {
-        "schema": STATE_SCHEMA,
-        "dedup_key": classified["dedup_key"],
-        "evidence_key": classified["evidence_key"],
-        "proposal_id": classified["proposal"]["id"],
-        "proposal": stored_proposal,
-        "decision": classified["decision"],
-        "risk_reasons": classified["risk_reasons"],
-        "delivery_state": "pending",
-        "history": history,
-        "seen_evidence_ids": sorted(seen_ids | current_ids),
-        "updated_at": now_iso(),
-    }
-    atomic_json(path, record)
-    return {
-        "decision": record["decision"],
-        "risk_reasons": record["risk_reasons"],
-        "dedup_key": record["dedup_key"],
-        "delivery_state": record["delivery_state"],
-        "state_path": str(path),
-    }
+        history.append({"state": "pending", "at": now_iso(), "evidence_key": classified["evidence_key"]})
+        stored_proposal = dict(classified["proposal"])
+        stored_proposal["target"] = str(
+            _resolved_target(stored_proposal["target"], canonical_root)
+        )
+        record = {
+            "schema": STATE_SCHEMA,
+            "dedup_key": classified["dedup_key"],
+            "evidence_key": classified["evidence_key"],
+            "proposal_id": classified["proposal"]["id"],
+            "proposal": stored_proposal,
+            "decision": classified["decision"],
+            "risk_reasons": classified["risk_reasons"],
+            "classification_key": classification_key(
+                stored_proposal, classified["decision"], classified["risk_reasons"]
+            ),
+            "delivery_state": "pending",
+            "history": history,
+            "seen_evidence_ids": sorted(seen_ids | current_ids),
+            "updated_at": now_iso(),
+        }
+        atomic_json(path, record)
+        return {
+            "decision": record["decision"],
+            "risk_reasons": record["risk_reasons"],
+            "dedup_key": record["dedup_key"],
+            "delivery_state": record["delivery_state"],
+            "state_path": str(path),
+        }
 
 
 def transition_proposal(local_root: str | Path, dedup_key: str, new_state: str) -> dict[str, Any]:
     """Advance a persisted proposal through the explicit delivery state graph."""
-    path = state_path(local_root, dedup_key)
-    record = _load_state(path, dedup_key)
-    if record is None:
-        raise ValueError(f"unknown proposal state: {dedup_key}")
-    current = str(record.get("delivery_state") or "")
-    if new_state not in DELIVERY_STATES or new_state not in TRANSITIONS.get(current, set()):
-        raise ValueError(f"invalid proposal transition: {current} -> {new_state}")
-    record["delivery_state"] = new_state
-    record["updated_at"] = now_iso()
-    history = list(record.get("history") or [])
-    history.append({"state": new_state, "at": record["updated_at"], "evidence_key": record.get("evidence_key", "")})
-    record["history"] = history
-    atomic_json(path, record)
-    return record
+    with _state_transaction(local_root, dedup_key) as path:
+        record = _load_state(path, dedup_key)
+        if record is None:
+            raise ValueError(f"unknown proposal state: {dedup_key}")
+        current = str(record.get("delivery_state") or "")
+        direct_apply_is_allowed = current != "pending" or record["decision"] == "auto_apply"
+        if (
+            new_state not in DELIVERY_STATES
+            or new_state not in TRANSITIONS.get(current, set())
+            or (new_state == "applied" and not direct_apply_is_allowed)
+        ):
+            raise ValueError(f"invalid proposal transition: {current} -> {new_state}")
+        record["delivery_state"] = new_state
+        record["updated_at"] = now_iso()
+        history = list(record.get("history") or [])
+        history.append({"state": new_state, "at": record["updated_at"], "evidence_key": record.get("evidence_key", "")})
+        record["history"] = history
+        atomic_json(path, record)
+        return record

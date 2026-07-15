@@ -182,6 +182,8 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual([], result["risk_reasons"])
         self.assertEqual("pending", result["delivery_state"])
         self.assertTrue(Path(result["state_path"]).is_file())
+        applied = POLICY.transition_proposal(self.local, result["dedup_key"], "applied")
+        self.assertEqual("applied", applied["delivery_state"])
 
     def test_baseline_mismatch_is_sent_to_question(self):
         proposal = self.proposal(baseline={"algorithm": "sha256", "value": "0" * 64})
@@ -334,6 +336,97 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual("auto_apply", first["decision"])
         self.assertEqual("no_op", second["decision"])
         self.assertEqual("duplicate", second["reason"])
+
+    def test_ask_classification_cannot_be_applied_before_explicit_approval(self):
+        cases = {
+            "unknown_action": self.proposal(action="external_write"),
+            "missing_validation": self.proposal(validation=[]),
+        }
+        self.target.write_text("---\nname: demo\ndescription: dirty\n---\n", encoding="utf-8")
+        cases["dirty_target"] = self.proposal(
+            old_text="description: dirty",
+            baseline={"algorithm": "sha256", "value": POLICY.sha256_file(self.target)},
+        )
+
+        for name, proposal in cases.items():
+            with self.subTest(name=name):
+                local = self.local / name
+                result = POLICY.process_proposal(
+                    self.write_proposal(proposal), canonical_root=self.repo, local_root=local
+                )
+                self.assertEqual("ask", result["decision"])
+                self.assertIn(name, result["risk_reasons"])
+                with self.assertRaisesRegex(ValueError, "invalid proposal transition"):
+                    POLICY.transition_proposal(local, result["dedup_key"], "applied")
+                POLICY.transition_proposal(local, result["dedup_key"], "asked")
+                approved = POLICY.transition_proposal(local, result["dedup_key"], "applied")
+                self.assertEqual("applied", approved["delivery_state"])
+
+    def test_concurrent_processes_claim_one_actionable_proposal(self):
+        proposal_path = self.write_proposal(self.proposal())
+        worker = """
+import importlib.util
+import json
+import sys
+import time
+
+spec = importlib.util.spec_from_file_location("proposal_policy_worker", sys.argv[1])
+policy = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(policy)
+original_atomic_json = policy.atomic_json
+
+def delayed_atomic_json(path, value):
+    time.sleep(0.2)
+    original_atomic_json(path, value)
+
+policy.atomic_json = delayed_atomic_json
+result = policy.process_proposal(sys.argv[2], canonical_root=sys.argv[3], local_root=sys.argv[4])
+print(json.dumps(result, sort_keys=True))
+"""
+        processes = [
+            subprocess.Popen(
+                [
+                    "/usr/bin/python3",
+                    "-c",
+                    worker,
+                    str(POLICY_SCRIPT),
+                    str(proposal_path),
+                    str(self.repo),
+                    str(self.local),
+                ],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            for _ in range(12)
+        ]
+        results = []
+        for process in processes:
+            stdout, stderr = process.communicate(timeout=20)
+            self.assertEqual(0, process.returncode, stderr)
+            results.append(json.loads(stdout))
+
+        actionable = [result for result in results if result["decision"] != "no_op"]
+        no_ops = [result for result in results if result["decision"] == "no_op"]
+        self.assertEqual(1, len(actionable), results)
+        self.assertEqual("auto_apply", actionable[0]["decision"])
+        self.assertEqual(11, len(no_ops), results)
+        self.assertEqual({"duplicate"}, {result["reason"] for result in no_ops})
+
+    def test_direct_apply_revalidates_durable_auto_apply_classification(self):
+        result = POLICY.process_proposal(
+            self.write_proposal(self.proposal(action="external_write")),
+            canonical_root=self.repo,
+            local_root=self.local,
+        )
+        path = Path(result["state_path"])
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["decision"] = "auto_apply"
+        record["risk_reasons"] = []
+        path.write_text(json.dumps(record), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "invalid proposal state classification"):
+            POLICY.transition_proposal(self.local, result["dedup_key"], "applied")
 
     def test_preexisting_terminal_proposal_is_noop(self):
         proposal_path = self.write_proposal(self.proposal(delivery_state="applied"))
