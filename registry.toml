@@ -1,0 +1,100 @@
+version = 1
+
+[targets.claude]
+root = "~/.claude/skills"
+
+[targets.codex]
+root = "~/.agents/skills"
+
+[inventory_roots]
+claude = "~/.claude/skills"
+codex = "~/.agents/skills"
+codex_legacy = "~/.codex/skills"
+
+[skills.ai-wiki]
+source = "skills/ai-wiki"
+targets = ["claude", "codex"]
+
+[skills.antigravity]
+source = "skills/antigravity"
+targets = ["claude", "codex"]
+
+[skills.catchup]
+source = "skills/catchup"
+targets = ["claude", "codex"]
+
+[skills.chatgpt-web]
+source = "skills/chatgpt-web"
+targets = ["claude", "codex"]
+
+[skills.claude-desktop]
+source = "skills/claude-desktop"
+targets = ["claude", "codex"]
+
+[skills.cn-search]
+source = "skills/cn-search"
+targets = ["claude", "codex"]
+
+[skills.deep-strict]
+source = "skills/deep-strict"
+targets = ["claude", "codex"]
+
+[skills.graft]
+source = "skills/graft"
+targets = ["claude", "codex"]
+
+[skills.grill]
+source = "skills/grill"
+targets = ["claude", "codex"]
+
+[skills.improver]
+source = "skills/improver"
+targets = ["claude", "codex"]
+
+[skills.ivy]
+source = "skills/ivy"
+targets = ["claude", "codex"]
+
+[skills.matlab-editor]
+source = "skills/matlab-editor"
+targets = ["claude", "codex"]
+
+[skills.orchestrate]
+source = "skills/orchestrate"
+targets = ["claude", "codex"]
+
+[skills.pdf-to-md]
+source = "skills/pdf-to-md"
+targets = ["claude", "codex"]
+
+[skills.recall]
+source = "skills/recall"
+targets = ["claude", "codex"]
+
+[skills.rika-chan]
+source = "skills/rika-chan"
+targets = ["claude", "codex"]
+
+[skills.teardown]
+source = "skills/teardown"
+targets = ["claude", "codex"]
+
+[skills.transplant]
+source = "skills/transplant"
+targets = ["claude", "codex"]
+
+[skills.webcheck]
+source = "skills/webcheck"
+targets = ["claude", "codex"]
+
+[skills.work-report]
+source = "skills/work-report"
+targets = ["claude", "codex"]
+
+[skills.xlsx-router]
+source = "skills/xlsx-router"
+targets = ["claude", "codex"]
+
+[skills.zeitgeist]
+source = "skills/zeitgeist"
+targets = ["claude", "codex"]

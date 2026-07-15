@@ -1,0 +1,32 @@
+[project]
+name = "improver"
+version = "0.1.0"
+description = "Autonomous improvement loop orchestrator on top of gemma-worker"
+requires-python = ">=3.12"
+dependencies = [
+  "langgraph>=0.6,<0.7",
+  "aiosqlite>=0.20",
+  "httpx>=0.27",
+  "pydantic>=2.8,<3",
+  "rich>=13.7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+improver = "improver.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["improver"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]

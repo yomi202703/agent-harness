@@ -1,0 +1,37 @@
+# Secrets
+.env
+.env.local
+*.key
+
+# State / runtime DB
+state.db
+state.db-journal
+state.db-wal
+state.db-shm
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# uv / venv
+.venv/
+venv/
+.uv-cache/
+
+# Build
+dist/
+build/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# improver
+.improver/

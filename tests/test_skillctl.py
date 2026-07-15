@@ -1,0 +1,104 @@
+import importlib.util
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "skillctl.py"
+SPEC = importlib.util.spec_from_file_location("skillctl", MODULE_PATH)
+skillctl = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+sys.modules[SPEC.name] = skillctl
+SPEC.loader.exec_module(skillctl)
+
+
+class SkillctlTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.repo = self.root / "repo"
+        self.claude = self.root / "claude"
+        self.codex = self.root / "agents"
+        self.legacy = self.root / "legacy"
+        self.state = self.root / "state"
+        skill = self.repo / "skills" / "demo"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(
+            "---\nname: demo\ndescription: Demo skill for tests.\n---\n\n# Demo\n",
+            encoding="utf-8",
+        )
+        (self.repo / "registry.toml").write_text(
+            f'''version = 1
+[targets.claude]
+root = "{self.claude}"
+[targets.codex]
+root = "{self.codex}"
+[inventory_roots]
+claude = "{self.claude}"
+codex = "{self.codex}"
+codex_legacy = "{self.legacy}"
+[skills.demo]
+source = "skills/demo"
+targets = ["claude", "codex"]
+''',
+            encoding="utf-8",
+        )
+        self.manager = skillctl.Manager(self.repo, self.state)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_install_audit_and_rollback(self):
+        transaction, _ = self.manager.install()
+        self.assertIsNotNone(transaction)
+        self.assertTrue((self.claude / "demo").is_symlink())
+        self.assertEqual(
+            {row["status"] for row in self.manager.audit()}, {"ok-link"}
+        )
+        self.manager.rollback(transaction)
+        self.assertFalse(os.path.lexists(self.claude / "demo"))
+        self.assertFalse(os.path.lexists(self.codex / "demo"))
+
+    def test_collision_requires_replace_and_is_restored(self):
+        existing = self.claude / "demo"
+        existing.mkdir(parents=True)
+        (existing / "SKILL.md").write_text("old", encoding="utf-8")
+        with self.assertRaises(skillctl.SkillError):
+            self.manager.install()
+        transaction, _ = self.manager.install(replace=True)
+        self.assertTrue(existing.is_symlink())
+        self.manager.rollback(transaction)
+        self.assertFalse(existing.is_symlink())
+        self.assertEqual((existing / "SKILL.md").read_text(encoding="utf-8"), "old")
+
+    def test_dry_run_does_not_mutate(self):
+        transaction, messages = self.manager.install(dry_run=True)
+        self.assertIsNone(transaction)
+        self.assertEqual(len(messages), 2)
+        self.assertFalse(self.claude.exists())
+
+    def test_retire_legacy_is_transactional(self):
+        legacy = self.legacy / "demo"
+        legacy.mkdir(parents=True)
+        (legacy / "SKILL.md").write_text("legacy", encoding="utf-8")
+        transaction, messages = self.manager.install(retire_legacy=True)
+        self.assertFalse(os.path.lexists(legacy))
+        self.assertIn("RETIRE codex_legacy/demo", messages)
+        self.manager.rollback(transaction)
+        self.assertEqual((legacy / "SKILL.md").read_text(encoding="utf-8"), "legacy")
+
+    def test_nested_skill_is_rejected(self):
+        nested = self.repo / "skills" / "demo" / "internal"
+        nested.mkdir()
+        (nested / "SKILL.md").write_text(
+            "---\nname: internal\ndescription: Internal.\n---\n", encoding="utf-8"
+        )
+        errors = self.manager.validate()
+        self.assertIn("demo", errors)
+        self.assertIn("nested SKILL.md", errors["demo"][0])
+
+
+if __name__ == "__main__":
+    unittest.main()
