@@ -260,6 +260,37 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual("ask", result["decision"])
         self.assertIn("unknown_delivery_state", result["risk_reasons"])
 
+    def test_malformed_rationale_and_identity_scalars_fail_closed(self):
+        malformed_rationale = self.proposal(
+            evidence={"count": 3, "ids": ["e1", "e2", "e3"], "rationale": {"object": "passes"}}
+        )
+        result = POLICY.classify_proposal(malformed_rationale, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("malformed_evidence_rationale", result["risk_reasons"])
+
+        malformed_identity_fields = {
+            "id": {"unexpected": "object"},
+            "skill": ["demo"],
+            "target": {"path": str(self.target)},
+            "action": ["replace_text"],
+            "change_type": {"kind": "skill_trigger_description"},
+            "old_text": ["description: old"],
+            "new_text": {"text": "description: new"},
+        }
+        for field, value in malformed_identity_fields.items():
+            with self.subTest(field=field):
+                result = POLICY.classify_proposal(self.proposal(**{field: value}), canonical_root=self.repo)
+                self.assertEqual("ask", result["decision"])
+                self.assertIn(f"malformed_{field}", result["risk_reasons"])
+
+        malformed_baseline = self.proposal(
+            baseline={"algorithm": ["sha256"], "value": {"digest": POLICY.sha256_file(self.target)}}
+        )
+        result = POLICY.classify_proposal(malformed_baseline, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("malformed_baseline_algorithm", result["risk_reasons"])
+        self.assertIn("malformed_baseline_value", result["risk_reasons"])
+
     def test_legacy_proposal_is_read_but_missing_information_requires_question(self):
         legacy = {
             "schema": "self-harness-proposal/v1",
@@ -351,6 +382,43 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual("ask", classified["decision"])
         self.assertIn("inconsistent_evidence_count", classified["risk_reasons"])
 
+    def test_rejected_proposal_reopens_only_for_never_seen_evidence_ids(self):
+        proposal = self.proposal()
+        proposal_path = self.write_proposal(proposal)
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "rejected")
+
+        proposal["evidence"] = {
+            "count": 2,
+            "ids": ["e1", "e2"],
+            "rationale": "one old id was dropped",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        dropped = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("rejected_without_new_evidence", dropped["reason"])
+
+        proposal["evidence"] = {
+            "count": 3,
+            "ids": ["e1", "e2", "e4"],
+            "rationale": "one never-seen id replaced an old id",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        replaced = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("auto_apply", replaced["decision"])
+        POLICY.transition_proposal(self.local, replaced["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local, replaced["dedup_key"], "rejected")
+
+        proposal["evidence"] = {
+            "count": 3,
+            "ids": ["e1", "e2", "e3"],
+            "rationale": "rotated back to an id seen in the first cycle",
+        }
+        proposal_path.write_text(json.dumps(proposal), encoding="utf-8")
+        rotated_back = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("no_op", rotated_back["decision"])
+        self.assertEqual("rejected_without_new_evidence", rotated_back["reason"])
+
     def test_observed_proposal_requires_new_stable_evidence_ids(self):
         proposal = self.proposal()
         proposal_path = self.write_proposal(proposal)
@@ -382,6 +450,100 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual(direct_result["dedup_key"], aliased_result["dedup_key"])
         self.assertEqual("no_op", aliased_result["decision"])
         self.assertEqual("duplicate", aliased_result["reason"])
+
+    def test_ignored_untracked_skill_manifest_is_not_managed(self):
+        ignored = self.repo / "skills" / "ignored" / "SKILL.md"
+        ignored.parent.mkdir(parents=True)
+        ignored.write_text("---\nname: ignored\ndescription: old\n---\n", encoding="utf-8")
+        (self.repo / ".gitignore").write_text("skills/ignored/\n", encoding="utf-8")
+        proposal = self.proposal(
+            skill="ignored",
+            target=str(ignored),
+            baseline={"algorithm": "sha256", "value": POLICY.sha256_file(ignored)},
+        )
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("ask", result["decision"])
+        self.assertIn("untracked_target", result["risk_reasons"])
+
+    def test_state_path_rejects_non_generated_dedup_keys_and_escape(self):
+        outside = self.local.parent / "outside.json"
+        outside.parent.mkdir(parents=True, exist_ok=True)
+        outside.write_text('{"sentinel": true}\n', encoding="utf-8")
+        for key in ("../../outside", "A" * 64, "f" * 63, "f" * 65, "not-a-digest"):
+            with self.subTest(key=key):
+                with self.assertRaisesRegex(ValueError, "invalid proposal dedup key"):
+                    POLICY.transition_proposal(self.local, key, "asked")
+        self.assertEqual({"sentinel": True}, json.loads(outside.read_text(encoding="utf-8")))
+
+    def test_corrupt_or_wrong_identity_state_fails_closed_without_rewrite(self):
+        proposal_path = self.write_proposal(self.proposal())
+        first = POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        path = Path(first["state_path"])
+
+        path.write_text("{not json", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid proposal state"):
+            POLICY.process_proposal(proposal_path, canonical_root=self.repo, local_root=self.local)
+        self.assertEqual("{not json", path.read_text(encoding="utf-8"))
+
+        wrong_identity = {
+            "schema": "self-harness-proposal-state/v1",
+            "dedup_key": "0" * 64,
+            "delivery_state": "pending",
+            "proposal": self.proposal(),
+            "history": [],
+            "seen_evidence_ids": ["e1", "e2", "e3"],
+        }
+        path.write_text(json.dumps(wrong_identity), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "state identity mismatch"):
+            POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        self.assertEqual(wrong_identity, json.loads(path.read_text(encoding="utf-8")))
+
+    def test_state_schema_rejects_incomplete_seen_evidence_history(self):
+        first = POLICY.process_proposal(
+            self.write_proposal(self.proposal()), canonical_root=self.repo, local_root=self.local
+        )
+        path = Path(first["state_path"])
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["seen_evidence_ids"] = ["e1", "e2"]
+        path.write_text(json.dumps(record), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "invalid proposal state evidence history"):
+            POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+
+    def test_producer_above_evidence_cap_remains_classifier_consistent(self):
+        stream_target = self.repo / "skills" / "stream" / "SKILL.md"
+        stream_target.parent.mkdir(parents=True)
+        stream_target.write_text("---\nname: stream\ndescription: old\n---\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "stream"],
+            cwd=self.repo,
+            check=True,
+        )
+        ops = self.root / "ops"
+        events = ops / "90-system" / "harness" / "events" / f"{dt.date.today().isoformat()}.test.jsonl"
+        events.parent.mkdir(parents=True)
+        rows = [
+            {
+                "event": "missed_trigger",
+                "skill": "stream",
+                "route": "capture",
+                "surface": "codex",
+                "session_id": f"s{index}",
+                "evidence_hash": f"e{index}",
+            }
+            for index in range(25)
+        ]
+        events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        with mock.patch.object(HARNESS, "stream_skill_path", return_value=stream_target):
+            review = HARNESS.review(
+                argparse.Namespace(ops_home=str(ops), local_root=str(self.local), days=30, threshold=3, min_sessions=3)
+            )
+        proposal = json.loads(Path(review["proposal"]).read_text(encoding="utf-8"))
+        self.assertEqual(20, proposal["evidence"]["count"])
+        self.assertEqual(20, len(proposal["evidence"]["ids"]))
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("auto_apply", result["decision"])
+        self.assertNotIn("inconsistent_evidence_count", result["risk_reasons"])
 
     def test_rejected_proposal_stays_suppressed_across_baseline_change(self):
         proposal = self.proposal()

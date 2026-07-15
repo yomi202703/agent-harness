@@ -471,7 +471,14 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
         return result
     proposal_id = "HPR-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-stream-routing"
     baseline = sha256_text(original)
-    evidence_ids = [e.get("evidence_hash") for e in relevant[:20]]
+    evidence_ids: list[str] = []
+    for event in relevant:
+        evidence_id = event.get("evidence_hash")
+        if isinstance(evidence_id, str) and evidence_id and evidence_id not in evidence_ids:
+            evidence_ids.append(evidence_id)
+        if len(evidence_ids) == 20:
+            break
+    retained_evidence_count = len(evidence_ids)
     proposal = {
         "schema": "self-harness-proposal/v2",
         "id": proposal_id,
@@ -485,12 +492,12 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
         "baseline_sha256": baseline,
         "old_text": old,
         "new_text": new,
-        "evidence_count": len(relevant),
+        "evidence_count": retained_evidence_count,
         "evidence_ids": evidence_ids,
         "routes": dict(by_route),
         "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
         "evidence": {
-            "count": len(relevant),
+            "count": retained_evidence_count,
             "ids": evidence_ids,
             "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
         },

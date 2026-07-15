@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -19,6 +20,8 @@ ALLOWLISTED_ACTIONS = {"replace_text"}
 ALLOWLISTED_CHANGE_TYPES = {"skill_trigger_description"}
 REQUIRED_VALIDATION = {"golden_replay", "skill_validate", "package_tests"}
 DELIVERY_STATES = {"pending", "asked", "applied", "observed", "rejected", "rolled_back"}
+STATE_SCHEMA = "self-harness-proposal-state/v1"
+DEDUP_KEY_PATTERN = re.compile(r"[0-9a-f]{64}")
 TRANSITIONS = {
     "pending": {"asked", "applied"},
     "asked": {"applied", "observed", "rejected"},
@@ -62,10 +65,25 @@ def read_json(path: Path) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _string_scalar(
+    source: dict[str, Any],
+    key: str,
+    normalization_risks: set[str],
+    risk: str | None = None,
+) -> str:
+    value = source.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        normalization_risks.add(risk or f"malformed_{key}")
+        return ""
+    return value
+
+
 def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     """Return the v2 view of a proposal without trusting missing legacy fields."""
     normalization_risks: set[str] = set()
-    source_schema = raw.get("schema")
+    source_schema = _string_scalar(raw, "schema", normalization_risks, "malformed_schema")
     if source_schema not in SUPPORTED_PROPOSAL_SCHEMAS:
         normalization_risks.add("unknown_schema")
     raw_evidence = raw.get("evidence")
@@ -94,15 +112,16 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(risk_reasons, list):
         if "risk_reasons" in raw:
             normalization_risks.add("malformed_risk_reasons")
-        risk_reason = raw.get("risk_reason")
-        risk_reasons = [str(risk_reason)] if risk_reason else []
+        risk_reason = _string_scalar(raw, "risk_reason", normalization_risks)
+        risk_reasons = [risk_reason] if risk_reason else []
     elif any(not isinstance(item, str) for item in risk_reasons):
         normalization_risks.add("malformed_risk_reasons")
-    category = str(raw.get("category") or "")
-    action = raw.get("action")
+        risk_reasons = [item for item in risk_reasons if isinstance(item, str)]
+    category = _string_scalar(raw, "category", normalization_risks)
+    action = _string_scalar(raw, "action", normalization_risks)
     if not action and raw.get("old_text") is not None and raw.get("new_text") is not None:
         action = "replace_text"
-    change_type = raw.get("change_type")
+    change_type = _string_scalar(raw, "change_type", normalization_risks)
     if not change_type and category == "trigger":
         change_type = "skill_trigger_description"
     evidence_ids = evidence.get("ids", [])
@@ -115,10 +134,17 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     if type(evidence_count) is not int or evidence_count < 0:
         normalization_risks.add("malformed_evidence_count")
         evidence_count = 0
-    normalized_evidence_ids = sorted({str(item) for item in evidence_ids if item})
+    normalized_evidence_ids = sorted({item for item in evidence_ids if isinstance(item, str) and item})
     if "malformed_evidence_count" not in normalization_risks and evidence_count != len(normalized_evidence_ids):
         normalization_risks.add("inconsistent_evidence_count")
-    raw_delivery_state = raw.get("delivery_state", raw.get("status"))
+    if "delivery_state" in raw:
+        raw_delivery_state = raw.get("delivery_state")
+        if raw_delivery_state is not None and not isinstance(raw_delivery_state, str):
+            normalization_risks.add("malformed_delivery_state")
+    else:
+        raw_delivery_state = raw.get("status")
+        if raw_delivery_state is not None and not isinstance(raw_delivery_state, str):
+            normalization_risks.add("malformed_status")
     if isinstance(raw_delivery_state, str) and raw_delivery_state in DELIVERY_STATES:
         delivery_state = str(raw_delivery_state)
     elif source_schema == "self-harness-proposal/v1" and raw_delivery_state in (None, "", "proposed"):
@@ -128,29 +154,40 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     else:
         normalization_risks.add("unknown_delivery_state")
         delivery_state = "pending"
+    proposal_id = _string_scalar(raw, "id", normalization_risks)
+    created_at = _string_scalar(raw, "created_at", normalization_risks)
+    skill = _string_scalar(raw, "skill", normalization_risks)
+    target = _string_scalar(raw, "target", normalization_risks)
+    old_text = _string_scalar(raw, "old_text", normalization_risks)
+    new_text = _string_scalar(raw, "new_text", normalization_risks)
+    rationale = _string_scalar(evidence, "rationale", normalization_risks, "malformed_evidence_rationale")
+    baseline_algorithm = _string_scalar(
+        baseline, "algorithm", normalization_risks, "malformed_baseline_algorithm"
+    )
+    baseline_value = _string_scalar(baseline, "value", normalization_risks, "malformed_baseline_value")
     return {
         "schema": SCHEMA_PROPOSAL,
-        "source_schema": str(source_schema or ""),
+        "source_schema": source_schema,
         "normalization_risks": sorted(normalization_risks),
-        "id": str(raw.get("id") or ""),
-        "created_at": str(raw.get("created_at") or ""),
-        "skill": str(raw.get("skill") or ""),
-        "target": str(raw.get("target") or ""),
-        "action": str(action or ""),
-        "change_type": str(change_type or ""),
-        "old_text": str(raw.get("old_text") or ""),
-        "new_text": str(raw.get("new_text") or ""),
+        "id": proposal_id,
+        "created_at": created_at,
+        "skill": skill,
+        "target": target,
+        "action": action,
+        "change_type": change_type,
+        "old_text": old_text,
+        "new_text": new_text,
         "evidence": {
             "count": evidence_count,
             "ids": normalized_evidence_ids,
-            "rationale": str(evidence.get("rationale") or ""),
+            "rationale": rationale,
         },
         "baseline": {
-            "algorithm": str(baseline.get("algorithm") or ""),
-            "value": str(baseline.get("value") or ""),
+            "algorithm": baseline_algorithm,
+            "value": baseline_value,
         },
-        "validation": sorted({str(item) for item in validation if item}),
-        "risk_reasons": sorted({str(item) for item in risk_reasons if item}),
+        "validation": sorted({item for item in validation if isinstance(item, str) and item}),
+        "risk_reasons": sorted({item for item in risk_reasons if isinstance(item, str) and item}),
         "delivery_state": delivery_state,
     }
 
@@ -166,6 +203,8 @@ def proposal_dedup_key(proposal: dict[str, Any], canonical_root: str | Path | No
     target = normalized["target"]
     if canonical_root is not None and target:
         target = str(_resolved_target(target, canonical_root))
+    elif target and Path(target).expanduser().is_absolute():
+        target = str(Path(target).expanduser().resolve())
     identity = {
         "target": target,
         "action": normalized["action"],
@@ -204,6 +243,24 @@ def _target_is_dirty(target: Path, canonical_root: Path) -> bool | None:
     if proc.returncode:
         return None
     return bool(proc.stdout.strip())
+
+
+def _target_is_tracked(target: Path, canonical_root: Path) -> bool | None:
+    try:
+        relative = target.relative_to(canonical_root)
+    except ValueError:
+        return None
+    proc = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", str(relative)],
+        cwd=canonical_root,
+        text=True,
+        capture_output=True,
+    )
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:
+        return False
+    return None
 
 
 def _manifest_skill(target: Path, canonical_root: Path) -> str | None:
@@ -265,13 +322,22 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
     if not target.is_file():
         reasons.add("missing_target_file")
     else:
-        target_text = target.read_text(encoding="utf-8")
-        if proposal["baseline"]["value"] and sha256_file(target) != proposal["baseline"]["value"]:
-            reasons.add("baseline_mismatch")
-        if not proposal["old_text"] or target_text.count(proposal["old_text"]) != 1:
-            reasons.add("replacement_not_unique")
-        if not _is_description_replacement(proposal["old_text"], proposal["new_text"], target_text):
-            reasons.add("replacement_not_description")
+        tracked = _target_is_tracked(target, root)
+        if tracked is False:
+            reasons.add("untracked_target")
+        elif tracked is None:
+            reasons.add("tracked_state_unknown")
+        try:
+            target_text = target.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            reasons.add("unreadable_target")
+        else:
+            if proposal["baseline"]["value"] and sha256_file(target) != proposal["baseline"]["value"]:
+                reasons.add("baseline_mismatch")
+            if not proposal["old_text"] or target_text.count(proposal["old_text"]) != 1:
+                reasons.add("replacement_not_unique")
+            if not _is_description_replacement(proposal["old_text"], proposal["new_text"], target_text):
+                reasons.add("replacement_not_description")
         dirty = _target_is_dirty(target, root)
         if dirty is True:
             reasons.add("dirty_target")
@@ -290,7 +356,51 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
 
 
 def state_path(local_root: str | Path, dedup_key: str) -> Path:
-    return Path(local_root).expanduser().resolve() / "proposal-state" / f"{dedup_key}.json"
+    if DEDUP_KEY_PATTERN.fullmatch(dedup_key) is None:
+        raise ValueError(f"invalid proposal dedup key: {dedup_key}")
+    root = Path(local_root).expanduser().resolve()
+    state_root = (root / "proposal-state").resolve()
+    path = (state_root / f"{dedup_key}.json").resolve()
+    if path.parent != state_root or not _inside(path, root):
+        raise ValueError(f"proposal state path escapes local root: {dedup_key}")
+    return path
+
+
+def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid proposal state: {path}") from exc
+    if not isinstance(value, dict) or value.get("schema") != STATE_SCHEMA:
+        raise ValueError(f"invalid proposal state schema: {path}")
+    if value.get("dedup_key") != expected_dedup_key:
+        raise ValueError(f"state identity mismatch: {expected_dedup_key}")
+    delivery_state = value.get("delivery_state")
+    if not isinstance(delivery_state, str) or delivery_state not in DELIVERY_STATES:
+        raise ValueError(f"invalid proposal state delivery state: {path}")
+    proposal = value.get("proposal")
+    if not isinstance(proposal, dict) or proposal_dedup_key(proposal) != expected_dedup_key:
+        raise ValueError(f"state identity mismatch: {expected_dedup_key}")
+    evidence = proposal.get("evidence")
+    evidence_ids = evidence.get("ids") if isinstance(evidence, dict) else None
+    if not isinstance(evidence_ids, list) or any(not isinstance(item, str) for item in evidence_ids):
+        raise ValueError(f"invalid proposal state evidence: {path}")
+    history = value.get("history")
+    if not isinstance(history, list) or any(
+        not isinstance(row, dict) or row.get("state") not in DELIVERY_STATES for row in history
+    ):
+        raise ValueError(f"invalid proposal state history: {path}")
+    seen_ids = value.get("seen_evidence_ids")
+    if seen_ids is None:
+        seen_ids = evidence_ids
+        value["seen_evidence_ids"] = sorted(set(evidence_ids))
+    elif not isinstance(seen_ids, list) or any(not isinstance(item, str) for item in seen_ids):
+        raise ValueError(f"invalid proposal state evidence history: {path}")
+    if not set(evidence_ids).issubset(set(seen_ids)):
+        raise ValueError(f"invalid proposal state evidence history: {path}")
+    return value
 
 
 def process_proposal(
@@ -318,13 +428,12 @@ def process_proposal(
             "delivery_state": source_state,
             "state_path": str(path),
         }
-    prior = read_json(path)
-    if prior:
+    prior = _load_state(path, classified["dedup_key"])
+    current_ids = set(classified["proposal"]["evidence"]["ids"])
+    if prior is not None:
         prior_state = prior.get("delivery_state")
-        prior_evidence = (prior.get("proposal") or {}).get("evidence") or {}
-        prior_ids = {str(item) for item in prior_evidence.get("ids", []) if item}
-        current_ids = set(classified["proposal"]["evidence"]["ids"])
-        has_new_evidence = bool(current_ids - prior_ids)
+        seen_ids = set(prior["seen_evidence_ids"])
+        has_new_evidence = bool(current_ids - seen_ids)
         if prior_state in {"observed", "rejected"} and not has_new_evidence:
             reason = f"{prior_state}_without_new_evidence"
             return {
@@ -345,10 +454,11 @@ def process_proposal(
         history = list(prior.get("history") or [])
     else:
         history = []
+        seen_ids = set()
 
     history.append({"state": "pending", "at": now_iso(), "evidence_key": classified["evidence_key"]})
     record = {
-        "schema": "self-harness-proposal-state/v1",
+        "schema": STATE_SCHEMA,
         "dedup_key": classified["dedup_key"],
         "evidence_key": classified["evidence_key"],
         "proposal_id": classified["proposal"]["id"],
@@ -357,6 +467,7 @@ def process_proposal(
         "risk_reasons": classified["risk_reasons"],
         "delivery_state": "pending",
         "history": history,
+        "seen_evidence_ids": sorted(seen_ids | current_ids),
         "updated_at": now_iso(),
     }
     atomic_json(path, record)
@@ -372,8 +483,8 @@ def process_proposal(
 def transition_proposal(local_root: str | Path, dedup_key: str, new_state: str) -> dict[str, Any]:
     """Advance a persisted proposal through the explicit delivery state graph."""
     path = state_path(local_root, dedup_key)
-    record = read_json(path)
-    if not record:
+    record = _load_state(path, dedup_key)
+    if record is None:
         raise ValueError(f"unknown proposal state: {dedup_key}")
     current = str(record.get("delivery_state") or "")
     if new_state not in DELIVERY_STATES or new_state not in TRANSITIONS.get(current, set()):
