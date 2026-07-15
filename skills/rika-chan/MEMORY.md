@@ -13,6 +13,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 - Ivyの四役は `skills/ivy/_dev/` 配下。問い木は `_dev/grill/`、settled planは `_dev/plan/`。
 - root直下のgrill pathを現行pathと誤認しない。
+- ただしharness自身の四役は別物で `docs/`(STATUS/TODO/decisions/)、問い木はroot直下の `_dev/grill/`。上の行はIvyの話で、rootのgrillはharnessにとっては現行パス。総合走行でここを読まないとownerの未決を踏む。2026-07-15、`_dev/grill/anywhere-agents-absorption.md` が自分のADRの事実誤認を名指ししていた。
 - STATUSをcurrent truthとして、TODOの完了項目、削除済みtest参照、撤去済みUIの説明commentを追従させる。
 - Deferred項目は「解除条件」だけでなく「症状の読み」も腐る。doc-syncでは書いてある因果をオラクルで一度疑う ── 特に「flaky」「稀に」「間に合わない」は、追えなかった時の仮説がそのまま台帳に居座った跡。
 - 「複数の判定が全部false」を独立故障と読まない。gate構造(`if (made){...}` の連鎖)を読めば1件の失敗が連鎖しただけと分かることが多い。2026-07-15のe2e_tree「6項目が全false」がそれで、真因は待ち時間ではなく作成先が動くことだった。N本の待ちが同時に外れる仮説より、1つのgateが外れた仮説を先に置く。
@@ -50,6 +51,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
 - このrepoは独立skill群の集合でrootのPython/Node manifestを持たない。deadcode検出器は候補抽出に使い、HTTP handler、parser callback、unittest lifecycleはframework到達点として保持する。
 - Yolo helperは一時git repoから `sdd-workspace`、`task-brief`、`review-package` を順に実行すると副作用をrepo外へ隔離して検証できる。
+- probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。
+- `harnessctl.py:130` の `candidate.name == "_python"` は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
 
 ## plan 台帳(Ivy)
 
@@ -65,6 +68,14 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - em-dash は題だけでなくコード内の「人が読むメッセージ」にも出る ── test の失敗出力、console.error のテンプレート文字列、banner。2026-07-15 は自分が当日書いた `console.error(\`FAIL: ${name} — want ...\`)` が hit した。detector は md だけでなく当日触った .ts/.mjs にも当てる。
 - 是正の線引きは「その行を自分が足したか」。`git show <自分のsha> -- <file> | grep '^+' | grep '—'` で判る。同じファイルに既存の em-dash が並んでいても、自分の追加行でなければ surface に留める。
 - detector の pattern 自身と、違反例として引用する em-dash は対象外 ── 禁じているのは散文の句読点としての使用で、検出対象として引く分は literal が要る(leak gate の `leak-ok` と同じ扱い)。この MEMORY の直上2行がその実例で、走行のたびに自分の detector が拾うが是正しない。
+
+## 出自を仮定しない
+
+- `~/.claude` 直下に居るファイルはownerの物とは限らない。gitignoreがroot直下を全部落とすのでgit履歴が無く、出自を問う手がかりが面に無い。2026-07-15、`statusline.py` と `agent-quota.py` をownerの物と仮定してADRを書き `harness/quota/` へ畳んだ。実体は `yzhao062/anywhere-agents` のApache-2.0コードで、当日15:19の事故bootstrapが置いた物。upstream 134行中128行が逐語のままだった。
+- 「二重化している」「参照が宙吊り」「docstringが実態と違う」を自分のrepoの欠陥と読む前に、外から来た物が外の文脈を連れてきた形を疑う。上の件では57行の逐語重複はupstream自身の重複で、宙吊りのplan参照も未配線のコマンド名もupstreamがupstream自身を指していただけ。「直しておいた」と書く前に、それが誰の欠陥かを一度問う。
+- 出自のオラクル: 競合調査のクローンが `/private/tmp/agent-harness-research-20260715/`。当日入った物はここに原型がある。
+- refactor前のファイルのオラクル: `~/.local/state/agent-harness/transactions/*/backups/`。surface symlinkで置換した後でも、installが退避した原型が取れる。
+- 出自の誤りはdecisionsへ追記で訂正する(append-only)。帰属を付けるかはowner枠 ── 公開意図で形式か法的義務かが変わるので、事実だけ直して規約は問い木へ残す。
 
 ## Ivy の残骸の形
 
