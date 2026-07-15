@@ -1174,6 +1174,179 @@ print(json.dumps(module.process(proposal, repo, local, validate)))
         self.assertEqual("backup_hash_mismatch", blocked["reason"])
         self.assertIn("description: new", self.target.read_text(encoding="utf-8"))
 
+    def _crash_process(self, proposal_path, phase):
+        runner = self.root / f"crash-{phase}.py"
+        runner.write_text(
+            """import importlib.util, os, sys
+script, proposal, repo, local, phase = sys.argv[1:]
+spec = importlib.util.spec_from_file_location('executor_crash_child', script)
+module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+original_journal = module._write_journal
+def journal(*args, **kwargs):
+    result = original_journal(*args, **kwargs)
+    current = args[3] if len(args) > 3 else kwargs.get('phase')
+    if current == phase: os._exit(77)
+    return result
+module._write_journal = journal
+if phase == 'state_written':
+    module._write_report = lambda *args, **kwargs: os._exit(77)
+module.process(proposal, repo, local, lambda target, proposal: (True, [{'name':'test','passed':True,'output':'ok'}]))
+""",
+            encoding="utf-8",
+        )
+        return subprocess.run(
+            ["/usr/bin/python3", str(runner), str(EXECUTOR_SCRIPT), str(proposal_path),
+             str(self.repo), str(self.local), phase], check=False,
+        )
+
+    def test_process_death_after_replace_restores_on_next_invocation(self):
+        original = self.target.read_bytes()
+        proposal_path = self.write_proposal(self.proposal())
+        self.assertEqual(77, self._crash_process(proposal_path, "replaced").returncode)
+        self.assertNotEqual(original, self.target.read_bytes())
+        recovered = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("rolled_back", recovered["status"])
+        self.assertTrue(recovered["recovered"])
+        self.assertEqual(original, self.target.read_bytes())
+
+    def test_process_death_after_validation_completes_applied_state_and_report(self):
+        proposal_path = self.write_proposal(self.proposal())
+        self.assertEqual(77, self._crash_process(proposal_path, "validated_success").returncode)
+        recovered = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("applied", recovered["status"])
+        self.assertTrue(Path(recovered["report_path"]).is_file())
+        self.assertEqual("applied", POLICY.load_proposal_state(self.local, recovered["dedup_key"])["delivery_state"])
+
+    def test_process_death_after_state_write_recreates_missing_report(self):
+        proposal_path = self.write_proposal(self.proposal())
+        self.assertEqual(77, self._crash_process(proposal_path, "state_written").returncode)
+        recovered = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("applied", recovered["status"])
+        self.assertTrue(Path(recovered["report_path"]).is_file())
+
+    def test_report_write_error_is_recovered_on_next_invocation(self):
+        proposal_path = self.write_proposal(self.proposal())
+        with mock.patch.object(EXECUTOR, "_write_report", side_effect=OSError("report unavailable")):
+            with self.assertRaisesRegex(OSError, "report unavailable"):
+                EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        recovered = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("applied", recovered["status"])
+        self.assertTrue(Path(recovered["report_path"]).is_file())
+
+    def test_terminal_question_crash_finishes_resolution_on_retry(self):
+        asked = EXECUTOR.process(
+            self.write_proposal(self.proposal(risk_reasons=["owner_approval"])),
+            self.repo, self.local, self.passing_validation,
+        )
+        runner = self.root / "crash-question.py"
+        runner.write_text(
+            """import importlib.util, os, sys
+script, local, key, repo = sys.argv[1:]
+spec=importlib.util.spec_from_file_location('question_crash',script); module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+original=module._append_state
+def append(*args, **kwargs): original(*args, **kwargs); os._exit(77)
+module._append_state=append
+module.respond(local,key,'reject',repo,lambda target, proposal:(True,[]))
+""", encoding="utf-8",
+        )
+        crashed = subprocess.run(["/usr/bin/python3", str(runner), str(EXECUTOR_SCRIPT),
+                                  str(self.local), asked["dedup_key"], str(self.repo)], check=False)
+        self.assertEqual(77, crashed.returncode)
+        retried = EXECUTOR.respond(self.local, asked["dedup_key"], "reject", self.repo, self.passing_validation)
+        self.assertEqual("no_op", retried["status"])
+        question = json.loads(Path(asked["question_path"]).read_text(encoding="utf-8"))
+        self.assertEqual("complete", question["resolution_phase"])
+        self.assertEqual("rejected", question["resolution"])
+
+    def test_manual_rollback_death_after_restore_completes_on_retry(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        runner = self.root / "crash-rollback.py"
+        runner.write_text(
+            """import importlib.util, os, sys
+script, local, key = sys.argv[1:]
+spec=importlib.util.spec_from_file_location('rollback_crash',script); module=importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+original=module._write_journal
+def journal(*args, **kwargs):
+    result=original(*args, **kwargs); phase=args[3] if len(args)>3 else kwargs.get('phase')
+    if phase=='manual_target_restored': os._exit(77)
+    return result
+module._write_journal=journal
+module.rollback_application(local,key)
+""", encoding="utf-8",
+        )
+        crashed = subprocess.run(["/usr/bin/python3", str(runner), str(EXECUTOR_SCRIPT),
+                                  str(self.local), applied["dedup_key"]], check=False)
+        self.assertEqual(77, crashed.returncode)
+        recovered = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("rolled_back", recovered["status"])
+        self.assertIn("description: old", self.target.read_text(encoding="utf-8"))
+
+    def test_forged_application_binding_and_backup_swap_are_rejected(self):
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        state_path = POLICY.state_path(self.local, applied["dedup_key"])
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["application"]["baseline_sha256"] = "0" * 64
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "application binding"):
+            EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+
+        other_local = self.local / "backup-swap"
+        subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, other_local, self.passing_validation
+        )
+        state = POLICY.load_proposal_state(other_local, applied["dedup_key"])
+        backup = Path(state["application"]["backup"])
+        replacement = backup.with_name("replacement")
+        replacement.write_text("forged", encoding="utf-8")
+        os.replace(replacement, backup)
+        blocked = EXECUTOR.rollback_application(other_local, applied["dedup_key"])
+        self.assertEqual("backup_hash_mismatch", blocked["reason"])
+
+    def test_symlinked_private_roots_and_artifact_directories_fail_closed(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        linked_root = self.root / "linked-local"
+        linked_root.symlink_to(outside, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "real directory"):
+            EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, linked_root, self.passing_validation)
+
+        for kind, proposal in (
+            ("questions", self.proposal(risk_reasons=["owner_approval"])),
+            ("transactions", self.proposal()),
+            ("applied-reports", self.proposal()),
+        ):
+            with self.subTest(kind=kind):
+                local = self.local / kind
+                local.mkdir(parents=True)
+                (local / kind).symlink_to(outside, target_is_directory=True)
+                try:
+                    result = EXECUTOR.process(self.write_proposal(proposal), self.repo, local, self.passing_validation)
+                except ValueError as exc:
+                    self.assertRegex(str(exc), "real directory")
+                else:
+                    self.assertEqual("blocked", result["status"])
+                    self.assertEqual("invalid_application_transaction", result["reason"])
+                self.assertEqual([], list(outside.iterdir()))
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+
+    def test_manual_rollback_restores_original_mode(self):
+        self.target.chmod(0o640)
+        applied = EXECUTOR.process(
+            self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation
+        )
+        self.target.chmod(0o600)
+        blocked = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("rollback_conflict", blocked["reason"])
+        self.target.chmod(0o640)
+        rolled = EXECUTOR.rollback_application(self.local, applied["dedup_key"])
+        self.assertEqual("rolled_back", rolled["status"])
+        self.assertEqual(0o640, self.target.stat().st_mode & 0o777)
+
 
 if __name__ == "__main__":
     unittest.main()

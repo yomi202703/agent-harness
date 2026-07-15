@@ -398,10 +398,11 @@ def _state_transaction(local_root: str | Path, dedup_key: str):
     descriptor = None
     try:
         descriptor = os.open(lock_path, flags, 0o600)
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        yield path
     except OSError as exc:
         raise ValueError(f"proposal state lock failed: {dedup_key}") from exc
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield path
     finally:
         if descriptor is not None:
             try:
@@ -488,6 +489,77 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
         for previous, current in zip(history_states, history_states[1:])
     )
     application = value.get("application")
+    if application is not None:
+        if not isinstance(application, dict):
+            raise ValueError(f"invalid proposal application: {path}")
+        rollback_id = application.get("rollback_id")
+        manifest_sha256 = application.get("manifest_sha256")
+        if (
+            not isinstance(rollback_id, str)
+            or not rollback_id
+            or "/" in rollback_id
+            or rollback_id in {".", ".."}
+            or not isinstance(manifest_sha256, str)
+            or DEDUP_KEY_PATTERN.fullmatch(manifest_sha256) is None
+        ):
+            raise ValueError(f"invalid proposal application: {path}")
+        local_root = path.parent.parent.resolve()
+        transaction_root = (local_root / "transactions").resolve()
+        raw_transaction = transaction_root / rollback_id
+        transaction = raw_transaction.resolve()
+        expected_backup = transaction / "backup"
+        manifest_path = transaction / "manifest.json"
+        journal_path = transaction / "journal.json"
+        if (
+            transaction.parent != transaction_root
+            or not _inside(transaction, local_root)
+            or raw_transaction.is_symlink()
+            or not transaction.is_dir()
+            or not manifest_path.is_file()
+            or manifest_path.is_symlink()
+            or not journal_path.is_file()
+            or journal_path.is_symlink()
+            or application.get("backup") != str(expected_backup)
+        ):
+            raise ValueError(f"invalid proposal application path: {path}")
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            journal = json.loads(journal_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"invalid proposal application manifest: {path}") from exc
+        if not isinstance(manifest, dict) or not isinstance(journal, dict):
+            raise ValueError(f"invalid proposal application manifest: {path}")
+        actual_manifest_sha256 = hashlib.sha256(
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        expected_target = str(Path(proposal["target"]).expanduser().resolve())
+        baseline = proposal.get("baseline")
+        baseline_value = baseline.get("value") if isinstance(baseline, dict) else None
+        scalar_fields = ("baseline_sha256", "applied_sha256")
+        mode_fields = ("original_mode", "applied_mode")
+        if (
+            actual_manifest_sha256 != manifest_sha256
+            or journal.get("manifest_sha256") != manifest_sha256
+            or manifest.get("schema") != "self-harness-mutation-transaction/v2"
+            or manifest.get("dedup_key") != expected_dedup_key
+            or manifest.get("proposal_id") != value.get("proposal_id")
+            or manifest.get("rollback_id") != rollback_id
+            or manifest.get("target") != expected_target
+            or manifest.get("backup") != str(expected_backup)
+            or manifest.get("baseline_sha256") != baseline_value
+            or any(application.get(field) != manifest.get(field) for field in scalar_fields + mode_fields)
+            or any(not isinstance(manifest.get(field), int) or not 0 <= manifest[field] <= 0o777 for field in mode_fields)
+        ):
+            raise ValueError(f"invalid proposal application binding: {path}")
+        proposal_binding = hashlib.sha256(
+            json.dumps(proposal, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        if manifest.get("proposal_binding") != proposal_binding:
+            raise ValueError(f"invalid proposal application binding: {path}")
+        if delivery_state == "applied" and application.get("validation_passed") is not True:
+            raise ValueError(f"invalid proposal application state: {path}")
+        if delivery_state == "rolled_back" and application.get("rollback_succeeded") is not True:
+            raise ValueError(f"invalid proposal application state: {path}")
     if restored_failed_attempt and (
         not isinstance(application, dict)
         or application.get("validation_passed") is not False
