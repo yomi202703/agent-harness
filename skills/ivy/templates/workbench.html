@@ -2668,9 +2668,9 @@
 
   /* Conversation overlay(owner 2026-07-10)は退役(pull 型・2026-07-15)── agent-chat.md への送信で
      watcher を起こす poll 経路・__ivyConversationSink・宛先=origin セッション解決・gen=15 の刺し相乗り送信を
-     まるごと撤去した。刺しは strike-layer が Queue 時に .ivy/*.strikes.md へ焼き、中央タブの常設 claude 端末で
-     「刺した」と伝えて読ませる(pull)。agent-chat.md の口(/api/chatappend・/api/chatclear)は server 側に
-     残るが workbench からは叩かない。 */
+     まるごと撤去した。刺しは strike-layer が Queue 時に .ivy/*.strikes.md へ焼き、下部パネルの claude 端末で
+     「刺した」と伝えて読ませる(pull)。agent-chat.md の口(/api/chatappend・/api/chatclear)は
+     strike-layer gen=17 で document view 側の Conversation ごと退役し、server からも消えた。 */
 
   /* 中/右のペイン開閉・view 差分パネル・presence チップは撤去(owner 2026-07-13「右画面は完全削除・
      左右分割は一切不要」)── 右パネルと一緒に消えた。view 差分は各 view 内の chrome / git が担う。 */
