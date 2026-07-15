@@ -20,10 +20,11 @@ owner のツリーの根に `.ivy-igtest-vMA4rs` 型のディレクトリが6個
    「HOME 配下ならどこでも」で、「HOME 直下」は要求していない。「配下」から「直下」への飛躍が非 sequitur。
    他の4本は使い捨て root を `tmpdir()` に作っており、同じ後始末バグを踏んでも人の目には出なかった。
 
-二次被害: 漏れた `.ivy-igtest-vMA4rs` / `-Vy215a` の中に `ivy_uitest_dir_*`(e2e_tree のマーカー)が残っていた。
-漏れた dir が e2e_tree のツリー root として掴まれ、その中にマーカーが作られている。e2e_tree の
-`cleanupLeftovers()` は SKILL ディレクトリだけを prefix 掃除するので、そこに落ちた分は素通りする。
-残骸は不活性ではなく次のテストの足場になり、そのテストの後始末もすり抜けた。
+併発(当初の見立ては誤り・訂正 2026-07-15): 漏れた `.ivy-igtest-vMA4rs` / `-Vy215a` の中に
+`ivy_uitest_dir_*`(e2e_tree のマーカー)が残っていたので、当初「漏れた dir が e2e_tree のツリー root として
+掴まれた」と書いた。追跡したら違った ── e2e_tree の根は初日から常に HOME で、漏れた igtest dir は
+たまたま「HOME の3行目」に居ただけ。残骸が事故を呼んだのではなく、既にあった事故(e2e_tree が HOME を
+触る)の着弾先がたまたま残骸だった。別件として bugs/2026-07-15_e2e-tree-writes-into-home.md に立てた。
 
 ## ガード(修正)
 - exit を try/finally の外へ: `let code = 1; try { ... code = report(...) ? 0 : 1 } finally { rmSync } ; process.exit(code)`。

@@ -1,9 +1,19 @@
 // e2e: Files ツリーのキーボード操作+複数選択+新規/リネーム/ゴミ箱を実 Chrome(CDP)で検証。
-// 実ファイル操作(HOME 配下に一時ファイルを作り、リネームしてゴミ箱へ)を行うため .ivy/gate.sh の外
-// (e2e_term と同じ扱い)。自前で ivy-serve を立てて回し、残骸を fs で後始末する。
+// 実ファイル操作(使い捨ての fixture ツリーにファイルを作り、リネームしてゴミ箱へ)を行うため
+// .ivy/gate.sh の外(e2e_term と同じ扱い)。自前で ivy-serve を立てて回す。
+//
+// ツリーの根は自分で立てた fixture に固定する ── workbench は既定で「~ ホーム全体」を開く
+// (workbench.html の loadRepos: loadRoot(initialRoot()) ── IVY_ROOT が無ければ null=HOME)。
+// 素の /workbench.html を開いていた頃はここが HOME になり、FLOW の ArrowDown×2 で focus した
+// 「HOME の3行目」の中へ新規作成が落ちていた。3行目は HOME の中身で変わるので、実際に .codex/ や
+// .cache/ に ivy_uitest_dir_* を作っていた(bugs/2026-07-15_test-residue-in-home.md)。
+// 固定は CDP の addScriptToEvaluateOnNewDocument で window.IVY_ROOT を navigate 前に注入して行う ──
+// IVY_ROOT は「ツリー根の指定」だけの client seam(人の導線・URL・server route を持たない)。
+// repo 切替と URL scope は 2026-07-15 に退役したので、根を固定する口はこれ1つ。
+// 注入が壊れた時に黙って HOME を触らないよう、FLOW は最初に根を照合して落ちる。
 import { spawn, execSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +22,18 @@ const SKILL = dirname(HERE);
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const IVY_PORT = 8096, DBG_PORT = 9357;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 使い捨ての fixture ツリー。/api/ls の under_home を満たす必要があるが「HOME 直下」ではなく
+// 「HOME 配下」で足りるので ~/.cache へ ── 漏れても人のツリーの根に出ない(residue_lint 参照)。
+mkdirSync(join(homedir(), '.cache'), { recursive: true });
+const ROOT = mkdtempSync(join(homedir(), '.cache', 'ivy-treetest-'));
+// wk = 新規作成の的(FLOW が明示クリックして focus を決める)。adir = 展開/Collapse All の的。
+// note_*.txt = プレビュー/type-ahead の的。ArrowDown×2 が要るので根に3行以上を置く。
+mkdirSync(join(ROOT, 'wk'));
+mkdirSync(join(ROOT, 'adir'));
+writeFileSync(join(ROOT, 'adir', 'inner.txt'), 'inner\n');
+writeFileSync(join(ROOT, 'note_a.txt'), 'alpha\n');
+writeFileSync(join(ROOT, 'note_b.md'), '# bravo\n');
 
 function cdp(ws) {
   let id = 0; const pending = new Map();
@@ -27,6 +49,12 @@ const FLOW = `(async () => {
   for (let i=0;i<80 && tree.querySelectorAll('.tree-row').length===0;i++) await s(200);
   const rows = () => Array.from(tree.querySelectorAll('.tree-row')).filter(r => r.offsetParent!==null);
   if (!rows().length) return {ok:false, step:'no rows', errs};
+  // 根の照合 ── IVY_ROOT の注入が効かないと workbench は「~ ホーム全体」を開く。そのまま進むと
+  // 人の HOME にファイルを作る(それが .codex 事故の形)ので、触る前にここで落とす。
+  const ROOT = ${JSON.stringify(ROOT)};
+  const stray = rows().find(r => !r.dataset.path.startsWith(ROOT + '/'));
+  if (stray) return {ok:false, step:'根が fixture に固定されていない: ' + stray.dataset.path
+    + ' / IVY_ROOT=' + JSON.stringify(window.IVY_ROOT || null), errs};
   const key = (k, opt={}) => tree.dispatchEvent(new KeyboardEvent('keydown', Object.assign({key:k, bubbles:true}, opt)));
   tree.focus(); rows()[0].click();
   const selClick = tree.querySelectorAll('.tree-row.selected').length;
@@ -41,7 +69,13 @@ const FLOW = `(async () => {
   const markerDir = 'ivy_uitest_dir_' + stamp;
   window.prompt = (msg) => (/フォルダ/.test(String(msg)) ? markerDir : marker);
   window.confirm = () => true;
-  tree.querySelectorAll('.tree-row.selected').forEach(r => r.classList.remove('selected'));
+  // 新規作成の的を決定的にする。的は treeFocus(rowDir)で、ArrowDown で流れた focus のままだと
+  // 「たまたま3行目に居た dir」の中に作ることになる ── HOME 根の頃はそれが .codex だった。
+  // dir 行の click は selectOnly(focus 確定)+ _toggle(展開)なので、選択の掃除も兼ねる。
+  const wk = rows().find(r => r.dataset.path === ROOT + '/wk');
+  if (!wk) return {ok:false, step:'fixture の wk dir がツリーに無い', errs};
+  wk.click();
+  for (let i=0;i<30 && !wk._expanded;i++) await s(100);
   document.getElementById('newFileBtn').click();
   let made=null; for (let i=0;i<40;i++){ await s(150); made=rows().find(r=>r.dataset.path.endsWith('/'+marker)); if(made) break; }
   const created = !!made;
@@ -142,11 +176,6 @@ const FLOW = `(async () => {
   return {ok:true, selClick, focClick, navMoved, multiSel, created, renamed, duped, undone, pasted, trashed, ctx, deleted, imported, collapsed, typeahead, previewed, pinned, openEd, timeline, outline, errs};
 })()`;
 
-function cleanupLeftovers() {
-  // ファイルもフォルダ(貼付けで作った dir とその中身)も再帰で消す。
-  try { for (const f of readdirSync(SKILL)) if (f.startsWith('ivy_uitest_')) { try { rmSync(join(SKILL, f), { recursive: true, force: true }); } catch {} } } catch {}
-}
-
 async function main() {
   const server = spawn('python3', [join(SKILL, 'templates', 'ivy-serve.py'), String(IVY_PORT)], { cwd: join(SKILL, '.ivy'), stdio: 'ignore' });
   const prof = mkdtempSync(join(tmpdir(), 'tree-'));
@@ -156,11 +185,25 @@ async function main() {
     // body は必ず読み捨てる: 放置すると undici が socket を掴んだままになり、後始末の
     // `lsof -ti:PORT | xargs kill` が node 自身を巻き込んで SIGTERM(exit 143)で落ちる。
     for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${IVY_PORT}/`); await r.arrayBuffer(); if(r.ok) break; } catch {} await sleep(200); }
-    chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG_PORT}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', `http://127.0.0.1:${IVY_PORT}/workbench.html`], { stdio: 'ignore' });
+    // about:blank で起こしてから navigate する ── 根の固定(IVY_ROOT)は page script より先に
+    // 走らせる必要があり、URL 直開きだと間に合わない。
+    chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG_PORT}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: 'ignore' });
     let t; for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${DBG_PORT}/json`); const l=await r.json(); t=l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl); if(t) break; } catch {} await sleep(250); }
     if (!t) throw new Error('no CDP target');
     const ws = new WebSocket(t.webSocketDebuggerUrl); await new Promise(r => ws.addEventListener('open', r, { once: true }));
-    const send = cdp(ws); await send('Runtime.enable'); await sleep(400);
+    const send = cdp(ws);
+    await send('Page.enable'); await send('Runtime.enable');
+    // 新規 document ごとに page script より先に走る ── workbench の initialRoot() が読むのは
+    // load 時なので、URL 直開き後の Runtime.evaluate では間に合わない。
+    await send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `window.IVY_ROOT = ${JSON.stringify(ROOT)};` });
+    await send('Page.navigate', { url: `http://127.0.0.1:${IVY_PORT}/workbench.html` });
+    for (let i=0;i<60;i++){
+      const r = await send('Runtime.evaluate', { expression: 'document.readyState', returnByValue: true });
+      if (r.result && r.result.result && r.result.result.value === 'complete') break;
+      await sleep(200);
+    }
+    await sleep(400);
     const res = await send('Runtime.evaluate', { expression: FLOW, awaitPromise: true, returnByValue: true });
     val = res.result && res.result.result && res.result.result.value;
     ws.close();
@@ -173,7 +216,9 @@ async function main() {
     try { rmSync(prof, { recursive: true, force: true }); } catch {}
     try { server.kill('SIGKILL'); } catch {}
     try { execSync(`lsof -ti:${IVY_PORT} | xargs kill 2>/dev/null; true`, { stdio: 'ignore', shell: '/bin/sh' }); } catch {}
-    cleanupLeftovers();
+    // 作った物は全部 fixture 根の中なので1回で足りる ── prefix 総なめで「作られた場所」を
+    // 推測しない(SKILL を掃いていた頃は、実際の作成先が HOME だったので一度も当たっていない)。
+    try { rmSync(ROOT, { recursive: true, force: true }); } catch {}
   }
   if (ok) { console.log('E2E TREE OK — ナビ/複数選択/新規/F2/複製⌘D/元に戻す⌘Z/コピー貼付⌘C⌘V/⌘⌫ゴミ箱/完全削除/OS取込/右クリック/Collapse All/type-ahead/OpenEditors/Timeline/プレビュータブ/Outline + JS エラー0'); process.exit(0); }
   console.error('E2E TREE FAIL —', JSON.stringify(val)); process.exit(1);
