@@ -20,9 +20,19 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - `leak_scan.sh --tracked` は `skills/work-report/template.xlsx` をDATAFILE warningにする。空templateなので保持する。
 - detector自身のsynthetic secret fixtureには理由つき `leak-ok` を使う。home path fixtureは `/Users/user` などのplaceholderにする。
 
+## 並走rika-chan
+
+- 同じrepoでrika-chanが二重に走ると、後発のdoc-syncが先発のSTATUS/TODOを書き直して項目を落とす。decisionsはappend-onlyが効いて無傷なので、失うのは毎回書き直す役(STATUS/TODO)だけ。
+- 走行前に `git log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'` で相手の生死を測る。commitが数十秒間隔で並ぶなら生きている。その時は二重走行の可否をownerに訊く。
+- 四役docの言語は日本語。ownerが日本語で読み、decisionsも日本語で積まれている。英訳は回帰として戻す。
+
 ## Ivy touchpoints
 
 - API契約は `skills/ivy/templates/ivy-serve.py` 冒頭、clientは `skills/ivy/templates/workbench.html`、不変条件と四役配置は `skills/ivy/CLAUDE.md` を一次にする。
+- 端末は素のlogin shellだけを起こしclaudeはownerが打つ。完了glowはclientの `onBell`。server側の配線は持たない。
+- 左サイドバーの検索はファイル名検索(scope=今のフォルダ)。全文grepへ戻すとscope既定HOMEで8s timeoutしゼロ件になる。
+- ツリーと検索の「人の目で隠す」台帳は `<treeRoot>/.ivyignore`。UIは自分が書いた "/rel" 行だけを足し引きし、人が書いたパターンには触らない。
+- `skills/ivy` 直下の `_proto-canvas.html` を入口とする `_canvas-*` / `_flow-edit` / `_moveable.min` / `_proto-reconcile.py` は、workbench/serveからの生きた配線を持たない閉じた島。到達性では孤児だが置換先を名指せないため、確信ゲートで保持する。
 - file watcherは `/api/treeevents` と `watchTreeDir` のSSE 1本で最深directoryを追う。
 - 実server依存のE2Eはgate外でChrome CDPを使う。server/templateを変えたら `:8090` と開いているbrowser tabをreloadする。
 - 刺し送信は自originのbase、刺しcard生成は `__ivyOpenStrikeCard` を辿る。
