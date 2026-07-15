@@ -26,12 +26,17 @@ SECRET_PATTERN = re.compile(
     r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
 )
 # Claude's own UI rewrites these whenever the owner clicks; permissions.allow
-# grows on every "always allow". Declaring one would put the harness in a
-# tug-of-war with the UI that it cannot win, and losing it means discarding a
-# choice the owner made by hand.
+# grows on every "always allow" and enabledPlugins flips on every plugin
+# toggle. Declaring one would put the harness in a tug-of-war with the UI that
+# it cannot win, and losing it means discarding a choice the owner made by hand.
 UI_OWNED_SETTINGS_KEYS = frozenset(
-    {"permissions", "theme", "effortLevel", "model", "skillOverrides"}
+    {"permissions", "theme", "effortLevel", "model", "skillOverrides", "enabledPlugins"}
 )
+# Not UI-written, and not declarable either: hooks.toml owns this key through
+# merge_hooks, which keeps foreign groups by their missing marker. Install runs
+# merge_settings on that output, and a declared key is taken whole, so a [hooks]
+# line here would erase the merged tree rather than add to it.
+HOOKS_SETTINGS_KEY = "hooks"
 
 
 @dataclass(frozen=True)
@@ -268,6 +273,11 @@ def render_settings(context: RenderContext) -> dict[str, Any]:
     forbidden = UI_OWNED_SETTINGS_KEYS & set(declared)
     if forbidden:
         raise ValueError(f"the Claude UI owns these settings keys: {sorted(forbidden)}")
+    if HOOKS_SETTINGS_KEY in declared:
+        raise ValueError(
+            "hooks.toml owns the hooks key; declaring it here would delete the "
+            "merged hook tree, including groups belonging to other projects"
+        )
     # Emptiness is how a key says it must be absent, and only a table can be
     # empty without also being a value: `false` and `0` would read as removal
     # of the key they meant to set. Declaring a scalar needs a spelling for

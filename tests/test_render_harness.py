@@ -13,6 +13,18 @@ sys.modules[SPEC.name] = render_harness
 SPEC.loader.exec_module(render_harness)
 
 
+def render_settings_declaring(repo: Path, declaration: str):
+    """Render `declaration` as harness/config/settings.toml from a bare repo."""
+    (repo / "harness" / "machines").mkdir(parents=True, exist_ok=True)
+    (repo / "harness" / "machines" / "default.toml").write_text(
+        'version = 1\ndevice = "test"\npython = "python3"\n', encoding="utf-8"
+    )
+    (repo / "harness" / "config").mkdir(parents=True, exist_ok=True)
+    (repo / "harness" / "config" / "settings.toml").write_text(declaration, encoding="utf-8")
+    context = render_harness.machine_context("default", repo=repo, home=repo)
+    return render_harness.render_settings(context)
+
+
 class RenderHarnessTest(unittest.TestCase):
     def test_global_contains_exact_claude_guidance_and_adapter(self):
         rendered = render_harness.render_global()
@@ -161,6 +173,28 @@ class RenderHarnessTest(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 render_harness.render_settings(context)
             self.assertIn("spinnerTipsEnabled", str(caught.exception))
+
+    def test_declaring_hooks_is_rejected_because_hooks_toml_owns_the_key(self):
+        # hooks is a table, so the scalar guard passes it, and it is not a key
+        # the UI writes, so that guard passes it too. It still may not be
+        # declared: install runs merge_settings on the output of merge_hooks
+        # and takes a declared key whole, so a [hooks] line here would delete
+        # the merged tree, foreign groups and the marker contract with it.
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(ValueError) as caught:
+                render_settings_declaring(Path(temporary), "version = 1\n[hooks]\n")
+        self.assertIn("hooks", str(caught.exception))
+
+    def test_declaring_the_plugin_toggle_the_claude_ui_writes_is_rejected(self):
+        # enabledPlugins is the other live table that clears both guards. The
+        # UI rewrites it whenever the owner enables a plugin, so declaring it
+        # is the permissions tug-of-war under a different key.
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaises(ValueError) as caught:
+                render_settings_declaring(
+                    Path(temporary), "version = 1\n[enabledPlugins]\ndemo = true\n"
+                )
+        self.assertIn("enabledPlugins", str(caught.exception))
 
     def test_secret_scanner_rejects_known_token_shapes(self):
         self.assertTrue(render_harness.contains_secret("sk-FAKE"))  # leak-ok: synthetic detector fixture

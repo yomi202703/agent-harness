@@ -159,6 +159,18 @@ command = '{python} "$HOME/.claude/statusline.py"'
         )
         self.assertEqual(merged["statusLine"], declared["statusLine"])
 
+    def test_declared_hooks_would_discard_the_merged_tree_which_is_why_render_refuses(self):
+        # The damage the render guard prevents, pinned rather than asserted in
+        # prose: install composes these two in this order, and merge_settings
+        # takes a declared key whole. An empty [hooks] declaration would erase
+        # the merged tree, the foreign group with it. The order is right for
+        # every other key, so the guard belongs at render, and this test fails
+        # if anyone removes it and reaches for a merge-side fix instead.
+        live = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "keep-me"}]}]}}
+        rendered = harnessctl.read_json(self.manager.render_dir / "claude-hooks.json", {})
+        merged = harnessctl.merge_settings(harnessctl.merge_hooks(live, rendered), {"hooks": {}})
+        self.assertEqual(merged, {})
+
     def test_managed_mcp_block_is_replaced_not_duplicated(self):
         original = 'model = "test"\n\n# BEGIN agent-harness managed MCP\nold = true\n# END agent-harness managed MCP\n'
         merged = harnessctl.replace_managed_mcp_block(
