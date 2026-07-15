@@ -1,0 +1,653 @@
+#!/usr/bin/env python3
+"""Evidence-driven, reversible skill improvement for local agent trajectories."""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any, Iterable
+
+
+SCHEMA_TURN = "self-harness-turn/v1"
+SCHEMA_EVENT = "self-harness-event/v1"
+SECRET_PATTERNS = [
+    re.compile(r"(?i)(api[_-]?key|token|secret|password)\s*[:=]\s*['\"]?([^\s'\"]+)"),
+    re.compile(r"\bsk-[A-Za-z0-9_-]{12,}\b"),
+    re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+]
+CORRECTION_RE = re.compile(r"違う|待って|何をしようとして|そうではなく|やめて|長すぎ|わからん|分からん|not what I|stop", re.I)
+ENTITY_RE = re.compile(r"\b(?:I|P|T)-\d{8}-[A-Za-z0-9-]+\b")
+STREAM_RULES = {
+    "capture": re.compile(r"覚えて|忘れない|記録して|残して|アイデア|思いつ|やりたいかも|かもしれない|remember this|idea", re.I),
+    "wall": re.compile(r"壁打ち|考えを整理|続きから|resume.*idea|explore this", re.I),
+    "promote": re.compile(r"タスクにして|具体的なタスク|projectに|turn .* into a task", re.I),
+    "status": re.compile(r"(?:私|俺|自分).*(?:何をやって|何をして|取り組んで)|(?:現在|今)の進捗|what am I working on|what did I do", re.I),
+    "review": re.compile(r"振り返り|今日.*やった|daily review|review today", re.I),
+}
+
+
+def now_iso() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat()
+
+
+def expand(value: str | Path) -> Path:
+    return Path(value).expanduser().resolve()
+
+
+def device_id() -> str:
+    raw = platform.node() or "unknown-device"
+    return re.sub(r"[^a-zA-Z0-9._-]+", "-", raw).strip("-").lower()
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def stable_id(*parts: Any) -> str:
+    return hashlib.sha256("\x1f".join(map(str, parts)).encode()).hexdigest()[:20]
+
+
+def redact(text: str, limit: int = 4000) -> str:
+    value = text or ""
+    for pattern in SECRET_PATTERNS:
+        if pattern.groups >= 2:
+            value = pattern.sub(lambda m: f"{m.group(1)}=[REDACTED]", value)
+        else:
+            value = pattern.sub("[REDACTED]", value)
+    return value[:limit]
+
+
+def atomic_json(path: Path, value: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+            handle.write("\n")
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def append_jsonl(path: Path, values: Iterable[dict[str, Any]]) -> int:
+    rows = list(values)
+    if not rows:
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        for value in rows:
+            handle.write(json.dumps(value, ensure_ascii=False, sort_keys=True) + "\n")
+    return len(rows)
+
+
+def read_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return default
+
+
+def load_jsonl(path: Path) -> list[dict[str, Any]]:
+    result = []
+    try:
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            try:
+                value = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(value, dict):
+                result.append(value)
+    except OSError:
+        pass
+    return result
+
+
+def text_blocks(content: Any) -> str:
+    if isinstance(content, str):
+        return content
+    if not isinstance(content, list):
+        return ""
+    chunks = []
+    for block in content:
+        if not isinstance(block, dict):
+            continue
+        if block.get("type") in {"text", "input_text", "output_text"}:
+            chunks.append(str(block.get("text") or ""))
+    return "\n".join(filter(None, chunks))
+
+
+def tool_blocks(content: Any) -> list[str]:
+    if not isinstance(content, list):
+        return []
+    return [str(b.get("name")) for b in content if isinstance(b, dict) and b.get("type") == "tool_use" and b.get("name")]
+
+
+def content_skill_names(content: Any) -> list[str]:
+    if not isinstance(content, list):
+        return []
+    names = set()
+    for block in content:
+        if isinstance(block, dict) and block.get("type") == "tool_use":
+            names.update(skill_names(json.dumps(block.get("input") or {}, ensure_ascii=False)))
+    return sorted(names)
+
+
+def skill_names(text: str) -> list[str]:
+    names = set()
+    for match in re.finditer(r"(?:skills/|\$)([a-z0-9][a-z0-9-]+)(?:/SKILL\.md)?", text or "", re.I):
+        names.add(match.group(1).lower())
+    if re.search(r"(?:\$|/|\b)personal-ops\b", text or "", re.I):
+        names.add("personal-ops")
+    if re.search(r"(?:\$stream\b|/stream\b|\bstream skill\b|skills/stream/)", text or "", re.I):
+        names.add("stream")
+    return sorted(names)
+
+
+def new_turn(surface: str, session: str, index: int, timestamp: str, cwd: str, user: str, source: Path, source_index: int) -> dict[str, Any]:
+    return {
+        "schema": SCHEMA_TURN,
+        "id": stable_id(surface, session, index, source, source_index),
+        "surface": surface,
+        "session_id": session,
+        "turn_index": index,
+        "timestamp": timestamp or now_iso(),
+        "cwd": cwd,
+        "user_text": redact(user),
+        "assistant_text": "",
+        "tools": [],
+        "skills": [],
+        "outcome": "unknown",
+        "source": {"path": str(source), "indexes": [source_index]},
+    }
+
+
+def finish_turn(turn: dict[str, Any] | None, outcome: str = "completed") -> dict[str, Any] | None:
+    if not turn or not turn.get("user_text"):
+        return None
+    turn["outcome"] = outcome
+    turn["tools"] = sorted(set(turn.get("tools", [])))
+    combined = "\n".join([turn.get("assistant_text", ""), " ".join(turn["tools"])])
+    turn["skills"] = sorted(set(turn.get("skills", [])) | set(skill_names(combined)))
+    turn["assistant_text"] = redact(turn.get("assistant_text", ""))
+    return turn
+
+
+def parse_claude(path: Path, start: int, pending: dict[str, Any] | None) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None]:
+    emitted: list[dict[str, Any]] = []
+    current = pending
+    turn_index = int((current or {}).get("turn_index", 0))
+    session = (current or {}).get("session_id", path.stem)
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    for idx, line in enumerate(lines[start:], start=start):
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        session = str(obj.get("sessionId") or obj.get("session_id") or session)
+        kind = obj.get("type")
+        message = obj.get("message") if isinstance(obj.get("message"), dict) else {}
+        role = message.get("role") or kind
+        content = message.get("content", obj.get("content"))
+        if role == "user" and not obj.get("isSidechain"):
+            user = text_blocks(content)
+            if user:
+                done = finish_turn(current)
+                if done:
+                    emitted.append(done)
+                turn_index += 1
+                current = new_turn("claude-code", session, turn_index, str(obj.get("timestamp") or ""), str(obj.get("cwd") or ""), user, path, idx)
+        elif role == "assistant" and current:
+            text = text_blocks(content)
+            if text:
+                current["assistant_text"] += ("\n" if current["assistant_text"] else "") + text
+            current["tools"].extend(tool_blocks(content))
+            current["skills"].extend(content_skill_names(content))
+            current["source"]["indexes"].append(idx)
+        elif kind == "result" and current:
+            done = finish_turn(current, "completed" if not obj.get("is_error") else "aborted")
+            if done:
+                emitted.append(done)
+            current = None
+    return emitted, len(lines), current
+
+
+def parse_codex(path: Path, start: int, pending: dict[str, Any] | None) -> tuple[list[dict[str, Any]], int, dict[str, Any] | None]:
+    emitted: list[dict[str, Any]] = []
+    current = pending
+    turn_index = int((current or {}).get("turn_index", 0))
+    session = (current or {}).get("session_id", path.stem)
+    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    for idx, line in enumerate(lines[start:], start=start):
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        payload = obj.get("payload") if isinstance(obj.get("payload"), dict) else {}
+        typ = obj.get("type")
+        ptyp = payload.get("type")
+        if typ == "session_meta":
+            session = str(payload.get("id") or session)
+        if typ == "event_msg" and ptyp == "user_message":
+            done = finish_turn(current)
+            if done:
+                emitted.append(done)
+            turn_index += 1
+            current = new_turn("codex", session, turn_index, str(obj.get("timestamp") or ""), str(payload.get("cwd") or ""), str(payload.get("message") or ""), path, idx)
+        elif current and typ == "event_msg" and ptyp == "agent_message":
+            text = str(payload.get("message") or "")
+            if text and text not in current["assistant_text"]:
+                current["assistant_text"] += ("\n" if current["assistant_text"] else "") + text
+            current["source"]["indexes"].append(idx)
+        elif current and typ == "response_item":
+            if ptyp in {"custom_tool_call", "function_call"}:
+                name = payload.get("name") or payload.get("tool_name")
+                if name:
+                    current["tools"].append(str(name))
+                raw = str(payload.get("input") or payload.get("arguments") or "")
+                current["skills"].extend(skill_names(raw))
+            elif ptyp == "message" and payload.get("role") == "assistant":
+                text = text_blocks(payload.get("content"))
+                if text and text not in current["assistant_text"]:
+                    current["assistant_text"] += ("\n" if current["assistant_text"] else "") + text
+            current["source"]["indexes"].append(idx)
+        elif current and typ == "event_msg" and ptyp in {"task_complete", "turn_aborted"}:
+            done = finish_turn(current, "aborted" if ptyp == "turn_aborted" else "completed")
+            if done:
+                emitted.append(done)
+            current = None
+    return emitted, len(lines), current
+
+
+def collect(args: argparse.Namespace) -> dict[str, int]:
+    local = expand(args.local_root)
+    state_path = local / "state" / "cursors.json"
+    state = read_json(state_path, {"files": {}})
+    cutoff = dt.datetime.now().timestamp() - int(args.lookback) * 86400
+    sources = [
+        ("claude-code", expand(args.claude_root), "**/*.jsonl", parse_claude),
+        ("codex", expand(args.codex_root), "**/rollout-*.jsonl", parse_codex),
+    ]
+    counts = Counter()
+    by_day: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for surface, root, pattern, parser in sources:
+        if not root.exists():
+            continue
+        for path in sorted(root.glob(pattern)):
+            key = str(path.resolve())
+            saved = state["files"].get(key)
+            if saved is None and path.stat().st_mtime < cutoff:
+                continue
+            start = int((saved or {}).get("line", 0))
+            pending = (saved or {}).get("pending")
+            try:
+                turns, line, pending = parser(path, start, pending)
+            except OSError:
+                continue
+            state["files"][key] = {"line": line, "pending": pending, "surface": surface, "updated_at": now_iso()}
+            for turn in turns:
+                day = str(turn.get("timestamp") or "")[:10]
+                if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+                    day = dt.date.today().isoformat()
+                by_day[day].append(turn)
+                counts[surface] += 1
+    for day, turns in by_day.items():
+        append_jsonl(local / "normalized" / f"{day}.{device_id()}.jsonl", turns)
+    atomic_json(state_path, state)
+    return dict(counts)
+
+
+def route_stream(text: str) -> tuple[str | None, str | None]:
+    for route, pattern in STREAM_RULES.items():
+        if pattern.search(text or ""):
+            return route, pattern.pattern
+    return None, None
+
+
+def stream_invoked(turn: dict[str, Any]) -> bool:
+    skills = set(turn.get("skills", []))
+    if skills & {"stream", "personal-ops"}:
+        return True
+    blob = " ".join(turn.get("tools", [])) + " " + turn.get("assistant_text", "")
+    return bool(re.search(r"(?:stream|personal[_-]?ops)(?:\.py| skill|/SKILL)", blob, re.I))
+
+
+def stream_fulfilled(turn: dict[str, Any]) -> bool:
+    blob = " ".join(turn.get("tools", [])) + " " + turn.get("assistant_text", "")
+    return bool(ENTITY_RE.search(blob) or re.search(r"personal_ops\.py|idea (?:capture|set|promote)|task add|decision set", blob, re.I))
+
+
+def event(turn: dict[str, Any], kind: str, route: str, rule: str, confidence: float) -> dict[str, Any]:
+    cue = redact(turn.get("user_text", ""), 160).replace("\n", " ")
+    return {
+        "schema": SCHEMA_EVENT,
+        "event": kind,
+        "skill": "stream",
+        "route": route,
+        "turn_id": turn["id"],
+        "surface": turn["surface"],
+        "session_id": turn.get("session_id", ""),
+        "date": str(turn.get("timestamp") or "")[:10],
+        "confidence": confidence,
+        "rule": rule,
+        "evidence_hash": sha256_text(turn.get("user_text", "")),
+        "cue": cue,
+    }
+
+
+def evaluate_turns(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    events: list[dict[str, Any]] = []
+    ordered = sorted(turns, key=lambda t: (t.get("session_id", ""), t.get("turn_index", 0)))
+    previous_by_session: dict[str, dict[str, Any]] = {}
+    for turn in ordered:
+        session = str(turn.get("session_id") or "")
+        previous = previous_by_session.get(session)
+        if previous and CORRECTION_RE.search(turn.get("user_text", "")):
+            route, _ = route_stream(previous.get("user_text", ""))
+            if route:
+                events.append(event(previous, "correction", route, "next-user-correction", 0.72))
+        route, rule = route_stream(turn.get("user_text", ""))
+        if route:
+            events.append(event(turn, "opportunity", route, rule or "", 0.82))
+            invoked = stream_invoked(turn)
+            if invoked:
+                events.append(event(turn, "invoked", route, "skill-observed", 0.95))
+                if stream_fulfilled(turn):
+                    events.append(event(turn, "fulfilled", route, "durable-stream-action", 0.9))
+            else:
+                events.append(event(turn, "missed_trigger", route, "opportunity-without-invocation", 0.8))
+        previous_by_session[session] = turn
+    return events
+
+
+def evaluate_recent(args: argparse.Namespace) -> dict[str, int]:
+    local = expand(args.local_root)
+    ops = expand(args.ops_home)
+    dates = {args.date} if args.date else None
+    files = sorted((local / "normalized").glob("*.jsonl"))
+    counts = Counter()
+    for path in files:
+        day = path.name[:10]
+        if dates and day not in dates:
+            continue
+        marker = local / "state" / "evaluated" / f"{path.name}.json"
+        rows = load_jsonl(path)
+        offset = int(read_json(marker, {}).get("rows", 0))
+        fresh = rows[offset:]
+        events = evaluate_turns(fresh)
+        shard = ops / "90-system" / "harness" / "events" / f"{day}.{device_id()}.jsonl"
+        append_jsonl(shard, events)
+        atomic_json(marker, {"rows": len(rows), "updated_at": now_iso()})
+        counts.update(e["event"] for e in events)
+    update_usage(ops)
+    return dict(counts)
+
+
+def all_events(ops: Path, days: int | None = None) -> list[dict[str, Any]]:
+    cutoff = dt.date.today() - dt.timedelta(days=days or 36500)
+    result = []
+    for path in sorted((ops / "90-system" / "harness" / "events").glob("*.jsonl")):
+        try:
+            day = dt.date.fromisoformat(path.name[:10])
+        except ValueError:
+            continue
+        if day >= cutoff:
+            result.extend(load_jsonl(path))
+    return result
+
+
+def update_usage(ops: Path) -> dict[str, Any]:
+    counts = Counter(e.get("event") for e in all_events(ops))
+    usage = {
+        "schema": "self-harness-usage/v1",
+        "updated_at": now_iso(),
+        "skills": {"stream": {
+            "opportunities": counts["opportunity"],
+            "invoked": counts["invoked"],
+            "fulfilled": counts["fulfilled"],
+            "missed_triggers": counts["missed_trigger"],
+            "corrections": counts["correction"],
+        }},
+    }
+    atomic_json(ops / "90-system" / "harness" / "usage.json", usage)
+    return usage
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parents[3]
+
+
+def stream_skill_path() -> Path:
+    return repo_root() / "skills" / "stream" / "SKILL.md"
+
+
+def frontmatter_description(text: str) -> str:
+    match = re.search(r"(?m)^description: (.+)$", text)
+    return match.group(0) if match else ""
+
+
+def golden_metrics() -> dict[str, Any]:
+    fixture = Path(__file__).resolve().parents[1] / "assets" / "stream-routing.jsonl"
+    tp = fp = tn = fn = 0
+    for row in load_jsonl(fixture):
+        predicted = route_stream(str(row.get("text") or ""))[0] is not None
+        expected = bool(row.get("expected"))
+        tp += int(predicted and expected)
+        fp += int(predicted and not expected)
+        tn += int(not predicted and not expected)
+        fn += int(not predicted and expected)
+    precision = tp / (tp + fp) if tp + fp else 1.0
+    recall = tp / (tp + fn) if tp + fn else 1.0
+    return {"tp": tp, "fp": fp, "tn": tn, "fn": fn, "precision": precision, "recall": recall, "passed": fp == 0 and fn == 0}
+
+
+def review(args: argparse.Namespace) -> dict[str, Any]:
+    ops = expand(args.ops_home)
+    relevant = [e for e in all_events(ops, args.days) if e.get("event") == "missed_trigger" and e.get("skill") == "stream"]
+    by_route = Counter(e.get("route") for e in relevant)
+    result: dict[str, Any] = {"evidence": len(relevant), "routes": dict(by_route), "proposal": None}
+    independent_sessions = len({(e.get("surface"), e.get("session_id")) for e in relevant if e.get("session_id")})
+    result["independent_sessions"] = independent_sessions
+    if len(relevant) < args.threshold or independent_sessions < args.min_sessions:
+        return result
+    target = stream_skill_path()
+    original = target.read_text(encoding="utf-8")
+    old = frontmatter_description(original)
+    addition = ' Japanese trigger examples include "思いついた", "やりたいかも", "覚えておいて", "壁打ち", "タスクにして", and "今日何をやった".'
+    new = old + addition if addition not in old else old
+    if new == old:
+        result["note"] = "known trigger vocabulary is already declared; keep monitoring instead of emitting a no-op proposal"
+        return result
+    proposal_id = "HPR-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-stream-routing"
+    proposal = {
+        "schema": "self-harness-proposal/v1",
+        "id": proposal_id,
+        "created_at": now_iso(),
+        "status": "proposed",
+        "skill": "stream",
+        "category": "trigger",
+        "target": str(target),
+        "baseline_sha256": sha256_text(original),
+        "old_text": old,
+        "new_text": new,
+        "evidence_count": len(relevant),
+        "evidence_ids": [e.get("evidence_hash") for e in relevant[:20]],
+        "routes": dict(by_route),
+        "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
+        "replay": golden_metrics(),
+    }
+    path = ops / "90-system" / "harness" / "proposals" / f"{proposal_id}.json"
+    for existing in sorted(path.parent.glob("*.json")) if path.parent.exists() else []:
+        prior = read_json(existing, {})
+        if prior.get("status") == "proposed" and prior.get("baseline_sha256") == proposal["baseline_sha256"] and prior.get("category") == "trigger":
+            result["proposal"] = str(existing)
+            return result
+    atomic_json(path, proposal)
+    result["proposal"] = str(path)
+    return result
+
+
+def evaluate_proposal(args: argparse.Namespace) -> dict[str, Any]:
+    proposal = read_json(expand(args.proposal), {})
+    target = expand(proposal.get("target", "."))
+    current = target.read_text(encoding="utf-8") if target.is_file() else ""
+    metrics = golden_metrics()
+    result = {
+        "baseline_matches": bool(current) and sha256_text(current) == proposal.get("baseline_sha256"),
+        "replacement_present_once": current.count(proposal.get("old_text", "__missing__")) == 1,
+        "golden": metrics,
+    }
+    result["passed"] = all([result["baseline_matches"], result["replacement_present_once"], metrics["passed"]])
+    return result
+
+
+def run_validation(target: Path) -> tuple[bool, str]:
+    root = repo_root()
+    validator = Path.home() / ".codex" / "skills" / ".system" / "skill-creator" / "scripts" / "quick_validate.py"
+    commands = [["/usr/bin/python3", str(validator), str(target.parent)], [sys.executable, "-m", "unittest", "discover", "-s", "tests"]]
+    output = []
+    for command in commands:
+        proc = subprocess.run(command, cwd=root, text=True, capture_output=True)
+        output.append(proc.stdout + proc.stderr)
+        if proc.returncode:
+            return False, "\n".join(output)
+    return True, "\n".join(output)
+
+
+def apply_proposal(args: argparse.Namespace) -> dict[str, Any]:
+    proposal_path = expand(args.proposal)
+    proposal = read_json(proposal_path, {})
+    gate = evaluate_proposal(argparse.Namespace(proposal=str(proposal_path)))
+    if not gate["passed"]:
+        raise SystemExit(f"proposal gate failed: {json.dumps(gate, ensure_ascii=False)}")
+    target = expand(proposal["target"])
+    original = target.read_text(encoding="utf-8")
+    changed = original.replace(proposal["old_text"], proposal["new_text"], 1)
+    local = expand(args.local_root)
+    backup = local / "backups" / proposal["id"] / target.name
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(target, backup)
+    target.write_text(changed, encoding="utf-8")
+    ok, output = run_validation(target)
+    if not ok:
+        shutil.copy2(backup, target)
+        raise SystemExit("validation failed; restored backup\n" + output)
+    proposal.update({"status": "applied", "applied_at": now_iso(), "backup": str(backup), "applied_sha256": sha256_text(changed), "validation": output[-4000:]})
+    atomic_json(proposal_path, proposal)
+    atomic_json(local / "applications" / f"{proposal['id']}.json", proposal)
+    return {"applied": proposal["id"], "target": str(target), "backup": str(backup)}
+
+
+def rollback(args: argparse.Namespace) -> dict[str, Any]:
+    local = expand(args.local_root)
+    record_path = local / "applications" / f"{args.id}.json"
+    record = read_json(record_path, {})
+    if not record:
+        raise SystemExit(f"unknown application: {args.id}")
+    target = expand(record["target"])
+    current = target.read_text(encoding="utf-8")
+    if sha256_text(current) != record.get("applied_sha256"):
+        raise SystemExit("rollback conflict: target changed after application")
+    shutil.copy2(expand(record["backup"]), target)
+    record.update({"status": "rolled_back", "rolled_back_at": now_iso()})
+    atomic_json(record_path, record)
+    return {"rolled_back": args.id, "target": str(target)}
+
+
+def curate(args: argparse.Namespace) -> dict[str, Any]:
+    local = expand(args.local_root)
+    cutoff = dt.date.today() - dt.timedelta(days=args.days)
+    invoked = Counter()
+    for path in sorted((local / "normalized").glob("*.jsonl")):
+        try:
+            day = dt.date.fromisoformat(path.name[:10])
+        except ValueError:
+            continue
+        if day >= cutoff:
+            for turn in load_jsonl(path):
+                invoked.update(turn.get("skills", []))
+    skills = []
+    for skill_dir in sorted((repo_root() / "skills").iterdir()):
+        if skill_dir.is_dir() and (skill_dir / "SKILL.md").exists():
+            name = skill_dir.name
+            measured = name not in {"personal-ops"}
+            skills.append({"skill": name, "invocations": invoked[name], "candidate": measured and invoked[name] == 0, "action": "report-only", "measurement": "trajectory-skill-observation" if measured else "compatibility-alias"})
+    return {"schema": "self-harness-curation/v1", "days": args.days, "skills": skills}
+
+
+def install(args: argparse.Namespace) -> dict[str, Any]:
+    script = Path(__file__).resolve()
+    label = "com.ivymee.personal-ops-self-harness.daily"
+    agent = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
+    logdir = expand(args.local_root) / "logs"
+    logdir.mkdir(parents=True, exist_ok=True)
+    plist = f'''<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>{label}</string>
+<key>ProgramArguments</key><array><string>/usr/bin/python3</string><string>{script}</string><string>run</string><string>--local-root</string><string>{expand(args.local_root)}</string><string>--ops-home</string><string>{expand(args.ops_home)}</string></array>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>25</integer></dict>
+<key>RunAtLoad</key><true/><key>StandardOutPath</key><string>{logdir / 'daily.out.log'}</string><key>StandardErrorPath</key><string>{logdir / 'daily.err.log'}</string>
+</dict></plist>'''
+    agent.parent.mkdir(parents=True, exist_ok=True)
+    agent.write_text(plist, encoding="utf-8")
+    subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}", str(agent)], capture_output=True)
+    proc = subprocess.run(["launchctl", "bootstrap", f"gui/{os.getuid()}", str(agent)], text=True, capture_output=True)
+    return {"agent": str(agent), "loaded": proc.returncode == 0, "message": proc.stderr.strip()}
+
+
+def add_common(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--local-root", default="~/.local/share/personal-ops-harness")
+    parser.add_argument("--ops-home", default="~/personal-ops")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("collect"); add_common(p)
+    p.add_argument("--claude-root", default="~/.claude/projects"); p.add_argument("--codex-root", default="~/.codex/sessions"); p.add_argument("--lookback", type=int, default=3)
+    p = sub.add_parser("derive"); add_common(p); p.add_argument("--date")
+    p = sub.add_parser("review"); add_common(p); p.add_argument("--days", type=int, default=14); p.add_argument("--threshold", type=int, default=3); p.add_argument("--min-sessions", type=int, default=3)
+    p = sub.add_parser("evaluate"); p.add_argument("--proposal", required=True)
+    p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True)
+    p = sub.add_parser("rollback"); add_common(p); p.add_argument("--id", required=True)
+    p = sub.add_parser("curate"); add_common(p); p.add_argument("--days", type=int, default=30)
+    p = sub.add_parser("install"); add_common(p)
+    p = sub.add_parser("run"); add_common(p)
+    p.add_argument("--claude-root", default="~/.claude/projects"); p.add_argument("--codex-root", default="~/.codex/sessions"); p.add_argument("--lookback", type=int, default=3); p.add_argument("--review-days", type=int, default=14); p.add_argument("--threshold", type=int, default=3); p.add_argument("--min-sessions", type=int, default=3)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "collect": result = collect(args)
+    elif args.command == "derive": result = evaluate_recent(args)
+    elif args.command == "review": result = review(args)
+    elif args.command == "evaluate": result = evaluate_proposal(args)
+    elif args.command == "apply": result = apply_proposal(args)
+    elif args.command == "rollback": result = rollback(args)
+    elif args.command == "curate": result = curate(args)
+    elif args.command == "install": result = install(args)
+    elif args.command == "run":
+        collected = collect(args)
+        derived = evaluate_recent(argparse.Namespace(local_root=args.local_root, ops_home=args.ops_home, date=None))
+        reviewed = review(argparse.Namespace(ops_home=args.ops_home, local_root=args.local_root, days=args.review_days, threshold=args.threshold, min_sessions=args.min_sessions))
+        result = {"collected": collected, "derived": derived, "review": reviewed}
+    else: raise AssertionError(args.command)
+    print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

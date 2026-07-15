@@ -1,4 +1,6 @@
 interface:
-  display_name: "Personal Ops"
-  short_description: "Ideas, tasks, decisions, and daily reflection"
-  default_prompt: "Use $personal-ops to capture this thought and decide whether to keep exploring it or turn it into a task."
+  display_name: "Personal Ops (compatibility)"
+  short_description: "Compatibility alias for the Stream skill"
+  default_prompt: "Use $personal-ops as a compatibility alias and route this request through $stream."
+policy:
+  allow_implicit_invocation: false
