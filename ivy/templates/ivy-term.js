@@ -1,10 +1,20 @@
 /* ivy:ivy-term ── in-page xterm.js 端末(canonical 単一ソース)。
    VS Code / Cursor と同じ設計: xterm.js を workbench が in-page で所有し、/api/termws の
-   WebSocket が PTY(tmux attach)を配る。旧 ttyd + 別オリジン iframe を退役(2026-07-14)。
-   真実は依然 tmux session(host-owned)── この面は stateless view。
+   WebSocket が PTY を配る。旧 ttyd + 別オリジン iframe を退役(2026-07-14)。
    window.IvyTerm.mount(el, {name, cwd, claude}) が端末を貼り handle({dispose,fit,term,ws})を返す。
    claude=true は宣言的 workspace 端末で server に初回1回の `claude` spawn を要求する(/api/termws?claude=1)。
-   workbench の中央 term タブと ADE の terminal ペイン/floating が共用する(手写しコピー禁止)。 */
+   workbench の中央 term タブと ADE の terminal ペイン/floating が共用する(手写しコピー禁止)。
+
+   transport(de-tmux ── server と byte 単位で対になる。片側だけ変えない):
+   - 出力(binary): [8B BE u64 startOffset][payload]。renderedThrough = startOffset + payload 長を
+     term.write の callback(= 実際に描けた時点)で進める ── これが ACK の意味。
+   - ACK(text): {"t":"ack","through":N} を 64KiB 毎 + 30ms アイドルで返す(server の credit 解放)。
+   - hello(text): 接続直後に {"t":"hello","through":N} ── N は復元 checkpoint の renderedThrough(無ければ 0)。
+     server は through 以降の tail を replay する。
+   - 制御(text): {"t":"reset"} / {"t":"exit","code":N}。
+   - 入力(binary)/ resize(text {"t":"r","c","r"})。
+   リロード忠実性: sessionStorage['ivy-term-ckpt:<name>'] = {serialized, renderedThrough}
+   (serialize addon の吐く画面 + その時点の offset)。 */
 (function(){
   if (window.IvyTerm) return;
 
@@ -26,7 +36,8 @@
       var srcs = ['/vendor/xterm/xterm.js',            // Terminal を先に(addon が依存)
                   '/vendor/xterm/addon-fit.js',
                   '/vendor/xterm/addon-webgl.js',
-                  '/vendor/xterm/addon-unicode11.js'];  // Unicode 11 幅表(全角/曖昧幅の桁ズレ是正)
+                  '/vendor/xterm/addon-unicode11.js',   // Unicode 11 幅表(全角/曖昧幅の桁ズレ是正)
+                  '/vendor/xterm/addon-serialize.js'];  // 画面を ESC 列へ書き戻す(リロード復元の checkpoint)
       function restore(){ window.define = savedDefine; }
       function step(i){
         if (i >= srcs.length){ restore(); res(window.Terminal); return; }
@@ -73,6 +84,11 @@
         term.loadAddon(uni11);
         term.unicode.activeVersion = '11';     // 幅計算を Unicode 11 表へ(全角/East Asian Ambiguous)
       } catch(e){ /* unicode11 未取得 → 既定の幅表のまま */ }
+      var serializeAddon = null;
+      try {                                    // 画面 → ESC 列(checkpoint 用・無ければ復元を諦めるだけ)
+        serializeAddon = new window.SerializeAddon.SerializeAddon();
+        term.loadAddon(serializeAddon);
+      } catch(e){ serializeAddon = null; }
       term.open(el);
       var webgl = null;
       try {                                    // GPU レンダラ(Cursor 相当の滑らかさ)── 不可なら既定へ
@@ -110,31 +126,140 @@
         return true;
       });
 
+      // ── checkpoint 復元。リロードは同じ name の画面を継ぐ: 保存済み ESC 列を書き戻し、
+      // その時点の renderedThrough を hello に載せる(server はその先の tail だけ replay する)。
+      var CKPT_KEY = 'ivy-term-ckpt:' + name;
+      var renderedThrough = 0;                 // 「描き終えた」byte 数 ── ACK と hello の単位
+      try {
+        var raw = sessionStorage.getItem(CKPT_KEY);
+        if (raw){
+          var ck = JSON.parse(raw);
+          if (ck && typeof ck.renderedThrough === 'number'){
+            if (ck.serialized) term.write(ck.serialized);
+            renderedThrough = ck.renderedThrough;
+          }
+        }
+      } catch(e){ renderedThrough = 0; /* 壊れた checkpoint → 素で開く(server が全部 replay) */ }
+      // 連番検査は renderedThrough でなく専用のカウンタで見る。renderedThrough は write の callback
+      // (非同期・xterm が batch する)でしか進まないので、credit の許す限り server が連投した2枚目は
+      // 1枚目の callback より先に着く ── renderedThrough と突き合わせると健全な接続を seq で切る。
+      // expectedOffset は parse 時に同期で進む「受け取った所まで」。ACK は renderedThrough のまま。
+      var expectedOffset = renderedThrough;
+
+      var ckptTimer = null;
+      function saveCheckpoint(){
+        if (ckptTimer){ clearTimeout(ckptTimer); ckptTimer = null; }
+        if (handle.disposed || !serializeAddon) return;
+        try {
+          sessionStorage.setItem(CKPT_KEY, JSON.stringify({
+            serialized: serializeAddon.serialize(), renderedThrough: renderedThrough
+          }));
+        } catch(e){ /* quota / serialize 失敗 → 次回は素で開くだけ(無害) */ }
+      }
+      function scheduleCheckpoint(){           // 出力が落ち着いてから1回(1frame 毎に serialize しない)
+        if (ckptTimer) clearTimeout(ckptTimer);
+        ckptTimer = setTimeout(saveCheckpoint, 400);
+      }
+      // 離脱経路は debounce を待てない ── hidden / pagehide で即座に焼く(bfcache/タブ切替/閉じ)。
+      var onHidden = function(){ if (document.visibilityState === 'hidden') saveCheckpoint(); };
+      document.addEventListener('visibilitychange', onHidden);
+      window.addEventListener('pagehide', saveCheckpoint);
+      handle._detachCkpt = function(){
+        document.removeEventListener('visibilitychange', onHidden);
+        window.removeEventListener('pagehide', saveCheckpoint);
+        if (ckptTimer){ clearTimeout(ckptTimer); ckptTimer = null; }
+      };
+
       var proto = location.protocol === 'https:' ? 'wss' : 'ws';
       // opts.claude=true ── 宣言的 workspace 端末: server が session 初回確保時に cwd で `claude` を1回投入する
       // (name=main は server 側で常に投入・ここでは非 main の workspace 端末が明示要求する経路)。
+      // token: server がページに注入する global。無ければ付けない(検査は server 側の責務)。
+      var tok = window.__IVY_WS_TOKEN;
       var url = proto + '://' + location.host + '/api/termws?name=' + encodeURIComponent(name)
               + (opts.cwd ? '&cwd=' + encodeURIComponent(opts.cwd) : '')
-              + (opts.claude ? '&claude=1' : '');
+              + (opts.claude ? '&claude=1' : '')
+              + (tok ? '&token=' + encodeURIComponent(tok) : '');  // leak-ok ── 値でなく実行時 global の参照
       var ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';
       handle.ws = ws;
       var enc = new TextEncoder();
 
-      function sendResize(){                   // fit で cols/rows を実寸へ → tmux が window-size latest で追従
+      function sendResize(){                   // fit で cols/rows を実寸へ → server が PTY を追従させる
         if (handle.disposed) return;
         try { fitAddon.fit(); } catch(e){}
         if (ws.readyState === 1) ws.send(JSON.stringify({ t:'r', c: term.cols, r: term.rows }));
       }
       handle.fit = sendResize;
 
-      ws.onopen = function(){ sendResize(); term.focus(); };
+      // ── ACK(backpressure)。server は credit を握り、こちらが「描けた」と言った分だけ流す。
+      // 送る閾値は 2つ: 64KiB 溜まったら即・出力が 30ms 止んだら trailing timer で(最後の小片が
+      // credit を返さず固まるのを防ぐ)。連続ストリーム中は timer が伸び続けるが 64KiB 側が回す。
+      var ACK_BYTES = 64 * 1024, ACK_IDLE_MS = 30;
+      var lastAckSent = renderedThrough;       // 復元時は checkpoint 値が起点(0 から数え直さない)
+      var ackTimer = null;
+      function sendAck(){
+        if (ackTimer){ clearTimeout(ackTimer); ackTimer = null; }
+        if (handle.disposed || ws.readyState !== 1) return;
+        if (renderedThrough <= lastAckSent) return;
+        ws.send(JSON.stringify({ t:'ack', through: renderedThrough }));
+        lastAckSent = renderedThrough;
+      }
+      function afterRender(){
+        if (renderedThrough - lastAckSent >= ACK_BYTES){ sendAck(); return; }
+        if (ackTimer) clearTimeout(ackTimer);
+        ackTimer = setTimeout(sendAck, ACK_IDLE_MS);
+      }
+
+      var resetPending = false;                // {"t":"reset"} を受けた ── 次の出力 frame が食う
+      function onControl(text){
+        var m = null;
+        try { m = JSON.parse(text); } catch(e){ return; }
+        if (!m || !m.t) return;
+        if (m.t === 'reset'){
+          try { term.reset(); } catch(e){}
+          resetPending = true;                 // offset の飛びを次 frame で許す印
+        } else if (m.t === 'exit'){
+          term.write('\r\n\x1b[2m[process exited: ' + m.code + ']\x1b[0m\r\n');
+          saveCheckpoint();                    // 閉じない ── buffer は読めるまま残す
+        }
+      }
+
+      ws.onopen = function(){
+        ws.send(JSON.stringify({ t:'hello', through: renderedThrough }));
+        sendResize(); term.focus();
+      };
       ws.onmessage = function(ev){
-        if (typeof ev.data === 'string') term.write(ev.data);
-        else term.write(new Uint8Array(ev.data));
+        if (typeof ev.data === 'string'){ onControl(ev.data); return; }
+        var buf = ev.data;
+        if (!buf || buf.byteLength < 8) return;          // header 未満 = 出力 frame でない
+        var dv = new DataView(buf);
+        // BE u64 を 2つの u32 で読む(offset は実用上 2^53 未満 ── Number で足りる)。
+        var startOffset = dv.getUint32(0, false) * 4294967296 + dv.getUint32(4, false);
+        var payload = new Uint8Array(buf, 8);
+        if (startOffset !== expectedOffset){
+          if (!resetPending){                             // 連続性が切れた = 取りこぼし。黙って描かない。
+            try { ws.close(1011, 'seq'); } catch(e){}
+            return;
+          }
+          try { term.reset(); } catch(e){}                // reset 直後の飛びは正当 ── 新しい原点として受ける
+          renderedThrough = startOffset;
+          lastAckSent = startOffset;                      // ACK の起点も原点へ(差分が負に振れない)
+        }
+        resetPending = false;
+        var end = startOffset + payload.byteLength;
+        expectedOffset = end;                             // 受領は同期で進む(描画待ちしない)
+        term.write(payload, function(){                   // callback = 画面に出た時点 → ここで初めて進む
+          renderedThrough = end;
+          afterRender();
+          scheduleCheckpoint();
+        });
       };
       ws.onclose = function(){
-        if (!handle.disposed) term.write('\r\n\x1b[2m[端末が切れました ── タブを開き直すと再接続]\x1b[0m\r\n');
+        if (ackTimer){ clearTimeout(ackTimer); ackTimer = null; }
+        if (!handle.disposed){
+          saveCheckpoint();
+          term.write('\r\n\x1b[2m[端末が切れました ── タブを開き直すと再接続]\x1b[0m\r\n');
+        }
       };
       // 日本語 IME の二重入力対策(Phase 4)── 変換中(compositionstart〜compositionend)は onData を
       // PTY へ流さない。確定文字列は xterm 自身が compositionend で onData に1回だけ流すので、それだけを送る。
@@ -165,6 +290,7 @@
 
     handle.dispose = function(){
       handle.disposed = true;
+      try { handle._detachCkpt && handle._detachCkpt(); } catch(e){}
       try { handle.ro && handle.ro.disconnect(); } catch(e){}
       try { handle.ws && handle.ws.close(); } catch(e){}
       try { handle.term && handle.term.dispose(); } catch(e){}
