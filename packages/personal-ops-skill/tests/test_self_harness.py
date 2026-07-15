@@ -560,6 +560,60 @@ print(json.dumps(result, sort_keys=True))
         self.assertEqual("asked", asked["delivery_state"])
         self.assertEqual(str(self.target.resolve()), asked["proposal"]["target"])
 
+    def test_missing_and_malformed_targets_keep_stable_question_identity(self):
+        cases = {
+            "missing": {key: value for key, value in self.proposal().items() if key != "target"},
+            "empty": self.proposal(target=""),
+            "object": self.proposal(target={"path": str(self.target)}),
+            "list": self.proposal(target=[str(self.target)]),
+        }
+
+        for name, proposal in cases.items():
+            with self.subTest(name=name):
+                local = self.local / name
+                proposal_path = self.write_proposal(proposal)
+                first = POLICY.process_proposal(
+                    proposal_path, canonical_root=self.repo, local_root=local
+                )
+                repeated = POLICY.process_proposal(
+                    proposal_path, canonical_root=self.repo, local_root=local
+                )
+
+                self.assertEqual("ask", first["decision"])
+                self.assertIn("missing_target", first["risk_reasons"])
+                if name in {"object", "list"}:
+                    self.assertIn("malformed_target", first["risk_reasons"])
+                self.assertEqual("no_op", repeated["decision"])
+                self.assertEqual("duplicate", repeated["reason"])
+                with self.assertRaisesRegex(ValueError, "invalid proposal transition"):
+                    POLICY.transition_proposal(local, first["dedup_key"], "applied")
+                asked = POLICY.transition_proposal(local, first["dedup_key"], "asked")
+                rejected = POLICY.transition_proposal(local, first["dedup_key"], "rejected")
+
+                self.assertEqual("", asked["proposal"]["target"])
+                self.assertEqual("rejected", rejected["delivery_state"])
+
+    def test_malformed_json_proposal_can_be_asked_and_rejected(self):
+        proposal_path = self.root / "malformed-proposal.json"
+        proposal_path.write_text("{not json", encoding="utf-8")
+
+        first = POLICY.process_proposal(
+            proposal_path, canonical_root=self.repo, local_root=self.local
+        )
+        repeated = POLICY.process_proposal(
+            proposal_path, canonical_root=self.repo, local_root=self.local
+        )
+
+        self.assertEqual("ask", first["decision"])
+        self.assertIn("missing_target", first["risk_reasons"])
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("duplicate", repeated["reason"])
+        with self.assertRaisesRegex(ValueError, "invalid proposal transition"):
+            POLICY.transition_proposal(self.local, first["dedup_key"], "applied")
+        POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+        rejected = POLICY.transition_proposal(self.local, first["dedup_key"], "rejected")
+        self.assertEqual("rejected", rejected["delivery_state"])
+
     def test_ignored_untracked_skill_manifest_is_not_managed(self):
         ignored = self.repo / "skills" / "ignored" / "SKILL.md"
         ignored.parent.mkdir(parents=True)

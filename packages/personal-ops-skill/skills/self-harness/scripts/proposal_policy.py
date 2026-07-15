@@ -565,9 +565,10 @@ def process_proposal(
 
         history.append({"state": "pending", "at": now_iso(), "evidence_key": classified["evidence_key"]})
         stored_proposal = dict(classified["proposal"])
-        stored_proposal["target"] = str(
-            _resolved_target(stored_proposal["target"], canonical_root)
-        )
+        if stored_proposal["target"]:
+            stored_proposal["target"] = str(
+                _resolved_target(stored_proposal["target"], canonical_root)
+            )
         record = {
             "schema": STATE_SCHEMA,
             "dedup_key": classified["dedup_key"],
