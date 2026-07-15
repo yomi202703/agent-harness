@@ -1090,6 +1090,10 @@
     setMode(mode);
   }
   function renderTabBody(tab){
+    // heal-on-open: fetch 失敗による external fallback(下の catch が type を恒久書換)は、拡張子的に
+    // 本当は external でない限り、タブ生成/復元のたびに正しい type へ戻して再 fetch させる(RESTORE
+    // 経由で粘着していた個体もここで治る ── bugs/2026-07-16_external-fallback-sticky.md)。
+    if (tab.type === 'external' && classifyFile(tab.title) !== 'external') tab.type = classifyFile(tab.title);
     var el = document.createElement('div');
     el.className = 'tab-body';
     el.style.display = 'none';
@@ -1585,6 +1589,7 @@
     }
     var lf = findLeafOf(key);
     delete tabs[key];
+    if (previewKey === key) previewKey = null;   // 掃除漏れの一般解 ── closeTab で閉じる key はどの経路でも previewKey から外す
     if (lf) {
       var i = lf.ts.indexOf(key);
       lf.ts.splice(i, 1);
@@ -1614,6 +1619,9 @@
     }
     var type = classifyFile(name);
     var key = 'file:' + path;
+    // heal-on-open: 既存タブが fetch 失敗由来の external 固着なら閉じて再オープン(= 再 fetch)。
+    // renderTabBody 側と同じ判定式(bugs/2026-07-16_external-fallback-sticky.md)。
+    if (tabs[key] && tabs[key].type === 'external' && type !== 'external') closeTab(key);
     if (line && tabs[key]) tabs[key]._gotoLine = line;   // 既存タブなら行だけ更新
     if (opts.preview && !tabs[key]){
       if (previewKey && tabs[previewKey] && previewKey !== key) closeTab(previewKey);   // 既存 preview を閉じて再利用
