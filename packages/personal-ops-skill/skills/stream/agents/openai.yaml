@@ -1,0 +1,4 @@
+interface:
+  display_name: "Stream"
+  short_description: "Ideas, tasks, decisions, and daily reflection"
+  default_prompt: "Use $stream to capture this thought and decide whether to keep exploring it or turn it into a task."

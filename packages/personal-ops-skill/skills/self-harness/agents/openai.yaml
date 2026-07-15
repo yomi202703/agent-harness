@@ -1,0 +1,4 @@
+interface:
+  display_name: "Self Harness"
+  short_description: "Improve skills from Codex and Claude trace evidence"
+  default_prompt: "Use $self-harness to evaluate recent agent traces and propose a reversible skill improvement."
