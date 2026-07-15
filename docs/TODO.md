@@ -1,6 +1,5 @@
 # Active
 
-- P0: Run transactional mac-main cutover and fresh-process Claude/Codex discovery probes.
 - P1: Add a private remote and verify clone, fast-forward sync, render, install, and rollback on the second PC.
 
 # Deferred

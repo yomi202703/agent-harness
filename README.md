@@ -19,6 +19,11 @@ private datasets stay outside this repository. Protected ignored state such as
 skill `_dev/` remains on disk inside the canonical skill and is checked before
 any runtime replacement.
 
+Codex CLI `0.144.4` or newer is required. Version `0.139.0` was observed to load
+the generated hook configuration without executing it and to reject models
+accepted by the current configuration. `probe --check-binaries` enforces this
+minimum.
+
 ## Commands
 
 ```sh

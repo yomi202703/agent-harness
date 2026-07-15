@@ -24,6 +24,7 @@ from skillctl import Manager, SkillError, expand_path, lexists
 GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "not-managed"}
 MCP_BEGIN = "# BEGIN agent-harness managed MCP"
 MCP_END = "# END agent-harness managed MCP"
+MIN_CODEX_VERSION = (0, 144, 4)
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,13 @@ def replace_managed_mcp_block(text: str, block: str) -> str:
         return stripped + ("\n" if stripped else "")
     suffix = f"{MCP_BEGIN}\n{block.rstrip()}\n{MCP_END}\n"
     return (stripped + "\n\n" if stripped else "") + suffix
+
+
+def parse_semantic_version(text: str) -> tuple[int, int, int] | None:
+    match = re.search(r"\b(\d+)\.(\d+)\.(\d+)\b", text)
+    if not match:
+        return None
+    return tuple(int(part) for part in match.groups())
 
 
 class HarnessManager:
@@ -419,6 +427,18 @@ class HarnessManager:
                 result = subprocess.run([command, "--version"], text=True, capture_output=True, check=False)
                 if result.returncode:
                     failures.append(f"{command} --version failed")
+                    continue
+                if command == "codex":
+                    version = parse_semantic_version(result.stdout + result.stderr)
+                    if version is None:
+                        failures.append("could not parse codex version")
+                    elif version < MIN_CODEX_VERSION:
+                        required = ".".join(str(part) for part in MIN_CODEX_VERSION)
+                        actual = ".".join(str(part) for part in version)
+                        failures.append(
+                            f"codex {actual} is older than required {required}; "
+                            "upgrade Codex so hooks and configured models work"
+                        )
         return failures
 
 

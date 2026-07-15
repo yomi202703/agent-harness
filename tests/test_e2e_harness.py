@@ -18,6 +18,13 @@ SPEC.loader.exec_module(harnessctl)
 
 
 class HarnessE2ETest(unittest.TestCase):
+    def test_semantic_version_parser_handles_cli_output(self):
+        self.assertEqual(
+            harnessctl.parse_semantic_version("codex-cli 0.144.4"),
+            (0, 144, 4),
+        )
+        self.assertIsNone(harnessctl.parse_semantic_version("codex unknown"))
+
     def test_real_repo_installs_probes_and_rolls_back_in_isolated_home(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
