@@ -27,7 +27,7 @@
 
 刺しは配信元の `/save` へ相対 POST で戻り、その server の ROOT 配下しか書けない。よって view も write-back も repo 分離が構造で保証されている ── 別 repo の workspace へ落ちることはない。
 
-集約(:8090 の workbench が lsof で他 repo の view を iframe 表示する層・aggregation.md)は display 専用。全 repo が並んで見えても、刺しの宛先は「その view を配信している server」であって選択中 repo ではない。
+集約(:8090 の workbench が lsof で他 repo の view を iframe 表示する層・aggregation.md)は display 専用。全 repo が並んで見えても、刺しの宛先は常に「その view を配信している server」── 窓の側で repo を選ぶ概念は無い(repo 切替は 2026-07-15 に退役)。
 
 かつてここには「起こす宛先=どのセッションか」という難所があり、cross-repo で他 repo の刺しを横取りする傷を生んだ(bugs/2026-07-07_cross-repo-watcher-wake.md)。起こす層ごと消えたので、その難所も消えた。
 
