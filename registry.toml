@@ -67,12 +67,32 @@ targets = ["claude", "codex"]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
 
+[skills.pattern-coach]
+source = "packages/personal-ops-skill/skills/pattern-coach"
+targets = ["claude", "codex"]
+
+[skills.personal-ops]
+source = "packages/personal-ops-skill/skills/personal-ops"
+targets = ["claude", "codex"]
+
 [skills.recall]
 source = "skills/recall"
 targets = ["claude", "codex"]
 
 [skills.rika-chan]
 source = "skills/rika-chan"
+targets = ["claude", "codex"]
+
+[skills.self-harness]
+source = "packages/personal-ops-skill/skills/self-harness"
+targets = ["claude", "codex"]
+
+[skills.self-model]
+source = "packages/personal-ops-skill/skills/self-model"
+targets = ["claude", "codex"]
+
+[skills.stream]
+source = "packages/personal-ops-skill/skills/stream"
 targets = ["claude", "codex"]
 
 [skills.teardown]

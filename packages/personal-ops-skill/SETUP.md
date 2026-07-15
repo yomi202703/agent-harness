@@ -1,6 +1,6 @@
-# personal-ops-skill setup
+# personal-ops package setup
 
-This repository supplies four canonical skills to Codex and Claude Code:
+This package lives inside `~/Projects/agent-skills` and supplies four canonical skills to Codex and Claude Code:
 
 - `stream`: ideas, walling, commitments, decisions, and reviews;
 - `self-model`: evidence-gated recurring user tendencies;
@@ -11,30 +11,27 @@ This repository supplies four canonical skills to Codex and Claude Code:
 
 ## First machine
 
-Create a private remote, then publish the repository:
+Create a private remote for the parent repository, then publish it:
 
 ```sh
-cd ~/Projects/personal-ops-skill
-git remote add origin https://github.com/<github-user>/personal-ops-skill.git
+cd ~/Projects/agent-skills
+git remote add origin https://github.com/<github-user>/agent-skills.git
 git push -u origin main
 ```
 
-Install links for both agent surfaces:
+Install links through the parent repository's transactional manager:
 
 ```sh
-for base in ~/.codex/skills ~/.claude/skills; do
-  mkdir -p "$base"
-  for skill in stream self-model pattern-coach self-harness personal-ops; do
-    ln -sfn ~/Projects/personal-ops-skill/skills/$skill "$base/$skill"
-  done
-done
+cd ~/Projects/agent-skills
+python3 scripts/skillctl.py install stream self-model pattern-coach self-harness personal-ops \
+  --replace --retire-legacy
 ```
 
 Install the scheduled collectors on macOS:
 
 ```sh
-python3 ~/Projects/personal-ops-skill/skills/self-model/scripts/install_automation.py install
-python3 ~/Projects/personal-ops-skill/skills/self-harness/scripts/self_harness.py install
+python3 ~/Projects/agent-skills/packages/personal-ops-skill/skills/self-model/scripts/install_automation.py install
+python3 ~/Projects/agent-skills/packages/personal-ops-skill/skills/self-harness/scripts/self_harness.py install
 ```
 
 Follow `skills/stream/references/hooks.md` to install Claude Code lifecycle hooks. Substitute the local absolute user path and a stable device name.
@@ -45,8 +42,8 @@ Clone the private repository and recreate the links and automations locally:
 
 ```sh
 mkdir -p ~/Projects
-git clone https://github.com/<github-user>/personal-ops-skill.git ~/Projects/personal-ops-skill
-cd ~/Projects/personal-ops-skill
+git clone https://github.com/<github-user>/agent-skills.git ~/Projects/agent-skills
+cd ~/Projects/agent-skills
 ```
 
 Run the same link and installation commands from the first-machine section. Use a different stable device name. Each device writes its own shard; sync `~/personal-ops` through the chosen private transport, but keep `~/.local/share/personal-ops-*` machine-local.
@@ -54,9 +51,9 @@ Run the same link and installation commands from the first-machine section. Use 
 ## Verify
 
 ```sh
-readlink ~/.codex/skills/stream
+readlink ~/.agents/skills/stream
 readlink ~/.claude/skills/stream
-python3 -m unittest discover -s ~/Projects/personal-ops-skill/tests
+python3 -m unittest discover -s ~/Projects/agent-skills/packages/personal-ops-skill/tests
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-model.daily
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-harness.daily
 ```
