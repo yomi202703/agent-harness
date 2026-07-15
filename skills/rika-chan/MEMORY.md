@@ -42,3 +42,20 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
 - このrepoは独立skill群の集合でrootのPython/Node manifestを持たない。deadcode検出器は候補抽出に使い、HTTP handler、parser callback、unittest lifecycleはframework到達点として保持する。
 - Yolo helperは一時git repoから `sdd-workspace`、`task-brief`、`review-package` を順に実行すると副作用をrepo外へ隔離して検証できる。
+
+## plan 台帳(Ivy)
+
+- `_dev/plan/` に決着印の規律が無い。plan は durable な役なので消さず、冒頭かphase 見出しに現況(完了/棄却/実行不能)を書く。判定は必ずオラクルで裏を取る ── 実装の有無を grep し、decisions が退役を確認しているかを見る。
+- 決着印が無いまま残っている plan(オラクル未取得): bottom-terminal-panel / files-tree-vscode / tauri-migration。
+- plan → TODO の切り出しが落ちると、決まっている物が実行されないまま凍る。conversation-1screen Phase 0(起床層の退役)が数時間そうなっていた。plan に書いてあるのに TODO に無い phase は doc-sync で拾う。
+
+## 自分が書いた指示 doc(最大の盲点)
+
+- 退役や撤去を記録した直後の session は、その頭のまま SKILL.md / CLAUDE.md / reference へ履歴を書く。`(gen=N)` の版スタンプ、「かつて…」「時代の…」「N に退役した」が出る。指示 doc は前向きの命令で、理由は decisions と architecture が持つ。
+- 走行のたびに自分の当日編集へ detector を当てる: `grep -n 'gen=[0-9]\|20[0-9][0-9]-[0-9][0-9]\|かつて\|時代\|退役' <触った SKILL.md と reference/*.md>`。
+- em-dash も自分が新規に書いた題で出る。既存の H1 に在る em-dash は書き換えず surface へ。
+
+## Ivy の残骸の形
+
+- 撤去した機構は、コメントより先に「人に見える面」に残る。空中央のヒント(CENTER_EMPTY)・バナー文言・view に焼き込まれた文字列。残骸は黙って腐るのでなく、人へ退役済みの操作を教える。
+- 焼き込み済み view は `python3 scripts/rebake.py <view>` で刺し層を焼き直さないと古い文言が残る。narrative/ は凍結なので触らない。
