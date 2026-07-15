@@ -1,9 +1,8 @@
 # Active
 
-- P1: Create GitHub private remotes for agent-harness, tabby-claude-status, pdftomd, and 産業関係論_試行問題集 after per-repo secret scans; verify agent-harness fresh clone renders (plan: second-machine-transport phase 1).
-- P1: Push lab_akatsuki_pipeline's two ahead commits and reconcile ai-wiki-skill's diverged history, local 16 versus origin 19 (plan: phase 2).
-- P1: Owner-assisted: join Mac and the always-on desktop to one tailnet, then stand up desktop bare repos for personal-ops, personal-recommender, and recall (plan: phases 3-4).
+- P1: Owner-assisted: join Mac and the always-on desktop to one tailnet, then stand up desktop bare repos for personal-ops, personal-recommender, recall, and pdftomd (plan: phases 3-4).
 - P1: Verify clone, fast-forward sync, render, and doctor on a second environment (plan: phase 5; full Windows install verification stays W1).
+- P2: Decide whether agent-harness's sole branch migrate-agent-skills should be renamed to main before the second machine clones it [owner decides].
 
 # Deferred
 

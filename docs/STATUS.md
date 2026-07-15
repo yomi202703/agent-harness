@@ -1,11 +1,14 @@
 # Current status
 
+- Fleet transport phases 1-2 are done (2026-07-16): every ~/Projects repo that may sit on a third-party server has a private remote and is ahead 0 (agent-harness, tabby-claude-status, industrial-relations-problem-set, ai-wiki-skill new; consult-cockpit, mcp_v2, lab_akatsuki_pipeline hygiene-checked). The personal-data tier (personal-ops, personal-recommender, recall, pdftomd) awaits the desktop bare-repo tier over Tailscale, phases 3-4. An independent post-run audit approved the batch.
+- This repo's GitHub remote is private; its only branch, and therefore the GitHub default, is named migrate-agent-skills.
+
 - Exact Claude global guidance, seven typed agents, and twenty-six skills are shared with Codex through generated adapters.
 - One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
 - Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
 - The `~/.claude` surface carries no competing config system. The anywhere-agents template applied during the research sweep was removed, leaving only owner hooks and harness-managed personal-ops hooks.
 - The statusLine and the cross-agent quota command are harness-managed surfaces sharing one module, which owns both sides of the rate-limits cache contract. The superseded bash statusline and its SwiftBar reader are gone.
-- That quota code is Apache-2.0 anywhere-agents, admitted by the accidental bootstrap rather than chosen. It is kept, and both files carry a provenance line naming upstream. The rule for absorbed code is one such line and nothing more: git holds the diff, and a record of local changes would rot on the next edit. Attribution is housekeeping rather than obligation, since the repo has no remote and is never published.
+- That quota code is Apache-2.0 anywhere-agents, admitted by the accidental bootstrap rather than chosen. It is kept, and both files carry a provenance line naming upstream. The rule for absorbed code is one such line and nothing more: git holds the diff, and a record of local changes would rot on the next edit. Attribution lines are kept; as of 2026-07-16 the repo is published to a private GitHub remote, so they are carrying weight rather than being pure housekeeping.
 - `env` and `statusLine` are declared in `harness/config/settings.toml` and owned outright, so audit reports drift on either. `permissions` and the keys the Claude UI writes stay undeclared and are rejected at render. Undeclared territory is what let the accidental bootstrap sit unnoticed for forty minutes.
 - The origin of anything from outside the repo is recorded in `_dev/sources.md` under the `sources` role: what it is, where it came from, and whether it was borrowed or passed over.
 - Generated agent config is gated at 16384 bytes per file, because every byte loads into every session permanently.

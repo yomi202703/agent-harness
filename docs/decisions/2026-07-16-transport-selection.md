@@ -48,3 +48,36 @@ never drives routing — only the privacy line does. ai-wiki-skill was found
 diverged (local ahead 16, origin ahead 19), which gets its own reconcile
 step rather than a blind push. Plan updated in place:
 `_dev/plan/second-machine-transport.md`.
+
+## 2026-07-16 (phases 1-2 executed)
+
+Phases 1 and 2 ran to completion and an independent read-only audit approved
+the batch. Outcomes worth their own record:
+
+- Four private repositories were created and pushed: agent-harness (sole
+  branch migrate-agent-skills, which is therefore the GitHub default),
+  tabby-claude-status, industrial-relations-problem-set (ASCII remote name
+  for 産業関係論_試行問題集), and ai-wiki-skill. Every ~/Projects repo with a
+  remote now stands at ahead 0 with other sessions' dirty files preserved.
+- pdftomd was rerouted from GitHub to the desktop tier: its content is a
+  third-party lecturer's slide decks and lecture transcripts, so the plan's
+  re-routing branch applied. It joins personal-ops, personal-recommender,
+  and recall in phase 4.
+- The ai-wiki-skill "divergence" was a mistaken remote, not a divergence:
+  local held the skill history, origin held the content vault whose live
+  clone is ~/ai-wiki. The owner approved detaching origin and standing up a
+  dedicated ai-wiki-skill repository; the vault was left untouched.
+- The rika-chan pre-push leak-check false-positived on the exact commit that
+  untracks a leaky file, because it scans the working-tree copy of every
+  path in the push diff and deletions leave a surviving local file. Fixed by
+  scoping the scan with --diff-filter=d in the canonical template and the
+  lab_akatsuki installed copy (commit b7f1b71); the lab push then passed the
+  gate legitimately. Scar lesson: a gate that reads the working tree must
+  exclude paths the push removes, or it blocks precisely the cleanup commits
+  the gate exists to encourage.
+- Process note: the permission layer twice refused to let delegated workers
+  act on relayed approval (hook bypass, then remote detach), because the
+  owner's consent was visible only in the main session. The final
+  authorization-bound steps ran in the main loop after explicit
+  AskUserQuestion approval; the delegation exception is recorded in the run
+  ledger.
