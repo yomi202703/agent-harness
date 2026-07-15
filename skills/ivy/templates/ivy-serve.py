@@ -46,12 +46,6 @@
 #                               addon-unicode11.js / xterm.css を fetch
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
-#   GET  /api/lavish?name=      この server の view を lavish-axi session として立て URL を返す
-#                               ((c) 決着 2026-07-08 ── 1枚の view の刺し loop を外部 MIT CLI に委ねる口。
-#                               :4387 直 POST を先に試し、落ちていれば npx spawn にフォールバック)
-#   GET  /api/lavishpresence?name=  その view の lavish session の agent presence を SSE 覗き読みで返す
-#                               ({"presence": listening|working|waiting|ended|none} ── CORS 回避のプロキシ)
-#   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
 #   GET  /api/termws?name=<slug>&token=<t> WebSocket 端末。in-page xterm.js(VS Code/Cursor 設計)へ PTY を配る。
 #                               認証(必須): loopback + 厳密 Origin/Host(localhost|127.0.0.1:PORT)+ 起動 token
 #                               (window.__IVY_WS_TOKEN・欠落 Origin は 403)。端末は de-tmux 一本
@@ -91,8 +85,6 @@
 #                               HOME 配下・自分/子孫へは不可・同名は 409
 #   POST /api/copy               {src,destDir,name?} src を destDir 直下へコピー(⌘C⌘V・複製。dir は再帰)。同名は 409
 #   POST /api/newentry           {dir,name,kind:file|dir} 空ファイル/フォルダを新規作成(同名は 409)
-#   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
-#   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
 #   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)。
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
@@ -100,8 +92,8 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。/api/savefile は HOME 全体の実在テキスト
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
-import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
-import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, html as htmllib
+import http.server, json, hashlib, os, sys, urllib.parse
+import subprocess, re, base64, time, mimetypes, difflib, shutil, glob, zipfile, html as htmllib
 import threading, struct                                # WS フレームの組み立て(PTY 本体は terminal.py)
 import secrets, hmac, atexit                            # 端末の token 認証 + shutdown
 import fnmatch                                          # .ivyignore の glob 照合
@@ -157,17 +149,6 @@ def _term_on_exit(name, code):
 WS_TOKEN = secrets.token_urlsafe(32)
 EXPECTED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 EXPECTED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
-
-# lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
-LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
-def port_listening(port):
-    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(0.2)
-    try:
-        return s.connect_ex(("127.0.0.1", port)) == 0
-    finally:
-        s.close()
-
 
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
@@ -247,17 +228,15 @@ def view_gen_ok(path):
         return False
     return int(m.group(1)) == gen
 
-def resolve_md(src: str, must_exist: bool = True):
-    """ROOT 配下の .md に解決できれば絶対パスを返す。だめなら None。
-    must_exist=False は chatappend 用(agent-chat.md の初回作成)── 親ディレクトリの実在は要求する。"""
+def resolve_md(src: str):
+    """ROOT 配下の実在する .md に解決できれば絶対パスを返す。だめなら None。
+    新規作成は許さない(must_exist=False の枝は chatappend 専用だった ── gen=17 で口ごと退役)。"""
     if not src or not src.endswith(".md"):
         return None
     path = os.path.realpath(os.path.join(ROOT, src))
     if not path.startswith(os.path.realpath(ROOT) + os.sep):
         return None
-    if must_exist and not os.path.isfile(path):
-        return None
-    if not must_exist and not os.path.isdir(os.path.dirname(path)):
+    if not os.path.isfile(path):
         return None
     return path
 
@@ -1031,12 +1010,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._viewdiff(qs)
         if parsed.path == "/api/viewseen":
             return self._viewseen(qs)
-        if parsed.path == "/api/lavish":
-            return self._api_lavish(qs)
-        if parsed.path == "/api/lavishpresence":
-            return self._api_lavishpresence(qs)
-        if parsed.path == "/api/watcherstatus":
-            return self._api_watcherstatus()
         if parsed.path == "/api/termws":
             return self._api_termws(qs)
         if parsed.path == "/api/xlsx":
@@ -1084,89 +1057,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(404, {"error": "view not found on this server"})
         open(_seen_path(path), "w", encoding="utf-8").write(open(path, encoding="utf-8").read())
         return self._json(200, {"ok": True})
-
-    def _lavish_open_session(self, path):
-        """lavish session を確保して {"url","status"} を返す。まず :4387 へ直 POST(server 生存時 ~10ms)、
-        落ちていれば npx spawn(server 起動込み・初回は遅い)。失敗は例外でなく None を返す。"""
-        try:
-            body = json.dumps({"file": path}).encode("utf-8")
-            req = urllib.request.Request(f"http://127.0.0.1:{LAVISH_PORT}/api/sessions",
-                                         data=body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=2) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except Exception:
-            pass
-        npx = shutil.which("npx") or "/opt/homebrew/bin/npx"
-        if not os.path.isfile(npx):
-            return None
-        try:
-            out = subprocess.run([npx, "-y", "lavish-axi", path, "--no-open"],
-                                 capture_output=True, text=True, timeout=120).stdout
-        except Exception:
-            return None
-        m = re.search(r'url:\s*"?(http://[^\s"]+)', out)
-        return {"url": m.group(1), "status": "opened"} if m else None
-
-    def _api_lavish(self, qs):
-        # (c) 決着 2026-07-08: 1枚の view の刺し loop を lavish-axi(外部 MIT CLI)に委ねる口。
-        # workbench はこの URL を右ペインに iframe で載せる(殻=自前 / loop=lavish の分界・pilot 実測1/3)。
-        # 注記が agent に届くには agent 側が `npx -y lavish-axi poll <view>` を張っている必要がある(poll-mechanism.md)。
-        path = self._view_path(qs.get("name", [""])[0])
-        if path is None:
-            return self._json(404, {"error": "view not found on this server"})
-        j = self._lavish_open_session(path)
-        if j is None or not j.get("url"):
-            return self._json(502, {"error": "lavish session を立てられない(npx/node の有無と ~/.lavish-axi/server.log を見る)"})
-        return self._json(200, {"url": j["url"], "status": j.get("status", "")})
-
-    def _api_lavishpresence(self, qs):
-        # presence は lavish が SSE でしか出さない(REST 口が無い・CORS ヘッダも無い)ので、
-        # server 側で GET /events/<key> を覗き読みして最初の agent-presence を返すプロキシ。
-        # session の発見は state.json の直読み ── /api/sessions を叩くと session を勝手に
-        # 立てる副作用があるため、presence 確認では絶対に使わない。
-        # 解析根拠 = _dev/shell-analysis-2026-07-08.md(computePresence: listening/working/waiting)。
-        path = self._view_path(qs.get("name", [""])[0])
-        if path is None:
-            return self._json(404, {"error": "view not found on this server"})
-        state_dir = os.environ.get("LAVISH_AXI_STATE_DIR") or os.path.join(HOME, ".lavish-axi")
-        try:
-            state = json.load(open(os.path.join(state_dir, "state.json"), encoding="utf-8"))
-            sess = next((s for s in state.get("sessions", {}).values()
-                         if os.path.realpath(s.get("file", "")) == os.path.realpath(path)), None)
-        except Exception:
-            sess = None
-        if sess is None:
-            return self._json(200, {"presence": "none"})     # session 無し=presence 無し(エラーにしない)
-        if sess.get("status") == "ended":
-            return self._json(200, {"presence": "ended"})
-        if not port_listening(LAVISH_PORT):
-            return self._json(200, {"presence": "none"})     # server 停止中(session は state に眠っている)
-        key = sess["key"]
-        try:
-            req = urllib.request.Request(f"http://127.0.0.1:{LAVISH_PORT}/events/{key}")
-            with urllib.request.urlopen(req, timeout=3) as r:
-                # SSE は行単位で読む ── read(N) は N バイト揃うまでブロックして timeout する
-                pending = False
-                for _ in range(200):
-                    line = r.readline()
-                    if not line:
-                        break
-                    if line.strip() == b"event: agent-presence":
-                        pending = True
-                    elif pending and line.startswith(b"data: "):
-                        state = json.loads(line[6:].decode("utf-8")).get("state", "waiting")
-                        return self._json(200, {"presence": state})
-        except Exception:
-            pass
-        return self._json(200, {"presence": "none"})
-
-    def _api_watcherstatus(self):
-        # strikes watcher の生死(bugs/2026-07-07_watcher-wake-silent.md の「沈黙」を殻の側で可視化)
-        try:
-            r = subprocess.run(["pgrep", "-f", "watch_strikes.sh"], capture_output=True, timeout=5)
-            return self._json(200, {"alive": r.returncode == 0})
-        except Exception:
-            return self._json(200, {"alive": False})
 
     def _api_termws(self, qs):
         # WebSocket で in-page xterm.js に PTY を配る。接続スレッドがここに常駐する。
@@ -1695,45 +1585,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         # abs = agent が直接読める絶対パス(owner 2026-07-14「D&D で絶対パスが差し込まれていた」)。
         return self._json(200, {"rel": f".ivy/attachments/{fname}", "url": f"/attachments/{fname}", "abs": abs_path})
 
-    def _chatappend(self, length):
-        # チャットログは追記のみ(read-modify-write は競合で取りこぼす)。役は2値固定・ROOT の .md だけ。
-        try:
-            req = json.loads(self.rfile.read(length).decode("utf-8"))
-            src, role, text = req["src"], req["role"], req["text"]
-        except Exception:
-            return self._json(400, {"error": "bad request body"})
-        # gen=14: 横断 Conversation の初回送信で agent-chat.md が無いことがある ── 追記モードで作成を許す
-        path = resolve_md(src, must_exist=False)
-        if path is None:
-            return self._json(404, {"error": "not a repo .md"})
-        role = "agent" if role == "agent" else "you"
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(f"\n## {role}\n{text.rstrip()}\n")
-        return self._json(200, {"ok": True})
-
-    def _chatclear(self, length):
-        # clear = 削除ではなく退避(owner 刺し 2026-07-08)。.chat.md の中身を .chat.archive.md へ
-        # 日付見出し付きで追記してから空にする ── 追記のみ規約(過去を書き換えない)は archive 側で守る。
-        try:
-            req = json.loads(self.rfile.read(length).decode("utf-8"))
-            src = req["src"]
-        except Exception:
-            return self._json(400, {"error": "bad request body"})
-        # 対象 = view ごとの <view>.chat.md(旧)と repo 横断の agent-chat.md(gen=14)
-        if not (src.endswith(".chat.md") or os.path.basename(src) == "agent-chat.md"):
-            return self._json(400, {"error": ".chat.md / agent-chat.md だけが対象"})
-        path = resolve_md(src)
-        if path is None:
-            return self._json(404, {"error": "not a repo .md"})
-        body = open(path, "r", encoding="utf-8").read()
-        if body.strip():
-            stamp = time.strftime("%Y-%m-%d %H:%M")
-            with open(path[:-len(".md")] + ".archive.md", "a", encoding="utf-8") as f:
-                f.write(f"\n# cleared {stamp}\n{body.rstrip()}\n")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("")
-        return self._json(200, {"ok": True})
-
     def _api_savefile(self, length):
         # サイドバーで開いたテキストファイル(.md でもコードでも)を上書き保存する。
         # 書ける範囲 = HOME 全体(owner 2026-07-13「repo 切替をやめ ~ 全体を1 workspace に」で
@@ -1944,10 +1795,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", "0"))
         if path == "/save":
             return self._save(length)
-        if path == "/api/chatappend":
-            return self._chatappend(length)
-        if path == "/api/chatclear":
-            return self._chatclear(length)
         if path == "/api/open":
             return self._api_open(length)
         if path == "/api/layoutreport":

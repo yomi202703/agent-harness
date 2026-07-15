@@ -1,4 +1,15 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=16
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=17
+// gen=17(document view も pull 型へ・起床層の全廃 2026-07-15): gen=16 が APP_FACE だけを pull にし、
+//        document view(lavish chrome 移植)は push のまま残していた ── その残り半分を畳んだ。
+//        退役: Conversation パネル(bubble/composer/Send to Agent/clear)・presence(waiting|listening|working)
+//        と /api/watcherstatus 参照・agent-chat.md の bubble 描画と /api/chatappend・/api/chatclear・
+//        💬 パネル開閉・composer への D&D 添付・'ivy:send' postMessage。
+//        理由: これらは全て「agent が画面の外に居る」時代の配達層。端末が workbench の中にあり claude が
+//        そこに居る今、配達・起床・宛先解決は解くべき問題ごと消えた(計画 = _dev/plan/conversation-1screen.md
+//        Phase 0)。返答面は端末そのもの。
+//        置換: strikes ファイルへの焼き込みが「送信」ボタンにぶら下がっていたのを、APP_FACE と同じく
+//        Queue した瞬間に焼く方式へ(送信を消すだけだと刺しが永続化されなくなる)。pill は panel の中から
+//        左下の浮きバーへ移した ── 「焼いた=claude がまだ畳んでいない刺し」の現物ミラー。
 // gen=16(pull 型刺しへの転換 2026-07-15): APP_FACE(workbench 本体)の「送信で agent を起こす」経路を退役。
 //        本物の claude が workbench に常設される前提に立ち、刺しは pull にした ── 人が刺すと即 strikes ファイル
 //        (.ivy/*.strikes.md)へ書かれ(捕捉=書き込みは不変)、人は claude に「刺した」と言い、claude が読む。
@@ -89,8 +100,6 @@
   var VIEW_NAME = location.pathname.replace(/^\//, '').split('?')[0];
   var DKEY = 'anno-draft:' + location.pathname;
   var baseSha = null, state = {};                  // state[key] = {note, range, text}
-  var freeText = '';                               // 自由記述(composer)
-  var presence = 'waiting';                        // waiting | listening | working
 
   /* ── selector / range anchor(lavish artifact-sdk 移植・MIT)── */
   function cssSelector(el){
@@ -158,19 +167,19 @@
     });
     return st;
   }
+  // 「## 自由記述」は書かない(gen=9 で退役・gen=17 で document view の composer も消えた)。parse 側は
+  // 読めるまま残す ── 旧 strikes ファイルに残った自由文を pill へ移して失わないため(下の legacyFree)。
   function serialize(){
     var out = [P.header];
     Object.keys(state).forEach(function(key){
       var s = state[key];
       if (s.note && s.note.trim()) out.push('- [' + key + '] メモ: ' + s.note.trim() + (s.range ? ' ⟦' + s.range + '⟧' : ''));
     });
-    out.push('## 自由記述');
-    out.push(freeText.trim());
     return out.join('\n') + '\n';
   }
   function draft(){
     try {
-      var d = {rows: {}, free: freeText};
+      var d = {rows: {}};
       Object.keys(state).forEach(function(k){ if (state[k].note) d.rows[k] = state[k].note; });
       localStorage.setItem(DKEY, JSON.stringify(d));
     } catch (e) {}
@@ -354,14 +363,7 @@
   css.textContent = [
     ':root{--lv-line:#e7e9ee;--lv-ink:#1a1c23;--lv-mut:#596270;--lv-amber:#f4c95d;--lv-dark:#16181d;--lv-accent:#4c6ef5}',
     'body{padding-top:44px !important;box-sizing:border-box}',   // margin だと height:100vh の view で 44px はみ出す(gen=12)
-    /* gen=13: パネルは本文を押しのけず上にかぶる(overlay)── margin-right の押し出しは廃止 */
-    'body:not(.lv-open) .lv-panel{display:none}',
     '.lv-cnt{font-size:12.5px;color:var(--lv-mut);white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
-    '.lv-pbtn{border:1px solid var(--lv-line);background:#fff;border-radius:8px;padding:4px 11px;font-size:12.5px;cursor:pointer;font-family:inherit;color:var(--lv-ink);transition:background .14s,border-color .14s}',
-    '.lv-pbtn:hover{background:#f3f4f6;border-color:#c8ccd4}',
-    '.lv-pbtn.on{background:var(--lv-dark);color:#fff;border-color:var(--lv-dark)}',
-    '.lv-clear{float:right;border:0;background:none;color:var(--lv-mut);font-size:12.5px;cursor:pointer;font-family:inherit;padding:2px 4px}',
-    '.lv-clear:hover{color:var(--lv-ink)}',
     '.lv-bar{position:fixed;top:0;left:0;right:0;height:44px;background:rgba(255,255,255,.86);backdrop-filter:saturate(1.6) blur(10px);-webkit-backdrop-filter:saturate(1.6) blur(10px);border-bottom:1px solid var(--lv-line);display:flex;align-items:center;gap:12px;padding:0 14px;z-index:1000;font-family:-apple-system,BlinkMacSystemFont,sans-serif;font-size:13px;color:var(--lv-ink)}',
     '.lv-brand{font-weight:700;letter-spacing:-.01em}.lv-brand span{font-weight:400;color:var(--lv-mut)}',
     '.lv-path{color:var(--lv-mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;font-family:ui-monospace,Menlo,monospace}',
@@ -370,23 +372,13 @@
     '.lv-track.off{background:#d0d4dc}',
     '.lv-knob{position:absolute;top:2px;left:17px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px rgba(0,0,0,.2)}',
     '.lv-track.off .lv-knob{left:2px}',
-    '.lv-panel{position:fixed;top:44px;right:0;bottom:0;width:344px;background:#fff;border-left:1px solid var(--lv-line);box-shadow:-14px 0 36px rgba(18,24,40,.14);display:flex;flex-direction:column;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
-    '.lv-panel h2{font-size:13px;font-weight:700;margin:0;padding:13px 16px 9px;color:var(--lv-ink);letter-spacing:-.01em}',
-    '.lv-scroll{flex:1;overflow-y:auto;padding:0 16px}',
-    '.lv-bubble{border-radius:12px;padding:9px 12px;margin:7px 0;font-size:12.5px;line-height:1.55;white-space:pre-wrap;word-break:break-word}',
-    '.lv-bubble.agent{background:#f3f4f6;color:var(--lv-ink);border:1px solid #eceef2}',
-    '.lv-bubble.you{background:var(--lv-dark);color:#fff;margin-left:28px}',
-    '.lv-bubble.working{background:#f3f4f6;color:var(--lv-mut);font-style:italic}',
-    '.lv-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;cursor:default}',
+    /* gen=17: pill は panel の中から左下の浮きバーへ(APP_FACE の .app-pills と同じ置き方)。
+       「焼いた=claude がまだ畳んでいない刺し」の現物ミラー ── 送信ボタンは無い。 */
+    '.lv-pills{position:fixed;left:14px;bottom:14px;width:340px;max-width:60vw;z-index:999;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
+    '.lv-pill{display:flex;align-items:center;gap:7px;background:#fdf7e9;border:1px solid #ecdcb2;border-radius:9px;padding:6px 10px;margin:5px 0;font-size:12.5px;color:#7a5a1e;box-shadow:0 1px 2px rgba(18,24,40,.05);transition:border-color .14s}',
+    '.lv-pill:hover{border-color:#d9c084}',
     '.lv-pill .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.lv-pill .x{cursor:pointer;color:#b08a30;font-weight:700;padding:0 2px}',
-    '.lv-composer{border-top:1px solid var(--lv-line);padding:11px 16px 15px}',
-    '.lv-banner{background:#fef3c7;color:#92400e;font-size:12.5px;border-radius:8px;padding:7px 11px;margin-bottom:9px;border:1px solid #f6e4a8}',
-    '.lv-ta{width:100%;box-sizing:border-box;min-height:64px;border:1px solid var(--lv-line);border-radius:9px;padding:9px 11px;font-family:inherit;font-size:12.5px;resize:vertical;outline:none;transition:border-color .14s,box-shadow .14s}',
-    '.lv-ta:focus{border-color:var(--lv-accent);box-shadow:0 0 0 3px rgba(76,110,245,.14)}',
-    '.lv-send{margin-top:9px;width:100%;background:var(--lv-dark);color:#fff;border:0;border-radius:9px;padding:10px 0;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 2px 8px rgba(18,24,40,.18);transition:background .14s}',
-    '.lv-send:hover:not(:disabled){background:#2a2d36}',
-    '.lv-send:disabled{opacity:.4;cursor:default;box-shadow:none}',
     '.lv-card{position:absolute;z-index:1001;background:#fff;border:1px solid var(--lv-line);border-radius:12px;box-shadow:0 14px 36px rgba(18,24,40,.16);padding:12px;width:304px;font-family:-apple-system,BlinkMacSystemFont,sans-serif}',
     '.lv-card .tg{font-size:12.5px;color:var(--lv-mut);margin-bottom:7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,Menlo,monospace}',
     '.lv-card textarea{width:100%;box-sizing:border-box;min-height:58px;border:1px solid var(--lv-line);border-radius:8px;padding:8px 10px;font-family:inherit;font-size:12.5px;outline:none;transition:border-color .14s,box-shadow .14s}',
@@ -401,7 +393,7 @@
     '.lv-pill{cursor:pointer}',
     '[data-open]{color:var(--lv-accent);cursor:pointer;text-decoration:underline dotted;text-underline-offset:2px}',
     '.lv-hover{outline:2px solid var(--lv-amber) !important;outline-offset:2px}',
-    '@media print{.lv-bar,.lv-panel,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
+    '@media print{.lv-bar,.lv-pills,.lv-card,.lv-hl{display:none}body{padding:0 !important}}'
   ].join('\n');
   document.head.appendChild(css);
 
@@ -424,8 +416,7 @@
   var bar = document.createElement('div'); bar.className = 'lv-bar'; bar.setAttribute('data-ivy-ui', '1');
   bar.innerHTML = '<div class="lv-brand">Ivy <span>view</span></div><div class="lv-path"></div>' +
     '<span class="lv-cnt" id="lvCnt" title="青(開いた問い)の数と、いま queue 済みの刺しの数"></span>' +
-    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>' +
-    '<button type="button" class="lv-pbtn" id="lvPanelBtn" title="Conversation を開閉">💬</button>';
+    '<div class="lv-switch" id="lvSwitch" title="Annotate/Explore(⌘I)"><span class="lv-track"><span class="lv-knob"></span></span><span class="lv-lb">Annotate</span></div>';
   bar.querySelector('.lv-path').textContent = VIEW_NAME;
   document.body.appendChild(bar);
   // 問い/刺しカウント(gen=9→10・owner「青いもののうち指している数とかを上部で見えると良い」)──
@@ -465,63 +456,10 @@
     flashTo(opens[cntIdx]);
   });
 
-  // 右 Conversation パネル(閉じられる ── owner 刺し 2026-07-08。狭幅=右ペイン iframe は既定閉)
-  var panel = document.createElement('div'); panel.className = 'lv-panel'; panel.setAttribute('data-ivy-ui', '1');
-  panel.innerHTML = '<h2>Conversation<button type="button" class="lv-clear" id="lvClear" title="この会話面を空にする(履歴は .chat.archive.md に退避)">clear</button></h2>' +
-    '<div class="lv-scroll"><div id="lvChat"></div><div id="lvPills"></div></div>' +
-    '<div class="lv-composer"><div class="lv-banner" id="lvBanner" style="display:none"></div>' +
-    '<textarea class="lv-ta" id="lvFree" placeholder="agent へのメッセージ…(注記と一緒に送られる)"></textarea>' +
-    '<button type="button" class="lv-send" id="lvSend">Send to Agent</button></div>';
-  document.body.appendChild(panel);
-  var chatEl = panel.querySelector('#lvChat'), pillsEl = panel.querySelector('#lvPills');
-  var bannerEl = panel.querySelector('#lvBanner'), freeTa2 = panel.querySelector('#lvFree'), sendBtn = panel.querySelector('#lvSend');
-  freeTa2.addEventListener('input', function(){ freeText = freeTa2.value; draft(); });
-
-  // パネル開閉 ── 既定は幅で決める(狭い右ペイン=閉・全幅=開)。人の選択は localStorage が勝つ。
-  var PKEY = 'lv-panel:' + location.pathname;
-  var panelBtn = bar.querySelector('#lvPanelBtn');
-  var panelOpen = window.innerWidth >= 900;
-  try { var pSaved = localStorage.getItem(PKEY); if (pSaved !== null) panelOpen = pSaved === '1'; } catch (e) {}
-  function setPanel(open, remember){
-    panelOpen = open;
-    document.body.classList.toggle('lv-open', open);
-    panelBtn.classList.toggle('on', open);
-    if (remember) { try { localStorage.setItem(PKEY, open ? '1' : '0'); } catch (e) {} }
-  }
-  setPanel(panelOpen, false);
-  panelBtn.addEventListener('click', function(){ setPanel(!panelOpen, true); });
-
-  // ⌘Enter = Send to Agent(owner 刺し 2026-07-08)
-  freeTa2.addEventListener('keydown', function(e){
-    if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定は素通し
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!sendBtn.disabled) doSave(); }
-  });
-
-  // composer へのファイル D&D = /api/upload に保存して参照を挿入(owner 刺し 2026-07-08
-  // 「スクリーンショットをこの box に入れる実装が機能していない」── gen=6 の全面遷移封じは維持し、
-  // composer だけを受け口として開ける)
-  var composerEl = panel.querySelector('.lv-composer');
-  composerEl.addEventListener('dragover', function(e){ e.preventDefault(); e.stopPropagation(); });
-  composerEl.addEventListener('drop', function(e){
-    e.preventDefault(); e.stopPropagation();
-    var files = (e.dataTransfer && e.dataTransfer.files) || [];
-    Array.prototype.forEach.call(files, function(f){
-      var reader = new FileReader();
-      reader.onload = function(){
-        var b64 = String(reader.result).replace(/^data:[^,]*;base64,/, '');
-        fetch('/api/upload', {method: 'POST', headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({name: f.name, data_b64: b64})})
-          .then(function(r){ if (!r.ok) throw r; return r.json(); })
-          .then(function(j){
-            var ref = /\.(png|jpe?g|gif|svg|webp)$/i.test(f.name) ? '![添付](' + j.rel + ')' : '[添付 ' + f.name + '](' + j.rel + ')';
-            freeTa2.value += (freeTa2.value ? '\n' : '') + ref;
-            freeText = freeTa2.value; draft(); updateSend();
-          })
-          .catch(function(){ bannerEl.style.display = ''; bannerEl.textContent = '添付が保存できない(この repo の server が /api/upload を持たない可能性 ── server を立て直す)'; });
-      };
-      reader.readAsDataURL(f);
-    });
-  });
+  // queue pill バー(gen=17)── Conversation パネル(bubble/composer/Send to Agent/clear/💬 開閉)は退役。
+  // 残るのは pill だけで、左下に浮く(APP_FACE と同じ置き方)。送信ボタンが無いので開閉する意味も無い。
+  var pillsEl = document.createElement('div'); pillsEl.className = 'lv-pills'; pillsEl.setAttribute('data-ivy-ui', '1');
+  document.body.appendChild(pillsEl);
 
   // Annotate/Explore トグル(⌘I ── lavish の作法)
   var annotate = true;
@@ -537,7 +475,7 @@
     if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'i') { e.preventDefault(); setMode(!annotate); }
   });
 
-  // queue pill(未送信の刺し一覧)
+  // queue pill(gen=17: 「焼いた=claude がまだ畳んでいない刺し」の現物ミラー ── 未送信一覧ではない)
   function renderPills(){
     pillsEl.innerHTML = '';
     Object.keys(state).forEach(function(key){
@@ -547,18 +485,13 @@
       pill.title = 'Target: ' + key + '\n\n' + s.note + '\n(クリックで刺し先へ飛ぶ)';
       pill.innerHTML = '<span class="t"></span><span class="x" title="取り消す">×</span>';
       pill.querySelector('.t').textContent = key.replace(/^(任意|文):/, '') + ' — ' + s.note;
-      pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderPills(); draft(); updateSend(); });
+      // 消したら strikes ファイルへ書き戻す(pull・gen=17 ── APP_FACE と同じ)
+      pill.querySelector('.x').addEventListener('click', function(e){ e.stopPropagation(); delete state[key]; renderPills(); draft(); save(); });
       pill.addEventListener('click', function(){ flashTo(elForKey(key)); });   // 刺し先へ飛ぶ(gen=10)
       pillsEl.appendChild(pill);
     });
-    updateSend();
     updateCnt();
   }
-  function updateSend(){
-    var has = (freeTa2.value || '').trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
-    sendBtn.disabled = presence === 'working' ? true : !has;
-  }
-  freeTa2.addEventListener('input', updateSend);
 
   // 注記カード(要素/選択の両方から)
   var cardEl = null;
@@ -587,16 +520,16 @@
     cardEl.style.top = top + 'px'; cardEl.style.left = left + 'px';
     function queue(){
       var v = ta.value.trim();
-      if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; }
+      // Queue で即 strikes へ焼く(pull・gen=17)── 旧: 焼くのは「送信」ボタンだったので、送信を消すだけだと
+      // 刺しが永続化されなくなる。APP_FACE(gen=16)と同じ形に揃えた。
+      if (v) { state[key] = state[key] || {}; state[key].note = v; if (rangeJson) state[key].range = rangeJson; save(); }
       renderPills(); draft(); closeCard();
-      if (v && !panelOpen) setPanel(true, false);   // queue した pill と送信ボタンが見えるように
     }
     cardEl.querySelector('.q').addEventListener('click', queue);
     cardEl.querySelector('.c').addEventListener('click', closeCard);
     ta.addEventListener('keydown', function(e){
       if (e.isComposing || e.keyCode === 229) return;    // IME 変換確定の Enter は queue しない(owner 刺し 2026-07-08)
-      if (e.key === 'Enter' && !e.shiftKey && !(e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); }
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); queue(); doSave(); }   // ⌘Enter=queue+send(lavish 作法)
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); queue(); }   // ⌘Enter も同じ(送信が無いので分岐が消えた)
       if (e.key === 'Escape') closeCard();
     });
     document.body.appendChild(cardEl);
@@ -634,87 +567,21 @@
     openCard(t.key, t.host.getBoundingClientRect(), null);
   });
 
-  // presence(waiting=誰も聞いていない / listening=watcher 生存 / working=未畳みの刺しが residency)
-  function setPresence(p){
-    presence = p;
-    if (p === 'waiting') { bannerEl.style.display = ''; bannerEl.textContent = 'Agent is not listening ── watcher が居ない。agent 側で watch_strikes.sh を起こしてもらう。'; }
-    else if (p === 'working') { bannerEl.style.display = ''; bannerEl.textContent = 'Working… ── 刺しは届いた。agent が畳むとこのページが自動で新しくなる。'; }
-    else bannerEl.style.display = 'none';
-    updateSend();
-  }
-  function refreshPresence(){
-    fetch('/api/watcherstatus').then(function(r){ return r.json(); })
-      .then(function(j){
-        if (!j.alive) return setPresence('waiting');
-        // strikes が非空 = agent がまだ畳んでいない = working
-        fetch('/file?src=' + encodeURIComponent(src)).then(function(r){ return r.ok ? r.json() : null; })
-          .then(function(f){
-            if (f && /- \[/.test(f.content || '')) setPresence('working');
-            else setPresence('listening');
-          }).catch(function(){ setPresence('listening'); });
-      }).catch(function(){ setPresence('waiting'); });
-  }
-
-  // Conversation の bubble ── repo 横断の1枚(agent-chat.md・strikes と同じディレクトリ)。
-  // view ごとの <view>.chat.md は gen=14 で退役(owner「html を切り替えると消える」)── 無ければ静かに空。
-  var CHAT_SRC = src.replace(/[^\/]+$/, 'agent-chat.md');
-  function refreshChat(){
-    fetch('/file?src=' + encodeURIComponent(CHAT_SRC)).then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(j){
-        chatEl.innerHTML = '';
-        if (!j) return;
-        var parts = (j.content || '').split(/^##\s+(agent|you)\s*$/m);
-        for (var i = 1; i < parts.length - 1; i += 2) {
-          var b = document.createElement('div');
-          b.className = 'lv-bubble ' + (parts[i] === 'agent' ? 'agent' : 'you');
-          b.textContent = parts[i + 1].trim();
-          if (b.textContent) chatEl.appendChild(b);
-        }
-      }).catch(function(){});
-  }
-
-  // clear = 会話面の退避(削除ではない ── server が .chat.archive.md へ移す。owner 刺し 2026-07-08)
-  panel.querySelector('#lvClear').addEventListener('click', function(){
-    if (!confirm('Conversation を空にする?(履歴は .chat.archive.md に退避される)')) return;
-    fetch('/api/chatclear', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({src: CHAT_SRC})})
-      .then(function(r){ return r.json(); })
-      .then(function(j){ if (j.ok) refreshChat(); else alert('clear 失敗: ' + (j.error || '不明')); })
-      .catch(function(){ alert('clear がサーバーに届かない'); });
-  });
-
-  // 送信 = pills+composer を strikes md へ(truth は ivy のまま)
-  function doSave(){
-    var payload = serialize();
+  // 焼き込み(gen=17)── Queue / pill 消しのたびに strikes ファイルを現況で上書きする(pull)。
+  // state は消さない ── pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーとして残す
+  // (claude が畳んで 0 バイトに戻したら、次のリロードでファイルを読み直して空に揃う)。
+  // presence(waiting|listening|working)と /api/watcherstatus 参照は退役 ── 「誰が聞いているか」は
+  // もう画面の問題ではない(claude は端末に居る)。失敗だけを dead() で出す。
+  function save(){
     fetch('/save', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({src: src, base_sha: baseSha, content: payload})})
-      .then(function(r){ if (!r.ok) throw r; return r.json(); })
-      .then(function(j){
-        baseSha = j.sha;
-        try { localStorage.removeItem(DKEY); } catch (e) {}
-        // 送った=手元から出た+楽観遷移 listening→working(lavish 作法)
-        var sentFree = freeText.trim();
-        if (sentFree) {
-          var b = document.createElement('div'); b.className = 'lv-bubble you'; b.textContent = sentFree; chatEl.appendChild(b);
-          // 横断ログ(agent-chat.md)にも 'you' として残す(gen=14 ── view を切り替えても消えない)
-          fetch('/api/chatappend', {method: 'POST', headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({src: CHAT_SRC, role: 'you', text: sentFree})}).catch(function(){});
-        }
-        state = {}; freeText = ''; freeTa2.value = '';
-        renderPills(); setPresence('working');
-        try { if (window.parent !== window) window.parent.postMessage('ivy:sent', '*'); } catch (e2) {}
-      })
-      .catch(function(r){
-        if (r && r.status === 409) { bannerEl.style.display = ''; bannerEl.textContent = '送信拒否 ── ファイルが別の場所で変わった。再読込して。'; }
-        else dead('送信がサーバーに届かない。' + P.serve + ' で立て直して再送(下書きは保持)');
+      body: JSON.stringify({src: src, base_sha: baseSha, content: serialize()})})
+      .then(function(r){ if (!r.ok) throw r.status; return r.json(); })
+      .then(function(j){ baseSha = j.sha; revive(); })
+      .catch(function(st){
+        dead(st === 409 ? '刺しが焼けない ── strikes ファイルが別の場所で変わった。再読込して'
+                        : '刺しがサーバーに届かない。' + P.serve + ' で立て直す(下書きは手元に残る)');
       });
   }
-  sendBtn.addEventListener('click', doSave);
-  window.addEventListener('message', function(ev){
-    if (ev.data !== 'ivy:send') return;
-    var has = freeText.trim() || Object.keys(state).some(function(k){ return (state[k].note || '').trim(); });
-    if (has) doSave();
-  });
 
   // 初期ロード(strikes 現況+下書き復元)
   fetch('/file?src=' + encodeURIComponent(src))
@@ -727,18 +594,16 @@
       try { saved = JSON.parse(localStorage.getItem(DKEY) || 'null'); } catch (e) {}
       if (saved) {
         Object.keys(saved.rows || {}).forEach(function(k){ state[k] = state[k] || {}; if (!state[k].note) state[k].note = saved.rows[k]; });
-        if (saved.free) { freeText = saved.free; freeTa2.value = saved.free; }
       }
-      renderPills(); refreshPresence(); refreshChat();
+      // 旧 strikes ファイル / 旧下書きに残った自由文は pill へ移して失わない(APP_FACE と同じ・gen=17)
+      var legacyFree = st.free || (saved && saved.free) || '';
+      if (legacyFree.trim() && !state['自由記述(旧)']) { state['自由記述(旧)'] = {note: legacyFree.trim()}; save(); }
+      renderPills();
     })
     .catch(function(st){
       dead(st === 404 ? 'strikes ファイル(' + src + ')が読めない(404)。空 strikes の焼き忘れか serve の cwd ずれ。' + P.serve + ' で立て直す'
                       : '保存サーバーに届かない。' + P.serve + ' を実行してから開き直す');
     });
-  document.addEventListener('visibilitychange', function(){
-    if (document.visibilityState === 'visible') { refreshPresence(); refreshChat(); }
-  });
-
   /* ── live reload(SSE)+ scroll 復元(gen=4 から継続)── */
   try {
     var sc = JSON.parse(sessionStorage.getItem('ivy-scroll:' + VIEW_NAME) || 'null');
@@ -810,7 +675,7 @@
     if (sig === lastAuditSig) return;
     lastAuditSig = sig;
     var errs = findings.filter(function(f){ return f.severity === 'error'; });
-    if (errs.length) { bannerEl.style.display = ''; bannerEl.textContent = '⚠ layout: ' + errs.length + ' 件 ── agent へ報告済み(' + errs[0].kind + ' 等)'; }
+    if (errs.length) dead('layout: ' + errs.length + ' 件 ── agent へ報告済み(' + errs[0].kind + ' 等)');   // gen=17: banner は panel と一緒に消えたので dead() へ
     fetch('/api/layoutreport', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({name: VIEW_NAME, findings: findings})}).catch(function(){});
   }

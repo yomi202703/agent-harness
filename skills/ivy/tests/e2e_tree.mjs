@@ -152,7 +152,10 @@ async function main() {
   const prof = mkdtempSync(join(tmpdir(), 'tree-'));
   let chrome, val = null, ok = false;
   try {
-    for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${IVY_PORT}/api/watcherstatus`); if(r.ok) break; } catch {} await sleep(200); }
+    // server 起動待ち ── / が 200 = workbench を配れる(旧 /api/watcherstatus は gen=17 で退役)。
+    // body は必ず読み捨てる: 放置すると undici が socket を掴んだままになり、後始末の
+    // `lsof -ti:PORT | xargs kill` が node 自身を巻き込んで SIGTERM(exit 143)で落ちる。
+    for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${IVY_PORT}/`); await r.arrayBuffer(); if(r.ok) break; } catch {} await sleep(200); }
     chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DBG_PORT}`, `--user-data-dir=${prof}`, '--no-first-run', '--no-default-browser-check', `http://127.0.0.1:${IVY_PORT}/workbench.html`], { stdio: 'ignore' });
     let t; for (let i=0;i<40;i++){ try { const r=await fetch(`http://127.0.0.1:${DBG_PORT}/json`); const l=await r.json(); t=l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl); if(t) break; } catch {} await sleep(250); }
     if (!t) throw new Error('no CDP target');
