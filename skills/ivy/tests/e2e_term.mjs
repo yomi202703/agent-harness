@@ -40,7 +40,8 @@ const FLOW = `(async () => {
   // 先に Monaco(AMD loader = window.define/define.amd)を載せる ── md をソース表示/コードを開くと
   // 載る。これが居ると xterm UMD が AMD 経路に食われ「Terminal is not a constructor」で落ちた回帰の
   // 再現条件(owner 2026-07-14)。端末はこの後に開く。
-  try { if (window.ADE && window.ADE.monacoReady) window.ADE.monacoReady(); } catch(e){}
+  // loader は 2026-07-15 に ADE から window.IvyMonaco へ救出済み(ADE 退役 Phase 0)。
+  try { if (window.IvyMonaco && window.IvyMonaco.ready) window.IvyMonaco.ready(); } catch(e){}
   for (let i=0;i<60 && !(window.define && window.define.amd);i++) await sleep(200);
   const amdPresent = !!(window.define && window.define.amd);
   window.ivyOpenTab({type:'term', name:'e2eterm', title:'e2e', key:'term:e2eterm'});

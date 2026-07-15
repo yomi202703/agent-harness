@@ -1,2 +1,0 @@
-# machine スコープの生成物は commit しない(~/.ivy-ade/ にあるので通常ここには出ないが保険)
-vendor/**/*.log

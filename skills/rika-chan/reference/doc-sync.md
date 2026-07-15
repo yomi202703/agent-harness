@@ -48,7 +48,7 @@ Applies to the scope's AI-authored surface: the scope's commit messages and the 
 ### Fix vs report (confidence gate)
 - doc-sync fixes directly: currency (completed TODO → decisions, STATUS rewrite) and unambiguous style in docs the pass itself authors (strip `**`; never emit an em-dash).
 - Surface for the owner (do not auto-rewrite owner-authored text): em-dash replacement in existing prose (the right substitution is context-dependent: `-`, `:`, a new bullet, or `──`), and the judgment calls (is this rationale-hoarding, is this Deferred trigger concrete). Report location and the suggested fix.
-- Produce the verdict by applying the detector list in this file (open it) plus skill-shape's forward-voice gate (no dates, no history, no changelog, no emphasis) to every instruction doc in scope. Do not improvise a narrower grep from memory: the gist drops detectors the reference holds. Docs the pass itself authored during this run are in scope, and "my own edits complied" is the least trustworthy assumption (same-process bias) — audit them against the detectors explicitly rather than waving them through.
+- Produce the verdict by applying the detector list in this file (open it) plus skill-shape's forward-voice gate (no dates, no history, no changelog, no emphasis) to every instruction doc in scope. Do not improvise a narrower grep from memory: the gist drops detectors the reference holds. Docs the pass itself authored during this run are in scope, and "my own edits complied" is the least trustworthy assumption (same-process bias): audit them against the detectors explicitly rather than waving them through.
 - The run's return carries a 準拠判定 line: `準拠` or `N件違反` with file:line and whether each was fixed or surfaced.
 
 ## How

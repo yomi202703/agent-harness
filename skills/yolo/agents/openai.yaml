@@ -1,0 +1,4 @@
+interface:
+  display_name: "YOLO"
+  short_description: "Run approved plans to verified completion"
+  default_prompt: "Use $yolo to execute the approved plan through delegated implementers and reviewers without routine check-ins until verified completion or a genuine blocker."

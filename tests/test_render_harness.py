@@ -39,7 +39,7 @@ class RenderHarnessTest(unittest.TestCase):
             self.assertIn(str(render_harness.ROOT), hooks)
 
     def test_secret_scanner_rejects_known_token_shapes(self):
-        self.assertTrue(render_harness.contains_secret("sk-FAKE"))
+        self.assertTrue(render_harness.contains_secret("sk-FAKE"))  # leak-ok: synthetic detector fixture
         self.assertTrue(render_harness.contains_secret({"api_key": "plain-value"}))
         self.assertFalse(render_harness.contains_secret("{env:OPENAI_API_KEY}"))
         self.assertFalse(render_harness.contains_secret({"api_key": "{env:OPENAI_API_KEY}"}))

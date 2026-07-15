@@ -1,4 +1,4 @@
 interface:
   display_name: "Orchestrate"
-  short_description: "Decompose and coordinate explicit parallel agent work"
-  default_prompt: "Use $orchestrate to split this goal across parallel agents and integrate the result."
+  short_description: "Delegate implementation and review while main coordinates"
+  default_prompt: "Use $orchestrate to delegate this goal to workers, review their output, and integrate the accepted result."

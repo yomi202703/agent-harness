@@ -160,8 +160,9 @@
   .sr-hit{display:flex;gap:7px;font-size:12px;padding:3px 7px;border-radius:var(--r-sm);cursor:pointer;
     line-height:1.45;white-space:nowrap;overflow:hidden}
   .sr-hit:hover{background:var(--hover)}
-  .sr-hit .ln{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
-  .sr-hit .tx{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis}
+  .sr-hit .tx{color:var(--ink);flex:0 0 auto;white-space:nowrap}                 /* ファイル名(主)*/
+  .sr-hit .ln{color:var(--faint);font-size:11px;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;direction:rtl;text-align:left}                            /* place(従・末尾を残す)*/
   .sr-note{font-size:12px;color:var(--faint);padding:4px 2px}
 
   /* ── 中央タブ(2026-07-09 二分木化: leaf ごとに tabstrip+content・split は .csplit)── */
@@ -234,8 +235,8 @@
   .tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
   .tab.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
   .tab.preview span:first-child{font-style:italic}                 /* プレビュータブ(仮)*/
-  /* 完了 glow ── 常設 claude 端末が入力待ち(waiting)= owner の注目を待っている。左に accent の縁を立て、
-     背景を穏やかに脈打たせる(ADE の wk-waiting と同じ青)。working では付かない(下地に戻る)。 */
+  /* 完了 glow ── claude 端末が入力待ち(waiting)= owner の注目を待っている。左に accent の縁を立て、
+     背景を穏やかに脈打たせる。working では付かない(下地に戻る)。 */
   .tab.tab-glow{color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);animation:tabglow 1.6s ease-in-out infinite}
   .tab.tab-glow.active{box-shadow:inset 0 2px 0 var(--accent),inset 3px 0 0 var(--accent)}
   @keyframes tabglow{0%,100%{background:var(--accent-soft)}50%{background:rgba(76,110,245,.22)}}
@@ -285,105 +286,12 @@
     border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;font-family:inherit;
     opacity:.7;box-shadow:0 1px 3px rgba(18,24,40,.08);transition:opacity .14s var(--ease),background .14s var(--ease),color .14s var(--ease)}
   .ft-toggle:hover{opacity:1;background:var(--hover);color:var(--ink)}
-  /* Workers 節(ADE 統合 stage2)*/
-  .sec-hint{font-size:10px;color:var(--faint);font-weight:400}
-  .wk-empty{font-size:11.5px;color:var(--faint);padding:4px 16px}
-  .wk-row{display:flex;align-items:center;gap:6px;font-size:12.5px;padding:5px 9px 5px 16px;border-radius:var(--r-sm);cursor:pointer}
-  .wk-row:hover{background:var(--hover)}
-  .wk-name{color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:120px}
-  .wk-repo{color:var(--faint);font-size:11px;margin-left:auto}
-  .wk-act{font-size:11px;opacity:.5;padding:0 3px;cursor:pointer}
-  .wk-act:hover{opacity:1}
-  .wk-diff{margin-left:auto}
-  .wk-dot{width:7px;height:7px;border-radius:50%;background:var(--faint);flex-shrink:0}
-  /* Ports 節(worker dev server)*/
-  .pt-row{display:flex;align-items:center;gap:7px;font-size:12px;padding:4px 9px 4px 16px;border-radius:var(--r-sm)}
-  .pt-row:hover{background:var(--hover)}
-  .pt-port{color:var(--ink);font-family:var(--mono,monospace);font-weight:600}
-  .pt-br{color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:110px}
-  .pt-act{margin-left:auto;font-size:12px;opacity:.55;cursor:pointer;padding:0 2px}
-  .pt-act+.pt-act{margin-left:2px}
-  .pt-act:hover{opacity:1}
-  .pt-kill:hover{color:#e5484d}
-  .wk-dot.wk-working{background:#f59e0b}.wk-dot.wk-waiting{background:#4c6ef5}.wk-dot.wk-idle{background:#9aa0aa}
+  /* 左サイドバーの節ヘッダ(他の節が使う共有部品 ── ADE 退役 2026-07-15 後も残る)*/
   /* Workers 節ヘッダの ＋(spawn)── ADE を IDE に完全統合(owner 2026-07-13)。 */
   .sec-h{display:flex;align-items:center;justify-content:space-between}
   .sec-add{background:none;border:1px solid var(--line);border-radius:var(--r-sm);color:var(--muted);
     font-size:13px;line-height:1;padding:1px 7px;cursor:pointer;font-family:inherit}
   .sec-add:hover{background:var(--hover);color:var(--ink);border-color:var(--faint)}
-  /* worker 行アクション menu(端末/diff/adopt/cleanup/commit/push)*/
-  .wk-more{margin-left:auto;font-size:13px;opacity:.5;padding:0 4px;cursor:pointer}
-  .wk-more:hover{opacity:1}
-  .wk-menu{position:fixed;z-index:4100;background:var(--card);border:1px solid var(--line);border-radius:var(--r);
-    box-shadow:var(--sh-lg);padding:4px;min-width:180px;font-size:12.5px}
-  .wk-menu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:var(--r-sm);
-    padding:6px 10px;font-size:12.5px;color:var(--ink);cursor:pointer;font-family:inherit}
-  .wk-menu button:hover{background:var(--hover)}
-  .wk-menu button.danger{color:#c92a2a}
-  .wk-menu .sep{height:1px;background:var(--line-2);margin:4px 2px}
-  /* IDE ネイティブ spawn overlay(ADE composer の workbench 版・CSS スコープ非依存)*/
-  .spawn-ovl{position:fixed;inset:0;z-index:4200;background:rgba(18,24,40,.32);display:flex;
-    align-items:center;justify-content:center}
-  .spawn-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
-    padding:18px 20px;width:440px;max-width:92vw;font-family:inherit}
-  .spawn-box h3{margin:0 0 12px;font-size:14px;color:var(--ink)}
-  .spawn-f{margin-bottom:11px}
-  .spawn-f label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;
-    text-transform:uppercase;letter-spacing:.5px}
-  .spawn-f select,.spawn-f input,.spawn-f textarea{width:100%;box-sizing:border-box;font-family:inherit;
-    font-size:12.5px;padding:7px 9px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);
-    color:var(--ink);outline:none}
-  .spawn-f textarea{min-height:70px;resize:vertical}
-  .spawn-f select:focus,.spawn-f input:focus,.spawn-f textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);background:var(--card)}
-  .spawn-row2{display:flex;gap:10px}.spawn-row2>*{flex:1}
-  .spawn-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
-  .spawn-foot button{border-radius:var(--r);padding:7px 16px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink)}
-  .spawn-foot button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
-  .spawn-foot button.pri:hover{background:var(--accent-hover)}
-  .spawn-foot button:disabled{opacity:.5;cursor:default}
-  /* Workers 節ヘッダの複数ボタン(🗄 過去・＋ spawn)*/
-  .sec-h-btns{display:flex;align-items:center;gap:5px}
-  /* AI Vault-lite overlay(過去 worker の transcript+diff・覗き窓)*/
-  .vault-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-lg);
-    width:min(1040px,94vw);height:min(80vh,760px);padding:16px;display:flex;flex-direction:column}
-  .vault-cols{display:flex;gap:12px;flex:1 1 auto;min-height:0}
-  .vault-list{flex:0 0 300px;display:flex;flex-direction:column;min-height:0}
-  .vault-list h3{margin:0 0 8px;font-size:14px;color:var(--ink)}
-  .vault-rows{overflow:auto;flex:1 1 auto;border:1px solid var(--line);border-radius:var(--r);padding:4px}
-  .vault-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:var(--r-sm);cursor:pointer;font-size:12px}
-  .vault-row:hover{background:var(--hover)}
-  .vault-row.sel{background:var(--accent);color:#fff}
-  .vault-row.sel .vault-br,.vault-row.sel .vault-repo,.vault-row.sel .vault-when{color:rgba(255,255,255,.8)}
-  .vault-h{font-weight:600;color:var(--ink)}.vault-row.sel .vault-h{color:#fff}
-  .vault-br{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
-  .vault-repo{color:var(--faint);font-size:11px}
-  .vault-when{margin-left:auto;color:var(--faint);font-size:10px;white-space:nowrap}
-  .vault-nosnap{font-size:9.5px;color:var(--faint);border:1px solid var(--line);border-radius:8px;padding:0 4px}
-  .vault-detail{flex:1 1 auto;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:10px;min-height:0}
-  .vault-empty{color:var(--faint);font-size:12px;padding:8px}
-  .vault-meta{font-size:12px;color:var(--muted);margin-bottom:8px;font-family:var(--mono,monospace)}
-  .vault-diff{margin-bottom:8px;border:1px solid var(--line);border-radius:var(--r-sm)}
-  .vault-diff summary{cursor:pointer;padding:5px 8px;font-size:11.5px;color:var(--ink);font-weight:600}
-  .vault-patch{margin:0;padding:8px;overflow:auto;max-height:280px;font-size:11px;line-height:1.45;
-    font-family:var(--mono,monospace);white-space:pre;background:var(--surface-2);border-top:1px solid var(--line)}
-  .vault-tr-h{font-size:11.5px;font-weight:600;color:var(--ink);margin:8px 0 4px}
-  .vault-tr{display:flex;flex-direction:column;gap:3px}
-  .vev{font-size:11.5px;line-height:1.4;display:flex;gap:7px;padding:2px 0;border-bottom:1px dashed var(--line)}
-  .vev-k{flex:0 0 auto;color:var(--faint);font-family:var(--mono,monospace);min-width:64px}
-  .vev-t{color:var(--ink);white-space:pre-wrap;word-break:break-word}
-  .vev-assistant .vev-t{color:var(--ink)}.vev-user .vev-t{color:var(--muted)}
-  .vev-tool .vev-k{color:var(--accent)}
-  /* diff タブのツールバー(adopt/steer/cleanup)*/
-  .diff-toolbar{display:flex;align-items:center;gap:7px;padding:6px 10px;border-bottom:1px solid var(--line);
-    background:var(--surface-2);flex:0 0 auto}
-  .diff-toolbar .dt-nm{font-size:12px;color:var(--muted);font-family:var(--mono);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .diff-toolbar button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:var(--r-sm);
-    padding:4px 11px;font-size:12px;cursor:pointer;font-family:inherit}
-  .diff-toolbar button:hover{background:var(--hover)}
-  .diff-toolbar button.pri{background:var(--accent);color:#fff;border-color:var(--accent)}
-  .diff-toolbar button.danger{color:#c92a2a}
-  .diff-scroll{flex:1;min-height:0;overflow:auto}
-  .tab-diff{display:flex;flex-direction:column;overflow:hidden;padding:0}
 
   .code-pre{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#1b1e26;
     color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;overflow-x:auto;white-space:pre;border:1px solid #262a34}
@@ -427,8 +335,6 @@
     font-size:11.5px;border-top:1px solid var(--line);flex:0 0 auto;background:var(--card);letter-spacing:.1px}
   footer .sb-l{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   footer .sb-r{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
-  /* ADE 全画面中は注記専用 chrome を隠す(footer と刺し層の float pill バー) */
-  body.ade-on footer{display:none}
   /* 左下の刺し pill バー(strike-layer の .app-pills)── pull 型(2026-07-15)で「焼いた=claude がまだ
      畳んでいない刺し」の現物ミラーとして再表示(Conversation 退役に伴い gen=15 の常時 hide を撤去)。
      × で消すと strikes ファイルへ書き戻る。位置決めは strike-layer 側(左下・footer を避ける)。 */
@@ -472,11 +378,8 @@
       <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
            ファイルタブ内の選択/クリックが刺しになる。Option+範囲選択はモードに関係なく刺す。 -->
       <button type="button" class="rescan-btn" id="strikeBtn" title="刺しモード ── ON 中はタブ内の選択/クリックで刺す(Option+選択でも刺せる)">✎ 刺す</button>
-      <!-- 統合ターミナル(VS Code 相当・⌘` / Ctrl+`)── IDE の中央タブに端末を開く(2026-07-13)。
-           中央タブの既定は ROOT の claude 常設端末(pull 型・2026-07-15)── 💬 Conversation は退役。 -->
-      <button type="button" class="rescan-btn" id="termBtn" title="ターミナルを開く(⌘\` / Ctrl+\`)">▤ 端末</button>
-      <!-- 常設 claude 端末 ── 入力待ちで見出しが glow(完了 glow)。素シェル端末(▤ 端末)とは別枠。 -->
-      <button type="button" class="rescan-btn" id="claudeTermBtn" title="claude 端末を開く(入力待ちで見出しが光る)">✳ claude</button>
+      <!-- ヘッダの「▤ 端末」「✳ claude」ボタンは撤去(owner 2026-07-15「不要」)── 端末は
+           ⌘J / ⌘` と下部パネルの ＋ から開く(Cursor と同じ導線)。 -->
     </div>
   </div>
 </header>
@@ -497,9 +400,9 @@
       <!-- 検索(Cursor の Search 相当)── scope(既定=開いている repo)を全文検索し、
            結果クリックでその file:line を開く(owner 2026-07-13「explore に検索機能」)。 -->
       <div class="pane-section" data-k="左:検索" data-strike-skip>
-        <h2>検索</h2>
+        <h2>ファイルを開く</h2>
         <input id="searchIn" class="search-in" type="text" spellcheck="false"
-          placeholder="全文検索(Enter)…" />
+          placeholder="ファイル名で絞る(今のフォルダ配下)…" />
         <div id="searchResults"></div>
       </div>
       <!-- Open Editors(E-lite)── 今開いているタブ一覧。クリックで activate・✕ で閉じる。tabs 変化で再描画。 -->
@@ -534,23 +437,8 @@
         <div class="sec-h"><h2>タイムライン</h2></div>
         <div id="timeline"></div>
       </div>
-      <!-- Workers = ADE の worktree/worker を IDE サイドバーへ吸収(完全統合 stage2 2026-07-13)。
-           クリックで ADE 画面へジャンプ(A.select)。データは ADE の state poll(A.model)。 -->
-      <!-- Workers = ADE を IDE に完全統合(owner 2026-07-13)── ＋ で worker を spawn、行の … で
-           端末/diff/adopt/cleanup/commit/push。別画面 /ade への導線は撤去。 -->
-      <div class="pane-section" data-k="左:Workers" data-strike-skip>
-        <div class="sec-h"><h2>Workers</h2>
-          <span class="sec-h-btns">
-            <button type="button" id="vaultBtn" class="sec-add" title="過去の worker(終了/回収済みの transcript+diff)">🗄</button>
-            <button type="button" id="spawnBtn" class="sec-add" title="worker を spawn(worktree + agent)">＋</button></span></div>
-        <div id="workersList"></div>
-      </div>
-      <!-- Ports = worker が立てた dev server を覗いて開く/落とす(orca gap 次点・detectPorts 帰属分のみ)。 -->
-      <div class="pane-section" data-k="左:Ports" data-strike-skip>
-        <div class="sec-h"><h2>Ports</h2>
-          <button type="button" id="portsRefreshBtn" class="sec-add" title="ポートを再取得">🔄</button></div>
-        <div id="portsList"></div>
-      </div>
+      <!-- Workers 節(worker 一覧・spawn・vault)と Ports 節(worker の dev server)は
+           2026-07-15 の ADE 退役で撤去。どちらも ADE daemon(/api/ade/*)が唯一のデータ源だった。 -->
     </div>
     <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
     <div id="center">
@@ -580,9 +468,6 @@
     <button type="button" class="x" id="fsClose" title="閉じる(Esc)">✕</button></div>
   <iframe id="fsFrame" src="about:blank"></iframe>
 </div>
-<!-- ADE 全画面(注記画面と排他・URL /ade〔IVY_ADE_ONLY〕で入る・同一ページ内トグルは廃止 2026-07-11)。
-       中タブに同居させると 1:2 でギチギチになるため独立させた(owner 2026-07-08)。 -->
-  <div id="adeScreen" style="display:none"></div>
 </main>
 <footer>
   <span class="sb-l"></span>
@@ -987,8 +872,9 @@
     return !!tab.path;
   }
   /* file/code タブの Monaco 化(2026-07-13)── code は仮想化+シンタックスで閲覧、編集は本物の
-     エディタ。md は読みやすさ優先で rendered のまま、編集だけ Monaco(markdown)。ADE の loader
-     (window.ADE.monacoReady)を再利用。資産不在/ADE 未載なら textarea / codeRender に fallback。 */
+     エディタ。md は読みやすさ優先で rendered のまま、編集だけ Monaco(markdown)。loader は canonical
+     な window.IvyMonaco(templates/monaco-loader.js)。資産不在/未載なら textarea / codeRender に
+     fallback。2026-07-15 に ADE から救出 ── 以前は window.ADE.monacoReady に相乗りしていた。 */
   function monacoLang(name){
     var e = extOf(name);
     var map = {js:'javascript', jsx:'javascript', mjs:'javascript', cjs:'javascript', ts:'typescript', tsx:'typescript',
@@ -1010,7 +896,7 @@
     return 'vs';   // workbench 既定は light
   }
   function monacoReadyOrNull(){
-    return (window.ADE && window.ADE.monacoReady) ? window.ADE.monacoReady() : Promise.reject(new Error('no ADE loader'));
+    return (window.IvyMonaco && window.IvyMonaco.ready) ? window.IvyMonaco.ready() : Promise.reject(new Error('no monaco loader'));
   }
   /* レンダした html プレビュー(sandbox iframe)へ差し込む刺し橋 ── ボタンは出さない(owner 2026-07-13
      「html にさすボタンが残っている・不整合」)。選択の mouseup で引用+選択位置+Option 状態を親へ送り、
@@ -1217,7 +1103,8 @@
       thost.className = 'tab-term';
       el.appendChild(thost);
       if (window.IvyTerm) {
-        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null, claude: !!tab.claude });
+        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null,
+          claude: !!tab.claude, onBell: onTermBell });
       } else {
         el.innerHTML = '<div class="empty-note">端末コンポーネント未載(serve を立て直す)</div>';
       }
@@ -1275,27 +1162,10 @@
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
         .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
-    } else if (tab.type === 'diff') {
-      /* worker/worktree の diff を IDE 中央タブに(ADE 完全統合 2026-07-13)── ADE の Monaco 一級
-         diff editor(A.renderDiffView・刺し→steer つき)をそのまま使い、上に adopt/steer/cleanup の
-         ツールバーを足す(別画面 /ade へ行かず、回収まで IDE で閉じる)。 */
-      el.style.padding = '0'; el.classList.add('tab-diff');   // active 時に flex 縦(ツールバー+scroll)
-      var dtBar = document.createElement('div'); dtBar.className = 'diff-toolbar';
-      dtBar.innerHTML = '<span class="dt-nm"></span>' +
-        '<button type="button" class="dt-steer">steer</button>' +
-        '<button type="button" class="dt-adopt pri">回収(merge)</button>' +
-        '<button type="button" class="dt-clean danger">破棄(cleanup)</button>';
-      dtBar.querySelector('.dt-nm').textContent = (tab.wkey || '').split('/').pop();
-      var dtScroll = document.createElement('div'); dtScroll.className = 'diff-scroll';
-      el.appendChild(dtBar); el.appendChild(dtScroll);
-      if (window.ADE && window.ADE.renderDiffView) window.ADE.renderDiffView(dtScroll, {worktreePath: tab.wkey});
-      else dtScroll.innerHTML = '<div class="empty-note">ADE 未ロード ── diff を出せない</div>';
-      dtBar.querySelector('.dt-steer').addEventListener('click', function(){ workerSteer(tab.wkey); });
-      dtBar.querySelector('.dt-adopt').addEventListener('click', function(){ workerAdopt(tab.wkey, tab.key); });
-      dtBar.querySelector('.dt-clean').addEventListener('click', function(){ workerCleanup(tab.wkey, tab.key); });
-    } else if (tab.type === 'compare' || tab.type === 'agentdiff') {
-      /* 旧 fan-out 比較面は撤去(到達不能・並列ドクトリン 2026-07-09 で won't do)── 万一の残存タブ用の受け皿 */
-      el.innerHTML = '<div class="empty-note">この面は ADE 画面(🐋)へ移行しました</div>';
+    } else if (tab.type === 'diff' || tab.type === 'compare' || tab.type === 'agentdiff' || tab.type === 'ade') {
+      /* ADE 由来の面(worker diff・旧 fan-out 比較)は 2026-07-15 の ADE 退役で撤去。
+         ここは localStorage に残った古いタブの受け皿 ── 開いても壊れないようにするだけ。 */
+      el.innerHTML = '<div class="empty-note">この面は ADE と共に退役しました(2026-07-15)</div>';
     } else if (tab.type === 'external') {
       openExternalBody(el, tab);
     } else if (tab.type === 'md' || tab.type === 'code' || tab.type === 'html') {
@@ -1576,9 +1446,9 @@
       var b = document.createElement('div');
       b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '');
       b.draggable = true;
-      if (t.type === 'term' && t.claude) {           // 完了 glow の対象タブ ── name で state を引く
+      if (t.type === 'term') {                      // 完了 glow の対象 ── 端末は全部(ベルは種類を選ばない)
         b.dataset.termName = t.name;
-        b.classList.toggle('tab-glow', !!termStates && termStates[t.name] === 'waiting');
+        b.classList.toggle('tab-glow', !!termBell[t.name]);
       }
       var title = document.createElement('span'); title.textContent = t.title;
       var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
@@ -1802,292 +1672,16 @@
   }
   // center|right の gutter は撤去(右パネル削除・owner 2026-07-13)。中央は タブ DnD で split する。
 
-  /* ── トップレベル画面切替 ── work=IDE(files+editor+viewers)/ ade=ADE(worker プール)。
-     owner 2026-07-13「ADE を完全統合」── その第一歩として同一ページ内トグルを復活(2026-07-11 の
-     URL 排他を統合方向へ戻す)。URL(IVY_ADE_ONLY)は初期画面を決めるだけで、⌘⇧A と浮きスイッチで
-     いつでも往復できる。annotate は別モードとして現状維持(この2画面とは無関係)。
-     ※ 最終形は2画面を1シェルに融合(サイドバーに Files+Worktrees、diff/端末をタブ統合)── 多段で進める。 */
-  /* ADE 完全統合(owner 2026-07-13)── spawn/steer/adopt/cleanup を IDE 側に持ち込み、別画面 /ade への
-     導線(浮きスイッチ・🐋・⌘⇧A)を撤去。ADE core(model/poll/diff/Monaco)は読み込んだまま裏で回す。
-     /ade URL(IVY_ADE_ONLY)だけは旧全画面の保険として残すが、通常フローからは到達しない。 */
-  var screen = window.IVY_ADE_ONLY ? 'ade' : 'work';
-  function setScreen(s){
-    screen = s;
-    document.body.classList.toggle('ade-on', s === 'ade');
-    document.getElementById('workspace').style.display = (s === 'work') ? 'flex' : 'none';
-    document.getElementById('adeScreen').style.display = (s === 'ade') ? 'flex' : 'none';
-    if (s === 'ade' && window.AdeScreen) { window.AdeScreen.show(); }
-    else if (s === 'work' && window.AdeScreen && window.AdeScreen.hide) { window.AdeScreen.hide(); }
-    if (s === 'work') { try { renderWorkers(); } catch (e) {} }
-  }
-  function openDiffTab(wkey, name){ openTab({type: 'diff', wkey: wkey, title: '± ' + name, key: 'diff:' + wkey}); }
-
-  /* ── ADE 操作(すべて /api/ade/* 直叩き ── ADE 画面の CSS スコープに依存しない)── */
-  function adePost(rest, body){
-    return fetch('/api/ade/' + rest, {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body || {})}).then(function(r){ return r.json(); });
-  }
-  function adeGet(rest){ return fetch('/api/ade/' + rest).then(function(r){ return r.json(); }); }
-
-  /* AI Vault-lite: 終了/回収済み worker の durable snapshot(transcript+diff)を覗く。
-     tab 木には触れず自己完結の overlay で出す(覗き窓・spawn-ovl と同型・data-ivy-ui)。 */
-  function openVault(){
-    var ovl = document.createElement('div'); ovl.className = 'spawn-ovl'; ovl.setAttribute('data-ivy-ui', '1');
-    ovl.innerHTML = '<div class="vault-box"><div class="vault-cols">' +
-      '<div class="vault-list"><h3>過去の worker</h3><div class="vault-rows">読み込み中…</div></div>' +
-      '<div class="vault-detail"><div class="vault-empty">左から worker を選ぶ</div></div>' +
-      '</div><div class="spawn-foot"><button type="button" class="sp-cancel">閉じる</button></div></div>';
-    document.body.appendChild(ovl);
-    ovl.querySelector('.vault-box').addEventListener('click', function(e){ e.stopPropagation(); });
-    function close(){ ovl.remove(); }
-    ovl.addEventListener('click', close);
-    ovl.querySelector('.sp-cancel').addEventListener('click', close);
-    var rowsHost = ovl.querySelector('.vault-rows');
-    adeGet('vault').then(function(j){
-      var ws = (j && j.workers) || [];
-      // 現在 live な worker(cleanup 前)は Workers 節が出す ── ここは終わったもの主体。
-      var past = ws.filter(function(w){ return w.cleanedAt || w.adoptedAt || w.hasSnapshot; });
-      if (!past.length){ rowsHost.innerHTML = '<div class="vault-empty">まだ記録なし</div>'; return; }
-      rowsHost.innerHTML = past.map(function(w){
-        var when = w.cleanedAt || w.adoptedAt || w.spawnAt;
-        var tag = w.hasSnapshot ? '' : '<span class="vault-nosnap" title="snapshot 前の履歴のみ">履歴のみ</span>';
-        var repo = (w.repoRoot || '').split('/').pop() || '';
-        return '<div class="vault-row" data-handle="' + escHtml(w.handle) + '"' + (w.hasSnapshot ? '' : ' data-nosnap="1"') + '>' +
-          '<span class="vault-h">' + escHtml(w.handle) + '</span>' +
-          '<span class="vault-br" title="' + escHtml(w.branch || '') + '">' + escHtml((w.branch || '').split('/').pop()) + '</span>' +
-          '<span class="vault-repo">' + escHtml(repo) + '</span>' + tag +
-          '<span class="vault-when">' + (when ? new Date(when).toLocaleString() : '') + '</span></div>';
-      }).join('');
-      Array.prototype.forEach.call(rowsHost.querySelectorAll('.vault-row'), function(row){
-        row.addEventListener('click', function(){
-          Array.prototype.forEach.call(rowsHost.querySelectorAll('.vault-row'), function(r){ r.classList.remove('sel'); });
-          row.classList.add('sel');
-          if (row.getAttribute('data-nosnap')){ renderVaultDetail(ovl, null); return; }
-          adeGet('vault/' + encodeURIComponent(row.getAttribute('data-handle'))).then(function(d){
-            renderVaultDetail(ovl, d);
-          }).catch(function(){ renderVaultDetail(ovl, null); });
-        });
-      });
-    }).catch(function(){ rowsHost.innerHTML = '<div class="vault-empty">vault の取得に失敗</div>'; });
-  }
-  function renderVaultDetail(ovl, d){
-    var host = ovl.querySelector('.vault-detail');
-    if (!d){ host.innerHTML = '<div class="vault-empty">この worker の snapshot は無い(ledger の履歴のみ)</div>'; return; }
-    var meta = d.meta || {};
-    var evs = (d.events || []).map(function(e){
-      var head = escHtml(e.kind) + (e.name ? ' ' + escHtml(e.name) : '');
-      var txt = e.text ? escHtml(e.text) : (e.detail ? escHtml(e.detail) : '');
-      return '<div class="vev vev-' + escHtml(e.kind) + '"><span class="vev-k">' + head + '</span>' +
-        (txt ? '<span class="vev-t">' + txt + '</span>' : '') + '</div>';
-    }).join('');
-    function diffBlock(title, patch){
-      if (!patch) return '';
-      return '<details class="vault-diff"' + '><summary>' + title + '</summary><pre class="vault-patch">' + escHtml(patch) + '</pre></details>';
-    }
-    host.innerHTML =
-      '<div class="vault-meta">' + escHtml(meta.handle || '') +
-        (meta.model ? ' · ' + escHtml(meta.model) : '') +
-        (meta.branch ? ' · ' + escHtml(meta.branch) : '') +
-        (meta.lastReason ? ' · ' + escHtml(meta.lastReason) : '') + '</div>' +
-      diffBlock('committed diff(採用された分)', d.committedDiff) +
-      diffBlock('uncommitted diff(未 commit・force 破棄分)', d.uncommittedDiff) +
-      '<div class="vault-tr-h">transcript(' + (d.events || []).length + ' events)</div>' +
-      '<div class="vault-tr">' + (evs || '<div class="vault-empty">transcript なし</div>') + '</div>';
-  }
+  /* ADE(orca 移植の worker 管制)は 2026-07-15 に退役 ── owner 裁定「覗き窓を見ていない」。
+     ここにあった面(screen 切替・Workers 節・Ports 節・spawn/steer/adopt/cleanup・diff タブ・vault)
+     は全て撤去した。実装の配布は Claude Code 標準の subagent(worktree 隔離)が担う。
+     顛末 = _dev/decisions.md 2026-07-15「ADE 退役の裁定」/ 計画 = _dev/plan/ade-retirement.md。 */
   function toast(msg){                              // 保存トースト(strike-save バッジを流用)
     var b = document.querySelector('.strike-save');
     if (!b){ b = document.createElement('div'); b.className = 'strike-save'; document.body.appendChild(b); }
     b.textContent = msg; b.classList.remove('off'); b.style.display = '';
     setTimeout(function(){ b.style.display = 'none'; }, 2600);
   }
-  function workerSteer(wkey){
-    var A = window.ADE; var handle = handleForWkey(wkey);
-    if (!handle){ toast('この worktree に agent が居ない'); return; }
-    var text = prompt('steer ── この worker への追加指示');
-    if (!text || !text.trim()) return;
-    (A.sendText ? A.sendText(handle, text.trim()) : adePost('steer', {handle: handle, text: text.trim()}))
-      .then(function(j){ toast(j && j.error ? j.error : 'steer 送信'); });
-  }
-  function workerAdopt(wkey, tabKey){
-    if (!confirm('この worktree の branch を親 repo に回収(no-ff merge)しますか?')) return;
-    // adopt は handle か worktreePath のどちらでも引ける(server /adopt)。両方渡して確実に。
-    var body = {worktreePath: wkey}; var h = handleForWkey(wkey); if (h) body.handle = h;
-    adePost('adopt', body).then(function(j){
-      toast(j && j.error ? j.error : '回収した(merged ' + (j.head || '') + ')');
-      if (!(j && j.error)){ if (tabKey) closeTab(tabKey); renderWorkers(); }
-    });
-  }
-  function workerCleanup(wkey, tabKey){
-    // cleanup は handle でしか引けない(server /cleanup は body.handle)。wkey から handle を解決する。
-    var h = handleForWkey(wkey);
-    if (!h){ toast('この worktree に agent が居ない(cleanup は handle 必須)'); return; }
-    if (!confirm('この worktree を破棄(cleanup)しますか?未回収の変更は失われます。')) return;
-    adePost('cleanup', {handle: h, force: true}).then(function(j){
-      toast(j && j.error ? j.error : '破棄した(cleanup)');
-      if (!(j && j.error)){ if (tabKey) closeTab(tabKey); renderWorkers(); }
-    });
-  }
-  function workerGit(wkey, action){
-    var body = {worktreePath: wkey, action: action};
-    if (action === 'commit'){ var m = prompt('commit message'); if (!m) return; body.message = m; }
-    adePost('gitops', body).then(function(j){ toast(j && j.error ? j.error : (action + ' 完了' + (j.head ? ' ' + j.head : ''))); });
-  }
-  function handleForWkey(wkey){
-    var A = window.ADE; var projects = (A && A.model && A.model()) || {};
-    for (var r in projects){ var w = projects[r].worktrees[wkey]; if (w && w.agents && w.agents[0]) return w.agents[0].handle; }
-    return '';
-  }
-  // worker 行の … メニュー(端末/diff/adopt/cleanup/commit/push)
-  var _wkMenu = null;
-  function closeWkMenu(){ if (_wkMenu){ _wkMenu.remove(); _wkMenu = null; } }
-  document.addEventListener('mousedown', function(e){ if (_wkMenu && !_wkMenu.contains(e.target)) closeWkMenu(); }, true);
-  function openWkMenu(wkey, handle, nm, anchor){
-    closeWkMenu();
-    var m = document.createElement('div'); m.className = 'wk-menu';
-    function item(label, fn, cls){ var b = document.createElement('button'); if (cls) b.className = cls; b.textContent = label;
-      b.addEventListener('click', function(){ closeWkMenu(); fn(); }); m.appendChild(b); }
-    function sep(){ var s = document.createElement('div'); s.className = 'sep'; m.appendChild(s); }
-    if (handle) item('▤ 端末を開く', function(){ openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm); });
-    item('± diff を開く', function(){ openDiffTab(wkey, nm); });
-    if (handle) item('steer(追加指示)', function(){ workerSteer(wkey); });
-    sep();
-    item('commit', function(){ workerGit(wkey, 'commit'); });
-    item('push', function(){ workerGit(wkey, 'push'); });
-    sep();
-    item('回収(親 repo へ merge)', function(){ workerAdopt(wkey, 'diff:' + wkey); }, 'pri');
-    item('破棄(cleanup)', function(){ workerCleanup(wkey, 'diff:' + wkey); }, 'danger');
-    document.body.appendChild(m);
-    var r = anchor.getBoundingClientRect();
-    m.style.top = Math.min(r.bottom + 4, window.innerHeight - m.offsetHeight - 8) + 'px';
-    m.style.left = Math.min(r.left, window.innerWidth - m.offsetWidth - 8) + 'px';
-    _wkMenu = m;
-  }
-  /* Ports 節(orca gap 次点): worker が立てた dev server(detectPorts 帰属分)を出し、開く/落とす。
-     state poll に相乗り+throttle 5s(daemon も 4s cache)。kill は worker 帰属 port のみ(daemon 側で 403 ガード)。 */
-  var _portsAt = 0, _portsBusy = false;
-  function renderPorts(force){
-    var host = document.getElementById('portsList');
-    if (!host) return;
-    var now = Date.now();
-    if (!force && now - _portsAt < 5000) return;
-    if (_portsBusy) return;
-    _portsBusy = true; _portsAt = now;
-    adeGet('ports').then(function(j){
-      _portsBusy = false;
-      var ports = (j && j.ports) || [];
-      if (!ports.length){ host.innerHTML = '<div class="wk-empty">開いている dev server なし</div>'; return; }
-      host.innerHTML = ports.map(function(p){
-        var br = (p.branch || p.handle || '').split('/').pop() || '';
-        return '<div class="pt-row" data-port="' + p.port + '" title="' + escHtml((p.command || '') + ' · ' + (p.worktreePath || '')) + '">' +
-          '<span class="pt-port">:' + p.port + '</span>' +
-          '<span class="pt-br">' + escHtml(br) + '</span>' +
-          '<span class="pt-act pt-open" title="ブラウザで開く">↗</span>' +
-          '<span class="pt-act pt-kill" title="落とす(SIGTERM)">✕</span></div>';
-      }).join('');
-      Array.prototype.forEach.call(host.querySelectorAll('.pt-row'), function(row){
-        var port = Number(row.getAttribute('data-port'));
-        row.querySelector('.pt-open').addEventListener('click', function(e){ e.stopPropagation(); window.open('http://localhost:' + port, '_blank'); });
-        row.querySelector('.pt-kill').addEventListener('click', function(e){ e.stopPropagation();
-          if (!confirm(':' + port + ' を落とす?')) return;
-          adePost('portkill', {port: port}).then(function(r){
-            if (r && r.error){ toast(r.error); return; }
-            toast(':' + port + ' を落とした'); renderPorts(true);
-          });
-        });
-      });
-    }).catch(function(){ _portsBusy = false; });
-  }
-
-  function renderWorkers(){
-    var host = document.getElementById('workersList');
-    if (!host) return;
-    var A = window.ADE;
-    if (!A || !A.model){ host.innerHTML = '<div class="wk-empty">ADE 未ロード</div>'; return; }
-    var projects = A.model() || {};
-    var rows = [];
-    Object.keys(projects).forEach(function(r){
-      var p = projects[r];
-      Object.keys(p.worktrees).forEach(function(wkey){
-        var w = p.worktrees[wkey];
-        if (w.primary) return;
-        rows.push({wkey: wkey, name: (w.branch || wkey.split('/').pop()), repo: p.name, agents: w.agents || []});
-      });
-    });
-    if (!rows.length){ host.innerHTML = '<div class="wk-empty">worker なし ── ＋ で spawn</div>'; return; }
-    host.innerHTML = rows.map(function(row){
-      var dots = row.agents.map(function(a){ return '<span class="wk-dot wk-' + escHtml(a.state || 'idle') + '"></span>'; }).join('');
-      var h0 = row.agents[0] ? row.agents[0].handle : '';
-      return '<div class="wk-row" data-wkey="' + escHtml(row.wkey) + '" data-handle="' + escHtml(h0) + '" title="' + escHtml(row.wkey) + '">' +
-        '<span class="wk-name">' + escHtml(row.name) + '</span>' + dots +
-        '<span class="wk-more" title="操作(端末/diff/回収/破棄)">⋯</span></div>';
-    }).join('');
-    Array.prototype.forEach.call(host.querySelectorAll('.wk-row'), function(elx){
-      elx.addEventListener('click', function(ev){
-        var wkey = elx.getAttribute('data-wkey'), handle = elx.getAttribute('data-handle');
-        var nm = elx.querySelector('.wk-name').textContent || wkey.split('/').pop();
-        if (ev.target.closest('.wk-more')){ openWkMenu(wkey, handle, nm, ev.target); return; }
-        if (handle && window.ADE.tmuxName) openTerminal(window.ADE.tmuxName(handle), '▤ ' + nm);  // 行 = 端末
-        else openDiffTab(wkey, nm);
-      });
-    });
-  }
-
-  /* IDE ネイティブ spawn(ADE composer の workbench 版)── /api/ade/spawn を叩く。ADE 画面の
-     CSS スコープに依存しない。成功したら worker の端末を IDE タブに開く。 */
-  function openSpawn(){
-    var A = window.ADE;
-    var projects = (A && A.model && A.model()) || {};
-    var roots = Object.keys(projects);
-    var cur = (typeof currentRepo === 'function' && currentRepo()) ? currentRepo().path : '';
-    var ovl = document.createElement('div'); ovl.className = 'spawn-ovl'; ovl.setAttribute('data-ivy-ui', '1');
-    var opts = roots.map(function(r){ return '<option value="' + escHtml(r) + '"' + (r === cur ? ' selected' : '') + '>' + escHtml(projects[r].name || r) + '</option>'; }).join('');
-    ovl.innerHTML = '<div class="spawn-box">' +
-      '<h3>worker を spawn</h3>' +
-      '<div class="spawn-f"><label>Project(git repo)</label><select class="sp-root">' + opts +
-        '<option value="__cur"' + (roots.indexOf(cur) < 0 ? ' selected' : '') + '>現在の repo(' + escHtml(cur.split('/').pop() || '?') + ')</option></select></div>' +
-      '<div class="spawn-f"><label>最初の指示(空なら素の agent)</label><textarea class="sp-prompt" placeholder="worker への最初のプロンプト…"></textarea></div>' +
-      '<div class="spawn-row2">' +
-        '<div class="spawn-f"><label>Model</label><select class="sp-model"><option value="opus">opus(既定)</option><option value="sonnet">sonnet</option></select></div>' +
-        '<div class="spawn-f"><label>権限</label><select class="sp-mode"><option value="bypassPermissions">yolo(bypass)</option><option value="acceptEdits">acceptEdits</option><option value="default">default(訊く)</option><option value="shell">シェルだけ</option></select></div>' +
-      '</div>' +
-      '<div class="spawn-f"><label>名前(任意)</label><input class="sp-name" placeholder="workspace 名"></div>' +
-      '<div class="spawn-foot"><button type="button" class="sp-cancel">Cancel</button>' +
-        '<button type="button" class="sp-go pri">spawn（⌘↵）</button></div>' +
-    '</div>';
-    document.body.appendChild(ovl);
-    var box = ovl.querySelector('.spawn-box');
-    box.addEventListener('click', function(e){ e.stopPropagation(); });
-    ovl.addEventListener('click', function(){ ovl.remove(); });
-    ovl.querySelector('.sp-cancel').addEventListener('click', function(){ ovl.remove(); });
-    ovl.querySelector('.sp-prompt').focus();
-    function go(){
-      var rootSel = ovl.querySelector('.sp-root'); var root = rootSel.value === '__cur' ? cur : rootSel.value;
-      if (!root){ toast('Project のパスが要る'); return; }
-      var mode = ovl.querySelector('.sp-mode').value;
-      var body = { repoRoot: root, prompt: ovl.querySelector('.sp-prompt').value.trim(),
-        model: ovl.querySelector('.sp-model').value };
-      if (mode === 'shell'){ body.workerCmd = 'exec $SHELL -l'; } else { body.permissionMode = mode; }
-      var nm = ovl.querySelector('.sp-name').value.trim(); if (nm) body.title = nm;
-      var btn = ovl.querySelector('.sp-go'); btn.disabled = true; btn.textContent = 'spawn 中…';
-      adePost('spawn', body).then(function(j){
-        if (j && j.error){ toast(j.error); btn.disabled = false; btn.textContent = 'spawn（⌘↵）'; return; }
-        ovl.remove(); toast('worker ' + (j.handle || '') + ' を起動');
-        if (window.ADE && window.ADE.ensurePolling) window.ADE.ensurePolling();
-        setTimeout(renderWorkers, 900);
-        if (j && j.handle && window.ADE && window.ADE.tmuxName){
-          setTimeout(function(){ openTerminal(window.ADE.tmuxName(j.handle), '▤ ' + (nm || j.handle)); }, 700);
-        }
-      }).catch(function(){ toast('spawn に失敗'); btn.disabled = false; btn.textContent = 'spawn（⌘↵）'; });
-    }
-    ovl.querySelector('.sp-go').addEventListener('click', go);
-    ovl.addEventListener('keydown', function(e){
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter'){ e.preventDefault(); go(); }
-      if (e.key === 'Escape'){ ovl.remove(); }
-    });
-  }
-  document.getElementById('spawnBtn').addEventListener('click', openSpawn);
-  (function(){ var vb = document.getElementById('vaultBtn'); if (vb) vb.addEventListener('click', openVault); })();
-  (function(){ var pb = document.getElementById('portsRefreshBtn'); if (pb) pb.addEventListener('click', function(){ renderPorts(true); }); })();
   /* 統合ターミナル(VS Code 相当)── IDE の中央タブに端末(in-page xterm.js + tmux)を開く。ADE へ切替えずに
      同じシェルの中でシェルを開ける(owner 2026-07-13「IDE と ADE を同じ場所で・VS Code の terminal」)。 */
   var _termN = 0, _claudeN = 0;
@@ -2150,33 +1744,28 @@
       window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
     });
   })();
-  /* 常設 claude 端末 ── server が新規 session の初回だけ hook つき claude を投入する。タブ見出しは
-     入力待ち(waiting)で glow(下の pollTermStates)。素シェル端末(termBtn)とは別枠(端末名 c<N>)。 */
-  function openClaudeTerminal(){ openTerminal('c' + (++_claudeN), '✳ claude ' + _claudeN, null, true); }
-  document.getElementById('termBtn').addEventListener('click', function(){ layout.bottomHidden = false; openTerminal(freshTermName(), '▤ 端末 ' + _termN); });
-  var _claudeBtn = document.getElementById('claudeTermBtn');
-  if (_claudeBtn) _claudeBtn.addEventListener('click', openClaudeTerminal);
 
-  /* ── 完了 glow の presence poll ── /api/termstate を数秒間隔で軽く読み(可視時のみ)、waiting の
-     claude 端末タブの見出しに glow を付ける。lavishpresence/watcherstatus と同じ presence 系の軽量 poll
-     (truth は tmux 側の state file ── これは presence 表示だけで、注記の pull 原則とは別枠)。 */
-  var termStates = {};
+  /* ── 完了 glow ── 端末が鳴らしたベル(BEL)でタブを光らせる。claude は処理を終える時にベルを鳴らし、
+     それは誰がどう起動したかに依存しない汎用の合図 ── owner が素シェルに自分で `claude` と打っても、
+     長いビルドが終わっても光る(owner の指摘 2026-07-15「tabby では自分で開いた claude でも光っている」)。
+     旧実装(claude を --settings 付きで ivy が起動 → hook が state file → /api/termstate を 4 秒 poll)は
+     ivy 自身が起動を所有する時しか効かず、端末の素シェル化で全滅した。server への poll も消えた。
+     見ているタブは光らせない(光り = 見ていない物が終わった合図)── active なら無視し、離れた時に光る。 */
+  var termBell = {};
   function applyTermGlow(){
     var els = document.querySelectorAll('.tab[data-term-name]');
     for (var i = 0; i < els.length; i++){
-      els[i].classList.toggle('tab-glow', termStates[els[i].dataset.termName] === 'waiting');
+      var nm = els[i].dataset.termName;
+      if (termBell[nm] && els[i].classList.contains('active')) termBell[nm] = false;   // 見たら消す
+      els[i].classList.toggle('tab-glow', !!termBell[nm]);
     }
   }
-  function pollTermStates(){
-    if (document.hidden) return;                       // 可視時のみ(presence 系の作法)
-    fetch('/api/termstate').then(function(r){ return r.json(); }).then(function(j){
-      termStates = (j && j.states) || {};
-      applyTermGlow();
-    }).catch(function(){ /* server 停止中は glow を触らない(既存表示を残す) */ });
+  function onTermBell(name){
+    var el = document.querySelector('.tab[data-term-name="' + (name || '').replace(/"/g, '') + '"]');
+    if (el && el.classList.contains('active') && !document.hidden) return;   // 見ている最中は光らせない
+    termBell[name] = true;
+    applyTermGlow();
   }
-  setInterval(pollTermStates, 4000);
-  document.addEventListener('visibilitychange', function(){ if (!document.hidden) pollTermStates(); });
-  pollTermStates();
 
   /* 右 split ── アクティブなタブを右の新 leaf に複製(normalize が空 leaf を落とすので、単一タブでも
      可視の split にするには中身が要る)。同一ファイルの2ペイン(独立エディタ)。owner 2026-07-13 ⌘D。 */
@@ -2232,16 +1821,6 @@
     sb.addEventListener('click', function(){ window.ivyStrikeArmed = !window.ivyStrikeArmed; apply(); });
     apply();
   })();
-  // 起動は IIFE 完了後に遅延(bugs/2026-07-08_ade-screen-restore-tdz.md)。
-  setTimeout(function(){
-    try { setScreen(screen); } catch (e) {}
-    // ADE 統合: state poll を起動時から回し(ADE 未表示でも worktree を出す)、更新のたび Workers 節を描く
-    try {
-      if (window.ADE && window.ADE.ensurePolling) window.ADE.ensurePolling();
-      if (window.ADE) window.ADE.onState = function(){ if (screen === 'work'){ renderWorkers(); renderPorts(); } };
-      renderWorkers(); renderPorts(true);
-    } catch (e) {}
-  }, 0);
 
   /* ── Cmd+数字でタブ切替(orca の作法)── 対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){
@@ -2928,40 +2507,61 @@
   document.getElementById('collapseAllBtn').addEventListener('click', collapseAll);
   window.addEventListener('focus', function(){ if (filesTreeEl.querySelector('.tree-row')) fetchGitStatus(); });  // 外部 git 変化を拾う
 
-  /* ── 左バー: 検索(Cursor の Search 相当)── scope は開いている repo(無ければ HOME 全体)。
-     /api/search が rg/grep で走査し [{path,line,text}] を返す。結果クリックで file:line を開く。 */
+  /* ── 左バー: ファイル名検索(VS Code の ⌘P 相当・owner 裁定 2026-07-15)── scope は「今 Files
+     ツリーで開いているフォルダ」(treeRoot)。中身の検索は端末で rg を打つ。
+     打つたびに走らせる(150ms デバウンス)── Enter を待たない。結果クリックでファイルを開く。
+     旧実装は全文 grep + scope 既定 HOME で必ず 8 秒 timeout し、その例外を握り潰して「一致なし」と
+     表示していた(= owner の「精度が酷い・異様に遅い」の正体)。error は必ず面に出す。 */
   var searchInEl = document.getElementById('searchIn');
   var searchResEl = document.getElementById('searchResults');
+  var _srSeq = 0, _srTimer = null;
   function runSearch(){
     var q = (searchInEl.value || '').trim();
     if (!q){ searchResEl.innerHTML = ''; return; }
-    searchResEl.innerHTML = '<div class="sr-note">検索中…</div>';
-    var repo = currentRepo();
-    var url = '/api/search?q=' + encodeURIComponent(q) + (repo ? '&scope=' + encodeURIComponent(repo.path) : '');
+    var seq = ++_srSeq;
+    var scope = treeRoot || (currentRepo() && currentRepo().path) || '';
+    var url = '/api/search?q=' + encodeURIComponent(q) + (scope ? '&scope=' + encodeURIComponent(scope) : '');
     fetch(url).then(function(r){ return r.json(); }).then(function(j){
+      if (seq !== _srSeq) return;                        // 追い越された古い応答は捨てる
+      if (j.error){ searchResEl.innerHTML = '<div class="sr-note">検索エラー: ' + escHtml(j.error) + '</div>'; return; }
       var hits = j.matches || [];
-      if (!hits.length){ searchResEl.innerHTML = '<div class="sr-note">一致なし</div>'; return; }
+      if (!hits.length){
+        searchResEl.innerHTML = '<div class="sr-note">一致なし(' + (j.walked || 0) + ' 件を走査'
+          + (j.truncated ? '・3秒で打ち切り ── フォルダを絞ると確実' : '') + ')</div>';
+        return;
+      }
       searchResEl.innerHTML = '';
-      var byFile = {};                                   // ファイルごとに束ねて file ヘッダ + 行
-      hits.forEach(function(h){ (byFile[h.path] = byFile[h.path] || []).push(h); });
-      Object.keys(byFile).forEach(function(p){
-        var name = p.split('/').pop();
-        var fh = document.createElement('div'); fh.className = 'sr-file'; fh.textContent = name; fh.title = p;
-        searchResEl.appendChild(fh);
-        byFile[p].forEach(function(h){
-          var row = document.createElement('div'); row.className = 'sr-hit'; row.title = h.text;
-          var ln = document.createElement('span'); ln.className = 'ln'; ln.textContent = h.line || '';
-          var tx = document.createElement('span'); tx.className = 'tx'; tx.textContent = h.text;
-          row.appendChild(ln); row.appendChild(tx);
-          row.addEventListener('click', function(){ openFile(h.path, name, h.line || 0); });
-          searchResEl.appendChild(row);
-        });
+      if (j.truncated || j.total > hits.length){
+        var n = document.createElement('div'); n.className = 'sr-note';
+        n.textContent = j.total > hits.length ? (j.total + ' 件中 ' + hits.length + ' 件を表示') : '3秒で打ち切り(部分結果)';
+        searchResEl.appendChild(n);
+      }
+      hits.forEach(function(h){
+        var row = document.createElement('div'); row.className = 'sr-hit'; row.title = h.path;
+        var nm = document.createElement('span'); nm.className = 'tx'; nm.textContent = h.name;
+        var dir = document.createElement('span'); dir.className = 'ln';
+        var d = h.rel.slice(0, h.rel.length - h.name.length).replace(/\/$/, '');
+        dir.textContent = d;                             // 名前 + どこにあるか(scope からの相対)
+        row.appendChild(nm); row.appendChild(dir);
+        row.addEventListener('click', function(){ openFile(h.path, h.name, 0); });
+        searchResEl.appendChild(row);
       });
-    }).catch(function(){ searchResEl.innerHTML = '<div class="sr-note">検索に失敗</div>'; });
+    }).catch(function(e){
+      if (seq !== _srSeq) return;
+      searchResEl.innerHTML = '<div class="sr-note">検索に失敗: ' + escHtml(String(e && e.message || e)) + '</div>';
+    });
   }
+  searchInEl.addEventListener('input', function(){
+    if (_srTimer) clearTimeout(_srTimer);
+    _srTimer = setTimeout(runSearch, 150);               // 打鍵ごとに絞り込む(⌘P の作法)
+  });
   searchInEl.addEventListener('keydown', function(e){
     if (e.isComposing || e.keyCode === 229) return;      // IME 変換確定の Enter は検索しない
-    if (e.key === 'Enter'){ e.preventDefault(); runSearch(); }
+    if (e.key === 'Enter'){
+      e.preventDefault();
+      var first = searchResEl.querySelector('.sr-hit');   // Enter = 先頭を開く(⌘P の作法)
+      if (first) first.click(); else runSearch();
+    }
     if (e.key === 'Escape'){ searchInEl.value = ''; searchResEl.innerHTML = ''; }
   });
 
@@ -3056,8 +2656,8 @@
   document.addEventListener('drop', function(e){ e.preventDefault(); });
 })();
 </script>
-<!-- ivy:ade-screen -->
-<!-- /ivy:ade-screen -->
+<!-- ivy:monaco-loader -->
+<!-- /ivy:monaco-loader -->
 <!-- ivy:ivy-term -->
 <!-- /ivy:ivy-term -->
 </body>

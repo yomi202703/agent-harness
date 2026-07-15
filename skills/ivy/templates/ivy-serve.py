@@ -11,11 +11,11 @@
 #   GET  /<repo名>              その repo を既定に開いた workbench(IVY_SCOPE 焼き込み)。select での切替は
 #                               有効(2026-07-13 で repo 固定を解除)で、切替は URL に追従する(client
 #                               reflectRepoUrl・owner 2026-07-14「URL を開く repo と同じに」)。
-#   GET  /ade                   ADE 全画面(_serve_workbench(mode="ade")── 注記面を出さず ADE のみで起動し
-#                               window.IVY_ADE_ONLY を焼き込む。同一ページ内トグルは廃止 2026-07-11)
-#   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない・
-#                               刺し層マーカーを strike-layer.js で、ADE 画面マーカー
-#                               <!-- ivy:ade-screen --> を ade-screen.js で配信時展開)
+#   GET  /workbench.html        従来の全 repo workbench を毎リクエスト読んで返す(キャッシュしない)。
+#                               canonical 単一ソースをマーカーへ配信時展開する:
+#                               <!-- ivy:strike-layer --> = strike-layer.js(刺し層)
+#                               <!-- ivy:monaco-loader --> = monaco-loader.js(window.IvyMonaco)
+#                               <!-- ivy:ivy-term --> = ivy-term.js(window.IvyTerm)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
 #                               (各 view に gen_ok = 刺し層が canonical と同世代か)
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
@@ -24,14 +24,18 @@
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /api/treeevents?path=<dir>  SSE: その dir 直下の署名(name+mtime+size)を1s poll し変化で
 #                               `event: change` を押す(Files ツリーのライブ反映・_api_viewevents の dir 版)
-#   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)を rg/grep で全文検索し
-#                               [{path,line,text}] を返す(explorer の検索・上限200件・8秒)
+#   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)配下の「ファイル名」検索(⌘P 相当)。
+#                               部分一致 + サブシーケンス一致を順位つきで [{path,name,rel,score}]。
+#                               正規表現としては解釈しない。上限200件・壁時計3秒(超過は truncated:true
+#                               で partial を返す ── 空にしない)。中身の検索は端末で rg を打つ
+#                               (owner 裁定 2026-07-15 ── 旧全文 grep は HOME 既定で必ず 8s timeout し
+#                               ゼロ件を返していた)
 #   GET  /api/pickfolder?start= macOS native の folder 選択(osascript choose folder)を出し、選んだ
 #                               POSIX path を返す({"path"} / cancel は {"cancelled":true})
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
-#                               (traversal ガードつき・資産不在なら 404 で ADE は旧 diff レンダに fallback)
+#                               (traversal ガードつき・資産不在なら 404 で呼び側が fallback)
 #   GET  /vendor/xterm/<rest>   vendored xterm.js(SKILL_DIR/vendor/xterm)の静的配信。in-page 端末の
 #                               <script> が xterm.js / addon-fit.js / addon-webgl.js /
 #                               addon-unicode11.js / xterm.css を fetch
@@ -43,25 +47,14 @@
 #   GET  /api/lavishpresence?name=  その view の lavish session の agent presence を SSE 覗き読みで返す
 #                               ({"presence": listening|working|waiting|ended|none} ── CORS 回避のプロキシ)
 #   GET  /api/watcherstatus     strikes watcher(watch_strikes.sh)が生きているか {"alive": bool}
-#   GET  /api/termstate         常設 claude 端末の状態 {"states": {name: 'working'|'waiting'}}。hook が書いた
-#                               ~/.ivy-term-state/<name>.json を読むだけ(副作用ゼロ・生きた session 分のみ)──
-#                               完了 glow の presence 口。claude 起動は claude --settings で hook を仕込む。
 #   GET  /api/termws?name=<slug>&token=<t> WebSocket 端末。in-page xterm.js(VS Code/Cursor 設計)へ PTY を配る。
 #                               認証(必須): loopback + 厳密 Origin/Host(localhost|127.0.0.1:PORT)+ 起動 token
-#                               (window.__IVY_WS_TOKEN・欠落 Origin は 403)。分岐: name が ade-* = ADE 所有の
-#                               tmux session に attach(従来経路・Task#8 まで延命)/ それ以外(main/ws-*)= de-tmux
-#                               = in-process PTY registry(templates/terminal.py)── 0.29→~70 MB/s。wire = offset
-#                               frame [>Q startOffset][payload] + client hello/ack(render credit)+ reset/exit 制御。
-#                               name=main は ROOT の claude 常設 ── 新規確保時だけ login shell に `claude` を1回打鍵
-#                               (既存 attach では投入しない=二重起動回避・reload は同じ claude process へ再接続)。
-#                               &claude=1 で main 以外の workspace 端末も同じ初回1回 spawn(cwd 別 claude・逐次)。
-#   GET  /api/term?name=<slug>  端末の tmux session を事前確保し attach 用 WS パス {"ws"} を返す(表示は /api/termws)
-#   GET  /api/workspaces        宣言的 workspace 定義(.ivy/workspaces.json)を [{name,cwd,title?}] で返す。
-#                               無ければ/不正なら {"workspaces":[]}(client は従来どおり main 1本にフォールバック)
-#   GET  /api/agents            ivy-* の tmux 群を agent として一覧+状態(公式 claude agents --json →
-#                               pane_title 分類(orca 移植)→ 3秒静穏、の3層)。ADE の背骨(2026-07-08)
-#   GET  /api/agentdiff?name=   その agent の cwd の git diff(branch.<b>.base 基準の merge-base 比較・
-#                               numstat+untracked+patch 200KB 上限)
+#                               (window.__IVY_WS_TOKEN・欠落 Origin は 403)。端末は de-tmux 一本
+#                               (in-process PTY registry = templates/terminal.py)。
+#                               0.29→~70 MB/s。wire = offset frame [>Q startOffset][payload] + client
+#                               hello/ack(render credit)+ reset/exit 制御。中身は素の login shell だけ ──
+#                               claude は owner が自分で打つ(2026-07-15)。完了 glow は client が xterm の
+#                               onBell で拾う(server 側の配線は無い)。
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
 #   GET  /api/xlsxpdf?path=<abs>[&mode=check]  .xlsx を LibreOffice で PDF 化して返す(キャッシュつき。
 #                               変換前に print 設定を矯正〔グリッド線+行列ヘッダ+幅フィット・force_print_layout〕
@@ -70,15 +63,6 @@
 #   GET  /api/xlsximg?path=<abs>[&page=<k>]  上の矯正 PDF を poppler で PNG 化(見た目モードの主経路)。
 #                               引数なし=JSON {ok,pages}、page=k=そのページの PNG。<img width:100%> で
 #                               ペイン幅へ確実同期(viewer の fit 依存を排す)。poppler 不在 → 501 で iframe に fallback
-#   POST /api/agentspawn         {name,cwd,prompt,permission_mode,worktree} で Claude Code agent を
-#                               tmux+ttyd に spawn(trust 事前承認・worktree は git worktree add)
-#   POST /api/agentsend          {name,text} を agent へ(-l 送信・複数行は bracketed paste)。
-#                               {name,keys:"Enter"等} = 生キー1つ(許可待ちへの面からの応答・whitelist)
-#   POST /api/agentkill          {name,mode:interrupt|kill}
-#   POST /api/orchestrate        {name(束の接頭),prompt,count 2-5,cwd,permission_mode} ── orca 核:
-#                               1プロンプトを N 体へ fan-out(各自 worktree 隔離)
-#   POST /api/agentmerge         {name} 勝者を base repo に squash で stage(commit は人間)
-#   POST /api/agentcleanup       {name,force?} 敗者の worktree を preflight つきで除去(branch は残す)
 #   POST /api/open              {path,reveal?} HOME 配下の実在パスを `open`(reveal で `open -R`=Finder 表示)へ
 #   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
 #                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
@@ -104,9 +88,6 @@
 #   POST /api/newentry           {dir,name,kind:file|dir} 空ファイル/フォルダを新規作成(同名は 409)
 #   POST /api/chatappend         agent-chat.md へ追記のみ(read-modify-write 禁止)
 #   POST /api/chatclear          {src} .chat.md を .chat.archive.md へ退避して空に(履歴は消さない)
-#   GET/POST /api/ade/<rest>     ADE daemon(node ade/server.ts・127.0.0.1:8123)への proxy。
-#                               POST には ~/.ivy-ade/endpoint.env の token を注入。daemon が落ちて
-#                               いれば detached spawn で常駐化してから中継(orca production-launcher 相当)
 #   GET  /file?src=<相対>       ROOT(=ivy skill dir)配下の実在 .md を読む {"content", "sha"}
 #   POST /save                   同上の保存。sha256 先頭12桁の楽観ロック(古ければ 409)。
 #   その他の GET/POST             super().do_GET()(cwd からの静的配信)/ 404
@@ -114,10 +95,11 @@
 # ROOT = ivy skill dir(.ivy の親)。HOME = os.path.expanduser("~")。
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。/api/savefile は HOME 全体の実在テキスト
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
-import http.server, json, hashlib, os, sys, urllib.parse, urllib.request, urllib.error
+import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
 import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
-import threading, pty, select, fcntl, termios, struct   # in-page xterm.js 端末の WS<->PTY ポンプ用
-import secrets, hmac, atexit, shlex                     # de-tmux 端末の token 認証 + shutdown
+import threading, struct                                # WS フレームの組み立て(PTY 本体は terminal.py)
+import secrets, hmac, atexit                            # 端末の token 認証 + shutdown
+import fnmatch                                          # .ivyignore の glob 照合
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
 _REPO_CACHE = {"at": 0.0, "repos": None}
@@ -145,18 +127,15 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 TPL_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(TPL_DIR)
 CANON = os.path.join(TPL_DIR, "strike-layer.js")
-# 完了 glow の配線: 常設 claude 端末を `claude --settings <TERM_HOOK_SETTINGS>` で起動すると、
-# Claude Code の hook(UserPromptSubmit=働き出す / Stop=入力待ちに戻る / SessionStart)が
-# TERM_STATE_DIR/<name>.json に {state} を書く(端末名は起動時に env IVY_TERM_NAME で注入)。
-# /api/termstate がそれを読み、workbench が presence poll して waiting タブに glow を付ける。
-TERM_HOOK_SETTINGS = os.path.join(TPL_DIR, "claude-hooks", "settings.json")
-TERM_STATE_DIR = os.path.join(HOME, ".ivy-term-state")
+# 完了 glow は server 側の配線を持たない(2026-07-15)── 端末が鳴らすベル(BEL)を client の xterm が
+# onBell で拾ってタブを光らせる。旧配線(claude を --settings 付きで起動 → hook が state file → /api/termstate
+# を poll)は ivy 自身が claude の起動を所有する時しか効かず、端末の素シェル化で全滅した。ベルは誰がどう
+# 起動したかに依存しない(decisions 2026-07-15「完了 glow は端末ベルで拾う」)。
 
 # ── de-tmux 端末(in-process PTY registry・templates/terminal.py)──────────────
-# 人間の workbench 端末(main / ws-*)は tmux attach(0.29 MB/s の隘路)を退役し、この module が
-# PTY を直に持つ(ring + render-ACK + generation fence・plan detmux-terminal)。ADE worker 端末
-# (ade-*)は daemon 所有の tmux のまま(Task#8 の ADE 退役で画面ごと消えるまで延命)── /api/termws
-# は名前 prefix で分岐する。
+# 端末は tmux attach(0.29 MB/s の隘路)を退役し、この module が PTY を直に持つ(ring + render-ACK +
+# generation fence・plan detmux-terminal)。2026-07-15 の ADE 退役で ade-* 分岐も消え、経路は1本
+# (ivy に tmux/ttyd への依存は無い)。
 sys.path.insert(0, TPL_DIR)
 from terminal import TerminalManager                    # noqa: E402
 TERM_MANAGER = TerminalManager()
@@ -173,23 +152,12 @@ def _term_on_exit(name, code):
         except Exception:
             pass
 
-def _is_ade_term(name):
-    return name.startswith("ade-")                      # ADE 所有(daemon tmux)── de-tmux 対象外
-
-# WS 認証(plan Security): 起動ごとの token + 厳密 Origin/Host。ページに window.__IVY_WS_TOKEN を注入。
 WS_TOKEN = secrets.token_urlsafe(32)
 EXPECTED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
 EXPECTED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
 
 # lavish-axi の既定ポート(LAVISH_AXI_PORT 既定 4387・解析 = _dev/shell-analysis-2026-07-08.md)
 LAVISH_PORT = int(os.environ.get("LAVISH_AXI_PORT", "4387"))
-# 端末(ttyd)のポート帯。:8090=workbench・:8076=旧集約 home・:8077〜:8082=各 repo view server と重ねない
-TERM_PORT_BASE = 8091
-
-# ADE daemon(orca 移植の台帳・node ade/server.ts)。ttyd 帯(8091〜)と離す
-ADE_PORT = int(os.environ.get("ADE_PORT", "8123"))
-ADE_HOME = os.path.expanduser("~/.ivy-ade")
-
 def port_listening(port):
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(0.2)
@@ -198,152 +166,7 @@ def port_listening(port):
     finally:
         s.close()
 
-TMUX = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
 
-def tmux_panes():
-    """ivy-* セッションの一括観測(1コマンド・\t 区切り)。display-message の silent-fail を避け、
-    list-panes -a を唯一の観測点にする(tmux 実測 2026-07-08)。"""
-    try:
-        out = subprocess.run([TMUX, "list-panes", "-a", "-F",
-                              "#{session_name}\t#{pane_current_path}\t#{pane_current_command}\t#{pane_pid}\t#{pane_title}\t#{window_activity}"],
-                             capture_output=True, text=True, timeout=5).stdout
-    except Exception:
-        return []
-    rows = []
-    for line in out.splitlines():
-        f = line.split("\t")
-        if len(f) >= 6 and f[0].startswith("ivy-"):
-            rows.append({"session": f[0], "name": f[0][4:], "cwd": f[1], "cmd": f[2],
-                         "pid": f[3], "title": f[4], "activity": int(f[5] or 0)})
-    return rows
-
-# orca の detectAgentStatusFromTitle の移植(shared/agent-detection.ts・解析 2026-07-08)。
-# Claude Code: タイトル先頭「✳」=idle・点字スピナー(U+2800-28FF)=working・「. 」=working・「* 」=idle。
-_SHELLS = {"bash", "zsh", "sh", "fish", "pwsh", "powershell", "nu", "cmd"}
-
-def classify_title(title):
-    if not title:
-        return None
-    t = title.strip()
-    if t.startswith("✳"):
-        return "idle"
-    if any(0x2800 <= ord(c) <= 0x28FF for c in t):
-        return "working"
-    if title.startswith(". "):
-        return "working"
-    if title.startswith("* "):
-        return "idle"
-    low = t.lower()
-    if any(k in low for k in ("action required", "permission", "waiting")):
-        return "permission"
-    if re.search(r"(?<![\w./\\-])(ready|idle|done)(?![\w-])", low):
-        return "idle"
-    if re.search(r"(?<![\w./\\-])(working|thinking|running)(?![\w-])", low):
-        return "working"
-    return None
-
-def claude_agents_json():
-    """公式の状態 API(claude agents --json)。{realpath(cwd): {"status","name","pid"}} に整形。"""
-    claude = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    try:
-        out = subprocess.run([claude, "agents", "--json"], capture_output=True, text=True, timeout=10).stdout
-        data = json.loads(out or "[]")
-    except Exception:
-        return {}
-    m = {}
-    for a in data:
-        try:
-            m[os.path.realpath(a.get("cwd", ""))] = {"status": a.get("status") or a.get("state") or "",
-                                                     "name": a.get("name", ""), "pid": a.get("pid")}
-        except Exception:
-            continue
-    return m
-
-def make_worktree(repo, name):
-    """agent 用の worktree を作る(orca 解析 2026-07-08 の逐語 git 列):
-    base 探索(origin/HEAD→origin/main→origin/master→main→master)→ --no-track -b → branch.base 焼き込み。
-    置き場 = ~/ivy-worktrees/<repo名>/<name>。(path, err) を返す。"""
-    def git(*args, cwd=repo, timeout=180):
-        return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=timeout)
-    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
-        return None, "cwd が git repo でない(worktree オプションは repo でのみ使える)"
-    base = None
-    # 現在 checkout 中の branch を最優先(2026-07-08 是正)── fan-out は「今居る枝から分けて
-    # 比較後に戻す」が意味論なので、base=merge 先=現 HEAD。origin/HEAD 優先(orca 逐語)は
-    # remote が stale なローカル主体 repo で1ヶ月前の木を配る事故になった(worktree 自走テスト実測)。
-    r = git("symbolic-ref", "--quiet", "HEAD")
-    if r.returncode == 0 and git("rev-parse", "--verify", r.stdout.strip()).returncode == 0:
-        base = r.stdout.strip()
-    if base is None:
-        r = git("symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
-        if r.returncode == 0 and git("rev-parse", "--verify", r.stdout.strip()).returncode == 0:
-            base = r.stdout.strip()
-    if base is None:
-        for cand in ("refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"):
-            if git("rev-parse", "--verify", cand).returncode == 0:
-                base = cand
-                break
-    if base is None:
-        return None, "base branch を特定できない(origin/HEAD・main・master が無い)"
-    branch, n = f"ivy/{name}", 1
-    while git("rev-parse", "--verify", f"refs/heads/{branch}").returncode == 0:
-        n += 1
-        if n > 20:
-            return None, "branch 名の空きが無い(ivy/<name>-20 まで使用済み)"
-        branch = f"ivy/{name}-{n}"
-    wt = os.path.join(HOME, "ivy-worktrees", os.path.basename(repo), name if n == 1 else f"{name}-{n}")
-    os.makedirs(os.path.dirname(wt), exist_ok=True)
-    r = git("worktree", "add", "--no-track", "-b", branch, wt, base)
-    if r.returncode != 0:
-        return None, f"worktree add 失敗: {(r.stderr or '').strip()[:200]}"
-    git("config", "--local", "--replace-all", f"branch.{branch}.base", base, cwd=wt)
-    return wt, None
-
-def term_registry():
-    """生きている ttyd 端末の {name: port}。状態ファイルを持たず、プロセスの実在から毎回再構成する
-    (server 再起動で台帳が飛んでも端末は tmux に生きている ── stateless の原則)。"""
-    reg = {}
-    try:
-        out = subprocess.run(["pgrep", "-fl", "ttyd"], capture_output=True, text=True, timeout=5).stdout
-    except Exception:
-        return reg
-    for line in out.splitlines():
-        m = re.search(r"-p (\d+).*ivy-([a-z0-9_-]+)", line)
-        if m:
-            reg[m.group(2)] = int(m.group(1))
-    return reg
-
-def reap_dead_ttyd():
-    """tmux session が死んだ ttyd を落として端末ポート枠(8091-8099)を回収する。ttyd を立てる
-    側で毎回突合する自己修復 ── どの cleanup 経路が ttyd を落とし損ねても枠が詰まらない
-    (bugs/2026-07-10 ttyd-port-pool)。返り値 = 回収した port 数。"""
-    reaped = 0
-    try:
-        out = subprocess.run(["pgrep", "-fl", "ttyd"], capture_output=True, text=True, timeout=5).stdout
-    except Exception:
-        return reaped
-    for line in out.splitlines():
-        m = re.match(r"\s*(\d+)\s+.*-s ivy-([a-z0-9_-]+)", line)
-        if not m:
-            continue
-        pid, name = int(m.group(1)), m.group(2)
-        alive = subprocess.run([TMUX, "has-session", "-t", f"=ivy-{name}"],
-                               capture_output=True, timeout=5).returncode == 0
-        if alive:
-            continue
-        try:
-            os.kill(pid, signal.SIGTERM)
-            reaped += 1
-        except ProcessLookupError:
-            pass
-    return reaped
-
-# ── in-page xterm.js 端末の WebSocket 層 ──────────────────────────────────
-# 旧構造(ttyd + 別オリジン iframe)を捨て、xterm.js を workbench が in-page で所有する
-# (VS Code / Cursor と同じ設計)。ここは view の配送口。ThreadingHTTPServer なので接続ごとに1スレッド。
-# ade-* 端末は依然 tmux session に attach(ADE 所有・_pty_pump ── 接続スレッドが WS→PTY・子が PTY→WS)。
-# main/ws-* は de-tmux(templates/terminal.py の TerminalManager・_term_pump ── offset frame + render-ACK)。
-# ws_frame/ws_read_frame/ws_accept は両経路が共用する低層。
 _WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 def ws_accept(key):
@@ -461,6 +284,145 @@ def resolve_md(src: str, must_exist: bool = True):
 def under_home(real: str) -> bool:
     """realpath 済みパスが HOME 配下(HOME 自身も含む)かどうか。"""
     return real == HOME_REAL or real.startswith(HOME_REAL + os.sep)
+
+
+# ── ファイル名検索(/api/search)の索引 ────────────────────────────────────────
+# ── .ivyignore ──「人の目から隠す」台帳(owner 裁定 2026-07-15「gitignore の人間版」)────────────
+# 置き場 = ツリーの根の直下(<root>/.ivyignore)。gitignore と同じ書き味のテキストで、IDE で直接
+# 編集できるし、commit するかは owner が選べる(git とは無関係 ── 隠す相手は人の目)。
+# 効く先 = Files ツリー(/api/ls)と ファイル名検索(/api/search)の両方(owner 裁定)。
+# 方式 = 隠す側を書く(既定は全部見える)。新しい repo を置いたら勝手に見える方が実運用に合う。
+#
+# 対応する書き方(gitignore の実用的な部分集合 ── 全仕様は追わない):
+#   name          名前が一致(どの階層でも)。dir でも file でも。
+#   name/         dir だけ(末尾 / )
+#   *.log         basename の glob
+#   /foo          根の直下だけに固定(先頭 / )
+#   foo/bar       根からの相対パスで一致
+#   !pattern      打ち消し(後の行が勝つ ── gitignore と同じ「最後に一致した規則が決める」)
+#   # と空行      注釈・無視
+_IVYIGNORE = ".ivyignore"
+_ivyignore_cache = {}        # {root: (mtime, [(negate, pat), ...])}
+
+
+def _ivyignore_rules(root):
+    """<root>/.ivyignore を読んで規則列にする。mtime でキャッシュ(毎 ls で読み直さない)。"""
+    f = os.path.join(root, _IVYIGNORE)
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        _ivyignore_cache.pop(root, None)
+        return []
+    hit = _ivyignore_cache.get(root)
+    if hit and hit[0] == mt:
+        return hit[1]
+    rules = []
+    try:
+        with open(f, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                neg = line.startswith("!")
+                if neg:
+                    line = line[1:].strip()
+                if line:
+                    rules.append((neg, line))
+    except OSError:
+        return []
+    _ivyignore_cache[root] = (mt, rules)
+    return rules
+
+
+def _ivyignore_hidden(rules, rel, is_dir):
+    """rel(根からの相対パス・区切りは /)が隠す対象か。最後に一致した規則が決める(gitignore 流)。"""
+    if not rules:
+        return False
+    base = rel.rsplit("/", 1)[-1]
+    hidden = False
+    for neg, pat in rules:
+        p = pat
+        dir_only = p.endswith("/")
+        if dir_only:
+            p = p[:-1]
+        if dir_only and not is_dir:
+            continue
+        anchored = p.startswith("/")
+        if anchored:
+            p = p[1:]
+        if anchored or "/" in p:
+            m = fnmatch.fnmatch(rel, p) or rel == p or rel.startswith(p + "/")
+        else:
+            m = fnmatch.fnmatch(base, p) or base == p
+        if m:
+            hidden = not neg
+    return hidden
+
+
+# 検索の索引から外す dir 名(.ivyignore とは別の層 ── こちらは「現実的な時間で返す」ための機械的な
+# 足切りで、人の好みではない)。ここを削ると HOME 直下の Library(数十万 entry)や各所の
+# node_modules に潜り、索引が現実的な時間で作れなくなる。
+_SEARCH_PRUNE = {".git", "node_modules", "Library", "miniforge3", ".venv", "venv",
+                 "__pycache__", ".cache", ".Trash", "vendor", "dist", "build",
+                 ".next", ".pytest_cache", "chrome-for-testing", "go", "Applications",
+                 "Movies", "Music", "Pictures", "chrome-profile"}
+_SEARCH_TTL = 20.0          # 秒。打鍵ごとの絞り込みはこの間 in-memory で即答する。
+# 索引の上限。HOME 全体の実測が ~165k ファイル(2026-07-15)なので、それを収めきる値にする ──
+# 上限に達すると DFS の途中で subtree ごと索引から落ち、「在るのに出ない」= 精度が酷い に逆戻りする。
+# 既定 scope は「今のフォルダ」(repo なら数千件・60ms)で、HOME 全体は保険。
+_SEARCH_CAP = 400000
+_SEARCH_BUDGET = 6.0        # 1回の走査の壁時計上限(秒)。超過は truncated=True で面に出す。
+_search_cache = {}          # {root: (stamp, [(path, name)], truncated)}
+_search_lock = threading.Lock()
+
+
+def _search_index(root):
+    """root 配下のファイル一覧 [(path, name)] を返す。TTL 内はキャッシュ。
+    毎打鍵で歩き直すと HOME で 2 秒かかるので、一度歩いたら in-memory で絞る(⌘P の作法)。
+    .ivyignore で隠した物は索引に入れない(owner 裁定 2026-07-15 ── 見せない物が検索に出るのは矛盾)。
+    キャッシュ鍵に .ivyignore の mtime を混ぜる ── 混ぜないと編集しても TTL(20s)の間だけ古い索引が
+    生き残り「隠したのに出る」ことになる。"""
+    rules = _ivyignore_rules(root)
+    try:
+        ig_mt = os.path.getmtime(os.path.join(root, _IVYIGNORE))
+    except OSError:
+        ig_mt = 0
+    key = (root, ig_mt)
+    now = time.time()
+    with _search_lock:
+        hit = _search_cache.get(key)
+        if hit and now - hit[0] < _SEARCH_TTL:
+            return hit[1], hit[2]
+    names, truncated = [], False
+    deadline = now + _SEARCH_BUDGET
+    stack = [root]
+    while stack:
+        if len(names) >= _SEARCH_CAP or time.time() > deadline:
+            truncated = True
+            break
+        d = stack.pop()
+        try:
+            with os.scandir(d) as it:
+                for e in it:
+                    try:
+                        is_dir = e.is_dir(follow_symlinks=False)
+                    except OSError:
+                        continue
+                    rel = os.path.relpath(e.path, root)
+                    if rules and _ivyignore_hidden(rules, rel, is_dir):
+                        continue                       # dir なら subtree ごと索引に入れない
+                    if is_dir:
+                        if e.name not in _SEARCH_PRUNE:
+                            stack.append(e.path)
+                    else:
+                        names.append((e.path, e.name))
+        except OSError:
+            continue
+    with _search_lock:
+        if len(_search_cache) > 8:               # 素朴な上限(scope は数個しか使わない)
+            _search_cache.clear()
+        _search_cache[key] = (time.time(), names, truncated)
+    return names, truncated
 
 
 def _set_xml_attrs(tag: str, attrs: dict) -> str:
@@ -727,7 +689,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _serve_workbench(self, scope=None, mode=None):
+    def _serve_workbench(self, scope=None):
         # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
         # mode = "ade" ── /ade で入った時。IVY(注記)面を出さず ADE 全画面で起動しトグルを消す。
         wb_path = os.path.join(TPL_DIR, "workbench.html")
@@ -749,29 +711,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:strike-layer[^>]*-->.*?<!-- /ivy:strike-layer -->",
                           lambda _: replacement, html, flags=re.S)
             data = html.encode("utf-8")
-        # ADE 画面も canonical 単一ソース群から配信時展開(strike-layer と同型)。
-        # 連結順: ade-icons.js(lucide vendoring)→ ade-screen-*.js(名前順)。
-        # workbench.html には <!-- ivy:ade-screen --> マーカーだけ置く。
         tpl_dir = TPL_DIR
-        ade_parts = [os.path.join(tpl_dir, "ade-icons.js")]
+        # Monaco ローダーも canonical 単一ソースから配信時展開(strike-layer と同型)。
+        # window.IvyMonaco を1回だけ定義 ── workbench の file/code タブが使う。ADE 画面より前に
+        # 置く(ADE の diff ビューがこれへ委譲するため・2026-07-15 に ADE から救出)。
         try:
-            ade_parts += sorted(os.path.join(tpl_dir, f) for f in os.listdir(tpl_dir)
-                                if f.startswith("ade-screen-") and f.endswith(".js"))
+            with open(os.path.join(tpl_dir, "monaco-loader.js"), "r", encoding="utf-8") as f:
+                mon_js = f.read()
         except OSError:
-            pass
-        ade_js = ""
-        for p in ade_parts:
-            try:
-                with open(p, "r", encoding="utf-8") as f:
-                    ade_js += "\n/* == %s == */\n" % os.path.basename(p) + f.read()
-            except OSError:
-                continue
-        if ade_js:
+            mon_js = None
+        if mon_js is not None:
             html = data.decode("utf-8")
-            ade_repl = "<!-- ivy:ade-screen -->\n<script>\n%s</script>\n<!-- /ivy:ade-screen -->" % ade_js
-            html = re.sub(r"<!-- ivy:ade-screen[^>]*-->.*?<!-- /ivy:ade-screen -->",
-                          lambda _: ade_repl, html, flags=re.S)
+            mon_repl = "<!-- ivy:monaco-loader -->\n<script>\n%s</script>\n<!-- /ivy:monaco-loader -->" % mon_js
+            html = re.sub(r"<!-- ivy:monaco-loader[^>]*-->.*?<!-- /ivy:monaco-loader -->",
+                          lambda _: mon_repl, html, flags=re.S)
             data = html.encode("utf-8")
+        # ADE 画面(ade-icons.js + ade-screen-*.js)の展開は 2026-07-15 の ADE 退役で撤去。
         # in-page 端末(xterm.js)も canonical 単一ソースから配信時展開(strike-layer と同型)。
         # workbench の term タブと ADE の terminal ペインが共用する window.IvyTerm を1回だけ定義。
         try:
@@ -789,147 +744,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if scope is not None:
             inj += ("<script>window.IVY_SCOPE = %s;</script>"
                     % json.dumps({"name": scope["name"], "path": scope["path"]}, ensure_ascii=False))
-        if mode == "ade":
-            inj += "<script>window.IVY_ADE_ONLY = true;</script>"
         if inj:
             html = data.decode("utf-8")
             html = html.replace("<body>", "<body>\n" + inj, 1)
             data = html.encode("utf-8")
-        self.send_response(200)
-        self.send_header("Content-Type", "text/html; charset=utf-8")
-        self.send_header("Content-Length", str(len(data)))
-        self.end_headers()
-        self.wfile.write(data)
-
-    def _serve_index(self):
-        # GET / = 索引(owner 2026-07-09: root は「いま立っている全部を確認できる場所」)。
-        # repo 固定の workbench は /<repo名>。従来の全画面は /workbench.html に残る。
-        repos = find_repos()
-        servers = scan_servers()
-        ade_terms = []
-        try:
-            req = urllib.request.Request(f"http://127.0.0.1:{ADE_PORT}/state")
-            with urllib.request.urlopen(req, timeout=2) as r:
-                st = json.loads(r.read().decode("utf-8"))
-                ade_terms = st.get("terminals", [])
-        except Exception:
-            pass
-        by_port = {}
-        for s in servers:
-            for v in s.get("views", []):
-                by_port.setdefault(s.get("port"), []).append(v)
-        # worker は「repoRoot の最長一致 repo」にだけ数える ── 入れ子 repo(例: ~/.claude の中の
-        # skills/ivy)で親カードに二重計上されるのを防ぐ(owner 2026-07-10「.claude の worker って誰だ」)。
-        def _worker_repo(t2):
-            rr = t2.get("repoRoot", "")
-            best = None
-            for rp2 in repos:
-                p2 = rp2["path"].rstrip("/")
-                if rr == p2 or rr.startswith(p2 + "/"):
-                    if best is None or len(p2) > len(best):
-                        best = p2
-            return best
-        worker_home = {}
-        for t2 in ade_terms:
-            b = _worker_repo(t2)
-            if b:
-                worker_home.setdefault(b, []).append(t2)
-        rows = []
-        for rp in repos:
-            name = os.path.basename(rp["path"])
-            views = rp.get("views", [])
-            workers = worker_home.get(rp["path"].rstrip("/"), [])
-            # view 0 の repo は出さない(owner 2026-07-09)── worker が走っている repo だけ例外で残す
-            if not views and not workers:
-                continue
-            live = sum(1 for v in views if v.get("url"))
-            rows.append((name, rp["path"], len(views), len(workers), live))
-        rows.sort(key=lambda r: (-(r[4] * 100 + r[2] + r[3]), r[0]))
-        def _chip(label, val, cls):
-            return f'<span class="chip {cls}">{htmllib.escape(label)}<b>{val}</b></span>'
-        def _pth(p):
-            # HOME を ~ に畳んでから、なお長ければ頭を省略(worktree 名など末尾の判別情報を残す)
-            disp = ("~" + p[len(HOME):]) if p.startswith(HOME) else p
-            if len(disp) > 44:
-                disp = "…" + disp[-42:]
-            return f'<span class="pth" title="{htmllib.escape(p)}">{htmllib.escape(disp)}</span>'
-        items = "".join(
-            f'<a class="card{" live" if lv else ""}" href="/{htmllib.escape(n)}">'
-            f'<div class="ct"><span class="nm">{htmllib.escape(n)}</span>'
-            f'{"<span class=dot title=live></span>" if lv else ""}</div>'
-            f'{_pth(p2)}'
-            f'<div class="meta">{_chip("view", nv, "")}'
-            f'{_chip("worker", nw, "work" if nw else "")}</div></a>'
-            for n, p2, nv, nw, lv in rows)
-        def _srv_row(s):
-            d = s.get("dir", "")
-            tail = f'<span class="sd">{htmllib.escape(d)}</span>' if d else ""
-            return (f'<div class="srv"><span class="port">:{s.get("port")}</span>'
-                    f'<span class="sv">{len(s.get("views", []))} views</span>{tail}</div>')
-        live = "".join(_srv_row(s) for s in servers)
-        page = ("<!doctype html><meta charset='utf-8'><title>ivy ── index</title>"
-                "<style>"
-                ":root{--ink:#1a1c23;--muted:#596270;--faint:#8a919c;--line:#e7e9ee;--bg:#f5f6f8;--card:#fff;"
-                "--accent:#4c6ef5;--accent-soft:rgba(76,110,245,.1);--ok:#16a34a;--warn:#d97706;"
-                "--mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;--ease:cubic-bezier(.2,.6,.2,1)}"
-                "*{box-sizing:border-box}"
-                "body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;"
-                "max-width:1000px;margin:0 auto;padding:52px 28px 80px;color:var(--ink);background:var(--bg);"
-                "line-height:1.5;-webkit-font-smoothing:antialiased}"
-                ".brand{display:flex;align-items:baseline;gap:12px;margin:0 0 3px}"
-                ".brand .logo{font-size:23px;font-weight:800;letter-spacing:-.02em}"
-                ".brand .logo .a{color:var(--accent)}"
-                ".brand .kick{font-size:13px;color:var(--muted);font-weight:500}"
-                ".note{font-size:13.5px;color:var(--muted);margin:0 0 30px;line-height:1.6}"
-                ".note a{color:var(--accent);text-decoration:none} .note a:hover{text-decoration:underline}"
-                ".eyebrow{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.9px;margin:0 0 12px}"
-                ".grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(268px,1fr));gap:12px}"
-                ".card{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:13px;"
-                "padding:15px 16px 13px;text-decoration:none;color:inherit;background:var(--card);"
-                "box-shadow:0 1px 2px rgba(18,24,40,.04);transition:transform .16s var(--ease),box-shadow .16s var(--ease),border-color .16s var(--ease)}"
-                ".card:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(18,24,40,.1);border-color:var(--faint)}"
-                ".ct{display:flex;align-items:center;gap:8px}"
-                ".nm{font-size:14.5px;font-weight:650;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-                ".pth{font-size:12.5px;color:var(--muted);font-family:var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-                ".meta{display:flex;gap:6px;margin-top:2px}"
-                ".chip{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;color:var(--muted);"
-                "background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:2px 9px;font-weight:500}"
-                ".chip b{font-weight:700;color:var(--ink);font-family:var(--mono)}"
-                ".chip.work{background:rgba(217,119,6,.09);border-color:rgba(217,119,6,.28);color:var(--warn)}"
-                ".chip.work b{color:var(--warn)}"
-                ".dot{width:8px;height:8px;border-radius:50%;background:var(--ok);margin-left:auto;flex:0 0 auto;"
-                "box-shadow:0 0 0 0 rgba(22,163,74,.5);animation:pulse 2s var(--ease) infinite}"
-                "@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(22,163,74,.45)}70%{box-shadow:0 0 0 6px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}"
-                # 起動している repo は accent の縁で立たせる(owner 2026-07-09)
-                ".card.live{border-color:rgba(76,110,245,.4);box-shadow:0 0 0 1px var(--accent-soft),0 1px 3px rgba(18,24,40,.05)}"
-                ".card.live:hover{box-shadow:0 0 0 1px var(--accent-soft),0 10px 26px rgba(18,24,40,.11)}"
-                ".srvs{display:flex;flex-direction:column;gap:1px;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--card)}"
-                ".srv{display:flex;align-items:center;gap:12px;padding:9px 14px;font-size:12.5px;border-top:1px solid var(--line)}"
-                ".srv:first-child{border-top:0}"
-                ".srv .port{font-family:var(--mono);font-weight:700;color:var(--accent);min-width:60px}"
-                ".srv .sv{color:var(--ink)} .srv .sd{color:var(--muted);font-family:var(--mono);font-size:12.5px;"
-                "overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}"
-                ".empty{padding:14px;color:var(--muted);font-size:12.5px;text-align:center}"
-                ".ade-hero{display:flex;align-items:center;gap:11px;border:1px solid rgba(76,110,245,.4);"
-                "background:var(--accent-soft);border-radius:13px;padding:14px 18px;text-decoration:none;color:var(--ink);"
-                "margin:0 0 28px;font-size:14px;transition:transform .16s var(--ease),box-shadow .16s var(--ease)}"
-                ".ade-hero:hover{transform:translateY(-2px);box-shadow:0 10px 26px rgba(18,24,40,.1)}"
-                ".ade-hero b{font-weight:800;letter-spacing:-.01em}"
-                ".ade-hero .sub{color:var(--muted);font-size:13px}"
-                ".ade-hero .n{margin-left:auto;font-family:var(--mono);font-weight:700;color:var(--accent);"
-                "background:var(--card);border:1px solid rgba(76,110,245,.3);border-radius:999px;padding:2px 11px;font-size:12.5px}"
-                "</style>"
-                "<div class='brand'><span class='logo'>iv<span class='a'>y</span></span>"
-                "<span class='kick'>いま立っているもの</span></div>"
-                "<div class='note'>repo を開く = <code style='font-family:var(--mono)'>/&lt;repo名&gt;</code>"
-                "(その repo に固定・変更は URL でだけ)。従来の全画面は <a href='/workbench.html'>/workbench.html</a>。</div>"
-                f"<a class='ade-hero' href='/ade'><b>ADE</b>"
-                f"<span class='sub'>全 workspace の worker を1画面で走らせる・確認する</span>"
-                f"<span class='n'>{len(ade_terms)} 稼働</span></a>"
-                f"<div class='grid'>{items}</div>"
-                f"<div class='eyebrow' style='margin-top:36px'>live view servers</div>"
-                f"<div class='srvs'>{live or '<div class=empty>なし</div>'}</div>")
-        data = page.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -977,42 +795,64 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                 "content": data.decode("utf-8", errors="replace")})
 
     def _api_search(self, qs):
-        # explorer の全文検索 ── scope(既定 HOME・HOME 配下のみ許可)を rg があれば rg、無ければ
-        # grep で走査し [{path,line,text}] を返す。上限200件・8秒・大ファイル/バイナリは除外。
+        # explorer のファイル名検索(VS Code の ⌘P 相当)。scope 配下を os.scandir で歩き、
+        # 名前がクエリに一致するファイルを順位つきで返す [{path, name, rel, score}]。
+        #
+        # 2026-07-15 に全文 grep から切替(owner 裁定「ファイル名検索だけ」)。旧実装は rg で中身を
+        # 正規表現 grep しており、scope 既定が HOME だったため毎回 8 秒の timeout に達し、例外を
+        # 握り潰して matches:[] を返していた ── client はそれを「一致なし」と表示するので、
+        # 「8秒待って必ずゼロ件」= 精度が酷い、の正体だった(実測: HOME 8.03s/0件・repo 0.03s/115件)。
+        # 中身の検索は端末で rg を打つ(owner 裁定)。
+        #
+        # 一致は2段。(1) 部分一致(名前にクエリがそのまま入る)(2) サブシーケンス一致(文字が順に
+        # 現れる)。正規表現としては解釈しない ── "a.md" の "." が任意文字になる旧挙動を断つ。
+        # 順位は「人が探しに行く順」に寄せる: 完全一致 > 前方一致 > 部分一致 > サブシーケンス。
+        # 同点は、連続して当たるほど・語の頭(先頭 / 区切り -_. の直後)に当たるほど・名前が短いほど強い。
         q = (qs.get("q", [""])[0] or "").strip()
         if not q:
             return self._json(200, {"matches": []})
         scope = qs.get("scope", [HOME])[0]
-        root = os.path.realpath(scope)
+        root = os.path.realpath(os.path.expanduser(scope))
         if not (under_home(root) and os.path.isdir(root)):
             root = HOME
-        rg = shutil.which("rg")
-        if rg:
-            cmd = [rg, "--line-number", "--no-heading", "--color", "never", "-i",
-                   "--max-count", "20", "--max-filesize", "1M",
-                   "-g", "!.git", "-g", "!node_modules", "-g", "!*.seen.html",
-                   "--", q, root]
-        else:
-            cmd = ["grep", "-rniI", "--max-count=20",
-                   "--exclude-dir=.git", "--exclude-dir=node_modules", "--", q, root]
-        try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=8).stdout
-        except Exception as e:
-            return self._json(200, {"matches": [], "error": str(e)})
-        matches = []
-        for line in out.splitlines():
-            parts = line.split(":", 2)
-            if len(parts) < 3:
-                continue
-            p, ln, text = parts
-            rp = os.path.realpath(p)
-            if not under_home(rp):
-                continue
-            matches.append({"path": rp, "line": int(ln) if ln.isdigit() else 0,
-                            "text": text.strip()[:240]})
-            if len(matches) >= 200:
-                break
-        return self._json(200, {"matches": matches, "scope": root})
+        ql = q.lower()
+
+        def _boundary(nl, i):
+            return i == 0 or nl[i - 1] in "-_. /"
+
+        def score(name):
+            nl = name.lower()
+            i = nl.find(ql)
+            if i >= 0:
+                if nl == ql:
+                    return 5000                         # 完全一致
+                base = 3000 if i == 0 else (2000 if _boundary(nl, i) else 1000)
+                return base - i * 4 - len(nl)           # 前方 > 語頭 > 途中。短い名前が強い。
+            # サブシーケンス: 貪欲に当てつつ、連続と語頭にボーナス
+            j, bonus, prev = 0, 0, -2
+            for k, ch in enumerate(nl):
+                if j < len(ql) and ch == ql[j]:
+                    if k == prev + 1:
+                        bonus += 8                      # 連続して当たる
+                    if _boundary(nl, k):
+                        bonus += 12                     # 語の頭に当たる(wbh → work-bench.html 型)
+                    prev = k
+                    j += 1
+            if j < len(ql):
+                return None
+            return 500 + bonus - len(nl)
+
+        names, truncated = _search_index(root)
+        hits = []
+        for path, name in names:
+            s = score(name)
+            if s is not None:
+                hits.append({"path": path, "name": name,
+                             "rel": os.path.relpath(path, root), "score": s})
+        hits.sort(key=lambda h: (-h["score"], len(h["rel"])))
+        return self._json(200, {"matches": hits[:200], "scope": root,
+                                "walked": len(names), "truncated": truncated,
+                                "total": len(hits)})
 
     def _api_pickfolder(self, qs):
         # macOS native の folder 選択(osascript choose folder)── ADE の自前ブラウザでなく OS の Finder
@@ -1078,76 +918,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     # 立て直してから中継する ── orca の production-launcher(fork+unref)の翻訳。
     # 注意: strikes watcher の「nohup 切り離し禁止」は exit=通知 パターンの話で、
     # 常駐 server には当たらない(ivy-serve 自身と同じ扱い)。
-    def _ade_token(self):
-        try:
-            for line in open(os.path.join(ADE_HOME, "endpoint.env"), encoding="utf-8"):
-                if line.startswith("ORCA_AGENT_HOOK_TOKEN="):
-                    return line.strip().split("=", 1)[1]
-        except OSError:
-            pass
-        return None
-
-    def _ensure_ade_daemon(self):
-        if port_listening(ADE_PORT):
-            return True
-        os.makedirs(ADE_HOME, exist_ok=True)
-        log = open(os.path.join(ADE_HOME, "daemon.log"), "ab")
-        subprocess.Popen(
-            ["node", os.path.join(ROOT, "ade", "server.ts")],
-            stdout=log, stderr=log, stdin=subprocess.DEVNULL,
-            start_new_session=True, cwd=ROOT,
-        )
-        for _ in range(30):
-            time.sleep(0.2)
-            if port_listening(ADE_PORT):
-                return True
-        return False
-
-    def _ade_proxy(self, rest, body=None):
-        if not self._ensure_ade_daemon():
-            return self._json(502, {"error": "ADE daemon が起動できない(~/.ivy-ade/daemon.log を見る)"})
-        url = f"http://127.0.0.1:{ADE_PORT}/{rest}"
-        headers = {"Content-Type": "application/json"}
-        if body is not None:
-            token = self._ade_token()
-            if token:
-                headers["X-ADE-Token"] = token
-        req = urllib.request.Request(url, data=body, headers=headers,
-                                     method="POST" if body is not None else "GET")
-        try:
-            with urllib.request.urlopen(req, timeout=30) as r:
-                data = r.read()
-                self.send_response(r.status)
-                self.send_header("Content-Type", "application/json")
-                self.send_header("Content-Length", str(len(data)))
-                self.end_headers()
-                self.wfile.write(data)
-        except urllib.error.HTTPError as e:
-            data = e.read()
-            self.send_response(e.code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-        except Exception as e:
-            self._json(502, {"error": f"ADE proxy failure: {e}"})
-
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
 
-        if parsed.path.startswith("/api/ade/"):
-            rest = parsed.path[len("/api/ade/"):]
-            if parsed.query:
-                rest += "?" + parsed.query
-            return self._ade_proxy(rest)
         if parsed.path == "/":
             # index(repo カード一覧)は退役(owner 2026-07-13「この画面もう要らない」)── 全 repo は
             # workbench から辿れ(~ ホーム全体 / Finder / Files)、ADE も統合済み。/ は workbench に直行。
             return self._serve_workbench()
-        if parsed.path == "/ade":
-            # ADE は全 workspace 横断の独立面(注記=IVY 面とは別 URL・トグル無し)。
-            return self._serve_workbench(mode="ade")
         if parsed.path == "/workbench.html":
             return self._serve_workbench()
         # /<repo名> = その repo に固定した workbench(1階層・英数と -_. のみ)
@@ -1193,18 +971,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_lavishpresence(qs)
         if parsed.path == "/api/watcherstatus":
             return self._api_watcherstatus()
-        if parsed.path == "/api/termstate":
-            return self._api_termstate()
         if parsed.path == "/api/termws":
             return self._api_termws(qs)
-        if parsed.path == "/api/term":
-            return self._api_term(qs)
-        if parsed.path == "/api/workspaces":
-            return self._api_workspaces()
-        if parsed.path == "/api/agents":
-            return self._api_agents()
-        if parsed.path == "/api/agentdiff":
-            return self._api_agentdiff(qs)
         if parsed.path == "/api/xlsx":
             return self._api_xlsx(qs)
         if parsed.path == "/api/xlsxpdf":
@@ -1334,171 +1102,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except Exception:
             return self._json(200, {"alive": False})
 
-    def _api_termstate(self):
-        # 完了 glow の presence 口 ── TERM_STATE_DIR/<name>.json 群を読み {name: 'working'|'waiting'} を返す。
-        # 副作用ゼロ(read only ── file を消さない・session を立てない)。workbench が数秒間隔で軽く poll する。
-        # 生きた ivy-<name> session に対応する state だけ返す(殺した端末の亡霊 state file は無視 ── 見えなく
-        # なるだけで file は残す)。24h より古い state(mtime)も脱落扱いにする。
-        # 生きている端末 = ADE の tmux pane ∪ de-tmux registry(人間端末 main/ws-*)。どちらの真実にも
-        # 居ない名前(殺した端末)の亡霊 state file は出さない。
-        live = {r["name"] for r in tmux_panes()} | set(TERM_MANAGER.live_names())
-        out = {}
-        now = time.time()
-        try:
-            names = os.listdir(TERM_STATE_DIR)
-        except Exception:
-            names = []
-        for fn in names:
-            if not fn.endswith(".json"):
-                continue
-            name = fn[:-5]
-            if name not in live:
-                continue                                # 亡霊(session が無い)は出さない
-            fp = os.path.join(TERM_STATE_DIR, fn)
-            try:
-                if now - os.path.getmtime(fp) > 86400:  # 24h 以上更新なし = stale(古い state を glow に出さない)
-                    continue
-                st = json.load(open(fp, encoding="utf-8")).get("state")
-            except Exception:
-                continue
-            if st in ("working", "waiting"):
-                out[name] = st
-        return self._json(200, {"states": out})
-
-    def _ensure_term(self, name, cwd=None, spawn_claude=False):
-        """端末の真実 = tmux session(ivy-<name>)を冪等に確保し、view の口(WS パス)を (path, err) で返す。
-        表示は workbench の in-page xterm.js が /api/termws?name= で attach する ── 旧 ttyd + 別オリジン
-        iframe を退役(2026-07-14)。設計は orca の host-owned 原則の tmux 翻訳のまま: 真実は tmux・
-        browser は stateless(タブを閉じても・server を再起動しても process と scrollback は tmux に生きる)。
-        detached 作成は -x 200 -y 50(既定 80x24 は detached の TUI agent 表示を壊す)。client attach 時は
-        window-size latest で実寸へ追従する(旧: 固定 220x50 と iframe 実寸のズレが折り返し再描画=チカチカの主因)。"""
-        tmux = shutil.which("tmux") or "/opt/homebrew/bin/tmux"
-        if not os.path.isfile(tmux):
-            return None, (501, "tmux が無い(brew install tmux)")
-        # claude 常設(name=='main')の二重起動回避 ── session を新規作成する時だけ後で claude を投入する。
-        # attach 前に存在を確定させておく(new-session -Ad は作成/attach を区別しないため)。
-        existed = subprocess.run([tmux, "has-session", "-t", f"=ivy-{name}"],
-                                 capture_output=True, timeout=5).returncode == 0
-        # 真実(tmux session)を接続前に確定させる ── -Ad = あれば付かず、なければ detached で作る(冪等)
-        cmd = [tmux, "new-session", "-Ad", "-x", "200", "-y", "50", "-s", f"ivy-{name}"]
-        if cwd:
-            cmd += ["-c", cwd]
-        try:
-            subprocess.run(cmd, capture_output=True, timeout=10, cwd=ROOT)
-        except Exception:
-            return None, (502, "tmux session を作れない")
-        # attach した client の実寸へ window を追従させる ── in-page xterm の fit が /api/termws 経由で
-        # 送る resize が PTY winsize を変え、tmux が window を追う。固定サイズ由来のチカチカを断つ。
-        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "window-size", "latest"],
-                       capture_output=True, timeout=5, cwd=ROOT)
-        # mouse on ── in-page xterm でも screen は tmux が全画面で握る(pane は scroll region で grid 固定 ──
-        # xterm 自前 scrollback には溜まらない: 実測 baseY=0)。wheel を copy-mode に入れて履歴を辿れるように
-        # する(session 単位で付ける ── 利用者の ~/.tmux.conf は触らない)。
-        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mouse", "on"],
-                       capture_output=True, timeout=5, cwd=ROOT)
-        # 選択ハイライトを控えめに ── tmux 既定 mode-style は bg=yellow で、選択が残るとスクロール中に
-        # 画面が黄色まみれに見える(owner 2026-07-14)。dim な青反転にして刺激を下げる。
-        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "mode-style", "bg=colour24,fg=colour231"],
-                       capture_output=True, timeout=5, cwd=ROOT)
-        # 選択確定を pbcopy に流し、ブラウザと同じ macOS クリップボードへ(set-clipboard on は OSC52 経路も開く)。
-        subprocess.run([tmux, "set-option", "-t", f"ivy-{name}", "set-clipboard", "on"],
-                       capture_output=True, timeout=5, cwd=ROOT)
-        # copy-pipe(no-clear ではない): pbcopy へ流した後に選択ハイライトを消す・copy-mode は抜けない。
-        # no-clear は「選択が残って黄色まみれ・スクロールしても消えない」の主因だった(owner 2026-07-14)。
-        # and-cancel は copy-mode を抜けて live へ飛び scroll 位置を失う(owner 2026-07-11)── copy-mode に
-        # 留まりつつ選択だけ消す copy-pipe が両立解。純粋な wheel スクロールは既定どおり選択を作らない。
-        for tbl in ("copy-mode", "copy-mode-vi"):
-            subprocess.run([tmux, "bind-key", "-T", tbl, "MouseDragEnd1Pane",
-                            "send-keys", "-X", "copy-pipe", "pbcopy"],
-                           capture_output=True, timeout=5, cwd=ROOT)
-        # claude 常設: tmux session(ivy-<name>)を初めて確保した時だけ `claude` を1回投入する。対象は
-        #   - name=='main': ROOT の常設 claude 端末(Phase 0)。
-        #   - spawn_claude=True: 宣言的 workspace 端末(Phase 2)── /api/termws?claude=1 で client が要求する。
-        #     session は上の new-session -Ad で cwd(-c)込みで作られているので、claude はその cwd で立ち上がる。
-        # ADE runtime が worker の tmux へ `claude --settings … --permission-mode … --model …` を send-keys するのと
-        # 同型 ── こちらは非 worktree・worker hook 無しの常設版なので素の `claude`(無指定)。既存 session への
-        # attach では投入しない(existed=True → 二重起動回避)。リロードは生きている同じ claude session に再接続する。
-        # 一斉 spawn は避け、client(workbench)が workspace を1つ mount してから次を開く逐次で駆動する。
-        # 端末ターゲットは "=ivy-<name>:"(exact-match + 末尾コロン=session 形)── tmux 3.7 では pane を取る
-        # コマンド(send-keys / display-message)に対し "=ivy-<name>"(コロン無し)が「can't find pane」で解決
-        # できず claude 投入が黙って失敗する。has-session は session ターゲットなのでコロン無しの "=" で効く。
-        term_t = f"=ivy-{name}:"
-        if (name == "main" or spawn_claude) and not existed:
-            cur = subprocess.run([tmux, "display-message", "-p", "-t", term_t,
-                                  "#{pane_current_command}"], capture_output=True, text=True,
-                                 timeout=5, cwd=ROOT).stdout.strip()
-            if cur in ("", "zsh", "bash", "sh", "fish"):     # 素のシェルの時だけ(claude on claude を避ける)
-                # 完了 glow の hook つき claude を投入する ── IVY_TERM_NAME を env で前置き(hook が端末名を
-                # 知り <name>.json を書く)。--settings は追加マージなので trust/permission は変えない(素の対話
-                # claude のまま状態だけ報告)。hook 束が無ければ従来どおり素の `claude`(glow 無しで劣化しない)。
-                if os.path.isfile(TERM_HOOK_SETTINGS):
-                    import shlex
-                    cmdline = f"IVY_TERM_NAME={shlex.quote(name)} claude --settings {shlex.quote(TERM_HOOK_SETTINGS)}"
-                    subprocess.run([tmux, "send-keys", "-t", term_t, "-l", cmdline],
-                                   capture_output=True, timeout=5, cwd=ROOT)
-                    subprocess.run([tmux, "send-keys", "-t", term_t, "Enter"],
-                                   capture_output=True, timeout=5, cwd=ROOT)
-                else:
-                    subprocess.run([tmux, "send-keys", "-t", term_t, "claude", "Enter"],
-                                   capture_output=True, timeout=5, cwd=ROOT)
-        return f"/api/termws?name={name}", None
-
-    def _api_term(self, qs):
-        # 端末の真実(tmux session)を確保し、in-page xterm.js が attach する WS パスを返す(表示は
-        # /api/termws)。旧 ttyd + iframe を退役(2026-07-14)── WS ハンドラ自身も接続時に _ensure_term
-        # を呼ぶので、この口は「事前確保して ws パスを得たい」呼び手向け(frontend は直接 WS を開ける)。
-        name = qs.get("name", ["main"])[0]
-        if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
-            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
-        # cwd 指定(ADE の worktree 追加シェル ── orca の Terminal 2)。新規作成時のみ効く。
-        cwd = qs.get("cwd", [None])[0]
-        if cwd:
-            cwd = os.path.realpath(os.path.expanduser(cwd))
-            if not (under_home(cwd) and os.path.isdir(cwd)):
-                return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
-        spawn_claude = qs.get("claude", ["0"])[0] in ("1", "true")   # workspace 端末の初回1回 claude spawn
-        ws, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)
-        if err:
-            return self._json(err[0], {"error": err[1]})
-        return self._json(200, {"name": name, "ws": ws})
-
-    def _api_workspaces(self):
-        # 宣言的 workspace 定義(.ivy/workspaces.json)を [{name, cwd, title?}] で返す(cwd = 検証済み絶対パス)。
-        # 無ければ/不正なら [] を返し、client は従来どおり main 1本にフォールバックする(黙って壊れない)。
-        # cwd は HOME 配下の実在ディレクトリのみ通す(既存 under_home の流儀)。name は client が tab 名
-        # `ws-<name>` へ前置するので、ws- 3文字 + 名前が termws の [a-z0-9_-]{1,24} に収まるよう {1,21} に制限。
-        path = os.path.join(os.getcwd(), "workspaces.json")   # cwd = .ivy(view 群と同じ置き場)
-        try:
-            with open(path, encoding="utf-8") as f:
-                data = json.load(f)
-        except Exception:
-            return self._json(200, {"workspaces": []})        # ファイル無し/JSON 不正 → 既定 main へ
-        if not isinstance(data, list):
-            return self._json(200, {"workspaces": []})
-        out, seen = [], set()
-        for item in data:
-            if not isinstance(item, dict):
-                continue
-            name = str(item.get("name", "")).strip()
-            if not re.fullmatch(r"[a-z0-9_-]{1,21}", name) or name in seen:
-                continue
-            cwd = item.get("cwd")
-            if not cwd:
-                continue
-            real = os.path.realpath(os.path.expanduser(str(cwd)))
-            if not (under_home(real) and os.path.isdir(real)):
-                continue
-            seen.add(name)
-            entry = {"name": name, "cwd": real}
-            title = item.get("title")
-            if title:
-                entry["title"] = str(title)
-            out.append(entry)
-        return self._json(200, {"workspaces": out})
-
     def _api_termws(self, qs):
         # WebSocket で in-page xterm.js に PTY を配る。接続スレッドがここに常駐する。
-        # 分岐: ade-* = ADE 所有 tmux(従来 _pty_pump)/ それ以外(main/ws-*)= de-tmux(_term_pump)。
+        # 端末は de-tmux 一本(in-process PTY registry)── ade-* 分岐は 2026-07-15 の ADE 退役で撤去。
         name = qs.get("name", ["main"])[0]
         if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
             return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
@@ -1507,7 +1113,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             cwd = os.path.realpath(os.path.expanduser(cwd))
             if not (under_home(cwd) and os.path.isdir(cwd)):
                 return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
-        spawn_claude = qs.get("claude", ["0"])[0] in ("1", "true")   # workspace 端末の初回1回 claude spawn
         key = self.headers.get("Sec-WebSocket-Key")
         if not key or "websocket" not in (self.headers.get("Upgrade", "") or "").lower():
             return self._json(426, {"error": "WebSocket upgrade が必要"})
@@ -1522,10 +1127,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if not tok or not hmac.compare_digest(tok, WS_TOKEN):
             return self._json(403, {"error": "bad token"})
         # ── 真実を先に確定(冪等)──
-        if _is_ade_term(name):
-            _, err = self._ensure_term(name, cwd=cwd, spawn_claude=spawn_claude)   # ADE = tmux session
-        else:
-            err = self._ensure_term_tm(name, cwd=cwd, spawn_claude=spawn_claude)   # de-tmux = PTY registry
+        err = self._ensure_term_tm(name, cwd=cwd)
         if err:
             return self._json(err[0], {"error": err[1]})
         # ── WS ハンドシェイク(101)。以降 self.wfile/self.rfile を hijack する ──
@@ -1536,32 +1138,20 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.flush()
         self.close_connection = True                    # base loop が hijack 後の socket を触らない
-        if _is_ade_term(name):
-            self._pty_pump(name)                        # tmux attach
-        else:
-            self._term_pump(name)                       # de-tmux wire protocol
+        self._term_pump(name)
 
-    def _ensure_term_tm(self, name, cwd=None, spawn_claude=False):
-        """de-tmux 端末(main / ws-*)を TerminalManager で冪等に確保する。err(tuple)か None を返す。
-        新規作成時だけ claude を1回投入する(Phase 0/2 の常設)── 対話 login shell を PTY 子として起こし、
-        claude コマンドを打鍵として流す(tmux send-keys の翻訳・claude 終了で shell に戻る・full env)。
-        IVY_TERM_NAME を子 env に渡すので glow hook は端末名を知る(Phase 3・tmux 非依存)。"""
-        prev = TERM_MANAGER.get(name)
-        fresh = prev is None or not prev.live()
+    def _ensure_term_tm(self, name, cwd=None):
+        """端末を TerminalManager で冪等に確保する。err(tuple)か None を返す。
+        中身は素の login shell だけ ── claude は owner が自分で打つ(2026-07-15・41e352b)。
+        以前は name=="main" や ?claude=1 で `claude --settings <hook>` を打鍵注入していたが、
+        (a) 固定名が同名 PTY を冪等再利用して前の claude へ再接続する (b) claude+MCP の boot が数秒かかる
+        の2つが owner の痛みで、素シェル化した(実測 284ms)。完了 glow はその hook でなく端末ベルで拾う
+        (decisions 2026-07-15「完了 glow は端末ベルで拾う」)。"""
         shell = os.environ.get("SHELL") or "/bin/zsh"
-        env = {"IVY_TERM_NAME": name}
         try:
-            TERM_MANAGER.create(name, [shell, "-il"], env=env, cwd=cwd, on_exit=_term_on_exit)
+            TERM_MANAGER.create(name, [shell, "-il"], cwd=cwd, on_exit=_term_on_exit)
         except Exception as e:
             return (502, f"端末を作れない: {e}")
-        if fresh and (name == "main" or spawn_claude):
-            if os.path.isfile(TERM_HOOK_SETTINGS):
-                cmd = "claude --settings %s\n" % shlex.quote(TERM_HOOK_SETTINGS)
-            else:
-                cmd = "claude\n"
-            # login shell の ZLE 初期化を待ってから打鍵する(tmux が ready な shell に send-keys するのの翻訳)。
-            # 即書きは初期化前の canonical buffer に落ちて取りこぼす恐れ ── 遅延を別スレッドに逃がし handshake は止めない。
-            threading.Timer(0.35, lambda: TERM_MANAGER.input(name, cmd.encode())).start()
         return None
 
     def _term_pump(self, name):
@@ -1634,357 +1224,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     del TERM_CONTROL[name]
             TERM_MANAGER.detach(name, gen)               # 世代一致時のみ剥がす(reload の旧接続を無視)
 
-    def _pty_pump(self, name):
-        # tmux attach を PTY 内で起動し、PTY<->WS を双方向ポンプする。真実 tmux session は attach が
-        # 切れても生きる(host-owned)── だから detach/切断で session は殺さない。
-        master, slave = pty.openpty()
-        try:
-            proc = subprocess.Popen(
-                [TMUX, "attach", "-t", f"=ivy-{name}"],
-                stdin=slave, stdout=slave, stderr=slave, close_fds=True,
-                preexec_fn=lambda: (os.setsid(), fcntl.ioctl(0, termios.TIOCSCTTY, 0)),
-                cwd=ROOT)
-        except Exception:
-            os.close(master); os.close(slave)
-            return
-        os.close(slave)
-        lock = threading.Lock()
-        alive = [True]
-        def send(payload, opcode=0x2):
-            if not alive[0]:
-                return
-            with lock:
-                try:
-                    self.wfile.write(ws_frame(payload, opcode)); self.wfile.flush()
-                except Exception:
-                    alive[0] = False
-        def pty_to_ws():
-            while alive[0]:
-                try:
-                    r, _, _ = select.select([master], [], [], 1.0)
-                    if master in r:
-                        data = os.read(master, 65536)
-                        if not data:
-                            break
-                        send(data, 0x2)
-                except OSError:
-                    break
-            alive[0] = False
-            send(b"", 0x8)                              # close フレーム
-        reader = threading.Thread(target=pty_to_ws, daemon=True)
-        reader.start()
-        try:
-            while alive[0]:
-                fr = ws_read_frame(self.rfile)
-                if fr is None:
-                    break
-                opcode, data = fr
-                if opcode == 0x8:                       # close
-                    break
-                elif opcode == 0x9:                     # ping → pong
-                    send(data, 0xA)
-                elif opcode == 0x1:                     # text = 制御 JSON(resize)
-                    try:
-                        m = json.loads(data.decode("utf-8"))
-                        if m.get("t") == "r":
-                            cols, rows = int(m["c"]), int(m["r"])
-                            fcntl.ioctl(master, termios.TIOCSWINSZ,
-                                        struct.pack("HHHH", rows, cols, 0, 0))
-                    except Exception:
-                        pass
-                elif opcode == 0x2:                     # binary = キーストローク
-                    try:
-                        os.write(master, data)
-                    except OSError:
-                        break
-        finally:
-            alive[0] = False
-            try:
-                proc.terminate()                        # attach client だけ落とす ── tmux session は生存
-            except Exception:
-                pass
-            try:
-                os.close(master)
-            except Exception:
-                pass
-
-    # ── ADE(Agent Development Environment)の口 ── 2026-07-08 夜間 yolo v2。
-    # 状態検出3層: 公式 claude agents --json(主柱)→ pane_title 分類(orca 移植)→ 静穏フォールバック。
-    # tmux target は常に f"=ivy-{name}:"(exact+コロン ── prefix 誤爆と silent-fail を封じる・実測 2026-07-08)。
-
-    def _api_agents(self):
-        panes = tmux_panes()
-        official = claude_agents_json()
-        reg = term_registry()
-        now = int(time.time())
-        agents = []
-        for p in panes:
-            st = classify_title(p["title"])                     # 第1層: タイトル分類(orca 移植・最も具体的な証拠)
-            if st is None and p["cmd"].lower() in _SHELLS:
-                st = "shell"                                    # 前面プロセスが shell = agent 不在(公式 API は見ない ──
-                                                                # 別の場所で走る同 cwd の claude session を移してしまう偽陽性)
-            if st is None:
-                off = official.get(os.path.realpath(p["cwd"]))  # 第2層: pane で何かが走っている時だけ公式 API と突き合わせ
-                if off:
-                    st = {"busy": "working", "idle": "idle"}.get(off["status"], off["status"])
-            if st is None:
-                st = "idle" if now - p["activity"] >= 3 else "working"   # 第3層: 3秒静穏
-            agents.append({"name": p["name"], "cwd": p["cwd"], "cmd": p["cmd"], "status": st,
-                           "title": p["title"][:120], "activity": p["activity"],
-                           "url": (f"http://127.0.0.1:{reg[p['name']]}/" if p["name"] in reg else None)})
-        return self._json(200, {"agents": agents})
-
     def _read_body(self, length):
         try:
             return json.loads(self.rfile.read(length).decode("utf-8"))
         except Exception:
             return None
-
-    def _spawn_agent(self, name, cwd, prompt, mode, worktree):
-        """spawn の核(単体 spawn と fan-out で共用)。({"name","cwd","url"}, err) を返す。"""
-        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
-            return None, (400, "agent 名は [a-z0-9_-]{1,20}")
-        if not (under_home(cwd) and os.path.isdir(cwd)):
-            return None, (400, "cwd が HOME 配下の実在ディレクトリでない")
-        if mode not in ("default", "acceptEdits", "plan", "bypassPermissions"):
-            return None, (400, "permission_mode が不正")
-        if worktree:
-            cwd, err = make_worktree(cwd, name)
-            if err:
-                return None, (500, err)
-        # 初めての dir では Claude Code の trust ダイアログが出る ── 消さない(設定書き換えでの事前承認は
-        # permission classifier が拒否・その判断を尊重)。ダイアログは「入力待ち」として一覧に見え、
-        # 端末タブか steer 欄から人が答える。それが ADE として正しい姿。
-        url, err = self._ensure_term(name, cwd=cwd)
-        if err:
-            return None, err
-        # 隔離検証(bugs/2026-07-08_worktree-isolation-lost-resurrected-session.md)──
-        # `new-session -Ad` は既存 session に付くだけで -c を無視する。kill 後に端末タブ等が
-        # cwd 無しで session を復活させていると、agent が worktree でなく元 repo で走る。
-        # pane の実 cwd を検証し、ずれていたら作り直して一度だけ再検証する。
-        for attempt in (1, 2):
-            r = subprocess.run([TMUX, "display-message", "-t", f"=ivy-{name}:", "-p", "#{pane_current_path}"],
-                               capture_output=True, text=True, timeout=5)
-            actual = (r.stdout or "").strip()
-            if actual and os.path.realpath(actual) == os.path.realpath(str(cwd)):
-                break
-            if attempt == 2:
-                return None, (500, f"session の cwd が指定と違う({actual} != {cwd})── 隔離できないので中止")
-            subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5)
-            url, err = self._ensure_term(name, cwd=cwd)
-            if err:
-                return None, err
-        cmdline = "claude" + (f" --permission-mode {mode}" if mode != "default" else "")
-        if prompt:
-            import shlex
-            cmdline += " " + shlex.quote(prompt)
-        target = f"=ivy-{name}:"
-        try:
-            subprocess.run([TMUX, "send-keys", "-t", target, "-l", cmdline], capture_output=True, timeout=5, check=True)
-            subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
-        except Exception:
-            return None, (502, "起動コマンドを送れない(session は作成済み)")
-        return {"name": name, "cwd": cwd, "url": url}, None
-
-    def _api_agentspawn(self, length):
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        info, err = self._spawn_agent(
-            str(req.get("name", "")).strip(),
-            os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT)),
-            str(req.get("prompt", "")).strip(),
-            str(req.get("permission_mode", "default")).strip(),
-            bool(req.get("worktree")))
-        if err:
-            return self._json(err[0], {"error": err[1]})
-        return self._json(200, info)
-
-    def _api_orchestrate(self, length):
-        # orca 核: 1つのプロンプトを N 体に fan-out(各自 worktree 隔離)→ 比較 → 勝者 merge(v3 P0)。
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        prefix = str(req.get("name", "")).strip()
-        prompt = str(req.get("prompt", "")).strip()
-        mode = str(req.get("permission_mode", "default")).strip()
-        cwd = os.path.realpath(os.path.expanduser(str(req.get("cwd", "")).strip() or ROOT))
-        try:
-            count = max(2, min(5, int(req.get("count", 2))))
-        except Exception:
-            return self._json(400, {"error": "count が不正"})
-        if not re.fullmatch(r"[a-z0-9_-]{1,16}", prefix):
-            return self._json(400, {"error": "束の名前は [a-z0-9_-]{1,16}"})
-        if not prompt:
-            return self._json(400, {"error": "fan-out にはプロンプトが必要"})
-        spawned, errors = [], []
-        for i in range(1, count + 1):
-            info, err = self._spawn_agent(f"{prefix}{i}", cwd, prompt, mode, worktree=True)
-            if err:
-                errors.append(f"{prefix}{i}: {err[1]}")
-            else:
-                spawned.append(info)
-        if not spawned:
-            return self._json(500, {"error": " / ".join(errors) or "全滅"})
-        return self._json(200, {"agents": spawned, "errors": errors, "prefix": prefix})
-
-    def _agent_repo_of(self, name):
-        """agent の worktree パスと親 repo ルートを引く。(wt, repo, branch, err)
-        pane が死んでいても ~/ivy-worktrees/*/<name> から辿る ── kill 後に cleanup できない
-        痛みの是正(worktree 自走テストで発見 2026-07-08)。"""
-        pane = next((p for p in tmux_panes() if p["name"] == name), None)
-        if pane is not None:
-            wt = pane["cwd"]
-        else:
-            hits = [p for p in glob.glob(os.path.join(HOME, "ivy-worktrees", "*", name))
-                    if os.path.isdir(p)]
-            if len(hits) != 1:
-                return None, None, None, ("agent が見つからない" if not hits else "同名 worktree が複数あって特定できない")
-            wt = hits[0]
-        def git(*args, cwd=wt):
-            return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=30)
-        if git("rev-parse", "--is-inside-work-tree").returncode != 0:
-            return None, None, None, "agent の cwd が git repo でない"
-        common = git("rev-parse", "--git-common-dir").stdout.strip()
-        if not os.path.isabs(common):
-            common = os.path.realpath(os.path.join(wt, common))
-        repo = os.path.dirname(common)              # <repo>/.git → <repo>
-        branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-        return wt, repo, branch, None
-
-    def _api_agentmerge(self, length):
-        # 勝者 merge: base repo に squash で stage して止める(commit は人間 ── orca の
-        # 「commit を暗黙に作らない/失わない」原則の翻訳)。
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        name = str(req.get("name", ""))
-        wt, repo, branch, err = self._agent_repo_of(name)
-        if err or not wt or not repo or not branch:
-            return self._json(404, {"error": err or "agent の repo 情報が引けない"})
-        if os.path.realpath(wt) == os.path.realpath(repo):
-            return self._json(400, {"error": "この agent は worktree 隔離でない(merge 対象がない)"})
-        # agent は書きっぱなしで commit しないことが多い ── merge 前に agent の branch 上で自動 commit
-        # (base への commit は変わらず人間。agent 自身の branch に固めるだけ・e2e 実測 2026-07-08 の穴の修正)。
-        dirty = subprocess.run(["git", "-C", wt, "status", "--porcelain", "--untracked-files=all"],
-                               capture_output=True, text=True, timeout=30).stdout.strip()
-        if dirty:
-            subprocess.run(["git", "-C", wt, "add", "-A"], capture_output=True, timeout=30)
-            subprocess.run(["git", "-C", wt, "-c", "user.email=ivy@local", "-c", "user.name=ivy-agent",
-                            "commit", "-m", f"ivy: agent {name} の作業を merge 前に固める"],
-                           capture_output=True, timeout=30)
-        r = subprocess.run(["git", "-C", repo, "merge", "--squash", branch],
-                           capture_output=True, text=True, timeout=60)
-        if r.returncode != 0:
-            return self._json(409, {"error": "merge --squash が失敗(衝突か)", "detail": (r.stderr or r.stdout)[-400:]})
-        staged = subprocess.run(["git", "-C", repo, "diff", "--cached", "--numstat"],
-                                capture_output=True, text=True, timeout=30).stdout
-        return self._json(200, {"ok": True, "repo": repo, "branch": branch,
-                                "staged_files": len(staged.splitlines()),
-                                "note": "staged で止めた ── commit はあなたが行う"})
-
-    def _api_agentcleanup(self, length):
-        # 敗者の掃除: preflight(dirty 拒否・orca の delete-preflight 原則)→ session/ttyd kill →
-        # worktree remove。branch は残す(commit を暗黙に失わない・掃除は明示の別作業)。
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        name, force = str(req.get("name", "")), bool(req.get("force"))
-        wt, repo, branch, err = self._agent_repo_of(name)
-        if err or not wt or not repo:
-            return self._json(404, {"error": err or "agent の repo 情報が引けない"})
-        if os.path.realpath(wt) == os.path.realpath(repo):
-            return self._json(400, {"error": "worktree 隔離でない agent は cleanup 対象外(kill を使う)"})
-        dirty = subprocess.run(["git", "-C", wt, "status", "--porcelain", "--untracked-files=all"],
-                               capture_output=True, text=True, timeout=30).stdout.strip()
-        if dirty and not force:
-            return self._json(409, {"error": "worktree に未コミットの変更がある(force で消せるが戻らない)",
-                                    "dirty_lines": len(dirty.splitlines())})
-        subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5)
-        subprocess.run(["pkill", "-f", f"ttyd.*ivy-{name}"], capture_output=True, timeout=5)
-        reap_under_cwd(wt)                           # worktree 内で worker が立てた serve 等を対で落とす
-        args = ["git", "-C", repo, "worktree", "remove"] + (["--force"] if force else []) + [wt]
-        r = subprocess.run(args, capture_output=True, text=True, timeout=60)
-        if r.returncode != 0:
-            return self._json(500, {"error": "worktree remove 失敗", "detail": (r.stderr or "")[-300:]})
-        return self._json(200, {"ok": True, "removed": wt, "branch_kept": branch})
-
-    def _api_agentsend(self, length):
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        name, text = str(req.get("name", "")), str(req.get("text", ""))
-        keys = str(req.get("keys", ""))
-        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name) or not (text.strip() or keys):
-            return self._json(400, {"error": "name か text が不正"})
-        target = f"=ivy-{name}:"
-        if keys:                                 # 生キー1つ ── 許可待ち/trust に面から答える(whitelist 固定)
-            if keys not in ("Enter", "Escape", "Up", "Down", "Tab", "1", "2", "3", "y", "n"):
-                return self._json(400, {"error": "keys が whitelist 外"})
-            try:
-                subprocess.run([TMUX, "send-keys", "-t", target, keys], capture_output=True, timeout=5, check=True)
-            except Exception:
-                return self._json(404, {"error": "送れない(session が無いか死んでいる)"})
-            return self._json(200, {"ok": True})
-        try:
-            if "\n" in text:                     # 複数行は bracketed paste(1つの入力として貼る・実測 2026-07-08)
-                subprocess.run([TMUX, "load-buffer", "-b", "ivybuf", "-"], input=text, text=True, capture_output=True, timeout=5, check=True)
-                subprocess.run([TMUX, "paste-buffer", "-p", "-b", "ivybuf", "-t", target], capture_output=True, timeout=5, check=True)
-            else:                                # -l = テキストとして送る(Enter 等のキー名誤爆を封じる)
-                subprocess.run([TMUX, "send-keys", "-t", target, "-l", text], capture_output=True, timeout=5, check=True)
-            subprocess.run([TMUX, "send-keys", "-t", target, "Enter"], capture_output=True, timeout=5, check=True)
-        except Exception:
-            return self._json(404, {"error": "送れない(session が無いか死んでいる)"})
-        return self._json(200, {"ok": True})
-
-    def _api_agentkill(self, length):
-        req = self._read_body(length)
-        if req is None:
-            return self._json(400, {"error": "bad request body"})
-        name, mode = str(req.get("name", "")), str(req.get("mode", "interrupt"))
-        if not re.fullmatch(r"[a-z0-9_-]{1,20}", name):
-            return self._json(400, {"error": "name が不正"})
-        target = f"=ivy-{name}:"
-        try:
-            if mode == "interrupt":
-                subprocess.run([TMUX, "send-keys", "-t", target, "C-c"], capture_output=True, timeout=5, check=True)
-            elif mode == "kill":
-                subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{name}"], capture_output=True, timeout=5, check=True)
-                subprocess.run(["pkill", "-f", f"ttyd.*ivy-{name}"], capture_output=True, timeout=5)
-            else:
-                return self._json(400, {"error": "mode は interrupt か kill"})
-        except Exception:
-            return self._json(404, {"error": "対象 session が無い"})
-        return self._json(200, {"ok": True})
-
-    def _api_agentdiff(self, qs):
-        name = qs.get("name", [""])[0]
-        pane = next((p for p in tmux_panes() if p["name"] == name), None)
-        if pane is None:
-            return self._json(404, {"error": "agent が見つからない"})
-        cwd = pane["cwd"]
-        def git(*args, timeout=15):
-            return subprocess.run(["git", "-C", cwd] + list(args), capture_output=True, text=True, timeout=timeout)
-        if git("rev-parse", "--is-inside-work-tree").returncode != 0:
-            return self._json(200, {"cwd": cwd, "git": False})
-        branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip()
-        base = git("config", f"branch.{branch}.base").stdout.strip()
-        if not base:                             # base 未設定なら HEAD 比較(作業ツリーの変化だけ見せる)
-            base = "HEAD"
-        mb = git("merge-base", base, "HEAD").stdout.strip() if base != "HEAD" else "HEAD"
-        stat = git("diff", "--numstat", "-M", mb).stdout
-        files = []
-        for line in stat.splitlines():
-            f = line.split("\t")
-            if len(f) == 3:
-                files.append({"add": f[0], "del": f[1], "path": f[2]})
-        untracked = [l[3:] for l in git("status", "--porcelain", "--untracked-files=all").stdout.splitlines()
-                     if l.startswith("?? ")]
-        patch = git("diff", mb).stdout
-        if len(patch) > 200_000:
-            patch = patch[:200_000] + "\n…(200KB で打ち切り)"
-        return self._json(200, {"cwd": cwd, "git": True, "branch": branch, "base": base,
-                                "files": files, "untracked": untracked, "patch": patch})
 
     def _api_viewevents(self, qs):
         # SSE: view ファイルの mtime を1秒間隔で見て、変わったら reload イベントを押す(live reload・
@@ -2424,26 +1668,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             f.write("")
         return self._json(200, {"ok": True})
 
-    def _ade_call(self, rest, payload=None):
-        """daemon への内部呼び出し(プロキシと違い応答を dict で返す)。失敗は None。"""
-        if not self._ensure_ade_daemon():
-            return None
-        url = f"http://127.0.0.1:{ADE_PORT}/{rest}"
-        headers = {"Content-Type": "application/json"}
-        body = None
-        if payload is not None:
-            body = json.dumps(payload).encode("utf-8")
-            token = self._ade_token()
-            if token:
-                headers["X-ADE-Token"] = token
-        try:
-            req = urllib.request.Request(url, data=body, headers=headers,
-                                         method="POST" if body is not None else "GET")
-            with urllib.request.urlopen(req, timeout=10) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except Exception:
-            return None
-
     def _api_savefile(self, length):
         # サイドバーで開いたテキストファイル(.md でもコードでも)を上書き保存する。
         # 書ける範囲 = HOME 全体(owner 2026-07-13「repo 切替をやめ ~ 全体を1 workspace に」で
@@ -2652,9 +1876,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_POST(self):
         path = urllib.parse.urlparse(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
-        if path.startswith("/api/ade/"):
-            body = self.rfile.read(length) if length else b"{}"
-            return self._ade_proxy(path[len("/api/ade/"):], body=body)
         if path == "/save":
             return self._save(length)
         if path == "/api/chatappend":
@@ -2663,18 +1884,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._chatclear(length)
         if path == "/api/open":
             return self._api_open(length)
-        if path == "/api/agentspawn":
-            return self._api_agentspawn(length)
-        if path == "/api/agentsend":
-            return self._api_agentsend(length)
-        if path == "/api/agentkill":
-            return self._api_agentkill(length)
-        if path == "/api/orchestrate":
-            return self._api_orchestrate(length)
-        if path == "/api/agentmerge":
-            return self._api_agentmerge(length)
-        if path == "/api/agentcleanup":
-            return self._api_agentcleanup(length)
         if path == "/api/layoutreport":
             return self._api_layoutreport(length)
         if path == "/api/upload":
@@ -2707,17 +1916,6 @@ if __name__ == "__main__":
             print(f":{PORT} は使用中 ── 既存 ivy-serve に譲って exit")
             sys.exit(0)
         raise
-    # de-tmux 移行: 旧経路が残した人間端末の tmux(ivy-main / ivy-ws-*)を掃除する ── de-tmux 後は
-    # main/ws-* を TerminalManager が持つので、古い tmux session が生き続けると claude が二重に走る。
-    # ADE(ivy-ade-*)は daemon 所有なので触らない。
-    try:
-        for r in tmux_panes():
-            nm = r["name"]
-            if nm == "main" or nm.startswith("ws-"):
-                subprocess.run([TMUX, "kill-session", "-t", f"=ivy-{nm}"],
-                               capture_output=True, timeout=5)
-    except Exception:
-        pass
     atexit.register(TERM_MANAGER.shutdown)               # 二段 shutdown(SIGHUP→SIGTERM→SIGKILL)
     with httpd:
         print(f"ivy workbench serve at http://localhost:{PORT}/  root={ROOT}")

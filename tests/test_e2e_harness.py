@@ -67,7 +67,7 @@ class HarnessE2ETest(unittest.TestCase):
             stop_command = projection["hooks"]["Stop"][0]["hooks"][0]["command"]
             self.assertIn(str(ROOT), stop_command)
             self.assertIn(str(home / "personal-ops"), stop_command)
-            self.assertNotIn("~/Projects/personal-ops-skill", stop_command)
+            self.assertNotIn("/Users/user/Projects/personal-ops-skill", stop_command)
             manager.rollback(transaction)
             restored = json.loads(settings.read_text(encoding="utf-8"))
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])

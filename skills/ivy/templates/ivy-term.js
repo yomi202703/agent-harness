@@ -90,6 +90,18 @@
         term.loadAddon(serializeAddon);
       } catch(e){ serializeAddon = null; }
       term.open(el);
+      /* 完了ベル ── 端末で走る物(claude / 長いビルド等)が終わる時に鳴らす BEL(\x07)を拾う。
+         ベルは端末エミュレータなら何でも受け取れる汎用の合図で、誰がどう起動したかに依存しない
+         (owner の指摘 2026-07-15「tabby では自分で開いた claude でも光っている」)。
+         以前は claude を `--settings` 付きで ivy 自身が起動した時だけ hook が state file を書き、
+         server 経由で glow していた ── 端末を素シェル化して claude を owner が打つようにした途端に
+         全滅した。所有を手放しても届くベルが正しい層(decisions 2026-07-15「完了 glow は端末ベルで拾う」)。 */
+      try {
+        term.onBell(function(){
+          if (handle.disposed) return;
+          if (typeof opts.onBell === 'function') opts.onBell(name);
+        });
+      } catch (e){ /* onBell 非対応の xterm なら glow が出ないだけ ── 端末自体は動く */ }
       var webgl = null;
       try {                                    // GPU レンダラ(Cursor 相当の滑らかさ)── 不可なら既定へ
         webgl = new window.WebglAddon.WebglAddon();
