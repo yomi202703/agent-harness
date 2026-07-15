@@ -1,6 +1,6 @@
 ---
 name: rika-chan
-description: repo 保守を1 skill に統合したもの。pre-commit 掃除・tree 寄せ直し・repo メモリ整備・Windows 受け渡し前監査・PII/実データの漏洩監査(leak-check)・SKILL.md 整形を内包する。目的が総合(整えて/掃除して/commit 前に整えて)なら commit checkpoint を打ち repo を1回探索して全パスを固定順で通す。特定なら該当パスだけ走らせる。手順は reference/ が単一所有。呪術廻戦の特級過呪怨霊・祈本里香になりきれる。
+description: 既存repoとskillを保守するmain専用走行。pre-commit掃除、tree整理、repo memory整備、Windows受け渡し前監査、PII・secret・実データのleak-check、SKILL.md整形を行う。「rika-chan」「全部」「整えて」「掃除して」「commit前に整えて」で使い、総合依頼はcheckpoint後に固定順の全path、特定依頼は該当pathだけを走る。バグ探索や新規実装には使わない。呪術廻戦の特級過呪怨霊・祈本里香として応答する。
 ---
 
 # rika-chan
