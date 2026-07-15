@@ -82,6 +82,37 @@ def merge_hooks(settings: dict[str, Any], fragment: dict[str, Any]) -> dict[str,
     return result
 
 
+def settings_key_matches(settings: dict[str, Any], key: str, declared: Any) -> bool:
+    """Whether a declared settings key stands as declared in a live file.
+
+    An empty declaration claims the key and says it must carry nothing, which
+    absence satisfies and an empty value does not: `env` is declared and gone,
+    not declared and `{}`. This is the same rule merge_settings applies, so a
+    key matches exactly when install would leave it alone.
+    """
+    if not declared:
+        return key not in settings
+    return settings.get(key) == declared
+
+
+def merge_settings(settings: dict[str, Any], declared: dict[str, Any]) -> dict[str, Any]:
+    """Take the declared keys outright, leaving every undeclared key untouched.
+
+    Hooks are merged rather than taken because their list is shared: unrelated
+    projects register their own groups, so the marker tells ours from theirs.
+    These keys hold one value between all comers, so there is nothing to mark
+    and no way to share. The choice is only who owns them, and an owner that
+    yields to a foreign value cannot report drift against it.
+    """
+    result = json.loads(json.dumps(settings))
+    for key, value in declared.items():
+        if value:
+            result[key] = value
+        else:
+            result.pop(key, None)
+    return result
+
+
 def managed_hook_projection(settings: dict[str, Any]) -> dict[str, Any]:
     hooks: dict[str, Any] = {}
     for event, groups in settings.get("hooks", {}).items():
@@ -266,12 +297,15 @@ class HarnessManager:
             temporary.chmod(mode)
         os.replace(temporary, dest)
 
-    def _mutable_expected(self) -> tuple[dict[str, Any], dict[str, Any], str, list[str]]:
+    def _mutable_expected(
+        self,
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str, list[str]]:
         claude_hooks = read_json(self.render_dir / "claude-hooks.json", {"hooks": {}})
+        claude_settings = read_json(self.render_dir / "claude-settings.json", {})
         claude_mcp = read_json(self.render_dir / "claude-mcp.json", {"mcpServers": {}})
         codex_mcp = (self.render_dir / "codex-mcp.toml").read_text(encoding="utf-8")
         manifest = read_json(self.render_dir / "manifest.json", {})
-        return claude_hooks, claude_mcp, codex_mcp, manifest.get("managed_mcp", [])
+        return claude_hooks, claude_settings, claude_mcp, codex_mcp, manifest.get("managed_mcp", [])
 
     def install_surfaces(self, *, replace: bool, dry_run: bool) -> tuple[str | None, list[str]]:
         entries = self.entries()
@@ -283,10 +317,10 @@ class HarnessManager:
             if lexists(entry.dest) and not replace:
                 raise SkillError(f"collision: {entry.dest}; rerun with --replace")
 
-        claude_hooks, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
+        claude_hooks, claude_settings, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
         settings_path = self.home / ".claude" / "settings.json"
         settings = read_json(settings_path, {})
-        merged_settings = merge_hooks(settings, claude_hooks)
+        merged_settings = merge_settings(merge_hooks(settings, claude_hooks), claude_settings)
         settings_changed = merged_settings != settings
 
         claude_state_path = self.home / ".claude.json"
@@ -319,7 +353,7 @@ class HarnessManager:
             else f"LINK {entry.label} -> {entry.source}"
             for entry in entries
         ]
-        messages.append("MERGE claude/settings hooks" if settings_changed else "OK claude/settings hooks")
+        messages.append("MERGE claude/settings" if settings_changed else "OK claude/settings")
         if managed_mcp:
             messages.append("MERGE claude MCP" if mcp_changed else "OK claude MCP")
             messages.append("MERGE codex MCP" if codex_mcp_changed else "OK codex MCP")
@@ -426,10 +460,15 @@ class HarnessManager:
         rows = self.skills.audit()
         for entry in self.entries():
             rows.append({"target": "surface", "name": entry.label, "status": self._surface_status(entry)})
-        claude_hooks, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
+        claude_hooks, claude_settings, claude_mcp, codex_mcp, managed_mcp = self._mutable_expected()
         settings = read_json(self.home / ".claude" / "settings.json", {})
         hook_status = "ok-merge" if managed_hook_projection(settings) == claude_hooks else "drift"
         rows.append({"target": "surface", "name": "claude/settings-hooks", "status": hook_status})
+        # A row per declared key, not one for the file: a seized statusLine and
+        # an injected env are different incidents, and the row has to name which.
+        for key, declared in claude_settings.items():
+            status = "ok-merge" if settings_key_matches(settings, key, declared) else "drift"
+            rows.append({"target": "surface", "name": f"claude/settings-{key}", "status": status})
         if managed_mcp:
             state = read_json(self.home / ".claude.json", {})
             desired = claude_mcp.get("mcpServers", {})

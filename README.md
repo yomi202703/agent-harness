@@ -10,6 +10,9 @@ Canonical source for the user's Claude Code and Codex harness.
 - `harness/agents/`: Claude typed agents and generated Codex custom agents.
 - `skills/` and `packages/personal-ops-skill/skills/`: shared skills.
 - `harness/config/hooks.toml`: canonical lifecycle hooks rendered for both clients.
+- `harness/config/settings.toml`: Claude `settings.json` keys the harness owns
+  outright, hooks aside. A declared key with an empty value claims the key and
+  declares that it must carry nothing.
 - `harness/config/mcp.toml`: secret-free shared MCP declarations.
 - `harness/machines/`: path, interpreter, and device overlays for each PC.
 - `scripts/harnessctl.py`: transactional install, audit, and rollback.
@@ -44,9 +47,14 @@ Claude skills are linked into `~/.claude/skills`; Codex skills into
 `~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
 Claude typed agents under `~/.claude/agents`.
 
-Claude `settings.json` is not replaced. Only hook groups carrying the
-`AGENT_HARNESS_HOOK` marker are reconciled, while permissions, status line,
-and unrelated hooks are preserved. Codex hooks are rendered into a versioned
+Claude `settings.json` is not replaced. Hook groups carrying the
+`AGENT_HARNESS_HOOK` marker are reconciled while unrelated hooks are
+preserved, and the keys declared in `harness/config/settings.toml` are taken
+outright, because a key that holds one value between all comers has nowhere to
+carry a marker and no way to be shared. Every undeclared key is left alone:
+permissions, and the other keys the Claude UI writes at runtime, are never
+written by the harness and are rejected from the declaration. Codex hooks are
+rendered into a versioned
 state directory before the runtime symlink changes, so a render cannot mutate
 the active hook file outside a transaction. MCP entries are merged only when
 declared; credentials and secret-looking values are rejected from canonical

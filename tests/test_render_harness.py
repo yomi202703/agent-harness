@@ -102,6 +102,66 @@ class RenderHarnessTest(unittest.TestCase):
         )
         self.assertEqual(tokens, ['"$HOME/nope/absent-script"'])
 
+    def test_env_is_declared_and_carries_nothing(self):
+        # Declaring `env` empty is the whole point of declaring it: Claude
+        # injects the table into every session's environment, an external
+        # bootstrap wrote CLAUDE_CODE_EFFORT_LEVEL=max into it, and audit had
+        # nothing to say because nothing owned the key. Empty is the claim.
+        context = render_harness.machine_context("mac-main")
+        settings = render_harness.render_settings(context)
+        self.assertIn("env", settings)
+        self.assertEqual(settings["env"], {})
+
+    def test_statusline_command_renders_in_home_form_under_machine_python(self):
+        # The interpreter comes from the machine overlay, as hooks take it, so
+        # a PC that spells Python differently renders its own. $HOME stays
+        # unresolved: this is the value already live, and declaring a key must
+        # not rewrite a working line into a drift the next install undoes.
+        context = render_harness.machine_context("mac-main")
+        settings = render_harness.render_settings(context)
+        self.assertEqual(
+            settings["statusLine"],
+            {"type": "command", "command": 'python3 "$HOME/.claude/statusline.py"'},
+        )
+
+    def test_declaring_a_key_the_claude_ui_writes_is_rejected(self):
+        # The UI rewrites permissions whenever the owner allows a tool, so a
+        # declaration would fight it every install and lose the owner's list.
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "harness" / "machines").mkdir(parents=True)
+            (repo / "harness" / "machines" / "default.toml").write_text(
+                'version = 1\ndevice = "test"\npython = "python3"\n', encoding="utf-8"
+            )
+            (repo / "harness" / "config").mkdir(parents=True)
+            (repo / "harness" / "config" / "settings.toml").write_text(
+                'version = 1\n[permissions]\nallow = ["Bash(*)"]\n', encoding="utf-8"
+            )
+            context = render_harness.machine_context("default", repo=repo, home=repo)
+            with self.assertRaises(ValueError) as caught:
+                render_harness.render_settings(context)
+            self.assertIn("permissions", str(caught.exception))
+
+    def test_declaring_a_scalar_settings_key_is_rejected(self):
+        # An empty table declares that its key must be absent. A scalar has no
+        # such spelling: `false` and `0` are empty to the merge, so declaring
+        # one would delete the key it meant to set. Wanting one means designing
+        # a way to say absent first, which is a decision, not a config edit.
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            (repo / "harness" / "machines").mkdir(parents=True)
+            (repo / "harness" / "machines" / "default.toml").write_text(
+                'version = 1\ndevice = "test"\npython = "python3"\n', encoding="utf-8"
+            )
+            (repo / "harness" / "config").mkdir(parents=True)
+            (repo / "harness" / "config" / "settings.toml").write_text(
+                "version = 1\nspinnerTipsEnabled = false\n", encoding="utf-8"
+            )
+            context = render_harness.machine_context("default", repo=repo, home=repo)
+            with self.assertRaises(ValueError) as caught:
+                render_harness.render_settings(context)
+            self.assertIn("spinnerTipsEnabled", str(caught.exception))
+
     def test_secret_scanner_rejects_known_token_shapes(self):
         self.assertTrue(render_harness.contains_secret("sk-FAKE"))  # leak-ok: synthetic detector fixture
         self.assertTrue(render_harness.contains_secret({"api_key": "plain-value"}))

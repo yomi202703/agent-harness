@@ -66,6 +66,12 @@ codex_events = ["Stop"]
 args = ["--event", "{event}", "--surface", "{surface}"]
 default_timeout = 5
 ''',
+            "harness/config/settings.toml": '''version = 1
+[env]
+[statusLine]
+type = "command"
+command = '{python} "$HOME/.claude/statusline.py"'
+''',
             "harness/config/mcp.toml": "version = 1\nservers = []\n",
             "hook.py": "raise SystemExit(0)\n",
             "scripts/render_harness.py": "raise SystemExit(0)\n",
@@ -136,6 +142,22 @@ default_timeout = 5
         self.assertIn("keep-me", commands)
         self.assertEqual(sum("AGENT_HARNESS_HOOK=test" in command for command in commands), 1)
         self.assertTrue(any("AGENT_HARNESS_HOOK=test" in command for command in commands))
+
+    def test_declaring_a_key_empty_removes_it_rather_than_writing_it_empty(self):
+        # An empty declaration says the key must carry nothing, and the JSON
+        # shape of nothing is absence. Writing "env": {} back would leave the
+        # file in a state audit reads as drift on every run.
+        merged = harnessctl.merge_settings(
+            {"env": {"CLAUDE_CODE_EFFORT_LEVEL": "max"}}, {"env": {}}
+        )
+        self.assertNotIn("env", merged)
+
+    def test_declared_key_replaces_a_foreign_value_outright(self):
+        declared = {"statusLine": {"type": "command", "command": "declared"}}
+        merged = harnessctl.merge_settings(
+            {"statusLine": {"type": "command", "command": "foreign"}}, declared
+        )
+        self.assertEqual(merged["statusLine"], declared["statusLine"])
 
     def test_managed_mcp_block_is_replaced_not_duplicated(self):
         original = 'model = "test"\n\n# BEGIN agent-harness managed MCP\nold = true\n# END agent-harness managed MCP\n'

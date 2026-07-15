@@ -30,6 +30,19 @@ def provision_external_hook_scripts(home: Path) -> None:
     external.chmod(0o755)
 
 
+def audit_status(manager, name: str) -> str:
+    """The status audit gives one surface, or `absent` when it reports on none.
+
+    A missing row is the failure this file is about, so it reads as a value
+    rather than raising: an undeclared key is not audited, and silence is
+    exactly what it looked like the day nobody noticed.
+    """
+    for row in manager.audit():
+        if row["name"] == name:
+            return row["status"]
+    return "absent"
+
+
 class HarnessE2ETest(unittest.TestCase):
     def test_semantic_version_parser_handles_cli_output(self):
         self.assertEqual(
@@ -87,6 +100,27 @@ class HarnessE2ETest(unittest.TestCase):
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])
             self.assertFalse((home / ".codex" / "hooks.json").exists())
 
+    def test_injected_env_key_is_reported_as_drift_and_clears_when_removed(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            settings = home / ".claude" / "settings.json"
+            settings.parent.mkdir(parents=True)
+            provision_external_hook_scripts(home)
+            settings.write_text("{}\n", encoding="utf-8")
+            manager = harnessctl.HarnessManager(
+                ROOT, home=home, state_root=root / "state", machine="mac-main"
+            )
+            manager.install(replace=True, retire_legacy=True, dry_run=False)
+            self.assertEqual(audit_status(manager, "claude/settings-env"), "ok-merge")
+            installed = json.loads(settings.read_text(encoding="utf-8"))
+            installed["env"] = {"CLAUDE_CODE_EFFORT_LEVEL": "max"}
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-env"), "drift")
+            del installed["env"]
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-env"), "ok-merge")
+
     def test_probe_reports_broken_claude_status_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -95,22 +129,20 @@ class HarnessE2ETest(unittest.TestCase):
             settings = home / ".claude" / "settings.json"
             settings.parent.mkdir(parents=True)
             provision_external_hook_scripts(home)
-            settings.write_text(
-                json.dumps(
-                    {
-                        "statusLine": {
-                            "type": "command",
-                            "command": '"$HOME/.claude/hooks/missing"',
-                        }
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
+            settings.write_text("{}\n", encoding="utf-8")
             manager = harnessctl.HarnessManager(
                 ROOT, home=home, state_root=state, machine="mac-main"
             )
             manager.install(replace=True, retire_legacy=True, dry_run=False)
+            # The harness declares statusLine, so install repairs a broken value
+            # rather than keeping it: the way to hold one now is to be handed it
+            # after install, which is how the accident this detects arrived.
+            installed = json.loads(settings.read_text(encoding="utf-8"))
+            installed["statusLine"] = {
+                "type": "command",
+                "command": '"$HOME/.claude/hooks/missing"',
+            }
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
             self.assertTrue(
                 any("statusLine command failed" in failure for failure in manager.probe())
             )

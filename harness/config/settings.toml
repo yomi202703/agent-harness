@@ -1,0 +1,31 @@
+version = 1
+
+# Claude settings.json keys the harness owns outright, beyond the hook groups
+# that hooks.toml renders. Hooks are a shared list: unrelated projects each
+# register their own, so the merge keeps foreign groups and reconciles only the
+# ones carrying the AGENT_HARNESS_HOOK marker. These keys have room for one
+# writer. Nothing can mark them, nothing can share them, and whoever writes
+# last wins, so the declaration wins: the declared value is the whole value.
+#
+# Only mechanism belongs here. Keys the Claude UI writes at runtime
+# (permissions, theme, effortLevel, model, skillOverrides) stay out and are
+# rejected by render: the UI rewrites them whenever the owner clicks, and a
+# harness that declared them would fight the UI every install and lose the
+# owner's own choices. A key looking similar to these two is not a reason.
+
+# Empty on purpose, and empty means the key must be absent. Claude injects this
+# table into every session's process environment, so an entry here silently
+# overrides the owner's own settings. An external bootstrap wrote
+# CLAUDE_CODE_EFFORT_LEVEL=max into it, /effort reported an override nobody had
+# chosen, and audit stayed silent for forty minutes because it can only see
+# what is declared. Declaring nothing is a claim, not a gap: any key that
+# appears here on a machine is drift.
+[env]
+
+# The registration, not the script: harnessctl already installs statusline.py
+# as a symlink. The same bootstrap replaced this and nothing noticed. {python}
+# comes from harness/machines/, and $HOME stays unresolved so probe's
+# missing-dependency check sees the token.
+[statusLine]
+type = "command"
+command = '{python} "$HOME/.claude/statusline.py"'

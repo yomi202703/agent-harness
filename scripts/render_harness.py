@@ -25,6 +25,13 @@ CODEX_AGENTS = ROOT / "harness" / "agents" / "codex"
 SECRET_PATTERN = re.compile(
     r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
 )
+# Claude's own UI rewrites these whenever the owner clicks; permissions.allow
+# grows on every "always allow". Declaring one would put the harness in a
+# tug-of-war with the UI that it cannot win, and losing it means discarding a
+# choice the owner made by hand.
+UI_OWNED_SETTINGS_KEYS = frozenset(
+    {"permissions", "theme", "effortLevel", "model", "skillOverrides"}
+)
 
 
 @dataclass(frozen=True)
@@ -235,6 +242,42 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
     return {"hooks": outputs["claude"]}, {"hooks": outputs["codex"]}
 
 
+def interpolate(value: Any, values: dict[str, str]) -> Any:
+    if isinstance(value, str):
+        return value.format_map(values)
+    if isinstance(value, dict):
+        return {key: interpolate(item, values) for key, item in value.items()}
+    if isinstance(value, list):
+        return [interpolate(item, values) for item in value]
+    return value
+
+
+def render_settings(context: RenderContext) -> dict[str, Any]:
+    """Claude settings.json keys the harness owns outright, hooks aside.
+
+    The keys are the ownership claim and the values are the desired content, so
+    a declared key with an empty value claims the key and declares that it must
+    carry nothing. That is `env`: the accident this detects was an injection
+    into a key nothing owned, and a declaration that only listed the variables
+    the harness wants would keep an injected one foreign, preserved, and silent.
+    """
+    config = load_toml(context.repo / "harness" / "config" / "settings.toml")
+    if config.get("version") != 1 or contains_secret(config):
+        raise ValueError("invalid or secret-bearing settings config")
+    declared = {key: value for key, value in config.items() if key != "version"}
+    forbidden = UI_OWNED_SETTINGS_KEYS & set(declared)
+    if forbidden:
+        raise ValueError(f"the Claude UI owns these settings keys: {sorted(forbidden)}")
+    # Emptiness is how a key says it must be absent, and only a table can be
+    # empty without also being a value: `false` and `0` would read as removal
+    # of the key they meant to set. Declaring a scalar needs a spelling for
+    # absent that does not collide with the value, which is a design decision.
+    scalar = [key for key, value in declared.items() if not isinstance(value, dict)]
+    if scalar:
+        raise ValueError(f"declared settings keys must be tables: {sorted(scalar)}")
+    return interpolate(declared, context.values)
+
+
 def toml_value(value: Any) -> str:
     if isinstance(value, bool):
         return "true" if value else "false"
@@ -282,6 +325,9 @@ def runtime_expected(out: Path, context: RenderContext) -> dict[Path, str]:
     claude_mcp, codex_mcp, names = render_mcp(context.repo)
     return {
         out / "claude-hooks.json": json.dumps(claude_hooks, ensure_ascii=False, indent=2) + "\n",
+        out / "claude-settings.json": json.dumps(
+            render_settings(context), ensure_ascii=False, indent=2
+        ) + "\n",
         out / "codex-hooks.json": json.dumps(codex_hooks, ensure_ascii=False, indent=2) + "\n",
         out / "claude-mcp.json": json.dumps(claude_mcp, ensure_ascii=False, indent=2) + "\n",
         out / "codex-mcp.toml": codex_mcp,
