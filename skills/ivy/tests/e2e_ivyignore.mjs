@@ -15,8 +15,11 @@ import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { withPage, report } from '../../webcheck/lib/cdp.mjs';
 
-// HOME 配下でないと server が弾く(under_home)ので HOME 直下に使い捨て root を作る
-const ROOT = mkdtempSync(join(homedir(), '.ivy-igtest-'));
+// HOME 配下でないと server が弾く(under_home)。ただし要求は「配下」であって「直下」ではない
+// (ivy-serve.py の under_home() = HOME 自身か HOME + sep 始まり)ので部分ディレクトリで足りる。
+// HOME 直下に置くと、漏れた時に人のツリーの根へ直接出る ── bugs/2026-07-15_test-residue-in-home.md。
+mkdirSync(join(homedir(), '.cache'), { recursive: true });
+const ROOT = mkdtempSync(join(homedir(), '.cache', 'ivy-igtest-'));
 mkdirSync(join(ROOT, 'keepdir'));
 mkdirSync(join(ROOT, 'hidedir'));
 writeFileSync(join(ROOT, 'keepdir', 'inner.txt'), 'inner');
@@ -31,6 +34,9 @@ writeFileSync(join(ROOT, '.ivyignore'), HAND);
 const URL = process.env.IVY_URL || 'http://localhost:8090/';
 const names = (j) => (j.entries || []).map((e) => e.name).sort();
 
+// exit は try/finally を抜けてから撃つ ── try の中で process.exit するとスタックが巻き戻されず
+// finally の後始末が飛ぶ(他の e2e と同じ形)。gate = tests/residue_lint_fake.ts。
+let code = 1;
 try {
   const out = await withPage(URL, async (p) => {
     const api = (path, init) => p.eval(
@@ -91,7 +97,8 @@ try {
   const ok = out.handPatternWorks && out.hiddenFromTree && out.hiddenFromSearch
     && out.visibleInPickMode && out.restored && out.modeUi === true && handRespected
     && out.errors.length === 0;
-  process.exit(report('e2e_ivyignore', ok, { ...out, handRespected, final }) ? 0 : 1);
+  code = report('e2e_ivyignore', ok, { ...out, handRespected, final }) ? 0 : 1;
 } finally {
   try { rmSync(ROOT, { recursive: true, force: true }); } catch { /* */ }
 }
+process.exit(code);
