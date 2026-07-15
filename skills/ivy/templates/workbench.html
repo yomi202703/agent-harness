@@ -275,7 +275,14 @@
   /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 枠なしでペインに貼り付く全画面
      エディタ(owner 2026-07-13「若干枠が残るのが気になる・貼り付けられないか」)。file タブは
      tab-body の padding を 0 にし、editor/iframe/preview を 100% で埋める。 */
-  .ft-edit,.ft-preview{height:100%;min-height:0}
+  /* preview/edit の隠し方は display → visibility → opacity と進めた(2026-07-16 main 判断・round3)。
+     display:none は layout を捨てて re-show のたびに再レイアウトを誘発し、visibility は継承プロパティな
+     ため隣ペインの切替でも巨大 subtree の style 再計算を誘発していた(large md の toEdit 悪化の正体)。
+     opacity は継承しない単一プロパティ ── 切替が subtree の再計算を伴わない。will-change:opacity で
+     各ペインを compositor layer に載せ、opacity 切替を paint 不要(compositor だけ)にする。
+     hit-test/focus は opacity だけでは殺せない(素の opacity:0 は focus 可能)ため、JS 側で
+     pointer-events:none + inert を隠す側に付ける(setMode 参照)。 */
+  .ft-edit,.ft-preview{position:absolute;inset:0;height:100%;min-height:0;will-change:opacity}
   .ft-preview{overflow:auto}
   .ft-preview .md-body{padding:20px 26px}                       /* md プレビューだけ読み用の余白を戻す */
   .mo-edit,.mo-view{height:100%;min-height:0;border:0;border-radius:0;overflow:hidden}
@@ -930,7 +937,7 @@
     // owner 2026-07-13「md はレンタリングの方が良い・見づらい・切り替えられる形式が良い」。
     var mode = tab._mode || (canPreview ? 'preview' : 'edit');
     el.style.padding = '0';   // file タブは枠なしで貼り付く(tab-body の余白を殺す・owner 2026-07-13)
-    el.innerHTML = '<div class="ft-preview" style="display:none"></div><div class="ft-edit mo-edit"></div>';
+    el.innerHTML = '<div class="ft-preview" style="opacity:0;pointer-events:none" inert></div><div class="ft-edit mo-edit"></div>';
     var previewEl = el.querySelector('.ft-preview');
     var editEl = el.querySelector('.ft-edit');
     var editor = null;
@@ -983,7 +990,10 @@
         ifr.srcdoc = src + strikeBridge(tab.path);   // レンダ html に「✎ 刺す」ボタンを注入
         previewEl.appendChild(ifr);
       } else {                                    // md
+        // 内容(src)が鍵 ── 前回レンダと同じ src なら作り直さない(切替の瞬時化)。src が変われば鍵も変わるので失効漏れが構造的に無い。
+        if (src === previewEl._renderedSrc && previewEl.firstChild) return;
         previewEl.innerHTML = '<div class="md-body">' + mdRender(src) + '</div>';
+        previewEl._renderedSrc = src;
       }
     }
     function ensureEditor(){
@@ -1018,16 +1028,20 @@
     }
     function setMode(m){
       mode = tab._mode = m;
+      el.dataset.mode = m;                     // ベンチ/外部観測用の方向 seam(隠し方式に依存しない)
       if (m === 'edit'){
         ensureEditor();
-        editEl.style.display = ''; previewEl.style.display = 'none';
+        showPane(editEl); hidePane(previewEl);
         if (editor && editor.focus) editor.focus();
       } else {
         renderPreview();
-        editEl.style.display = 'none'; previewEl.style.display = '';
+        showPane(previewEl); hidePane(editEl);
       }
       if (toggleBtn) toggleBtn.textContent = (m === 'preview') ? '</> ソース' : '◱ 表示';
     }
+    // opacity(継承しない・compositor だけで切替)+ pointer-events/inert(hit-test・focus を確実に殺す)。
+    function showPane(p){ p.style.opacity = ''; p.style.pointerEvents = ''; p.inert = false; }
+    function hidePane(p){ p.style.opacity = '0'; p.style.pointerEvents = 'none'; p.inert = true; }
     /* 汎用刺し ── Monaco の選択(無ければクリックした行)を「file:行 + 引用」として、選択位置に
        刺しカードを出す。カードにメモを書いて Queue → ivyQueueStrike → strikes ファイル。特殊配線なし:
        どのテキストファイルでも成立する(owner 2026-07-13「選択/クリックでチャット枠 → Queue で移る」)。 */
