@@ -17,6 +17,19 @@ sys.modules[SPEC.name] = harnessctl
 SPEC.loader.exec_module(harnessctl)
 
 
+def provision_external_hook_scripts(home: Path) -> None:
+    """Create the hook scripts the harness declares but does not own.
+
+    A HOME the harness manages has to carry them, so an isolated one does too.
+    Probe reports any that are absent, which would otherwise read as an
+    unhealthy install for a reason none of these tests are about.
+    """
+    external = home / ".local" / "bin" / "tabby-claude-hook"
+    external.parent.mkdir(parents=True, exist_ok=True)
+    external.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    external.chmod(0o755)
+
+
 class HarnessE2ETest(unittest.TestCase):
     def test_semantic_version_parser_handles_cli_output(self):
         self.assertEqual(
@@ -32,6 +45,7 @@ class HarnessE2ETest(unittest.TestCase):
             state = root / "state"
             settings = home / ".claude" / "settings.json"
             settings.parent.mkdir(parents=True)
+            provision_external_hook_scripts(home)
             settings.write_text(
                 json.dumps(
                     {
@@ -80,6 +94,7 @@ class HarnessE2ETest(unittest.TestCase):
             state = root / "state"
             settings = home / ".claude" / "settings.json"
             settings.parent.mkdir(parents=True)
+            provision_external_hook_scripts(home)
             settings.write_text(
                 json.dumps(
                     {
@@ -107,6 +122,7 @@ class HarnessE2ETest(unittest.TestCase):
             state = root / "state"
             settings = home / ".claude" / "settings.json"
             settings.parent.mkdir(parents=True)
+            provision_external_hook_scripts(home)
             settings.write_text(
                 json.dumps(
                     {

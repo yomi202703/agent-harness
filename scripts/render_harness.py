@@ -156,6 +156,48 @@ def expected() -> dict[Path, str]:
     return result
 
 
+def hook_invocation(spec: dict[str, Any], context: RenderContext) -> list[str]:
+    """Shell tokens that run the hook, ahead of its per-event arguments.
+
+    A `script` is owned by this repo, so it is resolved and checked here, then
+    run under the machine's interpreter. An `external_script` belongs to some
+    other project, so it is invoked directly and left in `$HOME` form rather
+    than resolved. Two reasons not to resolve it: the path need not exist on
+    every machine, and probe only inspects command tokens that name $HOME or
+    carry a script suffix, so an interpreter-less absolute path would silently
+    escape the dependency check that catches it going missing.
+    """
+    hook_id = spec["id"]
+    if ("script" in spec) == ("external_script" in spec):
+        raise ValueError(f"hook {hook_id} needs exactly one of script, external_script")
+    if "script" in spec:
+        script = context.repo / spec["script"]
+        if not script.is_file():
+            raise ValueError(f"hook script missing: {script}")
+        return [shlex.quote(context.values["python"]), shlex.quote(str(script))]
+    external = str(spec["external_script"]).format_map(context.values)
+    if '"' in external:
+        raise ValueError(f"hook {hook_id} external_script may not contain a quote")
+    return [f'"{external}"']
+
+
+def hook_event_args(spec: dict[str, Any], event: str) -> list[str]:
+    """Arguments for one event: `event_args` overrides the shared `args`.
+
+    A spec that declares `event_args` must cover every event it registers for.
+    Falling back to the shared list would otherwise hand a mode-taking hook no
+    mode at all, which such a hook reads as its default rather than as an error.
+    """
+    event_args = spec.get("event_args")
+    if event_args is None:
+        return list(spec.get("args", []))
+    declared = set(spec.get("claude_events", [])) | set(spec.get("codex_events", []))
+    missing = declared - set(event_args)
+    if missing:
+        raise ValueError(f"hook {spec['id']} event_args missing {sorted(missing)}")
+    return list(event_args[event])
+
+
 def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]]:
     config = load_toml(context.repo / "harness" / "config" / "hooks.toml")
     if config.get("version") != 1 or contains_secret(config):
@@ -166,16 +208,17 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
     }
     for spec in config.get("hooks", []):
         hook_id = spec["id"]
-        script = context.repo / spec["script"]
-        if not script.is_file():
-            raise ValueError(f"hook script missing: {script}")
+        invocation = hook_invocation(spec, context)
         for surface in outputs:
             for event in spec.get(f"{surface}_events", []):
                 values = context.values | {"event": event, "surface": surface}
-                args = [str(item).format_map(values) for item in spec.get("args", [])]
+                args = [
+                    shlex.quote(str(item).format_map(values))
+                    for item in hook_event_args(spec, event)
+                ]
                 command = (
                     f"AGENT_HARNESS_HOOK={shlex.quote(hook_id)} "
-                    + shlex.join([context.values["python"], str(script), *args])
+                    + " ".join([*invocation, *args])
                 )
                 hook: dict[str, Any] = {
                     "type": "command",
@@ -184,7 +227,11 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
                 }
                 if surface == "codex" and event in spec.get("status_messages", {}):
                     hook["statusMessage"] = spec["status_messages"][event]
-                outputs[surface].setdefault(event, []).append({"hooks": [hook]})
+                group: dict[str, Any] = {"hooks": [hook]}
+                matcher = spec.get("matchers", {}).get(event)
+                if matcher:
+                    group = {"matcher": matcher, "hooks": [hook]}
+                outputs[surface].setdefault(event, []).append(group)
     return {"hooks": outputs["claude"]}, {"hooks": outputs["codex"]}
 
 

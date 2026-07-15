@@ -20,3 +20,25 @@ SessionEnd = 10
 
 [hooks.status_messages]
 SessionStart = "Loading personal operations context"
+
+# Tabby workspace attention indicator. The script belongs to the
+# tabby-claude-status repo and only ever lives in $HOME, so it is external:
+# this harness declares the registration, not the code. Declared here because
+# the hand-written registration was silently dropped when a settings.json
+# template was applied over it, and nothing owned it well enough to notice.
+[[hooks]]
+id = "tabby-claude-status"
+external_script = "$HOME/.local/bin/tabby-claude-hook"
+claude_events = ["Notification", "Stop", "UserPromptSubmit"]
+codex_events = []
+default_timeout = 5
+
+[hooks.event_args]
+Notification = ["attention"]
+Stop = ["attention"]
+UserPromptSubmit = ["clear"]
+
+# Only a permission prompt is worth lighting a pane for; other notifications
+# are not the "it wants you" state the indicator means.
+[hooks.matchers]
+Notification = "permission_prompt"
