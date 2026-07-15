@@ -121,6 +121,42 @@ class HarnessE2ETest(unittest.TestCase):
             settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
             self.assertEqual(audit_status(manager, "claude/settings-env"), "ok-merge")
 
+    def test_seized_status_line_is_reported_as_drift_and_clears_when_restored(self):
+        # The other half of the accident, and the other branch of
+        # settings_key_matches: env exercises the empty declaration, where
+        # absence is the match, and this exercises the declared value, where
+        # equality is. The seized command is the shape the bootstrap actually
+        # wrote, routing the status line through its own `_python` shim.
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            settings = home / ".claude" / "settings.json"
+            settings.parent.mkdir(parents=True)
+            provision_external_hook_scripts(home)
+            settings.write_text("{}\n", encoding="utf-8")
+            manager = harnessctl.HarnessManager(
+                ROOT, home=home, state_root=root / "state", machine="mac-main"
+            )
+            manager.install(replace=True, retire_legacy=True, dry_run=False)
+            self.assertEqual(audit_status(manager, "claude/settings-statusLine"), "ok-merge")
+            installed = json.loads(settings.read_text(encoding="utf-8"))
+            declared = installed["statusLine"]
+            installed["statusLine"] = {
+                "type": "command",
+                "command": '"$HOME/.claude/hooks/_python" "$HOME/.claude/statusline.py"',
+            }
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-statusLine"), "drift")
+            # A machine that simply lacks the registration reads as drift too,
+            # which is why install now writes the key on a machine that never
+            # carried it rather than leaving the gap the accident arrived in.
+            del installed["statusLine"]
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-statusLine"), "drift")
+            installed["statusLine"] = declared
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-statusLine"), "ok-merge")
+
     def test_probe_reports_broken_claude_status_line(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
