@@ -1,5 +1,5 @@
 // Monaco ローダーとファイル編集の runtime e2e。実 Chrome + 実 :8090。
-// gate 外(実サーバ依存 ── e2e_runtime / e2e_bottompanel と同枠)。
+// gate 外(実サーバ依存 ── e2e_term / e2e_bottompanel と同枠)。
 //   使い方: :8090 が上がっている状態で `node skills/ivy/tests/e2e_monaco.mjs`。exit 0 = pass。
 // canonical な window.IvyMonaco が解決し、実ファイルを編集可能な Monaco として開けることを固定する。
 import os from 'os';

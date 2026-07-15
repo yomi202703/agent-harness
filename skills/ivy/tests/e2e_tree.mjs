@@ -1,6 +1,6 @@
 // e2e: Files ツリーのキーボード操作+複数選択+新規/リネーム/ゴミ箱を実 Chrome(CDP)で検証。
 // 実ファイル操作(HOME 配下に一時ファイルを作り、リネームしてゴミ箱へ)を行うため .ivy/gate.sh の外
-// (e2e_term / e2e_runtime と同じ扱い)。自前で ivy-serve を立てて回し、残骸を fs で後始末する。
+// (e2e_term と同じ扱い)。自前で ivy-serve を立てて回し、残骸を fs で後始末する。
 import { spawn, execSync } from 'node:child_process';
 import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';

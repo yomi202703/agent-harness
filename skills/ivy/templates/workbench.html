@@ -1116,7 +1116,7 @@
       el.appendChild(thost);
       if (window.IvyTerm) {
         el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null,
-          claude: !!tab.claude, onBell: onTermBell });
+          onBell: onTermBell });
       } else {
         el.innerHTML = '<div class="empty-note">端末コンポーネント未載(serve を立て直す)</div>';
       }
@@ -1690,7 +1690,7 @@
     setTimeout(function(){ b.style.display = 'none'; }, 2600);
   }
   /* 統合ターミナルは IDE のタブに in-page xterm.js を開く。 */
-  var _termN = 0, _claudeN = 0;
+  var _termN = 0;
   // claude=true ── 宣言的 workspace 端末: server が tmux session 初回確保時に cwd で `claude` を1回 spawn する
   // (name=='main' は server 側で常に spawn ── ここは非 main の workspace 端末が明示要求する経路)。
   function openTerminal(name, title, cwd, claude){
@@ -2685,18 +2685,9 @@
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
   loadRepos();
-  // claude 常設(pull 型・2026-07-15): 中央タブに claude 端末を既定表示する。
-  //   - 宣言的 workspace(.ivy/workspaces.json)が有れば、各 workspace の cwd 別 claude 端末タブ(name=ws-<name>・
-  //     /api/termws?claude=1)を「逐次」開く ── 1つ開いて mount させてから次(一斉 spawn 直後の Force Quit 実績を
-  //     避けるため 800ms 刻み)。宣言が無ければ従来どおり main 1本(ROOT の常設 claude・server が name=main で spawn)。
-  // openTerminal → /api/termws → server が session を初回確保する時だけ `claude` を1回起動し、リロードでは生きて
-  // いる同じ session に再接続する(二重起動は server 側の existed 判定で回避)。openTab は key 'term:<name>' で重複を
-  // 弾き既存タブへ focus するだけなので、restoreTabs が term を落とす仕様と併せ安全に前面へ出せる。
-  // window.IvyTerm(端末コンポーネント)は この主 script より後の inline script で定義される ── startup で即
-  // openTerminal すると renderTabBody が window.IvyTerm 未定義で「未載」分岐に落ち mount しない。定義されるまで
-  // 待ってから開く(2026-07-15 修正・CDP 検証で race を検出)。
-  // 起動時の端末自動 open は撤去(owner 2026-07-15・tabby で捨てた案)── 端末は下部パネルへオンデマンドで
-  // 開く(Cmd+J / Cmd+` / 端末ボタン)。起動直後の下部パネルは空(Cursor と同じく panel は閉じた状態で始まる)。
+  // 起動時に端末は開かない ── 下部パネルへオンデマンドで開く(⌘J / ⌘` / 下部パネルの ＋)。
+  // 起動直後の下部パネルは空(Cursor と同じく panel は閉じた状態で始まる)。端末の中身は素の login shell
+  // だけで、claude は owner が自分で打つ。完了 glow は端末のベルを onBell で拾う。
 })();
 </script>
 <!-- ivy:strike-layer gen=2 -->

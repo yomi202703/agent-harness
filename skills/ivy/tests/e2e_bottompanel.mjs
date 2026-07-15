@@ -1,5 +1,5 @@
 // 下部端末パネル(Cursor 風)の runtime e2e。実 Chrome + 実 :8090 に対して二領域レイアウトの
-// 不変条件を検査する。gate 外(実サーバ依存 ── e2e_runtime と同枠)。
+// 不変条件を検査する。gate 外(実サーバ依存 ── e2e_term / e2e_monaco と同枠)。
 //   使い方: :8090 が上がっている状態で `node skills/ivy/tests/e2e_bottompanel.mjs`。exit 0 = pass。
 // 検査: 起動時に端末が自動 open しない(bootTerms 撤去)/ 端末は bottom・ファイルは center /
 //        Cmd+J 開閉 / ヘッダ action(新規・split・最大化・閉じる)/ cross-region 移動 / layB 永続。

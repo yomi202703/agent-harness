@@ -1,7 +1,8 @@
 /* ivy:ivy-term ── in-page xterm.js 端末(canonical 単一ソース)。
    xterm.js を workbench が in-page で所有し、/api/termws の WebSocket が PTY を配る。
-   window.IvyTerm.mount(el, {name, cwd, claude}) が端末を貼り handle({dispose,fit,term,ws})を返す。
-   claude=true は宣言的 workspace 端末で server に初回1回の `claude` spawn を要求する(/api/termws?claude=1)。
+   window.IvyTerm.mount(el, {name, cwd, onBell}) が端末を貼り handle({dispose,fit,term,ws})を返す。
+   端末の中身は素の login shell だけ ── claude は owner が自分で打つ(2026-07-15)。
+   onBell(name) は端末が BEL を鳴らした時に呼ばれる(完了 glow の合図・呼び側がタブを光らせる)。
    workbench の term タブが使う。手写しコピーは禁止。
 
    transport(de-tmux ── server と byte 単位で対になる。片側だけ変えない):
@@ -191,13 +192,10 @@
       };
 
       var proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      // opts.claude=true ── 宣言的 workspace 端末: server が session 初回確保時に cwd で `claude` を1回投入する
-      // (name=main は server 側で常に投入・ここでは非 main の workspace 端末が明示要求する経路)。
       // token: server がページに注入する global。無ければ付けない(検査は server 側の責務)。
       var tok = window.__IVY_WS_TOKEN;
       var url = proto + '://' + location.host + '/api/termws?name=' + encodeURIComponent(name)
               + (opts.cwd ? '&cwd=' + encodeURIComponent(opts.cwd) : '')
-              + (opts.claude ? '&claude=1' : '')
               + (tok ? '&token=' + encodeURIComponent(tok) : '');  // leak-ok ── 値でなく実行時 global の参照
       var ws = new WebSocket(url);
       ws.binaryType = 'arraybuffer';

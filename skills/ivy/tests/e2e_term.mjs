@@ -1,6 +1,6 @@
 // e2e: in-page xterm.js 端末を実ブラウザ(Chrome CDP)で開き、描画+WS+コマンド往復を検証する。
 // puppeteer 不要 ── Chrome の remote-debugging(CDP)を node 組込 WebSocket で直接叩く(e2e_annotate と同型)。
-// 実 tmux session と実 WS を作るため .ivy/gate.sh の外(e2e_runtime と同じ扱い)。
+// 実 PTY と実 WS を作るため .ivy/gate.sh の外(実サーバ依存の e2e と同じ扱い)。
 // 使い方: node tests/e2e_term.mjs   ── 自前で ivy-serve を空きポートに立てて回し、後始末する。
 import { spawn, execSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';

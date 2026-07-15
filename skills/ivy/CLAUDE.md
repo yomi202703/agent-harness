@@ -11,7 +11,10 @@
 - canonical 単一ソースは templates/ に集約: 刺し層 = strike-layer.js、Monaco ローダー = monaco-loader.js(window.IvyMonaco)、端末 = ivy-term.js(window.IvyTerm)+ terminal.py(server 側 PTY registry)、読む面の基礎様式+部品 kit = view-style.css(ivy:view-style マーカーへ rebake が焼き込む・詳細 reference/view-style.md)、読む面の禁則 registry(機械可読)= view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・id/severity/detector/alternative・詳細 reference/design.md)、view の見本 = view-editorial.html(読む資料)/ view-deck.html(会議資料)── いずれも配信時/rebake 時に展開される。view や workbench に手写しコピーしない。新規 view は必ず見本のコピーから(様式の原則・禁則台帳・4層ハーネス = reference/design.md ── 見た目への owner 刺しを直したら同 commit で禁則に1行足す)。canonical ファイルのコメントにマーカーの逐語文字列を書かない。API 契約の一次記述 = templates/ivy-serve.py 冒頭コメント(口を増減したら必ず更新)。
 - ivy-serve.py / templates/*.js を編集したら :8090 を立て直す(常駐が古いコードを握る)。走っているブラウザタブも reload が要る ── 古いページが消えた口を叩き続ける。
 - 生成状態(.ivy/*.seen.html / *.layout.json / attachments / __pycache__)は commit しない(.gitignore 済み)。view 本体(.ivy/*.html)は commit する(人の面 ── 意図的例外)。
-- テストは tests/。.ivy/gate.sh = 安価な green ゲート(repro_gate / mutate_gate / rebake_lint ── 実サーバ非依存)。実サーバ依存の e2e(e2e_monaco / e2e_term / e2e_bottompanel / e2e_tree / e2e_annotate / e2e_watch)は :8090 を上げて手で流す。
+- テストは tests/。.ivy/gate.sh = 安価な green ゲート(repro_gate / mutate_gate / rebake_lint ── 実サーバ非依存)。実サーバ依存の e2e(e2e_monaco / e2e_term / e2e_bell / e2e_search / e2e_ivyignore / e2e_bottompanel / e2e_tree / e2e_annotate / e2e_watch)は :8090 を上げて手で流す。
+- 端末は素の login shell だけを起こす ── claude は owner が自分で打つ(固定名だと同名 PTY を冪等再利用して前の claude へ再接続し、claude+MCP の boot で数秒待たされる)。完了 glow は client が xterm の `onBell` で拾う ── server 側の配線は無い。ベルは誰がどう起動したかに依存しないので、hook 方式(ivy が claude を起動する時しか効かない)へ戻さない。
+- 左サイドバーの検索はファイル名検索(⌘P 相当・scope = 今のフォルダ)。中身の検索は端末で rg を打つ ── 全文 grep へ戻さない(scope 既定 HOME で必ず 8s timeout し、例外を握り潰してゼロ件を「一致なし」と表示していた)。
+- ツリーと検索から「人の目で隠す」台帳 = `<treeRoot>/.ivyignore`(gitignore の人間版・👁 の選択モードが書く)。UI は自分が書いた "/rel" 行だけを足し引きし、人が手で書いたパターンや注釈には触らない。
 
 ## 人の面(注記画面)の規約
 - 決めごとの問い木は独立 skill grill の md(`_dev/grill/`)で扱い、実行キューは `_dev/TODO.md` に置く。owner は IDE で md を直接触る。live な html view は logic/review だけにし、決着した単発 review は narrative/ へ凍結する。
