@@ -24,6 +24,8 @@ Commands (v5):
     subject-dag-render <slug>    — maps/<slug>.json → 静的 HTML + maps/_index.md 再生成
     subject-dag-validate <slug>  — maps/<slug>.json を検証 (未配線 tree warning 含む)
     subject-dags                 — 全マップ validate + maps/_index.md 再生成
+    problem-set-validate <dir>   — validate problem/answer/manifest structure
+    problem-set-diff <old> <new> — preservation metrics for revisions
 
 v5 paradigm (REQUIREMENTS §14): concepts/ 廃止、ai-digest 独立化。
 `enrich`, `project`, `coverage`, `research`, `ingest --from-digest`
@@ -54,6 +56,8 @@ import narrative as mod_narrative  # noqa: E402
 import narrative_draft as mod_narrative_draft  # noqa: E402
 import pillars as mod_pillars  # noqa: E402
 import pipeline as mod_pipeline  # noqa: E402
+import problem_set_diff as mod_problem_set_diff  # noqa: E402
+import problem_set_validate as mod_problem_set_validate  # noqa: E402
 import schema as mod_schema  # noqa: E402
 import subject_dag as mod_subject_dag  # noqa: E402
 from vault import Vault  # noqa: E402
@@ -359,7 +363,48 @@ def cmd_subject_dags(argv: list[str]) -> dict:
     return mod_subject_dag.validate_all(vault.root)
 
 
+def cmd_problem_set_validate(argv: list[str]) -> dict:
+    p = argparse.ArgumentParser(prog="dispatcher.py problem-set-validate")
+    p.add_argument("set_dir", type=Path)
+    p.add_argument("--strict-warnings", action="store_true")
+    args = p.parse_args(argv)
+    result = mod_problem_set_validate.validate(args.set_dir.expanduser().resolve())
+    if args.strict_warnings and result.get("warnings"):
+        result["valid"] = False
+        result["strict_warning_failure"] = True
+    return result
+
+
+def cmd_problem_set_diff(argv: list[str]) -> dict:
+    p = argparse.ArgumentParser(prog="dispatcher.py problem-set-diff")
+    p.add_argument("original", type=Path)
+    p.add_argument("revised", type=Path)
+    p.add_argument("--min-line-retention", type=float, default=0.0)
+    p.add_argument("--max-abs-question-delta", type=int, default=None)
+    p.add_argument("--diff-output", type=Path, default=None)
+    args = p.parse_args(argv)
+    original = args.original.expanduser().resolve()
+    revised = args.revised.expanduser().resolve()
+    if not original.exists() or not revised.exists():
+        return {"ok": False, "error": "both paths must exist"}
+    result, diff = mod_problem_set_diff.compare(original, revised)
+    failures = []
+    if float(result["line_retention"]) < args.min_line_retention:
+        failures.append("line-retention-below-threshold")
+    if args.max_abs_question_delta is not None and abs(int(result["question_delta"])) > args.max_abs_question_delta:
+        failures.append("question-delta-above-threshold")
+    if args.diff_output:
+        output = args.diff_output.expanduser().resolve()
+        output.write_text(diff, encoding="utf-8")
+        result["diff_output"] = str(output)
+    result["failures"] = failures
+    result["ok"] = not failures
+    return result
+
+
 COMMANDS = {
+    "problem-set-validate": cmd_problem_set_validate,
+    "problem-set-diff": cmd_problem_set_diff,
     "subject-dag-render": cmd_subject_dag_render,
     "subject-dag-validate": cmd_subject_dag_validate,
     "subject-dags": cmd_subject_dags,

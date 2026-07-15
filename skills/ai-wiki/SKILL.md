@@ -1,6 +1,7 @@
 ---
 name: ai-wiki
-description: Personal study vault (`~/ai-wiki/`) for learning from educational sources via problem-driven narrative trees. 
+description: >-
+  Personal study vault (`~/ai-wiki/`) for learning from educational sources via problem-driven narrative trees. Use for drafting and studying trees, cards, derivation spines, subject DAGs, and generating or minimally revising source-grounded foundation, applied, comprehensive, or exam-preparation problem sets.
 ---
 
 # ai-wiki
@@ -42,5 +43,6 @@ Load the relevant reference file before working in a layer.
 | draft a tree from a source / re-measure coverage / lint the vault | `reference/narrative.md` | `narrative-draft`, `coverage-recheck`, `narratives`, `lint` |
 | build/extend/dump an Anki deck | `reference/cards.md` | `card-draft`, `card-add`, `cards` |
 | *learn* / study / 勉強する a tree or DAG | `reference/discovery-drill.md` | (chat behavior, no command) |
-| scan/draft/drill a derivation (procedural) | `reference/derivation.md` (+ `reference/derivation-drill.md`) | `derivation-scan`, `derivation-draft`, `derivations` |
+| scan/draft a derivation spine (problem-generation input) | `reference/derivation.md` | `derivation-scan`, `derivation-draft`, `derivations` |
+| generate/revise foundation or applied problem sets | `reference/problem-set.md` | `problem-set-validate`, `problem-set-diff` |
 | author/validate/render a 教科 DAG (俯瞰地図) | `reference/subject-dag.md` | `subject-dag-render`, `subject-dag-validate`, `subject-dags` |

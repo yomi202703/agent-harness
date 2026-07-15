@@ -1,6 +1,6 @@
 # Derivation layer (procedural knowledge)
 
-Narratives + cards train declarative knowledge (what / why); they do not train procedural knowledge: reproducing a derivation, taking an FOC, computing an estimate. Atomic Q-A cards even *can't*: a derivation is an ordered transform, and atomizing it kills the chain (and the transfer). The derivation layer fills this gap. Read this when the user wants to scan a source for derivable results, draft a spine, or be drilled on one.
+Narratives + cards do not preserve the ordered transforms needed for derivations, FOCs, or estimators. Atomic Q-A cards cannot: atomizing a derivation kills the chain. The derivation layer stores a verified procedural spine that problem-set generation can use when authoring derivation and application questions. Read this when the user wants to scan a source for derivable results or draft a spine.
 
 ## Commands
 
@@ -20,7 +20,7 @@ Invoke via `python3 ~/.claude/skills/ai-wiki/scripts/dispatcher.py <cmd> [args]`
   - T1 harvest: full steps present in the source → safe, verified, high.
   - cross: steps live in another source ("see Hansen / 補足参照 / ○章参照") → fetch from there.
   - gen: source skipped it ("略"/"面倒"/"演習"); LLM-generates, judge-verifies; unconfirmable steps marked `[~]`, verified=false. These skip-markers are the *signal* for the hardest, most valuable targets.
-- Generation never grades the learner. The judge verifies the *math*, not the user. The faded derivation drill (`reference/derivation-drill.md`) surfaces what the user can't yet reproduce only to adjust scaffolding - never as a verdict (hard rule #2).
+- Generation never grades the learner. The judge verifies the *math*, not the user. Practice belongs to generated problem sets; the derivation layer supplies verified steps and subgoals without owning a separate tutoring loop.
 
 ## derivation spine format
 
