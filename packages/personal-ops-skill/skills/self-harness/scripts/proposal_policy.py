@@ -481,6 +481,11 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
         for previous, current in zip(history_states, history_states[1:])
     ):
         raise ValueError(f"invalid proposal state history: {path}")
+    if decision != "auto_apply" and any(
+        previous == "pending" and current == "applied"
+        for previous, current in zip(history_states, history_states[1:])
+    ):
+        raise ValueError(f"invalid proposal state history: {path}")
     if any(
         previous_state in {"observed", "rejected"}
         and current_state == "pending"

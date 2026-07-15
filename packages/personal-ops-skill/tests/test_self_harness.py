@@ -711,6 +711,68 @@ print(json.dumps(result, sort_keys=True))
                 with self.assertRaisesRegex(ValueError, "invalid proposal state history"):
                     POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
 
+    def test_state_history_rejects_direct_application_of_question_required_proposals(self):
+        ask_cases = {
+            "unknown_action": self.proposal(action="external_write"),
+            "missing_validation": self.proposal(validation=[]),
+            "baseline_mismatch": self.proposal(
+                baseline={"algorithm": "sha256", "value": "0" * 64}
+            ),
+        }
+        for name, proposal in ask_cases.items():
+            with self.subTest(name=name):
+                local_root = self.local / name
+                first = POLICY.process_proposal(
+                    self.write_proposal(proposal),
+                    canonical_root=self.repo,
+                    local_root=local_root,
+                )
+                self.assertEqual("ask", first["decision"])
+                path = Path(first["state_path"])
+                record = json.loads(path.read_text(encoding="utf-8"))
+                record["delivery_state"] = "applied"
+                record["history"].append(
+                    {
+                        "state": "applied",
+                        "at": "2026-07-15T00:00:00Z",
+                        "evidence_key": record["evidence_key"],
+                    }
+                )
+                path.write_text(json.dumps(record), encoding="utf-8")
+
+                with self.assertRaisesRegex(ValueError, "invalid proposal state history"):
+                    POLICY.load_proposal_state(local_root, first["dedup_key"])
+
+    def test_state_history_loads_policy_valid_application_paths(self):
+        automatic = POLICY.process_proposal(
+            self.write_proposal(self.proposal()),
+            canonical_root=self.repo,
+            local_root=self.local / "automatic",
+        )
+        POLICY.transition_proposal(
+            self.local / "automatic", automatic["dedup_key"], "applied"
+        )
+        self.assertEqual(
+            "applied",
+            POLICY.load_proposal_state(self.local / "automatic", automatic["dedup_key"])[
+                "delivery_state"
+            ],
+        )
+
+        approved = POLICY.process_proposal(
+            self.write_proposal(self.proposal(action="external_write")),
+            canonical_root=self.repo,
+            local_root=self.local / "approved",
+        )
+        POLICY.transition_proposal(self.local / "approved", approved["dedup_key"], "asked")
+        POLICY.transition_proposal(self.local / "approved", approved["dedup_key"], "applied")
+        self.assertEqual(
+            "applied",
+            POLICY.load_proposal_state(self.local / "approved", approved["dedup_key"])[
+                "delivery_state"
+            ],
+        )
+
     def test_producer_above_evidence_cap_remains_classifier_consistent(self):
         stream_target = self.repo / "skills" / "stream" / "SKILL.md"
         stream_target.parent.mkdir(parents=True)
