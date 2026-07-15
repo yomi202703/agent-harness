@@ -5,12 +5,14 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import platform
 import re
-import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -69,16 +71,15 @@ def redact(text: str, limit: int = 4000) -> str:
 
 
 def atomic_json(path: Path, value: Any) -> None:
+    """Replace JSON atomically without unlinking a mutable temp pathname."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
-            handle.write("\n")
-        os.replace(tmp, path)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(value, handle, ensure_ascii=False, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.replace(tmp, path)
+    # The temp name is shared mutable state after replace or failure. A later
+    # entry at that name must never be deleted as cleanup.
 
 
 def append_jsonl(path: Path, values: Iterable[dict[str, Any]]) -> int:
@@ -437,6 +438,50 @@ def frontmatter_description(text: str) -> str:
     return match.group(0) if match else ""
 
 
+_PROPOSAL_POLICY = None
+_PROPOSAL_EXECUTOR = None
+
+
+def proposal_policy_module():
+    global _PROPOSAL_POLICY
+    if _PROPOSAL_POLICY is None:
+        script = Path(__file__).with_name("proposal_policy.py")
+        spec = importlib.util.spec_from_file_location("self_harness_proposal_policy", script)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"cannot load proposal policy: {script}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PROPOSAL_POLICY = module
+    return _PROPOSAL_POLICY
+
+
+def proposal_executor_module():
+    global _PROPOSAL_EXECUTOR
+    if _PROPOSAL_EXECUTOR is None:
+        script = Path(__file__).with_name("proposal_executor.py")
+        spec = importlib.util.spec_from_file_location("self_harness_proposal_executor", script)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"cannot load proposal executor: {script}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PROPOSAL_EXECUTOR = module
+    return _PROPOSAL_EXECUTOR
+
+
+def durable_delivery_state(proposal: dict[str, Any], local_root: str | Path) -> str:
+    embedded = proposal.get("delivery_state", proposal.get("status"))
+    try:
+        policy = proposal_policy_module()
+        dedup_key = policy.proposal_dedup_key(proposal, repo_root())
+        state = policy.load_proposal_state(local_root, dedup_key)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return "pending"
+    if state is None:
+        return embedded if isinstance(embedded, str) else "pending"
+    state_value = state.get("delivery_state")
+    return state_value if isinstance(state_value, str) else "pending"
+
+
 def golden_metrics() -> dict[str, Any]:
     fixture = Path(__file__).resolve().parents[1] / "assets" / "stream-routing.jsonl"
     tp = fp = tn = fn = 0
@@ -470,27 +515,52 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
         result["note"] = "known trigger vocabulary is already declared; keep monitoring instead of emitting a no-op proposal"
         return result
     proposal_id = "HPR-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-stream-routing"
+    baseline = sha256_text(original)
+    evidence_ids: list[str] = []
+    for event in relevant:
+        evidence_id = event.get("evidence_hash")
+        if isinstance(evidence_id, str) and evidence_id and evidence_id not in evidence_ids:
+            evidence_ids.append(evidence_id)
+    evidence_ids = evidence_ids[-20:]
+    retained_evidence_count = len(evidence_ids)
     proposal = {
-        "schema": "self-harness-proposal/v1",
+        "schema": "self-harness-proposal/v2",
         "id": proposal_id,
         "created_at": now_iso(),
-        "status": "proposed",
         "skill": "stream",
         "category": "trigger",
+        "action": "replace_text",
+        "change_type": "skill_trigger_description",
         "target": str(target),
-        "baseline_sha256": sha256_text(original),
+        "baseline": {"algorithm": "sha256", "value": baseline},
+        "baseline_sha256": baseline,
         "old_text": old,
         "new_text": new,
-        "evidence_count": len(relevant),
-        "evidence_ids": [e.get("evidence_hash") for e in relevant[:20]],
+        "evidence_count": retained_evidence_count,
+        "evidence_ids": evidence_ids,
         "routes": dict(by_route),
         "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
+        "evidence": {
+            "count": retained_evidence_count,
+            "ids": evidence_ids,
+            "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
+        },
         "replay": golden_metrics(),
+        "validation": ["golden_replay", "package_tests", "skill_validate"],
+        "risk_reasons": [],
+        "delivery_state": "pending",
     }
     path = ops / "90-system" / "harness" / "proposals" / f"{proposal_id}.json"
     for existing in sorted(path.parent.glob("*.json")) if path.parent.exists() else []:
-        prior = read_json(existing, {})
-        if prior.get("status") == "proposed" and prior.get("baseline_sha256") == proposal["baseline_sha256"] and prior.get("category") == "trigger":
+        prior = read_json(existing, None)
+        if not isinstance(prior, dict):
+            continue
+        prior_baseline_container = prior.get("baseline")
+        if prior_baseline_container is not None and not isinstance(prior_baseline_container, dict):
+            continue
+        prior_state = durable_delivery_state(prior, args.local_root)
+        prior_baseline = prior.get("baseline_sha256") or (prior_baseline_container or {}).get("value")
+        if prior_state in {"pending", "proposed", "asked"} and prior_baseline == proposal["baseline_sha256"] and prior.get("category") == "trigger":
             result["proposal"] = str(existing)
             return result
     atomic_json(path, proposal)
@@ -512,57 +582,157 @@ def evaluate_proposal(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
-def run_validation(target: Path) -> tuple[bool, str]:
+def run_validation(target: Path, _proposal: dict[str, Any] | None = None) -> tuple[bool, list[dict[str, Any]]]:
     root = repo_root()
     validator = Path.home() / ".codex" / "skills" / ".system" / "skill-creator" / "scripts" / "quick_validate.py"
-    commands = [["/usr/bin/python3", str(validator), str(target.parent)], [sys.executable, "-m", "unittest", "discover", "-s", "tests"]]
-    output = []
-    for command in commands:
+    evidence: list[dict[str, Any]] = [
+        {"name": "golden_replay", "passed": golden_metrics()["passed"], "output": json.dumps(golden_metrics(), sort_keys=True)}
+    ]
+    commands = [
+        ("skill_validate", ["/usr/bin/python3", str(validator), str(target.parent)]),
+        ("package_tests", ["/usr/bin/python3", "-m", "unittest", "discover", "-s", "tests"]),
+    ]
+    for name, command in commands:
         proc = subprocess.run(command, cwd=root, text=True, capture_output=True)
-        output.append(proc.stdout + proc.stderr)
+        evidence.append(
+            {
+                "name": name,
+                "passed": proc.returncode == 0,
+                "command": command,
+                "output": (proc.stdout + proc.stderr)[-4000:],
+            }
+        )
         if proc.returncode:
-            return False, "\n".join(output)
-    return True, "\n".join(output)
+            return False, evidence
+    return all(item["passed"] for item in evidence), evidence
 
 
 def apply_proposal(args: argparse.Namespace) -> dict[str, Any]:
-    proposal_path = expand(args.proposal)
-    proposal = read_json(proposal_path, {})
-    gate = evaluate_proposal(argparse.Namespace(proposal=str(proposal_path)))
-    if not gate["passed"]:
-        raise SystemExit(f"proposal gate failed: {json.dumps(gate, ensure_ascii=False)}")
-    target = expand(proposal["target"])
-    original = target.read_text(encoding="utf-8")
-    changed = original.replace(proposal["old_text"], proposal["new_text"], 1)
-    local = expand(args.local_root)
-    backup = local / "backups" / proposal["id"] / target.name
-    backup.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(target, backup)
-    target.write_text(changed, encoding="utf-8")
-    ok, output = run_validation(target)
-    if not ok:
-        shutil.copy2(backup, target)
-        raise SystemExit("validation failed; restored backup\n" + output)
-    proposal.update({"status": "applied", "applied_at": now_iso(), "backup": str(backup), "applied_sha256": sha256_text(changed), "validation": output[-4000:]})
-    atomic_json(proposal_path, proposal)
-    atomic_json(local / "applications" / f"{proposal['id']}.json", proposal)
-    return {"applied": proposal["id"], "target": str(target), "backup": str(backup)}
+    executor = proposal_executor_module()
+    canonical_root = expand(args.canonical_root)
+    result = executor.process(args.proposal, canonical_root, args.local_root, run_validation)
+    if result["status"] == "asked":
+        result = executor.respond(
+            args.local_root,
+            result["dedup_key"],
+            "apply",
+            canonical_root,
+            run_validation,
+        )
+    return result
+
+
+def process_proposal_command(args: argparse.Namespace) -> dict[str, Any]:
+    return proposal_executor_module().process(
+        args.proposal,
+        expand(args.canonical_root),
+        args.local_root,
+        run_validation,
+    )
+
+
+def respond_proposal(args: argparse.Namespace) -> dict[str, Any]:
+    return proposal_executor_module().respond(
+        args.local_root,
+        args.dedup_key,
+        args.response,
+        expand(args.canonical_root),
+        run_validation,
+    )
 
 
 def rollback(args: argparse.Namespace) -> dict[str, Any]:
-    local = expand(args.local_root)
-    record_path = local / "applications" / f"{args.id}.json"
-    record = read_json(record_path, {})
-    if not record:
-        raise SystemExit(f"unknown application: {args.id}")
-    target = expand(record["target"])
-    current = target.read_text(encoding="utf-8")
-    if sha256_text(current) != record.get("applied_sha256"):
-        raise SystemExit("rollback conflict: target changed after application")
-    shutil.copy2(expand(record["backup"]), target)
-    record.update({"status": "rolled_back", "rolled_back_at": now_iso()})
-    atomic_json(record_path, record)
-    return {"rolled_back": args.id, "target": str(target)}
+    return proposal_executor_module().rollback_application(args.local_root, args.dedup_key)
+
+
+def _delivery_result(result: dict[str, Any]) -> dict[str, Any]:
+    status = str(result.get("status") or "blocked")
+    artifact = result.get("report_path") or result.get("question_path")
+    emitted = status in {"applied", "asked", "blocked", "rollback_failed", "rolled_back"}
+    value: dict[str, Any] = {
+        "schema": "self-harness-delivery/v1",
+        "status": status if emitted else "no_op",
+        "emit": emitted,
+    }
+    if isinstance(result.get("dedup_key"), str):
+        value["dedup_key"] = result["dedup_key"]
+    if isinstance(artifact, str):
+        value["artifact_path"] = artifact
+    if status == "asked":
+        value["risk_reasons"] = list(result.get("risk_reasons") or [])
+        value["response_command"] = (
+            "python3 packages/personal-ops-skill/skills/self-harness/scripts/self_harness.py respond "
+            f"--dedup-key {result['dedup_key']} --response apply|observe|reject"
+        )
+    elif status == "no_op":
+        value["reason"] = str(result.get("reason") or "not_actionable")
+    elif status not in {"applied", "rolled_back"}:
+        reasons = result.get("reasons") or result.get("reason")
+        value["reason"] = reasons
+    if isinstance(result.get("rollback_id"), str):
+        value["rollback_id"] = result["rollback_id"]
+    return value
+
+
+def deliver_next(args: argparse.Namespace) -> dict[str, Any]:
+    """Process and expose at most one newest proposal, exactly once."""
+    executor = proposal_executor_module()
+    local_root = expand(args.local_root)
+    proposal_root = expand(args.proposal_root)
+    candidates = sorted(
+        (path for path in proposal_root.glob("*.json") if path.is_file()),
+        key=lambda path: (path.stat().st_mtime_ns, path.name),
+        reverse=True,
+    ) if proposal_root.is_dir() else []
+    if not candidates:
+        return {"schema": "self-harness-delivery/v1", "status": "no_op", "emit": False,
+                "reason": "no_candidate"}
+    proposal = candidates[0].resolve()
+    source_key = hashlib.sha256(str(proposal).encode("utf-8") + b"\0" + proposal.read_bytes()).hexdigest()
+    if args.dry_run:
+        return {"schema": "self-harness-delivery/v1", "status": "candidate", "emit": False,
+                "proposal_path": str(proposal), "source_key": source_key}
+
+    delivery_dir = executor._child_dir(local_root, "delivery")
+    delivery_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+    lock_path = delivery_dir / "delivery.lock"
+    lock_flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    lock_fd = os.open(lock_path, lock_flags, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(lock_fd).st_mode):
+            raise ValueError("delivery lock is not a regular file")
+        os.fchmod(lock_fd, 0o600)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+        ledger_path = delivery_dir / "ledger.json"
+        if ledger_path.is_symlink():
+            raise ValueError("delivery ledger must not be a symlink")
+        ledger = read_json(ledger_path, {"schema": "self-harness-delivery-ledger/v1", "processed": {}})
+        if (not isinstance(ledger, dict)
+                or ledger.get("schema") != "self-harness-delivery-ledger/v1"
+                or not isinstance(ledger.get("processed"), dict)):
+            raise ValueError("invalid self-harness delivery ledger")
+        selected: tuple[Path, str] | None = None
+        for candidate in candidates:
+            resolved = candidate.resolve()
+            key = hashlib.sha256(str(resolved).encode("utf-8") + b"\0" + resolved.read_bytes()).hexdigest()
+            if key not in ledger["processed"]:
+                selected = (resolved, key)
+                break
+        if selected is None:
+            return {"schema": "self-harness-delivery/v1", "status": "no_op", "emit": False,
+                    "reason": "already_delivered"}
+        proposal, source_key = selected
+        result = executor.process(proposal, expand(args.canonical_root), local_root, run_validation)
+        delivery = _delivery_result(result)
+        ledger["processed"][source_key] = {
+            "proposal_path": str(proposal), "processed_at": now_iso(),
+            "status": delivery["status"], "dedup_key": delivery.get("dedup_key"),
+            "artifact_path": delivery.get("artifact_path"),
+        }
+        executor.atomic_private_json(ledger_path, ledger, local_root)
+        return delivery
+    finally:
+        os.close(lock_fd)
 
 
 def curate(args: argparse.Namespace) -> dict[str, Any]:
@@ -620,8 +790,11 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("derive"); add_common(p); p.add_argument("--date")
     p = sub.add_parser("review"); add_common(p); p.add_argument("--days", type=int, default=14); p.add_argument("--threshold", type=int, default=3); p.add_argument("--min-sessions", type=int, default=3)
     p = sub.add_parser("evaluate"); p.add_argument("--proposal", required=True)
-    p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True)
-    p = sub.add_parser("rollback"); add_common(p); p.add_argument("--id", required=True)
+    p = sub.add_parser("process"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("apply"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("respond"); add_common(p); p.add_argument("--dedup-key", required=True); p.add_argument("--response", required=True, choices=["apply", "observe", "reject"]); p.add_argument("--canonical-root", default=str(repo_root()))
+    p = sub.add_parser("rollback"); add_common(p); p.add_argument("--dedup-key", required=True)
+    p = sub.add_parser("deliver-next"); add_common(p); p.add_argument("--canonical-root", default=str(repo_root())); p.add_argument("--proposal-root", default="~/personal-ops/90-system/harness/proposals"); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("curate"); add_common(p); p.add_argument("--days", type=int, default=30)
     p = sub.add_parser("install"); add_common(p)
     p = sub.add_parser("run"); add_common(p)
@@ -635,8 +808,11 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "derive": result = evaluate_recent(args)
     elif args.command == "review": result = review(args)
     elif args.command == "evaluate": result = evaluate_proposal(args)
+    elif args.command == "process": result = process_proposal_command(args)
     elif args.command == "apply": result = apply_proposal(args)
+    elif args.command == "respond": result = respond_proposal(args)
     elif args.command == "rollback": result = rollback(args)
+    elif args.command == "deliver-next": result = deliver_next(args)
     elif args.command == "curate": result = curate(args)
     elif args.command == "install": result = install(args)
     elif args.command == "run":
