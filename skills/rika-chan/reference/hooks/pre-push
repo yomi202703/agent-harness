@@ -20,12 +20,12 @@ while read local_ref local_sha remote_ref remote_sha; do
   if [ "$remote_sha" = "$z40" ]; then
     base="$(git for-each-ref --format='%(objectname)' refs/remotes 2>/dev/null | head -1)"
     if [ -n "$base" ] && git merge-base "$base" "$local_sha" >/dev/null 2>&1; then
-      git diff --name-only "$(git merge-base "$base" "$local_sha")" "$local_sha"
+      git diff --diff-filter=d --name-only "$(git merge-base "$base" "$local_sha")" "$local_sha"
     else
       git ls-tree -r --name-only "$local_sha"      # 基準不明は全 tree を走査(安全側)
     fi
   else
-    git diff --name-only "$remote_sha" "$local_sha"
+    git diff --diff-filter=d --name-only "$remote_sha" "$local_sha"
   fi
 done | sort -u > "$flist"
 
