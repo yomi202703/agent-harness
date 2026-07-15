@@ -170,6 +170,14 @@
      .cnode>* の flex:1 が効かず、中の iframe が既定 300px 幅にしぼんでいた(右の大余白の原因)。
      直下の子にも伸長を与えて中央を必ず埋める(owner 2026-07-13「1画面の時に変な余白」)。 */
   #centerRoot>.cpane,#centerRoot>.csplit,#centerRoot>.cnode{flex:1 1 0;min-width:0;min-height:0}
+  /* 下部端末パネル(Cursor 風): center の editor の下に積む別領域。既定は非表示、端末を開くと出る。 */
+  #bottom{flex:0 0 auto;height:34%;min-height:80px;max-height:82%;display:none;flex-direction:column;overflow:hidden;background:var(--card)}
+  #bottom.open{display:flex}
+  #bottom.max{height:100%}
+  #bottomRoot{flex:1;min-height:0;min-width:0;display:flex}
+  #bottomRoot>.cpane,#bottomRoot>.csplit,#bottomRoot>.cnode{flex:1 1 0;min-width:0;min-height:0}
+  #bottomGutter{display:none;flex:0 0 6px}
+  #bottomGutter.on{display:block}
   .csplit{flex:1;min-width:0;min-height:0;display:flex}
   .crow{flex-direction:row}
   .ccol{flex-direction:column}
@@ -542,6 +550,8 @@
     <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
     <div id="center">
       <div id="centerRoot" data-k="中:タブ" data-strike-skip></div>
+      <div class="gutter horiz" id="bottomGutter" title="ドラッグで下部パネルの高さを変える"></div>
+      <div id="bottom" data-k="下:端末" data-strike-skip><div id="bottomRoot"></div></div>
       <div id="tabHolder" style="display:none"></div>
     </div>
     <!-- 右パネル(grill/決定面/diff)は撤去(owner 2026-07-13「右画面は完全削除・左右分割は一切不要」)。
@@ -927,10 +937,23 @@
   var TABS_KEY = 'ivy-tabs3' + SCOPE_SUF;
   var tabs = {};            // key -> {type,title,key,url,path,name}
   var tabEls = {};          // key -> DOM body 要素(タブ切替は display 切替・再読み込みしない)
-  var lay = null;           // layout 木(null = タブなし)
+  var lay = null;           // center 領域の layout 木(null = タブなし)
+  var layB = null;          // bottom 領域(下部端末パネル)の layout 木(null = 端末なし)
   var curLeaf = null;       // 最後に触った leaf(新規タブの落ち先)
   var centerRootEl = document.getElementById('centerRoot');
+  var bottomRootEl = document.getElementById('bottomRoot');
   var tabHolderEl = document.getElementById('tabHolder');
+  // 二領域(region): center(ファイル/view)と bottom(端末)。get/set で木を差し替える(replaceNode 等が
+  // 木の root ごと入れ替えるため参照でなく closure で束ねる)。leaf 操作は region 非依存に一般化する。
+  var regionCenter = {el: centerRootEl, empty: true,  get: function(){ return lay; },  set: function(v){ lay = v; }};
+  var regionBottom = {el: bottomRootEl, empty: false, get: function(){ return layB; }, set: function(v){ layB = v; }};
+  var regions = [regionCenter, regionBottom];
+  function firstLeafIn(reg){ var r = null; walkLeaves(reg.get(), function(n){ if (!r) r = n; }); return r; }
+  function regionOf(leaf){
+    for (var i = 0; i < regions.length; i++){ var f = false;
+      walkLeaves(regions[i].get(), function(n){ if (n === leaf) f = true; }); if (f) return regions[i]; }
+    return null;
+  }
 
   function openExternalBody(el, tab){
     el.innerHTML = '<div class="external-pane"><div class="ef-name"></div>' +
@@ -1282,13 +1305,14 @@
     if (n.leaf) { fn(n); return; }
     walkLeaves(n.a, fn); walkLeaves(n.b, fn);
   }
-  function firstLeaf(){ var r = null; walkLeaves(lay, function(n){ if (!r) r = n; }); return r; }
+  function firstLeaf(){ return firstLeafIn(regionCenter) || firstLeafIn(regionBottom); }  // center 優先
   function findLeafOf(key){
     var r = null;
-    walkLeaves(lay, function(n){ if (!r && n.ts.indexOf(key) !== -1) r = n; });
+    regions.forEach(function(reg){ walkLeaves(reg.get(), function(n){ if (!r && n.ts.indexOf(key) !== -1) r = n; }); });
     return r;
   }
-  function leafInTree(target){ var f = false; walkLeaves(lay, function(n){ if (n === target) f = true; }); return f; }
+  function leafInTree(target){ var f = false;
+    regions.forEach(function(reg){ walkLeaves(reg.get(), function(n){ if (n === target) f = true; }); }); return f; }
   function normalize(n){
     // 空 leaf を落とし、片側だけの split を畳む。全滅なら null。
     if (!n) return null;
@@ -1304,13 +1328,18 @@
     if (!n.b) return n.a;
     return n;
   }
-  function replaceNode(parent, oldNode, newNode){
-    if (lay === oldNode) { lay = newNode; return true; }
-    if (!parent) return replaceNode(lay, oldNode, newNode);
-    if (parent.split) {
-      if (parent.a === oldNode) { parent.a = newNode; return true; }
-      if (parent.b === oldNode) { parent.b = newNode; return true; }
-      return replaceNode(parent.a, oldNode, newNode) || replaceNode(parent.b, oldNode, newNode);
+  function replaceIn(node, oldNode, newNode){
+    if (!node || !node.split) return false;
+    if (node.a === oldNode) { node.a = newNode; return true; }
+    if (node.b === oldNode) { node.b = newNode; return true; }
+    return replaceIn(node.a, oldNode, newNode) || replaceIn(node.b, oldNode, newNode);
+  }
+  function replaceNode(parent, oldNode, newNode){    // parent 引数は後方互換のため残す(呼び手は null)
+    for (var i = 0; i < regions.length; i++){
+      if (regions[i].get() === oldNode){ regions[i].set(newNode); return true; }   // 領域 root の入替
+    }
+    for (var j = 0; j < regions.length; j++){
+      if (replaceIn(regions[j].get(), oldNode, newNode)) return true;               // 該当領域の木内で入替
     }
     return false;
   }
@@ -1423,29 +1452,40 @@
     }).catch(function(){});
   }
 
-  /* ── 描画 ── 構造変更時だけ全再構築(bodies は holder に退避してから作り直す)。 */
+  /* ── 描画 ── 構造変更時だけ全再構築(bodies は holder に退避してから作り直す)。center と bottom の
+     2領域を各 root へ描く。leafCount は両領域合算・curLeaf は両領域のどの leaf でも可。 */
   var leafCount = 0;
+  var CENTER_EMPTY = '<div class="center-empty"><div class="ide-empty">' +
+    '<div class="ide-mark">◈</div><div class="ide-hints">' +
+    '<div class="ide-hint"><span class="lb">サイドバー開閉</span><span class="kc">⌘</span><span class="kc">B</span></div>' +
+    '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
+    '<div class="ide-hint"><span class="lb">Conversation</span><span class="kc">💬</span></div>' +
+    '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +
+    '<div class="ide-hint"><span class="lb">コマンドパレット(タブ内)</span><span class="kc">F1</span></div>' +
+    '</div></div></div>';
+  function renderRegion(reg, leaves){
+    reg.set(normalize(reg.get()));
+    reg.el.innerHTML = '';
+    var tree = reg.get();
+    if (!tree){ if (reg.empty) reg.el.innerHTML = CENTER_EMPTY; return; }
+    reg.el.appendChild(buildNode(tree, leaves));
+  }
   function renderCenter(){
-    lay = normalize(lay);
     Object.keys(tabEls).forEach(function(k){ tabHolderEl.appendChild(tabEls[k]); });
-    centerRootEl.innerHTML = '';
-    if (!lay) {
-      curLeaf = null; leafCount = 0;
-      centerRootEl.innerHTML = '<div class="center-empty"><div class="ide-empty">' +
-        '<div class="ide-mark">◈</div><div class="ide-hints">' +
-        '<div class="ide-hint"><span class="lb">サイドバー開閉</span><span class="kc">⌘</span><span class="kc">B</span></div>' +
-        '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
-        '<div class="ide-hint"><span class="lb">Conversation</span><span class="kc">💬</span></div>' +
-        '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +
-        '<div class="ide-hint"><span class="lb">コマンドパレット(タブ内)</span><span class="kc">F1</span></div>' +
-        '</div></div></div>';
-      return;
-    }
     var leaves = [];
-    centerRootEl.appendChild(buildNode(lay, leaves));
+    renderRegion(regionCenter, leaves);
+    renderRegion(regionBottom, leaves);
     leafCount = leaves.length;
-    if (leaves.indexOf(curLeaf) === -1) curLeaf = leaves[0];
+    if (leaves.indexOf(curLeaf) === -1) curLeaf = leaves[0] || null;
     markCur();
+    applyBottomVisibility();
+  }
+  function applyBottomVisibility(){
+    var b = document.getElementById('bottom'), g = document.getElementById('bottomGutter');
+    var open = !!layB && layout.bottomHidden !== true;    // 端末があり・明示 hide でない時だけ出す
+    if (b) b.classList.toggle('open', open);
+    if (g) g.classList.toggle('on', open);
+    if (b) b.classList.toggle('max', open && layout.bottomMax === true);
   }
   function buildNode(n, leaves){
     if (n.leaf) { leaves.push(n); return buildLeaf(n); }
@@ -1501,9 +1541,9 @@
   }
   function setCurLeaf(n){ if (curLeaf !== n) { curLeaf = n; markCur(); } }
   function markCur(){
-    walkLeaves(lay, function(n){
+    regions.forEach(function(reg){ walkLeaves(reg.get(), function(n){
       if (n._pane) n._pane.classList.toggle('cur', leafCount > 1 && n === curLeaf);
-    });
+    }); });
   }
   function showLeafActive(n){
     n.ts.forEach(function(k){ if (tabEls[k]) tabEls[k].style.display = (k === n.act) ? '' : 'none'; });
@@ -1614,11 +1654,18 @@
     }
     tabs[tab.key] = tab;
     if (!tabEls[tab.key]) renderTabBody(tab);
-    var dst = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
-    if (!dst) { lay = {leaf: 1, ts: [tab.key], act: tab.key}; renderCenter(); saveTabs(); return; }
+    // 落ち先の領域: 端末は bottom(下部ドック)、ファイル/view は center。curLeaf が対象領域内ならそこへ。
+    var reg = (tab.type === 'term') ? regionBottom : regionCenter;
+    if (reg === regionBottom) layout.bottomHidden = false;   // 端末を開いたら下部を出す
+    var dst = (curLeaf && leafInTree(curLeaf) && regionOf(curLeaf) === reg) ? curLeaf : firstLeafIn(reg);
+    if (!dst) {                                              // その領域が空 ── 新規 leaf を root に据える
+      var nl = {leaf: 1, ts: [tab.key], act: tab.key};
+      reg.set(nl); renderCenter(); curLeaf = nl; markCur(); saveTabs(); return;
+    }
     dst.ts.push(tab.key); dst.act = tab.key;
     dst._cnt.appendChild(tabEls[tab.key]);
     setCurLeaf(dst); renderStrip(dst); showLeafActive(dst); saveTabs();
+    if (reg === regionBottom) applyBottomVisibility();
   }
   // 自動化の seam(実ブラウザ e2e が閉包内の openTab を駆動するため・2026-07-08)。
   // 人の操作面は増やさない ── window 越しに叩けるのはタブを開く1点のみ。
