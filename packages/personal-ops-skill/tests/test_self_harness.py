@@ -1496,12 +1496,12 @@ module.rollback_application(local,key)
                         raise OSError("injected retained write failure")
                     return original_atomic(path, content, mode)
 
-                def race_cleanup(path):
+                def race_cleanup(path, *args):
                     nonlocal injected
                     if scenario == "cleanup" and not injected:
                         injected = True
                         raise OSError("injected cleanup failure")
-                    return original_cleanup(path)
+                    return original_cleanup(path, *args)
 
                 with ExitStack() as stack:
                     stack.enter_context(mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race_read))
@@ -1525,6 +1525,178 @@ module.rollback_application(local,key)
                 reachable.extend(path.read_bytes() for path in local.rglob("*") if path.is_file())
                 self.assertIn(b"external-newer", reachable)
                 self.assertIn(candidate, reachable)
+
+    def test_success_cleanup_never_deletes_concurrent_staging_replacement(self):
+        proposal_path = self.write_proposal(self.proposal())
+        original_cleanup = EXECUTOR._cleanup_exchange_staging
+        replacement = b"third-party-success-replacement"
+        injected = False
+
+        def replace_before_cleanup(staging_path, *args):
+            nonlocal injected
+            if not injected:
+                injected = True
+                Path(staging_path).write_bytes(replacement)
+            return original_cleanup(staging_path, *args)
+
+        with mock.patch.object(
+            EXECUTOR, "_cleanup_exchange_staging", side_effect=replace_before_cleanup,
+        ):
+            result = EXECUTOR.process(
+                proposal_path, self.repo, self.local, self.passing_validation,
+            )
+
+        self.assertTrue(injected, "success path must route staging disposal through safe cleanup")
+        self.assertEqual("applied", result["status"])
+        reachable = [path.read_bytes() for path in self.target.parent.iterdir() if path.is_file()]
+        reachable.extend(path.read_bytes() for path in self.local.rglob("*") if path.is_file())
+        self.assertIn(replacement, reachable)
+        repeated = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("no_op", repeated["status"])
+        reachable = [path.read_bytes() for path in self.target.parent.iterdir() if path.is_file()]
+        reachable.extend(path.read_bytes() for path in self.local.rglob("*") if path.is_file())
+        self.assertIn(replacement, reachable)
+
+    def test_conflict_cleanup_never_deletes_concurrent_staging_replacement(self):
+        proposal_path = self.write_proposal(self.proposal())
+        original_read = EXECUTOR._read_regular_nofollow
+        original_cleanup = EXECUTOR._cleanup_exchange_staging
+        replacement = b"third-party-conflict-replacement"
+        target_raced = False
+        injected = False
+
+        def race_target(path):
+            nonlocal target_raced
+            result = original_read(path)
+            if Path(path) == self.target.resolve() and not target_raced:
+                target_raced = True
+                self.target.write_bytes(b"external-newer")
+            return result
+
+        def replace_before_cleanup(staging_path, *args):
+            nonlocal injected
+            if not injected:
+                injected = True
+                Path(staging_path).write_bytes(replacement)
+            return original_cleanup(staging_path, *args)
+
+        with mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race_target), \
+             mock.patch.object(
+                 EXECUTOR, "_cleanup_exchange_staging", side_effect=replace_before_cleanup,
+             ):
+            result = EXECUTOR.process(
+                proposal_path, self.repo, self.local, self.passing_validation,
+            )
+
+        self.assertTrue(injected)
+        self.assertEqual("blocked", result["status"])
+        self.assertEqual("target_conflict", result["reason"])
+        reachable = [path.read_bytes() for path in self.target.parent.iterdir() if path.is_file()]
+        reachable.extend(path.read_bytes() for path in self.local.rglob("*") if path.is_file())
+        self.assertIn(replacement, reachable)
+        repeated = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("blocked", repeated["status"])
+        reachable = [path.read_bytes() for path in self.target.parent.iterdir() if path.is_file()]
+        reachable.extend(path.read_bytes() for path in self.local.rglob("*") if path.is_file())
+        self.assertIn(replacement, reachable)
+
+    def test_staging_quarantine_is_non_overwriting_and_failure_safe(self):
+        transaction = self.local / "transactions" / "cleanup-cases"
+        transaction.mkdir(parents=True)
+
+        for scenario in ("after", "failure", "collision", "symlink", "directory"):
+            with self.subTest(scenario=scenario):
+                staging = self.target.parent / f".cleanup-{scenario}"
+                quarantine = transaction / f"quarantine-{scenario}"
+                replacement = f"replacement-{scenario}".encode()
+                outside = self.root / f"outside-{scenario}"
+                if scenario == "symlink":
+                    outside.write_bytes(replacement)
+                    staging.symlink_to(outside)
+                elif scenario == "directory":
+                    staging.mkdir()
+                    (staging / "payload").write_bytes(replacement)
+                else:
+                    staging.write_bytes(b"original-staging")
+                if scenario == "collision":
+                    quarantine.write_bytes(b"existing-quarantine")
+                    staging.write_bytes(replacement)
+
+                original_rename = EXECUTOR._rename_noreplace
+
+                def controlled_rename(source, destination):
+                    if scenario == "failure":
+                        Path(source).write_bytes(replacement)
+                        return False
+                    moved = original_rename(source, destination)
+                    if scenario == "after":
+                        Path(source).write_bytes(replacement)
+                    return moved
+
+                with mock.patch.object(
+                    EXECUTOR, "_rename_noreplace", side_effect=controlled_rename,
+                ):
+                    retained = EXECUTOR._cleanup_exchange_staging(staging, quarantine)
+
+                if scenario == "after":
+                    self.assertEqual(replacement, staging.read_bytes())
+                    self.assertEqual(b"original-staging", quarantine.read_bytes())
+                elif scenario == "failure":
+                    self.assertEqual(staging, retained)
+                    self.assertEqual(replacement, staging.read_bytes())
+                elif scenario == "collision":
+                    self.assertEqual(staging, retained)
+                    self.assertEqual(replacement, staging.read_bytes())
+                    self.assertEqual(b"existing-quarantine", quarantine.read_bytes())
+                elif scenario == "symlink":
+                    self.assertTrue(quarantine.is_symlink())
+                    self.assertEqual(replacement, outside.read_bytes())
+                else:
+                    self.assertTrue((quarantine / "payload").is_file())
+                    self.assertEqual(replacement, (quarantine / "payload").read_bytes())
+
+                first_quarantine = quarantine.read_bytes() if quarantine.is_file() else None
+                repeated = EXECUTOR._cleanup_exchange_staging(staging, quarantine)
+                if first_quarantine is not None:
+                    self.assertEqual(first_quarantine, quarantine.read_bytes())
+                self.assertIn(repeated, (staging, quarantine))
+
+    def test_success_and_conflict_paths_never_unlink_public_staging_name(self):
+        for scenario in ("success", "conflict"):
+            with self.subTest(scenario=scenario):
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+                local = self.local / scenario
+                proposal_path = self.root / f"proposal-{scenario}.json"
+                proposal_path.write_text(
+                    json.dumps(self.proposal(id=f"HPR-{scenario}")), encoding="utf-8",
+                )
+                original_unlink = EXECUTOR.os.unlink
+                original_read = EXECUTOR._read_regular_nofollow
+                staging_unlinks = []
+                target_raced = False
+
+                def guard_unlink(path, *args, **kwargs):
+                    if ".exchange-" in os.fspath(path):
+                        staging_unlinks.append(os.fspath(path))
+                    return original_unlink(path, *args, **kwargs)
+
+                def race_target(path):
+                    nonlocal target_raced
+                    result = original_read(path)
+                    if (scenario == "conflict" and Path(path) == self.target.resolve()
+                            and not target_raced):
+                        target_raced = True
+                        self.target.write_bytes(b"external-newer")
+                    return result
+
+                with mock.patch.object(EXECUTOR.os, "unlink", side_effect=guard_unlink), \
+                     mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race_target):
+                    result = EXECUTOR.process(
+                        proposal_path, self.repo, local, self.passing_validation,
+                    )
+
+                self.assertEqual("applied" if scenario == "success" else "blocked", result["status"])
+                self.assertEqual([], staging_unlinks)
 
     def test_post_replacement_divergence_is_durable_and_owner_can_resolve_without_overwrite(self):
         proposal_path = self.write_proposal(self.proposal())
@@ -1719,8 +1891,8 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
             original_atomic(path, content, mode)
             events.append(("bytes", str(path)))
 
-        def exchange(path, expected, content, mode, staging_path=None):
-            original_exchange(path, expected, content, mode, staging_path)
+        def exchange(path, expected, content, mode, staging_path=None, quarantine_path=None):
+            original_exchange(path, expected, content, mode, staging_path, quarantine_path)
             events.append(("exchange", str(path)))
 
         with mock.patch.object(EXECUTOR.POLICY, "atomic_json", side_effect=state_write), \

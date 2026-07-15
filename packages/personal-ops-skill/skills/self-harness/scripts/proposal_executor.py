@@ -202,7 +202,8 @@ def _exchange_names(directory: int, first: str, second: str) -> None:
 
 
 def _atomic_compare_exchange(path: Path, expected: bytes, content: bytes, mode: int,
-                             staging_path: Path | None = None) -> None:
+                             staging_path: Path | None = None,
+                             quarantine_path: Path | None = None) -> None:
     """Install content only if the atomically displaced pathname matches expected.
 
     The exchange retains the old pathname inode under a temporary name. If that
@@ -267,8 +268,9 @@ def _atomic_compare_exchange(path: Path, expected: bytes, content: bytes, mode: 
                     restored, restored_mode, "target mode changed after final baseline read",
                     retained, retained_mode, staging_path,
                 )
-            os.unlink(temporary, dir_fd=directory)
-            os.fsync(directory)
+            if quarantine_path is None:
+                raise ValueError("exchange quarantine path is required")
+            _cleanup_exchange_staging(staging_path, quarantine_path)
             exchanged = False
         except TargetConflictError:
             raise
@@ -279,11 +281,10 @@ def _atomic_compare_exchange(path: Path, expected: bytes, content: bytes, mode: 
     finally:
         if descriptor is not None:
             os.close(descriptor)
-        if not exchanged:
-            try:
-                os.unlink(temporary, dir_fd=directory)
-            except FileNotFoundError:
-                pass
+        # A staging pathname is never unlinked here. Before an exchange it may
+        # have been replaced by another writer; after an exchange it may own
+        # the only reachable copy of displaced bytes. Safe disposal is an
+        # atomic, non-overwriting quarantine or a harmless entry left in place.
         os.close(directory)
 
 
@@ -586,6 +587,7 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
         Path(expected_target).parent / f".{Path(expected_target).name}.exchange-{rollback_id}"
     )
     expected_retained = str(transaction / "retained-conflict")
+    expected_quarantine = str(transaction / "exchange-quarantine")
     checks = (
         application.get("manifest_sha256") == manifest_sha256,
         journal.get("manifest_sha256") == manifest_sha256,
@@ -604,6 +606,8 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
         application.get("exchange_staging_path") == expected_staging,
         manifest.get("retained_conflict_path") == expected_retained,
         application.get("planned_retained_conflict_path") == expected_retained,
+        manifest.get("exchange_quarantine_path") == expected_quarantine,
+        application.get("exchange_quarantine_path") == expected_quarantine,
         transaction.parent == _child_dir(local_root, "transactions"),
     )
     if not all(checks):
@@ -718,17 +722,68 @@ def _mark_target_conflict(local_root: str | Path, state_path: Path, record: dict
     }
 
 
-def _cleanup_exchange_staging(staging_path: Path) -> None:
-    """Remove staging only after its bytes are durably duplicated or known safe."""
+def _rename_noreplace(source: Path, destination: Path) -> bool:
+    """Atomically move one directory entry without replacing the destination."""
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    source_directory = os.open(source.parent, flags)
+    destination_directory = os.open(destination.parent, flags)
     try:
-        staging_path.unlink()
-    except FileNotFoundError:
-        return
-    directory = os.open(staging_path.parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-    try:
-        os.fsync(directory)
+        libc = ctypes.CDLL(None, use_errno=True)
+        source_bytes = os.fsencode(source.name)
+        destination_bytes = os.fsencode(destination.name)
+        if hasattr(libc, "renameatx_np"):
+            operation = libc.renameatx_np
+            operation.argtypes = [
+                ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+            ]
+            operation.restype = ctypes.c_int
+            result = operation(
+                source_directory, source_bytes,
+                destination_directory, destination_bytes,
+                0x00000004,  # RENAME_EXCL
+            )
+        elif hasattr(libc, "renameat2"):
+            operation = libc.renameat2
+            operation.argtypes = [
+                ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint,
+            ]
+            operation.restype = ctypes.c_int
+            result = operation(
+                source_directory, source_bytes,
+                destination_directory, destination_bytes,
+                0x00000001,  # RENAME_NOREPLACE
+            )
+        else:
+            return False
+        if result != 0:
+            return False
+        os.fsync(source_directory)
+        if destination_directory != source_directory:
+            os.fsync(destination_directory)
+        return True
     finally:
-        os.close(directory)
+        os.close(destination_directory)
+        os.close(source_directory)
+
+
+def _cleanup_exchange_staging(staging_path: Path, quarantine_path: Path) -> Path:
+    """Quarantine the current entry atomically, or leave it publicly reachable.
+
+    There is deliberately no unlink fallback. If another writer replaces the
+    public entry before the rename, its entry is what moves to quarantine. If
+    it replaces the name after the rename, that newer entry remains public. A
+    collision, cross-device move, unsupported syscall, or fsync error likewise
+    leaves at least one pathname for every entry involved.
+    """
+    try:
+        moved = _rename_noreplace(staging_path, quarantine_path)
+    except OSError:
+        moved = False
+    if moved or (not staging_path.exists() and not staging_path.is_symlink()
+                 and (quarantine_path.exists() or quarantine_path.is_symlink())):
+        return quarantine_path
+    return staging_path
 
 
 def _recover_interrupted_exchange(local_root: str | Path, state_path: Path,
@@ -738,18 +793,18 @@ def _recover_interrupted_exchange(local_root: str | Path, state_path: Path,
     application = record["application"]
     target = Path(record["proposal"]["target"])
     staging_path = Path(application["exchange_staging_path"])
+    quarantine_path = Path(application["exchange_quarantine_path"])
+    retained_source = _cleanup_exchange_staging(staging_path, quarantine_path)
     target_content, target_mode = _read_regular_nofollow(target)
-    retained_content, retained_mode = _read_regular_nofollow(staging_path)
+    try:
+        retained_content, retained_mode = _read_regular_nofollow(retained_source)
+    except (OSError, ValueError):
+        retained_content, retained_mode = None, None
+        detail = f"{detail}; non-regular or concurrently moved staging entry retained at {retained_source}"
     result = _mark_target_conflict(
         local_root, state_path, record, journal_path,
         target_content, target_mode, detail, retained_content, retained_mode,
     )
-    # The private retained artifact and its metadata are now durable. A cleanup
-    # failure leaves a harmless duplicate rather than risking the only inode.
-    try:
-        _cleanup_exchange_staging(staging_path)
-    except OSError:
-        pass
     return result
 
 
@@ -812,15 +867,12 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
     if phase == "prepared":
         staging_path = Path(application["exchange_staging_path"])
         if staging_path.exists() or staging_path.is_symlink():
-            staging_bytes, staging_mode = _read_regular_nofollow(staging_path)
-            # Before the first exchange the target is still the approved
-            # baseline and staging contains only the reproducible candidate.
-            # That state is safe to clean and continue through normal recovery.
-            if (target_hash == baseline_hash
-                    and target_mode == manifest["original_mode"]
-                    and hashlib.sha256(staging_bytes).hexdigest() == applied_hash
-                    and staging_mode == manifest["applied_mode"]):
-                _cleanup_exchange_staging(staging_path)
+            # Move whatever currently owns the public staging name without
+            # overwriting private state. It may no longer be our candidate.
+            if target_hash == baseline_hash and target_mode == manifest["original_mode"]:
+                _cleanup_exchange_staging(
+                    staging_path, Path(application["exchange_quarantine_path"]),
+                )
             else:
                 return _recover_interrupted_exchange(
                     local_root, state_path, record, journal_path,
@@ -965,6 +1017,7 @@ def _execute_target_locked(local_root: str | Path, canonical_root: str | Path, p
     transaction, manifest_path, journal_path, backup = _transaction_paths(local_root, rollback_id)
     exchange_staging = target.parent / f".{target.name}.exchange-{rollback_id}"
     retained_conflict = transaction / "retained-conflict"
+    exchange_quarantine = transaction / "exchange-quarantine"
     _atomic_bytes(backup, original, 0o600)
     manifest = {
         "schema": "self-harness-mutation-transaction/v2", "rollback_id": rollback_id,
@@ -975,6 +1028,7 @@ def _execute_target_locked(local_root: str | Path, canonical_root: str | Path, p
         "original_mode": original_mode, "applied_mode": applied_mode, "created_at": POLICY.now_iso(),
         "exchange_staging_path": str(exchange_staging),
         "retained_conflict_path": str(retained_conflict),
+        "exchange_quarantine_path": str(exchange_quarantine),
     }
     manifest_sha256 = _digest(manifest)
     atomic_private_json(manifest_path, manifest, local_root)
@@ -985,22 +1039,22 @@ def _execute_target_locked(local_root: str | Path, canonical_root: str | Path, p
         "validation_passed": None, "rollback_succeeded": None,
         "exchange_staging_path": str(exchange_staging),
         "planned_retained_conflict_path": str(retained_conflict),
+        "exchange_quarantine_path": str(exchange_quarantine),
         "phase": "prepared", "phase_history": ["prepared"],
     }
     _write_journal(local_root, journal_path, manifest_sha256, "prepared", record=record)
     POLICY.atomic_json(path, record)
     try:
-        _atomic_compare_exchange(target, original, changed, applied_mode, exchange_staging)
+        _atomic_compare_exchange(
+            target, original, changed, applied_mode, exchange_staging, exchange_quarantine,
+        )
     except TargetConflictError as exc:
         result = _mark_target_conflict(
             local_root, path, record, journal_path, exc.content, exc.mode, exc.detail,
             exc.retained_content, exc.retained_mode,
         )
         if exc.staging_path is not None:
-            try:
-                _cleanup_exchange_staging(exc.staging_path)
-            except OSError:
-                pass
+            _cleanup_exchange_staging(exc.staging_path, exchange_quarantine)
         return result
     except ExchangeInterruptedError as exc:
         return _recover_interrupted_exchange(
