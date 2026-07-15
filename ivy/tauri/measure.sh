@@ -52,10 +52,14 @@ rm -f /tmp/ivy_autobench
 echo
 echo "== document.hidden(計測が有効か)=="
 HIDDEN=$(grep -o 'hidden=[a-z]*' "$DBG" 2>/dev/null | head -1 | cut -d= -f2 || echo unknown)
-echo "   hidden=$HIDDEN"
-if [ "$HIDDEN" = "true" ]; then
-  echo "   >> window が throttle されていた(ロック/スリープ/背面)。数字は無効。"
-  echo "   >> 画面を起こし、この window を前面・可視にして もう一度 sh measure.sh"
+echo "   boot hidden=$HIDDEN"
+FLIPS=$(grep -c 'visibilitychange' "$DBG" 2>/dev/null || echo 0)
+echo "   run 中の visibility 遷移: $FLIPS 回"
+grep 'visibilitychange' "$DBG" 2>/dev/null | sed 's/^/     /' || true
+if [ "$HIDDEN" = "true" ] || [ "${FLIPS:-0}" -gt 0 ]; then
+  echo "   >> window が run 中に hidden になった(または boot 時点で hidden)= WebKit throttle。数字は無効。"
+  echo "   >> Tauri window を前面・可視のまま離さず(端末に戻らない)もう一度 sh measure.sh"
+  HIDDEN=true
 fi
 
 echo

@@ -15,6 +15,13 @@ const statusEl = document.getElementById("status");
 const setStatus = (s) => (statusEl.textContent = s);
 const dlog = (m) => { try { invoke("dlog", { msg: `${Date.now()} ${m}` }); } catch (_) {} };
 
+// Distinguish "Channel genuinely slow" from "WebView throttled mid-run": log every
+// visibility transition. If the page stays visible through a slow run, the slowness
+// is real; if it flips hidden, the number is a throttling artifact.
+document.addEventListener("visibilitychange", () =>
+  dlog(`visibilitychange hidden=${document.hidden} @${Math.round(performance.now())}`)
+);
+
 const term = new Terminal({
   fontFamily: "ui-monospace, Menlo, monospace",
   fontSize: 13,
@@ -152,7 +159,10 @@ async function runFullBench() {
   // Pass 1: pure Channel delivery (no xterm render).
   setStatus("channel-only: streaming…");
   const chanOnly = await throughputPass(false);
-  dlog(`chanOnly ${chanOnly.mbps.toFixed(1)} MB/s`);
+  dlog(`chanOnly ${chanOnly.mbps.toFixed(1)} MB/s bytes=${chanOnly.bytes}`);
+  // Write an interim result NOW so a hang in pass 2 still yields the channel-only
+  // number (measure.sh's poll then always finds a file).
+  try { await report({ bytes: chanOnly.bytes, secs: chanOnly.secs, mbps: chanOnly.mbps }, chanOnly, null); } catch (_) {}
   // let the shell settle before the next cat
   await new Promise((r) => setTimeout(r, 300));
   term.reset();
