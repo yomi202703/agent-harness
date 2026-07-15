@@ -1,4 +1,4 @@
-ここは Ivy stream の作業ホーム。ivy は単体完結 skill(render/serve/刺し層/rebake を自前・他 skill を実行時に参照しない。外部口は lavish-axi と ttyd/tmux/claude CLI のみ)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
+ここは Ivy stream の作業ホーム。ivy は単体完結 skill(render/serve/刺し層/rebake を自前・他 skill を実行時に参照しない。外部口は lavish-axi と tmux(ADE worker 端末のみ ── 人間端末は in-process PTY へ de-tmux 済み 2026-07-15)/claude CLI のみ)。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
 ## セッション開始時に必ず
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ADE daemon(:8123)は /api/ade/* が自動で立てる。
