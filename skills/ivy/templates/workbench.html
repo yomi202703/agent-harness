@@ -369,6 +369,19 @@
   .ivy-scard button.sc-q-btn:hover{background:var(--accent-hover)}
 
   /* view 差分パネル(旧右パネル)の CSS は撤去(owner 2026-07-13 右パネル削除)。 */
+
+  /* 実測 HUD(転回計画 _dev/plan/cursor-extension.md 段階0の器・診断期間中は既定 ON)── 右下・左下の
+     刺し pill(strike-layer の .app-pills・left:14px)とは重ならない。⌥⇧P で開閉、状態は localStorage。
+     操作の妨げにならないよう箱全体は pointer-events:none、閉じるボタンだけ auto で拾い直す。段階0が
+     終わったら丸ごと削って良い使い捨てツール ── canonical(view-style 等)には一切触れていない。 */
+  #perfHud{position:fixed;right:14px;bottom:14px;z-index:9000;width:230px;font-family:var(--mono);
+    font-size:11px;line-height:1.6;background:rgba(20,22,28,.86);color:#dde1e8;border:1px solid rgba(255,255,255,.14);
+    border-radius:8px;padding:7px 10px;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.28)}
+  #perfHud .ph-hd{display:flex;justify-content:space-between;align-items:center;color:#9aa3b2;
+    font-size:10px;letter-spacing:.02em;margin-bottom:3px;border-bottom:1px solid rgba(255,255,255,.12);padding-bottom:3px}
+  #perfHud .ph-x{pointer-events:auto;cursor:pointer;background:transparent;border:0;color:#9aa3b2;font-size:11px;padding:0 2px}
+  #perfHud .ph-x:hover{color:#fff}
+  #perfHud .ph-row{white-space:pre;overflow:hidden;text-overflow:ellipsis}
 </style>
 </head>
 <body>
@@ -479,6 +492,14 @@
   <iframe id="fsFrame" src="about:blank"></iframe>
 </div>
 </main>
+<!-- 実測 HUD(段階0の器)── ⌥⇧P で開閉。中身は下部 <script> の perfHud IIFE が持つ。 -->
+<div id="perfHud" style="display:none">
+  <div class="ph-hd"><span>実測 HUD ⌥⇧P</span><button type="button" class="ph-x" id="phClose" title="閉じる(⌥⇧P)">✕</button></div>
+  <div class="ph-row" id="phEvent">event: -</div>
+  <div class="ph-row" id="phLongtask">longtask: -</div>
+  <div class="ph-row" id="phFps">fps: -</div>
+  <div class="ph-row" id="phMarks">openFile/setMode: -</div>
+</div>
 <footer>
   <span class="sb-l"></span>
   <span class="sb-r" id="sbMode">Ivy · IDE</span>
@@ -1027,6 +1048,8 @@
     function setMode(m){
       mode = tab._mode = m;
       el.dataset.mode = m;                     // ベンチ/外部観測用の方向 seam(隠し方式に依存しない)
+      // 実測 HUD(段階0)── トグルの同期処理+rAF×2(tests/bench_toggle.mjs の stableMs と同じ測り方)。
+      performance.mark('ivy:setMode:start');
       if (m === 'edit'){
         ensureEditor();
         showPane(editEl); hidePane(previewEl);
@@ -1036,6 +1059,16 @@
         showPane(previewEl); hidePane(editEl);
       }
       if (toggleBtn) toggleBtn.textContent = (m === 'preview') ? '</> ソース' : '◱ 表示';
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          try {
+            performance.mark('ivy:setMode:end');
+            var mm = performance.measure('ivy:setMode', 'ivy:setMode:start', 'ivy:setMode:end');
+            if (window.__ivyPerfHud) window.__ivyPerfHud.noteSetMode(mm.duration);
+          } catch (e) {}
+          performance.clearMarks('ivy:setMode:start'); performance.clearMarks('ivy:setMode:end'); performance.clearMeasures('ivy:setMode');
+        });
+      });
     }
     // opacity(継承しない・compositor だけで切替)+ pointer-events/inert(hit-test・focus を確実に殺す)。
     function showPane(p){ p.style.opacity = ''; p.style.pointerEvents = ''; p.inert = false; }
@@ -1193,9 +1226,11 @@
       }).then(function(j){
         tab._sha = j.sha; tab._src = j.content; tab._draft = j.content;
         renderFileTab(el, tab);
+        markOpenFileEnd();          // 実測 HUD(段階0)── md/code/html はここが「タブ本体レンダ完了」
       }).catch(function(){
         tab.type = 'external';
         openExternalBody(el, tab);
+        markOpenFileEnd();          // 失敗時も fallback 描画完了までを計る
       });
     }
   }
@@ -1552,6 +1587,19 @@
   }
 
   /* ── 開閉 ── */
+  // 実測 HUD(段階0の器 ── 転回計画 _dev/plan/cursor-extension.md)── openFile の click→タブ本体レンダ
+  // 完了を計る。md/code/html は fetch が絡む非同期完了なので renderTabBody 内の完了地点(2箇所)が
+  // 自分で end mark を打ちに来る。それ以外(img/pdf/term/view/xlsx/csv 等)は同期構築なので、
+  // renderTabBody から戻った直後(openTab 側)を完了とみなす。HUD 本体(観測・表示・⌥⇧P トグル)は
+  // 最後の <script> ブロック(window.__ivyPerfHud)に隔離してあり、mark/measure だけがここに散る。
+  function markOpenFileEnd(){
+    try {
+      performance.mark('ivy:openFile:end');
+      var m = performance.measure('ivy:openFile', 'ivy:openFile:start', 'ivy:openFile:end');
+      if (window.__ivyPerfHud) window.__ivyPerfHud.noteOpenFile(m.duration);
+    } catch (e) {}
+    performance.clearMarks('ivy:openFile:start'); performance.clearMarks('ivy:openFile:end'); performance.clearMeasures('ivy:openFile');
+  }
   function openTab(tab){
     if (tabs[tab.key]) {
       var lf = findLeafOf(tab.key);
@@ -1563,7 +1611,11 @@
       }
     }
     tabs[tab.key] = tab;
-    if (!tabEls[tab.key]) renderTabBody(tab);
+    if (!tabEls[tab.key]) {
+      performance.mark('ivy:openFile:start');
+      renderTabBody(tab);
+      if (tab.type !== 'md' && tab.type !== 'code' && tab.type !== 'html') markOpenFileEnd();
+    }
     // 落ち先の領域: 端末は bottom(下部ドック)、ファイル/view は center。curLeaf が対象領域内ならそこへ。
     var reg = (tab.type === 'term') ? regionBottom : regionCenter;
     if (reg === regionBottom) layout.bottomHidden = false;   // 端末を開いたら下部を出す
@@ -2627,6 +2679,143 @@
 (function(){
   document.addEventListener('dragover', function(e){ e.preventDefault(); });
   document.addEventListener('drop', function(e){ e.preventDefault(); });
+})();
+</script>
+<script>
+/* 実測 HUD(転回計画 _dev/plan/cursor-extension.md 段階0の器)── owner が「遅い」と感じた瞬間に実測 ms を
+   画面でそのまま読めるようにする診断ツール。既定 ON(診断期間中)・⌥⇧P で開閉・状態は localStorage。
+   非表示中は observer を disconnect・rAF も止める(コスト実質ゼロ)。setInterval は使わない。
+   openFile/setMode の mark/measure は上の main <script> 側(ivy:openFile / ivy:setMode)が打ち、
+   ここへは window.__ivyPerfHud 経由で最新値だけを渡す ── HUD 本体(観測・表示・トグル)はここに隔離
+   してあるので、段階0が終わったらこのブロックと #perfHud/#perfHud CSS を丸ごと削ればよい。 */
+(function(){
+  'use strict';
+  var PH_KEY = 'ivy-perf';
+  var hudEl = document.getElementById('perfHud');
+  var phEvent = document.getElementById('phEvent');
+  var phLongtask = document.getElementById('phLongtask');
+  var phFps = document.getElementById('phFps');
+  var phMarks = document.getElementById('phMarks');
+  if (!hudEl) return;   // このタブでは perfHud マークアップが無い(あり得ないが黙って抜ける)
+
+  var supportedTypes = (window.PerformanceObserver && PerformanceObserver.supportedEntryTypes) || [];
+  var eventSupported = supportedTypes.indexOf('event') !== -1;
+  var longtaskSupported = supportedTypes.indexOf('longtask') !== -1;
+
+  var lastEventAny = null, lastEventBig = null;   // duration>=50ms を優先、無ければ最新(仕様どおり)
+  var longtasks = [];                              // {duration, at} の直近5秒分
+  var lastOpenFileMs = null, lastSetModeMs = null;
+  var fpsFrames = 0, fpsWindowStart = 0, fpsLast = 0;
+  var eventObserver = null, longtaskObserver = null, fallbackHandlers = null, rafId = null;
+  var visible;
+
+  function fmt(n){ return (n == null) ? '-' : (Math.round(n * 10) / 10) + 'ms'; }
+
+  function noteEventEntry(type, inputDelay, processing, render, fallback){
+    var info = { type: type, inputDelay: inputDelay, processing: processing, render: render, fallback: !!fallback };
+    lastEventAny = info;
+    if (inputDelay + processing + render >= 50) lastEventBig = info;
+  }
+  function onEventEntries(list){
+    list.getEntries().forEach(function(en){
+      // Event Timing API: inputDelay = processingStart-startTime / 処理 = processingEnd-processingStart /
+      // 描画 = duration-(processingEnd-startTime)(仕様の分解式どおり)。
+      var inputDelay = en.processingStart - en.startTime;
+      var processing = en.processingEnd - en.processingStart;
+      var render = en.duration - (en.processingEnd - en.startTime);
+      noteEventEntry(en.name, inputDelay, processing, render, false);
+    });
+  }
+  function onLongtaskEntries(list){
+    list.getEntries().forEach(function(en){ longtasks.push({ duration: en.duration, at: performance.now() }); });
+  }
+  // Event Timing API 未発火/未対応の環境向け代替(仕様の「うまくいかない時」の代替経路)── capture で
+  // performance.now() を手動ラップ。inputDelay は e.timeStamp との差、処理は同期ディスパッチ完了まで、
+  // 描画は次の paint 直前(rAF)までを目安にする(ネイティブほど正確ではないが系統は落とさない)。
+  function installEventFallback(){
+    var types = ['click', 'keydown', 'pointerdown', 'input'];
+    function onEvt(e){
+      var start = performance.now();
+      var delay = e.timeStamp ? Math.max(0, start - e.timeStamp) : 0;
+      var type = e.type;
+      setTimeout(function(){
+        var afterDispatch = performance.now();
+        requestAnimationFrame(function(){
+          var afterPaint = performance.now();
+          noteEventEntry(type, delay, afterDispatch - start, afterPaint - afterDispatch, true);
+        });
+      }, 0);
+    }
+    types.forEach(function(t){ document.addEventListener(t, onEvt, { capture: true, passive: true }); });
+    fallbackHandlers = { types: types, fn: onEvt };
+  }
+  function uninstallEventFallback(){
+    if (!fallbackHandlers) return;
+    fallbackHandlers.types.forEach(function(t){ document.removeEventListener(t, fallbackHandlers.fn, { capture: true }); });
+    fallbackHandlers = null;
+  }
+  function startObservers(){
+    if (eventSupported){
+      try { eventObserver = new PerformanceObserver(onEventEntries); eventObserver.observe({ type: 'event', durationThreshold: 16 }); }
+      catch (e) { eventObserver = null; installEventFallback(); }
+    } else {
+      installEventFallback();
+    }
+    if (longtaskSupported){
+      try { longtaskObserver = new PerformanceObserver(onLongtaskEntries); longtaskObserver.observe({ entryTypes: ['longtask'] }); }
+      catch (e) { longtaskObserver = null; }
+    }
+  }
+  function stopObservers(){
+    if (eventObserver) { try { eventObserver.disconnect(); } catch (e) {} eventObserver = null; }
+    if (longtaskObserver) { try { longtaskObserver.disconnect(); } catch (e) {} longtaskObserver = null; }
+    uninstallEventFallback();
+  }
+  function render(){
+    var ev = lastEventBig || lastEventAny;
+    phEvent.textContent = ev
+      ? 'event: ' + ev.type + (ev.fallback ? '~' : '') + ' delay=' + fmt(ev.inputDelay) + ' proc=' + fmt(ev.processing) + ' draw=' + fmt(ev.render)
+      : 'event: -';
+    if (!longtaskSupported) {
+      phLongtask.textContent = 'longtask: 未対応';
+    } else {
+      var now = performance.now();
+      longtasks = longtasks.filter(function(x){ return now - x.at <= 5000; });   // 直近5秒だけ残す
+      var worst = longtasks.reduce(function(m, x){ return Math.max(m, x.duration); }, 0);
+      phLongtask.textContent = 'longtask: ' + longtasks.length + '件(5s)/ worst ' + fmt(worst);
+    }
+    phFps.textContent = 'fps: ' + fpsLast;
+    phMarks.textContent = 'open=' + fmt(lastOpenFileMs) + ' toggle=' + fmt(lastSetModeMs);
+  }
+  function tick(now){
+    fpsFrames++;
+    if (now - fpsWindowStart >= 1000) { fpsLast = fpsFrames; fpsFrames = 0; fpsWindowStart = now; }
+    render();
+    rafId = requestAnimationFrame(tick);
+  }
+  function startRaf(){ fpsFrames = 0; fpsWindowStart = performance.now(); rafId = requestAnimationFrame(tick); }
+  function stopRaf(){ if (rafId) cancelAnimationFrame(rafId); rafId = null; }
+
+  function setVisible(v){
+    visible = v;
+    hudEl.style.display = v ? '' : 'none';
+    try { localStorage.setItem(PH_KEY, v ? '1' : '0'); } catch (e) {}
+    if (v) { startObservers(); startRaf(); render(); } else { stopObservers(); stopRaf(); }
+  }
+  var saved = null;
+  try { saved = localStorage.getItem(PH_KEY); } catch (e) {}
+  setVisible(saved === null ? true : saved === '1');   // 既定 ON(診断期間中・転回計画 段階0)
+
+  document.getElementById('phClose').addEventListener('click', function(){ setVisible(false); });
+  // ⌥⇧P で開閉。macOS は Option 修飾で e.key が変わる(既存の ` / \\ 対策と同じ罠)ので e.code で見る。
+  document.addEventListener('keydown', function(e){
+    if (e.altKey && e.shiftKey && !e.metaKey && !e.ctrlKey && e.code === 'KeyP'){ e.preventDefault(); setVisible(!visible); }
+  });
+
+  window.__ivyPerfHud = {
+    noteOpenFile: function(ms){ lastOpenFileMs = ms; },
+    noteSetMode: function(ms){ lastSetModeMs = ms; }
+  };
 })();
 </script>
 <!-- ivy:monaco-loader -->
