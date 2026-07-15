@@ -1606,7 +1606,7 @@
   var dragKey = null, dragFile = null;
   function addDropZones(){
     if (!dragKey && !dragFile) return;
-    walkLeaves(lay, function(n){
+    regions.forEach(function(reg){ walkLeaves(reg.get(), function(n){   // 両領域に受け皿(cross-region 移動)
       if (!n._cnt || n._cnt.querySelector('.dzs')) return;
       var z = document.createElement('div'); z.className = 'dzs';
       ['center', 'left', 'right', 'top', 'bottom'].forEach(function(zone){
@@ -1617,12 +1617,12 @@
         z.appendChild(d);
       });
       n._cnt.appendChild(z);
-    });
+    }); });
   }
   function endTabDrag(){
     dragKey = null; dragFile = null;
     document.body.classList.remove('tab-drag');
-    Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs'), function(z){ z.remove(); });
+    Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs, #bottomRoot .dzs'), function(z){ z.remove(); });
   }
   function dropFile(target, zone){
     var f = dragFile; endTabDrag(); if (!f) return;
