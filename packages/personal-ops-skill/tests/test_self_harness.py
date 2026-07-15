@@ -451,6 +451,22 @@ class ProposalPolicyTests(unittest.TestCase):
         self.assertEqual("no_op", aliased_result["decision"])
         self.assertEqual("duplicate", aliased_result["reason"])
 
+    def test_relative_target_state_reloads_and_transitions(self):
+        proposal_path = self.write_proposal(self.proposal(target="skills/demo/SKILL.md"))
+
+        first = POLICY.process_proposal(
+            proposal_path, canonical_root=self.repo, local_root=self.local
+        )
+        repeated = POLICY.process_proposal(
+            proposal_path, canonical_root=self.repo, local_root=self.local
+        )
+        asked = POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+
+        self.assertEqual("no_op", repeated["decision"])
+        self.assertEqual("duplicate", repeated["reason"])
+        self.assertEqual("asked", asked["delivery_state"])
+        self.assertEqual(str(self.target.resolve()), asked["proposal"]["target"])
+
     def test_ignored_untracked_skill_manifest_is_not_managed(self):
         ignored = self.repo / "skills" / "ignored" / "SKILL.md"
         ignored.parent.mkdir(parents=True)
@@ -509,6 +525,45 @@ class ProposalPolicyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid proposal state evidence history"):
             POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
 
+    def test_state_history_rejects_empty_illegal_mismatched_and_incomplete_rows(self):
+        first = POLICY.process_proposal(
+            self.write_proposal(self.proposal()), canonical_root=self.repo, local_root=self.local
+        )
+        path = Path(first["state_path"])
+        valid = json.loads(path.read_text(encoding="utf-8"))
+        corruptions = {
+            "empty": {**valid, "delivery_state": "asked", "history": []},
+            "illegal": {
+                **valid,
+                "delivery_state": "asked",
+                "history": [
+                    valid["history"][0],
+                    {"state": "applied", "at": "2026-07-15T00:00:00Z", "evidence_key": valid["evidence_key"]},
+                    {"state": "asked", "at": "2026-07-15T00:00:01Z", "evidence_key": valid["evidence_key"]},
+                ],
+            },
+            "mismatched": {**valid, "delivery_state": "asked"},
+            "incomplete": {
+                **valid,
+                "history": [{"state": "pending", "evidence_key": valid["evidence_key"]}],
+            },
+            "reopened_without_new_evidence": {
+                **valid,
+                "history": [
+                    valid["history"][0],
+                    {"state": "asked", "at": "2026-07-15T00:00:00Z", "evidence_key": valid["evidence_key"]},
+                    {"state": "rejected", "at": "2026-07-15T00:00:01Z", "evidence_key": valid["evidence_key"]},
+                    {"state": "pending", "at": "2026-07-15T00:00:02Z", "evidence_key": valid["evidence_key"]},
+                ],
+            },
+            "top_level_evidence_mismatch": {**valid, "evidence_key": "0" * 64},
+        }
+        for name, record in corruptions.items():
+            with self.subTest(name=name):
+                path.write_text(json.dumps(record), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "invalid proposal state history"):
+                    POLICY.transition_proposal(self.local, first["dedup_key"], "asked")
+
     def test_producer_above_evidence_cap_remains_classifier_consistent(self):
         stream_target = self.repo / "skills" / "stream" / "SKILL.md"
         stream_target.parent.mkdir(parents=True)
@@ -544,6 +599,103 @@ class ProposalPolicyTests(unittest.TestCase):
         result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
         self.assertEqual("auto_apply", result["decision"])
         self.assertNotIn("inconsistent_evidence_count", result["risk_reasons"])
+
+    def test_terminal_producer_state_admits_new_evidence_through_classifier(self):
+        stream_target = self.repo / "skills" / "stream" / "SKILL.md"
+        stream_target.parent.mkdir(parents=True)
+        stream_target.write_text("---\nname: stream\ndescription: old\n---\n", encoding="utf-8")
+        subprocess.run(["git", "add", "."], cwd=self.repo, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "stream"],
+            cwd=self.repo,
+            check=True,
+        )
+
+        for terminal_state in ("rejected", "observed"):
+            with self.subTest(terminal_state=terminal_state):
+                ops = self.root / f"ops-{terminal_state}"
+                local = self.local / terminal_state
+                events = ops / "90-system" / "harness" / "events" / f"{dt.date.today().isoformat()}.test.jsonl"
+                events.parent.mkdir(parents=True)
+                rows = [
+                    {
+                        "event": "missed_trigger",
+                        "skill": "stream",
+                        "route": "capture",
+                        "surface": "codex",
+                        "session_id": f"s{index}",
+                        "evidence_hash": f"e{index}",
+                    }
+                    for index in range(20)
+                ]
+                events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+                args = argparse.Namespace(
+                    ops_home=str(ops), local_root=str(local), days=30, threshold=3, min_sessions=3
+                )
+                with mock.patch.object(HARNESS, "stream_skill_path", return_value=stream_target):
+                    first_review = HARNESS.review(args)
+                first = POLICY.process_proposal(
+                    first_review["proposal"], canonical_root=self.repo, local_root=local
+                )
+                POLICY.transition_proposal(local, first["dedup_key"], "asked")
+                POLICY.transition_proposal(local, first["dedup_key"], terminal_state)
+
+                with events.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps({
+                        "event": "missed_trigger",
+                        "skill": "stream",
+                        "route": "capture",
+                        "surface": "codex",
+                        "session_id": "s20",
+                        "evidence_hash": "e20",
+                    }) + "\n")
+                with mock.patch.object(HARNESS, "stream_skill_path", return_value=stream_target):
+                    second_review = HARNESS.review(args)
+                proposal = json.loads(Path(second_review["proposal"]).read_text(encoding="utf-8"))
+                reconsidered = POLICY.process_proposal(
+                    second_review["proposal"], canonical_root=self.repo, local_root=local
+                )
+
+                self.assertIn("e20", proposal["evidence"]["ids"])
+                self.assertNotIn("e0", proposal["evidence"]["ids"])
+                self.assertEqual("auto_apply", reconsidered["decision"])
+
+    def test_producer_skips_malformed_existing_proposal_containers(self):
+        stream_target = self.repo / "skills" / "stream" / "SKILL.md"
+        stream_target.parent.mkdir(parents=True)
+        stream_target.write_text("---\nname: stream\ndescription: old\n---\n", encoding="utf-8")
+        ops = self.root / "ops-malformed"
+        proposal_dir = ops / "90-system" / "harness" / "proposals"
+        proposal_dir.mkdir(parents=True)
+        (proposal_dir / "list.json").write_text('["wrong-container"]\n', encoding="utf-8")
+        (proposal_dir / "baseline-list.json").write_text(
+            json.dumps({"delivery_state": "pending", "baseline": ["wrong-container"]}),
+            encoding="utf-8",
+        )
+        events = ops / "90-system" / "harness" / "events" / f"{dt.date.today().isoformat()}.test.jsonl"
+        events.parent.mkdir(parents=True)
+        rows = [
+            {
+                "event": "missed_trigger",
+                "skill": "stream",
+                "route": "capture",
+                "surface": "codex",
+                "session_id": f"s{index}",
+                "evidence_hash": f"e{index}",
+            }
+            for index in range(3)
+        ]
+        events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+
+        with mock.patch.object(HARNESS, "stream_skill_path", return_value=stream_target):
+            result = HARNESS.review(
+                argparse.Namespace(ops_home=str(ops), local_root=str(self.local), days=30, threshold=3, min_sessions=3)
+            )
+
+        self.assertIsNotNone(result["proposal"])
+        emitted = json.loads(Path(result["proposal"]).read_text(encoding="utf-8"))
+        self.assertIsInstance(emitted, dict)
+        self.assertEqual("self-harness-proposal/v2", emitted["schema"])
 
     def test_rejected_proposal_stays_suppressed_across_baseline_change(self):
         proposal = self.proposal()

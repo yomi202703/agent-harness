@@ -30,6 +30,11 @@ TRANSITIONS = {
     "rejected": set(),
     "rolled_back": set(),
 }
+HISTORY_TRANSITIONS = {
+    **TRANSITIONS,
+    "observed": {"pending"},
+    "rejected": {"pending"},
+}
 
 
 def now_iso() -> str:
@@ -383,13 +388,60 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
     proposal = value.get("proposal")
     if not isinstance(proposal, dict) or proposal_dedup_key(proposal) != expected_dedup_key:
         raise ValueError(f"state identity mismatch: {expected_dedup_key}")
+    current_evidence_key = value.get("evidence_key")
+    if (
+        not isinstance(current_evidence_key, str)
+        or DEDUP_KEY_PATTERN.fullmatch(current_evidence_key) is None
+        or evidence_key(proposal) != current_evidence_key
+    ):
+        raise ValueError(f"invalid proposal state history: {path}")
     evidence = proposal.get("evidence")
     evidence_ids = evidence.get("ids") if isinstance(evidence, dict) else None
     if not isinstance(evidence_ids, list) or any(not isinstance(item, str) for item in evidence_ids):
         raise ValueError(f"invalid proposal state evidence: {path}")
     history = value.get("history")
-    if not isinstance(history, list) or any(
-        not isinstance(row, dict) or row.get("state") not in DELIVERY_STATES for row in history
+    if not isinstance(history, list) or not history:
+        raise ValueError(f"invalid proposal state history: {path}")
+    history_states: list[str] = []
+    history_evidence_keys: list[str] = []
+    for row in history:
+        if not isinstance(row, dict):
+            raise ValueError(f"invalid proposal state history: {path}")
+        row_state = row.get("state")
+        row_at = row.get("at")
+        row_evidence_key = row.get("evidence_key")
+        if (
+            not isinstance(row_state, str)
+            or row_state not in DELIVERY_STATES
+            or not isinstance(row_at, str)
+            or not row_at
+            or not isinstance(row_evidence_key, str)
+            or DEDUP_KEY_PATTERN.fullmatch(row_evidence_key) is None
+        ):
+            raise ValueError(f"invalid proposal state history: {path}")
+        history_states.append(row_state)
+        history_evidence_keys.append(row_evidence_key)
+    if (
+        history_states[0] != "pending"
+        or history_states[-1] != delivery_state
+        or history_evidence_keys[-1] != current_evidence_key
+    ):
+        raise ValueError(f"invalid proposal state history: {path}")
+    if any(
+        current not in HISTORY_TRANSITIONS.get(previous, set())
+        for previous, current in zip(history_states, history_states[1:])
+    ):
+        raise ValueError(f"invalid proposal state history: {path}")
+    if any(
+        previous_state in {"observed", "rejected"}
+        and current_state == "pending"
+        and previous_key == current_key
+        for previous_state, current_state, previous_key, current_key in zip(
+            history_states,
+            history_states[1:],
+            history_evidence_keys,
+            history_evidence_keys[1:],
+        )
     ):
         raise ValueError(f"invalid proposal state history: {path}")
     seen_ids = value.get("seen_evidence_ids")
@@ -401,6 +453,11 @@ def _load_state(path: Path, expected_dedup_key: str) -> dict[str, Any] | None:
     if not set(evidence_ids).issubset(set(seen_ids)):
         raise ValueError(f"invalid proposal state evidence history: {path}")
     return value
+
+
+def load_proposal_state(local_root: str | Path, dedup_key: str) -> dict[str, Any] | None:
+    """Load and validate durable proposal state without mutating it."""
+    return _load_state(state_path(local_root, dedup_key), dedup_key)
 
 
 def process_proposal(
@@ -457,12 +514,16 @@ def process_proposal(
         seen_ids = set()
 
     history.append({"state": "pending", "at": now_iso(), "evidence_key": classified["evidence_key"]})
+    stored_proposal = dict(classified["proposal"])
+    stored_proposal["target"] = str(
+        _resolved_target(stored_proposal["target"], canonical_root)
+    )
     record = {
         "schema": STATE_SCHEMA,
         "dedup_key": classified["dedup_key"],
         "evidence_key": classified["evidence_key"],
         "proposal_id": classified["proposal"]["id"],
-        "proposal": classified["proposal"],
+        "proposal": stored_proposal,
         "decision": classified["decision"],
         "risk_reasons": classified["risk_reasons"],
         "delivery_state": "pending",

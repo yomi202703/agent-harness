@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import importlib.util
 import json
 import os
 import platform
@@ -437,6 +438,36 @@ def frontmatter_description(text: str) -> str:
     return match.group(0) if match else ""
 
 
+_PROPOSAL_POLICY = None
+
+
+def proposal_policy_module():
+    global _PROPOSAL_POLICY
+    if _PROPOSAL_POLICY is None:
+        script = Path(__file__).with_name("proposal_policy.py")
+        spec = importlib.util.spec_from_file_location("self_harness_proposal_policy", script)
+        if spec is None or spec.loader is None:
+            raise RuntimeError(f"cannot load proposal policy: {script}")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _PROPOSAL_POLICY = module
+    return _PROPOSAL_POLICY
+
+
+def durable_delivery_state(proposal: dict[str, Any], local_root: str | Path) -> str:
+    embedded = proposal.get("delivery_state", proposal.get("status"))
+    try:
+        policy = proposal_policy_module()
+        dedup_key = policy.proposal_dedup_key(proposal, repo_root())
+        state = policy.load_proposal_state(local_root, dedup_key)
+    except (OSError, RuntimeError, TypeError, ValueError):
+        return "pending"
+    if state is None:
+        return embedded if isinstance(embedded, str) else "pending"
+    state_value = state.get("delivery_state")
+    return state_value if isinstance(state_value, str) else "pending"
+
+
 def golden_metrics() -> dict[str, Any]:
     fixture = Path(__file__).resolve().parents[1] / "assets" / "stream-routing.jsonl"
     tp = fp = tn = fn = 0
@@ -476,8 +507,7 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
         evidence_id = event.get("evidence_hash")
         if isinstance(evidence_id, str) and evidence_id and evidence_id not in evidence_ids:
             evidence_ids.append(evidence_id)
-        if len(evidence_ids) == 20:
-            break
+    evidence_ids = evidence_ids[-20:]
     retained_evidence_count = len(evidence_ids)
     proposal = {
         "schema": "self-harness-proposal/v2",
@@ -508,9 +538,14 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
     }
     path = ops / "90-system" / "harness" / "proposals" / f"{proposal_id}.json"
     for existing in sorted(path.parent.glob("*.json")) if path.parent.exists() else []:
-        prior = read_json(existing, {})
-        prior_state = prior.get("delivery_state", prior.get("status"))
-        prior_baseline = prior.get("baseline_sha256") or (prior.get("baseline") or {}).get("value")
+        prior = read_json(existing, None)
+        if not isinstance(prior, dict):
+            continue
+        prior_baseline_container = prior.get("baseline")
+        if prior_baseline_container is not None and not isinstance(prior_baseline_container, dict):
+            continue
+        prior_state = durable_delivery_state(prior, args.local_root)
+        prior_baseline = prior.get("baseline_sha256") or (prior_baseline_container or {}).get("value")
         if prior_state in {"pending", "proposed", "asked"} and prior_baseline == proposal["baseline_sha256"] and prior.get("category") == "trigger":
             result["proposal"] = str(existing)
             return result
