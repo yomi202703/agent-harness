@@ -100,6 +100,42 @@ class HarnessE2ETest(unittest.TestCase):
                 any("statusLine command failed" in failure for failure in manager.probe())
             )
 
+    def test_probe_reports_missing_claude_hook_dependency(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            home = root / "home"
+            state = root / "state"
+            settings = home / ".claude" / "settings.json"
+            settings.parent.mkdir(parents=True)
+            settings.write_text(
+                json.dumps(
+                    {
+                        "hooks": {
+                            "PreToolUse": [
+                                {
+                                    "matcher": "Bash",
+                                    "hooks": [
+                                        {
+                                            "type": "command",
+                                            "command": '"$HOME/.claude/hooks/_python" "$HOME/.claude/hooks/guard.py"',
+                                        }
+                                    ],
+                                }
+                            ]
+                        }
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            manager = harnessctl.HarnessManager(
+                ROOT, home=home, state_root=state, machine="mac-main"
+            )
+            manager.install(replace=True, retire_legacy=True, dry_run=False)
+            failures = manager.probe()
+            self.assertTrue(any("guard.py" in failure for failure in failures))
+            self.assertTrue(any("_python" in failure for failure in failures))
+
     def test_git_transport_is_fast_forward_only_and_refuses_dirty_tree(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

@@ -8,6 +8,7 @@ import datetime as dt
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,32 @@ def parse_semantic_version(text: str) -> tuple[int, int, int] | None:
     if not match:
         return None
     return tuple(int(part) for part in match.groups())
+
+
+def missing_local_command_paths(command: str, home: Path) -> list[Path]:
+    """Return missing explicit local files referenced by a shell command."""
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return []
+    missing: list[Path] = []
+    for token in tokens:
+        expanded = token.replace("${HOME}", str(home)).replace("$HOME", str(home))
+        if expanded.startswith("~/"):
+            expanded = str(home / expanded[2:])
+        candidate = Path(expanded)
+        if not candidate.is_absolute():
+            continue
+        if not (
+            "$HOME" in token
+            or "${HOME}" in token
+            or candidate.suffix.lower() in {".py", ".sh", ".ps1"}
+            or candidate.name == "_python"
+        ):
+            continue
+        if not candidate.exists() and candidate not in missing:
+            missing.append(candidate)
+    return missing
 
 
 class HarnessManager:
@@ -454,6 +481,18 @@ class HarnessManager:
                         )
                 except subprocess.TimeoutExpired:
                     failures.append("claude statusLine command timed out after 5 seconds")
+        for event, groups in claude_settings.get("hooks", {}).items():
+            for group in groups if isinstance(groups, list) else []:
+                if not isinstance(group, dict):
+                    continue
+                for hook in group.get("hooks", []):
+                    if not isinstance(hook, dict) or hook.get("type") != "command":
+                        continue
+                    command = hook.get("command")
+                    if not isinstance(command, str):
+                        continue
+                    for path in missing_local_command_paths(command, self.home):
+                        failures.append(f"claude {event} hook references missing {path}")
         bad = [row for row in self.audit() if row["status"] not in GOOD_STATUSES]
         failures.extend(f"{row['target']}/{row['name']}={row['status']}" for row in bad)
         if check_binaries:
