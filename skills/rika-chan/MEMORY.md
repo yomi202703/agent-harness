@@ -26,3 +26,9 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - file watcherは `/api/treeevents` と `watchTreeDir` のSSE 1本で最深directoryを追う。
 - 実server依存のE2Eはgate外でChrome CDPを使う。server/templateを変えたら `:8090` と開いているbrowser tabをreloadする。
 - 刺し送信は自originのbase、刺しcard生成は `__ivyOpenStrikeCard` を辿る。
+
+## maintenance gates
+
+- runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
+- このrepoは独立skill群の集合でrootのPython/Node manifestを持たない。deadcode検出器は候補抽出に使い、HTTP handler、parser callback、unittest lifecycleはframework到達点として保持する。
+- Yolo helperは一時git repoから `sdd-workspace`、`task-brief`、`review-package` を順に実行すると副作用をrepo外へ隔離して検証できる。

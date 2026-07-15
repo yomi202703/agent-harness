@@ -101,7 +101,7 @@
 # 書ける範囲の制限: /save は ROOT 配下に実在する .md のみ。/api/savefile は HOME 全体の実在テキスト
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
 import http.server, json, hashlib, os, sys, urllib.parse, urllib.request
-import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, signal, html as htmllib
+import subprocess, re, base64, time, mimetypes, difflib, shutil, socket, glob, zipfile, html as htmllib
 import threading, struct                                # WS フレームの組み立て(PTY 本体は terminal.py)
 import secrets, hmac, atexit                            # 端末の token 認証 + shutdown
 import fnmatch                                          # .ivyignore の glob 照合
@@ -132,10 +132,7 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 TPL_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(TPL_DIR)
 CANON = os.path.join(TPL_DIR, "strike-layer.js")
-# 完了 glow は server 側の配線を持たない(2026-07-15)── 端末が鳴らすベル(BEL)を client の xterm が
-# onBell で拾ってタブを光らせる。旧配線(claude を --settings 付きで起動 → hook が state file → /api/termstate
-# を poll)は ivy 自身が claude の起動を所有する時しか効かず、端末の素シェル化で全滅した。ベルは誰がどう
-# 起動したかに依存しない(decisions 2026-07-15「完了 glow は端末ベルで拾う」)。
+# 完了 glow は端末が鳴らすベル(BEL)を client の xterm が onBell で拾って表示する。
 
 # ── de-tmux 端末(in-process PTY registry・templates/terminal.py)──────────────
 # 端末は tmux attach(0.29 MB/s の隘路)を退役し、この module が PTY を直に持つ(ring + render-ACK +
@@ -215,28 +212,6 @@ def ws_read_frame(rfile):
     if b1 & 0x80:
         data = bytes(data[i] ^ mask[i & 3] for i in range(ln))
     return opcode, data
-
-def reap_under_cwd(path):
-    """path 配下に cwd を張ったまま生き残る process を SIGTERM する。worktree 削除の前に呼ぶ
-    ── worker が worktree 内で立てた ivy-serve.py 等が、削除後も消えたディレクトリを配信し
-    続けポートを食う漏れの封じ(bugs/2026-07-10)。lsof は一致0件で非0終了する ── 握り潰す。"""
-    try:
-        out = subprocess.run(["lsof", "-nP", "-w", "-a", "-d", "cwd", "+D", path],
-                             capture_output=True, text=True, timeout=10).stdout
-    except Exception:
-        out = ""
-    pids, killed = set(), []
-    for line in out.splitlines()[1:]:               # ヘッダ行を捨てる
-        parts = line.split()
-        if len(parts) >= 2 and parts[1].isdigit():
-            pids.add(int(parts[1]))
-    for pid in pids:
-        try:
-            os.kill(pid, signal.SIGTERM)
-            killed.append(pid)
-        except ProcessLookupError:
-            pass
-    return killed
 
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]

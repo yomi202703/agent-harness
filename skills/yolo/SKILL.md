@@ -20,7 +20,7 @@ Run an approved plan to verified completion with a fresh implementer for each ta
 2. Read the plan once. Extract global constraints and scan for contradictions between tasks, constraints, and review requirements.
 3. Present all plan contradictions as one batched owner question. If none exist, continue without a check-in.
 4. Read [references/using-git-worktrees.md](references/using-git-worktrees.md) and establish or confirm isolation.
-5. Record the branch merge base and create the durable workspace with `scripts/sdd-workspace <repo-root> <plan-file>`.
+5. Record the branch merge base and create the durable workspace with `scripts/sdd-workspace` from the target repo.
 6. Create one ledger entry per task: `id / status / owner / brief / report / base / head / validation / review`.
 
 ## File handoffs

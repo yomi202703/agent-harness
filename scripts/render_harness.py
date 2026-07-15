@@ -22,9 +22,6 @@ CODEX_ADAPTER = ROOT / "harness" / "global" / "codex-adapter.md"
 GENERATED_AGENTS = ROOT / "harness" / "generated" / "AGENTS.md"
 CLAUDE_AGENTS = ROOT / "harness" / "agents" / "claude"
 CODEX_AGENTS = ROOT / "harness" / "agents" / "codex"
-HOOKS_CONFIG = ROOT / "harness" / "config" / "hooks.toml"
-MCP_CONFIG = ROOT / "harness" / "config" / "mcp.toml"
-MACHINES = ROOT / "harness" / "machines"
 SECRET_PATTERN = re.compile(
     r"(?i)(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{12,}|bearer\s+[a-z0-9._-]{12,}|-----BEGIN [A-Z ]+PRIVATE KEY-----)"
 )

@@ -131,9 +131,6 @@ def esc(s):
 
 # categorical スロット(CSS 変数名)。役割: cache_read=控えめ青, output=aqua accent
 C_CR, C_OUT, C_CW, C_IN = "--c1", "--c2", "--c3", "--c4"
-MODEL_SLOT = {"claude-opus-4-8": "--c1", "claude-fable-5": "--c2",
-              "claude-haiku-4-5-20251001": "--c3", "claude-haiku-4-5": "--c3",
-              "claude-sonnet-5": "--c4", "claude-opus-4-7": "--c5"}
 
 
 def stacked_bar(parts, width=680, h=30):
