@@ -11,7 +11,7 @@ These apply across every repository. A repo's own CLAUDE.md adds repo-specific d
 
 ## Documentation governance
 
-When a repo keeps working docs, give them four roles and do not blur them:
+When a repo keeps working docs, give them separate roles and do not blur them. The first four are core; the rest are optional, and a repo takes one only when it needs it. The 5th role, narrative, is repo-local and defined under the view layer below, which is why this list skips from archive to the 6th:
 
 - TODO = future / execution queue. Single source of truth for what is next. Two states only: Active (actionable now, ranked P0 to P2) and Deferred (blocked; each item MUST name the concrete trigger that unblocks it, e.g. "[data X arrives]", "[owner decides]"). One line per item; rationale lives in decisions, never here. Delete when done.
 - STATUS = current snapshot. Rewritten each session. Keep it short.
