@@ -380,7 +380,6 @@
            サイドバー開閉 ☰ は常設 ── 閉じると ✕ もサイドバーごと消えて ⌘B しか無く再表示できなく
            なる不具合(owner 2026-07-14)の恒久 affordance。閉じている時でも押せる。 -->
       <button type="button" id="sideToggle" class="rescan-btn" title="サイドバー開閉(⌘B)">☰</button>
-      <button type="button" id="pickFolderBtn" class="rescan-btn" title="Finder でフォルダを開く(そのフォルダを Files の根にする)">📂 Finderを開く</button>
     </div>
     <div class="top-actions">
       <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
@@ -398,7 +397,6 @@
       <div class="pane-head">
         <span class="pane-title">フォルダ</span>
         <span style="flex:1"></span>
-        <!-- Finder ボタンはヘッダの「📂 Finderを開く」へ移設(owner 2026-07-13)。ここは閉じるだけ。 -->
         <button type="button" id="leftCollapse" class="collapse-btn" title="閉じる(⌘B)">✕</button>
       </div>
       <!-- Repos ツリーは撤去(owner 刺し 2026-07-08「repos部分は完全にいらない」)── repo 切替そのものも
@@ -1879,26 +1877,7 @@
     });
   }
 
-  /* Finder でフォルダを開く(owner 2026-07-13「finder を表示して選べる方がありがたい」)── OS の native
-     ダイアログ(server /api/pickfolder = osascript choose folder)で選び、そのフォルダを Files ツリーの
-     根にする(marker 非依存)。repo 切替の撤去(2026-07-15)で select への option 追加は消え、
-     ツリーの根を差し替えるだけになった。 */
-  function openFolderRoot(path){
-    loadRoot(path);
-  }
-  document.getElementById('pickFolderBtn').addEventListener('click', function(){
-    var cr = treeRoot || '';   // 今のツリー根から開く(旧: 選択中 repo)
-    fetch('/api/pickfolder' + (cr ? '?start=' + encodeURIComponent(cr) : ''))
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        if (j.cancelled) return;
-        if (j.error){ toast('フォルダ選択に失敗: ' + j.error); return; }
-        if (j.path) openFolderRoot(j.path);
-      })
-      .catch(function(){ toast('Finder ダイアログを出せない'); });
-  });
-
-  /* ── 左バー: Files(遅延ツリー、ルート = 既定 HOME・IVY_ROOT か Finder 選択で差し替え)── */
+  /* ── 左バー: Files(遅延ツリー、ルート = 既定 HOME・IVY_ROOT で差し替え)── */
   var filesTreeEl = document.getElementById('filesTree');
   function joinPath(base, name){ return base.replace(/\/+$/, '') + '/' + name; }
 

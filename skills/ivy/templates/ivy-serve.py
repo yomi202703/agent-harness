@@ -33,8 +33,6 @@
 #                               で partial を返す ── 空にしない)。中身の検索は端末で rg を打つ
 #                               (owner 裁定 2026-07-15 ── 旧全文 grep は HOME 既定で必ず 8s timeout し
 #                               ゼロ件を返していた)
-#   GET  /api/pickfolder?start= macOS native の folder 選択(osascript choose folder)を出し、選んだ
-#                               POSIX path を返す({"path"} / cancel は {"cancelled":true})
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
@@ -892,30 +890,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                 "walked": len(names), "truncated": truncated,
                                 "total": len(hits)})
 
-    def _api_pickfolder(self, qs):
-        # macOS native の folder 選択には osascript の Finder picker を使う。
-        # ダイアログを出す(owner 2026-07-13「finder を表示して選べる方がありがたい」)。ThreadingHTTPServer
-        # なので選択中も他リクエストは生きる。返した path は呼び手が Files ツリーの根にする。
-        start = qs.get("start", [""])[0]
-        real = os.path.realpath(start) if start else HOME
-        if not os.path.isdir(real):
-            real = HOME
-        # AppleScript 文字列に埋める前に " をエスケープ(パスに " は稀だが安全側)
-        loc = real.replace("\\", "\\\\").replace('"', '\\"')
-        # with invisibles = 隠しフォルダ(.claude 等)も native ダイアログに出す(owner 2026-07-13)。
-        script = ('POSIX path of (choose folder with prompt "ivy: 開くフォルダを選ぶ" '
-                  'default location POSIX file "' + loc + '" with invisibles)')
-        try:
-            out = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=180)
-        except Exception as e:
-            return self._json(200, {"error": str(e)})
-        if out.returncode != 0:                       # cancel は -128(returncode 1)
-            return self._json(200, {"cancelled": True})
-        path = out.stdout.strip().rstrip("/")
-        if not path:
-            return self._json(200, {"cancelled": True})
-        return self._json(200, {"path": path})
-
     def _vendor_static(self, sub, rest):
         # vendored 資産(SKILL_DIR/vendor/<sub>)の静的配信。monaco = no-build AMD loader が
         # loader.js / editor.main を、xterm = <script> が xterm.js / addon-*.js / xterm.css を fetch。
@@ -965,16 +939,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._serve_workbench()
         if parsed.path == "/workbench.html":
             return self._serve_workbench()
-        # /<repo名>(その repo を既定に開く workbench)は 2026-07-15 に退役 ── repo 切替そのものが
-        # 消えた(owner「開く repo を変える機能は必要がない」)。ツリーは常に HOME 根で、Files が全部を見せる。
-        # 旧 URL は / へ 302 で流す ── owner のブックマークは /ivy(decisions 2026-07-08)なので、
-        # 黙って 404 にせず窓へ着地させる。拡張子つき(静的配信)は対象外。
-        if re.fullmatch(r"/[A-Za-z0-9._-]+", parsed.path) and "." not in parsed.path[1:]:
-            self.send_response(302)
-            self.send_header("Location", "/")
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
         if parsed.path == "/api/scan":
             return self._json(200, {"servers": scan_servers()})
         if parsed.path == "/api/repos":
@@ -995,8 +959,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_outline(qs)
         if parsed.path == "/api/lint":
             return self._api_lint(qs)
-        if parsed.path == "/api/pickfolder":
-            return self._api_pickfolder(qs)
         if parsed.path.startswith("/vendor/monaco/"):
             return self._vendor_static("monaco", parsed.path[len("/vendor/monaco/"):])
         if parsed.path.startswith("/vendor/xterm/"):
@@ -1026,6 +988,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return self._json(404, {"error": "not a repo .md"})
             data = open(path, "rb").read()
             return self._json(200, {"content": data.decode("utf-8"), "sha": sha12(data)})
+        # /<repo名>(その repo を既定に開く workbench)は 2026-07-15 に退役 ── repo 切替そのものが
+        # 消えた(owner「開く repo を変える機能は必要がない」)。ツリーは常に HOME 根で、Files が全部を見せる。
+        # 旧 URL は / へ 302 で流す ── owner のブックマークは /ivy(decisions 2026-07-08)なので、
+        # 黙って 404 にせず窓へ着地させる。拡張子つき(静的配信)は対象外。
+        # 明示 route の後に置く ── 先に置くと /file 等の1セグメント口を飲む(bugs/2026-07-16)。
+        if re.fullmatch(r"/[A-Za-z0-9._-]+", parsed.path) and "." not in parsed.path[1:]:
+            self.send_response(302)
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         return super().do_GET()
 
     def _view_path(self, raw_name):
