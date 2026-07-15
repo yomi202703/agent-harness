@@ -1,9 +1,8 @@
 /* ivy:ivy-term ── in-page xterm.js 端末(canonical 単一ソース)。
-   VS Code / Cursor と同じ設計: xterm.js を workbench が in-page で所有し、/api/termws の
-   WebSocket が PTY を配る。旧 ttyd + 別オリジン iframe を退役(2026-07-14)。
+   xterm.js を workbench が in-page で所有し、/api/termws の WebSocket が PTY を配る。
    window.IvyTerm.mount(el, {name, cwd, claude}) が端末を貼り handle({dispose,fit,term,ws})を返す。
    claude=true は宣言的 workspace 端末で server に初回1回の `claude` spawn を要求する(/api/termws?claude=1)。
-   workbench の中央 term タブと ADE の terminal ペイン/floating が共用する(手写しコピー禁止)。
+   workbench の term タブが使う。手写しコピーは禁止。
 
    transport(de-tmux ── server と byte 単位で対になる。片側だけ変えない):
    - 出力(binary): [8B BE u64 startOffset][payload]。renderedThrough = startOffset + payload 長を
@@ -53,7 +52,7 @@
     return _ready;
   }
 
-  // ivy の暗い面に寄せた端末テーマ(ADE token 近似の黒基調・詳細は view-style/design には縛られない)。
+  // ivy の暗い面に寄せた端末テーマ。view-style/design には縛られない。
   var THEME = {
     background: '#0b0e14', foreground: '#c8ccd4', cursor: '#c8ccd4', cursorAccent: '#0b0e14',
     selectionBackground: '#33415588',

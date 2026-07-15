@@ -1,9 +1,6 @@
-"""In-process PTY 端末 transport ── tmux を退役させる(2026-07-15)。
+"""In-process PTY 端末 transport。
 
-真実(process と scrollback)は host が持つ、という orca 由来の原則はそのまま。変えたのは
-その真実の置き場所だけ: tmux session → この module の TerminalSession。tmux attach を挟むと
-実測 0.29 MB/s(burst で詰まる ~255x の隘路)なので、PTY を自前で持って ring と send-queue を
-直に回す。
+process と scrollback は host の TerminalSession が持つ。PTYを直接所有し、ringとsend-queueを回す。
 
 所有範囲はここまで ── PTY の生死・ring・credit つき配送。HTTP/WebSocket の framing・JSON・
 auth は呼び手(ivy-serve.py)の持ち物で、こちらは触らない。呼び手は接続スレッドから

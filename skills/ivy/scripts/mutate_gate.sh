@@ -5,7 +5,7 @@
 # LLM 生成テストは現在の挙動をそのまま assert してカバレッジは稼ぐが欠陥を検出しない(沈黙失敗)のが実測の失敗モード。
 # それを殴る唯一の信号が変異スコア: わざと1箇所壊した source でテストが fail するか(=変異体を殺せるか)。
 # repro_gate.sh の反転 ── あちらは「未改変 base で PoC が再現するか」、こちらは「変異させた source でテストが落ちるか」。
-# triage_gate.sh(repo の green gate = 回帰)とは別物・両者 AND で回収可否を判断する。
+# repo の green gate(`sh .ivy/gate.sh`)とは別物・両者 AND で回収可否を判断する。
 #
 # 引数:
 #   worktree    worker の隔離 worktree(テストと対象 source がここにある)

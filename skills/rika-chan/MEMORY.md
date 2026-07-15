@@ -15,16 +15,12 @@ main が走行前に読み、走行後に repo 固有の発見を書き足す横
 - session 途中で「実装→撤去」した機能は STATUS の achievement 行と削除済みテスト参照が stale で残る(例 2026-07-14 Phase4 検索拡張:トグル/glob/置換を実装後に owner「全文検索だけで十分」で撤去)。doc-sync は STATUS の該当行を「実装→撤去(commit)」へ書き換え+削除テスト参照を消す。code 側の dangling シンボル/orphan CSS/id は撤去 id と CSS クラスをまとめて grep すると 0 件確認が速い。
 - Files ツリーは 2026-07-14 に VS Code 化(move/copy/delete/rename移動/gitstatus/filelog/import/outline/lint + クリップボード/preview タブ/Outline/Timeline/問題)。API 契約は ivy-serve.py 冒頭・client は workbench.html ツリー節が canonical。e2e = tests/e2e_tree.mjs(gate 外・実 Chrome CDP)。
 
-## orca gap 実装(2026-07-14)の新規 touchpoint(ivy)
-- AI Vault-lite: server.ts readTranscript(GET /transcript から切り出した共有関数)+ writeVault/vaultList/vaultDetail + GET /vault・/vault/<handle>。UI = workbench.html openVault(Workers 節 🗄・自己完結 overlay)。data = ~/.ivy-ade/vault/(repo 外・gitignore)。
+## ivy の現行 touchpoint
 - file watcher: ivy-serve /api/treeevents(_api_viewevents の dir 版・scandir 1s poll)+ workbench watchTreeDir(SSE 常に1本=最深 dir 追従・HTTP/1.1 接続上限対策)。
-- Ports: daemon POST /portkill(detectPorts 帰属分のみ・非帰属 403)+ workbench renderPorts(Ports 節)。detectPorts(server.ts:457)は既に tmux→ps→lsof の強い scanner ── GAP 分析の「scanner 無し」は誤り、次回も惑わされない。
-- 自己健全化: server.ts の single-instance lock(DAEMON_PID 生存 preflight + server.on('error') EADDRINUSE)+ stall/heap probe。ivy-serve __main__ も bind EADDRINUSE を clean exit。
-- 新 e2e(gate 外・実 Chrome CDP): tests/e2e_vault.mjs・e2e_watch.mjs・e2e_ports.mjs。
-- ADE daemon(server.ts)は route 一覧の契約 doc が無い(冒頭コメントは客の列挙のみ)── 新 daemon route の記録先は architecture.md(ivy-serve.py 冒頭は :8090 の口のみ)。
-- ~/.claude は単一 git tree ── ivy から `git status` すると他 skill(例 grill)の並走 session の WIP も見える。rika-chan の commit にそれを混ぜない(自分の hunk だけ)。
+- 実 server 依存の e2e は gate 外で Chrome CDP を使う。
+- agent-harness は単一 git tree。並走 session の WIP を rika-chan の commit に混ぜず、自分の hunk だけを扱う。
 
 ## 参照経路
-- workbench.html: 刺し送信 = 自 origin(line ~1957-2002 base())/ 刺しカード生成 = __ivyOpenStrikeCard / keybind handler ~1641 / empty-hint ~1154。
+- workbench.html: 刺し送信 = 自 origin の base()/ 刺しカード生成 = __ivyOpenStrikeCard。
 - 器の不変条件・API 契約・四役置き場は skills/ivy/CLAUDE.md が一次。
 - leak_scan.sh = ~/.claude/skills/rika-chan/reference/leak_scan.sh(--tracked で全数）。

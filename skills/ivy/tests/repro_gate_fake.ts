@@ -36,8 +36,8 @@ try {
 
   const mkWt = (name: string) => {
     const d = path.join(root, name)
-    git(repo, 'worktree', 'add', '-q', '-b', `ade/${name}`, d, 'HEAD')
-    git(d, 'config', `branch.ade/${name}.base`, base) // ivy が worktree 生成時に焼く base
+    git(repo, 'worktree', 'add', '-q', '-b', `worker/${name}`, d, 'HEAD')
+    git(d, 'config', `branch.worker/${name}.base`, base) // harness が worktree 生成時に焼く base
     return d
   }
   const run = (wt: string) => spawnSync('sh', [gate, wt, 'poc.mjs', 'node poc.mjs'], { encoding: 'utf8' })
@@ -76,7 +76,7 @@ try {
 
   // 6. base_ref 未解決: poc はあるが branch.<b>.base 未設定 かつ 第4引数なし → GATE error(base_ref 未解決)・exit 2
   const w6 = path.join(root, 'nobase')
-  git(repo, 'worktree', 'add', '-q', '-b', 'ade/nobase', w6, 'HEAD') // mkWt と違い base config を焼かない
+  git(repo, 'worktree', 'add', '-q', '-b', 'worker/nobase', w6, 'HEAD') // mkWt と違い base config を焼かない
   writeFileSync(path.join(w6, 'poc.mjs'), POC) // poc_path 存在チェック(step 5 の分岐)を通す
   const r6 = run(w6)
   assert(r6.status === 2 && /GATE: error \(base_ref 未解決/.test(r6.stdout),

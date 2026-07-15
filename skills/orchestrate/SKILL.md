@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: >-
-  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して Claude の subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。ADE は使わない。
+  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。
 ---
 
 # Orchestrate

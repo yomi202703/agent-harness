@@ -20,7 +20,14 @@
 #                               (各 view に gen_ok = 刺し層が canonical と同世代か)
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
 #                               (各 view に gen_ok 同上)
-#   GET  /api/ls?path=<abs>     HOME 配下のディレクトリ一覧(隠しは .lavish/.ivy/.claude のみ表示)
+#   GET  /api/ls?path=<abs>[&root=<abs>][&showhidden=1]  HOME 配下のディレクトリ一覧。隠しファイルも
+#                               全部出す(OS の隠し属性では隠さない)。<root>/.ivyignore に一致する物だけ
+#                               落とす ── root 省略時は path 自身を根とみなす。showhidden=1 で隠した物も
+#                               返し {"hidden":true} を付ける(左サイドバーの選択モード用)。
+#   GET  /api/ivyignore?root=<abs>       <root>/.ivyignore の中身 {"root","path","content"}(無ければ "")
+#   POST /api/ivyignore         {root, content}=全文置換 / {root, hide:[abs], unhide:[abs]}=最小編集。
+#                               hide/unhide は UI が書いた "/rel" 行だけを足す/消す ── 人が手で書いた
+#                               パターン(*.log 等)や注釈には触らない(人の記述を UI が壊さない)。
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /api/treeevents?path=<dir>  SSE: その dir 直下の署名(name+mtime+size)を1s poll し変化で
 #                               `event: change` を押す(Files ツリーのライブ反映・_api_viewevents の dir 版)
@@ -134,7 +141,7 @@ CANON = os.path.join(TPL_DIR, "strike-layer.js")
 
 # ── de-tmux 端末(in-process PTY registry・templates/terminal.py)──────────────
 # 端末は tmux attach(0.29 MB/s の隘路)を退役し、この module が PTY を直に持つ(ring + render-ACK +
-# generation fence・plan detmux-terminal)。2026-07-15 の ADE 退役で ade-* 分岐も消え、経路は1本
+# generation fence・plan detmux-terminal)。経路は1本
 # (ivy に tmux/ttyd への依存は無い)。
 sys.path.insert(0, TPL_DIR)
 from terminal import TerminalManager                    # noqa: E402
@@ -691,7 +698,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _serve_workbench(self, scope=None):
         # scope = {"name","path"} ── /<repo名> で入った時。workbench に焼き込み、repo セレクトを封じる。
-        # mode = "ade" ── /ade で入った時。IVY(注記)面を出さず ADE 全画面で起動しトグルを消す。
         wb_path = os.path.join(TPL_DIR, "workbench.html")
         try:
             with open(wb_path, "rb") as f:
@@ -713,8 +719,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             data = html.encode("utf-8")
         tpl_dir = TPL_DIR
         # Monaco ローダーも canonical 単一ソースから配信時展開(strike-layer と同型)。
-        # window.IvyMonaco を1回だけ定義 ── workbench の file/code タブが使う。ADE 画面より前に
-        # 置く(ADE の diff ビューがこれへ委譲するため・2026-07-15 に ADE から救出)。
+        # window.IvyMonaco を1回だけ定義し、workbench の file/code タブが使う。
         try:
             with open(os.path.join(tpl_dir, "monaco-loader.js"), "r", encoding="utf-8") as f:
                 mon_js = f.read()
@@ -726,9 +731,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:monaco-loader[^>]*-->.*?<!-- /ivy:monaco-loader -->",
                           lambda _: mon_repl, html, flags=re.S)
             data = html.encode("utf-8")
-        # ADE 画面(ade-icons.js + ade-screen-*.js)の展開は 2026-07-15 の ADE 退役で撤去。
         # in-page 端末(xterm.js)も canonical 単一ソースから配信時展開(strike-layer と同型)。
-        # workbench の term タブと ADE の terminal ペインが共用する window.IvyTerm を1回だけ定義。
+        # workbench の term タブが使う window.IvyTerm を1回だけ定義。
         try:
             with open(os.path.join(tpl_dir, "ivy-term.js"), "r", encoding="utf-8") as f:
                 term_js = f.read()
@@ -762,6 +766,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(404, {"error": "not under HOME"})
         if not os.path.isdir(real):
             return self._json(400, {"error": "not a directory"})
+        # .ivyignore はツリーの根に1枚(<root>/.ivyignore)── パターンはその根からの相対で書く。
+        # client が root を渡す(省略時は path 自身を根とみなす = 単独で叩いた時も壊れない)。
+        rvals = qs.get("root")
+        root = os.path.realpath(rvals[0]) if rvals else real
+        if not (under_home(root) and os.path.isdir(root)):
+            root = real
+        rules = _ivyignore_rules(root)
+        show_hidden = qs.get("showhidden", ["0"])[0] in ("1", "true")   # 選択モードでは隠した物も出す
         try:
             names = os.listdir(real)
         except PermissionError:
@@ -769,16 +781,96 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         entries = []
         for name in names:
             # 隠しファイルも全部見せる(owner 2026-07-13「.claude 等のエンジニア側が見えない・全部見えるように」)。
+            # 「人の目から隠す」のは .ivyignore だけ(owner 2026-07-15)── OS の隠し属性では隠さない。
             full = os.path.join(real, name)
             try:
                 mtime = os.stat(full).st_mtime
             except OSError:
                 mtime = 0.0
-            entries.append({"name": name, "dir": os.path.isdir(full), "mtime": mtime})
+            is_dir = os.path.isdir(full)
+            rel = os.path.relpath(full, root)
+            hidden = bool(rules) and _ivyignore_hidden(rules, rel, is_dir)
+            if hidden and not show_hidden:
+                continue
+            e = {"name": name, "dir": is_dir, "mtime": mtime}
+            if hidden:
+                e["hidden"] = True          # 選択モードで「今 隠れている」と示すため
+            entries.append(e)
         # 並び: フォルダ先頭 → 各群を更新日時の新しい順(owner 2026-07-15「更新日付が新しい順」)。
         # 純粋な日付混在(dir/file 混ぜ)より tree の可読性を優先しフォルダは先頭に束ねる。
         entries.sort(key=lambda e: (not e["dir"], -e["mtime"]))
-        return self._json(200, {"path": real, "entries": entries})
+        return self._json(200, {"path": real, "entries": entries, "root": root,
+                                "ivyignore": bool(rules)})
+
+    def _api_ivyignore(self, qs):
+        # GET: <root>/.ivyignore の中身を返す(無ければ空)。人が IDE で直接開いて編集してもよい
+        # ── ここは UI の選択モードが使う口で、ファイルが真実(owner 裁定 2026-07-15)。
+        rvals = qs.get("root")
+        root = os.path.realpath(rvals[0]) if rvals else HOME
+        if not (under_home(root) and os.path.isdir(root)):
+            return self._json(400, {"error": "root が HOME 配下の実在ディレクトリでない"})
+        f = os.path.join(root, _IVYIGNORE)
+        try:
+            with open(f, "r", encoding="utf-8") as fh:
+                content = fh.read()
+        except OSError:
+            content = ""
+        return self._json(200, {"root": root, "path": f, "content": content})
+
+    def _api_ivyignore_save(self, length):
+        # POST {root, hide?: [abs path], unhide?: [abs path], content?: str}
+        #   content を渡せば全文置換。hide/unhide なら「その1行を足す/消す」の最小編集にする
+        #   ── 人が手で書いた注釈や順序を、UI のチェック操作で壊さないため。
+        req = self._read_body(length)
+        if not isinstance(req, dict):
+            return self._json(400, {"error": "JSON body が要る"})
+        root = os.path.realpath(req.get("root") or HOME)
+        if not (under_home(root) and os.path.isdir(root)):
+            return self._json(400, {"error": "root が HOME 配下の実在ディレクトリでない"})
+        f = os.path.join(root, _IVYIGNORE)
+        if "content" in req:
+            try:
+                with open(f, "w", encoding="utf-8") as fh:
+                    fh.write(req["content"])
+            except OSError as e:
+                return self._json(500, {"error": f"書けない: {e}"})
+            _ivyignore_cache.pop(root, None)
+            return self._json(200, {"ok": True, "path": f})
+        try:
+            with open(f, "r", encoding="utf-8") as fh:
+                lines = fh.read().split("\n")
+        except OSError:
+            lines = ["# ivy の Files ツリー/検索から隠す物(人の目から隠すだけ ── git とは無関係)",
+                     "# 書き味は .gitignore と同じ。ivy の左サイドバーの選択モードからも編集できる。",
+                     ""]
+        def rel_of(p):
+            rp = os.path.realpath(p)
+            if not (rp == root or rp.startswith(root + os.sep)):
+                return None
+            r = os.path.relpath(rp, root)
+            return ("/" + r + "/") if os.path.isdir(rp) else ("/" + r)
+        added, removed = [], []
+        for p in req.get("hide", []) or []:
+            r = rel_of(p)
+            if r and r not in lines:
+                lines.append(r)
+                added.append(r)
+        for p in req.get("unhide", []) or []:
+            r = rel_of(p)
+            if not r:
+                continue
+            # UI で隠した行(/rel 形式)だけを消す。人が手で書いた `*.log` 等のパターンには触らない
+            # ── 消したいなら人がファイルを直接編集する(UI が人の記述を勝手に消さない)。
+            if r in lines:
+                lines = [x for x in lines if x != r]
+                removed.append(r)
+        try:
+            with open(f, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(lines).rstrip("\n") + "\n")
+        except OSError as e:
+            return self._json(500, {"error": f"書けない: {e}"})
+        _ivyignore_cache.pop(root, None)
+        return self._json(200, {"ok": True, "path": f, "added": added, "removed": removed})
 
     def _api_file(self, qs):
         vals = qs.get("path")
@@ -855,7 +947,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                                 "total": len(hits)})
 
     def _api_pickfolder(self, qs):
-        # macOS native の folder 選択(osascript choose folder)── ADE の自前ブラウザでなく OS の Finder
+        # macOS native の folder 選択には osascript の Finder picker を使う。
         # ダイアログを出す(owner 2026-07-13「finder を表示して選べる方がありがたい」)。ThreadingHTTPServer
         # なので選択中も他リクエストは生きる。返した path は呼び手が Files ツリーの根にする。
         start = qs.get("start", [""])[0]
@@ -913,9 +1005,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    # ── ADE proxy ──
     # daemon は session を跨いで生きる常駐(view server と同格)。落ちていれば detached で
-    # 立て直してから中継する ── orca の production-launcher(fork+unref)の翻訳。
+    # 立て直してから中継する。
     # 注意: strikes watcher の「nohup 切り離し禁止」は exit=通知 パターンの話で、
     # 常駐 server には当たらない(ivy-serve 自身と同じ扱い)。
     def do_GET(self):
@@ -924,7 +1015,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
         if parsed.path == "/":
             # index(repo カード一覧)は退役(owner 2026-07-13「この画面もう要らない」)── 全 repo は
-            # workbench から辿れ(~ ホーム全体 / Finder / Files)、ADE も統合済み。/ は workbench に直行。
+            # workbench から ~ ホーム全体 / Finder / Files を辿れる。/ は workbench に直行。
             return self._serve_workbench()
         if parsed.path == "/workbench.html":
             return self._serve_workbench()
@@ -941,6 +1032,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(200, {"repos": find_repos()})
         if parsed.path == "/api/ls":
             return self._api_ls(qs)
+        if parsed.path == "/api/ivyignore":
+            return self._api_ivyignore(qs)
         if parsed.path == "/api/file":
             return self._api_file(qs)
         if parsed.path == "/api/search":
@@ -1104,7 +1197,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _api_termws(self, qs):
         # WebSocket で in-page xterm.js に PTY を配る。接続スレッドがここに常駐する。
-        # 端末は de-tmux 一本(in-process PTY registry)── ade-* 分岐は 2026-07-15 の ADE 退役で撤去。
+        # 端末は in-process PTY registry の1経路に揃える。
         name = qs.get("name", ["main"])[0]
         if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
             return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
@@ -1892,6 +1985,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_import(length)
         if path == "/api/savefile":
             return self._api_savefile(length)
+        if path == "/api/ivyignore":
+            return self._api_ivyignore_save(length)
         if path == "/api/trash":
             return self._api_trash(length)
         if path == "/api/delete":
@@ -1907,7 +2002,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return self._json(404, {"error": "unknown endpoint"})
 
 if __name__ == "__main__":
-    # single-instance(自己健全化・orca gap 実装 2026-07-14): 既に :PORT が居れば静かに譲る。
+    # single-instance: 既に :PORT が居れば静かに譲る。
     # serve.sh も LISTEN を見るが、python を直起動した時に traceback でなく1行で落ちるための保険。
     try:
         httpd = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)

@@ -9,22 +9,22 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 Guide completion of development work by presenting clear options and handling chosen workflow.
 
-**Core principle:** Verify tests → Detect environment → Present options → Execute choice → Clean up.
+Core principle: Verify tests → Detect environment → Present options → Execute choice → Clean up.
 
-**Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
+Announce at start: "I'm using the finishing-a-development-branch skill to complete this work."
 
 ## The Process
 
 ### Step 1: Verify Tests
 
-**Before presenting options, verify tests pass:**
+Before presenting options, verify tests pass:
 
 ```bash
 # Run project's test suite
 npm test / cargo test / pytest / go test ./...
 ```
 
-**If tests fail:**
+If tests fail:
 ```
 Tests failing (<N> failures). Must fix before completing:
 
@@ -35,11 +35,11 @@ Cannot proceed with merge/PR until tests pass.
 
 Stop. Don't proceed to Step 2.
 
-**If tests pass:** Continue to Step 2.
+If tests pass: Continue to Step 2.
 
 ### Step 2: Detect Environment
 
-**Determine workspace state before presenting options:**
+Determine workspace state before presenting options:
 
 ```bash
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)
@@ -65,7 +65,7 @@ Or ask: "This branch split from main - is that correct?"
 
 ### Step 4: Present Options
 
-**Normal repo and named-branch worktree — present exactly these 4 options:**
+Normal repo and named-branch worktree : present exactly these 4 options:
 
 ```
 Implementation complete. What would you like to do?
@@ -78,7 +78,7 @@ Implementation complete. What would you like to do?
 Which option?
 ```
 
-**Detached HEAD — present exactly these 3 options:**
+Detached HEAD : present exactly these 3 options:
 
 ```
 Implementation complete. You're on a detached HEAD (externally managed workspace).
@@ -90,7 +90,7 @@ Implementation complete. You're on a detached HEAD (externally managed workspace
 Which option?
 ```
 
-**Don't add explanation** - keep options concise.
+Don't add explanation - keep options concise.
 
 ### Step 5: Execute Choice
 
@@ -101,7 +101,7 @@ Which option?
 MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
 cd "$MAIN_ROOT"
 
-# Merge first — verify success before removing anything
+# Merge first : verify success before removing anything
 git checkout <base-branch>
 git pull
 git merge <feature-branch>
@@ -125,17 +125,17 @@ git branch -d <feature-branch>
 git push -u origin <feature-branch>
 ```
 
-**Do NOT clean up worktree** — user needs it alive to iterate on PR feedback.
+Do NOT clean up worktree : user needs it alive to iterate on PR feedback.
 
 #### Option 3: Keep As-Is
 
 Report: "Keeping branch <name>. Worktree preserved at <path>."
 
-**Don't cleanup worktree.**
+Don't cleanup worktree.
 
 #### Option 4: Discard
 
-**Confirm first:**
+Confirm first:
 ```
 This will permanently delete:
 - Branch <name>
@@ -160,7 +160,7 @@ git branch -D <feature-branch>
 
 ### Step 6: Cleanup Workspace
 
-**Only runs for Options 1 and 4.** Options 2 and 3 always preserve the worktree.
+Only runs for Options 1 and 4. Options 2 and 3 always preserve the worktree.
 
 ```bash
 GIT_DIR=$(cd "$(git rev-parse --git-dir)" 2>/dev/null && pwd -P)
@@ -168,9 +168,9 @@ GIT_COMMON=$(cd "$(git rev-parse --git-common-dir)" 2>/dev/null && pwd -P)
 WORKTREE_PATH=$(git rev-parse --show-toplevel)
 ```
 
-**If `GIT_DIR == GIT_COMMON`:** Normal repo, no worktree to clean up. Done.
+If `GIT_DIR == GIT_COMMON`: Normal repo, no worktree to clean up. Done.
 
-**If worktree path is under `.worktrees/` or `worktrees/`:** Superpowers created this worktree — we own cleanup.
+If worktree path is under `.worktrees/` or `worktrees/`: Superpowers created this worktree : we own cleanup.
 
 ```bash
 MAIN_ROOT=$(git -C "$(git rev-parse --git-common-dir)/.." rev-parse --show-toplevel)
@@ -179,7 +179,7 @@ git worktree remove "$WORKTREE_PATH"
 git worktree prune  # Self-healing: clean up any stale registrations
 ```
 
-**Otherwise:** The host environment (harness) owns this workspace. Do NOT remove it. If your platform provides a workspace-exit tool, use it. Otherwise, leave the workspace in place.
+Otherwise: The host environment (harness) owns this workspace. Do NOT remove it. If your platform provides a workspace-exit tool, use it. Otherwise, leave the workspace in place.
 
 ## Quick Reference
 
@@ -192,37 +192,37 @@ git worktree prune  # Self-healing: clean up any stale registrations
 
 ## Common Mistakes
 
-**Skipping test verification**
-- **Problem:** Merge broken code, create failing PR
-- **Fix:** Always verify tests before offering options
+Skipping test verification
+- Problem: Merge broken code, create failing PR
+- Fix: Always verify tests before offering options
 
-**Open-ended questions**
-- **Problem:** "What should I do next?" is ambiguous
-- **Fix:** Present exactly 4 structured options (or 3 for detached HEAD)
+Open-ended questions
+- Problem: "What should I do next?" is ambiguous
+- Fix: Present exactly 4 structured options (or 3 for detached HEAD)
 
-**Cleaning up worktree for Option 2**
-- **Problem:** Remove worktree user needs for PR iteration
-- **Fix:** Only cleanup for Options 1 and 4
+Cleaning up worktree for Option 2
+- Problem: Remove worktree user needs for PR iteration
+- Fix: Only cleanup for Options 1 and 4
 
-**Deleting branch before removing worktree**
-- **Problem:** `git branch -d` fails because worktree still references the branch
-- **Fix:** Merge first, remove worktree, then delete branch
+Deleting branch before removing worktree
+- Problem: `git branch -d` fails because worktree still references the branch
+- Fix: Merge first, remove worktree, then delete branch
 
-**Running git worktree remove from inside the worktree**
-- **Problem:** Command fails silently when CWD is inside the worktree being removed
-- **Fix:** Always `cd` to main repo root before `git worktree remove`
+Running git worktree remove from inside the worktree
+- Problem: Command fails silently when CWD is inside the worktree being removed
+- Fix: Always `cd` to main repo root before `git worktree remove`
 
-**Cleaning up harness-owned worktrees**
-- **Problem:** Removing a worktree the harness created causes phantom state
-- **Fix:** Only clean up worktrees under `.worktrees/` or `worktrees/`
+Cleaning up harness-owned worktrees
+- Problem: Removing a worktree the harness created causes phantom state
+- Fix: Only clean up worktrees under `.worktrees/` or `worktrees/`
 
-**No confirmation for discard**
-- **Problem:** Accidentally delete work
-- **Fix:** Require typed "discard" confirmation
+No confirmation for discard
+- Problem: Accidentally delete work
+- Fix: Require typed "discard" confirmation
 
 ## Red Flags
 
-**Never:**
+Never:
 - Proceed with failing tests
 - Merge without verifying tests on result
 - Delete work without confirmation
@@ -231,7 +231,7 @@ git worktree prune  # Self-healing: clean up any stale registrations
 - Clean up worktrees you didn't create (provenance check)
 - Run `git worktree remove` from inside the worktree
 
-**Always:**
+Always:
 - Verify tests before offering options
 - Detect environment before presenting menu
 - Present exactly 4 options (or 3 for detached HEAD)

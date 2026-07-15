@@ -3,7 +3,7 @@
 
 なぜ vendor:
 - ivy は no-build(バンドラを持たない)。Monaco は prebuilt な AMD 資産(min/vs)を
-  loader.js 直読みで動かせる ── ade/vendor と同じ「ディレクトリを vendor して配信」の作法に乗る。
+  loader.js 直読みで動かせる。
 - オフライン完結(CSP/ネット不通でも動く)。ivy-serve の /vendor/monaco/* が配信する。
 
 置き場: vendor/monaco/vs(本体は .gitignore ── 生成状態扱い。version 固定でいつでも再取得できる)。
@@ -55,7 +55,7 @@ def main():
                 f"- 再生成: `python3 scripts/vendor_monaco.py {VERSION}`\n"
                 f"- 配信: ivy-serve の `/vendor/monaco/*`(SKILL_DIR/vendor/monaco から)\n"
                 f"- 本体(vs/)は .gitignore ── version 固定で再取得できる生成状態扱い。\n"
-                f"- 改変禁止(逐語 vendoring)。翻訳・改造は vendor の外(ade-screen 側)で。\n"
+                f"- 改変禁止(逐語 vendoring)。翻訳・改造は vendor の外で行う。\n"
                 f"- 取り込み時点: {n} files / {size_mb:.1f} MB\n")
     print(f"done: {VS_DEST}  ({n} files, {size_mb:.1f} MB)")
     print(f"provenance: {prov}")

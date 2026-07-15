@@ -8,7 +8,7 @@
 #   ts(ISO8601) / label(作業単位・"/" で階層) / tokens(概算 output token) / source / detail
 #
 # 使い方:
-#   token_ledger.py add   --label "夜間yolo/ADE/実装" --tokens 12000 [--source main] [--detail "..."]
+#   token_ledger.py add   --label "夜間yolo/実装" --tokens 12000 [--source main] [--detail "..."]
 #   token_ledger.py report                       # label 前置きで集計(木)+ 総計
 #   token_ledger.py report --since 2026-07-08     # 日付フィルタ
 import json, os, argparse

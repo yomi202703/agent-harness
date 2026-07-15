@@ -3,7 +3,7 @@
 #
 # 芯: worker が主張したバグが「未改変の元コードで実際に再現するか」を機械で確かめる ──
 # worker がソースを編集して自作したバグを「発見」と偽るのを止める最後のオラクル(Cloudflare 方式)。
-# triage_gate.sh(repo の green gate = 回帰)とは別物・両者 AND で回収可否を判断する。
+# repo の green gate(`sh .ivy/gate.sh`)とは別物・両者 AND で回収可否を判断する。
 #
 # 引数:
 #   worktree  worker の隔離 worktree(fix と PoC がここにある)

@@ -7,7 +7,7 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
 ## 固定順
 
 1. 露出を先に止める(可逆・即効): public repo なら `gh repo edit <repo> --visibility private --accept-visibility-change-consequences`。履歴処理は落ち着いてやる。
-2. 全 WIP を commit or 退避し、tree を凍結。ADE worktree があれば adopt→cleanup で外す(attached worktree が旧 commit を握ると filter-repo が壊れる)。
+2. 全 WIP を commit or 退避し、tree を凍結。attached worktree を外すか更新する(旧 commit を握ると filter-repo が壊れる)。
 3. backup: `git bundle create <path>/backup.bundle --all`。不可逆操作の生命線。
 4. どの branch が公開面かを確認する(★今回の最大の落とし穴)。作業を feature branch でやっていると、公開 branch(origin/main)の HEAD には漏洩が残ったまま。`git ls-tree -r origin/main` で実際に漏れている branch を特定してから対象を決める。
 5. mirror clone 上で rewrite(live 共有 .git に触れず隔離): `git clone --mirror ~/.claude <mir>`。

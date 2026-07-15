@@ -2,10 +2,7 @@
    window.IvyMonaco.ready() → Promise<monaco>。AMD loader を /vendor/monaco から遅延ロード(1回だけ)。
    配信時に ivy-serve.py が <!-- ivy:monaco-loader --> マーカーへ展開する(strike-layer と同型)。
 
-   2026-07-15 に ADE(ade-screen-30-rightbar.js)から救出した。元は ADE の diff ビュー用に書かれ、
-   workbench の file/code タブが window.ADE.monacoReady() として相乗りしていた ── ivy の中核である
-   ファイル編集が ADE に依存する形で、ADE 退役の障害になっていた(_dev/plan/ade-retirement.md Phase 0)。
-   このモジュールは ADE にも workbench にも依存しない(location.origin と /vendor/monaco だけ)。
+   workbench の file/code タブから使い、location.origin と /vendor/monaco だけに依存する。
 
    資産(/vendor/monaco)が無い/読めない時は reject する ── 呼び側が fallback を持つ
    (workbench = textarea / codeRender)。 */
