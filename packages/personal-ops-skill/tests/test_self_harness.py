@@ -6,6 +6,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from contextlib import ExitStack
 from pathlib import Path
 from unittest import mock
 
@@ -1398,6 +1399,133 @@ module.rollback_application(local,key)
         self.assertTrue(retained.is_file())
         self.assertIn(b"description: new", retained.read_bytes())
 
+    def test_swap_back_failure_preserves_external_bytes_for_recovery(self):
+        proposal_path = self.write_proposal(self.proposal())
+        original_read = EXECUTOR._read_regular_nofollow
+        original_exchange = EXECUTOR._exchange_names
+        target_reads = 0
+        exchanges = 0
+
+        def race(path):
+            nonlocal target_reads
+            result = original_read(path)
+            if Path(path) == self.target.resolve() and target_reads == 0:
+                target_reads += 1
+                self.target.write_bytes(b"external-newer")
+            return result
+
+        def fail_swap_back(*args, **kwargs):
+            nonlocal exchanges
+            exchanges += 1
+            if exchanges == 2:
+                raise OSError("injected swap-back failure")
+            return original_exchange(*args, **kwargs)
+
+        with mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race), \
+             mock.patch.object(EXECUTOR, "_exchange_names", side_effect=fail_swap_back):
+            result = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+
+        reachable = [self.target.read_bytes()]
+        for candidate in self.target.parent.iterdir():
+            if candidate.is_file() and candidate != self.target:
+                reachable.append(candidate.read_bytes())
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        retained = Path(state["application"]["retained_conflict_path"])
+        reachable.append(retained.read_bytes())
+        self.assertEqual("blocked", result["status"])
+        self.assertEqual("conflict", state["application"]["phase"])
+        self.assertIn(b"external-newer", reachable)
+        self.assertIn(b"description: new", b"\n".join(reachable))
+
+    def test_exchange_failure_injections_retain_every_byte_sequence_and_recover(self):
+        scenarios = (
+            "first_exchange_fsync", "displaced_inspection", "swap_back",
+            "post_swap_fsync", "retained_write", "cleanup",
+        )
+        baseline = self.target.read_bytes()
+        candidate = baseline.replace(b"description: old", b"description: new")
+        for scenario in scenarios:
+            with self.subTest(scenario=scenario):
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+                local = self.local / scenario
+                proposal_path = self.root / f"proposal-{scenario}.json"
+                proposal_path.write_text(json.dumps(self.proposal(id=f"HPR-{scenario}")), encoding="utf-8")
+                original_read = EXECUTOR._read_regular_nofollow
+                original_exchange = EXECUTOR._exchange_names
+                original_fsync = EXECUTOR.os.fsync
+                original_atomic = EXECUTOR._atomic_bytes
+                original_cleanup = EXECUTOR._cleanup_exchange_staging
+                target_raced = False
+                exchange_count = 0
+                injected = False
+
+                def race_read(path):
+                    nonlocal target_raced, injected
+                    if (scenario == "displaced_inspection" and exchange_count == 1
+                            and ".exchange-" in Path(path).name and not injected):
+                        injected = True
+                        raise OSError("injected displaced inspection failure")
+                    result = original_read(path)
+                    if Path(path) == self.target.resolve() and not target_raced:
+                        target_raced = True
+                        self.target.write_bytes(b"external-newer")
+                    return result
+
+                def race_exchange(*args, **kwargs):
+                    nonlocal exchange_count, injected
+                    exchange_count += 1
+                    if scenario == "swap_back" and exchange_count == 2 and not injected:
+                        injected = True
+                        raise OSError("injected swap-back failure")
+                    return original_exchange(*args, **kwargs)
+
+                def race_fsync(fd):
+                    nonlocal injected
+                    if not injected and (
+                        (scenario == "first_exchange_fsync" and exchange_count == 1)
+                        or (scenario == "post_swap_fsync" and exchange_count == 2)
+                    ):
+                        injected = True
+                        raise OSError("injected post-exchange fsync failure")
+                    return original_fsync(fd)
+
+                def race_atomic(path, content, mode):
+                    nonlocal injected
+                    if scenario == "retained_write" and Path(path).name == "retained-conflict" and not injected:
+                        injected = True
+                        raise OSError("injected retained write failure")
+                    return original_atomic(path, content, mode)
+
+                def race_cleanup(path):
+                    nonlocal injected
+                    if scenario == "cleanup" and not injected:
+                        injected = True
+                        raise OSError("injected cleanup failure")
+                    return original_cleanup(path)
+
+                with ExitStack() as stack:
+                    stack.enter_context(mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race_read))
+                    stack.enter_context(mock.patch.object(EXECUTOR, "_exchange_names", side_effect=race_exchange))
+                    stack.enter_context(mock.patch.object(EXECUTOR.os, "fsync", side_effect=race_fsync))
+                    stack.enter_context(mock.patch.object(EXECUTOR, "_atomic_bytes", side_effect=race_atomic))
+                    stack.enter_context(mock.patch.object(EXECUTOR, "_cleanup_exchange_staging", side_effect=race_cleanup))
+                    try:
+                        EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+                    except OSError:
+                        pass
+
+                result = EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+                self.assertEqual("blocked", result["status"])
+                self.assertEqual("target_conflict", result["reason"])
+                reachable = [self.target.read_bytes()]
+                reachable.extend(
+                    path.read_bytes() for path in self.target.parent.iterdir()
+                    if path.is_file() and path != self.target
+                )
+                reachable.extend(path.read_bytes() for path in local.rglob("*") if path.is_file())
+                self.assertIn(b"external-newer", reachable)
+                self.assertIn(candidate, reachable)
+
     def test_post_replacement_divergence_is_durable_and_owner_can_resolve_without_overwrite(self):
         proposal_path = self.write_proposal(self.proposal())
         baseline = self.target.read_bytes()
@@ -1591,8 +1719,8 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
             original_atomic(path, content, mode)
             events.append(("bytes", str(path)))
 
-        def exchange(path, expected, content, mode):
-            original_exchange(path, expected, content, mode)
+        def exchange(path, expected, content, mode, staging_path=None):
+            original_exchange(path, expected, content, mode, staging_path)
             events.append(("exchange", str(path)))
 
         with mock.patch.object(EXECUTOR.POLICY, "atomic_json", side_effect=state_write), \
