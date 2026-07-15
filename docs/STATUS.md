@@ -8,3 +8,4 @@
 - The mac-main live runtime was transactionally cut over as group `20260715T154510-42485180`.
 - Fresh Claude and Codex processes discover global guidance. Lifecycle hooks from both clients write personal-ops telemetry.
 - Codex CLI was upgraded from `0.139.0` to `0.144.4`; the harness probe now guards that empirically required minimum.
+- Ivy provides the human workbench without the retired ADE runtime. Delegated implementation uses `orchestrate`, while `yolo` continuously executes an approved plan.
