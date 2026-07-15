@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import hashlib
 import importlib.util
@@ -32,11 +33,12 @@ EXECUTION_IGNORABLE_REASONS = {
     "malformed_evidence_ids", "malformed_evidence_rationale", "inconsistent_evidence_count",
 }
 JOURNAL_PHASES = {
-    "prepared": {"replaced", "restored_failure"},
-    "replaced": {"validated_success", "validated_failure", "restored_failure"},
-    "validated_success": {"state_written"},
-    "validated_failure": {"restored_failure", "rollback_failed"},
-    "rollback_failed": {"restored_failure"},
+    "prepared": {"replaced", "restored_failure", "conflict"},
+    "replaced": {"validated_success", "validated_failure", "restored_failure", "conflict"},
+    "validated_success": {"state_written", "conflict"},
+    "validated_failure": {"restored_failure", "rollback_failed", "conflict"},
+    "rollback_failed": {"restored_failure", "conflict"},
+    "conflict": {"restored_failure"},
     "restored_failure": {"rollback_state_written"},
     "state_written": {"report_bound"},
     "rollback_state_written": {"report_bound"},
@@ -46,6 +48,19 @@ JOURNAL_PHASES = {
     "manual_rollback_prepared": {"manual_target_restored"},
     "manual_target_restored": {"rollback_state_written"},
 }
+
+
+class TargetConflictError(RuntimeError):
+    """The pathname no longer denotes the approved baseline snapshot."""
+
+    def __init__(self, content: bytes, mode: int, detail: str,
+                 retained_content: bytes | None = None, retained_mode: int | None = None):
+        super().__init__(detail)
+        self.content = content
+        self.mode = mode
+        self.detail = detail
+        self.retained_content = retained_content
+        self.retained_mode = retained_mode
 
 
 def _canonical_json(value: Any) -> bytes:
@@ -150,6 +165,92 @@ def _atomic_bytes(path: Path, content: bytes, mode: int) -> None:
             os.unlink(temporary, dir_fd=directory)
         except FileNotFoundError:
             pass
+        os.close(directory)
+
+
+def _exchange_names(directory: int, first: str, second: str) -> None:
+    """Atomically exchange two directory entries without discarding either inode."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    first_bytes = os.fsencode(first)
+    second_bytes = os.fsencode(second)
+    if hasattr(libc, "renameatx_np"):
+        operation = libc.renameatx_np
+        operation.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        operation.restype = ctypes.c_int
+        result = operation(directory, first_bytes, directory, second_bytes, 0x00000002)
+    elif hasattr(libc, "renameat2"):
+        operation = libc.renameat2
+        operation.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        operation.restype = ctypes.c_int
+        result = operation(directory, first_bytes, directory, second_bytes, 0x00000002)
+    else:
+        raise OSError("atomic pathname exchange is unavailable")
+    if result != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def _atomic_compare_exchange(path: Path, expected: bytes, content: bytes, mode: int) -> None:
+    """Install content only if the atomically displaced pathname matches expected.
+
+    The exchange retains the old pathname inode under a temporary name. If that
+    displaced value is not the approved snapshot, a second exchange restores it
+    before returning a conflict. This closes the concrete read-then-replace race.
+    POSIX has no universal pathname CAS, so platforms without an exchange rename
+    primitive fail closed instead of using a lossy replacement.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0)
+    directory = os.open(path.parent, flags)
+    temporary = f".{path.name}.exchange-{uuid.uuid4().hex}"
+    file_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
+    file_flags |= getattr(os, "O_NOFOLLOW", 0)
+    descriptor = None
+    try:
+        descriptor = os.open(temporary, file_flags, mode, dir_fd=directory)
+        os.fchmod(descriptor, mode)
+        with os.fdopen(descriptor, "wb") as handle:
+            descriptor = None
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        _exchange_names(directory, path.name, temporary)
+        os.fsync(directory)
+        displaced_path = path.parent / temporary
+        displaced, displaced_mode = _read_regular_nofollow(displaced_path)
+        if displaced != expected:
+            # Restore the exact displaced entry. A concurrent rename of the
+            # candidate is retained under the temporary name until inspected.
+            _exchange_names(directory, path.name, temporary)
+            os.fsync(directory)
+            restored, restored_mode = _read_regular_nofollow(path)
+            retained, retained_mode = _read_regular_nofollow(path.parent / temporary)
+            if restored != displaced or restored_mode != displaced_mode:
+                raise TargetConflictError(
+                    restored, restored_mode, "displaced target could not be restored exactly",
+                    retained, retained_mode,
+                )
+            raise TargetConflictError(
+                restored, restored_mode, "target changed after final baseline read", retained, retained_mode,
+            )
+        if displaced_mode != mode:
+            _exchange_names(directory, path.name, temporary)
+            os.fsync(directory)
+            restored, restored_mode = _read_regular_nofollow(path)
+            retained, retained_mode = _read_regular_nofollow(path.parent / temporary)
+            raise TargetConflictError(
+                restored, restored_mode, "target mode changed after final baseline read", retained, retained_mode,
+            )
+    finally:
+        if descriptor is not None:
+            os.close(descriptor)
+        # If the first exchange succeeded, the temporary entry is the verified
+        # baseline, already retained durably in the transaction backup.
+        try:
+            os.unlink(temporary, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        os.fsync(directory)
         os.close(directory)
 
 
@@ -394,7 +495,7 @@ def _validate_phase_history(history: Any, current: str) -> list[str]:
     return history
 
 
-def _validate_journal(record: dict[str, Any], journal: dict[str, Any]) -> None:
+def _validate_journal(record: dict[str, Any], journal: dict[str, Any]) -> bool:
     application = record["application"]
     state_phase = application.get("phase")
     state_history = _validate_phase_history(application.get("phase_history"), state_phase)
@@ -405,7 +506,8 @@ def _validate_journal(record: dict[str, Any], journal: dict[str, Any]) -> None:
     if set(journal) != required:
         raise ValueError("invalid transaction journal schema")
     journal_history = _validate_phase_history(journal.get("phase_history"), journal.get("phase"))
-    if journal_history != state_history:
+    is_prefix = len(journal_history) < len(state_history) and state_history[:len(journal_history)] == journal_history
+    if journal_history != state_history and not is_prefix:
         raise ValueError("transaction journal phase conflicts with durable state")
     checks = (
         journal.get("schema") == "self-harness-mutation-journal/v2",
@@ -419,6 +521,7 @@ def _validate_journal(record: dict[str, Any], journal: dict[str, Any]) -> None:
     )
     if not all(checks):
         raise ValueError("transaction journal binding mismatch")
+    return is_prefix
 
 
 def _set_phase(local_root: str | Path, state_path: Path, record: dict[str, Any],
@@ -464,7 +567,7 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
     )
     if not all(checks):
         raise ValueError("application transaction binding mismatch")
-    _validate_journal(record, journal)
+    rebuild_journal = _validate_journal(record, journal)
     backup_bytes, backup_mode = _read_regular_nofollow(expected_backup)
     if backup_mode != 0o600 or hashlib.sha256(backup_bytes).hexdigest() != manifest.get("baseline_sha256"):
         raise ValueError("backup hash mismatch")
@@ -497,6 +600,33 @@ def _load_bound_transaction(local_root: str | Path, record: dict[str, Any]) -> t
         if (not isinstance(report_value, dict) or report_value.get("status") != expected_status
                 or application.get("report_sha256") != _digest(report_value)):
             raise ValueError("transaction report and durable state conflict")
+    if phase == "conflict":
+        report_value = application.get("report_value")
+        expected_report = _artifact_path(local_root, "applied-reports", record["dedup_key"])
+        retained_path_value = application.get("retained_conflict_path")
+        if (delivery not in {"pending", "asked"}
+                or not isinstance(application.get("conflict_sha256"), str)
+                or not isinstance(application.get("conflict_mode"), int)
+                or not isinstance(report_value, dict)
+                or report_value.get("status") != "target_conflict"
+                or application.get("report_path") != str(expected_report)
+                or application.get("report_sha256") != _digest(report_value)):
+            raise ValueError("transaction conflict record is invalid")
+        if retained_path_value is not None:
+            retained_path = Path(retained_path_value)
+            retained_bytes, retained_artifact_mode = _read_regular_nofollow(retained_path)
+            expected_retained = transaction / "retained-conflict"
+            if (retained_path != expected_retained
+                    or retained_artifact_mode != 0o600
+                    or hashlib.sha256(retained_bytes).hexdigest() != application.get("retained_conflict_sha256")
+                    or report_value.get("retained_conflict_path") != retained_path_value
+                    or report_value.get("retained_conflict_sha256") != application.get("retained_conflict_sha256")
+                    or report_value.get("retained_conflict_mode") != application.get("retained_conflict_mode")):
+                raise ValueError("transaction retained conflict artifact is invalid")
+    if rebuild_journal:
+        _write_journal(
+            local_root, journal_path, application["manifest_sha256"], application["phase"], record=record,
+        )
     return application, manifest, journal_path, expected_backup, backup_bytes
 
 
@@ -509,6 +639,41 @@ def _application_report(application: dict[str, Any], status: str) -> dict[str, A
         "validation_passed": application.get("validation_passed"),
         "validation": application.get("validation", []),
         "rollback_succeeded": application.get("rollback_succeeded"),
+    }
+
+
+def _mark_target_conflict(local_root: str | Path, state_path: Path, record: dict[str, Any],
+                          journal_path: Path, content: bytes, mode: int, detail: str,
+                          retained_content: bytes | None = None, retained_mode: int | None = None) -> dict[str, Any]:
+    """Persist a blocked conflict without replacing the unknown pathname bytes."""
+    application = record["application"]
+    retained_updates: dict[str, Any] = {}
+    if retained_content is not None:
+        transaction, _manifest, _journal, _backup = _transaction_paths(local_root, application["rollback_id"])
+        retained_path = transaction / "retained-conflict"
+        _atomic_bytes(retained_path, retained_content, 0o600)
+        retained_updates = {
+            "retained_conflict_path": str(retained_path),
+            "retained_conflict_sha256": hashlib.sha256(retained_content).hexdigest(),
+            "retained_conflict_mode": retained_mode,
+        }
+    report_path = _write_report(local_root, record, {
+        **_application_report(application, "target_conflict"),
+        "reason": "target_conflict", "detail": detail,
+        "conflict_sha256": hashlib.sha256(content).hexdigest(), "conflict_mode": mode,
+        **retained_updates,
+    })
+    report_value = _read_json(report_path)
+    _set_phase(
+        local_root, state_path, record, journal_path, "conflict",
+        conflict_sha256=hashlib.sha256(content).hexdigest(), conflict_mode=mode,
+        conflict_detail=detail, conflict_detected_at=POLICY.now_iso(),
+        report_path=str(report_path), report_value=report_value, report_sha256=_digest(report_value),
+        **retained_updates,
+    )
+    return {
+        "status": "blocked", "reason": "target_conflict", "dedup_key": record["dedup_key"],
+        "report_path": str(report_path), "rollback_id": application["rollback_id"],
     }
 
 
@@ -560,15 +725,41 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
             _write_question(local_root, record)
         return None
     target = Path(manifest["target"])
-    target_hash = POLICY.sha256_file(target) if target.is_file() else None
+    try:
+        target_bytes, target_mode = _read_regular_nofollow(target)
+        target_hash = hashlib.sha256(target_bytes).hexdigest()
+    except (OSError, ValueError):
+        target_bytes, target_mode, target_hash = b"", -1, None
     applied_hash = manifest["applied_sha256"]
     baseline_hash = manifest["baseline_sha256"]
 
+    if phase == "conflict":
+        if target_hash == baseline_hash and target_mode == manifest["original_mode"]:
+            _set_phase(
+                local_root, state_path, record, journal_path, "restored_failure",
+                validation_passed=False,
+                validation=[{"name": "owner_resolution", "passed": False,
+                             "output": "owner restored approved baseline after target conflict"}],
+                rollback_succeeded=True,
+            )
+            phase = "restored_failure"
+        else:
+            _verify_or_recreate_report(local_root, record)
+            return {
+                "status": "blocked", "reason": "target_conflict", "dedup_key": record["dedup_key"],
+                "report_path": application["report_path"], "rollback_id": application["rollback_id"],
+                "conflict_changed": (
+                    target_hash != application["conflict_sha256"] or target_mode != application["conflict_mode"]
+                ),
+            }
     if phase in {"prepared", "replaced", "rollback_failed"}:
         if target_hash == applied_hash:
             restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
         elif target_hash != baseline_hash:
-            raise ValueError("transaction recovery target conflict")
+            return _mark_target_conflict(
+                local_root, state_path, record, journal_path, target_bytes, target_mode,
+                "unexpected target content during transaction recovery",
+            )
         recovery_validation = [{
             "name": "crash_recovery", "passed": False, "output": "interrupted before durable validation",
         }]
@@ -579,7 +770,10 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
         if target_hash == applied_hash:
             restore_backup(_backup, target, manifest["original_mode"], backup_bytes)
         elif target_hash != baseline_hash:
-            raise ValueError("transaction recovery target conflict")
+            return _mark_target_conflict(
+                local_root, state_path, record, journal_path, target_bytes, target_mode,
+                "unexpected target content during validation rollback",
+            )
         _set_phase(local_root, state_path, record, journal_path, "restored_failure", rollback_succeeded=True)
         phase = "restored_failure"
     elif phase in {"manual_rollback_prepared", "manual_target_restored"}:
@@ -594,7 +788,10 @@ def _recover_locked(local_root: str | Path, state_path: Path, record: dict[str, 
 
     if phase == "validated_success":
         if target_hash != applied_hash or stat.S_IMODE(target.stat().st_mode) != manifest["applied_mode"]:
-            raise ValueError("validated transaction target conflict")
+            return _mark_target_conflict(
+                local_root, state_path, record, journal_path, target_bytes, target_mode,
+                "target diverged after atomic replacement",
+            )
         if record["delivery_state"] in {"pending", "asked"}:
             _append_state(record, "applied", state_path)
         elif record["delivery_state"] != "applied":
@@ -692,10 +889,19 @@ def _execute_target_locked(local_root: str | Path, canonical_root: str | Path, p
     }
     _write_journal(local_root, journal_path, manifest_sha256, "prepared", record=record)
     POLICY.atomic_json(path, record)
-    _atomic_bytes(target, changed, applied_mode)
+    try:
+        _atomic_compare_exchange(target, original, changed, applied_mode)
+    except TargetConflictError as exc:
+        return _mark_target_conflict(
+            local_root, path, record, journal_path, exc.content, exc.mode, exc.detail,
+            exc.retained_content, exc.retained_mode,
+        )
     replaced_bytes, replaced_mode = _read_regular_nofollow(target)
     if replaced_bytes != changed or replaced_mode != applied_mode:
-        raise ValueError("target changed during atomic replacement")
+        return _mark_target_conflict(
+            local_root, path, record, journal_path, replaced_bytes, replaced_mode,
+            "target diverged immediately after atomic replacement",
+        )
     _set_phase(local_root, path, record, journal_path, "replaced")
     try:
         validation_passed, evidence = validation_runner(target, proposal)

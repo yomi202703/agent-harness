@@ -1368,6 +1368,69 @@ module.rollback_application(local,key)
         self.assertIn("# external", self.target.read_text(encoding="utf-8"))
         self.assertNotIn("description: new", self.target.read_text(encoding="utf-8"))
 
+    def test_external_write_after_final_baseline_read_is_restored_and_reported_as_conflict(self):
+        proposal_path = self.write_proposal(self.proposal())
+        original_read = EXECUTOR._read_regular_nofollow
+        target_reads = 0
+
+        def race(path):
+            nonlocal target_reads
+            result = original_read(path)
+            if Path(path) == self.target.resolve() and result[0] == self.target.read_bytes():
+                target_reads += 1
+                if target_reads == 1:
+                    self.target.write_text(
+                        self.target.read_text(encoding="utf-8") + "# external-final\n",
+                        encoding="utf-8",
+                    )
+            return result
+
+        with mock.patch.object(EXECUTOR, "_read_regular_nofollow", side_effect=race):
+            result = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("blocked", result["status"])
+        self.assertEqual("target_conflict", result["reason"])
+        self.assertIn("# external-final", self.target.read_text(encoding="utf-8"))
+        self.assertNotIn("description: new", self.target.read_text(encoding="utf-8"))
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        self.assertEqual("conflict", state["application"]["phase"])
+        self.assertTrue(Path(state["application"]["backup"]).is_file())
+        retained = Path(state["application"]["retained_conflict_path"])
+        self.assertTrue(retained.is_file())
+        self.assertIn(b"description: new", retained.read_bytes())
+
+    def test_post_replacement_divergence_is_durable_and_owner_can_resolve_without_overwrite(self):
+        proposal_path = self.write_proposal(self.proposal())
+        baseline = self.target.read_bytes()
+        original_exchange = EXECUTOR._atomic_compare_exchange
+
+        def race(*args, **kwargs):
+            result = original_exchange(*args, **kwargs)
+            self.target.write_text(
+                self.target.read_text(encoding="utf-8") + "# external-after\n",
+                encoding="utf-8",
+            )
+            return result
+
+        with mock.patch.object(EXECUTOR, "_atomic_compare_exchange", side_effect=race):
+            result = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("blocked", result["status"])
+        self.assertEqual("target_conflict", result["reason"])
+        conflicted = self.target.read_bytes()
+        self.assertIn(b"# external-after", conflicted)
+        repeated = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("blocked", repeated["status"])
+        self.assertEqual(conflicted, self.target.read_bytes())
+        state = POLICY.load_proposal_state(self.local, result["dedup_key"])
+        self.assertEqual("conflict", state["application"]["phase"])
+        report = json.loads(Path(result["report_path"]).read_text(encoding="utf-8"))
+        self.assertEqual("target_conflict", report["status"])
+        self.assertTrue(Path(report["backup"]).is_file())
+
+        self.target.write_bytes(baseline)
+        resolved = EXECUTOR.process(proposal_path, self.repo, self.local, self.passing_validation)
+        self.assertEqual("rolled_back", resolved["status"])
+        self.assertEqual(baseline, self.target.read_bytes())
+
     def test_two_different_proposals_for_same_target_are_serialized(self):
         first = self.root / "first.json"
         second = self.root / "second.json"
@@ -1415,8 +1478,8 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
                     journal["phase"] = "manual_target_restored"
                     journal["phase_history"][-1] = "manual_target_restored"
                 elif variant == "replay":
-                    journal["phase_history"] = journal["phase_history"][:-1]
-                    journal["phase"] = journal["phase_history"][-1]
+                    journal["phase_history"] = ["prepared", "replaced", "validated_failure"]
+                    journal["phase"] = "validated_failure"
                 elif variant == "unknown":
                     journal["phase"] = "invented"
                     journal["phase_history"][-1] = "invented"
@@ -1426,6 +1489,37 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
                 with self.assertRaisesRegex(ValueError, "journal|phase|application binding"):
                     EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, local, self.passing_validation)
                 self.assertEqual(before, self.target.read_bytes())
+
+    def test_journal_strict_prefix_is_rebuilt_after_each_phase_write_gap(self):
+        phases = (
+            "replaced", "validated_success", "state_written",
+            "report_bound", "report_written", "complete",
+        )
+        for phase in phases:
+            with self.subTest(phase=phase):
+                local = self.local / f"journal-gap-{phase}"
+                subprocess.run(["git", "reset", "--hard", "-q", "HEAD"], cwd=self.repo, check=True)
+                proposal_path = self.write_proposal(self.proposal())
+                original_journal = EXECUTOR._write_journal
+                failed = False
+
+                def journal(*args, **kwargs):
+                    nonlocal failed
+                    current = args[3] if len(args) > 3 else kwargs.get("phase")
+                    if current == phase and not failed:
+                        failed = True
+                        raise OSError(f"journal gap at {phase}")
+                    return original_journal(*args, **kwargs)
+
+                with mock.patch.object(EXECUTOR, "_write_journal", side_effect=journal):
+                    with self.assertRaisesRegex(OSError, "journal gap"):
+                        EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+                recovered = EXECUTOR.process(proposal_path, self.repo, local, self.passing_validation)
+                self.assertIn(recovered["status"], {"applied", "rolled_back", "no_op"})
+                state = POLICY.load_proposal_state(local, recovered["dedup_key"])
+                journal_path = Path(state["application"]["backup"]).with_name("journal.json")
+                journal_value = json.loads(journal_path.read_text(encoding="utf-8"))
+                self.assertEqual(state["application"]["phase_history"], journal_value["phase_history"])
 
     def test_complete_journal_cannot_authorize_pending_state(self):
         applied = EXECUTOR.process(
@@ -1486,6 +1580,7 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
     def test_durable_writes_fsync_before_target_replacement(self):
         events = []
         original_atomic = EXECUTOR._atomic_bytes
+        original_exchange = EXECUTOR._atomic_compare_exchange
         original_state = EXECUTOR.POLICY.atomic_json
 
         def state_write(path, value):
@@ -1496,11 +1591,16 @@ print(json.dumps(m.process(proposal,repo,local,validate)))
             original_atomic(path, content, mode)
             events.append(("bytes", str(path)))
 
+        def exchange(path, expected, content, mode):
+            original_exchange(path, expected, content, mode)
+            events.append(("exchange", str(path)))
+
         with mock.patch.object(EXECUTOR.POLICY, "atomic_json", side_effect=state_write), \
-             mock.patch.object(EXECUTOR, "_atomic_bytes", side_effect=bytes_write):
+             mock.patch.object(EXECUTOR, "_atomic_bytes", side_effect=bytes_write), \
+             mock.patch.object(EXECUTOR, "_atomic_compare_exchange", side_effect=exchange):
             EXECUTOR.process(self.write_proposal(self.proposal()), self.repo, self.local, self.passing_validation)
         target_index = next(index for index, event in enumerate(events)
-                            if event == ("bytes", str(self.target.resolve())))
+                            if event == ("exchange", str(self.target.resolve())))
         self.assertTrue(any(kind == "state" and path.endswith(".json")
                             for kind, path in events[:target_index]))
         self.assertTrue(any(kind == "bytes" and path.endswith("/backup")
