@@ -2850,7 +2850,10 @@
    非表示中は observer を disconnect・rAF も止める(コスト実質ゼロ)。setInterval は使わない。
    openFile/setMode の mark/measure は上の main <script> 側(ivy:openFile / ivy:setMode)が打ち、
    ここへは window.__ivyPerfHud 経由で最新値だけを渡す ── HUD 本体(観測・表示・トグル)はここに隔離
-   してあるので、段階0が終わったらこのブロックと #perfHud/#perfHud CSS を丸ごと削ればよい。 */
+   してあるので、段階0が終わったらこのブロックと #perfHud/#perfHud CSS を丸ごと削ればよい。
+   render()(DOM 4行書換)は 500ms 間引き ── 毎フレーム DOM 書換はアイドル CPU を6-9倍化する
+   (decisions 2026-07-16 CPU 監査)。rAF ループ自体はフレーム計数のみで毎回回る(fps 精度は不変)。
+   event/longtask observer のコールバックは値を保持するだけで即 render しない(次の間引き枠で反映)。 */
 (function(){
   'use strict';
   var PH_KEY = 'ivy-perf';
@@ -2950,10 +2953,13 @@
     phFps.textContent = 'fps: ' + fpsLast;
     phMarks.textContent = 'open=' + fmt(lastOpenFileMs) + ' toggle=' + fmt(lastSetModeMs);
   }
+  var lastRenderAt = 0;
   function tick(now){
     fpsFrames++;
     if (now - fpsWindowStart >= 1000) { fpsLast = fpsFrames; fpsFrames = 0; fpsWindowStart = now; }
-    render();
+    // 500ms 間引き ── 毎フレーム DOM 書換はアイドル CPU を6-9倍化する(decisions 2026-07-16 CPU 監査)。
+    // rAF 自体はフレーム計数のみ(DOM 無接触)で毎回回り続け、fps 計測の精度は変えない。
+    if (now - lastRenderAt >= 500) { lastRenderAt = now; render(); }
     rafId = requestAnimationFrame(tick);
   }
   function startRaf(){ fpsFrames = 0; fpsWindowStart = performance.now(); rafId = requestAnimationFrame(tick); }
@@ -2963,7 +2969,7 @@
     visible = v;
     hudEl.style.display = v ? '' : 'none';
     try { localStorage.setItem(PH_KEY, v ? '1' : '0'); } catch (e) {}
-    if (v) { startObservers(); startRaf(); render(); } else { stopObservers(); stopRaf(); }
+    if (v) { startObservers(); startRaf(); render(); lastRenderAt = performance.now(); } else { stopObservers(); stopRaf(); }
   }
   var saved = null;
   try { saved = localStorage.getItem(PH_KEY); } catch (e) {}
