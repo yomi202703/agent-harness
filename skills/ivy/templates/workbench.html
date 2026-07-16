@@ -2722,13 +2722,14 @@
       var hits = j.matches || [];
       if (!hits.length){
         searchResEl.innerHTML = '<div class="sr-note">一致なし(' + (j.walked || 0) + ' 件を走査'
-          + (j.truncated ? '・3秒で打ち切り ── フォルダを絞ると確実' : '') + ')</div>';
+          + (j.truncated ? '・深い階層で打ち切り ── フォルダを絞ると確実' : '') + ')</div>';
         return;
       }
       searchResEl.innerHTML = '';
       if (j.truncated || j.total > hits.length){
         var n = document.createElement('div'); n.className = 'sr-note';
-        n.textContent = j.total > hits.length ? (j.total + ' 件中 ' + hits.length + ' 件を表示') : '3秒で打ち切り(部分結果)';
+        n.textContent = j.total > hits.length ? (j.total + ' 件中 ' + hits.length + ' 件を表示')
+          : '深い階層で打ち切り(浅い所は網羅・部分結果)';
         searchResEl.appendChild(n);
       }
       hits.forEach(function(h){

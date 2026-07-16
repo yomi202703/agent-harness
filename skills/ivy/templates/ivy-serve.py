@@ -29,8 +29,13 @@
 #                               `event: change` を押す(Files ツリーのライブ反映・_api_viewevents の dir 版)
 #   GET  /api/search?q=&scope=&root=  scope(既定 HOME・HOME 配下のみ)配下の「ファイル名」検索
 #                               (⌘P 相当)。部分一致 + サブシーケンス一致を順位つきで
-#                               [{path,name,rel,score}]。正規表現としては解釈しない。上限200件・
-#                               壁時計3秒(超過は truncated:true で partial を返す ── 空にしない)。
+#                               {matches:[{path,name,rel,score}], scope, walked, truncated, total}。
+#                               正規表現としては解釈しない。上限200件。索引の走査は浅い階層から幅優先
+#                               (普通名 dir を歩き切ってからドット dir へ)+ 壁時計予算(既定 6s・超過は
+#                               truncated:true で partial を返す ── 空にしない)。予算切れでも「人が探しに
+#                               行く普通の場所(Projects 等)は歩き終えている」= 打ち切られるのは junk 側。
+#                               索引は server プロセス内に持続(stale-while-revalidate ── TTL 内は即答、
+#                               超過は前回索引を即返しつつ裏で1回歩き直す。常駐 poll は持たない)。
 #                               root(省略時は scope)= .ivyignore の実体があるツリー根 ── scope が
 #                               その部分木でも隠す判定は root 基準の相対パスで揃える(_api_ls の
 #                               path/root と同じ約束・2026-07-16 「子供だけ表示」の修正)。中身の
@@ -94,6 +99,7 @@
 import http.server, json, hashlib, os, sys, urllib.parse
 import subprocess, re, base64, time, mimetypes, difflib, shutil, glob, zipfile, html as htmllib
 import threading, struct                                # WS フレームの組み立て(PTY 本体は terminal.py)
+from collections import deque                            # 検索索引の BFS frontier
 import secrets, hmac, atexit                            # 端末の token 認証 + shutdown
 import fnmatch                                          # .ivyignore の glob 照合
 
@@ -333,30 +339,118 @@ def _ivyignore_hidden(rules, rel, is_dir):
 
 # 検索の索引から外す dir 名(.ivyignore とは別の層 ── こちらは「現実的な時間で返す」ための機械的な
 # 足切りで、人の好みではない)。ここを削ると HOME 直下の Library(数十万 entry)や各所の
-# node_modules に潜り、索引が現実的な時間で作れなくなる。
-_SEARCH_PRUNE = {".git", "node_modules", "Library", "miniforge3", ".venv", "venv",
-                 "__pycache__", ".cache", ".Trash", "vendor", "dist", "build",
-                 ".next", ".pytest_cache", "chrome-for-testing", "go", "Applications",
-                 "Movies", "Music", "Pictures", "chrome-profile"}
-_SEARCH_TTL = 20.0          # 秒。打鍵ごとの絞り込みはこの間 in-memory で即答する。
+# node_modules に潜り、索引が現実的な時間で作れなくなる。中身は「機械の残骸だけ」に絞る ──
+# agent 家(.claude/.config/.codex/.cursor/.gemini 等)は検索対象に残す(owner 裁定: .claude と
+# .config は隠さない)。捨てるのは各 toolchain/agent の cache・build・tmp サブツリー(名前一致で
+# subtree ごと落とす ── 予算がこれらに流れると人の repo に届く前に打ち切られる)。
+_SEARCH_PRUNE = {
+    # VCS / ビルド生成物 / 言語ランタイム
+    ".git", "node_modules", "__pycache__", ".venv", "venv", "vendor", "dist", "build",
+    ".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", ".yarn", ".pytest_cache",
+    ".mypy_cache", ".ruff_cache", ".gradle", ".m2", ".ivy2", ".sbt", ".stack", ".cabal",
+    "target", "DerivedData", ".swiftpm", ".expo",
+    # HOME 直下の巨大 OS/アプリ領域
+    "Library", "Applications", "Movies", "Music", "Pictures", ".Trash",
+    "miniforge3", "chrome-for-testing", "chrome-profile", "go",
+    # toolchain / パッケージ manager の cache(名前一致で subtree ごと)
+    ".cache", ".cargo", ".rustup", ".npm", ".nvm", ".bun", ".deno", ".pnpm-store",
+    ".conda", ".mamba", ".gem", ".pyenv", ".rbenv", ".docker", ".ollama", ".terraform",
+    ".gradle-cache", ".opam",
+    # agent/CLI の使い捨て scratch(agent 家そのものは残し、その中の .tmp/Caches だけ落とす)
+    ".tmp", "Caches",
+}
+_SEARCH_TTL = 20.0          # 秒。打鍵ごとの絞り込みはこの間 in-memory で即答する(fresh 判定)。
 # 索引の上限。HOME 全体の実測が ~165k ファイル(2026-07-15)なので、それを収めきる値にする ──
-# 上限に達すると DFS の途中で subtree ごと索引から落ち、「在るのに出ない」= 精度が酷い に逆戻りする。
+# 上限に達すると走査の途中で subtree ごと索引から落ち、「在るのに出ない」= 精度が酷い に逆戻りする。
 # 既定 scope は「今のフォルダ」(repo なら数千件・60ms)で、HOME 全体は保険。
 _SEARCH_CAP = 400000
 _SEARCH_BUDGET = 6.0        # 1回の走査の壁時計上限(秒)。超過は truncated=True で面に出す。
-_search_cache = {}          # {root: (stamp, [(path, name)], truncated)}
+_search_cache = {}          # {key: (stamp, [(path, name)], truncated)}
+_search_inflight = set()    # 裏で再走査中の key(stale-while-revalidate の二重起動を防ぐ)
 _search_lock = threading.Lock()
 
 
+def _walk_index(walk_root, ig_root, rules):
+    """walk_root 配下のファイル一覧 [(path, name)] を歩いて返す。(names, truncated)。
+    歩行順 = 浅い階層から幅優先(BFS)+「普通の dir を先に・ドット物を後に」の二段:
+    普通名の frontier を BFS で歩き切ってからドット dir(.codex/.claude/.config 等)へ回す。
+    予算切れで打ち切られても「人が探しに行く普通の場所(Projects 等)は歩き終えている」状態を保つ
+    (旧 DFS は stack.pop の成り行きでドット junk 部分木へ流れ、Projects に届く前に打ち切られていた)。
+    per-entry コストは rel を relpath でなく文字列連結で持ち回り、.ivyignore 照合は dir を降りる時に
+    直接判定して隠れ dir へは降りない ── 祖先鎖の再導出(旧 _ivyignore_hidden)を全 entry で回さない。"""
+    names, truncated = [], False
+    deadline = time.time() + _SEARCH_BUDGET
+    # walk_root が ig_root の部分木なら初期 rel はその相対。ig_root 自身なら ""。
+    start_rel = "" if walk_root == ig_root else os.path.relpath(walk_root, ig_root)
+    # walk_root 自身(と ig_root までの祖先)が隠れているなら空 ── 部分木の外の ignore 行も効かせる。
+    if rules and start_rel and _ivyignore_hidden(rules, start_rel, True):
+        return names, truncated
+    main_q = deque([(walk_root, start_rel)])   # 普通名 frontier
+    dot_q = deque()                            # ドット dir(後回し)
+
+    def walk(q, defer):
+        nonlocal truncated
+        checks = 0
+        while q:
+            checks += 1
+            if len(names) >= _SEARCH_CAP or (checks & 63) == 0 and time.time() > deadline:
+                truncated = True
+                return False
+            d, rel = q.popleft()
+            try:
+                with os.scandir(d) as it:
+                    for e in it:
+                        try:
+                            is_dir = e.is_dir(follow_symlinks=False)
+                        except OSError:
+                            continue
+                        name = e.name
+                        crel = name if not rel else rel + "/" + name
+                        if is_dir:
+                            if name in _SEARCH_PRUNE:
+                                continue
+                            if rules and _ivyignore_direct(rules, crel, True):
+                                continue           # 隠れ dir へは降りない(subtree ごと除外)
+                            if defer and name[:1] == ".":
+                                dot_q.append((e.path, crel))
+                            else:
+                                q.append((e.path, crel))
+                        else:
+                            if rules and _ivyignore_direct(rules, crel, False):
+                                continue
+                            names.append((e.path, name))
+            except OSError:
+                continue
+        return True
+
+    if walk(main_q, True):      # 普通名を歩き切ってから
+        walk(dot_q, False)      # ドット dir(打ち切られたらここには来ない = junk を後回しにできた)
+    return names, truncated
+
+
+def _revalidate(key, walk_root, ig_root, rules):
+    """stale 索引を裏で歩き直してキャッシュを差し替える(検索要求が来た時だけ・常駐 poll ではない)。"""
+    try:
+        names, truncated = _walk_index(walk_root, ig_root, rules)
+        with _search_lock:
+            _search_cache[key] = (time.time(), names, truncated)
+    finally:
+        with _search_lock:
+            _search_inflight.discard(key)
+
+
 def _search_index(walk_root, ig_root):
-    """walk_root 配下のファイル一覧 [(path, name)] を返す。TTL 内はキャッシュ。
-    毎打鍵で歩き直すと HOME で 2 秒かかるので、一度歩いたら in-memory で絞る(⌘P の作法)。
+    """walk_root 配下のファイル一覧 [(path, name)] と truncated を返す。索引は server プロセス内に
+    持続する(stale-while-revalidate):
+      - TTL(20s)内 → キャッシュを即返す。
+      - TTL 超過 → 前回の索引を即返しつつ、裏で1回だけ歩き直してキャッシュを更新する
+        (打鍵の遅延をゼロに保つ・常駐 watcher/poll は増やさない ── 要求が来た時だけ revalidate)。
+      - 未走査 → 同期で歩いて返す(初回だけ予算分待つ・以後はキャッシュ/stale で即答)。
+    truncated は索引に張り付いて回るので、部分索引を「完全」の顔で返すことはない。
     .ivyignore で隠した物は索引に入れない(owner 裁定 2026-07-15 ── 見せない物が検索に出るのは矛盾)。
     .ivyignore の実体はツリー根(ig_root)に1枚(CLAUDE.md の掟)── walk_root がその部分木でも、
-    規則は ig_root から読み、隠す判定の rel も ig_root 基準で計算する(walk_root 基準だと祖先の
-    ignore 行が部分木の外に出て一致しなくなる・2026-07-16 owner「子供だけ表示」)。
-    キャッシュ鍵に .ivyignore の mtime を混ぜる ── 混ぜないと編集しても TTL(20s)の間だけ古い索引が
-    生き残り「隠したのに出る」ことになる。"""
+    規則は ig_root から読み、隠す判定の rel も ig_root 基準で計算する(2026-07-16 owner「子供だけ表示」)。
+    キャッシュ鍵に .ivyignore の mtime を混ぜる ── 混ぜないと編集しても古い索引が TTL の間生き残る。"""
     rules = _ivyignore_rules(ig_root)
     try:
         ig_mt = os.path.getmtime(os.path.join(ig_root, _IVYIGNORE))
@@ -364,35 +458,25 @@ def _search_index(walk_root, ig_root):
         ig_mt = 0
     key = (walk_root, ig_root, ig_mt)
     now = time.time()
+    start_bg = False                            # 防御的初期化(analyzer 向け ── 実経路では下で束縛)
     with _search_lock:
         hit = _search_cache.get(key)
-        if hit and now - hit[0] < _SEARCH_TTL:
-            return hit[1], hit[2]
-    names, truncated = [], False
-    deadline = now + _SEARCH_BUDGET
-    stack = [walk_root]
-    while stack:
-        if len(names) >= _SEARCH_CAP or time.time() > deadline:
-            truncated = True
-            break
-        d = stack.pop()
-        try:
-            with os.scandir(d) as it:
-                for e in it:
-                    try:
-                        is_dir = e.is_dir(follow_symlinks=False)
-                    except OSError:
-                        continue
-                    rel = os.path.relpath(e.path, ig_root)
-                    if rules and _ivyignore_hidden(rules, rel, is_dir):
-                        continue                       # dir なら subtree ごと索引に入れない
-                    if is_dir:
-                        if e.name not in _SEARCH_PRUNE:
-                            stack.append(e.path)
-                    else:
-                        names.append((e.path, e.name))
-        except OSError:
-            continue
+        if hit:
+            if now - hit[0] < _SEARCH_TTL:
+                return hit[1], hit[2]           # fresh
+            start_bg = key not in _search_inflight
+            if start_bg:
+                _search_inflight.add(key)
+            stale = (hit[1], hit[2])
+        else:
+            stale = None
+    if stale is not None:
+        if start_bg:                            # stale を即返し、裏で1回だけ歩き直す
+            threading.Thread(target=_revalidate, args=(key, walk_root, ig_root, rules),
+                             daemon=True).start()
+        return stale
+    # 未走査 ── 同期で歩く(初回のみ)
+    names, truncated = _walk_index(walk_root, ig_root, rules)
     with _search_lock:
         if len(_search_cache) > 8:               # 素朴な上限(scope は数個しか使わない)
             _search_cache.clear()
