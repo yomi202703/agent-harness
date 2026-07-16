@@ -953,10 +953,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    # daemon は session を跨いで生きる常駐(view server と同格)。落ちていれば detached で
-    # 立て直してから中継する。
-    # 注意: strikes watcher の「nohup 切り離し禁止」は exit=通知 パターンの話で、
-    # 常駐 server には当たらない(ivy-serve 自身と同じ扱い)。
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
