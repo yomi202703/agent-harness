@@ -4,6 +4,5 @@ __pycache__/
 /.worktrees/
 /skills/*/_dev/
 /skills/*/scripts/.venv/
-/skills/*/.ivy/.watch-*
 /skills/*/reference/.leak-denylist
 /skills/*/local_defaults.json

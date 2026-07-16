@@ -11,7 +11,7 @@
 ## 手順
 
 1. repo ルートに `.ivy/` を作る。
-2. `.gitignore` へ `*.seen.html`、`*.layout.json`、`attachments/`、`__pycache__/`、`.watch-snap` を追加する。view 本体の `.ivy/*.html` は人の面なので追跡する。
+2. `.gitignore` へ `*.seen.html`、`*.layout.json`、`attachments/`、`__pycache__/` を追加する。view 本体の `.ivy/*.html` は人の面なので追跡する。
 3. Ivy の `.ivy/serve.sh` を対象 repo の `.ivy/serve.sh` へコピーする。中身は書き換えない。
 4. `aggregation.md` の台帳と `lsof -nP -iTCP -sTCP:LISTEN` を見て未使用portを選び、対象repo自身のapp portとも衝突させない。
 5. `sh <repo>/.ivy/serve.sh <port>` を起動し、`curl -s localhost:8090/api/scan` に対象serverとrepoが出ることを確認する。

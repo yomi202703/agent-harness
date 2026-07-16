@@ -4,7 +4,7 @@
 
 ## スコープ
 
-- poll面: html viewの `/file` と `/save` は配信serverのROOTに固定する。logic/review viewを刺して送信するrepoは、自分のview serverを持つ。
+- 刺し面: html viewの `/file` と `/save` は配信serverのROOTに固定する。logic/review viewを刺すrepoは、自分のview serverを持つ。
 - IDE編集面: `/api/savefile`、`/api/file`、`/api/ls` はHOME配下を扱う。markdownの問い木やTODOはこの面で直接編集できる。
 
 ## 発見
