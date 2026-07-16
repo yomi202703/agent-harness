@@ -8,10 +8,6 @@ __pycache__/
 # vendored Monaco 本体 ── version 固定で再取得できる生成状態(script + PROVENANCE は追跡)
 vendor/monaco/vs/
 vendor/monaco/.pack/
-# vendored xterm.js 本体 ── version 固定で再取得できる生成状態(script + PROVENANCE は追跡)
-vendor/xterm/*.js
-vendor/xterm/*.css
-vendor/xterm/.pack/
 # Ivy.app 生成物(source = app/make_icon.py・launch.sh・Info.plist・build.sh のみ追跡)
 app/Ivy.iconset/
 app/Ivy.icns

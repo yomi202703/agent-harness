@@ -181,19 +181,6 @@
      .cnode>* の flex:1 が効かず、中の iframe が既定 300px 幅にしぼんでいた(右の大余白の原因)。
      直下の子にも伸長を与えて中央を必ず埋める(owner 2026-07-13「1画面の時に変な余白」)。 */
   #centerRoot>.cpane,#centerRoot>.csplit,#centerRoot>.cnode{flex:1 1 0;min-width:0;min-height:0}
-  /* 下部端末パネル(Cursor 風): center の editor の下に積む別領域。既定は非表示、端末を開くと出る。 */
-  #bottom{position:relative;flex:0 0 auto;height:34%;min-height:80px;max-height:82%;display:none;flex-direction:column;overflow:hidden;background:var(--card)}
-  #bottom.open{display:flex}
-  #bottom.max{height:100%!important}
-  #bottomRoot{flex:1;min-height:0;min-width:0;display:flex}
-  #bottomRoot>.cpane,#bottomRoot>.csplit,#bottomRoot>.cnode{flex:1 1 0;min-width:0;min-height:0}
-  #bottomGutter{display:none;flex:0 0 6px}
-  #bottomGutter.on{display:block}
-  /* Cursor 風のヘッダ action(右上に overlay ── 端末タブは leaf の tabstrip が担う) */
-  #bottomActions{position:absolute;top:0;right:0;height:34px;display:flex;align-items:center;gap:1px;padding:0 6px;z-index:7;background:var(--surface-2)}
-  #bottomActions button{background:none;border:0;color:var(--muted);cursor:pointer;padding:4px 7px;border-radius:5px;font-size:13px;line-height:1;transition:background .12s var(--ease)}
-  #bottomActions button:hover{background:var(--accent-soft);color:var(--ink)}
-  #bottomRoot .tabbar{padding-right:150px}   /* action 群の下にタブが潜らないよう右に余白 */
   .csplit{flex:1;min-width:0;min-height:0;display:flex}
   .crow{flex-direction:row}
   .ccol{flex-direction:column}
@@ -245,11 +232,6 @@
   .tab:hover{color:var(--ink);background:rgba(255,255,255,.55)}
   .tab.active{background:var(--card);color:var(--ink);font-weight:600;box-shadow:inset 0 2px 0 var(--accent)}
   .tab.preview span:first-child{font-style:italic}                 /* プレビュータブ(仮)*/
-  /* 完了 glow ── claude 端末が入力待ち(waiting)= owner の注目を待っている。左に accent の縁を立て、
-     背景を穏やかに脈打たせる。working では付かない(下地に戻る)。 */
-  .tab.tab-glow{color:var(--accent);box-shadow:inset 3px 0 0 var(--accent);animation:tabglow 1.6s ease-in-out infinite}
-  .tab.tab-glow.active{box-shadow:inset 0 2px 0 var(--accent),inset 3px 0 0 var(--accent)}
-  @keyframes tabglow{0%,100%{background:var(--accent-soft)}50%{background:rgba(76,110,245,.22)}}
   .oe-row.preview .nm{font-style:italic}
   .tab-close{color:var(--muted);font-size:13px;padding:0 4px;border-radius:var(--r-sm);opacity:.5;transition:opacity .12s var(--ease),background .12s var(--ease)}
   .tab:hover .tab-close{opacity:1}
@@ -263,9 +245,6 @@
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
   .tab-body{height:100%;overflow:auto;padding:16px 22px;position:relative}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
-  /* in-page 端末(xterm.js)ホスト ── 中央タブいっぱいに敷く。padding は xterm 側の viewport が持つ */
-  .tab-term{width:100%;height:100%;min-height:0;background:#0b0e14;padding:4px 0 0 6px;box-sizing:border-box}
-  .ivy-term-host{width:100%;height:100%}
   /* xlsx = print 矯正 PDF を PNG 化して <img width:100%> で縦積み(ペイン幅同期・readonly) */
   .xlsx-pages{background:#525659;min-height:100%}
   .xlsx-pageimg{width:100%;height:auto;display:block;margin:0 auto 8px;background:#fff}
@@ -422,13 +401,11 @@
       <!-- 刺しモード(owner 2026-07-13「端末ボタンの左・押した後にタブ内をクリックで刺す」)── ON 中は
            ファイルタブ内の選択/クリックが刺しになる。Option+範囲選択はモードに関係なく刺す。 -->
       <button type="button" class="rescan-btn" id="strikeBtn" title="刺しモード ── ON 中はタブ内の選択/クリックで刺す(Option+選択でも刺せる)">✎ 刺す</button>
-      <!-- ヘッダの「▤ 端末」「✳ claude」ボタンは撤去(owner 2026-07-15「不要」)── 端末は
-           ⌘J / ⌘` と下部パネルの ＋ から開く(Cursor と同じ導線)。 -->
     </div>
   </div>
 </header>
 <main data-strikes=".ivy/workbench.strikes.md"
-  data-strike-header="# 刺し — この workbench への刺し(claude に「刺した」と伝えると読み、畳んで空にする)" data-sent-msg="刺した — 中央の claude 端末で「刺した」と伝えて読ませる" data-serve-cmd="sh .ivy/serve.sh" data-strike-alt="1" data-strike-float="1">
+  data-strike-header="# 刺し — この workbench への刺し(claude に「刺した」と伝えると読み、畳んで空にする)" data-sent-msg="刺した — 端末の claude に「刺した」と伝えて読ませる" data-serve-cmd="sh .ivy/serve.sh" data-strike-alt="1" data-strike-float="1">
   <div id="workspace">
     <div id="left">
       <div class="pane-head">
@@ -492,17 +469,6 @@
     <div class="gutter" id="leftGutter" title="ドラッグで左パネルの幅を変える"></div>
     <div id="center">
       <div id="centerRoot" data-k="中:タブ" data-strike-skip></div>
-      <div class="gutter horiz" id="bottomGutter" title="ドラッグで下部パネルの高さを変える"></div>
-      <div id="bottom" data-k="下:端末" data-strike-skip>
-        <div id="bottomActions">
-          <button type="button" data-ba="new" title="新しい端末">＋</button>
-          <button type="button" data-ba="split" title="端末を分割">◫</button>
-          <button type="button" data-ba="kill" title="端末を閉じる(kill)">🗑</button>
-          <button type="button" data-ba="max" title="最大化">⤢</button>
-          <button type="button" data-ba="close" title="パネルを閉じる(⌘J)">✕</button>
-        </div>
-        <div id="bottomRoot"></div>
-      </div>
       <div id="tabHolder" style="display:none"></div>
     </div>
     <!-- logic/review の view は中央タブに開き、annotate は全画面で見る。 -->
@@ -902,16 +868,13 @@
     var row = oeRowEls[key]; if (row) row.classList.toggle('dirty', d);
   }
   var lay = null;           // center 領域の layout 木(null = タブなし)
-  var layB = null;          // bottom 領域(下部端末パネル)の layout 木(null = 端末なし)
   var curLeaf = null;       // 最後に触った leaf(新規タブの落ち先)
   var centerRootEl = document.getElementById('centerRoot');
-  var bottomRootEl = document.getElementById('bottomRoot');
   var tabHolderEl = document.getElementById('tabHolder');
-  // 二領域(region): center(ファイル/view)と bottom(端末)。get/set で木を差し替える(replaceNode 等が
+  // 領域(region)は center 一本(ファイル/view)。get/set で木を差し替える(replaceNode 等が
   // 木の root ごと入れ替えるため参照でなく closure で束ねる)。leaf 操作は region 非依存に一般化する。
   var regionCenter = {el: centerRootEl, empty: true,  get: function(){ return lay; },  set: function(v){ lay = v; }};
-  var regionBottom = {el: bottomRootEl, empty: false, get: function(){ return layB; }, set: function(v){ layB = v; }};
-  var regions = [regionCenter, regionBottom];
+  var regions = [regionCenter];
   function firstLeafIn(reg){ var r = null; walkLeaves(reg.get(), function(n){ if (!r) r = n; }); return r; }
   function regionOf(leaf){
     for (var i = 0; i < regions.length; i++){ var f = false;
@@ -1203,22 +1166,6 @@
         fsBtn.addEventListener('click', function(){ openFullView(tab.title, tab.url); });
         el.appendChild(fsBtn);
       }
-    } else if (tab.type === 'term') {
-      /* 端末タブ ── in-page xterm.js。真実は server の in-process PTY registry、この面は
-         /api/termws の WebSocket で PTY を受ける view。
-         tabEls[key] は永続(タブ切替=display 切替)・div の移動は xterm を壊さない(iframe と違う)ので
-         mount は1回。dispose は closeTab で。 */
-      el.style.padding = '0';
-      el.innerHTML = '';
-      var thost = document.createElement('div');
-      thost.className = 'tab-term';
-      el.appendChild(thost);
-      if (window.IvyTerm) {
-        el._ivyTerm = window.IvyTerm.mount(thost, { name: tab.name || 'main', cwd: tab.cwd || null,
-          onBell: onTermBell });
-      } else {
-        el.innerHTML = '<div class="empty-note">端末コンポーネント未載(serve を立て直す)</div>';
-      }
     } else if (tab.type === 'img') {
       el.innerHTML = '<img src="' + bust('/raw?path=' + encodeURIComponent(tab.path)) + '" style="max-width:100%">';
     } else if (tab.type === 'pdf') {
@@ -1306,7 +1253,7 @@
     if (n.leaf) { fn(n); return; }
     walkLeaves(n.a, fn); walkLeaves(n.b, fn);
   }
-  function firstLeaf(){ return firstLeafIn(regionCenter) || firstLeafIn(regionBottom); }  // center 優先
+  function firstLeaf(){ return firstLeafIn(regionCenter); }
   function findLeafOf(key){
     var r = null;
     regions.forEach(function(reg){ walkLeaves(reg.get(), function(n){ if (!r && n.ts.indexOf(key) !== -1) r = n; }); });
@@ -1354,7 +1301,7 @@
       localStorage.setItem(TABS_KEY, JSON.stringify({
         defs: Object.keys(tabs).map(function(k){ var t = tabs[k];
           return {type: t.type, title: t.title, key: t.key, url: t.url, path: t.path, name: t.name}; }),
-        lay: stripLay(lay), layB: stripLay(layB)
+        lay: stripLay(lay)
       }));
     } catch (e) {}
     try { renderOpenEditors(); updateTimeline(); updateOutline(); updateProblems(); } catch (e) {}   // E-lite/Phase6a: タブ変化で追随
@@ -1460,7 +1407,6 @@
   var CENTER_EMPTY = '<div class="center-empty"><div class="ide-empty">' +
     '<div class="ide-mark">◈</div><div class="ide-hints">' +
     '<div class="ide-hint"><span class="lb">サイドバー開閉</span><span class="kc">⌘</span><span class="kc">B</span></div>' +
-    '<div class="ide-hint"><span class="lb">ターミナル</span><span class="kc">⌘</span><span class="kc">`</span></div>' +
     '<div class="ide-hint"><span class="lb">刺しモード</span><span class="kc">✎</span></div>' +
     '<div class="ide-hint"><span class="lb">コマンドパレット(タブ内)</span><span class="kc">F1</span></div>' +
     '</div></div></div>';
@@ -1475,21 +1421,9 @@
     Object.keys(tabEls).forEach(function(k){ tabHolderEl.appendChild(tabEls[k]); });
     var leaves = [];
     renderRegion(regionCenter, leaves);
-    renderRegion(regionBottom, leaves);
     leafCount = leaves.length;
     if (leaves.indexOf(curLeaf) === -1) curLeaf = leaves[0] || null;
     markCur();
-    applyBottomVisibility();
-  }
-  function applyBottomVisibility(){
-    var b = document.getElementById('bottom'), g = document.getElementById('bottomGutter');
-    var open = !!layB && layout.bottomHidden !== true;    // 端末があり・明示 hide でない時だけ出す
-    if (b){
-      b.classList.toggle('open', open);
-      b.classList.toggle('max', open && layout.bottomMax === true);
-      if (open && layout.bottomMax !== true) b.style.height = ((layout.bottomH || 0.34) * 100) + '%';
-    }
-    if (g) g.classList.toggle('on', open);
   }
   function buildNode(n, leaves){
     if (n.leaf) { leaves.push(n); return buildLeaf(n); }
@@ -1551,10 +1485,6 @@
   }
   function showLeafActive(n){
     n.ts.forEach(function(k){ if (tabEls[k]) tabEls[k].style.display = (k === n.act) ? '' : 'none'; });
-    // 端末タブを表示した瞬間に fit ── display:none 中は xterm がサイズ0で描けず、切替時に古い/空のまま
-    // 見える(反映が遅れる)。表示直後に fit を呼んで即再レイアウト+再描画させる。
-    var ae = tabEls[n.act];
-    if (ae && ae._ivyTerm && ae._ivyTerm.fit) setTimeout(function(){ try { ae._ivyTerm.fit(); } catch (e) {} }, 0);
   }
   function renderStrip(n){
     n._bar.innerHTML = '';
@@ -1563,14 +1493,6 @@
       var b = document.createElement('div');
       b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '') + (isDirtyTab(t) ? ' dirty' : '');
       b.draggable = true;
-      if (t.type === 'term') {                      // 完了 glow の対象 ── 端末は全部(ベルは種類を選ばない)
-        b.dataset.termName = t.name;
-        // 見たら消す ── active になった端末の光りはここで落とす(光り = 見ていない物が終わった合図)。
-        // 消すのは描画側の責務: タブを押した時に走るのは applyTermGlow でなく renderStrip なので、
-        // ここで落とさないと「見ても光ったまま」になる(2026-07-15 e2e_bell が捕まえた)。
-        if (k === n.act) termBell[t.name] = false;
-        b.classList.toggle('tab-glow', !!termBell[t.name]);
-      }
       var title = document.createElement('span'); title.textContent = t.title;
       var close = document.createElement('span'); close.className = 'tab-close'; close.textContent = '×';
       close.addEventListener('click', function(e){ e.stopPropagation(); closeTab(k); });
@@ -1618,7 +1540,7 @@
   function endTabDrag(){
     dragKey = null; dragFile = null;
     document.body.classList.remove('tab-drag');
-    Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs, #bottomRoot .dzs'), function(z){ z.remove(); });
+    Array.prototype.forEach.call(document.querySelectorAll('#centerRoot .dzs'), function(z){ z.remove(); });
   }
   function dropFile(target, zone){
     var f = dragFile; endTabDrag(); if (!f) return;
@@ -1684,18 +1606,16 @@
       renderTabBody(tab);
       if (tab.type !== 'md' && tab.type !== 'code' && tab.type !== 'html') markOpenFileEnd();
     }
-    // 落ち先の領域: 端末は bottom(下部ドック)、ファイル/view は center。curLeaf が対象領域内ならそこへ。
-    var reg = (tab.type === 'term') ? regionBottom : regionCenter;
-    if (reg === regionBottom) layout.bottomHidden = false;   // 端末を開いたら下部を出す
+    // 落ち先は center 領域(ファイル/view)。curLeaf が center 内ならそこへ。
+    var reg = regionCenter;
     var dst = (curLeaf && leafInTree(curLeaf) && regionOf(curLeaf) === reg) ? curLeaf : firstLeafIn(reg);
-    if (!dst) {                                              // その領域が空 ── 新規 leaf を root に据える
+    if (!dst) {                                              // 領域が空 ── 新規 leaf を root に据える
       var nl = {leaf: 1, ts: [tab.key], act: tab.key};
       reg.set(nl); renderCenter(); curLeaf = nl; markCur(); saveTabs(); return;
     }
     dst.ts.push(tab.key); dst.act = tab.key;
     dst._cnt.appendChild(tabEls[tab.key]);
     setCurLeaf(dst); renderStrip(dst); showLeafActive(dst); saveTabs();
-    if (reg === regionBottom) applyBottomVisibility();
   }
   // 自動化の seam(実ブラウザ e2e が閉包内の openTab を駆動するため・2026-07-08)。
   // 人の操作面は増やさない ── window 越しに叩けるのはタブを開く1点のみ。
@@ -1704,13 +1624,12 @@
     if (!tabs[key]) return;
     var el = tabEls[key];
     if (el) {
-      if (el._ivyTerm) { try { el._ivyTerm.dispose(); } catch(e){} el._ivyTerm = null; }
       el.remove(); delete tabEls[key];
     }
     var lf = findLeafOf(key);
     var t = tabs[key];
     // dispose しないと Monaco 内部レジストリに editor が永久残留し、開閉のたびに窓が重くなる
-    // (bugs/2026-07-16_monaco-editor-leak-on-closetab.md)。端末の _ivyTerm.dispose() と対になる処理。
+    // (bugs/2026-07-16_monaco-editor-leak-on-closetab.md)。
     if (t) { try { if (t._editor) t._editor.dispose(); } catch (e) {} t._editor = null; }
     delete tabs[key];
     if (previewKey === key) previewKey = null;   // 掃除漏れの一般解 ── closeTab で閉じる key はどの経路でも previewKey から外す
@@ -1757,7 +1676,7 @@
     openTab({type: type, title: name, key: key, path: path, _gotoLine: line || 0});
   }
   function restoreTabs(){
-    // view と端末のタブは復元しない。保存可能なファイル種別だけを戻す。
+    // view タブは復元しない。保存可能なファイル種別だけを戻す。
     var RESTORE = {code:1, csv:1, external:1, html:1, htmlfile:1, img:1, md:1, pdf:1, xlsx:1};
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
@@ -1780,8 +1699,6 @@
       raw.defs.filter(function(t){ return RESTORE[t.type]; })
         .forEach(function(t){ tabs[t.key] = t; renderTabBody(t); });
       lay = raw.lay || null;
-      layB = raw.layB || null;   // bottom 領域も復元 ── 端末 def は上で drop 済みなので normalize が畳む
-                                 // (端末は reload をまたがない・下部へ移した file 等は復元される)
     } else {
       // 旧形式(ivy-tabs: 平タブ列・scope 以前)からの移行 ── 1 leaf に流し込む。
       var old = null;
@@ -1838,85 +1755,6 @@
     b.textContent = msg; b.classList.remove('off'); b.style.display = '';
     setTimeout(function(){ b.style.display = 'none'; }, 2600);
   }
-  /* 統合ターミナルは IDE のタブに in-page xterm.js を開く。 */
-  var _termN = 0;
-  // claude=true ── 宣言的 workspace 端末: server が tmux session 初回確保時に cwd で `claude` を1回 spawn する
-  // (name=='main' は server 側で常に spawn ── ここは非 main の workspace 端末が明示要求する経路)。
-  function openTerminal(name, title, cwd, claude){
-    name = name || 'main';
-    openTab({type: 'term', name: name, title: title || ('▤ ' + name), key: 'term:' + name, cwd: cwd || null, claude: !!claude});
-  }
-  /* ── 下部端末パネル(P2)── Cmd+J 開閉 + ヘッダ action + リサイズ。端末は下部にオンデマンドで開く。 */
-  function saveLayout(){ try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch (e) {} }
-  // 端末名は毎回ユニーク(page load 毎の nonce + 連番)── 固定名だと de-tmux の同名 PTY を冪等再利用して
-  // 前の claude プロセスに再接続してしまう(owner「毎回 clean を」)。ユニーク名なら必ず新規シェルが立つ。
-  var TERM_NONCE = Math.random().toString(36).slice(2, 7);
-  function freshTermName(){ return 'sh' + TERM_NONCE + (++_termN); }
-  function bottomActiveLeaf(){
-    return (curLeaf && regionOf(curLeaf) === regionBottom) ? curLeaf : firstLeafIn(regionBottom);
-  }
-  function toggleBottom(){
-    if (!layB) { newBottomTerminal(); }   // 端末が無ければ clean な素シェルを1本(claude は自分で打つ)
-    else { layout.bottomHidden = (layout.bottomHidden !== true) ? true : false; }
-    applyBottomVisibility(); saveLayout();
-    if (!layout.bottomHidden){ var lf = bottomActiveLeaf(); if (lf) setCurLeaf(lf); }
-  }
-  function newBottomTerminal(){ layout.bottomHidden = false; openTerminal(freshTermName(), '▤ 端末 ' + _termN); }  // claude 自動起動しない
-  function splitBottomTerminal(){   // Cursor の端末 split = 新しいシェルを横に(既存端末の複製ではない)
-    var lf = bottomActiveLeaf();
-    if (!lf){ newBottomTerminal(); return; }
-    var name = freshTermName(), key = 'term:' + name;
-    tabs[key] = {type: 'term', name: name, title: '▤ 端末 ' + _termN, key: key, cwd: null, claude: false};
-    renderTabBody(tabs[key]);
-    var nl = {leaf: 1, ts: [key], act: key};
-    replaceNode(null, lf, {split: 1, dir: 'row', size: 0.5, a: lf, b: nl});
-    curLeaf = nl; renderCenter(); saveTabs();
-  }
-  function killBottomTerminal(){ var lf = bottomActiveLeaf(); if (lf && lf.act) closeTab(lf.act); }
-  function maxBottom(){ layout.bottomMax = (layout.bottomMax !== true); applyBottomVisibility(); saveLayout(); }
-  function closeBottom(){ layout.bottomHidden = true; applyBottomVisibility(); saveLayout(); }
-  (function wireBottomActions(){
-    var bar = document.getElementById('bottomActions');
-    if (!bar) return;
-    var map = {'new': newBottomTerminal, split: splitBottomTerminal, kill: killBottomTerminal, max: maxBottom, close: closeBottom};
-    bar.addEventListener('click', function(e){
-      var b = e.target.closest('button'); if (!b) return;
-      var fn = map[b.dataset.ba]; if (fn) fn();
-    });
-  })();
-  (function wireBottomGutter(){   // 中央 editor と下部の間を縦ドラッグでリサイズ
-    var g = document.getElementById('bottomGutter'); if (!g) return;
-    g.addEventListener('mousedown', function(e){
-      e.preventDefault(); g.classList.add('dragging'); document.body.classList.add('gutter-drag');
-      var center = document.getElementById('center'), b = document.getElementById('bottom');
-      function move(ev){
-        var r = center.getBoundingClientRect();
-        var h = Math.max(0.1, Math.min(0.85, (r.bottom - ev.clientY) / r.height));
-        layout.bottomH = h; layout.bottomMax = false; b.classList.remove('max'); b.style.height = (h * 100) + '%';
-      }
-      function up(){ g.classList.remove('dragging'); document.body.classList.remove('gutter-drag');
-        window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); saveLayout(); }
-      window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
-    });
-  })();
-
-  /* ── 完了 glow ── 端末が鳴らしたベル(BEL)で、現在見ていないタブだけを光らせる。 */
-  var termBell = {};
-  function applyTermGlow(){
-    var els = document.querySelectorAll('.tab[data-term-name]');
-    for (var i = 0; i < els.length; i++){
-      var nm = els[i].dataset.termName;
-      if (termBell[nm] && els[i].classList.contains('active')) termBell[nm] = false;   // 見たら消す
-      els[i].classList.toggle('tab-glow', !!termBell[nm]);
-    }
-  }
-  function onTermBell(name){
-    var el = document.querySelector('.tab[data-term-name="' + (name || '').replace(/"/g, '') + '"]');
-    if (el && el.classList.contains('active') && !document.hidden) return;   // 見ている最中は光らせない
-    termBell[name] = true;
-    applyTermGlow();
-  }
-
   /* 右 split ── アクティブなタブを右の新 leaf に複製(normalize が空 leaf を落とすので、単一タブでも
      可視の split にするには中身が要る)。同一ファイルの2ペイン(独立エディタ)。owner 2026-07-13 ⌘D。 */
   var _splitN = 0;
@@ -1938,21 +1776,11 @@
     var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
     if (lf && lf.act) closeTab(lf.act);
   }
-  /* 端末フォーカス中か(active element が xterm 内)。Ctrl 系は端末の制御キー(Ctrl+D=EOF・Ctrl+B・
-     Ctrl+P 等)なので、端末に居る時は workbench ショートカットが横取りせず PTY へ通す。Cmd 系は macOS の
-     app 修飾で端末は消費しないため workbench 側に残す(VS Code 同様 ⌘B 等は端末フォーカスでも効く)。 */
-  function inTerminal(){
-    var a = document.activeElement;
-    return !!(a && a.closest && a.closest('.xterm'));
-  }
   /* VS Code 風キーバインド一式(owner 2026-07-13「こういうコマンド一式をどんどん追加してほしい」)。
      追加はここへ足していく。ブラウザが食う ⌘W は使わない(⌘⇧W を close に充てる)。 */
   document.addEventListener('keydown', function(e){
-    if (e.ctrlKey && !e.metaKey && inTerminal()) return;   // 端末の Ctrl 制御キーは奪わない
     if (!(e.metaKey || e.ctrlKey) || e.altKey) return;
     var k = (e.key || '').toLowerCase();
-    // ⌘` / ⌘J = ターミナル(VS Code の panel トグル相当 ── ここでは端末タブを開く)
-    if (!e.shiftKey && (e.key === '`' || e.code === 'Backquote' || k === 'j')){ e.preventDefault(); toggleBottom(); return; }
     // ⌘D / ⌘\ = 右 split
     if (!e.shiftKey && (k === 'd' || e.key === '\\' || e.code === 'Backslash')){ e.preventDefault(); splitRight(); return; }
     // ⌘B = サイドバー開閉
@@ -1965,8 +1793,7 @@
   /* ⌘W で ivy app(--app 窓)自体が消えるのを防ぐ(owner「開いているファイルが閉じるべき」2026-07-16)。
      capture phase で先取りを試みる ── --app の ⌘W は browser 予約の可能性が高く奪えないかもしれない
      が、奪えない環境では単に何も起きず素通りするだけで無害。確実に効く代替として ⌃W(ctrl+W・mac
-     Chrome は未予約)にも同じ動作を割り当てる。端末フォーカス中の ⌃W は PTY の単語削除(shell 標準)
-     なので inTerminal() で除外し奪わない(⌘W は Cmd 系なので端末が消費しない・除外不要)。
+     Chrome は未予約)にも同じ動作を割り当てる。
      タブが1つも無い時は preventDefault しない(奪う理由が無いので native の挙動に任せる)。 */
   document.addEventListener('keydown', function(e){
     var k = (e.key || '').toLowerCase();
@@ -1977,7 +1804,6 @@
       return;
     }
     if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey){
-      if (inTerminal()) return;
       var lf2 = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
       if (lf2 && lf2.act){ e.preventDefault(); closeTab(lf2.act); }
     }
@@ -2005,7 +1831,6 @@
 
   /* ── Cmd+数字でタブ切替。対象は最後に触ったペイン(curLeaf)。 */
   document.addEventListener('keydown', function(e){
-    if (e.ctrlKey && !e.metaKey && inTerminal()) return;   // 端末で Ctrl+数字を奪わない(PTY へ)
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
     var n = parseInt(e.key, 10);
     if (isNaN(n) || n < 1 || n > 9) return;
@@ -2434,7 +2259,7 @@
     ta.remove();
   }
 
-  /* ── Phase2: コンテキストメニュー拡充(Finder 表示 / 横に開く / 端末で開く / 完全削除)── */
+  /* ── Phase2: コンテキストメニュー拡充(Finder 表示 / 横に開く / 完全削除)── */
   function revealInFinder(row){
     fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: row.dataset.path, reveal: true})})
       .then(function(r){ if (!r.ok) toast('Finder で表示できない'); });
@@ -2443,12 +2268,6 @@
     if (row.dataset.dir === '1'){ row._expand(); return; }
     openFile(row._ent.full, row._ent.name);
     setTimeout(function(){ try { splitRight(); } catch (e){ toast('横に開けない'); } }, 60);
-  }
-  var _termSlug = 0;
-  function openTerminalHere(row){
-    var dir = rowDir(row);
-    var base = (baseName(dir) || 'dir').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16) || 'dir';
-    openTerminal('t-' + base + '-' + (++_termSlug), '▤ ' + baseName(dir), dir);
   }
   function deleteForever(){
     var rows = treeSel.length ? treeSel.slice() : (treeFocus ? [treeFocus] : []);
@@ -2615,7 +2434,6 @@
       item(n + '複製 (⌘D)', function(){ duplicateSel(); });
       sep();
       item('Finder で表示', function(){ revealInFinder(row); });
-      item('統合ターミナルで開く', function(){ openTerminalHere(row); });
       item('パスをコピー', function(){ copyPathsToClip(false); });
       item('相対パスをコピー (⌥⌘C)', function(){ copyPathsToClip(true); });
       sep();
@@ -2811,7 +2629,7 @@
 
   /* Conversation overlay(owner 2026-07-10)は退役(pull 型・2026-07-15)── agent-chat.md への送信で
      watcher を起こす poll 経路・__ivyConversationSink・宛先=origin セッション解決・gen=15 の刺し相乗り送信を
-     まるごと撤去した。刺しは strike-layer が Queue 時に .ivy/*.strikes.md へ焼き、下部パネルの claude 端末で
+     まるごと撤去した。刺しは strike-layer が Queue 時に .ivy/*.strikes.md へ焼き、owner が端末の claude に
      「刺した」と伝えて読ませる(pull)。agent-chat.md の口(/api/chatappend・/api/chatclear)は
      strike-layer gen=17 で document view 側の Conversation ごと退役し、server からも消えた。 */
 
@@ -2822,14 +2640,13 @@
      自前の lavish chrome(strike-layer.js)が持つ。lavish-axi 委譲の経緯は _dev/decisions.md。 */
 
   /* agent チャット面は全廃(2026-07-15)── 💬 サイドバー(2026-07-08 撤去)に続き、view 内 Conversation
-     (lavish chrome gen=5)も strike-layer gen=17 で退役した。返答面は下部パネルの claude 端末そのもの。 */
+     (lavish chrome gen=5)も strike-layer gen=17 で退役した。返答面は owner が使う外部エミュレーターの claude 端末そのもの。 */
 
   /* ── 読み込み(再スキャンボタンは廃止・owner 刺し ── 引き直しは Cmd-R)── */
   restoreTabs();
   loadRepos();
-  // 起動時に端末は開かない ── 下部パネルへオンデマンドで開く(⌘J / ⌘` / 下部パネルの ＋)。
-  // 起動直後の下部パネルは空(Cursor と同じく panel は閉じた状態で始まる)。端末の中身は素の login shell
-  // だけで、claude は owner が自分で打つ。完了 glow は端末のベルを onBell で拾う。
+  // 端末は ivy に持たない(退役 2026-07-17)── owner は外部エミュレーターの claude を使い、刺しは
+  // strikes ファイルへ焼いて「刺した」と伝える pull 会話で畳む。
 })();
 </script>
 <!-- ivy:strike-layer gen=2 -->
@@ -2990,7 +2807,5 @@
 </script>
 <!-- ivy:monaco-loader -->
 <!-- /ivy:monaco-loader -->
-<!-- ivy:ivy-term -->
-<!-- /ivy:ivy-term -->
 </body>
 </html>

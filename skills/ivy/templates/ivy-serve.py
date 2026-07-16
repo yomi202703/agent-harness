@@ -11,7 +11,6 @@
 #                               canonical 単一ソースをマーカーへ配信時展開する:
 #                               <!-- ivy:strike-layer --> = strike-layer.js(刺し層)
 #                               <!-- ivy:monaco-loader --> = monaco-loader.js(window.IvyMonaco)
-#                               <!-- ivy:ivy-term --> = ivy-term.js(window.IvyTerm)
 #   GET  /api/scan              稼働中の localhost view server(.lavish/.ivy)を lsof で走査して集約
 #                               (各 view に gen_ok = 刺し層が canonical と同世代か)
 #   GET  /api/repos             HOME 配下 depth<=4 の repo(.git/.lavish/.ivy 持ち)と各 view の台帳
@@ -45,19 +44,8 @@
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
 #                               (traversal ガードつき・資産不在なら 404 で呼び側が fallback)
-#   GET  /vendor/xterm/<rest>   vendored xterm.js(SKILL_DIR/vendor/xterm)の静的配信。in-page 端末の
-#                               <script> が xterm.js / addon-fit.js / addon-webgl.js /
-#                               addon-unicode11.js / xterm.css を fetch
 #   GET  /api/viewdiff?name=    この server の view と <name>.seen.html(前回見た版)の diff
 #   GET  /api/viewseen?name=    .seen.html を今の版へ更新(=既読。GET なのは preflight 回避)
-#   GET  /api/termws?name=<slug>&token=<t> WebSocket 端末。in-page xterm.js(VS Code/Cursor 設計)へ PTY を配る。
-#                               認証(必須): loopback + 厳密 Origin/Host(localhost|127.0.0.1:PORT)+ 起動 token
-#                               (window.__IVY_WS_TOKEN・欠落 Origin は 403)。端末は de-tmux 一本
-#                               (in-process PTY registry = templates/terminal.py)。
-#                               0.29→~70 MB/s。wire = offset frame [>Q startOffset][payload] + client
-#                               hello/ack(render credit)+ reset/exit 制御。中身は素の login shell だけ ──
-#                               claude は owner が自分で打つ(2026-07-15)。完了 glow は client が xterm の
-#                               onBell で拾う(server 側の配線は無い)。
 #   GET  /api/xlsx?path=<abs>   .xlsx を表 JSON に(scripts/xlsx_to_json.py・stdlib パース・値のみ)
 #   GET  /api/xlsxpdf?path=<abs>[&mode=check]  .xlsx を LibreOffice で PDF 化して返す(キャッシュつき。
 #                               変換前に print 設定を矯正〔グリッド線+行列ヘッダ+幅フィット・force_print_layout〕
@@ -98,9 +86,8 @@
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
 import http.server, json, hashlib, os, sys, urllib.parse
 import subprocess, re, base64, time, mimetypes, difflib, shutil, glob, zipfile, html as htmllib
-import threading, struct                                # WS フレームの組み立て(PTY 本体は terminal.py)
+import threading                                        # 検索索引の裏 revalidate スレッド
 from collections import deque                            # 検索索引の BFS frontier
-import secrets, hmac, atexit                            # 端末の token 認証 + shutdown
 import fnmatch                                          # .ivyignore の glob 照合
 
 # /api/repos の走査は重いので短期キャッシュ(再スキャンボタンの連打に耐える程度)
@@ -129,75 +116,6 @@ PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090
 TPL_DIR = os.path.dirname(os.path.abspath(__file__))
 SKILL_DIR = os.path.dirname(TPL_DIR)
 CANON = os.path.join(TPL_DIR, "strike-layer.js")
-# 完了 glow は端末が鳴らすベル(BEL)を client の xterm が onBell で拾って表示する。
-
-# ── de-tmux 端末(in-process PTY registry・templates/terminal.py)──────────────
-# 端末は tmux attach(0.29 MB/s の隘路)を退役し、この module が PTY を直に持つ(ring + render-ACK +
-# generation fence・plan detmux-terminal)。経路は1本
-# (ivy に tmux/ttyd への依存は無い)。
-sys.path.insert(0, TPL_DIR)
-from terminal import TerminalManager                    # noqa: E402
-TERM_MANAGER = TerminalManager()
-# 子プロセス終了 → 現 attachment へ {"t":"exit"} を届けるための name→raw_send 台帳(接続ごとに張替)。
-TERM_CONTROL = {}
-TERM_CONTROL_LOCK = threading.Lock()
-
-def _term_on_exit(name, code):
-    with TERM_CONTROL_LOCK:
-        cb = TERM_CONTROL.get(name)
-    if cb:
-        try:
-            cb(json.dumps({"t": "exit", "code": code}).encode(), 0x1)
-        except Exception:
-            pass
-
-WS_TOKEN = secrets.token_urlsafe(32)
-EXPECTED_ORIGINS = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
-EXPECTED_HOSTS = {f"localhost:{PORT}", f"127.0.0.1:{PORT}"}
-
-_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-
-def ws_accept(key):
-    return base64.b64encode(hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
-
-def ws_frame(payload, opcode=0x2):
-    """server→client フレーム(マスク無し)。opcode 0x2=binary(PTY バイト列)/0x8=close/0xA=pong。"""
-    b = bytearray([0x80 | opcode])
-    n = len(payload)
-    if n < 126:
-        b.append(n)
-    elif n < 65536:
-        b.append(126); b += struct.pack(">H", n)
-    else:
-        b.append(127); b += struct.pack(">Q", n)
-    b += payload
-    return bytes(b)
-
-def ws_read_frame(rfile):
-    """client→server フレームを1つ読む。(opcode, payload) か、EOF で None。client 側は必ずマスク。"""
-    h = rfile.read(2)
-    if len(h) < 2:
-        return None
-    b1 = h[1]
-    opcode = h[0] & 0x0f
-    ln = b1 & 0x7f
-    if ln == 126:
-        ext = rfile.read(2)
-        if len(ext) < 2:
-            return None
-        ln = struct.unpack(">H", ext)[0]
-    elif ln == 127:
-        ext = rfile.read(8)
-        if len(ext) < 8:
-            return None
-        ln = struct.unpack(">Q", ext)[0]
-    mask = rfile.read(4) if (b1 & 0x80) else b"\x00\x00\x00\x00"
-    data = rfile.read(ln) if ln else b""
-    if len(data) < ln:
-        return None
-    if b1 & 0x80:
-        data = bytes(data[i] ^ mask[i & 3] for i in range(ln))
-    return opcode, data
 
 def sha12(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()[:12]
@@ -782,24 +700,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             html = re.sub(r"<!-- ivy:monaco-loader[^>]*-->.*?<!-- /ivy:monaco-loader -->",
                           lambda _: mon_repl, html, flags=re.S)
             data = html.encode("utf-8")
-        # in-page 端末(xterm.js)も canonical 単一ソースから配信時展開(strike-layer と同型)。
-        # workbench の term タブが使う window.IvyTerm を1回だけ定義。
-        try:
-            with open(os.path.join(tpl_dir, "ivy-term.js"), "r", encoding="utf-8") as f:
-                term_js = f.read()
-        except OSError:
-            term_js = None
-        if term_js is not None:
-            html = data.decode("utf-8")
-            term_repl = "<!-- ivy:ivy-term -->\n<script>\n%s</script>\n<!-- /ivy:ivy-term -->" % term_js
-            html = re.sub(r"<!-- ivy:ivy-term[^>]*-->.*?<!-- /ivy:ivy-term -->",
-                          lambda _: term_repl, html, flags=re.S)
-            data = html.encode("utf-8")
-        inj = "<script>window.__IVY_WS_TOKEN = %s;</script>" % json.dumps(WS_TOKEN)
-        if inj:
-            html = data.decode("utf-8")
-            html = html.replace("<body>", "<body>\n" + inj, 1)
-            data = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -1004,7 +904,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def _vendor_static(self, sub, rest):
         # vendored 資産(SKILL_DIR/vendor/<sub>)の静的配信。monaco = no-build AMD loader が
-        # loader.js / editor.main を、xterm = <script> が xterm.js / addon-*.js / xterm.css を fetch。
+        # loader.js / editor.main を fetch。
         # path traversal ガード ── realpath が vendor/<sub> 配下に留まる時だけ返す。
         base = os.path.realpath(os.path.join(SKILL_DIR, "vendor", sub))
         real = os.path.realpath(os.path.join(base, rest))
@@ -1069,16 +969,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_lint(qs)
         if parsed.path.startswith("/vendor/monaco/"):
             return self._vendor_static("monaco", parsed.path[len("/vendor/monaco/"):])
-        if parsed.path.startswith("/vendor/xterm/"):
-            return self._vendor_static("xterm", parsed.path[len("/vendor/xterm/"):])
         if parsed.path == "/raw":
             return self._raw(qs)
         if parsed.path == "/api/viewdiff":
             return self._viewdiff(qs)
         if parsed.path == "/api/viewseen":
             return self._viewseen(qs)
-        if parsed.path == "/api/termws":
-            return self._api_termws(qs)
         if parsed.path == "/api/xlsx":
             return self._api_xlsx(qs)
         if parsed.path == "/api/xlsxpdf":
@@ -1135,128 +1031,6 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(404, {"error": "view not found on this server"})
         open(_seen_path(path), "w", encoding="utf-8").write(open(path, encoding="utf-8").read())
         return self._json(200, {"ok": True})
-
-    def _api_termws(self, qs):
-        # WebSocket で in-page xterm.js に PTY を配る。接続スレッドがここに常駐する。
-        # 端末は in-process PTY registry の1経路に揃える。
-        name = qs.get("name", ["main"])[0]
-        if not re.fullmatch(r"[a-z0-9_-]{1,24}", name):
-            return self._json(400, {"error": "端末名は [a-z0-9_-]{1,24}"})
-        cwd = qs.get("cwd", [None])[0]
-        if cwd:
-            cwd = os.path.realpath(os.path.expanduser(cwd))
-            if not (under_home(cwd) and os.path.isdir(cwd)):
-                return self._json(400, {"error": "cwd が HOME 配下の実在ディレクトリでない"})
-        key = self.headers.get("Sec-WebSocket-Key")
-        if not key or "websocket" not in (self.headers.get("Upgrade", "") or "").lower():
-            return self._json(426, {"error": "WebSocket upgrade が必要"})
-        # ── WS 認証(plan Security): loopback + 厳密 Origin/Host + 起動 token。欠落 Origin は拒否。──
-        if self.client_address[0] not in ("127.0.0.1", "::1"):
-            return self._json(403, {"error": "forbidden"})
-        if self.headers.get("Origin") not in EXPECTED_ORIGINS:
-            return self._json(403, {"error": "bad origin"})
-        if self.headers.get("Host") not in EXPECTED_HOSTS:
-            return self._json(403, {"error": "bad host"})
-        tok = qs.get("token", [""])[0]
-        if not tok or not hmac.compare_digest(tok, WS_TOKEN):
-            return self._json(403, {"error": "bad token"})
-        # ── 真実を先に確定(冪等)──
-        err = self._ensure_term_tm(name, cwd=cwd)
-        if err:
-            return self._json(err[0], {"error": err[1]})
-        # ── WS ハンドシェイク(101)。以降 self.wfile/self.rfile を hijack する ──
-        self.send_response_only(101)
-        self.send_header("Upgrade", "websocket")
-        self.send_header("Connection", "Upgrade")
-        self.send_header("Sec-WebSocket-Accept", ws_accept(key))
-        self.end_headers()
-        self.wfile.flush()
-        self.close_connection = True                    # base loop が hijack 後の socket を触らない
-        self._term_pump(name)
-
-    def _ensure_term_tm(self, name, cwd=None):
-        """端末を TerminalManager で冪等に確保する。err(tuple)か None を返す。
-        中身は素の login shell だけ ── claude は owner が自分で打つ(2026-07-15・41e352b)。
-        以前は name=="main" や ?claude=1 で `claude --settings <hook>` を打鍵注入していたが、
-        (a) 固定名が同名 PTY を冪等再利用して前の claude へ再接続する (b) claude+MCP の boot が数秒かかる
-        の2つが owner の痛みで、素シェル化した(実測 284ms)。完了 glow はその hook でなく端末ベルで拾う
-        (decisions 2026-07-15「完了 glow は端末ベルで拾う」)。"""
-        shell = os.environ.get("SHELL") or "/bin/zsh"
-        try:
-            TERM_MANAGER.create(name, [shell, "-il"], cwd=cwd, on_exit=_term_on_exit)
-        except Exception as e:
-            return (502, f"端末を作れない: {e}")
-        return None
-
-    def _term_pump(self, name):
-        # de-tmux 端末の wire protocol。接続スレッドが client→server(hello/ack/resize/input/close)を読み、
-        # TerminalManager の sender スレッドが offset frame を send_cb で流す。offset frame = [>Q][payload]。
-        lock = threading.Lock()
-        alive = [True]
-        def raw_send(payload, opcode=0x2):
-            if not alive[0]:
-                return
-            with lock:
-                try:
-                    self.wfile.write(ws_frame(payload, opcode)); self.wfile.flush()
-                except Exception:
-                    alive[0] = False
-        # client は open 直後に hello を1本送る。attach の replay 起点にするため先に読む。
-        hello_through, pending = 0, None
-        fr = ws_read_frame(self.rfile)
-        if fr is not None and fr[0] == 0x1:
-            try:
-                m = json.loads(fr[1].decode("utf-8"))
-                if m.get("t") == "hello":
-                    hello_through = int(m.get("through", 0))
-                else:
-                    pending = fr
-            except Exception:
-                pending = fr
-        elif fr is not None:
-            pending = fr
-        att = TERM_MANAGER.attach(name, lambda frame: raw_send(frame, 0x2), hello_through,
-                                  reset_cb=lambda: raw_send(b'{"t":"reset"}', 0x1))
-        if att is None:
-            raw_send(b"", 0x8); return
-        with TERM_CONTROL_LOCK:
-            TERM_CONTROL[name] = raw_send                # 子終了時の {"t":"exit"} 宛先
-        gen = att.generation
-        def handle(fr):
-            opcode, data = fr
-            if opcode == 0x8:
-                return False
-            if opcode == 0x9:
-                raw_send(data, 0xA)
-            elif opcode == 0x1:
-                try:
-                    m = json.loads(data.decode("utf-8"))
-                    t = m.get("t")
-                    if t == "r":
-                        TERM_MANAGER.resize(name, int(m["c"]), int(m["r"]))
-                    elif t == "ack":
-                        TERM_MANAGER.ack(name, int(m["through"]))
-                except Exception:
-                    pass
-            elif opcode == 0x2:
-                TERM_MANAGER.input(name, data, generation=gen)
-            return True
-        try:
-            if pending is not None and not handle(pending):
-                pass
-            else:
-                while alive[0]:
-                    fr = ws_read_frame(self.rfile)
-                    if fr is None or not handle(fr):
-                        break
-        except Exception:
-            pass                                          # peer reset / socket 断 = client 離脱(traceback にしない)
-        finally:
-            alive[0] = False
-            with TERM_CONTROL_LOCK:
-                if TERM_CONTROL.get(name) is raw_send:
-                    del TERM_CONTROL[name]
-            TERM_MANAGER.detach(name, gen)               # 世代一致時のみ剥がす(reload の旧接続を無視)
 
     def _read_body(self, length):
         try:
@@ -1909,7 +1683,6 @@ if __name__ == "__main__":
             print(f":{PORT} は使用中 ── 既存 ivy-serve に譲って exit")
             sys.exit(0)
         raise
-    atexit.register(TERM_MANAGER.shutdown)               # 二段 shutdown(SIGHUP→SIGTERM→SIGKILL)
     with httpd:
         print(f"ivy workbench serve at http://localhost:{PORT}/  root={ROOT}")
         httpd.serve_forever()
