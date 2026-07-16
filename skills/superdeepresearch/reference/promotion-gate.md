@@ -1,33 +1,33 @@
 # promotion-gate
 
-load-bearing への昇格ゲート。doctrine(スコープ・assumption-audit・一次取得・deep-strict 反証)は SKILL.md に揃うが、prose の手順は勢いで飛ぶ。通さないと先へ進めない gate + 機械信号にする。
+The promotion gate to load-bearing. The doctrine (scope, assumption-audit, primary acquisition, deep-strict refutation) is all in SKILL.md, but prose procedures get skipped in the heat of execution. So make it a gate that blocks progress, plus machine signals.
 
-## いつ通すか
-- ある claim/source を load-bearing にする(結論が依存する前提に据える)前。
-- 収束宣言・大きな結論・owner への推奨を出す前。
+## When to pass it
+- Before making a claim/source load-bearing (a premise conclusions depend on).
+- Before a convergence declaration, a big conclusion, or a recommendation to the owner.
 
-## 3条件(全部満たす)
-1. grounding ≥ pdf-full / code-read。abstract 止まりの load-bearing は不可(SKILL「一次取得の規律」)。arxiv=PDF 本文、HF/GitHub=clone-read。ローカル化(arxiv=PDF 保存 / HF・GitHub=clone)自体は ingest 時点の無条件不変条件で、load-bearing 判定を待たない ── ここで見るのは「その手元の原典をどこまで読んだか(grounding)」。
-2. 反証パスを通し生き残った(refute-before-trust)。deep-strict adversarial + per-claim 裏取り。楽観も悲観も abstract 由来だと両方盛れる。原文だけが頑健な結論と脆い数字を分ける。生き残った claim だけ load-bearing。
-3. framing 前提が assumptions register に surface 済。owner が commit していない仮定に load-bearing を積まない。反転は書き換えでなく `superseded_by`(method)/ register の更新で残す。
+## Three conditions (all required)
+1. grounding ≥ pdf-full / code-read. Abstract-level load-bearing is not allowed (SKILL "Primary-acquisition discipline"). arxiv = PDF body, HF/GitHub = clone-read. Localization itself (arxiv = save PDF / HF and GitHub = clone) is the unconditional invariant at ingest time and does not wait for a load-bearing judgment ── what this condition checks is how far the locally held original has been read (grounding).
+2. It went through a refutation pass and survived (refute-before-trust). deep-strict adversarial + per-claim grounding. Optimism and pessimism can both be inflated when abstract-sourced; only the original text separates robust conclusions from fragile numbers. Only surviving claims become load-bearing.
+3. Framing premises are surfaced in the assumptions register. No load-bearing on assumptions the owner has not committed to. Reversals persist via `superseded_by` (method) / register updates, not rewrites.
 
-## refute フィールド(機械で測るための記録)
-反証パスを回したら source の frontmatter に結果を記録する:
-- `refute: survived` 反証を通っても覆らなかった。load-bearing 可。
-- `refute: weakened` 一部が誇張/条件付きと判明。verdict を下げるか条件を本文に明記。
-- `refute: refuted` 覆った。load-bearing から外し、superseded/在圏外へ。
-- 未記録 = 反証未実施。inbound≥2 なら gate 未通過。
+## The refute field (a record so machines can measure)
+After running a refutation pass, record the result in the source's frontmatter:
+- `refute: survived` withstood refutation without overturning. May be load-bearing.
+- `refute: weakened` partly exaggerated/conditional. Lower the verdict or state the conditions in the body.
+- `refute: refuted` overturned. Remove from load-bearing; superseded/out-of-scope.
+- No record = refutation not run. With inbound≥2, the gate is not passed.
 
-## 機械 gate(執行体の裁量にしない)
-大結論・収束宣言の前に必ず:
+## Machine gate (not executor discretion)
+Before a big conclusion / convergence declaration, always run:
 
     python3 scripts/gaps.py --vault <v>
 
-次の4つが空 or 明示 disposition 済であることを確認する。空でないまま収束を宣言しない:
-- `assumption_risk`(弱 grounding × 依存): 一次へ上げる。
-- `missing_grounding`(依存されるのに grounding 未設定): grounding を明記する。
-- `unrefuted_load_bearing`(依存されるのに `refute` 記録なし): 反証 sweep に回し、生き残りに `refute: survived` を付ける。
-- `unlocalized`(原典が未ローカルの source): 一次取得の規律違反。arxiv=PDF 保存 / HF・GitHub=clone して `localization` を埋める。到達不能なら `unavailable:<理由>` を明記(load-bearing 不可)。
+Confirm the following four are empty or explicitly dispositioned. Never declare convergence while non-empty:
+- `assumption_risk` (weak grounding × dependency): raise to primary.
+- `missing_grounding` (depended on but grounding unset): write the grounding.
+- `unrefuted_load_bearing` (depended on, no `refute` record): send to a refutation sweep; survivors get `refute: survived`.
+- `unlocalized` (a source whose original is not localized): a primary-acquisition violation. arxiv = save the PDF / HF and GitHub = clone, then fill `localization`. If unreachable, state `unavailable:<reason>` (cannot be load-bearing).
 
-## 注意(register は surface 装置・採点機ではない)
-assumptions register と disconfirmation 規律は「見落とす belief-incongruent な前提を可視化する」ためのもの。反証を数えて最多の候補を自動消去する採点機にしない ── 反証カウント消去は非一様 prior で Bayes から乖離し base-rate neglect を誘発する既知の失敗(ACH の実証評価)。反証は cited 少数で足り、prior を上書きしない。過去の固定(誰も commit していない前提)は node ですらないことがあり機械では拾えないので、条件3の判断層(P5 critic + スコープ節)を機械信号と併走させる。
+## Caution (the register surfaces; it is not a scorer)
+The assumptions register and the disconfirmation discipline exist to make belief-incongruent premises visible. Do not turn them into a scoring machine that auto-eliminates the candidate with the most refutations ── refutation-count elimination diverges from Bayes under non-uniform priors and induces base-rate neglect, a known failure (empirical evaluations of ACH). A few cited refutations suffice; they do not override priors. Past pinnings (premises nobody committed to) may not even be nodes and cannot be caught by machine, so run condition 3's judgment layer (P5 critic + the Scope section) alongside the machine signals.

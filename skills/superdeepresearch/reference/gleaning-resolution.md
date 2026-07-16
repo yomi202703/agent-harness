@@ -1,15 +1,15 @@
 # gleaning-resolution
 
-P4 ingest の中核。単発抽出はカバレッジを落とす。gleaning で言及手法の網羅を上げ、entity resolution で重複ノードを避ける。
+The core of P4 ingest. Single-pass extraction drops coverage. Gleaning raises the coverage of mentioned methods; entity resolution avoids duplicate nodes.
 
-## gleaning
-source を書いたら1-2回追い抽出する。「この資料が名指しする手法・システム・命名技法を全部挙げよ。前回の抽出で見落としたものは」。特に比較したベースライン、related work の名指し、ablation の変種名、基づく/上回る/反証する対象。落とし物を `## 関連手法` 節に横リンクで張り、比較対象/基づく/上位互換/反証 を1語添える。GraphRAG の gleaning(missed entities を add する YES/NO ループ)の手作業版。
+## Gleaning
+After writing a source page, run 1-2 follow-up extractions: "List every method/system/naming technique this material names. What did the previous extraction miss?" Especially: baselines compared against, related-work mentions, ablation variant names, and what it builds on / beats / refutes. Attach the pickups to a `## 関連手法` section as lateral links, each annotated with one word: compared-against / builds-on / supersedes / refutes. The manual version of GraphRAG's gleaning (the YES/NO loop that adds missed entities).
 
-## entity resolution
-言及を統制語彙(既存ノード)に寄せてから張る。既存ノードに一致(method slug か source 通称)ならそのノードへリンク。一致しないが複数資料(3本以上)が名指しするなら `methods/<slug>`(status: baseline)を新設して辺を落とす。単発言及は本文テキストのまま置きノード化しない。統制語彙(既存ノード一覧)を fan-out 前に固定し nodemap として subagent に渡す。同一実体を別 slug で2ノード作らない(それを怠ると幻覚を構造化する)。
+## Entity resolution
+Normalize mentions to the controlled vocabulary (existing nodes) before linking. If a mention matches an existing node (method slug or a source's common name), link to that node. If it matches nothing but multiple materials (3+) name it, create `methods/<slug>` (status: baseline) and drop the edges there. Single mentions stay as body text and are not made into nodes. Freeze the controlled vocabulary (the list of existing nodes) before fan-out and hand it to subagents as a nodemap. Never create two nodes for the same entity under different slugs (skipping this structuralizes hallucination).
 
-## 集約
-同一 entity が複数資料から言及される時、その method ノードは全言及を統合した記述にする。1ノードが全引用を束ねる。
+## Aggregation
+When one entity is mentioned by multiple materials, its method node integrates all mentions: one node bundles all citations.
 
-## fan-out
-大量規模は sonnet subagent をバッチ並列にする。各 subagent に nodemap と raw/source と gleaning 規律を渡す。main が diff を読んで adopt する。verdict と supersession の判断は main、抽出は sonnet。
+## Fan-out
+At scale, run sonnet subagents in parallel batches. Each subagent gets the nodemap, raw/source, and the gleaning discipline. main reads the diff and adopts. Verdict and supersession judgments stay with main; extraction goes to sonnet.

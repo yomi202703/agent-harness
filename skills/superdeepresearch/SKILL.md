@@ -1,112 +1,112 @@
 ---
 name: superdeepresearch
-description: 一つのテーマを継続的に深掘りし続ける研究ループ。検索と永続知識グラフ(Karpathy LLM-Wiki)を1サイクルに統合し、frontier をグラフの不完全性と他分野 donor から機械生成するので「用語がもう無い/回しても意味がない」で止まらない。owner が「このテーマを深く網羅的に継続で追いたい」と投げた時に発火。単発の問いは対象外(素の deep-strict / WebSearch を使う)。成果物 = topic ごとの永続 vault(sources/concepts/methods/ideas/donors/queries)と綴じ戻す query 回答と各サイクルの state report。
+description: Continuous deep-research loop that keeps drilling into one theme. Integrates search and a persistent knowledge graph (Karpathy LLM-Wiki) into one cycle and machine-generates the frontier from graph incompleteness and cross-domain donors, so it never stalls on "no terms left / nothing to gain from another pass". Fires when the owner asks to track a theme deeply, exhaustively, and continuously (e.g. 「このテーマを深く網羅的に継続で追いたい」). One-shot questions are out of scope (use plain deep-strict / WebSearch). Deliverables = a persistent per-topic vault (sources/concepts/methods/ideas/donors/queries), query answers bound back into it, and a state report per cycle.
 ---
 
 # superdeepresearch
 
-固定ループ P0 orient → P1 query → P2 sweep → P3 verify → P4 ingest → P5 lint+critic。P5 の completeness critic が次サイクル P0 の frontier になる。
+Fixed loop P0 orient → P1 query → P2 sweep → P3 verify → P4 ingest → P5 lint+critic. The P5 completeness critic becomes the next cycle's P0 frontier.
 
-## スコープ(決定空間・1点に固定しない)
-topic の探索対象は「ある固定選択肢の深掘り」でなく決定空間全体。owner が固定を明言していない変数(対象モデル・手法・データ等)は自由変数として開いておき、勝手に1点へ固定しない(固定は framing error になりやすい)。結論はその変数の関数=曲線として持つ(例: レバーの損得を規模×構造の関数に)。決定空間が複数の選択層から成るとき(候補×作り方×運用など)、loop は全層を網羅対象にし、1層のスライスに狭めない。owner が向きを絞ったらそこへ寄せる。
+## Scope (decision space; never pin to one point)
+A topic's exploration target is the whole decision space, not a deep dive on one fixed option. Variables the owner has not explicitly pinned (target model, method, data, ...) stay open as free variables; do not pin them to one point on your own (pinning is where framing errors come from). Hold conclusions as functions of those variables = curves (e.g. a lever's cost/benefit as a function of scale × structure). When the decision space has multiple choice layers (candidates × how-to-build × operations, ...), the loop covers all layers, never narrowing to one layer's slice. When the owner narrows the direction, converge there.
 
-## 実行体と compose
-実行体は main。judgment(synthesis / projection / per-claim verify / completeness critic)は main か opus subagent が持つ。breadth 探索と抽出/gleaning は sonnet subagent に配る。agent は opus/sonnet を明示 pin する(Fable 継承は使わない)。
+## Executors and compose
+The executor is main. Judgment (synthesis / projection / per-claim verify / completeness critic) stays with main or an opus subagent. Breadth search and extraction/gleaning go to sonnet subagents. Pin agents to opus/sonnet explicitly (never inherit Fable).
 
-既存 skill を compose し、所有はループ制御と donor/projection 層と vault スキーマだけに絞る。deep-strict が P2 sweep と P3 verify の作法(鮮度軸+canonical 軸+adversarial+per-claim 裏取り)を持つ。Karpathy LLM-Wiki が vault の3層と ingest/query/lint を持つ。zeitgeist が donor 発見の firehose、cn-search が CN 火元。
+Compose existing skills; this skill owns only loop control, the donor/projection layer, and the vault schema. deep-strict owns the P2 sweep and P3 verify craft (freshness axis + canonical axis + adversarial + per-claim grounding). The Karpathy LLM-Wiki owns the vault's three layers and ingest/query/lint. zeitgeist is the donor-discovery firehose; cn-search is the CN-source igniter.
 
-## 構成(機構と vault を分離)
-機構はこの skill: SKILL.md と reference/(手順)と scripts/(lint・gap レポート・index 再生成)。
+## Layout (mechanism and vault, separated)
+The mechanism is this skill: SKILL.md, reference/ (procedures), and scripts/ (lint, gap report, index regeneration).
 
-vault は topic ごとのデータで `--vault PATH` で切り替える(既定 `$SDR_ROOT` or `~/superdeepresearch/<topic>/`)。vault 内は sources/ concepts/ methods/ ideas/ donors/ queries/ と CLAUDE.md(vault schema)と index.md と log.md。vault は skill 配下に置かない(~/.claude は共有 git tree で topic vault を抱えると肥大する)。既存 vault を持つ repo は `--vault <path>` で操作する。
+The vault is per-topic data, switched with `--vault PATH` (default `$SDR_ROOT` or `~/superdeepresearch/<topic>/`). Inside a vault: sources/ concepts/ methods/ ideas/ donors/ queries/ plus CLAUDE.md (vault schema), index.md, and log.md. Vaults never live under the skill (~/.claude is a shared git tree; holding topic vaults there bloats it). Repos that already carry a vault are operated via `--vault <path>`.
 
-## 2種のエッジと既存サーフェス
-vault のリンクは2系統。interpretive edge = 手書き wikilink(LLM の判断・意味の関連)。fact-edge = 引用/系譜など一次データから機械で起こすエッジ(reference/citation-graph.md)。fact-edge を wikilink として注入すると、解釈を待たず topology が立ち、interpretive 層を独立に監査/補強する(引用があるのに wikilink が無い=gleaning 漏れ)。
+## Two edge kinds and existing surfaces
+Vault links come in two systems. interpretive edge = hand-written wikilink (LLM judgment, semantic relation). fact-edge = edges raised mechanically from primary data such as citations/lineage (reference/citation-graph.md). Injecting fact-edges as wikilinks makes the topology stand without waiting for interpretation, and lets the interpretive layer be audited/reinforced independently (a citation with no wikilink = a gleaning miss).
 
-可視化は既存の人間サーフェス(Obsidian graph view / ivy)に委ねる。それらは wikilink をネイティブに描くので、表示専用の成果物(HTML force-directed 等)を新造しない。車輪の再発明で二重メンテになる。データ層(fetch した JSON)と注入 script は残し、描画は既存ツール。一般則: 人間サーフェスが既にあるなら、そこにデータを流し込む。
+Visualization is delegated to the existing human surfaces (Obsidian graph view / ivy). They draw wikilinks natively, so never build display-only deliverables (HTML force-directed etc.): that is wheel reinvention and double maintenance. Keep the data layer (fetched JSON) and the injection script; rendering belongs to existing tools. General rule: when a human surface already exists, pour data into it.
 
-## 止まらない doctrine
-frontier(次に検索する物)は AI の想像でなく wiki と他分野から機械生成する。生成源が5つ、停止規則が1つ。
+## Never-stall doctrine
+The frontier (what to search next) is machine-generated from the wiki and from other fields, not from AI imagination. Five generation sources, one stop rule.
 
-frontier 生成源:
-- gap-fuel は欠けている物。孤立ノード・単発言及 entity・未検証 verdict・欠けた concept ページ・未解決 wikilink がそのまま検索クエリになる。open edge がある限り「用語切れ」は起きない。`scripts/gaps.py` が機械抽出する。
-- relatedness-mining は既にある物の繋がりから起こす生成的な燃料。wiki を読み、既存エッジ/クラスタから新クエリを起こす。wiki は結果を落とす sink であると同時にクエリ着想の source になる。bridge/analogy(別 family が同じ機構を共有→他に移せる donor は)・dense-cluster 隣接・shared-baseline 系譜・concept-pair 組合せ。P0 で毎回通す。
-- freshness-decay は腐った物。収束は常に「日付 X 時点」でしかない。各ノードに `last_searched` と `refresh_ttl` を持たせ、超過で frontier へ再投入する。snapshot は腐る(モデル cutoff の staleness はその個人版)。
-- donor-frontier は外の物。in-domain は有界で収束するが他分野 donor は無限で、donor projection が検索方向を生み続ける。
-- citation-frontier は引用が指す物。source の references/被引用を citation API で辿り、corpus の複数資料が引くのに未収録の資料(external in-degree 上位)を候補にする。gap-fuel より地に足がついた基盤文献の欠けを露出し、ingest で埋めると内部化してハブが再編される。`scripts/cite_graph.py` と reference/citation-graph.md。substrate(topic のレバーでない汎用基盤)は人が選別。
+Frontier generation sources:
+- gap-fuel is what is missing. Orphan nodes, single-mention entities, unverified verdicts, missing concept pages, and unresolved wikilinks become search queries as-is. While open edges exist, "out of terms" cannot happen. `scripts/gaps.py` extracts these mechanically.
+- relatedness-mining is generative fuel raised from the connections of what already exists. Read the wiki and raise new queries from existing edges/clusters. The wiki is a sink for results and simultaneously a source of query ideas. bridge/analogy (another family shares the same mechanism → what other donors could cross over), dense-cluster adjacency, shared-baseline lineage, concept-pair combination. Run it every P0.
+- freshness-decay is what has rotted. Convergence is only ever "as of date X". Each node carries `last_searched` and `refresh_ttl`; on expiry it re-enters the frontier. Snapshots rot (model-cutoff staleness is the personal version of this).
+- donor-frontier is what lies outside. In-domain is bounded and converges, but cross-domain donors are unbounded; donor projection keeps generating search directions.
+- citation-frontier is what citations point at. Walk each source's references/citers via a citation API and take works cited by multiple corpus materials but not yet ingested (top external in-degree) as candidates. It exposes missing foundational literature with firmer footing than gap-fuel; ingesting internalizes it and the hubs reshape. `scripts/cite_graph.py` and reference/citation-graph.md. Substrate (generic foundations that are not levers of the topic) is filtered by a human.
 
-停止規則 escalation-as-report: 停止は dead-end でなく state report にする(open gap / relatedness で見えた未探索連結 / 新 donor / 腐ったノード / 昇格した idea 候補)。人は「続けるか」でなく「向き」だけ変える。自走継続もできる。「用語がもう無い」は出力しない。それは frontier 生成源のどれかが動いていない兆候。
+Stop rule escalation-as-report: a stop is a state report, not a dead end (open gaps / unexplored links seen by relatedness / new donors / rotten nodes / promoted idea candidates). The human changes only the direction, never "whether to continue"; autonomous continuation is fine. Never output "no terms left": that is a symptom that one of the frontier generation sources is not running.
 
-## yield-aware 配分(生成源は等収率でない・echo chamber を破る側に寄せる)
-5つの生成源は等価でない。収率は corpus の状態に依存する: 若い/疎な topic では in-domain(gap・relatedness)が高収率、成熟した密なクラスタでは飽和し、価値は縁(donor・citation-gap・実装 clone・反証)へ移る。これは overfit しやすい観測なので固定順位に焼かず、loop が自分の収率を測って再配分する:
-- 測る: 各 source に `via:`(どの生成源・どの query で入手したか)を記録し、生き残り(verdict 確定・非 orphan・load-bearing 化)を生成源別に集計する。「この案はどこから来たか」が構造で答えられ、収率が見える。
-- 寄せる: 高収率の生成源へ検索予算を寄せる。ただし全生成源に floor を置き、どれもゼロにしない(freshness と donor を切ると false convergence・echo chamber 化する)。
-- 飽和信号: [[reference/citation-graph]] の内部自己引用密度が高い(支配クラスタが自分を引き合う)= in-domain 検索が飽和し確認バイアスが増している合図。そこでは exogenous(外因: donor・実装・別分野)かつ disconfirming(反証: freshness×adversarial・citation が指す未収録)な生成源へ寄せる。密な知識グラフは放置すると自己確認的になるので、外因と反証を構造的に厚くする。
-- topic ごとに測り直す。ある topic の配分を別 topic に持ち込まない。
+## Yield-aware allocation (sources are not equal-yield; lean toward what breaks the echo chamber)
+The five generation sources are not equivalent. Yield depends on corpus state: in a young/sparse topic, in-domain (gap, relatedness) yields high; in a mature dense cluster it saturates and value moves to the edge (donor, citation-gap, implementation clones, refutation). This observation overfits easily, so do not bake it into a fixed ranking; the loop measures its own yield and reallocates:
+- Measure: record `via:` on every source (which generation source, which query produced it) and tally survival (verdict settled, non-orphan, became load-bearing) per generation source. "Where did this idea come from" becomes structurally answerable, and yield becomes visible.
+- Lean: shift search budget toward high-yield sources, but keep a floor on every source and never zero any of them (cutting freshness or donor causes false convergence / echo-chamber formation).
+- Saturation signal: high internal self-citation density in [[reference/citation-graph]] (the dominant cluster citing itself) = in-domain search has saturated and confirmation bias is growing. There, lean toward exogenous (donor, implementation, other fields) and disconfirming (freshness × adversarial, citations pointing at un-ingested work) sources. A dense knowledge graph left alone turns self-confirming, so structurally thicken the exogenous and disconfirming sides.
+- Re-measure per topic. Never carry one topic's allocation into another.
 
-## assumption-audit(framing risk を機械+判断で光らせる)
-最大の失敗モードは framing error = 誰も固定していない前提を1点に固定し、load-bearing にしてしまう事。これは「多くが依存(fanout 大)× grounding が薄い」の交点で起きる。2層で防ぐ:
-- 機械: `scripts/gaps.py` の `assumption_risk`(明示的に弱い grounding〔abstract/assumption/relaxed/lossy〕× inbound≥2 を risk 順)と `missing_grounding`(inbound 高いのに grounding 未設定)。前者は一次昇格の対象、後者は grounding 明記の backfill。
-- 判断: node に現れない暗黙の前提は機械では拾えない(過去の固定はそもそも node ですらなかった)。だから P5 critic とスコープ節に従い、収束や大きな結論を出す前に「今の framing の load-bearing な前提を列挙し、各々の grounding は何か」を明示的に書く。grounding ゼロの load-bearing 前提は framing risk として反証 sweep に回す。
+## assumption-audit (surface framing risk with machine + judgment)
+The biggest failure mode is framing error = pinning a premise nobody fixed to one point and letting it become load-bearing. It happens at the intersection of "many depend on it (high fanout) × thin grounding". Two layers of defense:
+- Machine: `scripts/gaps.py` `assumption_risk` (explicitly weak grounding [abstract/assumption/relaxed/lossy] × inbound≥2, ranked by risk) and `missing_grounding` (high inbound but grounding unset). The former is a target for promotion to primary; the latter is a grounding backfill.
+- Judgment: implicit premises that never appear as nodes cannot be caught by machine (past pinnings were often not even nodes). So per the P5 critic and the Scope section, before declaring convergence or a big conclusion, explicitly write out "the load-bearing premises of the current framing, and the grounding of each". A load-bearing premise with zero grounding is framing risk and goes to a disconfirmation sweep.
 
-## 一次取得の規律(ingest = ローカル化・無条件必須・abstract で判定しない)
-wiki に source を ingest する = その原典をローカルに取得する事とセットにする。ローカル化は無条件必須で、load-bearing かどうかで条件分岐しない(後で load-bearing に上げる時に原典が手元に無い、を構造で作らない)。取得したものをどこまで読んだかは別軸で、grounding フィールドへ記録する。種別ごと:
-- arxiv/論文: 原典 PDF を必ずローカル保存してから ingest する(raw 層へ・不変)。本文を読めば grounding: pdf-full。abstract だけで verdict を付けない・load-bearing 化しない。
-- HuggingFace: 絶対に clone する。model card + repo(config・実装コード)を clone して読む(grounding: code-read)。web の要約や README 断片で判定しない。
-- GitHub: 絶対に clone する。repo を clone して実カーネル・実速度・config を読む(grounding: code-read)。論文が抽象化する具体・実測がここにある(実装は論文主張の裏取り/反証面)。
-- clone/DL 先は scratchpad、読むだけ(build / 実行 / pip install / weights DL はしない)。巨大 repo は code/config/card だけ。
-- 例外は「原典に到達できない時だけ」(paywall・repo 消滅・取得失敗)。その時だけ abstract 下限で catalog に置くが、ingest 時に frontmatter へ理由を明記し(`localization: unavailable:<理由>`)、load-bearing にはできない。「面倒だから abstract」は不可。
-- ローカル化の記録: source frontmatter の `localization`(`pdf-saved:<path>` / `cloned:<path>` / `unavailable:<理由>`)に書く。未ローカルの source ノードは作らない。
-- assumption-audit(gaps.py)が abstract/未ローカル止まりの load-bearing source を光らせる。それは必ず一次へ上げる。grounding に pdf-full / code-read / abstract を正しく書き、この規律を測れるようにする。
+## Primary-acquisition discipline (ingest = localize, unconditionally; never judge from abstracts)
+Ingesting a source into the wiki = acquiring its original locally, as one unit. Localization is unconditionally required and does not branch on load-bearing status (never structurally create "we later promote it to load-bearing and the original is not at hand"). How far you read what you acquired is a separate axis, recorded in the grounding field. By kind:
+- arxiv/papers: always save the original PDF locally before ingest (into the raw layer; immutable). Reading the body gives grounding: pdf-full. Never assign a verdict or promote to load-bearing from the abstract alone.
+- HuggingFace: always clone. Clone and read model card + repo (config, implementation code) (grounding: code-read). Never judge from web summaries or README fragments.
+- GitHub: always clone. Clone the repo and read the real kernels, real speeds, and configs (grounding: code-read). The concretes and measurements papers abstract away live here (implementations are the verification/refutation surface of paper claims).
+- Clone/download into the scratchpad; read only (no build / run / pip install / weights download). For huge repos, code/config/card only.
+- The only exception is "the original is unreachable" (paywall, deleted repo, fetch failure). Only then park it at abstract level in the catalog, state the reason in frontmatter at ingest (`localization: unavailable:<reason>`), and it can never be load-bearing. "Abstract because it is a hassle" is not allowed.
+- Record localization in the source frontmatter `localization` field (`pdf-saved:<path>` / `cloned:<path>` / `unavailable:<reason>`). Never create an unlocalized source node.
+- assumption-audit (gaps.py) highlights load-bearing sources stuck at abstract/unlocalized; those must be raised to primary. Write grounding honestly as pdf-full / code-read / abstract so this discipline stays measurable.
 
-## 昇格ゲート(load-bearing にする前に必ず通す・doctrine でなく enforcement)
-doctrine(スコープ・assumption-audit・一次取得・deep-strict 反証)は本文に揃うが、prose の手順は勢いで飛ぶ。だから通さないと先へ進めない gate + 機械信号にする。claim/source を load-bearing にする・収束や大結論を出すのは、次を全部満たした時だけ:
-- grounding ≥ pdf-full / code-read。abstract 止まりの load-bearing は不可(「一次取得の規律」)。
-- 反証パスを1回通し生き残った(refute-before-trust。deep-strict adversarial + per-claim 裏取り。楽観も悲観も abstract 由来だと両方盛れる。原文だけが頑健な結論と脆い数字を分ける)。
-- framing 前提が register に surface 済。未 commit 仮定に load-bearing を積まない。反転は書き換えでなく superseded_by で残す。
-機械 gate: 大結論・収束宣言の前に `scripts/gaps.py` を回し、`assumption_risk`(弱 grounding×依存)・`missing_grounding`・`unrefuted_load_bearing`(依存されるのに反証記録が無い source)が空 or 明示 disposition 済であること。反証パスを通した source は frontmatter に `refute: survived|weakened|refuted` を記録し、この gate を機械で測れるようにする。空でないまま収束を宣言しない。執行体の裁量でなく必須チェック。手順 = reference/promotion-gate.md。
+## Promotion gate (mandatory before anything becomes load-bearing; enforcement, not doctrine)
+The doctrine (scope, assumption-audit, primary acquisition, deep-strict refutation) lives in this file, but prose procedures get skipped in the heat of execution. So make it a gate that blocks progress, plus machine signals. Promoting a claim/source to load-bearing, or declaring convergence / a big conclusion, happens only when all of these hold:
+- grounding ≥ pdf-full / code-read. Abstract-level load-bearing is not allowed ("Primary-acquisition discipline").
+- It survived one refutation pass (refute-before-trust: deep-strict adversarial + per-claim grounding. Optimism and pessimism can both be inflated when abstract-sourced; only the original text separates robust conclusions from fragile numbers).
+- Framing premises are surfaced in the register. Never stack load-bearing on an uncommitted assumption. Reversals persist via superseded_by, not rewrites.
+Machine gate: before a big conclusion / convergence declaration, run `scripts/gaps.py` and require `assumption_risk` (weak grounding × dependency), `missing_grounding`, and `unrefuted_load_bearing` (depended-on source without a refutation record) to be empty or explicitly dispositioned. Record refutation passes in frontmatter as `refute: survived|weakened|refuted` so the gate is machine-measurable. Never declare convergence while non-empty. A mandatory check, not executor discretion. Procedure = reference/promotion-gate.md.
 
-## 1サイクルの手順
-- P0 orient: vault を2通り読む。`scripts/gaps.py --vault <v>` で欠けを機械抽出し、relatedness-mining(reference)で既存エッジ/クラスタから新クエリを起こし、`scripts/cite_graph.py --vault <v> analyze` の missing_refs で引用が指す未収録の基盤を拾う。frontier 空かつ donor キュー空かつ全ノード fresh のときだけ「本日時点で収束」として refresh を schedule し escalation-as-report を出す。
-- P1 query: frontier の各項を検索標的にする。軸は in-domain 鮮度と relatedness の連結検証と cross-domain donor。
-- P2 sweep: deep-strict Phase 1a(並列 Explore subagent・sonnet)。donor は zeitgeist firehose を流用する。
-- P3 verify: source を種別ごとに一次取得してローカル保存し、deep-strict Phase 3 で per-claim 裏取りする(下の「一次取得の規律」)。verdict は一次で確定し、自動抽出や abstract に品質判定を委ねない。
-- P4 ingest: source ノード化の前に原典をローカル化する(一次取得の規律・無条件必須): arxiv=PDF を raw 層へ保存 / HF・GitHub=clone。未ローカルの source ノードは作らない(到達不能時のみ frontmatter に理由明記の例外)。そのうえで source ページを蒸留し gleaning で取りこぼしを再抽出、entity resolution で統制語彙に寄せて重複ノードを避ける(reference/gleaning-resolution.md)。donor 機構は donors/ にノード化し projection lens で制約射影する(reference/donor-projection.md)。source は論文に限らない(model hub・code repo・実装も一次資料)。各 source に `via:`(どの生成源・どの query で入手したか)を付け、yield-aware 配分の測定を成立させる。取得した fact-edge(引用/系譜)は `cite_graph.py inject` で marked block の wikilink として注入する(reference/citation-graph.md)。この更新でエッジが増え、次サイクル P0 の relatedness の新しい着想面になる。
-- P5 lint+critic: `scripts/lint.py` と `scripts/gen_index.py` で index 再生成と dead-link/orphan/dup 点検。completeness critic が「未カバーの modality/領域/未検証 claim は何か」を問い、その出力を次サイクル P0 の frontier にする。assumption-audit も回す: gaps.py の assumption_risk を frontier(一次昇格)に入れ、大きな結論を出すサイクルでは framing の load-bearing 前提とその grounding を列挙する。
+## One cycle
+- P0 orient: read the vault two ways. `scripts/gaps.py --vault <v>` extracts what is missing mechanically; relatedness-mining (reference) raises new queries from existing edges/clusters; `scripts/cite_graph.py --vault <v> analyze` missing_refs picks up un-ingested foundations that citations point at. Only when the frontier is empty AND the donor queue is empty AND all nodes are fresh, declare "converged as of today", schedule a refresh, and emit escalation-as-report.
+- P1 query: each frontier item becomes a search target. Axes: in-domain freshness, verification of relatedness links, cross-domain donors.
+- P2 sweep: deep-strict Phase 1a (parallel Explore subagents, sonnet). Donors reuse the zeitgeist firehose.
+- P3 verify: acquire each source primary by kind and save it locally, then per-claim verify with deep-strict Phase 3 (see "Primary-acquisition discipline" above). Verdicts settle on primaries; never delegate quality judgment to auto-extraction or abstracts.
+- P4 ingest: localize the original before creating the source node (primary-acquisition discipline, unconditional): arxiv = save PDF into the raw layer / HF and GitHub = clone. Never create an unlocalized source node (exception only when unreachable, reason stated in frontmatter). Then distill the source page, re-extract misses with gleaning, and normalize mentions to the controlled vocabulary via entity resolution to avoid duplicate nodes (reference/gleaning-resolution.md). Donor mechanisms become nodes in donors/ and are constraint-projected with the projection lens (reference/donor-projection.md). Sources are not only papers (model hubs, code repos, and implementations are primary materials too). Tag each source with `via:` (which generation source, which query) so yield-aware allocation stays measurable. Inject fetched fact-edges (citations/lineage) as marked-block wikilinks via `cite_graph.py inject` (reference/citation-graph.md). The added edges become the next cycle's fresh relatedness surface at P0.
+- P5 lint+critic: `scripts/lint.py` and `scripts/gen_index.py` regenerate the index and check dead links/orphans/dups. The completeness critic asks "what modality/area/claim remains uncovered or unverified", and its output becomes the next cycle's P0 frontier. Also run assumption-audit: feed gaps.py assumption_risk into the frontier (promotion to primary), and in cycles that produce big conclusions, enumerate the framing's load-bearing premises and their grounding.
 
 ## projection lens
-donor 機構 M を opus に渡し、「この topic の制約集合は M の版を許すか、どこで壊れるか、この分野での版は何か」を concept 層へ射影する。survive なら idea 候補へ昇格し ideas/ に書く。die なら killed-donor として decisions 台帳へ回す(再提案防止)。手順は reference/donor-projection.md。
+Hand donor mechanism M to opus and project onto the concept layer: does this topic's constraint set admit a version of M, where does it break, and what is the in-field version? If it survives, promote to idea candidate and write it in ideas/. If it dies, record it as a killed-donor in the decisions ledger (prevents re-proposal). Procedure: reference/donor-projection.md.
 
-## eval 汚染防止
-query や projection で証拠から独立に答えを組む時、executor に ideas/(我々の結論)を読ませない。読ませると自分の答案に寄せて循環する。証拠層(concepts+methods+sources+donors)だけで組み、我々の答案との突き合わせは main が後段でやる。
+## Eval-contamination prevention
+When composing an answer independently from evidence (query or projection), never let the executor read ideas/ (our conclusions). Reading them makes it converge on our own answer sheet, circularly. Compose from the evidence layers only (concepts+methods+sources+donors); main cross-checks against our answers afterwards.
 
 ## scripts
-`python3 scripts/<cmd>.py --vault <vault>` で呼ぶ。lint.py が dead-link と orphan を検査。gaps.py が frontier の gap レポート(孤立・単発言及 entity・未検証 verdict・TTL 超過・assumption_risk〔弱 grounding×load-bearing〕・missing_grounding・unrefuted_load_bearing〔依存×反証記録なし〕・unlocalized〔原典未ローカルの source・一次取得の規律違反〕・yield_by_via〔生成源別収率〕)を JSON で吐く。gen_index.py が index.md を frontmatter から再生成する。cite_graph.py が引用グラフの analyze(内部ハブ + missing_refs frontier を JSON)と inject(fact-edge を wikilink 注入)をする。
+Called as `python3 scripts/<cmd>.py --vault <vault>`. lint.py checks dead links and orphans. gaps.py emits the frontier gap report as JSON (orphans, single-mention entities, unverified verdicts, TTL expiry, assumption_risk [weak grounding × load-bearing], missing_grounding, unrefuted_load_bearing [depended-on × no refutation record], unlocalized [sources whose original is not localized: a primary-acquisition violation], yield_by_via [per-generation-source yield]). gen_index.py regenerates index.md from frontmatter. cite_graph.py analyzes the citation graph (internal hubs + missing_refs frontier as JSON) and injects fact-edges as wikilinks.
 
-## 四役 governance との接続
-TODO は次サイクルの frontier から切り出す単一ソース。plan(vault の外・repo 側)は durable。decisions は killed-donor と projection 判断と収束宣言の台帳。STATUS は現サイクルのスナップショット。
-assumption-audit の repo 側 durable な置き場 = assumptions register(4列: 仮定 / owner が commit したか / grounding / 何が起きたら false になるか)。loop の assumption-audit(P5)はここへ書き出し、次サイクル P0 で読む。owner が commit していない仮定に load-bearing を積まない・load-bearing は abstract で止めない・反証前に load-bearing にしない、を register で repo に常設する(vault 内の機械信号 assumption_risk/missing_grounding の、人が読む durable な相方)。register は surface する装置で、反証カウントで自動消去する採点機ではない(ACH 式消去は base-rate neglect を誘発する既知の失敗)。
+## Connection to four-role governance
+TODO is the single source, cut from the next cycle's frontier. plan (outside the vault, repo side) is durable. decisions is the ledger for killed-donors, projection judgments, and convergence declarations. STATUS is the current cycle's snapshot.
+The repo-side durable home of assumption-audit = the assumptions register (4 columns: assumption / whether the owner committed to it / grounding / what would make it false). The loop's P5 assumption-audit writes here and the next cycle's P0 reads it. The register keeps standing in the repo: no load-bearing on assumptions the owner has not committed to; load-bearing never stops at abstract; nothing becomes load-bearing before refutation (the human-readable durable counterpart of the vault's machine signals assumption_risk/missing_grounding). The register is a surfacing device, not a scoring machine that auto-eliminates by refutation count (ACH-style elimination induces base-rate neglect, a known failure).
 
-## 返り
+## Return shape
 ```
 DONE superdeepresearch cycle N (--vault <v>)
 - frontier(P0): gap <n> / relatedness <n> / stale <n> / donor <queued> / citation-missing <n> / assumption-risk <n> / unrefuted-lb <n> / unlocalized <n>
-- yield 配分: 生成源別 yield_by_via と今サイクルの寄せ先(高収率へ・floor 維持・飽和なら exogenous/反証へ)
-- sweep+verify: 新規 source <n>・clone <repos>・裏取り <confirmed/contested>
-- ingest: +nodes <n> / +edges <n> / gleaning 補充 <n> / donor→idea 候補 <n> / killed-donor <n>
+- yield allocation: yield_by_via per generation source and this cycle's lean (toward high yield, floors kept; when saturated, toward exogenous/disconfirming)
+- sweep+verify: new sources <n> / clones <repos> / grounded <confirmed/contested>
+- ingest: +nodes <n> / +edges <n> / gleaning refills <n> / donor→idea candidates <n> / killed-donors <n>
 - lint: pages <n> / edges <n> / unresolved <n> / orphan <n>
-- state report: open gap / 新 donor / stale / idea 候補
-- next P0 frontier: <critic 出力>
+- state report: open gaps / new donors / stale / idea candidates
+- next P0 frontier: <critic output>
 ```
-詰まったら BLOCKED として何にどこで詰まったか・選択肢・見立てを返す。
+When stuck, return BLOCKED with what blocked where, the options, and your read.
 
 ## reference/
-- promotion-gate.md: load-bearing / 収束の昇格ゲート(grounding + 反証生存 + 仮定 surface)と `refute` フィールド・機械チェックの手順。
-- loop-controller.md: サイクルの回し方・停止規則・escalation-as-report の書式。
-- frontier-derivation.md: gaps.py の gap 種別と gap→クエリ変換。
-- relatedness-mining.md: 4パターン(bridge/analogy・dense-cluster 隣接・shared-baseline 系譜・concept-pair)。
-- citation-graph.md: fact-edge(引用/系譜)の取得・第5 frontier 源・既存サーフェスへの wikilink 注入・同質1 vault/異質別レイヤ。
-- donor-projection.md: donor ノード化と projection lens。
-- gleaning-resolution.md: gleaning と entity resolution の手順。
-- freshness-ledger.md: last_searched / refresh_ttl の持ち方と TTL 判定。
-- vault-schema.md: vault の CLAUDE.md テンプレ。
+- promotion-gate.md: the promotion gate for load-bearing/convergence (grounding + refutation survival + assumption surfacing), the `refute` field, and the machine checks.
+- loop-controller.md: how to run cycles, the stop rule, the escalation-as-report format.
+- frontier-derivation.md: gaps.py gap kinds and gap→query conversion.
+- relatedness-mining.md: the 4 patterns (bridge/analogy, dense-cluster adjacency, shared-baseline lineage, concept-pair).
+- citation-graph.md: fact-edge (citation/lineage) acquisition, the 5th frontier source, wikilink injection into existing surfaces, homogeneous-in-one-vault / heterogeneous-in-separate-layers.
+- donor-projection.md: donor nodes and the projection lens.
+- gleaning-resolution.md: gleaning and entity resolution.
+- freshness-ledger.md: last_searched / refresh_ttl representation and TTL judgment.
+- vault-schema.md: the vault CLAUDE.md template.
