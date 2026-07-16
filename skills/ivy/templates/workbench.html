@@ -268,10 +268,15 @@
   .md-body a{color:var(--accent);text-decoration:none}
   .md-body a:hover{text-decoration:underline}
   .md-body hr{border:0;border-top:1px solid var(--line);margin:14px 0}
-  /* file タブ fallback(Monaco 不在時)の素 textarea */
-  .md-edit{width:100%;max-width:900px;min-height:58vh;box-sizing:border-box;font-family:var(--mono);
+  /* file タブ fallback(Monaco 不在時)の素 textarea ── ペイン全体を埋める(2026-07-16「途切れて
+     見える」対策 ── 旧 max-width/min-height:58vh がペインを埋めていなかった)。 */
+  .md-edit{width:100%;height:100%;box-sizing:border-box;font-family:var(--mono);
     font-size:13px;line-height:1.65;border:1px solid var(--line);border-radius:var(--r);padding:14px;
-    background:var(--surface-2);color:var(--ink);resize:vertical}
+    background:var(--surface-2);color:var(--ink);resize:none}
+  /* fallback である旨の控えめな注記(external の .ef-reason と同じ思想)── textarea の上に浮かせる
+     (.ft-toggle 等と同じ position:absolute overlay の作法・textarea の height:100% はそのまま保つ)。 */
+  .ft-fallback-note{position:absolute;left:14px;top:8px;z-index:8;font-size:11px;color:var(--muted);
+    background:var(--surface-2);padding:2px 8px;border-radius:20px;border:1px solid var(--line)}
   /* Monaco 埋め込み(file 編集 = mo-edit / code 閲覧 = mo-view)── 枠なしでペインに貼り付く全画面
      エディタ(owner 2026-07-13「若干枠が残るのが気になる・貼り付けられないか」)。file タブは
      tab-body の padding を 0 にし、editor/iframe/preview を 100% で埋める。 */
@@ -1063,7 +1068,12 @@
         if (mode === 'edit') editor.focus();
         tab._reveal();                           // 検索から開いた場合、指定行へジャンプ
       }).catch(function(){
-        editEl.className = 'ft-edit'; editEl.innerHTML = '<textarea class="md-edit" spellcheck="false"></textarea>';
+        // Monaco 読み込み失敗の fallback ── 自分が fallback であることを言う(external の ef-reason と
+        // 同じ思想・控えめな注記1行。bugs/2026-07-16_monaco-loader-caches-rejection.md)。次にタブを
+        // 開き直せば(loader 側は失敗をキャッシュしないので)再試行される。
+        editEl.className = 'ft-edit';
+        editEl.innerHTML = '<div class="ft-fallback-note">簡易エディタで表示中 ── Monaco の読み込みに失敗。タブを開き直すと再試行</div>' +
+          '<textarea class="md-edit" spellcheck="false"></textarea>';
         var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
         ta.addEventListener('input', function(){ tab._draft = ta.value; });
         editor = { getValue: function(){ return ta.value; }, focus: function(){ ta.focus(); }, dispose: function(){} };
