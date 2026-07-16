@@ -250,6 +250,21 @@ GH_QUERIES = ["claude code skill", "agent harness", "coding agent",
               "generative ui", "ai design agent", "figma mcp"]
 
 
+README_CAP = 12000
+README_NAMES = ("README.md", "README.rst", "README.txt", "readme.md", "README")
+
+
+def fetch_readme(full_name):
+    # raw の CDN から引く。API(未認証 60回/時)では 80件規模で即枯れるが、CDN は
+    # API 枠を消費しない(実測 2026-07-16: 3件取得しても core remaining 41 のまま)。
+    for name in README_NAMES:
+        try:
+            return get(f"https://raw.githubusercontent.com/{full_name}/HEAD/{name}")
+        except Exception:
+            continue
+    return ""
+
+
 def fetch_github_new():
     since = (now() - timedelta(days=GH_WINDOW_DAYS)).strftime("%Y-%m-%d")
     out = []
@@ -264,18 +279,34 @@ def fetch_github_new():
         except Exception:
             continue
         for r in data.get("items", []):
-            title = r.get("full_name", "")
+            full = r.get("full_name", "")
+            title = full
             if r.get("description"):
                 title += f" ── {r['description'][:100]}"
+            # description は切らずに extra へ持つ(title の 100字は digest の見出し用)。
+            # stars は載せない ── 人気は graft の判定材料に入れない芯。並べ替えに
+            # 使わないだけでは足りず、judge の目の前に数字を置けば引きずられる。
             out.append(item(title, r.get("html_url"), "GH-new",
                             parse_dt(r.get("created_at")),
-                            {"stars": r.get("stargazers_count"), "kw": kw}))
+                            {"kw": kw, "full_name": full,
+                             "description": r.get("description") or ""}))
     seen, uniq = set(), []
     for it in out:
         if it["url"] in seen:
             continue
         seen.add(it["url"])
         uniq.append(it)
+
+    # README を候補に載せる。これが無いと段2a は description の 100字だけで
+    # 領域を判定することになる(実測 2026-07-16: extra は stars と kw だけだった)。
+    # 段2a の routing 用の材料であって merit 用ではない ── merit は段2b が clone して
+    # 実コードで下す(README は著者の自己申告で、実測 6/6 で実物と食い違った)。
+    def attach(it):
+        it["extra"]["readme"] = fetch_readme(it["extra"]["full_name"])[:README_CAP]
+        return it
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        uniq = list(ex.map(attach, uniq))
     return uniq
 
 
