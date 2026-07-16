@@ -81,3 +81,17 @@ the batch. Outcomes worth their own record:
   authorization-bound steps ran in the main loop after explicit
   AskUserQuestion approval; the delegation exception is recorded in the run
   ledger.
+
+## 2026-07-16 (machine identities)
+
+The owner named the machines: the always-on desktop is a Windows PC, and the
+other two machines are MacBooks. Consequences folded into the plan: phase 4's
+OS branch collapses to the Windows path (OpenSSH Server plus Git for Windows,
+bare repos under a fixed directory, Syncthing as the fallback if the SSH
+round-trip fights Windows path conventions); phase 5's second-environment
+verification targets the second MacBook with no Windows caveats; and W1, the
+so-far-unverified Windows runtime check from WINDOWS.md, now has its real
+machine in the desktop, gated on the owner deciding to run Claude Code or
+Codex there at all. lab_akatsuki's customer data travels between machines
+only as a deliberate rsync over the tailnet (or the existing handoff zip
+while the tailnet is down), never through git or a third-party server.

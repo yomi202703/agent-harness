@@ -1,6 +1,6 @@
 # Current status
 
-- Fleet transport phases 1-2 are done (2026-07-16): every ~/Projects repo that may sit on a third-party server has a private remote and is ahead 0 (agent-harness, tabby-claude-status, industrial-relations-problem-set, ai-wiki-skill new; consult-cockpit, mcp_v2, lab_akatsuki_pipeline hygiene-checked). The personal-data tier (personal-ops, personal-recommender, recall, pdftomd) awaits the desktop bare-repo tier over Tailscale, phases 3-4. An independent post-run audit approved the batch.
+- Fleet transport phases 1-2 are done (2026-07-16): every ~/Projects repo that may sit on a third-party server has a private remote and is ahead 0 (agent-harness, tabby-claude-status, industrial-relations-problem-set, ai-wiki-skill new; consult-cockpit, mcp_v2, lab_akatsuki_pipeline hygiene-checked). The personal-data tier (personal-ops, personal-recommender, recall, pdftomd) awaits the desktop bare-repo tier over Tailscale, phases 3-4; the always-on desktop is a Windows machine, the other two machines are MacBooks. An independent post-run audit approved the batch.
 - This repo's GitHub remote is private; its only branch, and therefore the GitHub default, is named migrate-agent-skills.
 
 - Exact Claude global guidance, seven typed agents, and twenty-six skills are shared with Codex through generated adapters.
