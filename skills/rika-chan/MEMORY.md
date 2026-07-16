@@ -87,3 +87,5 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 - 撤去した機構は、コメントより先に「人に見える面」に残る。空中央のヒント(CENTER_EMPTY)・バナー文言・view に焼き込まれた文字列。残骸は黙って腐るのでなく、人へ退役済みの操作を教える。
 - 焼き込み済み view は `python3 scripts/rebake.py <view>` で刺し層を焼き直さないと古い文言が残る。narrative/ は凍結なので触らない。
+- worker(subagent)が書く bugs/*.md には `**` 強調が混じりがち ── worker prompt の体裁指定か doc-sync の detector 剥がしで受ける(2026-07-16 に5ファイルで実発)。
+- ivy の「遅くなる」系症状はまず「積み上がる系」(dispose 漏れ・fallback の失敗キャッシュ・粘着タブ)を疑う ── 2026-07-16 に同型3連(external 粘着 / monaco-loader 失敗キャッシュ / closeTab の editor 未 dispose)。傷の言語化は「生成と破棄を対で見る」「fallback を書いたら戻り道を同じ commit で設計する」。
