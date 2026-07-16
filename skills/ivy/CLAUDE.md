@@ -1,6 +1,6 @@
 ここは Ivy stream の作業ホーム。ivy は render/serve/刺し層/rebake を自前で持つ単体完結 skill。外部口は claude CLI だけで、端末は in-process PTY を使う。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
-路線転回中(owner 確定 2026-07-16): B = Cursor + 拡張。差別化4つ(刺し層・view・pull 会話・統治面)だけを VS Code 拡張へ移植し、workbench は移行完了まで並走・最終退役。計画 = _dev/plan/cursor-extension.md、次の一手 = 段階2の拡張本体(TODO P0)。段階1(刺し層 webview PoC)は 2026-07-16 決着 ── 生きる・本命 = 経路B(postMessage + 拡張ホスト fs)・PoC 実体 = extension/。この CLAUDE.md の器の記述は並走中の workbench に対して引き続き有効。
+路線転回中(owner 確定 2026-07-16): B = Cursor + 拡張。差別化4つ(刺し層・view・pull 会話・統治面)だけを VS Code 拡張へ移植し、workbench は移行完了まで並走・最終退役。計画 = _dev/plan/cursor-extension.md。段階1(webview PoC)/ 段階2(拡張本体 = extension/ ivy-cursor・TreeView+freshness・刺しミラー・live reload・経路B 一本)は 2026-07-16 出荷済み ── 残りは owner dogfooding、段階3(workbench 退役・:8090 縮小/退役判定)はその決着待ち。この CLAUDE.md の器の記述は並走中の workbench に対して引き続き有効。
 
 ## セッション開始時に必ず
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
