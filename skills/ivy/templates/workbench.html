@@ -133,6 +133,12 @@
   .oe-row .x{flex:0 0 auto;color:var(--faint);opacity:0;font-size:13px}
   .oe-row:hover .x{opacity:1}
   .oe-row .x:hover{color:var(--ink)}
+  /* 未保存 ● (VS Code 風・owner 2026-07-16)── 通常時は × の代わりに ● を出し、hover 中だけ ×
+     に戻して閉じ操作を保つ(閉じる機能自体は常に同じ要素・同じ click ハンドラのまま)。 */
+  .oe-row.dirty .x{opacity:1;font-size:0}
+  .oe-row.dirty .x::before{content:'●';font-size:8px;color:var(--muted)}
+  .oe-row.dirty:hover .x{font-size:13px}
+  .oe-row.dirty:hover .x::before{content:''}
   .tl-row{display:flex;gap:7px;font-size:12px;padding:3px 6px;border-radius:var(--r-sm)}
   .tl-row .dt{color:var(--faint);font-family:var(--mono);flex:0 0 auto}
   .tl-row .sub{color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -248,6 +254,12 @@
   .tab-close{color:var(--muted);font-size:13px;padding:0 4px;border-radius:var(--r-sm);opacity:.5;transition:opacity .12s var(--ease),background .12s var(--ease)}
   .tab:hover .tab-close{opacity:1}
   .tab-close:hover{background:var(--line);color:var(--ink)}
+  /* 未保存 ● (VS Code 風・owner 2026-07-16・.oe-row.dirty と同じ思想)── 常時 ● を見せ、タブに
+     hover 中だけ × に戻す(閉じる要素・click ハンドラは同じまま・textContent は書き換えない)。 */
+  .tab.dirty .tab-close{opacity:1;font-size:0}
+  .tab.dirty .tab-close::before{content:'●';font-size:8px;color:var(--muted)}
+  .tab.dirty:hover .tab-close{font-size:13px}
+  .tab.dirty:hover .tab-close::before{content:''}
   .tabcontent{flex:1;min-height:0;position:relative;overflow:hidden}
   .tab-body{height:100%;overflow:auto;padding:16px 22px;position:relative}
   .tab-iframe{width:100%;height:100%;border:0;display:block}
@@ -878,6 +890,17 @@
   var TABS_KEY = 'ivy-tabs3:all';
   var tabs = {};            // key -> {type,title,key,url,path,name}
   var tabEls = {};          // key -> DOM body 要素(タブ切替は display 切替・再読み込みしない)
+  var tabChipEls = {};      // key -> タブバーのチップ要素(dirty ● の軽量更新用・renderStrip が都度張り直す)
+  var oeRowEls = {};        // key -> Open Editors の行要素(同上)
+  function isDirtyTab(t){ return !!(t && t._draft !== undefined && t._draft !== t._src); }
+  // 打鍵/保存のたびにタブ全再描画はしない ── 対象チップ/行へ .dirty を toggle するだけの軽い経路
+  // (owner 2026-07-16「VS Code 風の ● を出す」)。renderStrip 自体は構造変更時のみ呼ばれるまま。
+  function markTabDirty(key){
+    var t = tabs[key]; if (!t) return;
+    var d = isDirtyTab(t);
+    var chip = tabChipEls[key]; if (chip) chip.classList.toggle('dirty', d);
+    var row = oeRowEls[key]; if (row) row.classList.toggle('dirty', d);
+  }
   var lay = null;           // center 領域の layout 木(null = タブなし)
   var layB = null;          // bottom 領域(下部端末パネル)の layout 木(null = 端末なし)
   var curLeaf = null;       // 最後に触った leaf(新規タブの落ち先)
@@ -1051,7 +1074,7 @@
           readOnly: !editable, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
           wordWrap: (tab.type === 'md') ? 'on' : 'off' });
         tab._editor = editor;   // closeTab が dispose する対(生成と破棄を対で見る・bugs/2026-07-16_monaco-editor-leak-on-closetab.md)
-        editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); });
+        editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); markTabDirty(tab.key); });
         // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
         if (canPreview) editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyV, function(){ setMode('preview'); });
@@ -1075,7 +1098,7 @@
         editEl.innerHTML = '<div class="ft-fallback-note">簡易エディタで表示中 ── Monaco の読み込みに失敗。タブを開き直すと再試行</div>' +
           '<textarea class="md-edit" spellcheck="false"></textarea>';
         var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
-        ta.addEventListener('input', function(){ tab._draft = ta.value; });
+        ta.addEventListener('input', function(){ tab._draft = ta.value; markTabDirty(tab.key); });
         editor = { getValue: function(){ return ta.value; }, focus: function(){ ta.focus(); }, dispose: function(){} };
         tab._editor = editor;   // fallback textarea も同じ dispose 経路に乗せる(noop なので安全)
       });
@@ -1140,7 +1163,7 @@
         body: JSON.stringify({path: tab.path, base_sha: tab._sha, content: content})})
         .then(function(r){ return r.json().then(function(j){ return {ok: r.ok, status: r.status, j: j}; }); })
         .then(function(res){
-          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; flash('保存した'); try { pinTab(tab.key); fetchGitStatus(); updateProblems(true); updateOutline(true); } catch (e) {} return; }
+          if (res.ok){ tab._sha = res.j.sha; tab._src = content; tab._draft = content; markTabDirty(tab.key); flash('保存した'); try { pinTab(tab.key); fetchGitStatus(); updateProblems(true); updateOutline(true); } catch (e) {} return; }
           if (res.status === 409){ flash('ディスク上で変わっている(agent が触った?)── 再オープンで読み直して', true); }
           else { flash((res.j && res.j.error) || '保存できない', true); }
         })
@@ -1348,12 +1371,13 @@
     var act = activeTabKey();
     keys.forEach(function(k){
       var t = tabs[k];
-      var row = document.createElement('div'); row.className = 'oe-row' + (k === act ? ' cur' : '') + (t._preview ? ' preview' : '');
+      var row = document.createElement('div'); row.className = 'oe-row' + (k === act ? ' cur' : '') + (t._preview ? ' preview' : '') + (isDirtyTab(t) ? ' dirty' : '');
       var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = t.title || t.name || t.key; nm.title = t.path || t.key;
       var x = document.createElement('span'); x.className = 'x'; x.textContent = '✕'; x.title = '閉じる';
       row.appendChild(nm); row.appendChild(x);
       row.addEventListener('click', function(e){ if (e.target === x){ e.stopPropagation(); closeTab(k); return; } openTab(t); });
       host.appendChild(row);
+      oeRowEls[k] = row;   // markTabDirty の軽量更新先
     });
   }
   /* Timeline ── アクティブファイルの git 履歴(/api/filelog)。 */
@@ -1537,7 +1561,7 @@
     n.ts.forEach(function(k){
       var t = tabs[k]; if (!t) return;
       var b = document.createElement('div');
-      b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '');
+      b.className = 'tab' + (k === n.act ? ' active' : '') + (t._preview ? ' preview' : '') + (isDirtyTab(t) ? ' dirty' : '');
       b.draggable = true;
       if (t.type === 'term') {                      // 完了 glow の対象 ── 端末は全部(ベルは種類を選ばない)
         b.dataset.termName = t.name;
@@ -1568,6 +1592,7 @@
       b.addEventListener('dragleave', function(){ b.classList.remove('ins'); });
       b.addEventListener('drop', function(e){ if (dragKey) { e.preventDefault(); e.stopPropagation(); dropTab(n, 'center', k); } });
       n._bar.appendChild(b);
+      tabChipEls[k] = b;   // markTabDirty の軽量更新先(次の renderStrip で張り直る)
     });
   }
 
@@ -2069,7 +2094,7 @@
     treeFocus = row;
     if (row){ row.classList.add('focused'); row.scrollIntoView({block: 'nearest'}); }
   }
-  function selectOnly(row){ clearSel(); addToSel(row); treeAnchor = row; setFocus(row); }
+  function selectOnly(row){ clearSel(); addToSel(row); treeAnchor = row; setFocus(row); if (row) row._selAt = Date.now(); }
   function rangeTo(row){
     var rows = visibleRows(), a = rows.indexOf(treeAnchor || row), b = rows.indexOf(row);
     if (a < 0) a = b;
@@ -2120,8 +2145,19 @@
       filesTreeEl.focus();
       if (e.metaKey || e.ctrlKey){ if (treeSel.indexOf(row) >= 0) removeFromSel(row); else addToSel(row); treeAnchor = row; setFocus(row); return; }
       if (e.shiftKey){ rangeTo(row); return; }
+      // 選択済みの行の「名前」をもう一度クリックしたらリネーム開始(Finder/VS Code 風・owner 2026-07-16)。
+      // dblclick(=開く)と衝突しないよう 350ms 遅延で始め、dblclick が来たら取り消して譲る(下)。
+      // 直前の選択(row._selAt)から 500ms 以内の連打は「素早い2連=開く意図」とみなし発火しない。
+      var wasSelected = !ent.dir && (treeFocus === row);
+      var sinceSelected = row._selAt ? (Date.now() - row._selAt) : Infinity;
+      var nameClicked = (e.target === row._label);
       selectOnly(row);
-      if (ent.dir) row._toggle(); else openFile(ent.full, ent.name, 0, {preview: true});   // single=プレビュー
+      if (ent.dir){ row._toggle(); return; }
+      openFile(ent.full, ent.name, 0, {preview: true});   // single=プレビュー
+      if (wasSelected && nameClicked && sinceSelected >= 500 && !filesTreeEl.querySelector('.tree-rename')){
+        if (row._renameTimer) clearTimeout(row._renameTimer);
+        row._renameTimer = setTimeout(function(){ row._renameTimer = null; startRename(row); }, 350);
+      }
     });
     row.addEventListener('contextmenu', function(e){
       e.preventDefault(); e.stopPropagation();
@@ -2130,6 +2166,8 @@
     });
     if (!ent.dir){
       row.addEventListener('dblclick', function(){
+        if (row._renameTimer){ clearTimeout(row._renameTimer); row._renameTimer = null; }   // 2発目=開く意図に譲る
+        if (filesTreeEl.querySelector('.tree-rename')) return;   // リネーム中の再発火なし
         if (classifyFile(ent.name) === 'external')
           fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({path: ent.full})});
         else openFile(ent.full, ent.name);                // double click = 固定タブで開く
