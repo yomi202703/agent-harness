@@ -4,7 +4,9 @@
 #   1. .pr[data-src] の <pre> を、repo ルート相対のソースファイルの今の中身(HTML エスケープ)で差し替え
 #   2. .stamp の data-hash-src(repo ルート相対・空白区切り・連結順)のファイルを連結した
 #      sha256 先頭12桁を新ハッシュとし、旧ハッシュ(.rev の中身)の全出現を置換
-#   3. 「YYYY-MM-DD 時点」を今日に
+#   3. 「YYYY-MM-DD 時点」を今日に ── ただし 步1/步2 が実際にデータを読み直した時だけ。
+#      逐語0ブロック かつ data-hash-src 無しの view は1バイトも読んでいないので日付に触らない
+#      (触ると裏付けの無い鮮度を主張する)。据え置いた事実は stdout に出す。
 #   4. <!-- ivy:strike-layer gen=N --> マーカーがあれば、中身を strike-layer.js の今の版で焼き直す
 #   5. <!-- ivy:view-style --> マーカーがあれば、中身を view-style.css の今の版で焼き直す
 #   6. 様式 lint(検証層・reference/design.md の4層ハーネス)── <main data-style=…> を宣言した
@@ -139,9 +141,15 @@ def main():
             old = old_m.group(1)
             t = t.replace(old, new)
 
-    # 3. 日付
-    today = datetime.date.today().isoformat()
-    t = re.sub(r"\d{4}-\d{2}-\d{2} 時点", today + " 時点", t)
+    # 3. 日付 — 実際にデータを読み直した時だけ進める。データを読む step は 1(逐語 n ブロック)と
+    #    2(data-hash-src の連結読み)だけ ── 両方とも空振りなら1バイトも読み直していないので、
+    #    日付は「その view が最後に本当にデータを見た日」のまま残すのが真実(繰り上げると view が
+    #    裏付けのない鮮度を owner に主張する・bugs/2026-07-16_rebake-date-advances-without-reread.md)。
+    reread = n > 0 or new is not None
+    dated = None
+    if reread:
+        today = datetime.date.today().isoformat()
+        t, dated = re.subn(r"\d{4}-\d{2}-\d{2} 時点", today + " 時点", t)
 
     # 4. 刺し層の同期 — canonical (strike-layer.js) が読めて、view にマーカーがある時だけ焼き直す
     canon_path = os.path.expanduser("~/.claude/skills/ivy/templates/strike-layer.js")
@@ -167,7 +175,14 @@ def main():
 
     open(view, "w", encoding="utf-8").write(t)
     ver = f" / 版 {old}→{new}" if new else ""
-    print(f"rebake: 逐語 {n} ブロック{ver} / 刺し層 gen 同期 / {os.path.relpath(view, root)}{strikes}")
+    # 日付は黙って飛ばさない(no silent caps)── 据え置きを報せないと「古い日付が残っている」と誤読される
+    if not reread:
+        day = " / 日付 据え置き(逐語0・hash-src 無 = データ未読み直し)"
+    elif dated:
+        day = f" / 日付 {datetime.date.today().isoformat()} 時点 ×{dated}"
+    else:
+        day = " / 日付 記載なし"
+    print(f"rebake: 逐語 {n} ブロック{ver}{day} / 刺し層 gen 同期 / {os.path.relpath(view, root)}{strikes}")
 
     # 6. 様式 lint — data-style 宣言 view のみ(旧様式 view は黙って通る)。reference/design.md の検証層。
     if re.search(r'<main[^>]*\bdata-style="(editorial|deck)"', t):
