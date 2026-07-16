@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """regenerate index.md for a superdeepresearch vault from frontmatter (topic-agnostic).
 Groups source pages by primary family; lists concepts/methods/ideas/donors/queries nodes.
-Usage: gen_index.py --vault PATH
+Usage: gen_index.py --vault PATH [--skip-family FAM,...]
+--skip-family: umbrella families shared by (nearly) every source; skipped when
+picking a source's primary family so grouping stays informative.
 """
 import os, re, glob, argparse
 
@@ -22,7 +24,10 @@ def fam_list(fm):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vault", required=True)
+    ap.add_argument("--skip-family", default="",
+                    help="comma-separated umbrella families to skip when picking a source's primary family")
     a = ap.parse_args()
+    skip = {x.strip() for x in a.skip_family.split(",") if x.strip()}
     os.chdir(a.vault)
     lines = ["---", "type: index", "title: index", "tags: [index]", "---", "", "# index", ""]
 
@@ -43,7 +48,7 @@ def main():
         for f in srcs:
             fm = frontmatter(f); sid = os.path.basename(f)[:-3]
             fams = fam_list(fm)
-            primary = next((c for c in fams if c != "speculative-decoding"), fams[0] if fams else "unsorted")
+            primary = next((c for c in fams if c not in skip), fams[0] if fams else "unsorted")
             by.setdefault(primary, []).append((sid, fm.get("title", sid), fm.get("verdict", "")))
         lines.append(f"## sources ({len(srcs)}, by family)")
         for fam in sorted(by):
