@@ -9,7 +9,7 @@ owner 報告: 親フォルダを `.ivyignore` で隠しても、その中身(子
 2つの独立した穴が重なっていた。
 
 1. `_ivyignore_hidden(rules, rel, is_dir)`(templates/ivy-serve.py)は `rel` そのものだけを規則群に
-   照合しており、**祖先(親・祖父母…)が隠れているかは一切見ていなかった**。例えば `.ivyignore` に
+   照合しており、祖先(親・祖父母…)が隠れているかは一切見ていなかった。例えば `.ivyignore` に
    `/hidden-parent` の1行があっても、`hidden-parent/child.txt` を直接 `_ivyignore_hidden` に渡すと
    `rel="hidden-parent/child.txt"` はどの規則にも一致しない(パターンは `hidden-parent` 単体を指して
    いるため)ので `hidden=False` になり、選択モードで直接その dir を開いた時などに子が普通に見えていた。
@@ -17,7 +17,7 @@ owner 報告: 親フォルダを `.ivyignore` で隠しても、その中身(子
 2. `/api/search` は `scope`(検索対象の部分木)をそのまま `.ivyignore` の根として使っていた
    (`_search_index(root)` の `root` が walk の起点と ignore 規則の根を兼ねていた)。CLAUDE.md の掟
    どおり `.ivyignore` の実体はツリー根に1枚しか無いため、`scope` がツリー根そのものでない限り
-   `scope/.ivyignore` は存在せず `rules=[]` になり、**検索は隠した物を無条件で拾ってしまう**。
+   `scope/.ivyignore` は存在せず `rules=[]` になり、検索は隠した物を無条件で拾ってしまう。
 
 ## 修正
 1. `_ivyignore_hidden` を「1階層分の直接照合」(`_ivyignore_direct`、旧実装そのまま)と「祖先伝播込みの

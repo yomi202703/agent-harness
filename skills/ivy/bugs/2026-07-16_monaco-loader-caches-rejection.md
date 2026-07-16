@@ -2,7 +2,7 @@
 
 ## 症状
 owner 報告: `.sh` が簡易エディタ(textarea)で開き、しかも途中で途切れて見える。Monaco が正常に動く
-はずの環境でも、一度これが起きると reload するまで**どのファイルを開いても**簡易エディタのまま
+はずの環境でも、一度これが起きると reload するまでどのファイルを開いても簡易エディタのまま
 戻らない(md/code どちらも道連れ)。
 
 ## 機構
@@ -18,14 +18,14 @@ function ready(){
 }
 ```
 
-問題は `_p` が **rejected な Promise もそのままキャッシュし続ける**こと。一度でも `<script src="/vendor/
+問題は `_p` が rejected な Promise もそのままキャッシュし続けること。一度でも `<script src="/vendor/
 monaco/vs/loader.js">` の読み込みや `require(['vs/editor/editor.main'], ...)` が失敗すると、`_p` は
 rejected のまま固定され、以後どのタブを開いても `monacoReadyOrNull().then(...).catch(...)` が即座に
 catch へ落ちる ── ページを reload して `_p = null` の初期状態に戻すまで、Monaco は二度と使われない。
 
 `templates/workbench.html`(bugs/2026-07-16_external-fallback-sticky.md)と同型の穴: 「一度の失敗を
 恒久状態として握り続け、元へ戻る経路が無い」。external fallback は tab 単位の粘着だったが、こちらは
-loader が単一のグローバルキャッシュを持つため **全タブ**が道連れになる分、影響範囲が広い。
+loader が単一のグローバルキャッシュを持つため 全タブが道連れになる分、影響範囲が広い。
 
 追加で2つの副症状があった(いずれも fallback 面側):
 - fallback textarea(`.md-edit`)が「自分が fallback である」ことを一切言わない ── 見た目は普通の
@@ -55,7 +55,7 @@ loader が単一のグローバルキャッシュを持つため **全タブ**�
 
 ## 同型の傷: external-fallback-sticky
 `bugs/2026-07-16_external-fallback-sticky.md` と全く同じ形の傷が2箇所目に出た ──
-**fallback を書いたら、元へ戻る経路(heal)を同じ commit で設計する**。fallback 自体は「失敗した時の
+fallback を書いたら、元へ戻る経路(heal)を同じ commit で設計する。fallback 自体は「失敗した時の
 面」として正しいが、「失敗の記録(type='external' / `_p` のキャッシュ)を恒久化する」実装は、
 一時的な失敗を無期限の劣化に変えてしまう。fallback を書く時のチェックリストに「この fallback 状態は
 何をトリガに元へ戻るか」を必ず1行足す。

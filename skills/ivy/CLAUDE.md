@@ -1,5 +1,7 @@
 ここは Ivy stream の作業ホーム。ivy は render/serve/刺し層/rebake を自前で持つ単体完結 skill。外部口は claude CLI だけで、端末は in-process PTY を使う。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
+路線転回中(owner 確定 2026-07-16): B = Cursor + 拡張。差別化4つ(刺し層・view・pull 会話・統治面)だけを VS Code 拡張へ移植し、workbench は移行完了まで並走・最終退役。計画 = _dev/plan/cursor-extension.md、次の一手 = 段階1の刺し層 webview PoC(TODO P0)。この CLAUDE.md の器の記述は並走中の workbench に対して引き続き有効。
+
 ## セッション開始時に必ず
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
 - 非空の strikes があれば畳む: 読む → 畳む → 0 バイトに戻す(=捌いた印)。起こしてくれる物は無いので、ここで一瞥するのが唯一の拾い所。

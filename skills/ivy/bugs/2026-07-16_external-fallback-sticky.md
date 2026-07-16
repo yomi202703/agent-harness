@@ -16,8 +16,8 @@ catch で `tab.type` を直接 `'external'` に書き換える:
 });
 ```
 
-`tab` は `tabs[key]` そのものへの参照なので、これは一時的な表示切替ではなく **tab オブジェクトの恒久
-書換**になる。さらに `restoreTabs` の `RESTORE` 集合(`{code:1, csv:1, external:1, html:1, ...}`)に
+`tab` は `tabs[key]` そのものへの参照なので、これは一時的な表示切替ではなく tab オブジェクトの恒久
+書換になる。さらに `restoreTabs` の `RESTORE` 集合(`{code:1, csv:1, external:1, html:1, ...}`)に
 `external` が含まれているため、この書き換わった type が `localStorage` の tab 定義とともに保存され、
 次回 workbench を開いた時(ページ再読込・server 再起動後の復元)にもそのまま `external` として復元
 される。一度でも fetch が失敗したファイルは、原因(server の一時断)が解消した後も型が元に戻らない。
