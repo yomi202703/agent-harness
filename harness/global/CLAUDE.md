@@ -7,6 +7,12 @@ These apply across every repository. A repo's own CLAUDE.md adds repo-specific d
 - No `**` bold emphasis. Structure with `#` headings and `-` bullets only.
 - No em-dash (—) in output (chat, commit messages, PR/issue text): it is an AI-writing tell the owner does not type. Use a plain hyphen (-), a colon, or a new bullet instead. The box-drawing dash (──) is fine as a clause separator (house style).
 
+## Language policy
+
+- Model-facing natural language is written in English: SKILL.md and reference/ docs, agent definitions, prompts authored for LLM executors, governance ledgers (STATUS, TODO, decisions, bugs, sources), and commit messages. Every model's training corpus is English-heavy, so English instructions are native to any model and to agent-to-agent handoffs.
+- Human-facing surfaces stay Japanese: ivy views, grill trees, plan docs (`_dev/plan/`), narrative, and conversation with the owner. In chat, match the language the owner writes in.
+- Forward-only: the rule governs new docs and substantive rewrites. Do not bulk-translate existing Japanese docs. Retro-translate a doc only when a non-Claude executor will actually consume it, one file at a time, verifying behavior before adoption (plan: agent-harness `_dev/plan/english-unification.md`).
+
 ## Documentation governance
 
 When a repo keeps working docs, give them separate roles and do not blur them. The first four are core; the rest are optional, and a repo takes one only when it needs it. The 5th role, narrative, is repo-local and defined under the view layer below, which is why this list skips from archive to the 6th:

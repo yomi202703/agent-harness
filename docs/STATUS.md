@@ -4,6 +4,7 @@
 - This repo's GitHub remote is private; its only branch, and therefore the GitHub default, is named migrate-agent-skills.
 
 - Exact Claude global guidance, seven typed agents, and twenty-six skills are shared with Codex through generated adapters.
+- Global guidance carries a forward-only language policy (2026-07-17): model-facing natural language in English, human-facing surfaces (ivy, grill, plan, chat) in Japanese, no bulk translation of the existing corpus. Installed and probed on both surfaces; the GLM 5.2 mechanical-seat trial waits on the owner's Coding Plan subscription (plan: english-unification).
 - One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
 - Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
 - The `~/.claude` surface carries no competing config system. The anywhere-agents template applied during the research sweep was removed, leaving only owner hooks and harness-managed personal-ops hooks.
