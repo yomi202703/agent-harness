@@ -92,6 +92,10 @@ targets = ["claude", "codex"]
 source = "packages/personal-ops-skill/skills/stream"
 targets = ["claude", "codex"]
 
+[skills.superdeepresearch]
+source = "skills/superdeepresearch"
+targets = ["claude", "codex"]
+
 [skills.teardown]
 source = "skills/teardown"
 targets = ["claude", "codex"]
