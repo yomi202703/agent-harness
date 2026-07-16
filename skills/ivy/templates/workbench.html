@@ -311,6 +311,13 @@
   .ef-open{background:var(--accent);color:#fff;border:0;border-radius:var(--r);padding:7px 18px;
     font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;box-shadow:0 2px 6px var(--accent-ring);transition:background .14s var(--ease)}
   .ef-open:hover{background:var(--accent-hover)}
+  /* fetch 失敗による external(拡張子的な external とは区別・owner「バグが残っているように見える」対策)
+     ── 理由 + 実パス + 再試行。理由が無い(=拡張子的に本物の external)時はこの3つを出さない。 */
+  .ef-reason{font-size:12.5px;color:var(--danger,#c0392b)}
+  .ef-path{font-size:11.5px;color:var(--muted);font-family:var(--mono);word-break:break-all}
+  .ef-retry{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:var(--r);padding:6px 16px;
+    font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:background .14s var(--ease)}
+  .ef-retry:hover{background:var(--hover)}
 
   /* ── Views 節(左サイドバー・クリックで中央タブに開く)── */
   /* view タブ右上の 全画面 annotate ボタン */
@@ -885,9 +892,25 @@
   }
 
   function openExternalBody(el, tab){
-    el.innerHTML = '<div class="external-pane"><div class="ef-name"></div>' +
+    // tab._extReason があるのは fetch 失敗による fallback(heal-on-open の対象)。拡張子的に本物の
+    // external(.db 等)は _extReason を持たないので、理由行・パス・再試行は出さない(従来どおり)。
+    var reasonHtml = tab._extReason
+      ? '<div class="ef-reason"></div><div class="ef-path"></div><button type="button" class="ef-retry">再試行</button>'
+      : '';
+    el.innerHTML = '<div class="external-pane"><div class="ef-name"></div>' + reasonHtml +
       '<button type="button" class="ef-open">外部アプリで開く</button></div>';
     el.querySelector('.ef-name').textContent = tab.title;
+    if (tab._extReason) {
+      el.querySelector('.ef-reason').textContent = '開けなかった理由: ' + tab._extReason;
+      el.querySelector('.ef-path').textContent = tab.path;
+      el.querySelector('.ef-retry').addEventListener('click', function(){
+        // heal-on-open と同じ経路(closeTab→再オープン)に乗せる ── renderTabBody を直接呼び直さない
+        // (呼び直すと新しい el が tabHolderEl 側にでき、今表示中の el が孤立する)。
+        var correctType = classifyFile(tab.title);
+        closeTab(tab.key);
+        openTab({ type: correctType, title: tab.title, key: tab.key, path: tab.path, name: tab.name });
+      });
+    }
     el.querySelector('.ef-open').addEventListener('click', function(){
       fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({path: tab.path})});
@@ -1222,15 +1245,23 @@
     } else if (tab.type === 'md' || tab.type === 'code' || tab.type === 'html') {
       el.innerHTML = '<div class="empty-note">読み込み中…</div>';
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){
-        if (r.status === 413) { var err = new Error('too large'); err.tooLarge = true; throw err; }
-        if (!r.ok) throw new Error('fetch failed');
+        if (r.status === 413) { var err = new Error('too large'); err.tooLarge = true; err.reason = '2MB を超えている(413)'; throw err; }
+        if (!r.ok) {
+          var err2 = new Error('fetch failed');
+          err2.reason = 'HTTP ' + r.status + (r.status === 404 ? '(ファイルが見つからない ── 移動/削除済みの可能性)' : '');
+          throw err2;
+        }
         return r.json();
       }).then(function(j){
         tab._sha = j.sha; tab._src = j.content; tab._draft = j.content;
         renderFileTab(el, tab);
         markOpenFileEnd();          // 実測 HUD(段階0)── md/code/html はここが「タブ本体レンダ完了」
-      }).catch(function(){
+      }).catch(function(err){
+        // 開けなかった理由を控えて external 面に出す(owner「バグが残っているように見える」対策・
+        // bugs/2026-07-16_external-fallback-sticky.md 追記)。fetch 自体が例外(ネットワーク未達)なら
+        // err.reason は無い ── その場合だけ「server に届かない」を既定にする。
         tab.type = 'external';
+        tab._extReason = (err && err.reason) ? err.reason : 'server に届かない';
         openExternalBody(el, tab);
         markOpenFileEnd();          // 失敗時も fallback 描画完了までを計る
       });
@@ -1895,6 +1926,37 @@
     if (!e.shiftKey && k === 'p'){ e.preventDefault(); if (!leftEl.classList.contains('open')) toggleLeft(); var si = document.getElementById('searchIn'); if (si) si.focus(); return; }
     // ⌘⇧W = アクティブタブを閉じる(⌘W はブラウザが食うため)
     if (e.shiftKey && k === 'w'){ e.preventDefault(); closeActiveTab(); return; }
+  });
+  /* ⌘W で ivy app(--app 窓)自体が消えるのを防ぐ(owner「開いているファイルが閉じるべき」2026-07-16)。
+     capture phase で先取りを試みる ── --app の ⌘W は browser 予約の可能性が高く奪えないかもしれない
+     が、奪えない環境では単に何も起きず素通りするだけで無害。確実に効く代替として ⌃W(ctrl+W・mac
+     Chrome は未予約)にも同じ動作を割り当てる。端末フォーカス中の ⌃W は PTY の単語削除(shell 標準)
+     なので inTerminal() で除外し奪わない(⌘W は Cmd 系なので端末が消費しない・除外不要)。
+     タブが1つも無い時は preventDefault しない(奪う理由が無いので native の挙動に任せる)。 */
+  document.addEventListener('keydown', function(e){
+    var k = (e.key || '').toLowerCase();
+    if (k !== 'w') return;
+    if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey){
+      var lf = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+      if (lf && lf.act){ e.preventDefault(); closeTab(lf.act); }
+      return;
+    }
+    if (e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey){
+      if (inTerminal()) return;
+      var lf2 = (curLeaf && leafInTree(curLeaf)) ? curLeaf : firstLeaf();
+      if (lf2 && lf2.act){ e.preventDefault(); closeTab(lf2.act); }
+    }
+  }, true);
+  // dirty な draft を持つタブが1つでもあれば離脱確認を出す(全 close で毎回出すのは鬱陶しいので
+  // dirty 時のみ・owner 2026-07-16)。保存済み(_draft===_src)や未保存対象外(_draft===undefined)は無視。
+  window.addEventListener('beforeunload', function(e){
+    var dirty = false;
+    for (var k in tabs){
+      if (!Object.prototype.hasOwnProperty.call(tabs, k)) continue;
+      var t = tabs[k];
+      if (t && t._draft !== undefined && t._draft !== t._src){ dirty = true; break; }
+    }
+    if (dirty){ e.preventDefault(); e.returnValue = ''; return ''; }
   });
   /* 刺しモード ── ヘッダの ✎ 刺す をトグル。ON 中はファイルタブ内の選択/クリックが刺しになる
      (Monaco の onMouseUp と html 橋が window.ivyStrikeArmed を見る)。Option+選択はモード外でも刺す。 */
