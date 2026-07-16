@@ -1022,6 +1022,7 @@
         editor = monaco.editor.create(editEl, { value: tab._draft, language: monacoLang(tab.title), theme: monacoTheme(),
           readOnly: !editable, automaticLayout: true, fontSize: 13, minimap: {enabled: false}, scrollBeyondLastLine: false,
           wordWrap: (tab.type === 'md') ? 'on' : 'off' });
+        tab._editor = editor;   // closeTab が dispose する対(生成と破棄を対で見る・bugs/2026-07-16_monaco-editor-leak-on-closetab.md)
         editor.onDidChangeModelContent(function(){ tab._draft = editor.getValue(); });
         // IDE 標準キー: ⌘S 保存 / ⌘⇧V プレビュー(Monaco 内で押した時)。コマンドパレットは F1(内蔵)。
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function(){ doSave(); });
@@ -1043,6 +1044,7 @@
         var ta = editEl.querySelector('.md-edit'); ta.value = tab._draft; ta.readOnly = !editable;
         ta.addEventListener('input', function(){ tab._draft = ta.value; });
         editor = { getValue: function(){ return ta.value; }, focus: function(){ ta.focus(); }, dispose: function(){} };
+        tab._editor = editor;   // fallback textarea も同じ dispose 経路に乗せる(noop なので安全)
       });
     }
     function setMode(m){
@@ -1640,6 +1642,10 @@
       el.remove(); delete tabEls[key];
     }
     var lf = findLeafOf(key);
+    var t = tabs[key];
+    // dispose しないと Monaco 内部レジストリに editor が永久残留し、開閉のたびに窓が重くなる
+    // (bugs/2026-07-16_monaco-editor-leak-on-closetab.md)。端末の _ivyTerm.dispose() と対になる処理。
+    if (t) { try { if (t._editor) t._editor.dispose(); } catch (e) {} t._editor = null; }
     delete tabs[key];
     if (previewKey === key) previewKey = null;   // 掃除漏れの一般解 ── closeTab で閉じる key はどの経路でも previewKey から外す
     if (lf) {
