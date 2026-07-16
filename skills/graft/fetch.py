@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -81,21 +82,64 @@ ARXIV_NS = {"a": "http://www.w3.org/2005/Atom"}
 ARXIV_CATS = ["cs.AI", "cs.SE", "cs.CL", "cs.MA", "cs.HC"]
 
 
-def fetch_arxiv():
-    query = "+OR+".join(f"cat:{c}" for c in ARXIV_CATS)
+ARXIV_PER_CAT = 20
+ARXIV_SPACING = 5.0  # arxiv の作法は 3s 以上。連打すると 429 が居座る。
+
+
+class ArxivPartial(Exception):
+    """一部カテゴリだけ取れた ── 取れた分は使い、穴は源別 status に出す。"""
+
+    def __init__(self, items, holes):
+        super().__init__(f"holes={holes}")
+        self.items = items
+        self.holes = holes
+
+
+def fetch_arxiv_cat(cat):
     raw = get(
-        f"http://export.arxiv.org/api/query?search_query={query}"
-        "&sortBy=submittedDate&sortOrder=descending&max_results=50"
+        f"https://export.arxiv.org/api/query?search_query=cat:{cat}"
+        f"&sortBy=submittedDate&sortOrder=descending&max_results={ARXIV_PER_CAT}"
     )
     out = []
     for e in ET.fromstring(raw).findall("a:entry", ARXIV_NS):
         title = re.sub(r"\s+", " ", e.findtext("a:title", "", ARXIV_NS)).strip()
         link = e.findtext("a:id", "", ARXIV_NS)
         summary = re.sub(r"\s+", " ", e.findtext("a:summary", "", ARXIV_NS)).strip()
-        cat = e.find("{http://arxiv.org/schemas/atom}primary_category")
-        src = f"arxiv:{cat.get('term')}" if cat is not None else "arxiv"
+        cat_el = e.find("{http://arxiv.org/schemas/atom}primary_category")
+        src = f"arxiv:{cat_el.get('term')}" if cat_el is not None else "arxiv"
+        # abstract は切り詰めない。切ると段2a の領域判定の材料が落ちる ── 実測
+        # 2026-07-16: 400字上限は 78/78 件で発火し、全件が "In this paper, we…"
+        # の手前で切れていた(何の論文かが読めないまま漏斗を通っていた)。
         out.append(item(title, link, src, parse_dt(e.findtext("a:published", "", ARXIV_NS)),
-                        {"abstract": summary[:400]}))
+                        {"abstract": summary}))
+    return out
+
+
+def fetch_arxiv():
+    # カテゴリ単位で順に引く。5カテゴリを OR で束ねた単発クエリは arxiv 側が絞り、
+    # 実測 2026-07-16 では 46秒後に 429 ── TIMEOUT(20s)を超えるので、成功しても
+    # 間に合わず源が丸ごと落ちていた。カテゴリ別なら実測 0.07s で返る。
+    out, seen, holes, last = [], set(), [], None
+    for i, cat in enumerate(ARXIV_CATS):
+        if i:
+            time.sleep(ARXIV_SPACING)
+        for wait in (0, 10, 30):
+            if wait:
+                time.sleep(wait)
+            try:
+                for it in fetch_arxiv_cat(cat):
+                    if it["url"] not in seen:  # cross-list の重複を落とす
+                        seen.add(it["url"])
+                        out.append(it)
+                break
+            except Exception as e:
+                last = e
+        else:
+            holes.append(cat)  # 取れなかった源は黙って欠かさず、穴として上へ返す
+    if holes:
+        if not out:
+            raise RuntimeError(f"arxiv 全滅 {holes}: {last}")
+        raise ArxivPartial(out, holes)
     return out
 
 
@@ -282,6 +326,10 @@ def main():
                 got = fut.result()
                 raw.extend(got)
                 errors[name] = f"{len(got)} 件"
+            except ArxivPartial as p:
+                # 一部の穴で源を全損させない。取れた分は使い、穴は status に残す。
+                raw.extend(p.items)
+                errors[name] = f"{len(p.items)} 件 (穴: {', '.join(p.holes)})"
             except Exception as e:
                 errors[name] = f"FAIL: {e}"
 

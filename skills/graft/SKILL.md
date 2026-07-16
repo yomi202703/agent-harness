@@ -22,12 +22,17 @@ description: >-
    低遅延の源(新着 arxiv〔cs.AI/SE/CL/MA/HC〕・作成が新しい GitHub repo・watchlist の release)を新着順に集め candidates.json を上書き、digest を stdout に出す。
 
 2. 良さ判定(複数 agent・難所)── 2段。star 数やトレンドを根拠にしない。
-   - 段2a 短リスト化(安い・要旨で): candidates.json を agent に読ませ、excerpt/abstract/changelog の中身だけで「設計として見込みあり」を 15-20 件に絞る。ここは要旨判断でよい(まだ確定でない)。この段は sonnet でよい。
-   - 段2b 一次資料で確定(質の芯・deep-strict): 短リストの各件を、実物の全文を読んで確定判定を下す。要旨だけで結論しない ── 全文でしか読めない核(論文の ablation 等)が要旨判定を覆すことがある。
-     - 全文の取り方: `python3 ~/.claude/skills/graft/fulltext.py <url> <outfile>` で本体を落とす(arxiv は全文 HTML、その他 PDF は pdftotext)。WebFetch の 10MB 上限はツール制限で本体でない ── 論文 PDF は数百KB、自分で取れる。取った全文を agent に読ませて判定する。
-     - 独立性を効かせる: 同じ判定を複製しない。レンズを散らす ── (i)転用性〔自分の skill/harness/CLAUDE.md/ivy、および design/UI 制作(生成 UI・Figma MCP・design hermes 等)に具体的に効くか〕(ii)新規性〔本当に新しい機構か・既知の言い換えでないか、反証寄りに読む〕(iii)射程〔その1件に閉じず設計原則として一般化するか〕。件ごとにレンズを回すか、重要候補は2レンズに当てて一致を取る。agent 設計と design/UI は別領域 ── 候補の領域に合うレンズを当てる。
+   段の切り方は merit でなく領域。要旨で答えられるのは「どの領域の話か」までで、「機構が本物か」は要旨に書かれない(著者の自己申告だから)。人気順を捨てながら要旨で絞るのは、代理指標を別の代理指標に替えただけ ── 実測 2026-07-16(decisions/2026-07-16-graft-abstract-triage)。
+   - 段2a 領域フィルタ(安い・abstract で可・sonnet): candidates.json を agent に読ませ、「(a) AI 開発ツール/agent 設計 (b) design/UI 制作 のどちらかの話か」だけを判定する。件数を絞る枠は設けない。
+     - ここで merit を判定させない。「機構が弱い」「新規性が薄い」を理由に落とすのは段2b の仕事で、この段でそれをやると全文を一度も見ないまま捨てる(実測: 要旨で落とした 69件を全文で読み直すと 27件が短リスト水準=取りこぼし 39%。決め手は 27件中 26件が abstract の外〔ablation 8/results 7/method 7〕にあり、abstract を全文にしても救えない)。
+     - 落とすのは領域外だけ ── 特定応用ドメインの成果報告(医療・交通・音声・推薦・材料など)、survey、チュートリアル、ポートフォリオ、宣伝。領域内か迷ったら通す。
+   - 段2b 一次資料で確定(質の芯・deep-strict・opus): 段2a を通った全件を、実物の全文を読んで判定する。要旨だけで結論しない。
+     - 全文の取り方: `python3 ~/.claude/skills/graft/fulltext.py <url> <outfile>` で本体を落とす(arxiv は全文 HTML、その他 PDF は pdftotext)。GitHub repo は README の主張で結論せず `git clone --depth 1` して実コードを読む。WebFetch の 10MB 上限はツール制限で本体でない ── 論文 PDF は数百KB、自分で取れる。
+     - 取得できなかった物は取得失敗として記録し、要旨のみの低確度判定と明示する。成功として扱わない。
+     - 費用を段の中で抑える: まず1件1判定(agent 1体に 5-6件ずつ束ねる)。2レンズ目は1レンズ目が strong と見た件にだけ当てる ── 収束が要るのは high へ上げる時だけで、strong でない件に2レンズ目を足しても high にはならない。
+     - レンズを散らす: (i)転用性〔自分の skill/harness/CLAUDE.md/ivy、および design/UI 制作(生成 UI・Figma MCP 等)に具体的に効くか〕(ii)新規性〔本当に新しい機構か・既知の言い換えでないか、反証寄りに読む。先行物を名指しで対比する〕(iii)射程〔その1件に閉じず設計原則として一般化するか〕。agent 設計と design/UI は別領域 ── 候補の領域に合うレンズを当てる。
      - taste rubric: `~/.claude/DESIGN-OPINIONS.md` があれば読み、転用性レンズの基準に owner の明示した設計信条を使う(判定の暗黙 prior 依存を接地する)。無ければこの一手は飛ばす。
-     - 判定 agent はモデル明示(段2b の確定=opus / 段2a の短リスト=sonnet)。session 継承・Fable は使わない。
+     - 判定 agent はモデル明示(段2b=opus / 段2a=sonnet)。session 継承・Fable は使わない。
    - 収束で merit を決める: 独立に複数が高評価へ収束=high、割れる=mid、片方だけ/信号薄=hold。hold は捨てず低確度で残す(後で人気が来た時に被薦テストで拾い直せる)。
    - LLM-as-judge は表現レベルの bias を持つ(radar ログ 2607.11871)。だから単一判定に依らず、独立レンズの収束を取る ── この skill 自身の判定設計への戒め。
 
