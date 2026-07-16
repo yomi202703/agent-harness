@@ -27,12 +27,15 @@
 #   GET  /api/file?path=<abs>   HOME 配下のテキストファイルを読む({"content","sha"}、2MB 上限)
 #   GET  /api/treeevents?path=<dir>  SSE: その dir 直下の署名(name+mtime+size)を1s poll し変化で
 #                               `event: change` を押す(Files ツリーのライブ反映・_api_viewevents の dir 版)
-#   GET  /api/search?q=&scope=  scope(既定 HOME・HOME 配下のみ)配下の「ファイル名」検索(⌘P 相当)。
-#                               部分一致 + サブシーケンス一致を順位つきで [{path,name,rel,score}]。
-#                               正規表現としては解釈しない。上限200件・壁時計3秒(超過は truncated:true
-#                               で partial を返す ── 空にしない)。中身の検索は端末で rg を打つ
-#                               (owner 裁定 2026-07-15 ── 旧全文 grep は HOME 既定で必ず 8s timeout し
-#                               ゼロ件を返していた)
+#   GET  /api/search?q=&scope=&root=  scope(既定 HOME・HOME 配下のみ)配下の「ファイル名」検索
+#                               (⌘P 相当)。部分一致 + サブシーケンス一致を順位つきで
+#                               [{path,name,rel,score}]。正規表現としては解釈しない。上限200件・
+#                               壁時計3秒(超過は truncated:true で partial を返す ── 空にしない)。
+#                               root(省略時は scope)= .ivyignore の実体があるツリー根 ── scope が
+#                               その部分木でも隠す判定は root 基準の相対パスで揃える(_api_ls の
+#                               path/root と同じ約束・2026-07-16 「子供だけ表示」の修正)。中身の
+#                               検索は端末で rg を打つ(owner 裁定 2026-07-15 ── 旧全文 grep は HOME
+#                               既定で必ず 8s timeout しゼロ件を返していた)
 #   GET  /raw?path=<abs>        HOME 配下のファイルを生バイトで返す(画像等の静的配信)
 #   GET  /vendor/monaco/<rest>  vendored Monaco(SKILL_DIR/vendor/monaco)の静的配信。no-build の
 #                               AMD loader がここから editor 本体+worker を fetch する
@@ -289,10 +292,8 @@ def _ivyignore_rules(root):
     return rules
 
 
-def _ivyignore_hidden(rules, rel, is_dir):
-    """rel(根からの相対パス・区切りは /)が隠す対象か。最後に一致した規則が決める(gitignore 流)。"""
-    if not rules:
-        return False
+def _ivyignore_direct(rules, rel, is_dir):
+    """1階層分の直接照合(祖先伝播なし)。最後に一致した規則が決める(gitignore 流)。"""
     base = rel.rsplit("/", 1)[-1]
     hidden = False
     for neg, pat in rules:
@@ -314,6 +315,22 @@ def _ivyignore_hidden(rules, rel, is_dir):
     return hidden
 
 
+def _ivyignore_hidden(rules, rel, is_dir):
+    """rel(根からの相対パス・区切りは /)が隠す対象か。祖先(rel の各プレフィックス a / a/b / ...)の
+    どれかが隠れていれば子孫も隠す(gitignore の「隠れた dir の中身は全部隠れる」意味論)。negation(!)
+    は「親が隠れていたら子の ! は効かない」で扱う(gitignore の厳密な再実装より単純さ優先・
+    bugs/2026-07-16_ivyignore-no-ancestor-propagation.md)。"""
+    if not rules:
+        return False
+    parts = rel.split("/")
+    anc = ""
+    for seg in parts[:-1]:
+        anc = seg if not anc else anc + "/" + seg
+        if _ivyignore_direct(rules, anc, True):   # 祖先は常に dir
+            return True
+    return _ivyignore_direct(rules, rel, is_dir)
+
+
 # 検索の索引から外す dir 名(.ivyignore とは別の層 ── こちらは「現実的な時間で返す」ための機械的な
 # 足切りで、人の好みではない)。ここを削ると HOME 直下の Library(数十万 entry)や各所の
 # node_modules に潜り、索引が現実的な時間で作れなくなる。
@@ -331,18 +348,21 @@ _search_cache = {}          # {root: (stamp, [(path, name)], truncated)}
 _search_lock = threading.Lock()
 
 
-def _search_index(root):
-    """root 配下のファイル一覧 [(path, name)] を返す。TTL 内はキャッシュ。
+def _search_index(walk_root, ig_root):
+    """walk_root 配下のファイル一覧 [(path, name)] を返す。TTL 内はキャッシュ。
     毎打鍵で歩き直すと HOME で 2 秒かかるので、一度歩いたら in-memory で絞る(⌘P の作法)。
     .ivyignore で隠した物は索引に入れない(owner 裁定 2026-07-15 ── 見せない物が検索に出るのは矛盾)。
+    .ivyignore の実体はツリー根(ig_root)に1枚(CLAUDE.md の掟)── walk_root がその部分木でも、
+    規則は ig_root から読み、隠す判定の rel も ig_root 基準で計算する(walk_root 基準だと祖先の
+    ignore 行が部分木の外に出て一致しなくなる・2026-07-16 owner「子供だけ表示」)。
     キャッシュ鍵に .ivyignore の mtime を混ぜる ── 混ぜないと編集しても TTL(20s)の間だけ古い索引が
     生き残り「隠したのに出る」ことになる。"""
-    rules = _ivyignore_rules(root)
+    rules = _ivyignore_rules(ig_root)
     try:
-        ig_mt = os.path.getmtime(os.path.join(root, _IVYIGNORE))
+        ig_mt = os.path.getmtime(os.path.join(ig_root, _IVYIGNORE))
     except OSError:
         ig_mt = 0
-    key = (root, ig_mt)
+    key = (walk_root, ig_root, ig_mt)
     now = time.time()
     with _search_lock:
         hit = _search_cache.get(key)
@@ -350,7 +370,7 @@ def _search_index(root):
             return hit[1], hit[2]
     names, truncated = [], False
     deadline = now + _SEARCH_BUDGET
-    stack = [root]
+    stack = [walk_root]
     while stack:
         if len(names) >= _SEARCH_CAP or time.time() > deadline:
             truncated = True
@@ -363,7 +383,7 @@ def _search_index(root):
                         is_dir = e.is_dir(follow_symlinks=False)
                     except OSError:
                         continue
-                    rel = os.path.relpath(e.path, root)
+                    rel = os.path.relpath(e.path, ig_root)
                     if rules and _ivyignore_hidden(rules, rel, is_dir):
                         continue                       # dir なら subtree ごと索引に入れない
                     if is_dir:
@@ -740,9 +760,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if hidden:
                 e["hidden"] = True          # 選択モードで「今 隠れている」と示すため
             entries.append(e)
-        # 並び: フォルダ先頭 → 各群を更新日時の新しい順(owner 2026-07-15「更新日付が新しい順」)。
-        # 純粋な日付混在(dir/file 混ぜ)より tree の可読性を優先しフォルダは先頭に束ねる。
-        entries.sort(key=lambda e: (not e["dir"], -e["mtime"]))
+        # 並び: フォルダ先頭 → 各群を名前順(大文字小文字無視)。旧「更新日時の新しい順」
+        # (owner 2026-07-15)は owner 2026-07-16「更新のたびにファイルが動いて鬱陶しい」で覆した。
+        # entries の mtime フィールドは返し続ける(workbench.html を grep しても現状この値の消費者は
+        # 無いが、他の消費者が生まれ得るので削らない ── 返すが並びには未使用)。
+        entries.sort(key=lambda e: (not e["dir"], e["name"].lower()))
         return self._json(200, {"path": real, "entries": entries, "root": root,
                                 "ivyignore": bool(rules)})
 
@@ -851,6 +873,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         root = os.path.realpath(os.path.expanduser(scope))
         if not (under_home(root) and os.path.isdir(root)):
             root = HOME
+        # .ivyignore はツリー根に1枚(_api_ls の root と同じ約束)── scope が部分木でも隠す判定は
+        # ツリー根基準に揃える(client が root を渡さない旧呼び手は scope をそのまま根とみなす)。
+        rvals = qs.get("root")
+        ig_root = os.path.realpath(rvals[0]) if rvals else root
+        if not (under_home(ig_root) and os.path.isdir(ig_root)):
+            ig_root = root
         ql = q.lower()
 
         def _boundary(nl, i):
@@ -878,7 +906,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 return None
             return 500 + bonus - len(nl)
 
-        names, truncated = _search_index(root)
+        names, truncated = _search_index(root, ig_root)
         hits = []
         for path, name in names:
             s = score(name)

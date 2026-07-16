@@ -2080,6 +2080,41 @@
     for (var i = 0; i < rows.length; i++) if (rows[i].dataset.dir === '1' && rows[i].dataset.path === path) return rows[i];
     return null;
   }
+  function findAnyRow(path){
+    var rows = filesTreeEl.querySelectorAll('.tree-row');
+    for (var i = 0; i < rows.length; i++) if (rows[i].dataset.path === path) return rows[i];
+    return null;
+  }
+  /* ツリー再構築(loadRoot の全体差し替え・row._reload の部分差し替え)の前後で展開/選択/スクロールを
+     保つ共通ヘルパ(owner 2026-07-16「ライブ監視の更新のたびにフォルダが畳まれる」)。
+     scopeEl を渡すと、その配下(row._reload が壊す childWrap 内)の展開状態だけを集める ── 省略時は
+     ツリー全体(loadRoot 用)。DOM は行の直後に子 wrap を挿す形なので querySelectorAll の出現順が
+     そのまま「親が先」の順になり、_expand を順に辿るだけで親から子へ復元できる。スクロールは
+     #filesTree 自身でなく左サイドバー全体(#left、overflow-y:auto の実スクロール要素)で見る。 */
+  function captureTreeState(scopeEl){
+    var expanded = [];
+    (scopeEl || filesTreeEl).querySelectorAll('.tree-row').forEach(function(row){
+      if (row.dataset.dir === '1' && row._expanded) expanded.push(row.dataset.path);
+    });
+    return { expanded: expanded, selectedPath: treeFocus ? treeFocus.dataset.path : null, scrollTop: leftEl.scrollTop };
+  }
+  function restoreTreeState(state, done){
+    if (!state){ if (done) done(); return; }
+    var i = 0;
+    function step(){
+      if (i >= state.expanded.length){ finishSel(); return; }
+      var p = state.expanded[i++];
+      var row = findDirRow(p);
+      if (!row){ step(); return; }             // 消えたパスは黙って捨てる
+      row._expand(step);
+    }
+    function finishSel(){
+      if (state.selectedPath){ var row = findAnyRow(state.selectedPath); if (row) selectOnly(row); }
+      leftEl.scrollTop = state.scrollTop || 0;
+      if (done) done();
+    }
+    step();
+  }
   function parentRow(row){
     var wrap = row.parentElement;                       // buildTreeLevel の wrap
     if (!wrap || wrap === filesTreeEl) return null;
@@ -2139,7 +2174,12 @@
       };
       row._collapse = function(){ if (row._childWrap) row._childWrap.style.display = 'none'; row._expanded = false; arrow.textContent = '▸'; if (treeWatchRow === row) stopTreeWatch(); };
       row._toggle = function(){ row._expanded ? row._collapse() : row._expand(); };
-      row._reload = function(){ if (row._childWrap){ row._childWrap.remove(); row._childWrap = null; } row._expanded = false; row._loadChildren(); };
+      row._reload = function(){
+        var state = row._childWrap ? captureTreeState(row._childWrap) : null;   // 壊す前に子孫の展開/選択/スクロールを控える
+        if (row._childWrap){ row._childWrap.remove(); row._childWrap = null; }
+        row._expanded = false;
+        row._loadChildren(function(){ restoreTreeState(state); });
+      };
     }
     row.addEventListener('click', function(e){
       filesTreeEl.focus();
@@ -2261,6 +2301,7 @@
     });
   })();
   function loadRoot(rootPath){
+    var state = captureTreeState();   // 壊す前に展開/選択/スクロールを控える(全体スコープ)
     var q = rootPath ? ('?path=' + encodeURIComponent(rootPath)) : '';
     if (visMode) q += (q ? '&' : '?') + 'showhidden=1';
     fetch('/api/ls' + q).then(function(r){ return r.json(); }).then(function(j){
@@ -2269,7 +2310,9 @@
       filesTreeEl.innerHTML = ''; clearSel(); treeFocus = null; treeAnchor = null;
       filesTreeEl.appendChild(buildTreeLevel(entries, 0, treeRoot));
       fetchGitStatus();
-      watchTreeDir(treeRoot, null);      // 展開ゼロの間は root をライブ監視(展開すると deepest へ張り替え)
+      restoreTreeState(state, function(){
+        if (!state.expanded.length) watchTreeDir(treeRoot, null);   // 何も復元しない時だけ従来どおり root を監視
+      });
     }).catch(function(){
       filesTreeEl.innerHTML = '<div class="empty-note">読み込めない</div>';
     });
@@ -2668,7 +2711,11 @@
     if (!q){ searchResEl.innerHTML = ''; return; }
     var seq = ++_srSeq;
     var scope = treeRoot || '';
-    var url = '/api/search?q=' + encodeURIComponent(q) + (scope ? '&scope=' + encodeURIComponent(scope) : '');
+    // root = .ivyignore の実体があるツリー根(lsQuery と同じ treeRoot)── scope が将来ツリー根の部分木を
+    // 指すようになっても、隠す判定は根基準のままにする(2026-07-16「子供だけ表示」修正・server 側の
+    // /api/search?root= と対)。
+    var url = '/api/search?q=' + encodeURIComponent(q) + (scope ? '&scope=' + encodeURIComponent(scope) : '')
+      + (treeRoot ? '&root=' + encodeURIComponent(treeRoot) : '');
     fetch(url).then(function(r){ return r.json(); }).then(function(j){
       if (seq !== _srSeq) return;                        // 追い越された古い応答は捨てる
       if (j.error){ searchResEl.innerHTML = '<div class="sr-note">検索エラー: ' + escHtml(j.error) + '</div>'; return; }
