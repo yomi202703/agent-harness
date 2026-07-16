@@ -1,6 +1,6 @@
 ここは Ivy stream の作業ホーム。ivy は render/serve/刺し層/rebake を自前で持つ単体完結 skill。外部口は claude CLI だけ。端末は持たない(退役 2026-07-17・grill ivy-lean Q3=a)── ivy = 人の全作業面・AI の作業場は外部エミュレーターの claude。四役ガバナンスは global CLAUDE.md の定義に従い、ここでは enact のみ。
 
-路線転回中(owner 確定 2026-07-16): B = Cursor + 拡張。差別化4つ(刺し層・view・pull 会話・統治面)だけを VS Code 拡張へ移植し、workbench は移行完了まで並走・最終退役。計画 = _dev/plan/cursor-extension.md。段階1(webview PoC)/ 段階2(拡張本体 = extension/ ivy-cursor・TreeView+freshness・刺しミラー・live reload・経路B 一本)は 2026-07-16 出荷済み ── 残りは owner dogfooding、段階3(workbench 退役・:8090 縮小/退役判定)はその決着待ち。この CLAUDE.md の器の記述は並走中の workbench に対して引き続き有効。
+北極星(owner 裁定 2026-07-16 夜・decisions 参照): ivy = 人の全作業面。読む・整える・刺す・直す(編集は絶対に落とさない)+ 普段使いの app(task/自己解析/…)まで集約する platform を、採用棄却の代謝(1臓器ずつ・住まなければ殺す)で育て続ける。AI の作業場は外部エミュレーター。旧・路線 B(Cursor + 拡張)は同夜に退役 ── 段階1-2 の成果 extension/(ivy-cursor)は凍結保管(壊さないが伸ばさない・再開点 = live-server iframe カード、_dev/grill/ivy-lean.md)。次の一手 = grill Q2(最初の1臓器)の owner 裁定待ち。
 
 ## セッション開始時に必ず
 - server: 既に :8090 が LISTEN していれば触らない(session を跨いで生きる)。落ちている時だけ `sh ~/.claude/skills/ivy/.ivy/serve.sh`。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
