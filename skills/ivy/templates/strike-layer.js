@@ -1,4 +1,13 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=17
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=18
+// gen=18(webview PoC 2026-07-16 ── 路線転回 workbench→Cursor+拡張 の kill switch): vscode-webview: 面
+//        (Cursor 拡張の webview panel)で刺し層を生かす最小分岐。main[data-ivy-face="webview"] が
+//        立っている時だけ、http/https 以外を dead() する protocol ガードを迂回する ── webview の
+//        location.protocol は vscode-webview: で、素だとそこで即死していた(唯一の分岐点)。
+//        fetch(/file・/save)は拡張が刺し層より前に注入する adapter が shim する:
+//        経路A = http://localhost:8090 への絶対 fetch(webview→server は別 origin かつ scheme が
+//        http/https でないため server の CORS 反射に載らず 2026-07-16 実測でブロック)→ 失敗時
+//        経路B = postMessage で拡張ホストが fs 直読み書き(sha12 楽観ロック)。本命は経路B。
+//        SSE(viewevents)・layoutreport・open は分岐を足さず既存の try/catch/silent-fail に任せる。
 // gen=17(document view も pull 型へ・起床層の全廃 2026-07-15): gen=16 が APP_FACE だけを pull にし、
 //        document view(lavish chrome 移植)は push のまま残していた ── その残り半分を畳んだ。
 //        退役: Conversation パネル(bubble/composer/Send to Agent/clear)・presence(waiting|listening|working)
@@ -70,6 +79,7 @@
   if (!main) return;                               // data-strikes を剥がした凍結ページは沈黙のまま
   var src = main.getAttribute('data-strikes');
   if (!src || src.charAt(0) === '(') return;       // プレースホルダ未差し替え
+  var webviewFace = main.getAttribute('data-ivy-face') === 'webview';  // Cursor 拡張の webview 面(冒頭 gen=18 註記)── 下の protocol ガードを迂回し、fetch は adapter が shim する
   var P = {
     header: main.getAttribute('data-strike-header') || '# 刺し — この図への刺し(claude に「刺した」と伝えると読み、ソースと突き合わせて view に畳み、空にする)',
     sent: main.getAttribute('data-sent-msg') || '刺した — claude に「刺した」と伝えると読む',
@@ -86,7 +96,7 @@
   function revive(){                          // server 復帰でバナーを消す(一度の失敗で貼り付かないように)
     var d = document.querySelector('.poll-dead'); if (d) d.remove();
   }
-  if (location.protocol !== 'http:' && location.protocol !== 'https:') {
+  if (!webviewFace && location.protocol !== 'http:' && location.protocol !== 'https:') {
     dead('file:// で開いている。repo で ' + P.serve + ' を実行し、localhost から開き直すと刺しを保存できる');
     return;
   }

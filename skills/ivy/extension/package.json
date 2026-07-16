@@ -1,0 +1,38 @@
+{
+  "name": "ivy-strike-webview-poc",
+  "displayName": "Ivy strike webview PoC",
+  "description": "PoC: ivy の刺し層を Cursor(VS Code fork)の webview で生かす最小拡張。build 無し・npm 依存ゼロ(vscode API のみ)。",
+  "version": "0.0.1",
+  "publisher": "ivy-poc",
+  "private": true,
+  "engines": {
+    "vscode": "^1.70.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ivy.openView",
+        "title": "Ivy: Open view (strike webview PoC)"
+      }
+    ],
+    "configuration": {
+      "title": "Ivy strike webview PoC",
+      "properties": {
+        "ivy.root": {
+          "type": "string",
+          "default": "",
+          "description": "ivy skill dir(.ivy/*.html と .ivy/*.strikes.md の親)。空なら ~/.claude/skills/ivy を使う。"
+        },
+        "ivy.server": {
+          "type": "string",
+          "default": "http://localhost:8090",
+          "description": "経路A で先に叩く ivy-serve の URL。"
+        }
+      }
+    }
+  }
+}
