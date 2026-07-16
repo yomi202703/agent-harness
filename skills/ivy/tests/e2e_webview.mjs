@@ -1,16 +1,14 @@
-// e2e: ivy の刺し層が Cursor(VS Code fork)の webview で生きるかを実 Cursor(CDP)で検証。
-// 段階1 刺し層 webview PoC の kill switch ── view 表示 → 範囲選択 → 刺しカード → Queue で
-// fixture の .ivy/<view>.strikes.md に現行形式(ヘッダ + `- [文:…] メモ: … ⟦…⟧`)の行が入ることを assert。
+// e2e: ivy-cursor 拡張本体の刺し層が Cursor(VS Code fork)の webview で生きるかを実 Cursor(CDP)で検証。
+// view 表示 → 範囲選択 → 刺しカード → Queue で fixture の .ivy/<view>.strikes.md に現行形式
+// (ヘッダ + `- [文:…] メモ: … ⟦…⟧`)の行が入ることを assert(刺しの一周が green のまま)。
 //
 // 実 Cursor を GUI で起こす(macOS に headless は無い)。使い捨ての --user-data-dir/--extensions-dir と
 // tmpdir 起点の fixture root を使い、owner のプロファイル・実 strikes には一切触れない。IVY_POC_ROOT で
-// 拡張を fixture root に差し、IVY_POC_AUTOOPEN で QuickPick を経ず決定的に view を開く(e2e_tree の IVY_ROOT 相当)。
+// 拡張を fixture root に差し、IVY_POC_AUTOOPEN で TreeView クリックを経ず決定的に view を開く(e2e_tree の IVY_ROOT 相当)。
 //
-// 経路の実測: IVY_POC_SERVER を生きている :8090 に差す。webview 面(vscode-webview: origin)からの
-// 絶対 fetch は server の CORS 反射に載らずブロックされる(2026-07-16 実測)ので、adapter は経路A で
-// 失敗 → 経路B(postMessage + 拡張ホスト fs)へ落ちる。window.__ivyRoute が両経路の試行/成否を数える。
-// fixture view 名は実 view と衝突しない pocfix にする ── 万一 経路A が :8090 に届いても、そこに
-// pocfix.strikes.md は無いので 404(実ファイル無傷)。書きは常に fixture(経路B)。
+// 経路: 段階2 で経路A(:8090 への絶対 fetch)は撤去済み ── adapter は /file・/save を経路B
+// (postMessage + 拡張ホスト fs)一本で解決する。window.__ivyRoute が経路B の試行/成否(bTry/bOk/bFail)を
+// 数える。書きは常に fixture(経路B)── 実 :8090・実 strikes には触れない。
 import { spawn, execSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +19,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SKILL = dirname(HERE);
 const CURSOR = '/Applications/Cursor.app/Contents/MacOS/Cursor';
 const DBG_PORT = 9358;
-const IVY_SERVER = 'http://localhost:8090';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 使い捨て fixture: <tmp>/root/.ivy/pocfix.html(canonical マーカーつき)+ 空 strikes ──
@@ -95,7 +92,7 @@ const FLOW = `(async () => {
   ta.value = ${JSON.stringify(NOTE)};
   const q = card.querySelector('button.q'); if(!q) return {ok:false, step:'no Queue button', errs};
   q.click();
-  // save 完了待ち(経路A 失敗 → 経路B 成功で bOk が上がる)
+  // save 完了待ち(経路B 成功で bOk が上がる)
   for (let i=0;i<50;i++){ if(window.__ivyRoute && window.__ivyRoute.bOk>0) break; await s(120); }
   await s(300);
   return {ok:true, adapterRan, canonInjected, route: window.__ivyRoute, errs};
@@ -149,8 +146,32 @@ async function drive() {
     }
     if (!val) await sleep(400);
   }
+
+  // ── live reload の実証: fixture view を disk で書き換え、拡張の FileSystemWatcher が開いている
+  //    webview を render() し直すことを確かめる。reload 後の webview は新 execution context で走る
+  //    ので、その context に一意マーカーが現れるまで待つ。
+  let reloaded = null;
+  if (val && val.ok) {
+    const MARK = 'IVY-RELOAD-' + Date.now();
+    const cur = readFileSync(join(IVY, VIEW), 'utf8');
+    writeFileSync(join(IVY, VIEW), cur.replace('id="tgt"', 'id="tgt" data-reload="' + MARK + '"'));
+    const nBefore = contexts.length;
+    for (let i = 0; i < 40 && !reloaded; i++) {
+      await sleep(300);
+      for (const c of contexts.slice(nBefore)) {   // reload で新しく生まれた context だけ見る
+        try {
+          const probe = await send('Runtime.evaluate', {
+            expression: 'var t=document.getElementById("tgt"); t && t.getAttribute("data-reload")',
+            returnByValue: true, contextId: c.contextId }, c.sessionId);
+          if (probe.result && probe.result.value === MARK) { reloaded = true; break; }
+        } catch (e) { /* stale context ── 次へ */ }
+      }
+    }
+    if (reloaded === null) reloaded = false;
+  }
+
   ws.close();
-  return { val, seenTargets, nContexts: contexts.length };
+  return { val, seenTargets, nContexts: contexts.length, reloaded };
 }
 
 async function main() {
@@ -163,7 +184,7 @@ async function main() {
     '--no-sandbox', '--disable-workspace-trust', '--skip-release-notes', '--skip-welcome',
     '--disable-telemetry', '--new-window', ROOT,
   ], { stdio: 'ignore', env: Object.assign({}, process.env, {
-    IVY_POC_ROOT: ROOT, IVY_POC_SERVER: IVY_SERVER, IVY_POC_AUTOOPEN: VIEW,
+    IVY_POC_ROOT: ROOT, IVY_POC_AUTOOPEN: VIEW,
   }) });
 
   let out = null;
@@ -180,11 +201,13 @@ async function main() {
   const strikes = existsSync(STRIKES_ABS) ? readFileSync(STRIKES_ABS, 'utf8') : '';
   const wrote = /^- \[文:[^\]]+\] メモ: /m.test(strikes);
   const val = out && out.val;
-  const ok = !!(val && val.ok && val.adapterRan && val.canonInjected && wrote && (!val.errs || val.errs.length === 0));
+  const reloaded = out && out.reloaded;
+  const ok = !!(val && val.ok && val.adapterRan && val.canonInjected && wrote && (!val.errs || val.errs.length === 0) && reloaded);
 
   console.log('── e2e_webview 実測 ──');
   console.log('FLOW result:', JSON.stringify(val || out, null, 2));
   console.log('__ivyRoute:', JSON.stringify(val && val.route));
+  console.log('live reload(html 変更 → webview 再構築):', reloaded);
   console.log('strikes file:\n' + strikes);
   if (out && out.seenTargets && !ok) console.log('CDP targets seen:', JSON.stringify(out.seenTargets, null, 2));
 
@@ -196,5 +219,5 @@ let ok = false, err = null;
 try { ok = await main(); } catch (e) { err = e; }
 try { rmSync(base, { recursive: true, force: true }); } catch {}
 if (err) { console.error('E2E WEBVIEW FAIL —', err.stack || err.message); process.exit(1); }
-if (ok) { console.log('E2E WEBVIEW OK — Cursor webview で 表示/adapter/canon 注入/範囲選択→カード→Queue→経路B で strikes に現行形式の行'); process.exit(0); }
+if (ok) { console.log('E2E WEBVIEW OK — Cursor webview で 表示/adapter/canon 注入/範囲選択→カード→Queue→経路B で strikes に現行形式の行 + html 変更で live reload'); process.exit(0); }
 console.error('E2E WEBVIEW FAIL — 上の実測を参照(経路/フレーム/errs)'); process.exit(1);

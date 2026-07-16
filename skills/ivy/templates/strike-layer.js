@@ -1,4 +1,7 @@
-// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=18
+// ivy strike-layer — 刺し層の canonical(単一ソース)。gen=19
+// gen=19(拡張本体 2026-07-16 ── 段階2 差別化の移植): 変更なしの機能面 ── data-open クリックの直接開き
+//        fallback fetch(/api/open)に catch を足しただけ(未捕捉 rejection の抑止)。webview 面は
+//        connect-src 'none' で /api/open が黙って落ちるので、ここで拾わないと console error が出ていた。
 // gen=18(webview PoC 2026-07-16 ── 路線転回 workbench→Cursor+拡張 の kill switch): vscode-webview: 面
 //        (Cursor 拡張の webview panel)で刺し層を生かす最小分岐。main[data-ivy-face="webview"] が
 //        立っている時だけ、http/https 以外を dead() する protocol ガードを迂回する ── webview の
@@ -418,7 +421,7 @@
       try { window.parent.postMessage({ivy: 'open', path: p}, '*'); return; } catch (err) {}
     }
     fetch('/api/open', {method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({path: p})});
+      body: JSON.stringify({path: p})}).catch(function(){});   // webview 面(connect-src 'none')では黙って落ちる ── 未捕捉 rejection を抑止(gen=19)
   }, true);
 
   // 上部バー

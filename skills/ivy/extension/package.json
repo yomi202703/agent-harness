@@ -1,9 +1,9 @@
 {
-  "name": "ivy-strike-webview-poc",
-  "displayName": "Ivy strike webview PoC",
-  "description": "PoC: ivy の刺し層を Cursor(VS Code fork)の webview で生かす最小拡張。build 無し・npm 依存ゼロ(vscode API のみ)。",
-  "version": "0.0.1",
-  "publisher": "ivy-poc",
+  "name": "ivy-cursor",
+  "displayName": "Ivy",
+  "description": "ivy の差別化(view 一覧+freshness / 刺し層 webview / 刺しミラー / live reload)を Cursor(VS Code fork)へ移植した拡張。刺しは経路B(postMessage + 拡張ホスト fs)で焼く ── server 非依存。build 無し・npm 依存ゼロ。",
+  "version": "0.1.0",
+  "publisher": "ivy",
   "private": true,
   "engines": {
     "vscode": "^1.70.0"
@@ -13,24 +13,62 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ivy",
+          "title": "Ivy",
+          "icon": "media/ivy.svg"
+        }
+      ]
+    },
+    "views": {
+      "ivy": [
+        {
+          "id": "ivyViews",
+          "name": "Views",
+          "icon": "media/ivy.svg",
+          "contextualTitle": "Ivy views"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "ivy.openView",
-        "title": "Ivy: Open view (strike webview PoC)"
+        "title": "Ivy: Open view"
+      },
+      {
+        "command": "ivy.refresh",
+        "title": "Ivy: Refresh",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "ivy.openStrikes",
+        "title": "Ivy: Open strikes"
       }
     ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "ivy.refresh",
+          "when": "view == ivyViews",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "ivy.openViewItem",
+          "when": "false"
+        }
+      ]
+    },
     "configuration": {
-      "title": "Ivy strike webview PoC",
+      "title": "Ivy",
       "properties": {
         "ivy.root": {
           "type": "string",
           "default": "",
-          "description": "ivy skill dir(.ivy/*.html と .ivy/*.strikes.md の親)。空なら ~/.claude/skills/ivy を使う。"
-        },
-        "ivy.server": {
-          "type": "string",
-          "default": "http://localhost:8090",
-          "description": "経路A で先に叩く ivy-serve の URL。"
+          "description": "ivy skill dir(.ivy/*.html と .ivy/*.strikes.md の親)。workspace folders に加えてこの root も view 一覧・刺しミラーの対象にする。空なら ~/.claude/skills/ivy を使う。"
         }
       }
     }
