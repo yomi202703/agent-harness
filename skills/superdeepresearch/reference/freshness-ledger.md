@@ -1,12 +1,12 @@
 # freshness-ledger
 
-収束は常に「日付 X 時点」でしかない。ノードに鮮度を持たせ、TTL 超過で frontier へ再投入する。snapshot は腐る。
+Convergence is only ever "as of date X". Give nodes freshness and re-enter them into the frontier on TTL expiry. Snapshots rot.
 
-## 持ち方
-各ノードの frontmatter に `last_searched: YYYY-MM-DD`(そのノードを最後に検索した日)と `refresh_ttl: <N>d`(再検索までの日数)を持たせる。
+## Representation
+Each node's frontmatter carries `last_searched: YYYY-MM-DD` (when the node was last searched) and `refresh_ttl: <N>d` (days until re-search).
 
-## 判定
-`scripts/gaps.py --vault <v> [--today YYYY-MM-DD]` が last_searched + refresh_ttl <= today のノードを stale として frontier に出す。stale は「その topic の新着を鮮度軸で再検索」に変換する(frontier-derivation)。
+## Judgment
+`scripts/gaps.py --vault <v> [--today YYYY-MM-DD]` reports nodes with last_searched + refresh_ttl <= today as stale in the frontier. A stale node converts to "re-search that topic's news on the freshness axis" (frontier-derivation).
 
-## TTL の当て方
-動きの速い領域(production 系・SOTA が月次で動く)は短い TTL。基礎/古典/在圏外で確定した族は長い TTL。収束宣言したノードにも TTL を付ける。TTL 無限は staleness を設計に入れることで、モデル cutoff の失敗の再現になる。
+## Assigning TTLs
+Fast-moving areas (production systems, SOTA that moves monthly) get short TTLs. Foundations/classics/out-of-scope settled families get long TTLs. Even nodes declared converged get a TTL. An infinite TTL designs staleness in: a reproduction of the model-cutoff failure.

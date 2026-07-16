@@ -1,17 +1,17 @@
 # loop-controller
 
-1サイクルを P0→P5 の固定順で回す。P5 の completeness critic の出力が次サイクル P0 の frontier になる。
+Run one cycle in the fixed order P0→P5. The P5 completeness critic's output becomes the next cycle's P0 frontier.
 
-## 回し方
-1サイクルは1 context で回す。長期運用は loop skill で interval 起動するか CronCreate で periodic refresh する。各サイクル頭で `scripts/gaps.py --vault <v>` と relatedness-mining で frontier を作る。frontier は1サイクルの検索予算でサイズを打ち切ってよい。打ち切った分は消えず次サイクルに残る。
+## Running
+One cycle runs in one context. For long-term operation, fire on an interval with the loop skill or schedule periodic refresh with CronCreate. At the head of each cycle, build the frontier from `scripts/gaps.py --vault <v>` plus relatedness-mining. The frontier may be truncated to one cycle's search budget; the truncated part is not deleted, it remains for the next cycle.
 
-## yield-aware 配分
-検索予算は生成源に均等割りしない。gaps.py の `yield_by_via`(生成源別の生き残り = verdict 確定・load-bearing 化)を見て高収率の生成源へ寄せる。ただし各生成源に floor を置きゼロにしない(freshness/donor を切ると echo chamber 化する)。支配クラスタの内部自己引用密度が高い(citation-graph)ときは飽和信号で、exogenous(donor/実装/別分野)かつ disconfirming(反証/citation-gap)側へ寄せる。配分は topic ごとに測り直す(SKILL の yield-aware 節)。ingest 時に各 source へ `via:` を付け、この測定を成立させる。
+## Yield-aware allocation
+Do not split the search budget evenly across generation sources. Read `yield_by_via` from gaps.py (per-source survival = verdicts settled / became load-bearing) and lean toward high-yield sources, but keep a floor on every source and never zero any (cutting freshness/donor causes echo-chamber formation). High internal self-citation density in the dominant cluster (citation-graph) is a saturation signal: lean toward exogenous (donor/implementation/other-field) and disconfirming (refutation/citation-gap) sources. Re-measure the allocation per topic (SKILL's yield-aware section). Tag each ingested source with `via:` to make this measurement possible.
 
-## 停止規則
-停止は frontier 空かつ donor キュー空かつ全ノード fresh(gaps.py の frontier_size が 0 かつ stale が 0 かつ donor キュー空)のときだけ。そのときも dead-end にせず state report を出す: open gap(gaps.py 出力)、relatedness で見えた未探索連結、donor キューの次候補、TTL 満期予定、昇格した idea 候補。refresh を schedule し、次の TTL 満期で自動再オープンする。
+## Stop rule
+Stop only when the frontier is empty AND the donor queue is empty AND all nodes are fresh (gaps.py frontier_size 0, stale 0, donor queue empty). Even then, output a state report, not a dead end: open gaps (gaps.py output), unexplored links seen by relatedness, next donor-queue candidates, upcoming TTL expiries, promoted idea candidates. Schedule a refresh; the next TTL expiry auto-reopens the loop.
 
-「用語がもう無い/回しても意味がない」は出力しない。frontier はグラフと他分野から生むのでそれは起きない。起きたら frontier 生成源のどれかが動いていない(gaps を読んでいない、relatedness を飛ばした、donor キューが空のまま)。
+Never output "no terms left / nothing to gain from another pass". The frontier is generated from the graph and other fields, so that cannot happen; if it seems to, one of the frontier generation sources is not running (gaps not read, relatedness skipped, donor queue left empty).
 
-## human への投げ
-人に投げるのは向きの変更依頼だけ: 新 donor 領域、新制約、打ち切り明示。継続可否は問わない。
+## What goes to the human
+Only direction changes: new donor fields, new constraints, an explicit cutoff. Never ask whether to continue.
