@@ -4,6 +4,8 @@
 
 The plain-text detectors for AI-writing tells and forward-voice violations. doc-sync's compliance verdict and skill-shape's ship gate both apply this list; state each detector once here, reference it there, never restate the greps inline. The model runs each grep itself and judges each hit; a detector emits a candidate list, never an auto-edit.
 
+Run `sh detect.sh <files>` (or `--staged`) to apply the existence-class rows (bold-emphasis, em-dash, history-voice, hedging, negative-no-positive) in one pass instead of assembling the greps from memory; `sh detect.sh --jaccard A B` computes the README-duplication word-Jaccard. The occurrence/context rows (weak-in-critical, show-dont-tell) need section structure, so read them from the table below rather than the runner.
+
 | id | type | pattern | scope | fix-mode |
 |----|------|---------|-------|----------|
 | bold-emphasis | existence | `grep -n '\*\*' <files>` | instruction docs + four-role docs + commit messages | auto-fix in self-authored text (strip); surface in owner-authored prose |

@@ -36,7 +36,7 @@ Memory rots by accretion. Run three read-only drift sweeps, each producing a can
 2. Broken links: every `@import` target and relative doc link must resolve to a real file.
 3. Stack drift: the declared stack and generated-file notes against the real manifest (package.json / pyproject / scripts); a declared dependency the manifest no longer carries is a candidate.
 4. Command ground-truth: verify every named command against its source of truth (package.json scripts, Makefile targets, or the ecosystem's project file); a command no target defines is a candidate.
-5. README duplication: a stdlib word-Jaccard between CLAUDE.md and README over ~0.40 is a candidate for the keep-out rule below (restating the README).
+5. README duplication: `sh detect.sh --jaccard CLAUDE.md README.md` (in reference/); a word-Jaccard over ~0.40 is a candidate for the keep-out rule below (restating the README).
 Then the accretion sweep: fold duplicates, move history into decisions/archive, cut lines that no longer change behavior, and surface contradicting pairs (the model silently picks one side of a contradiction). Shorter and current beats long and comprehensive. The ~200-line aim stays a signal-density judgment surfaced as advice, not a mechanical cap: CLAUDE.md is context, not enforcement.
 
 ## Composition
