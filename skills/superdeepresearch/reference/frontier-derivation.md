@@ -15,6 +15,9 @@ Convert the JSON gaps emitted by `scripts/gaps.py --vault <v>` into search queri
 
 citation-frontier comes from a separate script (`cite_graph.py analyze`): take `missing_refs_frontier` (works cited by multiple corpus materials but not ingested) as ingest candidates in external in-degree order. Where gap-fuel is the vault's internal missing, this is the external missing that citation data points at. Substrate (generic foundations that are not levers of the topic) is removed by a human. Details in reference/citation-graph.md.
 
+## Keyword compression for harvest
+Each frontier item converts to a keyword query (2-6 terms, the P1 craft), and the cycle's queries are collected into one JSON list file passed to `trawl harvest --queries <queries.json>`. Verbose natural-language questions must be compressed to keywords first: measured, paragraph-length queries score near-zero on all backends, keyword reformulation is ~3x better, and the harvest's citation hop recovers buried seminal work the keywords alone miss.
+
 ## Query axes
 Split each gap along two axes (same as deep-strict): the freshness axis (dated, latest) and the canonical axis (undated: foundations/standards/baselines). A link seen by relatedness becomes a verification query ("does this link really exist"). Donors are hit by the mechanism name in their field.
 

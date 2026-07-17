@@ -7,7 +7,7 @@ The promotion gate to load-bearing. The doctrine (scope, assumption-audit, prima
 - Before a convergence declaration, a big conclusion, or a recommendation to the owner.
 
 ## Three conditions (all required)
-1. grounding ≥ pdf-full / code-read. Abstract-level load-bearing is not allowed (SKILL "Primary-acquisition discipline"). arxiv = PDF body, HF/GitHub = clone-read. Localization itself (arxiv = save PDF / HF and GitHub = clone) is the unconditional invariant at ingest time and does not wait for a load-bearing judgment ── what this condition checks is how far the locally held original has been read (grounding).
+1. grounding ≥ pdf-full / code-read. Abstract-level load-bearing is not allowed (SKILL "Primary-acquisition discipline"). arxiv = PDF body, HF/GitHub = clone-read. Localization itself (arxiv = save PDF / HF and GitHub = clone) is the unconditional invariant at ingest time and does not wait for a load-bearing judgment ── what this condition checks is how far the locally held original has been read (grounding). The trawl receipt's `localization` value (`pdf-saved:<path>` / `cloned:<path>` / `unavailable:<reason>`) is the canonical string to paste into the frontmatter `localization` field; do not hand-write a path.
 2. It went through a refutation pass and survived (refute-before-trust). deep-strict adversarial + per-claim grounding. Optimism and pessimism can both be inflated when abstract-sourced; only the original text separates robust conclusions from fragile numbers. Only surviving claims become load-bearing.
 3. Framing premises are surfaced in the assumptions register. No load-bearing on assumptions the owner has not committed to. Reversals persist via `superseded_by` (method) / register updates, not rewrites.
 

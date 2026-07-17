@@ -5,6 +5,9 @@ Run one cycle in the fixed order P0→P5. The P5 completeness critic's output be
 ## Running
 One cycle runs in one context. For long-term operation, fire on an interval with the loop skill or schedule periodic refresh with CronCreate. At the head of each cycle, build the frontier from `scripts/gaps.py --vault <v>` plus relatedness-mining. The frontier may be truncated to one cycle's search budget; the truncated part is not deleted, it remains for the next cycle.
 
+## Per-cycle acquisition (P2/P4)
+The in-domain sweep is a single `python3 ~/Projects/trawl/trawl.py harvest --vault <v> --queries <queries.json>` call per cycle (P1's frontier compressed to keyword queries in the JSON list); it fans out to openalex + arxiv, does 1-hop citation expansion, eagerly localizes new arxiv papers, and writes receipts to `raw/harvest-<stamp>.jsonl`. Freshness/donor axes still go through WebSearch / the zeitgeist firehose. At cycle end run `python3 ~/Projects/trawl/trawl.py gc --vault <v>` (dry-run) to surface harvested raw artifacts that no source node ingested.
+
 ## Yield-aware allocation
 Do not split the search budget evenly across generation sources. Read `yield_by_via` from gaps.py (per-source survival = verdicts settled / became load-bearing) and lean toward high-yield sources, but keep a floor on every source and never zero any (cutting freshness/donor causes echo-chamber formation). High internal self-citation density in the dominant cluster (citation-graph) is a saturation signal: lean toward exogenous (donor/implementation/other-field) and disconfirming (refutation/citation-gap) sources. Re-measure the allocation per topic (SKILL's yield-aware section). Tag each ingested source with `via:` to make this measurement possible.
 
