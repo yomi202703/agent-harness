@@ -15,6 +15,16 @@ transport, and rollback. Every mutation must support a dry run, keep a
 transaction backup, and fail on an unmanaged collision unless replacement was
 explicitly requested. Git pull is fast-forward only and requires a clean tree.
 
+After every pull that lands new or changed skills, run
+`python3 scripts/harnessctl.py --machine <this-machine> install` as an absolute
+rule. A pull only updates source; the runtime surfaces (`~/.claude/skills`,
+`~/.agents/skills`) are symlinks created by install, so a pulled skill is not
+usable until install links it. Always pass the machine identity (this Mac is
+`mac-main`, or set `AGENT_HARNESS_MACHINE`); omitting it makes the renderer
+fall back to the hostname, which drifts the device name in the rendered hooks
+and triggers a false collision on the codex/claude surface config. Run `audit`
+after install and expect every target `ok-link` with no surface drift.
+
 Keep each installed skill as a flat directory package with one root
 `SKILL.md`. Do not symlink an individual `SKILL.md`, and do not add nested
 `SKILL.md` files inside an installed package. Keep system, plugin-cache, and
