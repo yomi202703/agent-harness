@@ -244,14 +244,14 @@ def parse_claude_result(stdout: str) -> dict[str, Any]:
     raise ValueError("Claude did not return structured JSON")
 
 
-def call_claude(system: str, payload: dict[str, Any], schema: dict[str, Any], model: str) -> dict[str, Any]:
+def call_claude(system: str, payload: dict[str, Any], schema: dict[str, Any], model: str, budget: str = "0.35") -> dict[str, Any]:
     executable = shutil.which("claude")
     if not executable:
         raise RuntimeError("claude executable not found")
     command = [
         executable, "--safe-mode", "--print", "--model", model, "--tools", "", "--no-session-persistence",
         "--output-format", "json", "--json-schema", json.dumps(schema, separators=(",", ":")),
-        "--max-budget-usd", "0.35", "--system-prompt", system,
+        "--max-budget-usd", budget, "--system-prompt", system,
     ]
     result = subprocess.run(
         command,
@@ -462,7 +462,7 @@ def run_weekly(args: argparse.Namespace) -> Path:
     }
     if not payload["observations"]:
         raise RuntimeError("no daily observations available for weekly compilation")
-    result = call_claude(weekly_system_prompt(), payload, WEEKLY_SCHEMA, args.model)
+    result = call_claude(weekly_system_prompt(), payload, WEEKLY_SCHEMA, args.model, budget="1.00")
     weekly = validate_weekly(payload, result)
     apply_weekly(root, args.date, weekly)
     return output
