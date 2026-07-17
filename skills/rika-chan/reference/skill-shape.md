@@ -27,6 +27,8 @@ The body is read only by the future instance running the skill. Write to it: imp
 - No WHY past a clause. Reasons live in maintenance material; one clause inline at most.
 - No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a skill's natural-language body; a given rule earns a line only if it changes what the executor does. The framework-by-framework mapping is maintenance, not body.
 - One default path, not a menu. Name one tool / one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
+- Shared preconditions live in one invariants block near the top; later rules and examples reference it and never restate it (the multi-rule form of "state the rule once").
+- A WRONG → CORRECT minimal pair is allowed only where the wrong form is the executor's actual default mistake: one pair, one correction. Never a per-rule catalog of wrong forms ── every WRONG line is tokens the executor must read.
 Test each line: does the executor do something different because of it? If not, cut it.
 
 ## Three audiences (decides where a line goes)
@@ -44,6 +46,7 @@ SKILL.md is the only guaranteed-loaded file. Everything else is optional, added 
 
 ## Ship gate (before done)
 - Forward instruction, not README; no history, no dates; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause.
+- Shared preconditions sit in one invariants block, not restated per rule; WRONG → CORRECT pairs appear only at default-mistake traps.
 - Description is discriminative: names what the skill is not, plus triggers; a stranger instance could route from it alone. Fits the 1024-char platform cap.
 - Body within ~500 lines, aiming far lower; past that the overflow is reference material: split it out.
 - Only necessary directories; generated data kept out of version control.
