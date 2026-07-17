@@ -50,6 +50,7 @@ def main():
     ideas_by_status = {"candidate": 0, "adopted": 0, "rejected": 0}
     ideas_with_donor = 0  # donor wikilink を1つ以上持つ idea(donor→idea 変換の分子)
     donor_pages = 0       # donors/ のページ数(変換の分母側)
+    unaudited_idea_candidate = []  # audit gate と対称: status candidate かつ audit 未記録(non-blocking)
     for f in files:
         b = os.path.basename(f)[:-3]
         if b in ("index", "overview", "log"):
@@ -76,6 +77,11 @@ def main():
             if any(m.group(1).split("|")[0].strip().lower().startswith("donors/")
                    for m in link_re.finditer(body)):
                 ideas_with_donor += 1
+            # audit 信号(refute と対称、non-blocking): candidate 段階の敵対 sweep 未記録を surface する。
+            # frontier_size には入れない ── ideas-yield 反転の核("投機は安い・gate は採用時のみ")を
+            # 崩さないための設計(idea-audit-phase.md Phase 1)。
+            if st == "candidate" and not fm.get("audit"):
+                unaudited_idea_candidate.append({"file": f})
         elif typ == "donor":
             donor_pages += 1
         if n == 0:
@@ -118,6 +124,7 @@ def main():
     missing_grounding.sort(key=lambda x: -x["inbound"])
     unrefuted_lb.sort(key=lambda x: -x["inbound"])
     unlocalized.sort(key=lambda x: -x["inbound"])
+    unaudited_idea_candidate.sort(key=lambda x: x["file"])
     report = {
         "vault": a.vault,
         "today": today.isoformat(),
@@ -140,6 +147,8 @@ def main():
             "donor_to_idea": {"ideas_with_donor_link": ideas_with_donor, "donor_pages": donor_pages},
             "projection_survival": {"idea_candidates": ideas_by_status["candidate"], "adopted": ideas_by_status["adopted"]},
         },
+        # 監査未記録の idea candidate(refute gate と対称、non-blocking): frontier_size には含めない。
+        "unaudited_idea_candidate": unaudited_idea_candidate,
         "frontier_size": len(orphans) + len(single) + len(missing_verdict) + len(stale),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
