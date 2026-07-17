@@ -1,7 +1,7 @@
 ---
 name: orchestrate
 description: >-
-  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と求めた時、または複数の独立作業・逐次 handoff・独立 review が有効な時に使う。「yolo」「承認済みの計画を走らせて」と言われた時も、その計画を task graph の入口にしてこのループを回す ── yolo は「合意した計画を確認なしで最後まで走らせてよい」の許可語。
+  任意の実装・調査ゴールを、main が計画・分解・配布・受入に専念して native subagent に実行させる delegate-first 駆動ループ。ユーザーが「subagent に任せて」「並列で」「オーケストレーションして」「main は実装しないで」と名指しした時、または独立 task が複数あって並列が効く時に使う。「確認なしで最後まで走って」(yolo)はこの skill ではなく /yolo が受ける ── 逐次・単独の作業に worker パイプラインを立てない。
 ---
 
 # Orchestrate
@@ -13,7 +13,7 @@ main は指揮者であり実装者ではない。ゴールを task graph にし
 - main が行う: 要件整理、設計判断、task 分解、owner 割当、依存解除、質問回答、diff/証拠の検算、受入判定、最終統合。
 - main が行わない: worker scope の実装、テスト執筆、修正、探索の肩代わり。小さい不足、待機、slot不足、workerの初回失敗を理由に引き取らない。
 - main が直接変更してよいのは orchestration の plan・task ledger・decisions・status だけ。製品コード、テスト、成果物の修正は必ず worker に戻す。
-- 並列化できなくても委譲できる。逐次 task や単独 task は一人の worker に渡す。「独立taskが複数ない」はmain実装の理由にならない。
+- 委譲を使うのは: breadth(fan-out 調査)、並列が効く独立実装、出力がうるさく main の context を汚す作業。逐次依存の単独 task はこのループの対象外で、main が通常実行で直接やる ── 強制委譲はしない。
 - 判断が必要ならmainは判断だけを行い、その決定をworkerへ返す。安全に委譲できない、またはAgent toolが使えない場合は、黙って通常実行へ戻らず `BLOCKED` と理由を報告する。
 
 ## Task graph
@@ -65,7 +65,7 @@ BLOCKER_OR_MISSING: none または具体的な不足
 ## Accept and review loop
 
 1. workerの要約を完了根拠にしない。mainは実際のdiff、artifact、validation証拠を読む。
-2. write taskは独立したfresh reviewerへ渡す。reviewerはread-onlyで、taskのacceptanceと実diffを照合し、`APPROVED | REJECTED | NEEDS_DECISION`を返す。
+2. review の重さは task の重さに比例させる。worker 側の設計判断を含んだ write task は独立した fresh reviewer へ渡す ── reviewer は read-only で、task の acceptance と実 diff を照合し、`APPROVED | REJECTED | NEEDS_DECISION` を返す。仕様完全指定の機械的 task は、1 の main による diff 検算だけで受入してよい(fresh reviewer 省略可)。
 3. `REJECTED`ならmainは修正しない。指摘と再提出条件をowner workerへ返す。同じworkerを再開できなければfresh fixerへ渡す。
 4. 修正後はfresh reviewerで再reviewする。重要な指摘が残る限り`done`にしない。
 5. review/fixは最大3 round。収束しなければ`blocked`にし、残る論点と証拠をユーザーへ返す。
