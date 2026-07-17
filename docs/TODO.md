@@ -3,7 +3,7 @@
 - P1: Owner-assisted: join the Windows desktop to the tailnet (mac-main already joined), enable its OpenSSH Server plus Git for Windows, stand up bare repos for personal-ops, personal-recommender, recall, and pdftomd, then set remotes and push from mac-main (plan: phase 4; the four repos are already local git on mac-main, secret-clean, remote-less).
 - P1: Verify clone, fast-forward sync, render, and doctor on the second MacBook (plan: phase 5; W1 Windows verification now targets the desktop and waits on [owner decides to run Claude Code/Codex there]).
 - P2: Decide whether agent-harness's sole branch migrate-agent-skills should be renamed to main before the second machine clones it [owner decides].
-- P2: reference-polish is at instruction-doc saturation after cycle 3 (18 ideas adopted; new hits now converge on doctrine rika-chan already holds). Deferred candidates only: leak-accept-hash-ledger (cycle 1), and a possible cycle 4 on a genuinely new angle (secret-scanner rule databases, presidio PII, or the Lua/AI validator families) [owner decides whether a further cycle earns its cost].
+- P2: reference-polish wrapped (18 ideas adopted over 3 cycles; the best idea and one runner scripted as drift_scan.sh / detect.sh). Deferred candidates only, resume if wanted: leak-accept-hash-ledger (cycle 1, self-assessed thin), and a possible cycle 4 on a new angle (secret-scanner rule databases, presidio PII, or the Lua/AI validator families) [owner decides whether a further cycle earns its cost].
 
 # Deferred
 
