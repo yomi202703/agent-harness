@@ -68,6 +68,14 @@ def route_verdict(conn, channel_id, target_status, entry, why, today):
     per-status JSON record shape. decided_date is set to today either way (a
     db-only field; JSON never carried it). Returns "re_observed" or "new".
 
+    Every path -- roster, rejected and hold alike -- records what the judge
+    actually looked at: representative_video_id (which video was watched),
+    observed_format (what kind of video it was) and novelty_note (prior art,
+    if any was named). Previously only the hold path kept the video id, a
+    leftover of the pre-db JSON record shapes; that dropped the evidence
+    behind exactly the verdicts that are permanent, leaving a rejection with
+    no way to check afterwards what it was judged on.
+
     --- EVIDENCE: dedup-with-first-seen-preserved / pass-reject-hold routing
     """
     cur_status = db.get_status(conn, channel_id)
@@ -76,25 +84,33 @@ def route_verdict(conn, channel_id, target_status, entry, why, today):
         return "re_observed"
 
     name = entry.get("name")
+    # --- EVIDENCE: judge-observation record kept on all three paths --------
+    record = dict(
+        representative_video_id=entry.get("representative_video_id"),
+        observed_format=entry.get("observed_format"),
+        novelty_note=entry.get("novelty_note"),
+    )
+    # The three paths differ only in status, and in roster alone carrying a
+    # handle; everything else -- name, first_seen, decided_date, why, and the
+    # shared observation record -- is identical across them.
     if target_status == "roster":
-        # roster record: name, handle, first_seen, why
         db.upsert_channel(
             conn, channel_id, status="roster",
             name=name, handle=entry.get("handle"),
             first_seen=today, decided_date=today, why=why,
+            **record,
         )
     elif target_status == "rejected":
-        # rejected record: name, reason(->why), first_seen (no handle)
         db.upsert_channel(
             conn, channel_id, status="rejected",
             name=name, first_seen=today, decided_date=today, why=why,
+            **record,
         )
     else:  # hold
-        # hold record: name, why, first_seen, representative_video_id
         db.upsert_channel(
             conn, channel_id, status="hold",
             name=name, first_seen=today, decided_date=today, why=why,
-            representative_video_id=entry.get("representative_video_id"),
+            **record,
         )
     return "new"
 
@@ -159,6 +175,73 @@ def apply_verdicts(verdict_path):
 
 
 # ---------------------------------------------------------------------------
+# unreject
+# ---------------------------------------------------------------------------
+
+def unreject(channel_ids):
+    """Return explicitly-named rejected channels to `candidate`, filing the
+    rejection being overturned into re_observed first.
+
+    This is the deliberate human door for when the RULE changed (a rubric
+    revision makes a past rejection wrong), not a way around the
+    reject-is-permanent guard in apply_verdicts. That guard stays exactly as
+    it is: a verdict file can never un-reject a channel by itself, because a
+    judge re-encountering a channel must not quietly overturn a standing
+    decision. Reopening is a separate, explicit, per-id act -- which is why
+    it lives in its own subcommand and names every id on the command line.
+
+    Only channels currently in `rejected` are touched; anything else is
+    reported and left alone.
+
+    Each reopened channel is left honestly undecided: the old rejection's
+    {date, why} is appended to re_observed (dated by its own decided_date
+    when known, marked as reopened), and only then are the row's why and
+    decided_date cleared. The overturned rejection is moved into history,
+    never dropped -- losing the grounds of a rejection is the exact defect
+    this whole change set exists to close, and an override is precisely the
+    moment that history becomes worth having. Clearing the live fields is
+    what makes the row stop claiming a current verdict it no longer holds.
+
+    --- EVIDENCE: unreject moves only rejected channels back to candidate
+    """
+    conn = db.connect()
+    db.init_db(conn)
+    today = date.today().isoformat()
+    n_reopened = 0
+    try:
+        for channel_id in channel_ids:
+            row = db.get_channel(conn, channel_id)
+            if row is None:
+                print(f"SKIP: {channel_id} is not in the ledger -- nothing to unreject")
+                continue
+            if row["status"] != "rejected":
+                print(f"SKIP: {channel_id} is {row['status']}, not rejected -- left untouched")
+                continue
+
+            # File the rejection we are overturning into re_observed before
+            # clearing it. Date it by the rejection's own decided_date so the
+            # history entry says when the call was made, not when it was
+            # undone; today's date is carried in the why text instead.
+            old_why = row["why"]
+            old_date = row["decided_date"] or row["first_seen"] or today
+            db.append_re_observed(
+                conn, channel_id, old_date,
+                f"rejected: {old_why} [reopened {today}: rule change]",
+            )
+            db.reset_to_candidate(conn, channel_id)
+            print(f"UNREJECTED: {channel_id} rejected -> candidate (rejection filed to re_observed)")
+            n_reopened += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    print(f"{n_reopened} of {len(channel_ids)} reopened as candidates")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # status
 # ---------------------------------------------------------------------------
 
@@ -189,12 +272,30 @@ def main():
 
     sub.add_parser("status", help="print ledger counts")
 
+    # A subcommand, not a top-level option: as an option with nargs="+" it
+    # would greedily swallow a following subcommand, so
+    # `--unreject UCaaa apply verdict.json` ate "apply"/"verdict.json" as
+    # channel ids, skipped them, applied nothing, and still exited 0.
+    # Reporting success having done nothing is the worst available failure.
+    unreject_ap = sub.add_parser(
+        "unreject",
+        help="return the named rejected channels to candidate (explicit human "
+             "override for when the rubric changed; does not weaken the "
+             "reject-is-permanent guard on `apply`)",
+    )
+    unreject_ap.add_argument(
+        "channel_ids", nargs="+", metavar="CHANNEL_ID",
+        help="channel id(s) to reopen; non-rejected ids are reported and skipped",
+    )
+
     args = ap.parse_args()
 
     if args.command == "apply":
         sys.exit(apply_verdicts(args.verdict_path))
     elif args.command == "status":
         sys.exit(status())
+    elif args.command == "unreject":
+        sys.exit(unreject(args.channel_ids))
 
 
 if __name__ == "__main__":

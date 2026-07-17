@@ -40,7 +40,12 @@ CREATE TABLE IF NOT EXISTS channels (
     upload_cadence                    TEXT,
     latest_upload_date                 TEXT,
     latest_video_id                     TEXT,
-    popularity_display                   TEXT
+    popularity_display                   TEXT,
+    -- audition record columns: what the judge observed when it decided.
+    -- These are the RECORD of a verdict, not material for one -- they are
+    -- written by audition.py (upsert_channel), never by fetch_channel_meta.
+    observed_format                       TEXT,
+    novelty_note                           TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_channels_status ON channels(status);
@@ -72,9 +77,47 @@ def connect(db_path: str = DB_PATH) -> sqlite3.Connection:
     return conn
 
 
+# Columns added to `channels` after the table first shipped. SCHEMA above
+# already carries them for a fresh db; this list is what an EXISTING db gets
+# ALTER'd up to, because CREATE TABLE IF NOT EXISTS is a no-op on a db whose
+# channels table already exists and would otherwise leave it a column short.
+# Append-only: {column_name: column_type}.
+_ADDED_COLUMNS = {
+    "observed_format": "TEXT",
+    "novelty_note": "TEXT",
+}
+
+
+def migrate_channels(conn: sqlite3.Connection) -> list:
+    """Add any missing `channels` columns to an existing db. Idempotent.
+
+    Reads the live column set via PRAGMA table_info and ALTER TABLE ... ADD
+    COLUMN only for those absent, so a second run is a no-op rather than an
+    error. Adding a column is non-destructive: existing rows get NULL.
+    Returns the list of column names actually added (empty when up to date).
+    """
+    existing = {row["name"] for row in conn.execute("PRAGMA table_info(channels)")}
+    if not existing:
+        return []  # table not created yet; SCHEMA will make it complete
+    added = []
+    for col, col_type in _ADDED_COLUMNS.items():
+        if col not in existing:
+            conn.execute(f"ALTER TABLE channels ADD COLUMN {col} {col_type}")
+            added.append(col)
+    return added
+
+
 def init_db(conn: sqlite3.Connection) -> None:
-    """Create tables/indices if they don't already exist. Idempotent."""
+    """Create tables/indices if they don't already exist, then bring an
+    existing `channels` table up to the current column set. Idempotent.
+
+    The migrate step is not redundant with SCHEMA: CREATE TABLE IF NOT EXISTS
+    does nothing when the table already exists, so a db created before a
+    column was added would never gain it. Running both here means every
+    caller that opens the db gets a complete schema, no separate migration
+    command to remember."""
     conn.executescript(SCHEMA)
+    migrate_channels(conn)
     conn.commit()
 
 
@@ -100,6 +143,8 @@ def upsert_channel(
     representative_video_id=None,
     representative_title=None,
     discovered_via_seed=None,
+    observed_format=None,
+    novelty_note=None,
 ) -> None:
     """Insert or fully replace a channel row (identified by channel_id).
 
@@ -108,6 +153,13 @@ def upsert_channel(
     settable through this helper -- they are Phase 3's concern and are left
     untouched (NULL on insert, preserved on update since they are omitted
     from the UPDATE SET clause below).
+
+    observed_format / novelty_note ARE settable here (unlike the metadata
+    columns) because their writer is the audition judge, which reaches the db
+    through this helper -- they record what the judge saw when it decided
+    (the observed video format; any named prior art), not material fetched
+    about the channel. They follow the same full-replace semantics as the
+    other columns listed below.
     """
     _check_status(channel_id, status)
     re_observed_json = (
@@ -118,8 +170,8 @@ def upsert_channel(
         INSERT INTO channels (
             channel_id, name, handle, status, first_seen, decided_date, why,
             re_observed, representative_video_id, representative_title,
-            discovered_via_seed
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            discovered_via_seed, observed_format, novelty_note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(channel_id) DO UPDATE SET
             name=excluded.name,
             handle=excluded.handle,
@@ -130,12 +182,14 @@ def upsert_channel(
             re_observed=excluded.re_observed,
             representative_video_id=excluded.representative_video_id,
             representative_title=excluded.representative_title,
-            discovered_via_seed=excluded.discovered_via_seed
+            discovered_via_seed=excluded.discovered_via_seed,
+            observed_format=excluded.observed_format,
+            novelty_note=excluded.novelty_note
         """,
         (
             channel_id, name, handle, status, first_seen, decided_date, why,
             re_observed_json, representative_video_id, representative_title,
-            discovered_via_seed,
+            discovered_via_seed, observed_format, novelty_note,
         ),
     )
 
@@ -147,6 +201,28 @@ def set_status(conn: sqlite3.Connection, channel_id: str, status: str, decided_d
         "UPDATE channels SET status = ?, decided_date = COALESCE(?, decided_date) "
         "WHERE channel_id = ?",
         (status, decided_date, channel_id),
+    )
+
+
+def reset_to_candidate(conn: sqlite3.Connection, channel_id: str) -> None:
+    """Put a channel back in the undecided queue: status='candidate' with the
+    verdict fields (why, decided_date) cleared.
+
+    Distinct from set_status(..., 'candidate'), which would leave the old
+    verdict's why/decided_date attached to a row that now claims to be
+    undecided -- a row asserting two contradictory things at once. Clearing
+    them is not a loss of evidence provided the caller has already filed the
+    old verdict into re_observed (audition.unreject does); this only drops
+    the row's claim to a CURRENT verdict it no longer has.
+
+    The observation columns (representative_video_id, observed_format,
+    novelty_note) are deliberately left in place: they record what was
+    looked at, which stays true regardless of what was concluded from it.
+    """
+    conn.execute(
+        "UPDATE channels SET status = 'candidate', why = NULL, decided_date = NULL "
+        "WHERE channel_id = ?",
+        (channel_id,),
     )
 
 
