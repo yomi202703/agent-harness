@@ -288,7 +288,7 @@ def crawl(seeds, max_hop, max_fetches, conn):
 
     fetches_used = 0
     all_visited = set(persisted_visited)  # persisted + this run's fetched ids
-    newly_expanded = []  # video ids fetched this run, appended to visited.json
+    newly_expanded = []  # video ids fetched this run, added to the visited table
     queued_or_seen = set()  # dedup guard for queueing (avoid double-enqueue)
 
     candidates = {}  # channel_id -> candidate record (dedup, first occurrence wins)
@@ -318,11 +318,11 @@ def crawl(seeds, max_hop, max_fetches, conn):
             skipped_roster_channels.add(channel_id)
             return
         if channel_id in hubs:
-            # Hub but not in roster.json -- this is a seed's own channel (or a
+            # Hub but not in the roster -- this is a seed's own channel (or a
             # channel added to hubs some other way). Already known-good for
             # this run's purposes; never re-surface an already-known channel
             # as a candidate for audition. Auditioning/promoting a seed
-            # channel into roster.json is a later phase's job, not this one.
+            # channel into the roster is a later phase's job, not this one.
             skipped_hub_channels.add(channel_id)
             return
         if channel_id not in candidates:
@@ -477,7 +477,7 @@ def print_digest(result):
         print(f"  seed {sid} -> channel {cid} (hub for this run)")
     print(f"total related-list fetches this run: {result['fetches_used']}")
     print(f"unique videos visited this run: {result['unique_videos_visited_this_run']}")
-    print(f"unique videos visited (cumulative, visited.json): {result['unique_videos_visited_total']}")
+    print(f"unique videos visited (cumulative): {result['unique_videos_visited_total']}")
     print(f"hop reached: {result['hop_reached']}")
     print(f"candidates (net-new channels): {result['candidates_count']}")
     print(f"candidates pending after merge: {result['candidates_pending_total']}")
@@ -491,7 +491,7 @@ def main():
     ap = argparse.ArgumentParser(description="veins Phase 1 crawl engine")
     ap.add_argument("--seed", action="append", help="seed video id (repeatable)")
     ap.add_argument("--from-roster", action="store_true",
-                     help="also seed the crawl from each roster.json channel's latest "
+                     help="also seed the crawl from each roster channel's latest "
                           "upload(s) -- makes the crawl self-perpetuating without manual --seed")
     ap.add_argument("--per-channel", type=int, default=1,
                      help="latest uploads per roster channel to use as seeds when "

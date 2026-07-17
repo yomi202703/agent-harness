@@ -46,10 +46,10 @@ The loop is three tiers: sonnet classifies wide and cheap, main confirms and sel
 
 ## Tiering (the ROI discipline)
 
-Learned from processing a full queue: opus on every stage overspends. The value split is sharp.
+Do not run opus on every stage. The value split is sharp.
 
-- Wide classification (which candidates are off-domain drift vs plausible) is cheap and mostly clear-cut - that is sonnet work. In one full run, most of the queue was obvious rejects (finance, news, hardware, music, tutorial-farms); reading those with opus is wasted spend.
-- Deep synthesis - the Japanese retelling and the cross-video concept compounding - is where opus earns its keep. That is the actual product.
+- Wide classification (which candidates are off-domain drift vs plausible) is cheap and mostly clear-cut: that is sonnet work. Most of a queue is obvious rejects (finance, news, hardware, music, tutorial-farms); reading those with opus is wasted spend.
+- Deep synthesis (the Japanese retelling and the cross-video concept compounding) is where opus earns its keep. That is the actual product.
 - main is the boundary and holds the trade: auto-ingesting every pass buys faster wiki compounding (a stronger novelty lens) at higher cost; narrowing the opus set to main's picks saves cost but slows compounding. Main decides per run how wide to go, and confirms the sonnet pass before any opus spend.
 
 ## Lines not to touch
