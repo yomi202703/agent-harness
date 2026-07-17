@@ -19,6 +19,34 @@ and the decisions ledger; the board is a generated window onto the current state
   round regimes up to families and state the rounding at the top of the board
   (see the header line below). The cap does not move; the granularity does.
 
+### Family champion: plurality of member-wins (not the single lowest value)
+When a row rounds several regimes into one family, the family champion is NOT the
+model with the single lowest value anywhere in the family. That min-value rule is
+unsafe for a heterogeneous family: one easy member (e.g. a high-resource outlier
+sitting among low-resource members) can hand the crown to a model that loses every
+other member. This reproduces the banned regime-mixing pathology at the family
+level (a crown decided by one member). Use a per-member-robust rule instead:
+- Compute the per-member champion (the min value) for EACH member regime
+  separately. The family champion is the model that is the per-member champion on
+  the PLURALITY of members (the most member-wins). Ties are broken by better mean
+  rank across the members (a maximin-flavored, per-member-robust choice).
+- `margin` for a family row becomes `wins M of N members` (e.g. `wins 21 of 24
+  members`), not a value gap: it states how dominant the crown is across the
+  family, which is the honest family-level claim. When the crown is a tie resolved
+  by mean rank, say so (e.g. `wins 2 of 5 members (tie, best mean rank)`).
+- `dethrone_condition` for a family row becomes `a model that wins more than M of
+  the N members`. When the champion already sweeps all members (M = N), the
+  dethrone is `a model that wins any of the N members`.
+- Guard clause (heterogeneous family): do NOT round a family so heterogeneous that
+  no model wins a majority of members AND a high-resource outlier is present. If
+  that happens, split the outlier member out to its own native row (the cap has
+  headroom; use it, or round a more homogeneous cluster elsewhere to make room).
+  Homogeneous families (small per-member spread, e.g. eu de/es/fr/it/pt) are
+  unaffected: plurality and min-value usually agree there.
+This is additive to the one comparison rule below: the cross-regime-average ban
+still holds. Plurality counts per-member wins; it never averages values across
+member regimes.
+
 ## The one comparison rule (a prior-run lesson, stated as a ban)
 - Comparison is legal ONLY within a single regime. One row = one (axis, regime)
   pair, and a champion is the best subject measured on that axis under that
