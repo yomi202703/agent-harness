@@ -42,11 +42,17 @@ For each finding, decide silently (do not surface to user):
 
 1. Read the definition site (±20 lines)
 2. `rg -n '\b<name>\b'` repo-wide
-3. Filter grep output: drop the definition line; drop comment lines; keep string-literal hits. ≥1 line remaining → keep alive, skip
+3. Filter grep output: drop the definition line; drop comment lines; keep string-literal hits. ≥1 line remaining → keep alive, skip. When every remaining hit sits in a test file, still keep alive but record the finding as test-only-referenced in the report: it is a weaker evidence class than production use, not silently equal to "used"
 4. Match against `FRAMEWORK_HOOKS` → skip
 5. `rg -n "['\"]<name>['\"]"` for dispatcher patterns. ≥1 hit → skip
 6. None matched → add to candidate list
 7. Tag confidence (R6): if the finding's file contains any dynamic-dispatch indicator (`getattr`/`setattr`, `importlib`/`__import__`, `__getattr__`/`__getattribute__`, `eval`/`exec`), mark the candidate `low_confidence`. low_confidence candidates and every `safety: 3` candidate go to Phase 2.5 instead of straight to deletion; `safety: 1–2` non-low-confidence candidates form the deletion list directly.
+
+Name the resulting tier on every candidate so the report is auditable; a tier routes the candidate, it never deletes (R3 and the safety commit stand between any tier and a deletion):
+- high = safety 1–2, not low_confidence, zero live grep hits → deletion list.
+- medium = safety 3 or low_confidence → the Phase 2.5 runtime-evidence gate, or `deferred_needs_runtime_evidence`.
+- low = framework-hook matches, dynamic-dispatch-tainted, or plausibly reachable across a language/API boundary → never deleted; carried in the report's limitations/deferred section and re-surfaced on each run.
+- test-only-referenced (from step 3) is annotated alongside whichever tier applies.
 
 ## Phase 2.5: Runtime-evidence gate (safety:3 and low_confidence)
 
@@ -89,6 +95,17 @@ red → `git bisect start HEAD <safety_commit> && git bisect run TEST_CMD` to fi
 ast-grep run --pattern '<pattern>' --rewrite '' --lang <lang> <file>
 ```
 
+## Flag-retirement mode (declaration-seeded)
+
+Runs only on an owner declaration "flag F is permanently true/false"; never infer a flag's fixed value. The declaration replaces the Phase 2.5 runtime-evidence gate as the liveness anchor; every other gate stays.
+
+1. Safety commit (Phase 1 unchanged).
+2. `rg` F repo-wide. Sites that read F through `getattr` / env / `importlib` / config indirection are R6 low-confidence: defer them, do not rewrite.
+3. At each direct site, substitute the declared constant and simplify: `if F: A else: B` collapses to the live arm; delete the dead arm, then delete definitions the collapse left unreferenced.
+4. Typecheck (no new errors vs the Phase 1 baseline), single test pass + bisect (Phase 3b), commit as `deadcode: retire flag <F>`.
+
+One flag per run; interacting flags need separate declarations. Branch simplification is a rewrite, not a delete, so include the diff in the report for ratification.
+
 ## Phase 4: Final commit & report
 
 If ≥1 deletion:
@@ -114,4 +131,4 @@ revert_cmd: "git reset --hard <safety_commit>"
 
 `status` reflects the run as a whole, and `deferred_needs_runtime_evidence` is independent of it: a deferred list may be non-empty under any status. Use `completed` whenever the pipeline finished and ≥1 deletion landed (even if some candidates were deferred). Use `no_runtime_evidence` only when nothing was deleted because every candidate that reached the deletion stage was a safety:3 / low_confidence one that had to be deferred. The deferred list is reported in every case so it is never silently dropped.
 
-`limitations` must always state what this pass structurally cannot see, so a clean report is not misread as proof of no dead code: cross-language reachability (e.g. a Python symbol called only from TS/JS, or via an API/RPC boundary), dead CSS / unused static assets, code behind permanently-off (or permanently-on) feature flags, and any call made through reflection. None of these are detected here.
+`limitations` must always state what this pass structurally cannot see, so a clean report is not misread as proof of no dead code: cross-language reachability (e.g. a Python symbol called only from TS/JS, or via an API/RPC boundary), dead CSS / unused static assets, code behind permanently-off (or permanently-on) feature flags (addressable by Flag-retirement mode once the owner declares the flag's fixed value), and any call made through reflection. None of these are detected by the scan itself.
