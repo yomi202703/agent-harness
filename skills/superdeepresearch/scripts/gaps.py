@@ -44,6 +44,12 @@ def main():
     orphans, single, missing_verdict, stale = [], [], [], []
     assumption_risk, missing_grounding, unrefuted_lb, unlocalized = [], [], [], []
     yield_by_via = {}  # 生成源別の収率(yield-aware 配分の入力)
+    # idea 層メトリクス: ローンチの一次成果物は projection を生き残った idea 候補。
+    # status は candidate/adopted/rejected(未設定は総数に含めるが status 内訳には数えない)。
+    ideas_total = 0
+    ideas_by_status = {"candidate": 0, "adopted": 0, "rejected": 0}
+    ideas_with_donor = 0  # donor wikilink を1つ以上持つ idea(donor→idea 変換の分子)
+    donor_pages = 0       # donors/ のページ数(変換の分母側)
     for f in files:
         b = os.path.basename(f)[:-3]
         if b in ("index", "overview", "log"):
@@ -60,6 +66,18 @@ def main():
                 y["verdict"] += 1
             if n >= 3:
                 y["load_bearing"] += 1
+        # idea 層の集計: 総数・status 内訳・donor 由来かどうか
+        if typ == "idea":
+            ideas_total += 1
+            st = fm.get("status", "").strip().lower()
+            if st in ideas_by_status:
+                ideas_by_status[st] += 1
+            body = open(f, encoding="utf-8").read()
+            if any(m.group(1).split("|")[0].strip().lower().startswith("donors/")
+                   for m in link_re.finditer(body)):
+                ideas_with_donor += 1
+        elif typ == "donor":
+            donor_pages += 1
         if n == 0:
             orphans.append(f)
         elif n == 1 and typ in ("method", "source"):
@@ -112,6 +130,16 @@ def main():
         "unrefuted_load_bearing": unrefuted_lb[:20],
         "unlocalized": unlocalized[:20],
         "yield_by_via": yield_by_via,
+        # idea 層: 一次成果物(projection を生き残った idea)の可視化。
+        # projection_survival は「vault が保持する分」を正直に数える ── killed-donor は
+        # repo 側 decisions 台帳にあり vault だけからは数えられないので、ここでは
+        # idea_candidates / adopted を出す(vault 単独で数えられる survival の代理)。
+        "ideas": {
+            "ideas_total": ideas_total,
+            "by_status": ideas_by_status,
+            "donor_to_idea": {"ideas_with_donor_link": ideas_with_donor, "donor_pages": donor_pages},
+            "projection_survival": {"idea_candidates": ideas_by_status["candidate"], "adopted": ideas_by_status["adopted"]},
+        },
         "frontier_size": len(orphans) + len(single) + len(missing_verdict) + len(stale),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
