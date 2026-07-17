@@ -31,7 +31,11 @@ Completed work moves TODO → decisions (not left checked-off). "Won't do" is re
 4. Propose; show the diff for anything existing; let the user edit.
 
 ## Hygiene over time
-Memory rots by accretion. When reviewing: delete stale commands, fold duplicates, move history into decisions/archive, re-check the orientation against the real tree and delete paths that have since moved, cut lines that no longer change behavior, and surface contradicting pairs: the model silently picks one side of a contradiction. Shorter and current beats long and comprehensive.
+Memory rots by accretion. Run three read-only drift sweeps, each producing a candidate list you then grep and read before acting:
+1. Dead-path references: cross-check every path CLAUDE.md and the docs name against the tree and recent history (`git log --diff-filter=D` / `--diff-filter=R`, `git ls-files`); a reference to a deleted or renamed path is a candidate to fix.
+2. Broken links: every `@import` target and relative doc link must resolve to a real file.
+3. Stack drift: the declared stack, commands, and generated-file notes against the real manifest (package.json / pyproject / scripts); a command or dependency the manifest no longer carries is a candidate.
+Then the accretion sweep: fold duplicates, move history into decisions/archive, cut lines that no longer change behavior, and surface contradicting pairs (the model silently picks one side of a contradiction). Shorter and current beats long and comprehensive. The ~200-line aim stays a signal-density judgment surfaced as advice, not a mechanical cap: CLAUDE.md is context, not enforcement.
 
 ## Composition
 - repo-shape owns the tree shape and is the main entrance for foundation work; it composes this skill to author content into the slots it reserves. This skill owns the memory-layer content only. When the tree is already sound, run standalone; when it needs moving, enter via repo-shape first (it calls back here). Do not duplicate the tree-shape schema.
