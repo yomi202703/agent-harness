@@ -380,7 +380,10 @@ class Manager:
             for source, dest in candidates:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 manifest["actions"].append({"dest": str(dest), "backup": None})
-                shutil.copytree(source, dest, symlinks=True)
+                if source.is_dir():
+                    shutil.copytree(source, dest, symlinks=True)
+                else:
+                    shutil.copy2(source, dest)
             txdir.mkdir(parents=True, exist_ok=True)
             (txdir / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
