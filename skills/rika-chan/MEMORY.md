@@ -56,6 +56,13 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。
 - `harnessctl.py:130` の `candidate.name == "_python"` は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
 
+## tabby プラグイン(agent-harness, 2026-07-17 統合)
+
+- owner 自作の2プラグイン(グロー本体 = `packages/tabby-claude-status/`、`tabby-ime-fix/`)を vendored。`packages/tabby-claude-status/` 配下の docs/CLAUDE.md/bugs はそのプラグイン repo の凍結インポート物 ── 出自を仮定しない が効く所で、内部参照(3つの兄弟プラグイン言及・旧パス)を agent-harness の欠陥と読んで整形しない。ADR と `_dev/sources.md` が出自を持つ。
+- 注意フック本体は harness 所有: `harnessctl.py entries()` の SurfaceEntry が `packages/tabby-claude-status/hooks/tabby-claude-hook` を `$HOME/.local/bin/tabby-claude-hook` へ配置。hooks.toml の external_script 登録は不変(settings.json パス不変)。無条件 entry なので Tabby 無しマシンへ scope するなら entries() と hooks.toml の2箇所を戻す(TODO P2)。
+- live Tabby は `~/Library/Application Support/tabby/plugins/{package.json,node_modules/*}` で agent-harness 側 build を symlink。他人 clone の `tabby-scroll-fix` は `~/Projects/tabby-scroll-fix` へ独立(origin a-rank より1コミット先行のローカル修正あり・clone し直しで失う)。旧 `~/Projects/tabby-claude-status` は live 依存ゼロの凍結アーカイブ(削除は owner 枠・履歴は private remote にも在り)。
+- ビルドは harness 外(node-free 方針)。`tabby-ime-fix` は upstream peer 衝突で `.npmrc`(legacy-peer-deps=true)同梱。手順一次記述は README「Tabby plugins」節。
+
 ## plan 台帳(Ivy)
 
 - `_dev/plan/` に決着印の規律が無い。plan は durable な役なので消さず、冒頭かphase 見出しに現況(完了/棄却/実行不能)を書く。判定は必ずオラクルで裏を取る ── 実装の有無を grep し、decisions が退役を確認しているかを見る。
@@ -76,6 +83,16 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - harnessの四役に `sources` が足された。置き場は `_dev/sources.md`(gitignore・Google Driveで全PCへ配る前提)。書くのは「何を・どこから」と「借りたか/見送ったか」の2つだけで、改変内容は書かない ── 次の編集で腐って索引が嘘をつき始めるから。git がdiffを持つ。
 - 外から来た物を見たら索引を引く。逆に、索引に無い外来物を見つけたら足す。2026-07-15 に superpowers(yolo の祖先)が索引に無かった。
 
+## lab_akatsuki_pipeline(2026-07-17 初走行)
+
+- 四役はモジュール別 `<module>/成果物/`(pipeline_13・aegis・factcheck)。pipeline_13 の decisions はトピック別分割(`成果物/decisions/{横断,主体性心情,規制遵守,認知,乗換,報告,callfacts銘柄}.md`)。5番目の narrative はルート `narrative/`。ルートに集約しない。`_dev/`(plan/grill)は 2026-07-17 に新設した。
+- pipeline_13 は「凍結(検証参照アーム)」が STATUS の現況。コード欠陥を見つけても即修正でなく申し送りに倒す。
+- `.ivy` の view 本体はコミットする例外。PII 入り view は個別 gitignore する慣習があり(`.gitignore` の「口座番号入りの view は非追跡」節)、2026-07-17 に `.ivy/*.local.html` の pattern を追加=実物の通話全文を埋めるローカル view は名前で自動非追跡。個別列挙より pattern が安全。
+- leak_scan --tracked の DATAFILE warn は `deploy/db/tables.csv`(7行のテーブル名一覧・口座番号0件)。顧客データでないので通す。
+- view を消す前に `git grep <view名>` を必ず当てる。2026-07-17 に旧 view 16枚を owner 裁定で撤去したら、生きた TODO/foundation が成果物として指していた(pipeline_13 TODO の Active 2件・aegis TODO の Deferred 1件=owner が裁定に使う review view・aegis tasks の STATUS/foundation・aegis/wiki の REPORT)。decisions 側の参照は append-only の歴史なので触らないが、TODO/STATUS/foundation は生きた依存。`.ivy` は view だけ見ると孤立して見えるが、台帳から名指しで参照される。
+- この repo の TODO/STATUS は `**` 強調と em-dash を多用する(owner 側の既存文)。自分が足した行でなければ surface に留める ── 是正すると owner の台帳を大書き換えすることになる。
+- 刺し/IDE/watcher は 2026-07-17 に廃止進行中。repo CLAUDE.md の「窓 :8078」「刺しは pull 一本」「session_boot.sh が strikes を報告」の記述は現況と食い違うが、移行の着地が未確定なので rewrite でなく surface。`.ivy/serve.sh` は移設された `ivy-serve.py`(→ `~/Projects/ivy/templates/`)を指したまま壊れている。
+
 ## 出自を仮定しない
 
 - `~/.claude` 直下に居るファイルはownerの物とは限らない。gitignoreがroot直下を全部落とすのでgit履歴が無く、出自を問う手がかりが面に無い。2026-07-15、`statusline.py` と `agent-quota.py` をownerの物と仮定してADRを書き `harness/quota/` へ畳んだ。実体は `yzhao062/anywhere-agents` のApache-2.0コードで、当日15:19の事故bootstrapが置いた物。upstream 134行中128行が逐語のままだった。
@@ -90,3 +107,11 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 焼き込み済み view は `python3 scripts/rebake.py <view>` で刺し層を焼き直さないと古い文言が残る。narrative/ は凍結なので触らない。
 - worker(subagent)が書く bugs/*.md には `**` 強調が混じりがち ── worker prompt の体裁指定か doc-sync の detector 剥がしで受ける(2026-07-16 に5ファイルで実発)。
 - ivy の「遅くなる」系症状はまず「積み上がる系」(dispose 漏れ・fallback の失敗キャッシュ・粘着タブ)を疑う ── 2026-07-16 に同型3連(external 粘着 / monaco-loader 失敗キャッシュ / closeTab の editor 未 dispose)。傷の言語化は「生成と破棄を対で見る」「fallback を書いたら戻り道を同じ commit で設計する」。
+
+## Ivy 独立(2026-07-17・上の「Ivy touchpoints」を上書きする現況)
+
+- ivyはstandalone repo `~/Projects/ivy`(subtree split・履歴つき)。agent-harnessの `skills/ivy` はthin skill(SKILL.md + reference/ + playbook + repro/mutate gate + executor prompts の18 file)で、appコードは無い。`~/.claude/skills/ivy` symlinkは不変のままthin skillを指す。
+- 四役は `~/Projects/ivy/_dev/`(gitignored)+ tracked bugs/・narrative/。API契約は `~/Projects/ivy/templates/ivy-serve.py` 冒頭。不変条件は同repoのCLAUDE.md。
+- 端末・完了glowは退役済み(2026-07-17)── 上の「端末は素のlogin shell…onBell」行は歴史。serverはserve+save+scanのみ。
+- stale pageはboot-id auto-healが自己修復する(clean=自動reload / dirty=バナー)── 「server立て直し後にreloadを頼む」運用は不要になった。
+- ~/Projects/ivy は今回leak hooks(pre-commit/pre-push)を導入済み。leak_scan --trackedはclean。
