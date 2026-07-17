@@ -16,6 +16,38 @@ def frontmatter(path):
                 d[k.strip()] = v.strip()
     return d
 
+def parse_board(path):
+    """Parse a vault board.md (reference/board.md contract) into (rows, unchallenged).
+    rows: list of dicts keyed by the champions-table header (axis/regime, champion,
+    margin, evidence, dethrone_condition, last_challenged, refresh_ttl). unchallenged:
+    list of subject names from the "unchallenged subjects" section. Returns ([], [])
+    if the board is absent. Parser and writer agree on reference/board.md exactly."""
+    if not os.path.exists(path):
+        return [], []
+    section, header, rows, unchallenged = None, None, [], []
+    for ln in open(path, encoding="utf-8").read().splitlines():
+        s = ln.strip()
+        h = re.match(r"^#+\s+(.*)$", s)
+        if h:
+            section = h.group(1).strip().lower()
+            header = None
+            continue
+        if section and "champions" in section and s.startswith("|"):
+            cells = [c.strip() for c in s.strip("|").split("|")]
+            if cells and all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+                continue  # separator row
+            if any(c.lower() == "axis/regime" for c in cells):
+                header = [c.lower() for c in cells]
+                continue
+            if header:
+                rows.append(dict(zip(header, cells)))
+            continue
+        if section and "unchallenged" in section and s.startswith("- "):
+            name = s[2:].split(":", 1)[0].strip()
+            if name and name.lower() != "none":
+                unchallenged.append(name)
+    return rows, unchallenged
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vault", required=True)
@@ -23,7 +55,7 @@ def main():
     a = ap.parse_args()
     os.chdir(a.vault)
     today = datetime.date.fromisoformat(a.today) if a.today else datetime.date.today()
-    files = [f for f in glob.glob("**/*.md", recursive=True) if os.path.basename(f) != "CLAUDE.md"]
+    files = [f for f in glob.glob("**/*.md", recursive=True) if os.path.basename(f) not in ("CLAUDE.md", "board.md")]
     link_re = re.compile(r"\[\[([^\]]+)\]\]")
     inbound = {}
     for f in files:
@@ -125,6 +157,22 @@ def main():
     unrefuted_lb.sort(key=lambda x: -x["inbound"])
     unlocalized.sort(key=lambda x: -x["inbound"])
     unaudited_idea_candidate.sort(key=lambda x: x["file"])
+    # board-derived frontier signals (reference/board.md). Additive and kept OUT of
+    # frontier_size, symmetric to unaudited_idea_candidate: the board is a generated
+    # window, not graph incompleteness. Absent board => empty for both. board_stale
+    # reuses the last_searched/refresh_ttl stale-date logic on last_challenged.
+    board_rows, board_unchallenged = parse_board("board.md")
+    board_stale = []
+    for r in board_rows:
+        lc, ttl = r.get("last_challenged"), r.get("refresh_ttl")
+        if lc and ttl:
+            try:
+                due = datetime.date.fromisoformat(lc) + datetime.timedelta(days=int(re.sub(r"\D", "", ttl) or 0))
+                if today >= due:
+                    board_stale.append({"axis/regime": r.get("axis/regime"), "champion": r.get("champion"),
+                                        "last_challenged": lc, "refresh_ttl": ttl})
+            except Exception:
+                pass
     report = {
         "vault": a.vault,
         "today": today.isoformat(),
@@ -149,6 +197,9 @@ def main():
         },
         # 監査未記録の idea candidate(refute gate と対称、non-blocking): frontier_size には含めない。
         "unaudited_idea_candidate": unaudited_idea_candidate,
+        # board signals (reference/board.md): NOT summed into frontier_size.
+        "board_stale_champions": board_stale,
+        "board_unchallenged": board_unchallenged,
         "frontier_size": len(orphans) + len(single) + len(missing_verdict) + len(stale),
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))
