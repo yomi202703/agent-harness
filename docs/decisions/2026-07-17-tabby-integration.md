@@ -63,3 +63,18 @@ must include that tree. If the source were left untracked, a fresh clone would
 carry the harness config that references the plugins but not the plugins
 themselves, and the attention hook symlink would dangle. The packages tree and
 the config that depends on it move together.
+
+### Live cutover and scroll-fix follow-up (same day)
+
+After the commit, the running Tabby was repointed off the old repo. Its plugins
+directory now symlinks the two owner plugins to `packages/tabby-claude-status/`
+and its `file:` deps were updated to match, so the glow and the IME fix load
+from the harness. `tabby-scroll-fix`, the one third-party clone that was
+actually wired into Tabby, was moved with its own git checkout to
+`~/Projects/tabby-scroll-fix`; a plain re-clone of the a-rank upstream would
+miss one local fix (split-chunk escape and double-patch) that is not on that
+remote, so the checkout was moved rather than re-cloned. README gained an
+optional clone-and-build step for it. With that, the old `tabby-claude-status`
+repo has no live dependency left: the two owner plugins live in the harness and
+scroll-fix stands alone. It is kept as the frozen history archive, not deleted;
+its history is also on its private remote.
