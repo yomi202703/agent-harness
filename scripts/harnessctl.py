@@ -222,6 +222,11 @@ class HarnessManager:
                 self.home / ".claude" / "agent-quota.py",
             ),
             SurfaceEntry(
+                "claude/governor",
+                self.repo / "harness" / "quota" / "governor.py",
+                self.home / ".claude" / "governor.py",
+            ),
+            SurfaceEntry(
                 "codex/global",
                 self.repo / "harness" / "generated" / "AGENTS.md",
                 self.home / ".codex" / "AGENTS.md",

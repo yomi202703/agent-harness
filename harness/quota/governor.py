@@ -27,7 +27,9 @@ import os
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+# realpath (not abspath) so the sibling import resolves when this file is run
+# through its installed symlink at ~/.claude/governor.py, matching statusline.py.
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from quota_common import CLAUDE_PCT_FIELD, read_claude_cache, remaining_pct  # noqa: E402
 
 WINDOWS = ("five_hour", "seven_day")

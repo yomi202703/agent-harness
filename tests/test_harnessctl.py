@@ -51,6 +51,7 @@ targets = ["claude", "codex"]
             "harness/quota/quota_common.py": "CLAUDE_PCT_FIELD = 'used_percentage'\n",
             "harness/quota/statusline.py": "raise SystemExit(0)\n",
             "harness/quota/agent-quota.py": "raise SystemExit(0)\n",
+            "harness/quota/governor.py": "raise SystemExit(0)\n",
             "packages/tabby-claude-status/hooks/tabby-claude-hook": "#!/bin/sh\nexit 0\n",
             "harness/machines/default.toml": '''version = 1
 device = "test-device"
