@@ -1,0 +1,46 @@
+{
+  "_doc": "Inspectable rules for scripts/gate.py. Edit enabled/thresholds/verdict/reason here to retune the loop verdict WITHOUT reading code. Rules are evaluated top-to-bottom; the first rule that fires wins; 'default' is the catch-all. Compound rule logic is keyed by 'name' in gate.py; this file exposes only what a human tunes. Inputs are machine signals only (self-reported confidence is forbidden).",
+  "ttl_hours": 24,
+  "rules": [
+    {
+      "name": "refutation-debt",
+      "enabled": true,
+      "verdict": "switch",
+      "reason": "refutation-first cycle: refutation debt over threshold, switch tactics before adding more sources",
+      "thresholds": {
+        "unrefuted_load_bearing": 10,
+        "assumption_risk": 5
+      }
+    },
+    {
+      "name": "converged",
+      "enabled": true,
+      "verdict": "stop-and-report",
+      "reason": "converged as of today: frontier empty and no stale nodes, emit escalation-as-report",
+      "thresholds": {
+        "frontier_size": 0,
+        "stale": 0
+      }
+    },
+    {
+      "name": "pre-conclusion-guard",
+      "enabled": true,
+      "context": "pre-conclusion",
+      "verdict": "escalate",
+      "reason": "pre-conclusion guard: a promotion-gate signal is nonempty, raise before declaring convergence or a big conclusion",
+      "thresholds": {
+        "assumption_risk": 1,
+        "missing_grounding": 1,
+        "unrefuted_load_bearing": 1,
+        "unlocalized": 1
+      }
+    },
+    {
+      "name": "default",
+      "enabled": true,
+      "verdict": "continue",
+      "reason": "no debt or convergence trigger fired: continue the cycle",
+      "thresholds": {}
+    }
+  ]
+}

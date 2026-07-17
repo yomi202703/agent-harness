@@ -3,7 +3,7 @@
 Run one cycle in the fixed order P0→P5. The P5 completeness critic's output becomes the next cycle's P0 frontier.
 
 ## Running
-One cycle runs in one context. For long-term operation, fire on an interval with the loop skill or schedule periodic refresh with CronCreate. At the head of each cycle, build the frontier from `scripts/gaps.py --vault <v>` plus relatedness-mining.
+One cycle runs in one context. For long-term operation, fire on an interval with the loop skill or schedule periodic refresh with CronCreate. At the head of each cycle, build the frontier from `scripts/gaps.py --vault <v>` plus relatedness-mining, then consult `python3 scripts/gate.py --vault <v>` and branch on its typed verdict (`continue|escalate|switch|stop-and-report`; thresholds readable in `scripts/gate_rules.json`). The verdict is deposited as a decaying trace `<vault>/gate-verdict.json` and a fresh previous verdict is surfaced on the next run (convention: agent-harness `docs/traces.md`).
 
 ## Donor candidates at P0
 P0 pulls donor candidates from two places, one per slice (reference/donor-projection.md):
@@ -20,7 +20,7 @@ Do not split the search budget evenly across generation sources. Read `yield_by_
 The allocation input is not only `yield_by_via`. Because the primary deliverable is idea candidates, weigh the two-tier idea-yield measure alongside it: fast proxy = projection survival rate within a cycle (donors projected that yielded an ideas/ page vs a killed-donor); slow ground truth = ideas the owner actually adopts (`status: adopted` in ideas/, surfaced by gaps.py's ideas section). Lean the donor slices (near/far) and the generative sources toward whatever is producing surviving and adopted ideas, floors kept on every source.
 
 ## Stop rule
-Stop only when the frontier is empty AND the donor queue is empty AND all nodes are fresh (gaps.py frontier_size 0, stale 0, donor queue empty). Even then, output a state report, not a dead end: open gaps (gaps.py output), unexplored links seen by relatedness, next donor-queue candidates, upcoming TTL expiries, promoted idea candidates. Schedule a refresh; the next TTL expiry auto-reopens the loop.
+Stop only when the frontier is empty AND the donor queue is empty AND all nodes are fresh (gaps.py frontier_size 0, stale 0, donor queue empty) ── the gate's `converged` rule fires `stop-and-report` on exactly this condition, and any convergence declaration must first pass `gate.py --context pre-conclusion` (non-`continue` blocks it). Even then, output a state report, not a dead end: open gaps (gaps.py output), unexplored links seen by relatedness, next donor-queue candidates, upcoming TTL expiries, promoted idea candidates. Schedule a refresh; the next TTL expiry auto-reopens the loop.
 
 Never output "no terms left / nothing to gain from another pass". The frontier is generated from the graph and other fields, so that cannot happen; if it seems to, one of the frontier generation sources is not running (gaps not read, relatedness skipped, donor queue left empty).
 
