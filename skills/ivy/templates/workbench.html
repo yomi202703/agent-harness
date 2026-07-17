@@ -248,6 +248,19 @@
   /* xlsx = print 矯正 PDF を PNG 化して <img width:100%> で縦積み(ペイン幅同期・readonly) */
   .xlsx-pages{background:#525659;min-height:100%}
   .xlsx-pageimg{width:100%;height:auto;display:block;margin:0 auto 8px;background:#fff}
+  /* sqlite = 読取専用の表。上=テーブル切替バー+RO バッジ / 中=スクロールする表 / 下=頁めくり */
+  .sqlite-wrap{display:flex;flex-direction:column;height:100%}
+  .sqlite-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 14px 6px;border-bottom:1px solid var(--line)}
+  .sqlite-head .sheet-tabs{margin-bottom:0}
+  .sqlite-ro{font-size:11px;color:var(--muted);background:var(--surface-2);padding:2px 9px;border-radius:20px;border:1px solid var(--line);white-space:nowrap}
+  .sqlite-body{flex:1;min-height:0;overflow:auto;padding:10px 14px}
+  .sqlite-body table.grid th{background:#f2f4f6;font-weight:700;position:sticky;top:0;z-index:1}
+  .sqlite-body td.sq-null{color:var(--faint);font-style:italic}
+  .sqlite-body td.sq-blob{color:var(--muted);font-style:italic}
+  .sqlite-foot{display:flex;align-items:center;gap:10px;padding:7px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+  .sqlite-foot button{font-size:12px;border:1px solid var(--line);border-radius:var(--r-sm);padding:2px 10px;cursor:pointer;background:var(--card)}
+  .sqlite-foot button:disabled{opacity:.4;cursor:default}
+  .sqlite-foot button:not(:disabled):hover{background:var(--hover)}
 
   .md-body{font-size:15px;line-height:1.75;color:var(--ink-2);max-width:900px}
   .md-body pre{background:#1b1e26;color:#e6e9ec;border-radius:var(--r-lg);padding:12px 14px;
@@ -734,7 +747,7 @@
 
   /* ── 拡張子判定 ── */
   var CODE_EXT = ['py','js','ts','tsx','jsx','sh','bash','zsh','json','yaml','yml','toml','css','scss','c','cpp','h','java','go','rs','rb','sql',
-                  'txt','log','jsonl','vtt','xml','ini','cfg','conf','bat','ps1'];   // lab_akatsuki 実測の全対応(2026-07-08・db/pyc/exe は external のまま)
+                  'txt','log','jsonl','vtt','xml','ini','cfg','conf','bat','ps1'];   // lab_akatsuki 実測の全対応(2026-07-08・pyc/exe は external のまま。db/sqlite は表の顔=sqlite へ)
   var IMG_EXT = ['png','jpg','jpeg','gif','svg','webp'];
   function extOf(name){ var m = /\.([^.\/]+)$/.exec(name); return m ? m[1].toLowerCase() : ''; }
   function classifyFile(name){
@@ -746,6 +759,7 @@
     if (e === 'pdf') return 'pdf';                    // browser ネイティブ描画(owner 要望 2026-07-08)
     if (e === 'xlsx') return 'xlsx';                  // stdlib パース→表描画
     if (e === 'csv' || e === 'tsv') return 'csv';
+    if (e === 'sqlite' || e === 'sqlite3' || e === 'db') return 'sqlite';   // stdlib sqlite3 で読取専用の表描画
     return 'external';
   }
   /* CSV の最小パーサ(quote 対応・表描画用) */
@@ -844,6 +858,104 @@
     if (sheets.length > 1) el.appendChild(tabsEl);
     el.appendChild(bodyEl);
     if (sheets.length) show(0);
+  }
+
+  /* .sqlite/.db の読取専用ビューア ── /api/sqlite(server 側 stdlib sqlite3・SELECT のみ)。
+     テーブル切替 + 500行ずつの LIMIT/OFFSET 頁めくり。開けない DB は理由を面に出す(空にしない)。 */
+  function renderSqlite(el, tab){
+    var state = {tables: [], table: null, offset: 0, limit: 500, mode: ''};
+    function api(extra){ return '/api/sqlite?path=' + encodeURIComponent(tab.path) + (extra || ''); }
+    function loading(msg){ el.innerHTML = '<div class="empty-note" style="padding:16px 22px">' + escHtml(msg) + '</div>'; }
+    function fail(msg){
+      el.innerHTML = '<div class="external-pane" style="padding:24px 22px">' +
+        '<div class="ef-name">' + escHtml(tab.title) + '</div>' +
+        '<div class="ef-reason"></div><div class="ef-path"></div></div>';
+      el.querySelector('.ef-reason').textContent = msg;   // server 側メッセージは自己説明的(「DB を開けない: …」等)
+      el.querySelector('.ef-path').textContent = tab.path;
+    }
+    // 骨組み(切替バー・表・頁めくり)を1度組んで、以後は本体だけ差し替える
+    function shell(){
+      el.innerHTML =
+        '<div class="sqlite-wrap">' +
+          '<div class="sqlite-head"><div class="sheet-tabs sqlite-tabs"></div>' +
+            '<span class="sqlite-ro" title="読み取り専用で開いています(SELECT のみ・書き込み口は無い)">読み取り専用</span></div>' +
+          '<div class="sqlite-body"><div class="empty-note">読み込み中…</div></div>' +
+          '<div class="sqlite-foot"></div>' +
+        '</div>';
+      var tabsEl = el.querySelector('.sqlite-tabs');
+      state.tables.forEach(function(t){
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'sheet-tab';
+        var cnt = (t.rows === null || t.rows === undefined) ? '?' : (t.rows + (t.rowsCapped ? '+' : ''));
+        b.textContent = t.name + '  (' + cnt + ')';
+        if (t.type === 'view') b.title = 'ビュー';
+        b.addEventListener('click', function(){
+          if (state.table === t.name) return;
+          state.table = t.name; state.offset = 0; markActive(); loadRows();
+        });
+        b._name = t.name; tabsEl.appendChild(b);
+      });
+      markActive();
+    }
+    function markActive(){
+      Array.prototype.forEach.call(el.querySelectorAll('.sqlite-tabs .sheet-tab'), function(b){
+        b.classList.toggle('active', b._name === state.table);
+      });
+    }
+    function drawRows(j){
+      var body = el.querySelector('.sqlite-body'), foot = el.querySelector('.sqlite-foot');
+      var cols = j.columns || [], rows = j.rows || [];
+      var h = '<table class="grid xl"><thead><tr>';
+      cols.forEach(function(c){ h += '<th>' + escHtml(String(c)) + '</th>'; });
+      h += '</tr></thead><tbody>';
+      rows.forEach(function(r){
+        h += '<tr>';
+        for (var i = 0; i < cols.length; i++){
+          var v = r[i];
+          if (v === null || v === undefined) h += '<td class="sq-null">NULL</td>';
+          else if (v && typeof v === 'object' && typeof v.__blob__ === 'number')
+            h += '<td class="sq-blob">BLOB ' + v.__blob__ + ' bytes</td>';
+          else h += '<td>' + escHtml(String(v)) + '</td>';
+        }
+        h += '</tr>';
+      });
+      h += '</tbody></table>';
+      body.innerHTML = h + (rows.length ? '' : '<div class="empty-note">この頁に行が無い</div>');
+      // 頁めくり ── total は 10万で cap されうる(totalCapped)。next は hasMore で判定。
+      var from = rows.length ? (state.offset + 1) : 0, to = state.offset + rows.length;
+      var totalStr = (j.total === null || j.total === undefined) ? '?' : (j.total + (j.totalCapped ? '+' : ''));
+      foot.innerHTML =
+        '<button type="button" class="sq-prev">← 前</button>' +
+        '<button type="button" class="sq-next">次 →</button>' +
+        '<span>' + from + '–' + to + ' / ' + totalStr + ' 行' +
+          (state.mode ? '  ·  ' + escHtml(state.mode) : '') + '</span>';
+      var prev = foot.querySelector('.sq-prev'), next = foot.querySelector('.sq-next');
+      prev.disabled = state.offset <= 0;
+      next.disabled = !j.hasMore;
+      prev.addEventListener('click', function(){
+        state.offset = Math.max(0, state.offset - state.limit); loadRows();
+      });
+      next.addEventListener('click', function(){ state.offset += state.limit; loadRows(); });
+    }
+    function loadRows(){
+      var body = el.querySelector('.sqlite-body');
+      if (body) body.innerHTML = '<div class="empty-note">読み込み中…</div>';
+      fetch(api('&table=' + encodeURIComponent(state.table) + '&offset=' + state.offset))
+        .then(function(r){ return r.json(); })
+        .then(function(j){
+          if (!j.ok) { fail(j.error || '読めない'); return; }
+          state.limit = j.limit || state.limit; state.mode = j.mode || state.mode;
+          drawRows(j);
+        })
+        .catch(function(){ fail('server に届かない'); });
+    }
+    loading('DB を読み込み中…');
+    fetch(api()).then(function(r){ return r.json(); }).then(function(j){
+      if (!j.ok) { fail(j.error || '開けない'); return; }
+      state.tables = j.tables || []; state.mode = j.mode || '';
+      if (!state.tables.length) { el.innerHTML = '<div class="empty-note" style="padding:16px 22px">テーブルが無い(空の DB)</div>'; return; }
+      state.table = state.tables[0].name; state.offset = 0;
+      shell(); loadRows();
+    }).catch(function(){ fail('server に届かない'); });
   }
 
   /* ── 中央タブ管理。binary layout tree を使う。
@@ -1220,6 +1332,12 @@
       fetch('/api/file?path=' + encodeURIComponent(tab.path)).then(function(r){ return r.json(); })
         .then(function(j){ renderGridTable(el, [{name: tab.title, rows: parseCsv(j.content || '', extOf(tab.title) === 'tsv' ? '\t' : ',')}]); })
         .catch(function(){ el.innerHTML = '<div class="empty-note">読めない</div>'; });
+    } else if (tab.type === 'sqlite') {
+      /* .sqlite/.db を読取専用で覗く ── /api/sqlite(stdlib sqlite3・SELECT のみ)。テーブル切替
+         (xlsx のシート切替と同じ発想)+ 500行ずつの頁めくり。開けない DB は理由を面に出す。
+         外部変更の live 追従は無い(開き直しで最新になる)。 */
+      el.style.padding = '0';
+      renderSqlite(el, tab);
     } else if (tab.type === 'external') {
       openExternalBody(el, tab);
     } else if (tab.type === 'md' || tab.type === 'code' || tab.type === 'html') {
@@ -1677,7 +1795,7 @@
   }
   function restoreTabs(){
     // view タブは復元しない。保存可能なファイル種別だけを戻す。
-    var RESTORE = {code:1, csv:1, external:1, html:1, htmlfile:1, img:1, md:1, pdf:1, xlsx:1};
+    var RESTORE = {code:1, csv:1, external:1, html:1, htmlfile:1, img:1, md:1, pdf:1, xlsx:1, sqlite:1};
     var raw = null;
     try { raw = JSON.parse(localStorage.getItem(TABS_KEY) || 'null'); } catch (e) {}
     // scope 付きバケツ('ivy-tabs3:<repo名>')からの移行(2026-07-15 の repo 切替撤去)── owner は

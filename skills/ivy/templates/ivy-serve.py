@@ -54,6 +54,15 @@
 #   GET  /api/xlsximg?path=<abs>[&page=<k>]  上の矯正 PDF を poppler で PNG 化(見た目モードの主経路)。
 #                               引数なし=JSON {ok,pages}、page=k=そのページの PNG。<img width:100%> で
 #                               ペイン幅へ確実同期(viewer の fit 依存を排す)。poppler 不在 → 501 で iframe に fallback
+#   GET  /api/sqlite?path=<abs>[&table=<name>&offset=<n>]  .sqlite/.db を読み取り専用で覗く(stdlib sqlite3)。
+#                               開き方は mode=ro&immutable(ロックも WAL 副作用も作らない)→ 失敗時 mode=ro →
+#                               それでも駄目なら {ok:false,error} で理由を返す(黙って空にしない・SELECT のみ・
+#                               query_only=ON・任意 SQL 口は無い)。table 省略=テーブル/ビュー一覧
+#                               {ok,readonly,mode,tables:[{name,type,rows,rowsCapped}]}(各行数は 10万で cap)。
+#                               table 指定=その表を 1頁 500行の LIMIT/OFFSET 頁めくり
+#                               {ok,readonly,mode,table,columns,rows,offset,limit,total,totalCapped,hasMore}。BLOB セルは
+#                               {__blob__:バイト数}・超長文字列は切り詰め。長クエリは ~5s で progress_handler が
+#                               中断(巨大 DB でも固まらない)。HOME 配下の実在ファイルのみ
 #   POST /api/open              {path,reveal?} HOME 配下の実在パスを `open`(reveal で `open -R`=Finder 表示)へ
 #   GET  /api/gitstatus?scope=  scope(repo 絶対パス)配下の git status --porcelain を {絶対パス: code} で返す
 #                               (Files ツリーの git 装飾用・非 repo/git 不在は空 {} で劣化)
@@ -86,6 +95,7 @@
 # ファイル(.md でもコードでも・owner 2026-07-13 で repo scope 撤廃)。どちらも新規作成しない。
 import http.server, json, hashlib, os, sys, urllib.parse
 import subprocess, re, base64, time, mimetypes, difflib, shutil, glob, zipfile, html as htmllib
+import sqlite3                                          # .sqlite/.db の読み取り専用閲覧(/api/sqlite)
 import threading                                        # 検索索引の裏 revalidate スレッド
 from collections import deque                            # 検索索引の BFS frontier
 import fnmatch                                          # .ivyignore の glob 照合
@@ -981,6 +991,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._api_xlsxpdf(qs)
         if parsed.path == "/api/xlsximg":
             return self._api_xlsximg(qs)
+        if parsed.path == "/api/sqlite":
+            return self._api_sqlite(qs)
         if parsed.path == "/api/viewevents":
             return self._api_viewevents(qs)
         if parsed.path == "/api/treeevents":
@@ -1245,6 +1257,102 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(data)
+
+    # ── .sqlite/.db の読み取り専用閲覧 ──────────────────────────────────────────
+    # SELECT だけ・書き口も任意 SQL 口も持たない。開き方は immutable(ロックも -wal/-shm 副作用も
+    # 作らない)を第一に、駄目なら mode=ro、それでも駄目なら理由を JSON で返す(黙って空にしない)。
+    SQLITE_PAGE = 500          # 1頁の上限行数
+    SQLITE_COUNT_CAP = 100000  # 行数 COUNT はここで cap(巨大表で全走査しない)
+    SQLITE_DEADLINE = 5.0      # 1リクエストのクエリ予算(秒)── 超えたら progress_handler が中断
+
+    def _sqlite_open(self, path):
+        """読み取り専用で開く。(conn, mode, None) か (None, None, 理由)。
+        immutable=1(ロック/WAL 副作用ゼロ)→ mode=ro の順で試す。"""
+        uri_path = urllib.parse.quote(path)   # 絶対パス(先頭 /)= sqlite URI の file:/abs 形式
+        last = ""
+        for query, mode in (("mode=ro&immutable=1", "ro-immutable"), ("mode=ro", "ro")):
+            conn = None
+            try:
+                conn = sqlite3.connect(f"file:{uri_path}?{query}", uri=True, timeout=2.0)
+                conn.execute("PRAGMA query_only=ON")   # 二重の書き止め(URI mode=ro に加えて)
+                conn.execute("SELECT count(*) FROM sqlite_master")   # ここで壊れ/非 DB を早期に露出
+                return conn, mode, None
+            except Exception as e:
+                last = str(e)
+                if conn is not None:
+                    try: conn.close()
+                    except Exception: pass
+        return None, None, "DB を開けない: " + (last or "unknown")
+
+    def _sqlite_cell(self, v):
+        # BLOB は運ばず「n bytes」だけ。超長文字列は面が固まらないよう切り詰め。
+        if isinstance(v, (bytes, bytearray, memoryview)):
+            return {"__blob__": len(bytes(v))}
+        if isinstance(v, str) and len(v) > 4000:
+            return v[:4000] + "…(切り詰め)"
+        if isinstance(v, int) and not (-(2**53) < v < 2**53):
+            return str(v)   # JS の安全整数外は文字列で(精度を落とさない)
+        return v            # None / int / float / str はそのまま JSON へ
+
+    def _sqlite_count(self, conn, name):
+        """行数を CAP で頭打ちにして数える(巨大表を全走査しない)。(n, capped)。"""
+        cap = self.SQLITE_COUNT_CAP
+        qn = '"' + name.replace('"', '""') + '"'
+        try:
+            n = conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM {qn} LIMIT {cap + 1})").fetchone()[0]
+            return (cap, True) if n > cap else (n, False)
+        except Exception:
+            return (None, False)
+
+    def _api_sqlite(self, qs):
+        path = os.path.realpath(qs.get("path", [""])[0])
+        if not (under_home(path) and os.path.isfile(path)):
+            return self._json(404, {"error": "not a HOME file"})
+        table = qs.get("table", [""])[0]
+        try:
+            offset = max(0, int(qs.get("offset", ["0"])[0]))
+        except ValueError:
+            offset = 0
+        conn, mode, err = self._sqlite_open(path)
+        if conn is None:
+            return self._json(200, {"ok": False, "error": err})   # 理由を面に出す(200 で運ぶ)
+        try:
+            deadline = time.time() + self.SQLITE_DEADLINE
+            # 10万 VM ステップごとに予算超過を見て中断 ── 巨大 DB でも server を固めない
+            conn.set_progress_handler(lambda: 1 if time.time() > deadline else 0, 100000)
+            if not table:
+                metas = conn.execute(
+                    "SELECT name, type FROM sqlite_master WHERE type IN ('table','view') "
+                    "AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' ORDER BY type, name").fetchall()
+                tables = []
+                for nm, ttype in metas:
+                    n, capped = self._sqlite_count(conn, nm)
+                    tables.append({"name": nm, "type": ttype, "rows": n, "rowsCapped": capped})
+                return self._json(200, {"ok": True, "readonly": True, "mode": mode, "tables": tables})
+            # 表指定 ── 識別子は必ず sqlite_master 実在名に照合してから使う(任意 SQL を組ませない)
+            hit = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name=?",
+                (table,)).fetchone()
+            if not hit:
+                return self._json(200, {"ok": False, "error": "table が無い: " + table})
+            qn = '"' + table.replace('"', '""') + '"'
+            cur = conn.execute(f"SELECT * FROM {qn} LIMIT ? OFFSET ?",
+                               (self.SQLITE_PAGE + 1, offset))
+            fetched = cur.fetchall()
+            columns = [d[0] for d in cur.description] if cur.description else []
+            has_more = len(fetched) > self.SQLITE_PAGE
+            rows = [[self._sqlite_cell(v) for v in r] for r in fetched[:self.SQLITE_PAGE]]
+            total, capped = self._sqlite_count(conn, table)
+            return self._json(200, {
+                "ok": True, "readonly": True, "mode": mode, "table": table,
+                "columns": columns, "rows": rows, "offset": offset,
+                "limit": self.SQLITE_PAGE, "total": total, "totalCapped": capped,
+                "hasMore": has_more})
+        except Exception as e:
+            return self._json(200, {"ok": False, "error": "読めない: " + str(e)[:200]})
+        finally:
+            try: conn.close()
+            except Exception: pass
 
     def _api_open(self, length):
         # reveal:true なら `open -R`(Finder で選択表示・VS Code の Reveal in Finder 相当)。

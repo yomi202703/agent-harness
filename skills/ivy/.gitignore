@@ -5,6 +5,12 @@
 !.ivy/attachments/.gitkeep
 __pycache__/
 .ivy/serve.log
+# 個人スナップショット view(first-organs D2)── personal-ops から再生成可能な写し。view 本体を
+# commit する既定の意図的例外(理由は decisions)。view とその strikes を追跡しない。
+.ivy/stream.html
+.ivy/stream.strikes.md
+.ivy/selfmodel.html
+.ivy/selfmodel.strikes.md
 # vendored Monaco 本体 ── version 固定で再取得できる生成状態(script + PROVENANCE は追跡)
 vendor/monaco/vs/
 vendor/monaco/.pack/
