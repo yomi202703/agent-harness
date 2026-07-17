@@ -41,14 +41,12 @@ Check each against the global-CLAUDE.md role definitions:
 
 ### Output-style conformance (AI-writing tells)
 Applies to the scope's AI-authored surface: the scope's commit messages and the docs created or changed in the scope (the four-role docs are always in scope, since STATUS/TODO get rewritten each run). Not a full-repo historical sweep of owner-typed prose.
-- No `**` bold emphasis. Structure is `#` headings and `-` bullets. Detector: `grep -n '\*\*' <files>`.
-- No em-dash `—` (U+2014). The house separator `──` (U+2500 box-drawing, doubled) and the plain hyphen `-` are allowed; the detector matches the em-dash codepoint only, so it does not false-positive on `──`. Detector: `grep -n '—' <files>` (literal U+2014). For commit messages: `git log <C0>..HEAD --format='%H %s%n%b' | grep -n '—\|\*\*'`.
-- Known self-referential FP: this detector spec must contain the literal `**` and `—` to define what it matches, so a run whose scope includes this file will flag its own detector lines. That is expected; this section is the canonical detector, not a violation. Judge by whether the token is used as emphasis/AI-tell (a violation) or named as the thing being detected (not one).
+- Apply the canonical detector table in reference/detectors.md (open it): bold-emphasis, em-dash, history-voice, hedging, show-dont-tell, and the commit-tells check. Each row carries its pattern, scope, and fix-mode; the self-referential-FP and anti-bloat rules live there too. Run each grep yourself over the in-scope files rather than restating the patterns here.
 
 ### Fix vs report (confidence gate)
 - doc-sync fixes directly: currency (completed TODO → decisions, STATUS rewrite) and unambiguous style in docs the pass itself authors (strip `**`; never emit an em-dash).
 - Surface for the owner (do not auto-rewrite owner-authored text): em-dash replacement in existing prose (the right substitution is context-dependent: `-`, `:`, a new bullet, or `──`), and the judgment calls (is this rationale-hoarding, is this Deferred trigger concrete). Report location and the suggested fix.
-- Produce the verdict by applying the detector list in this file (open it) plus skill-shape's forward-voice gate (no dates, no history, no changelog, no emphasis) to every instruction doc in scope. Do not improvise a narrower grep from memory: the gist drops detectors the reference holds. Docs the pass itself authored during this run are in scope, and "my own edits complied" is the least trustworthy assumption (same-process bias): audit them against the detectors explicitly rather than waving them through.
+- Produce the verdict by applying the canonical detector table (reference/detectors.md) plus skill-shape's forward-voice gate (no dates, no history, no changelog, no emphasis) to every instruction doc in scope. Do not improvise a narrower grep from memory: the gist drops detectors the reference holds. Docs the pass itself authored during this run are in scope, and "my own edits complied" is the least trustworthy assumption (same-process bias): audit them against the detectors explicitly rather than waving them through.
 - The run's return carries a 準拠判定 line: `準拠` or `N件違反` with file:line and whether each was fixed or surfaced.
 
 ## How

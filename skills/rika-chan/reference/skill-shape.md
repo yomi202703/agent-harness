@@ -23,7 +23,7 @@ The body is read only by the future instance running the skill. Write to it: imp
 - No emphasis markers: by any mechanism. `**` bold, italics, all-caps on ordinary words, and decorative 必須/重要 flags are the same thing: salience for a skimming human. The reader reads every token and does not skim, so nothing needs to "stand out"; emphasis adds no instruction. State the rule once, plainly. Keep caps that name things (acronyms, terms the doc defines) and structure that segments (headings, lists, code fences): those aid parsing; drop typography that only ranks attention.
 - No manual hard-wrapping. One paragraph is one line; mid-paragraph line breaks are column-fitting for a human reading raw text in an editor: noise to the model. Let it soft-wrap. (Blank lines between blocks, and breaks between list items, are structure: keep those.)
 - No history, no dates. No "previously…", "changed from…", no "(2026-… 決定)" stamps, no past versions or superseded behavior. The executor needs the current rule, not when it was decided or how it changed. That is maintenance material, never the body.
-- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it actually appears.
+- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it actually appears. The hedging and show-dont-tell detectors in reference/detectors.md catch the recurring forms (try to / where appropriate / as needed / ideally; a guideline-titled section that is all bullets with no example).
 - No WHY past a clause. Reasons live in maintenance material; one clause inline at most.
 - No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a skill's natural-language body; a given rule earns a line only if it changes what the executor does. The framework-by-framework mapping is maintenance, not body.
 - One default path, not a menu. Name one tool / one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
@@ -45,7 +45,7 @@ SKILL.md is the only guaranteed-loaded file. Everything else is optional, added 
 - To change an existing layout, move files reversibly (branch, preserve history, follow every reference, verify): never delete-and-recreate.
 
 ## Ship gate (before done)
-- Forward instruction, not README; no history, no dates; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause.
+- Forward instruction, not README; no history, no dates; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause. Run the canonical detector table (reference/detectors.md) over the changed doc to catch these mechanically.
 - Shared preconditions sit in one invariants block, not restated per rule; WRONG → CORRECT pairs appear only at default-mistake traps.
 - Description is discriminative: names what the skill is not, plus triggers; a stranger instance could route from it alone. Fits the 1024-char platform cap.
 - Body within ~500 lines, aiming far lower; past that the overflow is reference material: split it out.
