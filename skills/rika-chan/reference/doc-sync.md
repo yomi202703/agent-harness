@@ -9,7 +9,7 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 ## The four roles (author to current)
 - STATUS: rewrite to a current snapshot, short. What is true now, not how it got there. A STATUS older than the latest decision is the signal it needs rewriting.
 - TODO: future queue only. Move completed items out to decisions (do not leave them checked-off). Re-rank Active P0-P2. Every Deferred item names its concrete unblock trigger; a Deferred item with no trigger is surfaced as a governance smell, not kept. Delete done lines; rationale lives in decisions, never here.
-- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry. When the ledger is split by topic, route the entry to its topic file, defaulting to the cross-cutting bucket when unsure.
+- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Record only a judgment actually reached, never a speculative or draft entry; an unsettled question stays in grill, not the ledger. Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry. When the ledger is split by topic, route the entry to its topic file, defaulting to the cross-cutting bucket when unsure.
 - archive: untouched (frozen history).
 
 ## grill fold
@@ -24,10 +24,11 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 - archive is out of scope: frozen-old by design.
 
 ## Staleness signatures (what to catch)
-- STATUS older than the latest decision.
+- STATUS older than the latest decision. Generate this candidate mechanically before the pass writes anything (the pass rewrites STATUS/TODO and resets their timestamps, so read it first): `git log -1 --format=%cI -- <docs>/STATUS.md` against the same on the decisions file(s); STATUS older is a flag. Also `git rev-list --count <STATUS's last commit>..HEAD -- <scope>` > 0 surfaces landed work the snapshot predates, with the count as the staleness weight. Git timestamps, not an embedded doc date. The count is a candidate; read the intervening `git log <since>..HEAD` to judge whether the drift is material.
 - A completed item still sitting in TODO Active.
 - A decision reversed by a later one whose TODO or STATUS still asserts the old state.
-- A decided grill tree that was never folded into plan/TODO.
+- A decided grill tree that was never folded into plan/TODO (forward orphan).
+- A reverse orphan: a recent decision that asserts a change with no TODO/plan item cut and no enacting code, or a plan phase with no TODO fragment. Grep TODO/plan/code for each recent decision's enactment; report both directions, auto-fix neither. This is the miss where a decided phase freezes because its queue item was never cut.
 
 ## Compliance verdict (global CLAUDE.md 準拠判定)
 An explicit judgment layer on top of currency: after bringing the ledgers current, judge the four-role docs and the scope's output style against global CLAUDE.md and report a verdict (準拠 / N violations with locations). Currency fixes the mechanical; this makes the judgment explicit in the return so a lapsed convention is surfaced, not silently carried. Fix the mechanically-certain, surface the judgment calls (confidence gate).
@@ -46,6 +47,8 @@ Applies to the scope's AI-authored surface: the scope's commit messages and the 
 ### Fix vs report (confidence gate)
 - doc-sync fixes directly: currency (completed TODO → decisions, STATUS rewrite) and unambiguous style in docs the pass itself authors (strip `**`; never emit an em-dash).
 - Surface for the owner (do not auto-rewrite owner-authored text): em-dash replacement in existing prose (the right substitution is context-dependent: `-`, `:`, a new bullet, or `──`), and the judgment calls (is this rationale-hoarding, is this Deferred trigger concrete). Report location and the suggested fix.
+- Recorded divergence: before surfacing an owner-authored style or governance finding (em-dash in existing prose, `**` in an owner ledger, a deliberately loose Deferred trigger), consult the repo's divergence record; a divergence recorded there (naming the global-CLAUDE.md section it diverges from, dated, with rationale) is never re-flagged, only new or unrecorded conflicts surface. The record is append-only and lives in the decisions layer (a `decisions/divergences.md` topic file), never in a forward-voice reference doc. This is the same suppress-individually shape leak-check uses (`leak-ok`, denylist): the pattern is never loosened, the settled case is recorded once.
+- Cite-or-don't-raise: every surfaced finding carries file:line plus the specific global-CLAUDE.md section it violates, or it is not raised.
 - Produce the verdict by applying the canonical detector table (reference/detectors.md) plus skill-shape's forward-voice gate (no dates, no history, no changelog, no emphasis) to every instruction doc in scope. Do not improvise a narrower grep from memory: the gist drops detectors the reference holds. Docs the pass itself authored during this run are in scope, and "my own edits complied" is the least trustworthy assumption (same-process bias): audit them against the detectors explicitly rather than waving them through.
 - The run's return carries a 準拠判定 line: `準拠` or `N件違反` with file:line and whether each was fixed or surfaced.
 
