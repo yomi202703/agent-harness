@@ -10,7 +10,6 @@ OUT_ROOT="${1:-$HOME/transplant-bundle}"
 B="$OUT_ROOT/bundle"
 DOTFILES="$HOME/dotfiles"
 TABBY_APP="$HOME/Library/Application Support/tabby"
-TABBY_PROJECT="$HOME/Projects/tabby-claude-status"
 STAMP="$(date +%Y%m%d)"
 TARBALL="$OUT_ROOT/transplant-$STAMP.tar.gz"
 
@@ -40,19 +39,14 @@ else
   echo "  warn: ~/dotfiles 無し -- 背骨を捕捉できない"
 fi
 
-# 3. Tabby(実 config 1枚 + プラグイン台帳 + 自作 project の生ファイル)。
+# 3. Tabby(実 config 1枚 + プラグイン台帳)。プラグイン source は agent-harness の
+#    packages/tabby-claude-status/ に同梱され clone で運ばれるので、ここでは焼かない。
 if [ -f "$TABBY_APP/config.yaml" ]; then
   cp "$TABBY_APP/config.yaml" "$B/tabby/config.yaml"
 fi
 if [ -f "$TABBY_APP/plugins/package.json" ]; then
   mkdir -p "$B/tabby/plugins"
   cp "$TABBY_APP/plugins/package.json" "$B/tabby/plugins/package.json"
-fi
-if [ -d "$TABBY_PROJECT" ]; then
-  # .git / node_modules / dist / .ivy を除いて生ファイルを運ぶ。
-  ( cd "$(dirname "$TABBY_PROJECT")" && \
-    tar --exclude='.git' --exclude='node_modules' --exclude='dist' --exclude='.ivy' \
-        -cf - "$(basename "$TABBY_PROJECT")" ) | ( cd "$B/tabby" && tar -xf - )
 fi
 
 # 4. .zshrc を redact -> zshrc.template(API key の値だけ潰す)。生 .zshrc は入れない。
@@ -72,13 +66,15 @@ cat >"$B/manifest.md" <<'MANIFEST'
 
 - dotfiles/ : Brewfile・bootstrap.sh・shell/(tools.zsh, ai-cmd.zsh)・starship.toml・README.md
 - tabby/config.yaml : Tabby 設定
-- tabby/plugins/package.json : 自作プラグイン台帳
-- tabby/tabby-claude-status/ : 自作 Tabby プラグインの生ソース
+- tabby/plugins/package.json : 自作プラグイン台帳(file: dep の一覧)
 - zshrc.template : .zshrc の redact 版(WORKER_LLM_API_KEY は伏せ字)
 
 ## 別 repo(bundle に含めず clone する)
 
 - ~/.claude : git clone https://github.com/yomi202703/claude-skills.git ~/.claude
+- 自作 Tabby プラグイン source : agent-harness の packages/tabby-claude-status/ に同梱。
+  agent-harness の clone で運ぶ(この bundle には入れない)。ビルド/配置手順は
+  agent-harness README「Tabby plugins」節を参照。
 
 ## 復元
 

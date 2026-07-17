@@ -231,6 +231,15 @@ class HarnessManager:
                 self.render_dir / "codex-hooks.json",
                 self.home / ".codex" / "hooks.json",
             ),
+            # The Tabby attention hook, whose settings.json registration lives in
+            # hooks.toml as an external_script under $HOME. Owning the script body
+            # here is what lets probe report it missing instead of it being an
+            # unowned hand-written file, which is how the glow was silently lost.
+            SurfaceEntry(
+                "tabby/claude-hook",
+                self.repo / "packages" / "tabby-claude-status" / "hooks" / "tabby-claude-hook",
+                self.home / ".local" / "bin" / "tabby-claude-hook",
+            ),
         ]
         for source in sorted((self.repo / "harness" / "agents" / "claude").glob("*.md")):
             result.append(

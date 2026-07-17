@@ -15,6 +15,7 @@
 - The origin of anything from outside the repo is recorded in `_dev/sources.md` under the `sources` role: what it is, where it came from, and whether it was borrowed or passed over.
 - Generated agent config is gated at 16384 bytes per file, because every byte loads into every session permanently.
 - Hook specs can register a script another project owns, give each event its own arguments, and carry a matcher. The Tabby attention hook, lost when the anywhere-agents template overwrote its hand-written registration, is declared through that path and is now re-emitted by every install.
+- The owner's two Tabby plugins are vendored under `packages/tabby-claude-status/` as tracked files (2026-07-17): the root attention indicator and `tabby-ime-fix`. The attention hook `tabby-claude-hook` is now harness-owned and symlinked by every install; its `settings.json` registration was already owned. Plugin build and Tabby placement are documented manual steps (README "Tabby plugins"): the harness stays node-free. Three third-party upstream clones that ran alongside them are out of scope. `tabby-ime-fix` ships an `.npmrc` (`legacy-peer-deps=true`) so its peer-conflicting build resolves. See `docs/decisions/2026-07-17-tabby-integration.md`.
 - Skill `_dev/` state remains protected by the pre-install hash gate.
 - Full isolated-HOME install, probe, rollback, Claude hook dependency checks, and two-clone Git transport pass as part of the thirty-seven-test suite.
 - The mac-main live runtime was transactionally cut over as group `20260715T154510-42485180`.

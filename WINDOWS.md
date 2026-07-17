@@ -53,3 +53,12 @@ py scripts/harnessctl.py --machine <device> probe
 
 `sync pull` は dirty tree を拒否し `git pull --ff-only` だけを実行する。
 Windows実機でのHook command quotingとClaude/Codexプロセス探索は引き続きW1である。
+
+## Tabby プラグイン(手動ビルド・配置)
+
+`packages/tabby-claude-status/` の自作2プラグインは harnessctl の管理外。ビルド
+手順と OS 別の配置は README の「Tabby plugins」節が一次記述。Windows 固有の差は
+2点だけ: プラグイン dir が `%AppData%\tabby\plugins`(`$env:APPDATA\tabby`)、
+`file:` dep は相対パスが移らないので復元先の絶対パスへ書き換えてから
+`npm install`。写像表の一次記述は `skills/transplant/reference/windows.md`。
+注意インジケータのフック本体だけは harnessctl install が全マシンに自動配置する。

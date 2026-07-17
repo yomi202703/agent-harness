@@ -1,0 +1,11 @@
+node_modules/
+dist/
+
+# local, machine-specific Claude Code settings (personal, not shared)
+.claude/settings.local.json
+
+# third-party plugin clones — independent upstream git checkouts, run live via
+# symlink but not owned/vendored here (each keeps its own .git + origin remote)
+tabby-ai-assistant/
+tabby-scroll-fix/
+tabby-ssh-button-bar/

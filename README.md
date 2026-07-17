@@ -63,3 +63,54 @@ For another PC, clone this repository, add or select a machine overlay, run
 `doctor --source-only`, then run the dry-run and install commands. `sync pull`
 uses `git pull --ff-only` and refuses a dirty worktree. Runtime state never
 flows back into Git automatically; use the explicit `adopt` commands for that.
+
+## Tabby plugins
+
+`packages/tabby-claude-status/` vendors the owner's two hand-written Tabby
+plugins: the root plugin (npm package `tabby-ivymee-claude-status`, the
+workspace-tab attention indicator) and `tabby-ime-fix/` (the Japanese IME
+double-input fix). Three other plugins that ran alongside them on the source
+machine (`tabby-scroll-fix`, `tabby-ai-assistant`, `tabby-ssh-button-bar`) are
+third-party upstream clones and are not managed here.
+
+### Attention hook (automatic)
+
+The attention indicator's completion hook, `tabby-claude-hook`, is owned by the
+harness. `harnessctl install` symlinks it to `$HOME/.local/bin/tabby-claude-hook`
+on every machine, and `harness/config/hooks.toml` registers it through the
+`external_script` path so `settings.json` points Claude lifecycle events at it.
+If a hand-written copy already sits at that path, adopt it with
+`install --replace`. No manual step is needed for the hook.
+
+### Plugin build (manual)
+
+The harness deliberately carries no node or npm; building the plugins and
+placing them into Tabby is a manual step (see
+`docs/decisions/2026-07-17-tabby-integration.md`). Node.js is a prerequisite
+(`OpenJS.NodeJS` on Windows via winget). Build each plugin in its own directory:
+
+```sh
+cd packages/tabby-claude-status && npm ci && npm run build
+cd packages/tabby-claude-status/tabby-ime-fix && npm install && npm run build
+```
+
+The root builds clean. `tabby-ime-fix` has a peer-dependency conflict from its
+upstream `tabby-terminal`/`tabby-settings` deps (`@angular/animations` ^9 vs
+^15); its `.npmrc` sets `legacy-peer-deps=true` so a plain `npm install`
+resolves. Each build emits `dist/index.js`.
+
+### Placement into Tabby
+
+Tabby loads plugins from its plugins directory: `~/Library/Application
+Support/tabby/plugins` on Mac, `%AppData%\tabby\plugins` (`$env:APPDATA\tabby`)
+on Windows. Placement follows the existing `file:` dependency method described
+in `packages/tabby-claude-status/CLAUDE.md` and
+`skills/transplant/reference/windows.md`: Tabby's
+`plugins/node_modules/<plugin>` entry resolves to the built plugin directory (a
+symlink on the source Mac). On Windows the relative path does not carry across,
+so rewrite the `file:` dep to the restore-target absolute path before running
+`npm install`. Tabby loads plugins at startup, so a rebuild takes effect only
+after Tabby restarts; rebuilding is harmless to a running Tabby.
+
+`harnessctl` does not build or place these plugins. It owns only the attention
+hook symlink above.

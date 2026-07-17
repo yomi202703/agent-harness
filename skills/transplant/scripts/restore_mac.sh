@@ -30,7 +30,6 @@ B="$WORK/bundle"
 
 DOTFILES="$HOME/dotfiles"
 TABBY_APP="$HOME/Library/Application Support/tabby"
-TABBY_PROJECT="$HOME/Projects/tabby-claude-status"
 STAMP="$(date +%Y%m%d%H%M%S)"
 
 # 1. dotfiles を配置(既存があれば触らず bootstrap に任せる)。
@@ -61,16 +60,13 @@ if [ -f "$B/tabby/config.yaml" ]; then
   fi
   run "cp '$B/tabby/config.yaml' '$TABBY_APP/config.yaml'"
 fi
-# 自作プラグイン project を ~/Projects へ復元(相対 file: dep が同じ位置関係で解決する)。
-if [ -d "$B/tabby/tabby-claude-status" ]; then
-  run "mkdir -p '$HOME/Projects'"
-  run "cp -R '$B/tabby/tabby-claude-status' '$TABBY_PROJECT'"
-fi
-# plugins/package.json を戻して npm install(file: dep がリンクされる)。
+# plugins/package.json(自作プラグインの台帳)を戻す。プラグイン source は
+# agent-harness の packages/tabby-claude-status/ に同梱されているので、ここでは復元しない。
+# ビルドと配置(npm install / file: dep 解決)は agent-harness README「Tabby plugins」節
+# の手動手順に従って行う(harness は node/npm を運ばない)。
 if [ -f "$B/tabby/plugins/package.json" ]; then
   run "mkdir -p '$TABBY_APP/plugins'"
   run "cp '$B/tabby/plugins/package.json' '$TABBY_APP/plugins/package.json'"
-  run "cd '$TABBY_APP/plugins' && npm install"
 fi
 
 # 5. secret チェックリスト(自動化しない -- 手動 re-auth を促す)。
@@ -79,5 +75,6 @@ echo "restore_mac: 完了。残りは手動(secret は bundle に無い):"
 echo "  1) $B/zshrc.template を参考に ~/.zshrc の WORKER_LLM_API_KEY を実値で埋める"
 echo "  2) gh auth login(GitHub CLI OAuth を再取得)"
 echo "  3) SSH 鍵が要るなら安全経路で持ち込む"
-echo "  4) Tabby を再起動してプラグインの読み込みを確認"
+echo "  4) agent-harness clone の packages/tabby-claude-status/ でプラグインをビルド/配置(README「Tabby plugins」節)"
+echo "  5) Tabby を再起動してプラグインの読み込みを確認"
 [ "$DRY" -eq 1 ] && echo "  (dry-run だった -- 実変更はしていない)"

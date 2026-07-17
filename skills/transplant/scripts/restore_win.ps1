@@ -27,7 +27,6 @@ if (-not (Test-Path $bundleDir)) { throw "bundle が見つからない: $bundleD
 $appData = $env:APPDATA
 $tabbyDir = Join-Path $appData "tabby"
 $tabbyPlugins = Join-Path $tabbyDir "plugins"
-$projDir = Join-Path $env:USERPROFILE "Projects\tabby-claude-status"
 $stamp = Get-Date -Format "yyyyMMddHHmmss"
 
 Write-Host "restore_win: bundle = $bundleDir"
@@ -41,22 +40,14 @@ if (Test-Path $cfgSrc) {
     Run "copy config.yaml" { Copy-Item $cfgSrc $cfgDst -Force }
 }
 
-# 2. 自作プラグイン project を復元し、file: dep を絶対パスへ書き換えて npm install。
-$projSrc = Join-Path $bundleDir "tabby\tabby-claude-status"
-if (Test-Path $projSrc) {
-    Run "copy project -> $projDir" { Copy-Item $projSrc $projDir -Recurse -Force }
-    $pkgSrc = Join-Path $bundleDir "tabby\plugins\package.json"
-    if (Test-Path $pkgSrc) {
-        Run "mkdir $tabbyPlugins" { New-Item -ItemType Directory -Force -Path $tabbyPlugins | Out-Null }
-        # 相対 file: dep を復元先の絶対パスへ書き換える(Mac と配置が違うため)。
-        Run "rewrite file: deps -> 絶対パス" {
-            $abs = $projDir.Replace('\', '/')
-            (Get-Content $pkgSrc -Raw).
-                Replace("file:../../../../Projects/tabby-claude-status", "file:$abs") |
-                Set-Content (Join-Path $tabbyPlugins "package.json")
-        }
-        Run "npm install (plugins)" { Push-Location $tabbyPlugins; npm install; Pop-Location }
-    }
+# 2. 自作プラグインの台帳(plugins/package.json)を配置する。プラグイン source は
+#    agent-harness の packages/tabby-claude-status/ に同梱され clone で運ばれるので、
+#    ここでは復元しない。ビルドと Windows での file: dep 書き換え/配置は agent-harness
+#    README「Tabby plugins」節と reference/windows.md の手動手順に従って行う。
+$pkgSrc = Join-Path $bundleDir "tabby\plugins\package.json"
+if (Test-Path $pkgSrc) {
+    Run "mkdir $tabbyPlugins" { New-Item -ItemType Directory -Force -Path $tabbyPlugins | Out-Null }
+    Run "copy plugins/package.json" { Copy-Item $pkgSrc (Join-Path $tabbyPlugins "package.json") -Force }
 }
 
 # 3. ~/.claude を clone(git があれば)。
@@ -95,5 +86,6 @@ Write-Host "restore_win: 残りは手動(secret は bundle に無い):"
 Write-Host "  1) zshrc.template を参考に WORKER_LLM_* を PowerShell profile か環境変数へ実値で設定"
 Write-Host "  2) gh auth login(GitHub CLI OAuth を再取得)"
 Write-Host "  3) SSH 鍵が要るなら安全経路で持ち込む"
-Write-Host "  4) Tabby を再起動してプラグインの読み込みを確認"
+Write-Host "  4) agent-harness clone の packages/tabby-claude-status/ でプラグインをビルドし、file: dep を絶対パスへ書き換えて配置(README「Tabby plugins」節・reference/windows.md)"
+Write-Host "  5) Tabby を再起動してプラグインの読み込みを確認"
 if ($DryRun) { Write-Host "  (dry-run だった -- 実変更はしていない)" }

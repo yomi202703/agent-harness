@@ -7,8 +7,7 @@ capture が何を bundle に入れ、何を入れないか。secret 判定の一
 - dotfiles 一式(`~/dotfiles` から `.git` を除いた実体): `Brewfile`・`bootstrap.sh`・`shell/tools.zsh`・`shell/ai-cmd.zsh`・`starship.toml`・`README.md`。復元の背骨。bootstrap.sh は secret を触らない設計。
 - Brewfile の再 dump(`brew bundle dump`)。`~/dotfiles/Brewfile` と差分が出たら capture が警告する(手 dump が古い兆候)。
 - Tabby 設定: `~/Library/Application Support/tabby/config.yaml` の実体1枚のみ。
-- Tabby プラグイン台帳: `~/Library/Application Support/tabby/plugins/package.json`(自作3プラグインへの `file:` dep 一覧)。
-- 自作 Tabby プラグイン project `~/Projects/tabby-claude-status` の生ファイル(`.git`・`node_modules`・`dist`・`.ivy` を除く)。remote 無しのローカル repo なので git clone でなく生で運ぶ。
+- Tabby プラグイン台帳: `~/Library/Application Support/tabby/plugins/package.json`(自作プラグインへの `file:` dep 一覧)。
 - redact 済み `zshrc.template`: `~/.zshrc` の `WORKER_LLM_API_KEY` の値だけ `<REDACTED-SET-ON-TARGET>` に潰したもの。BridgeSpace 統合ブロックや PATH 行など secret でない部分は残す。
 
 ## 入れない(secret ・復元側で手動 re-auth)
@@ -20,6 +19,7 @@ capture が何を bundle に入れ、何を入れないか。secret 判定の一
 
 ## 入れない(不要・非可搬)
 
+- 自作 Tabby プラグインの source: agent-harness の `packages/tabby-claude-status/` に同梱され clone で運ばれるので bundle には焼かない(以前は `~/Projects/tabby-claude-status` から生ファイルで運んでいたが、tabby プラグインを agent-harness へ取り込んだので transplant の捕捉対象から外した)。ビルド/配置手順は agent-harness README「Tabby plugins」節。
 - `~/.claude` 本体: git remote `https://github.com/yomi202703/claude-skills.git` 有り。manifest に clone URL を書くだけで足り、数百 MB を運ばない。
 - Tabby の `.bak*` / `.backup` / `.before-*` 設定 backup(古い・冗長)。
 - Tabby の Electron runtime state: `Cookies`・`DIPS`・`Session Storage`・`Local Storage`・`GPUCache`・`log.txt`・`SingletonLock`・`Crashpad` 等。

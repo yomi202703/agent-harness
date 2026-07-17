@@ -1,0 +1,22 @@
+{
+  "name": "tabby-ime-fix",
+  "version": "1.0.0",
+  "description": "Fixes Japanese/CJK IME double-input and wedged-composition (input stops working mid-line) in Tabby's xterm.js frontend",
+  "keywords": [
+    "tabby-plugin"
+  ],
+  "author": "blog",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "webpack",
+    "watch": "webpack --watch"
+  },
+  "devDependencies": {
+    "tabby-core": "^1.0.156",
+    "tabby-terminal": "^1.0.156",
+    "ts-loader": "^9.5.1",
+    "typescript": "^5.3.3",
+    "webpack": "^5.90.0",
+    "webpack-cli": "^5.1.4"
+  }
+}

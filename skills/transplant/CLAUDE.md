@@ -17,5 +17,5 @@ Mac の setup を別 PC へ移す単体 skill。四役ガバナンスは global 
 ## 生きている外部ポインタ(移設せず辿る)
 
 - 背骨 = `~/dotfiles`(Brewfile・bootstrap.sh・shell・starship.toml)。
-- 自作 Tabby プラグイン = `~/Projects/tabby-claude-status`(remote 無し・生ファイルで運ぶ)。
+- 自作 Tabby プラグイン source = agent-harness `packages/tabby-claude-status/`(同梱・clone で運ばれるので bundle には入れない)。ビルド/配置手順の一次記述は agent-harness README「Tabby plugins」節。旧独立 repo `~/Projects/tabby-claude-status` は履歴凍結先として残す(触らない・live source ではない)。
 - agent brain = `~/.claude`(remote `https://github.com/yomi202703/claude-skills.git`)。

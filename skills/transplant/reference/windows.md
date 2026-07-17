@@ -1,6 +1,6 @@
 # Mac から Windows への写像表
 
-Windows 移植は本質的に部分移植。restore_win.ps1 はこの表に従い、写せるものを入れ、写せないものを skip として正直に列挙する。パッケージ ID を直したらここが一次記述。
+Windows 移植は本質的に部分移植。restore_win.ps1 はこの表に従い、写せるものを入れ、写せないものを skip として正直に列挙する。パッケージ ID を直したらここが一次記述。ただし自作 Tabby プラグインのビルドと配置は script では行わず、agent-harness README「Tabby plugins」節の手動手順へ委譲する(restore_win は Tabby 設定 = config.yaml + plugins/package.json の配置まで)。
 
 ## 前提ツール(先に入れる)
 
@@ -53,7 +53,7 @@ Windows 移植は本質的に部分移植。restore_win.ps1 はこの表に従�
 ## パスと shell の差
 
 - Tabby 設定: Mac `~/Library/Application Support/tabby/` -> Windows `%AppData%\tabby\`(= `$env:APPDATA\tabby`)。
-- Tabby プラグインの `file:` dep: Mac は相対パスがそのまま解決するが、Windows は配置が変わるので復元先の絶対パスへ書き換えてから `npm install`。
+- Tabby プラグインの `file:` dep: Mac は相対パスがそのまま解決するが、Windows は配置が変わるので復元先の絶対パスへ書き換えてから `npm install`。この書き換え・配置・ビルドは restore_win.ps1 では行わず、agent-harness README「Tabby plugins」節の手動手順で行う(restore_win は config.yaml と plugins/package.json の配置までを担う)。プラグイン source は agent-harness の `packages/tabby-claude-status/` に同梱され clone で運ばれる。
 - shell: `.zshrc` / `shell/tools.zsh` / `shell/ai-cmd.zsh` は zsh 前提で N/A。starship だけ PowerShell profile(`$PROFILE`)へ `Invoke-Expression (&starship init powershell)` を追記して拾う。starship.toml は `~/.config/starship.toml`(Windows でも `$HOME\.config\starship.toml`)。
 - `~/.claude`: git clone がそのまま効く(Claude Code は Windows でも動く)。
 - secret: Mac と同じ -- `gh auth login` 再実行、`WORKER_LLM_*` は PowerShell profile か環境変数へ手入力。

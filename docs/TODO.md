@@ -10,7 +10,7 @@
 - P2: Add the first shared MCP declaration after its non-secret fields are selected [owner selects a shared MCP].
 - P2: Vendor wrapper-piercing destructive-command classification (ssh, bash -c, docker exec) from the Apache-2.0 anywhere-agents guard [owner decides whether the capability is wanted].
 - P2: Reconcile the machine identity the two renderers default to, `platform.node()` in render_harness against the literal `default` in harnessctl, which leaves machine-scoped config with no name to key on [owner decides which identity is canonical].
-- P2: Scope the tabby-claude-status hook to machines that run Tabby, so probe stops reporting its script missing on machines without it [second PC is provisioned].
+- P2: Scope the tabby-claude-status hook to machines that run Tabby [owner wants Tabby-machine scoping]. The hook body is now harness-owned and installed on every machine, so the probe-missing report that motivated this is resolved (see `docs/decisions/2026-07-17-tabby-integration.md`); it is now an unconditional entry, so future scoping means reverting two places, the `entries()` SurfaceEntry and the `hooks.toml` registration.
 - P2: Prune a retired skill's symlinks from both surfaces on install, since removing it from the registry leaves them behind and `--retire-legacy` covers only the retired Codex location [owner decides whether retirement should prune automatically].
 - P2: Take a per-user lock around the `~/.claude` writes, since two concurrent installs both write settings.json [owner hits a concurrent install].
 - P2: Measure what `orchestrate` costs on a real run, since the yolo retirement was decided on yolo's measurement and orchestrate's SKILL.md alone [orchestrate runs on real work].
