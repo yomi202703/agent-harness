@@ -21,6 +21,18 @@ SessionEnd = 10
 [hooks.status_messages]
 SessionStart = "Loading personal operations context"
 
+# Session-start lag sensor: the sense half (docs/traces.md) for the graft
+# radar log and the stocktake sweep marker. One reminder line per stale
+# deposit, silent when fresh. Notification instead of unattended runs: a
+# recurring headless execution would spend tokens without oversight, which
+# the owner has not authorized.
+[[hooks]]
+id = "lag-sense"
+script = "harness/hooks/lag_sense.py"
+claude_events = ["SessionStart"]
+codex_events = ["SessionStart"]
+default_timeout = 5
+
 # Tabby workspace attention indicator. The script belongs to the
 # tabby-claude-status repo and only ever lives in $HOME, so it is external:
 # this harness declares the registration, not the code. Declared here because

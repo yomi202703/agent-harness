@@ -88,6 +88,10 @@ targets = ["claude", "codex"]
 source = "packages/personal-ops-skill/skills/self-model"
 targets = ["claude", "codex"]
 
+[skills.stocktake]
+source = "skills/stocktake"
+targets = ["claude", "codex"]
+
 [skills.stream]
 source = "packages/personal-ops-skill/skills/stream"
 targets = ["claude", "codex"]

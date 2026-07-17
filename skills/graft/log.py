@@ -10,10 +10,17 @@ entry の形:
   {"logged": "2026-07-14", "url": "...", "title": "...", "source": "arxiv:cs.AI",
    "why": "設計的重要性を1-2行", "merit": "high|mid|hold", "status": "new|adopted"}
 
+遅延台帳 = 同ディレクトリの late.jsonl。graft の外の経路で重要物を後追いで
+知った事象を1行ずつ貯め、「どのレーンなら最速で拾えたか」の集計で源の穴を
+数字にする。レーン追加はこの台帳の証拠からだけ行う。
+
 使い方:
   python3 log.py add notes.json     # merit 判定済み entry を合流(url で dedup・再観測は日付追記)
   python3 log.py recall <語>        # 被薦テスト: 語で radar ログを引き、載っていれば日付を出す
   python3 log.py digest [--days N]  # 直近ログ(既定 30日)
+  python3 log.py late <名> --via <知った経路> [--url U] [--public YYYY-MM-DD]
+                   [--earliest <レーン|none>] [--note ...]   # 出遅れ事象を記録
+  python3 log.py late               # 遅延台帳と源の穴の集計
 """
 from __future__ import annotations
 
@@ -25,6 +32,7 @@ from datetime import datetime, timezone
 
 LIB = os.path.expanduser("~/.claude/graft-lib/radar")
 LOG = os.path.join(LIB, "log.jsonl")
+LATE = os.path.join(LIB, "late.jsonl")
 
 
 def today():
@@ -89,7 +97,9 @@ def cmd_recall(query):
             if q in (e.get("title", "") + " " + e.get("url", "") + " "
                      + e.get("why", "")).lower()]
     if not hits:
-        print(f"被薦テスト『{query}』: ログに無し ── これは遅れ(源の穴)。次段で源を足す。")
+        print(f"被薦テスト『{query}』: ログに無し ── これは遅れ(源の穴)。")
+        print("  遅延台帳へ記録: python3 log.py late <名> --via <知った経路> "
+              "--public <公開日> --earliest <レーン|none>")
         return 1
     print(f"被薦テスト『{query}』: {len(hits)} 件が既にログ済み(遅れていない)")
     for e in sorted(hits, key=lambda e: e.get("logged", "")):
@@ -110,12 +120,76 @@ def cmd_digest(days):
             print(f"           why: {e['why'][:100]}")
 
 
+def read_late():
+    if not os.path.exists(LATE):
+        return []
+    out = []
+    for line in open(LATE):
+        line = line.strip()
+        if line:
+            out.append(json.loads(line))
+    return out
+
+
+def cmd_late_add(args):
+    entry = {"logged": today(), "name": args.name, "via": args.via,
+             "earliest": args.earliest}
+    if args.url:
+        entry["url"] = args.url
+    if args.public:
+        try:
+            public = datetime.strptime(args.public, "%Y-%m-%d")
+            entry["public"] = args.public
+            entry["lag_days"] = max(
+                0, (datetime.strptime(today(), "%Y-%m-%d") - public).days)
+        except ValueError:
+            print(f"--public は YYYY-MM-DD 形式: {args.public!r}", file=sys.stderr)
+            return 1
+    if args.note:
+        entry["note"] = args.note
+    os.makedirs(LIB, exist_ok=True)
+    with open(LATE, "a") as f:
+        f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    lag = f"{entry['lag_days']}日遅れ" if "lag_days" in entry else "遅れ日数不明"
+    print(f"遅延台帳: 記録した ── {args.name}({lag}・最速レーン={args.earliest})")
+    return 0
+
+
+def cmd_late_digest():
+    entries = read_late()
+    if not entries:
+        print("遅延台帳: 空 ── 記録された出遅れ事象なし。")
+        return
+    print(f"遅延台帳: {len(entries)} 件")
+    for e in sorted(entries, key=lambda e: e.get("logged", "")):
+        lag = f"{e['lag_days']}日遅れ" if "lag_days" in e else "遅れ日数不明"
+        print(f"  {e.get('logged')}  {e.get('name','')[:60]}  ({lag})")
+        print(f"           知った経路: {e.get('via','?')} / 最速レーン: {e.get('earliest','?')}")
+    holes = {}
+    for e in entries:
+        lane = e.get("earliest", "?")
+        holes[lane] = holes.get(lane, 0) + 1
+    print("源の穴の集計(最速レーン別) ── レーン追加はこの証拠からだけ:")
+    for lane, count in sorted(holes.items(), key=lambda kv: -kv[1]):
+        print(f"  {lane}: {count} 件")
+    if holes.get("none"):
+        print("  ※ none が積み上がる = 既存源の増量では埋まらない。新レーンの発明が要る信号。")
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add"); a.add_argument("path")
     r = sub.add_parser("recall"); r.add_argument("query")
     d = sub.add_parser("digest"); d.add_argument("--days", type=int, default=30)
+    late = sub.add_parser("late")
+    late.add_argument("name", nargs="?")
+    late.add_argument("--url")
+    late.add_argument("--via", help="実際に知った経路(例: 被薦・X で見た・記事)")
+    late.add_argument("--public", help="公開/発表日 YYYY-MM-DD")
+    late.add_argument("--earliest", default="none",
+                      help="最速で拾えたはずの既存レーン(arxiv/github-new/release/watchlist:<名>)、無ければ none")
+    late.add_argument("--note")
     args = ap.parse_args()
     if args.cmd == "add":
         cmd_add(args.path)
@@ -123,6 +197,14 @@ def main():
         sys.exit(cmd_recall(args.query))
     elif args.cmd == "digest":
         cmd_digest(args.days)
+    elif args.cmd == "late":
+        if args.name is None:
+            cmd_late_digest()
+        elif not args.via:
+            print("記録には --via <知った経路> が要る。", file=sys.stderr)
+            sys.exit(2)
+        else:
+            sys.exit(cmd_late_add(args))
 
 
 if __name__ == "__main__":

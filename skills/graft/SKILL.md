@@ -52,8 +52,15 @@ notes.json の形:
 
 ## 被薦テスト(遅れていないかの確かめ)
 `python3 ~/.claude/skills/graft/log.py recall <語>`
-他人に薦められた物の名/URL/語で radar ログを引く。既にログ済み(薦められた日付より前)なら遅れていない。無ければ源の穴 ── その分野の源を足す(fetch.py の GH_QUERIES / ARXIV_CATS / watchlist)。
+他人に薦められた物の名/URL/語で radar ログを引く。既にログ済み(薦められた日付より前)なら遅れていない。無ければ源の穴 ── 下の遅延台帳へ記録してから対処を決める。
 `python3 ~/.claude/skills/graft/log.py digest` で直近のログを見る。
+
+## 遅延台帳(出遅れの計測)
+出遅れは感情でなく計測にする。graft の外の経路で重要物を後追いで知った事象(被薦テスト miss・owner の「知らなかった/出遅れた」・記事や会話で初めて知った時)は、その場で1行記録する:
+`python3 ~/.claude/skills/graft/log.py late <名> --via <実際に知った経路> --public <公開日> --earliest <最速で拾えたはずのレーン|none>`
+`python3 ~/.claude/skills/graft/log.py late`(引数なし)で台帳と「源の穴」の集計を見る。
+- 源(レーン)の追加はこの台帳の穴の証拠からだけ行う。気分で feed を足さない ── ノイズ比率で死んだ zeitgeist の教訓。
+- earliest が none に積み上がる = 既存源の増量では埋まらない。新レーンの発明(源の種類自体)が要る信号で、その時だけ設計に戻る。
 
 ## ワークショップ(Phase 4・値する hit だけ・提案止まり)
 radar の上位で「深く取り込む価値あり」と判断した hit だけ、複数 agent で深く解析(一次資料)→ 採用できる設計パターンを検証つきで抽出 → `~/.claude/graft-lib/patterns/` へ entry 化 → 自分の env(既存 skill 群/CLAUDE.md)への採用ブリーフ+具体編集案。編集はしない ── 実換は人が別途承認する。
@@ -63,7 +70,7 @@ radar の上位で「深く取り込む価値あり」と判断した hit だけ
 - transcript を一次資料に、上のワークショップを回す(DESIGN-OPINIONS.md を taste rubric に読み、ivy/env への適用ブリーフ)。浅い/宣伝的な動画は「採用なし+一言」で畳む ── 見ないで済ませるのが値。
 
 ## 定期化(Phase 5・忘れて遅れないため)
-「遅れない」は継続前提。気が向いた時だけ回すと忘れる。radar を定期実行に載せる(/loop か cron・既定案 週次)。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
+「遅れない」は継続前提。気が向いた時だけ回すと忘れる。定期化は無人実行でなく staleness 通知で実装済み(2026-07-18): SessionStart hook(harness `harness/hooks/lag_sense.py`)が radar ログの最終日付を見て、7日を超えて古いと全セッションの開始時に「stale ── /graft を回せ」を出す(docs/traces.md の sense 側。deposit = radar ログ自身)。無人 headless 実行(launchd + `claude -p`)は owner が無人トークン消費を許可した時の escalation。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
 
 ## 触ってはいけない線
 - 人気順の源を主軸にしない(それが遅さの原因)。star/トレンド順で並べ替えない。
