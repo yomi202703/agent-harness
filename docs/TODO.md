@@ -1,6 +1,7 @@
 # Active
 
-- P1: Owner-assisted: join the Macs and the always-on Windows desktop to one tailnet, enable OpenSSH Server on the desktop, then stand up its bare repos for personal-ops, personal-recommender, recall, and pdftomd (plan: phases 3-4).- P1: Verify clone, fast-forward sync, render, and doctor on the second MacBook (plan: phase 5; W1 Windows verification now targets the desktop and waits on [owner decides to run Claude Code/Codex there]).
+- P1: Owner-assisted: join the Windows desktop to the tailnet (mac-main already joined), enable its OpenSSH Server plus Git for Windows, stand up bare repos for personal-ops, personal-recommender, recall, and pdftomd, then set remotes and push from mac-main (plan: phase 4; the four repos are already local git on mac-main, secret-clean, remote-less).
+- P1: Verify clone, fast-forward sync, render, and doctor on the second MacBook (plan: phase 5; W1 Windows verification now targets the desktop and waits on [owner decides to run Claude Code/Codex there]).
 - P2: Decide whether agent-harness's sole branch migrate-agent-skills should be renamed to main before the second machine clones it [owner decides].
 
 # Deferred

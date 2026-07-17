@@ -95,3 +95,20 @@ machine in the desktop, gated on the owner deciding to run Claude Code or
 Codex there at all. lab_akatsuki's customer data travels between machines
 only as a deliberate rsync over the tailnet (or the existing handoff zip
 while the tailnet is down), never through git or a third-party server.
+
+## 2026-07-17 (phase 3-4 mac-side prep)
+
+mac-main was carried as far as one Mac session can before the owner-gated
+desktop work. It joined the tailnet on the Tailscale App Store build (device
+ivymeemacbook-air, authenticated); the Homebrew cask was tried first but its
+pkg installer needs an interactive sudo the session shell cannot supply, so
+the sandboxed App Store build was used instead. The four personal-data-tier
+repos were brought under local git ahead of the desktop: personal-ops, recall,
+and pdftomd were git-initialized with an initial commit on main (recall's 1.0G
+.venv and .rank_cache ignored, its corpus tracked as the desktop-only reason;
+pdftomd's third-party lecture materials keep it off GitHub and desktop-only),
+and personal-recommender was already a repo. All four passed a secret scan and
+carry no remote yet. Remaining phase 4 is owner-gated on the Windows desktop:
+OpenSSH Server, Git for Windows, bare repos under C:\git, then remotes and
+push from mac-main. Phase 5 (second-MacBook verification) still awaits the
+second machine.
