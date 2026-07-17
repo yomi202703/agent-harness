@@ -146,20 +146,37 @@ def upsert_channel(
     observed_format=None,
     novelty_note=None,
 ) -> None:
-    """Insert or fully replace a channel row (identified by channel_id).
+    """Insert or replace a channel row (identified by channel_id). Every
+    listed column is full-replace -- passing nothing for one NULLs it --
+    EXCEPT re_observed; see below.
 
     re_observed is passed as a Python list/None and serialized to a JSON
-    string here. Metadata columns (description, created_at, ...) are not
-    settable through this helper -- they are Phase 3's concern and are left
-    untouched (NULL on insert, preserved on update since they are omitted
-    from the UPDATE SET clause below).
+    string here. It is the one exception to full-replace: on update it is
+    written as COALESCE(excluded, existing), so passing None preserves the
+    stored history rather than erasing it. It is an append-only record of
+    what has happened to this channel, and a status transition is not a
+    reason to forget that history -- a channel promoted hold->roster, or a
+    rejection reopened by `audition.py unreject` and then re-judged, must
+    keep the observations that led there. Full-replace was simply the wrong
+    semantics for a history column: it made the very next verdict after an
+    unreject erase the rejection that unreject had just filed.
+
+    To ADD to the history, prefer append_re_observed (read-modify-write of
+    the JSON list). Passing a non-None re_observed here still replaces the
+    list outright, which is what the migration's full rebuild wants.
+
+    Metadata columns (description, created_at, ...) are not settable through
+    this helper -- they are Phase 3's concern and are left untouched (NULL on
+    insert, preserved on update since they are omitted from the UPDATE SET
+    clause below). re_observed's COALESCE gives it the same preserve-on-
+    update property while keeping it writable for the migration.
 
     observed_format / novelty_note ARE settable here (unlike the metadata
     columns) because their writer is the audition judge, which reaches the db
     through this helper -- they record what the judge saw when it decided
     (the observed video format; any named prior art), not material fetched
-    about the channel. They follow the same full-replace semantics as the
-    other columns listed below.
+    about the channel. They are full-replace like the rest: they describe the
+    current verdict's observation, not an accumulating history.
     """
     _check_status(channel_id, status)
     re_observed_json = (
@@ -179,7 +196,10 @@ def upsert_channel(
             first_seen=excluded.first_seen,
             decided_date=excluded.decided_date,
             why=excluded.why,
-            re_observed=excluded.re_observed,
+            -- re_observed is the ONE exception to the full-replace rule
+            -- below: COALESCE keeps the stored history when the caller
+            -- passes nothing, instead of NULLing it. See the docstring.
+            re_observed=COALESCE(excluded.re_observed, channels.re_observed),
             representative_video_id=excluded.representative_video_id,
             representative_title=excluded.representative_title,
             discovered_via_seed=excluded.discovered_via_seed,
