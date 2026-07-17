@@ -121,6 +121,15 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - stale pageはboot-id auto-healが自己修復する(clean=自動reload / dirty=バナー)── 「server立て直し後にreloadを頼む」運用は不要になった。
 - ~/Projects/ivy は今回leak hooks(pre-commit/pre-push)を導入済み。leak_scan --trackedはclean。
 
+## Ivy recent-and-favorites(2026-07-18・題/最近/お気に入り)
+
+- 口が2つ増えた: `GET /api/recent?dir=&root=&limit=`(左バー「最近」= 今開いているフォルダ配下の md/html を mtime 降順・題つき)、`GET|POST /api/favorites?root=`(左バー「お気に入り」= HOME 範囲・台帳 `<root>/.ivyfavorites`)。API 契約は例によって `templates/ivy-serve.py` 冒頭。
+- 台帳 `.ivyfavorites` は `.ivyignore` と全く同じ作法 ── ツリー根のドットファイル・1行1絶対パス・UI は自分が書いた行だけ足し引きし人の手書き行/注釈に触らない・実在しないパスは返す時だけ落とし台帳からは消さない。次に触る session はこの対称性を壊さない。
+- HOME 境界の scar(bugs/2026-07-17_file-title-symlink-escapes-home.md): `_file_title` が scandir(follow_symlinks=False)由来の path を realpath せず open すると、HOME 外へ出る symlink の中身が題として漏れる。`/api/file` は 404 で拒むのに検索と「最近」が漏らしていた。今は `_file_title` 内で realpath+under_home 関門。台帳(owner が手で任意 path を書ける面)を読む口は必ずこの関門を通す。再発ガード = tests/title_home_boundary.py / tests/favorites_boundary.py(どちらも実サーバ非依存・.ivy/gate.sh に載る・module の HOME_REAL を patch する dynamic-import 型で pyright が Optional/attr を鳴らすが accepted idiom)。
+- `_titleable(name)` = md/html/.htm かつ not .seen.html。検索(1088)と favorites(1162)が使う。`_walk_recent:552` は同じ述語をインラインで持つ(both live・DRY 余地だが refactor 案件で残骸ではない)。`.seen.html`(前回見た版の内部状態)は題を出さない ── 人の面に出さない禁止線。
+- habitation-pending(verdict ~07-25・killable)。だから CLAUDE.md 不変条件と architecture.md にはまだ焼き込んでいない ── 殺されたら不変条件が残骸になる。STATUS/decisions/plan の3枚が現況を既に持つ。keep 裁定が出てから CLAUDE.md(`.ivyfavorites` を `.ivyignore` の隣に)と architecture.md へ畳む。
+- orchestrate 観察: 全 phase 逐次・単独 writer + 各 phase fresh review で、review が実効2件(node_modules 反転・HOME 脱出)を出荷前に仕留めた。時間の支配項は review でなく worker のコールド起動の往復。combined 最終 review(F)は各 phase 独立・全 review 済みなら費用対効果が薄く owner 裁定で落とせる。
+
 ## veins(2026-07-17 二度目の走行)
 
 - 四役は `skills/veins/_dev/`(gitignore)。decisions は 2026-07-17 の Language policy 境界をまたいでいる ── 117行目までが日本語(policy 前・forward-only で不可侵)、それ以降が英語。次に足す時は英語で、既存の日本語を英訳し直さない。
