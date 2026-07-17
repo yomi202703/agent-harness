@@ -8,7 +8,7 @@ Loaded by rika-chan's cleanup pass, and by repo-shape for reference-following af
 - R2. Tool output is a candidate. The final call is your own grep plus reading the code. Never conclude from a single grep line.
 - R3. Gate every fix on certainty. Fix only where the way to follow is uniquely determined. Anything whose meaning could change, or that splits on intent, is presented, not fixed: this is the one gate that prevents silently changing behavior.
 - R4. "Zero inconsistencies found" is not "no inconsistencies exist". Duplicated logic in particular does not surface by following references.
-- R5. Record every fix with file:line, the premise it followed, and the rationale, so all fixes stay reversible and auditable.
+- R5. Record every fix with file:line, the premise it followed, the rationale, and the evidence grounding it (git recency from `git log`, reference count from your own grep, or reference direction from reading), so all fixes stay reversible and auditable. A surfaced finding carries the same named evidence, never a bare assertion.
 
 ## Phase 0: Scope
 
@@ -30,6 +30,7 @@ Following symbol references is not enough. For each delta, run the following and
 - Parallel / duplicated logic (the most easily missed): the same computation, constant, or decision written independently elsewhere. It does not reference the symbol, so search for the value, expression, or boundary itself and read the paired logic. Hunt for "fixed only one side".
 - Tests: tests that pin the old behavior (false green / red), and new behavior left uncovered.
 - Types / schemas / contracts / docs / comments / naming / persistence / migration / cache / config / constants / flags.
+- Explaining doc (doc-code co-dependency): a reference/*.md, README, or design note whose subject is a changed mechanism (a script or code section). When the mechanism's lines moved in the change surface but its paired doc did not appear in the same surface, flag the pair. The signal is the doc-vs-code range intersection over the git scope, not a hash. This operationalizes the standing rule that a mechanism update and the doc explaining it are one commit. Pairing is your judgment (which doc explains which mechanism), not a manifest, so it is a candidate: present it (R3); fix only where the doc verbatim states the old premise (Phase 3's certain case).
 
 Collect as `<delta ID> → file:line / content`.
 
@@ -49,7 +50,7 @@ Collect as `R<n> → file:line / what is redundant / proposal (delete, merge, si
 
 - Already following: consistent; nothing to do.
 - Certain: the way to follow is unique (follow a signature, update a doc stating the old premise, align a paired duplicate to equivalence - a new-vs-old inconsistency). Fix it.
-- Otherwise: present, do not fix (R3).
+- Otherwise: present, do not fix (R3). When presenting a divergence (a paired inconsistency, or a doc-vs-code drift), attach an explicit direction hedge {stale_a | stale_b | uncertain}: resolve to a side only when an evidence oracle decides it, else uncertain.
 
 ## Phase 4: Verify and report
 
