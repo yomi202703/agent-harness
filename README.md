@@ -70,8 +70,10 @@ flows back into Git automatically; use the explicit `adopt` commands for that.
 plugins: the root plugin (npm package `tabby-ivymee-claude-status`, the
 workspace-tab attention indicator) and `tabby-ime-fix/` (the Japanese IME
 double-input fix). Three other plugins that ran alongside them on the source
-machine (`tabby-scroll-fix`, `tabby-ai-assistant`, `tabby-ssh-button-bar`) are
-third-party upstream clones and are not managed here.
+machine are third-party upstream clones, not vendored here. One of them,
+`tabby-scroll-fix`, is a useful companion for running Claude Code in Tabby and
+has its own clone step below; `tabby-ai-assistant` and `tabby-ssh-button-bar`
+are not wired into Tabby and are left out.
 
 ### Attention hook (automatic)
 
@@ -111,6 +113,28 @@ symlink on the source Mac). On Windows the relative path does not carry across,
 so rewrite the `file:` dep to the restore-target absolute path before running
 `npm install`. Tabby loads plugins at startup, so a rebuild takes effect only
 after Tabby restarts; rebuilding is harmless to a running Tabby.
+
+### Companion plugin: tabby-scroll-fix (optional)
+
+`tabby-scroll-fix` is a third-party Tabby plugin (upstream
+`github.com/a-rank/tabby-scroll-fix`) that stops Claude Code's TUI redraws from
+jumping and flashing the Tabby viewport: it strips the `\x1b[3J`
+clear-scrollback sequence and rewrites `\x1b[2J` to an in-place clear. It is not
+vendored into this repo. To reproduce the setup on another machine, clone it
+beside the others and build it:
+
+```sh
+git clone https://github.com/a-rank/tabby-scroll-fix.git ~/Projects/tabby-scroll-fix
+cd ~/Projects/tabby-scroll-fix && npm install --legacy-peer-deps && npm run build
+```
+
+Then symlink `~/Projects/tabby-scroll-fix` into Tabby's plugins directory the
+same way as the plugins above.
+
+Caveat: the source machine's checkout carries one local commit that is not on
+the a-rank remote (a split-chunk escape and double-patch fix). A plain clone of
+upstream misses it. To carry that fix, push the local commit to a personal fork
+and clone that, or copy the existing checkout directly.
 
 `harnessctl` does not build or place these plugins. It owns only the attention
 hook symlink above.
