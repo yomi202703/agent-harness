@@ -3,7 +3,7 @@
 Emits JSON: orphans, single-inbound nodes, sources missing verdict, stale nodes.
 Usage: gaps.py --vault PATH [--today YYYY-MM-DD]
 """
-import os, re, glob, sys, json, argparse, datetime
+import os, re, glob, json, argparse, datetime
 
 def frontmatter(path):
     t = open(path, encoding="utf-8").read()
