@@ -38,6 +38,12 @@ CHANNEL_ID_RE = re.compile(r"UC[A-Za-z0-9_-]{22}")
 HEADER_VIDEO_ID_RE = re.compile(r"^-\s*video id:\s*(.+)$")
 HEADER_CHANNEL_RE = re.compile(r"^-\s*channel:\s*(.+)$")
 HEADER_DATE_RE = re.compile(r"^-\s*date ingested:\s*(.+)$")
+HEADER_DEPTH_RE = re.compile(r"^-\s*depth:\s*(.+)$")
+
+# Pyramid tiers a summary page may declare. A page without the header is a
+# legacy deep ingest (every summary predating the pyramid was opus-deep).
+VALID_DEPTHS = ("report", "deep")
+DEFAULT_DEPTH = "deep"
 
 
 def warn(msg: str) -> None:
@@ -46,8 +52,9 @@ def warn(msg: str) -> None:
 
 def parse_summary(path: str):
     """Parse title (first '# ' heading), video id, channel id, ingested date
-    out of a wiki/summaries/<slug>.md file. Returns a 4-tuple, any field
-    None if it couldn't be found."""
+    and depth out of a wiki/summaries/<slug>.md file. Returns a 5-tuple;
+    title/id/channel/date are None if not found, depth falls back to
+    DEFAULT_DEPTH (legacy pages predate the header and were all opus-deep)."""
     with open(path, encoding="utf-8") as f:
         lines = f.read().splitlines()
 
@@ -60,6 +67,7 @@ def parse_summary(path: str):
     video_id = None
     channel_id = None
     ingested_date = None
+    depth = None
     for line in lines:
         m = HEADER_VIDEO_ID_RE.match(line)
         if m:
@@ -75,8 +83,15 @@ def parse_summary(path: str):
         if m:
             ingested_date = m.group(1).strip()
             continue
+        m = HEADER_DEPTH_RE.match(line)
+        if m:
+            depth = m.group(1).strip().lower()
+            continue
 
-    return title, video_id, channel_id, ingested_date
+    if depth is None:
+        depth = DEFAULT_DEPTH
+
+    return title, video_id, channel_id, ingested_date, depth
 
 
 def sync(conn) -> tuple[int, int]:
@@ -94,11 +109,13 @@ def sync(conn) -> tuple[int, int]:
         path = os.path.join(SUMMARIES_DIR, fname)
         scanned += 1
 
-        title, video_id, channel_id, ingested_date = parse_summary(path)
+        title, video_id, channel_id, ingested_date, depth = parse_summary(path)
 
         if not video_id:
             warn(f"{fname}: no 'video id:' header found, skipping (cannot key ingests row)")
             continue
+        if depth not in VALID_DEPTHS:
+            warn(f"{fname}: unknown depth {depth!r}, recording as-is")
         if not channel_id:
             warn(f"{fname}: no 'channel:' header found, channel_id left NULL")
         if not ingested_date:
@@ -121,6 +138,7 @@ def sync(conn) -> tuple[int, int]:
             ingested_date=ingested_date,
             summary_slug=slug,
             transcript_chars=transcript_chars,
+            depth=depth,
         )
         synced += 1
 

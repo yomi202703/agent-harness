@@ -242,6 +242,93 @@ def unreject(channel_ids):
 
 
 # ---------------------------------------------------------------------------
+# park / requeue
+# ---------------------------------------------------------------------------
+
+def park(channel_ids, reason):
+    """Move explicitly-named channels to the terminal status `parked`:
+    out of every loop (digest hold list, re-audition, candidate queue), kept
+    in the ledger so a future crawl recognizes and skips them.
+
+    parked is for channels that structurally cannot supply judgment material
+    (e.g. no captions, so no transcript, and titles are never judged). It is
+    not a verdict: nothing was concluded about quality, we just stop spending
+    on them. Like unreject, this is an explicit per-id act -- the old status
+    and why are filed into re_observed before the row takes the park reason,
+    so the history of what was observed survives.
+    """
+    conn = db.connect()
+    db.init_db(conn)
+    today = date.today().isoformat()
+    n_parked = 0
+    try:
+        for channel_id in channel_ids:
+            row = db.get_channel(conn, channel_id)
+            if row is None:
+                print(f"SKIP: {channel_id} is not in the ledger -- nothing to park")
+                continue
+            if row["status"] == "parked":
+                print(f"SKIP: {channel_id} is already parked")
+                continue
+            old_date = row["decided_date"] or row["first_seen"] or today
+            if row["why"]:
+                db.append_re_observed(
+                    conn, channel_id, old_date,
+                    f"{row['status']}: {row['why']} [parked {today}]",
+                )
+            db.set_status(conn, channel_id, "parked", decided_date=today,
+                          why=f"parked: {reason}")
+            print(f"PARKED: {channel_id} {row['status']} -> parked")
+            n_parked += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    print(f"{n_parked} of {len(channel_ids)} parked")
+    return 0
+
+
+def requeue(channel_ids):
+    """Return explicitly-named hold channels to `candidate` so the next
+    normal audition judges them alongside everything else -- the fold that
+    replaced the separate hold re-audition ceremony (plan curation-page,
+    2026-07-17). Only hold rows are touched; the hold verdict's why is filed
+    into re_observed first, mirroring unreject."""
+    conn = db.connect()
+    db.init_db(conn)
+    today = date.today().isoformat()
+    n_requeued = 0
+    try:
+        for channel_id in channel_ids:
+            row = db.get_channel(conn, channel_id)
+            if row is None:
+                print(f"SKIP: {channel_id} is not in the ledger -- nothing to requeue")
+                continue
+            if row["status"] != "hold":
+                print(f"SKIP: {channel_id} is {row['status']}, not hold -- left untouched")
+                continue
+            old_date = row["decided_date"] or row["first_seen"] or today
+            if row["why"]:
+                db.append_re_observed(
+                    conn, channel_id, old_date,
+                    f"hold: {row['why']} [requeued {today}]",
+                )
+            db.reset_to_candidate(conn, channel_id)
+            print(f"REQUEUED: {channel_id} hold -> candidate")
+            n_requeued += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    print(f"{n_requeued} of {len(channel_ids)} requeued as candidates")
+    return 0
+
+
+# ---------------------------------------------------------------------------
 # status
 # ---------------------------------------------------------------------------
 
@@ -256,6 +343,7 @@ def status():
     print(f"roster size: {counts['roster']}")
     print(f"rejected size: {counts['rejected']}")
     print(f"hold size: {counts['hold']}")
+    print(f"parked size: {counts['parked']}")
     return 0
 
 
@@ -288,6 +376,30 @@ def main():
         help="channel id(s) to reopen; non-rejected ids are reported and skipped",
     )
 
+    park_ap = sub.add_parser(
+        "park",
+        help="move the named channels to the terminal status `parked` (no "
+             "judgment material available; not a verdict, just stop spending)",
+    )
+    park_ap.add_argument(
+        "channel_ids", nargs="+", metavar="CHANNEL_ID",
+        help="channel id(s) to park; already-parked ids are reported and skipped",
+    )
+    park_ap.add_argument(
+        "--reason", default="no judgment material (caption-less)",
+        help="short reason stored as the row's why (default: caption-less)",
+    )
+
+    requeue_ap = sub.add_parser(
+        "requeue",
+        help="return the named hold channels to candidate so the next normal "
+             "audition judges them (replaces the hold re-audition ceremony)",
+    )
+    requeue_ap.add_argument(
+        "channel_ids", nargs="+", metavar="CHANNEL_ID",
+        help="channel id(s) to requeue; non-hold ids are reported and skipped",
+    )
+
     args = ap.parse_args()
 
     if args.command == "apply":
@@ -296,6 +408,10 @@ def main():
         sys.exit(status())
     elif args.command == "unreject":
         sys.exit(unreject(args.channel_ids))
+    elif args.command == "park":
+        sys.exit(park(args.channel_ids, args.reason))
+    elif args.command == "requeue":
+        sys.exit(requeue(args.channel_ids))
 
 
 if __name__ == "__main__":

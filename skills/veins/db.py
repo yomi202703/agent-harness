@@ -17,14 +17,14 @@ import sqlite3
 
 DB_PATH = os.path.expanduser("~/.claude/veins-lib/veins.db")
 
-VALID_STATUSES = ("candidate", "roster", "rejected", "hold")
+VALID_STATUSES = ("candidate", "roster", "rejected", "hold", "parked")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS channels (
     channel_id               TEXT PRIMARY KEY,
     name                      TEXT,
     handle                    TEXT,
-    status                    TEXT NOT NULL CHECK (status IN ('candidate','roster','rejected','hold')),
+    status                    TEXT NOT NULL CHECK (status IN ('candidate','roster','rejected','hold','parked')),
     first_seen                TEXT,
     decided_date               TEXT,
     why                        TEXT,
@@ -56,7 +56,11 @@ CREATE TABLE IF NOT EXISTS ingests (
     title             TEXT,
     ingested_date     TEXT,
     summary_slug      TEXT,
-    transcript_chars  INTEGER
+    transcript_chars  INTEGER,
+    -- pyramid tier of the summary page: 'report' (sonnet retelling only,
+    -- no entity/concept writes) or 'deep' (opus ingest that also compiled
+    -- entity/concept pages). Legacy rows/pages without the header are 'deep'.
+    depth             TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_ingests_channel_id ON ingests(channel_id);
@@ -83,41 +87,78 @@ def connect(db_path: str = DB_PATH) -> sqlite3.Connection:
 # channels table already exists and would otherwise leave it a column short.
 # Append-only: {column_name: column_type}.
 _ADDED_COLUMNS = {
-    "observed_format": "TEXT",
-    "novelty_note": "TEXT",
+    "channels": {
+        "observed_format": "TEXT",
+        "novelty_note": "TEXT",
+    },
+    "ingests": {
+        "depth": "TEXT",
+    },
 }
 
 
 def migrate_channels(conn: sqlite3.Connection) -> list:
-    """Add any missing `channels` columns to an existing db. Idempotent.
+    """Add any missing columns to existing tables. Idempotent.
 
-    Reads the live column set via PRAGMA table_info and ALTER TABLE ... ADD
-    COLUMN only for those absent, so a second run is a no-op rather than an
-    error. Adding a column is non-destructive: existing rows get NULL.
-    Returns the list of column names actually added (empty when up to date).
+    Reads each table's live column set via PRAGMA table_info and ALTER
+    TABLE ... ADD COLUMN only for those absent, so a second run is a no-op
+    rather than an error. Adding a column is non-destructive: existing rows
+    get NULL. Returns the list of column names actually added (empty when up
+    to date). (Name kept from when only `channels` grew columns; it now
+    covers every table in _ADDED_COLUMNS.)
     """
-    existing = {row["name"] for row in conn.execute("PRAGMA table_info(channels)")}
-    if not existing:
-        return []  # table not created yet; SCHEMA will make it complete
     added = []
-    for col, col_type in _ADDED_COLUMNS.items():
-        if col not in existing:
-            conn.execute(f"ALTER TABLE channels ADD COLUMN {col} {col_type}")
-            added.append(col)
+    for table, cols in _ADDED_COLUMNS.items():
+        existing = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+        if not existing:
+            continue  # table not created yet; SCHEMA will make it complete
+        for col, col_type in cols.items():
+            if col not in existing:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {col_type}")
+                added.append(col)
     return added
+
+
+def migrate_status_constraint(conn: sqlite3.Connection) -> bool:
+    """Rebuild `channels` when its CHECK constraint predates a status value
+    (e.g. a db created before 'parked' existed). Idempotent: compares the
+    live table DDL against VALID_STATUSES and does nothing when every value
+    is already allowed.
+
+    A CHECK constraint is baked into the table DDL, so unlike a missing
+    column it cannot be ALTER'd in; the standard SQLite recipe is rename ->
+    recreate -> copy -> drop. The index is dropped first because it would
+    otherwise follow the renamed table and, holding the global index name,
+    block SCHEMA from creating it on the new table (IF NOT EXISTS matches by
+    name, not by owning table). Returns True when a rebuild happened."""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='channels'"
+    ).fetchone()
+    if row is None or all(f"'{s}'" in row["sql"] for s in VALID_STATUSES):
+        return False
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(channels)")]
+    col_list = ", ".join(cols)
+    conn.execute("DROP INDEX IF EXISTS idx_channels_status")
+    conn.execute("ALTER TABLE channels RENAME TO channels_old")
+    conn.executescript(SCHEMA)
+    conn.execute(f"INSERT INTO channels ({col_list}) SELECT {col_list} FROM channels_old")
+    conn.execute("DROP TABLE channels_old")
+    return True
 
 
 def init_db(conn: sqlite3.Connection) -> None:
     """Create tables/indices if they don't already exist, then bring an
-    existing `channels` table up to the current column set. Idempotent.
+    existing `channels` table up to the current column set and status
+    constraint. Idempotent.
 
-    The migrate step is not redundant with SCHEMA: CREATE TABLE IF NOT EXISTS
-    does nothing when the table already exists, so a db created before a
-    column was added would never gain it. Running both here means every
-    caller that opens the db gets a complete schema, no separate migration
-    command to remember."""
+    The migrate steps are not redundant with SCHEMA: CREATE TABLE IF NOT
+    EXISTS does nothing when the table already exists, so a db created before
+    a column (or status value) was added would never gain it. Running them
+    here means every caller that opens the db gets a complete schema, no
+    separate migration command to remember."""
     conn.executescript(SCHEMA)
     migrate_channels(conn)
+    migrate_status_constraint(conn)
     conn.commit()
 
 
@@ -214,13 +255,16 @@ def upsert_channel(
     )
 
 
-def set_status(conn: sqlite3.Connection, channel_id: str, status: str, decided_date=None) -> None:
-    """Update just the status (and optionally decided_date) of an existing channel."""
+def set_status(
+    conn: sqlite3.Connection, channel_id: str, status: str, decided_date=None, why=None
+) -> None:
+    """Update just the status (and optionally decided_date / why) of an
+    existing channel. `why` left as None keeps the stored value."""
     _check_status(channel_id, status)
     conn.execute(
-        "UPDATE channels SET status = ?, decided_date = COALESCE(?, decided_date) "
-        "WHERE channel_id = ?",
-        (status, decided_date, channel_id),
+        "UPDATE channels SET status = ?, decided_date = COALESCE(?, decided_date), "
+        "why = COALESCE(?, why) WHERE channel_id = ?",
+        (status, decided_date, why, channel_id),
     )
 
 
@@ -259,20 +303,24 @@ def add_ingest(
     ingested_date=None,
     summary_slug=None,
     transcript_chars=None,
+    depth=None,
 ) -> None:
     conn.execute(
         """
         INSERT INTO ingests (
-            video_id, channel_id, title, ingested_date, summary_slug, transcript_chars
-        ) VALUES (?, ?, ?, ?, ?, ?)
+            video_id, channel_id, title, ingested_date, summary_slug,
+            transcript_chars, depth
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(video_id) DO UPDATE SET
             channel_id=excluded.channel_id,
             title=excluded.title,
             ingested_date=excluded.ingested_date,
             summary_slug=excluded.summary_slug,
-            transcript_chars=excluded.transcript_chars
+            transcript_chars=excluded.transcript_chars,
+            depth=excluded.depth
         """,
-        (video_id, channel_id, title, ingested_date, summary_slug, transcript_chars),
+        (video_id, channel_id, title, ingested_date, summary_slug,
+         transcript_chars, depth),
     )
 
 

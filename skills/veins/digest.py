@@ -32,6 +32,7 @@ CONCEPTS_DIR = os.path.join(WIKI_DIR, "concepts")
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)")
 HEADER2_RE = re.compile(r"(?m)^##(?!#)\s")
+PER_VIDEO_SECTION_RE = re.compile(r"(?m)^##(?!#).*より\s*$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -107,7 +108,19 @@ def parse_concept(slug, path):
     text = read_text(path)
     if text is None:
         return None
-    source_count = len(HEADER2_RE.findall(text))
+    # Source count: unconsolidated pages carry one `## <video> より` section
+    # per source; a consolidated page (reorganized by argument) instead
+    # carries a `- sources: N` header, plus any より sections appended by
+    # later ingests. Plain `## ` count is the last-resort fallback.
+    header = header_field(text, "sources")
+    per_video = len(PER_VIDEO_SECTION_RE.findall(text))
+    if header:
+        try:
+            source_count = int(header) + per_video
+        except ValueError:
+            source_count = per_video or len(HEADER2_RE.findall(text))
+    else:
+        source_count = per_video or len(HEADER2_RE.findall(text))
     return {
         "slug": slug,
         "title": h1_title(text, slug),
@@ -221,8 +234,9 @@ def section_roster_state(conn):
 
     print(f"- roster {counts['roster']} (hub 化した良質チャンネル)")
     print(f"- rejected {counts['rejected']} (永続棄却)")
-    print(f"- hold {counts['hold']} (再audition 待ち)")
+    print(f"- hold {counts['hold']} (split read など、次の audition で拾う)")
     print(f"- candidates {counts['candidate']} (未audition)")
+    print(f"- parked {counts['parked']} (判定材料なし・巡回外。個名は載せない)")
     print()
 
     return hold
