@@ -18,7 +18,7 @@
 6. logic または review のgenreを選ぶ。logicは `templates/view-editorial.html`、会議資料は `templates/view-deck.html` をコピーする。作る前の問い木はhtmlにせず、`grill` skillで `_dev/grill/` へ出す。
 7. viewを `<repo>-<genre>-<yyyymmdd>.html` と名付ける。既存live viewの名前は識別子なので変更しない。
 8. `<main data-strikes="...">` をrepoルート相対のstrikes pathへ合わせ、空の `.strikes.md` を用意する。
-9. `python3 ~/.claude/skills/ivy/scripts/rebake.py <view.html>` を実行して刺し層と鮮度hashを焼く。
+9. `python3 ~/Projects/ivy/scripts/rebake.py <view.html>` を実行して刺し層と鮮度hashを焼く(rebake は app repo 側 ── canonical と同居)。
 10. 開始時点でstrikesが非空なら、読む、畳む、0 byteに戻す(=捌いた印)。
 11. `strike-mechanism.md` の3点検証に従い、viewへの刺しがstrikesファイルへ焼かれるまでを一巡させる。
 

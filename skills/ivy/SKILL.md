@@ -1,6 +1,6 @@
 ---
 name: ivy
-description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・全 repo の view server を lsof で集約。端末は持たない(退役 2026-07-17)── AI の作業場は外部エミュレーター。単体完結(render/serve/刺し層/rebake を自前で持つ)。
+description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・全 repo の view server を lsof で集約。端末は持たない(退役 2026-07-17)── AI の作業場は外部エミュレーター。app 本体は独立 repo ~/Projects/ivy(2026-07-17 独立)── この skill は方法論(doctrine + 焼く道具)。
 ---
 
 Ivy は人の意思決定面。人の操作は「view を開く・刺す」と、IDE としてのファイル編集。刺しは押し付けでなく引き取り(pull)── 刺した瞬間にファイルへ焼かれ、人が端末(外部エミュレーター)に居る claude に「刺した」と言う。実装を worker へ配る仕事は main の AI が native subagent で行う。
