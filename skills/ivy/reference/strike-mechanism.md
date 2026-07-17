@@ -20,7 +20,7 @@
 
 ## 配信
 
-- `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` で :8090(ivy-serve.py が配信+保存受け・口の契約はファイル冒頭コメントが一次記述)。serve.sh が cwd を .ivy に固定してから exec する ── 手起動で cwd を誤ると ROOT がずれ /file が 404 になり刺しが焼けない。serve.sh 経由を既定にする。
+- `sh ~/Projects/ivy/.ivy/serve.sh [port]` で :8090(ivy-serve.py が配信+保存受け・口の契約はファイル冒頭コメントが一次記述)。serve.sh が cwd を .ivy に固定してから exec する ── 手起動で cwd を誤ると ROOT がずれ /file が 404 になり刺しが焼けない。serve.sh 経由を既定にする。
 - ivy が配信できない外部 repo の view は、その repo 自身の server が配信し、ivy は lsof 集約で iframe に載せる(reference/aggregation.md)。
 
 ## 書き戻しの宛先 ── origin=server=ROOT

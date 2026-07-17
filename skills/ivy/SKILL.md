@@ -6,7 +6,7 @@ description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 work
 Ivy は人の意思決定面。人の操作は「view を開く・刺す」と、IDE としてのファイル編集。刺しは押し付けでなく引き取り(pull)── 刺した瞬間にファイルへ焼かれ、人が端末(外部エミュレーター)に居る claude に「刺した」と言う。実装を worker へ配る仕事は main の AI が native subagent で行う。
 
 ## 起動
-- `sh ~/.claude/skills/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。
+- `sh ~/Projects/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。app 本体(server・templates・tests・.ivy)は独立 repo `~/Projects/ivy`(2026-07-17 独立)── この skill は方法論(doctrine + 焼く道具)だけを持つ。
 
 ## genre と参照(必要な時に開く)
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
@@ -16,7 +16,7 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - 判定結果を1ページにする(html 問い木に判定の傾向を gate 化して載せる)→ 作法は暫定で reference/grill-genre.md の「問い木の作法」節(review-genre.md 凍結まで)・配信は reference/strike-mechanism.md
 - 配信・刺し・畳み・3点検証(全 genre 共通)→ reference/strike-mechanism.md
 - 全 repo の view server を lsof で寄せる(scan・ポート規約・gen_ok)→ reference/aggregation.md
-- API 契約の一次記述 → templates/ivy-serve.py 冒頭コメント。器の確定設計 → _dev/architecture.md。判断の経緯 → _dev/decisions.md。
+- API 契約の一次記述 → `~/Projects/ivy/templates/ivy-serve.py` 冒頭コメント。器の確定設計 → 同 repo の _dev/architecture.md。判断の経緯 → 同 repo の _dev/decisions.md。
 
 ## 注記画面(人が刺す面)
 - 形: 左 explorer は docked・既定表示(⌘B 開閉・左上は ☰ 1本 ── Finder フォルダ選択ボタンは 2026-07-16 撤去、ツリーは常に HOME 根)。logic/review view とファイルは中央タブで開く。中央タブは二分木で、ドラッグの5ゾーン(中央=合流・上下左右=分割)により移動・分割できる。annotate は全画面で開く。
@@ -40,8 +40,8 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 
 ## 確定制約(実装時に従う)
 - 相互作用面は刺し1つ(pull)。読み取り専用 / file:// フォールバックは持たない ── view は「編集できる真実」で、ただ開くだけの HTML は作らない。
-- 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。刺し層は canonical 単一ソース templates/strike-layer.js の配信時展開(手写しコピー禁止)。Monaco ローダー(monaco-loader.js = window.IvyMonaco)も同型のマーカー展開。
-- 読む面(view)の design token+基礎様式も canonical 単一ソース templates/view-style.css ── <!-- ivy:view-style --> マーカーへ rebake が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
+- 単一 HTML・外部依存ゼロ(CDN/<link>/<script src> 禁止)・stdlib のみ。刺し層は canonical 単一ソース `~/Projects/ivy/templates/strike-layer.js` の配信時展開(手写しコピー禁止)。Monaco ローダー(monaco-loader.js = window.IvyMonaco)も同型のマーカー展開。
+- 読む面(view)の design token+基礎様式も canonical 単一ソース `~/Projects/ivy/templates/view-style.css` ── <!-- ivy:view-style --> マーカーへ rebake(app repo の scripts/rebake.py)が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry 同 repo の templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
 - ivy は単体完結する ── 他 skill を実行時に参照しない。外部口は claude CLI だけ。外部を使う所: AI の端末 = 外部エミュレーターの claude(ivy は端末を持たない・退役 2026-07-17)、worker = native subagent。刺し loop は自前の pull。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
