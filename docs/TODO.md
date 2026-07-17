@@ -3,7 +3,7 @@
 - P1: Owner-assisted: join the Windows desktop to the tailnet (mac-main already joined), enable its OpenSSH Server plus Git for Windows, stand up bare repos for personal-ops, personal-recommender, recall, and pdftomd, then set remotes and push from mac-main (plan: phase 4; the four repos are already local git on mac-main, secret-clean, remote-less).
 - P1: Verify clone, fast-forward sync, render, and doctor on the second MacBook (plan: phase 5; W1 Windows verification now targets the desktop and waits on [owner decides to run Claude Code/Codex there]).
 - P2: Decide whether agent-harness's sole branch migrate-agent-skills should be renamed to main before the second machine clones it [owner decides].
-- P2: reference-polish: run cycle 2 (instruction-doc family skill-shape/claude-md/doc-sync as primary theme; ingest clone-pool remainder incl. titus/skylos/presidio/pre-commit family and an awesome-index sweep; leak-accept-hash-ledger stays a deferred candidate pending an explicit owner call).
+- P2: reference-polish: optional cycle 3 over the index-sweep candidates (agnix/Schliff/Ctxlint instruction-doc linters, BlockWatch/Upkeep code-doc drift, Avoid-AI-Writing prose-tell engine) [owner decides whether to run another cycle]. leak-accept-hash-ledger from cycle 1 stays a deferred candidate pending an explicit owner call.
 
 # Deferred
 
