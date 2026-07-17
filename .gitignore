@@ -1,5 +1,6 @@
 __pycache__/
 *.py[cod]
+.obsidian/
 /_dev/
 /.worktrees/
 /skills/*/_dev/
