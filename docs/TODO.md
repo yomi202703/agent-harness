@@ -6,6 +6,7 @@
 
 # Deferred
 
+- P1: Unstick the stream daily review: pending shards for 2026-07-14 (partial) / 07-15 / 07-16 stay in 00-inbox until the compile cost question is decided ── cheaper model (`PERSONAL_OPS_REVIEW_MODEL=haiku`), higher budget (~$2/day sonnet), or delta-only compile redesign (see decisions/daily-review-budget) [owner picks the cost option].
 - P2: Run the GLM 5.2 mechanical-seat trial on the English test articles (implementer agent + xlsx-router) per english-unification phase 1 [owner subscribes GLM Coding Plan Lite].
 - P2: Add the first shared MCP declaration after its non-secret fields are selected [owner selects a shared MCP].
 - P2: Vendor wrapper-piercing destructive-command classification (ssh, bash -c, docker exec) from the Apache-2.0 anywhere-agents guard [owner decides whether the capability is wanted].

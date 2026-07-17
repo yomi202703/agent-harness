@@ -179,9 +179,8 @@ def call_model(cli: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"model CLI not found: {cli}")
     envelope = {"prompt_version": PROMPT_VERSION, "system": system_prompt(), "input": payload, "schema": model_schema()}
     if Path(executable).name == "claude":
-        # A delta compile re-emits the whole prior state plus the new items, so
-        # output alone runs to ~20k tokens on a full 240-event day; $0.35 hit
-        # budget_exhausted once multi-machine shards arrived (2026-07-17).
+        # The budget must cover re-emitting the whole prior state plus the
+        # delta: a full 240-event day alone produces ~20k output tokens.
         budget = os.environ.get("PERSONAL_OPS_REVIEW_BUDGET", "1.00")
         command = [
             executable, "--safe-mode", "--print", "--model", model, "--tools", "", "--no-session-persistence",

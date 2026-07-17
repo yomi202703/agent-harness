@@ -3,10 +3,9 @@
 Convention for asynchronous, file-mediated coordination across sessions and
 skills. One run leaves a mark in a file; a later run reads the local marks and
 acts on them; stale marks expire and are cleaned. No message bus, no central
-dispatcher, no direct handoff. (Origin: the reduced-scope stigmergy idea in the
-superdeepresearch agent-design vault, adopted 2026-07-17 ── deliberately WITHOUT
-any traffic-amplification claim; this is a blackboard-plus-gc pattern, and the
-biology only contributed the deposit/sense/decay shape.)
+dispatcher, no direct handoff. This is a blackboard-plus-gc pattern and claims
+no traffic amplification or emergent optimization; the deposit/sense/decay
+shape is the whole convention.
 
 ## Deposit
 
@@ -39,7 +38,7 @@ in this convention licenses expiring or truncating them.
 
 ## Conforming instances
 
-Already conforming (recognized retroactively, no change needed):
+Already conforming:
 
 - ivy strikes (`.ivy/*.strikes.md`): writer = the ivy view page, consumer = the
   session at start; fold rule = read, fold into the docs, truncate to 0. A

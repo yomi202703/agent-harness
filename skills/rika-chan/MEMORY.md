@@ -33,6 +33,10 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 二重走行で失うのは毎回書き直す役(STATUS/TODO)だけなので、この形の時はSTATUSを書き直さずTODOの当該項目だけを外す。全面rewriteに入らない。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
 
+## permission classifier
+
+- auto modeのclassifierは `git push origin --delete <branch>`(remote branch削除)と `skillctl.py validate --all` を止めることがある。前者はsurfaceへ落とす(merged確認のshaを添える)。後者はownerに実行を頼む一行を返りに載せる ── 再試行やbash迂回で押さない。
+
 ## Ivy touchpoints
 
 - API契約は `skills/ivy/templates/ivy-serve.py` 冒頭、clientは `skills/ivy/templates/workbench.html`、不変条件と四役配置は `skills/ivy/CLAUDE.md` を一次にする。
