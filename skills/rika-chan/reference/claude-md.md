@@ -10,7 +10,7 @@ Set up and maintain a repo's memory layer. Three responsibilities, all method-no
 - Budget: aim under ~200 lines; adherence falls roughly linearly as rules grow, so the high-signal band is far lower. Overflow routes by scope, not by import: domain rules go to path-scoped rules (`.claude/rules/` with `paths:` frontmatter, loaded on match) or a nested CLAUDE.md in the module dir; `@import` reorganizes but still loads at startup, so it reduces nothing.
 - Rule form: positive and concrete. Name the command or convention to use, not the vice to avoid: "use named exports" beats "don't use default exports"; "run `npm test` before commit" beats "test your changes". A negation activates the pattern it forbids.
 - A rule the agent keeps breaking (≈3 violations) gets no more emphasis: it leaves prose for deterministic enforcement (a hook, a permission rule, a lint). CLAUDE.md is context, not enforcement.
-- Keep out: anything in the global file; a full directory tree / file inventory (discoverable, and it rots every refactor); dated progress / "we recently did X" (→ commits or decisions); long rationale (one line of why is fine); restating the README or code.
+- Keep out: anything in the global file; a full directory tree / file inventory (discoverable, and it rots every refactor); a declared tech stack the manifest already carries (inferable, not worth the tokens); dated progress / "we recently did X" (→ commits or decisions); long rationale (one line of why is fine); restating the README or code.
 
 ## 2. Working-doc governance: scaffold the four roles (per global CLAUDE.md; do not redefine them here)
 Create them under the repo's chosen docs dir (akatsuki: `成果物/`). Do not duplicate the governance definitions that live in global CLAUDE.md: enact them.
@@ -32,9 +32,11 @@ Completed work moves TODO → decisions (not left checked-off). "Won't do" is re
 
 ## Hygiene over time
 Memory rots by accretion. Run three read-only drift sweeps, each producing a candidate list you then grep and read before acting:
-1. Dead-path references: cross-check every path CLAUDE.md and the docs name against the tree and recent history (`git log --diff-filter=D` / `--diff-filter=R`, `git ls-files`); a reference to a deleted or renamed path is a candidate to fix.
+1. Dead-path references: cross-check every path CLAUDE.md and the docs name against the tree and recent history (`git log --diff-filter=D` / `--diff-filter=R`, `git ls-files`). Classify each three ways: exists at the named path (fine), exists elsewhere (moved, so the reference is stale not dead, name the new prefix), or missing entirely.
 2. Broken links: every `@import` target and relative doc link must resolve to a real file.
-3. Stack drift: the declared stack, commands, and generated-file notes against the real manifest (package.json / pyproject / scripts); a command or dependency the manifest no longer carries is a candidate.
+3. Stack drift: the declared stack and generated-file notes against the real manifest (package.json / pyproject / scripts); a declared dependency the manifest no longer carries is a candidate.
+4. Command ground-truth: verify every named command against its source of truth (package.json scripts, Makefile targets, or the ecosystem's project file); a command no target defines is a candidate.
+5. README duplication: a stdlib word-Jaccard between CLAUDE.md and README over ~0.40 is a candidate for the keep-out rule below (restating the README).
 Then the accretion sweep: fold duplicates, move history into decisions/archive, cut lines that no longer change behavior, and surface contradicting pairs (the model silently picks one side of a contradiction). Shorter and current beats long and comprehensive. The ~200-line aim stays a signal-density judgment surfaced as advice, not a mechanical cap: CLAUDE.md is context, not enforcement.
 
 ## Composition
