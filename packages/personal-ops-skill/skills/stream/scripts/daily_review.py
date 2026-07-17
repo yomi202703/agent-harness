@@ -179,18 +179,25 @@ def call_model(cli: str, model: str, payload: dict[str, Any]) -> dict[str, Any]:
         raise RuntimeError(f"model CLI not found: {cli}")
     envelope = {"prompt_version": PROMPT_VERSION, "system": system_prompt(), "input": payload, "schema": model_schema()}
     if Path(executable).name == "claude":
+        # A delta compile re-emits the whole prior state plus the new items, so
+        # output alone runs to ~20k tokens on a full 240-event day; $0.35 hit
+        # budget_exhausted once multi-machine shards arrived (2026-07-17).
+        budget = os.environ.get("PERSONAL_OPS_REVIEW_BUDGET", "1.00")
         command = [
             executable, "--safe-mode", "--print", "--model", model, "--tools", "", "--no-session-persistence",
             "--output-format", "json", "--json-schema", json.dumps(model_schema(), separators=(",", ":")),
-            "--max-budget-usd", "0.35", "--system-prompt", system_prompt(),
+            "--max-budget-usd", budget, "--system-prompt", system_prompt(),
         ]
         stdin = json.dumps(payload, ensure_ascii=False)
     else:
         command = [executable]
         stdin = json.dumps(envelope, ensure_ascii=False)
-    result = subprocess.run(command, input=stdin, text=True, capture_output=True, timeout=240, check=False)
+    result = subprocess.run(command, input=stdin, text=True, capture_output=True, timeout=600, check=False)
     if result.returncode != 0:
-        raise RuntimeError(f"model CLI failed ({result.returncode}): {result.stderr[-1000:]}")
+        # The claude CLI reports errors (budget exceeded, API failures) as JSON
+        # on stdout with an empty stderr, so surface both streams.
+        detail = result.stderr[-500:] or result.stdout[-500:]
+        raise RuntimeError(f"model CLI failed ({result.returncode}): {detail}")
     return parse_model_output(result.stdout)
 
 
