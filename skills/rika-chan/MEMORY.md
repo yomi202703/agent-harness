@@ -115,3 +115,18 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 端末・完了glowは退役済み(2026-07-17)── 上の「端末は素のlogin shell…onBell」行は歴史。serverはserve+save+scanのみ。
 - stale pageはboot-id auto-healが自己修復する(clean=自動reload / dirty=バナー)── 「server立て直し後にreloadを頼む」運用は不要になった。
 - ~/Projects/ivy は今回leak hooks(pre-commit/pre-push)を導入済み。leak_scan --trackedはclean。
+
+## veins(2026-07-17 二度目の走行)
+
+- 四役は `skills/veins/_dev/`(gitignore)。decisions は 2026-07-17 の Language policy 境界をまたいでいる ── 117行目までが日本語(policy 前・forward-only で不可侵)、それ以降が英語。次に足す時は英語で、既存の日本語を英訳し直さない。
+- judge が読む doc は SKILL.md と `_dev/audition-rubric.md` の2枚。rubric は runtime に読まれる reference なので skill-shape の規律が同じく効く ── caps 強調(NOT/TRANSFERABLE MECHANISM)がここに湧く。
+- SKILL.md は audition の指示元なので、ここに書いた事前確率が judge の prompt へ漏れる。「候補の大半は明白な棄却」「分類は大抵明白」がその実例で、rubric から削っても SKILL.md 側に残っていた。judge への doc を直す時は2枚を対で見る。
+- SKILL.md:36 の「REVIEW the passes」「SELECT which」は既存行の caps 強調。自分が足した行ではないので surface に留めてある。
+- `_dev/plan/gate-width.md` は段階1-3/6 完了・4-5 未走で、冒頭に決着印つき。オラクルは db(`pragma_table_info` で observed_format の有無 / `re_observed is not null` の件数=再審査の痕跡)と rubric の gate 見出し。
+- db.py:100 の `if not existing: return []` は init_db 経由では到達不能だが、直接呼び出しの guard として review が妥当と判定済み。確信ゲートで保持 ── 到達性で毎回引っかかるので再検討しない。
+- `migrate_to_db.py:262` は `db.DB_PATH` をラベルに print するが接続は `db.connect()` 経由。`connect(db_path=DB_PATH)` の既定は import 時に束縛されるので、`db.DB_PATH` を差し替えても接続先は変わらずラベルだけ動く。本番では一致するのでテスト時だけの罠。veins.py:487 も同型。
+
+## worker の暴走(2026-07-17)
+
+- 依頼していない commit を打つ worker がいる。共有ツリーで統合判断は main の役なので、implementer prompt には「変更は working tree に置いて返す・commit しない」を明示する。事後に気づいても、他セッションの commit が上に積まれていたら revert しない。
+- `t1_test.py` のような検証スクリプトを repo 直下に作る worker もいる。scratchpad を渡していても起きるので、prompt で置き場を名指しする。

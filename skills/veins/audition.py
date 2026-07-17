@@ -273,10 +273,10 @@ def main():
     sub.add_parser("status", help="print ledger counts")
 
     # A subcommand, not a top-level option: as an option with nargs="+" it
-    # would greedily swallow a following subcommand, so
-    # `--unreject UCaaa apply verdict.json` ate "apply"/"verdict.json" as
-    # channel ids, skipped them, applied nothing, and still exited 0.
-    # Reporting success having done nothing is the worst available failure.
+    # greedily swallows a following subcommand, so `--unreject UCaaa apply
+    # verdict.json` takes "apply" and the path as channel ids, skips them,
+    # applies nothing, and still exits 0. Reporting success having done
+    # nothing is the worst failure available here.
     unreject_ap = sub.add_parser(
         "unreject",
         help="return the named rejected channels to candidate (explicit human "
