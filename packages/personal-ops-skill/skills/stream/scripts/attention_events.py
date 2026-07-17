@@ -337,6 +337,153 @@ def report(args: argparse.Namespace) -> None:
     print(json.dumps({"report": str(review / "EVIDENCE.md"), "events": len(events), "paired_turns": len(intervals)}))
 
 
+def short_cwd(cwd: str | None) -> str:
+    return (cwd or "").replace(str(Path.home()), "~") or "(no cwd)"
+
+
+def feed_events(root: Path, day: str) -> list[dict[str, Any]]:
+    """Lifecycle events for the day from pending/telemetry (live) plus any
+    already-reviewed shards under routed/reviewed/<day>/, de-duplicated by id."""
+    events: list[dict[str, Any]] = list(iter_events(root, day))
+    reviewed = root / "00-inbox" / "routed" / "reviewed" / day
+    if reviewed.exists():
+        for path in sorted(reviewed.rglob(f"{day}.*.jsonl")):
+            for line in path.read_text(encoding="utf-8").splitlines():
+                try:
+                    value = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(value, dict):
+                    events.append(value)
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    for value in events:
+        if not (value.get("kind") and value.get("at")):
+            continue
+        ident = str(value.get("id") or id(value))
+        if ident in seen:
+            continue
+        seen.add(ident)
+        unique.append(value)
+    return unique
+
+
+def build_feed(
+    events: list[dict[str, Any]],
+    min_work_seconds: float,
+    idle_gap_seconds: float,
+    finished_window_seconds: float | None = None,
+    as_of: datetime | None = None,
+) -> dict[str, Any]:
+    """Deterministic per-session attention feed (no LLM). Emits two lists:
+
+    blocked  ── a permission_waiting with no later resolving event
+                (user_prompted / turn_completed / session_ended) by as_of.
+    finished ── a turn_completed after continuous work >= min_work_seconds with
+                no user_prompted within idle_gap_seconds after it (session went
+                quiet). Stale finishes (older than finished_window_seconds) are
+                dropped so the feed stays a live surface, not a day log.
+    """
+    ordered = sorted(events, key=event_time)
+    if not ordered:
+        return {"as_of": as_of, "blocked": [], "finished": []}
+    if as_of is None:
+        as_of = event_time(ordered[-1])
+
+    by_session: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for value in ordered:
+        by_session[str(value.get("session") or "(none)")].append(value)
+
+    blocked: list[dict[str, Any]] = []
+    finished: list[dict[str, Any]] = []
+    for sid, evs in by_session.items():
+        prompts = [event_time(v) for v in evs if v.get("kind") == "ai.user_prompted"]
+        work_start: datetime | None = None
+        last_block: tuple[datetime, str] | None = None
+        last_cwd = ""
+        for value in evs:
+            moment = event_time(value)
+            kind = value.get("kind")
+            last_cwd = value.get("cwd") or last_cwd
+            if kind == "ai.user_prompted":
+                work_start = work_start or moment
+                last_block = None
+            elif kind == "ai.session_started":
+                work_start = work_start or moment
+            elif kind == "ai.permission_waiting":
+                last_block = (moment, value.get("cwd") or last_cwd)
+            elif kind == "ai.turn_completed":
+                last_block = None
+                if work_start is not None:
+                    span = (moment - work_start).total_seconds()
+                    nxt = next((p for p in prompts if p > moment), None)
+                    quiet = nxt is None or (nxt - moment).total_seconds() > idle_gap_seconds
+                    if span >= min_work_seconds and quiet:
+                        finished.append({
+                            "session": sid,
+                            "cwd": short_cwd(last_cwd),
+                            "at": moment,
+                            "work_seconds": span,
+                            "age_seconds": (as_of - moment).total_seconds(),
+                        })
+                    if quiet:
+                        work_start = None
+            elif kind == "ai.session_ended":
+                last_block = None
+                work_start = None
+        if last_block is not None:
+            moment, cwd = last_block
+            blocked.append({
+                "session": sid,
+                "cwd": short_cwd(cwd),
+                "at": moment,
+                "waiting_seconds": (as_of - moment).total_seconds(),
+            })
+    blocked.sort(key=lambda row: -row["waiting_seconds"])
+    finished.sort(key=lambda row: row["age_seconds"])
+    if finished_window_seconds is not None:
+        finished = [row for row in finished if row["age_seconds"] <= finished_window_seconds]
+    return {"as_of": as_of, "blocked": blocked, "finished": finished}
+
+
+def feed(args: argparse.Namespace) -> None:
+    root = ops_home(args.ops_home)
+    personal_ops.init_home(root)
+    day = args.date or personal_ops.now().date().isoformat()
+    date_type.fromisoformat(day)
+    window = None if args.finished_window_min == 0 else args.finished_window_min * 60
+    result = build_feed(
+        feed_events(root, day),
+        min_work_seconds=args.min_work_min * 60,
+        idle_gap_seconds=args.idle_gap_min * 60,
+        finished_window_seconds=window,
+    )
+    if args.json:
+        payload = {
+            "date": day,
+            "as_of": result["as_of"].isoformat() if result["as_of"] else None,
+            "blocked": [{**row, "at": row["at"].isoformat()} for row in result["blocked"]],
+            "finished": [{**row, "at": row["at"].isoformat()} for row in result["finished"]],
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=1))
+        return
+    as_of = result["as_of"]
+    header = as_of.strftime("%H:%M") if as_of else "-"
+    print(f"# attention feed {day} (as of {header}, min-work {args.min_work_min:g}m)\n")
+    print(f"## BLOCKED ({len(result['blocked'])}) - waiting on you")
+    for row in result["blocked"][:20]:
+        print(f"  - {format_duration(row['waiting_seconds']):>7}  {row['session'][:8]}  "
+              f"{row['cwd']}  (since {row['at'].strftime('%H:%M')})")
+    if not result["blocked"]:
+        print("  (none)")
+    print(f"\n## FINISHED ({len(result['finished'])}) - long unattended run went quiet")
+    for row in result["finished"][:20]:
+        print(f"  - {format_duration(row['work_seconds']):>7} work  {row['session'][:8]}  "
+              f"{row['cwd']}  (done {row['at'].strftime('%H:%M')}, {format_duration(row['age_seconds'])} ago)")
+    if not result["finished"]:
+        print("  (none)")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--telemetry-home")
@@ -361,6 +508,15 @@ def build_parser() -> argparse.ArgumentParser:
     make_report = sub.add_parser("report")
     make_report.add_argument("date", nargs="?")
     make_report.set_defaults(func=report)
+
+    make_feed = sub.add_parser("feed")
+    make_feed.add_argument("date", nargs="?")
+    make_feed.add_argument("--min-work-min", type=float, default=10.0)
+    make_feed.add_argument("--idle-gap-min", type=float, default=15.0)
+    make_feed.add_argument("--finished-window-min", type=float, default=120.0,
+                           help="drop finished items older than this many minutes (0 keeps all)")
+    make_feed.add_argument("--json", action="store_true")
+    make_feed.set_defaults(func=feed)
     return parser
 
 

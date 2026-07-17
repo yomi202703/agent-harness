@@ -16,6 +16,7 @@ Turn an unstructured thought into durable context, then into a commitment only w
 - Decide: write the current rule under a stable target. Preserve the old rule in history and regenerate the target index.
 - Review: read only new ingress shards for the requested day. Surface candidate ideas, work evidence, decisions, open loops, and the next entry point. Do not score productivity.
 - Scheduled review: `daily_review.py run` compiles pending ingress through yesterday into a validated daily projection. It never captures or promotes ideas and never creates tasks.
+- Attention feed: `attention_events.py feed [date]` prints a live, per-session view of what needs the human now, computed deterministically from lifecycle events with no model call. Two lists: BLOCKED (a session waiting on an unresolved permission prompt) and FINISHED (a long unattended run that went quiet). It reads the same telemetry as `report` but surfaces the current moment rather than a next-day aggregate; tune with `--min-work-min`, `--idle-gap-min`, `--finished-window-min`.
 
 Use `scripts/personal_ops.py`. The data root defaults to `~/personal-ops`; override with `PERSONAL_OPS_HOME` or `--home`.
 
@@ -42,6 +43,7 @@ python3 scripts/personal_ops.py task add --project P-... --action "next action" 
 python3 scripts/personal_ops.py decision set --scope I-... --target capture.implicit --decision "Keep inferred captures as candidates" --why "Do not create obligations silently"
 python3 scripts/personal_ops.py investigation create --question "Why is free time disappearing?" --hypothesis "Parallel agent supervision adds human work" --days 7
 python3 scripts/attention_events.py --ops-home ~/personal-ops report <YYYY-MM-DD>
+python3 scripts/attention_events.py --ops-home ~/personal-ops feed <YYYY-MM-DD>
 python3 scripts/daily_review.py run --home ~/personal-ops
 python3 scripts/install_automation.py status
 python3 scripts/personal_ops.py index
