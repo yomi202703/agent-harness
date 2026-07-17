@@ -11,7 +11,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## governance
 
-- Ivyの四役は `skills/ivy/_dev/` 配下。問い木は `_dev/grill/`、settled planは `_dev/plan/`。
+- Ivyの四役は独立repoの `~/Projects/ivy/_dev/` 配下(gitignore・on-disk運用 ── STATUS/TODO/architectureを掃除してもgit statusに出ない)。bugs/とnarrative/はtracked。問い木は `_dev/grill/`、settled planは `_dev/plan/`、決着した木は `_dev/archive/grill/`。
 - root直下のgrill pathを現行pathと誤認しない。
 - ただしharness自身の四役は別物で `docs/`(STATUS/TODO/decisions/)、問い木はroot直下の `_dev/grill/`。上の行はIvyの話で、rootのgrillはharnessにとっては現行パス。総合走行でここを読まないとownerの未決を踏む。2026-07-15、`_dev/grill/anywhere-agents-absorption.md` が自分のADRの事実誤認を名指ししていた。
 - STATUSをcurrent truthとして、TODOの完了項目、削除済みtest参照、撤去済みUIの説明commentを追従させる。
@@ -39,7 +39,11 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## Ivy touchpoints
 
-- API契約は `skills/ivy/templates/ivy-serve.py` 冒頭、clientは `skills/ivy/templates/workbench.html`、不変条件と四役配置は `skills/ivy/CLAUDE.md` を一次にする。
+- Ivyは独立repo `~/Projects/ivy`(2026-07-17にagent-harness/skills/ivyから履歴ごと分離)。下記の `skills/ivy/…` path表記は全て `~/Projects/ivy/…` に読み替える。doctrine(方法論)だけがharness側 `~/.claude/skills/ivy`(thin skill)に残り、product code・器・四役は独立repoにある。
+- API契約は `~/Projects/ivy/templates/ivy-serve.py` 冒頭、clientは `~/Projects/ivy/templates/workbench.html`、不変条件と四役配置は `~/Projects/ivy/CLAUDE.md` を一次にする。
+- Monacoは0.55.1にpin(2026-07-18・日本語IME折返し行複製の修理でEditContext方式の世代へ・旧は0.52.2)。loaderは `templates/monaco-loader.js` がworkerMain.jsの実在で新旧レイアウトを自動判定。実IMEはヘッドレスで再現できずCDP自動テスト無し ── bugs/2026-07-18_ime-composition-duplicates-wrapped-line.mdが対応表。IME系の報告はまず面(Monaco編集/検索窓/刺しカード)を切り分ける。
+- xlsxは2モード(2026-07-18・owner「Excelの画面のように」): 既定=`/api/xlsx` のHTMLグリッド(列名/行番号sticky・変換ゼロで即表示)、切替pill=印刷レイアウト(LibreOffice矯正PDF→PNG)。旧「見た目最忠実PDFが既定」は速度で反転済み。
+- テーマ既定=glass(dark ガラス・owner裁定2026-07-18)、light は ?theme=light / ◐ トグルでopt-in。2組トークンは `workbench.html` の `:root` と `html[data-theme=glass]`(view-style.cssではない ── 器の話でviewの禁則registryの対象外)。
 - 端末は素のlogin shellだけを起こしclaudeはownerが打つ。完了glowはclientの `onBell`。server側の配線は持たない。
 - 左サイドバーの検索はファイル名検索(scope=今のフォルダ)。全文grepへ戻すとscope既定HOMEで8s timeoutしゼロ件になる。
 - ツリーと検索の「人の目で隠す」台帳は `<treeRoot>/.ivyignore`。UIは自分が書いた "/rel" 行だけを足し引きし、人が書いたパターンには触らない。
@@ -129,6 +133,25 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - `_titleable(name)` = md/html/.htm かつ not .seen.html。検索(1088)と favorites(1162)が使う。`_walk_recent:552` は同じ述語をインラインで持つ(both live・DRY 余地だが refactor 案件で残骸ではない)。`.seen.html`(前回見た版の内部状態)は題を出さない ── 人の面に出さない禁止線。
 - habitation-pending(verdict ~07-25・killable)。だから CLAUDE.md 不変条件と architecture.md にはまだ焼き込んでいない ── 殺されたら不変条件が残骸になる。STATUS/decisions/plan の3枚が現況を既に持つ。keep 裁定が出てから CLAUDE.md(`.ivyfavorites` を `.ivyignore` の隣に)と architecture.md へ畳む。
 - orchestrate 観察: 全 phase 逐次・単独 writer + 各 phase fresh review で、review が実効2件(node_modules 反転・HOME 脱出)を出荷前に仕留めた。時間の支配項は review でなく worker のコールド起動の往復。combined 最終 review(F)は各 phase 独立・全 review 済みなら費用対効果が薄く owner 裁定で落とせる。
+
+## Ivy wikilink 臓器(2026-07-18・Obsidian vault を md preview で読める化)
+
+- owner の Obsidian(vault 4枚: ~/ai-wiki / aegis/wiki / graft / superdeepresearch)は全 vault で community plugin ゼロ・core 既定のみ。実需要は「[[wikilink]] で繋がった md を辿って読む」の一点。だから移植したのは「解決して開く」だけで、新規作成/backlinks/graph は持たない(次の臓器候補)。
+- 口が1つ増えた: `POST /api/wikilink {src, targets:[]}`。vault 根 = `.obsidian`/`.git` を持つ最近傍祖先(無ければ src の dir・HOME 打ち止め)。索引は `/api/search` の `_search_index` に相乗り(専用索引もキャッシュも持たない)。API 契約は例によって `templates/ivy-serve.py` 冒頭。
+- 実データが順位規則を1つ決めた: ~/ai-wiki の `.narrative-gaps/`(ドット dir の影コピー)が辞書順で `narratives/` 本体に勝った。Obsidian はドット dir を vault 外扱い ── 順位は「ドット dir 外 > 浅い方 > 辞書順」、影しか無ければ影(過剰拒否しない)。次に順位を触る session はこの scar を踏まない。
+- 関門は title と同じ: 索引は symlink を辿らず歩くので HOME 外を指す symlink が「ファイル」で入る。解決先も realpath+under_home を通す(bugs/2026-07-17_file-title-symlink-escapes-home.md と同じ穴)。
+- client: `mdInline` が `[[target#見出し|別名]]` を `<a class=wikilink data-wl>` に(解決はしない)。描画後 `wikilinkPass` が状態の無いアンカーだけ1回の POST でまとめ引き(差分パッチで据え置いたブロックは再照会しない)。クリックは解決済みだけ openFile、`#見出し` は `revealHead` が preview の見出しへ着地(タブ実装着前に走った時は見えてから再試行)。
+- 再発ガード = tests/wikilink_repro.py(gate 入り・実サーバ非依存)+ tests/e2e_wikilink.mjs(実 Chrome・gate 外・手流し)。gate は今 10-stage(...favorites_boundary/**wikilink**/stream_view...)。
+- worktree-first で作った(branch worktree-wikilink・habitation 中の :8090 に触れず)→ owner「mergeして」で 07eeb52 に --no-ff 合流。merge-base 0e9c37f 以降 main が glass/IME/xlsx で両ファイルを触っていたが ort auto-merge が字面衝突ゼロ(wikilink は別リージョン)。habitation-pending(verdict ~07-25・killable)。
+
+## CLAUDE.md への畳み込みは pending でも起きる(MEMORY 134 の訂正)
+
+- MEMORY 134 は「recent-and-favorites は habitation-pending だから CLAUDE.md にまだ焼き込んでいない」と書くが、commit a388d82「recent-and-favorites の不変条件を畳む」が pending のまま CLAUDE.md へ full fold 済み(「最近」「お気に入り」不変条件節・.ivyfavorites・gate 列挙の title_home_boundary/favorites_boundary が現に載る)。実際の owner 慣習は「shipped+dogfooding に入ったら verdict を待たず CLAUDE.md へ畳む」。134 の記述は現況遅れ。
+- ゆえに wikilink も本来なら畳める側だが、07-18 のこの走行では merge 直後(habitation signal ゼロ・verdict ~07-25)なので、STATUS の stage count(9→10・current-snapshot の役なので即直す)だけ直し、CLAUDE.md の gate 列挙 + endpoint 不変条件は verdict までまとめて保留・surface した。keep 裁定が出たら wikilink を1単位で畳む(endpoint / .ivyignore との関門作法 / gate 列挙 wikilink_repro を CLAUDE.md 器の不変条件へ)。
+
+## e2e バナーの em-dash は repo 全体の統一慣習(detector 偽陽性)
+
+- tests/e2e_*.mjs 8枚が一様に `console.log('E2E XXX OK — ...')`(U+2014 em-dash)を使う。em-dash detector(MEMORY 86)は自分が当日足した e2e_wikilink.mjs の3行を拾うが、これは8枚統一の house 慣習で、1枚だけ `──`/`-` に直すと統一が崩れる=是正でなく regression。global CLAUDE.md の em-dash 禁止は scope が「chat/commit/PR」で test console バナーは対象外。confidence ゲートで surface に留める(直すなら8枚一斉=別案件・この session の touch 外)。
 
 ## veins(2026-07-17 二度目の走行)
 
