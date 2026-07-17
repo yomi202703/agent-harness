@@ -229,6 +229,10 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertEqual(["golden_replay", "package_tests", "skill_validate"], proposal["validation"])
         self.assertEqual([], proposal["risk_reasons"])
         self.assertEqual("pending", proposal["delivery_state"])
+        prediction = proposal["predicted_impact"]
+        self.assertEqual(["capture"], prediction["expected_fixes"])
+        self.assertEqual([], prediction["at_risk_regressions"])
+        self.assertTrue(prediction["rationale"])
 
 
 class ProposalPolicyTests(unittest.TestCase):
@@ -295,6 +299,57 @@ class ProposalPolicyTests(unittest.TestCase):
         result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
         self.assertEqual("ask", result["decision"])
         self.assertIn("baseline_mismatch", result["risk_reasons"])
+
+    def test_predicted_impact_is_carried_and_does_not_gate_auto_apply(self):
+        proposal = self.proposal(
+            predicted_impact={
+                "expected_fixes": ["capture", "capture", "resume"],
+                "at_risk_regressions": [],
+                "rationale": "these routes should resolve to stream",
+            }
+        )
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertEqual("auto_apply", result["decision"])
+        self.assertEqual([], result["risk_reasons"])
+        self.assertEqual(
+            ["capture", "resume"], result["proposal"]["predicted_impact"]["expected_fixes"]
+        )
+
+    def test_predicted_impact_does_not_change_dedup_identity(self):
+        without = POLICY.proposal_dedup_key(self.proposal(), canonical_root=self.repo)
+        with_prediction = POLICY.proposal_dedup_key(
+            self.proposal(predicted_impact={"expected_fixes": ["x"], "at_risk_regressions": [], "rationale": "y"}),
+            canonical_root=self.repo,
+        )
+        self.assertEqual(without, with_prediction)
+
+    def test_malformed_predicted_impact_fails_closed(self):
+        proposal = self.proposal(predicted_impact="oops")
+        result = POLICY.classify_proposal(proposal, canonical_root=self.repo)
+        self.assertIn("malformed_predicted_impact", result["risk_reasons"])
+        self.assertEqual("ask", result["decision"])
+        self.assertEqual(
+            {"expected_fixes": [], "at_risk_regressions": [], "rationale": ""},
+            result["proposal"]["predicted_impact"],
+        )
+
+    def test_verify_prediction_verdicts(self):
+        pi = {"expected_fixes": ["a", "b"], "at_risk_regressions": ["c"], "rationale": "r"}
+        self.assertEqual(
+            "keep", POLICY.verify_prediction(pi, {"passed": ["a", "b", "c"], "failed": []})["verdict"]
+        )
+        # any observed regression reverts, even when fixes landed
+        reverted = POLICY.verify_prediction(pi, {"passed": ["a", "b"], "failed": ["c"]})
+        self.assertEqual("revert", reverted["verdict"])
+        self.assertEqual(["c"], reverted["regressions_observed"])
+        # no regression, no verified fix yet -> partial
+        self.assertEqual(
+            "partial", POLICY.verify_prediction(pi, {"passed": [], "failed": ["a"]})["verdict"]
+        )
+        # predicted a regression that did not happen and fixed nothing -> revert
+        self.assertEqual(
+            "revert", POLICY.verify_prediction(pi, {"passed": ["c"], "failed": ["a", "b"]})["verdict"]
+        )
 
     def test_dirty_target_is_sent_to_question(self):
         self.target.write_text("description: user edit\n", encoding="utf-8")

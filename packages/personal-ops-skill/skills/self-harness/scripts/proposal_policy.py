@@ -110,6 +110,21 @@ def _string_scalar(
     return value
 
 
+def _string_list(
+    source: dict[str, Any],
+    key: str,
+    normalization_risks: set[str],
+    risk: str,
+) -> list[str]:
+    value = source.get(key)
+    if value is None:
+        return []
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        normalization_risks.add(risk)
+        value = value if isinstance(value, list) else []
+    return sorted({item for item in value if isinstance(item, str) and item})
+
+
 def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
     """Return the v2 view of a proposal without trusting missing legacy fields."""
     normalization_risks: set[str] = set()
@@ -131,6 +146,10 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         "algorithm": "sha256",
         "value": raw.get("baseline_sha256", ""),
     }
+    raw_predicted = raw.get("predicted_impact")
+    if "predicted_impact" in raw and not isinstance(raw_predicted, dict):
+        normalization_risks.add("malformed_predicted_impact")
+    predicted = raw_predicted if isinstance(raw_predicted, dict) else {}
     validation = raw.get("validation")
     if not isinstance(validation, list):
         if "validation" in raw:
@@ -195,6 +214,15 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         baseline, "algorithm", normalization_risks, "malformed_baseline_algorithm"
     )
     baseline_value = _string_scalar(baseline, "value", normalization_risks, "malformed_baseline_value")
+    predicted_expected_fixes = _string_list(
+        predicted, "expected_fixes", normalization_risks, "malformed_predicted_expected_fixes"
+    )
+    predicted_at_risk = _string_list(
+        predicted, "at_risk_regressions", normalization_risks, "malformed_predicted_at_risk_regressions"
+    )
+    predicted_rationale = _string_scalar(
+        predicted, "rationale", normalization_risks, "malformed_predicted_rationale"
+    )
     return {
         "schema": SCHEMA_PROPOSAL,
         "source_schema": source_schema,
@@ -215,6 +243,11 @@ def normalize_proposal(raw: dict[str, Any]) -> dict[str, Any]:
         "baseline": {
             "algorithm": baseline_algorithm,
             "value": baseline_value,
+        },
+        "predicted_impact": {
+            "expected_fixes": predicted_expected_fixes,
+            "at_risk_regressions": predicted_at_risk,
+            "rationale": predicted_rationale,
         },
         "validation": sorted({item for item in validation if isinstance(item, str) and item}),
         "risk_reasons": sorted({item for item in risk_reasons if isinstance(item, str) and item}),
@@ -391,6 +424,49 @@ def classify_proposal(raw: dict[str, Any], canonical_root: str | Path) -> dict[s
         "dedup_key": proposal_dedup_key(proposal, root),
         "evidence_key": evidence_key(proposal),
         "delivery_state": proposal["delivery_state"],
+    }
+
+
+def verify_prediction(predicted_impact: dict[str, Any], observed: dict[str, Any]) -> dict[str, Any]:
+    """Grade a stamped prediction against a later observation and return a verdict.
+
+    Closes the falsifiable-contract loop for a proposal: the edit named which
+    cases it expected to fix and which it flagged at risk of regression; a fresh
+    replay reports which cases now pass or fail. The verdict weights regressions
+    above fixes (any observed regression reverts, even when fixes landed), the
+    conservative asymmetry of the reference mechanism (agentic harness
+    engineering, arXiv 2604.25850 verify_manifest.py). Pure and side-effect free;
+    recording the verdict is a separate, explicit step.
+
+    ``observed`` carries the outcome of grading the prediction's named cases:
+    ``passed`` and ``failed`` are id lists from a fresh replay. Ids outside the
+    prediction are ignored.
+    """
+    normalized = normalize_proposal({"predicted_impact": predicted_impact})["predicted_impact"]
+    expected = set(normalized["expected_fixes"])
+    at_risk = set(normalized["at_risk_regressions"])
+    passed = {item for item in observed.get("passed", []) if isinstance(item, str)}
+    failed = {item for item in observed.get("failed", []) if isinstance(item, str)}
+    expected_fixes_verified = expected & passed
+    unverified_expected_fixes = expected - passed - failed
+    still_failing = expected & failed
+    regressions_observed = at_risk & failed
+    false_regression_predictions = at_risk & passed
+    if regressions_observed:
+        verdict = "revert"
+    elif false_regression_predictions and not expected_fixes_verified:
+        verdict = "revert"
+    elif expected_fixes_verified and not regressions_observed:
+        verdict = "keep"
+    else:
+        verdict = "partial"
+    return {
+        "verdict": verdict,
+        "expected_fixes_verified": sorted(expected_fixes_verified),
+        "still_failing": sorted(still_failing),
+        "unverified_expected_fixes": sorted(unverified_expected_fixes),
+        "regressions_observed": sorted(regressions_observed),
+        "false_regression_predictions": sorted(false_regression_predictions),
     }
 
 

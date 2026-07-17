@@ -545,6 +545,16 @@ def review(args: argparse.Namespace) -> dict[str, Any]:
             "ids": evidence_ids,
             "rationale": "Repeated stream-shaped requests were not observed invoking the stream skill.",
         },
+        "predicted_impact": {
+            "expected_fixes": sorted({route for route in by_route if isinstance(route, str) and route}),
+            "at_risk_regressions": [],
+            "rationale": (
+                "Broadening the declared trigger vocabulary should make the missed routes "
+                "resolve to stream; golden_replay guards the correctly-negative cases against "
+                "over-triggering. Verdict is graded later by verify_prediction against a fresh "
+                "route replay of these routes."
+            ),
+        },
         "replay": golden_metrics(),
         "validation": ["golden_replay", "package_tests", "skill_validate"],
         "risk_reasons": [],
