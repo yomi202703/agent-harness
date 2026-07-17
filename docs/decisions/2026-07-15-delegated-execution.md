@@ -55,3 +55,35 @@ plan needed the long brief, and the two-line task needed forty words.
 asking", and now routes here. Removing a skill from the registry leaves its
 symlinks behind in both surfaces; `--retire-legacy` covers only the retired
 Codex location, so the two links were removed by hand.
+
+## 2026-07-17 (yolo re-split as a permission skill; the loop narrows to breadth)
+
+The deferred measurement resolved by use: the owner ran `orchestrate` on real
+work several times and found it very slow. No instrumented numbers this time;
+the qualitative verdict was decisive, and the structural account matches the
+07-15 measurement: a cold worker pays to arrive, the review chain is serial,
+and on sequential single-owner work nothing amortizes those costs. The 07-15
+fix (contract weight) removed the per-dispatch excess but kept sequential and
+single tasks inside the delegation loop, and that is where the remaining cost
+lived.
+
+Two changes, grilled with the owner (tree frozen at
+`skills/orchestrate/_dev/archive/grill/reshape.md`, plan at
+`skills/orchestrate/_dev/plan/reshape.md`):
+
+- `yolo` is its own skill again, but not the Superpowers import: a thin
+  permission mode (main implements directly, no confirmation stops, halt only
+  on irreversible actions or plan holes, end with an e2e check and a faithful
+  report). The sources verdict on `obra/superpowers` stands: nothing of the
+  import returned. The routing sentence above ("`yolo` ... now routes here")
+  is superseded.
+- The loop narrowed to what delegation is for: breadth, parallel-effective
+  independent implementation, and noisy-output work. The forced delegation of
+  sequential/single tasks was deleted. Within the loop the Iron Law still
+  holds (main does not implement worker scope; the 07-15 context-economics
+  rationale is untouched): what changed is which work enters the loop at all.
+  Review weight now scales with the task: a fully-specified mechanical task
+  accepts on main's diff check without a fresh reviewer.
+
+The TODO Deferred item "measure what orchestrate costs on a real run" closed
+into this entry: its trigger (orchestrate runs on real work) fired.

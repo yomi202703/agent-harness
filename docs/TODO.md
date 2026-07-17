@@ -15,4 +15,3 @@
 - P2: Upstream the `tabby-scroll-fix` local fix, one commit (split-chunk escape and double-patch) not on the a-rank remote, so the README clone step reproduces it on a fresh machine, or accept the gap [owner pushes it to a personal fork or decides to drop scroll-fix].
 - P2: Prune a retired skill's symlinks from both surfaces on install, since removing it from the registry leaves them behind and `--retire-legacy` covers only the retired Codex location [owner decides whether retirement should prune automatically].
 - P2: Take a per-user lock around the `~/.claude` writes, since two concurrent installs both write settings.json [owner hits a concurrent install].
-- P2: Measure what `orchestrate` costs on a real run, since the yolo retirement was decided on yolo's measurement and orchestrate's SKILL.md alone [orchestrate runs on real work].

@@ -6,7 +6,7 @@ description: >-
 
 # yolo
 
-"yolo" is a permission word: the agreed goal or plan may be run to the end without asking. This skill fixes what that permission means, so it does not drift between sessions.
+"yolo" is a permission word: the agreed goal or plan may be run to the end without asking.
 
 - Run straight through. Do not stop between steps to ask "continue?" or to re-confirm the plan.
 - Implement in main. Delegation is allowed when parallel breadth genuinely helps, never required; do not spawn workers for sequential work.
