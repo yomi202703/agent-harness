@@ -234,6 +234,77 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertEqual([], prediction["at_risk_regressions"])
         self.assertTrue(prediction["rationale"])
 
+    def test_verify_grades_prediction_from_post_edit_events(self):
+        ops = self.root / "ops"
+        today = dt.date.today().isoformat()
+        events = ops / "90-system" / "harness" / "events" / f"{today}.test.jsonl"
+        events.parent.mkdir(parents=True)
+        rows = [
+            {"skill": "stream", "event": "invoked", "route": "capture", "date": today},
+            {"skill": "stream", "event": "missed_trigger", "route": "resume", "date": today},
+        ]
+        events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        proposal = self.root / "HPR.json"
+        proposal.write_text(
+            json.dumps(
+                {
+                    "id": "HPR-test",
+                    "created_at": f"{today}T00:00:00+00:00",
+                    "target": "skills/stream/SKILL.md",
+                    "action": "replace_text",
+                    "change_type": "skill_trigger_description",
+                    "old_text": "o",
+                    "new_text": "n",
+                    "predicted_impact": {
+                        "expected_fixes": ["capture", "resume"],
+                        "at_risk_regressions": ["wall"],
+                        "rationale": "capture and resume should resolve",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = HARNESS.verify_proposal(
+            argparse.Namespace(ops_home=str(ops), local_root=str(self.root / "local"), proposal=str(proposal), since=None, days=30)
+        )
+        self.assertEqual({"passed": ["capture"], "failed": ["resume"]}, result["observed"])
+        # capture verified, resume still failing but not an at-risk regression: keep, not revert
+        self.assertEqual("keep", result["verdict"])
+        self.assertEqual(["capture"], result["detail"]["expected_fixes_verified"])
+        self.assertEqual(["resume"], result["detail"]["still_failing"])
+        self.assertTrue(Path(result["verdict_path"]).is_file())
+
+    def test_verify_reverts_on_observed_regression(self):
+        ops = self.root / "ops"
+        today = dt.date.today().isoformat()
+        events = ops / "90-system" / "harness" / "events" / f"{today}.test.jsonl"
+        events.parent.mkdir(parents=True)
+        rows = [
+            {"skill": "stream", "event": "invoked", "route": "capture", "date": today},
+            {"skill": "stream", "event": "missed_trigger", "route": "wall", "date": today},
+        ]
+        events.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
+        proposal = self.root / "HPR.json"
+        proposal.write_text(
+            json.dumps(
+                {
+                    "id": "HPR-test",
+                    "created_at": f"{today}T00:00:00+00:00",
+                    "predicted_impact": {
+                        "expected_fixes": ["capture"],
+                        "at_risk_regressions": ["wall"],
+                        "rationale": "capture fixed; wall must not start missing",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        result = HARNESS.verify_proposal(
+            argparse.Namespace(ops_home=str(ops), local_root=str(self.root / "local"), proposal=str(proposal), since=None, days=30)
+        )
+        self.assertEqual("revert", result["verdict"])
+        self.assertEqual(["wall"], result["detail"]["regressions_observed"])
+
 
 class ProposalPolicyTests(unittest.TestCase):
     def setUp(self):

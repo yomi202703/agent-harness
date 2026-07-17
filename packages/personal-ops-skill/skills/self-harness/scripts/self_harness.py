@@ -592,6 +592,65 @@ def evaluate_proposal(args: argparse.Namespace) -> dict[str, Any]:
     return result
 
 
+def route_outcomes_since(ops: Path, since: str, days: int | None) -> dict[str, Any]:
+    """Group post-``since`` stream events by route into fixed versus still-missing.
+
+    A route is fixed when it drew stream invocations and no missed trigger in the
+    window, still-missing when a missed trigger persists, and left unverified (in
+    neither list) when no post-edit evidence names it. This is the observation a
+    stamped prediction is graded against: whether the edit made the missed routes
+    resolve in later trajectories, not whether a deterministic replay changed.
+    """
+    missed: set[str] = set()
+    invoked: set[str] = set()
+    for entry in all_events(ops, days):
+        if entry.get("skill") != "stream":
+            continue
+        if str(entry.get("date") or entry.get("timestamp") or "")[:10] < since:
+            continue
+        route = entry.get("route")
+        if not isinstance(route, str) or not route:
+            continue
+        if entry.get("event") == "missed_trigger":
+            missed.add(route)
+        elif entry.get("event") in {"invoked", "fulfilled"}:
+            invoked.add(route)
+    return {"passed": sorted(invoked - missed), "failed": sorted(missed)}
+
+
+def verify_proposal(args: argparse.Namespace) -> dict[str, Any]:
+    """Grade a proposal's stamped prediction against later trajectory evidence.
+
+    Records a verdict artifact under the harness verdicts directory and never
+    mutates a target or the cryptographic proposal state; the verdict is an
+    observation, not an action.
+    """
+    ops = expand(args.ops_home)
+    raw = read_json(expand(args.proposal), {})
+    policy = proposal_policy_module()
+    normalized = policy.normalize_proposal(raw)
+    predicted = normalized["predicted_impact"]
+    since = args.since or str(raw.get("created_at") or now_iso())[:10]
+    observed = route_outcomes_since(ops, since, args.days)
+    verdict = policy.verify_prediction(predicted, observed)
+    dedup_key = policy.proposal_dedup_key(raw, repo_root())
+    record = {
+        "schema": "self-harness-prediction-verdict/v1",
+        "proposal_id": str(raw.get("id") or ""),
+        "dedup_key": dedup_key,
+        "since": since,
+        "predicted_impact": predicted,
+        "observed": observed,
+        "verdict": verdict["verdict"],
+        "detail": verdict,
+        "created_at": now_iso(),
+    }
+    verdict_path = ops / "90-system" / "harness" / "verdicts" / f"{dedup_key}.json"
+    atomic_json(verdict_path, record)
+    record["verdict_path"] = str(verdict_path)
+    return record
+
+
 def run_validation(target: Path, _proposal: dict[str, Any] | None = None) -> tuple[bool, list[dict[str, Any]]]:
     root = repo_root()
     validator = Path.home() / ".codex" / "skills" / ".system" / "skill-creator" / "scripts" / "quick_validate.py"
@@ -806,6 +865,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("rollback"); add_common(p); p.add_argument("--dedup-key", required=True)
     p = sub.add_parser("deliver-next"); add_common(p); p.add_argument("--canonical-root", default=str(repo_root())); p.add_argument("--proposal-root", default="~/personal-ops/90-system/harness/proposals"); p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("curate"); add_common(p); p.add_argument("--days", type=int, default=30)
+    p = sub.add_parser("verify"); add_common(p); p.add_argument("--proposal", required=True); p.add_argument("--since"); p.add_argument("--days", type=int, default=30)
     p = sub.add_parser("install"); add_common(p)
     p = sub.add_parser("run"); add_common(p)
     p.add_argument("--claude-root", default="~/.claude/projects"); p.add_argument("--codex-root", default="~/.codex/sessions"); p.add_argument("--lookback", type=int, default=3); p.add_argument("--review-days", type=int, default=14); p.add_argument("--threshold", type=int, default=3); p.add_argument("--min-sessions", type=int, default=3)
@@ -824,6 +884,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "rollback": result = rollback(args)
     elif args.command == "deliver-next": result = deliver_next(args)
     elif args.command == "curate": result = curate(args)
+    elif args.command == "verify": result = verify_proposal(args)
     elif args.command == "install": result = install(args)
     elif args.command == "run":
         collected = collect(args)

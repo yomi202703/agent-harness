@@ -20,6 +20,7 @@ python3 scripts/self_harness.py respond --dedup-key SHA256 --response apply
 python3 scripts/self_harness.py respond --dedup-key SHA256 --response observe
 python3 scripts/self_harness.py respond --dedup-key SHA256 --response reject
 python3 scripts/self_harness.py rollback --dedup-key SHA256
+python3 scripts/self_harness.py verify --proposal ~/personal-ops/90-system/harness/proposals/HPR-....json --since 2026-07-18
 python3 scripts/self_harness.py deliver-next
 python3 scripts/self_harness.py curate --days 30
 ```
@@ -27,6 +28,8 @@ python3 scripts/self_harness.py curate --days 30
 `run` incrementally collects Codex and Claude Code traces, derives deterministic routing events, updates usage statistics, and writes proposals only after repeated evidence. `process` is the separate mutation boundary: it applies only a policy-approved safe proposal or emits a private question artifact. `respond --response apply` closes an approved question in the same invocation. The compatibility `apply --proposal` command means explicit approval and immediately processes and applies an executable proposal.
 
 `deliver-next` is the stable Codex automation boundary. It processes only the newest proposal, emits an applied report or one judgment question, records delivery durably, and returns a quiet `no_op` for an absent or already delivered candidate. Read `references/codex-automation.md` before changing its prompt or schedule contract.
+
+`verify` closes the falsifiable-prediction loop. Each proposal stamps a `predicted_impact` at edit time; after the change has run in later trajectories, `verify` grades that prediction against post-edit evidence (per route: fixed when it draws invocations and no missed trigger, still-missing when a missed trigger persists) and writes a `keep|revert|partial` verdict artifact under `90-system/harness/verdicts`. It is an observation, never a mutation: it does not touch a target or the proposal state. Read `references/evaluation-contract.md` for the prediction and verdict contract.
 
 ## Interpret evidence
 
