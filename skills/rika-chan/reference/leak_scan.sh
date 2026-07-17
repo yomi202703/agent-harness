@@ -15,7 +15,11 @@
 #
 # denylist: このディレクトリの .leak-denylist(1行1語・# コメント可・gitignore 必須=それ自体が PII)。
 #   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
-# 出力: カテゴリ別 file:line と、ignore すべき候補への .gitignore 追記案。exit 1 = 巻き込み危険あり。
+# 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
+#   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
+#   exit 1 = 巻き込み危険あり。
+# [STALE-SUPPRESSION](情報のみ・fail にしない): `leak-ok` 行を suppress 無効で再検査し、どの検出器にも
+#   当たらない行を候補として報告する。引用符/backtick 内の `leak-ok`(定義・doc の言及)は対象外。
 #
 # 反肥大 gate: 判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わず「実際に漏れた種別」を確実に殺す。
 
@@ -34,7 +38,7 @@ elif [ "$mode" = "--auto" ]; then
   files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)"
   [ -z "$files" ] && files="$(git ls-files 2>/dev/null)"
 else
-  files="$*"
+  files="$(printf '%s\n' "$@")"   # 明示ファイル群は1行1ファイル("$*" だと space 連結の1行になり全滅する)
 fi
 if [ -z "$files" ]; then
   echo "GATE: pass (走査対象ファイルなし)"; exit 0
@@ -81,6 +85,23 @@ DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|csv|zip|db|sqlite3?)$'
 TEXT_EXT = re.compile(r'\.(md|py|ts|js|tsx|jsx|sh|json|yml|yaml|txt|html|css|toml|cfg|ini|env|example)$', re.I)
 
 hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': []}
+stale = []
+QUOTED_SUPPRESS = re.compile(r"['\"`]" + SUPPRESS + r"['\"`]")
+
+def matches_any(line):
+    for _, rx in SECRET:
+        m = rx.search(line)
+        if m and not PLACEHOLDER_VAL.search(m.group(0)):
+            return True
+    for m in EMAIL.finditer(line):
+        e = m.group(0)
+        if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
+            return True
+    for m in HOME.finditer(line):
+        name = next((g for g in m.groups() if g), '')
+        if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
+            return True
+    return any(t in line for t in deny_terms)
 
 for f in files:
     if not os.path.exists(f):
@@ -103,23 +124,29 @@ for f in files:
         continue
     for i, line in enumerate(lines, 1):
         if SUPPRESS in line:
+            # stale 監査: 抑制が何も抑制していない行は候補として報告(引用符/backtick 内の言及は対象外)
+            if not QUOTED_SUPPRESS.search(line) and not matches_any(line):
+                stale.append(f'{f}:{i}')
             continue
+        # 出力は fingerprint のみ(生の値を印字しない ── 出力自体が transcript へ落ちて再漏洩するため)
         for label, rx in SECRET:
             m = rx.search(line)
             if m and not PLACEHOLDER_VAL.search(m.group(0)):
-                hits['SECRET'].append(f'{f}:{i}  [{label}]  {line.strip()[:90]}')
+                g = m.group(0)
+                hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
         for m in EMAIL.finditer(line):
             e = m.group(0)
             if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
-                hits['EMAIL'].append(f'{f}:{i}  {e}')
+                local, _, dom = e.partition('@')
+                hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
         for m in HOME.finditer(line):
             name = next((g for g in m.groups() if g), '')
             # 実ユーザ名は英数字系のみ ── placeholder 記法(<名>・…・regex 断片 ([^ 等)を弾く
             if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
-                hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0)}')
+                hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
         for t in deny_terms:
             if t in line:
-                hits['DENY'].append(f'{f}:{i}  <denylist: {t}>')
+                hits['DENY'].append(f'{f}:{i}  <denylist: {t[:1]}***({len(t)})>')
 
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
 warn = len(hits['DATAFILE'])
@@ -137,6 +164,13 @@ dump('EMAIL', '個人 email ── placeholder/noreply へ')
 dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
 dump('DATAFILE', 'binary データ ── 実/顧客データでないか確認(問題なら .gitignore へ)')
+
+if stale:
+    print(f'\n[STALE-SUPPRESSION] `leak-ok` が何も抑制していない行(候補・情報のみ・fail にしない)  ({len(stale)})')
+    for h in stale[:25]:
+        print('  ' + h)
+    if len(stale) > 25:
+        print(f'  … 他 {len(stale) - 25} 件')
 
 print()
 if hard:

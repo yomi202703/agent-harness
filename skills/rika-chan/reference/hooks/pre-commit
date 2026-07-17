@@ -17,7 +17,7 @@ done
 sh "$SCAN" --staged || {
   echo ""
   echo "leak-check: commit を中止 ── 上の hit を処置してから再 commit"
-  echo "  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 leak-ok"
+  echo '  redact/placeholder 化・~ へ相対化・実データは .gitignore・既知 FP は行末 `leak-ok`'
   echo "  緊急で通す時のみ: git commit --no-verify"
   exit 1
 }

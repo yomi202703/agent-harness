@@ -15,7 +15,12 @@ rika-chan が commit する前(step 1 の C0・step 6 の締め commit)に必ず
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実/顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 
+## 出力の形(fingerprint のみ)
+- hit 行は file:line + 種別 + fingerprint(len / head の先頭数文字 / 伏せ字)で示し、マッチした生の値(secret 本文・email 全体・実ユーザ名・denylist 語)は印字しない。scan 出力は scrollback や session transcript に落ちるので、印字自体が再漏洩になる。処置は file:line から対象を開いて行う。
+- stale 監査: `leak-ok` を含む行を suppress 無効で再検査し、どの検出器にも当たらない行を [STALE-SUPPRESSION] として情報表示だけで報告する(fail にしない・自動除去しない)。引用符/backtick 内の `leak-ok`(定義や doc の言及)は対象外。候補は grep+読みで判断し、不要な marker は手で外す。
+
 ## 三択の処置(hit が出たら)
+SECRET fail が既に commit/push 済みの内容に当たった時は、下の三択の前に history-rewrite.md へ ── provider で rotate してから履歴を scrub する(rotation だけが攻撃側から不可逆)。
 1. redact / placeholder 化: email→noreply、絶対パス→`~`、実名/会社→placeholder(実値は追跡しないローカル config へ)。
 2. gitignore: 実データ・秘密は「ローカル退避先」を作って gitignore する(例: `_dev/corpus-private/`・`local_defaults.json`)。ファイルは disk に残し追跡だけ外す(`git rm --cached`)。
 3. denylist に追加: 自分固有の語(実名・顧客名)は `.leak-denylist`(gitignore 必須)に足し、以後 DENY で自動検出させる。
