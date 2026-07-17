@@ -7,7 +7,10 @@ def main():
     ap.add_argument("--vault", required=True)
     a = ap.parse_args()
     os.chdir(a.vault)
-    files = [f for f in glob.glob("**/*.md", recursive=True) if os.path.basename(f) != "CLAUDE.md"]
+    # raw/ is the immutable primary layer, not wiki nodes; exclude it from both the
+    # orphan check and the link scan (un-ingested primaries are gc's job, not lint's).
+    files = [f for f in glob.glob("**/*.md", recursive=True)
+             if os.path.basename(f) != "CLAUDE.md" and not f.startswith("raw" + os.sep)]
     paths, bare = set(), set()
     for f in files:
         p = f[:-3]
