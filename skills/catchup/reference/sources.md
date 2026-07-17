@@ -46,5 +46,5 @@ https://news.google.com/rss/search?q={query}&hl=ja&gl=JP&ceid=JP:ja
 
 - 発見プールに足すのは編集スペクトラムの異なる独立社のみ（同系統の重複は収束を水増しするだけ）。
 - 配信ホスト（アグリゲータ）は発見補助に留め、収束カウントには数えない。
-- velocity を測れる火元でも catchup では使わない（zeitgeist の領分）。
+- velocity を測れる火元でも catchup では使わない（velocity 探索は catchup の役ではない）。
 - エンタメ専門火元は足さない。
