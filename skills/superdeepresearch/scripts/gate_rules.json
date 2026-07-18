@@ -3,6 +3,16 @@
   "ttl_hours": 24,
   "rules": [
     {
+      "name": "grounding-claim-violation",
+      "enabled": true,
+      "context": "pre-cycle",
+      "verdict": "switch",
+      "reason": "a positive claim (verdict=confirmed / refute=survived) sits on non-primary grounding: re-ground to pdf/code-read or re-grade to reference before adding coverage. fanout-independent (catches low-inbound nodes the refutation-debt thresholds miss)",
+      "thresholds": {
+        "grounding_claim_violation": 1
+      }
+    },
+    {
       "name": "refutation-debt",
       "enabled": true,
       "verdict": "switch",
@@ -32,6 +42,7 @@
         "assumption_risk": 1,
         "missing_grounding": 1,
         "unrefuted_load_bearing": 1,
+        "grounding_claim_violation": 1,
         "unlocalized": 1
       }
     },

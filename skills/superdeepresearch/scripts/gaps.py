@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """frontier gap report for a superdeepresearch vault.
-Emits JSON: orphans, single-inbound nodes, sources missing verdict, stale nodes.
+Emits JSON: orphans, single-inbound nodes, sources missing verdict, stale nodes,
+assumption_risk, missing_grounding, unrefuted_load_bearing, grounding_claim_violation
+(fanout-independent: positive claim on non-primary grounding), refute_missing_provenance
+(settled refute with no refute_by), unlocalized, yield_by_via.
 Usage: gaps.py --vault PATH [--today YYYY-MM-DD]
 """
 import os, re, glob, json, argparse, datetime
@@ -43,11 +46,12 @@ def main():
 
     orphans, single, missing_verdict, stale = [], [], [], []
     assumption_risk, missing_grounding, unrefuted_lb, unlocalized = [], [], [], []
+    grounding_claim_violation, refute_missing_provenance = [], []
     yield_by_via = {}  # 生成源別の収率(yield-aware 配分の入力)
     for f in files:
         b = os.path.basename(f)[:-3]
-        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions"):
-            continue  # generated / governance docs, not wiki nodes
+        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions", "dictionary"):
+            continue  # generated / governance / definition-layer docs, not wiki nodes
         fm = frontmatter(f)
         typ = fm.get("type", "")
         n = inbound.get(b, 0)
@@ -80,6 +84,26 @@ def main():
             vd = fm.get("verdict", "").strip().lower()
             if n >= 2 and not rf and vd not in ("reference", "context", "在圏外", "n/a"):
                 unrefuted_lb.append({"file": f, "inbound": n, "verdict": vd or "(none)"})
+            # fanout-INDEPENDENT claim/grounding invariant (does NOT gate on inbound):
+            # a POSITIVE claim is legitimate only on primary-strength grounding.
+            #   verdict=confirmed on non-primary grounding → promotion-gate violation
+            #     (no confirmed / load-bearing from an abstract), regardless of fanout.
+            #   refute=survived on non-primary grounding → mechanically impossible
+            #     (a refutation pass cannot be *survived* on an abstract).
+            # The n>=2 gates above miss low-fanout nodes; this one does not ── that is
+            # exactly the hole a confirmed+survived abstract node at inbound<2 slips through.
+            strong_g = g.startswith("pdf") or g == "code-read"
+            if not strong_g and (vd == "confirmed" or rf == "survived"):
+                claims = [c for c, on in (("verdict=confirmed", vd == "confirmed"),
+                                          ("refute=survived", rf == "survived")) if on]
+                grounding_claim_violation.append(
+                    {"file": f, "grounding": g or "(none)", "claim": "+".join(claims), "inbound": n})
+            # phase-close audit: a settled refute (survived/weakened/refuted) must record
+            # WHICH separate executor settled it (refute_by), else a self-stamp and a
+            # separate-executor verdict are indistinguishable after the fact. Forward
+            # requirement; legacy nodes surface here as backfill (reported, not a switch).
+            if rf in ("survived", "weakened", "refuted") and not fm.get("refute_by", "").strip():
+                refute_missing_provenance.append({"file": f, "refute": rf, "inbound": n})
             # 一次取得の規律: ingest = ローカル化(無条件必須)。localization が pdf-saved:/cloned:
             # で始まらない source(未設定・空・unavailable:)は原典が手元に無い = 未ローカル。
             # load-bearing(inbound 大)ほど上に出す。unavailable は例外だが load-bearing 不可なので surface。
@@ -100,6 +124,8 @@ def main():
     missing_grounding.sort(key=lambda x: -x["inbound"])
     unrefuted_lb.sort(key=lambda x: -x["inbound"])
     unlocalized.sort(key=lambda x: -x["inbound"])
+    grounding_claim_violation.sort(key=lambda x: -x["inbound"])
+    refute_missing_provenance.sort(key=lambda x: -x["inbound"])
     report = {
         "vault": a.vault,
         "today": today.isoformat(),
@@ -110,6 +136,8 @@ def main():
         "assumption_risk": assumption_risk[:20],
         "missing_grounding": missing_grounding[:20],
         "unrefuted_load_bearing": unrefuted_lb[:20],
+        "grounding_claim_violation": grounding_claim_violation[:20],
+        "refute_missing_provenance": refute_missing_provenance[:20],
         "unlocalized": unlocalized[:20],
         "yield_by_via": yield_by_via,
         "frontier_size": len(orphans) + len(single) + len(missing_verdict) + len(stale),

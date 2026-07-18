@@ -68,6 +68,8 @@ def collect_signals(vault):
     g = json.loads(out.stdout)
     sig = {
         "unrefuted_load_bearing": len(g.get("unrefuted_load_bearing", [])),
+        "grounding_claim_violation": len(g.get("grounding_claim_violation", [])),
+        "refute_missing_provenance": len(g.get("refute_missing_provenance", [])),
         "assumption_risk": len(g.get("assumption_risk", [])),
         "missing_grounding": len(g.get("missing_grounding", [])),
         "unlocalized": len(g.get("unlocalized", [])),
@@ -123,6 +125,18 @@ def _rule_refutation_debt(sig, th):
     return fired, ev
 
 
+def _rule_grounding_claim_violation(sig, th):
+    # fires if any listed signal meets its threshold (same shape as the guard).
+    # a positive claim on non-primary grounding is a doctrine violation independent
+    # of fanout ── switch to re-grounding/re-grading before adding coverage.
+    ev, fired = [], False
+    for k, lim in th.items():
+        if sig.get(k, 0) >= lim:
+            fired = True
+            ev.append(f"{k}={sig.get(k, 0)} >= {lim}")
+    return fired, ev
+
+
 def _rule_converged(sig, th):
     lim_f = th.get("frontier_size", 0)
     lim_s = th.get("stale", 0)
@@ -146,6 +160,7 @@ def _rule_default(sig, th):
 
 
 CONDITIONS = {
+    "grounding-claim-violation": _rule_grounding_claim_violation,
     "refutation-debt": _rule_refutation_debt,
     "converged": _rule_converged,
     "pre-conclusion-guard": _rule_pre_conclusion_guard,

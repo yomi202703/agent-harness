@@ -1,6 +1,20 @@
 #!/usr/bin/env python3
-"""dead-link + orphan lint for a superdeepresearch vault. Usage: lint.py --vault PATH"""
+"""dead-link + orphan lint for a superdeepresearch vault. Usage: lint.py --vault PATH
+
+Also a phase-close hygiene check: a source carrying a settled refute
+(survived/weakened/refuted) must record refute_by (which separate executor settled
+it), so a self-stamp and a separate-executor verdict are auditable apart. Missing
+provenance is surfaced (and counts toward the nonzero exit), not silently accepted."""
 import os, re, glob, sys, argparse
+
+def _fm_field(text, key):
+    m = re.search(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return ""
+    # [ \t]* (not \s*) so an empty value does not let the match cross the newline
+    # and capture the NEXT field's line (e.g. empty refute_by grabbing localization).
+    mm = re.search(r"^%s:[ \t]*(.*)$" % re.escape(key), m.group(1), re.M)
+    return mm.group(1).strip() if mm else ""
 
 def main():
     ap = argparse.ArgumentParser()
@@ -33,16 +47,27 @@ def main():
     orphans = []
     for f in files:
         b = os.path.basename(f)[:-3]
-        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions"):
-            continue  # generated / governance docs, not wiki nodes
+        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions", "dictionary"):
+            continue  # generated / governance / definition-layer docs, not wiki nodes
         if b not in inbound:
             orphans.append(f)
+    # phase-close hygiene: a settled refute must carry refute_by (separate-executor provenance).
+    refute_no_provenance = []
+    for f in files:
+        b = os.path.basename(f)[:-3]
+        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions", "dictionary"):
+            continue
+        text = open(f, encoding="utf-8").read()
+        rf = _fm_field(text, "refute").lower()
+        if rf in ("survived", "weakened", "refuted") and not _fm_field(text, "refute_by"):
+            refute_no_provenance.append(f)
     total_edges = sum(len(v) for v in targets.values())
     print("pages:", len(files))
     print("wikilink kinds:", len(targets), "/ edges:", total_edges)
     print("unresolved:", sorted(set(unresolved)) or "none")
     print("orphans:", sorted(orphans) or "none")
-    return 1 if (unresolved or orphans) else 0
+    print("refute_no_provenance:", sorted(refute_no_provenance) or "none")
+    return 1 if (unresolved or orphans or refute_no_provenance) else 0
 
 if __name__ == "__main__":
     sys.exit(main())
