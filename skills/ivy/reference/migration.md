@@ -4,7 +4,7 @@ logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由
 
 ## 何が変わったか
 - 旧: 縦一列の流れ図・ノードと矢印・ピン注釈(旧 templates/logic.html の抽象図)。初代の濃紺報告様式(navy ヘッダ)も 2026-07-10 に退役した ── 移行先は常に現行見本。
-- 新: 一見性の読める資料 ── editorial(白シート・文字階層・kicker/lead/sec/callout・見本 templates/view-editorial.html。会議用は view-deck.html)。方法論は reference/logic-genre.md、部品・原則・禁則は reference/design.md。
+- 新: 一見性の読める資料 ── editorial(白シート・文字階層・kicker/lead/sec/callout・見本 templates/view-editorial.html。会議用は view-deck.html)。中身の契約は reference/strike-mechanism.md、様式・部品・禁則は reference/design.md + house style。
 
 ## 1枚を移す手順
 1. 見本 templates/view-editorial.html(会議用は view-deck.html)をコピーし、対象の中身(見出し・流れのステップ・一本トレース・callout)に差し替える。CSS の token/部品と末尾の刺し層 script は触らない。

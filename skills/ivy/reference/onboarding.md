@@ -1,6 +1,6 @@
 # 新規 repo を Ivy に載せる
 
-各 repo の main が、最初の view を焼いて `localhost:8090` の workbench に載せる時に使う。定常運用は `aggregation.md`、genre は各 doctrine、刺し loop は `strike-mechanism.md` を開く。
+各 repo の main が、最初の view を焼いて `localhost:8090` の workbench に載せる時に使う。定常運用は `aggregation.md`、様式は `design.md`、中身と刺し loop は `strike-mechanism.md` を開く。
 
 ## 前提
 

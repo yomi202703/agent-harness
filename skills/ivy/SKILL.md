@@ -1,6 +1,6 @@
 ---
 name: ivy
-description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・全 repo の view server を lsof で集約。端末は持たない ── AI の作業場は外部エミュレーター。app 本体は独立 repo ~/Projects/ivy ── この skill は方法論(doctrine + 焼く道具)。
+description: 人の意思決定面。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。端末は持たない ── AI の作業場は外部エミュレーター。app 本体は独立 repo ~/Projects/ivy ── この skill は方法論(doctrine + 焼く道具)。
 ---
 
 Ivy は人の意思決定面。人の操作は「view を開く・刺す」と、IDE としてのファイル編集。刺しは押し付けでなく引き取り(pull)── 刺した瞬間にファイルへ焼かれ、人が端末(外部エミュレーター)に居る claude に「刺した」と言う。実装を worker へ配る仕事は main の AI が native subagent で行う。
@@ -12,8 +12,8 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
 - 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→集約確認)→ reference/onboarding.md
 - 決めごとを少数の問いで詰め、推奨つきの実装計画へ落とす → 独立 skill `skills/grill/`(md 出力・`_dev/grill/`)。reference/grill-genre.md は接続先だけを示す pointer。
-- いま動く仕組みを1枚の図にする(実構造の図法・逐語プロンプト・平易語)→ reference/logic-genre.md
-- 判定結果を1ページにする(html 問い木に判定の傾向を gate 化して載せる)→ 作法は暫定で reference/grill-genre.md の「問い木の作法」節(review-genre.md 凍結まで)・配信は reference/strike-mechanism.md
+- いま動く仕組みを1枚の資料にする(logic)→ 様式は house style + reference/design.md、中身の契約と焼き/刺しは reference/strike-mechanism.md
+- 判定結果を1ページにする(review・html 問い木に判定を gate 化)→ 問い木の型は独立 skill `skills/grill/`、配信は reference/strike-mechanism.md
 - 配信・刺し・畳み・3点検証(全 genre 共通)→ reference/strike-mechanism.md
 - 全 repo の view server を lsof で寄せる(scan・ポート規約・gen_ok)→ reference/aggregation.md
 - API 契約の一次記述 → `~/Projects/ivy/templates/ivy-serve.py` 冒頭コメント。器の確定設計 → 同 repo の _dev/architecture.md。判断の経緯 → 同 repo の _dev/decisions.md。
@@ -24,7 +24,7 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - 刺すと即 strikes ファイルへ焼かれる ── 送信ボタンは無い。左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーで、× で消すとファイルへ書き戻る。画像等を渡す時は端末の claude にパスを言うか、ツリーへ D&D して取り込む。
 - 実行キューの真実は `_dev/TODO.md`、作る前に決める問いの深掘りは独立 skill grill の `_dev/grill/` へ置く。owner は ivy の IDE で md を直接開いて刺す/編集する。
 - 生成促しで起きたら: その場で焼かず、相手 repo の TODO(_dev/TODO.md 等)に1行起票する。
-- 起こす層は持たない ── watcher も poll も presence も宛先解決も無い。session 頭で非空の strikes を一瞥するのが唯一の拾い所。agent の返答面は owner が使う外部エミュレーターの claude 端末そのもの。
+- 起こす層は持たない ── 刺しは pull で、session 頭で非空の strikes を一瞥するのが唯一の拾い所。agent の返答面は owner が使う外部エミュレーターの claude 端末そのもの。
 
 ## 実装の配り方
 - native subagentへ配り、同時writeが衝突する時だけworktree isolationを使う。利用するmodelは明示し、判断を含む仕事には高推論のmodelを使う。
