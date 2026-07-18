@@ -359,11 +359,12 @@ events = ["Stop"]
         location = self.repo / "skills" / "demo" / "SKILL.md"
         executable.write_text(
             "#!/usr/bin/env python3\n"
-            "import json, os, sys\n"
+            "import json, os, stat, sys\n"
             "assert os.environ.get('OPENCODE_DISABLE_CLAUDE_CODE_SKILLS') == '1'\n"
             "if sys.argv[1:] == ['--version']:\n"
             " print('1.18.3')\n"
             "elif sys.argv[1:] == ['debug', 'skill']:\n"
+            " assert stat.S_ISREG(os.fstat(sys.stdout.fileno()).st_mode)\n"
             f" print(json.dumps([{{'name':'demo','location':{str(location)!r}}}]))\n"
             "elif sys.argv[1:] == ['debug', 'config']:\n"
             " print(json.dumps({'ok': True}))\n"

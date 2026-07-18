@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import tomllib
 import uuid
 from dataclasses import dataclass
@@ -848,19 +849,26 @@ class HarnessManager:
         )
         if version.returncode:
             failures.append("opencode --version failed")
-        skills = subprocess.run(
-            [executable, "debug", "skill"],
-            text=True,
-            capture_output=True,
-            check=False,
-            timeout=20,
-            env=environment,
-        )
+        # OpenCode 1.18.3 can exit before Bun flushes a large JSON catalog to a
+        # pipe. A regular file preserves the complete output while retaining
+        # stderr separately for diagnostics.
+        with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as skill_stdout:
+            skills = subprocess.run(
+                [executable, "debug", "skill"],
+                text=True,
+                stdout=skill_stdout,
+                stderr=subprocess.PIPE,
+                check=False,
+                timeout=20,
+                env=environment,
+            )
+            skill_stdout.seek(0)
+            skills_text = skill_stdout.read()
         if skills.returncode:
             failures.append("opencode debug skill failed")
         else:
             try:
-                payload = json.loads(skills.stdout)
+                payload = json.loads(skills_text)
                 records = (
                     payload.get("skills", []) if isinstance(payload, dict) else payload
                 )
