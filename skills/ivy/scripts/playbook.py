@@ -11,7 +11,7 @@ REF = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 PLAYBOOKS = {
     "logic":       ("logic-genre.md",    "いま動く仕組みを1枚の報告様式にする(実構造・逐語プロンプト・平易語)"),
-    "design":      ("design.md",         "読む面の様式ハーネス(template 選び・部品 kit・原則・禁則台帳)── view を焼く前に読む"),
+    "design":      ("design.md",         "読む面の様式ハーネス(template 選び・部品 kit・ivy 固有 enactment)── 原則/禁則台帳は house style visual-design.md ── view を焼く前に読む"),
     "strike":      ("strike-mechanism.md", "配信・刺し(pull)・畳み・3点検証(全 genre 共通の仕組み)"),
     "aggregation": ("aggregation.md",    "全 repo の view server を lsof で1画面に寄せる(scan・ポート規約)"),
     "migration":   ("migration.md",      "旧様式の view を報告様式へ1枚ずつ移行する手順"),
