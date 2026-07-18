@@ -25,6 +25,7 @@ main は指揮者であり実装者ではない。ゴールを task graph にし
 - 一workerには一つの明確なtaskを渡す。下限人数を設けず、意味のない細分化をしない。
 - 同じfileを触るtask、依存するtaskは順に実行する。独立したread-only調査・reviewは並列化する。
 - 同時writeが衝突する時だけAgent toolのnative worktree isolationを使う。共有worktreeではwriterを一人にする。
+- worktreeは使い捨てのsandboxとして扱う: workerのapproachが外れたらmain branchでなくそのworktreeを捨てる(native worktreeは未変更なら自動回収)。捨てる前提だから、外れても本筋を汚さない。
 - 利用可能枠を埋め切らず、mainの回収とreview用の余地を残す。
 
 ## Dispatch contract
