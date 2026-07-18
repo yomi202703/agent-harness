@@ -1,12 +1,12 @@
 ---
 name: ivy
-description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・全 repo の view server を lsof で集約。端末は持たない(退役 2026-07-17)── AI の作業場は外部エミュレーター。app 本体は独立 repo ~/Projects/ivy(2026-07-17 独立)── この skill は方法論(doctrine + 焼く道具)。
+description: 人の意思決定面を1窓(localhost:8090)に集めた常駐 workbench 兼 IDE。agent が焼いた view を人がページ上で刺すと即 strikes ファイルへ焼かれ、人が端末(外部エミュレーター)の claude に「刺した」と言って畳ませる pull 会話(html genre = logic〔いま動く仕組みの図〕/ review〔判定結果の一覧〕。作る前に決める問い木の grill は独立 skill〔md 出力〕へ分離)。ファイル編集(Monaco)・全 repo の view server を lsof で集約。端末は持たない ── AI の作業場は外部エミュレーター。app 本体は独立 repo ~/Projects/ivy ── この skill は方法論(doctrine + 焼く道具)。
 ---
 
 Ivy は人の意思決定面。人の操作は「view を開く・刺す」と、IDE としてのファイル編集。刺しは押し付けでなく引き取り(pull)── 刺した瞬間にファイルへ焼かれ、人が端末(外部エミュレーター)に居る claude に「刺した」と言う。実装を worker へ配る仕事は main の AI が native subagent で行う。
 
 ## 起動
-- `sh ~/Projects/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。app 本体(server・templates・tests・.ivy)は独立 repo `~/Projects/ivy`(2026-07-17 独立)── この skill は方法論(doctrine + 焼く道具)だけを持つ。
+- `sh ~/Projects/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。app 本体(server・templates・tests・.ivy)は独立 repo `~/Projects/ivy` ── この skill は方法論(doctrine + 焼く道具)だけを持つ。
 
 ## genre と参照(必要な時に開く)
 - 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
@@ -19,7 +19,7 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - API 契約の一次記述 → `~/Projects/ivy/templates/ivy-serve.py` 冒頭コメント。器の確定設計 → 同 repo の _dev/architecture.md。判断の経緯 → 同 repo の _dev/decisions.md。
 
 ## 注記画面(人が刺す面)
-- 形: 左 explorer は docked・既定表示(⌘B 開閉・左上は ☰ 1本 ── Finder フォルダ選択ボタンは 2026-07-16 撤去、ツリーは常に HOME 根)。logic/review view とファイルは中央タブで開く。中央タブは二分木で、ドラッグの5ゾーン(中央=合流・上下左右=分割)により移動・分割できる。annotate は全画面で開く。
+- 形: 左 explorer は docked・既定表示(⌘B 開閉・左上は ☰ 1本 ── ツリーは常に HOME 根)。logic/review view とファイルは中央タブで開く。中央タブは二分木で、ドラッグの5ゾーン(中央=合流・上下左右=分割)により移動・分割できる。annotate は全画面で開く。
 - 中タブの xlsx は見た目最忠実の readonly 1画面。LibreOffice で print 矯正 PDF 化(変換前に worksheet XML へ グリッド線+行番号/列名ヘッダ+幅フィット を注入・force_print_layout)→ poppler(pdftoppm)で各ページを PNG 化し、workbench が <img width:100%> で縦に積む(/api/xlsximg)。<img> なのでブラウザ PDF viewer の fit 依存を排し確実にペイン幅へ同期する(#view=FitH を無視する viewer 対策)。fallback は自動: poppler 不在 → PDF iframe(#view=FitH)、soffice 不在 → HTML グリッド(/api/xlsx→renderGridTable)。いずれも読取専用。
 - 刺すと即 strikes ファイルへ焼かれる ── 送信ボタンは無い。左下の pill は「焼いた=claude がまだ畳んでいない刺し」の現物ミラーで、× で消すとファイルへ書き戻る。画像等を渡す時は端末の claude にパスを言うか、ツリーへ D&D して取り込む。
 - 実行キューの真実は `_dev/TODO.md`、作る前に決める問いの深掘りは独立 skill grill の `_dev/grill/` へ置く。owner は ivy の IDE で md を直接開いて刺す/編集する。
@@ -44,4 +44,4 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - 読む面(view)の design token+基礎様式も canonical 単一ソース `~/Projects/ivy/templates/view-style.css` ── <!-- ivy:view-style --> マーカーへ rebake(app repo の scripts/rebake.py)が焼き込む(strike-layer と同型・手写しコピー禁止・詳細 reference/view-style.md)。読む面の禁則は機械可読 registry 同 repo の templates/view-rules.json(rebake 步6 の検証層が data-style 宣言 view の page CSS に照合・詳細 reference/design.md)。
 - 生成状態(*.seen.html / *.layout.json / attachments)は version control に入れない(.gitignore 済み)。
 - genre は後から型を足せる第一級の拡張枠。新規 view の名前は `<repo>-<genre>-<yyyymmdd>`。既存 live view のファイル名は識別子 ── 改名しない。
-- ivy は単体完結する ── 他 skill を実行時に参照しない。外部口は claude CLI だけ。外部を使う所: AI の端末 = 外部エミュレーターの claude(ivy は端末を持たない・退役 2026-07-17)、worker = native subagent。刺し loop は自前の pull。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。
+- ivy は単体完結する ── 他 skill を実行時に参照しない。外部口は claude CLI だけ。外部を使う所: AI の端末 = 外部エミュレーターの claude(ivy は端末を持たない)、worker = native subagent。刺し loop は自前の pull。外部 repo の view は各 repo の server が配信し、ivy は lsof 集約で載せる。

@@ -22,10 +22,10 @@ description: >-
    低遅延の源(新着 arxiv〔cs.AI/SE/CL/MA/HC〕・作成が新しい GitHub repo・watchlist の release)を新着順に集め candidates.json を上書き、digest を stdout に出す。
 
 2. 良さ判定(複数 agent・難所)── 2段。star 数やトレンドを根拠にしない。
-   段の切り方は merit でなく領域。要旨で答えられるのは「どの領域の話か」までで、「機構が本物か」は要旨に書かれない(著者の自己申告だから)。人気順を捨てながら要旨で絞るのは、代理指標を別の代理指標に替えただけ ── 実測 2026-07-16(decisions/2026-07-16-graft-abstract-triage)。
-   - 段2a 入口の routing(安い・要旨で可・sonnet): candidates.json を agent に読ませ、段2b(全文/clone)へ回す先を決める。件数を絞る枠は設けない。この段で merit を判定させない ── 「機構が弱い」「新規性が薄い」を理由に落とすのは段2b の仕事で、ここでそれをやると一次資料を一度も見ないまま捨てる(実測 2026-07-16: 要旨で落とした arxiv 69件を全文で読み直すと 27件が短リスト水準=取りこぼし 39%)。
+   段の切り方は merit でなく領域。要旨で答えられるのは「どの領域の話か」までで、「機構が本物か」は要旨に書かれない(著者の自己申告だから)。人気順を捨てながら要旨で絞るのは、代理指標を別の代理指標に替えただけ。
+   - 段2a 入口の routing(安い・要旨で可・sonnet): candidates.json を agent に読ませ、段2b(全文/clone)へ回す先を決める。件数を絞る枠は設けない。この段で merit を判定させない ── 「機構が弱い」「新規性が薄い」を理由に落とすのは段2b の仕事で、ここでそれをやると一次資料を一度も見ないまま捨てる。
      - 源によって切り口が違う。要旨で答えられる問いだけを当てる。
-     - arxiv: 領域で切る ──「(a) AI 開発ツール/agent 設計 (b) design/UI 制作 のどちらかの話か」。落とすのは領域外だけ(特定応用ドメインの成果報告〔医療・交通・音声・推薦・材料など〕・survey)。領域の判定は要旨でできる(実測: reject 42件が全件領域外で、領域内と判定した 27件は全件が短リスト水準)。迷ったら通す。
+     - arxiv: 領域で切る ──「(a) AI 開発ツール/agent 設計 (b) design/UI 制作 のどちらかの話か」。落とすのは領域外だけ(特定応用ドメインの成果報告〔医療・交通・音声・推薦・材料など〕・survey)。領域の判定は要旨でできる。迷ったら通す。
      - GitHub: 領域では切れない ── GH_QUERIES が既に領域で引いているので候補はほぼ全件が領域内。切るのは「機構の主張があるか」── ポートフォリオ・デモ・チュートリアル集・awesome リスト・単なるラッパは README を読めば分かる。「機構が本物か」は問わない。README は宣伝面なので盛る方向(偽陽性)へ倒れ、それは段2b の clone が殺す(実測 6/6 が overclaim)。
      - 材料は extra を読む(arxiv=abstract 全文 / GitHub=readme + description / release=changelog)。star は候補に載せない ── 並べ替えに使わないだけでは足りず、judge の目の前に数字を置けば引きずられる。
    - 段2b 一次資料で確定(質の芯・deep-strict・opus): 段2a を通った全件を、実物の全文を読んで判定する。要旨だけで結論しない。
@@ -70,7 +70,7 @@ radar の上位で「深く取り込む価値あり」と判断した hit だけ
 - transcript を一次資料に、上のワークショップを回す(DESIGN-OPINIONS.md を taste rubric に読み、ivy/env への適用ブリーフ)。浅い/宣伝的な動画は「採用なし+一言」で畳む ── 見ないで済ませるのが値。
 
 ## 定期化(Phase 5・忘れて遅れないため)
-「遅れない」は継続前提。気が向いた時だけ回すと忘れる。定期化は無人実行でなく staleness 通知で実装済み(2026-07-18): SessionStart hook(harness `harness/hooks/lag_sense.py`)が radar ログの最終日付を見て、7日を超えて古いと全セッションの開始時に「stale ── /graft を回せ」を出す(docs/traces.md の sense 側。deposit = radar ログ自身)。無人 headless 実行(launchd + `claude -p`)は owner が無人トークン消費を許可した時の escalation。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
+「遅れない」は継続前提。気が向いた時だけ回すと忘れる。定期化は無人実行でなく staleness 通知: SessionStart hook(harness `harness/hooks/lag_sense.py`)が radar ログの最終日付を見て、7日を超えて古いと全セッションの開始時に「stale ── /graft を回せ」を出す(docs/traces.md の sense 側。deposit = radar ログ自身)。無人 headless 実行(launchd + `claude -p`)は owner が無人トークン消費を許可した時の escalation。前回からの新着だけ見たい時は candidates.json の generated_at 以降で絞る。
 
 ## 触ってはいけない線
 - 人気順の源を主軸にしない(それが遅さの原因)。star/トレンド順で並べ替えない。

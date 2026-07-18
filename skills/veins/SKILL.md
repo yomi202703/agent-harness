@@ -53,7 +53,7 @@ The loop is a pyramid: sonnet classifies wide and cheap and leaves a report on e
 Do not run opus on every stage. The value split is sharp, and the pyramid keeps it honest.
 
 - Wide classification (which candidates are off-domain drift vs plausible) is cheap: that is sonnet work. A queue carries a real share of plainly off-domain material (finance, news, hardware, music); reading those with opus is wasted spend.
-- The report tier is also sonnet: every pass deserves a retelling ("few passed videos are truly wasteful" - owner, 2026-07-17), but a retelling does not need deep synthesis. Cheap, parallel, no shared-page writes.
+- The report tier is also sonnet: every pass deserves a retelling, but a retelling does not need deep synthesis. Cheap, parallel, no shared-page writes.
 - Deep synthesis (the cross-video entity/concept compounding) and consolidation are where opus earns its keep. That plus the curation page is the actual product.
 - main is the boundary and holds the trade: widening the opus set buys faster wiki compounding at higher cost; narrowing saves cost but slows compounding. Main decides per run how wide to go, and confirms the sonnet pass before any opus spend.
 
