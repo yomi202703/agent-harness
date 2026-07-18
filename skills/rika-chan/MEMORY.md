@@ -11,6 +11,9 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## governance
 
+- `packages/personal-ops-skill` は自前の四役を持つ(`docs/STATUS.md`・`docs/TODO.md`・`docs/decisions/` ── 日付トピックファイル)。self-harness/stream/self-model/pattern-coach を触った doc-sync はこの package 台帳に書く。harness 直下の `docs/decisions/` ではない。2026-07-18、self-harness の prediction-stamp 採用をここへ記録し STATUS の test 数(133→146)を現況化した。
+- skill-shape の自著リスク実例(2026-07-18): 自分が書いた reference doc(evaluation-contract.md)に arXiv provenance を入れていた。runtime 読込 doc は前向き声・WHY≤1節なので出典は maintenance 側(vault/decisions)に置き doc からは外す。変更行を記憶でなく読み直して捕まえる Ship gate が効いた。
+
 - Ivyの四役は独立repoの `~/Projects/ivy/_dev/` 配下(gitignore・on-disk運用 ── STATUS/TODO/architectureを掃除してもgit statusに出ない)。bugs/とnarrative/はtracked。問い木は `_dev/grill/`、settled planは `_dev/plan/`、決着した木は `_dev/archive/grill/`。
 - root直下のgrill pathを現行pathと誤認しない。
 - ただしharness自身の四役は別物で `docs/`(STATUS/TODO/decisions/)、問い木はroot直下の `_dev/grill/`。上の行はIvyの話で、rootのgrillはharnessにとっては現行パス。総合走行でここを読まないとownerの未決を踏む。2026-07-15、`_dev/grill/anywhere-agents-absorption.md` が自分のADRの事実誤認を名指ししていた。
