@@ -1,6 +1,6 @@
 # Parallel sessions on ~/.claude
 
-Conditional detail pulled out of the global CLAUDE.md core. Read this when editing files under `~/.claude` (a live, shared working tree more than one session may edit at once).
+Conditional detail from the global working preferences. Read this when editing files under `~/.claude` (a live, shared working tree more than one session may edit at once).
 
 Do not worktree it: the runtime reads the fixed path, so a worktree is never live. Coordinate in place instead.
 

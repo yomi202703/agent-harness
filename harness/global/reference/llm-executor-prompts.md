@@ -1,6 +1,6 @@
 # Writing prompts for LLM executors
 
-Conditional detail pulled out of the global CLAUDE.md core. Read this when authoring or editing a prompt that an LLM will execute (judge, extract, classify, etc.).
+Conditional detail from the global working preferences. Read this when authoring or editing a prompt that an LLM will execute (judge, extract, classify, etc.).
 
 Four rules:
 

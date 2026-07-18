@@ -2,7 +2,7 @@
 
 These apply across every repository. A repo's own CLAUDE.md adds repo-specific detail and overrides these where they conflict.
 
-Conditional detail that only some sessions need lives in `reference/` next to this file (at `harness/global/reference/` in agent-harness, adjacent to this file's symlink target). Read a reference doc when its topic is in play; it is deliberately not injected every session.
+Conditional detail that only some sessions need lives in agent-harness `harness/global/reference/`. Read a reference doc when its topic is in play; it is deliberately not injected every session (the same path resolves for both the Claude and Codex surfaces, which render from this one file).
 
 ## Output style
 
@@ -43,7 +43,9 @@ At the start of each session, orient from the repo's governance docs, read-only 
 
 ## Conditional detail (read the reference doc when the topic is in play)
 
-- Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `reference/handoff-pickup.md`.
-- Human-facing view layer (ivy) and maintenance-skill dispatch (rika-chan, teardown): `reference/ivy-and-maintenance.md`.
-- Writing prompts for LLM executors (judge, extract, classify): `reference/llm-executor-prompts.md`.
-- Parallel sessions editing `~/.claude` as one shared tree: `reference/parallel-claude-sessions.md`.
+All under agent-harness `harness/global/reference/`:
+
+- Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
+- Human-facing view layer (ivy) and maintenance-skill dispatch (rika-chan, teardown): `ivy-and-maintenance.md`.
+- Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.
+- Parallel sessions editing `~/.claude` as one shared tree: `parallel-claude-sessions.md`.

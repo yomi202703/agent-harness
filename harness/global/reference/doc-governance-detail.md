@@ -1,6 +1,6 @@
 # Documentation governance: optional roles and finer rules
 
-Conditional detail pulled out of the global CLAUDE.md core. The four core roles (TODO, STATUS, decisions, archive) stay in the global doc; read this when a repo needs an optional role, when a decisions ledger grows large enough to split, or when you need the "won't do" lookup rule.
+Conditional detail from the global working preferences. The four core roles (TODO, STATUS, decisions, archive) stay in the global doc; read this when a repo needs an optional role, when a decisions ledger grows large enough to split, or when you need the "won't do" lookup rule.
 
 ## decisions ledger split (once large)
 

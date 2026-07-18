@@ -1,6 +1,6 @@
 # Human-facing view layer (ivy) and maintenance-skill dispatch
 
-Conditional detail pulled out of the global CLAUDE.md core. Read this when a repo has a `.ivy/` workspace, or when running a repo-maintenance skill (rika-chan, teardown, and the like). Additive to the four-role governance; the full ivy method lives in the ivy skill (SKILL.md + reference/).
+Conditional detail from the global working preferences. Read this when a repo has a `.ivy/` workspace, or when running a repo-maintenance skill (rika-chan, teardown, and the like). Additive to the four-role governance; the full ivy method lives in the ivy skill (SKILL.md + reference/).
 
 ## ivy view layer (global constants)
 

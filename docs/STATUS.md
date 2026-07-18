@@ -6,6 +6,7 @@
 
 - Exact Claude global guidance, seven typed agents, and twenty-eight skills are shared with Codex through generated adapters.
 - Global guidance carries a forward-only language policy (2026-07-17): model-facing natural language in English, human-facing surfaces (ivy, grill, plan, chat) in Japanese, no bulk translation of the existing corpus. Installed and probed on both surfaces; the GLM 5.2 mechanical-seat trial waits on the owner's Coding Plan subscription (plan: english-unification).
+- The global guidance is split into an always-injected core and on-demand `harness/global/reference/` docs (2026-07-18, applying the veins/ETH-Zurich CLAUDE.md-bloat finding): conditional detail (handoff pickup, ivy + maintenance dispatch, LLM-executor prompts, ~/.claude parallel sessions, optional doc-governance roles) moved out of the ~1950-word core down to ~885 words, each pointed to by one line; both the Claude and Codex surfaces render from the one file. See `docs/decisions/2026-07-18-apply-veins-harvest.md`.
 - One secret-free hook schema renders Claude and Codex lifecycle hooks with machine-specific paths at install time.
 - Claude settings are managed by scoped merge; unrelated hooks and settings survive install and rollback.
 - The `~/.claude` surface carries no competing config system. The anywhere-agents template applied during the research sweep was removed, leaving only owner hooks and harness-managed personal-ops hooks.
