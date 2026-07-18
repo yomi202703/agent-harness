@@ -40,6 +40,11 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 二重走行で失うのは毎回書き直す役(STATUS/TODO)だけなので、この形の時はSTATUSを書き直さずTODOの当該項目だけを外す。全面rewriteに入らない。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
 
+## design / house style
+
+- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md`(2026-07-18 新設・散文のみ・skill でなく reference doc)。artifact-design が譲る先。ivy の `reference/design.md` はここへ原則を forward し、ivy 固有 enactment(4層機構・token バインド・rebake 縛りの禁則)だけを持つ。design.md の役割を変えたら `skills/ivy/scripts/playbook.py` の "design" blurb も追従させる(index が最も読まれる)。
+- ivy reference doc 4枚(design/logic-genre/migration/view-style)の H1 title は `# name — desc` の em-dash 区切りが既存 owner パターン。doc-sync は既存散文の em-dash を surface するが、これは4枚一貫の意図的様式で divergences 未記録。piecemeal 修正せず、owner 裁定(`──`/`:`/`-` へ一括 or divergences 記録)まで surface に留める。2026-07-18 surface 済み。
+
 ## permission classifier
 
 - auto modeのclassifierは `git push origin --delete <branch>`(remote branch削除)と `skillctl.py validate --all` を止めることがある。前者はsurfaceへ落とす(merged確認のshaを添える)。後者はownerに実行を頼む一行を返りに載せる ── 再試行やbash迂回で押さない。
