@@ -9,7 +9,7 @@ Ivy は人の意思決定面。人の操作は「view を開く・刺す」と�
 - `sh ~/Projects/ivy/.ivy/serve.sh [port]` → http://localhost:8090/。serve.sh が cwd を .ivy に固定してから立てる(ROOT がずれると /file が 404 になり刺しが焼けない)。server は session を跨いで生きる ── 既に立っていれば立て直さない。ivy が立てる常駐は :8090 だけ ── watcher も daemon も無い。app 本体(server・templates・tests・.ivy)は独立 repo `~/Projects/ivy` ── この skill は方法論(doctrine + 焼く道具)だけを持つ。
 
 ## genre と参照(必要な時に開く)
-- 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py grill` 等)。全 reference を常時読み込まない。
+- 先に索引だけ見る: `python3 ~/.claude/skills/ivy/scripts/playbook.py`(1行/id)→ 該当 id の本文だけ開く(`playbook.py strike` 等)。全 reference を常時読み込まない。
 - 新規 repo を初めて ivy に載せる(.ivy 作成→自 repo の view server→初 view→集約確認)→ reference/onboarding.md
 - 決めごとを少数の問いで詰め、推奨つきの実装計画へ落とす → 独立 skill `skills/grill/`(md 出力・`_dev/grill/`)。reference/grill-genre.md は接続先だけを示す pointer。
 - いま動く仕組みを1枚の資料にする(logic)→ 様式は house style + reference/design.md、中身の契約と焼き/刺しは reference/strike-mechanism.md
