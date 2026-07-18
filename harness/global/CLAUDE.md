@@ -45,6 +45,7 @@ At the start of each session, orient from the repo's governance docs, read-only 
 
 All under agent-harness `harness/global/reference/`:
 
+- Visual/UI design across surfaces (Artifacts, pages, dashboards, ivy views): `visual-design.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
 - Human-facing view layer (ivy) and maintenance-skill dispatch (rika-chan, teardown): `ivy-and-maintenance.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.

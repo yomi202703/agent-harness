@@ -1,6 +1,6 @@
 # view-style — 読む面の canonical 様式
 
-読む面(木/logic/review の view)の design token と基礎様式は `templates/view-style.css` が真実。
+読む面(木/logic/review の view)の design token と基礎様式は `~/Projects/ivy/templates/view-style.css` が真実。
 chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを view 側に効かせるための単一ソース。
 2026-07-10 から同ファイルが共有部品(kit: kicker/lead/sec/callout/steps/kpis/trace/pr/stamp)も供給する ──
 部品の使い分け・原則・禁則台帳と template(editorial/deck)の選び方は reference/design.md(4層ハーネス)。
