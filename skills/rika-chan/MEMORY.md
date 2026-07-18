@@ -42,8 +42,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## design / house style
 
-- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md`(2026-07-18 新設・散文のみ・skill でなく reference doc)。artifact-design が譲る先。ivy の `reference/design.md` はここへ原則を forward し、ivy 固有 enactment(4層機構・token バインド・rebake 縛りの禁則)だけを持つ。design.md の役割を変えたら `skills/ivy/scripts/playbook.py` の "design" blurb も追従させる(index が最も読まれる)。
-- ivy reference doc 4枚(design/logic-genre/migration/view-style)の H1 title は `# name — desc` の em-dash 区切りが既存 owner パターン。doc-sync は既存散文の em-dash を surface するが、これは4枚一貫の意図的様式で divergences 未記録。piecemeal 修正せず、owner 裁定(`──`/`:`/`-` へ一括 or divergences 記録)まで surface に留める。2026-07-18 surface 済み。
+- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md`(2026-07-18 新設・散文のみ・skill でなく reference doc)。artifact-design が譲る先。ivy 固有 enactment(4層機構・token バインド・rebake 縛りの禁則)の enforced 真実は app repo の `~/Projects/ivy/templates/view-rules.json`。ivy skill(design.md・playbook.py・reference 4枚含む)は 2026-07-19 退役済み ── design blurb 追従や skill reference の em-dash 様式の手当ては、対象doc が消えたため不要になった。
 
 ## permission classifier
 
@@ -51,7 +50,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## Ivy touchpoints
 
-- Ivyは独立repo `~/Projects/ivy`(2026-07-17にagent-harness/skills/ivyから履歴ごと分離)。下記の `skills/ivy/…` path表記は全て `~/Projects/ivy/…` に読み替える。doctrine(方法論)だけがharness側 `~/.claude/skills/ivy`(thin skill)に残り、product code・器・四役は独立repoにある。
+- Ivyは独立repo `~/Projects/ivy`(2026-07-17にagent-harness/skills/ivyから履歴ごと分離)。product code・器・四役は独立repoにある。かつて doctrine(方法論)を harness側 thin skill(`~/.claude/skills/ivy`)に残していたが、2026-07-19 に skill 退役 ── ivy は単体完結し、方法論も器・禁則registry(`~/Projects/ivy/templates/view-rules.json`)・`~/Projects/ivy/_dev/architecture.md` に内包(harness decisions 2026-07-19-ivy-skill-retirement)。過去docに残る `skills/ivy/…` 表記は史実で live path ではない。
 - API契約は `~/Projects/ivy/templates/ivy-serve.py` 冒頭、clientは `~/Projects/ivy/templates/workbench.html`、不変条件と四役配置は `~/Projects/ivy/CLAUDE.md` を一次にする。
 - Monacoは0.55.1にpin(2026-07-18・日本語IME折返し行複製の修理でEditContext方式の世代へ・旧は0.52.2)。loaderは `templates/monaco-loader.js` がworkerMain.jsの実在で新旧レイアウトを自動判定。実IMEはヘッドレスで再現できずCDP自動テスト無し ── bugs/2026-07-18_ime-composition-duplicates-wrapped-line.mdが対応表。IME系の報告はまず面(Monaco編集/検索窓/刺しカード)を切り分ける。
 - xlsxは2モード(2026-07-18・owner「Excelの画面のように」): 既定=`/api/xlsx` のHTMLグリッド(列名/行番号sticky・変換ゼロで即表示)、切替pill=印刷レイアウト(LibreOffice矯正PDF→PNG)。旧「見た目最忠実PDFが既定」は速度で反転済み。
@@ -59,11 +58,10 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 端末は素のlogin shellだけを起こしclaudeはownerが打つ。完了glowはclientの `onBell`。server側の配線は持たない。
 - 左サイドバーの検索はファイル名検索(scope=今のフォルダ)。全文grepへ戻すとscope既定HOMEで8s timeoutしゼロ件になる。
 - ツリーと検索の「人の目で隠す」台帳は `<treeRoot>/.ivyignore`。UIは自分が書いた "/rel" 行だけを足し引きし、人が書いたパターンには触らない。
-- `skills/ivy` 直下の `_proto-canvas.html` を入口とする `_canvas-*` / `_flow-edit` / `_moveable.min` / `_proto-reconcile.py` は、workbench/serveからの生きた配線を持たない閉じた島。到達性では孤児だが置換先を名指せないため、確信ゲートで保持する。
 - file watcherは `/api/treeevents` と `watchTreeDir` のSSE 1本で最深directoryを追う。
 - 実server依存のE2Eはgate外でChrome CDPを使う。server/templateを変えたら `:8090` と開いているbrowser tabをreloadする。
 - 実ファイルを作るE2Eはツリー根を `window.IVY_ROOT`(CDPの addScriptToEvaluateOnNewDocument で navigate 前に注入・Chromeは about:blank で起こす)で使い捨てfixtureに固定し、触る前に根を照合して落ちる。素で開くと根はHOMEなので、固定しないE2Eは黙って人のHOMEに作る ── 実際に `~/.codex` へ作っていた。見本 = tests/e2e_tree.mjs。字面で捕まらないのでlintは無く、CLAUDE.mdの不変条件が唯一の入口。
-- `.ivy/gate.sh` は repro_gate / mutate_gate / rebake_lint / residue_lint の4本。residue_lintはテストが残骸を残す字面(finallyを持つtry内のprocess.exit / HOME直下のmkdtemp)を落とす。使い捨てrootは `tmpdir()` 既定、under_homeを通す必要がある時だけ `~/.cache` へ。
+- `.ivy/gate.sh`(app repo)は rebake_lint / rebake_date / residue_lint / search / title_home / favorites / wikilink / stream_view / attention_view / selfmodel / sqlite の11本(実サーバ非依存)。repro_gate / mutate_gate は退役した ivy skill 側にのみ在り app の gate.sh には元から入っていない(2026-07-19 skill 退役で消失・この行の旧「4本」記述は退役前から誤りだった)。residue_lintはテストが残骸を残す字面(finallyを持つtry内のprocess.exit / HOME直下のmkdtemp)を落とす。使い捨てrootは `tmpdir()` 既定、under_homeを通す必要がある時だけ `~/.cache` へ。
 - 刺し送信は自originのbase、刺しcard生成は `__ivyOpenStrikeCard` を辿る。
 
 ## maintenance gates
@@ -179,3 +177,5 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 - 依頼していない commit を打つ worker がいる。共有ツリーで統合判断は main の役なので、implementer prompt には「変更は working tree に置いて返す・commit しない」を明示する。事後に気づいても、他セッションの commit が上に積まれていたら revert しない。
 - `t1_test.py` のような検証スクリプトを repo 直下に作る worker もいる。scratchpad を渡していても起きるので、prompt で置き場を名指しする。
+
+- superdeepresearch の vault に `dictionary.md` が加わった(2026-07-19)= 定義層(grounded floor-closed な term 定義・verdict なし)。gaps.py/lint.py は STATUS/decisions 同様これを wiki-node scan から除外する governance/definition doc として扱う ── wiki node ではなく、掃除対象の content でもない。同 session で promotion-gate を fanout 非依存化(grounding_claim_violation / refute_by provenance)。skill の runtime doc に provenance を埋める癖はこの回は出さず済んだ(自著追加行を `git show <commit> | grep '^+' | grep -E '2026-|<数値>|vault名'` で照合、clean)。
