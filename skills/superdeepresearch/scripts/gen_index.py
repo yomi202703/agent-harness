@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """regenerate index.md for a superdeepresearch vault from frontmatter (topic-agnostic).
-Groups source pages by primary family; lists concepts/methods/ideas/donors/queries nodes.
+Groups source pages by primary family; lists concepts/methods/queries nodes.
 Usage: gen_index.py --vault PATH [--skip-family FAM,...]
 --skip-family: umbrella families shared by (nearly) every source; skipped when
 picking a source's primary family so grouping stays informative.
@@ -31,7 +31,7 @@ def main():
     os.chdir(a.vault)
     lines = ["---", "type: index", "title: index", "tags: [index]", "---", "", "# index", ""]
 
-    for d in ("concepts", "ideas", "donors", "methods"):
+    for d in ("concepts", "methods"):
         fs = sorted(glob.glob(f"{d}/*.md"))
         if not fs:
             continue

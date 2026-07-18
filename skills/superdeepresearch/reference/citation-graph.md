@@ -8,7 +8,7 @@ The fact-edge layer. Raise edges mechanically from primary data: the citations/r
 - Use 1, relationship map: corpus-internal edges. Nodes with high internal citations = the corpus foundation (close-reading priority). You can audit whether families/clusters match the hand classification, and a cited pair with no wikilink is a gleaning miss.
 - Use 2, gap frontier: external in-degree (works the corpus cites but has not ingested) = missing foundational literature. The top of the list becomes a frontier generation source (below).
 
-## The 5th frontier generation source: citation-frontier
+## The 4th frontier generation source: citation-frontier
 `cite_graph.py --vault <v> analyze` emits `missing_refs_frontier` (works cited by multiple corpus materials but not ingested): a candidate list with firmer footing than gap-fuel. Ingest the top items (P3 close reading of primaries). But substrate (a field's foundational infrastructure that is not itself a lever of the topic) is out of corpus scope, so a human/main filters it. This is also the mechanical version of relatedness-mining's shared-baseline lineage (citation data gives the shared baseline directly).
 
 ## Inject into existing surfaces (no separate renderer)
@@ -25,6 +25,6 @@ The vault is opened in Obsidian/ivy, whose graph views draw wikilinks natively. 
 Papers and model-hub models form an "academia-artifact continuum": citation and lineage can be fused into one vault (the model→paper bridge = the paper tag on the model card). "References" in code ecosystems like GitHub (forks/dependencies/README citations/based-on) have no single structured field and mix heterogeneous relations (code dependency ≠ academic citation ≠ implementation port) at different granularity, so keep them in a separate vault/layer. Fuse only when the endpoints form a same-kind continuum.
 
 ## Operations
-- At P0 run `cite_graph.py analyze` and add missing_refs_frontier to the frontier (the 5th source alongside gap/relatedness/freshness/donor).
+- At P0 run `cite_graph.py analyze` and add missing_refs_frontier to the frontier (the 4th source alongside gap/relatedness/freshness).
 - After ingest adds nodes, re-analyze: previously external citations become internal and the hubs update (one loop of "walk citations → find misses → fill → reshape").
 - Rate limits (S2 429s easily without auth): crush request counts with batch, do not let results rot, carry over to the next cycle. With an API key, raise the limits alongside --mailto.
