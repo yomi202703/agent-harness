@@ -3,11 +3,9 @@
 The mandatory per-cycle adversarial sweep on idea candidates. It closes the
 generation-side hole: source-side claims have the promotion gate
 (unrefuted_load_bearing → gate switch), but nothing forced idea candidates
-through an adversarial pass. Measured on real data (query-generation vault cycle
-2): the agent that generated three ideas surfaced zero of its own bugs; a
-separate adversarial executor found all three. Self-inspection is where laziness
-hides. A separate executor + a required artifact + a machine signal is the
-forcing function.
+through an adversarial pass. Self-inspection is where laziness hides ── an idea's
+own generator surfaces few of its own bugs. A separate executor + a required
+artifact + a machine signal is the forcing function.
 
 ## What it is (and is not)
 - It is an active adversarial SWEEP, not a checklist of self-doubt. The auditor

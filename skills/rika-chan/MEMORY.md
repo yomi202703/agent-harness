@@ -15,6 +15,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 - `packages/personal-ops-skill` は自前の四役を持つ(`docs/STATUS.md`・`docs/TODO.md`・`docs/decisions/` ── 日付トピックファイル)。self-harness/stream/self-model/pattern-coach を触った doc-sync はこの package 台帳に書く。harness 直下の `docs/decisions/` ではない。2026-07-18、self-harness の prediction-stamp 採用をここへ記録し STATUS の test 数(133→146)を現況化した。
 - skill-shape の自著リスク実例(2026-07-18): 自分が書いた reference doc(evaluation-contract.md)に arXiv provenance を入れていた。runtime 読込 doc は前向き声・WHY≤1節なので出典は maintenance 側(vault/decisions)に置き doc からは外す。変更行を記憶でなく読み直して捕まえる Ship gate が効いた。
+- 同型の再発(2026-07-18・superdeepresearch): 自分が書いた SKILL.md「Executors」に事故の実測値(~566k tokens・ASR session 名)を、reference/idea-audit.md に「query-generation cycle 2 で3件」の逸話を埋めていた。どちらも decisions に既に書いた事実で runtime doc には不要 ── 前向きな WHY 1節に畳んで数値・日付・vault名を削った。自著 doc の provenance は「証拠として貼りたい」動機で毎回入り込むので、`grep -nE '2026-|<数値>|Measured on real data'` で自分の変更 doc を機械照合すると速い。
+- superdeepresearch の reference/*.md は wrap 混在: board.md / night-run.md / idea-audit.md は hard-wrap(~72桁)、SKILL.md / loop-controller.md は1段落1行。skill-shape 標準は後者(hard-wrap 禁止)だが board.md が先行 hard-wrap で通っているため新 reference をそれに合わせた。厳密には標準違反で、揃えるには全 reference を1行化する別走行が要る(今回は churn 回避で surface のみ)。
 
 - Ivyの四役は独立repoの `~/Projects/ivy/_dev/` 配下(gitignore・on-disk運用 ── STATUS/TODO/architectureを掃除してもgit statusに出ない)。bugs/とnarrative/はtracked。問い木は `_dev/grill/`、settled planは `_dev/plan/`、決着した木は `_dev/archive/grill/`。
 - root直下のgrill pathを現行pathと誤認しない。
