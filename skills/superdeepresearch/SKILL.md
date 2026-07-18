@@ -8,12 +8,12 @@ description: Continuous deep-research loop that builds one persistent, verified 
 Fixed cycle P0 orient → P1 query → P2 sweep → P3 verify → P4 ingest → P5 lint+critic, driven unattended after an attended kick-off; the P5 critic feeds the next P0. The WHY and history behind every rule below live in `_dev/decisions.md`, never inline here.
 
 ## Primary deliverable: the verified exploration map
-The output is a persistent verified knowledge graph plus the query answers bound into it. Primary unit = the concept/method hubs (the append layer where refutations, reinforcements, and updates about one point pile onto its hub); source pages are their provenance (the primary-acquisition anchor carrying localization / grounding / refute). A source node is never dropped. Judge each cycle on coverage added AND verification depth; a cycle strong on one and empty on the other has under-produced.
+The output is a persistent verified knowledge graph plus the query answers bound into it. Primary unit = the concept/method hubs (the append layer where refutations, reinforcements, and updates about one point pile onto its hub); source pages are their provenance (the primary-acquisition anchor carrying localization / grounding / refute). A source node is never dropped. Judge each cycle on coverage added AND verification depth (new nodes well-grounded, refuted, and non-orphan); a cycle strong on one and empty on the other has under-produced.
 
 Exploration is UNCONSTRAINED by default: chart the whole decision space, not a slice bent toward one environment or use. A direction / constraint / sub-question is an optional per-run input (from intake or mid-run steering) ── converge there when given, else explore freely. Never pin a free variable on your own.
 
 ## Scope and question-design
-Keep owner-unpinned variables (target model, method, data, ...) open; hold conclusions as functions of them (curves), and cover every choice layer, never narrowing to one slice. When a question would pin a free variable, place the negation and the unconstrained option as EQUALS beside the pinning option. Selecting a loop-authored option never pins; only an explicit owner commitment pins, recorded in the assumptions register.
+Keep owner-unpinned variables (target model, method, data, ...) open ── pinning one on your own is where framing errors come from. Hold conclusions as functions of them (curves), and cover every choice layer, never narrowing to one slice. When a question would pin a free variable, place the negation and the unconstrained option as EQUALS beside the pinning option. Selecting a loop-authored option never pins; only an explicit owner commitment pins, recorded in the assumptions register.
 
 ## Run intake (once, at kick-off)
 A run opens with a one-time intake that fixes owner intent so the loop never invents scope silently. It runs once, before cycle 1, never per cycle. Procedure: reference/intake.md.
@@ -23,10 +23,10 @@ A run opens with a one-time intake that fixes owner intent so the loop never inv
 Write answers into the vault STATUS.md `## scope` block (preserved verbatim across the per-cycle rewrite) and owner commitments into the assumptions register. The completion condition is a real stop trigger, additional to convergence.
 
 ## Hermetic run (no priors from past runs)
-A run reads ONLY its own vault plus the skill mechanism. Never read other topic vaults, other runs' conclusions, or the skill's `_dev` history as priors, and never model a new vault's structure/schema/framing on a past one; derive scope, structure, and taxonomy fresh from the topic. Hold the skill's own doctrine as provisional, not settled law. Only intra-topic memory (a run's own vault across its own cycles) carries forward. An owner explicitly pointing at a prior artifact is a per-run instruction, never an automatic prior.
+A run reads ONLY its own vault plus the skill mechanism. Never read other topic vaults, other runs' conclusions, or the skill's `_dev` history as priors, and never model a new vault's structure/schema/framing on a past one ── treating a past vault as a template imports its framing and its mistakes. Derive scope, structure, and taxonomy fresh from the topic. Hold the skill's own doctrine as provisional, not settled law: a run may find a standing rule wrong and say so. Only intra-topic memory (a run's own vault across its own cycles) carries forward. An owner explicitly pointing at a prior artifact is a per-run instruction, never an automatic prior.
 
 ## Executors (three layers, disposable context)
-Pin every agent to opus/sonnet explicitly; never inherit Fable. Full procedure and prompt templates: reference/night-run.md.
+Split into three layers so no single context accumulates the whole topic (one main carrying receipt/write/verify/dialogue at once starts answering from memory against the vault under load). Pin every agent to opus/sonnet explicitly; never inherit Fable. Full procedure and prompt templates: reference/night-run.md.
 - Coordinator (the true main / driver's seat): carries ONLY the gate verdict and a bounded report. Dispatches cycle executors, accepts their reports by reading the vault diff (not the prose), branches on the gate, schedules the next cycle, writes the morning report. Never pulls raw into its context. Budget: ≤ a few thousand tokens/cycle.
 - Cycle executor (opus, one fresh context per cycle): runs P0→P5 then is discarded. Synthesis / per-claim verify / completeness critic live here. Returns a bounded report, never its raw working set. Budget: ≤ ~100k tokens.
 - Sweep workers (sonnet, one per surface): breadth search / extraction / drafting, with the nodemap (existing node ids) frozen and handed down. Return contract: changed-node list + one line each + open questions, ≤50 lines; never return raw upward.
@@ -41,10 +41,10 @@ The owner starts one run before sleeping and the coordinator drives cycles until
 - Phase-close principle: a mandatory phase closes only on a machine-checkable artifact from a SEPARATE executor. Today this is the load-bearing refutation pass (a separate executor settles each hub's `refute` verdict).
 
 ## Layout (mechanism and vault, separated)
-The mechanism is this skill: SKILL.md, reference/ (procedures), scripts/ (lint, gap report, index). The vault is per-topic data, switched with `--vault PATH` (default `$SDR_ROOT` or `~/superdeepresearch/<topic>/`): sources/ concepts/ methods/ queries/ plus STATUS.md (its top `## scope` block is the run mandate), index.md, log.md. The schema is not copied into the vault ── it lives once in reference/vault-schema.md. Vaults never live under the skill.
+The mechanism is this skill: SKILL.md, reference/ (procedures), scripts/ (lint, gap report, index). The vault is per-topic data, switched with `--vault PATH` (default `$SDR_ROOT` or `~/superdeepresearch/<topic>/`): sources/ concepts/ methods/ queries/ plus STATUS.md (its top `## scope` block is the run mandate), index.md, log.md. The schema is not copied into the vault ── it lives once in reference/vault-schema.md. Vaults never live under the skill (~/.claude is a shared git tree; a vault there bloats it).
 
 ## Two edge kinds and surfaces
-interpretive edge = hand-written wikilink (semantic). fact-edge = mechanically raised from primary data (citations/lineage, reference/citation-graph.md), injected as marked-block wikilinks so the topology stands and the interpretive layer stays auditable (a citation with no wikilink = a gleaning miss). Delegate visualization to existing surfaces (Obsidian graph view / ivy); never build display-only deliverables. When a human surface already exists, pour data into it.
+interpretive edge = hand-written wikilink (semantic). fact-edge = mechanically raised from primary data (citations/lineage, reference/citation-graph.md), injected as marked-block wikilinks so the topology stands and the interpretive layer stays auditable (a citation with no wikilink = a gleaning miss). Delegate visualization to existing surfaces (Obsidian graph view / ivy), which draw wikilinks natively; never build display-only deliverables (HTML force-directed etc.) ── that is wheel reinvention and double maintenance. When a human surface already exists, pour data into it.
 
 ## Never-stall doctrine (four frontier sources)
 The frontier is machine-generated from the wiki and other fields, never from AI imagination.
@@ -55,15 +55,15 @@ The frontier is machine-generated from the wiki and other fields, never from AI 
 Stop only on true convergence, and even then emit escalation-as-report (open gaps / unexplored links / citation candidates / rotten nodes), never "no terms left" ── that means a generation source is not running. The human changes direction, never whether to continue.
 
 ## Yield-aware allocation
-Sources are not equal-yield and yield shifts with corpus state, so do not fix a ranking: measure and reallocate. Record `via:` on every source and tally survival (verdict settled / non-orphan / load-bearing) per source (`yield_by_via`). Lean budget toward high-yield sources but keep a floor on every source and never zero any (cutting freshness causes echo-chamber formation). Saturation signal = high internal self-citation density in the dominant cluster → lean exogenous (implementation, other-field via relatedness bridge) and disconfirming (freshness × adversarial, un-ingested citations). Re-measure per topic.
+Sources are not equal-yield and yield shifts with corpus state, so do not fix a ranking: measure and reallocate. Record `via:` on every source and tally survival (verdict settled / non-orphan / load-bearing) per source (`yield_by_via`). Lean budget toward high-yield sources but keep a floor on every source and never zero any (cutting freshness causes echo-chamber formation). Saturation signal = high internal self-citation density in the dominant cluster → a graph left alone turns self-confirming, so lean exogenous (implementation, other-field via relatedness bridge) and disconfirming (freshness × adversarial, un-ingested citations). Re-measure per topic.
 
 ## assumption-audit
 Framing error (a premise nobody fixed becoming load-bearing on thin grounding) is the biggest failure mode, at "high fanout × thin grounding".
 - Machine: gaps.py `assumption_risk` (weak grounding [abstract/assumption/relaxed/lossy] × inbound≥2) and `missing_grounding` (high inbound, grounding unset).
-- Judgment: before declaring convergence or a big conclusion, write out the framing's load-bearing premises and each one's grounding; a zero-grounding load-bearing premise goes to a disconfirmation sweep.
+- Judgment (the machine cannot catch a premise that never became a node): before declaring convergence or a big conclusion, write out the framing's load-bearing premises and each one's grounding; a zero-grounding load-bearing premise goes to a disconfirmation sweep.
 
 ## Primary-acquisition discipline (ingest = localize, unconditionally)
-Ingesting a source = acquiring its original locally, as one unit, regardless of load-bearing status. How far you read it is a separate axis (the grounding field). Never assign a verdict or promote to load-bearing from an abstract.
+Ingesting a source = acquiring its original locally, as one unit, regardless of load-bearing status (never leave an original un-localized on the bet that it will not later become load-bearing). How far you read it is a separate axis (the grounding field). Never assign a verdict or promote to load-bearing from an abstract.
 - arxiv/papers: save the PDF into the raw layer before ingest (the P2 harvest does this eagerly; then transcribe the receipt's `localization`). Cover-to-cover = `pdf-full`, substantial = `pdf_read`.
 - HuggingFace / GitHub: clone; read card/config/kernels (grounding: code-read). Implementations are the verification surface of paper claims.
 - Clone/download into the scratchpad; read only (no build/run/install/weights). Huge repos: code/config/card only.
@@ -73,7 +73,7 @@ Record `localization` (`pdf-saved:<path>` / `cloned:<path>` / `unavailable:<reas
 ## Promotion gate (before anything becomes load-bearing)
 Promoting a claim/source to load-bearing, or declaring convergence / a big conclusion, requires ALL of:
 - grounding ≥ pdf-full / code-read (no abstract-level load-bearing).
-- survived one refutation pass (deep-strict adversarial + per-claim grounding); record `refute: survived|weakened|refuted`.
+- survived one refutation pass (deep-strict adversarial + per-claim grounding) ── abstract-sourced numbers inflate either way, only the original separates a robust conclusion from a fragile one; record `refute: survived|weakened|refuted`.
 - framing premises surfaced in the assumptions register; reversals persist via superseded_by, not rewrites.
 Machine gate: before a big conclusion, run gaps.py and require `assumption_risk`, `missing_grounding`, `unrefuted_load_bearing` empty or explicitly dispositioned. Never declare convergence while non-empty. This is enforcement, not discretion. Procedure: reference/promotion-gate.md. It fires at the adoption boundary (when something becomes load-bearing); unverified/fresh sources may be ingested and catalogued freely until then.
 
@@ -102,7 +102,7 @@ Answer recommendation/ranking questions with a fresh reader (opus) over the conc
 `python3 scripts/<cmd>.py --vault <v>`. gaps.py emits the frontier gap report as JSON (orphans, single_inbound, sources_missing_verdict, stale, assumption_risk, missing_grounding, unrefuted_load_bearing, unlocalized, yield_by_via, frontier_size). lint.py checks dead links + orphans (its orphans exclude raw/; gaps.py's include raw/ un-ingested primaries ── frontier fuel). gate.py turns the gaps+lint signals into the typed verdict via gate_rules.json (model self-reported confidence is a forbidden input). gen_index.py regenerates index.md. cite_graph.py analyzes the citation graph and injects fact-edges. Acquisition (harvest / localize / clone / gc / probe) lives in the external trawl CLI (`~/Projects/trawl/trawl.py`), not here.
 
 ## Four-role governance
-TODO = the execution queue, cut from the next cycle's frontier. plan (repo side) = durable. decisions = the append-only ledger (refutation judgments, convergence declarations, doctrine rationale). STATUS = the current snapshot; its top `## scope` block (written by intake) is the durable run mandate, preserved verbatim across the rewrite. The repo-side home of assumption-audit is the assumptions register (assumption / owner-committed? / grounding / what would falsify it): no load-bearing on uncommitted assumptions, none stopping at abstract, none before refutation. It is a surfacing device, not an auto-eliminator.
+TODO = the execution queue, cut from the next cycle's frontier. plan (repo side) = durable. decisions = the append-only ledger (refutation judgments, convergence declarations, doctrine rationale). STATUS = the current snapshot; its top `## scope` block (written by intake) is the durable run mandate, preserved verbatim across the rewrite. The repo-side home of assumption-audit is the assumptions register (assumption / owner-committed? / grounding / what would falsify it): no load-bearing on uncommitted assumptions, none stopping at abstract, none before refutation. It is a surfacing device, not an auto-eliminator (eliminating by refutation count induces base-rate neglect).
 
 ## Return shape
 ```
