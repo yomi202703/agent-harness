@@ -8,6 +8,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - skillの `_dev/` はgitignoredなprotected on-disk state。STATUS/TODO/decisions/architecture/grill/planを掃除してもgit statusには出ない。bugs/とnarrative/はtracked。
 - `~/.claude` は固定runtimeなのでworktreeを使わず、共有tree上の並走sessionと協調する。
 - 並走sessionがindexや同じfileを触っている時は、そのsessionのcommitを待つか、自分のhunkだけをstageする。相手のWIPをclosing commitへ混ぜない。
+- `harness/global/CLAUDE.md` を編集したら Codex 側 global `harness/generated/AGENTS.md` が stale になる(tracked 生成物・`render_harness.py` が global を逐語埋め込み)。編集後に `python3 scripts/harnessctl.py audit` は symlink を ok-link と見るだけで stale を見ないので、必ず `render_harness.py` を回して AGENTS.md を追従させる。2026-07-18、global の progressive-disclosure diet でこれを踏んだ(ripple-check が拾った)。
+- global から reference doc を指す時は「next to this file」でなく repo 相対 `harness/global/reference/<file>` で書く。Claude(~/.claude/CLAUDE.md → harness/global/)と Codex(~/.codex/AGENTS.md → harness/generated/)は symlink 元が違い、「隣」は surface ごとに別の場所を指すため。両 surface は同じ1ファイルから render するので repo 相対なら一意に解ける。
 
 ## governance
 
