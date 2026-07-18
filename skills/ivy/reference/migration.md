@@ -1,9 +1,9 @@
 # 不整合更新 — 旧様式 view の移行手順
 
-logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由来)から報告様式へ転換した。まだ古い様式で焼かれている logic view が他 repo に残る。全部を一斉に焼き直さず、過渡期の様式不整合は許容する(owner「不整合にはなるが過渡期として耐えるべき」)。この .md は、触る番が来た view を1枚ずつ移す手順。
+logic genre は抽象ダイアグラム様式から報告様式へ転換した。まだ古い様式で焼かれている logic view が他 repo に残る。全部を一斉に焼き直さず、過渡期の様式不整合は許容する。この .md は、触る番が来た view を1枚ずつ移す手順。
 
 ## 何が変わったか
-- 旧: 縦一列の流れ図・ノードと矢印・ピン注釈(旧 templates/logic.html の抽象図)。初代の濃紺報告様式(navy ヘッダ)も 2026-07-10 に退役した ── 移行先は常に現行見本。
+- 旧: 縦一列の流れ図・ノードと矢印・ピン注釈(旧 templates/logic.html の抽象図)。初代の濃紺報告様式(navy ヘッダ)も退役した ── 移行先は常に現行見本。
 - 新: 一見性の読める資料 ── editorial(白シート・文字階層・kicker/lead/sec/callout・見本 templates/view-editorial.html。会議用は view-deck.html)。中身の契約は reference/strike-mechanism.md、様式・部品・禁則は reference/design.md + house style。
 
 ## 1枚を移す手順
@@ -14,4 +14,4 @@ logic genre は 2026-07-07 に抽象ダイアグラム様式(旧 throughline 由
 
 ## やらないこと
 - 旧様式 view を一括変換するスクリプトは作らない(中身の書き換えは LLM の仕事・rebake は部品だけ)。
-- live view のファイル名(logic-ivy 等)は識別子なので改名しない。新規 view から命名規則 `<repo>-<genre>-<yyyymmdd>` を適用。(decision-ivy-dogfooding は grill html 撤去 2026-07-14 で narrative/ へ凍結済み。)
+- live view のファイル名(logic-ivy 等)は識別子なので改名しない。新規 view から命名規則 `<repo>-<genre>-<yyyymmdd>` を適用。

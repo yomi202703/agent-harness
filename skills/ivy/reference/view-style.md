@@ -2,7 +2,7 @@
 
 読む面(木/logic/review の view)の design token と基礎様式は `~/Projects/ivy/templates/view-style.css` が真実。
 chrome(索引/workbench/刺し層)の 案A と同じ token 表・スケールを view 側に効かせるための単一ソース。
-2026-07-10 から同ファイルが共有部品(kit: kicker/lead/sec/callout/steps/kpis/trace/pr/stamp)も供給する ──
+同ファイルは共有部品(kit: kicker/lead/sec/callout/steps/kpis/trace/pr/stamp)も供給する ──
 部品の使い分け・原則・禁則台帳と template(editorial/deck)の選び方は reference/design.md(4層ハーネス)。
 
 ## 使い方(新規 view)
@@ -30,7 +30,4 @@ ink #1a1c23 / muted #596270(読ませる二次)/ faint #8a919c(装飾のみ)/ li
 bg #e9ebee / card #f8f9fb / panel rgba(96,110,130,.08) / accent #4c6ef5 / ok #16a34a / warn #d97706 / danger #dc2626 /
 mono = ui-monospace,'SF Mono',Menlo,monospace。
 
-由来: 案A を chrome だけでなく view にも反映+「小さい文字・淡い色をやめる」矯正(owner 2026-07-09)。
-2026-07-10 に地の色が2転: 白→肌色紙(owner「白色ベースは見づらい」)→ 白に近い灰色(owner「背景が
-一生肌色。白に近い灰色が良い」)。真っ白 #fff の大面禁止と枠の三点検算(card/bg/line)は色に依らず生きる。
-文字・状態色は chrome(案A)と共通のまま(design.md)。
+真っ白 #fff の大面禁止と枠の三点検算(card/bg/line)は色に依らず生きる。文字・状態色は chrome(案A)と共通のまま(design.md)。
