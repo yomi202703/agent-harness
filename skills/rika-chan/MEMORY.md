@@ -69,7 +69,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
 - installがskill collisionで止まった時の典型は「runtimeが古いrender(絶対パス表記)+ `__pycache__` を持ち、canonicalはチルダ可搬形」。diffを読んで無害を確認してから `--replace`(transaction backupが残る)。2026-07-17にself-harnessで実発。
 - このrepoは独立skill群の集合でrootのPython/Node manifestを持たない。deadcode検出器は候補抽出に使い、HTTP handler、parser callback、unittest lifecycleはframework到達点として保持する。
-- registryからskillを外しても、両surfaceのsymlinkは残る。`--retire-legacy` は `~/.codex/skills`(退役したcodex置き場)専用で、registryから消えたskillを掃く経路ではない。手で落とす。improverの退役も同じ手作業だったはず。
+- registryからskillを外した時は、`~/.local/state/agent-harness/managed/surfaces.json` のmanaged-set ledgerが前回fingerprintと一致するsymlinkだけを次回installで退役させる。skills・typed agents・Claude MCPは同じ所有権規則で掃除され、手作業の削除は不要。`--retire-legacy` は旧 `~/.codex/skills` treeの移行だけを担う。statusを持たないversion-0 group manifestは旧installerが完了後に書いた形式なので、interrupted recoveryではcommittedとして扱う。
+- 退役skillの残参照を探す時は `rg --hidden` を使う。通常の`rg`はtrackedな`.ivy/`も無視するため、2026-07-19のivy skill退役後に`skills/teardown/.ivy/serve.sh`の旧runtime参照を一度見落とした。viewは保持し、独立ivy appの`$HOME/Projects/ivy/templates/ivy-serve.py`へredirectした。
 - `orchestrate` は breadth(名指し・並列が効く独立task)専用のdelegate loop。`yolo` は独立した薄い許可skill(2026-07-17 再分割・superpowers版の再輸入ではない)で、承認済みゴールをmain自身が確認なしで完走する。`.ivy/*.archive.md` に出る「完全yolo」「夜間yolo」はownerが語として使った跡で、撤去の残骸ではない。到達性で語のhitを残骸と読まない。
 - skillの新設/復活の前に `docs/decisions/` を名前でgrepする。yoloは07-15に退役台帳があり、07-17の再分割はその反転だった ── 反転は新fileでなく同じtopic fileへappendし、TODOの発火済みDeferred(実測待ち)を同時に畳む。
 - probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。

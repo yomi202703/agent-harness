@@ -17,7 +17,7 @@ Conditional detail that only some sessions need lives in agent-harness `harness/
 
 ## Documentation governance
 
-Working docs get separate roles; do not blur them. Four core roles below, plus optional ones a repo takes only when it needs them (bugs, sources, and the repo-local narrative role; definitions + the decisions-split and "won't do" rules in `reference/doc-governance-detail.md`).
+Working docs get separate roles; do not blur them. Four core roles below, plus optional ones a repo takes only when it needs them (bugs, sources, and the repo-local narrative role; definitions + the decisions-split and "won't do" rules in `harness/global/reference/doc-governance-detail.md`).
 
 - TODO = future / execution queue. Single source of truth for what is next. Two states only: Active (actionable now, ranked P0 to P2) and Deferred (blocked; each item MUST name the concrete trigger that unblocks it, e.g. "[data X arrives]", "[owner decides]"). One line per item; rationale lives in decisions, never here. Delete when done.
 - STATUS = current snapshot. Rewritten each session. Keep it short.

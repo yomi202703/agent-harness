@@ -1,45 +1,25 @@
-# visual-design - the owner's cross-surface visual house style
+# Visual design: the owner's cross-surface house style
 
-Read this before designing or building any visual surface: a claude.ai Artifact, an
-HTML page or dashboard in any repo, an ivy view. It is the owner's durable taste for how
-things should look, distilled surface-agnostic so it applies wherever pixels are made.
-It carries prose doctrine only - principles and a forbidden ledger. It owns no tokens,
-palette, or CSS; each surface holds its own concrete values (ivy has `view-style.css`, an
-Artifact embeds its own tokens).
+Read this before designing or building a visual surface such as an Artifact, HTML page, or dashboard. It defines the owner's durable visual preferences without owning tokens, palettes, or CSS. Each surface keeps its concrete values.
 
-## Where this sits among the neighbours
-Precedence on any visual conflict, highest first: the user's own words in the moment, then
-the project's existing design system (a repo's tokens/theme/components), then this house
-style, then a tool's generic guidance.
+## Precedence
 
-- artifact-design (Anthropic built-in) provides the craft *process* for Artifacts (design
-  plan, type pairing, theme handling). It is written to defer to "the project's existing
-  system". This doc is that system: when building an Artifact, follow artifact-design's
-  process but let these house rules win on any look-and-feel conflict.
-- dataviz (Anthropic built-in) owns charts, palettes, and stat tiles. Defer to it for
-  chart internals; this doc still governs the surrounding page.
-- the ivy app (`~/Projects/ivy`) *enacts* this house style for its
-  read surfaces through rebake, `view-style.css`, and the machine-readable
-  `view-rules.json` registry. ivy-specific enactment (bake markers, the 4-layer harness,
-  editorial/deck genres, concrete token history) stays in the ivy app and is not repeated here.
-- DESIGN-OPINIONS.md (`~/.claude/DESIGN-OPINIONS.md`) is the belief layer above this one:
-  broad durable convictions (delegation, coverage, anti-bloat, plus a visual subset). This
-  doc is the narrower, enactable house style beneath those beliefs. It does not absorb them.
+Resolve visual conflicts in this order: the user's words in the current request, the project's existing design system, this house style, then generic tool guidance.
 
-## Principles (surface-agnostic)
-- Hierarchy is carried by both type size and framing, not size alone. Content blocks sit in
-  framed regions (a panel ground plus a real hairline), not laid directly on the page ground.
-- One focal element per screen. A single thing carries the eye (a large heading, a large
-  number, or a lead sentence). Emphasise everything and nothing stands.
-- One accent per view. State colours (ok / warning / danger) mean state, never decoration,
-  and never double as the accent.
-- Never write a literal background/border/text colour inline. Route every ground through a
-  token or variable, so a palette shift is one edit, not a hunt.
-- Choose neutrals, do not default to them. A pure mid-grey reads as unconsidered; bias the
-  neutral slightly toward the accent so it reads as chosen.
-- When content will not fit, do not shrink the type below the floor. Omit it or split it.
-- Human-facing prose uses plain, recognisable words. No internal jargon, no coined terms,
-  no metaphor standing in for the real name.
+- artifact-design provides the craft process for Artifacts. Use its process while allowing the project's design system and this house style to decide appearance.
+- dataviz owns chart internals, palettes, and stat tiles. Apply this document to the surrounding page.
+- The ivy app at `~/Projects/ivy` enacts this style through rebake, `templates/view-style.css`, and `templates/view-rules.json`. Ivy-specific bake markers, genre rules, concrete tokens, and the four-layer mechanism stay in that app.
+- `~/.claude/DESIGN-OPINIONS.md` holds broader durable beliefs. This document is the narrower enactable layer beneath it.
+
+## Principles
+
+- Carry hierarchy through framing as well as type size. Place content blocks on a panel ground with a visible hairline instead of directly on the page ground.
+- Give each screen one focal element: a large heading, number, or lead sentence.
+- Use one accent per view. Reserve ok, warning, and danger colours for state.
+- Route every background, border, and text colour through a token or variable so palette changes remain local.
+- Choose neutrals deliberately. Bias them slightly toward the accent instead of defaulting to pure mid-grey.
+- When content does not fit, omit or split it while preserving the type-size floor.
+- Use plain, recognisable language on human-facing surfaces. Name the real thing without internal jargon, coined terms, or metaphor.
 
 ## Forbidden ledger (append-only - generalised owner strikes)
 When the owner strikes a visual choice on any surface, generalise the correction into one
