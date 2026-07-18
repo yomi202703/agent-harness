@@ -33,8 +33,8 @@ def main():
     orphans = []
     for f in files:
         b = os.path.basename(f)[:-3]
-        if b in ("index", "overview", "log"):
-            continue
+        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions"):
+            continue  # generated / governance docs, not wiki nodes
         if b not in inbound:
             orphans.append(f)
     total_edges = sum(len(v) for v in targets.values())

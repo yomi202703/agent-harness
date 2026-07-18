@@ -46,8 +46,8 @@ def main():
     yield_by_via = {}  # 生成源別の収率(yield-aware 配分の入力)
     for f in files:
         b = os.path.basename(f)[:-3]
-        if b in ("index", "overview", "log"):
-            continue
+        if b in ("index", "overview", "log", "STATUS", "TODO", "decisions", "assumptions"):
+            continue  # generated / governance docs, not wiki nodes
         fm = frontmatter(f)
         typ = fm.get("type", "")
         n = inbound.get(b, 0)
