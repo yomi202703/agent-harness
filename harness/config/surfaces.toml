@@ -1,0 +1,20 @@
+version = 1
+
+[surfaces.claude]
+skills = true
+agents = true
+mcp = true
+events = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"]
+
+[surfaces.codex]
+skills = true
+agents = true
+mcp = true
+events = ["SessionStart", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop"]
+
+[surfaces.opencode]
+skills = true
+agents = false
+mcp = false
+events = []
+mode = "probe-only"

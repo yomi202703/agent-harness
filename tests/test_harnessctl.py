@@ -2,6 +2,8 @@ import importlib.util
 import sys
 import tempfile
 import unittest
+import json
+import os
 from pathlib import Path
 
 
@@ -30,13 +32,13 @@ class HarnessctlTest(unittest.TestCase):
             f'''version = 1
 protected_runtime_paths = ["_dev"]
 [targets.claude]
-root = "{self.home / '.claude' / 'skills'}"
+root = "{self.home / ".claude" / "skills"}"
 [targets.codex]
-root = "{self.home / '.agents' / 'skills'}"
+root = "{self.home / ".agents" / "skills"}"
 [inventory_roots]
-claude = "{self.home / '.claude' / 'skills'}"
-codex = "{self.home / '.agents' / 'skills'}"
-codex_legacy = "{self.home / '.codex' / 'skills'}"
+claude = "{self.home / ".claude" / "skills"}"
+codex = "{self.home / ".agents" / "skills"}"
+codex_legacy = "{self.home / ".codex" / "skills"}"
 [skills.demo]
 source = "skills/demo"
 targets = ["claude", "codex"]
@@ -53,13 +55,13 @@ targets = ["claude", "codex"]
             "harness/quota/agent-quota.py": "raise SystemExit(0)\n",
             "harness/quota/governor.py": "raise SystemExit(0)\n",
             "packages/tabby-claude-status/hooks/tabby-claude-hook": "#!/bin/sh\nexit 0\n",
-            "harness/machines/default.toml": '''version = 1
+            "harness/machines/default.toml": """version = 1
 device = "test-device"
 python = "python3"
 personal_ops_home = "{home}/personal-ops"
 telemetry_home = "{home}/telemetry"
-''',
-            "harness/config/hooks.toml": '''version = 1
+""",
+            "harness/config/hooks.toml": """version = 1
 [[hooks]]
 id = "test"
 script = "hook.py"
@@ -67,14 +69,22 @@ claude_events = ["Stop"]
 codex_events = ["Stop"]
 args = ["--event", "{event}", "--surface", "{surface}"]
 default_timeout = 5
-''',
-            "harness/config/settings.toml": '''version = 1
+""",
+            "harness/config/settings.toml": """version = 1
 [env]
 [statusLine]
 type = "command"
 command = '{python} "$HOME/.claude/statusline.py"'
-''',
+""",
             "harness/config/mcp.toml": "version = 1\nservers = []\n",
+            "harness/config/surfaces.toml": """version = 1
+[surfaces.claude]
+events = ["Stop"]
+[surfaces.codex]
+events = ["Stop"]
+[surfaces.opencode]
+events = []
+""",
             "hook.py": "raise SystemExit(0)\n",
             "scripts/render_harness.py": "raise SystemExit(0)\n",
         }
@@ -95,7 +105,9 @@ command = '{python} "$HOME/.claude/statusline.py"'
         self.temp.cleanup()
 
     def test_group_install_and_rollback(self):
-        transaction, _ = self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
         self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_symlink())
         self.assertTrue((self.home / ".codex" / "AGENTS.md").is_symlink())
         self.assertTrue((self.home / ".agents" / "skills" / "demo").is_symlink())
@@ -106,17 +118,45 @@ command = '{python} "$HOME/.claude/statusline.py"'
             for command in harnessctl.hook_commands(group)
         ]
         self.assertIn("keep-me", commands)
-        self.assertTrue(any("AGENT_HARNESS_HOOK=test" in command for command in commands))
+        self.assertTrue(
+            any("AGENT_HARNESS_HOOK=test" in command for command in commands)
+        )
         self.assertEqual(
             {row["status"] for row in self.manager.audit()},
             {"ok-link", "ok-merge", "not-managed"},
         )
         self.manager.rollback(transaction)
         self.assertFalse((self.home / ".claude" / "CLAUDE.md").is_symlink())
-        self.assertEqual((self.home / ".claude" / "CLAUDE.md").read_text(), "old global\n")
+        self.assertEqual(
+            (self.home / ".claude" / "CLAUDE.md").read_text(), "old global\n"
+        )
         self.assertFalse((self.home / ".agents" / "skills" / "demo").exists())
         restored = harnessctl.read_json(self.home / ".claude" / "settings.json", {})
-        self.assertEqual(harnessctl.hook_commands(restored["hooks"]["Stop"][0]), ["keep-me"])
+        self.assertEqual(
+            harnessctl.hook_commands(restored["hooks"]["Stop"][0]), ["keep-me"]
+        )
+
+    def test_new_render_directory_does_not_make_equal_installed_hooks_drift(self):
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        rows = {
+            row["name"]: row["status"]
+            for row in manager.audit()
+            if row["target"] == "surface"
+        }
+        self.assertEqual(rows["codex/hooks"], "ok-link")
+
+    def test_group_rollback_preflights_all_children_before_restoring_any(self):
+        transaction, _ = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        skill = self.home / ".agents" / "skills" / "demo"
+        skill.unlink()
+        skill.write_text("foreign change", encoding="utf-8")
+        with self.assertRaisesRegex(harnessctl.SkillError, "harness rollback conflict"):
+            self.manager.rollback(transaction)
+        self.assertTrue((self.home / ".claude" / "CLAUDE.md").is_symlink())
+        self.assertEqual(skill.read_text(encoding="utf-8"), "foreign change")
 
     def test_legacy_personal_ops_hook_is_replaced_without_touching_other_hooks(self):
         settings = {
@@ -134,7 +174,9 @@ command = '{python} "$HOME/.claude/statusline.py"'
                 ]
             }
         }
-        fragment = harnessctl.read_json(self.manager.render_dir / "claude-hooks.json", {})
+        fragment = harnessctl.read_json(
+            self.manager.render_dir / "claude-hooks.json", {}
+        )
         merged = harnessctl.merge_hooks(settings, fragment)
         commands = [
             command
@@ -142,8 +184,12 @@ command = '{python} "$HOME/.claude/statusline.py"'
             for command in harnessctl.hook_commands(group)
         ]
         self.assertIn("keep-me", commands)
-        self.assertEqual(sum("AGENT_HARNESS_HOOK=test" in command for command in commands), 1)
-        self.assertTrue(any("AGENT_HARNESS_HOOK=test" in command for command in commands))
+        self.assertEqual(
+            sum("AGENT_HARNESS_HOOK=test" in command for command in commands), 1
+        )
+        self.assertTrue(
+            any("AGENT_HARNESS_HOOK=test" in command for command in commands)
+        )
 
     def test_declaring_a_key_empty_removes_it_rather_than_writing_it_empty(self):
         # An empty declaration says the key must carry nothing, and the JSON
@@ -161,16 +207,24 @@ command = '{python} "$HOME/.claude/statusline.py"'
         )
         self.assertEqual(merged["statusLine"], declared["statusLine"])
 
-    def test_declared_hooks_would_discard_the_merged_tree_which_is_why_render_refuses(self):
+    def test_declared_hooks_would_discard_the_merged_tree_which_is_why_render_refuses(
+        self,
+    ):
         # The damage the render guard prevents, pinned rather than asserted in
         # prose: install composes these two in this order, and merge_settings
         # takes a declared key whole. An empty [hooks] declaration would erase
         # the merged tree, the foreign group with it. The order is right for
         # every other key, so the guard belongs at render, and this test fails
         # if anyone removes it and reaches for a merge-side fix instead.
-        live = {"hooks": {"Stop": [{"hooks": [{"type": "command", "command": "keep-me"}]}]}}
-        rendered = harnessctl.read_json(self.manager.render_dir / "claude-hooks.json", {})
-        merged = harnessctl.merge_settings(harnessctl.merge_hooks(live, rendered), {"hooks": {}})
+        live = {
+            "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "keep-me"}]}]}
+        }
+        rendered = harnessctl.read_json(
+            self.manager.render_dir / "claude-hooks.json", {}
+        )
+        merged = harnessctl.merge_settings(
+            harnessctl.merge_hooks(live, rendered), {"hooks": {}}
+        )
         self.assertEqual(merged, {})
 
     def test_managed_mcp_block_is_replaced_not_duplicated(self):
@@ -181,6 +235,149 @@ command = '{python} "$HOME/.claude/statusline.py"'
         self.assertEqual(merged.count(harnessctl.MCP_BEGIN), 1)
         self.assertIn('model = "test"', merged)
         self.assertIn('[mcp_servers."demo"]', merged)
+
+    def test_removed_agent_is_retired_from_both_surfaces(self):
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        claude_agent = self.home / ".claude" / "agents" / "demo.md"
+        codex_agent = self.home / ".codex" / "agents" / "demo.toml"
+        self.assertTrue(claude_agent.is_symlink())
+        (self.repo / "harness" / "agents" / "claude" / "demo.md").unlink()
+        (self.repo / "harness" / "agents" / "codex" / "demo.toml").unlink()
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        _, messages = manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.assertFalse(os.path.lexists(claude_agent))
+        self.assertFalse(os.path.lexists(codex_agent))
+        self.assertTrue(any("RETIRE managed" in message for message in messages))
+
+    def test_removed_skill_is_retired_and_group_rollback_restores_it(self):
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        claude_skill = self.home / ".claude" / "skills" / "demo"
+        codex_skill = self.home / ".agents" / "skills" / "demo"
+        registry = self.repo / "registry.toml"
+        registry.write_text(
+            registry.read_text(encoding="utf-8").split("[skills.demo]", 1)[0],
+            encoding="utf-8",
+        )
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        transaction, _ = manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        self.assertFalse(os.path.lexists(claude_skill))
+        self.assertFalse(os.path.lexists(codex_skill))
+        manager.rollback(transaction)
+        self.assertTrue(claude_skill.is_symlink())
+        self.assertTrue(codex_skill.is_symlink())
+
+    def test_incomplete_group_is_recovered_before_next_mutation(self):
+        group_id = "interrupted-group"
+        harnessctl.atomic_write_json(
+            self.state / "groups" / f"{group_id}.json",
+            {"id": group_id, "status": "prepared"},
+        )
+        transaction, _ = self.manager.skills.install(group_id=group_id)
+        self.assertIsNotNone(transaction)
+        self.assertTrue((self.home / ".agents" / "skills" / "demo").is_symlink())
+        messages = self.manager.recover_incomplete_groups()
+        self.assertFalse(os.path.lexists(self.home / ".agents" / "skills" / "demo"))
+        self.assertIn(f"RECOVERED {group_id}", messages)
+
+    def test_legacy_group_without_status_is_already_committed(self):
+        group_id = "legacy-committed"
+        path = self.state / "groups" / f"{group_id}.json"
+        harnessctl.atomic_write_json(
+            path,
+            {
+                "id": group_id,
+                "skill_transaction": "old-skill",
+                "surface_transaction": "old-surface",
+            },
+        )
+        self.assertEqual(self.manager.recover_incomplete_groups(), [])
+        self.assertNotIn("status", harnessctl.read_json(path, {}))
+
+    def test_removed_mcp_server_is_retired_but_foreign_server_survives(self):
+        mcp = self.repo / "harness" / "config" / "mcp.toml"
+        mcp.write_text(
+            """version = 1
+[[servers]]
+name = "demo"
+command = "demo-server"
+""",
+            encoding="utf-8",
+        )
+        (self.home / ".claude.json").write_text(
+            json.dumps({"mcpServers": {"foreign": {"command": "keep"}}}),
+            encoding="utf-8",
+        )
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        manager.install(replace=True, retire_legacy=False, dry_run=False)
+        installed = harnessctl.read_json(self.home / ".claude.json", {})["mcpServers"]
+        self.assertIn("demo", installed)
+        self.assertIn("foreign", installed)
+        mcp.write_text("version = 1\nservers = []\n", encoding="utf-8")
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        manager.install(replace=True, retire_legacy=False, dry_run=False)
+        retired = harnessctl.read_json(self.home / ".claude.json", {})["mcpServers"]
+        self.assertNotIn("demo", retired)
+        self.assertEqual(retired["foreign"], {"command": "keep"})
+
+    def test_missing_mcp_environment_reference_fails_closed(self):
+        variable = "AGENT_HARNESS_TEST_MISSING_SECRET"
+        os.environ.pop(variable, None)
+        (self.repo / "harness" / "config" / "mcp.toml").write_text(
+            f"""version = 1
+[[servers]]
+name = "demo"
+command = "demo-server"
+[servers.env]
+API_KEY = "{{env:{variable}}}"
+""",
+            encoding="utf-8",
+        )
+        manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
+        with self.assertRaisesRegex(harnessctl.SkillError, "undefined MCP environment"):
+            manager.install_surfaces(replace=True, dry_run=False)
+
+    def test_surface_manifest_rejects_unknown_hook_event(self):
+        (self.repo / "harness" / "config" / "surfaces.toml").write_text(
+            """version = 1
+[surfaces.claude]
+events = []
+[surfaces.codex]
+events = ["Stop"]
+""",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(
+            harnessctl.SkillError, "does not support hook event"
+        ):
+            harnessctl.HarnessManager(self.repo, self.home, self.state)
+
+    def test_opencode_probe_reads_existing_agents_skill_surface(self):
+        executable = self.root / "bin" / "opencode"
+        executable.parent.mkdir()
+        location = self.repo / "skills" / "demo" / "SKILL.md"
+        executable.write_text(
+            "#!/usr/bin/env python3\n"
+            "import json, os, sys\n"
+            "assert os.environ.get('OPENCODE_DISABLE_CLAUDE_CODE_SKILLS') == '1'\n"
+            "if sys.argv[1:] == ['--version']:\n"
+            " print('1.18.3')\n"
+            "elif sys.argv[1:] == ['debug', 'skill']:\n"
+            f" print(json.dumps([{{'name':'demo','location':{str(location)!r}}}]))\n"
+            "elif sys.argv[1:] == ['debug', 'config']:\n"
+            " print(json.dumps({'ok': True}))\n"
+            "else:\n"
+            " raise SystemExit(2)\n",
+            encoding="utf-8",
+        )
+        executable.chmod(0o755)
+        previous = os.environ.get("PATH", "")
+        os.environ["PATH"] = str(executable.parent) + os.pathsep + previous
+        try:
+            self.assertEqual(self.manager.probe(surface="opencode"), [])
+        finally:
+            os.environ["PATH"] = previous
 
 
 if __name__ == "__main__":

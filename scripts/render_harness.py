@@ -37,6 +37,11 @@ UI_OWNED_SETTINGS_KEYS = frozenset(
 # merge_settings on that output, and a declared key is taken whole, so a [hooks]
 # line here would erase the merged tree rather than add to it.
 HOOKS_SETTINGS_KEY = "hooks"
+ENV_REFERENCE = re.compile(r"\{env:([A-Za-z_][A-Za-z0-9_]*)\}")
+MODEL_MAP = {
+    "sonnet": ("gpt-5.6-terra", "medium"),
+    "opus": ("gpt-5.6", "high"),
+}
 
 
 @dataclass(frozen=True)
@@ -68,8 +73,14 @@ def contains_secret(value: Any) -> bool:
         return bool(SECRET_PATTERN.search(value))
     if isinstance(value, dict):
         for key, item in value.items():
-            if re.search(r"(?i)(token|secret|password|api[_-]?key|credential|authorization|cookie)", str(key)):
-                if not (isinstance(item, str) and re.fullmatch(r"\{env:[A-Za-z_][A-Za-z0-9_]*\}", item)):
+            if re.search(
+                r"(?i)(token|secret|password|api[_-]?key|credential|authorization|cookie)",
+                str(key),
+            ):
+                if not (
+                    isinstance(item, str)
+                    and re.fullmatch(r"\{env:[A-Za-z_][A-Za-z0-9_]*\}", item)
+                ):
                     return True
             if contains_secret(item):
                 return True
@@ -86,7 +97,12 @@ def machine_context(
     home: Path | None = None,
 ) -> RenderContext:
     resolved_home = (home or Path.home()).resolve()
-    name = machine or os.environ.get("AGENT_HARNESS_MACHINE") or platform.node() or "default"
+    name = (
+        machine
+        or os.environ.get("AGENT_HARNESS_MACHINE")
+        or platform.node()
+        or "default"
+    )
     machines = repo.resolve() / "harness" / "machines"
     config = load_toml(machines / "default.toml")
     overlay = machines / f"{name}.toml"
@@ -106,7 +122,9 @@ def machine_context(
         if not isinstance(value, (str, int, float, bool)):
             raise ValueError(f"machine value must be scalar: {key}")
         rendered = str(value).format_map(raw | values)
-        values[key] = platform.node() if key == "device" and rendered == "auto" else rendered
+        values[key] = (
+            platform.node() if key == "device" and rendered == "auto" else rendered
+        )
     return RenderContext(repo.resolve(), resolved_home, name, raw | values)
 
 
@@ -120,7 +138,7 @@ def split_agent(path: Path) -> tuple[dict[str, str], str]:
         if ":" not in line:
             continue
         key, value = line.split(":", 1)
-        metadata[key.strip()] = value.strip().strip('"\'')
+        metadata[key.strip()] = value.strip().strip("\"'")
     for key in ("name", "description"):
         if not metadata.get(key):
             raise ValueError(f"missing {key}: {path}")
@@ -153,10 +171,14 @@ def render_agent(path: Path) -> tuple[str, str]:
         f"description = {json.dumps(metadata['description'], ensure_ascii=False)}",
         f"developer_instructions = {json.dumps(instructions, ensure_ascii=False)}",
     ]
-    if metadata.get("model") == "sonnet":
-        values.extend(['model = "gpt-5.6-terra"', 'model_reasoning_effort = "medium"'])
-    elif metadata.get("model") == "opus":
-        values.extend(['model = "gpt-5.6"', 'model_reasoning_effort = "high"'])
+    declared_model = metadata.get("model")
+    if declared_model not in MODEL_MAP:
+        raise ValueError(
+            f"unknown or missing agent model {declared_model!r}: {path}; "
+            f"expected one of {sorted(MODEL_MAP)}"
+        )
+    codex_model, effort = MODEL_MAP[declared_model]
+    values.extend([f'model = "{codex_model}"', f'model_reasoning_effort = "{effort}"'])
     return metadata["name"], "\n".join(values) + "\n"
 
 
@@ -218,24 +240,35 @@ def render_hooks(context: RenderContext) -> tuple[dict[str, Any], dict[str, Any]
         "claude": {},
         "codex": {},
     }
+    capabilities = load_toml(context.repo / "harness" / "config" / "surfaces.toml")
+    if capabilities.get("version") != 1:
+        raise ValueError("invalid surface capability manifest")
     for spec in config.get("hooks", []):
         hook_id = spec["id"]
         invocation = hook_invocation(spec, context)
         for surface in outputs:
             for event in spec.get(f"{surface}_events", []):
+                allowed = set(
+                    capabilities.get("surfaces", {}).get(surface, {}).get("events", [])
+                )
+                if event not in allowed:
+                    raise ValueError(
+                        f"surface {surface} does not support hook event {event!r}"
+                    )
                 values = context.values | {"event": event, "surface": surface}
                 args = [
                     shlex.quote(str(item).format_map(values))
                     for item in hook_event_args(spec, event)
                 ]
-                command = (
-                    f"AGENT_HARNESS_HOOK={shlex.quote(hook_id)} "
-                    + " ".join([*invocation, *args])
+                command = f"AGENT_HARNESS_HOOK={shlex.quote(hook_id)} " + " ".join(
+                    [*invocation, *args]
                 )
                 hook: dict[str, Any] = {
                     "type": "command",
                     "command": command,
-                    "timeout": spec.get("timeouts", {}).get(event, spec.get("default_timeout", 5)),
+                    "timeout": spec.get("timeouts", {}).get(
+                        event, spec.get("default_timeout", 5)
+                    ),
                 }
                 if surface == "codex" and event in spec.get("status_messages", {}):
                     hook["statusMessage"] = spec["status_messages"][event]
@@ -313,9 +346,21 @@ def render_mcp(root: Path = ROOT) -> tuple[dict[str, Any], str, list[str]]:
             raise ValueError(f"invalid or duplicate MCP server name: {name}")
         names.append(name)
         transport = server.get("transport", "stdio")
-        shared = {key: value for key, value in server.items() if key not in {"name", "transport"}}
-        if any(re.search(r"(?i)(token|secret|password|api.?key)", key) for key in shared.get("env", {})):
-            raise ValueError(f"secret env must stay machine-local: {name}")
+        shared = {
+            key: value
+            for key, value in server.items()
+            if key not in {"name", "transport"}
+        }
+        for key, value in shared.get("env", {}).items():
+            if not isinstance(value, str):
+                raise ValueError(f"MCP env value must be a string: {name}/{key}")
+            if "{env:" in value and ENV_REFERENCE.fullmatch(value) is None:
+                raise ValueError(f"malformed MCP env reference: {name}/{key}")
+            if (
+                re.search(r"(?i)(token|secret|password|api.?key)", key)
+                and ENV_REFERENCE.fullmatch(value) is None
+            ):
+                raise ValueError(f"secret MCP env must use {{env:VAR}}: {name}/{key}")
         claude["mcpServers"][name] = {"type": transport, **shared}
         codex.append(f"[mcp_servers.{json.dumps(name)}]")
         for key, value in shared.items():
@@ -324,7 +369,9 @@ def render_mcp(root: Path = ROOT) -> tuple[dict[str, Any], str, list[str]]:
             codex.append(f"{key} = {toml_value(value)}")
         if shared.get("env"):
             codex.append(f"[mcp_servers.{json.dumps(name)}.env]")
-            codex.extend(f"{key} = {toml_value(value)}" for key, value in shared["env"].items())
+            codex.extend(
+                f"{key} = {toml_value(value)}" for key, value in shared["env"].items()
+            )
         codex.append("")
     text = "\n".join(codex).rstrip()
     return claude, (text + "\n" if text else ""), names
@@ -334,18 +381,32 @@ def runtime_expected(out: Path, context: RenderContext) -> dict[Path, str]:
     claude_hooks, codex_hooks = render_hooks(context)
     claude_mcp, codex_mcp, names = render_mcp(context.repo)
     return {
-        out / "claude-hooks.json": json.dumps(claude_hooks, ensure_ascii=False, indent=2) + "\n",
+        out / "claude-hooks.json": json.dumps(
+            claude_hooks, ensure_ascii=False, indent=2
+        )
+        + "\n",
         out / "claude-settings.json": json.dumps(
             render_settings(context), ensure_ascii=False, indent=2
-        ) + "\n",
-        out / "codex-hooks.json": json.dumps(codex_hooks, ensure_ascii=False, indent=2) + "\n",
-        out / "claude-mcp.json": json.dumps(claude_mcp, ensure_ascii=False, indent=2) + "\n",
+        )
+        + "\n",
+        out / "codex-hooks.json": json.dumps(codex_hooks, ensure_ascii=False, indent=2)
+        + "\n",
+        out / "claude-mcp.json": json.dumps(claude_mcp, ensure_ascii=False, indent=2)
+        + "\n",
         out / "codex-mcp.toml": codex_mcp,
         out / "manifest.json": json.dumps(
-            {"version": 1, "machine": context.machine, "managed_mcp": names},
+            {
+                "version": 1,
+                "machine": context.machine,
+                "managed_mcp": names,
+                "surface_capabilities": load_toml(
+                    context.repo / "harness" / "config" / "surfaces.toml"
+                ).get("surfaces", {}),
+            },
             ensure_ascii=False,
             indent=2,
-        ) + "\n",
+        )
+        + "\n",
     }
 
 
@@ -382,7 +443,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"REMOVED {path}")
     if args.runtime_out:
         context = machine_context(args.machine, home=args.home)
-        stale.extend(write_values(runtime_expected(args.runtime_out.resolve(), context), check=args.check))
+        stale.extend(
+            write_values(
+                runtime_expected(args.runtime_out.resolve(), context), check=args.check
+            )
+        )
     if stale:
         print("STALE " + " ".join(stale), file=sys.stderr)
         return 1

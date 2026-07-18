@@ -20,7 +20,9 @@ def render_settings_declaring(repo: Path, declaration: str):
         'version = 1\ndevice = "test"\npython = "python3"\n', encoding="utf-8"
     )
     (repo / "harness" / "config").mkdir(parents=True, exist_ok=True)
-    (repo / "harness" / "config" / "settings.toml").write_text(declaration, encoding="utf-8")
+    (repo / "harness" / "config" / "settings.toml").write_text(
+        declaration, encoding="utf-8"
+    )
     context = render_harness.machine_context("default", repo=repo, home=repo)
     return render_harness.render_settings(context)
 
@@ -28,7 +30,9 @@ def render_settings_declaring(repo: Path, declaration: str):
 class RenderHarnessTest(unittest.TestCase):
     def test_global_contains_exact_claude_guidance_and_adapter(self):
         rendered = render_harness.render_global()
-        self.assertIn(render_harness.CLAUDE_GLOBAL.read_text(encoding="utf-8").strip(), rendered)
+        self.assertIn(
+            render_harness.CLAUDE_GLOBAL.read_text(encoding="utf-8").strip(), rendered
+        )
         self.assertIn("# Codex surface adapter", rendered)
 
     def test_claude_agent_converts_to_codex_toml(self):
@@ -38,6 +42,27 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertIn('name = "implementer"', rendered)
         self.assertIn("developer_instructions = ", rendered)
         self.assertIn('model = "gpt-5.6-terra"', rendered)
+
+    def test_opus_agent_converts_to_high_reasoning_codex_model(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "reviewer.md"
+            source.write_text(
+                "---\nname: reviewer\ndescription: Reviews.\nmodel: opus\n---\nReview.\n",
+                encoding="utf-8",
+            )
+            _, rendered = render_harness.render_agent(source)
+        self.assertIn('model = "gpt-5.6"', rendered)
+        self.assertIn('model_reasoning_effort = "high"', rendered)
+
+    def test_unknown_agent_model_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source = Path(temporary) / "bad.md"
+            source.write_text(
+                "---\nname: bad\ndescription: Bad.\nmodel: inherited\n---\nBad.\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "unknown or missing agent model"):
+                render_harness.render_agent(source)
 
     def test_runtime_render_uses_machine_overlay_and_isolated_home(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -197,10 +222,46 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertIn("enabledPlugins", str(caught.exception))
 
     def test_secret_scanner_rejects_known_token_shapes(self):
-        self.assertTrue(render_harness.contains_secret("sk-FAKE"))  # leak-ok: synthetic detector fixture
+        token_fixture = "sk-FAKE"  # leak-ok: synthetic detector fixture
+        self.assertTrue(render_harness.contains_secret(token_fixture))
         self.assertTrue(render_harness.contains_secret({"api_key": "plain-value"}))
         self.assertFalse(render_harness.contains_secret("{env:OPENAI_API_KEY}"))
-        self.assertFalse(render_harness.contains_secret({"api_key": "{env:OPENAI_API_KEY}"}))
+        self.assertFalse(
+            render_harness.contains_secret({"api_key": "{env:OPENAI_API_KEY}"})
+        )
+
+    def test_mcp_secret_env_requires_well_formed_reference(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            repo = Path(temporary)
+            config = repo / "harness" / "config" / "mcp.toml"
+            config.parent.mkdir(parents=True)
+            config.write_text(
+                """version = 1
+[[servers]]
+name = "demo"
+command = "demo"
+[servers.env]
+API_KEY = "literal-secret" # leak-ok: synthetic rejected secret fixture
+""",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                render_harness.render_mcp(repo)
+            config.write_text(
+                """version = 1
+[[servers]]
+name = "demo"
+command = "demo"
+[servers.env]
+API_KEY = "{env:DEMO_API_KEY}" # leak-ok: synthetic accepted env-reference fixture
+""",
+                encoding="utf-8",
+            )
+            claude, codex, _ = render_harness.render_mcp(repo)
+        self.assertEqual(
+            claude["mcpServers"]["demo"]["env"]["API_KEY"], "{env:DEMO_API_KEY}"
+        )
+        self.assertIn("{env:DEMO_API_KEY}", codex)
 
 
 if __name__ == "__main__":

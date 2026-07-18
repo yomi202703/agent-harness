@@ -12,7 +12,7 @@ Conditional detail that only some sessions need lives in agent-harness `harness/
 ## Language policy
 
 - Model-facing natural language is English: SKILL.md and reference/ docs, agent definitions, prompts for LLM executors, governance ledgers (STATUS, TODO, decisions, bugs, sources), commit messages. English is native to any model's training corpus and to agent-to-agent handoffs.
-- Human-facing surfaces stay Japanese: ivy views, grill trees, plan docs (`_dev/plan/`), narrative, and conversation with the owner. In chat, match the language the owner writes in.
+- Human-facing surfaces stay Japanese: grill trees, plan docs (`_dev/plan/`), narrative, and conversation with the owner. In chat, match the language the owner writes in.
 - Forward-only: the rule governs new docs and substantive rewrites. Do not bulk-translate existing Japanese docs. Retro-translate a doc only when a non-Claude executor will actually consume it, one file at a time, verifying behavior first (plan: agent-harness `_dev/plan/english-unification.md`).
 
 ## Documentation governance
@@ -24,15 +24,14 @@ Working docs get separate roles; do not blur them. Four core roles below, plus o
 - decisions = append-only ADR ledger. Why a choice was made and what happened. Never rewrite past entries. (May split per-topic once large: see the reference doc.)
 - archive = frozen history. Reference only.
 
-Completed work moves from TODO to decisions; it is not left checked-off in TODO. State (Active/Deferred) is orthogonal to priority: an item can be important yet Deferred because it is blocked. A Deferred item with no concrete trigger is either Active or a "won't do" (recorded in decisions only, removed from TODO). File-mediated state/signal traces (ivy strikes, vault TTL, gate verdicts) follow the deposit/sense/decay convention in agent-harness `docs/traces.md`; decisions ledgers and archives never decay.
+Completed work moves from TODO to decisions; it is not left checked-off in TODO. State (Active/Deferred) is orthogonal to priority: an item can be important yet Deferred because it is blocked. A Deferred item with no concrete trigger is either Active or a "won't do" (recorded in decisions only, removed from TODO). File-mediated state/signal traces (vault TTL, gate verdicts) follow the deposit/sense/decay convention in agent-harness `docs/traces.md`; decisions ledgers and archives never decay.
 
 ## Session start
 
 At the start of each session, orient from the repo's governance docs, read-only (surface, do not fix):
 
 - Read in order: STATUS (where we are) → TODO (next + blockers) → the last few decisions (recent why) → narrative tail if the repo has that role → README. If none exist, point to /rika-chan (its claude-md pass authors the memory layer).
-- Flag inconsistencies you are confident about: completed work left in TODO Active; Deferred items with no unblock trigger; STATUS↔TODO contradiction; STATUS older than the latest decision; rationale hoarded in TODO instead of decisions; and, if a `.ivy/` workspace exists, its views looking stale vs the docs.
-- If the repo has a `.ivy/` workspace, also wire it (act, not just surface): see `reference/ivy-and-maintenance.md`.
+- Flag inconsistencies you are confident about: completed work left in TODO Active; Deferred items with no unblock trigger; STATUS↔TODO contradiction; STATUS older than the latest decision; rationale hoarded in TODO instead of decisions.
 
 ## Do it yourself
 
@@ -45,8 +44,8 @@ At the start of each session, orient from the repo's governance docs, read-only 
 
 All under agent-harness `harness/global/reference/`:
 
-- Visual/UI design across surfaces (Artifacts, pages, dashboards, ivy views): `visual-design.md`.
+- Visual/UI design across surfaces (Artifacts, pages, dashboards): `visual-design.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
-- Human-facing view layer (ivy) and maintenance-skill dispatch (rika-chan, teardown): `ivy-and-maintenance.md`.
+- Maintenance-skill dispatch (rika-chan, teardown): `maintenance-dispatch.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.
 - Parallel sessions editing `~/.claude` as one shared tree: `parallel-claude-sessions.md`.

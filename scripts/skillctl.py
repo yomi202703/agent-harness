@@ -19,6 +19,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
+try:
+    from mutation_guard import atomic_write_json, fingerprint, mutation_lock
+except ModuleNotFoundError:  # Direct importlib loading in the unit-test harness.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from mutation_guard import atomic_write_json, fingerprint, mutation_lock
+
 
 IGNORED_NAMES = {".DS_Store", "__pycache__", ".git"}
 
@@ -119,13 +125,10 @@ class Manager:
         self.protected_runtime_paths = tuple(
             self.registry.get("protected_runtime_paths", ("_dev",))
         )
-        self.state_root = (
-            state_root
-            or expand_path(
-                os.environ.get("AGENT_HARNESS_STATE")
-                or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness"),
-                self.home,
-            )
+        self.state_root = state_root or expand_path(
+            os.environ.get("AGENT_HARNESS_STATE")
+            or os.environ.get("AGENT_SKILLS_STATE", "~/.local/state/agent-harness"),
+            self.home,
         )
 
     def selected(self, names: Iterable[str] | None = None) -> list[Skill]:
@@ -216,7 +219,11 @@ class Manager:
                     {
                         "root": root_name,
                         "name": entry.name,
-                        "kind": "broken" if broken else "symlink" if entry.is_symlink() else "directory",
+                        "kind": "broken"
+                        if broken
+                        else "symlink"
+                        if entry.is_symlink()
+                        else "directory",
                         "realpath": realpath,
                         "canonical": canonical_by_realpath.get(realpath or ""),
                         "hash": None if broken else tree_hash(entry)[:12],
@@ -225,23 +232,50 @@ class Manager:
         return rows
 
     def _new_transaction(self, operation: str) -> tuple[str, Path, dict[str, Any]]:
-        transaction_id = dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        transaction_id = (
+            dt.datetime.now().strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
+        )
         txdir = self.state_root / "transactions" / transaction_id
         manifest = {"id": transaction_id, "operation": operation, "actions": []}
         return transaction_id, txdir, manifest
 
     @staticmethod
-    def _restore_actions(actions: list[dict[str, Any]]) -> None:
+    def _postimage_conflicts(actions: list[dict[str, Any]]) -> list[str]:
+        return [
+            action["dest"]
+            for action in actions
+            if not action.get("restored")
+            and action.get("postimage") is not None
+            and fingerprint(Path(action["dest"])) != action["postimage"]
+        ]
+
+    @staticmethod
+    def _restore_actions(
+        actions: list[dict[str, Any]], *, check_postimage: bool = False
+    ) -> None:
+        if check_postimage:
+            conflicts = Manager._postimage_conflicts(actions)
+            if conflicts:
+                raise SkillError(
+                    "rollback conflict; targets changed after transaction: "
+                    + ", ".join(conflicts)
+                )
         for action in reversed(actions):
             dest = Path(action["dest"])
+            backup_value = action.get("backup")
+            backup = Path(backup_value) if backup_value else None
+            if (
+                action.get("postimage") is None
+                and action.get("preimage") is not None
+                and fingerprint(dest) == action["preimage"]
+                and (backup is None or not lexists(backup))
+            ):
+                continue
             if lexists(dest):
                 remove_path(dest)
-            backup_value = action.get("backup")
-            if backup_value:
-                backup = Path(backup_value)
-                if lexists(backup):
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.move(str(backup), str(dest))
+            if backup is not None and lexists(backup):
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(backup), str(dest))
 
     def install(
         self,
@@ -251,16 +285,23 @@ class Manager:
         copy_mode: bool = False,
         retire_legacy: bool = False,
         dry_run: bool = False,
+        group_id: str | None = None,
     ) -> tuple[str | None, list[str]]:
         skills = self.selected(names)
         errors = self.validate(skill.name for skill in skills)
         if errors:
-            raise SkillError("validation failed: " + json.dumps(errors, ensure_ascii=False))
+            raise SkillError(
+                "validation failed: " + json.dumps(errors, ensure_ascii=False)
+            )
         protected_errors: list[str] = []
         for skill in skills:
             for target_name in skill.targets:
                 dest = self.targets[target_name] / skill.name
-                if dest.is_symlink() and dest.exists() and dest.resolve() == skill.source:
+                if (
+                    dest.is_symlink()
+                    and dest.exists()
+                    and dest.resolve() == skill.source
+                ):
                     continue
                 for relative in self.protected_runtime_paths:
                     runtime_path = dest / relative
@@ -280,13 +321,22 @@ class Manager:
         if protected_errors:
             raise SkillError("protected runtime state: " + "; ".join(protected_errors))
         transaction_id, txdir, manifest = self._new_transaction("install")
+        if group_id:
+            manifest["group_id"] = group_id
         messages: list[str] = []
+        if not dry_run:
+            manifest["status"] = "prepared"
+            atomic_write_json(txdir / "manifest.json", manifest)
         try:
             for skill in skills:
                 for target_name in skill.targets:
                     root = self.targets[target_name]
                     dest = root / skill.name
-                    if dest.is_symlink() and dest.exists() and dest.resolve() == skill.source:
+                    if (
+                        dest.is_symlink()
+                        and dest.exists()
+                        and dest.resolve() == skill.source
+                    ):
                         messages.append(f"OK {target_name}/{skill.name} already linked")
                         continue
                     if lexists(dest) and not replace:
@@ -298,18 +348,27 @@ class Manager:
                         continue
                     root.mkdir(parents=True, exist_ok=True)
                     backup: Path | None = None
+                    preimage = fingerprint(dest)
                     if lexists(dest):
                         backup = txdir / "backups" / target_name / skill.name
                         backup.parent.mkdir(parents=True, exist_ok=True)
-                        shutil.move(str(dest), str(backup))
-                    action = {"dest": str(dest), "backup": str(backup) if backup else None}
+                    action = {
+                        "dest": str(dest),
+                        "backup": str(backup) if backup else None,
+                        "preimage": preimage,
+                    }
                     manifest["actions"].append(action)
+                    atomic_write_json(txdir / "manifest.json", manifest)
+                    if backup is not None:
+                        shutil.move(str(dest), str(backup))
                     if copy_mode:
                         shutil.copytree(skill.source, dest, symlinks=True)
                     else:
                         temporary = root / f".{skill.name}.link-{uuid.uuid4().hex[:8]}"
                         os.symlink(skill.source, temporary, target_is_directory=True)
                         os.replace(temporary, dest)
+                    action["postimage"] = fingerprint(dest)
+                    atomic_write_json(txdir / "manifest.json", manifest)
                 if retire_legacy and "codex_legacy" in self.inventory_roots:
                     legacy = self.inventory_roots["codex_legacy"] / skill.name
                     if lexists(legacy):
@@ -317,35 +376,67 @@ class Manager:
                         if not dry_run:
                             backup = txdir / "backups" / "codex_legacy" / skill.name
                             backup.parent.mkdir(parents=True, exist_ok=True)
-                            shutil.move(str(legacy), str(backup))
                             manifest["actions"].append(
-                                {"dest": str(legacy), "backup": str(backup)}
+                                {
+                                    "dest": str(legacy),
+                                    "backup": str(backup),
+                                    "preimage": fingerprint(legacy),
+                                }
                             )
+                            atomic_write_json(txdir / "manifest.json", manifest)
+                            shutil.move(str(legacy), str(backup))
+                            manifest["actions"][-1]["postimage"] = fingerprint(legacy)
+                            atomic_write_json(txdir / "manifest.json", manifest)
             if dry_run:
                 return None, messages
-            txdir.mkdir(parents=True, exist_ok=True)
-            (txdir / "manifest.json").write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
+            manifest["status"] = "committed"
+            atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
             if not dry_run:
                 self._restore_actions(manifest["actions"])
+                manifest["status"] = "failed-restored"
+                manifest["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
+                atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
     def rollback(self, transaction_id: str) -> list[str]:
-        manifest_path = self.state_root / "transactions" / transaction_id / "manifest.json"
+        manifest_path = (
+            self.state_root / "transactions" / transaction_id / "manifest.json"
+        )
         if not manifest_path.is_file():
             raise SkillError(f"transaction not found: {transaction_id}")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if manifest.get("rolled_back"):
             raise SkillError(f"transaction already rolled back: {transaction_id}")
-        self._restore_actions(manifest["actions"])
+        conflicts = self._postimage_conflicts(manifest["actions"])
+        if conflicts:
+            raise SkillError(
+                "rollback conflict; targets changed after transaction: "
+                + ", ".join(conflicts)
+            )
+        for action in reversed(manifest["actions"]):
+            if action.get("restored"):
+                continue
+            self._restore_actions([action])
+            action["restored"] = True
+            manifest["status"] = "rolling-back"
+            atomic_write_json(manifest_path, manifest)
         manifest["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
-        manifest_path.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        manifest["status"] = "rolled-back"
+        atomic_write_json(manifest_path, manifest)
+        return [
+            f"RESTORED {action['dest']}" for action in reversed(manifest["actions"])
+        ]
+
+    def rollback_conflicts(self, transaction_id: str) -> list[str]:
+        manifest_path = (
+            self.state_root / "transactions" / transaction_id / "manifest.json"
         )
-        return [f"RESTORED {action['dest']}" for action in reversed(manifest["actions"])]
+        if not manifest_path.is_file():
+            raise SkillError(f"transaction not found: {transaction_id}")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        return self._postimage_conflicts(manifest.get("actions", []))
 
     def adopt_state(
         self,
@@ -376,21 +467,29 @@ class Manager:
         if dry_run or not candidates:
             return None, messages
         transaction_id, txdir, manifest = self._new_transaction("adopt-state")
+        manifest["status"] = "prepared"
+        atomic_write_json(txdir / "manifest.json", manifest)
         try:
             for source, dest in candidates:
                 dest.parent.mkdir(parents=True, exist_ok=True)
-                manifest["actions"].append({"dest": str(dest), "backup": None})
+                manifest["actions"].append(
+                    {"dest": str(dest), "backup": None, "preimage": fingerprint(dest)}
+                )
+                atomic_write_json(txdir / "manifest.json", manifest)
                 if source.is_dir():
                     shutil.copytree(source, dest, symlinks=True)
                 else:
                     shutil.copy2(source, dest)
-            txdir.mkdir(parents=True, exist_ok=True)
-            (txdir / "manifest.json").write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
+                manifest["actions"][-1]["postimage"] = fingerprint(dest)
+                atomic_write_json(txdir / "manifest.json", manifest)
+            manifest["status"] = "committed"
+            atomic_write_json(txdir / "manifest.json", manifest)
             return transaction_id, messages
         except Exception:
             self._restore_actions(manifest["actions"])
+            manifest["status"] = "failed-restored"
+            manifest["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
+            atomic_write_json(txdir / "manifest.json", manifest)
             raise
 
     def audit(self, names: Iterable[str] | None = None) -> list[dict[str, str]]:
@@ -408,7 +507,9 @@ class Manager:
                     status = "ok-copy"
                 else:
                     status = "drift"
-                rows.append({"target": target_name, "name": skill.name, "status": status})
+                rows.append(
+                    {"target": target_name, "name": skill.name, "status": status}
+                )
         return rows
 
     def adopt(
@@ -428,25 +529,38 @@ class Manager:
         if skill.source.exists() and tree_hash(skill.source) == tree_hash(source):
             return f"UNCHANGED {name} already matches {from_root}"
         if skill.source.exists() and not replace_canonical:
-            raise SkillError("canonical differs; rerun with --replace-canonical after review")
+            raise SkillError(
+                "canonical differs; rerun with --replace-canonical after review"
+            )
         if dry_run:
             return f"ADOPT {from_root}/{name} -> {skill.source}"
         transaction_id, txdir, manifest = self._new_transaction("adopt")
+        manifest["status"] = "prepared"
+        atomic_write_json(txdir / "manifest.json", manifest)
         backup: Path | None = None
+        preimage = fingerprint(skill.source)
         if skill.source.exists():
             backup = txdir / "canonical" / name
             backup.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(skill.source), str(backup))
-        action = {"dest": str(skill.source), "backup": str(backup) if backup else None}
+        action = {
+            "dest": str(skill.source),
+            "backup": str(backup) if backup else None,
+            "preimage": preimage,
+        }
         manifest["actions"].append(action)
+        atomic_write_json(txdir / "manifest.json", manifest)
+        if backup is not None:
+            shutil.move(str(skill.source), str(backup))
         try:
             shutil.copytree(source, skill.source, symlinks=True)
-            txdir.mkdir(parents=True, exist_ok=True)
-            (txdir / "manifest.json").write_text(
-                json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-            )
+            action["postimage"] = fingerprint(skill.source)
+            manifest["status"] = "committed"
+            atomic_write_json(txdir / "manifest.json", manifest)
         except Exception:
             self._restore_actions(manifest["actions"])
+            manifest["status"] = "failed-restored"
+            manifest["rolled_back"] = dt.datetime.now(dt.timezone.utc).isoformat()
+            atomic_write_json(txdir / "manifest.json", manifest)
             raise
         return f"ADOPTED {name} transaction={transaction_id}"
 
@@ -461,7 +575,9 @@ def print_rows(rows: list[dict[str, Any]], json_mode: bool) -> None:
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1])
+    result.add_argument(
+        "--repo", type=Path, default=Path(__file__).resolve().parents[1]
+    )
     sub = result.add_subparsers(dest="command", required=True)
 
     inventory = sub.add_parser("inventory")
@@ -505,8 +621,16 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
+    guard = None
     try:
         manager = Manager(args.repo)
+        dry_run = bool(getattr(args, "dry_run", False))
+        if (
+            args.command in {"install", "rollback", "adopt", "adopt-state"}
+            and not dry_run
+        ):
+            guard = mutation_lock(manager.state_root)
+            guard.__enter__()
         if args.command == "inventory":
             print_rows(manager.inventory(), args.json)
         elif args.command == "validate":
@@ -514,7 +638,9 @@ def main(argv: list[str] | None = None) -> int:
             if errors:
                 print(json.dumps(errors, ensure_ascii=False, indent=2))
                 return 1
-            print(f"VALID {len(manager.skills) if not args.names else len(args.names)} skills")
+            print(
+                f"VALID {len(manager.skills) if not args.names else len(args.names)} skills"
+            )
         elif args.command == "install":
             txid, messages = manager.install(
                 args.names or None,
@@ -558,7 +684,10 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"MISSING {command}")
                     continue
                 completed = subprocess.run(
-                    [executable, "--version"], text=True, capture_output=True, check=False
+                    [executable, "--version"],
+                    text=True,
+                    capture_output=True,
+                    check=False,
                 )
                 version = (completed.stdout or completed.stderr).strip().splitlines()[0]
                 print(f"OK {command}: {version}")
@@ -566,12 +695,18 @@ def main(argv: list[str] | None = None) -> int:
             counts: dict[str, int] = {}
             for row in rows:
                 counts[row["status"]] = counts.get(row["status"], 0) + 1
-            print("AUDIT " + " ".join(f"{key}={value}" for key, value in sorted(counts.items())))
+            print(
+                "AUDIT "
+                + " ".join(f"{key}={value}" for key, value in sorted(counts.items()))
+            )
             print("NEXT restart Claude/Codex if a newly installed skill is absent")
         return 0
-    except SkillError as error:
+    except (SkillError, TimeoutError) as error:
         print(f"ERROR {error}", file=sys.stderr)
         return 2
+    finally:
+        if guard is not None:
+            guard.__exit__(None, None, None)
 
 
 if __name__ == "__main__":

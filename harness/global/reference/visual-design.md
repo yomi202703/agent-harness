@@ -18,10 +18,10 @@ style, then a tool's generic guidance.
   process but let these house rules win on any look-and-feel conflict.
 - dataviz (Anthropic built-in) owns charts, palettes, and stat tiles. Defer to it for
   chart internals; this doc still governs the surrounding page.
-- ivy (`skills/ivy` doctrine + `~/Projects/ivy` app) *enacts* this house style for its
+- the ivy app (`~/Projects/ivy`) *enacts* this house style for its
   read surfaces through rebake, `view-style.css`, and the machine-readable
   `view-rules.json` registry. ivy-specific enactment (bake markers, the 4-layer harness,
-  editorial/deck genres, concrete token history) stays in ivy and is not repeated here.
+  editorial/deck genres, concrete token history) stays in the ivy app and is not repeated here.
 - DESIGN-OPINIONS.md (`~/.claude/DESIGN-OPINIONS.md`) is the belief layer above this one:
   broad durable convictions (delegation, coverage, anti-bloat, plus a visual subset). This
   doc is the narrower, enactable house style beneath those beliefs. It does not absorb them.

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Ivy Workbench"
-  short_description: "Operate the local Ivy decision workbench and IDE"
-  default_prompt: "Use $ivy to open and work with a decision view in Ivy."

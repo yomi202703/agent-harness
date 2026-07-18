@@ -14,6 +14,7 @@ Canonical source for the user's Claude Code and Codex harness.
   outright, hooks aside. A declared key with an empty value claims the key and
   declares that it must carry nothing.
 - `harness/config/mcp.toml`: secret-free shared MCP declarations.
+- `harness/config/surfaces.toml`: supported capabilities and hook events per client.
 - `harness/machines/`: path, interpreter, and device overlays for each PC.
 - `scripts/harnessctl.py`: transactional install, audit, and rollback.
 
@@ -38,6 +39,7 @@ python3 scripts/harnessctl.py --machine mac-main install --replace --retire-lega
 python3 scripts/harnessctl.py --machine mac-main install --replace --retire-legacy
 python3 scripts/harnessctl.py --machine mac-main audit
 python3 scripts/harnessctl.py --machine mac-main probe --check-binaries
+python3 scripts/harnessctl.py --machine mac-main probe --surface opencode
 python3 scripts/harnessctl.py rollback <transaction-id>
 python3 scripts/harnessctl.py sync pull
 ```
@@ -45,7 +47,17 @@ python3 scripts/harnessctl.py sync pull
 Claude skills are linked into `~/.claude/skills`; Codex skills into
 `~/.agents/skills`. Global guidance is linked into `~/.claude/CLAUDE.md` and
 `~/.codex/AGENTS.md`. Codex custom agents live under `~/.codex/agents` and
-Claude typed agents under `~/.claude/agents`.
+Claude typed agents under `~/.claude/agents`. OpenCode is a read-only consumer
+of the existing `~/.agents/skills` tree, not a third install target. Its probe
+disables Claude skill discovery and verifies every reported skill location
+against the canonical registry.
+
+Install, rollback, and adoption commands serialize through one per-user lock.
+Each transaction writes its journal and preimage before mutation, records a
+postimage afterward, and refuses to roll back a target changed by another
+actor. An interrupted group is recovered before the next install. The managed
+set ledger retires removed skills, typed agents, and MCP entries only while
+they still match the last harness-written value.
 
 Claude `settings.json` is not replaced. Hook groups carrying the
 `AGENT_HARNESS_HOOK` marker are reconciled while unrelated hooks are
@@ -56,8 +68,9 @@ permissions, and the other keys the Claude UI writes at runtime, are never
 written by the harness and are rejected from the declaration. Codex hooks are
 rendered into a versioned state directory before the runtime symlink changes,
 so a render cannot mutate the active hook file outside a transaction. MCP
-entries are merged only when declared; credentials and secret-looking values
-are rejected from canonical configuration.
+entries are merged only when declared. Secret MCP environment fields must use
+a strict `{env:VAR}` reference; the value is never rendered or backed up, and
+install fails closed when the referenced variable is undefined.
 
 For another PC, clone this repository, add or select a machine overlay, run
 `doctor --source-only`, then run the dry-run and install commands. `sync pull`

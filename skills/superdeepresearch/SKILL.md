@@ -1,6 +1,7 @@
 ---
 name: superdeepresearch
-description: Continuous deep-research loop that builds one persistent, verified knowledge-graph vault per topic (Karpathy LLM-Wiki: sources + concept/method hubs + query answers) and keeps drilling by machine-generating the next frontier from graph gaps, so it never stalls on "no terms left". Unattended-first: a human touches it only at the kick-off, where an owner-intake phase sets scope / constraints / completion condition (unconstrained by default). Fires when the owner wants a theme tracked deeply, exhaustively, and continuously (e.g. 「このテーマを深く網羅的に継続で追いたい」). Not for one-shot questions (use deep-strict / WebSearch).
+description: >-
+  Continuous deep-research loop that builds one persistent, verified knowledge-graph vault per topic (Karpathy LLM-Wiki: sources + concept/method hubs + query answers) and keeps drilling by machine-generating the next frontier from graph gaps, so it never stalls on "no terms left". Unattended-first: a human touches it only at the kick-off, where an owner-intake phase sets scope / constraints / completion condition (unconstrained by default). Fires when the owner wants a theme tracked deeply, exhaustively, and continuously (e.g. 「このテーマを深く網羅的に継続で追いたい」). Not for one-shot questions (use deep-strict / WebSearch).
 ---
 
 # superdeepresearch

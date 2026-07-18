@@ -55,9 +55,7 @@ targets = ["claude", "codex"]
         transaction, _ = self.manager.install()
         self.assertIsNotNone(transaction)
         self.assertTrue((self.claude / "demo").is_symlink())
-        self.assertEqual(
-            {row["status"] for row in self.manager.audit()}, {"ok-link"}
-        )
+        self.assertEqual({row["status"] for row in self.manager.audit()}, {"ok-link"})
         self.manager.rollback(transaction)
         self.assertFalse(os.path.lexists(self.claude / "demo"))
         self.assertFalse(os.path.lexists(self.codex / "demo"))
@@ -73,6 +71,15 @@ targets = ["claude", "codex"]
         self.manager.rollback(transaction)
         self.assertFalse(existing.is_symlink())
         self.assertEqual((existing / "SKILL.md").read_text(encoding="utf-8"), "old")
+
+    def test_rollback_refuses_to_overwrite_a_post_transaction_change(self):
+        transaction, _ = self.manager.install()
+        target = self.claude / "demo"
+        target.unlink()
+        target.write_text("changed by another actor", encoding="utf-8")
+        with self.assertRaisesRegex(skillctl.SkillError, "rollback conflict"):
+            self.manager.rollback(transaction)
+        self.assertEqual(target.read_text(encoding="utf-8"), "changed by another actor")
 
     def test_dry_run_does_not_mutate(self):
         transaction, messages = self.manager.install(dry_run=True)
@@ -127,7 +134,7 @@ targets = ["claude", "codex"]
 
     def test_tilde_targets_resolve_against_supplied_home(self):
         (self.repo / "registry.toml").write_text(
-            '''version = 1
+            """version = 1
 protected_runtime_paths = ["_dev"]
 [targets.claude]
 root = "~/.claude/skills"
@@ -139,7 +146,7 @@ codex = "~/.agents/skills"
 [skills.demo]
 source = "skills/demo"
 targets = ["claude", "codex"]
-''',
+""",
             encoding="utf-8",
         )
         isolated_home = self.root / "isolated-home"
