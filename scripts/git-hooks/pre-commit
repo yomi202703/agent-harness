@@ -1,0 +1,29 @@
+#!/bin/sh
+# agent-harness pre-commit: two gates at the commit boundary.
+#   1. leak-check  ── delegate to rika-chan's hook (staged PII/secret/real-data scan).
+#   2. render gate ── reject a commit whose rendered output is stale, so a stale
+#      harness/agents/codex/*.toml (or any rendered surface) never enters history.
+#      Previously the staleness check ran only at `harnessctl install`; a commit
+#      could carry stale rendered output that a second machine / the opencode
+#      surface / a parallel ~/.claude session would then read.
+# Adopted from folke/zaly's CI "Check generated artifacts" gate (ci.yml): run the
+# real generator's check at the commit/PR boundary, not only at apply time.
+# Wire once per machine: git config core.hooksPath scripts/git-hooks
+# Emergency bypass: git commit --no-verify
+set -e
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+
+# 1. leak-check (reuse rika-chan's staged scan; no duplication of its logic)
+if [ -x "$top/skills/rika-chan/reference/hooks/pre-commit" ] || [ -f "$top/skills/rika-chan/reference/hooks/pre-commit" ]; then
+  sh "$top/skills/rika-chan/reference/hooks/pre-commit" || exit 1
+fi
+
+# 2. render staleness gate (agent-harness specific)
+if ! python3 "$top/scripts/render_harness.py" --check; then
+  echo ""
+  echo "render: generated harness is stale ── the commit was blocked."
+  echo "  run 'python3 scripts/render_harness.py' and stage the regenerated files, then re-commit."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
+fi
+exit 0

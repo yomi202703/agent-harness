@@ -1,0 +1,12 @@
+#!/bin/sh
+# agent-harness pre-push: leak-check on the push diff (the "what reaches the remote"
+# backstop). Delegates entirely to rika-chan's pre-push, which owns the diff-range
+# logic. render staleness is a commit-boundary concern (pre-commit), not a push one,
+# so it is intentionally not repeated here.
+# Wire once per machine: git config core.hooksPath scripts/git-hooks
+# Emergency bypass: git push --no-verify
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -f "$top/skills/rika-chan/reference/hooks/pre-push" ]; then
+  exec sh "$top/skills/rika-chan/reference/hooks/pre-push" "$@"
+fi
+exit 0
