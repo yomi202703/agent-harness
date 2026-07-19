@@ -155,6 +155,12 @@ survived every revision, which is what makes them ledger lines rather than fixes
   the entry from the title and the eye ping-pongs. -> Replace by spending the accent on the
   focus, and rendering mid-page status in a channel that is not the page's strongest colour.
 
+### From gating a real view (2026-07-19)
+The template findings above were re-tested on a view with real content (`docs/views/install-pipeline.html`). One reproduced, one was a rule violation of mine, and one turned out to be a misreading of the gate.
+
+- Do not use a state colour to mark a structural category. Colour is read as severity whatever you meant by it: tinting two phases of a pipeline with the warning colour made a blind reviewer read the whole page as a severity-ranked findings register instead of a sequence. Removing the tint alone flipped the reading back to "ordered steps". -> Replace with a non-state channel for category (position, weight, a label), and keep ok/warn/danger for state only. This is the existing one-accent rule, and the failure mode is that violating it makes the page assert a structure that is not there.
+- Score a repulsion finding against the declared intent, not at face value. "The cards are near-uniform and nothing signals which one matters" is a defect when a hierarchy was intended and a TRUE READING when the content is a flat sequence, where no step outranks another. The gate cannot tell those apart - that is precisely why the intent is declared first. A flat page whose intent says "sequence" is a pass.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.

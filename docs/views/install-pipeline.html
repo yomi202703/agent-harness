@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<!--
+  install-pipeline.html - a real logic view of `harnessctl install`.
+
+  Built from the primary source, not from a summary: scripts/harnessctl.py
+  (install, install_surfaces, recover_incomplete_groups, rollback) and
+  scripts/mutation_guard.py (mutation_lock, _owner_alive). Every threshold and
+  state name below is quoted from those files. Regenerate by re-reading them; do
+  not edit this file from memory.
+
+  Form: entry 10 in design/forms.md (sequence - a process), with entry 16
+  (reduction as a named stage) applied to the guard list. Register: logic.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>harnessctl install - what runs, in what order, and what happens when it dies</title>
+<style>
+:root{
+  --ink:#14181d; --muted:#545c66; --faint:#868d97;
+  --bg:#e4e8ec; --card:#f5f7f9; --line:#c6ccd4; --panel:rgba(90,105,120,.09);
+  --accent:#0f766e; --accent-fill:#0d635c;
+  --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:15px;line-height:1.6;margin:0;-webkit-font-smoothing:antialiased}
+.sheet{max-width:1180px;margin:30px auto 70px;background:var(--card);padding:40px 46px 48px;
+  border-radius:14px;border:1px solid var(--line)}
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin:0 0 8px}
+h1{font-size:33px;letter-spacing:-.5px;line-height:1.22;margin:0 0 10px;font-weight:800;max-width:22ch}
+.lead{font-size:15.5px;line-height:1.55;color:var(--muted);margin:0;max-width:72ch}
+.lead b{color:var(--ink);font-weight:700}
+.band{font-size:12.5px;font-weight:700;color:var(--faint);margin:34px 0 12px;letter-spacing:.3px}
+
+/* Phase rail. Serial, and it must READ as serial before anything is read:
+   the connector is drawn, and each phase steps right of the last. */
+.rail{position:relative;padding-left:30px}
+.rail::before{content:"";position:absolute;left:9px;top:10px;bottom:10px;width:2px;background:var(--accent);opacity:.35}
+.ph{position:relative;background:var(--panel);border-radius:12px;padding:15px 20px 17px;margin-bottom:13px}
+.ph::before{content:"";position:absolute;left:-25px;top:19px;width:12px;height:12px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 3px var(--card)}
+.ph.commit::before{background:var(--ok)}
+.ph .hd{display:flex;align-items:baseline;gap:11px;flex-wrap:wrap;margin-bottom:9px}
+.ph .no{font-family:var(--mono);font-size:22px;font-weight:800;color:var(--accent);line-height:1}
+.ph .ti{font-size:17.5px;font-weight:700}
+.ph .es{font-size:13px;color:var(--muted);flex:1;min-width:220px}
+.ph .fn{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
+.ph p{margin:0;font-size:13px;color:var(--muted);line-height:1.55;max-width:78ch}
+.ph p b{color:var(--ink);font-weight:700}
+.ph p + p{margin-top:7px}
+
+/* the guard list: reduction stated as a named, countable stage */
+.guards{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;margin:9px 0 0}
+@media (max-width:780px){.guards{grid-template-columns:1fr}}
+.gd{display:flex;gap:9px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.gd .m{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-top:7px;opacity:.55}
+.gd b{color:var(--ink);font-weight:700}
+.gd code,.ph code,td code{font-family:var(--mono);font-size:11.5px;background:rgba(90,105,120,.12);
+  padding:1px 5px;border-radius:4px;color:var(--ink)}
+
+.note{font-size:12.5px;color:var(--faint);line-height:1.55;margin-top:9px}
+
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top;line-height:1.45}
+th{font-weight:700;color:var(--muted);font-size:11.5px;border-bottom:2px solid var(--ink)}
+td .st{font-family:var(--mono);font-weight:700;color:var(--ink)}
+.tg{font-size:11px;font-weight:700;padding:1px 8px;border-radius:5px;white-space:nowrap}
+.tg.ok{color:var(--ok);background:rgba(22,163,74,.1)}
+.tg.warn{color:var(--warn);background:rgba(217,119,6,.12)}
+.tg.danger{color:var(--danger);background:rgba(220,38,38,.1)}
+.foot{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.6}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <p class="kicker">logic view - agent-harness</p>
+  <h1>harnessctl install: 何が順に走り、途中で死んだら何が起きるか</h1>
+  <p class="lead">install は<b>変更前に全部の検査を終える</b>。書き込みが始まってからの失敗は、その場で原状復帰する。プロセスごと死んだ場合だけ復帰が次回に持ち越され、<code>recover_incomplete_groups</code> が拾う。以下は <code>scripts/harnessctl.py</code> と <code>scripts/mutation_guard.py</code> の実装そのもの。</p>
+
+  <div class="band">実行順 - 直列。1から順に、前が通らなければ次は走らない</div>
+  <div class="rail">
+
+    <div class="ph">
+      <div class="hd"><span class="no">1</span><span class="ti">レンダ鮮度と skill 検証</span>
+        <span class="es">リポジトリ側が古ければ、ここで止まる</span><span class="fn">install()</span></div>
+      <p><code>render_harness.py --check</code> を別プロセスで実行し、非ゼロなら <b>generated harness is stale</b> で中断。続けて <code>skills.validate()</code>。どちらも<b>まだ何も触っていない</b>段階で走る。</p>
+    </div>
+
+    <div class="ph">
+      <div class="hd"><span class="no">2</span><span class="ti">先に全部の衝突を検出する</span>
+        <span class="es">1件でも該当すれば、書き込みは一切始まらない</span><span class="fn">install_surfaces()</span></div>
+      <p>変更前検査。ここを抜けるまで <code>_new_transaction</code> は呼ばれない。</p>
+      <div class="guards">
+        <div class="gd"><span class="m"></span><span><b>managed retirement collision</b> 記録済み指紋と現物が食い違う退役対象</span></div>
+        <div class="gd"><span class="m"></span><span><b>unsafe managed retirement path</b> 許可範囲外の退役パス</span></div>
+        <div class="gd"><span class="m"></span><span><b>surface source missing</b> リンク元が存在しない</span></div>
+        <div class="gd"><span class="m"></span><span><b>collision</b> 配置先が既存で <code>--replace</code> なし</span></div>
+        <div class="gd"><span class="m"></span><span><b>undefined MCP environment references</b> 環境変数が未定義</span></div>
+        <div class="gd"><span class="m"></span><span><b>Claude MCP retirement collision</b> 退役対象の MCP が改変済み</span></div>
+        <div class="gd"><span class="m"></span><span><b>invalid TOML</b> Codex 設定の併合結果が壊れる</span></div>
+      </div>
+      <p class="note">この時点で <code>--dry-run</code> は計画メッセージを返して終了する。トランザクションを作らないので、状態は一切残らない。</p>
+    </div>
+
+    <div class="ph">
+      <div class="hd"><span class="no">3</span><span class="ti">グループを prepared で先に書く</span>
+        <span class="es">死んでも痕跡が残るように、記録が変更に先行する</span><span class="fn">install()</span></div>
+      <p>グループ ID は <code>%Y%m%dT%H%M%S</code> + uuid8。<b>変更を始める前に</b> <code>status: "prepared"</code> で台帳に書く。これが復旧の入口になる。</p>
+      <p class="note">version-0 の古いグループは両方の子トランザクション成功後にのみ書かれていた。だから <code>status</code> 欠落は「中断」ではなく「完了」を意味し、復旧は対象外として明示的にスキップされる。</p>
+    </div>
+
+    <div class="ph">
+      <div class="hd"><span class="no">4</span><span class="ti">skill を入れ、成功を記録する</span>
+        <span class="es">失敗すれば skill 側だけ巻き戻して中断</span><span class="fn">skills.install()</span></div>
+      <p>成功したら <code>status: "skills-committed"</code> に更新。以降で失敗した場合、この skill トランザクションが明示的に <code>skills.rollback</code> される。</p>
+    </div>
+
+    <div class="ph">
+      <div class="hd"><span class="no">5</span><span class="ti">surface を書く - 1操作ごとに前像と後像</span>
+        <span class="es">manifest は毎操作ごとに atomic 書き出し</span><span class="fn">install_surfaces()</span></div>
+      <p>各操作で <b>preimage</b> を記録 → manifest を書く → 実際に移動/リンク → <b>postimage</b> を記録 → manifest を再度書く。シンボリックリンクは一時名に作ってから <code>os.replace</code> で置換するので、配置先が中間状態を持たない。</p>
+      <p>途中で例外が出たら <code>_restore(manifest["actions"])</code> が走り、<code>status: "failed-restored"</code> を記録して再送出する。<b>この経路では手当ては不要</b>。</p>
+    </div>
+
+    <div class="ph commit">
+      <div class="hd"><span class="no">6</span><span class="ti">committed</span>
+        <span class="es">surface → group の順に確定</span><span class="fn">install()</span></div>
+      <p>managed-state 台帳(desired paths と claude_mcp)を書いて surface トランザクションを <code>committed</code>、続いてグループを <code>committed</code>。</p>
+    </div>
+  </div>
+
+  <div class="band">プロセスごと死んだ場合 - 上の巻き戻しが走れない唯一の経路</div>
+  <div class="rail">
+    <div class="ph">
+      <div class="hd"><span class="no">R</span><span class="ti">recover_incomplete_groups</span>
+        <span class="es">次回の走行が、前回の死骸を先に片付ける</span><span class="fn">recover_incomplete_groups()</span></div>
+      <p><code>committed</code> / <code>rolled-back</code> / <code>failed-restored</code> 以外の status を持つグループを拾う。そのグループ ID を持ち、かつ <code>rolled_back</code> が未設定の manifest を集め、<b>surface を先(rank 0)、skill を後(rank 1)</b> に並べる。</p>
+      <p><b>2周する。</b>1周目で全トランザクションの <code>rollback_conflicts</code> を調べ、1件でもあれば <code>recovery conflict</code> で中断して何もしない。衝突がないと確認できてから、2周目で実際に巻き戻す。部分的に戻して途中で詰まる状態を作らないため。</p>
+    </div>
+  </div>
+
+  <div class="band">全体を直列化するロック - 上のどれとも独立</div>
+  <div class="rail">
+    <div class="ph">
+      <div class="hd"><span class="no">L</span><span class="ti">mutation_lock</span>
+        <span class="es">ディレクトリ作成の原子性を利用</span><span class="fn">mutation_guard.py</span></div>
+      <p><code>mkdir</code> の <code>FileExistsError</code> を排他に使い、所有者情報(token / pid / hostname / created_at)を中に書く。待ちは <b>timeout 10秒</b>、ポーリング間隔 50ms。</p>
+      <p>掴んだままプロセスが消えた場合に備え、<b>所有者の生存を判定する</b>。作成から <b>6時間</b>超なら死亡とみなす。hostname が自機と異なれば生存とみなす(他機の pid は確認できないため)。同一機なら <code>os.kill(pid, 0)</code> で確認し、<code>ProcessLookupError</code> なら死亡、<code>PermissionError</code> なら生存。</p>
+      <p>死亡と判定したロックは、<b>その場で消さず</b>別名へ <code>os.replace</code> してから削除する。解放時も自分の token と一致する場合のみ削除するので、奪われたロックを誤って消さない。</p>
+    </div>
+  </div>
+
+  <div class="band">状態と、その意味</div>
+  <table>
+    <thead><tr><th>状態</th><th>どこに書かれるか</th><th>意味</th><th>次回走行での扱い</th></tr></thead>
+    <tbody>
+      <tr><td><span class="st">prepared</span></td><td>group</td><td>変更開始前に記録済み</td><td><span class="tg warn">復旧対象</span></td></tr>
+      <tr><td><span class="st">skills-committed</span></td><td>group</td><td>skill だけ確定、surface 未了</td><td><span class="tg warn">復旧対象</span></td></tr>
+      <tr><td><span class="st">failed-pending-recovery</span></td><td>group</td><td>surface 失敗、skill 巻き戻し済み</td><td><span class="tg warn">復旧対象</span></td></tr>
+      <tr><td><span class="st">failed-restored</span></td><td>group / manifest</td><td>原状復帰済み</td><td><span class="tg ok">対象外</span></td></tr>
+      <tr><td><span class="st">committed</span></td><td>group / manifest</td><td>正常完了</td><td><span class="tg ok">対象外</span></td></tr>
+      <tr><td><span class="st">(status なし)</span></td><td>group</td><td>version-0。完了後にのみ書かれた形式</td><td><span class="tg ok">対象外</span></td></tr>
+    </tbody>
+  </table>
+
+  <p class="foot">一次情報: <code>scripts/harnessctl.py</code> (install / install_surfaces / recover_incomplete_groups / rollback)、<code>scripts/mutation_guard.py</code> (mutation_lock / _owner_alive)。上の閾値と状態名はすべて実装からの引用。形式は design/forms.md の 10(過程)と 16(名前付きの縮約)。レジスタ: logic。</p>
+</div>
+</body>
+</html>

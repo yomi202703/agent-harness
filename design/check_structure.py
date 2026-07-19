@@ -33,6 +33,18 @@ NATIVE_INTERACTIVE = {"a", "button", "input", "select", "textarea", "summary", "
                       "label", "option"}
 
 
+# Display type is not running text. Three separate rules have now needed this
+# exemption (negative tracking, measure, and any future per-text rule), so the
+# predicate lives in one place: a threshold meant for prose misfires on a
+# headline, where tight tracking and a short measure are both deliberate.
+DISPLAY_SELECTOR = re.compile(
+    r"(^|[\s,>])(h[1-6]|\.(kicker|title|display|lede|lead|hero|band|foot)\w*)", re.I)
+
+
+def is_display(selector_name):
+    return bool(DISPLAY_SELECTOR.search(selector_name))
+
+
 def selector_label(raw):
     """Trim a CSS-block capture down to the actual selector.
 
@@ -180,6 +192,8 @@ def check_measure(text):
         return out
     for w, sel in ch_widths:
         name = selector_label(sel)
+        if is_display(name):
+            continue  # a headline's max-width is wrap control, not a reading measure
         if w < MEASURE_MIN_CH:
             out.append(Finding("MEASURE", "warn", f"{name} is {w}ch, below {MEASURE_MIN_CH}ch"))
         elif w > MEASURE_MAX_CH:
@@ -219,13 +233,12 @@ def check_negative_tracking(text):
         deliberate and correct choice, so heading and display selectors are skipped.
     """
     out = []
-    display_sel = re.compile(r"(^|[\s,>])(h[1-6]|\.(kicker|title|display|lede|hero)\w*)", re.I)
     for sel, body in re.findall(r"([^{}]*)\{([^}]*)\}", text):
         m = re.search(r"letter-spacing\s*:\s*(-[\d.]+)(em|rem|px)", body)
         if not m:
             continue
         name = selector_label(sel)
-        if display_sel.search(name):
+        if is_display(name):
             continue  # display type: tight tracking is intentional
         val, unit = float(m.group(1)), m.group(2)
         if unit == "px":

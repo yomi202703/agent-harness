@@ -183,3 +183,51 @@ The twin-card finding is therefore unproven as stated, and is recorded in TODO a
 re-run against a view with real content before it is believed. Both limits are now in the
 script's own docstring, including the rule that a finding surviving two revisions should be
 generalised rather than revised.
+
+## The two TODO items that did not need the owner (same day, later)
+
+Six of the eight Active items were owner-blocked. The two that were not are closed here.
+
+### Item: re-run the perception gate on real content
+Built `docs/views/install-pipeline.html`, a real logic view of `harnessctl install`, from
+`harnessctl.py` and `mutation_guard.py` directly - every state name and threshold quoted from
+the implementation, not from STATUS or from memory. Form chosen from `forms.md` entry 10
+(sequence), register `logic`.
+
+The question the item asked was whether the template's "twin cards read as peers" finding was
+a placeholder artifact. Answer: the finding reproduces on real content, but the reading of it
+was wrong. A blind reviewer on a genuine serial pipeline reported "the labels all carry the
+same weight, so nothing signals which step matters" - which is TRUE, because in a serial
+pipeline no step outranks another. That is an accurate reading of a flat sequence, not a
+defect. The gate cannot distinguish "flat because the content is flat" from "flat because the
+hierarchy failed to render", which is exactly why the intent is declared first. Recorded as a
+ledger line: score repulsion findings against intent, not at face value.
+
+The run also caught a real violation of my own. I had tinted two pipeline phases with the
+warning colour to mark them as guard phases - a structural category, not a state. The first
+blind reviewer read the entire page as a severity-ranked findings register rather than a
+sequence. Removing the tint and changing nothing else flipped the reading to "ordered steps or
+a staged walkthrough". One rule violation was making the page assert the wrong structure, and
+the delta between the two runs is as clean a causal demonstration as this gate is likely to
+produce. New ledger line: colour is read as severity whatever you meant by it.
+
+Third gate bug of the same family, found by running on real content: the measure rule flagged
+`h1 { max-width: 22ch }` as a too-narrow reading column. A headline's max-width is wrap
+control, not a measure. That is now the third rule to need a display-type exemption
+(negative tracking, measure, and any future per-text rule), so the predicate moved into one
+shared `is_display()`. The pattern to remember: a threshold written for prose misfires on
+display type, every time.
+
+### Item: the pre-delivery self-check
+`design/predelivery.py`, one command, three levels kept deliberately separate because they
+fail differently. MECHANICAL runs the four static gates and a failure there is a defect, full
+stop. CHECKLIST prints the ten ledger lines that no script can decide, because each needs to
+know what the content means. PERCEPTUAL prints the command and the scoring rules for the gate
+that needs a second agent.
+
+It does not pass judgement, and that is the design. The scoring guidance it prints carries the
+two things learned the hard way today: score repulsion against intent, and if a finding
+survives two revisions stop revising and generalise it into the ledger instead.
+
+Verified: passes on `install-pipeline.html`, exits 1 on the negative-control page, 60 tests
+green, render check clean.

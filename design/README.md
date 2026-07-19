@@ -41,6 +41,9 @@ extraction from ivy: `docs/decisions/2026-07-18-visual-design-reference.md` and
 - `perception_gate.py` - the comprehension gate. Renders, blurs past readability, and emits a
   prompt for a FRESH agent to say where the eye lands; the delta against the builder's
   declared intent is the finding. Needs chromium and Pillow.
+- `predelivery.py` - ONE COMMAND to run before handing a view back. Runs the mechanical
+  gates, prints the ledger lines that no script can decide, and tells you how to run the
+  perceptual gate. Start here.
 - `validate_svg.py` - SVG well-formedness gate.
 
 ## How to use
@@ -67,12 +70,10 @@ registers; the registers are the cold-start fallback, not a mood menu.
    assumes a light register: it tries white-or-`text` as the label on the fill. For a dark
    surface, check the fill against its actual label with the single-pair mode instead.
 5. Read `visual-design.md`'s forbidden ledger as a pre-delivery checklist.
-6. Run the gates. Cheap and static first, then the one that costs a subagent:
-   `python3 design/check_structure.py view.html`
-   `python3 design/hyab.py view.html`
-   `python3 design/perception_gate.py view.html --subject .. --focus .. --entry ..`
-   then dispatch a fresh agent with the printed prompt. Do not review your own view: a model
-   grading its own output rationalizes it.
+6. Run `python3 design/predelivery.py view.html --palette text=.. bg=.. primary=.. accent=..`
+   before handing anything back. It runs the mechanical gates, prints the checklist items no
+   script can decide, and gives you the perceptual-gate command. Do not review your own view
+   at the perceptual step: a model grading its own output rationalizes it.
 
 Know what the gates do not cover. They verify the SHAPE of a view. Whether it is the RIGHT
 shape for the subject is an abstraction-level question with no authoring-time test at all -
