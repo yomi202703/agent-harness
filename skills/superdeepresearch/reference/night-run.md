@@ -124,11 +124,25 @@ referenced, never returned upward. On a fetch failure record the query under
 ```
 
 ## Budget mechanization
-- Cycle-executor terminal context target: ≤ ~100k tokens. It cannot self-measure,
-  so the contract enforces the ceiling indirectly: workers never return raw up
-  (the biggest context source), and the executor returns ≤50 lines.
-- Coordinator increment target: ≤ a few thousand tokens per cycle ── guaranteed by
-  it reading only the gate verdict + the ≤50-line report + the diff, never raw.
+The asymmetry is the point: LOAD the disposable layers heavily, keep the
+non-disposable one nearly empty. Only what crosses UPWARD is rationed.
+- Cycle executor / sweep workers: no frugality target. A fresh context that is
+  thrown away at the end of the cycle is the cheap resource; underloading it
+  wastes a whole dispatch. Measured 2026-07 on a live run, single workers spent
+  97k-195k productively, and the deepest readers produced the run's best output
+  (the refutation executor that inverted a cover-to-cover reader's conclusion on
+  the same primary). A prior "≤ ~100k" cycle-executor ceiling is RETIRED: it sat
+  below what one surface worker actually used. Give a worker more primaries per
+  dispatch before adding another worker.
+- Coordinator increment target: ≤ a few thousand tokens per cycle ── the one
+  ceiling that is real, because the coordinator is the only layer that is not
+  disposable. Guaranteed by it reading only the gate verdict + the ≤50-line
+  report + the vault diff, never raw.
+- The failure mode is ATTENDED runs. When a human is watching, main is tempted to
+  flatten to 2.5 layers and read each worker's result itself "to check". That
+  puts the whole topic into the one context the three-layer split exists to keep
+  empty, and it happened on this loop's first live run. Inspect the vault diff
+  instead; it is the ground truth anyway, and it is what step 4 already says.
 - The coordinator's proxy signals (report line count, wall-time) drive the
   scope-narrowing in step 5. Overreads show up as an oversized report or a slow
   cycle, both visible without token introspection.
