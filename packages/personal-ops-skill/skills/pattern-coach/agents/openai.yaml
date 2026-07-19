@@ -1,4 +1,0 @@
-interface:
-  display_name: "Pattern Coach"
-  short_description: "Analyze behavior patterns and test small improvements"
-  default_prompt: "Use $pattern-coach to analyze my recent sessions and propose one testable improvement."
