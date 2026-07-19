@@ -19,8 +19,42 @@ def frontmatter(path):
         for line in m.group(1).splitlines():
             if ":" in line:
                 k, v = line.split(":", 1)
-                d[k.strip()] = v.strip()
+                d[k.strip()] = _unquote(v.strip())
     return d
+
+
+def _unquote(v):
+    """Strip YAML quoting from a scalar.
+
+    Not cosmetic. `via: "seed | q"` and `via: seed | q` are the same value to a
+    YAML reader, but this parser kept the quote, so the via tally bucketed them
+    as `"seed` and `seed` separately. Measured on a live run, that split one
+    generation source into two rows and made the yield numbers -- the input to
+    yield-aware allocation -- wrong without any error.
+    """
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+        return v[1:-1]
+    return v
+
+
+# A source node is the primary-acquisition unit. It is NOT identified by
+# `type: source` alone: vault-schema explicitly blesses extending `type` for
+# non-paper primaries ("Add model / entity etc. to type"), and a live run wrote
+# `type: web` for 12 of 25 sources. Keying the gate on the literal string made
+# those 12 invisible to EVERY signal here -- verdict, grounding, refute, yield --
+# silently, which is the worst way for a gate to be wrong. Identify by ROLE:
+# anything under sources/, or anything carrying a localization (the unconditional
+# ingest invariant), is a source whatever its type says.
+NON_SOURCE_TYPES = ("concept", "method", "query")
+
+
+def is_source(path, fm):
+    typ = fm.get("type", "").strip().lower()
+    if typ in NON_SOURCE_TYPES:
+        return False
+    if typ == "source" or fm.get("localization"):
+        return True
+    return os.path.normpath(path).startswith("sources" + os.sep)
 
 def main():
     ap = argparse.ArgumentParser()
@@ -79,7 +113,7 @@ def main():
         typ = fm.get("type", "")
         n = inbound.get(b, 0)
         # via provenance を集計: source が生き残ったか(verdict 確定・load-bearing)を生成源別に
-        if typ == "source":
+        if is_source(f, fm):
             via = fm.get("via", "").split("|")[0].strip().lower() or "(untagged)"
             y = yield_by_via.setdefault(via, {"count": 0, "verdict": 0, "load_bearing": 0})
             y["count"] += 1
@@ -89,12 +123,12 @@ def main():
                 y["load_bearing"] += 1
         if n == 0 and os.path.normpath(f) not in ingested_raw:
             orphans.append(f)
-        elif n == 1 and typ in ("method", "source"):
+        elif n == 1 and (typ == "method" or is_source(f, fm)):
             single.append(f)
-        if typ == "source" and not fm.get("verdict"):
+        if is_source(f, fm) and not fm.get("verdict"):
             missing_verdict.append(f)
         # source の grounding 監査(concept/method は grounding 軸を持たないので対象外)
-        if typ == "source":
+        if is_source(f, fm):
             g = fm.get("grounding", "").strip().lower()
             w = GW_RISK.get(g)
             if w and n >= 2:

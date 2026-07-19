@@ -57,7 +57,8 @@
         "claim_without_quote": 1,
         "quote_unresolvable": 1,
         "unlocalized": 1,
-        "arrival_gap": 1
+        "arrival_gap": 1,
+        "unbacked_current_numbers": 1
       }
     },
     {

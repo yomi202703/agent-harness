@@ -48,6 +48,7 @@ import os, sys, json, subprocess, argparse, datetime, ast
 HERE = os.path.dirname(os.path.abspath(__file__))
 RULES_PATH = os.path.join(HERE, "gate_rules.json")
 GAPS_PATH = os.path.join(HERE, "gaps.py")
+CURRENT_NUMBERS_PATH = os.path.join(HERE, "current_numbers.py")
 LINT_PATH = os.path.join(HERE, "lint.py")
 TRACE_NAME = "gate-verdict.json"
 WRITER = "gate.py"
@@ -89,6 +90,15 @@ def collect_signals(vault):
         "stale": len(g.get("stale", [])),
         "frontier_size": g.get("frontier_size", 0),
     }
+    # `## current` numbers with no quoted ledger line behind them. Separate tool
+    # because it reads the hub BODY, not frontmatter: quotes.py verifies ledger
+    # lines and dictionary entries, and a live run put all four of its wrong
+    # claims in the one layer neither of them looks at.
+    cn = subprocess.run(
+        [sys.executable, CURRENT_NUMBERS_PATH, "--vault", vault],
+        capture_output=True, text=True, check=True,
+    )
+    sig["unbacked_current_numbers"] = json.loads(cn.stdout).get("hubs_flagged", 0)
     # lint.py: parse its three summary lines into counts (rules do not currently
     # use them, but they belong to the signal contract for future rules).
     try:
