@@ -32,6 +32,8 @@ main は指揮者であり実装者ではない。ゴールを task graph にし
 
 Agent toolでtaskを渡す。promptには会話履歴を丸ごと貼らず、次を自己完結に含める。
 
+各roleは対応するtyped agent(`subagent_type`)で配る: `implementer`/`fixer`はEdit可能なleaf、`researcher`/`reviewer`はread-only。これらのtyped agentは全てtools行からAgent toolを外してあるので、workerは構造上leafであり自分のsubtreeを起こせない ── 再委譲の禁止はpromptの懇願でなくtool listの構造で保証する(catch-all agentへ落とすとこの保証が消える)。
+
 1. role: `implementer | researcher | reviewer | fixer`
 2. task id、目的、対象path、依存済みの前提
 3. scope内で許可する変更と禁止する変更
