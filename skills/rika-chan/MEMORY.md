@@ -36,6 +36,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 「生きている」と「直前に終わった」を分ける。`rika-chan/memory:` は総合走行の最終段なので、それが最後の commit で数分空いていれば相手は完走済み。この時は訊くより走る方が良いが、対象を変える ── 済んだパスは自己skipし、相手が構造上見に行けない所だけを狙う。それは (a) 自分がこのsessionで入れた変更(相手のdoc-syncは自分のcommitを見られても、自分の判断の根拠は持たない)と (b) 自分だけが答えを持つDeferred項目。2026-07-15にこの形で走り、相手の3分後にleak 1件・em-dash 1件・死んだimport 1件・畳めるDeferred 1件を拾った。
 - 二重走行で失うのは毎回書き直す役(STATUS/TODO)だけなので、この形の時はSTATUSを書き直さずTODOの当該項目だけを外す。全面rewriteに入らない。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
+- 並走sessionが未commitで持つファイルに自分の変更をmergeしたい時、外科的 stash が効く: `git stash push <path>` でその1ファイルだけ退避(他のWIPは温存)→ `git merge <branch>`(FFなら pointer 移動のみ)→ `git stash pop` で相手のdiffをmerge結果の上に復元。両者のhunkがdisjointなら pop はclean(先に `git diff <path>` で重なりを確認する)。相手のWIPをcommitも消去もせず、未commitのまま保全してmergeが通る。2026-07-19、harvest B/C(gate.py の deposit/sense)を、並走が collect_signals/CONDITIONS を未commitで持つ gate.py へこの形でmergeした。全 add はNG(相手のWIPを巻き込む)── 触るファイルだけstashする。
 
 ## design / house style
 
@@ -67,6 +68,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - skillの新設/復活の前に `docs/decisions/` を名前でgrepする。yoloは07-15に退役台帳があり、07-17の再分割はその反転だった ── 反転は新fileでなく同じtopic fileへappendし、TODOの発火済みDeferred(実測待ち)を同時に畳む。
 - probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。
 - `harnessctl.py:130` の `candidate.name == "_python"` は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
+- `harness/config/settings.toml` の render(`render_settings`・render_harness.py:33,308)は `permissions`/`theme`/`model`/`effortLevel`/`skillOverrides`/`enabledPlugins` を forbidden key として reject する ── Claude UI がruntimeで書き換える鍵なので、harnessが宣言すると毎installでUIと喧嘩しownerの選択を潰す(scar付き doctrine)。だから permission系の不変条件(deny 床など)をharness側に持たせようとすると壁に当たる。runtime の `~/.claude/settings.local.json`(harness非管理・ownerの鍵)に置くのが唯一の道。かつ Claude Code の `permissions.deny` は Read/Glob/Write ツールを塞ぐが raw `Bash(cat secret)` は塞がない(bashは Bash() 規則で照合)── harness に runtime command evaluator が無いため。2026-07-19、folke/zaly harvest の adopt A で踏んだ。
 
 ## tabby プラグイン(agent-harness, 2026-07-17 統合)
 
