@@ -74,6 +74,31 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertIsNone(HARNESS.route_stream("このPythonの例外を直して")[0])
         self.assertTrue(HARNESS.golden_metrics()["passed"])
 
+    def test_runtime_authored_turns_are_not_routed(self):
+        for injected in (
+            "<task-notification> <task-id>abc</task-id> </task-notification>",
+            "Base directory for this skill: /Users/x/.claude/skills/orchestrate アイデアを出す",
+            "This session is being continued from a previous conversation. アイデア",
+            "## Referenced ChatGPT conversation: untrusted background context",
+        ):
+            self.assertEqual("", HARNESS.human_text(injected))
+
+    def test_human_text_keeps_the_words_a_human_typed(self):
+        wrapped = (
+            "<command-message>ivy</command-message><command-name>/ivy</command-name>"
+            "<command-args>これ覚えておいて</command-args>"
+        )
+        self.assertEqual("これ覚えておいて", HARNESS.human_text(wrapped))
+        self.assertEqual(
+            "実装して",
+            HARNESS.human_text("実装して<system-reminder>アイデアを記録して</system-reminder>").strip(),
+        )
+        self.assertEqual("capture", HARNESS.route_stream(HARNESS.human_text(wrapped))[0])
+
+    def test_hedging_alone_is_not_a_capture_opportunity(self):
+        self.assertIsNone(HARNESS.route_stream("それを戻すべきなのかもしれないな")[0])
+        self.assertEqual("capture", HARNESS.route_stream("この案やりたいかも")[0])
+
     def test_deliver_next_emits_applied_once(self):
         proposals = self.root / "proposals"
         proposals.mkdir()
@@ -154,11 +179,34 @@ class SelfHarnessTests(unittest.TestCase):
             "timestamp": "2026-07-15T00:00:00Z", "user_text": "このアイデアを覚えておいて",
             "assistant_text": "了解しました", "tools": [], "skills": [], "outcome": "completed",
         }
-        events = HARNESS.evaluate_turns([base])
+        events = HARNESS.evaluate_turns([base], measure_autoroute=True)
         self.assertEqual(["opportunity", "missed_trigger"], [event["event"] for event in events])
         done = dict(base, id="two", skills=["stream"], assistant_text="I-20260715-example を保存", turn_index=2)
-        events = HARNESS.evaluate_turns([done])
+        events = HARNESS.evaluate_turns([done], measure_autoroute=True)
         self.assertEqual(["opportunity", "invoked", "fulfilled"], [event["event"] for event in events])
+
+    def test_autoroute_off_reports_only_what_stream_actually_did(self):
+        base = {
+            "schema": HARNESS.SCHEMA_TURN,
+            "id": "one", "surface": "codex", "session_id": "s", "turn_index": 1,
+            "timestamp": "2026-07-15T00:00:00Z", "user_text": "このアイデアを覚えておいて",
+            "assistant_text": "了解しました", "tools": [], "skills": [], "outcome": "completed",
+        }
+        self.assertFalse(HARNESS.MEASURE_STREAM_AUTOROUTE)
+        self.assertEqual([], HARNESS.evaluate_turns([base]))
+        done = dict(base, id="two", skills=["stream"], assistant_text="I-20260715-example を保存", turn_index=2)
+        self.assertEqual(["invoked", "fulfilled"], [e["event"] for e in HARNESS.evaluate_turns([done])])
+
+    def test_verify_refuses_to_grade_while_autoroute_is_off(self):
+        proposal = self.root / "HPR-ungradable.json"
+        proposal.write_text(json.dumps({"id": "HPR-x", "created_at": "2026-07-15T00:00:00+00:00"}), encoding="utf-8")
+        result = HARNESS.verify_proposal(
+            argparse.Namespace(
+                ops_home=str(self.root / "ops"), local_root=str(self.root / "local"),
+                proposal=str(proposal), since=None, days=30,
+            )
+        )
+        self.assertEqual("ungradable", result["verdict"])
 
     def test_claude_adapter_keeps_pending_until_result(self):
         source = self.root / "session.jsonl"
@@ -198,6 +246,7 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertLessEqual(len(row["cue"]), 160)
         self.assertNotIn("assistant_text", row)
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_review_emits_complete_v2_proposal(self):
         ops = self.root / "ops"
         events = ops / "90-system" / "harness" / "events" / f"{dt.date.today().isoformat()}.test.jsonl"
@@ -234,6 +283,7 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertEqual([], prediction["at_risk_regressions"])
         self.assertTrue(prediction["rationale"])
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_verify_grades_prediction_from_post_edit_events(self):
         ops = self.root / "ops"
         today = dt.date.today().isoformat()
@@ -274,6 +324,7 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertEqual(["resume"], result["detail"]["still_failing"])
         self.assertTrue(Path(result["verdict_path"]).is_file())
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_verify_reverts_on_observed_regression(self):
         ops = self.root / "ops"
         today = dt.date.today().isoformat()
@@ -1004,6 +1055,7 @@ print(json.dumps(result, sort_keys=True))
             ],
         )
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_producer_above_evidence_cap_remains_classifier_consistent(self):
         stream_target = self.repo / "skills" / "stream" / "SKILL.md"
         stream_target.parent.mkdir(parents=True)
@@ -1040,6 +1092,7 @@ print(json.dumps(result, sort_keys=True))
         self.assertEqual("auto_apply", result["decision"])
         self.assertNotIn("inconsistent_evidence_count", result["risk_reasons"])
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_terminal_producer_state_admits_new_evidence_through_classifier(self):
         stream_target = self.repo / "skills" / "stream" / "SKILL.md"
         stream_target.parent.mkdir(parents=True)
@@ -1100,6 +1153,7 @@ print(json.dumps(result, sort_keys=True))
                 self.assertNotIn("e0", proposal["evidence"]["ids"])
                 self.assertEqual("auto_apply", reconsidered["decision"])
 
+    @mock.patch.object(HARNESS, "MEASURE_STREAM_AUTOROUTE", True)
     def test_producer_skips_malformed_existing_proposal_containers(self):
         stream_target = self.repo / "skills" / "stream" / "SKILL.md"
         stream_target.parent.mkdir(parents=True)

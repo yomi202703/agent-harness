@@ -30,13 +30,58 @@ SECRET_PATTERNS = [
 ]
 CORRECTION_RE = re.compile(r"違う|待って|何をしようとして|そうではなく|やめて|長すぎ|わからん|分からん|not what I|stop", re.I)
 ENTITY_RE = re.compile(r"\b(?:I|P|T)-\d{8}-[A-Za-z0-9-]+\b")
+# Auto-route measurement for stream is off. Over 1102 human turns the explicit
+# capture vocabulary ("覚えて", "記録して", "タスクにして", "壁打ち") appeared in 2,
+# while every keyword broad enough to fire more often matched turns discussing
+# ideas rather than asking to store one. The signal being measured is not rare,
+# it is absent, so `opportunity` and `missed_trigger` would report detector noise
+# as user behaviour. Flip to True only with evidence that the demand exists.
+MEASURE_STREAM_AUTOROUTE = False
 STREAM_RULES = {
-    "capture": re.compile(r"覚えて|忘れない|記録して|残して|アイデア|思いつ|やりたいかも|かもしれない|remember this|idea", re.I),
+    "capture": re.compile(r"覚えて|忘れない|記録して|残して|アイデア|思いつ|やりたいかも|(?:たい|ほしい|欲しい)かも|remember this|idea", re.I),
     "wall": re.compile(r"壁打ち|考えを整理|続きから|resume.*idea|explore this", re.I),
     "promote": re.compile(r"タスクにして|具体的なタスク|projectに|turn .* into a task", re.I),
     "status": re.compile(r"(?:私|俺|自分).*(?:何をやって|何をして|取り組んで)|(?:現在|今)の進捗|what am I working on|what did I do", re.I),
     "review": re.compile(r"振り返り|今日.*やった|daily review|review today", re.I),
 }
+
+
+# A transcript "user" turn is not always the human. Harness-injected turns carry
+# the user role but originate from the runtime: skill bodies, task notifications,
+# command stdout, compaction handoffs. Routing rules must never see them.
+SYNTHETIC_TURN_PREFIXES = (
+    "<task-notification",
+    "<local-command-stdout",
+    "<user-prompt-submit-hook",
+    "Base directory for this skill",
+    "This session is being continued from a previous conversation",
+    "## Referenced ChatGPT conversation",
+    "Caveat: The messages below",
+    "Automation:",
+)
+SYNTHETIC_BLOCK_RE = re.compile(
+    r"<(system-reminder|local-command-stdout|command-message|command-name)>.*?</\1>",
+    re.S,
+)
+COMMAND_ARGS_RE = re.compile(r"<command-args>(.*?)</command-args>", re.S)
+
+
+def human_text(text: str) -> str:
+    """Return only what the human actually typed, or "" for a runtime-authored turn.
+
+    Slash-command turns are kept: the wrapper names the command, but the human's
+    words live in <command-args>.
+    """
+    value = str(text or "")
+    args = COMMAND_ARGS_RE.search(value)
+    if args:
+        value = args.group(1)
+    value = SYNTHETIC_BLOCK_RE.sub(" ", value).strip()
+    if not value:
+        return ""
+    if value.startswith(SYNTHETIC_TURN_PREFIXES):
+        return ""
+    return value
 
 
 def now_iso() -> str:
@@ -146,13 +191,21 @@ def content_skill_names(content: Any) -> list[str]:
 
 
 def skill_names(text: str) -> list[str]:
+    """Names a skill only on a reference that identifies one.
+
+    A bare `$name` used to qualify, which made shell variables ($out, $pid) and
+    any prose mention of a skill look like a run of it. Naming a skill is not
+    using it, so only a skill path, a slash command, or an executed skill script
+    counts here.
+    """
     names = set()
-    for match in re.finditer(r"(?:skills/|\$)([a-z0-9][a-z0-9-]+)(?:/SKILL\.md)?", text or "", re.I):
-        names.add(match.group(1).lower())
-    if re.search(r"(?:\$|/|\b)personal-ops\b", text or "", re.I):
-        names.add("personal-ops")
-    if re.search(r"(?:\$stream\b|/stream\b|\bstream skill\b|skills/stream/)", text or "", re.I):
-        names.add("stream")
+    for pattern in (
+        r"skills/([a-z0-9][a-z0-9-]+)/SKILL\.md",
+        r"(?:^|[\s(\[])/([a-z0-9][a-z0-9-]+)(?=[\s)\]]|$)",
+        r"([a-z0-9][a-z0-9_-]+)\.py\b",
+    ):
+        for match in re.finditer(pattern, text or "", re.I | re.M):
+            names.add(match.group(1).lower().replace("_", "-"))
     return sorted(names)
 
 
@@ -201,8 +254,8 @@ def parse_claude(path: Path, start: int, pending: dict[str, Any] | None) -> tupl
         message = obj.get("message") if isinstance(obj.get("message"), dict) else {}
         role = message.get("role") or kind
         content = message.get("content", obj.get("content"))
-        if role == "user" and not obj.get("isSidechain"):
-            user = text_blocks(content)
+        if role == "user" and not obj.get("isSidechain") and not obj.get("isMeta"):
+            user = human_text(text_blocks(content))
             if user:
                 done = finish_turn(current)
                 if done:
@@ -245,7 +298,7 @@ def parse_codex(path: Path, start: int, pending: dict[str, Any] | None) -> tuple
             if done:
                 emitted.append(done)
             turn_index += 1
-            current = new_turn("codex", session, turn_index, str(obj.get("timestamp") or ""), str(payload.get("cwd") or ""), str(payload.get("message") or ""), path, idx)
+            current = new_turn("codex", session, turn_index, str(obj.get("timestamp") or ""), str(payload.get("cwd") or ""), human_text(str(payload.get("message") or "")), path, idx)
         elif current and typ == "event_msg" and ptyp == "agent_message":
             text = str(payload.get("message") or "")
             if text and text not in current["assistant_text"]:
@@ -317,11 +370,16 @@ def route_stream(text: str) -> tuple[str | None, str | None]:
 
 
 def stream_invoked(turn: dict[str, Any]) -> bool:
-    skills = set(turn.get("skills", []))
-    if skills & {"stream", "personal-ops"}:
+    """True when stream actually ran, not when it was talked about.
+
+    Discussing stream (its design, its name, its trigger words) is the single
+    most common thing these transcripts contain, so a mention is evidence of
+    nothing. Require a skill load or a run of its script.
+    """
+    if set(turn.get("skills", [])) & {"stream", "personal-ops"}:
         return True
     blob = " ".join(turn.get("tools", [])) + " " + turn.get("assistant_text", "")
-    return bool(re.search(r"(?:stream|personal[_-]?ops)(?:\.py| skill|/SKILL)", blob, re.I))
+    return bool(re.search(r"(?:stream|personal[_-]?ops)(?:_skill)?\.py|skills/(?:stream|personal-ops)/SKILL", blob, re.I))
 
 
 def stream_fulfilled(turn: dict[str, Any]) -> bool:
@@ -347,27 +405,40 @@ def event(turn: dict[str, Any], kind: str, route: str, rule: str, confidence: fl
     }
 
 
-def evaluate_turns(turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def evaluate_turns(turns: list[dict[str, Any]], measure_autoroute: bool = MEASURE_STREAM_AUTOROUTE) -> list[dict[str, Any]]:
+    """Derive events for stream.
+
+    With `measure_autoroute` false only invocation-side events are emitted, so
+    `opportunity` and `missed_trigger` are absent by design rather than by an
+    absence of evidence. Anything grading a prediction from missed triggers must
+    check `MEASURE_STREAM_AUTOROUTE` first; see `references/evaluation-contract.md`.
+    """
     events: list[dict[str, Any]] = []
     ordered = sorted(turns, key=lambda t: (t.get("session_id", ""), t.get("turn_index", 0)))
     previous_by_session: dict[str, dict[str, Any]] = {}
     for turn in ordered:
+        # Turns normalized before the human-turn filter landed still carry runtime
+        # text, so re-apply it here rather than trusting the stored user_text.
+        spoken = human_text(turn.get("user_text", ""))
+        if not spoken:
+            continue
         session = str(turn.get("session_id") or "")
         previous = previous_by_session.get(session)
-        if previous and CORRECTION_RE.search(turn.get("user_text", "")):
-            route, _ = route_stream(previous.get("user_text", ""))
-            if route:
+        if previous and CORRECTION_RE.search(spoken):
+            route, _ = route_stream(human_text(previous.get("user_text", "")))
+            # A correction only indicts stream when stream actually ran.
+            if route and (measure_autoroute or stream_invoked(previous)):
                 events.append(event(previous, "correction", route, "next-user-correction", 0.72))
-        route, rule = route_stream(turn.get("user_text", ""))
-        if route:
+        route, rule = route_stream(spoken)
+        invoked = stream_invoked(turn)
+        if measure_autoroute and route:
             events.append(event(turn, "opportunity", route, rule or "", 0.82))
-            invoked = stream_invoked(turn)
-            if invoked:
-                events.append(event(turn, "invoked", route, "skill-observed", 0.95))
-                if stream_fulfilled(turn):
-                    events.append(event(turn, "fulfilled", route, "durable-stream-action", 0.9))
-            else:
+            if not invoked:
                 events.append(event(turn, "missed_trigger", route, "opportunity-without-invocation", 0.8))
+        if invoked and (route or not measure_autoroute):
+            events.append(event(turn, "invoked", route or "unrouted", "skill-observed", 0.95))
+            if stream_fulfilled(turn):
+                events.append(event(turn, "fulfilled", route or "unrouted", "durable-stream-action", 0.9))
         previous_by_session[session] = turn
     return events
 
@@ -499,6 +570,15 @@ def golden_metrics() -> dict[str, Any]:
 
 def review(args: argparse.Namespace) -> dict[str, Any]:
     ops = expand(args.ops_home)
+    if not MEASURE_STREAM_AUTOROUTE:
+        # Proposals here only ever widen stream's trigger description, which
+        # requires missed-trigger evidence that is no longer collected. Say so
+        # rather than returning an empty result that reads as "nothing to fix".
+        return {
+            "proposal": None,
+            "disabled": "MEASURE_STREAM_AUTOROUTE",
+            "note": "stream trigger proposals are retired; collection and derivation continue",
+        }
     relevant = [e for e in all_events(ops, args.days) if e.get("event") == "missed_trigger" and e.get("skill") == "stream"]
     by_route = Counter(e.get("route") for e in relevant)
     result: dict[str, Any] = {"evidence": len(relevant), "routes": dict(by_route), "proposal": None}
@@ -631,6 +711,17 @@ def verify_proposal(args: argparse.Namespace) -> dict[str, Any]:
     normalized = policy.normalize_proposal(raw)
     predicted = normalized["predicted_impact"]
     since = args.since or str(raw.get("created_at") or now_iso())[:10]
+    if not MEASURE_STREAM_AUTOROUTE:
+        # Grading reads "fixed" from the absence of a missed trigger. With
+        # auto-route measurement off that absence is guaranteed, so any verdict
+        # would be a rubber stamp rather than a test of the prediction.
+        return {
+            "schema": "self-harness-prediction-verdict/v1",
+            "proposal_id": str(raw.get("id") or ""),
+            "since": since,
+            "verdict": "ungradable",
+            "reason": "MEASURE_STREAM_AUTOROUTE is off; missed-trigger evidence is not collected",
+        }
     observed = route_outcomes_since(ops, since, args.days)
     verdict = policy.verify_prediction(predicted, observed)
     dedup_key = policy.proposal_dedup_key(raw, repo_root())
