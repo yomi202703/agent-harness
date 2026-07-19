@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<!--
+  explainer.html - starting template for a dense technical explainer (a logic view,
+  an architecture or flow walkthrough) that is read to grasp the whole and then drill
+  to specifics. Self-contained: tokens are inlined (copied from design/tokens.css) so
+  the file is portable. Prose doctrine: harness/global/reference/visual-design.md
+  ("Dense explainer genre").
+
+  The formula this template encodes (replace the (...) placeholders, keep the structure):
+  - Contain, do not scatter: one large container per unit, its parts nested inside.
+  - Render sequence honestly: serial steps as a numbered chain, parallel work as a grid.
+    Never lay serial steps as a parallel grid.
+  - Split by register: an at-a-glance overview (spine), per-unit detail, a parametric
+    table - each information type in the form that fits it.
+  - Real terms, glossed in place: keep the precise term, attach a one-line gloss in the
+    same box. Do not euphemise; do not leave a coined term unexplained.
+  - Ground in the primary source; verify numbers; mark live vs planned.
+  Before shipping, run design/check_contrast.py on any recoloured palette and read the
+  forbidden ledger in visual-design.md as a pre-delivery checklist.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>(title)</title>
+<style>
+:root{
+  --ink:#1a1c23; --muted:#596270; --faint:#8a919c;
+  --bg:#e9ebee; --card:#f8f9fb; --line:#ccd2da; --paper:#fff;
+  --panel:rgba(96,110,130,.08);
+  --accent:#4c6ef5; --accent-fill:#3b5bde; --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:15px;line-height:1.65;margin:0;-webkit-font-smoothing:antialiased}
+.sheet{max-width:1360px;margin:32px auto 72px;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:44px 52px 52px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
+.kicker{font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 9px}
+h1{font-size:27px;letter-spacing:-.3px;line-height:1.32;margin:0 0 8px;font-weight:700}
+.lead{font-size:15.5px;line-height:1.55;color:var(--muted);margin:0;max-width:980px}.lead b{color:var(--ink)}
+.band{font-size:12.5px;font-weight:700;color:var(--faint);margin:32px 0 12px}
+
+/* overview spine (at-a-glance whole) */
+.spine{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:18px;position:relative}
+.node{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 12px;position:relative}
+.node .p{font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--accent)}.node .n{font-size:13.5px;font-weight:700;margin-top:1px}
+.node:not(:last-child)::after{content:"";position:absolute;top:50%;right:-13px;transform:translateY(-50%);
+  width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid var(--accent);opacity:.85}
+
+/* a unit = one large container; parts nested inside */
+.unit{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px 20px;margin-bottom:16px}
+.unit.key{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.uh{display:flex;align-items:baseline;gap:11px;flex-wrap:wrap;margin-bottom:13px}
+.uh .un{font-family:var(--mono);font-size:21px;font-weight:800;color:var(--accent)}
+.uh .ut{font-size:18px;font-weight:700}.uh .ue{font-size:13.5px;color:var(--muted);flex:1;min-width:240px}
+
+/* sequence label: serial vs parallel must be rendered distinctly */
+.seqlab{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 8px;border-radius:5px;margin-bottom:8px}
+.seqlab.ser{color:var(--accent);background:rgba(76,110,245,.1)}
+.seqlab.par{color:var(--warn);background:rgba(217,119,6,.12)}
+
+/* serial -> numbered chain */
+.chain{display:flex;flex-direction:column;gap:0}
+.chain .st{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.chain .st:last-child{border-bottom:0}
+.chain .st.hot{background:rgba(76,110,245,.05);border-radius:8px;margin:0 -8px;padding:7px 8px}
+.chain .st .k{flex:none;width:20px;height:20px;border-radius:50%;background:var(--accent-fill);color:#fff;font-weight:700;font-size:11px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.chain .st .c{font-size:12.5px;line-height:1.5;color:var(--muted)}.chain .st .c b{color:var(--ink);font-weight:700}
+
+/* parallel -> grid; each box carries name AND its gloss (do not scatter the gloss) */
+.grid{display:grid;gap:10px}.g4{grid-template-columns:repeat(4,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:1fr 1fr}
+.group{border:1px solid var(--line);border-radius:11px;padding:12px 14px;background:var(--card)}
+.group>.gh{font-size:12.5px;font-weight:700;color:var(--accent);margin-bottom:9px}.group>.gh .sub{color:var(--muted);font-weight:400;font-size:11.5px}
+.comp{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+.group .comp{background:var(--card)}
+.comp .cn{font-size:13px;font-weight:700;line-height:1.35}.comp .cn .t{font-family:var(--mono);color:var(--accent)}
+.comp .cx{font-size:12px;color:var(--muted);line-height:1.5;margin-top:4px}.comp .cx b{color:var(--ink);font-weight:700}
+
+/* parametric data -> a table, horizontal rules only */
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;line-height:1.4}
+th{font-weight:700;color:var(--muted);font-size:11.5px;border-bottom:2px solid var(--ink)}
+td .num{font-family:var(--mono);font-weight:700;color:var(--ink)}
+.tg{font-size:11px;font-weight:700;padding:1px 8px;border-radius:5px;white-space:nowrap}
+.tg.ok{color:var(--ok);background:rgba(22,163,74,.1)} .tg.warn{color:var(--warn);background:rgba(217,119,6,.12)}
+.tg.danger{color:var(--danger);background:rgba(220,38,38,.1)}
+.pnote{font-size:12px;color:var(--faint);line-height:1.5}
+.foot{margin-top:30px;padding-top:14px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);line-height:1.6}
+@media (max-width:920px){.sheet{margin:0;border-radius:0;padding:26px 18px}
+  .spine{grid-template-columns:1fr 1fr 1fr}.node:not(:last-child)::after{display:none}
+  .g4{grid-template-columns:1fr 1fr}.g3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <p class="kicker">(kicker - kind of document)</p>
+  <h1>(title - what this is, in one recognisable name)</h1>
+  <p class="lead">(the one lead sentence: what the whole thing does, so it is grasped before drilling)</p>
+
+  <!-- REGISTER 1: at-a-glance overview -->
+  <div class="band">(overview label)</div>
+  <div class="spine" style="--n:4">
+    <div class="node"><div class="p">1</div><div class="n">(stage)</div></div>
+    <div class="node"><div class="p">2</div><div class="n">(stage)</div></div>
+    <div class="node"><div class="p">3</div><div class="n">(stage)</div></div>
+    <div class="node"><div class="p">4</div><div class="n">(stage)</div></div>
+  </div>
+
+  <!-- REGISTER 2: each unit is one container; parts nested inside -->
+  <div class="band">(detail label - each unit is its own container)</div>
+
+  <!-- a SERIAL unit: numbered chain -->
+  <div class="unit">
+    <div class="uh"><span class="un">1</span><span class="ut">(unit name)</span><span class="ue">(one-line essence)</span></div>
+    <span class="seqlab ser">serial</span>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c"><b>(step)</b> (what it does, with any threshold or concrete value)</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>(step)</b> (...)</span></div>
+      <div class="st hot"><span class="k">3</span><span class="c"><b>(emphasised step)</b> (...) <span class="tg ok">(outcome)</span> <span class="tg warn">(outcome)</span> <span class="tg danger">(outcome)</span></span></div>
+    </div>
+    <div class="pnote">(cross-cutting note or a glossed term used above)</div>
+  </div>
+
+  <!-- a unit with a PARALLEL sub-part: serial outer, parallel inner -->
+  <div class="unit">
+    <div class="uh"><span class="un">2</span><span class="ut">(unit name)</span><span class="ue">(one-line essence)</span></div>
+    <div class="group"><div class="gh"><span class="seqlab par">parallel</span> (group name) <span class="sub">((why these run together))</span></div>
+      <div class="grid g4">
+        <div class="comp"><div class="cn">(part)</div><div class="cx"><b>(term)</b> gloss of what it is / does, in the same box</div></div>
+        <div class="comp"><div class="cn">(part)</div><div class="cx">(...)</div></div>
+        <div class="comp"><div class="cn">(part)</div><div class="cx">(...)</div></div>
+        <div class="comp"><div class="cn">(part)</div><div class="cx">(...)</div></div>
+      </div>
+    </div>
+    <div class="pnote">(what happens after the parallel step)</div>
+  </div>
+
+  <!-- REGISTER 3: parametric data as a table -->
+  <div class="band">(rules / parameters label)</div>
+  <table>
+    <thead><tr><th>(col)</th><th>(rule)</th><th>(condition / threshold)</th><th>(verdict)</th></tr></thead>
+    <tbody>
+      <tr><td><span class="num">1</span></td><td>(rule)</td><td>(condition, real threshold)</td><td><span class="tg warn">(verdict)</span></td></tr>
+      <tr><td><span class="num">2</span></td><td>(rule)</td><td>(...)</td><td><span class="tg ok">(verdict)</span></td></tr>
+    </tbody>
+  </table>
+
+  <p class="foot">Built from the primary source and verified; live vs planned marked. Template: design/templates/explainer.html. Doctrine: visual-design.md (Dense explainer genre).</p>
+</div>
+</body>
+</html>
