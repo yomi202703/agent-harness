@@ -76,3 +76,35 @@ Follow-up candidate (not yet built): a pre-delivery legibility self-check the mo
 
 ## Forward direction: interactive views, grounded in cognitive engineering (owner, 2026-07-19)
 Owner paused the thread here with a forward note, not a decision: the next frontier for the design unit is beyond static reading surfaces. The current templates (editorial / deck / explainer) are static HTML; an operable/interactive view has far wider expressive range for carrying understanding. Doing it well needs cognitive engineering and real UX/UI grounding, not just taste-patching the static formula - which is why it is a separate, larger investment deferred rather than started now. Captured as a Deferred TODO with an owner trigger. Nothing decided about mechanism yet.
+
+## Implemented: register set landed at three, curation method corrected (2026-07-19)
+
+The queued P1 above is done. What shipped differs from what was queued, on one methodological correction.
+
+### The curation method was wrong and was abandoned mid-step
+The plan said "the model proposes registers, the owner strikes the generic ones", resting on the owner's negative taste. Six candidates were authored, contrast-gated, anti-cluster-filtered, and baked into a side-by-side comparison page rendering identical real content in each palette. The owner's response: "I can't tell, I have no design sense."
+
+Diagnosis (and the durable lesson): negative taste does not fire on abstract colour specimens. Every prior owner strike - including the whole v1-to-v9 derivation - fired on a real view of a real subject the owner was trying to understand. Time-to-grasp is only measurable against a subject; a palette with no subject has nothing to fail at. So the swatch page asked for a judgement of a kind the owner has never actually made. "Owner strikes the generics" is a valid mechanism only in situ, never in the abstract. This generalises past design: do not route a decision to the owner in a form stripped of the subject that makes the judgement possible.
+
+Correction applied: the model took the call (harness principle - approval judgement belongs to a context-reading model; git-revertable means decide it yourself), and the register set is explicitly positioned as a strikeable initial value rather than a settled artifact. Registers get struck in situ when a real view built on one reads badly.
+
+### Landed
+- `design/registers.css`: three registers, each with its rationale stated as function not taste.
+  - `house` - default, identical to `tokens.css`. Any surface with no stated genre.
+  - `logic` - dense technical explainers. Accent moved blue -> teal (#0f766e / fill #0d635c) because in an explainer the accent carries STRUCTURE while ok/warn/danger carry STATE, and house blue sits near enough those state hues to blur the two readings; teal clears both green and red. Ground darkened slightly (#e4e8ec) because a surface stacking many raised sheets needs more ground/card separation.
+  - `editorial` - long-form reading. Warm-grey ground (#eae8e4) with a deep-green accent (#2f6b4f / fill #1f5f4b): warmth for a long sitting, but stopping short of cream, and a cool accent against the warm ground - a warm accent on a warm ground is exactly the terracotta cluster.
+- `design/extract_palette.py`: vendored (written fresh; the tastemaker clone was temporary and gone). Samples an image, assigns five roles, then runs the contrast gate (hard, nonzero exit) and the anti-cluster filter (warns, does not block - the reference may genuinely be that palette, which is the owner's call, but the cluster must be said out loud).
+- `visual-design.md`: anti-cluster line added to the forbidden ledger, naming the three clusters and grounding the rejection in time-to-grasp rather than aesthetics - a look seen a thousand times carries no signal about this subject. Precedence pointer updated to the reference-first flow.
+- `design/README.md`: reference-first colour flow wired into the how-to (reference outranks registers; registers are the cold-start fallback; adapt per subject; never ship raw).
+
+### Dropped from the six candidates
+- `archive` (cream + gold): struck. It passed every contrast pairing and looked fine alone - which is precisely why it was kept in the lineup and shown to the owner. It is the elegant/editorial cluster coordinate. Standing evidence that passing the gate and not looking generated are different properties, and that contrast alone is not a sufficient guard. Print is served by `editorial`'s `@media print`.
+- `dashboard`: dropped as a register once its content was written out and turned out to be a rule, not a palette - "drop structure colour to neutral so nothing competes with the numbers, reserve the single accent for the one place that should pull the eye" is the existing house rule (one accent per view; state colours mean state) enforced harder. Folded into `registers.css` as a density note.
+- `console` (dark): held back. No dark surface exists yet, and adding one would also require a dark mode in `check_contrast.py`. Dormant machinery fails the anti-bloat gate. Deferred in TODO with the trigger.
+
+### Two real findings from the gates
+1. `check_contrast.py --palette` silently assumes a light register: it tries white-or-`text` as the label on the fill, and on a dark register `text` is itself light, so the check cannot be satisfied. The `console` candidate hit this - a mid-blue fill cannot simultaneously clear 3:1 against a dark ground and 4.5:1 under a white label. The resolution is to invert (light fill #9dc4ff + dark label #14181d: 9.99:1, separation 9.27:1), verified via single-pair mode. Recorded in the README's step 4 and queued with the `console` deferral.
+2. `extract_palette.py` initially assigned the same colour to `text` and `primary` whenever the reference's darkest colour was also among its most saturated (the common case, not an edge case), producing a self-comparison that read as a 1.00:1 contrast failure but was a role-assignment bug. Fixed by excluding the ground and text colours from the chromatic candidate pool. Caught only because the script was run against real references rather than reasoned about.
+
+### Follow-up promoted
+The "pre-delivery legibility self-check" noted earlier in this ledger as a candidate is now a TODO item. The curation failure is the argument for it: if the owner cannot supply design judgement on demand, the model must catch its own misses mechanically rather than relying on a strike that may never come.

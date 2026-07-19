@@ -10,7 +10,7 @@ Resolve visual conflicts in this order: the user's words in the current request,
 - dataviz owns chart internals, palettes, and stat tiles. Apply this document to the surrounding page.
 - The ivy app at `~/Projects/ivy` is the owner's viewer: it opens and annotates HTML. Its old bake/lint loop (`rebake.py`, `view-style.css`, `view-rules.json`) is unused; the concrete design assets now live in the `design/` unit below, not inside ivy.
 - `~/.claude/DESIGN-OPINIONS.md` holds broader durable beliefs. This document is the narrower enactable layer beneath it.
-- This doc is the prose (the "why"). The concrete assets live in the `design/` unit at the repo root: `design/tokens.css` (canonical palette), `design/templates/` (editorial, deck, explainer), and `design/check_contrast.py` / `design/validate_svg.py`. Start a new surface from there. The `design/` unit is a place to draw from, not a triggered skill.
+- This doc is the prose (the "why"). The concrete assets live in the `design/` unit at the repo root: `design/tokens.css` (canonical palette), `design/registers.css` (the house/logic/editorial cold-start registers), `design/templates/` (editorial, deck, explainer), and `design/extract_palette.py` / `check_contrast.py` / `validate_svg.py`. Start a new surface from there, following that README's reference-first colour flow: an external reference outranks the registers, the registers are the cold-start fallback, and a reference palette never becomes the house default. The `design/` unit is a place to draw from, not a triggered skill.
 
 ## Principles
 
@@ -32,6 +32,21 @@ line here so it never has to be made twice. Append only; do not delete past line
 strike is mechanisable, add a check under `design/` (for example a contrast rule) - but the
 durable prose record lives here. Before handing back any generated visual surface, run this
 ledger as a pre-delivery checklist.
+
+Two rules about what goes in, added 2026-07-19 after a field survey found this ledger was
+partly spending its entries on public knowledge:
+
+- **Name the replacement, not just the prohibition.** A line that only forbids removes an
+  option; a line that names its substitute is actionable. This matters most for a reader with
+  reliable negative taste and no positive taste, who can tell that something is wrong and
+  cannot author what should replace it. Older lines below predate this rule and are being
+  brought up to it as they are touched.
+- **Do not spend entries on the public anti-slop consensus.** Purple gradients, uniform
+  rounded corners, Inter, centred single columns, equal card grids: at least four widely
+  used design skills ship that same list. Rediscovering it costs an append-only entry and
+  buys nothing. The two things this ledger can hold that nobody else's can are entries about
+  STRUCTURAL decoration, and entries generalised from the owner's own rejected outputs -
+  the only genuinely private signal in the loop.
 
 - No abstract node/arrow diagrams (small text, regular boxes and edges). They read as
   filler; prefer at-a-glance meeting-grade layout.
@@ -56,6 +71,111 @@ ledger as a pre-delivery checklist.
   real internal or proper name) and gloss it in the same box.
 - Do not build an explainer from a prior generated artifact without re-verifying against the
   primary source. A beautiful but wrong diagram is worse than none.
+- No generic AI-design clusters, whatever their source (a borrowed preset, an extracted
+  reference palette, or the model's own default reach). The named ones: warm cream ground +
+  serif display + terracotta accent; indigo-to-purple gradient (and the whole default-gradient
+  family); near-black ground + one lone acid pop. A look that lands in a cluster is rejected
+  even when it passes contrast, because a look the reader has seen a thousand times carries no
+  signal about this subject and taxes time-to-grasp. This line applies to any borrowed look:
+  a preset or extracted palette is a starting point to adapt per subject, never a final look.
+
+### Corrections to earlier lines (2026-07-19)
+Append-only means earlier lines stay as written; these narrow their scope. Each came from
+checking a folk rule against its mechanism, and each is a case where the rule as stated
+forbids the very thing that fixes another rule.
+
+- The tiny-text-and-faint-colour line applies to INFORMATION-BEARING CONTENT only, not to
+  structural cues. Grouping works at very low salience: a dashed contour, an illusory
+  contour, or merely a slightly different background lightness all group as strongly as a
+  solid line. Faint is a defect in the content layer and a virtue in the structure layer, and
+  a container tint should be quiet enough not to compete with what it contains. As written
+  the original line would forbid the fix for box-soup.
+- The no-box-soup line names the wrong culprit. The defect is uniform, undifferentiated,
+  single-level regions, not boxes or borders as such. A view can be entirely boxes and read
+  perfectly if they are nested at distinct levels with distinct weight; a view with no
+  borders at all can still be box-soup if every unit gets an identical tint.
+- The split-by-register line in the Dense explainer section is overstated. The registers are
+  not peers: measured against the same content, prose and a parametric table are three to six
+  times harder to read than a diagram, and the table sits much closer to prose than to the
+  diagram despite its strong spatial indexing. Split by register still, but do not treat the
+  four registers as four equally good instruments - the table is the weak one and must earn
+  its place rather than inherit it from its grid.
+
+### Structural decoration (2026-07-19)
+The harder and more valuable case than colour: a structural device that decorates instead of
+encoding. Numbering, dividers, eyebrows, badges, and connectors all make a claim; if the
+claim is not true of the content, the reader parses a structure that is not there.
+
+- Do not number items that are not a sequence. `01 / 02 / 03` asserts order; use it only when
+  the order is real and the reader needs it. -> Replace with plain headings, or with the
+  containment the items actually have.
+- Do not let layout assert a sequence you did not mean. A vertical stack claims order, a grid
+  claims independence, and reading direction is a claim you cannot switch off. Audit the
+  claims you did not intend to make. -> Replace an incidental grid of unrelated cards with a
+  list, and an incidental stack of parallel items with a grid.
+- Do not give every unit an identical frame. Equal regions carry zero grouping information -
+  region membership becomes one-to-one with element identity - and because the smaller region
+  wins when regions conflict, box-soup also destroys any higher-level grouping. -> Replace
+  with one drawn border at exactly one level, and express the other levels with fill, spacing
+  and depth. A background tint groups as strongly as a drawn line.
+- Do not use a border for a soft relationship. Spacing is graded and can encode degree;
+  a border is binary. There is no way to draw a 60% border. -> Replace with spacing for
+  degrees of relatedness, and reserve borders for categorical boundaries.
+- Do not nest a peer inside a peer for layout convenience. Embedding depth is read as
+  conceptual depth. -> Replace with a sibling arrangement, and keep nesting under four levels.
+- Do not let a frame and a type size disagree about which parent an element belongs to. The
+  region wins for grouping and the size wins for salience, producing an element that reads as
+  important but as belonging to the wrong place. -> Replace by resizing to match the frame,
+  not by re-framing to match the size.
+- Do not ship a node/arrow diagram whose positions carry no meaning. The test: permute the
+  node positions; if the diagram is still equally true, position was encoding nothing. ->
+  Replace with a layout that encodes something real (time, layer, call order, magnitude), or
+  with an adjacency matrix over a computed ordering when the graph is dense, or delete it.
+- Do not trust a grid to do a diagram's work. A table costs nearly as much to read as prose
+  despite its strong spatial indexing. -> Replace with the diagram when the question is about
+  structure; keep the table only when exact values are the point.
+
+### Interactive and operable views (2026-07-19)
+Added before building any operable view, from the named failure modes of interfaces. The
+first two are the ones that make a view lie.
+
+- Do not let a filtered or collapsed view look like a whole view. The filtering action is
+  easy and its aftermath is undetectable, so the reader takes a subset for the population. ->
+  Replace with a live count on every affected container: showing n of N, rendered inside the
+  region whose meaning it changes.
+- Do not put the state marker outside the region it governs. A badge in a toolbar is not
+  visibility; a signal outside the reader's locus of attention at the moment of reading does
+  not exist. -> Replace with a marker inside the affected container, and prefer altering the
+  container's own appearance so it is carried in peripheral vision.
+- Do not restore a saved view state silently on load. A view that reopens filtered lies
+  before the reader has done anything to be responsible for. -> Replace with opening in the
+  whole state, or with an explicit dismissible notice naming what was restored.
+- Do not encode hidden, filtered, and absent the same way. Three different facts with one
+  visual treatment destroys the distinction between a gap in the data and a gap you created.
+  -> Replace with three treatments: a stub with a count for collapsed, an excluded-count for
+  filtered, and an explicit absent marker for missing.
+- Do not make a control that is operable but does not look operable. On a surface where
+  decoration is forbidden, the usual signals of interactivity have been stripped out, so this
+  failure is more likely here than elsewhere. -> Replace with an explicit signifier: a
+  disclosure triangle, a cursor change, an underline. This is the one place a non-decorative
+  visual cue is mandatory.
+- Do not hand the reader the job of managing what is expanded. Computed disclosure beat
+  hand-managed disclosure on both speed and preference in the one study where a
+  focus-driven collapsing view won at all. -> Replace manual expand/collapse with an open
+  state computed from distance to the focal point.
+- Do not put load-bearing content behind hover. Hover content cannot be compared side by
+  side, cannot be reached by keyboard, and does not exist on touch. -> Replace with laid-out
+  content; if it matters enough to be compared, it matters enough to occupy space.
+- Do not make any view-state change irreversible. Undo conventionally covers data and not
+  view state, so a reader who cannot get back to the whole will not risk exploring. ->
+  Replace with one visible route back to the unfiltered whole.
+- Do not let two regions respond differently to the same control. If one panel obeys a filter
+  and a summary silently does not, every number on the page becomes unreliable. -> Replace by
+  recomputing derived figures from the filtered set, or by labelling them as whole-set.
+- Do not answer a careless action and a wrong belief with the same fix. A misfire wants a
+  constraint that makes the action impossible; a wrong belief wants the view to expose its own
+  model. Warnings fix neither. -> Replace warnings with constraints for the first and with
+  visible structure for the second.
 
 ## Dense explainer genre (logic views, technical walkthroughs)
 

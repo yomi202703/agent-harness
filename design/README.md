@@ -17,20 +17,72 @@ extraction from ivy: `docs/decisions/2026-07-18-visual-design-reference.md` and
   forbidden ledger, the Dense explainer genre). The source of "why"; owns no values.
 - `tokens.css` - the canonical house palette (the source of "what colour/size"). The shared
   starting point: a self-contained surface copies these inline; a repo surface may @import.
+- `registers.css` - the cold-start register set: `house` (default), `logic` (dense technical
+  explainers), `editorial` (long-form reading). Used only when no reference image is given.
+  Density is not a register; see the note at the foot of that file.
+- `extract_palette.py` - the reference-first path: sample a palette from a reference image,
+  gated by the contrast check and the anti-cluster filter. For surfaces that must match an
+  external palette. A reference palette never becomes the house default.
 - `templates/` - self-contained starting points (tokens inlined, no bake markers):
   - `editorial.html` - a reading / reference document (prefer this when in doubt).
   - `deck.html` - a meeting document, one claim per screen.
   - `explainer.html` - a dense technical explainer (logic view / flow walkthrough); encodes
     the readability formula (contain not scatter, serial-chain vs parallel-grid, split by
     register, real-terms-glossed-in-place, ground and mark live vs planned).
+- `forms.md` - THE FORM CATALOGUE. Structural candidates indexed by what you are trying to
+  understand, not by data shape. Read this before choosing a template: it answers the
+  question that comes before "what colour" and "what skeleton".
 - `check_contrast.py` - WCAG contrast as a computed gate (body/background and label/fill).
+- `hyab.py` - perceptual separation BETWEEN palette colours (OKLab HyAB). Contrast asks "is
+  this readable on that"; this asks "are these two distinguishable at all". Role-aware, so
+  tokens that cannot co-occur are not compared.
+- `check_structure.py` - structural legibility: heading outline, heading length, measure,
+  viewport zoom, unsignified controls, hidden-without-a-count sites.
+- `perception_gate.py` - the comprehension gate. Renders, blurs past readability, and emits a
+  prompt for a FRESH agent to say where the eye lands; the delta against the builder's
+  declared intent is the finding. Needs chromium and Pillow.
 - `validate_svg.py` - SVG well-formedness gate.
 
 ## How to use
-1. Copy the template that fits the genre; keep its structure, replace the placeholders.
-2. Start from `tokens.css`; if you recolour, run `python3 design/check_contrast.py --palette
-   text=.. bg=.. primary=.. accent=..` and fix any FAIL before shipping.
-3. Read `visual-design.md`'s forbidden ledger as a pre-delivery checklist.
+
+Colour is decided reference-first: an external reference, when there is one, outranks the
+registers; the registers are the cold-start fallback, not a mood menu.
+
+0. Name the form first. Abstract the question to an {action, target} pair and look the target
+   up in `forms.md`. The template is the skeleton; the form is what the view actually has to
+   be. Choosing a template before naming the form produces a well-dressed answer to a
+   question nobody asked, and no gate here can detect that.
+1. Pick the template that fits the genre; keep its structure, replace the placeholders.
+2. Decide the palette.
+   - A reference exists (the surface sits in someone else's brand context, or the subject's
+     own materials set the colours): `python3 design/extract_palette.py ref.png --css`. It
+     gates the result and warns on generic clusters. Fix any FAIL. Use it for that surface
+     only - a reference palette never becomes the house default.
+   - No reference: take a register from `registers.css`. `house` unless the genre is clearly
+     `logic` or `editorial`. When in doubt, `house`.
+3. Adapt it to the subject. A register or an extracted palette is a starting point, never a
+   final look shipped raw.
+4. If you recolour anything, re-run `python3 design/check_contrast.py --palette text=..
+   bg=.. primary=.. accent=..` and fix any FAIL before shipping. Note the `--palette` mode
+   assumes a light register: it tries white-or-`text` as the label on the fill. For a dark
+   surface, check the fill against its actual label with the single-pair mode instead.
+5. Read `visual-design.md`'s forbidden ledger as a pre-delivery checklist.
+6. Run the gates. Cheap and static first, then the one that costs a subagent:
+   `python3 design/check_structure.py view.html`
+   `python3 design/hyab.py view.html`
+   `python3 design/perception_gate.py view.html --subject .. --focus .. --entry ..`
+   then dispatch a fresh agent with the printed prompt. Do not review your own view: a model
+   grading its own output rationalizes it.
+
+Know what the gates do not cover. They verify the SHAPE of a view. Whether it is the RIGHT
+shape for the subject is an abstraction-level question with no authoring-time test at all -
+the only honest check is whether the next question about the subject got easier to answer.
+Evaluating a view by how it looks tests the encoding level and learns nothing about the
+abstraction level. See the foot of `forms.md`.
+
+Registers are struck in situ. If a view built on one is hard to read, the correction is
+generalised back into `visual-design.md` or the register is removed. The set shrinks on
+evidence; it does not grow on speculation.
 
 ## Not here (deliberately)
 Per-surface enactment stays with its surface: an Artifact embeds its own tokens; the ivy
