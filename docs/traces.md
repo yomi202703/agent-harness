@@ -19,12 +19,27 @@ trace format carries, explicitly or by documented convention:
 - consumer: who is expected to sense it (a skill, a loop phase, the owner).
 - fold rule: what the consumer does to mark it handled ── truncate it, overwrite
   it, or let it expire. A sensed trace must not keep re-firing forever.
+- schema (machine-read JSON/JSONL traces only): an integer stamped on every
+  deposit, bumped when the trace shape changes. Prose ledgers (STATUS, decisions)
+  are exempt ── a human or model reads those adaptively.
+
+A machine-read trace is deposited atomically: write a sibling tmp file, then
+rename/replace it over the target. A crash mid-write then leaves either the
+prior trace or nothing ── never a torn interior a later sense would have to eat.
 
 ## Sense-and-act
 
 A run senses before it acts: read the traces in scope at start, act on the
 fresh ones, ignore the expired ones. Sensing an expired trace as if fresh is
 the defect this convention exists to prevent ── check date+ttl before trusting.
+
+Corruption is not staleness. A torn or absent trace regenerates silently ──
+that is decay ── but a machine-read trace the consumer cannot use for a knowable
+reason (an unknown schema from a newer writer, or well-formed data that is not a
+valid trace) is surfaced, not swallowed: silently treating a real corruption as
+a cold start hides the defect. Across a schema change, sense migrates an older
+trace forward or ignores it, and ignores a newer one rather than misparse it
+field-for-field.
 
 ## Decay
 

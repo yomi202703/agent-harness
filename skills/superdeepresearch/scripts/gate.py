@@ -52,6 +52,10 @@ LINT_PATH = os.path.join(HERE, "lint.py")
 TRACE_NAME = "gate-verdict.json"
 WRITER = "gate.py"
 CONSUMER = "superdeepresearch loop (P0 pre-cycle / P5 pre-conclusion)"
+# Schema version stamped on every deposited trace. Bump when the trace shape
+# changes; sense_previous migrates/ignores across it so a trace written by a
+# different code version is never misparsed field-for-field.
+SCHEMA_VERSION = 1
 
 
 def collect_signals(vault):
@@ -192,25 +196,53 @@ def sense_previous(vault):
     """Read an existing trace. Return (previous_verdict|None, expired: bool).
 
     Fresh (unexpired) -> surface it as previous_verdict. Expired -> ignored
-    (decay); caller overwrites."""
+    (decay); caller overwrites.
+
+    Corruption is not staleness. A torn tail (crash mid-write) or an absent file
+    is treated as "no trace" and regenerates silently ── that is decay. But a
+    trace this consumer cannot use for a knowable reason (a newer schema, or
+    well-formed JSON that is not a valid trace) is SURFACED on stderr, never
+    swallowed: silently returning None there would mask a real defect as an
+    ordinary cold start."""
     path = os.path.join(vault, TRACE_NAME)
     if not os.path.exists(path):
         return None, False
     try:
         prev = json.load(open(path, encoding="utf-8"))
+    except (ValueError, OSError):
+        # unparseable (torn mid-write) or unreadable -> absent -> regenerate (decay)
+        return None, False
+    # Schema gate: never misparse a trace written by a different code version.
+    schema = prev.get("schema", 0)
+    if schema > SCHEMA_VERSION:
+        sys.stderr.write(
+            f"gate: trace schema {schema} > known {SCHEMA_VERSION} at {path} "
+            f"(written by a newer gate); ignoring rather than misparsing\n")
+        return None, False
+    if schema < SCHEMA_VERSION:
+        # No forward migration defined yet: an older shape decays rather than
+        # be read field-for-field. Add a migration branch here when one exists.
+        return None, False
+    try:
         stamp = datetime.datetime.fromisoformat(prev["date"])
         ttl = float(prev.get("ttl_hours", 0))
-        age_h = (datetime.datetime.now() - stamp).total_seconds() / 3600.0
-        if age_h <= ttl:
-            return prev, False
-        return prev, True  # present but expired
-    except Exception:
+    except (KeyError, ValueError, TypeError) as exc:
+        # Present, current-schema, parseable JSON that is not a usable trace:
+        # a real corruption, not a cold start. Surface it, then decay.
+        sys.stderr.write(
+            f"gate: trace at {path} is well-formed JSON but not a valid trace "
+            f"({exc!r}); surfacing rather than swallowing\n")
         return None, False
+    age_h = (datetime.datetime.now() - stamp).total_seconds() / 3600.0
+    if age_h <= ttl:
+        return prev, False
+    return prev, True  # present but expired
 
 
 def deposit(vault, ttl_hours, verdict, reasons, rule_fired):
     """Write the decaying verdict trace (deposit)."""
     trace = {
+        "schema": SCHEMA_VERSION,
         "writer": WRITER,
         "date": datetime.datetime.now().isoformat(timespec="seconds"),
         "ttl_hours": ttl_hours,
@@ -219,8 +251,14 @@ def deposit(vault, ttl_hours, verdict, reasons, rule_fired):
         "reasons": reasons,
         "rule_fired": rule_fired,
     }
-    with open(os.path.join(vault, TRACE_NAME), "w", encoding="utf-8") as fh:
+    # Atomic deposit: write a sibling tmp then os.replace, so a crash mid-write
+    # leaves either the prior trace or nothing ── never a torn interior that a
+    # later sense would have to swallow. (tmp + rename is atomic within a dir.)
+    final = os.path.join(vault, TRACE_NAME)
+    tmp = final + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(trace, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, final)
     return trace
 
 
