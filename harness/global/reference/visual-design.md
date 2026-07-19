@@ -14,6 +14,8 @@ Resolve visual conflicts in this order: the user's words in the current request,
 
 ## Principles
 
+The objective function, above every rule below: a view is an instrument for understanding, not an artifact. Its one metric is the reader's time-to-grasp the subject. A view that must itself be decoded before it can be used has failed, however polished, because it taxes the comprehension it was built to save. So optimise first-pass legibility and never require the reader to iterate on a view to make it legible. Iteration belongs to the reusable layer, not the view: each owner strike is generalised into this doctrine, the forbidden ledger, or a template, so the next first-pass view is better and the per-view fixing cost trends to zero. The v1-to-v9 derivation that produced the readability formula was a one-time investment in that layer; it must not recur per view. Every principle below is a means to this end.
+
 - Carry hierarchy through framing as well as type size. Place content blocks on a panel ground with a visible hairline instead of directly on the page ground.
 - Give each screen one focal element: a large heading, number, or lead sentence.
 - Use one accent per view. Reserve ok, warning, and danger colours for state.
