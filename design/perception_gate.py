@@ -31,6 +31,21 @@ fast, and still does not help, the failure is in the abstraction - the view answ
 a question nobody asked - and that level has no immediate validation at all. It can
 only be tested by using the view for real work. See design/forms.md.
 
+Two limits found by running it, both worth knowing before trusting a verdict:
+
+- It is weak on a TEMPLATE. A template's placeholder content is uniform by
+  construction, so containers that would carry different real content look
+  identical, and a reviewer correctly reports "these read as peers with no
+  ranking". That finding may be about the placeholders rather than about the
+  design. Run it on a view with real content; on a template, treat repeated-block
+  complaints as unproven.
+- Do not let it become a per-view iteration loop. Three rounds on one template
+  moved the entry and the priority but never resolved two findings, because those
+  two were design facts and not tuning targets. If a finding survives two
+  revisions, stop revising: generalise it into the forbidden ledger and let the
+  next view start better. Per-view iteration is the exact cost this whole unit
+  exists to remove.
+
 Requires: chromium on PATH (or --browser), and Pillow.
 
 Usage:

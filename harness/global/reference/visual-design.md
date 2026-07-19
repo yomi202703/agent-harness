@@ -135,6 +135,26 @@ claim is not true of the content, the reader parses a structure that is not ther
   despite its strong spatial indexing. -> Replace with the diagram when the question is about
   structure; keep the table only when exact values are the point.
 
+### From the first three perception-gate runs (2026-07-19)
+Three independent blind reviewers, on three revisions of the same template. Two findings
+survived every revision, which is what makes them ledger lines rather than fixes.
+
+- Do not expect a number to carry order at a glance. Digits are not read in the first pass, so
+  a numbered stack of containers reads as a parallel list no matter how large the numerals.
+  A rail with node markers did not fix it either. -> Replace with a difference that survives
+  the blur: make the containers physically progress (indent, shrink, step down), or fold the
+  sequence into a single container with internal steps, or accept that they are peers and stop
+  claiming an order the layout cannot express.
+- Do not build a row of equal boxes with one highlighted and expect it to read as a stage
+  sequence. Every reviewer read it as a form: a control row of input fields with the first one
+  active. The pattern is claimed by inputs and the claim is stronger than the intent. ->
+  Replace with an explicit direction cue between the boxes (arrows sized to survive a glance,
+  or a connecting line), or with a shape that is not a row of rounded rectangles.
+- Do not let the only saturated colour on a page sit on something that is not the most
+  important thing. Colour outranks weight at a glance, so a status chip buried mid-page steals
+  the entry from the title and the eye ping-pongs. -> Replace by spending the accent on the
+  focus, and rendering mid-page status in a channel that is not the page's strongest colour.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.

@@ -137,3 +137,49 @@ Also unresolved and deliberately not papered over: measure (line length) has no 
 anywhere in the accessibility/lint ecosystem, so the 45-85ch range in `check_structure.py` is
 conventional advice the survey could not verify against a primary source. It is flagged as
 chosen, not measured, in the rule's own docstring.
+
+## Follow-up the same day: linking added, and the gate run three times
+
+Built the linking layer the survey identified as the actual missing piece (coordinated views
+beat both detail-only and *uncoordinated* multiple views; the deficiency was regions that are
+spatially split but causally silent), and used the perception gate to close the loop it had
+opened on `templates/explainer.html`.
+
+Landed in the template: `data-entity` brushing across overview and detail via one delegated
+listener plus CSS, spine nodes made operable with role/tabindex and an explicit signifier,
+and one-way coupling where scrolling the detail updates the overview's current marker - never
+the reverse, per the documented rule that browsing the overview must not disturb the detail.
+Roughly 20 lines of vanilla JS; with JS off the page is the static document it was before.
+
+Also fixed the box-soup the gate found: borders were being drawn at four nested levels
+(sheet, unit, group, part). Now one level carries a border and the rest are grounded by fill
+and spacing, which is what the ledger's own new line says to do.
+
+### What three blind reviews actually showed
+
+| | round 1 | round 2 | round 3 |
+|---|---|---|---|
+| entry (intent: title) | match | MISS - spine's blue ring beat the title | match |
+| focus (intent: stage chain) | MISS - ranked 3rd | match - 1st | match - 2nd behind title, as intended |
+| shape (intent: sequence) | partial | match | MISS - read as a config form |
+| repulsion | twin cards | twin cards | twin cards |
+
+The gate works: it moved a real defect, and it caught my over-correction in round 2
+immediately (strengthening the spine stole the entry from the title).
+
+But two findings never moved, and that is the more useful result. The units read as peers
+however they were marked - numerals, a rail, node dots - and the spine read as a row of form
+inputs rather than a stage sequence. Those are design facts, not tuning targets, so they went
+to the forbidden ledger as three new lines rather than into a fourth revision.
+
+Stopping there was the doctrine applied to itself. Iteration belongs to the reusable layer,
+and I was on iteration three of one view - the exact per-view cost this unit exists to remove.
+
+### A limit of the gate, found by using it
+It is weak on a template. Placeholder content is uniform by construction, so two containers
+that would hold different real content necessarily look identical, and a reviewer correctly
+reporting "these read as peers" may be describing the placeholders rather than the design.
+The twin-card finding is therefore unproven as stated, and is recorded in TODO as needing a
+re-run against a view with real content before it is believed. Both limits are now in the
+script's own docstring, including the rule that a finding surviving two revisions should be
+generalised rather than revised.
