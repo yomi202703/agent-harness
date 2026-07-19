@@ -214,8 +214,12 @@ def unreject(channel_ids):
             if row is None:
                 print(f"SKIP: {channel_id} is not in the ledger -- nothing to unreject")
                 continue
-            if row["status"] != "rejected":
-                print(f"SKIP: {channel_id} is {row['status']}, not rejected -- left untouched")
+            # screened-out is reopenable here too: it was decided from a
+            # description alone, so it is even weaker than a rejection and
+            # has more reason to be revisited.
+            if row["status"] not in ("rejected", "screened-out"):
+                print(f"SKIP: {channel_id} is {row['status']}, "
+                      f"not rejected/screened-out -- left untouched")
                 continue
 
             # File the rejection we are overturning into re_observed before
@@ -290,6 +294,57 @@ def park(channel_ids, reason):
     return 0
 
 
+def screen_apply(path):
+    """Apply a metadata-screen verdict file: {"channel_id", "screen", "why"}.
+
+    The screen judges gate 1 from the DESCRIPTION only, before any transcript
+    exists. That is much weaker evidence than a transcript, so a drop lands in
+    `screened-out`, never `rejected`: reject is permanent and is reserved for
+    a judgement made on the primary source. `screened-out` keeps the channel
+    out of the pending queue (so it is not re-screened and re-billed every
+    run) while remaining reopenable via `unreject`.
+
+    Entries with screen == "keep" are intentionally no-ops: they stay
+    `candidate` and flow on to transcript fetch and the real audition.
+    """
+    with open(path, encoding="utf-8") as f:
+        entries = json.load(f)
+    conn = db.connect()
+    db.init_db(conn)
+    today = date.today().isoformat()
+    n_drop = n_keep = n_skip = 0
+    try:
+        for e in entries:
+            channel_id = e.get("channel_id")
+            if not channel_id:
+                continue
+            if e.get("screen") != "drop":
+                n_keep += 1
+                continue
+            row = db.get_channel(conn, channel_id)
+            if row is None:
+                print(f"SKIP: {channel_id} not in ledger")
+                n_skip += 1
+                continue
+            if row["status"] != "candidate":
+                # Never let a cheap screen overturn a decision already made on
+                # stronger evidence (roster/rejected/hold all outrank it).
+                print(f"SKIP: {channel_id} is {row['status']}, not candidate")
+                n_skip += 1
+                continue
+            db.set_status(conn, channel_id, "screened-out", decided_date=today,
+                          why=f"screened-out (description-only gate 1): {e.get('why', '')}")
+            n_drop += 1
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    print(f"{n_drop} screened-out, {n_keep} kept as candidate, {n_skip} skipped")
+    return 0
+
+
 def requeue(channel_ids):
     """Return explicitly-named hold channels to `candidate` so the next
     normal audition judges them alongside everything else -- the fold that
@@ -360,6 +415,11 @@ def main():
 
     sub.add_parser("status", help="print ledger counts")
 
+    screen_ap = sub.add_parser(
+        "screen-apply",
+        help="apply a metadata-screen verdict file (drops -> screened-out)")
+    screen_ap.add_argument("path", help="screen verdict JSON")
+
     # A subcommand, not a top-level option: as an option with nargs="+" it
     # greedily swallows a following subcommand, so `--unreject UCaaa apply
     # verdict.json` takes "apply" and the path as channel ids, skips them,
@@ -404,6 +464,8 @@ def main():
 
     if args.command == "apply":
         sys.exit(apply_verdicts(args.verdict_path))
+    elif args.command == "screen-apply":
+        return screen_apply(args.path)
     elif args.command == "status":
         sys.exit(status())
     elif args.command == "unreject":

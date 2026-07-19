@@ -17,14 +17,20 @@ import sqlite3
 
 DB_PATH = os.path.expanduser("~/.claude/veins-lib/veins.db")
 
-VALID_STATUSES = ("candidate", "roster", "rejected", "hold", "parked")
+# screened-out: dropped by the cheap metadata screen (gate 1 judged from the
+# description alone, before any transcript was fetched). Deliberately NOT
+# 'rejected': a description is the author's marketing copy, which is far weaker
+# evidence than a transcript, and reject is permanent. screened-out is the
+# terminal-but-reopenable resting place for "not worth a transcript fetch",
+# and `audition.py unreject` reopens it like any other decided status.
+VALID_STATUSES = ("candidate", "roster", "rejected", "hold", "parked", "screened-out")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS channels (
     channel_id               TEXT PRIMARY KEY,
     name                      TEXT,
     handle                    TEXT,
-    status                    TEXT NOT NULL CHECK (status IN ('candidate','roster','rejected','hold','parked')),
+    status                    TEXT NOT NULL CHECK (status IN ('candidate','roster','rejected','hold','parked','screened-out')),
     first_seen                TEXT,
     decided_date               TEXT,
     why                        TEXT,
@@ -243,7 +249,13 @@ def upsert_channel(
             re_observed=COALESCE(excluded.re_observed, channels.re_observed),
             representative_video_id=excluded.representative_video_id,
             representative_title=excluded.representative_title,
-            discovered_via_seed=excluded.discovered_via_seed,
+            -- discovered_via_seed is the SECOND exception to full-replace.
+            -- Provenance is written once by the crawl and is unknown to every
+            -- later caller (audition apply passes nothing), so a full replace
+            -- NULLs it exactly when the verdict makes it useful -- which is
+            -- what makes per-hub yield computable. COALESCE keeps it.
+            discovered_via_seed=COALESCE(excluded.discovered_via_seed,
+                                         channels.discovered_via_seed),
             observed_format=excluded.observed_format,
             novelty_note=excluded.novelty_note
         """,

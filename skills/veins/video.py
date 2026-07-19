@@ -52,13 +52,26 @@ def fetch_transcript(url, langs):
     with tempfile.TemporaryDirectory() as d:
         tmpl = os.path.join(d, "sub.%(ext)s")
         for auto in ("--write-sub", "--write-auto-sub"):  # 手動字幕を先に
+            # 字幕エンドポイントの rate budget は狭い。並列で叩くと 429
+            # (Sign in to confirm you're not a bot)が出るので、自前で間隔を空け
+            # 429 はリトライで抜ける。回避ではなく行儀の問題。
             subprocess.run(
                 ["yt-dlp", "--skip-download", auto, "--sub-lang", langs,
-                 "--sub-format", "vtt", "-o", tmpl, url],
-                capture_output=True, timeout=120)
+                 "--sub-format", "vtt", "--sleep-requests", "1",
+                 "--retries", "3", "--retry-sleep", "5",
+                 "-o", tmpl, url],
+                capture_output=True, timeout=300)
             vtts = [f for f in os.listdir(d) if f.endswith(".vtt")]
             if vtts:
-                raw = open(os.path.join(d, vtts[0]), encoding="utf-8", errors="replace").read()
+                # yt-dlp は --sub-lang の全マッチを書き出す(en,ja なら sub.en.vtt と
+                # sub.ja.vtt の両方)。listdir 順に取ると英語動画の日本語自動翻訳字幕を
+                # 掴みうるので、--lang に書かれた優先順で選ぶ。
+                pick = next(
+                    (f for lang in langs.split(",")
+                     for f in vtts if f.endswith(f".{lang.strip()}.vtt")),
+                    sorted(vtts)[0],
+                )
+                raw = open(os.path.join(d, pick), encoding="utf-8", errors="replace").read()
                 return vtt_to_text(raw), None
     return None, "字幕が見つからない(字幕無効の動画か lang 不一致)。--lang を変えるか /antigravity で起こす。"
 

@@ -274,7 +274,7 @@ class QueueItem:
         self.seed = seed
 
 
-def crawl(seeds, max_hop, max_fetches, conn):
+def crawl(seeds, max_hop, max_fetches, conn, repeat=1):
     # State reads happen once up front (before any network I/O); the only db
     # writes are a single batched transaction at the end of the run.
     roster = db.channel_ids_with_status(conn, "roster")
@@ -402,6 +402,22 @@ def crawl(seeds, max_hop, max_fetches, conn):
             register_discovery(info, hop=1, seed=seed_id)
             maybe_enqueue(info, hop=1, seed=seed_id, queue=queue)
 
+        # Re-sample the SAME seed. A related list is a stochastic draw, not a
+        # ranked list, so repeat fetches surface channels the first draw did
+        # not show. This stays at hop 1 by construction: it widens coverage of
+        # a known-good neighbourhood without expanding into unknown ones.
+        for _ in range(max(0, repeat - 1)):
+            if fetches_used >= max_fetches:
+                break
+            again = fetch_watch_page(seed_id)
+            fetches_used += 1
+            time.sleep(FETCH_DELAY_SEC)
+            if again is None:
+                continue
+            for info in find_related_lockups(again):
+                register_discovery(info, hop=1, seed=seed_id)
+                maybe_enqueue(info, hop=1, seed=seed_id, queue=queue)
+
     # --- BFS expansion of hub videos ----------------------------------------
     while queue and fetches_used < max_fetches:
         item = queue.popleft()
@@ -496,8 +512,22 @@ def main():
     ap.add_argument("--per-channel", type=int, default=1,
                      help="latest uploads per roster channel to use as seeds when "
                           "--from-roster is set (default 1)")
-    ap.add_argument("--max-hop", type=int, default=2, help="max BFS expansion depth (default 2)")
+    # Default dropped 2 -> 1 on 2026-07-19. Measured: hop-2 expansion is where
+    # the off-domain drift came from (football, movie trailers, TV news), because
+    # logged-out related lists of general-audience hubs return locale-popular
+    # content. Depth buys noise; repeated sampling of a good hub buys signal.
+    ap.add_argument("--max-hop", type=int, default=1, help="max BFS expansion depth (default 1)")
     ap.add_argument("--max-fetches", type=int, default=40, help="hard cap on related-list HTTP fetches (default 40)")
+    # Related lists are NON-DETERMINISTIC: the 20 shown slots are a stochastic
+    # draw from a larger pool, not a ranked top-20. Measured on one video,
+    # same headers, seconds apart: only 8 of 26 channels overlapped between two
+    # fetches; 12 fetches yielded 50 distinct channels vs 16 from one (3.1x),
+    # still not saturated. Re-sampling a known-good hub is therefore cheaper
+    # and cleaner than expanding hops into unknown neighbourhoods.
+    ap.add_argument("--repeat", type=int, default=1, metavar="N",
+                     help="fetch each seed's related list N times, unioning the "
+                          "results (default 1; related lists are a stochastic "
+                          "sample, so N>1 materially widens coverage)")
     args = ap.parse_args()
 
     # --- EVIDENCE: neither-flag error ---------------------------------------
@@ -524,7 +554,7 @@ def main():
         # present).
         seeds = list(dict.fromkeys(manual_seeds + roster_seeds))
 
-        result = crawl(seeds, args.max_hop, args.max_fetches, conn)
+        result = crawl(seeds, args.max_hop, args.max_fetches, conn, repeat=args.repeat)
     finally:
         conn.close()
     print_digest(result)
