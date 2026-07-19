@@ -50,7 +50,8 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 ## Ivy(別 repo・harness に app 内部を持たない)
 
 - ivy は self-contained な別 repo `~/Projects/ivy`(2026-07-17 subtree split・履歴つき)。viewer + serve/save/scan。真実は ivy 自身の docs が一次を持つ: 不変条件と四役配置=`~/Projects/ivy/CLAUDE.md`、API 契約=`templates/ivy-serve.py` 冒頭、設計=`_dev/architecture.md`、禁則 registry=`templates/view-rules.json`。ivy を保守する時はそれらを読む ── app 内部(Monaco pin・xlsx モード・recent/favorites・wikilink・gate.sh 段・endpoint 契約・HOME 境界 scar 等)はこの harness memory に持ち込まない(2026-07-19 集約で旧 ivy 各節を撤去・ivy repo が真実を持つ)。
-- ivy 方法論 skill(`skills/ivy` / `~/.claude/skills/ivy`)は 2026-07-19 退役(harness decisions 2026-07-19-ivy-skill-retirement)。過去 doc の `skills/ivy/…` 表記は史実で live path でない。旧 rebake/view-rules の焼き/lint loop は未使用。
+- ivy 方法論 skill(`skills/ivy` / `~/.claude/skills/ivy`)は 2026-07-19 退役(harness decisions 2026-07-19-ivy-skill-retirement)。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
+- ivy の焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / stream・selfmodel・attention baker + gate 5段)は 2026-07-19 に退役済み(ivy commit e2bb697・grill+plan は agent-harness の ivy-design-decouple)。ivy は純 viewer(serve + 配信時 strike 注入)。視覚 design の canonical は agent-harness の `design/` unit + visual-design.md 一本。ivy の view-style と harness の design/tokens.css が二重だった乖離はこれで解消。残す viewer 資産= ivy-serve.py/workbench.html/strike-layer.js/monaco-loader.js。token_report.py(Claude コスト baker)は独立で存続。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
 
 ## maintenance gates
