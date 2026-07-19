@@ -52,7 +52,22 @@ else
   run "git clone https://github.com/yomi202703/claude-skills.git '$HOME/.claude'"
 fi
 
-# 4. Tabby 復元。
+# 3c. cmux / Ghostty 設定の復元(常用ターミナル)。既存は backup。
+run "mkdir -p '$HOME/.config/ghostty' '$HOME/.config/cmux'"
+if [ -f "$B/terminal/ghostty-config" ]; then
+  if [ -f "$HOME/.config/ghostty/config" ]; then
+    run "cp '$HOME/.config/ghostty/config' '$HOME/.config/ghostty/config.pre-transplant.$STAMP'"
+  fi
+  run "cp '$B/terminal/ghostty-config' '$HOME/.config/ghostty/config'"
+fi
+if [ -f "$B/terminal/cmux.json" ]; then
+  if [ -f "$HOME/.config/cmux/cmux.json" ]; then
+    run "cp '$HOME/.config/cmux/cmux.json' '$HOME/.config/cmux/cmux.json.pre-transplant.$STAMP'"
+  fi
+  run "cp '$B/terminal/cmux.json' '$HOME/.config/cmux/cmux.json'"
+fi
+
+# 4. Tabby 復元(退役予定・過渡期のみ)。
 run "mkdir -p '$TABBY_APP'"
 if [ -f "$B/tabby/config.yaml" ]; then
   if [ -f "$TABBY_APP/config.yaml" ]; then

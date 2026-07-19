@@ -77,77 +77,59 @@ For another PC, clone this repository, add or select a machine overlay, run
 uses `git pull --ff-only` and refuses a dirty worktree. Runtime state never
 flows back into Git automatically; use the explicit `adopt` commands for that.
 
-## Tabby plugins
+## Terminal
 
-`packages/tabby-claude-status/` vendors the owner's two hand-written Tabby
-plugins: the root plugin (npm package `tabby-ivymee-claude-status`, the
-workspace-tab attention indicator) and `tabby-ime-fix/` (the Japanese IME
-double-input fix). Three other plugins that ran alongside them on the source
-machine are third-party upstream clones, not vendored here. One of them,
-`tabby-scroll-fix`, is a useful companion for running Claude Code in Tabby and
-has its own clone step below; `tabby-ai-assistant` and `tabby-ssh-button-bar`
-are not wired into Tabby and are left out.
+The owner's terminal on macOS is cmux, a native app built on libghostty. This
+harness configures nothing for it. cmux integrates with Claude Code through
+`cmux-claude-wrapper`, which passes a `--settings` overlay at launch and never
+writes `~/.claude/settings.json`, so it does not collide with the settings this
+harness renders. The attention ring, pane flash, and notification reordering are
+all on by default.
 
-### Attention hook (automatic)
+Terminal rendering, keybindings, fonts, and theme come from
+`~/.config/ghostty/config`; cmux's own behavior comes from
+`~/.config/cmux/cmux.json`. Both are carried by the transplant skill, not by
+`harnessctl`.
 
-The attention indicator's completion hook, `tabby-claude-hook`, is owned by the
-harness. `harnessctl install` symlinks it to `$HOME/.local/bin/tabby-claude-hook`
-on every machine, and `harness/config/hooks.toml` registers it through the
-`external_script` path so `settings.json` points Claude lifecycle events at it.
-If a hand-written copy already sits at that path, adopt it with
-`install --replace`. No manual step is needed for the hook.
+Do not run `cmux hooks setup` with no argument. It installs hooks for every
+supported agent found on PATH, and its Codex integration writes
+`~/.codex/hooks.json` and `~/.codex/config.toml`, both of which this harness
+owns; the two installers would overwrite each other. Claude Code is not in that
+agent list, so there is no reason to run the bare command.
 
-### Plugin build (manual)
+### Tabby (retiring)
 
-The harness deliberately carries no node or npm; building the plugins and
-placing them into Tabby is a manual step (see
-`docs/decisions/2026-07-17-tabby-integration.md`). Node.js is a prerequisite
-(`OpenJS.NodeJS` on Windows via winget). Build each plugin in its own directory:
+Tabby was the previous terminal, and `packages/tabby-claude-status/` still
+vendors the two hand-written plugins that made it usable: the workspace-tab
+attention indicator (`tabby-ivymee-claude-status`) and the Japanese IME
+double-input fix (`tabby-ime-fix`). Both exist only to patch Electron and
+xterm.js defects that a native terminal does not have, so cmux replaces them
+with no owner-written code.
+
+The sources, the `tabby-claude-hook` attention hook, and its `hooks.toml`
+registration are deliberately still here. Tabby's installed plugins are
+symlinks into `packages/tabby-claude-status/`, so deleting the directory would
+stop the glow and the IME fix on a machine still running Tabby. They come out in
+one commit once the parallel trial confirms cmux, which is phase 4 of
+`_dev/plan/cmux-migration.md`. Rationale is in
+`docs/decisions/2026-07-19-cmux-migration.md`.
+
+While they remain, the build and placement steps are unchanged: the harness
+carries no node or npm, so building is manual (Node.js is a prerequisite).
 
 ```sh
 cd packages/tabby-claude-status && npm ci && npm run build
 cd packages/tabby-claude-status/tabby-ime-fix && npm install && npm run build
 ```
 
-The root builds clean. `tabby-ime-fix` has a peer-dependency conflict from its
-upstream `tabby-terminal`/`tabby-settings` deps (`@angular/animations` ^9 vs
-^15); its `.npmrc` sets `legacy-peer-deps=true` so a plain `npm install`
-resolves. Each build emits `dist/index.js`.
+`tabby-ime-fix` has a peer-dependency conflict from its upstream deps
+(`@angular/animations` ^9 vs ^15); its `.npmrc` sets `legacy-peer-deps=true` so a
+plain `npm install` resolves. Each build emits `dist/index.js`. Tabby loads
+plugins from `~/Library/Application Support/tabby/plugins` on Mac and
+`%AppData%\tabby\plugins` on Windows, resolved through the `file:` dependency
+method described in `packages/tabby-claude-status/CLAUDE.md`. A third-party
+companion, `tabby-scroll-fix`, is not vendored here; its clone step and the
+caveat about a local commit missing from upstream are tracked in `docs/TODO.md`.
 
-### Placement into Tabby
-
-Tabby loads plugins from its plugins directory: `~/Library/Application
-Support/tabby/plugins` on Mac, `%AppData%\tabby\plugins` (`$env:APPDATA\tabby`)
-on Windows. Placement follows the existing `file:` dependency method described
-in `packages/tabby-claude-status/CLAUDE.md` and
-`skills/transplant/reference/windows.md`: Tabby's
-`plugins/node_modules/<plugin>` entry resolves to the built plugin directory (a
-symlink on the source Mac). On Windows the relative path does not carry across,
-so rewrite the `file:` dep to the restore-target absolute path before running
-`npm install`. Tabby loads plugins at startup, so a rebuild takes effect only
-after Tabby restarts; rebuilding is harmless to a running Tabby.
-
-### Companion plugin: tabby-scroll-fix (optional)
-
-`tabby-scroll-fix` is a third-party Tabby plugin (upstream
-`github.com/a-rank/tabby-scroll-fix`) that stops Claude Code's TUI redraws from
-jumping and flashing the Tabby viewport: it strips the `\x1b[3J`
-clear-scrollback sequence and rewrites `\x1b[2J` to an in-place clear. It is not
-vendored into this repo. To reproduce the setup on another machine, clone it
-beside the others and build it:
-
-```sh
-git clone https://github.com/a-rank/tabby-scroll-fix.git ~/Projects/tabby-scroll-fix
-cd ~/Projects/tabby-scroll-fix && npm install --legacy-peer-deps && npm run build
-```
-
-Then symlink `~/Projects/tabby-scroll-fix` into Tabby's plugins directory the
-same way as the plugins above.
-
-Caveat: the source machine's checkout carries one local commit that is not on
-the a-rank remote (a split-chunk escape and double-patch fix). A plain clone of
-upstream misses it. To carry that fix, push the local commit to a personal fork
-and clone that, or copy the existing checkout directly.
-
-`harnessctl` does not build or place these plugins. It owns only the attention
-hook symlink above.
+`harnessctl` does not build or place any plugin. It owns only the attention hook
+symlink.

@@ -87,3 +87,31 @@ byte-identical to its pre-work backup. A bare `harnessctl probe` reports drift o
 `surface/codex/hooks` and `surface/claude/settings-hooks`, but that is the
 pre-existing machine-identity mismatch already tracked in TODO (`default` versus
 `mac-main`), not a cmux effect.
+
+## Follow-up the same day: documentation reframed ahead of the trial
+
+The owner asked to make the repository cmux-based and push it, which is phase 4
+of the plan and normally gated on the trial. Reading the live system turned up a
+coupling the plan had missed: Tabby's installed plugins are symlinks into
+`packages/tabby-claude-status/`, so deleting that directory would stop the glow
+and the Japanese IME fix immediately, on a machine still running Tabby and
+before cmux's IME behavior has been confirmed by real use.
+
+The owner chose to split phase 4 rather than override the gate. Documentation and
+the transplant lane move to cmux now; the plugin sources, the `tabby-claude-hook`
+body, its `harnessctl` SurfaceEntry, and its `hooks.toml` registration all stay,
+because those four are what keep the live glow working. They come out together in
+one commit once the trial passes.
+
+Changed now: `README.md` gains a cmux-first "Terminal" section with the Tabby
+material demoted to a "Tabby (retiring)" subsection that explains why the sources
+are still present. `WINDOWS.md` records that cmux is macOS only, so there is no
+Windows mapping for the daily terminal and no reason to place the plugins there.
+The transplant skill captures and restores `~/.config/ghostty/config` and
+`~/.config/cmux/cmux.json` alongside the Tabby config, with `reference/scope.md`
+updated to match. The two deferred Tabby items in `docs/TODO.md` keep their
+place but have their unblock trigger retargeted to the trial's outcome, since a
+passing trial closes both without work.
+
+Deliberately unchanged: `scripts/harnessctl.py`, `harness/config/hooks.toml`,
+`packages/tabby-claude-status/`, and `$HOME/.local/bin/tabby-claude-hook`.

@@ -10,12 +10,14 @@ OUT_ROOT="${1:-$HOME/transplant-bundle}"
 B="$OUT_ROOT/bundle"
 DOTFILES="$HOME/dotfiles"
 TABBY_APP="$HOME/Library/Application Support/tabby"
+GHOSTTY_CFG="$HOME/.config/ghostty/config"
+CMUX_CFG="$HOME/.config/cmux/cmux.json"
 STAMP="$(date +%Y%m%d)"
 TARBALL="$OUT_ROOT/transplant-$STAMP.tar.gz"
 
 echo "transplant capture -> $B"
 rm -rf "$B"
-mkdir -p "$B/dotfiles" "$B/tabby"
+mkdir -p "$B/dotfiles" "$B/tabby" "$B/terminal"
 
 # 1. Brewfile 再 dump(stdout -> ファイル)。手 dump と差分が出たら警告。
 if command -v brew >/dev/null 2>&1; then
@@ -39,8 +41,18 @@ else
   echo "  warn: ~/dotfiles 無し -- 背骨を捕捉できない"
 fi
 
-# 3. Tabby(実 config 1枚 + プラグイン台帳)。プラグイン source は agent-harness の
-#    packages/tabby-claude-status/ に同梱され clone で運ばれるので、ここでは焼かない。
+# 3a. cmux / Ghostty(常用ターミナルの設定)。cmux は端末描画とキーバインドを
+#     ~/.config/ghostty/config から読み、自身の挙動を ~/.config/cmux/cmux.json で持つ。
+#     どちらも harnessctl の管理外なので、可搬性はこの bundle が担う。
+if [ -f "$GHOSTTY_CFG" ]; then
+  cp "$GHOSTTY_CFG" "$B/terminal/ghostty-config"
+fi
+if [ -f "$CMUX_CFG" ]; then
+  cp "$CMUX_CFG" "$B/terminal/cmux.json"
+fi
+
+# 3b. Tabby(退役予定・過渡期のみ)。実 config 1枚 + プラグイン台帳。プラグイン source は
+#     agent-harness の packages/tabby-claude-status/ に同梱され clone で運ばれる。
 if [ -f "$TABBY_APP/config.yaml" ]; then
   cp "$TABBY_APP/config.yaml" "$B/tabby/config.yaml"
 fi
@@ -65,16 +77,18 @@ cat >"$B/manifest.md" <<'MANIFEST'
 ## 同梱物
 
 - dotfiles/ : Brewfile・bootstrap.sh・shell/(tools.zsh, ai-cmd.zsh)・starship.toml・README.md
-- tabby/config.yaml : Tabby 設定
-- tabby/plugins/package.json : 自作プラグイン台帳(file: dep の一覧)
+- terminal/ghostty-config : Ghostty 設定(cmux が端末描画とキーバインドに使う)
+- terminal/cmux.json : cmux 設定
+- tabby/config.yaml : Tabby 設定(退役予定)
+- tabby/plugins/package.json : 自作プラグイン台帳(file: dep の一覧・退役予定)
 - zshrc.template : .zshrc の redact 版(WORKER_LLM_API_KEY は伏せ字)
 
 ## 別 repo(bundle に含めず clone する)
 
 - ~/.claude : git clone https://github.com/yomi202703/claude-skills.git ~/.claude
 - 自作 Tabby プラグイン source : agent-harness の packages/tabby-claude-status/ に同梱。
-  agent-harness の clone で運ぶ(この bundle には入れない)。ビルド/配置手順は
-  agent-harness README「Tabby plugins」節を参照。
+  agent-harness の clone で運ぶ(この bundle には入れない)。退役予定のため新規マシンで
+  組む理由はもう無い。事情は agent-harness README「Terminal」節を参照。
 
 ## 復元
 

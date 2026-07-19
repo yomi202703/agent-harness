@@ -54,11 +54,19 @@ py scripts/harnessctl.py --machine <device> probe
 `sync pull` は dirty tree を拒否し `git pull --ff-only` だけを実行する。
 Windows実機でのHook command quotingとClaude/Codexプロセス探索は引き続きW1である。
 
-## Tabby プラグイン(手動ビルド・配置)
+## ターミナル
 
-`packages/tabby-claude-status/` の自作2プラグインは harnessctl の管理外。ビルド
-手順と OS 別の配置は README の「Tabby plugins」節が一次記述。Windows 固有の差は
-2点だけ: プラグイン dir が `%AppData%\tabby\plugins`(`$env:APPDATA\tabby`)、
-`file:` dep は相対パスが移らないので復元先の絶対パスへ書き換えてから
-`npm install`。写像表の一次記述は `skills/transplant/reference/windows.md`。
-注意インジケータのフック本体だけは harnessctl install が全マシンに自動配置する。
+mac の常用ターミナルは cmux(libghostty ベースのネイティブアプリ)。harness 側の
+設定は不要で、Claude Code 連携は `cmux-claude-wrapper` が起動時に `--settings`
+オーバーレイを渡す方式なので、harness が生成する settings.json と衝突しない。
+
+cmux は macOS 専用なので、Windows デスクトップに常用ターミナルの写像は無い。
+`packages/tabby-claude-status/` の自作2プラグインは退役予定で残しているだけであり、
+Windows へ新規に配置する理由はもう無い(判断: `docs/decisions/2026-07-19-cmux-migration.md`、
+段取り: `_dev/plan/cmux-migration.md` の Phase 4)。
+
+過渡期の間だけ、Windows でどうしても Tabby を使う場合の差分を残す: プラグイン dir は
+`%AppData%\tabby\plugins`(`$env:APPDATA\tabby`)、`file:` dep は相対パスが移らないので
+復元先の絶対パスへ書き換えてから `npm install`。写像表の一次記述は
+`skills/transplant/reference/windows.md`。注意インジケータのフック本体は harnessctl
+install が全マシンに自動配置する(これも Phase 4 で整理する)。
