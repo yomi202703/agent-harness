@@ -229,3 +229,20 @@ little). Build it this way:
   not from a prior generated artifact, and verify every number against it. Distinguish what
   exists now from what is planned or deferred, so no one decides on something that is not
   built.
+
+### From gating a logic view of a research loop (2026-07-19)
+Four blind passes on one view, each finding surviving into the next until fixed. Both lines
+below are about a channel that fails at the structure layer while looking correct in source.
+
+- Do not use a type-size increase to make one item in a stack read as primary. A 14.5px→17px
+  bump was invisible to every blind reviewer; the row still read as one of six equals, and the
+  reviewer said so in the same words before and after the change. Size is a content-layer
+  channel and the blur destroys it. -> Replace with a SURFACE change: lift the item onto its
+  own fill, inset it, give it a border the others do not have. The next pass named the row
+  unprompted and by position.
+- Do not let inline monospace sit darker than the prose around it. Term chips set in `--ink`
+  inside `--muted` body text read as evenly distributed speckle at blur, which the reviewer
+  reported as "noise without structure" and as a reason to skip the region ── the emphasis was
+  intended at the content layer and landed as damage at the structure layer. -> Replace by
+  matching the code colour to its surrounding text and letting the family alone carry the
+  distinction; keep the precise term, per the real-terms-glossed-in-place rule.
