@@ -180,7 +180,8 @@ def main():
         print(f"[{i}/{len(queries)}] {len(rows):2d} results  {q!r}", flush=True)
         time.sleep(FETCH_DELAY_SEC)
 
-    known = {"roster": 0, "rejected": 0, "hold": 0, "parked": 0, "candidate": 0}
+    known = {"roster": 0, "rejected": 0, "hold": 0, "parked": 0, "candidate": 0,
+             "screened-out": 0}
     new = []
     for cid, rec in found.items():
         st = db.get_status(conn, cid)

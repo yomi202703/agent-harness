@@ -385,7 +385,7 @@ def crawl(seeds, max_hop, max_fetches, conn, repeat=1):
             if owner["channel_id"] in rejected:
                 # Self-contradictory input (a seed whose own channel is
                 # rejected) -- do not let it act as a hub.
-                print(f"WARN: seed {seed_id}'s channel {owner['channel_id']} is in rejected.json -- not added as a hub")
+                print(f"WARN: seed {seed_id}'s channel {owner['channel_id']} is rejected -- not added as a hub")
             else:
                 hubs.add(owner["channel_id"])
                 seed_channel_map[seed_id] = owner["channel_id"]

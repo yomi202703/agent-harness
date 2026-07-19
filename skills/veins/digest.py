@@ -237,6 +237,7 @@ def section_roster_state(conn):
     print(f"- hold {counts['hold']} (split read など、次の audition で拾う)")
     print(f"- candidates {counts['candidate']} (未audition)")
     print(f"- parked {counts['parked']} (判定材料なし・巡回外。個名は載せない)")
+    print(f"- screened-out {counts['screened-out']} (概要欄のみの gate 1 で除外・transcript 未取得)")
     print()
 
     return hold

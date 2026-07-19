@@ -399,6 +399,7 @@ def status():
     print(f"rejected size: {counts['rejected']}")
     print(f"hold size: {counts['hold']}")
     print(f"parked size: {counts['parked']}")
+    print(f"screened-out size: {counts['screened-out']}")
     return 0
 
 
