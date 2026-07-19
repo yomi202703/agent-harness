@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""graft 全文取得 ── 段2b の確定判定に「要旨でなく本体」を渡す。stdlib + 任意 pdftotext。
+"""harvest full-text fetch ── hand the deep-read the BODY, not a summary. stdlib + optional pdftotext.
 
-WebFetch の 10MB 上限は本体でなくツール制限。全文は自分で取れる:
+For web-system / paper donors: fetch the primary artifact directly.
+WebFetch's 10MB cap is a tool limit, not the body. The full text is fetchable:
   - arxiv: 全文 HTML(arxiv.org/html/<id>)を取ってタグを剥ぐ。落ちたら PDF→pdftotext。
   - その他 PDF: 落として pdftotext(あれば)。
   - その他 HTML: 取ってタグを剥ぐ。
@@ -19,7 +20,7 @@ import sys
 import tempfile
 import urllib.request
 
-UA = {"User-Agent": "graft-fulltext/1.0 (personal)"}
+UA = {"User-Agent": "harvest-fulltext/1.0 (personal)"}
 TIMEOUT = 30
 ARXIV_RE = re.compile(r"arxiv\.org/(?:abs|pdf|html)/([0-9]{4}\.[0-9]{4,5})(v\d+)?", re.I)
 

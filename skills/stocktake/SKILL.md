@@ -8,7 +8,7 @@ description: >-
   Codex, Tabby, gemini-cli) between the installed and the latest version and
   reports adoptable new features as proposals. Kills the "my environment is
   behind the frontier" gap for owned tools; discovering tools not yet
-  installed is graft's lane, not this one. Proposal-only: never runs upgrades
+  installed is out of scope for this skill. Proposal-only: never runs upgrades
   or edits config. Triggers: "stocktake", 「棚卸し」, 「更新遅れチェック」,
   「新機能出てない?」, or a session-start lag-sense reminder that the
   stocktake sweep is stale.
@@ -19,7 +19,7 @@ description: >-
 The lag this kills: a tool you already run ships a feature and you keep
 working without it. Most of "my environment is behind the frontier" is this,
 not missing tools. The population is your own inventory, so the noise floor
-is near zero ── every hit is relevant by construction. This is graft's
+is near zero ── every hit is relevant by construction. This is a
 low-latency-source doctrine pointed at owned stock instead of new arrivals.
 
 ## Sweep procedure
@@ -59,8 +59,8 @@ low-latency-source doctrine pointed at owned stock instead of new arrivals.
 ## Lines
 
 - Installed-only. No discovery of new tools and no popularity ranking
-  anywhere ── discovery is graft's lane, and mixing the two lanes is how
-  precision dies.
+  anywhere ── discovery of new tools is out of scope, and mixing an
+  installed-sweep with discovery is how precision dies.
 - Proposal-only. No upgrades, no config or skill edits from this skill.
 - The weekly rhythm is enforced by notification (lag-sense hook), not by
   unattended runs.

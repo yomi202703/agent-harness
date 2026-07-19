@@ -40,12 +40,16 @@ targets = ["claude", "codex"]
 source = "skills/deep-strict"
 targets = ["claude", "codex"]
 
-[skills.graft]
-source = "skills/graft"
-targets = ["claude", "codex"]
-
 [skills.grill]
 source = "skills/grill"
+targets = ["claude", "codex"]
+
+[skills.harvest]
+source = "skills/harvest"
+targets = ["claude", "codex"]
+
+[skills.harvest-gh]
+source = "skills/harvest-gh"
 targets = ["claude", "codex"]
 
 [skills.matlab-editor]

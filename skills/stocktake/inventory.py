@@ -8,8 +8,8 @@ of them trail upstream. Writes ~/.claude/stocktake-lib/inventory.json and
 prints a human digest.
 
 The population is the owner's own inventory, so every reported line is
-relevant by construction. Discovering tools not yet installed is graft's
-lane, never this script's.
+relevant by construction. Discovering tools not yet installed is out of
+scope, never this script's job.
 
 Usage:
   python3 inventory.py            # offline census

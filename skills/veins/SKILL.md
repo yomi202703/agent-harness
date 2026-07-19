@@ -1,20 +1,19 @@
 ---
 name: veins
 description: >-
-  The bloodline of graft. Traces YouTube's related-video graph without using popularity ranking, discovers quality AI dev-tools/agent-design channels, and keeps accumulating subtitle content as Japanese retellings into a Karpathy-style LLM wiki - an early-warning radar and knowledge base. Lets the owner read the gist in Japanese without watching English videos, and the accumulation raises precision by filtering out mass-produced (SEO) content. Triggers: "veins", "動画レーダー回して", "この youtuber 取り込める?", "最近の AI 設計動画、見といて".
+  Traces YouTube's related-video graph without using popularity ranking, discovers quality AI dev-tools/agent-design channels, and keeps accumulating subtitle content as Japanese retellings into a Karpathy-style LLM wiki - an early-warning radar and knowledge base. Lets the owner read the gist in Japanese without watching English videos, and the accumulation raises precision by filtering out mass-produced (SEO) content. Triggers: "veins", "動画レーダー回して", "この youtuber 取り込める?", "最近の AI 設計動画、見といて".
 ---
 
 # veins
 
-The bloodline of graft. Traces YouTube's related-video graph without using popularity ranking, discovers quality AI dev-tools/agent-design channels, and keeps accumulating subtitle content as Japanese retellings into a Karpathy-style LLM wiki - an early-warning radar and knowledge base. Lets the owner read the gist in Japanese without watching English videos, and the accumulation raises precision by filtering out mass-produced (SEO) content.
+Traces YouTube's related-video graph without using popularity ranking, discovers quality AI dev-tools/agent-design channels, and keeps accumulating subtitle content as Japanese retellings into a Karpathy-style LLM wiki - an early-warning radar and knowledge base. Lets the owner read the gist in Japanese without watching English videos, and the accumulation raises precision by filtering out mass-produced (SEO) content.
 
-## Difference from graft
+## Source
 
-- graft = broadly skims arxiv/GitHub weekly.
-- veins = crawls the related-video graph, retelling and accumulating.
-- Source, speed, and output all differ - graft follows a low-latency source of new arrivals, veins follows the fruit of collaborative filtering that is the related-video graph.
+- veins crawls the related-video graph - the fruit of collaborative filtering - retelling and accumulating what it finds.
+- It follows that graph rather than a low-latency arrivals feed: source, speed, and output all trace the related-video graph, never a trending or new-arrivals ranking.
 
-## Core (inherited from graft)
+## Core
 
 - Does not use popularity ranking. Neither discovery nor sorting goes by star/trending/engagement order.
 - Discovery traces the related-video graph (the fruit of collaborative filtering), logged-out and unauthenticated.
@@ -77,7 +76,7 @@ Do not run opus on every stage. The value split is sharp, and the pyramid keeps 
 ## Files
 
 - veins.py: crawl engine.
-- video.py: transcript fetcher (yt-dlp; veins-owned, no graft dependency).
+- video.py: transcript fetcher (yt-dlp; veins-owned).
 - audition.py: ledger writer (apply/status/unreject/park/requeue). `unreject <channel_id>...` returns named rejected channels to candidate: the door for when the rubric itself changed, since `apply` never lets a verdict overturn a standing rejection. `park <channel_id>...` moves channels with no judgment material (caption-less) to the terminal `parked` status, out of every loop. `requeue <channel_id>...` returns hold channels to candidate for the next normal audition.
 - _dev/audition-rubric.md: judgment criteria.
 - digest.py: terminal digest.
