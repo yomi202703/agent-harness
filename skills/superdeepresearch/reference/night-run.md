@@ -62,6 +62,18 @@ in parallel, each with the frozen nodemap and the return contract below), P3
 verify per-claim on primaries, P4 ingest, P5 lint + gen_index + completeness
 critic.
 
+Accept a surface worker's output ONLY through `scripts/worker_report.py`. A
+report it rejects is NOT a thin result to work around ── it is a failed unit, and
+a failed unit must stay distinguishable from a thin one. Re-dispatch or record the
+surface as unavailable; never hand-repair a rejected report into the vault.
+
+Citation is not optional: every ledger line you append carries a verbatim quote
+from its original (`q: "<span>"`, or `q@<path>: "<span>"` for a clone), and
+scripts/quotes.py re-checks that the span occurs there. Papers are read from the
+full text at raw/arxiv/<id>.md, never from the meta.json abstract. Before P5
+returns, run quotes.py and drive `quote_not_found` / `quote_unresolvable` to
+zero ── fix them by re-opening the original, never by loosening the quote.
+
 Night conduct: no AskUserQuestion; do not pin any free variable; collect any
 decision that needs the owner as a question candidate for the report.
 
@@ -83,14 +95,32 @@ nodemap: <ids> ── resolve every mention to an existing id when one exists; o
 propose a new id when nothing matches, and say so.
 
 Do: for hf/github, clone the primary (trawl clone) and read card/config/kernels
-(no build/run/install); for web, search and read the page. Extract the claims,
-measurements, and lineage that answer the queries.
+(no build/run/install); for web, search and read the page. For a paper, read the
+FULL TEXT at raw/arxiv/<id>.md ── the whole paper is already there as plain text.
+Never work from the meta.json abstract. Extract the claims, measurements, and
+lineage that answer the queries.
 
-Return the worker contract: a list of the nodes you changed or propose, ONE line
-each stating what changed, plus any open question you hit. At most 50 lines. Do
-NOT return raw content (page text, file dumps, PDF bodies) upward ── write it into
-the vault raw/ layer and reference it. On a fetch failure, return the query with
-`unavailable:<reason>` rather than guessing.
+Every claim you write into the vault carries a VERBATIM quote from its original
+── `q: "<span>"` for a file-backed source, `q@<path>: "<span>"` for a clone. The
+span is machine-checked against the original (scripts/quotes.py), so copy it, do
+not reconstruct it from memory. If you cannot find a span that supports the
+claim, you do not have the claim.
+
+Return the worker contract as a FILE, not as prose. Write
+`<vault>/reports/cycle<N>-<surface>.json`:
+
+    {"surface": "<papers|hf|github|web>", "cycle": <N>,
+     "changed": [{"node": "<vault path, no .md>", "line": "<one line, what changed>"}],
+     "open_questions": ["<one line>"],
+     "unavailable": [{"query": "<q>", "reason": "<why>"}]}
+
+Then run `python3 scripts/worker_report.py --vault <v> --report <that file>` and
+fix what it rejects BEFORE returning. Your reply to the coordinator is the report
+path plus the accept/reject line ── nothing else. Quotes go in the VAULT, not in
+this return, so the entry budget never competes with citing properly. Raw content
+(page text, file dumps, PDF bodies) goes in the vault raw/ layer and is
+referenced, never returned upward. On a fetch failure record the query under
+`unavailable` rather than guessing.
 ```
 
 ## Budget mechanization

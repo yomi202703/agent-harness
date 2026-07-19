@@ -7,6 +7,9 @@ it), so a self-stamp and a separate-executor verdict are auditable apart. Missin
 provenance is surfaced (and counts toward the nonzero exit), not silently accepted."""
 import os, re, glob, sys, argparse
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import quotes
+
 def _fm_field(text, key):
     m = re.search(r"^---\n(.*?)\n---", text, re.S)
     if not m:
@@ -61,13 +64,22 @@ def main():
         rf = _fm_field(text, "refute").lower()
         if rf in ("survived", "weakened", "refuted") and not _fm_field(text, "refute_by"):
             refute_no_provenance.append(f)
+    # quote-verified citation hygiene: a cited verbatim span that does not occur in
+    # the localized original means the claim was not read off the primary.
+    q = quotes.scan()
+    quote_not_found = ["%s:%d %r" % (x["file"], x["line"], x["quote"]) for x in q["quote_not_found"]]
+    quote_unresolvable = ["%s:%d %s" % (x["file"], x["line"], x["reason"]) for x in q["quote_unresolvable"]]
     total_edges = sum(len(v) for v in targets.values())
     print("pages:", len(files))
     print("wikilink kinds:", len(targets), "/ edges:", total_edges)
     print("unresolved:", sorted(set(unresolved)) or "none")
     print("orphans:", sorted(orphans) or "none")
     print("refute_no_provenance:", sorted(refute_no_provenance) or "none")
-    return 1 if (unresolved or orphans or refute_no_provenance) else 0
+    print("quote_not_found:", quote_not_found or "none")
+    print("quote_unresolvable:", quote_unresolvable or "none")
+    print("quotes_ok:", q["quotes_ok"], "/ claim_without_quote:", len(q["claim_without_quote"]))
+    return 1 if (unresolved or orphans or refute_no_provenance
+                 or quote_not_found or quote_unresolvable) else 0
 
 if __name__ == "__main__":
     sys.exit(main())

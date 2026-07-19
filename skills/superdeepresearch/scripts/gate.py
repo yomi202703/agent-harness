@@ -55,7 +55,7 @@ CONSUMER = "superdeepresearch loop (P0 pre-cycle / P5 pre-conclusion)"
 # Schema version stamped on every deposited trace. Bump when the trace shape
 # changes; sense_previous migrates/ignores across it so a trace written by a
 # different code version is never misparsed field-for-field.
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 def collect_signals(vault):
@@ -74,6 +74,12 @@ def collect_signals(vault):
         "unrefuted_load_bearing": len(g.get("unrefuted_load_bearing", [])),
         "grounding_claim_violation": len(g.get("grounding_claim_violation", [])),
         "refute_missing_provenance": len(g.get("refute_missing_provenance", [])),
+        "sources_total": g.get("sources_total", 0),
+        "_fingerprint": g.get("progress_fingerprint", {}),
+        "arrival_gap": len(g.get("arrival_gap", [])),
+        "quote_not_found": len(g.get("quote_not_found", [])),
+        "claim_without_quote": len(g.get("claim_without_quote", [])),
+        "quote_unresolvable": len(g.get("quote_unresolvable", [])),
         "assumption_risk": len(g.get("assumption_risk", [])),
         "missing_grounding": len(g.get("missing_grounding", [])),
         "unlocalized": len(g.get("unlocalized", [])),
@@ -142,11 +148,19 @@ def _rule_grounding_claim_violation(sig, th):
 
 
 def _rule_converged(sig, th):
+    # An EMPTY vault trivially has an empty frontier and no stale nodes, so without
+    # a corpus floor cycle 1 of a fresh run declares convergence before doing any
+    # work. Convergence means "explored and exhausted", never "never started".
     lim_f = th.get("frontier_size", 0)
     lim_s = th.get("stale", 0)
-    fired = sig.get("frontier_size", 0) == lim_f and sig.get("stale", 0) == lim_s
+    lim_src = th.get("min_sources", 1)
+    have = sig.get("sources_total", 0)
+    fired = (sig.get("frontier_size", 0) == lim_f
+             and sig.get("stale", 0) == lim_s
+             and have >= lim_src)
     ev = [f"frontier_size={sig.get('frontier_size', 0)} == {lim_f}",
-          f"stale={sig.get('stale', 0)} == {lim_s}"] if fired else []
+          f"stale={sig.get('stale', 0)} == {lim_s}",
+          f"sources_total={have} >= {lim_src}"] if fired else []
     return fired, ev
 
 
@@ -159,14 +173,37 @@ def _rule_pre_conclusion_guard(sig, th):
     return fired, ev
 
 
+def _rule_stalled_cycle(sig, th):
+    """No grounded work since the previous cycle WHILE the frontier still has work.
+
+    Compound on purpose: an unchanged fingerprint with an EMPTY frontier is
+    convergence (nothing left to do); an unchanged fingerprint with a NON-empty
+    frontier means the cycle failed to do work that was available ── a dead or
+    broken executor, which must not be read as convergence."""
+    if sig.get("no_progress", 0) < th.get("no_progress", 1):
+        return False, []
+    if sig.get("frontier_size", 0) < th.get("frontier_size", 1):
+        return False, []
+    return True, [f"no_progress=1 (fingerprint unchanged since the previous cycle)",
+                  f"frontier_size={sig.get('frontier_size', 0)} >= {th.get('frontier_size', 1)} (work was available)"]
+
+
 def _rule_default(sig, th):
     return True, []
 
 
 CONDITIONS = {
+    # same "any listed signal meets its threshold" shape as the grounding/claim rule:
+    # a quote that does not occur in the original is the same species of violation
+    # (a claim not read off the primary), just caught by re-derivation instead of
+    # by a self-reported field.
+    # same any-threshold shape; exogenous coverage debt, see gate_rules.json
+    "arrival-debt": _rule_grounding_claim_violation,
+    "quote-not-found": _rule_grounding_claim_violation,
     "grounding-claim-violation": _rule_grounding_claim_violation,
     "refutation-debt": _rule_refutation_debt,
     "converged": _rule_converged,
+    "stalled-cycle": _rule_stalled_cycle,
     "pre-conclusion-guard": _rule_pre_conclusion_guard,
     "default": _rule_default,
 }
@@ -239,8 +276,13 @@ def sense_previous(vault):
     return prev, True  # present but expired
 
 
-def deposit(vault, ttl_hours, verdict, reasons, rule_fired):
-    """Write the decaying verdict trace (deposit)."""
+def deposit(vault, ttl_hours, verdict, reasons, rule_fired, fingerprint=None):
+    """Write the decaying verdict trace (deposit).
+
+    Carries the progress fingerprint so the NEXT run can tell "this cycle did no
+    grounded work" apart from "there is no work left". Without it the gate reads
+    only vault state and a silently-dead cycle is indistinguishable from a
+    converged one."""
     trace = {
         "schema": SCHEMA_VERSION,
         "writer": WRITER,
@@ -250,6 +292,7 @@ def deposit(vault, ttl_hours, verdict, reasons, rule_fired):
         "verdict": verdict,
         "reasons": reasons,
         "rule_fired": rule_fired,
+        "fingerprint": fingerprint or {},
     }
     # Atomic deposit: write a sibling tmp then os.replace, so a crash mid-write
     # leaves either the prior trace or nothing ── never a torn interior that a
@@ -295,8 +338,17 @@ def main():
             "ttl_hours": prev.get("ttl_hours"),
         }
 
+    # progress sense: compare this run's fingerprint against the previous trace's.
+    # Only a FRESH (unexpired) trace is comparable ── an expired or absent one means
+    # "unknown", never "no progress" (decay must not manufacture a stall).
+    fingerprint = signals.pop("_fingerprint", {})
+    signals["no_progress"] = 0
+    if prev is not None and not expired and fingerprint:
+        if prev.get("fingerprint") == fingerprint:
+            signals["no_progress"] = 1
+
     rule_fired, verdict, reasons = decide(signals, rules, a.context)
-    deposit(vault, ttl_hours, verdict, reasons, rule_fired)
+    deposit(vault, ttl_hours, verdict, reasons, rule_fired, fingerprint)
 
     result = {
         "verdict": verdict,

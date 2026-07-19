@@ -3,6 +3,16 @@
   "ttl_hours": 24,
   "rules": [
     {
+      "name": "quote-not-found",
+      "enabled": true,
+      "context": "pre-cycle",
+      "verdict": "switch",
+      "reason": "a claim cites a verbatim span that does NOT occur in its localized original: the quote was written from memory or paraphrased, so the claim was not read off the primary. Re-open the original and re-quote (or withdraw the claim) before adding coverage",
+      "thresholds": {
+        "quote_not_found": 1
+      }
+    },
+    {
       "name": "grounding-claim-violation",
       "enabled": true,
       "context": "pre-cycle",
@@ -23,13 +33,13 @@
       }
     },
     {
-      "name": "converged",
+      "name": "arrival-debt",
       "enabled": true,
-      "verdict": "stop-and-report",
-      "reason": "converged as of today: frontier empty and no stale nodes, emit escalation-as-report",
+      "context": "pre-cycle",
+      "verdict": "switch",
+      "reason": "exogenous coverage debt: recent months are under-swept. The other four frontier sources are all derived from what the vault already holds (gap/relatedness extend existing nodes, citation walks BACKWARD, freshness REVISITS held nodes), so none of them can surface a recent arrival unconnected to the current graph. Run an arrival sweep for the named months before deepening the existing cluster",
       "thresholds": {
-        "frontier_size": 0,
-        "stale": 0
+        "arrival_gap": 2
       }
     },
     {
@@ -43,7 +53,32 @@
         "missing_grounding": 1,
         "unrefuted_load_bearing": 1,
         "grounding_claim_violation": 1,
-        "unlocalized": 1
+        "quote_not_found": 1,
+        "claim_without_quote": 1,
+        "quote_unresolvable": 1,
+        "unlocalized": 1,
+        "arrival_gap": 1
+      }
+    },
+    {
+      "name": "stalled-cycle",
+      "enabled": true,
+      "verdict": "escalate",
+      "reason": "the cycle produced NO new grounded work (no new source, no newly settled verdict, no newly verified quote) while the frontier still had work available. A dead or broken executor looks exactly like a finished one from vault state alone; this separates them. Check the executor before running another cycle",
+      "thresholds": {
+        "no_progress": 1,
+        "frontier_size": 1
+      }
+    },
+    {
+      "name": "converged",
+      "enabled": true,
+      "verdict": "stop-and-report",
+      "reason": "converged as of today: frontier empty and no stale nodes, emit escalation-as-report",
+      "thresholds": {
+        "frontier_size": 0,
+        "stale": 0,
+        "min_sources": 1
       }
     },
     {
