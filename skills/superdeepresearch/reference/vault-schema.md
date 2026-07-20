@@ -18,6 +18,8 @@ One page per sub-question, fixed at run start. Body is an append-only, dated log
 
     - [YYYY-MM-DD] reinforce|refute|update ── <one line> ([[sources/<id>]], q: "<verbatim span>")
 
+The span is chosen first and the claim restates it; the line is written as one act. The format shows the claim before the quote because that reads better, not because it is written in that order.
+
 `reinforce` / `refute` / `update` is the correlation between papers: it records that this finding strengthens, contradicts, or revises what an earlier line said about the same point. Never rewrite a past line; a reversal is a new `update`.
 
 There is no per-page summary section. The summary layer is `report.md`, and `current_numbers.py` audits it there: summarizing is where rounding and dropped qualifiers enter, so the check follows the summary wherever it lives.

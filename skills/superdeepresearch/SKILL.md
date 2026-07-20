@@ -44,7 +44,11 @@ Localize first, unconditionally: `trawl.py localize <id> --vault <v>` for arxiv,
 A positive claim needs primary grounding. `verdict: confirmed` and `refute: survived` each require `grounding >= pdf_read`/`code-read`, whatever the fanout. A source carrying no result of its own takes `verdict: reference`, never `confirmed`. A settled `refute` names the separate executor that settled it in `refute_by`: a verdict a reader cannot tell apart from a self-stamp is not one.
 
 ## Ledger
-Append one dated line per finding under the sub-question it bears on, citing a verbatim span of the localized original. Format: `reference/vault-schema.md`. Never rewrite a past line; a reversal is a new `update` line. This layer is what survives the run, and the quote is what makes "did you open the original" machine-checkable instead of self-reported.
+Pick the span FIRST, then write the line it supports. A ledger line is one act, not a claim with a citation attached afterwards: choose a verbatim span of the localized original, then say what that span says and nothing wider. Writing the claim first and hunting a quote for it afterwards is how a span from the introduction ends up cited for a result in the ablations -- verbatim, so every check passes, and unrelated to the sentence the claim came from.
+
+One span, one line. When a sentence carries two findings, it makes two lines with two spans; merging them is where a qualifier gets redistributed across results that do not share it.
+
+Append the line under the sub-question it bears on. Format: `reference/vault-schema.md`. Never rewrite a past line; a reversal is a new `update` line. This layer is what survives the run, and the quote is what makes "did you open the original" machine-checkable instead of self-reported.
 
 ## Refute (a separate executor, before the report)
 The executor that wrote a ledger line cannot settle whether it survives. Hand the load-bearing subset -- the sources two or more ledger lines depend on -- to a SECOND executor that reads the same localized originals adversarially and records `refute: survived | weakened | refuted` plus `refute_by` naming itself. A phase closes on an artifact from a separate executor, never on a self-stamp.
