@@ -161,6 +161,36 @@ The template findings above were re-tested on a view with real content (`docs/vi
 - Do not use a state colour to mark a structural category. Colour is read as severity whatever you meant by it: tinting two phases of a pipeline with the warning colour made a blind reviewer read the whole page as a severity-ranked findings register instead of a sequence. Removing the tint alone flipped the reading back to "ordered steps". -> Replace with a non-state channel for category (position, weight, a label), and keep ok/warn/danger for state only. This is the existing one-accent rule, and the failure mode is that violating it makes the page assert a structure that is not there.
 - Score a repulsion finding against the declared intent, not at face value. "The cards are near-uniform and nothing signals which one matters" is a defect when a hierarchy was intended and a TRUE READING when the content is a flat sequence, where no step outranks another. The gate cannot tell those apart - that is precisely why the intent is declared first. A flat page whose intent says "sequence" is a pass.
 
+### From gating a pipeline view (2026-07-20)
+Three blind passes on `docs/views/scar-run.html`. One finding was fatal and fixed, one
+survived every revision in a different costume, and one is about the gate rather than the view.
+
+- Do not expect a drawn connector and node markers to make a stack read as a sequence. The
+  install-pipeline rail (vertical rule + dots + a number per stage) was reused for a funnel and
+  the first blind pass read it as "repeating rows, peers, not a hierarchy, no order": the
+  connector survives the blur as texture, not as direction. -> Replace by encoding a real
+  quantity in the container itself. Setting each stage's WIDTH to its surviving count made the
+  next pass report "each shorter and slightly narrower than the last, which reads as ordered
+  items rather than parallel alternatives" unprompted. Position or size must carry something
+  true; a connector alone carries nothing at a glance.
+- Do not put a rail-shaped sequence and a peer list on the same page with the same treatment.
+  The first pass merged the funnel and the findings list into one "list of cases" because both
+  were tinted panels with a coloured marker in the left gutter. -> Replace by giving only one
+  of them the gutter marker, and letting the other be carried by heading weight alone.
+- Connective prose between structured regions is the wall, and emphasis makes it worse. The
+  same defect was reported in all three passes in three costumes: first "a four-line grey
+  paragraph pressed up against the numeral", then "bold fragments at irregular intervals, so it
+  reads as speckle rather than structure", then "undifferentiated full-width grey text with no
+  sub-heads". Scattered `<b>` inside `--muted` prose is the same blur-layer failure already
+  recorded for inline monospace: irregular dark fragments become speckle. -> Replace with a
+  short measure and a real sub-head, and let the structured regions carry the claims. Do not
+  answer a prose wall with emphasis; emphasis is what turns a wall into speckle.
+- The perception gate renders ONE viewport (1280x1024), so on a long view every blind pass is
+  scoring the first screen only. The third reviewer gave it away by reporting a panel "visibly
+  cut off at the page bottom". -> Read every gate verdict as a verdict on the entry screen, and
+  do not conclude anything about a region that never entered the image. This is a limit of the
+  instrument, not a finding about the view.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.

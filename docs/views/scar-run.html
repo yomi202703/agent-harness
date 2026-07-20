@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<!--
+  scar-run.html - the maul-team scar mining run, killed and resumed.
+
+  Built from primary artifacts, not from a summary: the two runs' journal.jsonl
+  (wf_a86da679-493, wf_996dd5ad-67b), the final result at
+  scratchpad/scar_final_result.json, ~/.claude/scar-dict/schema.md and
+  sources.md. Every number below is read out of those; regenerate by re-reading
+  them, do not edit from memory.
+
+  Form: entry 10 in design/forms.md (sequence - a process), because the subject
+  is a serial pipeline with attrition at every stage. The routing stage is the
+  one part-to-whole split. Colour: design/tokens.css verbatim (cold-start
+  canonical, no external reference for this subject). Register: logic.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>maul-team scar mining - 死んだ run の回収と、まだ入れていない247件</title>
+<style>
+:root{
+  --ink:#1a1c23; --muted:#596270; --faint:#8a919c;
+  --bg:#e9ebee; --card:#f8f9fb; --line:#ccd2da; --panel:rgba(96,110,130,.08);
+  --accent:#4c6ef5; --accent-fill:#3b5bde;
+  --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:15px;line-height:1.6;margin:0;-webkit-font-smoothing:antialiased}
+.sheet{max-width:1140px;margin:30px auto 70px;background:var(--card);padding:40px 46px 48px;
+  border-radius:14px;border:1px solid var(--line)}
+.kicker{font-size:12.5px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--accent);margin:0 0 8px}
+h1{font-size:32px;letter-spacing:-.5px;line-height:1.24;margin:0 0 12px;font-weight:800;max-width:24ch}
+.lead{font-size:15.5px;line-height:1.58;color:var(--muted);margin:0;max-width:74ch}
+.lead b{color:var(--ink);font-weight:700}
+.after{font-size:14px;line-height:1.62;color:var(--muted);margin:16px 0 0;max-width:80ch}
+.after b{color:var(--ink);font-weight:700}
+.band{font-size:13px;font-weight:700;color:var(--muted);margin:36px 0 12px;letter-spacing:.3px}
+code{font-family:var(--mono);font-size:12.5px;background:rgba(96,110,130,.12);padding:1px 5px;border-radius:4px;color:var(--ink)}
+
+/* headline figure: the run's output, and the fact that it is parked */
+.head{display:flex;gap:34px;align-items:flex-start;margin:26px 0 0;padding:22px 26px;
+  background:var(--card);border:1px solid var(--accent);border-radius:12px;flex-wrap:wrap;
+  box-shadow:0 1px 0 rgba(76,110,245,.10)}
+.head .big{font-family:var(--mono);font-size:60px;font-weight:800;line-height:.95;color:var(--accent)}
+.head .bl{font-size:13px;color:var(--muted);margin-top:8px;line-height:1.5}
+.head .say{flex:1;min-width:220px;font-size:15px;line-height:1.6;color:var(--muted);align-self:center}
+.head .say b{color:var(--ink);font-weight:700}
+
+/* serial chain. The connector is DRAWN and each stage carries its own count,
+   so the sequence reads before any digit is parsed. */
+.rail{position:relative;padding-left:30px}
+.rail::before{content:"";position:absolute;left:9px;top:12px;bottom:12px;width:2px;background:var(--accent);opacity:.35}
+.st{position:relative;background:var(--panel);border-radius:12px;padding:14px 20px 16px;margin-bottom:11px}
+/* width encodes the surviving count: the chain visibly narrows, so the attrition
+   survives the blur without asking a digit to carry it. */
+.st.w471{width:100%}.st.w453{width:96%}.st.w290{width:64%}.st.wsplit{width:60%}.st.w258{width:57%}.st.w247{width:54%}
+@media (max-width:820px){.st.w471,.st.w453,.st.w290,.st.wsplit,.st.w258,.st.w247{width:100%}}
+.st::before{content:"";position:absolute;left:-25px;top:18px;width:12px;height:12px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 3px var(--card)}
+.st.recovered::before{background:var(--faint)}
+.st .hd{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:7px}
+.st .n{font-family:var(--mono);font-size:25px;font-weight:800;color:var(--ink);line-height:1}
+.st .ti{font-size:16.5px;font-weight:700}
+.st .lost{font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.st .tag{font-size:12.5px;font-weight:700;letter-spacing:.4px;color:var(--muted)}
+.st p{margin:0;font-size:13px;color:var(--muted);line-height:1.55;max-width:80ch}
+.st p b{color:var(--ink);font-weight:700}
+
+/* routing: the one part-to-whole split, as stacked length (never angle) */
+.split{display:flex;height:30px;border-radius:6px;overflow:hidden;margin:10px 0 9px}
+.split div{min-width:3px}
+.sp1{background:var(--accent-fill)}
+.sp2{background:#5b7fe0}
+.sp3{background:#8aa3e8}
+.sp4{background:var(--faint)}
+.splitkey{display:flex;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.splitkey b{color:var(--ink);font-weight:700}
+
+/* findings: one drawn border level only, weight carries the rest */
+.find{margin:0 0 20px;padding-left:0}
+.find h3::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-right:9px;vertical-align:middle}
+.find h3{font-size:15px;margin:0 0 5px;font-weight:700}
+.find p{margin:0;font-size:13px;color:var(--muted);line-height:1.58;max-width:82ch}
+.find p + p{margin-top:6px}
+.find p b{color:var(--ink);font-weight:700}
+
+table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:4px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top;line-height:1.45}
+th{font-weight:700;color:var(--muted);font-size:12.5px;border-bottom:2px solid var(--ink)}
+td .num{font-family:var(--mono);font-weight:700;color:var(--ink)}
+.tg{font-size:12.5px;font-weight:700;padding:1px 8px;border-radius:5px;white-space:nowrap}
+.tg.ok{color:var(--ok);background:rgba(22,163,74,.1)}
+.tg.danger{color:var(--danger);background:rgba(220,38,38,.1)}
+
+/* the open decision */
+.ask{margin-top:14px;padding:18px 22px;background:var(--panel);border-radius:12px}
+.ask h3{margin:0 0 4px;font-size:16px;font-weight:700}
+.ask .why{font-size:13px;color:var(--muted);margin:0 0 13px;max-width:80ch;line-height:1.58}
+.ask .why b{color:var(--ink);font-weight:700}
+.opt{display:flex;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
+.opt .k{font-family:var(--mono);font-size:12.5px;font-weight:800;color:var(--accent);flex:none;width:22px;padding-top:1px}
+.opt .t{font-size:13px;line-height:1.55;color:var(--muted)}
+.opt .t b{color:var(--ink);font-weight:700;display:block;font-size:13.5px}
+
+.foot{margin-top:34px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.65}
+@media (max-width:720px){.sheet{padding:28px 22px 34px;margin:14px}h1{font-size:26px}.head .big{font-size:46px}}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <p class="kicker">logic view - agent-harness</p>
+  <h1>死んだ採掘 run を回収して、走り切った</h1>
+  <p class="lead">session limit で殺された採掘 run を、1件も再採掘せずに journal から回収して再開した。走り切って247件の候補が出ている。ただし辞書は37件で、ここに247件を入れると外部ドナー1件が corpus の大半を占める ── 辞書自身の schema が禁じている構成になる。だから候補はまだどこにも書き込んでいない。</p>
+
+  <div class="head">
+    <div>
+      <div class="big">247</div>
+      <div class="bl">Verify を通過した候補</div>
+    </div>
+    <div class="say">まだ辞書に書き込んでいない。置き場は <code>scratchpad/</code> の1ファイルのみ。</div>
+  </div>
+
+  <p class="after">辞書は今37件。247件を全部入れると284件になり、そのうち約87%が単一の外部ドナー由来になる。<code>schema.md:10-13</code> は「主燃料は自分の bugfix であって、コメント採掘は決して主食ではない」と書いている。さらに <code>schema.md:102-111</code> は「30件前後で分類を証拠つきで見直せ」と定めていて、37件はまさにその地点 ── 250件を一度に流すと、その機会が消える。</p>
+
+  <h2 class="band">パイプライン - 直列。各段で減る。灰色の節は今回走らせず回収した分</h2>
+  <div class="rail">
+
+    <div class="st w471 recovered">
+      <div class="hd"><span class="n">471</span><span class="ti">採掘 (回収)</span>
+        <span class="tag">再実行なし</span></div>
+      <p>626 commit・shell 64本・test 91本・schema 13本・散文・dashboard・issues/PR を89スライスに割って全読み。この89体分の返り値は<b>殺された run の <code>journal.jsonl</code> から全部取れた</b>ので、今回は1体も走らせていない。</p>
+    </div>
+
+    <div class="st w453 recovered">
+      <div class="hd"><span class="n">453</span><span class="ti">slug で機械的に重複排除</span>
+        <span class="lost">-18</span></div>
+      <p>slug 完全一致だけの排除なので、ほとんど効いていない。471件のうち束ねられたのは18件だけで、<b>439 slug が sighting 1件のまま</b>残った。</p>
+    </div>
+
+    <div class="st w290">
+      <div class="hd"><span class="n">290</span><span class="ti">cluster - 候補どうしの重複を潰す</span>
+        <span class="lost">-163</span><span class="tag">今回追加した段</span></div>
+      <p>元の設計に無かった段。各 author は subsume 判定を<b>既存37件に対してしか行わず</b>、同じ run の他452候補は見えていなかった。16レーンの opus が全453 slug を見た上で自分の担当30件だけを判定し、union-find で統合。<b>全 slug の36%が重複だった</b>。うち18 cluster は、既に admit 済みの entry どうしが同じ invariant ── この段が無ければ辞書に近接重複としてそのまま入っていた。</p>
+    </div>
+
+    <div class="st wsplit">
+      <div class="hd"><span class="ti">振り分け</span>
+        <span class="tag">part-to-whole</span></div>
+      <div class="split">
+        <div class="sp1" style="flex:100"></div>
+        <div class="sp2" style="flex:88"></div>
+        <div class="sp3" style="flex:92"></div>
+        <div class="sp4" style="flex:10"></div>
+      </div>
+      <div class="splitkey">
+        <span><b>100</b> 無料再利用 (agent を立てない)</span>
+        <span><b>88</b> consolidate</span>
+        <span><b>92</b> 新規 author</span>
+        <span><b>10</b> 全member却下済みで drop</span>
+      </div>
+    </div>
+
+    <div class="st w258">
+      <div class="hd"><span class="n">258</span><span class="ti">admission gate</span>
+        <span class="lost">-22</span></div>
+      <p>却下22件は<b>全件が新規 author</b>。consolidate は1件も落ちていない。新規の admit率は 70/92 = <b>76%</b> で、commit 由来の92%より明確に低い。却下理由は今も subsumption に偏っていて、吸収先の上位は今朝この同じドナーから promote したばかりの entry。</p>
+    </div>
+
+    <div class="st w247">
+      <div class="hd"><span class="n">247</span><span class="ti">Verify - 反証専任の独立審査</span>
+        <span class="lost">-11</span></div>
+      <p>REFUTE 11件の内訳は grounded 9・subsumed 2。<b>引用が逐語で本物でも主張を支えていなければ落とす</b>という判定が実際に効いている ── 「周囲のコードが trigger と symptom に矛盾する」「削除した当の commit を出典に、廃止された版を doctrine として書いている」「guard が4節中3節で証拠より広い」。コメント接頭辞を剥がして機械照合した reviewer も、<code>git merge-base</code> を回した reviewer もいる。</p>
+    </div>
+
+  </div>
+
+  <h2 class="band">読み取れたこと</h2>
+
+  <div class="find miss">
+    <h3>予測は外した</h3>
+    <p>「残り216件の admit率は88%を大きく下回る」と台帳に書いた。結果は88%で、commit 中心だった前半と同じだった。</p>
+    <p>コホート単位では当たっている ── 新規 author 92件は76%で、commit 由来の92%より低い。外したのは、それを全体の率として書いたこと。全体は無料再利用100件と consolidate 88件(ほぼ全件 admit)に持ち上げられた。consolidate が効いた機構は、複数 sighting を束ねると grounded が強くなることだと思われるが、これは振り分けの数から立てた仮説で、測定ではない。</p>
+  </div>
+
+  <div class="find">
+    <h3>96%支持は「品質が確認された」とは読めない</h3>
+    <p>Verify は 258件中247件を支持した。反証の中身は具体的で、審査は実際に働いている。それでも refute率4%を、reviewer が author と同じ opus で出している。</p>
+    <p><code>schema.md:115-120</code> がこの点を先に書いている ── 「reviewer が generator と盲点を共有していれば review は何も買わない。review の唯一かけがえのない仕事は誤りの脱相関で、それに要るのは独立性であって人間ではない」。要求は fresh context かつできれば別モデル。今回の独立性は文脈レベルで、モデル系統レベルではない。</p>
+  </div>
+
+  <div class="find">
+    <h3>この run の形の根本原因は、台帳に3週間前から書いてあった</h3>
+    <table>
+      <tr><th>台帳の行</th><th>そこに書いてあったこと</th><th>今回</th></tr>
+      <tr><td class="num">sources.md:13</td><td>2026-07-02 の process hardening で teardown に re-mine guard(step 0, delta-or-stop)を追加</td><td><span class="tg danger">通っていない</span></td></tr>
+      <tr><td class="num">sources.md:22</td><td>今朝この同じドナーを採掘済み。「214 fix commit 中約15本しか見ていない。次の run はその delta に絞れ」</td><td><span class="tg danger">全626本を再読</span></td></tr>
+      <tr><td class="num">sources.md:17</td><td>ROI 分析:「re-sweep は穫れない」「author する前に dedup しろ」</td><td><span class="tg danger">dedup を後から追加</span></td></tr>
+    </table>
+    <p style="margin-top:9px;font-size:13px;color:var(--muted);line-height:1.58;max-width:82ch">採掘は teardown skill を通さず素の workflow として起動したので、step 0 が一度も実行されず、3つとも効かなかった。今回追加した cluster 段は、<code>sources.md:17</code> が3週間前に出した結論の再発見で、そこに13.6M token かけて辿り着いている。</p>
+    <p style="margin-top:8px;font-size:13px;color:var(--muted);line-height:1.58;max-width:82ch">ただし run に有利な訂正もある。今朝サンプルしたのは214本中15本なので、626本の再読は大半が本当に未採掘だった。163件の重複は再採掘ではなく、同一リポジトリ内で同じ invariant が多数の commit に現れた run 内再出現。欠陥は迂回と分量であって、カバレッジ自体は概ね正当。</p>
+  </div>
+
+  <div class="find">
+    <h3>却下された候補の証拠が捨てられていた</h3>
+    <p>「subsumed」で却下された候補の sighting が、それを subsume した entry に引き継がれていなかった。判断は正しいのに証拠だけ落ちる。<code>skip-blocking-stdin-read-on-tty</code>(<code>stop-dispatch.sh:25-31</code>)が却下され、生き残った entry は <code>completion-gate.sh:47-50</code> しか引用していない ── 同じ guard が2箇所にあるのに1箇所しか記録されない。継続 script の振り分けを直し、却下 member を持つ cluster は consolidate に回して証拠を回収させた。実測2件。</p>
+  </div>
+
+  <h2 class="band">決めてほしいこと</h2>
+  <div class="ask">
+    <h3>247件の投入先</h3>
+    <p class="why">scar-dict は別リポジトリで、これは辞書の構成を変える不可逆な書き込みなので勝手には進めない。247件は現在 <code>scratchpad/scar_final_result.json</code> にしか無い(gitignore 済み・repo には入っていない)。<code>sources.md</code> の1行記録は、選んだ内容と一緒に書く。</p>
+    <div class="opt"><span class="k">A</span><span class="t"><b>全部 promote する</b>247件を辞書へ。37→284件。schema の供給比率 doctrine に正面から反するが、証拠は Verify を通っている。</span></div>
+    <div class="opt"><span class="k">B</span><span class="t"><b>delta だけ入れる</b><code>sources.md:22</code> が要求した prose/test/schema 由来だけを promote し、commit 由来の大半は <code>scar-inbox/</code> 止まりにする。台帳の指示に沿う。</span></div>
+    <div class="opt"><span class="k">C</span><span class="t"><b>別モデル系統で verify し直す</b>schema が求める脱相関を満たしてから決める。96%支持の根拠が弱いという上の指摘に直接答える形。</span></div>
+  </div>
+
+  <p class="foot">
+    一次資料: <code>wf_a86da679-493</code> / <code>wf_996dd5ad-67b</code> の <code>journal.jsonl</code>、<code>scratchpad/scar_final_result.json</code>、<code>~/.claude/scar-dict/schema.md</code>・<code>sources.md</code>。<br>
+    コスト: 殺された run 542 agent / 13.6M token / 75分、継続 run 454 agent / 14.4M token / 98分、合計およそ28M token。<br>
+    経緯は <code>docs/decisions/2026-07-20-scar-run-recovery-and-dedup-barrier.md</code>。未決項目は <code>docs/TODO.md</code> の Active P1。
+  </p>
+
+</div>
+</body>
+</html>
