@@ -11,14 +11,9 @@ One run = one question = one report. The line is: split → enumerate → union 
 ## Split
 Turn the owner's question into 5-10 sub-questions before searching, and fix them for the run. They are the ledger's headings and the report's sections, so the axis you cut here is the axis the answer can be compared along. A flat list of topic phrases is not this: it looks like coverage and is not, because nothing tells you which part of the space it missed.
 
-## Fix the window with the owner, before enumerating
-State how far back the sweep will reach and get it agreed. This is a gate at the start of every run, not a fallback for when the budget breaks: how far back to go is the owner's call whatever the count comes to, and a window that happens to fit the budget is still a window nobody chose. Offer a few spans with their record counts and token cost so the choice is made against numbers.
-
-Default to the shortest span the question admits. "Current state of the art" is months, not years, and a wide window buys history the report was not asked for while multiplying everything downstream.
-
-Narrowing later costs no fetches -- date windows are disjoint, so the shorter span is exactly the subset of what was already enumerated -- but it does throw away triage already spent. Fix the window first.
-
 ## Enumerate (never rank)
+Agree the window before the first fetch, per the global time-window rule: default one month, offered as spans with their counts and token cost. Narrowing later costs no fetches, since date windows are disjoint and the shorter span is exactly the subset already enumerated, but it does throw away triage already spent.
+
 Ranking does not concentrate a target, it spreads it: a paper's rank sits at a roughly constant fraction of the result set however the window is drawn, so a top-N sweep has `recall ~= N/total` and no other lever. Total hits is the only design variable.
 
     python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json \
