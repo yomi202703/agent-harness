@@ -16,7 +16,9 @@ Cheap to read, high-signal about where the essence lives. Read these, not the pr
 - Test names ── each test pins an invariant the authors decided mattered. List `test`/`spec` files and their case names (`grep -rn "func Test\|it(\|def test_\|#\[test\]"`). The names by themselves are a map of what must stay true ── you are not reading assertions yet, just harvesting the map.
 - Coarse `git log` on hot paths ── the files that changed most are where the invariants were fought over. `git log --oneline -20 -- <hot file>` and `git log --format= --name-only | sort | uniq -c | sort -rn | head` to find the hot paths. Read subject lines only at this stage (scars get read in full in the deep lane).
 
-Derive the surface taxonomy from THIS tree's structure, not a fixed checklist. Common axes to probe against the real skeleton (verify each exists; do not invent coverage): runtime/backend, configuration/plugin, storage & state, wire format / event schema, packaging / install surface, lifecycle (mutation / rollback / lock), permission & secret handling. If an axis is absent, say so.
+Derive the surface taxonomy from THIS tree's structure, not a fixed checklist. Common axes to probe against the real skeleton (verify each exists; do not invent coverage): runtime/backend, configuration/plugin, storage & state, wire format / event schema, packaging / install surface, lifecycle (mutation / rollback / lock), permission & secret handling, doctrine/prompt surface (model-facing prose ── agent definitions, skill/instruction docs, review prompts). If an axis is absent, say so.
+
+For the doctrine axis, the cheap skeleton signal is revision count, not content: `git log --format= --name-only | sort | uniq -c | sort -rn` already surfaces the hot paths, and a prose file near the top of that list is a prompt its author rewrote many times. Record the count in the evidence path (e.g. "35 revisions") so the deep lane knows to read the diffs as a sequence. Do not read the prose to judge it here ── a heavily-revised instruction doc reads like boilerplate in a snapshot and is a distilled failure record in its history.
 
 ## Emit a surface map (no merit judgment)
 
