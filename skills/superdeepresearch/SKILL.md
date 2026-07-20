@@ -12,7 +12,7 @@ One run = one question = one report. The line is: split → enumerate → union 
 Turn the owner's question into 5-10 sub-questions before searching, and fix them for the run. They are the ledger's headings and the report's sections, so the axis you cut here is the axis the answer can be compared along. A flat list of topic phrases is not this: it looks like coverage and is not, because nothing tells you which part of the space it missed.
 
 ## Enumerate (never rank)
-Agree the window before the first fetch, per the global time-window rule: default one month, offered as spans with their counts and token cost. Narrowing later costs no fetches, since date windows are disjoint and the shorter span is exactly the subset already enumerated, but it does throw away triage already spent.
+Agree the window before the first fetch. `sweep.py` refuses a span past one week unless `--window-days` states it on purpose, so the span appears in the command that ran. Offer spans with their counts and token cost; widen only on an explicit ask. Narrowing later costs no fetches, since date windows are disjoint and the shorter span is exactly the subset already enumerated, but it does not refund triage already spent.
 
 Ranking does not concentrate a target, it spreads it: a paper's rank sits at a roughly constant fraction of the result set however the window is drawn, so a top-N sweep has `recall ~= N/total` and no other lever. Total hits is the only design variable.
 
