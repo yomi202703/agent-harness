@@ -13,7 +13,7 @@ Do not start from the owner's sentence. Invoke `/grill` and settle the in-scope 
 
 The reason is measured, not stylistic. Left to derive a criterion from a one-line request, a run writes one broader than what was asked, and every later stage faithfully executes the wrong one. Sharpening it afterwards does not recover the loss, because enumeration and filtering were already aimed at it.
 
-A criterion is finished when it decides cases by RULE rather than by example. Grill toward the axes, not the papers:
+A criterion is finished when it decides cases by rule rather than by example. Grill toward the axes, not the papers:
 
 - Subject: what class of thing must the work be about, and what near neighbours are excluded? Name the neighbours, because they are what the borderline cases will be.
 - Contribution: what must the paper actually offer? Mentioning the topic, measuring it, and running under its constraint are three different things, and only the owner knows which of them counts.
