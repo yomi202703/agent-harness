@@ -65,12 +65,6 @@ def numbers(text, keep_small=False):
     return out
 
 
-def section(text, name):
-    m = re.search(r"^##\s+" + re.escape(name) + r"\s*$(.*?)(?=^##\s|\Z)",
-                  text, re.M | re.S)
-    return m.group(1) if m else ""
-
-
 def ledger_backing(vault_files):
     """Every number any ledger line carries, across the whole run.
 

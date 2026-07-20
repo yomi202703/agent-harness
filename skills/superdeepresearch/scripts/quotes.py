@@ -31,8 +31,7 @@ LEDGER_RE = re.compile(r"^\s*-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(reinforce|refute|upd
 QUOTE_RE = re.compile(r'\bq(?:@([^\s:"]+))?:\s*"([^"]+)"')
 LINK_RE = re.compile(r"\[\[([^\]]+)\]\]")
 # A dictionary entry: "- <term>: <definition> ...". The definition layer is NOT a
-# wiki node (it is skipped by the orphan/link scans in gaps.py and lint.py), but it
-# IS quote-checked here ── it is the layer that claims to be grounded in the
+# ledger (grounding.py's node scans skip it), but it IS quote-checked here ── it is the layer that claims to be grounded in the
 # localized primaries rather than in executor cutoff-memory, so leaving it
 # unverified would exempt exactly the layer whose whole purpose is grounding.
 # Phase 1 already caught one memory-sourced drift by hand ("Mimi codec" phrasing
