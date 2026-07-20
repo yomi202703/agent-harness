@@ -64,10 +64,6 @@ targets = ["claude", "codex"]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
 
-[skills.pattern-coach]
-source = "packages/personal-ops-skill/skills/pattern-coach"
-targets = ["claude", "codex"]
-
 [skills.personal-ops]
 source = "packages/personal-ops-skill/skills/personal-ops"
 targets = ["claude", "codex"]
@@ -106,6 +102,10 @@ targets = ["claude", "codex"]
 
 [skills.transplant]
 source = "skills/transplant"
+targets = ["claude", "codex"]
+
+[skills.veins]
+source = "skills/veins"
 targets = ["claude", "codex"]
 
 [skills.webcheck]
