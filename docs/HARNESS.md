@@ -1,4 +1,4 @@
-# Harness layout under ~/Projects
+# Harness layout under ~/harness
 
 Orientation for a fresh machine, and the reasoning behind the shape. Read this
 before installing anything or before adding another harness-looking repo.
@@ -41,7 +41,7 @@ settings, mcp, surfaces), renders per machine profile
 (`harness/machines/<name>.toml`), and installs into `~/.claude` and
 `~/.agents`. Installs are transactional and reversible: `rollback <transaction_id>`.
 
-**Harness sources** are every other harness-shaped repo under `~/Projects`. They
+**Harness sources** are every other harness-shaped repo under `~/harness`. They
 are read, borrowed from, and tracked. They never install. Example:
 `maul-team-mirror` (private mirror of `sohei56/maul-team`, `upstream` remote with
 push disabled, absent from `registry.toml`).
@@ -55,7 +55,7 @@ reinstall.
 
 ## Adding a harness source
 
-1. Clone it under `~/Projects`. For a third-party repo, prefer a private mirror
+1. Clone it under `~/harness`. For a third-party repo, prefer a private mirror
    with `upstream` set and `git remote set-url --push upstream DISABLED`, so its
    ongoing commits stay reachable without risk of pushing back.
 2. Do not run its own installer. Third-party harness installers routinely
@@ -80,8 +80,8 @@ truly empty `~/.claude`; treat the first `install` on a new box as the one place
 to go slowly and use `--dry-run` first.
 
 ```
-git clone <agent-harness>            ~/Projects/agent-harness
-cd ~/Projects/agent-harness
+git clone <agent-harness>            ~/harness/agent-harness
+cd ~/harness/agent-harness
 
 python3 scripts/harnessctl.py probe --check-binaries   # what is missing
 python3 scripts/harnessctl.py doctor                   # renders, then audits
