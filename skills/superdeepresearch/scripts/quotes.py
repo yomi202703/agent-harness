@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """quote-verified citation check for a superdeepresearch vault.
 
-Every claim entering a hub ledger carries a VERBATIM span of its localized
+Every claim entering a ledger carries a VERBATIM span of its localized
 original, and this checks that the span actually occurs there. A quote written
 from executor memory (or from a paraphrase) fails here ── that is the point:
 "did you open the original" stops being self-reported and becomes an artifact
-the machine can re-derive. See reference/promotion-gate.md.
+the machine can re-derive. It is the one check here that is re-derived
+rather than read off a field an executor wrote about itself.
 
 Why this exists: the grounding field alone is a self-report, and a live audit
 found every paper node parked one rung below the gate while a refutation was
@@ -23,8 +24,8 @@ Usage: quotes.py --vault PATH
 """
 import os, re, glob, json, sys, argparse, unicodedata
 
-# A hub ledger entry: "- [2026-07-18] reinforce ── ..." (the dated append-only
-# argument line defined in reference/vault-schema.md "Hub page structure").
+# A ledger entry: "- [2026-07-18] reinforce ── ..." (the dated append-only
+# argument line defined in reference/vault-schema.md "Sub-question page").
 LEDGER_RE = re.compile(r"^\s*-\s*\[(\d{4}-\d{2}-\d{2})\]\s*(reinforce|refute|update)\b", re.I)
 # q: "..." / q@path/to/file: "..." ── the quote payload is double-quoted.
 QUOTE_RE = re.compile(r'\bq(?:@([^\s:"]+))?:\s*"([^"]+)"')
@@ -114,7 +115,7 @@ def scan(vault=None):
     for f in files:
         own_source = frontmatter(f).get("source", "").strip()
         # In the dictionary, the unit that must be cited is a definition entry;
-        # everywhere else it is a hub ledger line.
+        # everywhere else it is a ledger line.
         needs_quote = DICT_ENTRY_RE if os.path.basename(f)[:-3] == DICT_NAME else LEDGER_RE
         with open(f, encoding="utf-8") as fh:
             lines = fh.read().splitlines()

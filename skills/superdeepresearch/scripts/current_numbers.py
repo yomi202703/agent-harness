@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
-"""Check that every number asserted in a hub's `## current` is carried by a
-quoted `## ledger` line in the SAME hub.
+"""Check that every number asserted in the run's report.md is carried by a quoted
+ledger line somewhere in the run.
+
+Retargeted 2026-07-20. It used to audit each hub's `## current` against that
+hub's own `## ledger`. The hubs are gone with the unattended loop, but the defect
+they were shielding is not: summarizing is where rounding, generalization and
+dropped qualifiers enter, and the summary layer simply moved into the report.
+Auditing the report is the same check pointed at where the prose lives now.
 
 Why this exists. A live run produced four wrong claims in one cycle and ALL FOUR
 sat in `## current` prose, while every `## ledger` quote in the same vault was
@@ -12,24 +18,24 @@ correct:
   "USR 0.0%"                   -> 0.0% on one dataset, 1.5% on the other
 
 The asymmetry is structural, not bad luck. A ledger line is one claim plus one
-verbatim span, so it can barely be written without opening the original;
-`## current` is the SUMMARY of those lines, and summarizing is where rounding,
+verbatim span, so it can barely be written without opening the original; the
+summary is a restatement of those lines, and restating is where rounding,
 generalization and dropped qualifiers enter. quotes.py checks ledger lines and
-dictionary entries. It does not look at `## current` -- so the least verified
-layer is also the first thing any reader (and the morning report) reads.
+dictionary entries; it never looks at the summary -- so the least verified layer
+is also the first thing any reader opens.
 
-The check: pull the numeric tokens out of `## current`, pull the numeric tokens
-out of the quoted spans in `## ledger`, and report any number asserted upstairs
-that no quote downstairs carries. That is a PROVENANCE check, not a truth check:
-it cannot catch a dropped scope qualifier (the "0.0%" case above was a real
-number attached to the wrong population), so it closes three of the four and the
-fourth stays a judgement call for the refutation pass.
+The check: pull the numeric tokens out of the report, pull the numeric tokens out
+of the quoted spans in every ledger, and report any number asserted upstairs that
+no quote downstairs carries. That is a PROVENANCE check, not a truth check: it
+cannot catch a dropped scope qualifier (the "0.0%" case above was a real number
+attached to the wrong population), so it closes three of the four and the fourth
+stays a judgement call for the refutation pass.
 
 Deliberately permissive about form: 4x matches "4x", "4×", "4 times"; 0.0%
-matches "0.0" and "0%"; a number appearing anywhere in any quote of the same hub
-counts, because `## current` legitimately restates and recombines.
+matches "0.0" and "0%"; a number appearing in any quote anywhere counts, because
+a report legitimately restates and recombines across sub-questions.
 
-Usage: current_numbers.py --vault PATH [--strict]
+Usage: current_numbers.py --vault PATH [--report report.md] [--strict]
 Exit 0 = clean (or non-strict), 1 = unbacked numbers found with --strict.
 """
 import os, re, glob, json, argparse
@@ -65,35 +71,55 @@ def section(text, name):
     return m.group(1) if m else ""
 
 
-def check_hub(path):
-    t = open(path, encoding="utf-8").read()
-    cur, led = section(t, "current"), section(t, "ledger")
-    if not cur.strip():
-        return []
-    quoted = " ".join(QUOTE_RE.findall(led))
-    # Also accept a number stated in the ledger LINE itself (outside the quote):
-    # a refutation line often states the corrected figure in its own words while
-    # quoting the prose around it.
-    backing = numbers(quoted, keep_small=True) | numbers(led, keep_small=True)
-    missing = sorted(numbers(cur) - backing)
-    return [{"hub": path, "unbacked": missing}] if missing else []
+def ledger_backing(vault_files):
+    """Every number any ledger line carries, across the whole run.
+
+    Per-hub scoping is gone with the hubs. It was the tighter check -- a number
+    quoted under sub-question A no longer vouches for a sentence about
+    sub-question B -- but the report is deliberately cross-cutting prose, so
+    scoping it per section would fire on every legitimate recombination. What
+    survives is the property that actually caught the four wrong claims: a number
+    in the summary that NO quote anywhere carries was not read off a primary.
+    """
+    backing = set()
+    for f in vault_files:
+        led = open(f, encoding="utf-8").read()
+        quoted = " ".join(QUOTE_RE.findall(led))
+        # Also accept a number stated in the ledger LINE itself (outside the
+        # quote): a refutation line often states the corrected figure in its own
+        # words while quoting the prose around it.
+        backing |= numbers(quoted, keep_small=True) | numbers(led, keep_small=True)
+    return backing
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--vault", required=True)
+    ap.add_argument("--report", default="report.md",
+                    help="the summary layer to audit (relative to --vault)")
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 when any unbacked number is found")
     a = ap.parse_args()
     os.chdir(a.vault)
-    findings = []
-    for d in ("concepts", "methods"):
-        for f in sorted(glob.glob(d + "/*.md")):
-            findings.extend(check_hub(f))
-    print(json.dumps({"unbacked_current_numbers": findings,
-                      "hubs_flagged": len(findings)},
+    if not os.path.exists(a.report):
+        print(json.dumps({"error": "no report at %s" % a.report}, ensure_ascii=False))
+        return 1 if a.strict else 0
+    ledgers = sorted(glob.glob("questions/*.md")) + sorted(glob.glob("*/*.md"))
+    ledgers = [f for f in dict.fromkeys(ledgers)
+               if not f.startswith("raw" + os.sep) and os.path.basename(f) != a.report]
+    backing = ledger_backing(ledgers)
+    report_text = open(a.report, encoding="utf-8").read()
+    # The reduction header (`enumerated 412 → unique 380 → in-scope 47 → read 12`)
+    # is process accounting, not a claim about the literature, and nothing quotes
+    # it by construction. Auditing it would fire on every well-formed report.
+    report_text = re.sub(r"^.*enumerated.*→.*$", "", report_text, flags=re.M | re.I)
+    missing = sorted(numbers(report_text) - backing)
+    print(json.dumps({"report": a.report,
+                      "ledgers_scanned": len(ledgers),
+                      "unbacked_report_numbers": missing,
+                      "unbacked_total": len(missing)},
                      ensure_ascii=False, indent=2))
-    return 1 if (findings and a.strict) else 0
+    return 1 if (missing and a.strict) else 0
 
 
 if __name__ == "__main__":
