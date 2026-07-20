@@ -10,6 +10,7 @@ same property for the read.
 
     split  records.json --batch N --out DIR   write batches for the triage agents
     check  records.json verdicts.json         every input id has exactly one verdict
+    yield  records.json verdicts.json         per-predicate in-scope yield
 
 The verdict contract is deliberately thin: one line per paper, url + in/out + one
 sentence of why. A paper dropped WITHOUT a sentence is the failure mode this
@@ -48,6 +49,48 @@ def cmd_split(a):
         n += 1
     print(json.dumps({"records": len(recs), "batches": n, "batch_size": a.batch,
                       "out": os.path.abspath(a.out)}, ensure_ascii=False))
+    return 0
+
+
+def cmd_yield(a):
+    """Per-predicate in-scope yield, from the triage verdicts already produced.
+
+    A predicate is not judged by how many records it returns. A hit count is
+    predicate times window and says nothing about the subject, so a bigger set is
+    not more coverage -- it is just a bigger set. The question a predicate has to
+    answer is how many IN-SCOPE papers it brought, and how many of those nothing
+    else would have found.
+
+    `unique_in` is the column that decides whether a predicate earns its place:
+    a predicate with high `in_scope` but zero `unique_in` is fully covered by its
+    neighbours and costs abstracts to re-read papers already in hand. A predicate
+    with low in-rate and non-zero `unique_in` is still doing work no other one does.
+
+    Both fall out of data the run already has, because enumeration records `via`
+    per record and triage records a verdict per id. Nothing is re-read.
+    """
+    recs = {r["id"]: r for r in _load(a.records)}
+    verdicts = _load(a.verdicts)
+    if isinstance(verdicts, dict):
+        verdicts = verdicts.get("verdicts", [])
+    kept = {v["id"] for v in verdicts if v.get("verdict") == "in"}
+    per = {}
+    for r in recs.values():
+        for p in (r.get("via") or ["(unknown)"]):
+            s = per.setdefault(p, {"records": 0, "in_scope": 0, "unique_in": 0})
+            s["records"] += 1
+            if r["id"] in kept:
+                s["in_scope"] += 1
+                if len(r.get("via") or []) == 1:
+                    s["unique_in"] += 1
+    rows = []
+    for p, s in per.items():
+        rows.append({"predicate": p, **s,
+                     "in_rate": round(s["in_scope"] / s["records"], 3) if s["records"] else 0.0})
+    rows.sort(key=lambda r: (-r["unique_in"], -r["in_scope"]))
+    print(json.dumps({"in_scope_total": len(kept & set(recs)),
+                      "records": len(recs),
+                      "predicates": rows}, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -102,6 +145,10 @@ def main():
     c.add_argument("records")
     c.add_argument("verdicts")
     c.set_defaults(func=cmd_check)
+    y = sub.add_parser("yield", help="per-predicate in-scope yield and unique contribution")
+    y.add_argument("records")
+    y.add_argument("verdicts")
+    y.set_defaults(func=cmd_yield)
     a = ap.parse_args()
     return a.func(a)
 
