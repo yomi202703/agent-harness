@@ -19,7 +19,7 @@ A criterion is finished when it decides cases by rule rather than by example. Gr
 - Contribution: what must the paper actually offer? Mentioning the topic, measuring it, and running under its constraint are three different things, and only the owner knows which of them counts.
 - Boundaries the owner has an opinion about: adjacent stages (training against inference), adjacent components (the model against the system around it), adjacent directions (spending a resource against saving it).
 
-Write the criterion into the vault's `STATUS.md` verbatim. It is the run's contract, and the triage prompt is generated from it rather than from the original request.
+Write the criterion into the vault's `STATUS.md` under a `## criterion` heading, verbatim. It is the run's contract, and `triage.py prompt` builds the executors' instructions from it rather than from the original request.
 
 When triage returns cases the criterion did not settle, that list goes back to the owner and their rulings become criterion text. This loop is the skill; the sweep is what feeds it.
 
@@ -31,8 +31,13 @@ Narrowing later costs no fetches, since date windows are disjoint and the shorte
 ## Enumerate (never rank)
 Ranking does not concentrate a target, it spreads it: a paper's rank sits at a roughly constant fraction of the result set however the window is drawn, so a top-N sweep has `recall ~= N/total` and no other lever. Total hits is the only design variable.
 
+The owner approves the queries before anything is fetched. `review` prints each expanded query with its real hit count and a hash of what it printed; `enumerate` refuses without that hash, and refuses again if the predicates or the span changed afterwards.
+
+    python3 ~/Projects/trawl/trawl.py review --predicates preds.json --since YYYY-MM-DD
     python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json \
-        --since YYYY-MM-DD --out recs.json
+        --since YYYY-MM-DD --approved HASH --out recs.json
+
+Show the review output in full and wait. Do not paraphrase it into a summary of what the queries do: the whole reason the gate exists is that a predicate set is the one input the coverage proof cannot check, so what the owner needs to see is the strings themselves and their counts.
 
 - Narrowing axes divide in two. A semantic term (`abs:llm`, `abs:agent`) conditions on the very property being searched for, so it sheds count and coverage together. The date axis is independent of both, so it sheds count alone. Never buy count with a semantic term; never discard an over-budget predicate, bisect its window instead.
 - Absence is claimable from `total == returned` over a partition whose leaves sum to their parent. Never from "not in the top N".
@@ -46,10 +51,14 @@ Ranking does not concentrate a target, it spreads it: a paper's rank sits at a r
 ## Triage the abstracts
 This is the only judgment the run makes, and the abstract is enough for it. Nothing downstream reads the full text.
 
-    python3 scripts/triage.py split recs.json --batch 200 --out batches/
+    python3 scripts/triage.py prompt STATUS.md --out triage-prompt.md
+    python3 scripts/triage.py split recs.json --batch 200 --out batches/ \
+        --criterion STATUS.md --approved HASH
     python3 scripts/triage.py check recs.json verdicts.json
 
-Generate the triage prompt from the vault's criterion, not from the owner's original sentence. Every enumerated id gets exactly one verdict (`in`/`out`) and one sentence of why, including the ones dropped. `check` must exit 0 before the result is handed over: an agent handed hundreds of abstracts can silently drop some, and an unexplained drop breaks the one promise this skill makes.
+The prompt is generated from the criterion, never written by hand: a hand-written prompt is where a run drifts back to reasoning from the owner's original sentence. Show the owner the generated file itself before dispatching, and `split` refuses without the hash they approve. The hash is over the criterion, so approving once covers every re-run against it; editing the criterion is what withdraws the approval.
+
+Every enumerated id gets exactly one verdict (`in`/`out`) and one sentence of why, including the ones dropped. `check` must exit 0 before the result is handed over: an agent handed hundreds of abstracts can silently drop some, and an unexplained drop breaks the one promise this skill makes.
 
 Bias the filter toward recall. A wrong `in` costs the owner one abstract; a wrong `out` is invisible loss, and the point of enumerating exhaustively was not to lose things invisibly. Roughly half surviving is the expected shape, and it is a size a human can read.
 

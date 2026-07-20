@@ -8,6 +8,7 @@ them and return a confident-looking list, and nothing downstream would notice.
 Losslessness was proved for the fetch (leaves sum to parent); this restores the
 same property for the read.
 
+    prompt STATUS.md --out FILE               build the triage prompt from the criterion
     split  records.json --batch N --out DIR   write batches for the triage agents
     check  records.json verdicts.json         every input id has exactly one verdict
     yield  records.json verdicts.json         per-predicate in-scope yield
@@ -21,10 +22,53 @@ Verdict file shape (JSON list):
     [{"id": "2409.04003", "verdict": "in", "why": "measures decode latency ..."}]
 `verdict` is `in` or `out`. Anything else is a rejected file, not a warning.
 """
-import argparse, json, os, sys
+import argparse, hashlib, json, os, re, sys
 
 VERDICTS = ("in", "out")
 WHY_MIN = 12  # a "why" shorter than this is not a reason, it is a shrug
+
+PROMPT = """\
+You are filtering arxiv abstracts against one criterion. You are not summarizing
+anything and nobody downstream reads the papers on your say-so; the owner reads
+them. Your one job is to decide, for each record, whether it is in scope.
+
+## The criterion
+
+{criterion}
+
+## How to decide
+
+Read the abstract. Decide from the abstract alone -- it is enough, and no full
+text is available to you.
+
+Apply the criterion as written, including the parts that exclude. Do not repair
+it, extend it to a case it does not mention, or invent a distinction it does not
+draw. A case the criterion does not settle is reported as unsettled, not decided
+by your own line: the unsettled list is the most valuable thing you return after
+the verdicts themselves, because it is what sharpens the criterion next time.
+
+When genuinely torn between in and out on a case the criterion does cover, choose
+in. A wrong `in` costs the owner one abstract. A wrong `out` is invisible loss,
+and the whole point of enumerating exhaustively was to not lose things invisibly.
+
+## What to return
+
+A JSON list, one object per input record, every id exactly once including the
+ones you drop:
+
+    [{{"id": "2607.14647", "verdict": "in", "why": "cross-request draft pruning with a runtime cost table"}}]
+
+`verdict` is exactly `in` or `out`. `why` is one sentence: for an `in`, name the
+mechanism; for an `out`, name what the paper is about instead. Never "not
+relevant" -- the `why` on an `out` is the only record of what was discarded, and
+it is what makes this a filter rather than a black box that returned a shorter
+list.
+
+Then, separately, the unsettled cases: the id, the call you made, and one clause
+naming the gap in the CRITERION rather than the difficulty of the paper. "The
+criterion does not say whether training-time compute counts" is reusable; "this
+paper was hard to judge" is not.
+"""
 
 
 def _load(path):
@@ -32,7 +76,70 @@ def _load(path):
         return json.load(fh)
 
 
+def _criterion(path):
+    """Pull the `## criterion` section out of a vault STATUS.md, verbatim.
+
+    Verbatim because the criterion is the run's contract. A prompt that
+    paraphrases it is a second criterion nobody approved, and the drift is
+    invisible: every stage downstream still reports faithfully against whatever
+    it was actually given.
+    """
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    m = re.search(r"^##\s+criterion\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+    if not m or not m.group(1).strip():
+        raise SystemExit(
+            "%s has no `## criterion` section.\n"
+            "  The criterion is settled with the owner by grill and written into the\n"
+            "  vault STATUS verbatim. Without it there is nothing to filter against,\n"
+            "  and a run that derives one from the original request writes one broader\n"
+            "  than what was asked." % path)
+    return m.group(1).strip()
+
+
+def _criterion_hash(criterion):
+    return hashlib.sha256(criterion.encode("utf-8")).hexdigest()[:12]
+
+
+def cmd_prompt(a):
+    """Generate the triage prompt from the criterion, and hash what it says.
+
+    Generated rather than written, because a hand-written prompt is where a run
+    drifts back to reasoning from the owner's original sentence. Four passes over
+    one record set returned 19 / 17 / 12 / 17 in-scope that way.
+    """
+    criterion = _criterion(a.status)
+    body = PROMPT.format(criterion=criterion)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            fh.write(body)
+    else:
+        sys.stdout.write(body)
+    sys.stderr.write(json.dumps({"criterion_chars": len(criterion),
+                                 "approval": _criterion_hash(criterion),
+                                 "out": os.path.abspath(a.out) if a.out else None},
+                                ensure_ascii=False) + "\n")
+    return 0
+
+
 def cmd_split(a):
+    """Batch the records out, once the criterion they will be judged against is approved.
+
+    The gate is on `split` because this is the last step before an executor is
+    dispatched, and dispatch is where the spending happens. It keys on the
+    criterion rather than on the run, so approving once covers every re-run
+    against that same criterion; editing the criterion is what withdraws it.
+    """
+    approved = _criterion_hash(_criterion(a.criterion))
+    if a.approved != approved:
+        raise SystemExit(
+            "refusing to batch: %s.\n"
+            "  Run `triage.py prompt <STATUS.md>`, show the owner the prompt the\n"
+            "  executors will actually receive, and pass back the hash they approve.\n"
+            "  The criterion decides every verdict in the run and is the one thing no\n"
+            "  downstream check can catch being wrong."
+            % ("no --approved given" if not a.approved
+               else "--approved does not match this criterion"))
     recs = _load(a.records)
     os.makedirs(a.out, exist_ok=True)
     n = 0
@@ -136,10 +243,16 @@ def cmd_check(a):
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("prompt", help="build the triage prompt from the vault criterion")
+    p.add_argument("status", help="the vault STATUS.md carrying the `## criterion` section")
+    p.add_argument("--out", default="", help="write here instead of stdout")
+    p.set_defaults(func=cmd_prompt)
     s = sub.add_parser("split", help="batch an enumerated record set for triage agents")
     s.add_argument("records")
     s.add_argument("--batch", type=int, default=200)
     s.add_argument("--out", required=True)
+    s.add_argument("--criterion", required=True, help="the vault STATUS.md the prompt was built from")
+    s.add_argument("--approved", default="", help="the hash `prompt` printed, as approved by the owner")
     s.set_defaults(func=cmd_split)
     c = sub.add_parser("check", help="verify triage covered every enumerated record")
     c.add_argument("records")

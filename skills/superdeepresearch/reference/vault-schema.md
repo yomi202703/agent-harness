@@ -5,6 +5,7 @@ What a run writes to disk. It lives once here, never copied into a vault.
     <vault>/
       STATUS.md            the owner's question and the grilled criterion, verbatim
       predicates.json      the predicate set, one string per arxiv query
+      triage-prompt.md     generated from the criterion; what the executors receive
       recs.json            the enumeration: every record, with `via` naming which predicates found it
       batches/batch-NN.json   the enumeration split for the triage agents
       verdicts.json        one verdict per enumerated id, with one line of why
@@ -16,7 +17,9 @@ What a run writes to disk. It lives once here, never copied into a vault.
 ## STATUS.md
 Two blocks, both verbatim.
 
-The owner's request as they wrote it, so nothing downstream paraphrases it. Then the criterion the grill settled: subject, contribution, and the boundaries the owner ruled on. The triage prompt is generated from the criterion block; it is the run's contract, and a run that finds itself reasoning from the request instead has lost it.
+The owner's request as they wrote it, so nothing downstream paraphrases it. Then, under a `## criterion` heading, what the grill settled: subject, contribution, and the boundaries the owner ruled on. The heading is load-bearing, since `triage.py prompt` reads that section and refuses a STATUS without it. The criterion is the run's contract, and a run that finds itself reasoning from the request instead has lost it.
+
+Its exact text is also what `triage.py split` hashes for approval, so editing it withdraws the owner's approval of the prompt built from it.
 
 ## verdicts.json
     [{"id": "2607.14647", "verdict": "in", "why": "cross-request draft pruning with a runtime cost table"}]
