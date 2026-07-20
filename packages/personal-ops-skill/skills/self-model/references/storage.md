@@ -38,4 +38,4 @@ Raw prompts and bounded analysis packs are not part of the synced self-model sto
 
 Daily observation files are generated reductions, not stable traits. Weekly compilation is the only automatic writer for feature `CURRENT.md`; it must archive the previous version first and enforce the model-contract evidence ceiling in deterministic code.
 
-The self-model describes; it does not schedule. Ideas go to `10-ideas`, commitments to `20-work`, decisions to the target-scoped decision store, and behavior experiments to `30-reviews/coaching` through `pattern-coach`.
+The self-model describes; it does not schedule. Ideas go to `10-ideas`, commitments to `20-work`, decisions to the target-scoped decision store, and behavior experiments to `40-investigations` through a `stream` investigation.

@@ -11,6 +11,24 @@ Never rescan all transcripts for a daily review.
 7. At 03:00, build daily reviews from bounded pending shards through yesterday.
 8. Read raw source lines only when a cited item needs verification.
 
+## Review output
+
+Produce populated projections wherever supported input exists:
+
+- outcomes and artifacts;
+- decisions and their targets;
+- candidate ideas, marked explicit or inferred;
+- projects that changed;
+- open loops and next entry points;
+- repeated environment friction;
+- source references and uncertainty.
+
+Implicit candidates remain candidates until confirmed. Automatic review is classification and synthesis only: it must not call idea capture, promote, project, task, or decision mutation paths. A candidate in `HARVEST.md` becomes durable idea state only through a later explicit user action.
+
+For a late delta, supply the prior validated structured state and require every prior supported item and original citation to survive; never rescan raw transcripts or routed history.
+
+## Mechanism
+
 `daily_review.py` sends only the bounded validated `STATE.json` projection and at most 240 new ingress events to the model. Shard text is untrusted input. The structured result must cite only supplied `source_ref` values and retain every prior supported item with its original citation. After validation, it replaces `SUMMARY.md`, `HARVEST.md`, `HANDOFF.md`, `STATE.json`, and `COMPLETION.json`, then routes accepted records under `00-inbox/routed/reviewed/<date>/`. Routed source paths remain valid audit references.
 
 `COMPLETION.json` records the input fingerprint, schema and prompt versions, routed sources, cumulative category counts, delta count, delta fingerprints, and completion time. No pending input succeeds without creating an empty review. A late delta is compiled against the validated state. A missing model CLI, malformed output, invented reference, or write/routing failure exits nonzero and keeps pending ingress and the last valid projection. Scheduled execution does not initialize the personal-ops home or rebuild indexes.
@@ -23,8 +41,8 @@ An exact delta fingerprint already listed by the current completion manifest is 
 
 Hierarchical reduction is `raw delta -> pending event -> daily review -> weekly review -> capsule STATUS`. A weekly review never reads raw transcripts.
 
-Lifecycle hooks may enqueue source paths or run the scanner. They must not call an LLM, block stopping, or emit conversation content to stdout.
+Lifecycle hooks may enqueue source paths or run the scanner. They must not call an LLM, block stopping, or emit conversation content to stdout. `Stop` and `SessionEnd` consume only bytes after the saved cursor. The first `SessionStart` after a day with telemetry deterministically creates that day's `EVIDENCE.md` and `EVIDENCE.json` without an LLM, announces a changed `COMPLETION.json` once, and keeps warning while late pending shards remain. Installation is in the package `SETUP.md`.
 
 The first scan defaults to the file end so installing the skill never backfills all history. Use `--start-at beginning` only for a newly completed session transcript or an explicitly requested historical import.
 
-See [hooks.md](hooks.md) for the non-blocking Claude Code adapter and the Claude Desktop boundary.
+See the package `SETUP.md` for the non-blocking Claude Code adapter, the Codex event set, and the Claude Desktop boundary.

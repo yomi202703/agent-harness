@@ -1,10 +1,16 @@
 # Integration ownership
 
+## Handoff chain
+
+`stream` (seed) -> `grill` (shape) -> plan (phases) -> repo TODO (executable slice) -> repo STATUS (observed state) -> repo decisions (durable rule).
+
+Each arrow is a handoff, not a copy. A seed that has been shaped no longer belongs to stream, and stream does not follow it downstream. When a captured idea is ready for grill, name the idea ID and switch skills rather than continuing in the capsule.
+
 ## grill and plan
 
 Treat grill and plan as external artifacts. Store a reference containing repo, topic, artifact path, state, and optional revision. Do not copy or edit their contents.
 
-personal-ops owns rough ideas and cross-project commitments. grill owns design questions and the implementation plan. The plan owns phases, dependencies, acceptance criteria, and failure alternatives. Repo TODO owns the currently executable slice. Repo STATUS owns observed execution state. Target-scoped decisions own durable current rules.
+stream owns rough ideas that have no home yet, and nothing after that. grill owns design questions and the implementation plan. The plan owns phases, dependencies, acceptance criteria, and failure alternatives. Repo TODO owns the currently executable slice. Repo STATUS owns observed execution state. Target-scoped decisions own durable current rules.
 
 The adapter must tolerate either `grill/<topic>/PLAN.md` or `plan/<topic>.md` until the grill contract settles.
 

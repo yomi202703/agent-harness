@@ -152,7 +152,7 @@ def build_pack(args: argparse.Namespace) -> dict[str, Any]:
     surfaces = sorted({event.get("surface") for item in coverage for event in item.get("events", []) if event.get("surface")})
     devices = sorted({event.get("device") for item in coverage for event in item.get("events", []) if event.get("device")})
     return {
-        "schema": "pattern-coach-evidence/v1",
+        "schema": "investigation-evidence/v1",
         "window": {"start": days[0].isoformat(), "end": days[-1].isoformat(), "days": len(days)},
         "devices_seen_in_fallback": devices,
         "surfaces_seen_in_fallback": surfaces,

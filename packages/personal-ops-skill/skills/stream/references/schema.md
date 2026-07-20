@@ -17,6 +17,8 @@ personal-ops/
 
 `CLAUDE.md` contains the read protocol. `STATUS.md` contains operational counts. `INDEX.md` is a generated projection.
 
+`20-work/`, `10-ideas/promoted/`, and capsule-scoped `decisions/` are legacy roots. They hold records written before shaping and execution moved to grill and to per-repository governance. Keep them readable, indexable, and rebuildable; do not write new records into them. The shapes below still document them so existing capsules stay valid.
+
 ## Memory capsule contract
 
 Use a capsule for an idea or project that must survive across sessions:

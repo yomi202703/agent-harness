@@ -5,7 +5,7 @@ description: Discover, challenge, and update a falsifiable model of the user's r
 
 # Self Model
 
-Build a versioned model of recurring, context-dependent tendencies. Own feature discovery and revision; leave behavior-change experiments to `pattern-coach`.
+Build a versioned model of recurring, context-dependent tendencies. Own feature discovery and revision; leave behavior-change experiments to a `stream` investigation.
 
 ## Run the workflow
 
@@ -17,7 +17,7 @@ Build a versioned model of recurring, context-dependent tendencies. Own feature 
 6. For every feature candidate, record its operational definition, trigger scope, utility, cost, supporting contexts, counterevidence, confounds, falsifier, and next discriminating observation.
 7. Promote only by the gates in `references/model-contract.md`. Prefer `HOLD` to a memorable but underdetermined label.
 8. If the user asks to persist the model, write it using `references/storage.md`. Preserve prior versions; do not silently overwrite accepted self-descriptions.
-9. If improvement is requested, hand the supported feature and its uncertainty to `pattern-coach`. Do not create an intervention here.
+9. If improvement is requested, hand the supported feature and its uncertainty to a `stream` investigation. Do not create an intervention here.
 
 Use:
 

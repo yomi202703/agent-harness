@@ -2,11 +2,11 @@
 
 ## ADR-001: Stream owns personal operations
 
-Use `stream` as the canonical skill for ideas, walling, commitments, tasks, decisions, and reviews. Preserve `personal-ops` as a compatibility alias without giving it independent storage or behavior.
+Use `stream` as the canonical skill for ideas, walling, commitments, tasks, decisions, reviews, and investigations. Preserve `personal-ops` as a compatibility alias without giving it independent storage or behavior.
 
 ## ADR-002: Separate analysis roles
 
-Use `self-model` to infer falsifiable recurring tendencies, `pattern-coach` to propose behavioral experiments, and `self-harness` to evaluate agent and skill trajectories. Do not let one component become a second writer for another component's canonical state.
+Use `self-model` to infer falsifiable recurring tendencies, `stream` to propose behavioral experiments through its investigation route, and `self-harness` to evaluate agent and skill trajectories. Do not let one component become a second writer for another component's canonical state.
 
 ## ADR-003: Keep raw evidence local
 

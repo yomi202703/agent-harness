@@ -55,4 +55,4 @@ Two failure modes are worth naming, because both produced eight days of confiden
 - Back up before replacement, validate the changed skill and package, and restore atomically on failure. Never record a failed or unrestored attempt as applied.
 - Archive or delete nothing during curation; report candidates only.
 
-This skill owns the trajectory evidence base. `self-model` owns user-tendency inference. `pattern-coach` owns recommendations. A future recommender may consume the same evidence contract, but it does not share mutation ownership. Nothing currently owns automatic routing quality for `stream`; that judgment is made by a reader against the evidence base.
+This skill owns the trajectory evidence base. `self-model` owns user-tendency inference. `stream` owns behavioral recommendations through its investigation route. A future recommender may consume the same evidence contract, but it does not share mutation ownership. Nothing currently owns automatic routing quality for `stream`; that judgment is made by a reader against the evidence base.
