@@ -68,7 +68,12 @@ def write_ledger(entries: list) -> None:
 
 def cmd_add(path: str) -> int:
     notes = json.load(open(path))
-    incoming = notes.get("entries", notes if isinstance(notes, list) else [notes])
+    if isinstance(notes, list):
+        incoming = notes
+    elif isinstance(notes, dict):
+        incoming = notes.get("entries", [notes])
+    else:
+        raise SystemExit(f"ledger add: {path} must be a list or an object, got {type(notes).__name__}")
     ledger = read_ledger()
     by_key = {_norm(e.get("target", "")): e for e in ledger}
     added = reread = 0
