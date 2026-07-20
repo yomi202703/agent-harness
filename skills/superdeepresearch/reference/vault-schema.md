@@ -1,51 +1,39 @@
 # vault-schema
 
-What a run writes to disk. It lives once here, never copied into a vault. The scripts parse exactly these shapes, so a change here is a change to `quotes.py`, `grounding.py`, and `current_numbers.py`.
+What a run writes to disk. It lives once here, never copied into a vault.
 
     <vault>/
-      STATUS.md              the owner's question + the 5-10 sub-questions, fixed at run start
-      questions/<slug>.md    one per sub-question: the ledger for that point
-      sources/<id>.md        one per material: provenance for the ledger lines that cite it
-      raw/arxiv/<id>.{pdf,md,meta.json}   the localized originals (immutable)
-      raw/clones/<owner>__<repo>/         localized repos and model cards
-      report.md              the run's one deliverable
-      recs.json verdicts.json             the enumeration set and its triage verdicts
+      STATUS.md            the owner's question and the grilled criterion, verbatim
+      predicates.json      the predicate set, one string per arxiv query
+      recs.json            the enumeration: every record, with `via` naming which predicates found it
+      batches/batch-NN.json   the enumeration split for the triage agents
+      verdicts.json        one verdict per enumerated id, with one line of why
+      unsettled.md         cases the criterion did not decide, for the next grill
+      raw/arxiv/<id>.*     localized originals, only for ids the owner asks to keep
 
 `git init` at bootstrap: git history is the operation log, and a run's writes show up as a reviewable diff. Vaults never live under the skill (`~/.claude` is a shared tree; a vault there bloats it).
 
-## Sub-question page (the ledger)
-One page per sub-question, fixed at run start. Body is an append-only, dated log, one line per finding:
+## STATUS.md
+Two blocks, both verbatim.
 
-    - [YYYY-MM-DD] reinforce|refute|update ── <one line> ([[sources/<id>]], q: "<verbatim span>")
+The owner's request as they wrote it, so nothing downstream paraphrases it. Then the criterion the grill settled: subject, contribution, and the boundaries the owner ruled on. The triage prompt is generated from the criterion block; it is the run's contract, and a run that finds itself reasoning from the request instead has lost it.
 
-The span is chosen first and the claim restates it; the line is written as one act. The format shows the claim before the quote because that reads better, not because it is written in that order.
+## verdicts.json
+    [{"id": "2607.14647", "verdict": "in", "why": "cross-request draft pruning with a runtime cost table"}]
 
-`reinforce` / `refute` / `update` is the correlation between papers: it records that this finding strengthens, contradicts, or revises what an earlier line said about the same point. Never rewrite a past line; a reversal is a new `update`.
+`verdict` is exactly `in` or `out`. `why` names the mechanism for an `in`, and what the paper is about instead for an `out`; at least twelve characters, never a bare "not relevant". Every enumerated id appears exactly once. `scripts/triage.py check` enforces coverage, duplicates, hallucinated ids, and empty reasons, and must exit 0 before the result is handed over.
 
-There is no per-page summary section. The summary layer is `report.md`, and `current_numbers.py` audits it there: summarizing is where rounding and dropped qualifiers enter, so the check follows the summary wherever it lives.
+The `why` on an `out` is the expensive field and the load-bearing one. It is the only record of what was discarded, and it is what makes a filter auditable rather than a black box that returned a shorter list.
 
-## Quoted citation
-The span must actually occur in the localized original; `quotes.py` re-checks it. That is what makes "did you open the original" machine-derivable rather than a self-report.
+## unsettled.md
+One entry per case the criterion did not decide: the id, the call that was made, and one clause naming the gap in the criterion text rather than the paper. A gap named as "the criterion does not say whether training-time compute counts" is reusable; "this paper was hard" is not.
 
-- file-backed (arxiv): `([[sources/<node>]], q: "<verbatim span>")`
-- directory-backed (clone): `([[sources/<node>]], q@<path/inside/repo>: "<span>")`
+This file is the input to the next grill, so it is written even when the run is otherwise clean.
 
-The original resolves from the cited source node's `source:` frontmatter. Matching normalizes rendering artifacts only (NFKC, dash/quote unification, hyphenation across line breaks, whitespace, case), never word order or dropped tokens, so a paraphrase still fails. One clause is usually the right span length. If the span crosses a table or an equation, quote the adjacent prose instead.
+## recs.json
+Written by `trawl enumerate`. Each record carries `id`, `title`, `abstract`, `comment`, `categories`, `published`, and `via`, the list of predicates that returned it. `via` is what makes per-predicate yield computable after triage without re-reading anything.
 
-Signals: `quote_not_found` (not in the original, so the claim was written from memory), `claim_without_quote`, `quote_unresolvable` (e.g. a clone quote with no path).
+Records are unioned across predicates before batching, so one paper is judged once. Date windows within a predicate are disjoint by construction; the overlap lives across predicates, and one union at the end removes all of it.
 
-## Source frontmatter
-    type: source | web | model | ...     role, not a fixed enum
-    source: raw/arxiv/<id>.md            the file every quote is checked against
-    localization: pdf-saved:<path> | cloned:<path> | unavailable:<reason>
-    grounding: code-read | pdf-full | pdf_read | assumption
-    verdict: confirmed | reference | ...
-    refute: survived | weakened | refuted
-    refute_by: <the separate executor that settled it>
-
-`localization` and `grounding` are different axes: is the original at hand, and how far was it read. Localize before creating the node, unconditionally; the only exception is `unavailable:`, which can never be load-bearing. `abstract` is not a legal grounding value, because the full text is local and parking there describes a choice not to open a file already on disk.
-
-Copy `localization` and `source:` verbatim from the trawl receipt. A node whose `source:` does not point at the localized original cannot be cited from.
-
-## dictionary.md (optional)
-Grounded definitions of the run's terms of art, definition only, no verdicts. Same citation as a ledger line: `- <term>: <definition> ([[sources/<node>]], q: "<span>")`. It is quote-checked despite not being a ledger: it is the one layer whose whole justification is being grounded in primaries rather than in model memory, so exempting it would leave that claim unverified. A term with no span in a localized primary is not an entry.
+## Retired
+Earlier runs wrote a ledger of dated `reinforce | refute | update` lines under per-question pages, each citing a verbatim span, plus source nodes carrying `verdict` / `grounding` / `refute` / `refute_by`, checked by `quotes.py`, `grounding.py` and `current_numbers.py`. That layer is retired; the reasoning is in `_dev/decisions.md`. Frozen vaults on the old schema stay readable and are not migrated.
