@@ -46,10 +46,17 @@ A positive claim needs primary grounding. `verdict: confirmed` and `refute: surv
 ## Ledger
 Append one dated line per finding under the sub-question it bears on, citing a verbatim span of the localized original. Format: `reference/vault-schema.md`. Never rewrite a past line; a reversal is a new `update` line. This layer is what survives the run, and the quote is what makes "did you open the original" machine-checkable instead of self-reported.
 
+## Refute (a separate executor, before the report)
+The executor that wrote a ledger line cannot settle whether it survives. Hand the load-bearing subset -- the sources two or more ledger lines depend on -- to a SECOND executor that reads the same localized originals adversarially and records `refute: survived | weakened | refuted` plus `refute_by` naming itself. A phase closes on an artifact from a separate executor, never on a self-stamp.
+
+This is the stage that carries the weight the retired gate used to. Skipping it leaves `unrefuted_load_bearing` firing, which is the correct signal and not a nuisance: it says the claims the report leans hardest on have been read once, by the reader who already believed them.
+
 ## Report
 Name the form before choosing a template (`design/forms.md`). Body form is 12 (comparison across many instances); form 16 (reduction as an explicit, named, reversible stage) is required, so open with `enumerated N → unique M → in-scope K → read J` and let the owner see what was dropped and where to push back. Skeleton `design/templates/editorial.html`, register logic, then `design/predelivery.py`.
 
 ## Check, then hand it over
+Run from the skill directory; `scripts/` lives with the skill, not in the vault.
+
     python3 scripts/grounding.py --vault <v>        # localization, verdicts, quotes, dead links
     python3 scripts/current_numbers.py --vault <v>  # every report number is carried by a quote
 
