@@ -37,6 +37,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 - 走行前に `git log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'` で相手の生死を測る。commitが数十秒間隔で並ぶなら生きている。その時は二重走行の可否をownerに訊く。
 - 「生きている」と「直前に終わった」を分ける。`rika-chan/memory:` は総合走行の最終段なので、それが最後の commit で数分空いていれば相手は完走済み。この時は訊くより走る方が良いが、対象を変える ── 済んだパスは自己skipし、相手が構造上見に行けない所だけを狙う。それは (a) 自分がこのsessionで入れた変更(相手のdoc-syncは自分のcommitを見られても、自分の判断の根拠は持たない)と (b) 自分だけが答えを持つDeferred項目。2026-07-15にこの形で走り、相手の3分後にleak 1件・em-dash 1件・死んだimport 1件・畳めるDeferred 1件を拾った。
 - 二重走行で失うのは毎回書き直す役(STATUS/TODO)だけなので、この形の時はSTATUSを書き直さずTODOの当該項目だけを外す。全面rewriteに入らない。
+- 37と38の間の中間状態が実在する(2026-07-20)。相手の `rika-chan/memory:` commit から数分空いていても、その後に別件の commit が数十秒前に並んでいることがある ── rika-chan の走行は完走、session は生存中。この時は 38 の狭い形で走れるが、C0 が危ない: 相手が未 commit WIP を順に commit している最中なので、`git add -A` 相当の C0 は相手のWIPを掴む。自分が触ったpathだけを `git add` して打つ。測るのは HEAD が session 開始時から動いたかで、`git log -8 --date=format:'%H:%M:%S'` と現在時刻を並べれば秒で出る。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
 - 並走sessionが未commitで持つファイルに自分の変更をmergeしたい時、外科的 stash が効く: `git stash push <path>` でその1ファイルだけ退避(他のWIPは温存)→ `git merge <branch>`(FFなら pointer 移動のみ)→ `git stash pop` で相手のdiffをmerge結果の上に復元。両者のhunkがdisjointなら pop はclean(先に `git diff <path>` で重なりを確認する)。相手のWIPをcommitも消去もせず、未commitのまま保全してmergeが通る。2026-07-19、harvest B/C(gate.py の deposit/sense)を、並走が collect_signals/CONDITIONS を未commitで持つ gate.py へこの形でmergeした。全 add はNG(相手のWIPを巻き込む)── 触るファイルだけstashする。
 
@@ -59,6 +60,7 @@ main が走行前に読み、走行後にrepo固有の発見を書き足す。
 
 ## maintenance gates
 
+- 死んだ Workflow は journal から回収できる(2026-07-20)。session limit 等で killed になった run も、完了済み agent の返り値は `~/.claude/projects/<proj>/<session>/subagents/workflows/<runId>/journal.jsonl` に全部残る。ただし journal は agent を id でしか持たず `meta.json` に label が無いので、結果を入力へ戻すには `agent-<id>.jsonl` の最初の user prompt を読んで自分で対応づける ── prompt に slug 等の識別子を必ず入れておくと後で効く。`resumeFromRunId` は同一 session 限定なので、session をまたぐ回収は resume でなく「回収データをファイルへ固定 → agent にそのファイルを読ませる継続 script」を書く形になる。args に大きな JSON を積まずに済む。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
 - installがskill collisionで止まった時の典型は「runtimeが古いrender(絶対パス表記)+ `__pycache__` を持ち、canonicalはチルダ可搬形」。diffを読んで無害を確認してから `--replace`(transaction backupが残る)。2026-07-17にself-harnessで実発。
 - collision のもう一種は device-identity 不一致(`--replace` で直すな)。managed 状態が `--machine mac-main`(device=mac-main)で入っているのに素の `install` を叩くと `--device <hostname>`(ivymeenoMacBook-Air.local)で render され、`~/.codex/hooks.json` 等の telemetry command が device 値だけ食い違って collision する。正解は `--machine mac-main install` ── `--replace` は device identity を fork するので誤り。collision を見たら「rerun with --replace」に飛びつく前に、rendered と installed の diff が device 値だけかを見る。2026-07-19、harvest 追加 install で実発。
