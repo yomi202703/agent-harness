@@ -31,13 +31,15 @@ Narrowing later costs no fetches, since date windows are disjoint and the shorte
 ## Enumerate (never rank)
 Ranking does not concentrate a target, it spreads it: a paper's rank sits at a roughly constant fraction of the result set however the window is drawn, so a top-N sweep has `recall ~= N/total` and no other lever. Total hits is the only design variable.
 
-The owner approves the queries before anything is fetched. `review` prints each expanded query with its real hit count and a hash of what it printed; `enumerate` refuses without that hash, and refuses again if the predicates or the span changed afterwards.
+The owner approves the queries before anything is fetched. `review` prints each expanded query with its live hit count and records what it displayed beside the predicates file; `enumerate` refuses a set that was never reviewed, and refuses again if the predicates or the span changed since.
 
     python3 ~/Projects/trawl/trawl.py review --predicates preds.json --since YYYY-MM-DD
     python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json \
-        --since YYYY-MM-DD --approved HASH --out recs.json
+        --since YYYY-MM-DD --out recs.json
 
-Show the review output in full and wait. Do not paraphrase it into a summary of what the queries do: the whole reason the gate exists is that a predicate set is the one input the coverage proof cannot check, so what the owner needs to see is the strings themselves and their counts.
+Post the review output in full and stop until the owner answers. That stop is the approval, and it is the only part of this that actually binds: what a script can check is that the set did not change between the display and the run, never that anyone consented to it. The stop holds for a different reason, which is that an agent cannot write the owner's turn.
+
+So show the strings and their counts, not a summary of what the queries do. A predicate set is the one input the coverage proof cannot check, and a paraphrase is precisely the form in which a hole in it survives review.
 
 - Narrowing axes divide in two. A semantic term (`abs:llm`, `abs:agent`) conditions on the very property being searched for, so it sheds count and coverage together. The date axis is independent of both, so it sheds count alone. Never buy count with a semantic term; never discard an over-budget predicate, bisect its window instead.
 - Absence is claimable from `total == returned` over a partition whose leaves sum to their parent. Never from "not in the top N".
@@ -52,11 +54,10 @@ Show the review output in full and wait. Do not paraphrase it into a summary of 
 This is the only judgment the run makes, and the abstract is enough for it. Nothing downstream reads the full text.
 
     python3 scripts/triage.py prompt STATUS.md --out triage-prompt.md
-    python3 scripts/triage.py split recs.json --batch 200 --out batches/ \
-        --criterion STATUS.md --approved HASH
+    python3 scripts/triage.py split recs.json --batch 200 --out batches/ --criterion STATUS.md
     python3 scripts/triage.py check recs.json verdicts.json
 
-The prompt is generated from the criterion, never written by hand: a hand-written prompt is where a run drifts back to reasoning from the owner's original sentence. Show the owner the generated file itself before dispatching, and `split` refuses without the hash they approve. The hash is over the criterion, so approving once covers every re-run against it; editing the criterion is what withdraws the approval.
+The prompt is generated from the criterion, never written by hand: a hand-written prompt is where a run drifts back to reasoning from the owner's original sentence. Post the generated file in full and stop, the same way the queries do. `split` then refuses a criterion whose prompt was never generated, or one edited since. It keys on the criterion rather than the run, so one showing covers every re-run against it.
 
 Every enumerated id gets exactly one verdict (`in`/`out`) and one sentence of why, including the ones dropped. `check` must exit 0 before the result is handed over: an agent handed hundreds of abstracts can silently drop some, and an unexplained drop breaks the one promise this skill makes.
 

@@ -101,8 +101,12 @@ def _criterion_hash(criterion):
     return hashlib.sha256(criterion.encode("utf-8")).hexdigest()[:12]
 
 
+def _shown_path(status_path):
+    return status_path + ".shown"
+
+
 def cmd_prompt(a):
-    """Generate the triage prompt from the criterion, and hash what it says.
+    """Generate the triage prompt from the criterion, and record what it was built from.
 
     Generated rather than written, because a hand-written prompt is where a run
     drifts back to reasoning from the owner's original sentence. Four passes over
@@ -115,31 +119,39 @@ def cmd_prompt(a):
             fh.write(body)
     else:
         sys.stdout.write(body)
+    with open(_shown_path(a.status), "w", encoding="utf-8") as fh:
+        fh.write(_criterion_hash(criterion) + "\n")
     sys.stderr.write(json.dumps({"criterion_chars": len(criterion),
-                                 "approval": _criterion_hash(criterion),
                                  "out": os.path.abspath(a.out) if a.out else None},
                                 ensure_ascii=False) + "\n")
     return 0
 
 
 def cmd_split(a):
-    """Batch the records out, once the criterion they will be judged against is approved.
+    """Batch the records out, bound to the criterion whose prompt was displayed.
 
-    The gate is on `split` because this is the last step before an executor is
+    The check is on `split` because this is the last step before an executor is
     dispatched, and dispatch is where the spending happens. It keys on the
-    criterion rather than on the run, so approving once covers every re-run
-    against that same criterion; editing the criterion is what withdraws it.
+    criterion rather than on the run, so one showing covers every re-run against
+    that criterion; editing the criterion is what invalidates it.
+
+    This binds the batch to the prompt that was shown. It does not establish that
+    the owner approved it: an earlier version asked the caller to pass back a hash
+    the caller had computed itself, which checked nothing and made the agent the
+    only path to a value the owner was meant to verify. Approval is the skill's
+    stop-and-wait, which holds because an agent cannot author the owner's turn.
     """
-    approved = _criterion_hash(_criterion(a.criterion))
-    if a.approved != approved:
+    shown = _shown_path(a.criterion)
+    have = open(shown, encoding="utf-8").read().strip() if os.path.exists(shown) else None
+    if have != _criterion_hash(_criterion(a.criterion)):
         raise SystemExit(
             "refusing to batch: %s.\n"
             "  Run `triage.py prompt <STATUS.md>`, show the owner the prompt the\n"
-            "  executors will actually receive, and pass back the hash they approve.\n"
+            "  executors will actually receive, in full, and wait for them.\n"
             "  The criterion decides every verdict in the run and is the one thing no\n"
             "  downstream check can catch being wrong."
-            % ("no --approved given" if not a.approved
-               else "--approved does not match this criterion"))
+            % ("this criterion's prompt was never generated" if have is None
+               else "the criterion changed after its prompt was generated"))
     recs = _load(a.records)
     os.makedirs(a.out, exist_ok=True)
     n = 0
@@ -252,7 +264,6 @@ def main():
     s.add_argument("--batch", type=int, default=200)
     s.add_argument("--out", required=True)
     s.add_argument("--criterion", required=True, help="the vault STATUS.md the prompt was built from")
-    s.add_argument("--approved", default="", help="the hash `prompt` printed, as approved by the owner")
     s.set_defaults(func=cmd_split)
     c = sub.add_parser("check", help="verify triage covered every enumerated record")
     c.add_argument("records")
