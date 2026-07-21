@@ -84,7 +84,7 @@ python3 ~/.agents/skills/stream/scripts/install_automation.py status
 
 Its label is `com.ivymee.personal-ops-stream.daily`; logs stay machine-local under `~/.local/share/personal-ops-stream/logs`. Ready and pending notices intentionally inspect yesterday only, keeping hooks bounded and avoiding a second automation surface. Older backlog reviews remain available at their manifest paths but are not announced. When the automatic self-model compiler writes a new weekly summary, the next `SessionStart` prints it once and records a digest marker; it asks for no approval and creates no task.
 
-Codex supports the shared `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStart`, and `SubagentStop` events. Pass `--surface codex` so Codex and Claude trajectories stay distinguishable. Install the repository-owned `harness/hooks/codex/hooks.json` as `~/.codex/hooks.json`; do not merge it into `config.toml`, because Codex warns when both hook representations exist in one layer.
+Codex supports the shared `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStart`, and `SubagentStop` events. Pass `--surface codex` so Codex and Claude trajectories stay distinguishable. Do not merge the hooks into `config.toml`, because Codex warns when both hook representations exist in one layer. Installing them is not a manual copy: `scripts/render_harness.py` writes `codex-hooks.json` into the versioned render directory and `scripts/harnessctl.py install` links it to `~/.codex/hooks.json`, so run those rather than placing a file by hand.
 
 Claude Desktop does not emit Claude Code lifecycle hooks. Feed its export or adapter output through `personal_ops.py scan-jsonl` with a separate `--surface` and device cursor. Do not make the daily review scan Desktop databases wholesale.
 

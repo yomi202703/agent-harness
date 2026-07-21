@@ -53,6 +53,12 @@
 - 上2つの中間状態が実在する。相手の `rika-chan/memory:` commit から数分空いていても、その後に別件の commit が数十秒前に並んでいることがある ── rika-chan の走行は完走、session は生存中。この時は狭い形で走れるが、C0 が危ない: 相手が未 commit WIP を順に commit している最中なので、`git add -A` 相当の C0 は相手のWIPを掴む。自分が触ったpathだけを `git add` して打つ。測るのは HEAD が session 開始時から動いたかで、`git log -8 --date=format:'%H:%M:%S'` と現在時刻を並べれば秒で出る。
 - 並走sessionが未commitで持つファイルに自分の変更をmergeしたい時、外科的 stash が効く: `git stash push <path>` でその1ファイルだけ退避(他のWIPは温存)→ `git merge <branch>`(FFなら pointer 移動のみ)→ `git stash pop` で相手のdiffをmerge結果の上に復元。両者のhunkがdisjointなら pop はclean(先に `git diff <path>` で重なりを確認する)。全 add はNG(相手のWIPを巻き込む)── 触るファイルだけstashする。
 
+## 走行順序
+
+- blind-sweep(0.5)は C0 の前でなければ意味が無い。観測対象が「在るがまま」でなく「自分が直した後」になり、その走行の是正が観測に映らない。後から足しても回復しないので、飛ばしたと気づいたら部分証拠ではなく順序違反として返し、次走行の頭からやり直す。2026-07-21 に踏んだ ── 総合走行で既定 on なのに返りテンプレートが narrow run の skip 理由しか例示しておらず、そちらの条件を当てて飛ばした。step 1 に去就確認の関門を入れ、返り例を3通りにした。
+- 観測パスが出した finding は、その走行の台帳に必ず route する。2026-07-21 は stale catalog が2件返したのに primitive の欠陥だけ起票し、2件とも素通りさせた。観測を固定する仕組みを回して、固定した先から流したことになる。
+- 同じ走行内で自分が一度 dismiss したものが観測パスから上がってきたら、新規として扱わず突き合わせる。2026-07-21 は step 3 で「範囲外」と落とした traces.md の stale 参照が catalog に出たのに、照合せず新規2件として報告した。
+
 ## maintenance gates
 
 - 死んだ Workflow は journal から回収できる。session limit 等で killed になった run も、完了済み agent の返り値は `~/.claude/projects/<proj>/<session>/subagents/workflows/<runId>/journal.jsonl` に全部残る。ただし journal は agent を id でしか持たず `meta.json` に label が無いので、結果を入力へ戻すには `agent-<id>.jsonl` の最初の user prompt を読んで自分で対応づける ── prompt に slug 等の識別子を必ず入れておくと後で効く。`resumeFromRunId` は同一 session 限定なので、session をまたぐ回収は resume でなく「回収データをファイルへ固定 → agent にそのファイルを読ませる継続 script」を書く形になる。

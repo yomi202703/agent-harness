@@ -64,8 +64,11 @@ Already conforming:
 
 New (first deposit designed under this convention):
 
-- gate verdict (`<vault>/gate-verdict.json`, written by arxiv
-  `scripts/gate.py`): writer/date/ttl_hours/consumer are literal JSON fields;
-  consumer = the loop's P0 pre-cycle / P5 pre-conclusion consult, which surfaces
-  an unexpired verdict as `previous_verdict`; fold rule = overwritten by the
-  next run, expired traces are ignored and regenerated.
+- gate verdict (`<vault>/gate-verdict.json`): writer/date/ttl_hours/consumer are
+  literal JSON fields; consumer = the loop's P0 pre-cycle / P5 pre-conclusion
+  consult, which surfaces an unexpired verdict as `previous_verdict`; fold rule =
+  overwritten by the next run, expired traces are ignored and regenerated. RETIRED
+  as a live mechanism: its writer `scripts/gate.py` went to
+  `skills/arxiv/_dev/archive/loop/` with the unattended loop, and nothing writes
+  these files now (two stale ones survive under `~/research/`). Kept here because
+  the field layout is still the worked example this convention was designed from.
