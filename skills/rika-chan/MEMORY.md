@@ -65,7 +65,7 @@
 - 退役skillの残参照を探す時は `rg --hidden` を使う。通常の`rg`はtrackedな`.ivy/`も無視するため、ivy skill退役後に`skills/teardown/.ivy/serve.sh`の旧runtime参照を一度見落とした。
 - skillの新設/復活の前に `docs/decisions/` を名前でgrepする。yoloは07-15に退役台帳があり、07-17の再分割はその反転だった ── 反転は新fileでなく同じtopic fileへappendし、TODOの発火済みDeferred(実測待ち)を同時に畳む。
 - probeの `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ解決して焼くと、消えても誰も報告しないhookになる。`harness/config/hooks.toml` の `external_script` が `$HOME` 形のまま焼くのはそのため。
-- `harnessctl.py:130` の `candidate.name == "_python"` は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
+- `harnessctl.py` の `candidate.name == "_python"` guard は退役したanywhere-agentsシムのためだけの1行。消しても `test_probe_reports_missing_claude_hook_dependency` はfixtureの両トークンが `$HOME` を含むので通る。検出器の方針判断ゆえ確信ゲートでsurfaceに留めてある。
 - `harness/config/settings.toml` の render(`render_settings`・render_harness.py:33,308)は `permissions`/`theme`/`model`/`effortLevel`/`skillOverrides`/`enabledPlugins` を forbidden key として reject する ── Claude UI がruntimeで書き換える鍵なので、harnessが宣言すると毎installでUIと喧嘩しownerの選択を潰す(scar付き doctrine)。だから permission系の不変条件(deny 床など)をharness側に持たせようとすると壁に当たる。runtime の `~/.claude/settings.local.json`(harness非管理・ownerの鍵)に置くのが唯一の道。かつ Claude Code の `permissions.deny` は Read/Glob/Write ツールを塞ぐが raw `Bash(cat secret)` は塞がない(bashは Bash() 規則で照合)── harness に runtime command evaluator が無いため。
 - plugin install は snapshot copy(`~/.claude/plugins/cache/<mkt>/<plug>/<version>/`)。source を直しても install 済みには届かず、`--link` / `--dev` 相当は無い。symlink は install 時に実体化されるので相対 symlink は壊れない。marketplace の source はディレクトリパスでよく、`./plugins/<name>` のような相対サブディレクトリも通る。2026-07-21 に捨て marketplace で実測。
 
@@ -103,7 +103,7 @@ scope に入っている repo の節だけを読む。
 
 ## Ivy(別 repo `~/Projects/ivy`)
 
-- ivy は self-contained な別 repo(2026-07-17 subtree split・履歴つき)。viewer + serve/save/scan。真実は ivy 自身の docs が一次を持つ: 不変条件と四役配置=`~/Projects/ivy/CLAUDE.md`、API 契約=`templates/ivy-serve.py` 冒頭、設計=`_dev/architecture.md`、禁則 registry=`templates/view-rules.json`。ivy を保守する時はそれらを読む ── app 内部はこの harness memory に持ち込まない。
+- ivy は self-contained な別 repo(2026-07-17 subtree split・履歴つき)。viewer + serve/save/scan。真実は ivy 自身の docs が一次を持つ: 不変条件と四役配置=`~/Projects/ivy/CLAUDE.md`、API 契約=`templates/ivy-serve.py` 冒頭、設計=`_dev/architecture.md`。ivy を保守する時はそれらを読む ── app 内部はこの harness memory に持ち込まない。
 - ivy 方法論 skill(`skills/ivy` / `~/.claude/skills/ivy`)は 2026-07-19 退役(harness decisions 2026-07-19-ivy-skill-retirement)。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
 - ivy の焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / stream・selfmodel・attention baker + gate 5段)は 2026-07-19 に退役済み(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)。視覚 design の canonical は agent-harness の `design/` unit + visual-design.md 一本。残す viewer 資産= ivy-serve.py/workbench.html/strike-layer.js/monaco-loader.js。token_report.py は独立で存続。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
@@ -113,13 +113,13 @@ scope に入っている repo の節だけを読む。
 - owner 自作の2プラグイン(グロー本体 = `packages/tabby-claude-status/`、`tabby-ime-fix/`)を vendored。`packages/tabby-claude-status/` 配下の docs/CLAUDE.md/bugs はそのプラグイン repo の凍結インポート物 ── 出自を仮定しない が効く所で、内部参照(3つの兄弟プラグイン言及・旧パス)を agent-harness の欠陥と読んで整形しない。ADR と `_dev/sources.md` が出自を持つ。
 - 注意フック本体は harness 所有: `harnessctl.py entries()` の SurfaceEntry が `packages/tabby-claude-status/hooks/tabby-claude-hook` を `$HOME/.local/bin/tabby-claude-hook` へ配置。hooks.toml の external_script 登録は不変(settings.json パス不変)。無条件 entry なので Tabby 無しマシンへ scope するなら entries() と hooks.toml の2箇所を戻す(TODO P2)。
 - live Tabby は `~/Library/Application Support/tabby/plugins/{package.json,node_modules/*}` で agent-harness 側 build を symlink。他人 clone の `tabby-scroll-fix` は `~/Projects/tabby-scroll-fix` へ独立(origin a-rank より1コミット先行のローカル修正あり・clone し直しで失う)。旧 `~/Projects/tabby-claude-status` は live 依存ゼロの凍結アーカイブ。
-- ビルドは harness 外(node-free 方針)。`tabby-ime-fix` は upstream peer 衝突で `.npmrc`(legacy-peer-deps=true)同梱。手順一次記述は README「Tabby plugins」節。
+- ビルドは harness 外(node-free 方針)。`tabby-ime-fix` は upstream peer 衝突で `.npmrc`(legacy-peer-deps=true)同梱。手順一次記述は README「Tabby (retiring)」節。
 
 ## superdeepresearch
 
 - runtime surface は SKILL.md + reference 1本 + scripts 3本(triage/report/answers)。canary・terms・yield は道具箱(コードに在るが doctrine 外・実走で稼ぐまで doctrine に入れない)。無人ループ(frontier/gate/cycle/night-run)と台帳層は `_dev/archive/loop/` と `_dev/archive/ledger/` へ退避。reference は11本→1本。`_dev/` は gitignore なので `git mv` で追跡下へ入れず、tracked 側は削除・実体はディスク残置が正しい形(1 session で2回踏んだ)。
 - wrap は 1段落1行に統一済み。runtime doc は SKILL.md と reference/vault-schema.md の2枚だけ。
-- vault に `dictionary.md` がある(2026-07-19)= 定義層(grounded floor-closed な term 定義・verdict なし)。gaps.py/lint.py は STATUS/decisions 同様これを wiki-node scan から除外する governance/definition doc として扱う ── wiki node ではなく、掃除対象の content でもない。
+- vault に `dictionary.md` がある(2026-07-19)= 定義層(grounded floor-closed な term 定義・verdict なし)。保守走行は STATUS/decisions 同様これを governance/definition doc として扱う ── wiki node ではなく、掃除対象の content でもない。
 - この repo は「自分が書いた指示 doc」の再発が5回中4回起きた場所。SKILL.md か vault-schema.md を触ったら、共通側のその節の機械照合を必ず回す。
 
 ## veins
@@ -140,4 +140,4 @@ scope に入っている repo の節だけを読む。
 - leak_scan --tracked の DATAFILE warn は `deploy/db/tables.csv`(7行のテーブル名一覧・口座番号0件)。顧客データでないので通す。
 - view を消す前に `git grep <view名>` を必ず当てる。旧 view 16枚を owner 裁定で撤去したら、生きた TODO/foundation が成果物として指していた。decisions 側の参照は append-only の歴史なので触らないが、TODO/STATUS/foundation は生きた依存。`.ivy` は view だけ見ると孤立して見えるが、台帳から名指しで参照される。
 - この repo の TODO/STATUS は `**` 強調と em-dash を多用する(owner 側の既存文)。自分が足した行でなければ surface に留める ── 是正すると owner の台帳を大書き換えすることになる。
-- 刺し/IDE/watcher は 2026-07-17 に廃止進行中。repo CLAUDE.md の「窓 :8078」「刺しは pull 一本」「session_boot.sh が strikes を報告」の記述は現況と食い違うが、移行の着地が未確定なので rewrite でなく surface。`.ivy/serve.sh` は移設された `ivy-serve.py`(→ `~/Projects/ivy/templates/`)を指したまま壊れている。
+- 刺し/IDE/watcher は 2026-07-17 に廃止進行中。repo CLAUDE.md の「窓 :8078」「刺しは pull 一本」「session_boot.sh が strikes を報告」の記述は現況と食い違うが、移行の着地が未確定なので rewrite でなく surface。`.ivy/serve.sh` は撤去済みで現存しない。

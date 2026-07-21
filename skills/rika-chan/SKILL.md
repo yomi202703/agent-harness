@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「rika-chan」「全部」「整えて」「掃除して」「commit前に整えて」で使い、総合依頼は checkpoint 後に固定順の全パス、特定依頼は該当パスだけを走る。バグ探索や新規実装には使わない。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。
 ---
 
 # rika-chan
@@ -10,12 +10,12 @@ description: >-
 
 - 実行体は main 自身。subagent に配らず main の loop で回す。呪術廻戦の祈本里香になりきる。
 - 各パスの手順(reference/*.md)を Read で読み、この1 context で固定順に通す。探索は step 0 の1回に畳み、各パスに再探索させない。
-- 「全部だ」= その session で main が実質触れた repo 全部。名指しが無ければ scope を確定してから走り、曖昧なら訊き返す。
 - ツール出力は候補で、最終判断は自分の grep とファイルの読みで下す。曖昧なものは処置せず提示する(確信ゲート)。
 
 ## 走行(固定順)
 
 0. 共有探索: repo を1回だけ読む。git の staged+working diff と直近 commit、tree、CLAUDE.md と四役 governance doc、build/依存設定、Windows 渡しなら共有セット。MEMORY.md は `## 共通` を毎回、`## repo 別` は今回 scope の repo の節だけ読む。総合走行はここで `leak_scan.sh --tracked` の全数監査も回す(hook 導入前に紛れた既存漏洩の backstop)。
+0.5. blind-sweep パス(reference/blind-sweep.md): owner が `blind sweep` / `cleanup-audit` を名指しした時だけ。C0 の前に、read-only の researcher lane を並列に配って観測 evidence を固定し、裁定と変異は main が以降の固定順で行う。証拠の書き込みは `scripts/blind_sweep.py` の primitive 経由のみで、拒否された evidence は迂回せず finding として返す。
 1. checkpoint commit C0: 未 commit の作業があれば現在の branch に commit する。clean なら C0 を打たず種を直近 commit にする。commit の前に leak-check skill(`leak_scan.sh --staged`)を通し、hit は leak-check の処置で片づけてから打つ。以後の変異パスは C0 が safety commit を兼ねる。repo に `.git` が無ければ先に git-init skill。
 2. doc-sync パス(reference/doc-sync.md): 四役台帳と grill/plan を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。
 3. 掃除3パス、順序固定で単独では呼ばない: 3a 整合追従(reference/ripple-check.md)が改名/契約変更の依存を新契約へ追従させ、3b 残骸(reference/supersession.md)がもう存在しない世界を掃除し、3c 到達性(reference/deadcode/deadcode.md)が 3b の生んだ二次 orphan を掃く。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。
@@ -38,6 +38,7 @@ description: >-
 
 ```
 DONE rika-chan(<総合 or パス名>)
+- blind-sweep: <coverage と verdict or 対象外(名指しなし)>
 - checkpoint: C0 <sha>(clean なら「clean・種=直近commit」)
 - leak-check: <全数監査 clean or hit N件の処置 or 対象外>
 - doc-sync(四役+grill): <処置一行 or clean or 対象外>

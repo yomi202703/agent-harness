@@ -73,6 +73,24 @@ def record_zero_check(run: RunState, class_id: str, query: str,
     run.put(f"zero_check:{class_id}", "zero_check", payload)
 
 
+def record_vacuous_zero_check(run: RunState) -> None:
+    """Attest that there is nothing to zero-check: no promoted classes exist.
+
+    A quiet run still has to prove its quiet. Without this, a run with no
+    promoted classes could never carry a zero_check node and the DAG order
+    would keep finalization unreachable forever. The attestation is a real
+    check: it re-reads the synthesis and refuses if anything is promoted.
+    """
+    promoted = _promoted(run)
+    if promoted:
+        raise ObservationError(
+            f"vacuous zero-check refused: promoted classes exist: {sorted(promoted)[:3]}")
+    payload = {"class_id": None, "query": "promoted-classes == 0",
+               "scanned": inventory_files(run), "passed": True}
+    reject_clean(payload, "a zero-check")
+    run.put("zero_check:vacuous", "zero_check", payload)
+
+
 def record_closure(run: RunState, resolutions: dict) -> None:
     """Resolve every promoted class exactly once and declare what stays open.
 
