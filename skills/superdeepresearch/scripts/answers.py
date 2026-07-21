@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify judge cards against localized full texts and bake answers.html.
 
-This is the revived full-read layer in its honest form (decisions 2026-07-21):
-every card claim rides with verbatim spans that this script verifies against
+The full-read layer, kept honest by verification: every card claim rides with
+verbatim spans that this script verifies against
 the localized md ── a card with a failed span is rendered as REJECTED, loudly,
 not silently dropped. Measured numbers are grepped mechanically from the md
 (figure + unit sentences), never transcribed by a model. The optional synthesis

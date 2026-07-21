@@ -4,14 +4,12 @@
 Deterministic rendering only: everything on the page comes from recs.json,
 verdicts.json, canaries.json and the vault STATUS criterion. No model sits in
 this path, and the renderer adds no claims -- the one-line `why` strings are the
-checked verdict artifact, reproduced verbatim. The summarize/synthesis layer
-stays retired (decisions 2026-07-20: one wrong ledger line passed every
-mechanical check; 28% of accurate lines answered nothing).
+checked verdict artifact, reproduced verbatim. Never add a narration layer here;
+narration belongs to the owner-triggered answers layer.
 
 The page is also the reaction instrument: per-row 読む/違う marks and per-section
 discards, kept in localStorage, exported as a text blob the next criterion fold
-can eat. Reactions are the observation channel the criterion loop now runs on
-(decisions 2026-07-21: observation, not interrogation).
+can eat.
 
     report.py VAULT_DIR [--recs recs.json] [--verdicts verdicts.json]
               [--canaries batches/canaries.json] [--blocks blocks.json]
