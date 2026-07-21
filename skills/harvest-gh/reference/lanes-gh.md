@@ -4,7 +4,7 @@ The core's stage 2, specialized for git. Deep-read only the surfaces `classify.m
 
 Flagged and dispatched are two different counts. The core binds the gap: every flagged surface gets a lane or a logged reason, budget is a legal reason, unread merit is not, and a partial pass says so in the brief. Read that rule there; do not re-derive it here.
 
-Read the actual artifact, never a doc or the README. When a behavior only shows at runtime (a flush race, a lock recovery path, a migration), clone and run the repo to observe it ── static reading alone under-reports (core rule).
+Read the actual artifact, never a doc or the README. When a behavior only shows at runtime (a flush race, a lock recovery path, a migration), static reading under-reports ── but you reach this stage only on a CLEAR stage-0 verdict, and running the repo stays bound by the core's execution rule: the studied surface only, never `npm install` / `make install` / the donor's own installer, sandboxed, no owner credentials in reach. Do not run a repo you have not screened.
 
 ## The four git evidence layers (github's value over generic RE)
 

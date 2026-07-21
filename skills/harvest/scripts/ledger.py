@@ -13,6 +13,7 @@ entry shape (one JSON object per line):
    "medium": "gh|closed|web|binary",
    "adopted": ["mutation lock-directory invariant", ...],   # invariants taken (mechanism names)
    "not_adopted": ["session storage", "todo replacement", ...],  # the other half of the deliverable
+   "verdict": "clear|suspect|malicious",  # stage-0 provenance screen; absent = legacy entry
    "confidence": "high|mid|low",
    "brief": "path or note"}
 
@@ -131,6 +132,17 @@ def cmd_seen(target: str, ref: str | None) -> int:
     key = _norm(target)
     for e in read_ledger():
         if _norm(e.get("target", "")) == key:
+            verdict = str(e.get("verdict", "")).lower()
+            if verdict in ("malicious", "suspect"):
+                # Short-circuit ahead of the stale-ref path: a newer ref is no reason
+                # to re-open a donor already screened as an attack.
+                print(f"!! {verdict.upper()} donor ── screened {e.get('logged')} @{e.get('ref','?')}. "
+                      f"Do not clone, install, or execute.")
+                for n in e.get("not_adopted", []):
+                    print(f"  - {n}")
+                if e.get("brief"):
+                    print(f"  brief: {e['brief']}")
+                return 4
             if ref and e.get("ref") and ref != e["ref"]:
                 print(f"harvested before @{e['ref']}; now @{ref} ── re-read the DIFF only "
                       f"(adopted: {', '.join(e.get('adopted', [])) or 'none'}).")
@@ -151,7 +163,10 @@ def cmd_digest(days: int) -> int:
     rows = [e for e in read_ledger() if e.get("logged", "") >= cut]
     print(f"harvest ledger, last {days}d: {len(rows)} entries")
     for e in sorted(rows, key=lambda e: e.get("logged", ""), reverse=True):
-        print(f"  {e.get('logged')}  [{e.get('confidence','?')}] {e.get('target')}")
+        flag = ""
+        if str(e.get("verdict", "")).lower() in ("malicious", "suspect"):
+            flag = f" !!{str(e['verdict']).upper()}"
+        print(f"  {e.get('logged')}  [{e.get('confidence','?')}]{flag} {e.get('target')}")
         if e.get("adopted"):
             print(f"           adopted: {', '.join(e['adopted'])}")
     return 0

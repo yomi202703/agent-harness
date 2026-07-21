@@ -26,7 +26,8 @@ The owner clones and pries open systems constantly and asks "what can I take?". 
 ## Non-negotiables
 
 - Proposal only. Never auto-edit the owner's skills, CLAUDE.md, or config. The brief proposes; the owner enacts.
-- Ground in the artifact. Never conclude from a README (human-facing marketing) or a secondary summary (including a prior decision doc). Read the real code / DB / traffic; run it when a behavior only shows at runtime.
+- Screen before you read. Every donor clears the stage-0 provenance and payload gate in re-core.md before any deep lane is dispatched. A MALICIOUS or unresolved-SUSPECT verdict ends the harvest: no lanes, no execution, a rejection brief, and the owner told immediately.
+- Ground in the artifact. Never conclude from a README (human-facing marketing) or a secondary summary (including a prior decision doc). Read the real code / DB / traffic; run it only under the stage-0 verdict and sandbox conditions in re-core.md, never via the donor's own install path.
 - Closed-system seam-finding applies to systems the owner runs or is authorized against. Do not extend it to defeating a third party's protections ── the technique being identical does not move that line.
 - The ledger (`scripts/ledger.py`, `~/.claude/harvest-lib/ledger.jsonl`) is a state-lane trace (deposit/sense/decay), separate from the permanent decisions ledger. Do not conflate them.
 - Adopt invariants, not vendored code. Do not add a dependency / vendor tree / runtime install to the harness by default.

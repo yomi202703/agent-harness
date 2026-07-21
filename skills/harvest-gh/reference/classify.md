@@ -2,6 +2,16 @@
 
 The core's stage 1: read only the skeleton, emit a surface map, judge no merit. This doc says what "the skeleton" is for a git repo, and what the map looks like. Model = sonnet (cheap); this stage does not read the actual mechanisms, only locates them.
 
+## Stage 0 comes first
+
+The core's provenance and payload screen (`re-core.md`) is blocking and runs before this stage. Do not classify, and do not dispatch, until it returns CLEAR. The same `git ls-files` listing that opens this stage is also stage 0's payload inventory ── read it for foreign artifacts before you read it for structure.
+
+Git makes stage 0's tier-2 and tier-3 checks sharp, so run them here with real commands. Tier order still binds: the payload/hook/concealment sweep runs on every donor, and lineage fires the moment that sweep flags something.
+
+- Lineage. Compare the donor's claimed identity against where you cloned it: `package.json` `repository`/`name`, LICENSE holder, README links. On a mismatch, fetch the real upstream and diff ── `gh api "repos/<upstream>/git/trees/HEAD?recursive=1" --jq '.tree[].path'` against `git ls-files`, and pull any shared entry point (`gh api "repos/<upstream>/contents/<path>" --jq .content | base64 -d`) to diff its body. Additions the upstream does not have ARE the attack surface; that diff outranks everything else in the tree. Note that a republished copy is often not a GitHub fork (`fork:false`, `parent:null` via `gh api repos/<owner>/<name>`), precisely so the lineage does not render in the UI.
+- Which side is the copy. Decide from development history, never from `created_at` or star count (a project may have recreated its repo, and stars are purchasable). `git log --format='%h %an %ad %s' --date=iso` plus `git log --format= --name-only | sort | uniq -c | sort -rn`: the authentic side shows content accreting across many commits, the copy shows the tree arriving whole. Run it on both sides before naming a direction.
+- Distribution shape. `gh api repos/<owner>/<name> --jq '{created_at,stargazers_count,fork}'`. A tree that arrived in one bulk "Add files via upload" commit has no development history to mine, which is itself the finding: the commit-scar evidence layer this skill depends on does not exist. A young repo carrying a high endorsement count was boosted, not adopted. Weighting only ── this bullet never decides alone.
+
 ## Never classify from the README
 
 A README is human-facing marketing: the layer the authors built to persuade, not the layer that runs. Classifying a repo from its README reads the wrong layer and inherits the authors' framing of what matters. The README may point you at a surface ("see the storage engine"), but it is never the evidence ── the evidence is the code, the schema, the test, the diff. Treat any claim the README makes as a lead to verify against the tree, not a fact.
