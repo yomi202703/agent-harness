@@ -421,6 +421,15 @@ class RunState:
         missing = [k for k in KIND_ORDER if k not in present]
         if missing:
             raise DagViolation(f"cannot finalize: no {missing} evidence")
+        for name, node in doc["nodes"].items():
+            # A closure that declares open classes is valid evidence, but the
+            # global verdict may not be produced over it. Symmetric with the
+            # zero_check `passed` semantic: the generic machine knows one
+            # field's meaning per kind, nothing more.
+            if node["kind"] == "closure" and node["payload"].get("open"):
+                raise DagViolation(
+                    f"cannot finalize: {name!r} declares open classes "
+                    f"{node['payload']['open'][:3]}")
         verdict = {
             "clean": True,
             "run_id": self.run_id,

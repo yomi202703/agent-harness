@@ -43,12 +43,15 @@ class ObservationError(EvidenceError):
     """Contract violation in the observation layer. Fail-closed, never repair."""
 
 
-def _reject_clean(payload: dict, where: str) -> None:
+def reject_clean(payload: dict, where: str) -> None:
     blob = json.dumps(payload, ensure_ascii=False)
     if _CLEAN_WORD.search(blob):
         raise ObservationError(
             f"{where} may not use the word 'clean'; that verdict belongs to finalization only"
         )
+
+
+_reject_clean = reject_clean
 
 
 def inventory_files(run: RunState) -> list[str]:
