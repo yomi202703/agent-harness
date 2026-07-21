@@ -394,6 +394,12 @@ class RunState:
             k: v for k, v in doc["nodes"].items() if kind is None or v["kind"] == kind
         }
 
+    def manifest(self) -> dict:
+        """The frozen snapshot, through the same validated load as every read."""
+        doc = self._load()
+        return {"manifest_hash": doc["snapshot"]["manifest_hash"],
+                "entries": dict(doc["snapshot"]["entries"])}
+
     def finalize(self) -> dict:
         """G5: the only place the word clean may be produced.
 
