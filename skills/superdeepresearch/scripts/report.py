@@ -13,7 +13,13 @@ can eat.
 
     report.py VAULT_DIR [--recs recs.json] [--verdicts verdicts.json]
               [--canaries batches/canaries.json] [--blocks blocks.json]
+              [--manifest manifest.json]
               [--window "2026-07-01..21"] [--out report.html]
+
+--manifest is `trawl.py enumerate --manifest` output: it supplies the dead-arm
+section and the effective window, and replaces the declared --window when
+present. Optional, but a path that is passed and does not resolve is an error,
+never a silent fallback.
 
 blocks.json (optional) names the labeled sections beyond the automatic two:
     {"sections": [{"label": "...", "ids": ["2607.00001", ...]}, ...]}
@@ -180,6 +186,8 @@ def main():
     ap.add_argument("--verdicts", default="verdicts.json")
     ap.add_argument("--canaries", default="")
     ap.add_argument("--blocks", default="")
+    ap.add_argument("--manifest", default="",
+                    help="trawl enumerate --manifest output: dead arms and the effective window")
     ap.add_argument("--window", default="")
     ap.add_argument("--out", default="report.html")
     a = ap.parse_args()
@@ -188,6 +196,23 @@ def main():
 
     recs_list = json.load(open(os.path.join(v, a.recs), encoding="utf-8"))
     recs = {r["id"]: r for r in recs_list}
+
+    # An explicitly-passed --manifest MUST resolve. Gating the load on exists()
+    # made a typo'd or missing path render a page byte-indistinguishable from a
+    # correct no-manifest run: declared window, no dead-arm section, same proof
+    # line. A check that cannot fail is the defect this pipeline exists to catch,
+    # so the flag either produces its evidence or stops the run. Omitting the flag
+    # stays silent and optional.
+    manifest = {}
+    if a.manifest:
+        mpath = os.path.join(v, a.manifest)
+        if not os.path.exists(mpath):
+            raise SystemExit(
+                "report.py: --manifest %s does not resolve (looked at %s).\n"
+                "  Run `trawl.py enumerate --manifest manifest.json` first, or drop\n"
+                "  the flag to render without the coverage trail." % (a.manifest, mpath))
+        manifest = json.load(open(mpath, encoding="utf-8"))
+
     verdicts = json.load(open(os.path.join(v, a.verdicts), encoding="utf-8"))
     if isinstance(verdicts, dict):
         verdicts = verdicts.get("verdicts", [])
@@ -231,9 +256,28 @@ def main():
                                  "".join(row(recs[i], first[i]["why"] if i in first else "") for i in ids),
                                  len(ids), True))
 
+    # An arm that matched nothing and an arm that is broken are indistinguishable
+    # everywhere else. Three of 26 predicates on a real run returned zero over 21
+    # days, one of them named for the criterion's own subject.
+    dead = manifest.get("dead_predicates") or []
+    if dead:
+        hits = manifest.get("predicate_hits") or {}
+        rows = "".join(
+            "<li><code>%s</code> · %d 件</li>" % (esc(p), hits.get(p, 0))
+            for p in dead)
+        parts.append(
+            '<h2>空の述語 <span class="count">照合 0 件 · 述語が壊れている可能性</span></h2>'
+            "<ul>%s</ul>" % rows)
+
     n_total = len(recs)
     trail = "%d 件を判定 → 本体 %d + 境界 %d + 未決 %d" % (
         n_total, len(core), len(bound), sum(len(b["ids"]) for b in blocks))
+
+    window_label = a.window
+    if manifest.get("effective_until"):
+        # The declared window is not the swept window: arxiv had not announced
+        # the trailing days when the sweep ran.
+        window_label = "%s..%s" % (manifest.get("since", ""), manifest["effective_until"])
 
     doc = (
         "<!doctype html><html lang=ja><head><meta charset=utf-8>"
@@ -250,7 +294,7 @@ def main():
         "%s"
         "</main><script>%s</script></body></html>"
         % (esc(name), CSS_JS, esc(name), esc(name),
-           esc(a.window) if a.window else "", trail, canary_note,
+           esc(window_label) if window_label else "", trail, canary_note,
            esc(criterion_of(os.path.join(v, "STATUS.md"))),
            "".join(parts), JS)
     )
