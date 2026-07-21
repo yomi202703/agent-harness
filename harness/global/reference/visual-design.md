@@ -191,6 +191,33 @@ survived every revision in a different costume, and one is about the gate rather
   do not conclude anything about a region that never entered the image. This is a limit of the
   instrument, not a finding about the view.
 
+### From gating a dense reference view (2026-07-22)
+Three blind passes on a capability-map view (`~/Projects/ivy/.ivy/agent-swarm-capability-map-20260722.html`).
+Both lines below were fixed between passes and the fix was confirmed by the next pass, so
+they are mechanism findings rather than one-off corrections.
+
+- Do not let a table of uniformly-styled rows stand as a reference region. The first pass
+  reported "uniform grey with no weight differentiation between its rows or leading column,
+  so it flattens into a grey field where the eye has no first cell" ── a table costs nearly
+  as much to read as prose already, and with no entry point it costs more. -> Replace by
+  giving the LEADING COLUMN a fill and heavier ink than the body cells, and the header row a
+  fill plus full ink. The next pass reported unprompted that "its first column is shaded a
+  distinct grey and carries visibly heavier, shorter text, so the row entry point survives
+  the blur ── you can count rows and enter at the left. It does not flatten."
+- Do not render a table of contents in the page's link colour. A TOC is a dozen-plus lines
+  of the accent stacked in a panel, which makes it the only saturated mass on a reading
+  surface; the second pass reported it "pulls the eye off the headline without offering a way
+  in" and "drags the eye past the lede". The general saturated-colour line already covers the
+  principle, but the TOC is the case where the default styling produces the violation without
+  anyone choosing it. -> Replace with ink-coloured entries and put the accent on hover/focus
+  only, keeping the accent for the kicker and for links inside body prose. The third pass
+  then reported "no colour theft".
+- Scoring note that saved a revision: "nothing inside either block is emphasised over
+  anything else" is a TRUE READING for a flat peer set (a list of same-rank sections, a
+  comparison of same-rank entities) and a defect only where a hierarchy was intended. This is
+  the install-pipeline scoring rule reproducing on a different genre; declare the intent first
+  and score against it rather than fixing the report at face value.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.
