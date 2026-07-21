@@ -311,13 +311,23 @@ def render_settings(context: RenderContext) -> dict[str, Any]:
             "hooks.toml owns the hooks key; declaring it here would delete the "
             "merged hook tree, including groups belonging to other projects"
         )
-    # Emptiness is how a key says it must be absent, and only a table can be
-    # empty without also being a value: `false` and `0` would read as removal
-    # of the key they meant to set. Declaring a scalar needs a spelling for
-    # absent that does not collide with the value, which is a design decision.
-    scalar = [key for key, value in declared.items() if not isinstance(value, dict)]
-    if scalar:
-        raise ValueError(f"declared settings keys must be tables: {sorted(scalar)}")
+    # Emptiness is how a key says it must be absent, and merge_settings spells
+    # that with falsiness: a falsy declared value pops the key rather than
+    # setting it. So `false` and `0` cannot be declared at all ── they would
+    # read as removal of the very key they meant to set, and the collision is
+    # in the merge, not the syntax. A truthy scalar has no such ambiguity and
+    # is taken as the whole value, exactly like a non-empty table.
+    unsettable = [
+        key
+        for key, value in declared.items()
+        if not isinstance(value, dict) and not value
+    ]
+    if unsettable:
+        raise ValueError(
+            "a falsy scalar cannot be declared, because merge_settings reads it "
+            f"as removal of the key: {sorted(unsettable)}. Express the intent as "
+            "an empty table if the key must be absent, or leave it undeclared."
+        )
     return interpolate(declared, context.values)
 
 

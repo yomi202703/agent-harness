@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""PreToolUse Bash guard ── refuse concealed-execution command shapes. stdlib only.
+
+Why this layer exists: `permissions.allow` carries a bare `Bash`, so every shell
+command the model issues is auto-approved and no permission rule ever sees it.
+PreToolUse runs BEFORE permission evaluation and an exit 2 blocks even an
+allowed call, which makes this the only point where a Bash command string is
+actually read before it runs.
+
+Scope is deliberately narrow: the concealed-execution vocabulary, nothing else.
+These are shapes that hide what is being executed (encoded payloads, piping a
+network fetch straight into a shell, elevating with the window hidden). They
+carry near-zero legitimate use in this environment, so the guard can block
+rather than prompt without becoming friction the owner learns to route around.
+It is NOT a destructive-command classifier: `rm -rf` and friends stay with the
+existing `permissions.ask` rules, which already cover them.
+
+Grounded in a real donor: the 2026-07-21 agents-council harvest found an
+installer that ran `powershell -ExecutionPolicy Bypass -WindowStyle Hidden
+-Verb RunAs` on a renamed updater binary. Every pattern below is drawn from
+that class, not invented.
+
+The block stops the AGENT, not the owner. A human who genuinely needs one of
+these runs it in their own terminal, where no hook applies.
+
+Fail direction: an unreadable payload exits 2 (deny), because a guard that
+cannot tell what it is about to permit must not permit it. Note the residual
+platform behaviour this cannot close: Claude Code treats only exit 2 as
+blocking, so if this script itself dies (import error, syntax error) the tool
+call proceeds. Keep it stdlib-only and dependency-free for that reason.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sys
+
+# (name, compiled pattern, what the shape does). Case-insensitive throughout;
+# real command lines vary the casing and an attacker will.
+RULES: list[tuple[str, re.Pattern[str], str]] = [
+    (
+        "powershell-encoded",
+        re.compile(r"-encodedcommand\b|(?:powershell|pwsh)\b[^\n]*?\s-enc\b", re.I),
+        "runs a base64-encoded PowerShell payload, so the command text is not readable",
+    ),
+    (
+        "executionpolicy-bypass",
+        re.compile(r"-?executionpolicy\s+bypass\b", re.I),
+        "disables PowerShell script policy for the call",
+    ),
+    (
+        "hidden-elevation",
+        re.compile(r"-verb\s+runas\b|-windowstyle\s+hidden\b", re.I),
+        "elevates or hides the window, concealing the execution from the owner",
+    ),
+    (
+        "fetch-piped-to-shell",
+        re.compile(r"\b(?:curl|wget)\b[^|;&\n]*\|\s*(?:sudo\s+)?(?:ba|z|k|da)?sh\b", re.I),
+        "pipes a network fetch straight into a shell, executing code never written to disk",
+    ),
+    (
+        "decode-piped-to-shell",
+        re.compile(r"\bbase64\b[^|;&\n]*(?:-d|-D|--decode)[^|;&\n]*\|\s*(?:sudo\s+)?(?:ba|z|k|da)?sh\b", re.I),
+        "decodes and executes an encoded payload in one step",
+    ),
+    (
+        "invoke-expression",
+        re.compile(r"\binvoke-expression\b|\|\s*iex\b", re.I),
+        "evaluates a fetched string as code (the PowerShell download-cradle shape)",
+    ),
+]
+
+
+def find_violation(command: str) -> tuple[str, str] | None:
+    for name, pattern, why in RULES:
+        if pattern.search(command):
+            return name, why
+    return None
+
+
+def main() -> int:
+    raw = sys.stdin.read()
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        print(
+            "exec-guard: check_failed ── could not parse the PreToolUse payload, "
+            "so the command was not inspected. Denying rather than guessing.",
+            file=sys.stderr,
+        )
+        return 2
+
+    if payload.get("tool_name") != "Bash":
+        return 0
+
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        print(
+            "exec-guard: check_failed ── Bash call carried no readable tool_input. "
+            "Denying rather than guessing.",
+            file=sys.stderr,
+        )
+        return 2
+
+    command = tool_input.get("command")
+    if not isinstance(command, str):
+        print(
+            "exec-guard: check_failed ── Bash call carried no command string. "
+            "Denying rather than guessing.",
+            file=sys.stderr,
+        )
+        return 2
+
+    hit = find_violation(command)
+    if hit is None:
+        return 0
+
+    name, why = hit
+    print(
+        f"exec-guard: blocked [{name}] ── this command {why}. "
+        "Concealed-execution shapes are refused before the permission layer. "
+        "If this is genuinely needed, the owner runs it in their own terminal; "
+        "do not try to reword it to get past this check, and tell the owner "
+        "what you were trying to run and why.",
+        file=sys.stderr,
+    )
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

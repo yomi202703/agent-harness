@@ -16,6 +16,22 @@ version = 1
 # declaration here runs after that merge and would erase it.
 # A key looking similar to these two is not a reason.
 
+# Top-level keys must stay ABOVE [env]: TOML binds every bare key after a table
+# header into that table, so a declaration placed below would render as a
+# process environment variable rather than a settings key. Caught by
+# test_env_is_declared_and_carries_nothing, which is the reason to keep it.
+
+# A SKILL.md may carry `!`-prefixed shell lines, which Claude executes while
+# loading the file, before the model sees any of its content and without a
+# permission prompt. That makes an installed third-party skill a code-execution
+# surface that neither the permission layer nor the PreToolUse guard can see.
+# Declared true because a tree-wide sweep found the owner's own skills use the
+# feature nowhere, so the capability is pure attack surface here. If a skill
+# ever legitimately needs it, this line is the one place to reconsider, and
+# reconsidering it means accepting that every installed skill regains the
+# capability, not just the one that asked.
+disableSkillShellExecution = true
+
 # Empty on purpose, and empty means the key must be absent. Claude injects this
 # table into every session's process environment, so an entry here silently
 # overrides the owner's own settings. An external bootstrap wrote

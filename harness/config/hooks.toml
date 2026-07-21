@@ -33,6 +33,24 @@ claude_events = ["SessionStart"]
 codex_events = ["SessionStart"]
 default_timeout = 5
 
+# Concealed-execution refusal on every Bash call. This is the only layer that
+# reads a command string before it runs: permissions.allow carries a bare
+# `Bash`, so no permission rule ever sees one, and PreToolUse is evaluated
+# before permissions and can block what an allow rule would pass. Scope is the
+# concealed-execution vocabulary only (encoded payloads, fetch-piped-to-shell,
+# hidden elevation); destructive commands stay with the existing
+# permissions.ask rules. Claude only: codex was not verified to carry
+# PreToolUse. Grounded in the 2026-07-21 agents-council harvest.
+[[hooks]]
+id = "exec-guard"
+script = "harness/hooks/exec_guard.py"
+claude_events = ["PreToolUse"]
+codex_events = []
+default_timeout = 5
+
+[hooks.matchers]
+PreToolUse = "Bash"
+
 # Tabby workspace attention indicator. The script belongs to the
 # tabby-claude-status repo and only ever lives in $HOME, so it is external:
 # this harness declares the registration, not the code. Declared here because

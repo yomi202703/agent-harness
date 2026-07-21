@@ -221,6 +221,32 @@ class RenderHarnessTest(unittest.TestCase):
                 )
         self.assertIn("enabledPlugins", str(caught.exception))
 
+    def test_truthy_scalar_setting_is_declarable(self):
+        # disableSkillShellExecution is a boolean, not a table, and it has to be
+        # declarable: `!`-lines in a SKILL.md execute at load time, before the
+        # model reads the file and outside both the permission layer and the
+        # PreToolUse guard, so the harness has to own the switch that closes it.
+        with tempfile.TemporaryDirectory() as temporary:
+            settings = render_settings_declaring(
+                Path(temporary), "version = 1\ndisableSkillShellExecution = true\n"
+            )
+        self.assertIs(settings["disableSkillShellExecution"], True)
+
+    def test_falsy_scalar_setting_is_rejected(self):
+        # The collision lives in merge_settings, not in the syntax: it spells
+        # "must be absent" as falsiness and pops the key, so `= false` would
+        # delete the very key it meant to set. There is no spelling that tells
+        # the two apart, so the declaration is refused rather than silently
+        # meaning the opposite of what it reads as.
+        for declaration in (
+            "version = 1\ndisableSkillShellExecution = false\n",
+            "version = 1\nsomeCount = 0\n",
+        ):
+            with tempfile.TemporaryDirectory() as temporary:
+                with self.assertRaises(ValueError) as caught:
+                    render_settings_declaring(Path(temporary), declaration)
+            self.assertIn("falsy scalar", str(caught.exception))
+
     def test_secret_scanner_rejects_known_token_shapes(self):
         token_fixture = "sk-FAKE"  # leak-ok: synthetic detector fixture
         self.assertTrue(render_harness.contains_secret(token_fixture))
