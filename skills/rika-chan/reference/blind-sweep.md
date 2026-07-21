@@ -1,6 +1,6 @@
 # blind-sweep pass (parallel read-only observation)
 
-Loaded by rika-chan only when the owner names `blind sweep` or `cleanup-audit`. Runs before C0: the target must be observed as it is, not as the checkpoint made it. Main is the only controller; lanes are read-only researchers; every adjudication and every mutation stays in main's existing fixed order after this pass returns.
+Loaded on every broad rika-chan run by default (the owner may explicitly skip it), and on a narrow run only when the owner names `blind sweep` or `cleanup-audit`. Runs before C0: the target must be observed as it is, not as the checkpoint made it. Main is the only controller; lanes are read-only researchers; every adjudication and every mutation stays in main's existing fixed order after this pass returns.
 
 ## Contract (owned by the primitives, not this doc)
 `scripts/blind_sweep.py` is a thin CLI over `evidence_state` / `observation_dag` / `class_closure`. Every refusal comes from the primitives; do not work around one ── a refusal is a finding about the run. State lives outside the target (`~/.local/state/agent-harness/blind-sweep/<run-id>/`); never under the target worktree or its git directory.
