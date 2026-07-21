@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Extract one phase's full text from a grill-plan implementation plan into a
+# file the worker reads in one call, so the phase text never has to be pasted
+# through main's context.
+#
+# Matches the grill-plan heading shape `### Phase N: <name>`, and also accepts
+# `Task N` so plans written in the donor's shape still work. Fence-aware, so a
+# heading inside a code block does not start or end a phase.
+#
+# Usage: task-brief PLAN_FILE PHASE_NUMBER [OUTFILE]
+# Default OUTFILE: <repo-root>/.orchestrate/phase-<N>-brief.md
+set -euo pipefail
+
+if [ $# -lt 2 ] || [ $# -gt 3 ]; then
+  echo "usage: task-brief PLAN_FILE PHASE_NUMBER [OUTFILE]" >&2
+  exit 2
+fi
+
+plan=$1
+n=$2
+[ -f "$plan" ] || { echo "no such plan file: $plan" >&2; exit 2; }
+
+if [ $# -eq 3 ]; then
+  out=$3
+else
+  dir=$("$(cd "$(dirname "$0")" && pwd)/run-workspace")
+  out="$dir/phase-${n}-brief.md"
+fi
+
+awk -v n="$n" '
+  /^```/ { infence = !infence }
+  !infence && /^#+[ \t]+(Phase|Task|段階)[ \t]*[0-9]+/ {
+    inphase = ($0 ~ ("^#+[ \t]+(Phase|Task|段階)[ \t]*" n "([^0-9]|$)"))
+  }
+  inphase { print }
+' "$plan" > "$out"
+
+if [ ! -s "$out" ]; then
+  echo "phase ${n} not found in ${plan} (no heading matching 'Phase ${n}')" >&2
+  exit 3
+fi
+
+echo "wrote ${out}: $(wc -l < "$out" | tr -d ' ') lines"

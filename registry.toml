@@ -1,5 +1,5 @@
 version = 1
-protected_runtime_paths = ["_dev", "scripts/.venv", "reference/.leak-denylist", "local_defaults.json"]
+protected_runtime_paths = ["_dev", "scripts/.venv", "reference/.leak-denylist", ".leak-denylist", "local_defaults.json"]
 
 [targets.claude]
 root = "~/.claude/skills"
@@ -42,6 +42,10 @@ targets = ["claude", "codex"]
 
 [skills.grill]
 source = "skills/grill"
+targets = ["claude", "codex"]
+
+[skills.grill-plan]
+source = "skills/grill-plan"
 targets = ["claude", "codex"]
 
 [skills.harvest]
@@ -130,4 +134,20 @@ targets = ["claude", "codex"]
 
 [skills.zeitgeist]
 source = "skills/zeitgeist"
+targets = ["claude", "codex"]
+
+[skills.git-init]
+source = "skills/git-init"
+targets = ["claude", "codex"]
+
+[skills.history-rewrite]
+source = "skills/history-rewrite"
+targets = ["claude", "codex"]
+
+[skills.leak-check]
+source = "skills/leak-check"
+targets = ["claude", "codex"]
+
+[skills.windows-share]
+source = "skills/windows-share"
 targets = ["claude", "codex"]

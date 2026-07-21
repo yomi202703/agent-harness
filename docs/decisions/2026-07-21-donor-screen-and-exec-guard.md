@@ -88,6 +88,13 @@
   check and to report to the owner instead, which is pinned by a test. A guard
   whose message reads as an obstacle teaches evasion.
 
+## Not pursued
+
+- Harvesting the legitimate upstream `team-attention/agent-council` for the
+  job-directory fan-out mechanism the clone wrapped. Owner declined the same
+  day, so it is recorded here and carries no TODO entry. The mechanism remains
+  unevaluated, which is a statement about coverage rather than about merit.
+
 ## What the work surfaced about the harness itself
 
 - The first placement of `disableSkillShellExecution` landed inside `[env]`,

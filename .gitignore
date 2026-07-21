@@ -7,6 +7,7 @@ __pycache__/
 /skills/*/_dev/
 /skills/*/scripts/.venv/
 /skills/*/reference/.leak-denylist
+/skills/leak-check/.leak-denylist
 /skills/*/local_defaults.json
 packages/tabby-claude-status/**/node_modules/
 packages/tabby-claude-status/**/dist/

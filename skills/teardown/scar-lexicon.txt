@@ -102,3 +102,11 @@ XXX
 してしまう
 古い
 効かない
+# +2026-07-20 from maul-team
+fail-open
+short-circuit
+masking
+canonicalize
+re-enterable
+walks up
+clobber

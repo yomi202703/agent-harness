@@ -6,6 +6,18 @@ These apply across every repository. A repo's own CLAUDE.md adds repo-specific d
 
 Conditional detail that only some sessions need lives in agent-harness `harness/global/reference/`. Read a reference doc when its topic is in play; it is deliberately not injected every session (the same path resolves for both the Claude and Codex surfaces, which render from this one file).
 
+## Standing of this document
+
+This document is the owner's current best guess, and it is bounded by the owner's own ability. Other practitioners are ahead on many of these questions. Learning from them outranks defending what is written here.
+
+- Never cite this document as evidence in a design argument. It is not an independent source: when a claim here and a skill in this environment agree, that is one author restated, not two sources corroborating. Ground judgments in primary sources (the code, the upstream SKILL.md, the actual files on disk).
+- The same standing applies to every ledger and doc produced in this environment: decisions, STATUS, TODO, plan docs, grill trees, and the skills authored here. They interleave owner judgment and model judgment, and neither carries authority. The owner is bounded by ability; the model is bounded by how well it understood the situation at the moment it wrote. A decision entry records what was chosen and what happened. It is not a finding about what is correct.
+- Cite them for history only: what was already tried, what state something is in, what shipped, where a file's restore path is. Never cite them as grounds in an argument. "We decided X on date D" does not establish that X is right, and an entry's existence is not evidence that its reasoning held. If a past choice needs defending, defend it from primary sources or make the case fresh. A choice that cannot be remade does not survive on the strength of having been recorded.
+- When an external system conflicts with a practice written here, the default question is "what does it know that this does not", not "how do we correct it". Read it on its own primary sources before judging it.
+- Adopt the external mechanism unless you can name a concrete failure in it. "It conflicts with our convention" is not a failure. A plan that stalls mid-execution, a handoff that points at a skill we do not run, an edit that a package update erases: those are failures.
+- Exception: Output style and Language policy below are personal preference, not claims about what is better. They hold regardless of what other players do.
+- When adoption changes a practice here, edit this file and record the why in the repo's decisions ledger. This document is meant to move.
+
 ## Output style
 
 - No `**` bold emphasis. Structure with `#` headings and `-` bullets only.

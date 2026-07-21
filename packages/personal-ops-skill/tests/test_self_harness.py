@@ -172,6 +172,10 @@ class SelfHarnessTests(unittest.TestCase):
         self.assertFalse(result["emit"])
         fake.process.assert_not_called()
 
+    def test_deliver_next_default_root_follows_resolved_script(self):
+        args = HARNESS.build_parser().parse_args(["deliver-next"])
+        self.assertEqual(str(HARNESS.repo_root()), args.canonical_root)
+
     def test_missed_trigger_and_fulfillment_are_distinct(self):
         base = {
             "schema": HARNESS.SCHEMA_TURN,
