@@ -1,5 +1,5 @@
 #!/bin/sh
-# rika-chan leak-check ── pre-push hook。push される差分に PII/secret/実データが無いか最終検査。
+# leak-check ── pre-push hook。push される差分に PII/secret/実データが無いか最終検査。
 # 漏洩の本質は「remote に何が届くか」── feature branch に commit 済みで pre-commit を
 # すり抜けた分も、公開の直前でここが止める(今回の client データ漏洩はこの経路で起きた)。
 # 導入: .git/hooks/pre-push に置く(cp+chmod)か core.hooksPath で。迂回: git push --no-verify
@@ -8,10 +8,22 @@
 
 SCAN=""
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
-for cand in "$top/skills/rika-chan/reference/leak_scan.sh" "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
+here="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
+for cand in \
+  "$here/leak_scan.sh" \
+  "$top/skills/leak-check/leak_scan.sh" \
+  "$HOME/.claude/skills/leak-check/leak_scan.sh" \
+  "$top/skills/rika-chan/reference/leak_scan.sh" \
+  "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
-[ -z "$SCAN" ] && { echo "leak-check(push): leak_scan.sh 不在 ── skip"; exit 0; }
+# scanner 不在は「clean」ではない ── remote に届く直前の backstop を skip で通さない。
+[ -z "$SCAN" ] && {
+  echo "leak-check(push): leak_scan.sh 不在 ── push を中止(検査できない = 安全ではない)"
+  echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
+  echo "  緊急で通す時のみ: git push --no-verify"
+  exit 1
+}
 
 z40="0000000000000000000000000000000000000000"
 flist="$(mktemp)"

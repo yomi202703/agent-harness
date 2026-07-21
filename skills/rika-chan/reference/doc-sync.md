@@ -13,15 +13,9 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 - archive: untouched (frozen history).
 
 ## grill fold
-- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the grill skill (its reference/plan.md "settle"); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read grill's reference/plan.md for the plan shape and the settle→archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
+- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the `grill-plan` skill (its "Output" section); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read `skills/grill-plan/SKILL.md` for the plan shape and the settle-to-archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
 - A grill tree with open questions is left as-is. Do not fold an undecided tree, and do not answer its questions here (that is grill's forge, and owner-facing questions wait for the owner).
 - plan is a durable upstream role; TODO is the fragment cut from it, and TODO stays the single source of what is next. Do not invert plan and TODO.
-
-## Governance mask (four-role rules, enacted here)
-- decisions is append-only: never a deletion or rewrite target. The residue an old decision produced (old code or a file) is supersession's to sweep; the entry text stays.
-- A stale STATUS is rewritten to current, never deleted.
-- A completed-but-Active TODO item moves to decisions. A Deferred item with no unblock trigger is a governance smell to surface.
-- archive is out of scope: frozen-old by design.
 
 ## Staleness signatures (what to catch)
 - STATUS older than the latest decision. Generate this candidate mechanically before the pass writes anything (the pass rewrites STATUS/TODO and resets their timestamps, so read it first): `git log -1 --format=%cI -- <docs>/STATUS.md` against the same on the decisions file(s); STATUS older is a flag. Also `git rev-list --count <STATUS's last commit>..HEAD -- <scope>` > 0 surfaces landed work the snapshot predates, with the count as the staleness weight. Git timestamps, not an embedded doc date. The count is a candidate; read the intervening `git log <since>..HEAD` to judge whether the drift is material. A gitignored ledger (a skill's `_dev/` STATUS, say) has no git history, so the oracle returns empty there: that is silence, not freshness, and the check falls back to reading STATUS against the latest decision directly.

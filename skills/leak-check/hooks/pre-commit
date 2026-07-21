@@ -1,18 +1,29 @@
 #!/bin/sh
-# rika-chan leak-check ── pre-commit hook。staged 集合に PII/secret/実データが無いか検査し、
+# leak-check ── pre-commit hook。staged 集合に PII/secret/実データが無いか検査し、
 # fail(exit 1)なら commit を止める。warn(binary データ)は通す。
 # 導入: このファイルを .git/hooks/pre-commit に置く(cp + chmod +x)か、
-#       git config core.hooksPath skills/rika-chan/reference/hooks で丸ごと有効化(git-init.md 参照)。
+#       git config core.hooksPath skills/leak-check/hooks で丸ごと有効化(git-init skill 参照)。
 # 緊急で迂回: git commit --no-verify
 
 SCAN=""
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
+here="$(cd "$(dirname "$0")/.." 2>/dev/null && pwd)"
 for cand in \
+  "$here/leak_scan.sh" \
+  "$top/skills/leak-check/leak_scan.sh" \
+  "$HOME/.claude/skills/leak-check/leak_scan.sh" \
   "$top/skills/rika-chan/reference/leak_scan.sh" \
   "$HOME/.claude/skills/rika-chan/reference/leak_scan.sh"; do
   [ -f "$cand" ] && { SCAN="$cand"; break; }
 done
-[ -z "$SCAN" ] && { echo "leak-check: leak_scan.sh 不在 ── skip"; exit 0; }
+# scanner 不在は「clean」ではない ── 走れなかった gate を pass に潰さず commit を止める。
+# (以前は skip して exit 0 だったため、scanner を見失った瞬間に無検査の commit が通った。)
+[ -z "$SCAN" ] && {
+  echo "leak-check: leak_scan.sh 不在 ── commit を中止(検査できない = 安全ではない)"
+  echo "  skills/leak-check/leak_scan.sh を置くか、~/.claude/skills/leak-check/ を入れる"
+  echo "  緊急で通す時のみ: git commit --no-verify"
+  exit 1
+}
 
 sh "$SCAN" --staged || {
   echo ""

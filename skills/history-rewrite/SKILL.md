@@ -1,4 +1,10 @@
-# history-rewrite パス ── git 履歴から漏れた secret/PII/実データを消す(共有ツリー安全手順)
+---
+name: history-rewrite
+description: >-
+  git 履歴に既に入ってしまった secret・PII・実データを、共有ツリーを壊さずに除去する事後始末の手順。rotate してから mirror clone 上で git-filter-repo をかけ、公開 branch を特定し、force-push の直前に live HEAD の drift を機械照合する。
+---
+
+# history-rewrite
 
 commit 済み・push 済みの履歴に secret/PII/実データが紛れた時の除去。HEAD から消しても過去 commit は clone で読めるので、根絶には全 commit の書き換え(git-filter-repo)が要る。~/.claude のような「複数セッションが1つの .git を共有する live tree」では特に危険なので、この順で。
 
@@ -9,7 +15,7 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
 1. rotate してから露出を止める: まず漏れた credential を provider 側で失効・再発行する(API key・ghp_/AKIA・PEM いずれも owner の手動操作)。private 化は scrape 済みの secret を殺さず、履歴書換の間も secret は生きている ── 攻撃側から不可逆なのは rotation だけ。次に public repo なら `gh repo edit <repo> --visibility private --accept-visibility-change-consequences`。履歴処理は落ち着いてやる。
 2. 全 WIP を commit or 退避し、tree を凍結。attached worktree を外すか更新する(旧 commit を握ると filter-repo が壊れる)。
 3. backup: `git bundle create <path>/backup.bundle --all`。不可逆操作の生命線。`<path>` はどのツリーの外にも置く(repo 内に backup を置くと purge した secret がそこに残り続ける)。
-4. どの branch が公開面かを確認する(★今回の最大の落とし穴)。作業を feature branch でやっていると、公開 branch(origin/main)の HEAD には漏洩が残ったまま。`git ls-tree -r origin/main` で実際に漏れている branch を特定してから対象を決める。
+4. どの branch が公開面かを確認する。作業を feature branch でやっていると、公開 branch(origin/main)の HEAD には漏洩が残ったまま。`git ls-tree -r origin/main` で実際に漏れている branch を特定してから対象を決める。
 5. mirror clone 上で rewrite(live 共有 .git に触れず隔離): `git clone --mirror --no-local ~/.claude <mir>`。ローカル path の clone は既定で object を hardlink 共有するので、`--no-local` 無しでは隔離が偽装になる。取得直後に base を記録: `git -C <mir> rev-parse <branch> > <mir>/.base`。
 6. filter-repo を mirror で(cwd=mir): パス除去 `--path-regex '<regex>' --invert-paths`(binary/データは redact 不能ゆえパス除去)、文字列 redact `--replace-text <file>`(email/実名/勤務先 → 墨消し)、author 書き換え `--mailmap <file>`(個人 email → noreply)。三つは1回で合成できる。
    - zsh は unquoted 変数を word-split しないので `python3 /path/git-filter-repo ...` は直書きする(変数展開でハマる)。
