@@ -48,6 +48,10 @@ targets = ["claude", "codex"]
 source = "skills/harvest"
 targets = ["claude", "codex"]
 
+[skills.hallmark]
+source = "skills/hallmark"
+targets = ["claude", "codex"]
+
 [skills.harvest-gh]
 source = "skills/harvest-gh"
 targets = ["claude", "codex"]
