@@ -13,10 +13,25 @@
 set -e
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
 
-# 1. leak-check (reuse rika-chan's staged scan; no duplication of its logic)
-if [ -x "$top/skills/rika-chan/reference/hooks/pre-commit" ] || [ -f "$top/skills/rika-chan/reference/hooks/pre-commit" ]; then
-  sh "$top/skills/rika-chan/reference/hooks/pre-commit" || exit 1
+# 1. leak-check (reuse the leak-check skill's staged scan; no duplication of its logic)
+# FAIL-CLOSED on purpose. This step used to be wrapped in `if [ -f <hook> ]`, so
+# when the hook moved from skills/rika-chan/reference/hooks/ to skills/leak-check/
+# hooks/ the test simply stopped matching and every commit went unscanned with no
+# message. A missing scanner is not a clean scan: if the gate cannot run, the
+# commit stops rather than passing quietly.
+leak_hook=""
+for cand in \
+  "$top/skills/leak-check/hooks/pre-commit" \
+  "$HOME/.claude/skills/leak-check/hooks/pre-commit"; do
+  [ -f "$cand" ] && { leak_hook="$cand"; break; }
+done
+if [ -z "$leak_hook" ]; then
+  echo "leak-check: hook not found ── the commit was blocked."
+  echo "  expected skills/leak-check/hooks/pre-commit (did it move again?)."
+  echo "  emergency bypass: git commit --no-verify"
+  exit 1
 fi
+sh "$leak_hook" || exit 1
 
 # 2. render staleness gate (agent-harness specific)
 if ! python3 "$top/scripts/render_harness.py" --check; then
