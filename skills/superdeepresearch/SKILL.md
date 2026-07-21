@@ -6,72 +6,104 @@ description: >-
 
 # superdeepresearch
 
-The run is a filter, not a report writer. It sweeps a window exhaustively, decides in-scope or out from each abstract, and hands the owner what survives. Nothing summarizes the papers for the owner: reading them is the owner's job, and the value here is that the pile they read is complete and was cut down honestly. The reasoning behind every rule lives in `_dev/decisions.md`, never inline here.
+Three filters over a provably-complete pool, each backed by a free mechanical
+check: a sonnet filter over abstracts, an agent filter over full texts when the
+owner asks, and the main loop over judgment and synthesis. Everything else here
+exists only to keep those three trustable while unattended. The checks (coverage
+proof, verdict check, span verification) are not a fourth filter and are never
+cut. Reasoning lives in `_dev/decisions.md`, never inline here.
 
 ## Grill the criterion first (mandatory)
-Do not start from the owner's sentence. Invoke `/grill` and settle the in-scope criterion with them before anything else. This phase is not optional and not a formality; skipping it is the single largest source of wasted work this skill has produced.
+Do not start from the owner's sentence: a run that derives its own criterion
+writes one broader than what was asked and every later stage faithfully executes
+the wrong one (measured: four triage passes, 19/17/12/17, each fixing the
+boundary the last one broke). Invoke `/grill`, settle subject / contribution /
+the boundaries the owner has an opinion about, and write the result verbatim
+into the vault `STATUS.md` under `## criterion`. `triage.py prompt` builds the
+executors' instructions from that section, never by hand.
 
-The reason is measured, not stylistic. Left to derive a criterion from a one-line request, a run writes one broader than what was asked, and every later stage faithfully executes the wrong one. Sharpening it afterwards does not recover the loss, because enumeration and filtering were already aimed at it.
-
-A criterion is finished when it decides cases by rule rather than by example. Grill toward the axes, not the papers:
-
-- Subject: what class of thing must the work be about, and what near neighbours are excluded? Name the neighbours, because they are what the borderline cases will be.
-- Contribution: what must the paper actually offer? Mentioning the topic, measuring it, and running under its constraint are three different things, and only the owner knows which of them counts.
-- Boundaries the owner has an opinion about: adjacent stages (training against inference), adjacent components (the model against the system around it), adjacent directions (spending a resource against saving it).
-
-Write the criterion into the vault's `STATUS.md` under a `## criterion` heading, verbatim. It is the run's contract, and `triage.py prompt` builds the executors' instructions from it rather than from the original request.
-
-When triage returns cases the criterion did not settle, that list goes back to the owner and their rulings become criterion text. This loop is the skill; the sweep is what feeds it.
+Cases the criterion does not settle default to `in` and ship inside the
+deliverable as labeled blocks, one glance to skip a class. Never send them back
+as abstract axis questions ── in-or-out is relative to what the owner is looking
+for that week (owner ruling, 2026-07-21). Rulings are harvested from reactions,
+not demanded.
 
 ## Fix the window
-Agree how far back to reach before the first fetch. `sweep.py` refuses a span past one week unless `--window-days` states it on purpose, so the span appears in the command that ran. Offer spans with their record counts; widen only on an explicit ask.
-
-Narrowing later costs no fetches, since date windows are disjoint and the shorter span is exactly the subset already enumerated. It does not refund triage already spent, which is why the window is settled first.
+Agree the span before the first fetch; `sweep.py` refuses past one week without
+`--window-days`. Offer spans with record counts; default to the shortest the
+question admits. Narrowing later refunds nothing already triaged, which is why
+the window is settled first. Date windows are disjoint, so a narrower span is a
+free subset of what was enumerated.
 
 ## Enumerate (never rank)
-Ranking does not concentrate a target, it spreads it: a paper's rank sits at a roughly constant fraction of the result set however the window is drawn, so a top-N sweep has `recall ~= N/total` and no other lever. Total hits is the only design variable.
-
-The owner approves the queries before anything is fetched. `review` prints each expanded query with its live hit count and records what it displayed beside the predicates file; `enumerate` refuses a set that was never reviewed, and refuses again if the predicates or the span changed since.
+A top-N sweep has `recall ~= N/total` and no other lever; total hits is the only
+design variable. The date axis sheds count without shedding coverage; a semantic
+term sheds both. Absence is claimable from `total == returned` over a partition
+whose leaves sum to their parent, never from "not in the top N".
 
     python3 ~/Projects/trawl/trawl.py review --predicates preds.json --since YYYY-MM-DD
-    python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json \
-        --since YYYY-MM-DD --out recs.json
+    python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json --since YYYY-MM-DD --out recs.json
 
-Post the review output in full and stop until the owner answers. That stop is the approval, and it is the only part of this that actually binds: what a script can check is that the set did not change between the display and the run, never that anyone consented to it. The stop holds for a different reason, which is that an agent cannot write the owner's turn.
+Post the review output in full ── the strings and their live counts, not a
+paraphrase ── and stop until the owner answers. That stop is the approval, and
+it holds because an agent cannot author the owner's turn; the scripts only bind
+what ran to what was displayed.
 
-So show the strings and their counts, not a summary of what the queries do. A predicate set is the one input the coverage proof cannot check, and a paraphrase is precisely the form in which a hole in it survives review.
-
-- Narrowing axes divide in two. A semantic term (`abs:llm`, `abs:agent`) conditions on the very property being searched for, so it sheds count and coverage together. The date axis is independent of both, so it sheds count alone. Never buy count with a semantic term; never discard an over-budget predicate, bisect its window instead.
-- Absence is claimable from `total == returned` over a partition whose leaves sum to their parent. Never from "not in the top N".
-- Enumerate over `abs:`, never `all:`. `all:` spans comments and authors, where venue strings and surnames match words that say nothing about a paper's subject; it is the same seam that makes a year token match every accepted paper. When titles carry a term the abstracts phrase differently, add a `ti:` arm rather than widening back to `all:`. `sweep.py` rejects `all:`.
-- Write the operator. A space is OR on this backend, not AND, so an unquoted multi-word predicate returns the union of its words and is dominated by the commonest one. Quote a phrase or spell out AND; `sweep.py` rejects a bare term sitting beside a field term.
-- A quoted phrase loses its stopwords before matching, so a phrase distinguished only by them (`"speech-to-speech"`, `"any-to-any"`, `"end-to-end"`) collapses into a loose match on what remains. Anchor it with a content word. `sweep.py` rejects the collapsed form.
-- Aim a phrase at two content words. Three or more demands an exact adjacency that is a titling convention rather than a topic boundary, so it sheds most of the field while looking precise. Correct it by dropping the generic word (`generation`, `model`, `language`), not by conjoining it: a generic word costs nothing to match, so AND'ing it back overshoots as far as the phrase undershot.
-- Never put a bare year in a predicate. arxiv's `all:` spans comments, where venue acceptance lives, so a year promotes work that cleared review months ago and buries fresh preprints.
-- Cover the criterion's own vocabulary. A predicate set assembled from the owner's phrasing alone misses whole sub-areas whose terms of art differ, and the sweep proves it swept the net it was given, never that the net covered the subject. This is the one defect the coverage proof cannot see, so check the predicate list against the criterion's named subject areas before running.
+Predicate form, each rule paid for by a measured defect: enumerate over `abs:`
+(`all:` spans comments and authors); quote phrases or write the operator (a bare
+space is OR); anchor phrases with content words (stopwords are dropped before
+matching); aim a phrase at two content words and correct by dropping the generic
+word, not conjoining it; never a bare year. `sweep.py` refuses the mechanically
+detectable forms. The one defect no proof can see is a predicate set that misses
+the criterion's own vocabulary ── check the arms against the criterion's named
+subject areas before running, and bias wide: the loosest arm of the July run had
+in-rate 0.19 and was still the top unique contributor.
 
 ## Triage the abstracts
-This is the only judgment the run makes, and the abstract is enough for it. Nothing downstream reads the full text.
+The only judgment the standard line makes, and the abstract is enough for it.
 
     python3 scripts/triage.py prompt STATUS.md --out triage-prompt.md
-    python3 scripts/triage.py split recs.json --batch 200 --out batches/ --criterion STATUS.md
+    python3 scripts/triage.py split recs.json --batch 120 --out batches/ --criterion STATUS.md
     python3 scripts/triage.py check recs.json verdicts.json
 
-The prompt is generated from the criterion, never written by hand: a hand-written prompt is where a run drifts back to reasoning from the owner's original sentence. Post the generated file in full and stop, the same way the queries do. `split` then refuses a criterion whose prompt was never generated, or one edited since. It keys on the criterion rather than the run, so one showing covers every re-run against it.
+Post the generated prompt in full and stop, as with the queries; `split` refuses
+a criterion whose prompt was never generated or was edited since. Every
+enumerated id gets one verdict and one sentence of why, the dropped ones
+included; `check` must exit 0 before handover ── the silent drop is the one
+catastrophic failure. Bias toward recall: a wrong `in` costs one list line, a
+wrong `out` is invisible loss. Executors report the cases the criterion did not
+settle; those become the labeled blocks.
 
-Every enumerated id gets exactly one verdict (`in`/`out`) and one sentence of why, including the ones dropped. `check` must exit 0 before the result is handed over: an agent handed hundreds of abstracts can silently drop some, and an unexplained drop breaks the one promise this skill makes.
-
-Bias the filter toward recall. A wrong `in` costs the owner one abstract; a wrong `out` is invisible loss, and the point of enumerating exhaustively was not to lose things invisibly. Roughly half surviving is the expected shape, and it is a size a human can read.
-
-Batches share no context, so each settles borderline cases on its own and they drift apart. Require every batch to report the calls the criterion did not settle, and reconcile those against each other before handing over. Consistency across batches is not something `check` can see.
-
-    python3 scripts/triage.py yield recs.json verdicts.json
-
-Judge a predicate by in-scope yield and by `unique_in`, never by hit count: a hit count is predicate times window and says nothing about the subject. A predicate with high `in_scope` and zero `unique_in` is covered by its neighbours, though note that a phrase and its own AND-decomposition are subsumed by construction, so that pairing tells you nothing.
+Toolbox, not phases: `split --canary K` measures batch drift, `terms` mines the
+in set for uncovered vocabulary, `yield` scores arms by `unique_in`. Reach for
+them when drift or a predicate hole is suspected; the standard line runs
+without them.
 
 ## Hand it over
-The deliverable is the verdict list: every id, its verdict, its one-line reason, and the reduction trail `enumerated N → unique M → in-scope K`. The owner reads the papers.
 
-Numbers are extracted mechanically when wanted, never transcribed by a model. A grep for sentences carrying a figure and a unit recovers the measured claims from a localized full text with no model in the path to garble them.
+    python3 scripts/report.py <vault> --blocks blocks.json --window "..."
 
-Return with the cases the criterion did not settle. After the list itself these are the run's most valuable output, because they are what the next grill fixes.
+The deliverable is the verdict list rendered as one self-contained report.html:
+criterion, reduction trail `enumerated N → unique M → in K`, and the block
+families as skippable sections. Deterministic ── no model in the path; the why
+lines are the checked verdicts verbatim. No model narrates the papers in the
+unattended line: that layer's measured failure (a wrong line that passed every
+check, 28% off-question) is why it runs only below, owner-triggered.
+
+## Answer the want (owner-triggered, never in the weekly plumbing)
+When the owner asks which papers actually answer them: write their `## want`
+into the vault STATUS above `## criterion` (below would change the criterion
+hash), `trawl localize` each paper in the named slice, one sonnet judge per
+paper with the rubric = want + criterion sections only. Card: mechanism, 2-4
+verbatim spans, a mandatory refute even on fit=answers, fit verdict, one
+transplant sentence.
+
+    python3 scripts/answers.py <vault> --ids slice.json --check
+    python3 scripts/answers.py <vault> --ids slice.json --synthesis synthesis.md
+
+`answers.py` verifies every span against the localized md independently of the
+judge ── a failed span renders the card REJECTED on the page, loudly ── greps
+measured numbers mechanically, and links each card to the local md/pdf so
+checking a claim costs one click. The synthesis is main-loop-written from card
+content only, and the page labels it as such. Pilot ~10 cards and show the
+owner before spending a full slice.

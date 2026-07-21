@@ -9,9 +9,10 @@ Losslessness was proved for the fetch (leaves sum to parent); this restores the
 same property for the read.
 
     prompt STATUS.md --out FILE               build the triage prompt from the criterion
-    split  records.json --batch N --out DIR   write batches for the triage agents
-    check  records.json verdicts.json         every input id has exactly one verdict
+    split  records.json --batch N --out DIR --canary K   write batches; K shared canaries
+    check  records.json verdicts.json --canaries FILE    every input id has exactly one verdict
     yield  records.json verdicts.json         per-predicate in-scope yield
+    terms  records.json verdicts.json predicates.json    in-set vocabulary no predicate carries
 
 The verdict contract is deliberately thin: one line per paper, url + in/out + one
 sentence of why. A paper dropped WITHOUT a sentence is the failure mode this
@@ -140,6 +141,14 @@ def cmd_split(a):
     the caller had computed itself, which checked nothing and made the agent the
     only path to a value the owner was meant to verify. Approval is the skill's
     stop-and-wait, which holds because an agent cannot author the owner's turn.
+
+    --canary K plants the same K records in every batch, unmarked. Batches share
+    no context, and the unsettled list is self-report: a batch that confidently
+    decides a case the criterion does not settle reports nothing (the v3 failure
+    was exactly a run inventing a line rather than flagging it). Two batches
+    deciding one record differently is that failure made visible. Agreement on K
+    records proves nothing about the rest; disagreement is the detectable
+    direction, and it is the only direction this instrument reads.
     """
     shown = _shown_path(a.criterion)
     have = open(shown, encoding="utf-8").read().strip() if os.path.exists(shown) else None
@@ -154,19 +163,35 @@ def cmd_split(a):
                else "the criterion changed after its prompt was generated"))
     recs = _load(a.records)
     os.makedirs(a.out, exist_ok=True)
+
+    def _slim(r):
+        return {"id": r["id"], "title": r.get("title"),
+                "abstract": r.get("abstract"),
+                # comments carry venue acceptance by convention, which can move an
+                # in/out call. Shipped here so the A/B on triage INPUT (abstract
+                # only vs +comment) is a flag on the prompt, not a re-fetch.
+                "comment": r.get("comment")}
+
+    canary_ids = []
+    if a.canary and len(recs) > a.batch:  # a single batch has nothing to disagree with
+        step = max(1, len(recs) // a.canary)
+        canary_ids = [recs[i]["id"] for i in range(step // 2, len(recs), step)][:a.canary]
+    canary_recs = [_slim(r) for r in recs if r["id"] in set(canary_ids)]
+
     n = 0
     for i in range(0, len(recs), a.batch):
-        chunk = [{"id": r["id"], "title": r.get("title"),
-                  "abstract": r.get("abstract"),
-                  # comments carry venue acceptance by convention, which can move an
-                  # in/out call. Shipped here so the A/B on triage INPUT (abstract
-                  # only vs +comment) is a flag on the prompt, not a re-fetch.
-                  "comment": r.get("comment")} for r in recs[i:i + a.batch]]
+        chunk = [_slim(r) for r in recs[i:i + a.batch]]
+        have = {c["id"] for c in chunk}
+        chunk += [c for c in canary_recs if c["id"] not in have]
         p = os.path.join(a.out, "batch-%02d.json" % (i // a.batch))
         with open(p, "w", encoding="utf-8") as fh:
             json.dump(chunk, fh, ensure_ascii=False, indent=1)
         n += 1
+    if canary_ids:
+        with open(os.path.join(a.out, "canaries.json"), "w", encoding="utf-8") as fh:
+            json.dump({"canaries": canary_ids, "batches": n}, fh, ensure_ascii=False, indent=1)
     print(json.dumps({"records": len(recs), "batches": n, "batch_size": a.batch,
+                      "canaries": canary_ids,
                       "out": os.path.abspath(a.out)}, ensure_ascii=False))
     return 0
 
@@ -192,7 +217,10 @@ def cmd_yield(a):
     verdicts = _load(a.verdicts)
     if isinstance(verdicts, dict):
         verdicts = verdicts.get("verdicts", [])
-    kept = {v["id"] for v in verdicts if v.get("verdict") == "in"}
+    first = {}  # canary re-reads duplicate ids; first verdict rules, same as check
+    for v in verdicts:
+        first.setdefault(v.get("id"), v.get("verdict"))
+    kept = {i for i, verdict in first.items() if verdict == "in"}
     per = {}
     for r in recs.values():
         for p in (r.get("via") or ["(unknown)"]):
@@ -214,28 +242,48 @@ def cmd_yield(a):
 
 
 def cmd_check(a):
+    """Coverage and integrity of the verdicts, plus the canary read-back.
+
+    A canary id legitimately carries one verdict per batch, so those duplicates
+    are not errors. What the read-back reports is the split: a canary whose
+    verdicts disagree is a case the criterion did not settle, however confidently
+    each batch decided it, and it belongs in unsettled.md. That routing is
+    doctrine, not exit code: disagreement is a criterion finding, not a defect in
+    the file, so `ok` stays a statement about mechanical integrity only.
+    """
     recs = _load(a.records)
     want = {r["id"] for r in recs}
+    canary = set()
+    if a.canaries:
+        canary = set(_load(a.canaries).get("canaries", []))
     verdicts = _load(a.verdicts)
     if isinstance(verdicts, dict):
         verdicts = verdicts.get("verdicts", [])
-    seen, dupes, bad_verdict, no_why = {}, [], [], []
+    by_id, dupes, bad_verdict, no_why = {}, [], [], []
     for v in verdicts:
         i = v.get("id")
-        if i in seen:
-            dupes.append(i)
-            continue
-        seen[i] = v
         if v.get("verdict") not in VERDICTS:
             bad_verdict.append({"id": i, "verdict": v.get("verdict")})
         if len((v.get("why") or "").strip()) < WHY_MIN:
             no_why.append(i)
-    missing = sorted(want - set(seen))
-    extra = sorted(set(seen) - want)  # an id nobody enumerated = hallucinated
-    kept = [i for i, v in seen.items() if v.get("verdict") == "in"]
+        if i in by_id:
+            if i not in canary:
+                dupes.append(i)
+            by_id[i].append(v)
+        else:
+            by_id[i] = [v]
+    missing = sorted(want - set(by_id))
+    extra = sorted(set(by_id) - want)  # an id nobody enumerated = hallucinated
+    disagreements = []
+    for i in sorted(canary & set(by_id)):
+        calls = [v.get("verdict") for v in by_id[i]]
+        if len(set(calls)) > 1:
+            disagreements.append({"id": i, "calls": {c: calls.count(c) for c in sorted(set(calls))}})
+    kept = [i for i, vs in by_id.items() if vs[0].get("verdict") == "in"]
+    no_why = sorted(set(no_why))
     report = {
         "records": len(want),
-        "verdicts": len(seen),
+        "verdicts": len(by_id),
         "missing": missing[:50],
         "missing_total": len(missing),
         "extra": extra[:50],
@@ -245,11 +293,128 @@ def cmd_check(a):
         "no_why": no_why[:50],
         "no_why_total": len(no_why),
         "in_scope": len(kept),
-        "out_of_scope": len(seen) - len(kept),
+        "out_of_scope": len(by_id) - len(kept),
+        "canaries": sorted(canary),
+        "canary_disagreements": disagreements,
     }
     report["ok"] = not (missing or extra or dupes or bad_verdict or no_why)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else 1
+
+
+# Function words plus universal paper boilerplate only. Domain-generic words
+# (model, generation, language) are deliberately NOT here: the lift ranking
+# demotes them by measurement, and a hand-tuned stoplist is a prior in disguise.
+_STOP = frozenset("""
+a an the and or of to in on for with without from by as at is are be been was
+were will would could should this that these those it its we our their they them
+than then there here which who whose what when where while how why not no nor
+into onto over under between across within during against toward towards via per
+such more most many much both each either any all some few first second two
+three one can may might must do does did done have has had having only also just
+however moreover furthermore therefore thus hence yet still even further well
+i.e e.g ie eg et al etc
+paper papers propose proposes proposed present presents presented introduce
+introduces method methods approach approaches result results show shows shown
+demonstrate demonstrates novel new existing recent prior state art achieve
+achieves achieving improve improves improved improvement improvements
+significantly outperform outperforms experiment experiments experimental
+evaluate evaluated evaluation benchmark benchmarks task tasks performance based
+using use used work works study studies
+""".split())
+
+_WORD = re.compile(r"[a-z][a-z0-9]{2,}")
+
+
+def _terms_of(rec):
+    """Unigrams and bigrams of a record's title+abstract, stopwords removed.
+
+    Bigrams are adjacent pairs AFTER stopword removal on purpose: arxiv drops
+    stopwords inside a quoted phrase before matching, so "chain thought" is the
+    form a predicate would actually take. The output is candidate vocabulary for
+    a human to review, not predicates to run unreviewed.
+    """
+    toks = [w for w in _WORD.findall(
+        ((rec.get("title") or "") + " " + (rec.get("abstract") or ""))
+        .lower().replace("-", " ")) if w not in _STOP]
+    return set(toks) | {" ".join(p) for p in zip(toks, toks[1:])}
+
+
+def _predicate_blob(preds):
+    """Every string in the predicates file, flattened to one word-searchable blob.
+
+    Deliberately takes ALL strings wherever they sit in the JSON, because the
+    file's schema is trawl's, not ours; over-collecting marks at most a few extra
+    terms as already-covered, which only mutes suggestions, never invents them.
+    """
+    strings = []
+
+    def walk(x):
+        if isinstance(x, str):
+            strings.append(x)
+        elif isinstance(x, list):
+            for e in x:
+                walk(e)
+        elif isinstance(x, dict):
+            for e in x.values():
+                walk(e)
+
+    walk(preds)
+    blob = " ".join(strings).lower().replace("-", " ").replace('"', " ")
+    blob = re.sub(r"\b(abs|ti|all|cat|au|co|jr|rn|id):", " ", blob)
+    blob = re.sub(r"\b(and|or|andnot)\b", " ", blob)
+    blob = re.sub(r"[()]", " ", blob)
+    return " %s " % re.sub(r"\s+", " ", blob).strip()
+
+
+def cmd_terms(a):
+    """Mine the in set for content vocabulary no predicate carries.
+
+    The predicate set is the one input the coverage proof cannot check: a
+    lossless sweep of a net with a hole is exactly as lossless as one without.
+    This is the cheapest no-GT probe for that hole. The in set's own abstracts
+    name the field's vocabulary; a term frequent among `in` records, rare among
+    `out`, and absent from every predicate is a candidate arm the net may be
+    missing. Whether it IS a hole is decided downstream: enumerate the term over
+    the same window through the normal review gate and triage only the delta. A
+    delta record that triages `in` is a proven hole, named by the term that
+    found it.
+
+    Limit, stated because it is structural: the probe reaches only vocabulary
+    adjacent to what was already found. A sub-community entirely absent from the
+    in set is invisible to it. It can prove a hole; it can never prove the
+    absence of one.
+    """
+    recs = _load(a.records)
+    verdicts = _load(a.verdicts)
+    if isinstance(verdicts, dict):
+        verdicts = verdicts.get("verdicts", [])
+    first = {}  # canary re-reads duplicate ids; first verdict rules, same as check
+    for v in verdicts:
+        first.setdefault(v.get("id"), v.get("verdict"))
+    kept = {i for i, verdict in first.items() if verdict == "in"}
+    blob = _predicate_blob(_load(a.predicates))
+    in_df, out_df, n_in, n_out = {}, {}, 0, 0
+    for r in recs:
+        df = in_df if r["id"] in kept else out_df
+        if r["id"] in kept:
+            n_in += 1
+        else:
+            n_out += 1
+        for t in _terms_of(r):
+            df[t] = df.get(t, 0) + 1
+    rows = []
+    for t, c in in_df.items():
+        if c < a.min_in or (" %s " % t) in blob:
+            continue
+        lift = (c / n_in) / ((out_df.get(t, 0) + 1) / (n_out + 1)) if n_in else 0.0
+        rows.append({"term": t, "in_df": c, "out_df": out_df.get(t, 0),
+                     "lift": round(lift, 2)})
+    rows.sort(key=lambda r: (-r["lift"], -r["in_df"], r["term"]))
+    print(json.dumps({"in_records": n_in, "out_records": n_out,
+                      "note": "candidate arms, not predicates: review-gate any addition",
+                      "terms": rows[:a.top]}, ensure_ascii=False, indent=2))
+    return 0
 
 
 def main():
@@ -264,15 +429,25 @@ def main():
     s.add_argument("--batch", type=int, default=200)
     s.add_argument("--out", required=True)
     s.add_argument("--criterion", required=True, help="the vault STATUS.md the prompt was built from")
+    s.add_argument("--canary", type=int, default=0,
+                   help="plant the same K records in every batch; disagreement across batches is a criterion finding")
     s.set_defaults(func=cmd_split)
     c = sub.add_parser("check", help="verify triage covered every enumerated record")
     c.add_argument("records")
     c.add_argument("verdicts")
+    c.add_argument("--canaries", default="", help="canaries.json written by split; canary duplicates are expected, disagreements reported")
     c.set_defaults(func=cmd_check)
     y = sub.add_parser("yield", help="per-predicate in-scope yield and unique contribution")
     y.add_argument("records")
     y.add_argument("verdicts")
     y.set_defaults(func=cmd_yield)
+    t = sub.add_parser("terms", help="in-set vocabulary that no predicate carries: candidate arms for the net")
+    t.add_argument("records")
+    t.add_argument("verdicts")
+    t.add_argument("predicates", help="the predicates.json the sweep ran with")
+    t.add_argument("--min-in", type=int, default=3, help="minimum in-set document frequency")
+    t.add_argument("--top", type=int, default=40)
+    t.set_defaults(func=cmd_terms)
     a = ap.parse_args()
     return a.func(a)
 
