@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Quota-budget governor for autonomous loops.
 
-Before an autonomous loop starts a fresh unit of work (a superdeepresearch
+Before an autonomous loop starts a fresh unit of work (an arxiv
 cycle, a radar sweep, a review compile), it asks the governor whether the unit
 fits inside the remaining plan quota. The governor reads the same Claude
 rate-limit cache the statusline maintains (`quota_common.read_claude_cache`),
@@ -12,7 +12,7 @@ This is the proactive complement to post-hoc wall detection: without it, a loop
 only learns it hit the wall when a subagent dies mid-run. Reading the cache lets
 the loop park at a clean boundary and schedule resume for the reset instead.
 
-Donor projection (grounded in ~/superdeepresearch/harness-ops):
+Donor projection (grounded in ~/research/harness-ops):
 - ax `computeBudgetEnvelope`: binding window minus a reserve -> spendable + deadline.
 - entroly self-funded evolution: size autonomous work from remaining headroom.
 Fail-open, like claude-pulse's approval gate: if the cache is unreadable the

@@ -1,10 +1,10 @@
 ---
-name: superdeepresearch
+name: arxiv
 description: >-
   Exhaustive literature filter on one question. Grill the owner into a decidable scope criterion, enumerate every arxiv hit in a date-partitioned window (never a top-N), union, then judge each abstract in-scope or out with one line of why, and hand the owner the surviving list. Absence is claimable only from a proven partition. The criterion is the owner's to set and is never inferred. Fires when the owner wants a field covered exhaustively rather than sampled (「このテーマを網羅的に調べて」). Not for one-shot questions (use deep-strict / WebSearch).
 ---
 
-# superdeepresearch
+# arxiv
 
 Three filters over a provably-complete pool, each backed by a free mechanical check: a sonnet filter over abstracts, an agent filter over full texts when the owner asks, and the main loop over judgment and synthesis. Everything else here exists only to keep those three trustable while unattended. The checks (coverage proof, verdict check, span verification) are not a fourth filter and are never cut. Reasoning lives in `_dev/decisions.md`, never inline here.
 

@@ -58,13 +58,13 @@ Already conforming:
 - ivy strikes (`.ivy/*.strikes.md`): writer = the ivy view page, consumer = the
   session at start; fold rule = read, fold into the docs, truncate to 0. A
   fold-on-read trace with no ttl.
-- vault freshness TTL (superdeepresearch `refresh_ttl` frontmatter + `trawl gc`):
+- vault freshness TTL (arxiv `refresh_ttl` frontmatter + `trawl gc`):
   writer = the ingesting cycle, consumer = the next cycle's P0; decay = TTL
   expiry reopens the node as frontier, gc prunes unreferenced raw artifacts.
 
 New (first deposit designed under this convention):
 
-- gate verdict (`<vault>/gate-verdict.json`, written by superdeepresearch
+- gate verdict (`<vault>/gate-verdict.json`, written by arxiv
   `scripts/gate.py`): writer/date/ttl_hours/consumer are literal JSON fields;
   consumer = the loop's P0 pre-cycle / P5 pre-conclusion consult, which surfaces
   an unexpired verdict as `previous_verdict`; fold rule = overwritten by the

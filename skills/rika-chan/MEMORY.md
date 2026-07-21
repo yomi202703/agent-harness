@@ -26,7 +26,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-走行のたびに再発する。2026-07-18 から 07-21 の間に6回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / superdeepresearch SKILL.md ×4 / vault-schema.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた ── 全面 rewrite の直後は必ずこの節の機械照合を回す。
+走行のたびに再発する。2026-07-18 から 07-21 の間に6回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / arxiv SKILL.md ×4 / vault-schema.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた ── 全面 rewrite の直後は必ずこの節の機械照合を回す。
 
 - 症状: 自分が書いた SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「時代の…」「N に退役した」。動機は毎回同じで「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -115,7 +115,7 @@ scope に入っている repo の節だけを読む。
 - live Tabby は `~/Library/Application Support/tabby/plugins/{package.json,node_modules/*}` で agent-harness 側 build を symlink。他人 clone の `tabby-scroll-fix` は `~/Projects/tabby-scroll-fix` へ独立(origin a-rank より1コミット先行のローカル修正あり・clone し直しで失う)。旧 `~/Projects/tabby-claude-status` は live 依存ゼロの凍結アーカイブ。
 - ビルドは harness 外(node-free 方針)。`tabby-ime-fix` は upstream peer 衝突で `.npmrc`(legacy-peer-deps=true)同梱。手順一次記述は README「Tabby (retiring)」節。
 
-## superdeepresearch
+## arxiv
 
 - runtime surface は SKILL.md + reference 1本 + scripts 3本(triage/report/answers)。canary・terms・yield は道具箱(コードに在るが doctrine 外・実走で稼ぐまで doctrine に入れない)。無人ループ(frontier/gate/cycle/night-run)と台帳層は `_dev/archive/loop/` と `_dev/archive/ledger/` へ退避。reference は11本→1本。`_dev/` は gitignore なので `git mv` で追跡下へ入れず、tracked 側は削除・実体はディスク残置が正しい形(1 session で2回踏んだ)。
 - wrap は 1段落1行に統一済み。runtime doc は SKILL.md と reference/vault-schema.md の2枚だけ。

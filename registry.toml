@@ -20,6 +20,10 @@ targets = ["claude", "codex"]
 source = "skills/antigravity"
 targets = ["claude", "codex"]
 
+[skills.arxiv]
+source = "skills/arxiv"
+targets = ["claude", "codex"]
+
 [skills.catchup]
 source = "skills/catchup"
 targets = ["claude", "codex"]
@@ -98,10 +102,6 @@ targets = ["claude", "codex"]
 
 [skills.stream]
 source = "packages/personal-ops-skill/skills/stream"
-targets = ["claude", "codex"]
-
-[skills.superdeepresearch]
-source = "skills/superdeepresearch"
 targets = ["claude", "codex"]
 
 [skills.teardown]
