@@ -218,6 +218,34 @@ they are mechanism findings rather than one-off corrections.
   the install-pipeline scoring rule reproducing on a different genre; declare the intent first
   and score against it rather than fixing the report at face value.
 
+### From gating a status view whose point is one outlier (2026-07-22)
+Three blind passes on `~/Projects/ivy/.ivy/foundation.html`, a table of repos whose whole
+purpose is to surface the few that have stalled. Both lines were fixed between passes and
+confirmed by the next, so both are mechanism.
+
+- Do not let the summary callout be more legible than the rows it summarises. Two independent
+  reviewers on different models converged unprompted: the flagged conclusion below the table
+  read clearly while "the outlier the callout names gets no visual mark at all", so the reader
+  reaches the finding through the prose and never through the data. This inverts the order ──
+  the table stops being evidence and becomes decoration under a claim. -> Mark the finding
+  ON THE ROW (tinted row fill, a saturated inset left edge, and the deciding cell in the
+  status colour at weight 700), and let the callout restate rather than announce. The next
+  pass entered on the flagged row itself and named the offending repo and its number cold,
+  before reading any prose.
+- Type size has to track consequence, not availability. The template's `.kpi` tiles at 30px/800
+  were used for four incidental counts; the reviewer reported they "hijack attention from the
+  actual finding above" and that "their type size vastly outweighs their informational value".
+  A kit component being present is not a reason to spend the page's largest type on it. ->
+  Demote incidental counts to pills and reserve the KPI treatment for a number that is
+  genuinely the headline. The next pass reported nothing out of proportion.
+- Watch for emphasis nobody chose: a long value wrapping to three lines inflates its row and
+  reads as intentional weight. `white-space:nowrap` on mono cells removes it. Same class of
+  defect as a header wrapping into single-character columns at the point where the eye enters.
+- Gate note: `check_structure` MEASURE fires on any `ch`-capped cell below 45ch, including a
+  `nowrap`+ellipsis cell that by construction has no measure. Leave the warn standing and say
+  why; re-expressing the cap in px silences the gate without changing the artifact, which is
+  the wrong reason to choose a unit.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.
