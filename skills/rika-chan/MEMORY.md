@@ -26,7 +26,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-走行のたびに再発する。2026-07-18 から 07-21 の間に6回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / arxiv SKILL.md ×4 / vault-schema.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた ── 全面 rewrite の直後は必ずこの節の機械照合を回す。
+走行のたびに再発する。2026-07-18 から 07-21 の間に7回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた。7回目(07-21、同日の別 session)は enumeration-integrity の SKILL.md 追記で、実測値(`measured +4.6% recovered, 0 lost`)と hard-wrap がまた同時に戻った ── 同じ2つが揃って戻るのが3回続いている。全面 rewrite だけでなく「規則を1本足した直後」も同じ確率で入る。
 
 - 症状: 自分が書いた SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「時代の…」「N に退役した」。動機は毎回同じで「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -120,7 +120,8 @@ scope に入っている repo の節だけを読む。
 - runtime surface は SKILL.md + reference 1本 + scripts 3本(triage/report/answers)。canary・terms・yield は道具箱(コードに在るが doctrine 外・実走で稼ぐまで doctrine に入れない)。無人ループ(frontier/gate/cycle/night-run)と台帳層は `_dev/archive/loop/` と `_dev/archive/ledger/` へ退避。reference は11本→1本。`_dev/` は gitignore なので `git mv` で追跡下へ入れず、tracked 側は削除・実体はディスク残置が正しい形(1 session で2回踏んだ)。
 - wrap は 1段落1行に統一済み。runtime doc は SKILL.md と reference/vault-schema.md の2枚だけ。
 - vault に `dictionary.md` がある(2026-07-19)= 定義層(grounded floor-closed な term 定義・verdict なし)。保守走行は STATUS/decisions 同様これを governance/definition doc として扱う ── wiki node ではなく、掃除対象の content でもない。
-- この repo は「自分が書いた指示 doc」の再発が5回中4回起きた場所。SKILL.md か vault-schema.md を触ったら、共通側のその節の機械照合を必ず回す。
+- この repo は「自分が書いた指示 doc」の再発が7回中5回起きた場所。SKILL.md か vault-schema.md を触ったら、共通側のその節の機械照合を必ず回す。効いた検出は行長分布で、突出は比率で出る(07-21: 違反行 953 文字 / 次点 571 = 1.67倍。是正後 836 / 571 = 1.46倍)。数値の grep より先に awk を回すほうが速い。
+- skill 名を変えたら `.claude/settings.local.json` の `skillOverrides` を必ず見る。キーが skill 名なので改名で孤児になり、owner が掛けた `user-invocable-only` 等の制限が黙って外れる。gitignore 済み(global 側)で git では戻せないので、触る前に控えを取る。2026-07-21 の superdeepresearch → arxiv で実際に踏んだ ── ripple-check が `--include="*.json"` を入れて初めて見えた。
 
 ## veins
 
