@@ -7,22 +7,33 @@ A "gone" entry (repo returned 404/451 on lookup) may additionally carry
 "archived_meta": whatever metadata the advisory that named it recorded
 (stars, age, ...), since the live API can no longer supply it.
 
-`seed` writes the good side deterministically from a live search; the bad
-side is assembled by hand (agent research), not by this script -- see
-reference for the method. `check` validates schema, cross-side overlap,
-and the minimum counts the benchmark needs to be usable in Task 4.
+Good entries additionally carry stargazers_count, created_at, and
+owner_login, captured at seed time from the /search/repositories item
+(api-facts.md: these are already in the search item at zero extra API
+cost). Bad entries are hand-assembled from research, not from this
+search, so they are not held to that requirement.
+
+`seed` writes the good side deterministically from a live search (and
+preserves whatever "bad" array is already in --out, if any -- it never
+clobbers hand-assembled bad-side research); the bad side itself is
+assembled by hand (agent research), not by this script -- see reference
+for the method. `check` validates schema, cross-side overlap, in-side
+duplicates, and the minimum counts the benchmark needs to be usable in
+Task 4.
 """
 import argparse
 import datetime as dt
 import json
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import ghapi
 
 REQUIRED_FIELDS = ("full_name", "why", "source_url", "status")
+GOOD_EXTRA_FIELDS = ("stargazers_count", "created_at", "owner_login")
 VALID_STATUS = ("live", "gone")
 
 GOOD_MIN = 50
@@ -35,12 +46,21 @@ def validate_entry(entry, side):
     for f in REQUIRED_FIELDS:
         if f not in entry:
             errors.append(f"{side} entry missing field {f!r}: {entry}")
+    if side == "good":
+        for f in GOOD_EXTRA_FIELDS:
+            if f not in entry:
+                errors.append(
+                    f"good entry missing free-metadata field {f!r}: {entry}")
     status = entry.get("status")
     if status is not None and status not in VALID_STATUS:
         errors.append(
             f"{side} entry {entry.get('full_name')!r} has invalid status "
             f"{status!r} (must be one of {VALID_STATUS})")
     return errors
+
+
+def _duplicates(names):
+    return sorted(n for n, c in Counter(names).items() if c > 1)
 
 
 def check(data):
@@ -54,9 +74,17 @@ def check(data):
     for e in bad:
         errors += validate_entry(e, "bad")
 
-    good_names = {e["full_name"] for e in good if "full_name" in e}
-    bad_names = {e["full_name"] for e in bad if "full_name" in e}
-    overlap = good_names & bad_names
+    good_name_list = [e["full_name"] for e in good if "full_name" in e]
+    bad_name_list = [e["full_name"] for e in bad if "full_name" in e]
+
+    good_dups = _duplicates(good_name_list)
+    if good_dups:
+        errors.append(f"duplicate full_name within good side: {good_dups}")
+    bad_dups = _duplicates(bad_name_list)
+    if bad_dups:
+        errors.append(f"duplicate full_name within bad side: {bad_dups}")
+
+    overlap = set(good_name_list) & set(bad_name_list)
     if overlap:
         errors.append(f"full_name appears on both sides: {sorted(overlap)}")
 
@@ -106,31 +134,42 @@ def search_all(q, sort="stars", max_pages=10):
     return items
 
 
+def _good_entry(item, why):
+    """Fold in the free metadata: api-facts.md's field-inventory probe
+    measured stargazers_count/created_at/owner already present on every
+    /search/repositories item at zero extra API cost, so seed captures
+    them here instead of Task 4 having to pay for a second call."""
+    return {
+        "full_name": item["full_name"], "why": why,
+        "source_url": item["html_url"], "status": "live",
+        "stargazers_count": item["stargazers_count"],
+        "created_at": item["created_at"],
+        "owner_login": item["owner"]["login"],
+    }
+
+
 def seed_top_tier(n=25):
     items = search_all("topic:llm+stars:>5000", max_pages=1)
     picked = items[:n]
-    return [
-        {"full_name": i["full_name"], "why": "top-tier sample",
-         "source_url": i["html_url"], "status": "live"}
-        for i in picked
-    ]
+    return [_good_entry(i, "top-tier sample") for i in picked]
 
 
 def seed_mid_tier(n=25):
+    """Mid-tier cohort exists to stress-test newness-based vet signals with
+    YOUNG-but-legit repos: stars:100..1000 (established enough to be real)
+    crossed with created:>cutoff (created WITHIN the last 180 days, i.e.
+    young), not older than it -- an inverted query here would sample old
+    repos and defeat the cohort's purpose."""
     cutoff = gh_date(180)
-    q = f"topic:llm+stars:100..1000+created:<{cutoff}"
+    q = f"topic:llm+stars:100..1000+created:>{cutoff}"
     items = search_all(q, max_pages=5)
     stride = max(1, len(items) // n)
     picked = items[::stride][:n]
-    return [
-        {"full_name": i["full_name"], "why": "mid-tier sample",
-         "source_url": i["html_url"], "status": "live"}
-        for i in picked
-    ]
+    return [_good_entry(i, "mid-tier sample") for i in picked]
 
 
-def build_seed():
-    return {"good": seed_top_tier(25) + seed_mid_tier(25), "bad": []}
+def build_good():
+    return seed_top_tier(25) + seed_mid_tier(25)
 
 
 def main():
@@ -146,11 +185,18 @@ def main():
     args = ap.parse_args()
 
     if args.cmd == "seed":
-        data = build_seed()
         out = Path(args.out)
+        existing_bad = []
+        if out.exists():
+            try:
+                existing_bad = json.loads(out.read_text()).get("bad", [])
+            except (json.JSONDecodeError, OSError):
+                existing_bad = []
+        data = {"good": build_good(), "bad": existing_bad}
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, indent=1))
-        print(f"[bench] wrote {out}: good={len(data['good'])} bad={len(data['bad'])}")
+        print(f"[bench] wrote {out}: good={len(data['good'])} "
+              f"bad={len(data['bad'])} (bad preserved from existing file)")
         return
 
     if args.cmd == "check":
