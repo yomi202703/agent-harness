@@ -87,20 +87,98 @@ def esc(s):
     return html.escape(s or "", quote=True)
 
 
+# A span shorter than this proves nothing. "the agent" and "we propose" occur in
+# any paper, so a substring check passes on a quote carrying no claim and the
+# card reads as verified. Measured over the 42 spans of the agent-experience
+# pilot: shortest 60 characters, median 117. The floor therefore sits below every
+# span a judge has actually written and catches only the degenerate case.
+SPAN_MIN = 40
+
+# The bibliography boundary, where it is detectable at all. The localized md is
+# raw pdf text with no heading structure, so this is a hint, never a gate: found,
+# it labels the spans that landed past it; not found, nothing changes. Measured
+# over the pilot's 10 documents, 8 carry a detectable line and 2 do not. It
+# cannot mean "everything after this is a citation" either, since an appendix
+# follows the bibliography in at least one pilot document -- both of the spans it
+# flags there are appendix text, correctly present and worth a second look.
+#
+# `[^\S\n]` and not `\s`: the class has to admit the form feed that page-broken
+# pdf text puts in front of the word, while refusing the newline that would let
+# the optional section number eat the page number on the line above. Written
+# `\s`, the boundary in 2607.14256 landed on a stray `9` two lines early.
+REFS_LINE = re.compile(
+    r"^[^\S\n]*(?:\d+[.)]?[^\S\n]*)?"
+    r"(?:References|REFERENCES|Bibliography|BIBLIOGRAPHY)[^\S\n]*$", re.M)
+
+
+def _frac(hay, idx):
+    return round(idx / len(hay), 3) if hay else 0.0
+
+
 def verify(card, md_text):
-    """Return (verified_evidence, failed_quotes). Exact substring, with a
-    whitespace-collapsed fallback reported as 'loose'."""
+    """Return (verified_evidence, failed_quotes) for one card against its md.
+
+    What this establishes: the span is PRESENT in the document, verbatim or up to
+    whitespace, and is long enough to carry a claim.
+
+    What it does not, and what no substring check can: that the span says what
+    the card says it says. A sentence lifted from related work describes someone
+    else's system; a sentence lifted from a negation says the opposite of the
+    claim resting on it; both verify exactly like a true one. So each span now
+    rides with WHERE it matched -- a fraction through the document, and whether it
+    landed past a detectable bibliography line -- and the reader checking a card
+    sees a suspicious placement without opening the pdf. Position is a hint for a
+    human, never a verdict: a span is rejected for being absent or trivially
+    short, and for nothing else.
+
+    `failed_quotes` entries are objects rather than strings, because "not found"
+    and "too short" are different accusations, and a card that says only REJECTED
+    sends its reader hunting the pdf for a quote that is in fact there.
+    """
     flat = re.sub(r"\s+", " ", md_text)
+    m = REFS_LINE.search(md_text)
+    # Compared as fractions rather than offsets, because the loose path searches
+    # the whitespace-collapsed text where every offset has shifted. Collapsing
+    # preserves order and very nearly preserves proportion, which is all a
+    # positional hint needs.
+    refs_frac = _frac(md_text, m.start()) if m else None
     good, bad = [], []
     for ev in card.get("evidence", []):
         q = ev.get("quote", "")
+        if q and len(q.strip()) < SPAN_MIN:
+            bad.append({"quote": q, "why": "too_short"})
+            continue
+        fq = re.sub(r"\s+", " ", q)
         if q and q in md_text:
-            good.append({**ev, "match": "exact"})
-        elif q and re.sub(r"\s+", " ", q) in flat:
-            good.append({**ev, "match": "loose"})
+            kind, at = "exact", _frac(md_text, md_text.find(q))
+        elif q and fq in flat:
+            kind, at = "loose", _frac(flat, flat.find(fq))
         else:
-            bad.append(q)
+            bad.append({"quote": q, "why": "not_found"})
+            continue
+        good.append({**ev, "match": kind, "at": at,
+                     "tail": refs_frac is not None and at > refs_frac})
     return good, bad
+
+
+def span_note(e):
+    """The positional hint as the page shows it. Page chrome is Japanese."""
+    note = "%s · 位置 %d%%" % ("逐語一致" if e["match"] == "exact" else "空白差のみ",
+                              round(e.get("at", 0) * 100))
+    return note + " · References以降" if e.get("tail") else note
+
+
+def fail_note(q):
+    """One failed quote as the page shows it, accusation included.
+
+    A bare string is still accepted so that a card file written by an older run,
+    or a caller that never went through `verify`, renders instead of crashing the
+    page it was supposed to warn about.
+    """
+    if not isinstance(q, dict):
+        return '検証失敗(本文に不在): "%s"' % q
+    why = {"too_short": "短すぎ(%d字未満)" % SPAN_MIN}.get(q.get("why", ""), "本文に不在")
+    return '検証失敗(%s): "%s"' % (why, q.get("quote", ""))
 
 
 def scan_synth(synth_dir):
@@ -289,9 +367,9 @@ def main():
                 "off": ("off", "文脈違い")}.get(c.get("fit"), ("off", "?"))
         evid = "".join(
             '<blockquote>"%s" <span class="ok">(%s · %s)</span></blockquote>'
-            % (esc(e["quote"]), esc(e.get("about", "")), "逐語一致" if e["match"] == "exact" else "空白差のみ")
+            % (esc(e["quote"]), esc(e.get("about", "")), esc(span_note(e)))
             for e in c["evidence"])
-        fails = "".join('<blockquote style="border-left-color:var(--danger)">検証失敗: "%s"</blockquote>' % esc(q)
+        fails = "".join('<blockquote style="border-left-color:var(--danger)">%s</blockquote>' % esc(fail_note(q))
                         for q in c["failed_quotes"])
         nums = ("<div class='sec'><span class='lbl'>数値(機械抽出)</span><div class='nums'>%s</div></div>"
                 % " ▸ ".join(esc(n) for n in c["numbers"])) if c.get("numbers") else ""

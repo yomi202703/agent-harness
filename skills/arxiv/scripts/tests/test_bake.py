@@ -32,7 +32,7 @@ def _vault(tmp_path, ids=(GOOD,), synth=None, manifest=None, verdicts=None, stat
     (v / "recs.json").write_text(json.dumps(
         [{"id": GOOD, "title": "A paper"}, {"id": BAD, "title": "B paper"}]),
         encoding="utf-8")
-    for i, quote in ((GOOD, "writes a note after each failure"), (BAD, "no such span")):
+    for i, quote in ((GOOD, "The agent writes a note after each failure and reuses it later"), (BAD, "The agent discards every note it writes and never consults them")):
         if i in ids:
             (v / "cards" / (i + ".json")).write_text(json.dumps(_card(i, quote)), encoding="utf-8")
             (v / "raw" / "arxiv" / (i + ".md")).write_text(MD, encoding="utf-8")

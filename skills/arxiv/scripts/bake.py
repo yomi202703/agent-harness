@@ -47,7 +47,8 @@ import argparse, json, os, re, sys
 # Reuse surface named by the phase-4 brief: card verification and number
 # extraction (the two this file must not re-implement), the synth-dir scanner
 # and its citation gate, the escaper, and the base CSS.
-from answers import verify, numbers_of, scan_synth, cite_check, cite_lines, esc, CSS
+from answers import (verify, numbers_of, scan_synth, cite_check, cite_lines, esc,
+                     span_note, fail_note, CSS)
 # The `## aspects` slug pattern (4b) and the `## criterion` extractor, both
 # already written once in triage.py; a second copy in this file would be the
 # same duplication the answers.py imports above exist to avoid.
@@ -252,12 +253,11 @@ def render_card(c, rec):
     }.get(c.get("fit"), ("off", "?"))
     evid = "".join(
         '<blockquote>"%s" <span class="ok">(%s · %s)</span></blockquote>'
-        % (esc(e["quote"]), esc(e.get("about", "")),
-           "逐語一致" if e["match"] == "exact" else "空白差のみ")
+        % (esc(e["quote"]), esc(e.get("about", "")), esc(span_note(e)))
         for e in c["evidence"]
     )
     fails = "".join(
-        '<blockquote style="border-left-color:var(--danger)">検証失敗: "%s"</blockquote>' % esc(q)
+        '<blockquote style="border-left-color:var(--danger)">%s</blockquote>' % esc(fail_note(q))
         for q in c["failed_quotes"]
     )
     nums = (
