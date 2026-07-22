@@ -136,10 +136,15 @@ def probe_graphql_batch(samples):
 
 
 def failed_probes(results):
-    """Names of probe entries that recorded {"error": ...} instead of data."""
+    """Names of probe entries that recorded a real error.
+
+    Presence of the "error" key alone is not enough: probe_saturation
+    always includes it, None on success (a non-fatal per-page status
+    check), so only a non-None value counts as failure."""
     skip = {"ran_at", "window"}
     return [name for name, value in results.items()
-            if name not in skip and isinstance(value, dict) and "error" in value]
+            if name not in skip and isinstance(value, dict)
+            and value.get("error") is not None]
 
 
 PROBES_LIVE = {
