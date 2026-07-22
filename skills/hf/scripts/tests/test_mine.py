@@ -201,7 +201,8 @@ def test_cmd_sheet_only_renders_the_probed_window(tmp_path, monkeypatch):
         return {"eagle3": {"a/1"}}
 
     monkeypatch.setattr(mine, "arm_members", fake_arm_members)
-    monkeypatch.setattr(mine, "language_codes", lambda fetch=None: set())
+    monkeypatch.setattr(mine, "tag_taxonomy",
+                        lambda fetch=None: {"language": set(), "pipeline_tag": set()})
     monkeypatch.setattr(mine.hfapi, "walk", lambda url, fetch=None: [])
 
     args = argparse.Namespace(mined=str(mined_path), top=1, out=str(out_path))
@@ -237,6 +238,80 @@ def test_render_sheet_flags_language_collisions_loudly():
     # mtp is both the community "multi-token prediction" tag and the ISO-639-3
     # code for Wichi Lhamtes Nocten; 14 multilingual models sit in that arm.
     assert "language" in sheet.lower()
+
+
+def test_arm_members_marks_an_unwalkable_arm_instead_of_raising(monkeypatch):
+    # `text-generation` and `en` rank high on any realistic mined query and
+    # hold hundreds of thousands of models, so their walk hits the page cap.
+    # That is a fact about the candidate, not a reason to lose the sheet.
+    def walk(url, fetch=None):
+        if "text-generation" in url:
+            raise mine.hfapi.WalkTooLong("page cap")
+        return [{"id": "a/1"}]
+
+    monkeypatch.setattr(mine.hfapi, "walk", walk)
+    got = mine.arm_members(["eagle3", "text-generation"])
+    assert got["eagle3"] == {"a/1"}
+    assert got["text-generation"] is None
+
+
+def test_cmd_sheet_survives_an_arm_too_broad_to_walk(tmp_path, monkeypatch):
+    # Finding 1: the whole approval gate used to die on a traceback here, so
+    # the skill could not get past its second step on its own worked query.
+    mined = {
+        "query": "speculative decoding", "estimated": 1000, "saturated": True,
+        "hits": [],
+        "candidates": [{"tag": "eagle3", "mined": 65},
+                        {"tag": "text-generation", "mined": 402}],
+    }
+    mined_path = tmp_path / "mined.json"
+    mined_path.write_text(json.dumps(mined), encoding="utf-8")
+    out_path = tmp_path / "approval.md"
+
+    def walk(url, fetch=None):
+        if "text-generation" in url:
+            raise mine.hfapi.WalkTooLong("walk exceeded 200 pages")
+        if "filter=eagle3" in url:
+            return [{"id": "a/1"}, {"id": "a/2"}]
+        return []
+
+    monkeypatch.setattr(mine.hfapi, "walk", walk)
+    monkeypatch.setattr(mine, "tag_taxonomy", lambda fetch=None: {
+        "language": set(), "pipeline_tag": {"text-generation"}})
+
+    args = argparse.Namespace(mined=str(mined_path), top=2, out=str(out_path))
+    assert mine.cmd_sheet(args) == 0
+
+    sheet = out_path.read_text(encoding="utf-8")
+    # shown, marked, and kept out of every membership-derived number
+    assert "text-generation" in sheet
+    assert mine.TOO_BROAD in sheet
+    assert "union: 2 distinct models" in sheet
+    assert "rows if every arm gets its own section: 2" in sheet
+    # the containment matrix is over walkable arms only
+    matrix = sheet.split("## containment")[1]
+    assert "text-generation" not in matrix
+
+
+def test_render_sheet_flags_a_candidate_that_is_a_known_pipeline_tag():
+    # Not dropped: the plan is explicit that collisions are shown to the owner
+    # and ruled on, never hidden.
+    mined = {"query": "q", "estimated": 1000, "saturated": True, "hits": [],
+             "candidates": [{"tag": "text-generation", "mined": 402}]}
+    sheet = mine.render_sheet(
+        mined, live={"text-generation": 5}, variants={}, collisions=set(),
+        members={"text-generation": {"a/1"}}, pipelines={"text-generation"})
+    assert "pipeline tag" in sheet
+
+
+def test_render_sheet_explains_the_zero_contribution_rule():
+    # The owner has to be told that approving an arm is not a promise of a
+    # heading, because a zero-contribution arm gets no section at all.
+    mined = {"query": "q", "estimated": 10, "saturated": False, "hits": [],
+             "candidates": [{"tag": "eagle3", "mined": 1}]}
+    sheet = mine.render_sheet(mined, live={"eagle3": 1}, variants={},
+                              collisions=set(), members={"eagle3": {"a/1"}})
+    assert "no section at all" in sheet
 
 
 def test_residue_names_are_the_hits_no_arm_claims():

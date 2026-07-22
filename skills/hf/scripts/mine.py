@@ -143,23 +143,52 @@ def neighbourhood(tag):
     return sorted(out)
 
 
-def language_codes(fetch=None):
-    """The `language` bucket of the tag taxonomy, for collision checks.
+def tag_taxonomy(fetch=None):
+    """The `language` and `pipeline_tag` buckets of the tag taxonomy.
 
     The tag namespace is flat, so a short community tag can collide with an
     ISO-639-3 code. `mtp` is both "multi-token prediction" and Wichi Lhamtes
     Nocten, and 14 massively multilingual models land in that arm as a result.
+
+    The same response carries the 52 curated pipeline tags, and mining ranks
+    those high for exactly the same reason it ranks language codes high: nearly
+    every model in a topical sample carries one. `text-generation` and `en` came
+    second and third on the worked query, and each holds hundreds of thousands
+    of models, so approving one as an arm is approving a walk that cannot
+    finish. They are flagged rather than dropped: the owner rules on them.
     """
     fetch = fetch or hfapi.fetch_page
     payload, _ = fetch(TAGS_BY_TYPE)
-    return {entry.get("id") for entry in payload.get("language", [])}
+    return {bucket: {entry.get("id") for entry in payload.get(bucket, [])}
+            for bucket in ("language", "pipeline_tag")}
+
+
+def language_codes(fetch=None):
+    """The `language` bucket alone. See tag_taxonomy."""
+    return tag_taxonomy(fetch)["language"]
+
+
+TOO_BROAD = "too broad to be an arm"
 
 
 def arm_members(tags, fetch=None):
-    """id sets per arm, walked to exhaustion. The only way to know the real union."""
+    """id sets per arm, walked to exhaustion. The only way to know the real union.
+
+    An arm whose walk hits the page cap gets `None` rather than a set. A
+    candidate like `text-generation` or `en` holds hundreds of thousands of
+    models, so `hfapi.walk` refuses it rather than truncating; that refusal is
+    information the owner needs about the candidate, not a reason to abandon
+    the sheet. Every downstream computation over `members` (union, row estimate,
+    containment) has to skip a `None` arm, because the honest value there is
+    "not measured", not zero.
+    """
     out = {}
     for tag in tags:
-        rows = hfapi.walk(hfapi.models_url(filters=[tag], expand=()), fetch=fetch)
+        try:
+            rows = hfapi.walk(hfapi.models_url(filters=[tag], expand=()), fetch=fetch)
+        except hfapi.WalkTooLong:
+            out[tag] = None
+            continue
         out[tag] = {row["id"] for row in rows}
     return out
 
@@ -176,8 +205,15 @@ def overlap_matrix(members):
     return out
 
 
-def render_sheet(mined, live, variants, collisions, members):
-    """The approval sheet. Marginal counts alone do not describe what is being approved."""
+def render_sheet(mined, live, variants, collisions, members, too_broad=(),
+                 pipelines=()):
+    """The approval sheet. Marginal counts alone do not describe what is being approved.
+
+    `members` holds only the arms that could be walked. `too_broad` names the
+    ones that could not, and they are shown in the candidates table with a
+    marker instead of a count, since every number derived from membership
+    (union, rows, containment) is undefined for them.
+    """
     union = set()
     for ids in members.values():
         union |= ids
@@ -202,16 +238,36 @@ def render_sheet(mined, live, variants, collisions, members):
     for entry in mined["candidates"]:
         tag = entry["tag"]
         var = variants.get(tag) or {}
-        var_text = ", ".join("%s=%d" % (k, v) for k, v in sorted(var.items())) or "-"
-        note = "collides with a language code" if tag in collisions else ""
+        var_text = ", ".join(
+            "%s=%s" % (k, TOO_BROAD if v is None else v)
+            for k, v in sorted(var.items())) or "-"
+        notes = []
+        if tag in collisions:
+            notes.append("collides with a language code")
+        if tag in pipelines:
+            notes.append("is a curated pipeline tag, not a method")
+        if tag in too_broad:
+            notes.append("walk hit the page cap before exhausting the arm")
+        live_text = TOO_BROAD if tag in too_broad else live.get(tag, "?")
         out.append("| `%s` | %d | %s | %s | %s |" % (
-            tag, entry["mined"], live.get(tag, "?"), var_text, note))
+            tag, entry["mined"], live_text, var_text, "; ".join(notes)))
     out.append("")
     out.append("## what these arms actually produce")
     out.append("")
     out.append("- union: %d distinct models" % len(union))
     out.append("- rows if every arm gets its own section: %d (%.2fx duplication)"
                % (rows, (rows / len(union)) if union else 0))
+    if too_broad:
+        out.append("- not measured: %s. Their walks hit the page cap, so they are "
+                   "excluded from the union, the row estimate and the containment "
+                   "matrix above and below. Approving one means approving a walk "
+                   "that cannot finish."
+                   % ", ".join("`%s`" % t for t in sorted(too_broad)))
+    if pipelines:
+        out.append("- curated pipeline tags among the candidates: %s. Mining ranks "
+                   "these high because almost every model in a topical sample "
+                   "carries one, not because they describe the topic."
+                   % ", ".join("`%s`" % t for t in sorted(pipelines)))
     out.append("")
     out.append("## containment: share of the column arm already inside the row arm")
     out.append("")
@@ -226,6 +282,12 @@ def render_sheet(mined, live, variants, collisions, members):
     out.append("An arm at or above %.2f against another, and larger than it, should "
                "be treated as a category rather than a method; a later stage renders "
                "it as a residual." % SWALLOW)
+    out.append("")
+    out.append("An arm whose members all sit inside the other approved arms "
+               "contributes nothing of its own, and the later stage gives it no "
+               "section at all: its rows still appear, under the other arms' "
+               "headings. Approving an arm is a ruling on what enters the pool, "
+               "not a promise of a heading on the page.")
     return "\n".join(out) + "\n"
 
 
@@ -233,24 +295,38 @@ def cmd_sheet(args):
     mined = json.load(open(args.mined, encoding="utf-8"))
     mined = dict(mined, candidates=mined["candidates"][:args.top])
     tags = [c["tag"] for c in mined["candidates"]]
-    members = arm_members(tags)
+    walked = arm_members(tags)
+    too_broad = sorted(t for t, ids in walked.items() if ids is None)
+    members = {t: ids for t, ids in walked.items() if ids is not None}
     live = {t: len(ids) for t, ids in members.items()}
-    langs = language_codes()
-    collisions = {t for t in tags if t in langs}
+    taxonomy = tag_taxonomy()
+    collisions = {t for t in tags if t in taxonomy["language"]}
+    pipelines = {t for t in tags if t in taxonomy["pipeline_tag"]}
     variants = {}
     for tag in tags:
         found = {}
         for variant in neighbourhood(tag):
-            rows = hfapi.walk(hfapi.models_url(filters=[variant], expand=()))
+            try:
+                rows = hfapi.walk(hfapi.models_url(filters=[variant], expand=()))
+            except hfapi.WalkTooLong:
+                found[variant] = None
+                continue
             if rows:
                 found[variant] = len(rows)
         if found:
             variants[tag] = found
-    sheet = render_sheet(mined, live, variants, collisions, members)
+    sheet = render_sheet(mined, live, variants, collisions, members,
+                         too_broad=too_broad, pipelines=pipelines)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(sheet)
+    live_out = getattr(args, "live_out", None)
+    if live_out:
+        with open(live_out, "w", encoding="utf-8") as fh:
+            json.dump(live, fh, ensure_ascii=False, indent=1)
     print(sheet)
     print("\nwritten to %s. Post it in full and stop for approval." % args.out)
+    if live_out:
+        print("live counts -> %s (feed to enumerate.py sweep --live)" % live_out)
     return 0
 
 
@@ -354,6 +430,8 @@ def main():
     s.add_argument("mined")
     s.add_argument("--top", type=int, default=12)
     s.add_argument("--out", required=True)
+    s.add_argument("--live-out", dest="live_out", default=None,
+                   help="also write {tag: live count} for enumerate.py sweep --live")
     s.set_defaults(func=cmd_sheet)
     r = sub.add_parser("residue", help="mined hits that no approved arm claims")
     r.add_argument("mined")
