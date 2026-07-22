@@ -277,5 +277,55 @@ class Base(unittest.TestCase):
             self.state.finalize()
 
 
+class CleanPathTest(unittest.TestCase):
+    """A repo may vendor a file whose PATH holds the reserved word (setuptools'
+    `.../command/clean.py`, where `.` is a `\\b`). The path is data the primitive
+    injects into `scanned`/`plan`, not an authored verdict, so it must not block
+    the catalog -- while an authored 'clean' in a skip reason next to it still
+    must. The two tests are a mutation pair: revert the path-blanking and the
+    first fails; disable the guard entirely and the second fails."""
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.target = root / "target"
+        (self.target / "vendor").mkdir(parents=True)
+        (self.target / "keep.py").write_text("import gone\n")
+        (self.target / "vendor" / "clean.py").write_text("# vendored\n")
+        # A file whose whole relative path IS the reserved word: the case a
+        # blob-wide substring strip would mishandle by cancelling an authored
+        # 'clean' elsewhere in the payload.
+        (self.target / "clean").write_text("#!/bin/sh\nrm -rf build\n")
+        self.state = RunState.create(root / "state", "run-cp", self.target)
+
+    def tearDown(self):
+        self.state.release()
+        self._tmp.cleanup()
+
+    def _entries(self):
+        return [{"id": "S1", "path": "keep.py",
+                 "evidence": "keep.py imports a missing module"}]
+
+    def test_clean_paths_do_not_block_catalog(self):
+        # Both a vendored `.../clean.py` and a bare `clean` file are skipped as
+        # data; with no authored 'clean' anywhere, the catalog records.
+        plan = {"lanes": {"code": ["keep.py"]},
+                "skipped": {"vendor/clean.py": "vendored dependency",
+                            "clean": "a build script, not authored evidence"}}
+        h = observation_dag.record_catalog(self.state, self._entries(), plan)
+        self.assertTrue(h)
+
+    def test_authored_clean_beside_a_clean_path_still_refused(self):
+        # The reviewer's case: a bare `clean` file coincident with an authored
+        # 'clean' verdict in a skip reason. Field-based exclusion skips the path
+        # but keeps the reason, so the guard still fails -- a substring strip
+        # would have deleted both and admitted the verdict.
+        plan = {"lanes": {"code": ["keep.py"]},
+                "skipped": {"vendor/clean.py": "vendored dependency",
+                            "clean": "this arm is clean now"}}
+        with self.assertRaises(ObservationError):
+            observation_dag.record_catalog(self.state, self._entries(), plan)
+
+
 if __name__ == "__main__":
     unittest.main()

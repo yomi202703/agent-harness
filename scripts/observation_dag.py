@@ -43,12 +43,51 @@ class ObservationError(EvidenceError):
     """Contract violation in the observation layer. Fail-closed, never repair."""
 
 
+_PATH_KEYS = frozenset({"scanned", "unassigned", "path", "claimed_files"})
+
+
+def _authored_text(obj):
+    """Yield the authored string values of an observation payload, skipping the
+    inventory paths the primitive itself injects. Paths are identified by their
+    FIELD, never by content: `scanned`/`unassigned`/`claimed_files` (path lists),
+    any `path` (an entry or occurrence path), a plan lane's file list, and the
+    keys of `skipped`/`failed_files` (path -> reason). So a file literally named
+    `clean`, or a vendored `.../command/clean.py`, is skipped as data, while an
+    authored 'clean' verdict in an evidence line, a skip/failure reason, a lane
+    name, an id, a finding, or a class label is still yielded and judged. Erring
+    is one-directional: a path field forgotten here would be scanned (a false
+    refusal, the fail-closed side), never admitted."""
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in _PATH_KEYS:
+                continue
+            if k == "lanes" and isinstance(v, dict):
+                yield from v.keys()            # lane names are authored; their file lists are paths
+            elif k in ("skipped", "failed_files") and isinstance(v, dict):
+                for reason in v.values():      # {path: reason}: reasons authored, keys are paths
+                    yield from _authored_text(reason)
+            else:
+                yield from _authored_text(v)
+    elif isinstance(obj, list):
+        for x in obj:
+            yield from _authored_text(x)
+    elif isinstance(obj, str):
+        yield obj
+
+
 def reject_clean(payload: dict, where: str) -> None:
-    blob = json.dumps(payload, ensure_ascii=False)
-    if _CLEAN_WORD.search(blob):
-        raise ObservationError(
-            f"{where} may not use the word 'clean'; that verdict belongs to finalization only"
-        )
+    """The reserved-word guard: 'clean' is a verdict that belongs to finalization
+    alone, so no catalog/report/synthesis payload may carry it in AUTHORED text.
+    It scans only the authored fields (see `_authored_text`), not the inventory
+    paths the primitive injects, because a vendored file whose path holds the
+    word (setuptools' `.../command/clean.py`) is data, not a premature verdict.
+    The exclusion is by field, not by value, so a file literally named `clean`
+    cannot cancel an authored 'clean' the way a blob-wide substring strip would."""
+    for s in _authored_text(payload):
+        if _CLEAN_WORD.search(s):
+            raise ObservationError(
+                f"{where} may not use the word 'clean'; that verdict belongs to finalization only"
+            )
 
 
 _reject_clean = reject_clean
