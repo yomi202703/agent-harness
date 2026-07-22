@@ -24,7 +24,16 @@ else. A row with several parents appears under each of them; an unresolved
 parent is its own bucket and never merges into a resolved one.
 
 The floor's casualties are not rendered but are not hidden either: each section
-carries the count it lost.
+carries the count it lost, counted as that arm's enumerated total minus its
+survivors in the input to `render` - not minus what a section happens to
+display, since a residual section deliberately narrows what it shows to rows
+no other section claims and those rows are still alive elsewhere on the page.
+An arm the floor wiped out completely gets its own line to the same effect,
+since it never enters the section loop at all.
+
+No surviving row can be dropped by classification. Two arms that swallow each
+other completely are both `absorbed`, so a final section catches whatever no
+rendered section claimed and states plainly what it is.
 """
 import argparse
 import html
@@ -107,6 +116,30 @@ def _row_html(row, labels):
             html.escape(lab.get("why", ""))))
 
 
+def _render_family_block(out, section_rows, by_id, resolved, labels):
+    """Fold `section_rows` by upstream family and append the h3/table markup."""
+    families = fold_families(section_rows, resolved)
+    for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
+        fam = families[parent]
+        visible = [by_id[i] for i in fam["ids"]
+                   if (resolved.get(i) or {}).get("relation") != "quantized"]
+        requants = [by_id[i] for i in fam["ids"]
+                    if (resolved.get(i) or {}).get("relation") == "quantized"]
+        out.append("<h3>%s <span class='tag'>(%d)</span></h3>"
+                   % (html.escape(parent), len(fam["ids"])))
+        if visible:
+            out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
+                       "<th>likes</th><th>params</th><th>created</th>"
+                       "<th>why</th></tr>")
+            out.extend(_row_html(r, labels) for r in visible)
+            out.append("</table>")
+        if requants:
+            out.append("<details><summary>%d requantisations</summary><table>"
+                       % len(requants))
+            out.extend(_row_html(r, labels) for r in requants)
+            out.append("</table></details>")
+
+
 def render(query, rows, labels, members, resolved, manifest, floor_stats):
     by_id = {r["id"]: r for r in rows}
     kinds = classify_arms(members)
@@ -123,28 +156,39 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats):
     out.append("<p class='tag'>enumerated %d &rarr; union %d &rarr; on this page %d"
                "</p>" % (manifest["gross"], manifest["union"], len(rows)))
 
+    classes = manifest.get("classes", {})
     if manifest.get("single_instrument"):
-        out.append("<div class='note'>This run used a single arm class. Tag arms "
-                   "alone are a relevance-ranked sample of an unmoderated label "
-                   "space: the worked example missed the EAGLE authors' own "
-                   "checkpoints at 619,972 and 395,881 downloads, whose tags carry "
-                   "only <code>arxiv:</code> ids. Add <code>filter=arxiv:&lt;paper-id"
-                   "&gt;</code> arms before reading this page as coverage of the "
-                   "topic.</div>")
+        if classes.get("arxiv", 0) == 0:
+            out.append("<div class='note'>This run used a single arm class. Tag arms "
+                       "alone are a relevance-ranked sample of an unmoderated label "
+                       "space: the worked example missed the EAGLE authors' own "
+                       "checkpoints at 619,972 and 395,881 downloads, whose tags "
+                       "carry only <code>arxiv:</code> ids. Add <code>filter=arxiv:"
+                       "&lt;paper-id&gt;</code> arms before reading this page as "
+                       "coverage of the topic.</div>")
+        else:
+            out.append("<div class='note'>This run used a single arm class. "
+                       "Paper-id arms alone only reach models whose card names the "
+                       "exact <code>arxiv:</code> id: the wider, tag-labelled "
+                       "population that never cites the paper is invisible to this "
+                       "run. Add <code>filter=&lt;tag&gt;</code> arms before reading "
+                       "this page as coverage of the topic.</div>")
 
     out.append("<div class='note'>Per-arm exhaustion is proved. Topical coverage is "
                "not, and is not claimed. The floor removed %d rows (%s); they are "
                "counted per section below, not listed.</div>"
                % (floor_stats.get("dropped", 0),
-                  ", ".join("%s %d" % (k, v)
+                  ", ".join("%s %d" % (html.escape(k), v)
                             for k, v in sorted(floor_stats.get("by_reason", {}).items()))
                   or "none"))
 
     order = sorted(members, key=lambda a: (kinds[a] != "section", -len(members[a])))
+    rendered = set()
     for arm in order:
         kind = kinds[arm]
         if kind == "absorbed":
             continue
+        survivors = members[arm] & by_id.keys()
         if kind == "residual":
             ids = members[arm] - claimed
             heading = "%s <span class='tag'>(residual: %d of %d not in another " \
@@ -156,39 +200,40 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats):
         out.append("<h2>%s</h2>" % heading)
         if not section_rows:
             out.append("<p class='lost'>no surviving rows</p>")
-            continue
-        families = fold_families(section_rows, resolved)
-        for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
-            fam = families[parent]
-            visible = [by_id[i] for i in fam["ids"]
-                       if (resolved.get(i) or {}).get("relation") != "quantized"]
-            requants = [by_id[i] for i in fam["ids"]
-                        if (resolved.get(i) or {}).get("relation") == "quantized"]
-            out.append("<h3>%s <span class='tag'>(%d)</span></h3>"
-                       % (html.escape(parent), len(fam["ids"])))
-            if visible:
-                out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
-                           "<th>likes</th><th>params</th><th>created</th>"
-                           "<th>why</th></tr>")
-                out.extend(_row_html(r, labels) for r in visible)
-                out.append("</table>")
-            if requants:
-                out.append("<details><summary>%d requantisations</summary><table>"
-                           % len(requants))
-                out.extend(_row_html(r, labels) for r in requants)
-                out.append("</table></details>")
-        lost = _lost_for(arm, manifest, len(section_rows))
+        else:
+            rendered.update(r["id"] for r in section_rows)
+            _render_family_block(out, section_rows, by_id, resolved, labels)
+        lost = _lost_for(arm, manifest, len(survivors))
         if lost > 0:
             out.append("<p class='lost'>%d more were enumerated under this arm and "
                        "removed by the floor.</p>" % lost)
+
+    for entry in manifest.get("arms", []):
+        if entry["tag"] not in members or not members[entry["tag"]]:
+            out.append("<p class='lost'>%s: %d enumerated, all removed by the "
+                       "floor.</p>" % (html.escape(entry["tag"]), entry["total"]))
+
+    stray = by_id.keys() - rendered
+    if stray:
+        stray_rows = [by_id[i] for i in sorted(stray)]
+        out.append("<h2>Rows belonging only to arms that were absorbed into others "
+                   "<span class='tag'>(%d)</span></h2>" % len(stray_rows))
+        _render_family_block(out, stray_rows, by_id, resolved, labels)
+
     out.append("</body></html>")
     return "\n".join(out)
 
 
-def _lost_for(arm, manifest, shown):
+def _lost_for(arm, manifest, survivors):
+    """Floor casualties for `arm`: its enumerated total minus its survivors in
+    the input to `render`. `survivors` must count every row of this arm that is
+    present in `rows`, regardless of which heading (if any) ends up displaying
+    it - claim-filtering for a residual section is a display choice, not a
+    change in what the floor removed.
+    """
     for entry in manifest.get("arms", []):
         if entry["tag"] == arm:
-            return max(0, entry["total"] - shown)
+            return max(0, entry["total"] - survivors)
     return 0
 
 
