@@ -68,6 +68,8 @@ Records are unioned across predicates before batching, so one paper is judged on
 
 One entry per round the run walked back through, recording the window each covered. Written by `scripts/walk.py`.
 
+A round's records merge into `recs.json` and `verdicts.json`, and its `gross`/`unique` add into `manifest.json`, because those two counters are what the page's reduction trail means: the whole vault, not one run. `since` and `until` do NOT move. They are the original sweep's declared span, `walk.py` reads `since` as the oldest day already covered, and advancing it would send the walk back into days the vault already holds. A round that is swept but not merged is worse than one never run: its window is recorded as covered, windows are disjoint, and nothing ever sweeps those days again.
+
 The walk starts at the manifest watermark and reaches no further back than `REACH_DAYS` (120) from it, inclusive of the watermark day. Both `next` and `record` enforce that floor, so stepping by hand does not go around it. It is measured from the watermark rather than written as a date: a calendar floor is correct the day it is typed and then quietly becomes permission to reach a year back, which on a freshness-driven subject is the failure it was added to prevent. Being in days rather than rounds, it also holds under any `--step-days`. The floor bounds the round count too, since the windows are disjoint and at least a day wide.
 
 ## synth/

@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 
 API = "https://huggingface.co/api"
-RESERVE = 50          # start waiting while this many requests are still left
+RESERVE = 50          # start waiting once fewer than this many requests are left
 UA = "hf-skill/0.1 (+agent-harness)"
 
 EXPAND_DEFAULT = (
@@ -68,9 +68,15 @@ def parse_ratelimit(value):
     for part in (value or "").split(";"):
         part = part.strip()
         if part.startswith("r="):
-            remaining = int(part[2:])
+            try:
+                remaining = int(part[2:])
+            except ValueError:
+                remaining = None
         elif part.startswith("t="):
-            reset = int(part[2:])
+            try:
+                reset = int(part[2:])
+            except ValueError:
+                reset = None
     return remaining, reset
 
 
