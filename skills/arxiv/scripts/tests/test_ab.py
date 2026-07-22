@@ -46,7 +46,84 @@ def _run(*args):
     return subprocess.run([sys.executable, AB, *args], capture_output=True, text=True)
 
 
-def test_the_sample_takes_the_boundary_class_whole(tmp_path):
+def test_the_reported_counts_are_the_counts_that_landed(tmp_path):
+    """The printed strata used to be the intended numbers while the files held
+    the landed ones, so an id present in verdicts.json and absent from recs.json
+    shrank a stratum with no message -- including the boundary class, which is
+    supposed to be taken whole."""
+    v = _vault(tmp_path)
+    recs = json.loads((v / "recs.json").read_text(encoding="utf-8"))
+    (v / "recs.json").write_text(json.dumps(recs[2:]), encoding="utf-8")  # drop 2 boundary
+    p = _run("sample", str(v), "--out", str(tmp_path / "ab"), "--core", "2", "--out-n", "2")
+    out = json.loads(p.stdout)
+    ref = json.loads((tmp_path / "ab" / "reference.json").read_text(encoding="utf-8"))
+    sample = json.loads((tmp_path / "ab" / "sample.json").read_text(encoding="utf-8"))
+    assert out["sampled"]["boundary"] == 1
+    assert sum(out["sampled"].values()) == out["n"] == len(ref) == len(sample)
+    assert len(out["dropped_not_in_recs"]["boundary"]) == 2
+
+
+def test_the_sample_is_not_ordered_by_its_own_answer(tmp_path):
+    """The defect that shaped the first live measurement. Written stratum by
+    stratum the sample came out BBBB...IIII...OOOO, 46 `in` records then 20
+    `out`, contiguous: a model reading in order is handed the answer as position,
+    and every arm is pushed toward agreement."""
+    v = _vault(tmp_path, n=30)
+    _run("sample", str(v), "--out", str(tmp_path / "ab"), "--core", "5", "--out-n", "5")
+    ref = json.loads((tmp_path / "ab" / "reference.json").read_text(encoding="utf-8"))
+    seq = [r["verdict"] for r in ref]
+    # Not sorted into runs: at least one `in` follows an `out` and vice versa.
+    assert any(a != b for a, b in zip(seq, seq[1:])), seq
+    assert seq.count("in") > 1 and seq.count("out") > 1
+    assert len(set(seq[:len(seq) // 2])) > 1, seq
+    # Same order for the same vault, or a third variant cannot be added later.
+    first = [r["id"] for r in ref]
+    _run("sample", str(v), "--out", str(tmp_path / "ab2"), "--core", "5", "--out-n", "5")
+    again = json.loads((tmp_path / "ab2" / "reference.json").read_text(encoding="utf-8"))
+    assert [r["id"] for r in again] == first
+
+
+def test_an_unscorable_variant_is_refused_not_counted_as_agreement():
+    """`agree` was computed by subtracting the two flip lists from the shared
+    count, so anything that was neither the exact string `in` nor `out` fell
+    through to agreement: a variant returning nulls scored a flawless run."""
+    ref = [{"id": "a", "verdict": "in"}, {"id": "b", "verdict": "out"}]
+    for bad in ([{"id": "a", "verdict": None}, {"id": "b", "verdict": "out"}],
+                [{"id": "a", "verdict": "maybe"}, {"id": "b", "verdict": "out"}],
+                [{"id": "a"}, {"id": "b", "verdict": "out"}],
+                [{"id": "a", "verdict": "in"}, {"id": "a", "verdict": "out"}]):
+        try:
+            compare(ref, bad)
+        except SystemExit as e:
+            assert "not scorable" in str(e)
+        else:
+            raise AssertionError("scored an unscorable variant: %r" % (bad,))
+    # Case and stray space are transcription noise, normalised rather than
+    # refused -- and they must land on the RIGHT side of the comparison.
+    r = compare(ref, [{"id": "a", "verdict": "IN "}, {"id": "b", "verdict": " Out"}])
+    assert r["disagree"] == 0
+
+
+def test_the_aggregate_cannot_be_read_without_the_strata_that_explain_it():
+    """The reading error the first run made. Over a sample holding the boundary
+    class whole and 7.8% of `out`, an arm making twice as many `out` errors read
+    as parity in the aggregate."""
+    ref = [{"id": str(i), "verdict": "out"} for i in range(4)]
+    ref += [{"id": "b%d" % i, "verdict": "in"} for i in range(4)]
+    var = [{"id": "0", "verdict": "in"}, {"id": "1", "verdict": "in"}]
+    var += [{"id": str(i), "verdict": "out"} for i in (2, 3)]
+    var += [{"id": "b%d" % i, "verdict": "in"} for i in range(4)]
+    strata = {str(i): "out" for i in range(4)}
+    strata.update({"b%d" % i: "boundary" for i in range(4)})
+    r = compare(ref, var, strata, {"out": 900, "boundary": 100})
+    assert r["rate"] == 0.25                       # unweighted mixture
+    assert r["by_stratum"]["out"]["rate"] == 0.5
+    assert r["by_stratum"]["boundary"]["rate"] == 0.0
+    # The corpus number, which is what the aggregate was mistaken for.
+    assert r["weighted_rate"] == 0.45
+
+
+def test_the_boundary_class_is_taken_whole(tmp_path):
     """A uniform sample of a real vault is 71% `out`, most of it papers no prompt
     would keep, so it would measure agreement on the easy cases. The boundary set
     is the one the criterion itself declared undecided."""
@@ -54,8 +131,12 @@ def test_the_sample_takes_the_boundary_class_whole(tmp_path):
     p = _run("sample", str(v), "--out", str(tmp_path / "ab"), "--core", "2", "--out-n", "2")
     out = json.loads(p.stdout)
     assert p.returncode == 0
-    assert (out["boundary"], out["core"], out["out"]) == (3, 2, 2)
+    assert out["sampled"] == {"boundary": 3, "core": 2, "out": 2}
     assert out["n"] == 7
+    # The weights the aggregate has to be read against ride with the sample.
+    w = json.loads((tmp_path / "ab" / "weights.json").read_text(encoding="utf-8"))
+    assert w["population"] == {"boundary": 3, "core": 3, "out": 6}
+    assert len(w["strata"]) == 7
     ref = json.loads((tmp_path / "ab" / "reference.json").read_text(encoding="utf-8"))
     assert sum(1 for r in ref if r["why"].startswith("boundary:")) == 3
 
@@ -80,14 +161,26 @@ def test_the_slim_shape_matches_the_production_filter():
 
 
 def test_both_variants_carry_the_same_criterion(tmp_path):
-    """Or the experiment measures the criterion instead of the prompt."""
+    """Or the experiment measures the criterion instead of the prompt.
+
+    The earlier version asserted a substring appeared in each file separately and
+    never compared the two to each other, so it passed for any implementation
+    emitting a constant that contained the phrase -- including two prompts
+    carrying different criteria. The criterion regions are extracted and compared
+    character for character."""
     v = _vault(tmp_path)
+    texts = {}
     for variant in ("current", "minimal"):
         p = _run("prompt", str(v), "--variant", variant,
                  "--out", str(tmp_path / (variant + ".md")))
         assert p.returncode == 0, p.stderr
         text = (tmp_path / (variant + ".md")).read_text(encoding="utf-8")
-        assert "stores and reuses its own records" in text
+        start = text.index("## The criterion")
+        rest = text[start + len("## The criterion"):]
+        end = rest.index("\n## ") if "\n## " in rest else len(rest)
+        texts[variant] = rest[:end].strip()
+    assert texts["current"] == texts["minimal"] != ""
+    assert "stores and reuses its own records" in texts["current"]
 
 
 def test_the_minimal_variant_is_actually_shorter_and_keeps_the_output_shape(tmp_path):
@@ -115,15 +208,20 @@ def test_disagreement_is_never_reported_without_its_direction():
     assert r["in_to_out"] == ["a"] and r["out_to_in"] == ["b"]
 
 
-def test_a_variant_that_answered_part_of_the_sample_cannot_score_as_agreement():
-    """The failure that reads best. 20 of 66 records answered, all matching, is
-    not a 0% disagreement -- it is a broken run, and coverage is what says so."""
+def test_a_partial_variant_is_visibly_partial_not_silently_perfect():
+    """This test used to assert `rate == 0.0` under a name saying the opposite,
+    which codified the very reading it claimed to prevent: 20 of 66 answered, all
+    matching, is a broken run and not a perfect score. The rate is still over the
+    compared set, so what has to hold is that a reader cannot reach it without
+    the coverage that contradicts it."""
     ref = [{"id": "a", "verdict": "in"}, {"id": "b", "verdict": "out"}]
     var = [{"id": "a", "verdict": "in"}]
     r = compare(ref, var)
-    assert r["rate"] == 0.0
-    assert r["compared"] == 1 and r["reference_n"] == 2
+    assert r["compared"] < r["reference_n"]
     assert r["missing_from_variant"] == ["b"]
+    # The headline rate is not reportable on its own here, and the fields that
+    # say so are adjacent to it rather than somewhere else in the output.
+    assert set(("compared", "reference_n", "missing_from_variant")) <= set(r)
 
 
 def test_an_id_the_variant_invented_is_named():
@@ -132,14 +230,25 @@ def test_an_id_the_variant_invented_is_named():
     assert compare(ref, var)["not_in_reference"] == ["zz"]
 
 
-def test_the_spread_is_deterministic_and_covers_the_range():
-    """A sample nobody can reproduce cannot be re-run against a third variant,
-    and the first k of an id-sorted set is one week of one month."""
-    rows = list(range(100))
-    assert _spread(rows, 5) == _spread(rows, 5)
-    picked = _spread(rows, 5)
-    assert len(picked) == 5 and picked[0] < 20 and picked[-1] > 70
-    assert _spread(rows, 200) == rows
+def test_the_spread_reaches_both_ends_and_does_not_cluster():
+    """The earlier version used len=100, k=5, the one shape where len %% k == 0
+    and the truncation was invisible; it also passed for a maximally clustered
+    implementation returning [0, 1, 2, 3, 99]. Both are constrained now: the
+    endpoints must be reached, and every gap must be within one of even.
+
+    The truncation this replaces was live. k=20 of 78 reached index 58 and the
+    last 19 rows could never be sampled."""
+    for n, k in ((100, 5), (78, 20), (257, 20), (7, 3), (11, 4)):
+        rows = list(range(n))
+        picked = _spread(rows, k)
+        assert picked == _spread(rows, k), (n, k)
+        assert len(picked) == k, (n, k)
+        assert picked[0] == 0 and picked[-1] == n - 1, (n, k)
+        gaps = [b - a for a, b in zip(picked, picked[1:])]
+        assert max(gaps) - min(gaps) <= 1, (n, k, picked)
+    assert _spread(list(range(10)), 200) == list(range(10))
+    assert _spread(list(range(10)), 0) == []       # --core 0 used to crash
+    assert len(_spread(list(range(10)), 1)) == 1
 
 
 def test_minimal_is_registered_as_a_variant():

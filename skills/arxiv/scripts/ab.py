@@ -35,10 +35,10 @@ The comparison is over `verdict` only, never `flag`. The stored verdicts of the
 first vaults predate aspects and carry no flag at all, so a flag comparison there
 would report every record as changed and measure nothing.
 """
-import argparse, json, os, sys
+import argparse, hashlib, json, os, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from triage import PROMPT, _aspects, _criterion  # noqa: E402
+from triage import PROMPT, VERDICTS, _aspects, _criterion  # noqa: E402
 
 # The whole template stripped to the two things a filter cannot work without:
 # what to decide against, and what shape to answer in. If this scores like the
@@ -93,17 +93,28 @@ def _slim(r):
 
 
 def _spread(rows, k):
-    """k rows spaced evenly through a sorted list, not the first k.
+    """k rows spaced evenly across a sorted list, first and last included.
 
     The first k of an id-sorted set is one week of one month, and the prompt
-    under test is being asked about the whole corpus. Same idiom `split --canary`
-    uses to place canaries, and deterministic for the same reason: a sample
-    nobody can reproduce cannot be re-run against a third variant.
+    under test is being asked about the whole corpus. Deterministic because a
+    sample nobody can reproduce cannot be re-run against a third variant.
+
+    The integer-step version of this, which `split --canary` still uses to place
+    canaries, does not span the list: `step = len // k` over-generates whenever
+    `len % k`, and the `[:k]` that trims it discards from the END. Measured on
+    the live vault, k=20 of 78 core records reached index 58 and the last 19 were
+    structurally unreachable; k=20 of 257 `out` records stopped at 234. In dates
+    that cut the last six days of the declared window out of every sample that
+    could ever be drawn. Positions are computed in floating point and rounded
+    instead, so index 0 and index len-1 are both reachable.
     """
+    if k <= 0:
+        return []
     if k >= len(rows):
         return list(rows)
-    step = max(1, len(rows) // k)
-    return [rows[i] for i in range(step // 2, len(rows), step)][:k]
+    if k == 1:
+        return [rows[len(rows) // 2]]
+    return [rows[round(i * (len(rows) - 1) / (k - 1))] for i in range(k)]
 
 
 def cmd_sample(a):
@@ -127,8 +138,29 @@ def cmd_sample(a):
     core = sorted((v for v in first if v["verdict"] == "in"
                    and not v.get("why", "").startswith("boundary:")), key=lambda v: v["id"])
     outs = sorted((v for v in first if v["verdict"] == "out"), key=lambda v: v["id"])
-    picked = list(boundary) + _spread(core, a.core) + _spread(outs, a.out_n)
-    picked = [v for v in picked if v["id"] in recs]
+    strata = {"boundary": list(boundary), "core": _spread(core, a.core),
+              "out": _spread(outs, a.out_n)}
+    # Dropped BEFORE the counts are computed, not after. Reporting the intended
+    # per-stratum numbers while the files hold the landed ones is how a stratum
+    # silently shrinks: a synthetic vault with three ids in verdicts.json and not
+    # in recs.json printed {"n": 5, "boundary": 3, ...} over a file holding two,
+    # and the "boundary taken whole" invariant was gone with no message.
+    dropped = {}
+    for name, rows in strata.items():
+        keep = [v for v in rows if v["id"] in recs]
+        if len(keep) != len(rows):
+            dropped[name] = [v["id"] for v in rows if v["id"] not in recs]
+        strata[name] = keep
+    picked = strata["boundary"] + strata["core"] + strata["out"]
+    # Interleaved, deterministically, because the order the executor reads is an
+    # input. Written stratum by stratum the live sample came out
+    # BBBB...IIII...OOOO -- 46 `in` records and then 20 `out` records, contiguous
+    # -- which hands a model reading in order the answer as position, and pushes
+    # every arm toward agreement. Sorting by id would reintroduce the same thing
+    # through the date the id encodes, so the shuffle is by a hash of the id:
+    # stable across runs and across variants, unrelated to the verdict.
+    order = {v["id"]: hashlib.sha256(v["id"].encode()).hexdigest() for v in picked}
+    picked.sort(key=lambda v: order[v["id"]])
     os.makedirs(a.out, exist_ok=True)
     sample = os.path.join(a.out, "sample.json")
     ref = os.path.join(a.out, "reference.json")
@@ -136,10 +168,22 @@ def cmd_sample(a):
         json.dump([_slim(recs[v["id"]]) for v in picked], fh, ensure_ascii=False, indent=1)
     with open(ref, "w", encoding="utf-8") as fh:
         json.dump(picked, fh, ensure_ascii=False, indent=1)
-    print(json.dumps({"sample": sample, "reference": ref, "n": len(picked),
-                      "boundary": len(boundary),
-                      "core": min(a.core, len(core)), "out": min(a.out_n, len(outs))},
-                     ensure_ascii=False))
+    # Population weights ride with the sample. Without them the aggregate rate is
+    # unreadable and was in fact misread: `out` is 71% of this vault and was
+    # sampled at 7.8%, `boundary` is 7% and was sampled whole, so the unweighted
+    # mixture is a rate for no population that exists.
+    pop = {"boundary": len(boundary), "core": len(core), "out": len(outs)}
+    weights = os.path.join(a.out, "weights.json")
+    with open(weights, "w", encoding="utf-8") as fh:
+        json.dump({"population": pop,
+                   "sampled": {k: len(v) for k, v in strata.items()},
+                   "strata": {v["id"]: name for name, rows in strata.items() for v in rows}},
+                  fh, ensure_ascii=False, indent=1)
+    out = {"sample": sample, "reference": ref, "weights": weights, "n": len(picked),
+           "population": pop, "sampled": {k: len(v) for k, v in strata.items()}}
+    if dropped:
+        out["dropped_not_in_recs"] = dropped
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 
@@ -152,8 +196,12 @@ def cmd_prompt(a):
     status = os.path.join(a.vault, "STATUS.md")
     criterion = _criterion(status)
     body = VARIANTS[a.variant]
+    # Parsed for every variant, used by the ones that interpolate it. Guarded by
+    # `if "{aspects}" in body` the strict read fired for `current` alone, so a
+    # STATUS with an unreadable aspect line failed one arm and silently built the
+    # other -- the two arms would not have been validating the same vault.
+    aspects = _aspects(status, strict=True)
     if "{aspects}" in body:
-        aspects = _aspects(status, strict=True)
         filled = body.format(
             criterion=criterion,
             aspects="\n".join("- %s: %s" % (slug, d) for slug, d in aspects) or
@@ -167,36 +215,95 @@ def cmd_prompt(a):
     return 0
 
 
-def compare(reference, variant):
+def _index(rows, what):
+    """id -> verdict, refusing the shapes that would otherwise score as agreement.
+
+    The first version subtracted the two flip lists from the shared count, so
+    anything that was neither the exact string `in` nor `out` fell through to
+    `agree`. A variant returning "IN", "in ", null, or no `verdict` key at all
+    scored a flawless run: measured 4 records, 4 agree, rate 0.0. Case and
+    surrounding space are normalised because they are transcription noise; a
+    value that is still not a verdict after that is an error about the file, and
+    a duplicated id is refused rather than resolved last-wins, which is what a
+    dict comprehension silently did while `cmd_sample` documented first-wins for
+    the same situation two functions away.
+    """
+    out, bad, dupes = {}, [], []
+    for r in rows:
+        i = r.get("id")
+        v = (r.get("verdict") or "").strip().lower()
+        if i in out:
+            dupes.append(i)
+            continue
+        if v not in VERDICTS:
+            bad.append({"id": i, "verdict": r.get("verdict")})
+            continue
+        out[i] = v
+    if bad or dupes:
+        raise SystemExit(json.dumps(
+            {"error": "%s is not scorable" % what, "unreadable_verdicts": bad,
+             "duplicate_ids": sorted(set(dupes))}, ensure_ascii=False, indent=1))
+    return out
+
+
+def compare(reference, variant, strata=None, population=None):
     """Directional disagreement between two verdict sets over the shared ids.
+
+    Per stratum whenever the sample declared strata, because the aggregate is
+    what hid the result last time: over a sample holding the boundary class whole
+    and 7.8% of the `out` class, an arm making twice as many `out` errors read as
+    parity. `weighted_rate` reweights the per-stratum rates by the population the
+    sample was drawn from, and is the only number here that describes the corpus.
 
     Coverage is reported rather than assumed: a variant that answered 40 of 66
     records is not a 0% disagreement, and reading it as one is how a broken run
     scores best.
     """
-    ref = {v["id"]: v.get("verdict") for v in reference}
-    var = {v["id"]: v.get("verdict") for v in variant}
+    ref = _index(reference, "reference")
+    var = _index(variant, "variant")
     shared = sorted(set(ref) & set(var))
     in_to_out = [i for i in shared if ref[i] == "in" and var[i] == "out"]
     out_to_in = [i for i in shared if ref[i] == "out" and var[i] == "in"]
-    return {
+    dis = set(in_to_out) | set(out_to_in)
+    res = {
         "reference_n": len(ref),
         "variant_n": len(var),
         "compared": len(shared),
         "missing_from_variant": sorted(set(ref) - set(var)),
         "not_in_reference": sorted(set(var) - set(ref)),
-        "agree": len(shared) - len(in_to_out) - len(out_to_in),
-        "disagree": len(in_to_out) + len(out_to_in),
-        "rate": round((len(in_to_out) + len(out_to_in)) / len(shared), 4) if shared else None,
+        "agree": len(shared) - len(dis),
+        "disagree": len(dis),
+        "rate": round(len(dis) / len(shared), 4) if shared else None,
         # Split always. A wrong `in` costs one line of reading; a wrong `out` is
         # invisible loss, so the same rate means different things by direction.
         "in_to_out": in_to_out,
         "out_to_in": out_to_in,
     }
+    if strata:
+        rows, weighted, total = {}, 0.0, sum((population or {}).values())
+        for name in sorted(set(strata.values())):
+            ids = [i for i in shared if strata.get(i) == name]
+            d = [i for i in ids if i in dis]
+            rate = len(d) / len(ids) if ids else None
+            rows[name] = {"n": len(ids), "disagree": len(d),
+                          "rate": round(rate, 4) if rate is not None else None,
+                          "ids": d}
+            if rate is not None and total and population.get(name):
+                weighted += rate * population[name] / total
+        res["by_stratum"] = rows
+        if total:
+            res["population"] = population
+            res["weighted_rate"] = round(weighted, 4)
+    return res
 
 
 def cmd_compare(a):
-    out = compare(_rows(_load(a.reference), "verdicts"), _rows(_load(a.variant), "verdicts"))
+    strata = population = None
+    if a.weights:
+        w = _load(a.weights)
+        strata, population = w.get("strata"), w.get("population")
+    out = compare(_rows(_load(a.reference), "verdicts"),
+                  _rows(_load(a.variant), "verdicts"), strata, population)
     if a.label:
         out = {"label": a.label, **out}
     print(json.dumps(out, ensure_ascii=False, indent=1))
@@ -220,6 +327,8 @@ def main():
     c = sub.add_parser("compare", help="directional disagreement between two verdict sets")
     c.add_argument("reference")
     c.add_argument("variant")
+    c.add_argument("--weights", help="weights.json from `sample`; enables the "
+                                     "per-stratum and population-weighted rates")
     c.add_argument("--label")
     c.set_defaults(func=cmd_compare)
     a = ap.parse_args()
