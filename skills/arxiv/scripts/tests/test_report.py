@@ -113,3 +113,71 @@ def test_a_clean_manifest_says_only_what_it_proved():
     note = coverage_note({"predicate_hits": {"a": 3}, "dead_predicates": [],
                           "span_overcounts": {}})
     assert note == "coverage proof 取りこぼし 0 / 1 述語"
+
+
+def _run_md(v, *extra):
+    out = v / "report.md"
+    subprocess.run([sys.executable, REPORT, str(v), "--out", "report.md", *extra],
+                   check=True, cwd=str(v))
+    return out.read_text(encoding="utf-8")
+
+
+def test_md_carries_the_row_and_its_why(tmp_path):
+    v = _vault(tmp_path)
+    md = _run_md(v)
+    assert "# vault" in md
+    assert "[A paper](https://arxiv.org/abs/2607.00001)" in md
+    assert "stores and reuses traces" in md
+    # The criterion is the run's contract; a deliverable that drops it cannot be
+    # checked against the verdicts it renders.
+    assert "> anything" in md
+    assert "<li" not in md and "<section" not in md
+
+
+def test_md_and_html_show_the_same_ids(tmp_path):
+    """The two formats share one computed group list; if they ever stop agreeing
+    on which papers are in, the deliverable contradicts itself and neither can be
+    trusted. This is the reason the group list is built once."""
+    v = tmp_path / "vault"
+    v.mkdir()
+    recs = [{"id": "2607.0000%d" % i, "title": "P%d" % i, "abstract": "x",
+             "published": "2026-07-05T00:00:00Z"} for i in range(1, 6)]
+    (v / "recs.json").write_text(json.dumps(recs), encoding="utf-8")
+    (v / "verdicts.json").write_text(json.dumps([
+        {"id": "2607.00001", "verdict": "in", "why": "a mechanism worth reading"},
+        {"id": "2607.00002", "verdict": "in", "why": "boundary: a boundary case here"},
+        {"id": "2607.00003", "verdict": "out", "why": "about something else here"},
+        {"id": "2607.00004", "verdict": "out", "why": "also about something else"},
+        {"id": "2607.00005", "verdict": "in", "why": "another mechanism to read"}]),
+        encoding="utf-8")
+    (v / "STATUS.md").write_text("## criterion\n\nanything\n", encoding="utf-8")
+    # An unsettled block pulls an `out` id onto the deliverable: the md renderer
+    # must carry that too, or the block families silently shrink.
+    (v / "blocks.json").write_text(json.dumps(
+        {"sections": [{"label": "unsettled shape", "ids": ["2607.00004"]}]}),
+        encoding="utf-8")
+    html = _run(v, "--blocks", "blocks.json")
+    md = _run_md(v, "--blocks", "blocks.json")
+    shown = {"2607.00001", "2607.00002", "2607.00004", "2607.00005"}
+    for i in shown:
+        assert i in md, i
+        assert i in html, i
+    assert "2607.00003" not in md
+    assert "2607.00003" not in html
+    # The boundary prefix is a routing marker, not text the owner reads.
+    assert "boundary:" not in md
+
+
+def test_md_escapes_a_title_that_would_break_its_link(tmp_path):
+    v = tmp_path / "vault"
+    v.mkdir()
+    (v / "recs.json").write_text(json.dumps([
+        {"id": "2607.00001", "title": "GaLore [v2]: a study", "abstract": "x",
+         "published": "2026-07-05T00:00:00Z"}]), encoding="utf-8")
+    (v / "verdicts.json").write_text(json.dumps([
+        {"id": "2607.00001", "verdict": "in", "why": "low-rank projection method"}]),
+        encoding="utf-8")
+    (v / "STATUS.md").write_text("## criterion\n\nanything\n", encoding="utf-8")
+    md = _run_md(v)
+    assert "GaLore \\[v2\\]: a study" in md
+    assert "(https://arxiv.org/abs/2607.00001)" in md

@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
-"""Bake a vault's verified artifacts into one self-contained report.html.
+"""Bake a vault's verified artifacts into one self-contained report.
 
-Deterministic rendering only: everything on the page comes from recs.json,
+Deterministic rendering only: everything in the output comes from recs.json,
 verdicts.json, canaries.json and the vault STATUS criterion. No model sits in
 this path, and the renderer adds no claims -- the one-line `why` strings are the
 checked verdict artifact, reproduced verbatim. Never add a narration layer here;
 narration belongs to the owner-triggered answers layer.
 
-The page is also the reaction instrument: per-row 読む/違う marks and per-section
-discards, kept in localStorage, exported as a text blob the next criterion fold
-can eat.
+Two formats, chosen by the `--out` extension: `.md` renders markdown, anything
+else renders the html page. Both are rendered from the same computed groups, so
+neither can show an in set the other does not -- two renderers walking the
+verdicts independently would eventually disagree, and a deliverable that
+disagrees with itself is worse than having one format.
+
+The html page is also the reaction instrument: per-row 読む/違う marks and
+per-section discards, kept in localStorage, exported as a text blob the next
+criterion fold can eat. Markdown carries no such instrument and does not pretend
+to. What it carries instead is a diff between rounds, which the page cannot, and
+it opens in whatever annotation surface the reader already keeps.
 
     report.py VAULT_DIR [--recs recs.json] [--verdicts verdicts.json]
               [--canaries batches/canaries.json] [--blocks blocks.json]
               [--manifest manifest.json]
-              [--window "2026-07-01..21"] [--out report.html]
+              [--window "2026-07-01..21"] [--out report.html | report.md]
 
 --manifest is `trawl.py enumerate --manifest` output: it supplies the dead-arm
 section and the effective window, and replaces the declared --window when
@@ -208,6 +216,48 @@ def section(key, label, rows_html, n, discardable):
     )
 
 
+def md_esc(s):
+    """Escape only what would restructure the document, not what would look odd.
+
+    A title carrying `[` or `]` would otherwise swallow or truncate the link it
+    sits inside, and a leading `#` or `-` would promote a row into a heading or a
+    nested bullet. Everything else (underscores in identifiers, asterisks inside
+    a formula) is left verbatim: the `why` strings are a checked artifact and
+    over-escaping them would put backslashes into text the owner compares against
+    verdicts.json by eye.
+    """
+    s = (s or "").replace("[", "\\[").replace("]", "\\]")
+    return re.sub(r"^([#\-+>])", r"\\\1", s.strip())
+
+
+def md_row(rec, why):
+    return "- [%s](https://arxiv.org/abs/%s) `%s`\n  %s\n" % (
+        md_esc(rec.get("title", "").strip()), rec["id"], rec["id"], md_esc(why))
+
+
+def render_md(name, window_label, trail, coverage, canary_note, criterion,
+              groups, dead, hits):
+    o = ["# %s\n" % name]
+    o.append("- 窓: %s" % (window_label or "(宣言なし)"))
+    o.append("- 削減: %s" % trail)
+    o.append("- 検査: %s%s" % (coverage, canary_note))
+    o.append("- 焼き出しは決定論(モデル不在)。理由1行は triage の verdict をそのまま転記。\n")
+    o.append("## 基準\n")
+    o.append("\n".join(("> " + ln).rstrip() for ln in criterion.splitlines()) + "\n")
+    for g in groups:
+        if g["heading"]:
+            o.append("## %s\n\n%s\n" % (g["heading"][0], g["heading"][1]))
+            lvl = "###"
+        else:
+            lvl = "##"
+        o.append("%s %s (%d件)\n" % (lvl, md_esc(g["label"]), len(g["ids"])))
+        o.append("".join(md_row(g["recs"][i], g["whys"][i]) for i in g["ids"]) or "(なし)\n")
+    if dead:
+        o.append("## 空の述語\n\n照合 0 件 · 述語が壊れている可能性\n")
+        o.append("".join("- `%s` · %d 件\n" % (p, hits.get(p, 0)) for p in dead))
+    return "\n".join(o).rstrip() + "\n"
+
+
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     ap.add_argument("vault")
@@ -270,27 +320,40 @@ def main():
     core.sort(reverse=True)
     bound.sort(reverse=True)
 
-    parts = []
-    parts.append(section("core", "本体", "".join(row(recs[i], first[i]["why"]) for i in core), len(core), False))
+    # One computed group list, two renderers. The formats differ in markup only:
+    # anything that decides WHICH ids land in WHICH section is settled here, once,
+    # so md and html cannot drift into showing different in sets.
+    groups = [{"heading": None, "key": "core", "label": "本体", "ids": core,
+               "whys": {i: first[i]["why"] for i in core},
+               "recs": recs, "discardable": False}]
     if bound:
-        parts.append('<h2>境界ブロック <span class="count">既定で in · 節ごと読み飛ばし自由</span></h2>')
-        parts.append(section("boundary", "基準が既定 in と名指しした類型",
-                             "".join(row(recs[i], first[i]["why"][len("boundary:"):].strip()) for i in bound),
-                             len(bound), True))
-    if blocks:
-        parts.append('<h2>未決ブロック <span class="count">基準が決めていない · 既定で in 扱い</span></h2>')
-        for b in blocks:
-            ids = [i for i in b["ids"] if i in recs]
-            parts.append(section("blk:" + b["label"], b["label"],
-                                 "".join(row(recs[i], first[i]["why"] if i in first else "") for i in ids),
-                                 len(ids), True))
+        groups.append({"heading": ("境界ブロック", "既定で in · 節ごと読み飛ばし自由"),
+                       "key": "boundary", "label": "基準が既定 in と名指しした類型",
+                       "ids": bound,
+                       "whys": {i: first[i]["why"][len("boundary:"):].strip() for i in bound},
+                       "recs": recs, "discardable": True})
+    for n, b in enumerate(blocks):
+        ids = [i for i in b["ids"] if i in recs]
+        groups.append({"heading": ("未決ブロック", "基準が決めていない · 既定で in 扱い") if n == 0 else None,
+                       "key": "blk:" + b["label"], "label": b["label"], "ids": ids,
+                       "whys": {i: (first[i]["why"] if i in first else "") for i in ids},
+                       "recs": recs, "discardable": True})
+
+    parts = []
+    for g in groups:
+        if g["heading"]:
+            parts.append('<h2>%s <span class="count">%s</span></h2>'
+                         % (esc(g["heading"][0]), esc(g["heading"][1])))
+        parts.append(section(g["key"], g["label"],
+                             "".join(row(g["recs"][i], g["whys"][i]) for i in g["ids"]),
+                             len(g["ids"]), g["discardable"]))
 
     # An arm that matched nothing and an arm that is broken are indistinguishable
     # everywhere else. Three of 26 predicates on a real run returned zero over 21
     # days, one of them named for the criterion's own subject.
     dead = manifest.get("dead_predicates") or []
+    hits = manifest.get("predicate_hits") or {}
     if dead:
-        hits = manifest.get("predicate_hits") or {}
         rows = "".join(
             "<li><code>%s</code> · %d 件</li>" % (esc(p), hits.get(p, 0))
             for p in dead)
@@ -307,6 +370,18 @@ def main():
         # The declared window is not the swept window: arxiv had not announced
         # the trailing days when the sweep ran.
         window_label = "%s..%s" % (manifest.get("since", ""), manifest["effective_until"])
+
+    if a.out.lower().endswith(".md"):
+        doc = render_md(name, window_label, trail, coverage_note(manifest),
+                        canary_note, criterion_of(os.path.join(v, "STATUS.md")),
+                        groups, dead, hits)
+        out = os.path.join(v, a.out)
+        with open(out, "w", encoding="utf-8") as fh:
+            fh.write(doc)
+        print(json.dumps({"out": out, "format": "md",
+                          "rows": len(core) + len(bound) + sum(len(b["ids"]) for b in blocks)},
+                         ensure_ascii=False))
+        return 0
 
     doc = (
         "<!doctype html><html lang=ja><head><meta charset=utf-8>"

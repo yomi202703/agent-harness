@@ -54,9 +54,11 @@ Toolbox, not phases: `split --canary K` measures batch drift, `terms` mines the 
 
 ## Hand it over
 
-    python3 scripts/report.py <vault> --blocks blocks.json --manifest manifest.json --window "..."
+    python3 scripts/report.py <vault> --blocks blocks.json --manifest manifest.json --window "..." --out report.md
 
-The deliverable is the verdict list rendered as one self-contained report.html: criterion, reduction trail `enumerated N → unique M → in K`, and the block families as skippable sections. Deterministic: no model in the path; the why lines are the checked verdicts verbatim. No model narrates papers in the unattended line; narration exists only in the owner-triggered layer below.
+The deliverable is the verdict list: criterion, reduction trail `enumerated N → unique M → in K`, and the block families as skippable sections. Deterministic: no model in the path; the why lines are the checked verdicts verbatim. No model narrates papers in the unattended line; narration exists only in the owner-triggered layer below.
+
+Render it as `report.md`. The layer is a list of ids, verdicts and one-line reasons, so markdown loses no structure, and it gains what the page cannot give: a diff between rounds, and it opens in whatever annotation surface the reader already keeps. `--out` picks the format by extension, so `report.html` still bakes the page, byte-identical, for the one thing only it carries -- the per-row 読む/違う marks kept in localStorage. Both formats render from one computed group list; neither can show an in set the other does not. The cards layer below stays html, where a failed span rendering red and a one-click link to the localized pdf are doing real work.
 
 ## Answer the want (owner-triggered, never in the weekly plumbing)
 When the owner asks which papers actually answer them: write their `## want` into the vault STATUS above `## criterion` (same convention: the criterion stays the last section). The one edit that does move the hash is a `## ` heading landing inside the criterion's own body, which is true of any heading, not of sections placed after it. `trawl localize` each paper in the named slice, one sonnet judge per paper with the rubric = want + criterion sections only. Card: mechanism, 2-4 verbatim spans, a mandatory refute even on fit=answers, fit verdict, one transplant sentence.
