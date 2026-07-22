@@ -15,9 +15,21 @@ speculative-decoding at 0.15.
 
 An arm contributing nothing the others do not already hold gets no section at
 all. `draft-model` is 315 models and zero unique; a peer section for it is 315
-rows of restatement.
+rows of restatement. It still gets one line, naming what it enumerated and what
+the floor took from it, because the page claims casualties are counted per
+section and an arm with no section would otherwise have its counted nowhere.
 
-Inside a section, rows fold by upstream family. Rows whose relation is
+Classification here runs over what survived the floor, while the approval sheet
+computed containment over the full live arms. Two arms with real unique
+contribution before the floor can both come out absorbed after it, so an arm the
+owner approved can end up with no heading. The renderer does not hold the
+pre-floor memberships, but the manifest holds each arm's unique contribution, so
+an arm with nonzero `unique` that classifies as absorbed here is exactly that
+case and is named on the page.
+
+Inside a section, rows fold by upstream family. A row belonging to several arms
+is drawn under each of them and marked, since otherwise a reader counts the same
+model twice as two models. Rows whose relation is
 `quantized` fold into a closed line under the artifact they repack, because two
 thirds of a typical pool is redistribution and unfolded it buries everything
 else. A row with several parents appears under each of them; an unresolved
@@ -39,7 +51,10 @@ A fourth kind of row was never part of the arm population at all: names the
 full-text mining read but that no approved arm's enumeration ever claimed.
 They get their own section too, but they are kept out of the arm counts and
 out of the catch-all above, since folding them into either would misstate
-what was actually classified.
+what was actually classified. They also passed neither the liveness floor nor
+the labelling, so their section says so: an empty label there means never
+judged, and a dead row surviving there while an identical row carrying an arm
+tag was cut is the rule working, not a bug.
 """
 import argparse
 import html
@@ -106,14 +121,24 @@ details summary{cursor:pointer;color:#555;font-size:.85rem}
 """
 
 
-def _row_html(row, labels):
+def _row_html(row, labels, repeats=None):
+    """One row. `repeats` maps id to the number of sections that draw it.
+
+    A row belonging to several arms is drawn under each of them, so without a
+    marker a reader cannot tell a repeat from a distinct model and reads the
+    page as holding more models than it does.
+    """
     lab = labels.get(row["id"]) or {}
     params = ((row.get("safetensors") or {}).get("total")) or 0
+    seen_in = (repeats or {}).get(row["id"], 1)
+    mark = ("" if seen_in < 2 else
+            " <span class='tag'>(also in %d other section%s)</span>"
+            % (seen_in - 1, "" if seen_in == 2 else "s"))
     return (
-        "<tr><td><a href='https://huggingface.co/%s'>%s</a></td>"
+        "<tr><td><a href='https://huggingface.co/%s'>%s</a>%s</td>"
         "<td>%s</td><td class='n'>%s</td><td class='n'>%s</td>"
         "<td class='n'>%s</td><td>%s</td><td class='tag'>%s</td></tr>" % (
-            html.escape(row["id"]), html.escape(row["id"]),
+            html.escape(row["id"]), html.escape(row["id"]), mark,
             html.escape(lab.get("label", "")),
             "{:,}".format(row.get("downloads") or 0),
             row.get("likes") or 0,
@@ -122,7 +147,7 @@ def _row_html(row, labels):
             html.escape(lab.get("why", ""))))
 
 
-def _render_family_block(out, section_rows, by_id, resolved, labels):
+def _render_family_block(out, section_rows, by_id, resolved, labels, repeats=None):
     """Fold `section_rows` by upstream family and append the h3/table markup."""
     families = fold_families(section_rows, resolved)
     for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
@@ -137,12 +162,12 @@ def _render_family_block(out, section_rows, by_id, resolved, labels):
             out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
                        "<th>likes</th><th>params</th><th>created</th>"
                        "<th>why</th></tr>")
-            out.extend(_row_html(r, labels) for r in visible)
+            out.extend(_row_html(r, labels, repeats) for r in visible)
             out.append("</table>")
         if requants:
             out.append("<details><summary>%d requantisations</summary><table>"
                        % len(requants))
-            out.extend(_row_html(r, labels) for r in requants)
+            out.extend(_row_html(r, labels, repeats) for r in requants)
             out.append("</table></details>")
 
 
@@ -160,8 +185,12 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
            "<title>hf: %s</title><style>%s</style></head><body>"
            % (html.escape(query), CSS)]
     out.append("<h1>%s</h1>" % html.escape(query))
-    out.append("<p class='tag'>enumerated %d &rarr; union %d &rarr; on this page %d"
-               "</p>" % (manifest["gross"], manifest["union"], len(rows)))
+    out.append("<p class='tag'>enumerated %d &rarr; union %d &rarr; arm rows that "
+               "survived the floor and are on this page %d%s</p>"
+               % (manifest["gross"], manifest["union"], len(rows),
+                  ("; plus %d full-text-only row%s the floor never judged"
+                   % (len(residue), "" if len(residue) == 1 else "s"))
+                  if residue else ""))
 
     classes = manifest.get("classes", {})
     if manifest.get("single_instrument"):
@@ -189,28 +218,62 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
                             for k, v in sorted(floor_stats.get("by_reason", {}).items()))
                   or "none"))
 
+    flipped = [e["tag"] for e in manifest.get("arms", [])
+               if e.get("unique") and kinds.get(e["tag"]) == "absorbed"]
+    if flipped:
+        out.append("<div class='note'>The arms were approved against their full "
+                   "live memberships; the sections below are classified over what "
+                   "survived the floor, and the two can disagree. These arms "
+                   "contributed rows of their own before the floor and contribute "
+                   "nothing after it, so they get no heading here even though the "
+                   "approval sheet implied one: %s.</div>"
+                   % ", ".join("<code>%s</code>" % html.escape(a)
+                               for a in sorted(flipped)))
+
     order = sorted(members, key=lambda a: (kinds[a] != "section", -len(members[a])))
-    rendered = set()
+    plan = []
     for arm in order:
         kind = kinds[arm]
         if kind == "absorbed":
+            plan.append((arm, kind, []))
             continue
+        ids = (members[arm] - claimed) if kind == "residual" else members[arm]
+        plan.append((arm, kind, [i for i in sorted(ids) if i in by_id]))
+
+    repeats = {}
+    for _arm, _kind, ids in plan:
+        for rid in ids:
+            repeats[rid] = repeats.get(rid, 0) + 1
+
+    rendered = set()
+    for arm, kind, ids in plan:
         survivors = members[arm] & by_id.keys()
+        lost = _lost_for(arm, manifest, len(survivors))
+        if kind == "absorbed":
+            # Finding: an absorbed arm skipped the section loop before the lost
+            # line was emitted, and the wiped-out loop below only covers arms
+            # with no survivors at all, so a partly-surviving absorbed arm had
+            # its casualties counted nowhere while the notice above says they
+            # are counted per section.
+            out.append("<p class='lost'>%s: %d enumerated, contributing nothing "
+                       "that is not already shown under another section, so it "
+                       "gets none of its own; the floor removed %d of them.</p>"
+                       % (html.escape(arm), _enumerated(arm, manifest), lost))
+            continue
         if kind == "residual":
-            ids = members[arm] - claimed
             heading = "%s <span class='tag'>(residual: %d of %d not in another " \
-                      "section)</span>" % (html.escape(arm), len(ids), len(members[arm]))
+                      "section)</span>" % (html.escape(arm), len(members[arm] - claimed),
+                                           len(members[arm]))
         else:
-            ids = members[arm]
-            heading = "%s <span class='tag'>(%d)</span>" % (html.escape(arm), len(ids))
-        section_rows = [by_id[i] for i in sorted(ids) if i in by_id]
+            heading = "%s <span class='tag'>(%d)</span>" % (html.escape(arm),
+                                                            len(members[arm]))
+        section_rows = [by_id[i] for i in ids]
         out.append("<h2>%s</h2>" % heading)
         if not section_rows:
             out.append("<p class='lost'>no surviving rows</p>")
         else:
             rendered.update(r["id"] for r in section_rows)
-            _render_family_block(out, section_rows, by_id, resolved, labels)
-        lost = _lost_for(arm, manifest, len(survivors))
+            _render_family_block(out, section_rows, by_id, resolved, labels, repeats)
         if lost > 0:
             out.append("<p class='lost'>%d more were enumerated under this arm and "
                        "removed by the floor.</p>" % lost)
@@ -230,11 +293,15 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
     if residue:
         out.append("<h2>full-text only <span class='tag'>(%d, no arm tag)</span></h2>"
                    % len(residue))
-        out.append("<p class='lost'>Read while mining the vocabulary and claimed by "
-                   "no approved arm. On the worked example this was 187 of the top "
-                   "500 hits, including the single most relevant one. They cost "
-                   "nothing extra to carry and are not covered by any completeness "
-                   "claim.</p>")
+        out.append("<p class='lost'>%d name%s read while mining the vocabulary that "
+                   "no approved arm's enumeration claimed. They were already "
+                   "fetched, so carrying them costs nothing, but they are governed "
+                   "by different rules than everything above: they did not pass the "
+                   "liveness floor and they were not part of the labelling pass, so "
+                   "an empty label and reason here means never judged, not judged "
+                   "and left blank. They are shown because they were paid for and "
+                   "because no completeness claim on this page covers them either "
+                   "way.</p>" % (len(residue), "" if len(residue) == 1 else "s"))
         out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
                    "<th>likes</th><th>params</th><th>created</th><th>why</th></tr>")
         out.extend(_row_html(r, labels) for r in residue)
@@ -242,6 +309,14 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
 
     out.append("</body></html>")
     return "\n".join(out)
+
+
+def _enumerated(arm, manifest):
+    """How many rows this arm's walk actually returned, per the manifest."""
+    for entry in manifest.get("arms", []):
+        if entry["tag"] == arm:
+            return entry["total"]
+    return 0
 
 
 def _lost_for(arm, manifest, survivors):

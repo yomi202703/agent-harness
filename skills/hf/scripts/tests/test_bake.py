@@ -247,6 +247,96 @@ def test_an_arm_wiped_out_entirely_by_the_floor_still_gets_a_line():
     assert "wiped: 9 enumerated, all removed by the floor" in html
 
 
+def test_an_absorbed_arm_reports_its_own_floor_casualties():
+    # Finding: `absorbed` skipped the loop before the lost line was emitted, and
+    # the wiped-out loop below only covers arms with no survivors at all, so an
+    # arm that partly survived the floor and contributes nothing unique had its
+    # casualties counted nowhere - while the page's notice says casualties are
+    # counted per section. The plan's ordinary case is `draft-model`: 315
+    # enumerated, zero unique.
+    rows = [_row("a/1"), _row("a/2")]
+    members = {"big": {"a/1", "a/2"}, "draft-model": {"a/1"}}
+    manifest = {"arms": [
+        {"tag": "big", "class": "tag", "total": 2, "unique": 2,
+         "watermark": "2026-05-01"},
+        {"tag": "draft-model", "class": "tag", "total": 315, "unique": 0,
+         "watermark": "2026-05-01"},
+    ], "gross": 317, "union": 2, "classes": {"tag": 2, "arxiv": 0},
+       "single_instrument": False}
+    html_out = bake.render(query="q", rows=rows, labels={}, members=members,
+                           resolved={}, manifest=manifest,
+                           floor_stats={"kept": 2, "dropped": 314,
+                                        "by_reason": {"liveness": 314}})
+    assert bake.classify_arms(members)["draft-model"] == "absorbed"
+    assert "draft-model: 315 enumerated" in html_out
+    assert "the floor removed 314 of them" in html_out
+    _assert_no_row_dropped(html_out, rows)
+
+
+def test_an_arm_that_only_classifies_as_absorbed_after_the_floor_is_named():
+    # Finding: the owner approved against containment over the full live arms,
+    # and the page classifies over what survived the floor. An arm with nonzero
+    # `unique` in the manifest that lands `absorbed` here is exactly the case
+    # where the picture approved against was not the one applied.
+    rows = [_row("a/1")]
+    members = {"kept": {"a/1"}, "flipped": {"a/1"}}
+    manifest = {"arms": [
+        {"tag": "kept", "class": "tag", "total": 1, "unique": 1,
+         "watermark": "2026-05-01"},
+        {"tag": "flipped", "class": "tag", "total": 40, "unique": 12,
+         "watermark": "2026-05-01"},
+    ], "gross": 41, "union": 13, "classes": {"tag": 2, "arxiv": 0},
+       "single_instrument": False}
+    html_out = bake.render(query="q", rows=rows, labels={}, members=members,
+                           resolved={}, manifest=manifest,
+                           floor_stats={"kept": 1, "dropped": 12,
+                                        "by_reason": {"liveness": 12}})
+    assert "contributed rows of their own before the floor" in html_out
+    assert "<code>flipped</code>" in html_out
+
+
+def test_a_row_drawn_under_several_sections_is_marked_as_a_repeat():
+    # The plan requires it: 58% of the worked union belongs to two or more arms,
+    # so unmarked repeats read as distinct models and inflate the page.
+    shared = _row("shared/one")
+    rows = [shared, _row("a/only"), _row("b/only")]
+    members = {"arm-a": {"shared/one", "a/only"},
+               "arm-b": {"shared/one", "b/only"}}
+    manifest = {"arms": [
+        {"tag": "arm-a", "class": "tag", "total": 2, "unique": 2,
+         "watermark": "2026-05-01"},
+        {"tag": "arm-b", "class": "tag", "total": 2, "unique": 1,
+         "watermark": "2026-05-01"},
+    ], "gross": 4, "union": 3, "classes": {"tag": 2, "arxiv": 0},
+       "single_instrument": False}
+    html_out = bake.render(query="q", rows=rows, labels={}, members=members,
+                           resolved={}, manifest=manifest,
+                           floor_stats={"kept": 3, "dropped": 0, "by_reason": {}})
+    # drawn twice, marked both times; the rows that appear once are not marked
+    assert html_out.count("shared/one</a> <span class='tag'>(also in 1 other "
+                          "section)</span>") == 2
+    assert "a/only</a> <span class='tag'>(also in" not in html_out
+
+
+def test_the_residue_section_says_it_is_governed_by_different_rules():
+    # Finding: residue rows pass neither the floor nor the label check, so an
+    # empty label column there is not a labelling bug and a dead row surviving
+    # there is not the floor leaking.
+    html_out = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}},
+        residue=[{"id": "ggml-org/one", "downloads": 1, "likes": 0,
+                  "createdAt": "2026-04-01T00:00:00.000Z",
+                  "_arms": ["(full-text only)"]}])
+    assert "liveness floor" in html_out
+    assert "labelling" in html_out
+    # the worked example's figures must not be hardcoded into every report
+    assert "187" not in html_out
+    assert "1 name read while mining" in html_out
+
+
 def test_render_folds_repackaged_rows_into_a_collapsible_block():
     # Finding 5: neither existing render test ever produces a quantized row,
     # so the fold-into-<details> path the docstring calls a headline behaviour
