@@ -205,12 +205,6 @@ def render_sheet(mined, live, variants, collisions, members):
         note = "collides with a language code" if tag in collisions else ""
         out.append("| `%s` | %d | %s | %s | %s |" % (
             tag, entry["mined"], live.get(tag, "?"), var_text, note))
-    flagged = {entry["tag"] for entry in mined["candidates"]} & collisions
-    unflagged = collisions - flagged
-    if unflagged:
-        out.append("")
-        out.append("Also flagged as language-code collisions: %s"
-                   % ", ".join(sorted(unflagged)))
     out.append("")
     out.append("## what these arms actually produce")
     out.append("")

@@ -169,14 +169,13 @@ def test_render_sheet_names_saturation_union_and_rows(tmp_path):
         mined,
         live={"eagle3": 164, "dflash": 244},
         variants={"eagle3": {"Eagle3": 13}, "dflash": {"DFlash": 4}},
-        collisions={"mtp"},
+        collisions=set(),
         members=members,
     )
     assert "SATURATED" in sheet
     assert "union: 3 distinct models" in sheet        # |{a/1,a/2,a/3}| == 3
     assert "rows if every arm gets its own section: 4" in sheet
     assert "Eagle3=13" in sheet
-    assert "mtp" in sheet
 
 
 def test_render_sheet_flags_language_collisions_loudly():
