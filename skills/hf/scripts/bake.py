@@ -35,6 +35,13 @@ thirds of a typical pool is redistribution and unfolded it buries everything
 else. A row with several parents appears under each of them; an unresolved
 parent is its own bucket and never merges into a resolved one.
 
+Within a family, rows are ordered by 30-day downloads. Sections and families
+are still ordered by size, which says which arm and which lineage are large.
+Rows were ordered alphabetically until a live run showed what that costs: the
+reader had to sort every table by hand to find the checkpoint everyone
+actually runs. Downloads rank usage, never quality, and nothing else on this
+page is ordered by a judgement.
+
 The floor's casualties are not rendered but are not hidden either: each section
 carries the count it lost, counted as that arm's enumerated total minus its
 survivors in the input to `render` - not minus what a section happens to
@@ -147,15 +154,35 @@ def _row_html(row, labels, repeats=None):
             html.escape(lab.get("why", ""))))
 
 
+def by_usage(rows):
+    """Most-downloaded first, id ascending on ties so the page stays deterministic.
+
+    This is the only place a number decides what a reader sees first, and it
+    asserts nothing the page does not already assert: the floor deletes a row
+    outright for having too few downloads, so ordering the survivors by the
+    same field adds no new claim. What it replaces was alphabetical order,
+    which put a family's reference checkpoint wherever its name happened to
+    fall - on the worked run
+    `nvidia/Nemotron-3-Nano-Omni-30B-A3B-Reasoning-BF16` sat in the middle of
+    48 siblings, and the reader had to sort the table by hand to find it.
+
+    Section order and family order stay on size. Those answer which arm and
+    which lineage are large, which is a different question from which model is
+    worth looking at first, and download counts are usage rather than quality:
+    they rank what people already run, never what performs best.
+    """
+    return sorted(rows, key=lambda r: (-(r.get("downloads") or 0), r["id"]))
+
+
 def _render_family_block(out, section_rows, by_id, resolved, labels, repeats=None):
     """Fold `section_rows` by upstream family and append the h3/table markup."""
     families = fold_families(section_rows, resolved)
     for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
         fam = families[parent]
-        visible = [by_id[i] for i in fam["ids"]
-                   if (resolved.get(i) or {}).get("relation") != "quantized"]
-        requants = [by_id[i] for i in fam["ids"]
-                    if (resolved.get(i) or {}).get("relation") == "quantized"]
+        visible = by_usage([by_id[i] for i in fam["ids"]
+                            if (resolved.get(i) or {}).get("relation") != "quantized"])
+        requants = by_usage([by_id[i] for i in fam["ids"]
+                             if (resolved.get(i) or {}).get("relation") == "quantized"])
         out.append("<h3>%s <span class='tag'>(%d)</span></h3>"
                    % (html.escape(parent), len(fam["ids"])))
         if visible:
@@ -304,7 +331,7 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
                    "way.</p>" % (len(residue), "" if len(residue) == 1 else "s"))
         out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
                    "<th>likes</th><th>params</th><th>created</th><th>why</th></tr>")
-        out.extend(_row_html(r, labels) for r in residue)
+        out.extend(_row_html(r, labels) for r in by_usage(residue))
         out.append("</table>")
 
     out.append("</body></html>")

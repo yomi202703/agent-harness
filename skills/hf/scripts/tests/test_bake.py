@@ -461,3 +461,56 @@ def test_the_sheet_and_the_renderer_agree_on_the_swallow_threshold():
     # Nothing imports the other, so only this binds them.
     import mine
     assert mine.SWALLOW == bake.SWALLOW
+
+
+def _MANIFEST(total, arms=None):
+    """Smallest manifest render() will accept, for the ordering tests below."""
+    if arms is None:
+        arms = [{"tag": "arm", "class": "tag", "total": total, "unique": total,
+                 "watermark": "2026-05-01"}]
+    return {"arms": arms, "gross": total, "union": total,
+            "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False}
+
+
+def test_by_usage_puts_the_most_downloaded_first_and_breaks_ties_on_id():
+    rows = [{"id": "z/quiet", "downloads": 5}, {"id": "a/loud", "downloads": 900},
+            {"id": "b/tie", "downloads": 5}, {"id": "c/none"}]
+    assert [r["id"] for r in bake.by_usage(rows)] == [
+        "a/loud", "b/tie", "z/quiet", "c/none"]
+
+
+def test_rows_in_a_family_are_drawn_most_downloaded_first():
+    # alphabetical order buried the checkpoint everyone runs behind its siblings
+    rows = [{"id": "aaa/mirror", "downloads": 3, "likes": 0,
+             "createdAt": "2026-05-01"},
+            {"id": "zzz/reference", "downloads": 900000, "likes": 300,
+             "createdAt": "2026-04-01"}]
+    labels = {"aaa/mirror": {"label": "requant", "why": "mirror"},
+              "zzz/reference": {"label": "origin", "why": "reference"}}
+    resolved = {"aaa/mirror": {"relation": "finetune", "parents": ["fam/P"],
+                               "resolved": True},
+                "zzz/reference": {"relation": "finetune", "parents": ["fam/P"],
+                                  "resolved": True}}
+    page = bake.render("q", rows, labels, {"arm": {"aaa/mirror", "zzz/reference"}},
+                       resolved, _MANIFEST(2), {"kept": 2, "dropped": 0, "by_reason": {}})
+    assert page.index("zzz/reference") < page.index("aaa/mirror")
+
+
+def test_requantisations_are_also_ordered_by_downloads():
+    rows = [{"id": "aaa/q", "downloads": 1, "likes": 0, "createdAt": "2026-05-01"},
+            {"id": "zzz/q", "downloads": 50000, "likes": 2, "createdAt": "2026-05-01"}]
+    labels = {"aaa/q": {"label": "requant", "why": "gguf"},
+              "zzz/q": {"label": "requant", "why": "gguf"}}
+    resolved = {r["id"]: {"relation": "quantized", "parents": ["fam/P"],
+                          "resolved": True} for r in rows}
+    page = bake.render("q", rows, labels, {"arm": {"aaa/q", "zzz/q"}}, resolved,
+                       _MANIFEST(2), {"kept": 2, "dropped": 0, "by_reason": {}})
+    assert page.index("zzz/q") < page.index("aaa/q")
+
+
+def test_residue_rows_are_ordered_by_downloads_too():
+    residue = [{"id": "aaa/res", "downloads": 2, "likes": 0, "createdAt": "2026-05-01"},
+               {"id": "zzz/res", "downloads": 7000, "likes": 9, "createdAt": "2026-05-01"}]
+    page = bake.render("q", [], {}, {}, {}, _MANIFEST(0, arms=[]),
+                       {"kept": 0, "dropped": 0, "by_reason": {}}, residue=residue)
+    assert page.index("zzz/res") < page.index("aaa/res")
