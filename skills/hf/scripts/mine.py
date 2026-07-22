@@ -135,8 +135,7 @@ def neighbourhood(tag):
     out = set()
     for seed in seeds:
         for sep in ("-", "_", " "):
-            body = seed.replace("-", sep).replace("_", sep) if sep != " " else \
-                seed.replace("-", " ").replace("_", " ")
+            body = seed.replace("-", sep).replace("_", sep)
             out.add(body)
     out.discard(tag)
     return sorted(out)
@@ -218,18 +217,20 @@ def render_sheet(mined, live, variants, collisions, members):
     out.append("| | " + " | ".join("`%s`" % n for n in names) + " |")
     out.append("| --- |" + " ---: |" * len(names))
     for a in names:
-        cells = ["-" if a == b else "%.2f" % matrix[a].get(b, 0.0) for b in names]
+        cells = ["-" if a == b or not members[b] else "%.2f" % matrix[a][b]
+                  for b in names]
         out.append("| `%s` | " % a + " | ".join(cells) + " |")
     out.append("")
-    out.append("An arm at or above %.2f against another, and larger than it, is a "
-               "category rather than a method and will be rendered as a residual."
-               % SWALLOW)
+    out.append("An arm at or above %.2f against another, and larger than it, should "
+               "be treated as a category rather than a method; a later stage renders "
+               "it as a residual." % SWALLOW)
     return "\n".join(out) + "\n"
 
 
 def cmd_sheet(args):
     mined = json.load(open(args.mined, encoding="utf-8"))
-    tags = [c["tag"] for c in mined["candidates"][:args.top]]
+    mined = dict(mined, candidates=mined["candidates"][:args.top])
+    tags = [c["tag"] for c in mined["candidates"]]
     members = arm_members(tags)
     live = {t: len(ids) for t, ids in members.items()}
     langs = language_codes()

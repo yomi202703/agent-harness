@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import sys
 
@@ -176,6 +177,56 @@ def test_render_sheet_names_saturation_union_and_rows(tmp_path):
     assert "union: 3 distinct models" in sheet        # |{a/1,a/2,a/3}| == 3
     assert "rows if every arm gets its own section: 4" in sheet
     assert "Eagle3=13" in sheet
+
+
+def test_cmd_sheet_only_renders_the_probed_window(tmp_path, monkeypatch):
+    # Two candidates mined, but --top 1 means only "eagle3" is ever probed.
+    # "mtp" must not appear in the sheet at all: a row for it would show a
+    # blank collision note that reads as "checked, no collision" when it was
+    # never checked.
+    mined = {
+        "query": "speculative decoding", "estimated": 10, "saturated": False,
+        "hits": [],
+        "candidates": [
+            {"tag": "eagle3", "mined": 65},
+            {"tag": "mtp", "mined": 109},
+        ],
+    }
+    mined_path = tmp_path / "mined.json"
+    mined_path.write_text(json.dumps(mined), encoding="utf-8")
+    out_path = tmp_path / "approval.md"
+
+    def fake_arm_members(tags, fetch=None):
+        assert tags == ["eagle3"]
+        return {"eagle3": {"a/1"}}
+
+    monkeypatch.setattr(mine, "arm_members", fake_arm_members)
+    monkeypatch.setattr(mine, "language_codes", lambda fetch=None: set())
+    monkeypatch.setattr(mine.hfapi, "walk", lambda url, fetch=None: [])
+
+    args = argparse.Namespace(mined=str(mined_path), top=1, out=str(out_path))
+    mine.cmd_sheet(args)
+
+    sheet = out_path.read_text(encoding="utf-8")
+    assert "eagle3" in sheet
+    assert "mtp" not in sheet
+
+
+def test_render_sheet_dashes_the_undefined_ratio_instead_of_zero():
+    # "small" has no members at all, so row/column ratios against it are 0/0,
+    # not a measured zero overlap. That must render as a dash, the same as
+    # the diagonal, not as "0.00" which reads as a real measurement.
+    mined = {"query": "q", "estimated": 0, "saturated": False, "hits": [],
+             "candidates": [{"tag": "big", "mined": 1},
+                             {"tag": "small", "mined": 1}]}
+    sheet = mine.render_sheet(
+        mined, live={"big": 2, "small": 0}, variants={}, collisions=set(),
+        members={"big": {"a/1", "a/2"}, "small": set()},
+    )
+    matrix_section = sheet.split("## containment")[1]
+    row = [l for l in matrix_section.splitlines() if l.startswith("| `big`")][0]
+    assert "0.00" not in row
+    assert row == "| `big` | - | - |"
 
 
 def test_render_sheet_flags_language_collisions_loudly():
