@@ -331,3 +331,39 @@ class StateLocation(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AClosureWithNothingToCheck(Base):
+    """A run whose promoted classes are all present produces no zero-check.
+
+    The check persists only when it passes, a pass needs the defect gone, and
+    the vacuous check is refused while promoted classes exist. Requiring one
+    before a closure made the ordinary productive run - the one that found real
+    work and could not fix it under a frozen target - unable to record what
+    stayed open and why.
+    """
+
+    def test_closure_records_without_a_zero_check(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        run.put("lane-1", "report", {"assigned": ["a.txt"], "findings": []})
+        run.put("synth", "synthesis", {"classes": []})
+        run.put("close-1", "closure", {"open": ["still-present"]})
+        self.assertIn("close-1", run.nodes("closure"))
+
+    def test_the_earlier_stages_are_still_mandatory(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        with self.assertRaises(DagViolation) as caught:
+            run.put("close-1", "closure", {"open": []})
+        self.assertIn("report", str(caught.exception))
+
+    def test_finalization_still_demands_every_kind(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        run.put("lane-1", "report", {"assigned": ["a.txt"], "findings": []})
+        run.put("synth", "synthesis", {"classes": []})
+        run.put("close-1", "closure", {"open": []})
+        with self.assertRaises(DagViolation) as caught:
+            run.finalize()
+        self.assertIn("zero_check", str(caught.exception))

@@ -38,6 +38,20 @@ SCHEMA_VERSION = 1
 # it is present, which is what stops a lane report from being back-dated under
 # a synthesis that never saw it.
 KIND_ORDER = ("catalog", "report", "synthesis", "zero_check", "closure")
+
+# `zero_check` is the one stage a legitimate run can skip. A check exists only
+# where there is something to check: it persists only when it passes (G4), and
+# a pass needs the defect to be absent. A run whose promoted classes are all
+# still present therefore produces no check at all, and requiring one made that
+# run unable to record its closure - the ordinary shape of a run that found
+# real work lost the record of what stayed open and why. Nothing is weakened by
+# excusing it here: `class_closure.record_closure` independently refuses a
+# `fixed` resolution whose class has no persisted passing check, so the
+# guarantee lives where the claim is made rather than in this ordering rule.
+# Finalization still demands every kind, which is correct: a run with no check
+# and open classes cannot finalize anyway, and one with no promoted classes at
+# all gets its node from `vacuous-check`.
+OPTIONAL_KINDS = frozenset({"zero_check"})
 FINAL = "finalization"
 
 
@@ -362,7 +376,8 @@ class RunState:
             seen_kinds.add(kind)
         for i, kind in enumerate(KIND_ORDER):
             if kind in seen_kinds and i > 0:
-                missing = [k for k in KIND_ORDER[:i] if k not in seen_kinds]
+                missing = [k for k in KIND_ORDER[:i]
+                           if k not in seen_kinds and k not in OPTIONAL_KINDS]
                 if missing:
                     raise DagViolation(f"{kind!r} present but {missing} absent")
 
