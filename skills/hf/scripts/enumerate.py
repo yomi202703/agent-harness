@@ -87,11 +87,19 @@ def check_size(tags, live):
     numbers are the only counts this skill ever produces, and the API offers no
     total on a page.
     """
+    refused = sorted(t for t in tags if t in live and live[t] is None)
+    if refused:
+        raise TooBroad(
+            "the approval sheet could not walk %s, so it holds more records than "
+            "this run enumerates and its size is unknown. Approving it anyway "
+            "asks for a walk the sheet already refused. Drop it: %s"
+            % ("these arms" if len(refused) > 1 else "this arm", ", ".join(refused)))
     known = {t: live[t] for t in tags
              if isinstance(live.get(t), int) and not isinstance(live.get(t), bool)}
+    unmeasured = sorted(set(tags) - set(known))
     total = sum(known.values())
     if total <= MAX_APPROVED:
-        return total
+        return total, unmeasured
     ranked = sorted(known.items(), key=lambda kv: (-kv[1], kv[0]))
     raise TooBroad(
         "the approved arms hold %d live records, over the %d ceiling this run "
@@ -113,8 +121,9 @@ def sweep(tags, fetch=None, live=None):
             "no arms to walk. An empty arms.json produces a fully rendered "
             "report of nothing, which reads as 'the topic is empty' rather "
             "than as a missing input. arms.json is a JSON list of tag strings.")
+    unmeasured = sorted(tags)
     if live:
-        check_size(tags, live)
+        _size, unmeasured = check_size(tags, live)
     records = {}
     arms = []
     gross = 0
@@ -124,7 +133,7 @@ def sweep(tags, fetch=None, live=None):
             rows = hfapi.walk(hfapi.models_url(filters=[tag]), fetch=fetch)
         except Exception as exc:
             raise SweepFailed(tag, "%s: %s" % (type(exc).__name__, exc), records,
-                              _manifest(arms, gross, classes, records,
+                              _manifest(arms, gross, classes, records, unmeasured,
                                         partial=(tag, "%s: %s"
                                                  % (type(exc).__name__, exc))))
         if not rows:
@@ -151,13 +160,17 @@ def sweep(tags, fetch=None, live=None):
                       "%d ceiling. Go back to the owner and drop arms." % (gross,
                                                                           MAX_APPROVED))
             raise SweepFailed(tag, reason, records,
-                              _manifest(arms, gross, classes, records,
+                              _manifest(arms, gross, classes, records, unmeasured,
                                         partial=(tag, reason)))
-    return records, _manifest(arms, gross, classes, records)
+    return records, _manifest(arms, gross, classes, records, unmeasured)
 
 
-def _manifest(arms, gross, classes, records, partial=None):
+def _manifest(arms, gross, classes, records, unmeasured, partial=None):
     """The manifest. `partial` marks a run that stopped short and names the arm.
+
+    `unmeasured` names the approved arms the approval sheet never counted, so a
+    reader can see that the pre-walk size check bounded only the measured part
+    rather than the whole approved set.
 
     A partial manifest's arm list covers only the arms that finished, so every
     count in it is a floor rather than a total. Nothing downstream may read it
@@ -166,6 +179,7 @@ def _manifest(arms, gross, classes, records, partial=None):
     """
     manifest = {
         "arms": arms,
+        "unmeasured": unmeasured,
         "gross": gross,
         "union": len(records),
         "classes": classes,

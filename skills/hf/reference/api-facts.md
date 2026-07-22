@@ -1,5 +1,8 @@
 # HuggingFace Hub API: measured facts
 
+Measured against the live API on 2026-07-22. The API can move; a fact here that
+stops matching is a finding, not a doc to quietly edit.
+
 These are the measured behaviours the `hf` skill's scripts are written around.
 Most of the traps below do not fail loudly: the endpoint answers 200 with a
 result that looks correct and is not. Read this before touching the API
@@ -77,8 +80,7 @@ This is the only instrument that reads model card text, and it is
 deliberately not treated as an enumerable index anywhere in this skill.
 
 - `limit` is rejected above 100, not clamped to it. `limit=200` returns HTTP
-  400 with `Too big: expected number to be <=100 at limit` (measured
-  2026-07-22). This is the opposite of `/api/models` above, which clamps
+  400 with `Too big: expected number to be <=100 at limit`. This is the opposite of `/api/models` above, which clamps
   silently, so a caller that assumes one behaviour on both endpoints either
   crashes here or truncates there.
 - `skip` is capped at 1000; asking for `skip=1000` or beyond returns an empty

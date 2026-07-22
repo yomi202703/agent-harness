@@ -157,3 +157,19 @@ def test_prompt_json_example_renders_single_braces():
     text = label.build_prompt("speculative decoding")
     assert '[{"id": "owner/name"' in text
     assert "{{" not in text and "}}" not in text
+
+
+def test_why_is_accepted_exactly_at_the_minimum_and_rejected_one_short():
+    # The rejection case was only exercised with a three-character reason, so
+    # WHY_MIN could have been any value from four upwards without failing.
+    at = "x" * label.WHY_MIN
+    short = "x" * (label.WHY_MIN - 1)
+    assert label.check([{"id": "o/m0"}],
+                       [{"id": "o/m0", "label": "derived", "why": at}])["covered"] == 1
+    try:
+        label.check([{"id": "o/m0"}],
+                    [{"id": "o/m0", "label": "derived", "why": short}])
+    except label.CoverageError as exc:
+        assert "o/m0" in str(exc)
+    else:
+        raise AssertionError("a reason one character short must be rejected")

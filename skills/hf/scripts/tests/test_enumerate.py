@@ -297,3 +297,34 @@ def test_lineage_marks_a_non_dict_base_models_unresolved_without_aborting_the_ba
     assert got["a/2"] == unresolved
     assert got["a/3"] == unresolved
     assert got["a/4"] == {"relation": "finetune", "parents": ["x/p"], "resolved": True}
+
+
+def test_an_arm_the_sheet_could_not_walk_is_refused_rather_than_scored_zero():
+    # mine records an unwalkable arm as null. Omitting it, as it once did, let
+    # check_size score it as nothing, so the ceiling stayed silent for exactly
+    # the arm that would blow past it.
+    try:
+        enumerate_mod.check_size(["eagle3", "text-generation"],
+                                 {"eagle3": 164, "text-generation": None})
+    except enumerate_mod.TooBroad as exc:
+        assert "text-generation" in str(exc)
+    else:
+        raise AssertionError("an arm the sheet refused to walk must not be approved")
+
+
+def test_an_arm_absent_from_the_sheet_is_reported_as_unmeasured():
+    # An arm the owner adds by hand, such as a paper id, was never measured, so
+    # the guard must say so rather than imply it bounded the whole set.
+    total, unmeasured = enumerate_mod.check_size(
+        ["eagle3", "arxiv:2503.01840"], {"eagle3": 164})
+    assert total == 164
+    assert unmeasured == ["arxiv:2503.01840"]
+
+
+def test_the_manifest_carries_what_the_size_guard_could_not_measure():
+    by_tag = {"eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z")],
+              "arxiv:2503.01840": [_rec("a/2", "2026-05-02T00:00:00.000Z")]}
+    _recs, man = enumerate_mod.sweep(["eagle3", "arxiv:2503.01840"],
+                                     fetch=_fetcher(by_tag),
+                                     live={"eagle3": 164})
+    assert man["unmeasured"] == ["arxiv:2503.01840"]

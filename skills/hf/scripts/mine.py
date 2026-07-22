@@ -299,6 +299,10 @@ def cmd_sheet(args):
     too_broad = sorted(t for t, ids in walked.items() if ids is None)
     members = {t: ids for t, ids in walked.items() if ids is not None}
     live = {t: len(ids) for t, ids in members.items()}
+    # An arm the walk refused is recorded as null rather than omitted. Omitting
+    # it lets the sweep's size guard score it as zero, which is silent for
+    # exactly the arm that would blow past the ceiling.
+    live.update({t: None for t in too_broad})
     taxonomy = tag_taxonomy()
     collisions = {t for t in tags if t in taxonomy["language"]}
     pipelines = {t for t in tags if t in taxonomy["pipeline_tag"]}

@@ -156,7 +156,11 @@ def test_render_says_so_when_only_one_arm_class_was_used():
         manifest={"arms": [], "gross": 0, "union": 0,
                   "classes": {"tag": 3, "arxiv": 0}, "single_instrument": True},
         floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
-    assert "arxiv:" in html
+    # Both branches of the notice mention "arxiv:", so that substring cannot
+    # tell them apart. Assert the phrase only this branch emits, and assert the
+    # other branch's phrase is absent.
+    assert "Tag arms alone" in html
+    assert "Paper-id arms alone" not in html
 
 
 def test_render_says_so_when_only_paper_id_arms_were_used():
@@ -428,3 +432,32 @@ def test_render_omits_the_residue_section_when_there_is_none():
                   "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
         floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
     assert "full-text only" not in html_out
+
+
+def test_render_names_the_missing_class_when_only_paper_id_arms_were_used():
+    # The mirror of the tag-only case. A run built entirely from paper-id arms
+    # was previously told to add the arm class it already had.
+    html_out = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 0, "arxiv": 3}, "single_instrument": True},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
+    assert "Paper-id arms alone" in html_out
+    assert "Tag arms alone" not in html_out
+
+
+def test_swallow_classification_is_pinned_on_both_sides_of_its_threshold():
+    # The constant is cited against measured ratios of 0.99 and 0.82 but was
+    # only exercised at 1.0 and 0.0, so any value between would have passed.
+    big = {"z%d" % i for i in range(10)} | {"e1", "e2", "e3"}
+    just_over = {"z%d" % i for i in range(8)} | {"out1", "out2"}
+    just_under = {"z%d" % i for i in range(7)} | {"o1", "o2", "o3"}
+    assert bake.classify_arms({"big": big, "sub": just_over})["big"] == "residual"
+    assert bake.classify_arms({"big": big, "sub": just_under})["big"] == "section"
+
+
+def test_the_sheet_and_the_renderer_agree_on_the_swallow_threshold():
+    # mine quotes its own copy to the owner as a statement of what bake will do.
+    # Nothing imports the other, so only this binds them.
+    import mine
+    assert mine.SWALLOW == bake.SWALLOW

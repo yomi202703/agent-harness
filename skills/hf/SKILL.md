@@ -30,9 +30,10 @@ Ask a few questions, one at a time, until the want is one sentence the owner
 agrees with. That sentence is the `QUERY` argument below, and it has to be the
 same string in all three places that take one: `mine.py harvest`,
 `label.py prompt` and `bake.py render --query`. Nothing in this skill enforces
-that. The query is a positional CLI argument the agent types, so a wording that
-drifts between the mine, the labelling prompt and the page's own title reports
-one search as another with no error anywhere.
+that. Two of the three take it as a positional argument and the third as a
+required flag, and all three are typed by the agent, so a wording that drifts
+between the mine, the labelling prompt and the page's own title reports one
+search as another with no error anywhere.
 
 ## Mine the vocabulary, do not pool it
 
