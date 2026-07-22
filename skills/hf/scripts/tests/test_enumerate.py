@@ -1,6 +1,8 @@
 import importlib
+import json
 import os
 import sys
+import urllib.error
 import urllib.parse
 
 HERE = os.path.dirname(__file__)
@@ -49,6 +51,130 @@ def test_sweep_raises_on_an_arm_that_returns_nothing():
         assert "Speculators" in str(exc)
     else:
         raise AssertionError("expected EmptyArm")
+
+
+def test_sweep_raises_on_an_empty_arm_list():
+    # An empty arms.json otherwise walks nothing, reports union 0, and bakes a
+    # fully rendered report of nothing that reads as "the topic is empty".
+    try:
+        enumerate_mod.sweep([], fetch=_fetcher({}))
+    except enumerate_mod.EmptyArm as exc:
+        assert "arms.json" in str(exc)
+    else:
+        raise AssertionError("expected EmptyArm")
+
+
+def test_sweep_refuses_an_approved_set_over_the_ceiling_before_walking():
+    # Plan, Phase 2: over 20,000 records the run goes back to the owner rather
+    # than walking. The refusal must name the arms so the owner knows which to
+    # drop, and must not spend a request first.
+    calls = []
+
+    def fake(url):
+        calls.append(url)
+        return [], {}
+
+    try:
+        enumerate_mod.sweep(["eagle3", "text-generation"], fetch=fake,
+                            live={"eagle3": 164, "text-generation": 480000})
+    except enumerate_mod.TooBroad as exc:
+        assert "text-generation=480000" in str(exc)
+        assert str(enumerate_mod.MAX_APPROVED) in str(exc)
+    else:
+        raise AssertionError("expected TooBroad")
+    assert calls == []
+
+
+def test_sweep_allows_an_approved_set_under_the_ceiling():
+    by_tag = {"eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z")]}
+    recs, man = enumerate_mod.sweep(["eagle3"], fetch=_fetcher(by_tag),
+                                    live={"eagle3": 164})
+    assert man["union"] == 1
+    assert "partial" not in man
+
+
+def test_sweep_hands_back_the_pages_it_already_fetched_when_a_walk_dies():
+    # Nothing is written until the last arm finishes, so one rate-limit
+    # response used to discard every page already fetched. The pages are the
+    # expensive part of this skill.
+    by_tag = {"eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z"),
+                         _rec("a/2", "2026-06-01T00:00:00.000Z")]}
+
+    def fake(url):
+        tag = urllib.parse.unquote_plus(url.split("filter=")[1].split("&")[0])
+        if tag == "dflash":
+            raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+        return by_tag[tag], {}
+
+    try:
+        enumerate_mod.sweep(["eagle3", "dflash"], fetch=fake)
+    except enumerate_mod.SweepFailed as exc:
+        assert exc.tag == "dflash"
+        assert sorted(exc.records) == ["a/1", "a/2"]
+        assert exc.manifest["partial"] is True
+        assert exc.manifest["failed_arm"] == "dflash"
+        assert "429" in exc.manifest["failure"]
+        # only the arms that actually finished are described
+        assert [a["tag"] for a in exc.manifest["arms"]] == ["eagle3"]
+    else:
+        raise AssertionError("expected SweepFailed")
+
+
+def test_sweep_stops_when_the_rows_gathered_pass_the_ceiling():
+    # The size guard without a live count to check up front: the walk itself
+    # notices, and what it fetched is still handed back rather than thrown away.
+    big = [_rec("a/%d" % i, "2026-05-01T00:00:00.000Z")
+           for i in range(enumerate_mod.MAX_APPROVED + 1)]
+    try:
+        enumerate_mod.sweep(["broad"], fetch=_fetcher({"broad": big}))
+    except enumerate_mod.SweepFailed as exc:
+        assert exc.manifest["partial"] is True
+        assert str(enumerate_mod.MAX_APPROVED) in exc.manifest["failure"]
+        assert len(exc.records) == enumerate_mod.MAX_APPROVED + 1
+    else:
+        raise AssertionError("expected SweepFailed")
+
+
+def test_cmd_sweep_writes_the_partial_result_and_exits_non_zero(tmp_path,
+                                                               monkeypatch):
+    import argparse
+
+    arms = tmp_path / "arms.json"
+    arms.write_text(json.dumps(["eagle3", "dflash"]), encoding="utf-8")
+    out = tmp_path / "recs.json"
+    manifest = tmp_path / "manifest.json"
+
+    def fake_walk(url, fetch=None):
+        tag = urllib.parse.unquote_plus(url.split("filter=")[1].split("&")[0])
+        if tag == "dflash":
+            raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, None)
+        return [_rec("a/1", "2026-05-01T00:00:00.000Z")]
+
+    monkeypatch.setattr(enumerate_mod.hfapi, "walk", fake_walk)
+    args = argparse.Namespace(arms=str(arms), out=str(out),
+                              manifest=str(manifest), live=None)
+    assert enumerate_mod.cmd_sweep(args) != 0
+
+    written = json.loads(out.read_text(encoding="utf-8"))
+    assert [r["id"] for r in written] == ["a/1"]
+    man = json.loads(manifest.read_text(encoding="utf-8"))
+    assert man["partial"] is True and man["failed_arm"] == "dflash"
+
+
+def test_cmd_sweep_refuses_an_oversized_set_without_writing_anything(tmp_path):
+    import argparse
+
+    arms = tmp_path / "arms.json"
+    arms.write_text(json.dumps(["text-generation"]), encoding="utf-8")
+    live = tmp_path / "live.json"
+    live.write_text(json.dumps({"text-generation": 480000}), encoding="utf-8")
+    out = tmp_path / "recs.json"
+    manifest = tmp_path / "manifest.json"
+    args = argparse.Namespace(arms=str(arms), out=str(out),
+                              manifest=str(manifest), live=str(live))
+    assert enumerate_mod.cmd_sweep(args) == 2
+    assert not out.exists()
+    assert not manifest.exists()
 
 
 def test_arm_class_separates_paper_ids_from_tags():

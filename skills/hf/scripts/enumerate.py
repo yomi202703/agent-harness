@@ -20,7 +20,16 @@ is a second arm class and why a run without one is flagged single_instrument.
 An arm that comes back empty is a hard stop: a typo'd tag returns HTTP 200 with
 an empty array, so it reads as "nothing does this" instead of as a mistake. That
 guard is weak on its own, though, because a case variant returns nonzero-but-
-wrong; the neighbourhood probe in mine.py is the real defence.
+wrong; the neighbourhood probe in mine.py is the real defence. An empty arm list
+stops the run for the same reason: it bakes a complete-looking report of nothing.
+
+Two guards protect the expensive part. Given the approval sheet's measured live
+counts (`--live`), an approved set over MAX_APPROVED is refused before a single
+request, which is the plan's Phase 2 escape from a `text-generation`-sized arm.
+And a walk that dies partway - a rate limit, a 5xx, an arm that turns out to be
+unwalkable - hands back what it had rather than discarding it; the caller writes
+those records with the manifest marked partial and exits non-zero, so a short
+sweep can never be mistaken downstream for a complete one.
 
 A record is stored as the first arm that returned it saw it: later arms that
 return the same model id contribute only their tag to `_arms`, and no field on
@@ -41,18 +50,83 @@ class EmptyArm(Exception):
     """An arm matched nothing. Almost always a typo, never worth continuing past."""
 
 
+class TooBroad(Exception):
+    """The approved arms are larger than a run should walk. Phase 2's escape."""
+
+
+class SweepFailed(Exception):
+    """A walk died partway. Carries what was already gathered so it is not lost.
+
+    One rate-limit response, one 5xx, or one arm that turns out to be
+    unwalkable used to discard every page already fetched, because nothing is
+    written until the last arm finishes. The pages are the expensive part of
+    this skill, so the failure hands them back and the caller writes them out
+    marked partial.
+    """
+
+    def __init__(self, tag, reason, records, manifest):
+        super().__init__("arm %r failed partway: %s" % (tag, reason))
+        self.tag = tag
+        self.reason = reason
+        self.records = records
+        self.manifest = manifest
+
+
+MAX_APPROVED = 20000     # plan, Phase 2: over this, go back to the owner
+
+
 def arm_class(tag):
     return "arxiv" if tag.startswith("arxiv:") else "tag"
 
 
-def sweep(tags, fetch=None):
-    """Walk every arm. Returns (records by id, manifest)."""
+def check_size(tags, live):
+    """Refuse an approved set too large to walk, before spending a request.
+
+    `live` is the measured count per arm from the approval sheet
+    (`mine.py sheet --live-out`). Estimates are not accepted: the sheet's
+    numbers are the only counts this skill ever produces, and the API offers no
+    total on a page.
+    """
+    known = {t: live[t] for t in tags
+             if isinstance(live.get(t), int) and not isinstance(live.get(t), bool)}
+    total = sum(known.values())
+    if total <= MAX_APPROVED:
+        return total
+    ranked = sorted(known.items(), key=lambda kv: (-kv[1], kv[0]))
+    raise TooBroad(
+        "the approved arms hold %d live records, over the %d ceiling this run "
+        "walks. Go back to the owner and drop arms before enumerating. Largest "
+        "first: %s" % (total, MAX_APPROVED,
+                       ", ".join("%s=%d" % (t, n) for t, n in ranked)))
+
+
+def sweep(tags, fetch=None, live=None):
+    """Walk every arm. Returns (records by id, manifest).
+
+    Raises TooBroad before any request when `live` says the approved arms are
+    over the ceiling, and SweepFailed (carrying the partial result) when a walk
+    dies partway or the rows actually gathered pass the ceiling anyway.
+    """
+    tags = list(tags)
+    if not tags:
+        raise EmptyArm(
+            "no arms to walk. An empty arms.json produces a fully rendered "
+            "report of nothing, which reads as 'the topic is empty' rather "
+            "than as a missing input. arms.json is a JSON list of tag strings.")
+    if live:
+        check_size(tags, live)
     records = {}
     arms = []
     gross = 0
     classes = {"tag": 0, "arxiv": 0}
     for tag in tags:
-        rows = hfapi.walk(hfapi.models_url(filters=[tag]), fetch=fetch)
+        try:
+            rows = hfapi.walk(hfapi.models_url(filters=[tag]), fetch=fetch)
+        except Exception as exc:
+            raise SweepFailed(tag, "%s: %s" % (type(exc).__name__, exc), records,
+                              _manifest(arms, gross, classes, records,
+                                        partial=(tag, "%s: %s"
+                                                 % (type(exc).__name__, exc))))
         if not rows:
             raise EmptyArm(
                 "arm %r matched nothing. An unknown tag returns HTTP 200 with an "
@@ -72,6 +146,24 @@ def sweep(tags, fetch=None):
         classes[arm_class(tag)] += 1
         arms.append({"tag": tag, "class": arm_class(tag), "total": len(rows),
                      "unique": len(set(records) - before), "watermark": watermark})
+        if gross > MAX_APPROVED:
+            reason = ("the arms walked so far already hold %d records, over the "
+                      "%d ceiling. Go back to the owner and drop arms." % (gross,
+                                                                          MAX_APPROVED))
+            raise SweepFailed(tag, reason, records,
+                              _manifest(arms, gross, classes, records,
+                                        partial=(tag, reason)))
+    return records, _manifest(arms, gross, classes, records)
+
+
+def _manifest(arms, gross, classes, records, partial=None):
+    """The manifest. `partial` marks a run that stopped short and names the arm.
+
+    A partial manifest's arm list covers only the arms that finished, so every
+    count in it is a floor rather than a total. Nothing downstream may read it
+    as a completed sweep, which is why cmd_sweep exits non-zero when it writes
+    one.
+    """
     manifest = {
         "arms": arms,
         "gross": gross,
@@ -79,7 +171,12 @@ def sweep(tags, fetch=None):
         "classes": classes,
         "single_instrument": classes["tag"] == 0 or classes["arxiv"] == 0,
     }
-    return records, manifest
+    if partial:
+        tag, reason = partial
+        manifest["partial"] = True
+        manifest["failed_arm"] = tag
+        manifest["failure"] = reason
+    return manifest
 
 
 def lineage(records):
@@ -143,13 +240,31 @@ def cmd_lineage(args):
     return 0
 
 
-def cmd_sweep(args):
-    tags = json.load(open(args.arms, encoding="utf-8"))
-    records, manifest = sweep(tags)
+def _write_sweep(args, records, manifest):
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(list(records.values()), fh, ensure_ascii=False)
     with open(args.manifest, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=1)
+
+
+def cmd_sweep(args):
+    tags = json.load(open(args.arms, encoding="utf-8"))
+    live_path = getattr(args, "live", None)
+    live = json.load(open(live_path, encoding="utf-8")) if live_path else None
+    try:
+        records, manifest = sweep(tags, live=live)
+    except TooBroad as exc:
+        print("REFUSED before walking: %s" % exc, file=sys.stderr)
+        return 2
+    except SweepFailed as exc:
+        _write_sweep(args, exc.records, exc.manifest)
+        print("PARTIAL sweep: %s" % exc, file=sys.stderr)
+        print("%d records from %d completed arms written to %s; %s marks the "
+              "manifest partial. Do not bake this: rerun the sweep."
+              % (len(exc.records), len(exc.manifest["arms"]), args.out,
+                 args.manifest), file=sys.stderr)
+        return 1
+    _write_sweep(args, records, manifest)
     for arm in manifest["arms"]:
         print("%-28s %-6s total=%-6d unique=%-6d watermark=%s"
               % (arm["tag"], arm["class"], arm["total"], arm["unique"],
@@ -169,6 +284,9 @@ def main():
     s.add_argument("--arms", required=True)
     s.add_argument("--out", required=True)
     s.add_argument("--manifest", required=True)
+    s.add_argument("--live", default=None,
+                   help="{tag: live count} from mine.py sheet --live-out; refuses "
+                        "to walk when the approved arms exceed %d" % MAX_APPROVED)
     s.set_defaults(func=cmd_sweep)
     l = sub.add_parser("lineage", help="resolve upstream families from baseModels")
     l.add_argument("records")
