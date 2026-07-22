@@ -76,7 +76,11 @@ can be walked to exhaustion.
 This is the only instrument that reads model card text, and it is
 deliberately not treated as an enumerable index anywhere in this skill.
 
-- `limit` is capped at 100.
+- `limit` is rejected above 100, not clamped to it. `limit=200` returns HTTP
+  400 with `Too big: expected number to be <=100 at limit` (measured
+  2026-07-22). This is the opposite of `/api/models` above, which clamps
+  silently, so a caller that assumes one behaviour on both endpoints either
+  crashes here or truncates there.
 - `skip` is capped at 1000; asking for `skip=1000` or beyond returns an empty
   page rather than an error, so a caller paging past that point sees
   "no more results" identically whether the query is exhausted or just
@@ -124,6 +128,11 @@ treated as the population to enumerate.
   these two situations are indistinguishable from the response alone: a
   deleted model and a gated one look identical. Code that treats 401 as "this
   repo is private" will misreport deleted repos as private, and vice versa.
+- `mine.py` swallows 404 alongside 401 (`GONE_OR_PRIVATE`). 401 is what this
+  endpoint was measured to return, but a 404 carries the same meaning for the
+  only decision being made there, "is there a repo to render", and the two
+  should not diverge on which status the day's routing happens to produce.
+  Every other status stays an explicit failure.
 
 ## Rate limiting
 
