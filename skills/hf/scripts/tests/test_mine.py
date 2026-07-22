@@ -134,3 +134,56 @@ def test_tag_frequency_keeps_arxiv_ids_separately():
 def test_tag_frequency_is_ordered_by_count_desc():
     hits = [_hit("a/b", ["x"]), _hit("c/d", ["x", "y"]), _hit("e/f", ["x"])]
     assert mine.tag_frequency(hits)[0] == ("x", 3)
+
+
+def test_neighbourhood_covers_case_and_separator_variants():
+    got = set(mine.neighbourhood("speculative-decoding"))
+    # Eagle3 (13), MTP (55) and DFlash (4) are disjoint populations from their
+    # lowercase forms and hold NVIDIA's official line. Mining cannot see them:
+    # they appear 0, 2 and 1 times in the top 500 full-text hits.
+    assert "Speculative-Decoding" in got
+    assert "SPECULATIVE-DECODING" in got
+    assert "speculative_decoding" in got
+    assert "speculative decoding" in got
+    assert "speculative-decoding" not in got     # the original is not a variant
+
+
+def test_neighbourhood_is_empty_for_arxiv_ids():
+    # A paper id has no case or separator variants; probing them wastes requests.
+    assert mine.neighbourhood("arxiv:2503.01840") == []
+
+
+def test_overlap_matrix_reports_containment_of_column_by_row():
+    members = {"big": {"a", "b", "c", "d"}, "small": {"a", "b"}}
+    m = mine.overlap_matrix(members)
+    assert m["big"]["small"] == 1.0        # big swallows all of small
+    assert m["small"]["big"] == 0.5        # small covers half of big
+
+
+def test_render_sheet_names_saturation_union_and_rows(tmp_path):
+    mined = {"query": "speculative decoding", "estimated": 1000,
+             "saturated": True, "hits": [],
+             "candidates": [{"tag": "eagle3", "mined": 65}]}
+    members = {"eagle3": {"a/1", "a/2"}, "dflash": {"a/2", "a/3"}}
+    sheet = mine.render_sheet(
+        mined,
+        live={"eagle3": 164, "dflash": 244},
+        variants={"eagle3": {"Eagle3": 13}, "dflash": {"DFlash": 4}},
+        collisions={"mtp"},
+        members=members,
+    )
+    assert "SATURATED" in sheet
+    assert "union: 3 distinct models" in sheet        # |{a/1,a/2,a/3}| == 3
+    assert "rows if every arm gets its own section: 4" in sheet
+    assert "Eagle3=13" in sheet
+    assert "mtp" in sheet
+
+
+def test_render_sheet_flags_language_collisions_loudly():
+    mined = {"query": "q", "estimated": 10, "saturated": False, "hits": [],
+             "candidates": [{"tag": "mtp", "mined": 109}]}
+    sheet = mine.render_sheet(mined, live={"mtp": 1044}, variants={},
+                              collisions={"mtp"}, members={"mtp": {"x/y"}})
+    # mtp is both the community "multi-token prediction" tag and the ISO-639-3
+    # code for Wichi Lhamtes Nocten; 14 multilingual models sit in that arm.
+    assert "language" in sheet.lower()

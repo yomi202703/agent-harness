@@ -115,6 +115,148 @@ def _fulltext_params(args):
     return {"q": args.query}
 
 
+TAGS_BY_TYPE = hfapi.API + "/models-tags-by-type"
+SWALLOW = 0.8       # |A cap B| / |B| at or above this makes A a superset arm
+
+
+def neighbourhood(tag):
+    """Case and separator variants of a tag, excluding the tag itself.
+
+    Tag names are case-sensitive literal strings and the variants are disjoint
+    populations, not aliases: eagle3=164 while Eagle3=13, mtp=1044 while MTP=55,
+    dflash=244 while DFlash=4. The uppercase buckets are essentially NVIDIA's
+    official speculative-decoding release line. Mining cannot surface them, and
+    the "an arm returning 0 is an error" guard cannot either, because a case
+    variant returns nonzero-but-wrong. Probing is the only thing that finds them.
+    """
+    if tag.startswith("arxiv:"):
+        return []
+    seeds = {tag, tag.lower(), tag.upper(), tag.title()}
+    out = set()
+    for seed in seeds:
+        for sep in ("-", "_", " "):
+            body = seed.replace("-", sep).replace("_", sep) if sep != " " else \
+                seed.replace("-", " ").replace("_", " ")
+            out.add(body)
+    out.discard(tag)
+    return sorted(out)
+
+
+def language_codes(fetch=None):
+    """The `language` bucket of the tag taxonomy, for collision checks.
+
+    The tag namespace is flat, so a short community tag can collide with an
+    ISO-639-3 code. `mtp` is both "multi-token prediction" and Wichi Lhamtes
+    Nocten, and 14 massively multilingual models land in that arm as a result.
+    """
+    fetch = fetch or hfapi.fetch_page
+    payload, _ = fetch(TAGS_BY_TYPE)
+    return {entry.get("id") for entry in payload.get("language", [])}
+
+
+def arm_members(tags, fetch=None):
+    """id sets per arm, walked to exhaustion. The only way to know the real union."""
+    out = {}
+    for tag in tags:
+        rows = hfapi.walk(hfapi.models_url(filters=[tag], expand=()), fetch=fetch)
+        out[tag] = {row["id"] for row in rows}
+    return out
+
+
+def overlap_matrix(members):
+    """m[a][b] = share of arm b that arm a already contains."""
+    out = {}
+    for a, ids_a in members.items():
+        out[a] = {}
+        for b, ids_b in members.items():
+            if a == b or not ids_b:
+                continue
+            out[a][b] = len(ids_a & ids_b) / len(ids_b)
+    return out
+
+
+def render_sheet(mined, live, variants, collisions, members):
+    """The approval sheet. Marginal counts alone do not describe what is being approved."""
+    union = set()
+    for ids in members.values():
+        union |= ids
+    rows = sum(len(ids) for ids in members.values())
+    matrix = overlap_matrix(members)
+
+    out = []
+    out.append("# arm approval: %s" % mined["query"])
+    out.append("")
+    out.append("full-text estimatedTotalHits: %s%s" % (
+        mined["estimated"], "  SATURATED" if mined["saturated"] else ""))
+    if mined["saturated"]:
+        out.append("")
+        out.append("This query saturated the 1000-result ceiling, so the mining "
+                   "below happened over a relevance-ranked sample of unknown "
+                   "coverage, not over everything that matches.")
+    out.append("")
+    out.append("## candidates")
+    out.append("")
+    out.append("| tag | mined | live | variants found | note |")
+    out.append("| --- | ----: | ---: | --- | --- |")
+    for entry in mined["candidates"]:
+        tag = entry["tag"]
+        var = variants.get(tag) or {}
+        var_text = ", ".join("%s=%d" % (k, v) for k, v in sorted(var.items())) or "-"
+        note = "collides with a language code" if tag in collisions else ""
+        out.append("| `%s` | %d | %s | %s | %s |" % (
+            tag, entry["mined"], live.get(tag, "?"), var_text, note))
+    flagged = {entry["tag"] for entry in mined["candidates"]} & collisions
+    unflagged = collisions - flagged
+    if unflagged:
+        out.append("")
+        out.append("Also flagged as language-code collisions: %s"
+                   % ", ".join(sorted(unflagged)))
+    out.append("")
+    out.append("## what these arms actually produce")
+    out.append("")
+    out.append("- union: %d distinct models" % len(union))
+    out.append("- rows if every arm gets its own section: %d (%.2fx duplication)"
+               % (rows, (rows / len(union)) if union else 0))
+    out.append("")
+    out.append("## containment: share of the column arm already inside the row arm")
+    out.append("")
+    names = sorted(members)
+    out.append("| | " + " | ".join("`%s`" % n for n in names) + " |")
+    out.append("| --- |" + " ---: |" * len(names))
+    for a in names:
+        cells = ["-" if a == b else "%.2f" % matrix[a].get(b, 0.0) for b in names]
+        out.append("| `%s` | " % a + " | ".join(cells) + " |")
+    out.append("")
+    out.append("An arm at or above %.2f against another, and larger than it, is a "
+               "category rather than a method and will be rendered as a residual."
+               % SWALLOW)
+    return "\n".join(out) + "\n"
+
+
+def cmd_sheet(args):
+    mined = json.load(open(args.mined, encoding="utf-8"))
+    tags = [c["tag"] for c in mined["candidates"][:args.top]]
+    members = arm_members(tags)
+    live = {t: len(ids) for t, ids in members.items()}
+    langs = language_codes()
+    collisions = {t for t in tags if t in langs}
+    variants = {}
+    for tag in tags:
+        found = {}
+        for variant in neighbourhood(tag):
+            rows = hfapi.walk(hfapi.models_url(filters=[variant], expand=()))
+            if rows:
+                found[variant] = len(rows)
+        if found:
+            variants[tag] = found
+    sheet = render_sheet(mined, live, variants, collisions, members)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        fh.write(sheet)
+    print(sheet)
+    print("\nwritten to %s. Post it in full and stop for approval." % args.out)
+    return 0
+
+
 def cmd_harvest(args):
     refuse_broken(_fulltext_params(args))
     got = harvest(args.query, want=args.want)
@@ -137,6 +279,11 @@ def main():
     h.add_argument("--want", type=int, default=500)
     h.add_argument("--out", required=True)
     h.set_defaults(func=cmd_harvest)
+    s = sub.add_parser("sheet", help="build the approval sheet from mined candidates")
+    s.add_argument("mined")
+    s.add_argument("--top", type=int, default=12)
+    s.add_argument("--out", required=True)
+    s.set_defaults(func=cmd_sheet)
     args = ap.parse_args()
     return args.func(args)
 
