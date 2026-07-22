@@ -62,7 +62,7 @@
 
 ## maintenance gates
 
-- blind-sweep の `reject_clean` guard(observation_dag.py:46)は payload の JSON blob 全体を走査するので、inventory に「clean」を名に含む実在ファイルがある repo では catalog/plan の記録が構造的に不可能(ivy: `bugs/2026-07-20_silent-failure-family-read-as-empty-or-clean.md` で 2026-07-22 に実測)。迂回(伏字・改名)は契約違反 ── 拒否を finding として返し、pass は partial evidence(catalog は researcher の生出力として保持・lane 未走・verdict なし)で閉じる。恒久解は primitive 側で path 欄を走査対象から外すこと(agent-harness 側の修正・ivy からは触らない)。
+- blind-sweep の `reject_clean` guard(observation_dag.py:46)は payload の JSON blob 全体を走査するので、inventory に「clean」を名に含む実在ファイルがある repo では catalog/plan の記録が構造的に不可能(ivy: `bugs/2026-07-20_silent-failure-family-read-as-empty-or-clean.md` で 2026-07-22 に実測)。迂回(伏字・改名)は契約違反 ── 拒否を finding として返し、pass は partial evidence(catalog は researcher の生出力として保持・lane 未走・verdict なし)で閉じる。恒久解は primitive 側で path 欄を走査対象から外すこと(agent-harness 側の修正・ivy からは触らない)。2回目 2026-07-22: agent-harness 自身の broad 走行でも実測(vendored `setuptools/_distutils/command/clean.py` 2本が `\bclean\b` に word 境界で当たる)。agent-harness 内で走る時は恒久解が手元にあるが、契約に触る変更なので inline でなく mutation つき focused fix + review へ回す(docs/TODO.md P1 で追跡中)。
 
 - 死んだ Workflow は journal から回収できる。session limit 等で killed になった run も、完了済み agent の返り値は `~/.claude/projects/<proj>/<session>/subagents/workflows/<runId>/journal.jsonl` に全部残る。ただし journal は agent を id でしか持たず `meta.json` に label が無いので、結果を入力へ戻すには `agent-<id>.jsonl` の最初の user prompt を読んで自分で対応づける ── prompt に slug 等の識別子を必ず入れておくと後で効く。`resumeFromRunId` は同一 session 限定なので、session をまたぐ回収は resume でなく「回収データをファイルへ固定 → agent にそのファイルを読ませる継続 script」を書く形になる。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
