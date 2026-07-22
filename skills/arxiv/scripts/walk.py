@@ -234,6 +234,24 @@ def _floor(watermark):
     return watermark - datetime.timedelta(days=REACH_DAYS - 1)
 
 
+def _declared_since(vault):
+    """The oldest day the original `enumerate` declared it swept, or None.
+
+    Read from the manifest only, never from the records: `since` is what the
+    sweep set out to cover, and a record-derived minimum would be the oldest
+    paper that happened to match, which is a later day and would hand the walk
+    days the sweep already holds.
+
+    Absent for a vault with no manifest, and absent is not zero: the walk then
+    falls back to the recorded rounds alone, which is where it started.
+    """
+    path = os.path.join(vault, "manifest.json")
+    if not os.path.exists(path):
+        return None
+    since = _mapping(_load(path, "manifest.json"), "manifest.json").get("since")
+    return _day(since, "manifest.json `since`") if since else None
+
+
 def _names(source):
     """How a refusal names where the frontier came from.
 
@@ -283,12 +301,27 @@ def cmd_next(a):
         return _stop(tampered)
     floor = _floor(watermark)
     if rounds:
-        until = min(_day(r["since"], "rounds.json `since`")
-                    for r in rounds) - datetime.timedelta(days=1)
+        # The oldest day ALREADY covered, which is not the oldest recorded round:
+        # the original `enumerate` swept [manifest since, watermark] before any
+        # round existed, and rounds.json knows nothing about it. Reading the
+        # ledger alone, the walk spent round 2 on the day before the watermark and
+        # crawled back through the sweep's own window -- 19 rounds of re-sweeping
+        # already-enumerated days on the live vault, every one of them landing
+        # records that dedup away to nothing. The ledger's stated justification,
+        # that disjoint windows make each round a free addition, was only ever
+        # true of the rounds against each other.
+        covered = [_day(r["since"], "rounds.json `since`") for r in rounds]
+        if (declared := _declared_since(a.vault)) is not None:
+            covered.append(declared)
+        until = min(covered) - datetime.timedelta(days=1)
         # The proposal came from the ledger, not the watermark, so its provenance
         # is not the watermark's. Only round 1 reports a source.
         announce = None
     else:
+        # Round 1 stays anchored to the watermark on purpose, inside the swept
+        # span though it is. arxiv announces on a delay, so the watermark day is
+        # the one day the original sweep saw incompletely, and re-reaching it
+        # costs a day of triage that dedups against the vault and can only add.
         until = watermark
         announce = source
     if until < floor:

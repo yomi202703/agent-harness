@@ -52,8 +52,14 @@ def test_first_round_is_the_watermark_day_itself(tmp_path):
     assert out == {"n": 1, "since": "2026-07-19", "until": "2026-07-19"}
 
 
-def test_second_round_is_the_day_before_the_oldest_recorded_one(tmp_path):
-    v = _vault(tmp_path)
+# A sweep that declared only the watermark day, so the walk has no swept span to
+# clear and its ledger-only arithmetic is what the test sees. The default
+# MANIFEST declares 2026-07-01..21, which the walk now steps over in one move.
+ONE_DAY = dict(MANIFEST, since="2026-07-19")
+
+
+def test_second_round_is_the_day_before_the_oldest_day_already_covered(tmp_path):
+    v = _vault(tmp_path, manifest=ONE_DAY)
     _record(v, "2026-07-19", "2026-07-19")
     p, out = _next(v)
     assert p.returncode == 0
@@ -253,7 +259,7 @@ def test_a_ledger_sitting_exactly_on_the_watermark_is_not_tampered(tmp_path):
     """The boundary the check must not overshoot: round 1 records the watermark
     day itself, so `>` and not `>=`. A `>=` here refuses every sound vault from
     round 2 onward."""
-    v = _vault(tmp_path)
+    v = _vault(tmp_path, manifest=ONE_DAY)
     _record(v, "2026-07-19", "2026-07-19")
     p, out = _next(v)
     assert p.returncode == 0
@@ -577,7 +583,7 @@ def test_argparse_exits_are_outside_the_guarantee(tmp_path):
 
 
 def test_step_days_widens_the_window_and_the_stride(tmp_path):
-    v = _vault(tmp_path)
+    v = _vault(tmp_path, manifest=ONE_DAY)
     _, out = _next(v, "--step-days", "3")
     assert (out["since"], out["until"]) == ("2026-07-17", "2026-07-19")
     _record(v, out["since"], out["until"])
@@ -675,3 +681,44 @@ def test_flagged_verdicts_pass_through_untouched(tmp_path):
     _run(v, "terms-input", str(v), "--out", str(tmp_path / "ti"))
     kept = json.loads((tmp_path / "ti-verdicts.json").read_text(encoding="utf-8"))
     assert kept == flagged
+
+
+def test_round_two_clears_the_span_the_original_sweep_already_covered(tmp_path):
+    """Found on the live vault. rounds.json knows nothing about the sweep that
+    filled recs.json, so reading the ledger alone the walk crawled back through
+    the sweep's own window: 19 rounds re-enumerating days already held, every one
+    deduping away to nothing. The manifest declares that span; read it."""
+    v = _vault(tmp_path)  # manifest since 2026-07-01, watermark 2026-07-19
+    _, out = _next(v)
+    assert (out["since"], out["until"]) == ("2026-07-19", "2026-07-19")
+    _record(v, out["since"], out["until"])
+    p, out = _next(v)
+    assert p.returncode == 0
+    # Not 07-18, which sits inside the swept span.
+    assert (out["since"], out["until"]) == ("2026-06-30", "2026-06-30")
+
+
+def test_round_one_still_re_reaches_the_watermark_day(tmp_path):
+    """The one deliberate overlap, and it must survive the fix above. arxiv
+    announces on a delay, so the watermark day is the one day the original sweep
+    saw incompletely; re-reaching it costs a day that dedups and can only add."""
+    v = _vault(tmp_path)
+    _, out = _next(v)
+    assert out["until"] == "2026-07-19" == MANIFEST["watermark"]
+
+
+def test_a_vault_with_no_manifest_walks_off_the_ledger_as_before(tmp_path):
+    """Absent is not zero. With no manifest there is no declared span, and the
+    walk falls back to the recorded rounds, which is where it started."""
+    v = _vault(tmp_path, manifest=None, recs=[
+        {"id": "2607.00001", "published": "2026-07-11T00:00:00Z"}])
+    _record(v, "2026-07-11", "2026-07-11")
+    p, out = _next(v)
+    assert p.returncode == 0
+    assert (out["since"], out["until"]) == ("2026-07-10", "2026-07-10")
+
+
+def test_a_manifest_since_that_is_not_a_date_is_a_refusal(tmp_path):
+    v = _vault(tmp_path, manifest=dict(MANIFEST, since="last tuesday"))
+    _record(v, "2026-07-19", "2026-07-19")
+    assert "manifest.json `since`" in _refusal(v, "next", str(v))
