@@ -12,8 +12,10 @@ What a run writes to disk. It lives once here, never copied into a vault.
       verdicts.json        one verdict per enumerated id, with one line of why
       unsettled.md         cases the criterion did not decide, for the next grill
       blocks.json          labeled unsettled sections for the report, {"sections": [{"label", "ids"}]}
-      report.html          baked by `report.py`: deterministic rendering of the artifacts above,
-                           plus the owner's reaction marks (localStorage; exported as text)
+      report.md            baked by `report.py`: deterministic rendering of the artifacts above.
+                           The handed-over deliverable, and the one that diffs between rounds
+      report.html          the same rendering as a page, from the same computed groups, when the
+                           owner wants the reaction marks (localStorage; exported as text)
       rounds.json          the walked-back windows, one entry per round
       synth/<flag>.md      the model's reading of one aspect; `synth/_top.md` for the whole set
       raw/arxiv/<id>.*     localized originals, only for ids the owner asks to keep
