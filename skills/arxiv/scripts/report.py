@@ -158,6 +158,35 @@ def criterion_of(status_path):
     return m.group(1).strip() if m else ""
 
 
+def coverage_note(manifest):
+    """The proof line, built from the manifest or refused outright.
+
+    This page used to print the literal `coverage proof ok` into its header,
+    unconditionally, from no input at all: `--manifest` is optional, so a run
+    that passed none still published the claim. The one sentence on the page
+    that asserts the sweep was lossless was the one sentence nothing backed.
+
+    Every number here now comes out of the file. With no manifest the line says
+    so, because "unknown" is a true statement about a page built without the
+    evidence and "ok" is not. What the manifest's existence does prove is real:
+    `enumerate` raises on a partition that loses records, so a manifest is only
+    written by a sweep that finished lossless. Over-counts are benign and
+    recorded rather than raised, and a dead arm is a hole the proof cannot see,
+    so both are stated rather than folded into a verdict.
+    """
+    if not manifest:
+        return "coverage proof 不明(manifest なし)"
+    arms = len(manifest.get("predicate_hits") or {})
+    dead = len(manifest.get("dead_predicates") or [])
+    over = len(manifest.get("span_overcounts") or {})
+    note = "coverage proof 取りこぼし 0 / %d 述語" % arms
+    if over:
+        note += " · 重複超過 %d 述語" % over
+    if dead:
+        note += " · 空アーム %d" % dead
+    return note
+
+
 def row(rec, why):
     return (
         '<li class="row" data-id="%s"><div class="rh">'
@@ -285,7 +314,7 @@ def main():
         "<title>%s</title><style>%s</style></head>"
         '<body data-vault="%s"><main>'
         "<h1>%s</h1>"
-        '<p class="meta">%s · <b>%s</b> · coverage proof ok%s · 焼き出しは決定論(モデル不在)。理由1行は triage の verdict をそのまま転記。</p>'
+        '<p class="meta">%s · <b>%s</b> · %s%s · 焼き出しは決定論(モデル不在)。理由1行は triage の verdict をそのまま転記。</p>'
         '<div class="crit">%s</div>'
         '<div id="notice" class="notice"><span id="nmsg"></span> <button id="dismiss">閉じる</button></div>'
         '<div class="ctrl"><span id="cnt"></span>'
@@ -294,7 +323,8 @@ def main():
         "%s"
         "</main><script>%s</script></body></html>"
         % (esc(name), CSS_JS, esc(name), esc(name),
-           esc(window_label) if window_label else "", trail, canary_note,
+           esc(window_label) if window_label else "", trail,
+           esc(coverage_note(manifest)), canary_note,
            esc(criterion_of(os.path.join(v, "STATUS.md"))),
            "".join(parts), JS)
     )

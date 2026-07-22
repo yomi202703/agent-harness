@@ -81,3 +81,35 @@ def test_an_unresolvable_manifest_path_fails_rather_than_degrading(tmp_path):
     assert p.returncode != 0
     assert "manifets.json" in p.stderr
     assert not (v / "report.html").exists()
+
+
+def test_the_coverage_line_is_refused_when_nothing_backs_it():
+    """The page printed the literal `coverage proof ok` from no input at all:
+    --manifest is optional, so a run that passed none still published the claim.
+    The one sentence asserting the sweep was lossless was the one nothing backed.
+    """
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from report import coverage_note
+    assert "不明" in coverage_note({})
+    assert "ok" not in coverage_note({})
+
+
+def test_the_coverage_line_counts_what_the_manifest_holds():
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from report import coverage_note
+    note = coverage_note({"predicate_hits": {"a": 3, "b": 0, "c": 7},
+                          "dead_predicates": ["b"],
+                          "span_overcounts": {"c": 2}})
+    # Every number out of the file: arms, the arms that raced, the empty ones.
+    assert "3 述語" in note and "空アーム 1" in note and "重複超過 1" in note
+
+
+def test_a_clean_manifest_says_only_what_it_proved():
+    import sys, os
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+    from report import coverage_note
+    note = coverage_note({"predicate_hits": {"a": 3}, "dead_predicates": [],
+                          "span_overcounts": {}})
+    assert note == "coverage proof 取りこぼし 0 / 1 述語"

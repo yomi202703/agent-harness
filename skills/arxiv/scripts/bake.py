@@ -53,6 +53,11 @@ from answers import (verify, numbers_of, scan_synth, cite_check, cite_lines, esc
 # already written once in triage.py; a second copy in this file would be the
 # same duplication the answers.py imports above exist to avoid.
 from triage import _ASPECT, _criterion
+# report.py was declared out of scope to import when this file was written, and
+# the coverage-proof line was hand-copied instead. Both copies then asserted `ok`
+# from no input. A duplicated honesty claim is exactly the thing that gets fixed
+# in one place and left standing in the other, so it is imported now.
+from report import coverage_note
 
 CRIT_CSS = """
 .crit{background:var(--card);border:1px solid var(--line);border-radius:6px;
@@ -422,7 +427,7 @@ def main():
         '<meta name=viewport content="width=device-width,initial-scale=1">'
         "<title>%s</title><style>%s</style></head><body><main>"
         "<h1>%s</h1>"
-        '<p class="meta">%s · %s · coverage proof ok · '
+        '<p class="meta">%s · %s · %s · '
         "焼き出しは決定論(モデル不在)。"
         "統合はモデル産・下のカードの検証済み"
         "引用のみを根拠、カード本文はモデル産・"
@@ -431,7 +436,7 @@ def main():
         "%s"
         "</main></body></html>"
         % (esc(name), page_css(), esc(name),
-           esc(window), esc(trail), esc(criterion),
+           esc(window), esc(trail), esc(coverage_note(manifest)), esc(criterion),
            body_html)
     )
     out = os.path.join(v, a.out)

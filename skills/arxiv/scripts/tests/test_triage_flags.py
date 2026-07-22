@@ -350,3 +350,39 @@ def test_the_criterion_hash_does_not_move_when_aspects_are_added(tmp_path):
     _prompt(withaspects)
     assert (bare / "STATUS.md.shown").read_text(encoding="utf-8") == \
         (withaspects / "STATUS.md.shown").read_text(encoding="utf-8")
+
+
+def test_the_phrase_the_prompt_forbids_by_name_is_refused():
+    """`not relevant` is exactly WHY_MIN characters, so the one shrug the
+    contract calls out was the one the length floor waved through."""
+    from triage import is_shrug
+    assert is_shrug("not relevant")
+    assert is_shrug("Not relevant.")
+    assert is_shrug("  OUT OF SCOPE  ")
+
+
+def test_a_reason_that_merely_starts_with_a_shrug_is_kept():
+    """Matched against the whole `why`, never as a substring: naming what the
+    paper is about instead IS the reason, and eating it would push executors
+    toward shorter whys, which is the failure this gate exists to prevent."""
+    from triage import is_shrug
+    assert not is_shrug("out of scope: a retrieval paper over documents, not an agent")
+    assert not is_shrug("irrelevant to memory, it is a speculative decoding paper")
+
+
+def test_check_reports_a_shrug_under_no_why(tmp_path):
+    """The gate has to fire from `check`, not only from the helper. A verdict
+    whose reason is a shrug is a silent drop wearing a sentence."""
+    import json
+    import subprocess
+    import sys
+    recs = [{"id": "2607.00001", "title": "A", "abstract": "x"}]
+    verdicts = [{"id": "2607.00001", "verdict": "out", "why": "not relevant"}]
+    r = tmp_path / "recs.json"
+    w = tmp_path / "verdicts.json"
+    r.write_text(json.dumps(recs), encoding="utf-8")
+    w.write_text(json.dumps(verdicts), encoding="utf-8")
+    p = subprocess.run([sys.executable, TRIAGE, "check", str(r), str(w)],
+                       capture_output=True, text=True)
+    out = json.loads(p.stdout)
+    assert out["no_why"] == ["2607.00001"] and out["ok"] is False

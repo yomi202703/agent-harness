@@ -31,6 +31,28 @@ import argparse, hashlib, json, os, re, sys
 VERDICTS = ("in", "out")
 WHY_MIN = 12  # a "why" shorter than this is not a reason, it is a shrug
 
+# The shrugs the length floor cannot catch. The prompt forbids "not relevant" by
+# name, and "not relevant" is exactly 12 characters, so the one phrase the
+# contract calls out was the one the check waved through. Raising WHY_MIN instead
+# would be picking a number to exclude a string, which is how the collision
+# happened; this names what it refuses. Matched against the WHOLE normalized
+# `why`, never as a substring: "out of scope: a retrieval paper, not an agent"
+# is a reason, and only a bare "out of scope" is a shrug. Latent rather than live
+# when written -- the agent-experience vault's shortest `why` is 67 characters --
+# so it closes the hole before it is used rather than after.
+SHRUG = {"not relevant", "irrelevant", "not applicable", "out of scope",
+         "off topic", "off-topic", "no", "n/a", "na", "none", "unrelated",
+         "does not apply", "not related", "無関係", "関係なし", "対象外", "不明"}
+
+
+def is_shrug(why):
+    """True when the whole `why` is a refused phrase, punctuation and case aside.
+
+    The stops are stripped so that a trailing period cannot walk a shrug past a
+    set membership test.
+    """
+    return (why or "").strip().strip(".,;:!?。、 ").strip().lower() in SHRUG
+
 PROMPT = """\
 You are filtering arxiv abstracts against one criterion. You are not summarizing
 anything and nobody downstream reads the papers on your say-so; the owner reads
@@ -435,7 +457,7 @@ def cmd_check(a):
         i = v.get("id")
         if v.get("verdict") not in VERDICTS:
             bad_verdict.append({"id": i, "verdict": v.get("verdict")})
-        if len((v.get("why") or "").strip()) < WHY_MIN:
+        if len((v.get("why") or "").strip()) < WHY_MIN or is_shrug(v.get("why")):
             no_why.append(i)
         if known is not None:
             flag = (v.get("flag") or "").strip()
