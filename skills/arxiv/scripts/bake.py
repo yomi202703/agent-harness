@@ -184,22 +184,51 @@ def effective_window(manifest):
     return since, until
 
 
+def declared_aspects(status_path):
+    """[(slug, definition)] in declaration order, or [] when the vault declares
+    none. Same section and line grammar as `declared_slugs`; this one keeps the
+    order and the one-sentence definition, which the grouped page renders as the
+    section head so the reader learns what the unit means before its cards."""
+    if not os.path.isfile(status_path):
+        return []
+    m = _ASPECTS_SECTION.search(open(status_path, encoding="utf-8").read())
+    if not m:
+        return []
+    return [(mm.group(1), mm.group(2)) for mm in _ASPECT.finditer(m.group(1))]
+
+
+def synth_texts(sdir):
+    """{slug: text} for the synth dir. `_top` is the whole-set synthesis; every
+    other slug is one aspect's."""
+    return {name[:-3]: text for name, text in (scan_synth(sdir)[0] if sdir else [])}
+
+
+INTERP_NOTE = '<p class="meta">解釈。根拠は下のカードの検証済み引用のみ。</p>'
+
+
+def synth_block(slug, text):
+    """One interpretation panel with its own heading. Same label and markup as
+    answers.py's `--synthesis-dir` rendering, so the panel background means the
+    same thing on both pages."""
+    return ("<h2>統合所見 · %s</h2>%s<div class=\"synth interp\">%s</div>"
+            % (esc("全体" if slug == "_top" else slug), INTERP_NOTE, esc(text.strip())))
+
+
 def render_synth(sdir):
-    """One interpretation section per synth file, `_top.md` first (scan_synth
-    already sorts it there). Identical label and markup to answers.py's own
-    `--synthesis-dir` rendering, so the panel background means the same thing
-    on both pages."""
-    files = scan_synth(sdir)[0] if sdir else []
-    out = []
-    for name, text in files:
-        slug = name[:-3]
-        out.append(
-            "<h2>統合所見 · %s</h2>"
-            '<p class="meta">解釈。根拠は下のカードの検証済み引用のみ。</p>'
-            '<div class="synth interp">%s</div>'
-            % (esc("全体" if slug == "_top" else slug), esc(text.strip()))
-        )
-    return "".join(out)
+    """Flat rendering: every synth file as its own section, `_top.md` first
+    (scan_synth already sorts it there). Used when the vault declares no aspects
+    or no card carries a flag, so there is nothing to group by."""
+    return "".join(synth_block(name[:-3], text)
+                   for name, text in (scan_synth(sdir)[0] if sdir else []))
+
+
+def aspect_section(slug, definition, text, cards_html):
+    """One meaning-unit: what the aspect is, its interpretation, then the cards
+    filed under it. The definition rides in the head because the reader meets
+    the unit before its evidence."""
+    head = '<h2>観点 · %s</h2><p class="meta">%s</p>' % (esc(slug), esc(definition))
+    interp = (INTERP_NOTE + '<div class="synth interp">%s</div>' % esc(text.strip())) if text else ""
+    return head + interp + cards_html
 
 
 def render_card(c, rec):
@@ -352,8 +381,40 @@ def main():
     window = "%s..%s" % (since, until) if since or until else ""
 
     criterion = _criterion(os.path.join(v, a.status))
-    synth_html = render_synth(sdir)
-    cards_html = "".join(render_card(c, recs.get(c["id"], {})) for c in cards)
+
+    # Group by meaning when the vault gives something to group by: declared
+    # aspects AND at least one card filed under one. The owner reads the page as
+    # units, not as one flat list, so the aspect is the section and its cards sit
+    # under it. Without either, nothing to group by -- fall back to the flat
+    # rendering (one synthesis, then every card tier-sorted).
+    aspects = declared_aspects(os.path.join(v, a.status))
+    texts = synth_texts(sdir)
+    flagged = any(c.get("flag") for c in cards if not c.get("missing"))
+    if aspects and flagged:
+        by_flag = {}
+        for c in cards:
+            by_flag.setdefault(c.get("flag") or "other", []).append(c)
+        parts = [synth_block("_top", texts["_top"])] if "_top" in texts else []
+        for slug, definition in aspects:
+            group = by_flag.pop(slug, [])
+            if not group and slug not in texts:
+                continue  # a declared aspect nothing was filed under and nothing written for
+            parts.append(aspect_section(
+                slug, definition, texts.get(slug, ""),
+                "".join(render_card(c, recs.get(c["id"], {})) for c in group)))
+        # Anything no declared slug covers, including a card flagged with an
+        # undeclared slug: shown, never dropped.
+        rest = [c for g in by_flag.values() for c in g]
+        if rest:
+            rest.sort(key=lambda c: (3 if c.get("missing") or c.get("rejected") else
+                                     tier_rank.get(c.get("fit"), 2), c["id"]))
+            parts.append(aspect_section(
+                "other", "宣言されたどの観点にも収まらないもの。", texts.get("other", ""),
+                "".join(render_card(c, recs.get(c["id"], {})) for c in rest)))
+        body_html = "".join(parts)
+    else:
+        body_html = render_synth(sdir) + "<h2>検証済みカード</h2>" + "".join(
+            render_card(c, recs.get(c["id"], {})) for c in cards)
 
     name = a.title or (os.path.basename(v) + " · closed")
     doc = (
@@ -367,11 +428,11 @@ def main():
         "引用のみを根拠、カード本文はモデル産・"
         "数値は機械抽出・引用は逐語。</p>"
         '<div class="crit">%s</div>'
-        "%s<h2>検証済みカード</h2>%s"
+        "%s"
         "</main></body></html>"
         % (esc(name), page_css(), esc(name),
            esc(window), esc(trail), esc(criterion),
-           synth_html, cards_html)
+           body_html)
     )
     out = os.path.join(v, a.out)
     with open(out, "w", encoding="utf-8") as fh:

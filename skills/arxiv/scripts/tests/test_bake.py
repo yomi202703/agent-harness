@@ -292,3 +292,42 @@ def test_an_explicitly_empty_synthesis_dir_turns_the_synth_gates_off(tmp_path):
     p = _check(v, "--synthesis-dir", "")
     assert p.returncode == 0
     assert "synth_files" not in p.stdout
+
+
+def test_declared_aspects_group_the_page_by_meaning(tmp_path):
+    # The owner reads the page as meaning-units, so a vault that declares aspects
+    # and files its cards under them renders one section per aspect: the
+    # definition, that aspect's synthesis, then only its cards. A declared aspect
+    # nothing was filed under and nothing written for is skipped rather than shown
+    # empty; a card under an undeclared slug lands in `other`, never dropped.
+    status = ("# vault\n\n## aspects\n"
+              "- record-schema: what the record holds and when it is written.\n"
+              "- promotion-gate: what a record must pass to become guidance.\n"
+              "\n## criterion\n\nAn LLM agent storing and reusing its own experience.\n")
+    v = _vault(tmp_path, ids=(GOOD, BAD), status=status,
+               synth={"_top.md": "Overall, [[%s]] leads.\n" % GOOD,
+                      "record-schema.md": "The schema half, from [[%s]].\n" % GOOD})
+    for i, flag in ((GOOD, "record-schema"), (BAD, "no-such-aspect")):
+        p = v / "cards" / (i + ".json")
+        d = json.loads(p.read_text(encoding="utf-8"))
+        d["flag"] = flag
+        p.write_text(json.dumps(d), encoding="utf-8")
+
+    _, html = _bake(v, "--synthesis-dir", "synth")
+    assert "統合所見 · 全体" in html
+    assert "観点 · record-schema" in html
+    assert "what the record holds and when it is written." in html
+    assert "The schema half" in html
+    assert "観点 · promotion-gate" not in html
+    assert "観点 · other" in html
+    assert GOOD in html and BAD in html
+    assert html.index("観点 · record-schema") < html.index("観点 · other")
+
+
+def test_a_vault_without_aspects_still_renders_flat(tmp_path):
+    # Nothing to group by: the page keeps the flat shape (one synthesis, then
+    # every card under one heading).
+    v = _vault(tmp_path, ids=(GOOD,), synth={"_top.md": "Overall, [[%s]] leads.\n" % GOOD})
+    _, html = _bake(v, "--synthesis-dir", "synth")
+    assert "検証済みカード" in html
+    assert "観点 · " not in html

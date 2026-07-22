@@ -129,6 +129,10 @@ Baked by `bake.py`, the owner-facing terminal artifact of the closed line: one p
 
 With no `--ids`, `bake.py` bakes every card already read: the id set is every `<id>.json` under `cards/`, sorted, not a named slice (unlike `answers.py`, whose `--ids` is required). Pass `--ids` to bake a subset.
 
+The page groups by meaning when the vault gives it something to group by: a `## aspects` section AND at least one card carrying a `flag`. Then `synth/_top.md` leads as the whole-set synthesis, and each declared aspect becomes one section in declaration order -- its one-sentence definition, its own `synth/<slug>.md` if written, then only the cards filed under it (tier-sorted within the group). A declared aspect that has no cards and no synthesis is skipped rather than shown empty. Any card whose flag is absent or names an undeclared slug falls into a final `other` section: shown, never dropped. Without aspects or without any flagged card there is nothing to group by, so the page keeps the flat shape (one synthesis, then every card under `検証済みカード`).
+
+The card's `flag` is the answers-layer counterpart of the triage verdict's: `cards/<id>.json` carries `"flag": "<slug>"` naming which declared aspect the read paper belongs to. It is what the page groups on, so a vault can group its read set even when the triage layer's in-set is not yet flagged.
+
 The page opens with the reduction trail and the effective window, both read off `manifest.json` and `verdicts.json`, never a declared count and never a model:
 
 - `enumerated` = `manifest["gross"]`, falling back to `sum(manifest["predicate_hits"].values())` when the field is absent (a manifest from a run older than that field).
