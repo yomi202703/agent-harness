@@ -71,15 +71,62 @@ def test_next_does_not_record_and_record_does(tmp_path):
         "rounds": [{"n": 1, "since": "2026-07-19", "until": "2026-07-19"}]}
 
 
-def test_thirty_rounds_then_the_walk_stops(tmp_path):
-    v = _vault(tmp_path)
-    for _ in range(30):
-        p, out = _next(v)
-        assert p.returncode == 0
-        _record(v, out["since"], out["until"])
+# REACH_DAYS 120 back from the manifest watermark 2026-07-19, inclusive of the
+# watermark day itself, so 119 days of subtraction and not 120.
+FLOOR = "2026-03-22"
+BELOW_FLOOR = "2026-03-21"
+
+
+def _floored(base):
+    """A vault already walked down to the floor, in one recorded round.
+
+    Stands in for stepping there a day at a time: 120 rounds is 240 subprocess
+    spawns to prove a boundary that one window states directly.
+    """
+    v = _vault(base)
+    _record(v, FLOOR, "2026-07-19")
+    return v
+
+
+def test_the_walk_ends_at_the_reach_floor(tmp_path):
+    """The subject is AI and freshness is the point, so the walk is given an
+    oldest day rather than being left to run until a counter expires."""
+    v = _floored(tmp_path)
     p, out = _next(v)
     assert p.returncode == 2
-    assert out == {"stop": "round cap 30 reached"}
+    stop = out["stop"]
+    # Names the floor, the reach that produced it, and the watermark it was
+    # measured from: the three things needed to tell "done" from "broken".
+    assert "reach floor %s passed" % FLOOR in stop
+    assert "REACH_DAYS 120" in stop and "watermark 2026-07-19" in stop
+
+
+def test_the_floor_moves_with_the_watermark(tmp_path):
+    """The whole reason the floor is relative. Written as a calendar date it would
+    be correct the day it was typed and would quietly become permission to reach a
+    year back -- the failure it exists to prevent."""
+    v = _vault(tmp_path, manifest=dict(MANIFEST, watermark="2026-08-19"))
+    p, out = _record(v, FLOOR, FLOOR)
+    # A month of index later, the day that WAS the floor is below it.
+    assert p.returncode == 2
+    assert "below the reach floor" in out["stop"] and "2026-04-22" in out["stop"]
+    p, entry = _record(v, "2026-04-22", "2026-04-22")
+    assert p.returncode == 0 and entry["since"] == "2026-04-22"
+
+
+def test_the_floor_holds_whatever_the_stride(tmp_path):
+    """What a round count could not do: at 30 rounds the reach was 30 days at a
+    stride of one and 210 at a stride of seven, so the oldest day moved whenever
+    the stride did. The clamp lands the last window exactly ON the floor instead
+    of stopping short of it -- refusing the straddler would leave the days between
+    it and the previous round unswept forever, and the walk never comes back."""
+    v = _vault(tmp_path)
+    _record(v, "2026-03-24", "2026-07-19")
+    p, out = _next(v, "--step-days", "7")
+    assert p.returncode == 0
+    assert (out["since"], out["until"]) == (FLOOR, "2026-03-23")
+    p, entry = _record(v, out["since"], out["until"])
+    assert p.returncode == 0 and entry["since"] == FLOOR
 
 
 def test_a_forward_request_is_refused(tmp_path):
@@ -136,9 +183,9 @@ def test_the_window_abutting_a_recorded_one_is_accepted(tmp_path):
 
 def test_the_very_first_record_is_checked_against_the_watermark(tmp_path):
     """Ruling 16, the reviewer's exact path. The direction check used to sit
-    behind `if rounds:`, so the ONE round that anchors the other 29 was checked
+    behind `if rounds:`, so the ONE round that anchors every later one was checked
     against nothing. A bogus date there validates every later round cleanly and
-    burns the whole 30-round budget on days arxiv never indexed."""
+    spends the whole walk on days arxiv never indexed."""
     v = _vault(tmp_path)  # watermark 2026-07-19, no rounds.json
     p = _run(v, "record", str(v), "--since", "2027-12-31", "--until", "2027-12-31")
     assert p.returncode == 2
@@ -291,21 +338,37 @@ def test_next_refuses_a_vault_that_was_never_enumerated(tmp_path):
     assert "has not been enumerated yet" in json.loads(p.stdout)["stop"]
 
 
-def test_record_stops_at_the_cap_too(tmp_path):
-    """Ruling 18. rounds.json is the state and `record` is what writes it, so a
-    cap enforced only on the proposal is one that stepping through by hand walks
-    straight past."""
+def test_record_stops_at_the_floor_too(tmp_path):
+    """Ruling 18, inherited by the floor from the round cap it replaced.
+    rounds.json is the state and `record` is what writes it, so a bound enforced
+    only on the proposal is one that stepping through by hand walks straight
+    past."""
     v = _vault(tmp_path)
-    for _ in range(30):
-        _, out = _next(v)
-        _record(v, out["since"], out["until"])
-    day = json.loads((v / "rounds.json").read_text(encoding="utf-8"))["rounds"][-1]["since"]
-    p = _run(v, "record", str(v), "--since", "2026-06-01", "--until", "2026-06-01")
+    p = _run(v, "record", str(v), "--since", BELOW_FLOOR, "--until", BELOW_FLOOR)
     assert p.returncode == 2
-    assert json.loads(p.stdout)["stop"] == "round cap 30 reached"
-    # The 31st is refused, not appended: the cap is an invariant of the file.
-    rounds = json.loads((v / "rounds.json").read_text(encoding="utf-8"))["rounds"]
-    assert len(rounds) == 30 and rounds[-1]["since"] == day
+    stop = json.loads(p.stdout)["stop"]
+    assert "below the reach floor" in stop and FLOOR in stop
+    # Refused means not written: the floor is an invariant of the file, not advice.
+    assert not (v / "rounds.json").exists()
+
+
+def test_the_floor_day_itself_is_still_recordable(tmp_path):
+    """The other side of that boundary, and the one an off-by-one silently eats:
+    the floor is inclusive, so the window `next` clamps to it must go through."""
+    v = _vault(tmp_path)
+    p, entry = _record(v, FLOOR, FLOOR)
+    assert p.returncode == 0
+    assert entry == {"n": 1, "since": FLOOR, "until": FLOOR}
+
+
+def test_a_window_straddling_the_floor_is_refused_not_trimmed(tmp_path):
+    """`next` clamps its own proposal; `record` does not clamp the caller's. A
+    trim here would write a window narrower than the one actually swept, and the
+    coverage proof reads rounds.json as what was covered."""
+    v = _vault(tmp_path)
+    p = _run(v, "record", str(v), "--since", BELOW_FLOOR, "--until", "2026-04-01")
+    assert p.returncode == 2
+    assert "below the reach floor" in json.loads(p.stdout)["stop"]
 
 
 def test_step_days_below_one_is_refused_the_same_way(tmp_path):
@@ -343,6 +406,10 @@ def test_every_exit_path_this_script_owns_leaves_by_the_same_door(tmp_path):
         v, "record", str(v), "--since", "2026-07-19", "--until", "2026-07-18")
     assert "forward request" in _refusal(
         v, "record", str(v), "--since", "2026-07-20", "--until", "2026-07-20")
+    assert "below the reach floor" in _refusal(
+        v, "record", str(v), "--since", BELOW_FLOOR, "--until", BELOW_FLOOR)
+    w = _floored(tmp_path / "atfloor")
+    assert "reach floor" in _refusal(w, "next", str(w))
     assert "overlapping request" in _refusal(
         v, "record", str(v), "--since", "2026-07-19", "--until", "2026-07-19")
 

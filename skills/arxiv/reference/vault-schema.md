@@ -68,6 +68,8 @@ Records are unioned across predicates before batching, so one paper is judged on
 
 One entry per round the run walked back through, recording the window each covered. Written by `scripts/walk.py`.
 
+The walk starts at the manifest watermark and reaches no further back than `REACH_DAYS` (120) from it, inclusive of the watermark day. Both `next` and `record` enforce that floor, so stepping by hand does not go around it. It is measured from the watermark rather than written as a date: a calendar floor is correct the day it is typed and then quietly becomes permission to reach a year back, which on a freshness-driven subject is the failure it was added to prevent. Being in days rather than rounds, it also holds under any `--step-days`. The floor bounds the round count too, since the windows are disjoint and at least a day wide.
+
 ## synth/
 One md per aspect flag, named for the slug the verdict carries (`synth/memory-write.md`), plus `synth/_top.md` for the set as a whole. This is the only model-written prose on the answers page that is not a card field, and it is interpretation: nothing in it is verified against an original.
 

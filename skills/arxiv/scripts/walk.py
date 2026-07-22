@@ -17,12 +17,24 @@ that was never swept leaves no trace in the coverage proof. `record` exists
 because the caller's dates are not trusted, so every one of its checks runs
 against the vault's own evidence -- the watermark and the recorded rounds --
 including the very first one, which has no earlier round to check against and is
-the anchor for all 29 that follow.
+the anchor for every round that follows.
 
 The walk runs strictly backward, and the coverage proof rests on the windows
 being disjoint, so `record` refuses a window overlapping one already recorded,
 and a window newer than the frontier (which may overlap nothing yet still walks
 the wrong way, past the watermark into days arxiv has not indexed).
+
+Backward reach stops at REACH_DAYS before the watermark. The subject is AI, where
+freshness is the point and a preprint several months old is no longer what the
+owner is asking for, so the walk is given an explicit oldest day rather than
+being left to run until some unrelated counter expires. That floor is measured
+back from the watermark, never written as a calendar date: an absolute floor is
+correct on the day it is typed and, left alone, quietly becomes permission to
+reach a year back -- the exact failure it was added to prevent. The relative form
+also holds under `--step-days`, which a round count cannot: 30 rounds meant 30
+days at a stride of one and 210 at a stride of seven, so the reach moved whenever
+the stride did. The floor bounds the number of rounds too, since the windows are
+disjoint and at least a day wide, which is why no separate round cap remains.
 
 What the proof needs is disjointness, not continuity, and this script only
 guarantees the former: hand-recording 07-10 straight after 07-20 leaves
@@ -30,7 +42,7 @@ guarantees the former: hand-recording 07-10 straight after 07-20 leaves
 
 Every refusal this script itself makes leaves by the same door: exit 2, with a
 JSON object carrying a `stop` key on stdout. That covers the runtime refusals --
-direction, overlap, the cap, an un-enumerated vault -- and malformed input too: a
+direction, the floor, overlap, an un-enumerated vault -- and malformed input too: a
 bad `--since`, an unreadable manifest.json and a rounds.json missing a key are
 all refusals, not crashes, because they arrive from the same untrusted caller.
 
@@ -50,7 +62,11 @@ a docstring turns into a lie.
 """
 import argparse, datetime, json, os, sys
 
-ROUND_CAP = 30
+# Four months, inclusive of the watermark day. Long enough that a weekly loop has
+# somewhere to walk and that a question raised in spring is still reachable in
+# summer; short enough that the walk cannot drift into a period whose answers the
+# field has already moved past.
+REACH_DAYS = 120
 
 
 NOT_ENUMERATED = ("this vault has not been enumerated yet, so there is no point to "
@@ -208,6 +224,16 @@ def _watermark(vault):
     return None, None
 
 
+def _floor(watermark):
+    """The oldest day the walk may reach, inclusive.
+
+    Inclusive on both ends, matching every other window in this line (trawl
+    measures a span as `(until - since).days + 1`), so REACH_DAYS is the number of
+    days reachable and not that number plus one.
+    """
+    return watermark - datetime.timedelta(days=REACH_DAYS - 1)
+
+
 def _names(source):
     """How a refusal names where the frontier came from.
 
@@ -255,19 +281,30 @@ def cmd_next(a):
     tampered = _tampered(rounds, watermark, source)
     if tampered:
         return _stop(tampered)
-    if len(rounds) >= ROUND_CAP:
-        return _stop("round cap %d reached" % ROUND_CAP)
+    floor = _floor(watermark)
     if rounds:
         until = min(_day(r["since"], "rounds.json `since`")
                     for r in rounds) - datetime.timedelta(days=1)
         # The proposal came from the ledger, not the watermark, so its provenance
         # is not the watermark's. Only round 1 reports a source.
-        source = None
+        announce = None
     else:
         until = watermark
-    since = until - datetime.timedelta(days=a.step_days - 1)
+        announce = source
+    if until < floor:
+        return _stop("reach floor %s passed: every day of the next window is older "
+                     "than REACH_DAYS %d back from the watermark %s (from %s); the "
+                     "walk ends here"
+                     % (floor.isoformat(), REACH_DAYS, watermark.isoformat(),
+                        _names(source)))
+    # Clamped rather than refused, so the last window lands exactly ON the floor
+    # instead of stopping short of it. Refusing the straddling window would leave
+    # the days between the floor and the previous round unswept forever, and the
+    # walk is disjoint, so nothing later comes back for them. Only a stride wider
+    # than one day can straddle at all.
+    since = max(until - datetime.timedelta(days=a.step_days - 1), floor)
     out = {"n": len(rounds) + 1, "since": since.isoformat(), "until": until.isoformat()}
-    if source == "recs":
+    if announce == "recs":
         out["watermark_source"] = "recs"
     print(json.dumps(out, ensure_ascii=False))
     return 0
@@ -278,11 +315,6 @@ def cmd_record(a):
     if since > until:
         return _stop("--since %s is later than --until %s" % (a.since, a.until))
     rounds = _read_rounds(a.vault)
-    # The cap belongs here, not only on `next`. rounds.json is the state, and
-    # `record` is what writes it, so a cap enforced only on the proposal is a cap
-    # anyone stepping through by hand walks straight past.
-    if len(rounds) >= ROUND_CAP:
-        return _stop("round cap %d reached" % ROUND_CAP)
     watermark, source = _watermark(a.vault)
     if watermark is None:
         # Refused rather than waved through, for the same reason `record` exists:
@@ -316,6 +348,17 @@ def cmd_record(a):
         return _stop("forward request: --until %s is later than the watermark %s "
                      "(from %s); the walk only runs backward"
                      % (until.isoformat(), watermark.isoformat(), _names(source)))
+    # The floor belongs here, not only on `next`. rounds.json is the state and
+    # `record` is what writes it, so a bound enforced on the proposal alone is one
+    # that anyone stepping through by hand walks straight past -- the same reason
+    # the round cap this replaced was checked in both commands.
+    floor = _floor(watermark)
+    if since < floor:
+        return _stop("below the reach floor: --since %s is older than %s, REACH_DAYS "
+                     "%d back from the watermark %s (from %s); the walk does not "
+                     "reach past it"
+                     % (since.isoformat(), floor.isoformat(), REACH_DAYS,
+                        watermark.isoformat(), _names(source)))
     clash = [r for r in rounds
              if _day(r["since"], "rounds.json `since`") <= until
              and since <= _day(r["until"], "rounds.json `until`")]
