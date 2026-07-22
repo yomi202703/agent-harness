@@ -30,6 +30,12 @@ only 129 models, so the escape costs about 2.2% of the page.
 `downloads` is the 30-day window. `downloadsAllTime` is deliberately unused: it
 favours whatever has existed longest, which inverts the judgement being made.
 
+A record whose `createdAt` is missing, null, or not a complete YYYY-MM-DD date
+cannot have its age established, so it still gets dropped - the grace period
+is a reward for being provably new, not a default - but it is reported under
+its own reason, `unknown-date`, so the breakdown does not count it among
+models that are provably old and unused.
+
 The six constants live here and nowhere else. They came out of measurement; a
 run does not get to move them, and an LLM never sets them.
 """
@@ -47,7 +53,14 @@ CLASSIC_LIKES = 10
 
 
 def _day(value):
-    return (value or "")[:10]
+    s = (value or "")[:10]
+    if len(s) != 10:
+        return None
+    try:
+        datetime.date.fromisoformat(s)
+    except ValueError:
+        return None
+    return s
 
 
 def _age_days(created, today):
@@ -60,10 +73,12 @@ def _age_days(created, today):
 
 
 def verdict(model, today):
-    """(keep?, reason). reason is `kept`, `date-floor` or `liveness`."""
+    """(keep?, reason). reason is `kept`, `date-floor`, `liveness` or `unknown-date`."""
     created = _day(model.get("createdAt"))
     downloads = model.get("downloads") or 0
     likes = model.get("likes") or 0
+    if created is None:
+        return False, "unknown-date"
     if created < EPOCH:
         if downloads >= CLASSIC_DOWNLOADS or likes >= CLASSIC_LIKES:
             return True, "kept"

@@ -1,3 +1,4 @@
+import datetime
 import os
 import sys
 
@@ -75,3 +76,50 @@ def test_apply_floor_reports_the_breakdown():
 def test_missing_fields_are_treated_as_zero_not_as_an_error():
     assert floor.verdict({"id": "a/b", "createdAt": "2026-05-01T00:00:00.000Z"},
                          TODAY)[0] is False
+
+
+def test_missing_created_at_is_unknown_not_old():
+    # No createdAt key at all: age cannot be established, so this must not be
+    # reported as "old and unused" (date-floor). It gets its own reason.
+    verdict = floor.verdict({"id": "a/b"}, TODAY)
+    assert verdict[0] is False
+    assert verdict[1] == "unknown-date"
+
+
+def test_null_created_at_is_unknown_not_old():
+    verdict = floor.verdict({"id": "a/b", "createdAt": None}, TODAY)
+    assert verdict[0] is False
+    assert verdict[1] == "unknown-date"
+
+
+def test_bare_year_created_at_is_unknown_not_old():
+    verdict = floor.verdict({"id": "a/b", "createdAt": "2026"}, TODAY)
+    assert verdict[0] is False
+    assert verdict[1] == "unknown-date"
+
+
+def test_year_month_created_at_is_unknown_not_old():
+    verdict = floor.verdict({"id": "a/b", "createdAt": "2026-07"}, TODAY)
+    assert verdict[0] is False
+    assert verdict[1] == "unknown-date"
+
+
+def test_grace_period_boundary():
+    # Exactly GRACE_DAYS old still gets the grace period; one day past it does
+    # not. No downloads, no likes, so only the age comparison can decide this.
+    today_date = datetime.date.fromisoformat(TODAY)
+    at_boundary = (today_date - datetime.timedelta(days=floor.GRACE_DAYS)).isoformat()
+    past_boundary = (today_date - datetime.timedelta(days=floor.GRACE_DAYS + 1)).isoformat()
+    v_at = floor.verdict(_m(at_boundary), TODAY)
+    v_past = floor.verdict(_m(past_boundary), TODAY)
+    assert v_at == (True, "kept")
+    assert v_past == (False, "liveness")
+
+
+def test_epoch_boundary_is_judged_under_the_recent_rule():
+    # A model created exactly on EPOCH belongs to the "modern" branch (needs
+    # downloads/likes/grace, dropped as liveness), not the "classic" branch
+    # (needs 1000/10, dropped as date-floor). Long past the grace period and
+    # short of the modern thresholds, so only the branch choice decides this.
+    verdict = floor.verdict(_m(floor.EPOCH), TODAY)
+    assert verdict == (False, "liveness")
