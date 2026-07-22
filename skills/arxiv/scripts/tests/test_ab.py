@@ -253,3 +253,38 @@ def test_the_spread_reaches_both_ends_and_does_not_cluster():
 
 def test_minimal_is_registered_as_a_variant():
     assert VARIANTS["minimal"] is MINIMAL and "current" in VARIANTS
+
+
+def test_an_ablation_that_matches_nothing_fails_the_build():
+    """A variant that silently removes nothing is worse than a failed build: it
+    scores as `no difference` and reads as evidence the block does not matter."""
+    from ab import ablate
+    from triage import PROMPT
+    try:
+        ablate(PROMPT, "no-such-block")
+    except KeyError:
+        pass
+    else:
+        raise AssertionError("unknown block name was accepted")
+    broken = PROMPT.replace("When genuinely torn between in and out", "Whenever torn")
+    try:
+        ablate(broken, "tiebreak-in")
+    except SystemExit as e:
+        assert "matched nothing" in str(e)
+    else:
+        raise AssertionError("a moved template ablated nothing and did not say so")
+
+
+def test_each_ablation_removes_exactly_its_own_block():
+    """Paragraph granularity, and nothing else may move: an arm that also
+    perturbed a neighbouring block would attribute its effect to the wrong text."""
+    from ab import ABLATE, ablate
+    from triage import PROMPT
+    paras = PROMPT.split("\n\n")
+    for name in ABLATE:
+        out = ablate(PROMPT, name).split("\n\n")
+        assert len(out) == len(paras) - 1, name
+        removed = [p for p in paras if p not in out]
+        assert len(removed) == 1 and removed[0].startswith(ABLATE[name]), name
+        # Order and content of everything else is untouched.
+        assert out == [p for p in paras if p is not removed[0]], name

@@ -67,7 +67,38 @@ ones you drop:
 `verdict` is exactly `in` or `out`. `why` is one sentence.
 """
 
-VARIANTS = {"current": PROMPT, "minimal": MINIMAL}
+# One template block removed per variant, everything else byte-identical. The
+# all-or-nothing MINIMAL cut three decision rules at once and could not say which
+# of them mattered; these can, now that a floor exists to read them against.
+#
+# Blocks are named by their exact opening line rather than by index or regex: a
+# block that stops matching is a template edit, and it must fail the build rather
+# than quietly ablate nothing. Paragraph granularity, because that is the unit
+# the template is actually written in.
+ABLATE = {
+    "role": "You are filtering arxiv abstracts",
+    "abstract-only": "Read the abstract. Decide from the abstract alone",
+    "no-repair": "Apply the criterion as written, including the parts that exclude.",
+    "tiebreak-in": "When genuinely torn between in and out",
+    "why-rules": "`verdict` is exactly `in` or `out`. `why` is one sentence",
+    "unsettled": "Then, separately, the unsettled cases:",
+}
+
+
+def ablate(prompt, block):
+    """PROMPT with one named paragraph removed, verbatim otherwise."""
+    head = ABLATE[block]
+    paras = prompt.split("\n\n")
+    keep = [p for p in paras if not p.startswith(head)]
+    if len(keep) == len(paras):
+        raise SystemExit("ablation %r matched nothing: the template moved, and a "
+                         "variant that silently removes nothing is worse than a "
+                         "failed build" % block)
+    return "\n\n".join(keep)
+
+
+VARIANTS = dict({"current": PROMPT, "minimal": MINIMAL},
+                **{"no-" + k: ablate(PROMPT, k) for k in ABLATE})
 
 
 def _load(path):
