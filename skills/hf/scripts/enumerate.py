@@ -2,6 +2,7 @@
 """Walk each approved arm to exhaustion and record exactly what that proves.
 
     enumerate.py sweep --arms arms.json --out recs.json --manifest manifest.json
+    enumerate.py lineage recs.json --out lineage.json
 
 The cursor running out proves that this arm is complete. It does not prove that
 the topic is covered, and the manifest is written the way it is so that nothing
@@ -97,7 +98,9 @@ def lineage(records):
     """
     out = {}
     for row in records:
-        base = row.get("baseModels") or {}
+        base = row.get("baseModels")
+        if not isinstance(base, dict):
+            base = {}
         parents = [m.get("id") for m in (base.get("models") or []) if m.get("id")]
         out[row["id"]] = {
             "relation": base.get("relation") if parents else None,
@@ -118,7 +121,7 @@ def lineage_summary(resolved):
         ok += 1
         relations[entry["relation"]] = relations.get(entry["relation"], 0) + 1
         roots.update(entry["parents"])
-        if len(entry["parents"]) > 1:
+        if len(set(entry["parents"])) > 1:
             multi += 1
     return {"resolved": ok, "unresolved": len(resolved) - ok,
             "relations": relations, "multi_parent": multi, "roots": len(roots)}

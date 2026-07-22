@@ -136,9 +136,38 @@ def test_lineage_summary_counts_relations_roots_and_unresolved():
         "a/2": {"relation": "quantized", "parents": ["p/1"], "resolved": True},
         "a/3": {"relation": "finetune", "parents": ["p/2"], "resolved": True},
         "a/4": {"relation": None, "parents": [], "resolved": False},
+        "a/5": {"relation": "merge", "parents": ["p/3", "p/4"], "resolved": True},
     }
     s = enumerate_mod.lineage_summary(resolved)
-    assert s["resolved"] == 3 and s["unresolved"] == 1
-    assert s["relations"] == {"quantized": 2, "finetune": 1}
-    assert s["roots"] == 2
+    assert s["resolved"] == 4 and s["unresolved"] == 1
+    assert s["relations"] == {"quantized": 2, "finetune": 1, "merge": 1}
+    assert s["roots"] == 4
+    assert s["multi_parent"] == 1
+
+
+def test_lineage_summary_does_not_count_a_repeated_parent_as_multi_parent():
+    # ["p/1", "p/1"] is one distinct parent declared twice, not a merge. The
+    # sibling `roots` count already dedupes, so multi_parent must agree.
+    resolved = {
+        "a/1": {"relation": "quantized", "parents": ["p/1", "p/1"], "resolved": True},
+    }
+    s = enumerate_mod.lineage_summary(resolved)
     assert s["multi_parent"] == 0
+
+
+def test_lineage_marks_a_non_dict_base_models_unresolved_without_aborting_the_batch():
+    # A truthy non-dict baseModels (string, list) must not reach base.get() and
+    # blow up the whole batch; it is treated the same as a missing value.
+    records = [
+        {"id": "a/1", "baseModels": "gated"},
+        {"id": "a/2", "baseModels": ["not", "a", "dict"]},
+        {"id": "a/3", "baseModels": None},
+        {"id": "a/4", "baseModels": {"relation": "finetune",
+                                     "models": [{"id": "x/p"}]}},
+    ]
+    got = enumerate_mod.lineage(records)
+    unresolved = {"relation": None, "parents": [], "resolved": False}
+    assert got["a/1"] == unresolved
+    assert got["a/2"] == unresolved
+    assert got["a/3"] == unresolved
+    assert got["a/4"] == {"relation": "finetune", "parents": ["x/p"], "resolved": True}
