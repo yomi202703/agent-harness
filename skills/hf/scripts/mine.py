@@ -106,8 +106,17 @@ def tag_frequency(hits, drop_prefixes=NOISE_PREFIXES, drop_exact=NOISE_EXACT):
     return sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
 
 
+def _fulltext_params(args):
+    """The subset of a CLI namespace that would actually reach full-text as
+    query parameters. `harvest` only ever forwards the query text itself
+    (`q`); everything else on the namespace - `want`, `out`, flags a later
+    subcommand adds - is local to the CLI and never crosses the wire, so it
+    must not be checked against BROKEN_PARAMS just because a name collides."""
+    return {"q": args.query}
+
+
 def cmd_harvest(args):
-    refuse_broken(vars(args))
+    refuse_broken(_fulltext_params(args))
     got = harvest(args.query, want=args.want)
     got["candidates"] = [{"tag": t, "mined": n} for t, n in tag_frequency(got["hits"])]
     with open(args.out, "w", encoding="utf-8") as fh:
