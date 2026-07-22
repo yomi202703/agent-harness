@@ -1,10 +1,20 @@
+import argparse
+import json
 import os
 import sys
+
+import pytest
 
 HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(HERE, ".."))
 
 import label
+
+
+def _write(tmp_path, name, payload):
+    path = tmp_path / name
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    return str(path)
 
 
 def _recs(n):
@@ -98,8 +108,7 @@ def test_check_rejects_a_non_dict_label_entry():
 
 
 def test_prompt_forbids_dropping_rows():
-    text = label.build_prompt("speculative decoding")
-    assert "speculative decoding" in text
+    text = label.build_prompt()
     assert "every" in text.lower()
     for value in label.LABELS:
         assert value in text
@@ -112,7 +121,7 @@ def test_every_enforced_label_is_defined_in_the_prompt():
     # one from the prose would make a rejection unexplainable. Assert the
     # definition list, not a bare substring, so "unclear" cannot be satisfied by
     # the word appearing somewhere in a sentence.
-    text = label.build_prompt("speculative decoding")
+    text = label.build_prompt()
     section = text.split("## Labels")[1].split("\n## ")[0]
     defined = [line.split("`")[1] for line in section.splitlines()
                if line.startswith("- `")]
@@ -148,13 +157,13 @@ def test_split_batches_rejects_a_negative_batch_size():
 
 
 def test_prompt_states_the_enforced_why_minimum():
-    text = label.build_prompt("speculative decoding")
+    text = label.build_prompt()
     assert str(label.WHY_MIN) in text
     assert "Twelve" not in text
 
 
 def test_prompt_json_example_renders_single_braces():
-    text = label.build_prompt("speculative decoding")
+    text = label.build_prompt()
     assert '[{"id": "owner/name"' in text
     assert "{{" not in text and "}}" not in text
 
@@ -173,3 +182,85 @@ def test_why_is_accepted_exactly_at_the_minimum_and_rejected_one_short():
         assert "o/m0" in str(exc)
     else:
         raise AssertionError("a reason one character short must be rejected")
+
+
+def test_the_prompt_takes_no_query_because_a_label_is_not_about_the_search():
+    # the cache below is only sound while a label answers what an artifact is,
+    # never whether it fits a want; a want in the prompt gets acted on
+    text = label.build_prompt()
+    assert "{" not in text.replace('[{"id"', "").replace('"}]', "")
+    assert "not shown" in text
+
+
+def _rec(id_, stamp="2026-05-01T00:00:00.000Z", **extra):
+    base = {"id": id_, "lastModified": stamp, "downloads": 5, "likes": 0,
+            "createdAt": "2026-04-01T00:00:00.000Z", "tags": ["omni"],
+            "config": {"model_type": "x", "chat_template_jinja": "J" * 5000}}
+    base.update(extra)
+    return base
+
+
+def test_split_writes_a_projection_not_the_record(tmp_path):
+    label.cmd_split(argparse.Namespace(
+        records=_write(tmp_path, "kept.json", [_rec("a/1")]),
+        batch=100, out=str(tmp_path / "b"), cache=None))
+    batch = json.load(open(tmp_path / "b" / "batch-000.json"))
+    # a hundred chat templates per batch is what made the first live run
+    # unable to hand a batch to any executor at all
+    assert "J" * 100 not in json.dumps(batch)
+    assert batch[0]["id"] == "a/1" and batch[0]["model_type"] == "x"
+
+
+def test_a_row_whose_artifact_has_not_moved_is_never_labelled_twice(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    cache.write_text(json.dumps({"id": "a/1", "lastModified": "2026-05-01T00:00:00",
+                                 "label": "requant", "why": "gguf conversion of x/y"}) + "\n")
+    fresh, reused = label.partition([_rec("a/1"), _rec("b/2")],
+                                    label.load_cache(str(cache)))
+    assert [r["id"] for r in fresh] == ["b/2"]
+    assert reused == [{"id": "a/1", "label": "requant", "why": "gguf conversion of x/y"}]
+
+
+def test_a_moved_lastModified_sends_the_row_back_to_an_executor(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    cache.write_text(json.dumps({"id": "a/1", "lastModified": "2026-05-01T00:00:00",
+                                 "label": "requant", "why": "gguf conversion of x/y"}) + "\n")
+    fresh, reused = label.partition([_rec("a/1", stamp="2026-07-01T00:00:00.000Z")],
+                                    label.load_cache(str(cache)))
+    assert [r["id"] for r in fresh] == ["a/1"] and reused == []
+
+
+def test_a_corrupt_cache_line_costs_relabelling_never_the_run(tmp_path):
+    cache = tmp_path / "c.jsonl"
+    cache.write_text("{not json\n\n" + json.dumps(
+        {"id": "a/1", "lastModified": "2026-05-01T00:00:00",
+         "label": "origin", "why": "reference checkpoint"}) + "\n")
+    assert set(label.load_cache(str(cache))) == {"a/1"}
+
+
+def test_learn_refuses_to_cache_a_labelling_that_did_not_cover_the_input(tmp_path):
+    records = [_rec("a/1"), _rec("b/2")]
+    args = argparse.Namespace(
+        records=_write(tmp_path, "kept.json", records),
+        labels=_write(tmp_path, "labels.json",
+                      [{"id": "a/1", "label": "origin", "why": "reference checkpoint"}]),
+        cache=str(tmp_path / "c.jsonl"))
+    with pytest.raises(label.CoverageError):
+        label.cmd_learn(args)
+    assert not os.path.exists(tmp_path / "c.jsonl")
+
+
+def test_learn_then_split_closes_the_loop(tmp_path):
+    records = [_rec("a/1"), _rec("b/2")]
+    kept = _write(tmp_path, "kept.json", records)
+    labels = _write(tmp_path, "labels.json",
+                    [{"id": "a/1", "label": "origin", "why": "reference checkpoint"},
+                     {"id": "b/2", "label": "requant", "why": "gguf conversion of a/1"}])
+    cache = str(tmp_path / "c.jsonl")
+    label.cmd_learn(argparse.Namespace(records=kept, labels=labels, cache=cache))
+    label.cmd_split(argparse.Namespace(records=kept, batch=100,
+                                       out=str(tmp_path / "b2"), cache=cache))
+    # nothing left to send: a second run over the same pool costs no labelling
+    assert not os.path.exists(tmp_path / "b2" / "batch-000.json")
+    reused = json.load(open(tmp_path / "b2" / "cached.json"))
+    assert {e["id"] for e in reused} == {"a/1", "b/2"}

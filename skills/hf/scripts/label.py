@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Label every surviving row. Never drop one.
 
-    label.py prompt "QUERY" --out label-prompt.md
-    label.py split kept.json --batch 100 --out batches/
+    label.py prompt --out label-prompt.md
+    label.py split kept.json --batch 100 --out batches/ --cache ~/research/models/.labels.jsonl
     label.py check kept.json labels.json
+    label.py learn kept.json labels.json --cache ~/research/models/.labels.jsonl
 
 The owner's constraint is that nothing gets deleted, which is not the same as
 nothing gets judged. Without a per-row label a dirty arm is unusable as a whole:
@@ -16,10 +17,29 @@ So the judgement here decides where a row goes, never whether it exists. The one
 thing that must not happen is a silent drop: an agent handed 400 rows can return
 380 and read as confident. `check` refuses anything short, doubled, unknown, or
 addressed to a record that was never sent.
+
+The prompt carries no query. A label answers what an artifact is and where it
+came from, never whether it fits the search, which is what makes the same row
+labellable once and reusable forever. Handing the executor a want it must not
+act on invites it to act on the want anyway, and it is the reason the cache
+below is sound rather than a guess.
+
+Labelling is the expensive stage: the first live run judged 852 rows, which
+cost more than every request the run made. `--cache` is an append-only JSONL
+outside any vault, keyed on id and `lastModified`, so a row whose artifact has
+not changed since it was judged is never sent to an executor twice. A moved
+`lastModified` means the repository changed under the label, so that row goes
+back into a batch.
+
+`split` writes a projection, not the record. A record carries its chat
+template verbatim, so a hundred of them is tens of thousands of tokens of
+jinja and no executor can read the batch at all; the first live run had to
+build its own column view by hand to get through the pass.
 """
 import argparse
 import json
 import os
+import re
 import sys
 
 LABELS = ("origin", "derived", "requant", "eval-only", "unclear")
@@ -28,11 +48,9 @@ WHY_MIN = 12        # shorter than this is a shrug, not a reason
 PROMPT = """\
 You are labelling HuggingFace model repositories so a human can scan them in
 groups. You are not deciding what is worth keeping. Every record you are given
-gets a label and stays on the page.
-
-## What the owner is looking for
-
-{query}
+gets a label and stays on the page. What the owner is searching for is
+deliberately not shown: a label says what an artifact is and where it came
+from, never whether it fits a search.
 
 ## Labels
 
@@ -70,8 +88,89 @@ class CoverageError(Exception):
     """Labelling did not cover the input exactly once. Never continue past this."""
 
 
-def build_prompt(query):
-    return PROMPT.format(query=query, why_min=WHY_MIN)
+def build_prompt():
+    return PROMPT.format(why_min=WHY_MIN)
+
+
+NOISE = re.compile(r"^(region:|endpoints_|autotrain|has_space|doi:|license:|"
+                   r"arxiv:|dataset:|safetensors|transformers|pytorch|"
+                   r"conversational|text-generation-inference|compressed-tensors|"
+                   r"deploy:|model-index|base_model:)")
+
+
+def project(record):
+    """The columns a labeller needs, and nothing that would drown them.
+
+    A record holds `config.chat_template_jinja` verbatim. At a hundred records
+    a batch that is tens of thousands of tokens of template with the seven
+    fields anyone actually labels from buried inside it.
+    """
+    total = ((record.get("safetensors") or {}).get("total")) or 0
+    base = [t.split("base_model:", 1)[-1]
+            for t in (record.get("tags") or [])
+            if t.startswith("base_model:") and t.count(":") > 1]
+    return {
+        "id": record["id"],
+        "model_type": (record.get("config") or {}).get("model_type"),
+        "params": round(total / 1e9, 1) if total else None,
+        "downloads": record.get("downloads", 0),
+        "likes": record.get("likes", 0),
+        "createdAt": (record.get("createdAt") or "")[:10],
+        "base_model": base,
+        "tags": [t for t in (record.get("tags") or []) if not NOISE.match(t)][:12],
+        "arms": record.get("_arms", []),
+    }
+
+
+def cache_key(record):
+    """An artifact is the same artifact while its `lastModified` has not moved."""
+    return (record["id"], (record.get("lastModified") or "")[:19])
+
+
+def load_cache(path):
+    """id -> entry, last line wins. A missing or unreadable line is skipped, not
+    fatal: a corrupt cache must cost re-labelling, never the run.
+    """
+    out = {}
+    if not path or not os.path.exists(path):
+        return out
+    with open(path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if entry.get("id") and entry.get("label") in LABELS:
+                out[entry["id"]] = entry
+    return out
+
+
+def partition(records, cache):
+    """(records still needing a label, labels reused from the cache)."""
+    fresh, reused = [], []
+    for record in records:
+        rid, stamp = cache_key(record)
+        hit = cache.get(rid)
+        if hit and hit.get("lastModified") == stamp:
+            reused.append({"id": rid, "label": hit["label"], "why": hit["why"]})
+        else:
+            fresh.append(record)
+    return fresh, reused
+
+
+def cache_lines(records, labels):
+    """New cache entries for `labels`, stamped with each record's lastModified."""
+    stamps = dict(cache_key(r) for r in records)
+    out = []
+    for entry in labels:
+        rid = entry.get("id")
+        if rid in stamps:
+            out.append({"id": rid, "lastModified": stamps[rid],
+                        "label": entry["label"], "why": entry["why"]})
+    return out
 
 
 def split_batches(records, size):
@@ -121,7 +220,7 @@ def check(records, labels):
 
 
 def cmd_prompt(args):
-    text = build_prompt(args.query)
+    text = build_prompt()
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(text)
     print(text)
@@ -130,13 +229,32 @@ def cmd_prompt(args):
 
 def cmd_split(args):
     records = json.load(open(args.records, encoding="utf-8"))
+    fresh, reused = partition(records, load_cache(args.cache))
     os.makedirs(args.out, exist_ok=True)
-    batches = split_batches(records, args.batch)
+    batches = split_batches([project(r) for r in fresh], args.batch)
     for i, batch in enumerate(batches):
         path = os.path.join(args.out, "batch-%03d.json" % i)
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump(batch, fh, ensure_ascii=False)
-    print("%d records -> %d batches in %s" % (len(records), len(batches), args.out))
+            json.dump(batch, fh, ensure_ascii=False, indent=1)
+    cached_out = os.path.join(args.out, "cached.json")
+    with open(cached_out, "w", encoding="utf-8") as fh:
+        json.dump(reused, fh, ensure_ascii=False, indent=1)
+    print("%d records: %d reused from cache -> %s, %d to label -> %d batches in %s"
+          % (len(records), len(reused), cached_out, len(fresh), len(batches), args.out))
+    print("concatenate the batch results WITH cached.json into labels.json; "
+          "`check` counts every row, cached or not")
+    return 0
+
+
+def cmd_learn(args):
+    records = json.load(open(args.records, encoding="utf-8"))
+    labels = json.load(open(args.labels, encoding="utf-8"))
+    check(records, labels)          # never cache a labelling that did not pass
+    lines = cache_lines(records, labels)
+    with open(args.cache, "a", encoding="utf-8") as fh:
+        for entry in lines:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    print("appended %d entries -> %s" % (len(lines), args.cache))
     return 0
 
 
@@ -152,18 +270,23 @@ def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(required=True)
     p = sub.add_parser("prompt", help="build the labelling prompt")
-    p.add_argument("query")
     p.add_argument("--out", required=True)
     p.set_defaults(func=cmd_prompt)
     s = sub.add_parser("split", help="batch surviving records for labelling")
     s.add_argument("records")
     s.add_argument("--batch", type=int, default=100)
     s.add_argument("--out", required=True)
+    s.add_argument("--cache", help="append-only JSONL of labels from earlier runs")
     s.set_defaults(func=cmd_split)
     c = sub.add_parser("check", help="every record labelled exactly once")
     c.add_argument("records")
     c.add_argument("labels")
     c.set_defaults(func=cmd_check)
+    l = sub.add_parser("learn", help="append a checked labelling to the cache")
+    l.add_argument("records")
+    l.add_argument("labels")
+    l.add_argument("--cache", required=True)
+    l.set_defaults(func=cmd_learn)
     args = ap.parse_args()
     return args.func(args)
 

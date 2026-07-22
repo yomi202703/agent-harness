@@ -40,13 +40,15 @@ inside them.
 
 Ask a few questions, one at a time, until the want is one sentence the owner
 agrees with. Write it to `query.txt` in the vault, then use it as the `QUERY`
-argument below: it has to be the same string in all three places that take one,
-`mine.py harvest`, `label.py prompt` and `bake.py render --query`. Nothing in
-this skill enforces that, and `query.txt` is a record rather than a contract,
-since all three still read the sentence from the command line. Two of the three take it as a positional argument and the third as a
-required flag, and all three are typed by the agent, so a wording that drifts
-between the mine, the labelling prompt and the page's own title reports one
-search as another with no error anywhere.
+argument below: it has to be the same string in both places that take one,
+`mine.py harvest` and `bake.py render --query`. Nothing in this skill enforces
+that, and `query.txt` is a record rather than a contract, since both still read
+the sentence from the command line. One takes it as a positional argument and
+the other as a required flag, and both are typed by the agent, so a wording
+that drifts between the mine and the report's own title reports one search as
+another with no error anywhere. The labelling prompt used to be a third place;
+it no longer takes the want at all, because a label answers what an artifact is
+and not whether it fits a search.
 
 ## Mine the vocabulary, do not pool it
 
@@ -103,9 +105,12 @@ manifest; rerun the sweep.
 ## Floor, label, bake
 
     python3 scripts/floor.py apply recs.json --today YYYY-MM-DD --out kept.json --stats floor.json
-    python3 scripts/label.py prompt "QUERY" --out label-prompt.md
-    python3 scripts/label.py split kept.json --batch 100 --out batches/
+    python3 scripts/label.py prompt --out label-prompt.md
+    python3 scripts/label.py split kept.json --batch 100 --out batches/ \
+        --cache ~/research/models/.labels.jsonl
     python3 scripts/label.py check kept.json labels.json
+    python3 scripts/label.py learn kept.json labels.json \
+        --cache ~/research/models/.labels.jsonl
     python3 scripts/mine.py residue mined.json recs.json --out residue.json
     python3 scripts/bake.py render --kept kept.json --labels labels.json \
         --manifest manifest.json --lineage lineage.json --floor floor.json \
@@ -119,11 +124,26 @@ under a third reason of its own, `unknown-date`, kept apart from the two
 reasons that mean provably old and unused, so the breakdown never overstates
 how much of the drop was actually staleness.
 
-`label.py split` writes `batches/batch-000.json`, `batch-001.json` and so on;
-label each batch against `label-prompt.md` in turn, then concatenate the batch
-results into `labels.json`, a single JSON list of objects each carrying `id`,
-`label` and `why`. `check` reads that file, and it is the only thing standing
-between a batch quietly returning 80 rows for 100 and a page that looks fine.
+`label.py split` writes `batches/batch-000.json`, `batch-001.json` and so on,
+plus `batches/cached.json`. Label each batch against `label-prompt.md` in turn,
+then concatenate the batch results TOGETHER WITH `cached.json` into
+`labels.json`, a single JSON list of objects each carrying `id`, `label` and
+`why`. `check` reads that file, and it is the only thing standing between a
+batch quietly returning 80 rows for 100 and a page that looks fine; it counts
+cached rows too, so forgetting `cached.json` fails there rather than silently.
+
+Labelling is what this skill actually spends. The first live run judged 852
+rows, more than every request it made put together, so `--cache` reuses a
+label whenever the artifact has not moved: the key is the repository id plus
+its `lastModified`, and a moved timestamp sends that row back into a batch. Run
+`learn` after `check` passes, never before, so a labelling that did not cover
+its input cannot poison the store. The cache lives outside every vault, since
+it is the one thing a run leaves for the next one.
+
+The prompt carries no query, which is what makes that reuse sound rather than a
+guess. A label answers what an artifact is and where it came from, never
+whether it fits the search, so the same row is judged once and reused forever.
+It also means the want has to be identical in two places rather than three.
 
 Labelling never drops a row. That is what makes a dirty arm usable: `filter=eagle`
 holds 67 draft models no other arm reaches alongside two unrelated NVIDIA

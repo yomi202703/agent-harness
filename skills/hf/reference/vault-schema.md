@@ -15,8 +15,10 @@ machine and which the session deletes on exit.
       manifest.json        per-arm totals, uniques, watermarks, and the `unmeasured` list
       lineage.json         resolved upstream parents (`enumerate.py lineage`)
       kept.json            what survived the floor, and `floor.json` for what it cut
-      label-prompt.md      generated from the want; what the labelling executor receives
-      batches/batch-NN.json   the kept pool split for labelling
+      label-prompt.md      what the labelling executor receives; carries no want
+      batches/batch-NN.json   the kept pool split for labelling, projected to the
+                              columns a labeller reads
+      batches/cached.json     labels reused from earlier runs, merged into labels.json
       labels.json          one label and one line of why per kept id
       residue.json         full-text names no approved arm claimed, hydrated
       report.md            the deliverable. Diffs between runs, opens anywhere
@@ -39,8 +41,26 @@ produce.
 ## query.txt
 
 The want as the owner agreed to it, one sentence, and the same string that goes
-to `mine.py harvest`, `label.py prompt` and `bake.py render --query`. It is a
-record, not yet a contract: the three commands still take the sentence as an
-argument typed by the agent, so nothing checks the file against what was
-actually passed. `SKILL.md`'s `## Settle the want first` says what drifting
-between them costs.
+to `mine.py harvest` and `bake.py render --query`. It is a record, not yet a
+contract: both commands still take the sentence as an argument typed by the
+agent, so nothing checks the file against what was actually passed.
+`SKILL.md`'s `## Settle the want first` says what drifting between them costs.
+
+## The label cache lives outside every vault
+
+    ~/research/models/.labels.jsonl
+
+Append-only, one JSON object per line, `{id, lastModified, label, why}`, last
+line for an id winning. It is the one thing a run leaves for the next one, so
+it does not belong to any single vault. Labelling is what this skill actually
+spends: the first live run judged 852 rows, more than every request it made
+put together, and a second run over the same pool now sends nothing to an
+executor at all.
+
+`lastModified` is the whole staleness rule. An artifact that has not been
+touched is the same artifact, and its label was never about the search that
+found it. A moved timestamp means the repository changed under the label, so
+that row goes back into a batch. `learn` runs only after `check` passes, so a
+labelling that dropped rows can never reach the store, and a line that will not
+parse is skipped rather than fatal: a corrupt cache must cost re-labelling,
+never the run.
