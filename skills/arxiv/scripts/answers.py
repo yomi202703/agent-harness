@@ -9,13 +9,35 @@ not silently dropped. Measured numbers are grepped mechanically from the md
 section is included verbatim from a file and labeled as model-written; it must
 cite only card content, and the page says so.
 
-    answers.py VAULT --ids pilot10.json [--cards cards] [--synthesis synthesis.md]
-               [--out answers.html] [--title "..."]
+`--synthesis-dir` is the machine-checked form of that last sentence: one md per
+aspect flag (plus `_top.md` for the whole set), citing cards as `[[2607.14256]]`.
+A citation whose card is absent, rejected, or not even well-formed fails the
+run -- in `--check`, and on the way to the page, where no html is written. So
+does an id written without brackets, or a `[[` that never closes: in these files
+`[[ ]]` is reserved for citations. The guarantee is over bracketed citations;
+the bare-id detector is a second net with known holes (see reference/
+vault-schema.md), not a claim that every mention is seen.
 
-verify-only mode (exit 1 on any failed span, no page written):
-    answers.py VAULT --ids pilot10.json --check
+    answers.py VAULT --ids pilot10.json [--cards cards] [--synthesis synthesis.md]
+               [--synthesis-dir synth] [--out answers.html] [--title "..."]
+
+verify-only mode (exit 1 on any failed span or bad citation, no page written):
+    answers.py VAULT --ids pilot10.json --check [--synthesis-dir synth]
 """
 import argparse, html, json, os, re, sys
+
+CITE = re.compile(r"\[\[(.*?)\]\]", re.S)
+ID = re.compile(r"\d{4}\.\d{4,5}")
+# Not `\b`: Python's \w is Unicode, so `2607.99999は` has no word boundary after
+# the id and every Japanese-punctuated mention walked past the check. Nothing
+# numeric may sit against an id, which still refuses to cut one out of a longer
+# number: a digit after it, or a dot with a digit behind that dot. A sentence's
+# closing period is not part of a number, so `See 2607.14256.` is a mention --
+# the commonest shape now that the content layer is written in English. A `vN`
+# suffix is part of the shape HERE only, so that a versioned mention is still
+# found; inside brackets it is a `bad_citation`, because a card is filed under
+# the bare id. Either way the writer's move is the same: cite `[[2607.14256]]`.
+ID_IN_PROSE = re.compile(r"(?<![\d.])\d{4}\.\d{4,5}(?:v\d+)?(?!\d)(?!\.\d)")
 
 NUM_SENT = re.compile(
     r"[^.\n]{0,180}?\d+(?:\.\d+)?\s*(?:%|x|×|ms|s\b|sec|seconds|tokens?|steps?|points?|pp\b|GB|MB|hours?|minutes?)[^.\n]{0,120}\.",
@@ -56,6 +78,7 @@ blockquote .ok{color:var(--muted)}
 .nums{font-family:var(--mono);font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
 .synth{background:var(--card);border:1px solid var(--line);border-radius:6px;
 padding:14px 18px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.synth.interp{background:var(--panel)}
 @media print{body{background:#fff}}
 """
 
@@ -80,6 +103,98 @@ def verify(card, md_text):
     return good, bad
 
 
+def scan_synth(synth_dir):
+    """Return (files, skipped). `files` is [(name, text)] for the `*.md` directly
+    under synth_dir, sorted by name, which puts `_top.md` first since an aspect
+    slug always starts `[a-z]` and `_` sorts below that. The scan is flat and
+    case-sensitive on purpose, and everything it does not take comes back in
+    `skipped` as a problem: a section the author wrote must not drop off the page
+    without a word. Dotfiles are the one silent exclusion. An entry that cannot
+    be read is reported the same way rather than raised, since from the reader's
+    side the outcome is identical -- the text is not on the page. A directory
+    that cannot be listed at all is the caller's mistake, not a finding about the
+    contents, so it ends the run the way a missing one does."""
+    files, skipped = [], []
+    try:
+        names = sorted(os.listdir(synth_dir))
+    except OSError as e:
+        sys.exit("cannot read synthesis dir %s: %s" % (synth_dir, e.strerror))
+    for name in names:
+        if name.startswith("."):
+            continue
+        p = os.path.join(synth_dir, name)
+        if not (name.endswith(".md") and os.path.isfile(p)):
+            skipped.append({"file": name, "id": None, "problem": "not_scanned"})
+            continue
+        try:
+            files.append((name, open(p, encoding="utf-8").read()))
+        except (OSError, UnicodeDecodeError):
+            skipped.append({"file": name, "id": None, "problem": "unreadable"})
+    return files, skipped
+
+
+def cite_check(synth_dir, cards):
+    """Return [{"file", "id", "problem"}] for everything under synth_dir that the
+    cards do not back. Citation problems: `bad_citation` (the brackets hold
+    something that is not an arxiv id -- a version suffix, padding, a piped
+    wikilink, a digit too many, nothing at all), `no_card` (well-formed, but not
+    among the ids read, or its card file was missing), `rejected_card` (a card
+    whose spans failed verification). Two more catch the ways a writer can leave
+    the gate holding nothing: `unbracketed` (an id written in prose, which cites
+    a paper while going around the check) and `unclosed_citation` (a `[[` with no
+    `]]` after it, which parses as no citation at all). File problems carry
+    `id: None`: see scan_synth.
+
+    A closed bracket pair is caught whatever it holds -- any length, newlines
+    included -- and then judged, rather than matching well-formed ids only. Every
+    other shape a citation can take is reported too, since a guarantee that holds
+    only while the writer cooperates is not a guarantee: text written as a
+    citation and dropped for not parsing is the failure this layer exists to
+    prevent. The bracketed side is exhaustive; the prose side is a net with known
+    holes (ID_IN_PROSE above, and reference/vault-schema.md lists them)."""
+    by_id = {c["id"]: c for c in cards}
+    files, out = scan_synth(synth_dir)
+    for name, text in files:
+        for raw in sorted(set(CITE.findall(text))):
+            if not ID.fullmatch(raw):
+                out.append({"file": name, "id": raw, "problem": "bad_citation"})
+                continue
+            c = by_id.get(raw)
+            if c is None or c.get("missing"):
+                out.append({"file": name, "id": raw, "problem": "no_card"})
+            elif c.get("rejected"):
+                out.append({"file": name, "id": raw, "problem": "rejected_card"})
+        # What is left once the closed pairs are struck out: ids that cite
+        # without brackets, and brackets that never close. A space, not "":
+        # deleting a citation joins the characters on either side of it, and the
+        # seam both hides a mention (`2607.14396[[ok]]5` reads as one long
+        # number) and invents one (`1234[[ok]].5678`).
+        rest = CITE.sub(" ", text)
+        for i in sorted(set(ID_IN_PROSE.findall(rest))):
+            out.append({"file": name, "id": i, "problem": "unbracketed"})
+        if "[[" in rest:
+            out.append({"file": name, "id": None, "problem": "unclosed_citation"})
+    return out
+
+
+def cite_lines(problems):
+    """One line per problem, naming the file and what it cited. A citation that
+    spans lines is collapsed, so one problem stays one line. Three shapes, since
+    printing `[[x]]` around text that had no brackets would misquote the file:
+    `cites [[x]]` for a bracket pair, `mentions x` for a bare id, and the file
+    alone for a problem with no citation text (`id` is None)."""
+    out = []
+    for p in problems:
+        if p["problem"] == "unbracketed":
+            out.append("%s mentions %s: unbracketed" % (p["file"], p["id"]))
+        elif p["id"] is not None:
+            out.append("%s cites [[%s]]: %s"
+                       % (p["file"], re.sub(r"\s+", " ", p["id"]), p["problem"]))
+        else:
+            out.append("%s: %s" % (p["file"], p["problem"]))
+    return out
+
+
 def numbers_of(md_text, limit=6):
     seen, out = set(), []
     for m in NUM_SENT.finditer(md_text):
@@ -98,6 +213,7 @@ def main():
     ap.add_argument("--ids", required=True)
     ap.add_argument("--cards", default="cards")
     ap.add_argument("--synthesis", default="")
+    ap.add_argument("--synthesis-dir", default="")
     ap.add_argument("--out", default="answers.html")
     ap.add_argument("--title", default="")
     ap.add_argument("--check", action="store_true")
@@ -124,11 +240,38 @@ def main():
             failures += 1
         cards.append(card)
 
+    sdir = os.path.join(v, a.synthesis_dir) if a.synthesis_dir else ""
+    # A named directory that is not there is a typo, not an empty layer: reading
+    # it as empty would return green having checked no citation at all. Not using
+    # the layer is said by not passing --synthesis-dir.
+    if sdir and not os.path.isdir(sdir):
+        sys.exit("no synthesis dir at %s" % sdir)
+
     if a.check:
         for c in cards:
             print(c["id"], "MISSING" if c.get("missing") else
                   ("REJECTED %d bad quote(s)" % len(c["failed_quotes"]) if c["rejected"] else "ok"))
-        return 1 if failures else 0
+        bad_cites = 0
+        if sdir:
+            print(json.dumps({"synth_files": len(scan_synth(sdir)[0])}))
+            problems = cite_check(sdir, cards)
+            bad_cites = len(problems)
+            for line in cite_lines(problems):
+                print(line)
+        return 1 if failures or bad_cites else 0
+
+    # The same gate on the way to the page, since the page is what the owner
+    # reads. A card's failed span rides along as REJECTED because the rest of the
+    # card still stands; a synthesis paragraph rests its whole argument on its
+    # citations, so a bad one stops the bake instead of shipping.
+    if sdir:
+        problems = cite_check(sdir, cards)
+        if problems:
+            for line in cite_lines(problems):
+                print(line, file=sys.stderr)
+            print("not baking %s: the synthesis cites what the cards do not support" % a.out,
+                  file=sys.stderr)
+            return 1
 
     tier_rank = {"answers": 0, "partial": 1, "off": 2}
     cards.sort(key=lambda c: (3 if c.get("missing") or c.get("rejected") else tier_rank.get(c.get("fit"), 2), c["id"]))
@@ -172,10 +315,25 @@ def main():
                esc(c.get("fit_why", "")), nums, tp, esc(i), esc(i)))
 
     synth = ""
-    if a.synthesis and os.path.exists(os.path.join(v, a.synthesis)):
+    # A named file that is not there drops the whole synthesis section from the
+    # page without a word, which reads exactly like a run that declared none.
+    if a.synthesis and not os.path.isfile(os.path.join(v, a.synthesis)):
+        sys.exit("no synthesis file at %s" % os.path.join(v, a.synthesis))
+    if a.synthesis:
         synth = ('<h2>統合所見</h2><p class="meta">モデル産。下のカードに引用済みの内容のみを根拠とする。'
-                 '原典確認はカード側の動線で。</p><div class="synth">%s</div>'
+                 '原典確認はカード側の動線で。</p><div class="synth interp">%s</div>'
                  % esc(open(os.path.join(v, a.synthesis), encoding="utf-8").read().strip()))
+
+    # One section per aspect md. The panel background separates interpretation
+    # from the card bodies (mechanism, quotes, numbers), which are verified. Both
+    # synthesis routes wear it, so the background reads as "interpretation" and
+    # never as "one of these two was checked".
+    for name, text in (scan_synth(sdir)[0] if sdir else []):
+        slug = name[:-3]
+        synth += ('<h2>統合所見 · %s</h2>'
+                  '<p class="meta">解釈。根拠は下のカードの検証済み引用のみ。</p>'
+                  '<div class="synth interp">%s</div>'
+                  % (esc("全体" if slug == "_top" else slug), esc(text.strip())))
 
     name = a.title or (os.path.basename(v) + " · answers")
     n_ok = sum(1 for c in cards if not c.get("missing") and not c.get("rejected"))

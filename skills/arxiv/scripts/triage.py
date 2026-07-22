@@ -10,7 +10,7 @@ same property for the read.
 
     prompt STATUS.md --out FILE               build the triage prompt from the criterion
     split  records.json --batch N --out DIR --canary K   write batches; K shared canaries
-    check  records.json verdicts.json --canaries FILE    every input id has exactly one verdict
+    check  records.json verdicts.json --canaries FILE --aspects STATUS.md   every input id has exactly one verdict
     yield  records.json verdicts.json         per-predicate in-scope yield
     terms  records.json verdicts.json predicates.json    in-set vocabulary no predicate carries
 
@@ -20,8 +20,11 @@ exists to prevent -- the run's whole claim is that every reduction stage is
 explicit and reversible, and an unexplained drop breaks that at the widest stage.
 
 Verdict file shape (JSON list):
-    [{"id": "2409.04003", "verdict": "in", "why": "measures decode latency ..."}]
+    [{"id": "2409.04003", "verdict": "in", "flag": "memory-write", "why": "measures decode latency ..."}]
 `verdict` is `in` or `out`. Anything else is a rejected file, not a warning.
+`flag` files an `in` under one aspect declared in the vault STATUS; an `out`
+carries none. It is checked only when `check --aspects` is passed, so vaults
+frozen before aspects existed still verify.
 """
 import argparse, hashlib, json, os, re, sys
 
@@ -36,6 +39,19 @@ them. Your one job is to decide, for each record, whether it is in scope.
 ## The criterion
 
 {criterion}
+
+## The aspects
+
+Every record you keep is also filed under exactly one aspect, so the owner reads
+the in set in blocks rather than as one undifferentiated list. The aspects are
+fixed here; you do not invent, rename, or merge them.
+
+{aspects}
+
+Use `other` for an `in` that no aspect above fits. `other` is a legitimate call,
+not a failure -- but say so in the unsettled list, naming which aspect it nearly
+fit and what the aspect set is missing, because that is what sharpens the aspects
+next time.
 
 ## How to decide
 
@@ -57,7 +73,10 @@ and the whole point of enumerating exhaustively was to not lose things invisibly
 A JSON list, one object per input record, every id exactly once including the
 ones you drop:
 
-    [{{"id": "2607.14647", "verdict": "in", "why": "cross-request draft pruning with a runtime cost table"}}]
+    [{{"id": "2607.14647", "verdict": "in", "flag": "memory-write", "why": "cross-request draft pruning with a runtime cost table"}}]
+
+`flag` is carried by every `in` and is one of the aspect slugs above, or `other`.
+An `out` carries no `flag` at all: it was not kept, so there is nothing to file.
 
 `verdict` is exactly `in` or `out`. `why` is one sentence: for an `in`, name the
 mechanism; for an `out`, name what the paper is about instead. Never "not
@@ -75,6 +94,18 @@ paper was hard to judge" is not.
 def _load(path):
     with open(path, encoding="utf-8") as fh:
         return json.load(fh)
+
+
+def _ids(seq):
+    """Sort ids, tolerating a verdict that has none.
+
+    A verdict with no `id` is itself a finding this file already reports, and
+    `check` promises to lay out every defect and THEN fail. Sorting a mix of
+    strings and None raises TypeError, which would kill the report before it
+    printed and leave the operator with a traceback instead of the list of
+    problems. Missing ids sort last, where they read as the anomaly they are.
+    """
+    return sorted(seq, key=lambda i: (i is None, i or ""))
 
 
 def _criterion(path):
@@ -98,6 +129,95 @@ def _criterion(path):
     return m.group(1).strip()
 
 
+_ASPECT = re.compile(r"^-\s+([a-z][a-z0-9-]{1,23})\s*:\s*(\S.*?)\s*$", re.M)
+
+_ASPECT_ERR = """\
+%s: this line in `## aspects` is %s:
+
+    %s
+
+  Every non-blank line in the section is one aspect, written as
+
+    - <slug>: <one sentence defining it>
+
+  with the slug matching [a-z][a-z0-9-]{1,23} (lowercase, hyphens, 2-24 chars)
+  and each slug appearing once. Fix the line rather than dropping it: an aspect
+  this script cannot read is one the prompt would not carry, and the papers that
+  belong to it would land silently on `other` with nothing downstream noticing."""
+
+
+def _aspects(path, strict=False):
+    """Pull the `## aspects` section out of a vault STATUS.md, as (slug, definition).
+
+    The section is optional and an absent one returns []: vaults frozen before
+    aspects existed must keep verifying, and a run that has not settled its
+    aspects yet is not a broken run.
+
+    `strict` rejects the file when a non-blank line inside the section does not
+    take the `- <slug>: <definition>` form, or when a slug repeats. Skipping a
+    stray line is the silent drop this whole skill exists to prevent, and at the
+    aspect layer it is invisible in every direction: the owner declares three
+    aspects, the prompt carries two, that class of paper all lands on `other`,
+    and `check` passes because `other` is a legitimate flag. Nothing anywhere
+    says a number went missing. So `prompt` reads strictly -- it is the cheapest
+    stage, before any executor is dispatched, and it is the text the owner is
+    about to approve, which must say what they wrote.
+
+    `check` does not raise ON UNREADABLE LINES: it reports them as
+    `aspects_unreadable`, reports repeated slugs as `aspects_duplicate`, and fails
+    `ok`. It does raise on one thing, before reading anything else -- being
+    pointed at a STATUS that declares no aspects at all, which is a caller error
+    rather than a finding about the data. The asymmetry on defects is deliberate:
+    `prompt` writes a file the owner is about to approve, so it stops before
+    writing, while `check` is a report and its job is to lay out every defect at
+    once and then fail.
+
+    Conventionally the section sits ABOVE `## criterion`, so that the criterion
+    is the last section and its extent is unambiguously "heading to EOF". That is
+    a convention, not a hash requirement: `_criterion` strips what it captures,
+    so a section added after it does not change the criterion text or its hash.
+    What DOES move the hash is a `## ` heading inserted into the middle of the
+    criterion body, and that is true of any heading, not of aspects in particular.
+    """
+    _, entries, unreadable = _read_aspects(path)
+    if strict and unreadable:
+        raise SystemExit(_ASPECT_ERR % (path, "not a readable aspect", unreadable[0]))
+    if strict:
+        seen = set()
+        for slug, _d, raw in entries:
+            if slug in seen:
+                raise SystemExit(_ASPECT_ERR % (
+                    path, "a redefinition of the slug `%s`" % slug, raw))
+            seen.add(slug)
+    return [(slug, d) for slug, d, _raw in entries]
+
+
+def _read_aspects(path):
+    """(section_present, [(slug, definition, raw line)], [unreadable line, ...]).
+
+    The three are separated because each is a different fact and each has its own
+    consumer. Absent section: a vault that declares no aspects, which is legal.
+    Unreadable lines: aspects the owner declared and this script could not carry,
+    which is never legal and must be named by the raw line -- an unparsed line has
+    no slug to report it under.
+    """
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    m = re.search(r"^##\s+aspects\s*$(.*?)(?=^##\s|\Z)", text, re.M | re.S)
+    if not m:
+        return False, [], []
+    entries, unreadable = [], []
+    for line in m.group(1).splitlines():
+        if not line.strip():
+            continue
+        g = _ASPECT.match(line)
+        if g:
+            entries.append((g.group(1), g.group(2), line.strip()))
+        else:
+            unreadable.append(line.strip())
+    return True, entries, unreadable
+
+
 def _criterion_hash(criterion):
     return hashlib.sha256(criterion.encode("utf-8")).hexdigest()[:12]
 
@@ -112,9 +232,18 @@ def cmd_prompt(a):
     Generated rather than written, because a hand-written prompt is where a run
     drifts back to reasoning from the owner's original sentence. Four passes over
     one record set returned 19 / 17 / 12 / 17 in-scope that way.
+
+    The `## aspects` section is read strictly here and nowhere else: this is the
+    text the owner is about to approve, so it has to carry every aspect they
+    declared. A line this script cannot parse fails the command instead of
+    quietly shrinking the aspect set.
     """
     criterion = _criterion(a.status)
-    body = PROMPT.format(criterion=criterion)
+    aspects = _aspects(a.status, strict=True)
+    body = PROMPT.format(
+        criterion=criterion,
+        aspects="\n".join("- %s: %s" % (slug, d) for slug, d in aspects) or
+        "(none declared in this vault: every `in` takes the flag `other`)")
     if a.out:
         with open(a.out, "w", encoding="utf-8") as fh:
             fh.write(body)
@@ -123,6 +252,7 @@ def cmd_prompt(a):
     with open(_shown_path(a.status), "w", encoding="utf-8") as fh:
         fh.write(_criterion_hash(criterion) + "\n")
     sys.stderr.write(json.dumps({"criterion_chars": len(criterion),
+                                 "aspects": len(aspects),
                                  "out": os.path.abspath(a.out) if a.out else None},
                                 ensure_ascii=False) + "\n")
     return 0
@@ -250,6 +380,21 @@ def cmd_check(a):
     each batch decided it, and it belongs in unsettled.md. That routing is
     doctrine, not exit code: disagreement is a criterion finding, not a defect in
     the file, so `ok` stays a statement about mechanical integrity only.
+
+    `--aspects` opts the aspect flags into the same integrity statement: an `in`
+    with no flag, an `in` under a slug the vault never declared, and an `out`
+    carrying a flag it has no business carrying. All three are counted in papers,
+    not in verdicts, so they read on the same scale as every other count here.
+    Opt-in because a vault frozen before aspects existed has no flags and is not
+    thereby wrong; without the flag nothing about `flag` is read at all.
+
+    It also reports the aspect SECTION's own defects, not just the papers'. An
+    aspect line this script cannot read is one the prompt never carried, and if
+    no verdict happens to carry that slug there is otherwise nothing to notice:
+    `aspects` comes back one shorter than the owner wrote and every count says
+    fine. Editing `## aspects` moves no criterion hash, so that edit can happen
+    after `prompt` and `split` have been approved, with no gate in between --
+    which makes this the one place it can still be caught before handover.
     """
     recs = _load(a.records)
     want = {r["id"] for r in recs}
@@ -259,28 +404,66 @@ def cmd_check(a):
     verdicts = _load(a.verdicts)
     if isinstance(verdicts, dict):
         verdicts = verdicts.get("verdicts", [])
+    known, unreadable, dup_slugs = None, [], []
+    if a.aspects:
+        present, entries, unreadable = _read_aspects(a.aspects)
+        # A heading with nothing under it declares no aspects, which is exactly
+        # how `prompt` reads it. Only a section with no LINES at all lands here:
+        # a section whose lines are all unreadable declares aspects this script
+        # failed to read, which is a finding about the file (`aspects_unreadable`)
+        # and not a caller error, so it goes on to be reported below.
+        if not present or not (entries or unreadable):
+            raise SystemExit(
+                "%s declares no aspects%s.\n"
+                "  --aspects points at the STATUS.md that DECLARES the aspects, and this\n"
+                "  one declares none. Checked against an empty set, every correctly\n"
+                "  flagged paper in the file would come back as `flag_unknown`: a\n"
+                "  caller's mistake rendered as hundreds of findings about the data."
+                % (a.aspects, "" if present else " (no `## aspects` section)"))
+        seen = set()
+        for slug, _d, _raw in entries:
+            if slug in seen:
+                dup_slugs.append(slug)
+            seen.add(slug)
+        known = seen | {"other"}
     by_id, dupes, bad_verdict, no_why = {}, [], [], []
+    # Keyed by id, not appended per verdict: a canary carries one verdict per
+    # batch by design, and a per-verdict list would report five flagless papers
+    # across three batches as fifteen. Every other count here is papers.
+    flag_missing, flag_unknown, flag_on_out = set(), {}, {}
     for v in verdicts:
         i = v.get("id")
         if v.get("verdict") not in VERDICTS:
             bad_verdict.append({"id": i, "verdict": v.get("verdict")})
         if len((v.get("why") or "").strip()) < WHY_MIN:
             no_why.append(i)
+        if known is not None:
+            flag = (v.get("flag") or "").strip()
+            if v.get("verdict") == "in":
+                if not flag:
+                    flag_missing.add(i)
+                elif flag not in known:
+                    flag_unknown.setdefault(i, set()).add(flag)
+            elif v.get("verdict") == "out" and flag:
+                # An `out` was not kept, so there is nothing to file it under.
+                # A flag here means the executor read the contract loosely, and
+                # the verdict it attached the flag to is worth re-reading.
+                flag_on_out.setdefault(i, set()).add(flag)
         if i in by_id:
             if i not in canary:
                 dupes.append(i)
             by_id[i].append(v)
         else:
             by_id[i] = [v]
-    missing = sorted(want - set(by_id))
-    extra = sorted(set(by_id) - want)  # an id nobody enumerated = hallucinated
+    missing = _ids(want - set(by_id))
+    extra = _ids(set(by_id) - want)  # an id nobody enumerated = hallucinated
     disagreements = []
-    for i in sorted(canary & set(by_id)):
+    for i in _ids(canary & set(by_id)):
         calls = [v.get("verdict") for v in by_id[i]]
         if len(set(calls)) > 1:
             disagreements.append({"id": i, "calls": {c: calls.count(c) for c in sorted(set(calls))}})
     kept = [i for i, vs in by_id.items() if vs[0].get("verdict") == "in"]
-    no_why = sorted(set(no_why))
+    no_why = _ids(set(no_why))
     report = {
         "records": len(want),
         "verdicts": len(by_id),
@@ -288,16 +471,37 @@ def cmd_check(a):
         "missing_total": len(missing),
         "extra": extra[:50],
         "extra_total": len(extra),
-        "duplicate_ids": sorted(set(dupes))[:50],
+        "duplicate_ids": _ids(set(dupes))[:50],
         "bad_verdict": bad_verdict[:50],
         "no_why": no_why[:50],
         "no_why_total": len(no_why),
         "in_scope": len(kept),
         "out_of_scope": len(by_id) - len(kept),
-        "canaries": sorted(canary),
+        "canaries": _ids(canary),
         "canary_disagreements": disagreements,
     }
-    report["ok"] = not (missing or extra or dupes or bad_verdict or no_why)
+    if known is not None:
+        def _flagged(d):
+            return [{"id": i, "flags": sorted(d[i])} for i in _ids(d)]
+
+        report["aspects"] = sorted(known - {"other"})
+        report["aspects_duplicate"] = sorted(set(dup_slugs))
+        report["aspects_duplicate_total"] = len(set(dup_slugs))
+        # By raw line, because an unreadable line has no slug to report it under.
+        # Without this, an aspect lost to a typo is invisible here whenever no
+        # verdict happened to carry its slug: `aspects` would just be one shorter
+        # than what the owner wrote, and nothing would say so.
+        report["aspects_unreadable"] = unreadable[:50]
+        report["aspects_unreadable_total"] = len(unreadable)
+        report["flag_missing"] = _ids(flag_missing)[:50]
+        report["flag_missing_total"] = len(flag_missing)
+        report["flag_unknown"] = _flagged(flag_unknown)[:50]
+        report["flag_unknown_total"] = len(flag_unknown)
+        report["flag_on_out"] = _flagged(flag_on_out)[:50]
+        report["flag_on_out_total"] = len(flag_on_out)
+    report["ok"] = not (missing or extra or dupes or bad_verdict or no_why
+                        or flag_missing or flag_unknown or flag_on_out
+                        or unreadable or dup_slugs)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return 0 if report["ok"] else 1
 
@@ -436,6 +640,7 @@ def main():
     c.add_argument("records")
     c.add_argument("verdicts")
     c.add_argument("--canaries", default="", help="canaries.json written by split; canary duplicates are expected, disagreements reported")
+    c.add_argument("--aspects", default="", help="the vault STATUS.md carrying `## aspects`; opts the `in` flags into the check")
     c.set_defaults(func=cmd_check)
     y = sub.add_parser("yield", help="per-predicate in-scope yield and unique contribution")
     y.add_argument("records")

@@ -11,6 +11,12 @@ Three filters over a provably-complete pool, each backed by a free mechanical ch
 ## Grill the criterion first (mandatory)
 Do not start from the owner's sentence: a run that derives its own criterion writes one broader than what was asked, and every later stage faithfully executes the wrong one. Invoke `/grill`, settle subject / contribution / the boundaries the owner has an opinion about, and write the result verbatim into the vault `STATUS.md` under `## criterion`. `triage.py prompt` builds the executors' instructions from that section, never by hand.
 
+Ask one question at a time here, not a tree at once. Each answer changes which boundaries are still live, and a tree posted up front spends the owner's attention on branches the first answer closes. The grill tree stays the record: append each question to it as it settles.
+
+Once subject and contribution are roughly fixed, stop asking axis questions and put 2-3 whole candidate criteria in front of the owner. One line per candidate for what it buys and what it drops.
+
+The aspects fall out of that same conversation, so never ask for them separately: the boundaries the owner argued over are the axes their reading splits on. Settle them in the grill and write them into the vault `STATUS.md` above `## criterion`, under `## aspects` (a convention: keeping `## criterion` last makes its extent heading-to-EOF, so nobody adding a section later has to reason about where it ends), one per line as `- <slug>: <one sentence defining it>`, each slug matching `[a-z][a-z0-9-]{1,23}`. Anything no slug covers is `other`. A single-subject question that does not split is left without the section rather than forced apart.
+
 Cases the criterion does not settle default to `in` and ship inside the deliverable as labeled blocks, one glance to skip a class. Never send them back as abstract axis questions: in-or-out is relative to what the owner is looking for that week. Rulings are harvested from reactions, not demanded.
 
 ## Fix the window
@@ -35,7 +41,7 @@ The only judgment the standard line makes, and the abstract is enough for it.
     python3 scripts/triage.py split recs.json --batch 120 --out batches/ --criterion STATUS.md
     python3 scripts/triage.py check recs.json verdicts.json
 
-Post the generated prompt in full and stop, as with the queries; `split` refuses a criterion whose prompt was never generated or was edited since. Every enumerated id gets one verdict and one sentence of why, the dropped ones included; `check` must exit 0 before handover, because the silent drop is the one catastrophic failure. Bias toward recall: a wrong `in` costs one list line, a wrong `out` is invisible loss. Executors report the cases the criterion did not settle; those become the labeled blocks.
+Post the generated prompt in full and stop, as with the queries; `split` refuses a criterion whose prompt was never generated or was edited since. Every enumerated id gets one verdict and one sentence of why, the dropped ones included; `check` must exit 0 before handover, because the silent drop is the one catastrophic failure. When the vault declares aspects (a `## aspects` section in STATUS.md), run the check as `python3 scripts/triage.py check recs.json verdicts.json --aspects STATUS.md` instead: it is the only gate that catches a post-approval edit to `## aspects`, which moves no criterion hash, verifying every `in` carries a declared-slug flag. A vault with no aspects runs the plain `check` above -- passing `--aspects` there is a caller error. Bias toward recall: a wrong `in` costs one list line, a wrong `out` is invisible loss. Executors report the cases the criterion did not settle; those become the labeled blocks.
 
 Toolbox, not phases: `split --canary K` measures batch drift, `terms` mines the in set for uncovered vocabulary, `yield` scores arms by `unique_in`. Reach for them when drift or a predicate hole is suspected; the standard line runs without them.
 
@@ -46,9 +52,18 @@ Toolbox, not phases: `split --canary K` measures batch drift, `terms` mines the 
 The deliverable is the verdict list rendered as one self-contained report.html: criterion, reduction trail `enumerated N → unique M → in K`, and the block families as skippable sections. Deterministic: no model in the path; the why lines are the checked verdicts verbatim. No model narrates papers in the unattended line; narration exists only in the owner-triggered layer below.
 
 ## Answer the want (owner-triggered, never in the weekly plumbing)
-When the owner asks which papers actually answer them: write their `## want` into the vault STATUS above `## criterion` (below would change the criterion hash), `trawl localize` each paper in the named slice, one sonnet judge per paper with the rubric = want + criterion sections only. Card: mechanism, 2-4 verbatim spans, a mandatory refute even on fit=answers, fit verdict, one transplant sentence.
+When the owner asks which papers actually answer them: write their `## want` into the vault STATUS above `## criterion` (same convention: the criterion stays the last section). The one edit that does move the hash is a `## ` heading landing inside the criterion's own body, which is true of any heading, not of sections placed after it. `trawl localize` each paper in the named slice, one sonnet judge per paper with the rubric = want + criterion sections only. Card: mechanism, 2-4 verbatim spans, a mandatory refute even on fit=answers, fit verdict, one transplant sentence.
 
-    python3 scripts/answers.py <vault> --ids slice.json --check
-    python3 scripts/answers.py <vault> --ids slice.json --synthesis synthesis.md
+    python3 scripts/answers.py <vault> --ids slice.json --check --synthesis-dir synth
+    python3 scripts/answers.py <vault> --ids slice.json --synthesis-dir synth
 
-`answers.py` verifies every span against the localized md independently of the judge (a failed span renders the card REJECTED on the page, loudly), greps measured numbers mechanically, and links each card to the local md/pdf so checking a claim costs one click. The synthesis is main-loop-written from card content only, and the page labels it as such. Pilot ~10 cards and show the owner before spending a full slice.
+`answers.py` verifies every span against the localized md independently of the judge (a failed span renders the card REJECTED on the page, loudly), greps measured numbers mechanically, and links each card to the local md/pdf so checking a claim costs one click. Write the synthesis as `synth/_top.md` (plus, when aspects are declared, one `synth/<slug>.md` per flag), citing cards as `[[2607.14256]]`. Always pass `--synthesis-dir`: it is the checked route, where a citation to a card that failed verification or was never read fails the run before a page is written; the older `--synthesis <file>` flag renders its file verbatim with no citation check at all (reference/vault-schema.md), so a run that only passes `--synthesis` never exercises that gate. Pilot ~10 cards and show the owner before spending a full slice.
+
+Once the synthesis clears `answers.py --check`, bake the page the owner actually reads:
+
+    python3 scripts/bake.py <vault> --check
+    python3 scripts/bake.py <vault> --out closed.html
+
+`closed.html` renders a rejected or missing card red on the page, same as `answers.html`, never dropped; the page write is refused only when a synthesis citation is bad or a `synth/` file's name matches no declared aspect. `bake.py --check` is the stricter health gate: it exits 1 on a rejected card too (no page written either way), so the unattended loop can read the exit code and know to stop (reference/vault-schema.md).
+
+Main's read of `closed.html` is bounded on purpose: one pass per aspect section, its one synthesis paragraph and the card headings under it, not a re-read on every later append -- a core set in the dozens would otherwise spend main's whole context re-confirming what it already read. When that read finds the page thin, the only lever main moves on its own is the date window; predicates are never added from this loop without stopping in front of the owner first, the same approval discipline `## Enumerate` already holds to.
