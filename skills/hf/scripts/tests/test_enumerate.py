@@ -1,0 +1,80 @@
+import importlib
+import os
+import sys
+import urllib.parse
+
+HERE = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+enumerate_mod = importlib.import_module("enumerate")
+
+
+def _rec(i, created):
+    return {"id": i, "createdAt": created, "downloads": 0, "likes": 0, "tags": []}
+
+
+def _fetcher(by_tag):
+    def fake(url):
+        # hfapi.models_url percent-encodes the filter value (":" -> "%3A"),
+        # so arxiv: arms must be unquoted before the by_tag lookup.
+        tag = urllib.parse.unquote(url.split("filter=")[1].split("&")[0])
+        return by_tag[tag], {}
+    return fake
+
+
+def test_sweep_records_total_unique_and_watermark_per_arm():
+    by_tag = {
+        "eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z"),
+                   _rec("a/2", "2026-06-01T00:00:00.000Z")],
+        "dflash": [_rec("a/2", "2026-06-01T00:00:00.000Z"),
+                   _rec("a/3", "2026-07-01T00:00:00.000Z")],
+    }
+    recs, man = enumerate_mod.sweep(["eagle3", "dflash"], fetch=_fetcher(by_tag))
+    assert len(recs) == 3
+    arms = {a["tag"]: a for a in man["arms"]}
+    assert arms["eagle3"]["total"] == 2 and arms["eagle3"]["unique"] == 2
+    assert arms["dflash"]["total"] == 2 and arms["dflash"]["unique"] == 1
+    # the watermark is the newest createdAt the walk actually observed
+    assert arms["dflash"]["watermark"] == "2026-07-01T00:00:00.000Z"
+    assert man["gross"] == 4 and man["union"] == 3
+
+
+def test_sweep_raises_on_an_arm_that_returns_nothing():
+    # A typo'd tag returns HTTP 200 with an empty array. Silent, and it reads
+    # as "no model does this" rather than as a mistake.
+    by_tag = {"eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z")], "Speculators": []}
+    try:
+        enumerate_mod.sweep(["eagle3", "Speculators"], fetch=_fetcher(by_tag))
+    except enumerate_mod.EmptyArm as exc:
+        assert "Speculators" in str(exc)
+    else:
+        raise AssertionError("expected EmptyArm")
+
+
+def test_arm_class_separates_paper_ids_from_tags():
+    assert enumerate_mod.arm_class("arxiv:2503.01840") == "arxiv"
+    assert enumerate_mod.arm_class("eagle3") == "tag"
+
+
+def test_sweep_flags_a_run_that_used_only_one_instrument():
+    # Tag arms alone missed the EAGLE authors' own reference checkpoints at
+    # 619,972 and 395,881 downloads, whose tags carry only arxiv: ids. A run
+    # with no paper arm cannot claim to have looked from two directions.
+    by_tag = {"eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z")]}
+    _recs, man = enumerate_mod.sweep(["eagle3"], fetch=_fetcher(by_tag))
+    assert man["single_instrument"] is True
+
+    by_tag["arxiv:2503.01840"] = [_rec("a/2", "2025-03-03T00:00:00.000Z")]
+    _recs, man = enumerate_mod.sweep(
+        ["eagle3", "arxiv:2503.01840"], fetch=_fetcher(by_tag))
+    assert man["single_instrument"] is False
+    assert man["classes"] == {"tag": 1, "arxiv": 1}
+
+
+def test_sweep_keeps_arm_membership_on_each_record():
+    by_tag = {
+        "eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z")],
+        "dflash": [_rec("a/1", "2026-05-01T00:00:00.000Z")],
+    }
+    recs, _man = enumerate_mod.sweep(["eagle3", "dflash"], fetch=_fetcher(by_tag))
+    assert sorted(recs["a/1"]["_arms"]) == ["dflash", "eagle3"]
