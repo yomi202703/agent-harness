@@ -1,0 +1,340 @@
+import os
+import re
+import sys
+
+HERE = os.path.dirname(__file__)
+sys.path.insert(0, os.path.join(HERE, ".."))
+
+import bake
+
+
+def _row(id_, **extra):
+    base = {"id": id_, "downloads": 10, "likes": 0,
+            "createdAt": "2026-05-01T00:00:00.000Z"}
+    base.update(extra)
+    return base
+
+
+def _assert_no_row_dropped(page, rows):
+    """The general invariant behind Finding 1: every id fed to `render` must
+    appear somewhere in the page it produces, no matter how it was classified.
+    """
+    for row in rows:
+        assert row["id"] in page, "row %r vanished from the page" % row["id"]
+
+
+RESOURCE_TAGS = {"link", "script", "img", "iframe", "source",
+                  "video", "audio", "embed", "object"}
+
+
+def _external_resource_fetches(page):
+    """Any src/href on a tag that *loads on render* (not on click), or a CSS
+    url(), that points at an external host. <a href> is exempt: a navigation
+    link only fires a request if the reader clicks it.
+    """
+    hits = []
+    for tag, attrs in re.findall(r"<(\w+)([^>]*)>", page):
+        if tag.lower() in RESOURCE_TAGS:
+            hits.extend(re.findall(r"(?:src|href)\s*=\s*['\"](https?://[^'\"]+)",
+                                    attrs))
+    hits.extend(re.findall(r"url\(\s*['\"]?(https?://[^'\")]+)", page))
+    return hits
+
+
+def test_classify_marks_a_swallowing_arm_as_residual():
+    # speculative-decoding contains 0.99 of draft-model and 0.82 of dflash. It
+    # is the category, not a method, and 170 of its 1123 rows are its own.
+    members = {
+        "spec": set("abcdefghij"),
+        "small": set("abcd"),
+        "other": set("wxyz"),
+    }
+    got = bake.classify_arms(members)
+    assert got["spec"] == "residual"
+    assert got["other"] == "section"
+
+
+def test_classify_marks_a_zero_contribution_arm_as_absorbed():
+    # draft-model is 315 models and contributes zero unique. A peer section for
+    # it is 315 rows of pure restatement.
+    members = {"big": {"a", "b", "c"}, "sub": {"a", "b"}, "far": {"z"}}
+    got = bake.classify_arms(members)
+    assert got["sub"] == "absorbed"
+
+
+def test_two_identical_arms_are_both_absorbed():
+    # Neither contributes anything the other does not, so neither earns a
+    # section. `absorbed` has to win over `residual` here or the page shows the
+    # same rows twice under two headings.
+    members = {"a": {"1", "2"}, "b": {"1", "2"}}
+    assert bake.classify_arms(members) == {"a": "absorbed", "b": "absorbed"}
+
+
+def test_classify_with_a_single_arm_gives_a_plain_section():
+    assert bake.classify_arms({"only": {"a", "b"}}) == {"only": "section"}
+
+
+def test_fold_families_groups_by_parent_and_separates_unresolved():
+    rows = [{"id": "a/1"}, {"id": "a/2"}, {"id": "a/3"}]
+    resolved = {
+        "a/1": {"relation": "finetune", "parents": ["Qwen/Q"], "resolved": True},
+        "a/2": {"relation": "quantized", "parents": ["Qwen/Q"], "resolved": True},
+        "a/3": {"relation": None, "parents": [], "resolved": False},
+    }
+    fam = bake.fold_families(rows, resolved)
+    assert sorted(fam["Qwen/Q"]["ids"]) == ["a/1", "a/2"]
+    assert fam["Qwen/Q"]["requant"] == 1
+    # an unresolved parent is its own bucket, never merged into a resolved one
+    assert fam["(unresolved)"]["ids"] == ["a/3"]
+
+
+def test_fold_families_puts_a_multi_parent_row_under_every_parent():
+    rows = [{"id": "m/1"}]
+    resolved = {"m/1": {"relation": "merge", "parents": ["x/p", "y/q"],
+                        "resolved": True}}
+    fam = bake.fold_families(rows, resolved)
+    assert fam["x/p"]["ids"] == ["m/1"]
+    assert fam["y/q"]["ids"] == ["m/1"]
+
+
+def test_render_is_self_contained_and_names_the_dropped_counts(tmp_path):
+    html = bake.render(
+        query="speculative decoding",
+        rows=[{"id": "a/1", "downloads": 500, "likes": 4,
+               "createdAt": "2026-05-01T00:00:00.000Z", "tags": ["eagle3"],
+               "_arms": ["eagle3"]}],
+        labels={"a/1": {"label": "derived", "why": "eagle3 draft head"}},
+        members={"eagle3": {"a/1"}},
+        resolved={"a/1": {"relation": "finetune", "parents": ["Qwen/Q"],
+                          "resolved": True}},
+        manifest={"arms": [{"tag": "eagle3", "class": "tag", "total": 1,
+                            "unique": 1, "watermark": "2026-05-01"}],
+                  "gross": 1, "union": 1, "classes": {"tag": 1, "arxiv": 0},
+                  "single_instrument": True},
+        floor_stats={"kept": 1, "dropped": 7,
+                     "by_reason": {"liveness": 5, "date-floor": 2}},
+    )
+    assert "<html" in html.lower()
+    assert "a/1" in html
+    assert "7" in html                     # dropped count is visible
+    assert "single" in html.lower()        # the one-instrument warning shows
+
+
+def test_render_never_fetches_from_an_external_host():
+    # Finding 6: a blocklist of two substrings would pass a stylesheet or font
+    # pulled from a CDN. Assert the actual requirement instead: nothing that
+    # loads on render may reference an external host. The <a href> nav link to
+    # the model page is fine and must stay allowed - it only fires on click.
+    html = bake.render(
+        query="q",
+        rows=[_row("a/1")],
+        labels={}, members={"only": {"a/1"}}, resolved={},
+        manifest={"arms": [{"tag": "only", "class": "tag", "total": 1,
+                            "unique": 1, "watermark": "2026-05-01"}],
+                  "gross": 1, "union": 1, "classes": {"tag": 1, "arxiv": 1},
+                  "single_instrument": False},
+        floor_stats={"kept": 1, "dropped": 0, "by_reason": {}})
+    assert _external_resource_fetches(html) == []
+    assert "https://huggingface.co/a/1" in html   # the nav link is still there
+
+
+def test_render_escapes_floor_reason_keys():
+    # Finding 7: every other third-party string in the page is escaped; the
+    # floor reason keys should not be the one exception.
+    html = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 1, "by_reason": {"<b>evil</b>": 1}})
+    assert "<b>evil</b>" not in html
+    assert "&lt;b&gt;evil&lt;/b&gt;" in html
+
+
+def test_render_says_so_when_only_one_arm_class_was_used():
+    html = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 3, "arxiv": 0}, "single_instrument": True},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
+    assert "arxiv:" in html
+
+
+def test_render_says_so_when_only_paper_id_arms_were_used():
+    # Finding 3, mirror direction: a run built entirely from paper-id arms must
+    # not be told to add what it already has. It should be told it lacks tag
+    # arms.
+    html = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 0, "arxiv": 4}, "single_instrument": True},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
+    assert "paper-id" in html.lower()
+    assert "filter=&lt;tag&gt;" in html
+    assert "Tag arms alone" not in html   # the tag-only wording must not leak in
+
+
+def test_render_never_loses_a_row_to_two_arms_absorbing_each_other():
+    # Finding 1, the reviewer's minimal case: two arms with identical row sets
+    # are both classified `absorbed`, so the ordinary section loop renders
+    # nothing for either of them. The page must still surface both rows, and
+    # the header count and the number of rows actually rendered must agree.
+    rows = [_row("org/m1"), _row("org/m2")]
+    members = {"arm-a": {"org/m1", "org/m2"}, "arm-b": {"org/m1", "org/m2"}}
+    manifest = {"arms": [{"tag": "arm-a", "class": "tag", "total": 2,
+                          "unique": 2, "watermark": "2026-05-01"},
+                         {"tag": "arm-b", "class": "tag", "total": 2,
+                          "unique": 0, "watermark": "2026-05-01"}],
+               "gross": 2, "union": 2, "classes": {"tag": 2, "arxiv": 0},
+               "single_instrument": False}
+    floor_stats = {"kept": 2, "dropped": 0, "by_reason": {}}
+    html = bake.render(query="q", rows=rows, labels={}, members=members,
+                       resolved={}, manifest=manifest, floor_stats=floor_stats)
+    assert "org/m1" in html
+    assert "org/m2" in html
+    assert "absorbed into others" in html
+    _assert_no_row_dropped(html, rows)
+
+
+def test_lost_for_counts_survivors_not_claim_filtered_display():
+    # Finding 2: a residual section's displayed ids are narrowed to rows no
+    # other section claims, but rows claimed elsewhere are still alive on the
+    # page and must not be double-counted as floor casualties. `spec` swallows
+    # `small` (residual). `other` is a plain section that also claims two of
+    # spec's rows (s9, s10). manifest total (15), true survivor count (10) and
+    # the claimed overlap (2) are three different numbers on purpose.
+    spec_ids = ["s%d" % i for i in range(1, 11)]           # s1..s10, 10 rows
+    rows = [_row(i) for i in spec_ids] + [_row("o1"), _row("o2")]
+    members = {
+        "spec": set(spec_ids),
+        "small": {"s1", "s2", "s3", "s4"},
+        "other": {"o1", "o2", "s9", "s10"},
+    }
+    manifest = {"arms": [
+        {"tag": "spec", "class": "tag", "total": 15, "unique": 8,
+         "watermark": "2026-05-01"},
+        {"tag": "small", "class": "tag", "total": 4, "unique": 0,
+         "watermark": "2026-05-01"},
+        {"tag": "other", "class": "tag", "total": 4, "unique": 2,
+         "watermark": "2026-05-01"},
+    ], "gross": 23, "union": 12, "classes": {"tag": 3, "arxiv": 0},
+       "single_instrument": False}
+    floor_stats = {"kept": 12, "dropped": 5, "by_reason": {"liveness": 5}}
+    html = bake.render(query="q", rows=rows, labels={}, members=members,
+                       resolved={}, manifest=manifest, floor_stats=floor_stats)
+    # true floor toll for spec: 15 enumerated - 10 survivors in `rows` = 5.
+    assert "5 more were enumerated under this arm and removed by the floor" in html
+    # the old, buggy arithmetic would have said 15 - 8 shown = 7.
+    assert "7 more were enumerated" not in html
+    _assert_no_row_dropped(html, rows)
+
+
+def test_an_arm_wiped_out_entirely_by_the_floor_still_gets_a_line():
+    # Finding 4: an arm with zero survivors never enters the section loop
+    # (nothing in `members` names it), so it never gets a heading or a
+    # casualty line unless `render` accounts for it separately.
+    rows = [_row("a/1")]
+    members = {"survives": {"a/1"}}
+    manifest = {"arms": [
+        {"tag": "survives", "class": "tag", "total": 1, "unique": 1,
+         "watermark": "2026-05-01"},
+        {"tag": "wiped", "class": "tag", "total": 9, "unique": 0,
+         "watermark": "2026-05-01"},
+    ], "gross": 10, "union": 10, "classes": {"tag": 2, "arxiv": 0},
+       "single_instrument": False}
+    floor_stats = {"kept": 1, "dropped": 9, "by_reason": {"liveness": 9}}
+    html = bake.render(query="q", rows=rows, labels={}, members=members,
+                       resolved={}, manifest=manifest, floor_stats=floor_stats)
+    assert "wiped: 9 enumerated, all removed by the floor" in html
+
+
+def test_render_folds_repackaged_rows_into_a_collapsible_block():
+    # Finding 5: neither existing render test ever produces a quantized row,
+    # so the fold-into-<details> path the docstring calls a headline behaviour
+    # was never exercised. Assert both directions: folded rows are inside the
+    # collapsible block, and unfolded rows are not.
+    rows = [_row("parent/base"), _row("quant/one")]
+    members = {"only": {"parent/base", "quant/one"}}
+    resolved = {
+        "parent/base": {"relation": "finetune", "parents": ["Qwen/Q"],
+                        "resolved": True},
+        "quant/one": {"relation": "quantized", "parents": ["Qwen/Q"],
+                     "resolved": True},
+    }
+    manifest = {"arms": [{"tag": "only", "class": "tag", "total": 2,
+                          "unique": 2, "watermark": "2026-05-01"}],
+               "gross": 2, "union": 2, "classes": {"tag": 1, "arxiv": 1},
+               "single_instrument": False}
+    floor_stats = {"kept": 2, "dropped": 0, "by_reason": {}}
+    html = bake.render(query="q", rows=rows, labels={}, members=members,
+                       resolved=resolved, manifest=manifest,
+                       floor_stats=floor_stats)
+    details_start = html.index("<details")
+    details_end = html.index("</details>") + len("</details>")
+    details_block = html[details_start:details_end]
+    before_details = html[:details_start]
+    assert "quant/one" in details_block
+    assert "parent/base" not in details_block
+    assert "parent/base" in before_details
+    assert "quant/one" not in before_details
+
+
+def test_render_shows_the_full_text_residue_as_its_own_section():
+    # The top relevance hit for the worked query carried no arm tag at all.
+    # It was already fetched; dropping it is free loss, not economy.
+    html_out = bake.render(
+        query="speculative decoding", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}},
+        residue=[{"id": "ggml-org/Qwen2.5-Coder-1.5B-32B-speculative-GGUF",
+                  "downloads": 900, "likes": 2,
+                  "createdAt": "2026-04-01T00:00:00.000Z",
+                  "_arms": ["(full-text only)"]}],
+    )
+    assert "ggml-org/Qwen2.5-Coder-1.5B-32B-speculative-GGUF" in html_out
+    assert "full-text" in html_out
+
+
+def test_residue_rows_are_isolated_from_the_main_page_population():
+    # Finding 2: residue rows are deliberately not part of the arm population.
+    # They must not be swept into the catch-all as well as their own section,
+    # and must not inflate the header's "on this page" figure, which is meant
+    # to describe only the arm-classified rows in `rows`.
+    rows = [_row("org/kept")]
+    residue = [{"id": "org/residue", "downloads": 1, "likes": 0,
+               "createdAt": "2026-05-01T00:00:00.000Z",
+               "_arms": ["(full-text only)"]}]
+    # "a" and "b" claim the same single row and swallow each other completely,
+    # so both are `absorbed` and the row falls to the catch-all section - the
+    # one place a leaking residue row would show up doubly.
+    members = {"a": {"org/kept"}, "b": {"org/kept"}}
+    manifest = {"arms": [{"tag": "a", "class": "tag", "total": 1, "unique": 0,
+                          "watermark": "2026-05-01"},
+                         {"tag": "b", "class": "tag", "total": 1, "unique": 0,
+                          "watermark": "2026-05-01"}],
+               "gross": 1, "union": 1, "classes": {"tag": 1, "arxiv": 0},
+               "single_instrument": False}
+    floor_stats = {"kept": 1, "dropped": 0, "by_reason": {}}
+    html_out = bake.render(query="q", rows=rows, labels={}, members=members,
+                          resolved={}, manifest=manifest, floor_stats=floor_stats,
+                          residue=residue)
+
+    # each row's cell renders the id twice (href and link text); the row
+    # itself must still appear exactly once, not once per section.
+    assert html_out.count("<a href='https://huggingface.co/org/residue'>") == 1
+    assert "on this page 1" in html_out    # residue must not inflate this
+
+    catchall_start = html_out.index("Rows belonging only to arms that were absorbed")
+    residue_start = html_out.index("full-text only")
+    catchall_section = html_out[catchall_start:residue_start]
+    assert "org/kept" in catchall_section
+    assert "org/residue" not in catchall_section
+
+
+def test_render_omits_the_residue_section_when_there_is_none():
+    html_out = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
+    assert "full-text only" not in html_out
