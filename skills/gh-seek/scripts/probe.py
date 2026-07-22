@@ -58,9 +58,10 @@ def probe_rate_limit():
 def probe_saturation(window_start, window_end):
     q = f"stars:>50+created:{window_start}..{window_end}"
     ids, total, err = search_ids(q, pages=10)
-    status_p11, _, _ = ghapi.get(f"/search/repositories?q={q}&per_page=100&page=11")
+    status_p11, _, body_p11 = ghapi.get(f"/search/repositories?q={q}&per_page=100&page=11")
+    msg_p11 = body_p11.get("message") if isinstance(body_p11, dict) else str(body_p11)[:200]
     return {"query": q, "total_count": total, "retrievable": len(ids),
-            "page11_status": status_p11, "error": err}
+            "page11_status": status_p11, "page11_message": msg_p11, "error": err}
 
 
 def probe_sort_stability(window_start, window_end):
