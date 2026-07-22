@@ -31,7 +31,16 @@ def jaccard(a, b):
     return len(a & b) / len(a | b)
 
 
-def search_ids(q, sort=None, pages=10):
+def search_ids(q, sort=None, pages=10, trail=None, stop_when_short=True):
+    """trail, if given, is a list this appends {"page", "status", "items"}
+    to for every page actually requested -- lets a caller (probe_saturation)
+    record the real per-page walk instead of only the aggregate.
+
+    stop_when_short=False disables the early-break-on-partial-page
+    optimization, so the walk continues through all `pages` even once a
+    short page is seen -- needed to measure whether pages past the real
+    result count are empty-but-valid (200) or refused (422), which the
+    early-break behavior would otherwise hide."""
     ids, total = [], None
     for page in range(1, pages + 1):
         qs = f"/search/repositories?q={q}&per_page=100&page={page}"
@@ -39,11 +48,15 @@ def search_ids(q, sort=None, pages=10):
             qs += f"&sort={sort}&order=desc"
         status, hdr, body = ghapi.get(qs)
         if status != 200:
+            if trail is not None:
+                trail.append({"page": page, "status": status, "items": None})
             return ids, total, {"status": status, "page": page, "body": str(body)[:200]}
         total = body["total_count"]
         items = body["items"]
+        if trail is not None:
+            trail.append({"page": page, "status": status, "items": len(items)})
         ids += [(i["id"], i["full_name"]) for i in items]
-        if len(items) < 100:
+        if len(items) < 100 and stop_when_short:
             break
         time.sleep(2)  # search quota is per-minute; measured in probe_rate_limit
     return ids, total, None
@@ -57,10 +70,12 @@ def probe_rate_limit():
 
 def probe_saturation(window_start, window_end):
     q = f"stars:>50+created:{window_start}..{window_end}"
-    ids, total, err = search_ids(q, pages=10)
+    trail = []
+    ids, total, err = search_ids(q, pages=10, trail=trail, stop_when_short=False)
     status_p11, _, body_p11 = ghapi.get(f"/search/repositories?q={q}&per_page=100&page=11")
     msg_p11 = body_p11.get("message") if isinstance(body_p11, dict) else str(body_p11)[:200]
-    return {"query": q, "total_count": total, "retrievable": len(ids),
+    trail.append({"page": 11, "status": status_p11, "items": None})
+    return {"query": q, "total_count": total, "retrievable": len(ids), "pages": trail,
             "page11_status": status_p11, "page11_message": msg_p11, "error": err}
 
 
