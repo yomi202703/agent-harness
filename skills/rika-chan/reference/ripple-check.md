@@ -12,7 +12,7 @@ Loaded by rika-chan's cleanup pass, and by repo-shape for reference-following af
 
 ## Phase 0: Scope
 
-The caller hands the change surface (rika-chan's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). Cross-check both. If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
+The caller hands the change surface (rika-chan's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
 
 ## Phase 1: Extract changed premises (deltas)
 
@@ -30,7 +30,7 @@ Following symbol references is not enough. For each delta, run the following and
 - Parallel / duplicated logic (the most easily missed): the same computation, constant, or decision written independently elsewhere. It does not reference the symbol, so search for the value, expression, or boundary itself and read the paired logic. Hunt for "fixed only one side".
 - Tests: tests that pin the old behavior (false green / red), and new behavior left uncovered.
 - Types / schemas / contracts / docs / comments / naming / persistence / migration / cache / config / constants / flags.
-- Explaining doc (doc-code co-dependency): a reference/*.md, README, or design note whose subject is a changed mechanism (a script or code section). When the mechanism's lines moved in the change surface but its paired doc did not appear in the same surface, flag the pair. This operationalizes the standing rule that a mechanism update and the doc explaining it are one commit. Generate candidates with `sh drift_scan.sh [<range>]` (same dir): it lists changed mechanism files whose referencing docs did not change in the same scope, each doc ranked by reference count so the many-reference explaining doc is distinguishable from a one-line index mention. Pairing is your judgment (which doc explains which mechanism), not a manifest, so it is a candidate: present it (R3); fix only where the doc verbatim states the old premise (Phase 3's certain case).
+- Explaining doc (doc-code co-dependency): a reference/*.md, README, or design note whose subject is a changed mechanism (a script or code section). When the mechanism's lines moved in the change surface but its paired doc did not appear in the same surface, flag the pair. This operationalizes the standing rule that a mechanism update and the doc explaining it are one commit. Generate candidates with `sh drift_scan.sh [<range>]` (same dir): it lists changed mechanism files whose referencing docs did not change in the same scope. Each doc is ranked by reference count, so the many-reference explaining doc is distinguishable from a one-line index mention. Pairing is your judgment (which doc explains which mechanism), not a manifest, so it is a candidate: present it (R3); fix only where the doc verbatim states the old premise (Phase 3's certain case).
 
 Collect as `<delta ID> → file:line / content`.
 

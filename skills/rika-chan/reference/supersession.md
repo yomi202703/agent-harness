@@ -17,7 +17,7 @@ Four-role ledger currency (STATUS/TODO/decisions staleness, grill fold) is the d
 Four-way classification (every candidate gets one before any action):
 
 - delete: no current use and no preserved value.
-- rewrite: a current-snapshot doc (a README or design note) describing an old world: update it to current. Four-role ledgers (STATUS/TODO) are doc-sync's, not this pass.
+- rewrite: a current-snapshot doc (a README or design note) describing an old world: update it to current. Four-role ledgers (STATUS/TODO) stay doc-sync's.
 - redirect: a live reference to a renamed or moved target: re-point it to the new side.
 - preserve: old but load-bearing: a compat alias, migration shim, old API / CLI / env name, negative or regression test, golden file or fixture, changelog, or anything an external consumer reads. Never auto-delete these.
 
@@ -25,8 +25,8 @@ Truth-oracle gate (decide which side is current; runs parallel to the reachabili
 
 - Name the concrete new side that superseded the candidate. If none can be named, it is not supersession residue: leave it, or hand a pure orphan to the reachability pass.
 - Confirm the new side is current via executed / entrypoint-reachable code (strongest for behavior), the latest decisions entry, or the git scope the router handed in.
-- Warm path: when that git scope shows the candidate was just superseded, act without waiting for full oracle agreement - but only on a candidate that already survived the four-way classification, so preserve / redirect / rewrite are carved out first. A live consumer still present means incomplete removal (breakage), not residue: surface it, do not clean it.
+- Warm path: when that git scope shows the candidate was just superseded, act without waiting for full oracle agreement. Act only on a candidate that already survived the four-way classification, so preserve / redirect / rewrite are carved out first. A live consumer still present means incomplete removal (breakage), not residue: surface it, do not clean it.
 - Cold path (old accumulated residue, not in this scope): act only when the new side is named, a strong oracle confirms it current, no oracle contradicts, and the governance mask passed. Otherwise present, do not act.
-- Invariant: never remove anything an oracle proves is currently load-bearing, however old it looks. An oracle conflict (code does B, the latest decision says A) is itself a finding: surface it with an explicit direction hedge {stale_a | stale_b | uncertain}, resolving to a side only when an evidence oracle decides it and staying uncertain (present, do not act) otherwise. Every candidate carries the named evidence (which oracle, what it showed), never a bare "looks superseded".
+- Invariant: never remove anything an oracle proves is currently load-bearing, however old it looks. An oracle conflict (code does B, the latest decision says A) is itself a finding: surface it with an explicit direction hedge {stale_a | stale_b | uncertain}: resolve to a side only when an evidence oracle decides it, stay uncertain (present, do not act) otherwise. Every candidate carries the named evidence (which oracle, what it showed), never a bare "looks superseded".
 
 Live use is wider than AST references: string literals, prompt and markdown mentions, glob or convention-based loading, shell / CI / manifest paths, and cross-repo use all count. Failing to prove use is not proof of residue.

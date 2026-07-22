@@ -38,12 +38,12 @@ Do not place these (judgment-specific - outside the base layer): `contract/` `fa
 Per category, in order, never skipping:
 1. Confirm clean tree, on a dedicated branch (not the default). One category per step.
 2. `git mv` the files: preserves history, reversible. Never delete-and-recreate.
-3. Run the ripple-check pass over the moved paths: imports, config, scripts, test fixtures, docs, names, persisted paths must all follow. Hand the moved set to the ripple-check pass (ripple-check.md); do not reimplement it.
+3. Hand the moved set to the ripple-check pass (ripple-check.md) over the moved paths: imports, config, scripts, test fixtures, docs, names, persisted paths must all follow; do not reimplement it.
 4. Run the repo's own tests / type-check. Green before the next category.
 5. Present the diff; land only on ratify. Any step red → revert the branch.
 
 ## Crystallize names by running, not on paper
-The discipline (firewall, early-fix / defer-settle, safe-move steps) is repo-independent and solid; the specific canonical names are n=1 and provisional. Run the minimal cycle on a real repo (classify → propose → ratify → migrate one category → ripple-check pass → test pass) and let the names settle against a real tree before treating any as canonical. Do not present the name set as fixed before that run.
+The discipline (firewall, early-fix / defer-settle, safe-move steps) is repo-independent and solid; the specific canonical names are n=1 and provisional. Run the minimal cycle on a real repo (classify → propose → ratify → migrate one category → ripple-check pass → test pass) to let the names settle against a real tree; do not present the name set as fixed before that run.
 
 ## Composition
 - claude-md: owns memory-layer content (CLAUDE.md, four-role governance, orientation map) and secret discipline. repo-shape owns the tree-shape schema and calls claude-md for that content. Do not duplicate either single source.

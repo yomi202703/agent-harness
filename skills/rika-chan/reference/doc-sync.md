@@ -9,11 +9,11 @@ Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. 
 ## The four roles (author to current)
 - STATUS: rewrite to a current snapshot, short. What is true now, not how it got there. A STATUS older than the latest decision is the signal it needs rewriting.
 - TODO: future queue only. Move completed items out to decisions (do not leave them checked-off). Re-rank Active P0-P2. Every Deferred item names its concrete unblock trigger; a Deferred item with no trigger is surfaced as a governance smell, not kept. Delete done lines; rationale lives in decisions, never here.
-- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Record only a judgment actually reached, never a speculative or draft entry; an unsettled question stays in grill, not the ledger. Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry. When the ledger is split by topic, route the entry to its topic file, defaulting to the cross-cutting bucket when unsure.
+- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Record only a judgment reached, never a speculative or draft entry; an unsettled question stays in grill, not the ledger. Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry. When the ledger is split by topic, route the entry to its topic file, defaulting to the cross-cutting bucket when unsure.
 - archive: untouched (frozen history).
 
 ## grill fold
-- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the `grill-plan` skill (its "Output" section); doc-sync triggers and enacts it during a maintenance run, it does not duplicate the method. Read `skills/grill-plan/SKILL.md` for the plan shape and the settle-to-archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
+- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the `grill-plan` skill (its "Output" section); doc-sync triggers and enacts it during a maintenance run. Read `skills/grill-plan/SKILL.md` for the plan shape and the settle-to-archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
 - A grill tree with open questions is left as-is. Do not fold an undecided tree, and do not answer its questions here (that is grill's forge, and owner-facing questions wait for the owner).
 - plan is a durable upstream role; TODO is the fragment cut from it, and TODO stays the single source of what is next. Do not invert plan and TODO.
 
@@ -51,6 +51,4 @@ Applies to the scope's AI-authored surface: the scope's commit messages and the 
 - Truth comes from executed/entrypoint-reachable code and the scope's diff, not from what an old doc asserts. When code and the latest decision disagree, that conflict is itself a finding: surface it, do not auto-resolve.
 
 ## Boundary
-- Enacts global CLAUDE.md's four-role governance; does not redefine the roles.
-- The grill fold method is the grill skill's; this pass enacts it, never restates it.
 - Memory-layer content (CLAUDE.md, orientation map) is claude-md's pass. Code, file, and git-metadata residue is supersession's. This pass owns only the four-role ledger currency and the grill fold.

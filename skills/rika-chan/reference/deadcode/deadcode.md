@@ -1,6 +1,6 @@
 # deadcode pass (reachability)
 
-Loaded by rika-chan for the reachability pass: either a repo-wide scan, or the candidate orphans rika-chan hands in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items; never treat tool output as the final verdict.
+Loaded by rika-chan for the reachability pass: either a repo-wide scan, or the candidate orphans handed in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items.
 
 ## Rules
 
@@ -28,7 +28,7 @@ Load `LENSES`, `TEST_CMD`, `FRAMEWORK_HOOKS`, `ENTRYPOINTS` from the framework f
    - exit 0 → continue
    - no tests configured → AskUserQuestion: "No tests found. Proceed conservatively with grep + typecheck only?". yes → replace R1 with "grep + typecheck green" (`status: no_tests_conservative`)
    - exit ≠ 0 → exit with `status: tests_red_before_start`
-2. Capture the typecheck baseline: run the typechecker now and record the pre-existing error set. The deletion gate (Phase 3a) is "no new errors versus this baseline", not "absolute green": a repo that already has unrelated typecheck errors must not make every deletion look unsafe.
+2. Capture the typecheck baseline: run the typechecker and record the pre-existing error set. The deletion gate (Phase 3a) is "no new errors versus this baseline", not "absolute green": a repo that already has unrelated typecheck errors must not make every deletion look unsafe.
 3. `git add -A && git commit -m "wip: pre-deadcode-scan snapshot" --allow-empty`
 4. Run all `LENSES` in parallel, union the outputs, dedup by `(file, line, name)`. Each lens has `name` and `safety` (1 = safest, 3 = riskiest). Carry `lens` and `safety` on every finding.
    - A lens that is `command not found` → AskUserQuestion to run `bash reference/deadcode/setup.sh --<lang>`. no → `status: aborted_no_tool`.
@@ -46,7 +46,7 @@ For each finding, decide silently (do not surface to user):
 4. Match against `FRAMEWORK_HOOKS` → skip
 5. `rg -n "['\"]<name>['\"]"` for dispatcher patterns. ≥1 hit → skip
 6. None matched → add to candidate list
-7. Tag confidence (R6): if the finding's file contains any dynamic-dispatch indicator (`getattr`/`setattr`, `importlib`/`__import__`, `__getattr__`/`__getattribute__`, `eval`/`exec`), mark the candidate `low_confidence`. low_confidence candidates and every `safety: 3` candidate go to Phase 2.5 instead of straight to deletion; `safety: 1–2` non-low-confidence candidates form the deletion list directly.
+7. Tag confidence (R6): if the finding's file contains any dynamic-dispatch indicator listed in R6, mark the candidate `low_confidence`. low_confidence candidates and every `safety: 3` candidate go to Phase 2.5 instead of straight to deletion; `safety: 1–2` non-low-confidence candidates form the deletion list directly.
 
 Name the resulting tier on every candidate so the report is auditable; a tier routes the candidate, it never deletes (R3 and the safety commit stand between any tier and a deletion):
 - high = safety 1–2, not low_confidence, zero live grep hits → deletion list.
