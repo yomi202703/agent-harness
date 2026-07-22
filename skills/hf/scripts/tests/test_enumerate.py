@@ -102,3 +102,43 @@ def test_sweep_keeps_arm_membership_on_each_record():
     }
     recs, _man = enumerate_mod.sweep(["eagle3", "dflash"], fetch=_fetcher(by_tag))
     assert sorted(recs["a/1"]["_arms"]) == ["dflash", "eagle3"]
+
+
+def test_lineage_reads_base_models_and_keeps_every_parent():
+    # 8.6% of the population declares more than one base_model. Taking [0]
+    # silently discards merge and multi-target lineage.
+    records = [
+        {"id": "a/1", "baseModels": {"relation": "finetune",
+                                     "models": [{"id": "Qwen/Qwen3.6-27B"}]}},
+        {"id": "a/2", "baseModels": {"relation": "merge",
+                                     "models": [{"id": "x/p"}, {"id": "y/q"}]}},
+        {"id": "a/3"},
+    ]
+    got = enumerate_mod.lineage(records)
+    assert got["a/1"] == {"relation": "finetune",
+                          "parents": ["Qwen/Qwen3.6-27B"], "resolved": True}
+    assert got["a/2"]["parents"] == ["x/p", "y/q"]
+    assert got["a/3"] == {"relation": None, "parents": [], "resolved": False}
+
+
+def test_lineage_does_not_normalise_case_because_the_api_returns_canonical_ids():
+    # baseModels ids are server-resolved, so Qwen/ vs qwen/ never appears here.
+    # Lowercasing would merge two genuinely distinct owners.
+    records = [{"id": "a/1", "baseModels": {"relation": "quantized",
+                                            "models": [{"id": "Qwen/Qwen3.6-27B"}]}}]
+    got = enumerate_mod.lineage(records)
+    assert got["a/1"]["parents"] == ["Qwen/Qwen3.6-27B"]
+
+
+def test_lineage_summary_counts_relations_roots_and_unresolved():
+    resolved = {
+        "a/1": {"relation": "quantized", "parents": ["p/1"], "resolved": True},
+        "a/2": {"relation": "quantized", "parents": ["p/1"], "resolved": True},
+        "a/3": {"relation": "finetune", "parents": ["p/2"], "resolved": True},
+        "a/4": {"relation": None, "parents": [], "resolved": False},
+    }
+    s = enumerate_mod.lineage_summary(resolved)
+    assert s["resolved"] == 3 and s["unresolved"] == 1
+    assert s["relations"] == {"quantized": 2, "finetune": 1}
+    assert s["roots"] == 2
+    assert s["multi_parent"] == 0
