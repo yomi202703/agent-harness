@@ -20,7 +20,14 @@ The aspects fall out of that same conversation, so never ask for them separately
 Cases the criterion does not settle default to `in` and ship inside the deliverable as labeled blocks, one glance to skip a class. Never send them back as abstract axis questions: in-or-out is relative to what the owner is looking for that week. Rulings are harvested from reactions, not demanded.
 
 ## Fix the window
-Agree the span before the first fetch; `sweep.py` refuses past one week without `--window-days`. Offer spans with record counts; default to the shortest the question admits. Narrowing later refunds nothing already triaged, which is why the window is settled first. Date windows are disjoint, so a narrower span is a free subset of what was enumerated.
+Agree the span before the first fetch; `sweep.py` refuses past one week without `--window-days`. Offer spans with record counts; default to the shortest the question admits, and start at the newest end -- reaching back is a later round's job, never this one's. A wide first sweep is not cheaper than the same ground taken a round at a time, only earlier: it spends the whole triage budget before one verdict has been read, and the verdicts are what say whether reaching back was worth anything. Date windows are disjoint, so neither direction taxes the other: narrowing later refunds nothing already triaged, and an older round later adds records without re-paying for the ones already judged. Both readings point the same way, which is why "settle the window first" never means "take the widest span the question might eventually want".
+
+`walk.py` moves the window and nothing else, anchored to the watermark the sweep observed rather than to today. `next` proposes the window one step older than the oldest recorded round; `record` writes it only once that window was actually swept, and refuses forward, overlapping, tampered-ledger and below-floor requests.
+
+    python3 scripts/walk.py next <vault> [--step-days N]
+    python3 scripts/walk.py record <vault> --since D --until D
+
+Reach stops at `REACH_DAYS` (120) before the watermark, enforced in both commands: the subject is AI, and a preprint four months old is no longer what is being asked for. Sweeping a hand-picked older span instead of walking leaves the days in between unswept forever, because nothing ever revisits a window.
 
 ## Enumerate (never rank)
 A top-N sweep has `recall ~= N/total` and no other lever; total hits is the only design variable. The date axis sheds count without shedding coverage; a semantic term sheds both. Absence is claimable from `total == returned` over a partition whose leaves sum to their parent, never from "not in the top N".
@@ -66,4 +73,4 @@ Once the synthesis clears `answers.py --check`, bake the page the owner actually
 
 `closed.html` renders a rejected or missing card red on the page, same as `answers.html`, never dropped; the page write is refused only when a synthesis citation is bad or a `synth/` file's name matches no declared aspect. `bake.py --check` is the stricter health gate: it exits 1 on a rejected card too (no page written either way), so the unattended loop can read the exit code and know to stop (reference/vault-schema.md).
 
-Main's read of `closed.html` is bounded on purpose: one pass per aspect section, its one synthesis paragraph and the card headings under it, not a re-read on every later append -- a core set in the dozens would otherwise spend main's whole context re-confirming what it already read. When that read finds the page thin, the only lever main moves on its own is the date window; predicates are never added from this loop without stopping in front of the owner first, the same approval discipline `## Enumerate` already holds to.
+Main's read of `closed.html` is bounded on purpose: one pass per aspect section, its one synthesis paragraph and the card headings under it, not a re-read on every later append -- a core set in the dozens would otherwise spend main's whole context re-confirming what it already read. When that read finds the page thin, the only lever main moves on its own is the date window, one `walk.py` round back at a time as `## Fix the window` has it; predicates are never added from this loop without stopping in front of the owner first, the same approval discipline `## Enumerate` already holds to.
