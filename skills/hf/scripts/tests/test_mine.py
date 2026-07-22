@@ -248,6 +248,14 @@ def test_residue_names_are_the_hits_no_arm_claims():
     assert got == ["a/2", "a/3"]                    # deduplicated, order preserved
 
 
+def test_residue_names_skips_a_hit_carrying_no_name_at_all():
+    # Finding 3: a search hit with no name at all must not blow up the guard
+    # and must not show up as a phantom entry.
+    hits = [{"tags": "eagle3"}, {"name": "a/1", "tags": "gguf"}, {"tags": "gguf"}]
+    got = mine.residue_names(hits, set())
+    assert got == ["a/1"]
+
+
 def test_hydrate_skips_a_repo_that_is_gone_or_private():
     # A missing repo answers 401, identical to a private one. Neither is an
     # error worth stopping a run over; both are simply not renderable.
@@ -259,8 +267,9 @@ def test_hydrate_skips_a_repo_that_is_gone_or_private():
         return {"id": "a/1", "downloads": 5, "likes": 0,
                 "createdAt": "2026-05-01T00:00:00.000Z"}, {}
 
-    got = mine.hydrate(["a/1", "a/2"], fetch=fake)
+    got, failures = mine.hydrate(["a/1", "a/2"], fetch=fake)
     assert [m["id"] for m in got] == ["a/1"]
+    assert failures == []
 
 
 def test_hydrate_marks_every_row_so_bake_can_tell_them_apart():
@@ -268,5 +277,53 @@ def test_hydrate_marks_every_row_so_bake_can_tell_them_apart():
         return {"id": "a/1", "downloads": 5, "likes": 0,
                 "createdAt": "2026-05-01T00:00:00.000Z"}, {}
 
-    got = mine.hydrate(["a/1"], fetch=fake)
+    got, failures = mine.hydrate(["a/1"], fetch=fake)
     assert got[0]["_arms"] == ["(full-text only)"]
+    assert failures == []
+
+
+def test_hydrate_does_not_mistake_a_non_gone_status_for_a_missing_repo():
+    # Finding 1, too-forgiving half: a rate-limit or server-error response
+    # partway through the loop is not "this repo no longer exists" and must
+    # not vanish from the output as if it were. It is skipped (a run of a few
+    # hundred sequential lookups cannot stop for one bad id) but it must be
+    # visible in the returned failures, not silently reclassified as gone.
+    import urllib.error
+
+    def fake(url):
+        if "a/1" in url:
+            return {"id": "a/1", "downloads": 5, "likes": 0,
+                    "createdAt": "2026-05-01T00:00:00.000Z"}, {}
+        raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+
+    got, failures = mine.hydrate(["a/1", "a/2"], fetch=fake)
+    assert [m["id"] for m in got] == ["a/1"]
+    assert len(failures) == 1
+    name, reason = failures[0]
+    assert name == "a/2"
+    assert "429" in reason
+
+
+def test_hydrate_survives_a_connection_level_failure_without_losing_prior_work():
+    # Finding 1, too-fragile half: URLError (timeout, DNS blip) is not an
+    # HTTPError at all and previously was not caught here, so it propagated
+    # out and aborted the whole run - losing every id already looked up,
+    # since nothing is written until the loop finishes. It must instead be
+    # skipped like any other failed lookup, with the ids gathered before and
+    # after it intact.
+    import socket
+    import urllib.error
+
+    def fake(url):
+        if "a/1" in url:
+            return {"id": "a/1", "downloads": 5, "likes": 0,
+                    "createdAt": "2026-05-01T00:00:00.000Z"}, {}
+        if "a/2" in url:
+            raise urllib.error.URLError(socket.timeout("timed out"))
+        return {"id": "a/3", "downloads": 1, "likes": 0,
+                "createdAt": "2026-05-01T00:00:00.000Z"}, {}
+
+    got, failures = mine.hydrate(["a/1", "a/2", "a/3"], fetch=fake)
+    assert [m["id"] for m in got] == ["a/1", "a/3"]
+    assert len(failures) == 1
+    assert failures[0][0] == "a/2"

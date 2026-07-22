@@ -34,6 +34,12 @@ since it never enters the section loop at all.
 No surviving row can be dropped by classification. Two arms that swallow each
 other completely are both `absorbed`, so a final section catches whatever no
 rendered section claimed and states plainly what it is.
+
+A fourth kind of row was never part of the arm population at all: names the
+full-text mining read but that no approved arm's enumeration ever claimed.
+They get their own section too, but they are kept out of the arm counts and
+out of the catch-all above, since folding them into either would misstate
+what was actually classified.
 """
 import argparse
 import html

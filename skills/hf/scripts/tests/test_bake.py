@@ -295,6 +295,42 @@ def test_render_shows_the_full_text_residue_as_its_own_section():
     assert "full-text" in html_out
 
 
+def test_residue_rows_are_isolated_from_the_main_page_population():
+    # Finding 2: residue rows are deliberately not part of the arm population.
+    # They must not be swept into the catch-all as well as their own section,
+    # and must not inflate the header's "on this page" figure, which is meant
+    # to describe only the arm-classified rows in `rows`.
+    rows = [_row("org/kept")]
+    residue = [{"id": "org/residue", "downloads": 1, "likes": 0,
+               "createdAt": "2026-05-01T00:00:00.000Z",
+               "_arms": ["(full-text only)"]}]
+    # "a" and "b" claim the same single row and swallow each other completely,
+    # so both are `absorbed` and the row falls to the catch-all section - the
+    # one place a leaking residue row would show up doubly.
+    members = {"a": {"org/kept"}, "b": {"org/kept"}}
+    manifest = {"arms": [{"tag": "a", "class": "tag", "total": 1, "unique": 0,
+                          "watermark": "2026-05-01"},
+                         {"tag": "b", "class": "tag", "total": 1, "unique": 0,
+                          "watermark": "2026-05-01"}],
+               "gross": 1, "union": 1, "classes": {"tag": 1, "arxiv": 0},
+               "single_instrument": False}
+    floor_stats = {"kept": 1, "dropped": 0, "by_reason": {}}
+    html_out = bake.render(query="q", rows=rows, labels={}, members=members,
+                          resolved={}, manifest=manifest, floor_stats=floor_stats,
+                          residue=residue)
+
+    # each row's cell renders the id twice (href and link text); the row
+    # itself must still appear exactly once, not once per section.
+    assert html_out.count("<a href='https://huggingface.co/org/residue'>") == 1
+    assert "on this page 1" in html_out    # residue must not inflate this
+
+    catchall_start = html_out.index("Rows belonging only to arms that were absorbed")
+    residue_start = html_out.index("full-text only")
+    catchall_section = html_out[catchall_start:residue_start]
+    assert "org/kept" in catchall_section
+    assert "org/residue" not in catchall_section
+
+
 def test_render_omits_the_residue_section_when_there_is_none():
     html_out = bake.render(
         query="q", rows=[], labels={}, members={}, resolved={},

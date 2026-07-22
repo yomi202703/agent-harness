@@ -27,6 +27,7 @@ import argparse
 import collections
 import json
 import sys
+import urllib.error
 import urllib.parse
 
 import hfapi
@@ -273,36 +274,57 @@ def residue_names(hits, union_ids):
     return seen
 
 
+GONE_OR_PRIVATE = frozenset({401, 404})   # see hydrate's docstring
+
+
 def hydrate(names, fetch=None):
     """Pull the columns bake needs for names the arm walk never returned.
 
     A repo that is gone answers 401, exactly as a private one does, so the two
-    are indistinguishable without a token. Neither is worth stopping a run over.
+    are indistinguishable without a token; both are HTTP statuses in
+    GONE_OR_PRIVATE and are swallowed silently, because neither is worth
+    stopping a run over. Anything else the wire can do - a rate limit, a
+    server error, a timeout, a DNS blip - is not "this repo doesn't exist" and
+    must not be reported as one. It is skipped too, so one bad id along a run
+    of a few hundred sequential lookups cannot cost the ids already looked up,
+    but it is collected into the returned `failures` list so the caller's
+    summary can say a result is short rather than pretending it is complete.
     """
-    import urllib.error
     fetch = fetch or hfapi.fetch_page
     out = []
+    failures = []
     for name in names:
         url = hfapi.models_url(filters=(), sort=None, limit=None,
                                path="/models/" + name)
         try:
             payload, _headers = fetch(url)
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as exc:
+            if exc.code in GONE_OR_PRIVATE:
+                continue
+            failures.append((name, "HTTP %d" % exc.code))
+            continue
+        except urllib.error.URLError as exc:
+            failures.append((name, "connection error: %s" % exc.reason))
             continue
         payload["_arms"] = [RESIDUE_ARM]
         out.append(payload)
-    return out
+    return out, failures
 
 
 def cmd_residue(args):
     mined = json.load(open(args.mined, encoding="utf-8"))
     union = {row["id"] for row in json.load(open(args.records, encoding="utf-8"))}
     names = residue_names(mined.get("hits") or [], union)
-    rows = hydrate(names)
+    rows, failures = hydrate(names)
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump(rows, fh, ensure_ascii=False)
     print("%d of %d mined hits carry no arm tag; %d hydrated -> %s"
           % (len(names), len(mined.get("hits") or []), len(rows), args.out))
+    if failures:
+        print("%d lookups failed and were skipped (not gone, not private):"
+              % len(failures))
+        for name, reason in failures:
+            print("  %s: %s" % (name, reason))
     return 0
 
 
