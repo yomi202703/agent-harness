@@ -140,7 +140,8 @@ def _render_family_block(out, section_rows, by_id, resolved, labels):
             out.append("</table></details>")
 
 
-def render(query, rows, labels, members, resolved, manifest, floor_stats):
+def render(query, rows, labels, members, resolved, manifest, floor_stats,
+           residue=()):
     by_id = {r["id"]: r for r in rows}
     kinds = classify_arms(members)
     claimed = set()
@@ -220,6 +221,19 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats):
                    "<span class='tag'>(%d)</span></h2>" % len(stray_rows))
         _render_family_block(out, stray_rows, by_id, resolved, labels)
 
+    if residue:
+        out.append("<h2>full-text only <span class='tag'>(%d, no arm tag)</span></h2>"
+                   % len(residue))
+        out.append("<p class='lost'>Read while mining the vocabulary and claimed by "
+                   "no approved arm. On the worked example this was 187 of the top "
+                   "500 hits, including the single most relevant one. They cost "
+                   "nothing extra to carry and are not covered by any completeness "
+                   "claim.</p>")
+        out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
+                   "<th>likes</th><th>params</th><th>created</th><th>why</th></tr>")
+        out.extend(_row_html(r, labels) for r in residue)
+        out.append("</table>")
+
     out.append("</body></html>")
     return "\n".join(out)
 
@@ -247,7 +261,11 @@ def cmd_render(args):
     for row in rows:
         for arm in row.get("_arms", []):
             members.setdefault(arm, set()).add(row["id"])
-    page = render(args.query, rows, labels, members, resolved, manifest, floor_stats)
+    residue = []
+    if args.residue:
+        residue = json.load(open(args.residue, encoding="utf-8"))
+    page = render(args.query, rows, labels, members, resolved, manifest,
+                  floor_stats, residue=residue)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(page)
     kinds = classify_arms(members)
@@ -263,6 +281,8 @@ def main():
     r = sub.add_parser("render", help="bake report.html")
     for flag in ("kept", "labels", "manifest", "lineage", "floor", "query", "out"):
         r.add_argument("--" + flag, required=True)
+    r.add_argument("--residue", default=None,
+                   help="mined hits no arm claims (mine.py residue)")
     r.set_defaults(func=cmd_render)
     args = ap.parse_args()
     return args.func(args)

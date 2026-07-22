@@ -237,3 +237,36 @@ def test_render_sheet_flags_language_collisions_loudly():
     # mtp is both the community "multi-token prediction" tag and the ISO-639-3
     # code for Wichi Lhamtes Nocten; 14 multilingual models sit in that arm.
     assert "language" in sheet.lower()
+
+
+def test_residue_names_are_the_hits_no_arm_claims():
+    hits = [{"name": "a/1", "tags": "eagle3"},
+            {"name": "a/2", "tags": "gguf"},
+            {"name": "a/3", "tags": "gguf"},
+            {"name": "a/2", "tags": "gguf"}]        # full-text can repeat a repo
+    got = mine.residue_names(hits, {"a/1"})
+    assert got == ["a/2", "a/3"]                    # deduplicated, order preserved
+
+
+def test_hydrate_skips_a_repo_that_is_gone_or_private():
+    # A missing repo answers 401, identical to a private one. Neither is an
+    # error worth stopping a run over; both are simply not renderable.
+    import urllib.error
+
+    def fake(url):
+        if "a/2" in url:
+            raise urllib.error.HTTPError(url, 401, "Unauthorized", {}, None)
+        return {"id": "a/1", "downloads": 5, "likes": 0,
+                "createdAt": "2026-05-01T00:00:00.000Z"}, {}
+
+    got = mine.hydrate(["a/1", "a/2"], fetch=fake)
+    assert [m["id"] for m in got] == ["a/1"]
+
+
+def test_hydrate_marks_every_row_so_bake_can_tell_them_apart():
+    def fake(url):
+        return {"id": "a/1", "downloads": 5, "likes": 0,
+                "createdAt": "2026-05-01T00:00:00.000Z"}, {}
+
+    got = mine.hydrate(["a/1"], fetch=fake)
+    assert got[0]["_arms"] == ["(full-text only)"]

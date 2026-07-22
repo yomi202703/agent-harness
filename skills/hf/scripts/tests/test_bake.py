@@ -276,3 +276,29 @@ def test_render_folds_repackaged_rows_into_a_collapsible_block():
     assert "parent/base" not in details_block
     assert "parent/base" in before_details
     assert "quant/one" not in before_details
+
+
+def test_render_shows_the_full_text_residue_as_its_own_section():
+    # The top relevance hit for the worked query carried no arm tag at all.
+    # It was already fetched; dropping it is free loss, not economy.
+    html_out = bake.render(
+        query="speculative decoding", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}},
+        residue=[{"id": "ggml-org/Qwen2.5-Coder-1.5B-32B-speculative-GGUF",
+                  "downloads": 900, "likes": 2,
+                  "createdAt": "2026-04-01T00:00:00.000Z",
+                  "_arms": ["(full-text only)"]}],
+    )
+    assert "ggml-org/Qwen2.5-Coder-1.5B-32B-speculative-GGUF" in html_out
+    assert "full-text" in html_out
+
+
+def test_render_omits_the_residue_section_when_there_is_none():
+    html_out = bake.render(
+        query="q", rows=[], labels={}, members={}, resolved={},
+        manifest={"arms": [], "gross": 0, "union": 0,
+                  "classes": {"tag": 1, "arxiv": 1}, "single_instrument": False},
+        floor_stats={"kept": 0, "dropped": 0, "by_reason": {}})
+    assert "full-text only" not in html_out

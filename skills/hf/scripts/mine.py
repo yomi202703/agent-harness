@@ -3,6 +3,7 @@
 
     mine.py harvest "QUERY" --want 500 --out mined.json
     mine.py sheet mined.json --out approval.md          (Task 3)
+    mine.py residue mined.json recs.json --out residue.json     (Task 9)
 
 Full-text search is the only instrument that reads model cards, and it is not
 an enumerable one: `estimatedTotalHits` saturates at exactly 1000 and skip=1000
@@ -252,6 +253,59 @@ def cmd_sheet(args):
     return 0
 
 
+RESIDUE_ARM = "(full-text only)"
+
+
+def residue_names(hits, union_ids):
+    """Repo names the mining read that no approved arm claims.
+
+    Measured on the worked example: 187 of the top 500 hits, 37%, carried none
+    of the seven arm tags, and the single most relevant hit
+    (ggml-org/Qwen2.5-Coder-1.5B-32B-speculative-GGUF) was among them. They were
+    already fetched, so discarding them buys nothing and loses the cheapest rows
+    in the run.
+    """
+    seen = []
+    for hit in hits:
+        name = hit.get("name")
+        if name and name not in union_ids and name not in seen:
+            seen.append(name)
+    return seen
+
+
+def hydrate(names, fetch=None):
+    """Pull the columns bake needs for names the arm walk never returned.
+
+    A repo that is gone answers 401, exactly as a private one does, so the two
+    are indistinguishable without a token. Neither is worth stopping a run over.
+    """
+    import urllib.error
+    fetch = fetch or hfapi.fetch_page
+    out = []
+    for name in names:
+        url = hfapi.models_url(filters=(), sort=None, limit=None,
+                               path="/models/" + name)
+        try:
+            payload, _headers = fetch(url)
+        except urllib.error.HTTPError:
+            continue
+        payload["_arms"] = [RESIDUE_ARM]
+        out.append(payload)
+    return out
+
+
+def cmd_residue(args):
+    mined = json.load(open(args.mined, encoding="utf-8"))
+    union = {row["id"] for row in json.load(open(args.records, encoding="utf-8"))}
+    names = residue_names(mined.get("hits") or [], union)
+    rows = hydrate(names)
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(rows, fh, ensure_ascii=False)
+    print("%d of %d mined hits carry no arm tag; %d hydrated -> %s"
+          % (len(names), len(mined.get("hits") or []), len(rows), args.out))
+    return 0
+
+
 def cmd_harvest(args):
     refuse_broken(_fulltext_params(args))
     got = harvest(args.query, want=args.want)
@@ -279,6 +333,11 @@ def main():
     s.add_argument("--top", type=int, default=12)
     s.add_argument("--out", required=True)
     s.set_defaults(func=cmd_sheet)
+    r = sub.add_parser("residue", help="mined hits that no approved arm claims")
+    r.add_argument("mined")
+    r.add_argument("records")
+    r.add_argument("--out", required=True)
+    r.set_defaults(func=cmd_residue)
     args = ap.parse_args()
     return args.func(args)
 
