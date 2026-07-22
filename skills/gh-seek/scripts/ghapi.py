@@ -47,10 +47,14 @@ def get(path, accept="application/vnd.github+json"):
                     parsed = body.decode("utf-8", "replace")
                 return r.status, dict(r.headers), parsed
         except urllib.error.HTTPError as e:
-            if e.code in (403, 429) and attempt == 1:
-                wait = int(e.headers.get("Retry-After") or 60)
-                time.sleep(min(wait, 120))
-                continue
+            if e.code in (403, 429):
+                if attempt == 1:
+                    wait = int(e.headers.get("Retry-After") or 60)
+                    time.sleep(min(wait, 120))
+                    continue
+                raise RuntimeError(
+                    f"rate limit not recovered after one retry: "
+                    f"{e.code} on {url}")
             body = e.read().decode("utf-8", "replace")
             return e.code, dict(e.headers), body
 

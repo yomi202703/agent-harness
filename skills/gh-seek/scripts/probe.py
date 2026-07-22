@@ -135,6 +135,13 @@ def probe_graphql_batch(samples):
             "sample_r0": body.get("data", {}).get("r0")}
 
 
+def failed_probes(results):
+    """Names of probe entries that recorded {"error": ...} instead of data."""
+    skip = {"ran_at", "window"}
+    return [name for name, value in results.items()
+            if name not in skip and isinstance(value, dict) and "error" in value]
+
+
 PROBES_LIVE = {
     "rate_limit": probe_rate_limit,
     "field_inventory": probe_field_inventory,
@@ -172,6 +179,11 @@ def main():
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(results, indent=1))
     print(json.dumps(results, indent=1)[:4000])
+
+    failed = failed_probes(results)
+    if failed:
+        print(f"[probe] failed: {', '.join(failed)}", file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
