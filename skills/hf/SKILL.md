@@ -1,14 +1,14 @@
 ---
 name: hf
 description: >-
-  Find models on the HuggingFace Hub for a stated purpose, and hand back one folded page rather than a ranked list. Full-text search over model cards saturates at 1000 and cannot be paged past it, so it is mined for the tags the community actually writes; those tags, plus arxiv paper-id tags as a second orthogonal instrument, are walked to exhaustion on the enumerable endpoint. Per-arm exhaustion is proved and said so; topical coverage is never claimed, because the arms are voluntary strings rather than a partition. Nothing is dropped for being off-topic: rows are labelled and folded by upstream lineage, and only what is measurably dead or stale is cut, offline, so the line can move without refetching. One approval stop, on the arms. Fires when the owner wants candidates for a capability (「こういうことができるモデル探して」, "what is out there for X"). Not for looking up one model already known by name (fetch it directly), and not for papers (use arxiv).
+  Find models on the HuggingFace Hub for a stated purpose, and hand back one report folded by upstream lineage rather than a relevance ranking. Full-text search over model cards saturates at 1000 and cannot be paged past it, so it is mined for the tags the community actually writes; those tags, plus arxiv paper-id tags as a second orthogonal instrument, are walked to exhaustion on the enumerable endpoint. Per-arm exhaustion is proved and said so; topical coverage is never claimed, because the arms are voluntary strings rather than a partition. Nothing is dropped for being off-topic: rows are labelled and folded by upstream lineage, and only what is measurably dead or stale is cut, offline, so the line can move without refetching. One approval stop, on the arms. Fires when the owner wants candidates for a capability (「こういうことができるモデル探して」, "what is out there for X"). Not for looking up one model already known by name (fetch it directly), and not for papers (use arxiv).
 ---
 
 # hf
 
 Find models on the HuggingFace Hub for a stated purpose. Two orthogonal
-instruments over an enumerable index, one approval stop, and a page that folds
-rather than filters. Reasoning lives in `_dev/decisions.md`; the measurements
+instruments over an enumerable index, one approval stop, and a report that
+folds rather than filters. Reasoning lives in `_dev/decisions.md`; the measurements
 behind every number here are in `reference/api-facts.md`.
 
 ## What this proves and what it does not
@@ -96,7 +96,7 @@ manifest; rerun the sweep.
     python3 scripts/mine.py residue mined.json recs.json --out residue.json
     python3 scripts/bake.py render --kept kept.json --labels labels.json \
         --manifest manifest.json --lineage lineage.json --floor floor.json \
-        --query "QUERY" --out report.html --residue residue.json
+        --query "QUERY" --out report.md --residue residue.json
 
 The floor drops what is measurably dead or stale, never what is off-topic, and
 it runs offline so moving the line costs zero requests. Its six constants are
@@ -117,6 +117,19 @@ holds 67 draft models no other arm reaches alongside two unrelated NVIDIA
 vision-language models, and a label lets both onto the page in different places.
 `label.py check` must exit 0 before baking, because a silent drop is the one
 catastrophic failure.
+
+`--out` picks the format by extension and refuses any other, since silently
+baking a page for someone who asked for markdown wastes the whole run. Render
+`report.md`: the deliverable is ids, labels, counts and one-line reasons, which
+markdown loses no structure carrying, and it diffs between runs and opens in
+whatever the owner already reads in. `report.html` is the same content with
+collapsible requantisation blocks and a dark theme; both are written from one
+computed block list, so neither can show a model or a caveat the other does not.
+
+Rows inside a family are ordered by 30-day downloads. That is the only number
+that decides what is read first, and it claims nothing new: the floor already
+deletes a row for having too few. Sections and families stay ordered by size,
+which says which arm and which lineage are large, not which model is good.
 
 `bake.py` puts no model in its path. Sections are arms, except that a category
 arm renders as a residual and a zero-contribution arm gets none. Two arms that

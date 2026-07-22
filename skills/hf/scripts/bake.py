@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Bake one self-contained report.html. Deterministic, no model in the path.
+"""Bake one report. Deterministic, no model in the path.
 
     bake.py render --kept kept.json --labels labels.json --manifest manifest.json \
-        --lineage lineage.json --floor floor.json --query "QUERY" --out report.html
+        --lineage lineage.json --floor floor.json --query "QUERY" --out report.md
+
+`--out` picks the format by extension. Markdown is the default choice because
+this report is a list of ids, labels, counts and one-line reasons, which
+markdown loses no structure carrying, and it gains a diff between runs and
+opens wherever the reader already keeps notes. `report.html` bakes the page for
+the two things only it does: the requantisation blocks collapse, and a dark
+theme follows the reader's system. Both come from one computed block list, so
+neither format can show a model, a count or a caveat the other does not.
 
 Sections are the method arms, but two kinds of arm do not get one.
 
@@ -128,37 +136,11 @@ details summary{cursor:pointer;color:#555;font-size:.85rem}
 """
 
 
-def _row_html(row, labels, repeats=None):
-    """One row. `repeats` maps id to the number of sections that draw it.
-
-    A row belonging to several arms is drawn under each of them, so without a
-    marker a reader cannot tell a repeat from a distinct model and reads the
-    page as holding more models than it does.
-    """
-    lab = labels.get(row["id"]) or {}
-    params = ((row.get("safetensors") or {}).get("total")) or 0
-    seen_in = (repeats or {}).get(row["id"], 1)
-    mark = ("" if seen_in < 2 else
-            " <span class='tag'>(also in %d other section%s)</span>"
-            % (seen_in - 1, "" if seen_in == 2 else "s"))
-    return (
-        "<tr><td><a href='https://huggingface.co/%s'>%s</a>%s</td>"
-        "<td>%s</td><td class='n'>%s</td><td class='n'>%s</td>"
-        "<td class='n'>%s</td><td>%s</td><td class='tag'>%s</td></tr>" % (
-            html.escape(row["id"]), html.escape(row["id"]), mark,
-            html.escape(lab.get("label", "")),
-            "{:,}".format(row.get("downloads") or 0),
-            row.get("likes") or 0,
-            "{:.1f}B".format(params / 1e9) if params else "",
-            html.escape((row.get("createdAt") or "")[:10]),
-            html.escape(lab.get("why", ""))))
-
-
 def by_usage(rows):
-    """Most-downloaded first, id ascending on ties so the page stays deterministic.
+    """Most-downloaded first, id ascending on ties so the report stays deterministic.
 
     This is the only place a number decides what a reader sees first, and it
-    asserts nothing the page does not already assert: the floor deletes a row
+    asserts nothing the report does not already assert: the floor deletes a row
     outright for having too few downloads, so ordering the survivors by the
     same field adds no new claim. What it replaces was alphabetical order,
     which put a family's reference checkpoint wherever its name happened to
@@ -174,32 +156,43 @@ def by_usage(rows):
     return sorted(rows, key=lambda r: (-(r.get("downloads") or 0), r["id"]))
 
 
-def _render_family_block(out, section_rows, by_id, resolved, labels, repeats=None):
-    """Fold `section_rows` by upstream family and append the h3/table markup."""
-    families = fold_families(section_rows, resolved)
-    for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
-        fam = families[parent]
-        visible = by_usage([by_id[i] for i in fam["ids"]
-                            if (resolved.get(i) or {}).get("relation") != "quantized"])
-        requants = by_usage([by_id[i] for i in fam["ids"]
-                             if (resolved.get(i) or {}).get("relation") == "quantized"])
-        out.append("<h3>%s <span class='tag'>(%d)</span></h3>"
-                   % (html.escape(parent), len(fam["ids"])))
-        if visible:
-            out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
-                       "<th>likes</th><th>params</th><th>created</th>"
-                       "<th>why</th></tr>")
-            out.extend(_row_html(r, labels, repeats) for r in visible)
-            out.append("</table>")
-        if requants:
-            out.append("<details><summary>%d requantisations</summary><table>"
-                       % len(requants))
-            out.extend(_row_html(r, labels, repeats) for r in requants)
-            out.append("</table></details>")
+COLUMNS = ("id", "label", "dl 30d", "likes", "params", "created", "why")
 
 
-def render(query, rows, labels, members, resolved, manifest, floor_stats,
+def _cells(row, labels, repeats=None):
+    """One row as plain values. Both formats render from this and nothing else.
+
+    `repeats` maps id to the number of sections that draw it. A row belonging to
+    several arms is drawn under each of them, so without a marker a reader
+    cannot tell a repeat from a distinct model and reads the page as holding
+    more models than it does.
+    """
+    lab = labels.get(row["id"]) or {}
+    params = ((row.get("safetensors") or {}).get("total")) or 0
+    seen_in = (repeats or {}).get(row["id"], 1)
+    return {
+        "id": row["id"],
+        "mark": ("" if seen_in < 2 else
+                 " (also in %d other section%s)"
+                 % (seen_in - 1, "" if seen_in == 2 else "s")),
+        "label": lab.get("label", ""),
+        "dl 30d": "{:,}".format(row.get("downloads") or 0),
+        "likes": str(row.get("likes") or 0),
+        "params": "{:.1f}B".format(params / 1e9) if params else "",
+        "created": (row.get("createdAt") or "")[:10],
+        "why": lab.get("why", ""),
+    }
+
+
+def blocks(query, rows, labels, members, resolved, manifest, floor_stats,
            residue=()):
+    """Everything the report says, computed once, in the order it is said.
+
+    Both writers below consume this and only this, so a format cannot show a
+    model, a count or a caveat the other does not. Blocks carry plain text;
+    a backtick span is the one piece of markup they may use, because both
+    formats have somewhere to put it.
+    """
     by_id = {r["id"]: r for r in rows}
     kinds = classify_arms(members)
     claimed = set()
@@ -207,55 +200,55 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
         if kind == "section":
             claimed |= members[arm]
 
-    out = ["<!doctype html><html lang='en'><head><meta charset='utf-8'>",
-           "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-           "<title>hf: %s</title><style>%s</style></head><body>"
-           % (html.escape(query), CSS)]
-    out.append("<h1>%s</h1>" % html.escape(query))
-    out.append("<p class='tag'>enumerated %d &rarr; union %d &rarr; arm rows that "
-               "survived the floor and are on this page %d%s</p>"
-               % (manifest["gross"], manifest["union"], len(rows),
-                  ("; plus %d full-text-only row%s the floor never judged"
-                   % (len(residue), "" if len(residue) == 1 else "s"))
-                  if residue else ""))
+    out = [{"kind": "title", "text": query}]
+    out.append({"kind": "trail", "text":
+                "enumerated %d -> union %d -> arm rows that survived the floor "
+                "and are on this page %d%s"
+                % (manifest["gross"], manifest["union"], len(rows),
+                   ("; plus %d full-text-only row%s the floor never judged"
+                    % (len(residue), "" if len(residue) == 1 else "s"))
+                   if residue else "")})
 
     classes = manifest.get("classes", {})
     if manifest.get("single_instrument"):
         if classes.get("arxiv", 0) == 0:
-            out.append("<div class='note'>This run used a single arm class. Tag arms "
-                       "alone are a relevance-ranked sample of an unmoderated label "
-                       "space: the worked example missed the EAGLE authors' own "
-                       "checkpoints at 619,972 and 395,881 downloads, whose tags "
-                       "carry only <code>arxiv:</code> ids. Add <code>filter=arxiv:"
-                       "&lt;paper-id&gt;</code> arms before reading this page as "
-                       "coverage of the topic.</div>")
+            out.append({"kind": "note", "text":
+                        "This run used a single arm class. Tag arms alone are a "
+                        "relevance-ranked sample of an unmoderated label space: "
+                        "the worked example missed the EAGLE authors' own "
+                        "checkpoints at 619,972 and 395,881 downloads, whose "
+                        "tags carry only `arxiv:` ids. Add "
+                        "`filter=arxiv:<paper-id>` arms before reading this "
+                        "page as coverage of the topic."})
         else:
-            out.append("<div class='note'>This run used a single arm class. "
-                       "Paper-id arms alone only reach models whose card names the "
-                       "exact <code>arxiv:</code> id: the wider, tag-labelled "
-                       "population that never cites the paper is invisible to this "
-                       "run. Add <code>filter=&lt;tag&gt;</code> arms before reading "
-                       "this page as coverage of the topic.</div>")
+            out.append({"kind": "note", "text":
+                        "This run used a single arm class. Paper-id arms alone "
+                        "only reach models whose card names the exact `arxiv:` "
+                        "id: the wider, tag-labelled population that never "
+                        "cites the paper is invisible to this run. Add "
+                        "`filter=<tag>` arms before reading this page as "
+                        "coverage of the topic."})
 
-    out.append("<div class='note'>Per-arm exhaustion is proved. Topical coverage is "
-               "not, and is not claimed. The floor removed %d rows (%s); they are "
-               "counted per section below, not listed.</div>"
-               % (floor_stats.get("dropped", 0),
-                  ", ".join("%s %d" % (html.escape(k), v)
-                            for k, v in sorted(floor_stats.get("by_reason", {}).items()))
-                  or "none"))
+    out.append({"kind": "note", "text":
+                "Per-arm exhaustion is proved. Topical coverage is not, and is "
+                "not claimed. The floor removed %d rows (%s); they are counted "
+                "per section below, not listed."
+                % (floor_stats.get("dropped", 0),
+                   ", ".join("%s %d" % (k, v) for k, v
+                             in sorted(floor_stats.get("by_reason", {}).items()))
+                   or "none")})
 
     flipped = [e["tag"] for e in manifest.get("arms", [])
                if e.get("unique") and kinds.get(e["tag"]) == "absorbed"]
     if flipped:
-        out.append("<div class='note'>The arms were approved against their full "
-                   "live memberships; the sections below are classified over what "
-                   "survived the floor, and the two can disagree. These arms "
-                   "contributed rows of their own before the floor and contribute "
-                   "nothing after it, so they get no heading here even though the "
-                   "approval sheet implied one: %s.</div>"
-                   % ", ".join("<code>%s</code>" % html.escape(a)
-                               for a in sorted(flipped)))
+        out.append({"kind": "note", "text":
+                    "The arms were approved against their full live "
+                    "memberships; the sections below are classified over what "
+                    "survived the floor, and the two can disagree. These arms "
+                    "contributed rows of their own before the floor and "
+                    "contribute nothing after it, so they get no heading here "
+                    "even though the approval sheet implied one: %s."
+                    % ", ".join("`%s`" % a for a in sorted(flipped))})
 
     order = sorted(members, key=lambda a: (kinds[a] != "section", -len(members[a])))
     plan = []
@@ -282,60 +275,197 @@ def render(query, rows, labels, members, resolved, manifest, floor_stats,
             # with no survivors at all, so a partly-surviving absorbed arm had
             # its casualties counted nowhere while the notice above says they
             # are counted per section.
-            out.append("<p class='lost'>%s: %d enumerated, contributing nothing "
-                       "that is not already shown under another section, so it "
-                       "gets none of its own; the floor removed %d of them.</p>"
-                       % (html.escape(arm), _enumerated(arm, manifest), lost))
+            out.append({"kind": "lost", "text":
+                        "%s: %d enumerated, contributing nothing that is not "
+                        "already shown under another section, so it gets none "
+                        "of its own; the floor removed %d of them."
+                        % (arm, _enumerated(arm, manifest), lost)})
             continue
         if kind == "residual":
-            heading = "%s <span class='tag'>(residual: %d of %d not in another " \
-                      "section)</span>" % (html.escape(arm), len(members[arm] - claimed),
-                                           len(members[arm]))
+            tag = "residual: %d of %d not in another section" % (
+                len(members[arm] - claimed), len(members[arm]))
         else:
-            heading = "%s <span class='tag'>(%d)</span>" % (html.escape(arm),
-                                                            len(members[arm]))
+            tag = str(len(members[arm]))
         section_rows = [by_id[i] for i in ids]
-        out.append("<h2>%s</h2>" % heading)
+        out.append({"kind": "section", "text": arm, "tag": tag})
         if not section_rows:
-            out.append("<p class='lost'>no surviving rows</p>")
+            out.append({"kind": "lost", "text": "no surviving rows"})
         else:
             rendered.update(r["id"] for r in section_rows)
-            _render_family_block(out, section_rows, by_id, resolved, labels, repeats)
+            out.extend(_family_blocks(section_rows, by_id, resolved, labels, repeats))
         if lost > 0:
-            out.append("<p class='lost'>%d more were enumerated under this arm and "
-                       "removed by the floor.</p>" % lost)
+            out.append({"kind": "lost", "text":
+                        "%d more were enumerated under this arm and removed by "
+                        "the floor." % lost})
 
     for entry in manifest.get("arms", []):
         if entry["tag"] not in members or not members[entry["tag"]]:
-            out.append("<p class='lost'>%s: %d enumerated, all removed by the "
-                       "floor.</p>" % (html.escape(entry["tag"]), entry["total"]))
+            out.append({"kind": "lost", "text":
+                        "%s: %d enumerated, all removed by the floor."
+                        % (entry["tag"], entry["total"])})
 
     stray = by_id.keys() - rendered
     if stray:
         stray_rows = [by_id[i] for i in sorted(stray)]
-        out.append("<h2>Rows belonging only to arms that were absorbed into others "
-                   "<span class='tag'>(%d)</span></h2>" % len(stray_rows))
-        _render_family_block(out, stray_rows, by_id, resolved, labels)
+        out.append({"kind": "section", "tag": str(len(stray_rows)), "text":
+                    "Rows belonging only to arms that were absorbed into others"})
+        out.extend(_family_blocks(stray_rows, by_id, resolved, labels, None))
 
     if residue:
-        out.append("<h2>full-text only <span class='tag'>(%d, no arm tag)</span></h2>"
-                   % len(residue))
-        out.append("<p class='lost'>%d name%s read while mining the vocabulary that "
-                   "no approved arm's enumeration claimed. They were already "
-                   "fetched, so carrying them costs nothing, but they are governed "
-                   "by different rules than everything above: they did not pass the "
-                   "liveness floor and they were not part of the labelling pass, so "
-                   "an empty label and reason here means never judged, not judged "
-                   "and left blank. They are shown because they were paid for and "
-                   "because no completeness claim on this page covers them either "
-                   "way.</p>" % (len(residue), "" if len(residue) == 1 else "s"))
-        out.append("<table><tr><th>id</th><th>label</th><th>dl 30d</th>"
-                   "<th>likes</th><th>params</th><th>created</th><th>why</th></tr>")
-        out.extend(_row_html(r, labels) for r in by_usage(residue))
-        out.append("</table>")
+        out.append({"kind": "section", "text": "full-text only",
+                    "tag": "%d, no arm tag" % len(residue)})
+        out.append({"kind": "lost", "text":
+                    "%d name%s read while mining the vocabulary that no "
+                    "approved arm's enumeration claimed. They were already "
+                    "fetched, so carrying them costs nothing, but they are "
+                    "governed by different rules than everything above: they "
+                    "did not pass the liveness floor and they were not part of "
+                    "the labelling pass, so an empty label and reason here "
+                    "means never judged, not judged and left blank. They are "
+                    "shown because they were paid for and because no "
+                    "completeness claim on this page covers them either way."
+                    % (len(residue), "" if len(residue) == 1 else "s")})
+        out.append({"kind": "table",
+                    "rows": [_cells(r, labels) for r in by_usage(residue)]})
+    return out
 
+
+def _family_blocks(section_rows, by_id, resolved, labels, repeats):
+    """Fold `section_rows` by upstream family into family and table blocks."""
+    out = []
+    families = fold_families(section_rows, resolved)
+    for parent in sorted(families, key=lambda p: (-len(families[p]["ids"]), p)):
+        fam = families[parent]
+        visible = by_usage([by_id[i] for i in fam["ids"]
+                            if (resolved.get(i) or {}).get("relation") != "quantized"])
+        requants = by_usage([by_id[i] for i in fam["ids"]
+                             if (resolved.get(i) or {}).get("relation") == "quantized"])
+        out.append({"kind": "family", "text": parent, "tag": str(len(fam["ids"]))})
+        if visible:
+            out.append({"kind": "table",
+                        "rows": [_cells(r, labels, repeats) for r in visible]})
+        if requants:
+            out.append({"kind": "table", "fold": "%d requantisations" % len(requants),
+                        "rows": [_cells(r, labels, repeats) for r in requants]})
+    return out
+
+
+HREF = "https://huggingface.co/%s"
+
+
+def _inline_html(text):
+    """Escape, then turn backtick spans into <code>."""
+    parts = text.split("`")
+    return "".join(("<code>%s</code>" % html.escape(p)) if i % 2 else html.escape(p)
+                   for i, p in enumerate(parts))
+
+
+def _table_html(block):
+    out = []
+    if block.get("fold"):
+        out.append("<details><summary>%s</summary>" % html.escape(block["fold"]))
+    out.append("<table><tr>%s</tr>"
+               % "".join("<th>%s</th>" % c for c in COLUMNS))
+    for c in block["rows"]:
+        out.append(
+            "<tr><td><a href='%s'>%s</a>%s</td><td>%s</td><td class='n'>%s</td>"
+            "<td class='n'>%s</td><td class='n'>%s</td><td>%s</td>"
+            "<td class='tag'>%s</td></tr>"
+            % (html.escape(HREF % c["id"]), html.escape(c["id"]),
+               ("" if not c["mark"] else
+                " <span class='tag'>%s</span>" % html.escape(c["mark"].strip())),
+               html.escape(c["label"]), c["dl 30d"], c["likes"], c["params"],
+               html.escape(c["created"]), html.escape(c["why"])))
+    out.append("</table>")
+    if block.get("fold"):
+        out.append("</details>")
+    return out
+
+
+def write_html(block_list):
+    title = next((b["text"] for b in block_list if b["kind"] == "title"), "")
+    out = ["<!doctype html><html lang='en'><head><meta charset='utf-8'>",
+           "<meta name='viewport' content='width=device-width,initial-scale=1'>",
+           "<title>hf: %s</title><style>%s</style></head><body>"
+           % (html.escape(title), CSS)]
+    for b in block_list:
+        kind = b["kind"]
+        if kind == "title":
+            out.append("<h1>%s</h1>" % html.escape(b["text"]))
+        elif kind == "trail":
+            out.append("<p class='tag'>%s</p>" % _inline_html(b["text"]))
+        elif kind == "note":
+            out.append("<div class='note'>%s</div>" % _inline_html(b["text"]))
+        elif kind == "lost":
+            out.append("<p class='lost'>%s</p>" % _inline_html(b["text"]))
+        elif kind == "section":
+            out.append("<h2>%s <span class='tag'>(%s)</span></h2>"
+                       % (html.escape(b["text"]), html.escape(b["tag"])))
+        elif kind == "family":
+            out.append("<h3>%s <span class='tag'>(%s)</span></h3>"
+                       % (html.escape(b["text"]), html.escape(b["tag"])))
+        elif kind == "table":
+            out.extend(_table_html(b))
     out.append("</body></html>")
     return "\n".join(out)
+
+
+def _md_cell(text):
+    """A pipe inside a why line would split the row into extra columns."""
+    return text.replace("|", "\\|")
+
+
+def write_md(block_list):
+    out = []
+    for b in block_list:
+        kind = b["kind"]
+        if kind == "title":
+            out.append("# hf: %s\n" % b["text"])
+        elif kind in ("trail", "lost"):
+            out.append("%s\n" % b["text"])
+        elif kind == "note":
+            out.append("> %s\n" % b["text"].replace("\n", " "))
+        elif kind == "section":
+            out.append("## %s (%s)\n" % (b["text"], b["tag"]))
+        elif kind == "family":
+            out.append("### %s (%s)\n" % (b["text"], b["tag"]))
+        elif kind == "table":
+            if b.get("fold"):
+                out.append("<details><summary>%s</summary>\n" % b["fold"])
+            out.append("| %s |" % " | ".join(COLUMNS))
+            out.append("| %s |" % " | ".join("---" for _ in COLUMNS))
+            for c in b["rows"]:
+                out.append("| [%s](%s)%s | %s | %s | %s | %s | %s | %s |"
+                           % (_md_cell(c["id"]), HREF % c["id"], _md_cell(c["mark"]),
+                              c["label"], c["dl 30d"], c["likes"], c["params"],
+                              c["created"], _md_cell(c["why"])))
+            out.append("")
+            if b.get("fold"):
+                out.append("</details>\n")
+    return "\n".join(out)
+
+
+WRITERS = {"html": write_html, "md": write_md}
+
+
+def render(query, rows, labels, members, resolved, manifest, floor_stats,
+           residue=(), fmt="html"):
+    """Compute the report once, then write it in `fmt`."""
+    if fmt not in WRITERS:
+        raise ValueError("unknown format %r; expected one of %s"
+                         % (fmt, ", ".join(sorted(WRITERS))))
+    return WRITERS[fmt](blocks(query, rows, labels, members, resolved, manifest,
+                                floor_stats, residue=residue))
+
+
+def format_for(path):
+    """The output format is the extension. An unknown one is an error, not html:
+    silently baking a page for someone who asked for markdown wastes the run.
+    """
+    ext = str(path).rsplit(".", 1)[-1].lower()
+    if ext not in WRITERS:
+        raise SystemExit("--out must end in .html or .md, got %r" % str(path))
+    return ext
 
 
 def _enumerated(arm, manifest):
@@ -373,7 +503,7 @@ def cmd_render(args):
     if args.residue:
         residue = json.load(open(args.residue, encoding="utf-8"))
     page = render(args.query, rows, labels, members, resolved, manifest,
-                  floor_stats, residue=residue)
+                  floor_stats, residue=residue, fmt=format_for(args.out))
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(page)
     kinds = classify_arms(members)

@@ -2,6 +2,8 @@ import os
 import re
 import sys
 
+import pytest
+
 HERE = os.path.dirname(__file__)
 sys.path.insert(0, os.path.join(HERE, ".."))
 
@@ -514,3 +516,65 @@ def test_residue_rows_are_ordered_by_downloads_too():
     page = bake.render("q", [], {}, {}, {}, _MANIFEST(0, arms=[]),
                        {"kept": 0, "dropped": 0, "by_reason": {}}, residue=residue)
     assert page.index("zzz/res") < page.index("aaa/res")
+
+
+def _both_formats(**kw):
+    common = dict(query="q", labels={}, members={}, resolved={},
+                  manifest=_MANIFEST(0, arms=[]),
+                  floor_stats={"kept": 0, "dropped": 0, "by_reason": {}}, rows=[])
+    common.update(kw)
+    return (bake.render(fmt="html", **common), bake.render(fmt="md", **common))
+
+
+def test_format_for_picks_by_extension_and_refuses_anything_else():
+    assert bake.format_for("report.html") == "html"
+    assert bake.format_for("/tmp/report.MD") == "md"
+    # silently baking a page for someone who asked for markdown wastes the run
+    with pytest.raises(SystemExit):
+        bake.format_for("report.txt")
+
+
+def test_markdown_carries_no_page_scaffolding_and_uses_a_pipe_table():
+    rows = [{"id": "a/1", "downloads": 9, "likes": 1, "createdAt": "2026-05-01"}]
+    _html, md = _both_formats(
+        rows=rows, labels={"a/1": {"label": "origin", "why": "reference"}},
+        members={"arm": {"a/1"}},
+        resolved={"a/1": {"relation": None, "parents": [], "resolved": False}},
+        manifest=_MANIFEST(1))
+    assert "<html" not in md.lower() and "<style" not in md.lower()
+    assert md.startswith("# hf: q")
+    assert "| id | label | dl 30d |" in md
+    assert "[a/1](https://huggingface.co/a/1)" in md
+
+
+def test_neither_format_can_show_a_row_the_other_does_not():
+    # the whole point of one computed block list: a reader who picks markdown
+    # must not be given a smaller pool than a reader who picks the page
+    rows = [{"id": "a/1", "downloads": 900, "likes": 3, "createdAt": "2026-05-01"},
+            {"id": "b/2", "downloads": 4, "likes": 0, "createdAt": "2026-05-02"},
+            {"id": "c/3", "downloads": 70, "likes": 1, "createdAt": "2026-05-03"}]
+    labels = {r["id"]: {"label": "origin", "why": "why line"} for r in rows}
+    resolved = {"a/1": {"relation": "finetune", "parents": ["p/P"], "resolved": True},
+                "b/2": {"relation": "quantized", "parents": ["p/P"], "resolved": True},
+                "c/3": {"relation": None, "parents": [], "resolved": False}}
+    residue = [{"id": "r/9", "downloads": 1, "likes": 0, "createdAt": "2026-05-04"}]
+    page, md = _both_formats(rows=rows, labels=labels,
+                             members={"arm": {"a/1", "b/2", "c/3"}},
+                             resolved=resolved, manifest=_MANIFEST(3), residue=residue)
+    in_html = set(re.findall(r"https://huggingface\.co/([^'\)]+)", page))
+    in_md = set(re.findall(r"https://huggingface\.co/([^'\)]+)", md))
+    assert in_html == in_md == {"a/1", "b/2", "c/3", "r/9"}
+
+
+def test_markdown_escapes_a_pipe_in_a_why_line():
+    # a why line is written by an executor and can hold anything
+    rows = [{"id": "a/1", "downloads": 9, "likes": 0, "createdAt": "2026-05-01"}]
+    _page, md = _both_formats(
+        rows=rows, labels={"a/1": {"label": "origin", "why": "a|b split"}},
+        members={"arm": {"a/1"}},
+        resolved={"a/1": {"relation": None, "parents": [], "resolved": False}},
+        manifest=_MANIFEST(1))
+    row = next(l for l in md.splitlines() if l.startswith("| [a/1]"))
+    # 7 columns means 8 unescaped delimiters; the escaped one must not count
+    assert len(re.findall(r"(?<!\\)\|", row)) == 8
+    assert r"a\|b split" in row
