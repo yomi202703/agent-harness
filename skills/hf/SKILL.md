@@ -1,3 +1,9 @@
+---
+name: hf
+description: >-
+  Find models on the HuggingFace Hub for a stated purpose, and hand back one folded page rather than a ranked list. Full-text search over model cards saturates at 1000 and cannot be paged past it, so it is mined for the tags the community actually writes; those tags, plus arxiv paper-id tags as a second orthogonal instrument, are walked to exhaustion on the enumerable endpoint. Per-arm exhaustion is proved and said so; topical coverage is never claimed, because the arms are voluntary strings rather than a partition. Nothing is dropped for being off-topic: rows are labelled and folded by upstream lineage, and only what is measurably dead or stale is cut, offline, so the line can move without refetching. One approval stop, on the arms. Fires when the owner wants candidates for a capability (「こういうことができるモデル探して」, "what is out there for X"). Not for looking up one model already known by name (fetch it directly), and not for papers (use arxiv).
+---
+
 # hf
 
 Find models on the HuggingFace Hub for a stated purpose. Two orthogonal

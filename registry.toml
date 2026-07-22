@@ -64,6 +64,10 @@ targets = ["claude", "codex"]
 source = "skills/harvest-gh"
 targets = ["claude", "codex"]
 
+[skills.hf]
+source = "skills/hf"
+targets = ["claude", "codex"]
+
 [skills.matlab-editor]
 source = "skills/matlab-editor"
 targets = ["claude", "codex"]
