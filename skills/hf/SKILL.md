@@ -126,16 +126,16 @@ how much of the drop was actually staleness.
 
 `label.py split` writes `batches/batch-000.json`, `batch-001.json` and so on,
 plus `batches/cached.json`. Label each batch against `label-prompt.md` in turn,
-then concatenate the batch results TOGETHER WITH `cached.json` into
+then concatenate the batch results together with `cached.json` into
 `labels.json`, a single JSON list of objects each carrying `id`, `label` and
 `why`. `check` reads that file, and it is the only thing standing between a
 batch quietly returning 80 rows for 100 and a page that looks fine; it counts
 cached rows too, so forgetting `cached.json` fails there rather than silently.
 
-Labelling is what this skill actually spends. The first live run judged 852
-rows, more than every request it made put together, so `--cache` reuses a
-label whenever the artifact has not moved: the key is the repository id plus
-its `lastModified`, and a moved timestamp sends that row back into a batch. Run
+Labelling is what this skill actually spends, by more than the requests do, so
+`--cache` reuses a label whenever the artifact has not moved: the key is the
+repository id plus its `lastModified`, and a moved timestamp sends that row
+back into a batch. Run
 `learn` after `check` passes, never before, so a labelling that did not cover
 its input cannot poison the store. The cache lives outside every vault, since
 it is the one thing a run leaves for the next one.

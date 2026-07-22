@@ -53,9 +53,8 @@ agent, so nothing checks the file against what was actually passed.
 Append-only, one JSON object per line, `{id, lastModified, label, why}`, last
 line for an id winning. It is the one thing a run leaves for the next one, so
 it does not belong to any single vault. Labelling is what this skill actually
-spends: the first live run judged 852 rows, more than every request it made
-put together, and a second run over the same pool now sends nothing to an
-executor at all.
+spends, by more than the requests do, and a second run over a pool this store
+already covers sends nothing to an executor at all.
 
 `lastModified` is the whole staleness rule. An artifact that has not been
 touched is the same artifact, and its label was never about the search that

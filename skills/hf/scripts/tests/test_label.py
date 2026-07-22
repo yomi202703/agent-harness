@@ -1,4 +1,5 @@
 import argparse
+import inspect
 import json
 import os
 import sys
@@ -185,11 +186,15 @@ def test_why_is_accepted_exactly_at_the_minimum_and_rejected_one_short():
 
 
 def test_the_prompt_takes_no_query_because_a_label_is_not_about_the_search():
-    # the cache below is only sound while a label answers what an artifact is,
-    # never whether it fits a want; a want in the prompt gets acted on
-    text = label.build_prompt()
-    assert "{" not in text.replace('[{"id"', "").replace('"}]', "")
-    assert "not shown" in text
+    # the cache is only sound while a label answers what an artifact is, never
+    # whether it fits a want; a want in the prompt gets acted on. Assert the
+    # property itself: an earlier version of this test checked for stray braces
+    # and one phrase, and a prompt with the want spliced back in passed both.
+    assert not inspect.signature(label.build_prompt).parameters
+    assert "{query}" not in label.PROMPT
+    text = label.build_prompt().lower()
+    for phrase in ("looking for", "the owner wants", "the want", "the search is"):
+        assert phrase not in text, "the want is back in the prompt: %r" % phrase
 
 
 def _rec(id_, stamp="2026-05-01T00:00:00.000Z", **extra):
@@ -264,3 +269,24 @@ def test_learn_then_split_closes_the_loop(tmp_path):
     assert not os.path.exists(tmp_path / "b2" / "batch-000.json")
     reused = json.load(open(tmp_path / "b2" / "cached.json"))
     assert {e["id"] for e in reused} == {"a/1", "b/2"}
+
+
+def test_a_cache_line_missing_what_partition_reads_is_skipped_not_admitted(tmp_path):
+    # load_cache used to validate id and label only, so a line without `why`
+    # was admitted and partition raised KeyError one call later, which is the
+    # run-ending failure the loader's own docstring promises against
+    cache = tmp_path / "c.jsonl"
+    cache.write_text("\n".join(json.dumps(e) for e in [
+        {"id": "no-why/1", "lastModified": "2026-05-01T00:00:00", "label": "origin"},
+        {"id": "short-why/2", "lastModified": "2026-05-01T00:00:00",
+         "label": "origin", "why": "ok"},
+        {"id": "no-stamp/3", "label": "origin", "why": "reference checkpoint"},
+        {"id": "good/4", "lastModified": "2026-05-01T00:00:00",
+         "label": "origin", "why": "reference checkpoint"},
+    ]) + "\n")
+    loaded = label.load_cache(str(cache))
+    assert set(loaded) == {"good/4"}
+    records = [_rec(i) for i in ("no-why/1", "short-why/2", "no-stamp/3", "good/4")]
+    fresh, reused = label.partition(records, loaded)
+    assert [r["id"] for r in fresh] == ["no-why/1", "short-why/2", "no-stamp/3"]
+    assert [r["id"] for r in reused] == ["good/4"]

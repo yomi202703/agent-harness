@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Walk each approved arm to exhaustion and record exactly what that proves.
 
-    enumerate.py sweep --arms arms.json --out recs.json --manifest manifest.json
+    enumerate.py sweep --arms arms.json --live live.json --out recs.json \
+        --manifest manifest.json
     enumerate.py lineage recs.json --out lineage.json
 
 The cursor running out proves that this arm is complete. It does not prove that

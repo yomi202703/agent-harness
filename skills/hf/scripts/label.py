@@ -130,6 +130,11 @@ def cache_key(record):
 def load_cache(path):
     """id -> entry, last line wins. A missing or unreadable line is skipped, not
     fatal: a corrupt cache must cost re-labelling, never the run.
+
+    An entry is admitted only when it carries everything `partition` will read
+    back out and everything `check` will later demand of it. Validating fewer
+    fields than that turns a truncated line into a KeyError one call later,
+    which is the same run-ending failure this docstring promises against.
     """
     out = {}
     if not path or not os.path.exists(path):
@@ -143,8 +148,13 @@ def load_cache(path):
                 entry = json.loads(line)
             except ValueError:
                 continue
-            if entry.get("id") and entry.get("label") in LABELS:
-                out[entry["id"]] = entry
+            if not entry.get("id") or entry.get("label") not in LABELS:
+                continue
+            if len(str(entry.get("why") or "").strip()) < WHY_MIN:
+                continue
+            if not str(entry.get("lastModified") or "").strip():
+                continue
+            out[entry["id"]] = entry
     return out
 
 

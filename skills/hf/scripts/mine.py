@@ -2,8 +2,8 @@
 """Mine the community's tag vocabulary out of README full-text search.
 
     mine.py harvest "QUERY" --want 500 --out mined.json
-    mine.py sheet mined.json --out approval.md          (Task 3)
-    mine.py residue mined.json recs.json --out residue.json     (Task 9)
+    mine.py sheet mined.json --out approval.md --live-out live.json
+    mine.py residue mined.json recs.json --out residue.json
 
 Full-text search is the only instrument that reads model cards, and it is not
 an enumerable one: `estimatedTotalHits` saturates at exactly 1000 and skip=1000
