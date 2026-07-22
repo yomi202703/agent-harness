@@ -20,6 +20,14 @@ An arm that comes back empty is a hard stop: a typo'd tag returns HTTP 200 with
 an empty array, so it reads as "nothing does this" instead of as a mistake. That
 guard is weak on its own, though, because a case variant returns nonzero-but-
 wrong; the neighbourhood probe in mine.py is the real defence.
+
+A record is stored as the first arm that returned it saw it: later arms that
+return the same model id contribute only their tag to `_arms`, and no field on
+the stored row is ever refreshed or merged with the later copy. Each arm's
+`unique` count is likewise a property of arm order, not of the tag alone: it
+counts only the records not already produced by an earlier arm in the list, so
+reordering `arms.json` changes every `unique` figure even though the underlying
+data did not.
 """
 import argparse
 import json
@@ -54,7 +62,8 @@ def sweep(tags, fetch=None):
         for row in rows:
             rid = row["id"]
             kept = records.setdefault(rid, dict(row, _arms=[]))
-            kept["_arms"].append(tag)
+            if tag not in kept["_arms"]:
+                kept["_arms"].append(tag)
             created = row.get("createdAt") or ""
             if created > watermark:
                 watermark = created

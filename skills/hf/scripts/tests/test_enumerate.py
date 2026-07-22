@@ -17,7 +17,7 @@ def _fetcher(by_tag):
     def fake(url):
         # hfapi.models_url percent-encodes the filter value (":" -> "%3A"),
         # so arxiv: arms must be unquoted before the by_tag lookup.
-        tag = urllib.parse.unquote(url.split("filter=")[1].split("&")[0])
+        tag = urllib.parse.unquote_plus(url.split("filter=")[1].split("&")[0])
         return by_tag[tag], {}
     return fake
 
@@ -69,6 +69,30 @@ def test_sweep_flags_a_run_that_used_only_one_instrument():
         ["eagle3", "arxiv:2503.01840"], fetch=_fetcher(by_tag))
     assert man["single_instrument"] is False
     assert man["classes"] == {"tag": 1, "arxiv": 1}
+
+
+def test_sweep_unique_is_a_function_of_arm_order_not_of_the_tag():
+    # Same two overlapping arms, swept in both orders. "unique" counts only
+    # records not already produced by an earlier arm in the list, so the two
+    # arms' unique figures must swap when the order swaps -- while gross and
+    # union, which do not depend on order, stay the same. If unique were
+    # computed per-tag (e.g. "records this tag alone would have produced"),
+    # both arms would keep the same unique figure in both orders and this
+    # assertion would fail.
+    by_tag = {
+        "eagle3": [_rec("a/1", "2026-05-01T00:00:00.000Z"),
+                   _rec("a/2", "2026-06-01T00:00:00.000Z")],
+        "dflash": [_rec("a/2", "2026-06-01T00:00:00.000Z"),
+                   _rec("a/3", "2026-07-01T00:00:00.000Z")],
+    }
+    _recs1, man1 = enumerate_mod.sweep(["eagle3", "dflash"], fetch=_fetcher(by_tag))
+    _recs2, man2 = enumerate_mod.sweep(["dflash", "eagle3"], fetch=_fetcher(by_tag))
+    arms1 = {a["tag"]: a for a in man1["arms"]}
+    arms2 = {a["tag"]: a for a in man2["arms"]}
+    assert arms1["eagle3"]["unique"] == 2 and arms1["dflash"]["unique"] == 1
+    assert arms2["dflash"]["unique"] == 2 and arms2["eagle3"]["unique"] == 1
+    assert man1["gross"] == man2["gross"] == 4
+    assert man1["union"] == man2["union"] == 3
 
 
 def test_sweep_keeps_arm_membership_on_each_record():
