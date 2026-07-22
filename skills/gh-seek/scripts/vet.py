@@ -11,9 +11,13 @@ Signal EXTRACTION is not duplicated here: every pure signal function
 (fork_ratio, description_url_only, typosquat_distance, bulk_history,
 apply_op) and the network-backed per-repo extractor (extract_repo, with
 its cached_get etiquette) are imported from vet_ab.py, the single source.
-This module owns only the gate: parsing it, evaluating a row against it,
-and rendering a verdict with reasons (vet_ab keeps the sweep, vet keeps
-the gate -- see vet_ab.py's own docstring).
+Per-clause gate evaluation (the AND/None-propagation semantics of a
+combine_with clause) is ALSO not re-derived here: vet_ab.clause_flag is
+the one place that logic lives, used by both vet_ab.evaluate_gate (the
+sweep) and this module's build_verdict (the gate). This module owns only
+the gate: parsing it, walking clause_flag's per-clause verdicts to render
+"reasons" and "tripped", and applying advisory marking (vet_ab keeps the
+sweep, vet keeps the gate -- see vet_ab.py's own docstring).
 
 Cost model (read this before wiring gh-pulse's bulk feed to `batch`):
 
@@ -33,19 +37,32 @@ Cost model (read this before wiring gh-pulse's bulk feed to `batch`):
   affordable for the batch size in hand; gh-pulse's bulk feed use is
   expected to stay item-only (no --deep) to keep it cheap.
 
+  RULING: --deep does not merely ADD those five deep-only signals -- it
+  refreshes EVERY signal vet_ab.extract_repo recomputes from the live API
+  (stars, repo_age_days, stars_per_day, fork_ratio, description_url_only,
+  typosquat_distance included), overwriting whatever extract_offline_signals
+  already derived from the (possibly stale) search item. This is
+  deliberate: a fresh live GET is more current than a cached search-result
+  item, and --deep is explicitly the "pay for freshness" path. A caller
+  that wants the item's original offline values preserved alongside a
+  deep re-check should not rely on --deep for that; it will not see them.
+
   `one <owner/name>` always goes deep (a single live extract_repo call),
   since it exists for one-off interactive lookups, not bulk feed use.
 
 Subcommands:
-  batch  repos.json --out vetted.json [--deep]
+  batch  repos.json --out vetted.json [--deep] [--popular popular.json]
          repos.json is a raw GitHub search-result payload: either a bare
          list of search items, or a dict with an "items" key (the shape
          GitHub's own /search/repositories response uses). Writes
          vetted.json: a list of
          {"full_name", "verdict": "pass"|"drop", "reasons": [...],
-          "signals": {...}} -- nothing is ever dropped from the output
-         list itself; a "drop" verdict always carries its reasons, never
-         a silent removal.
+          "tripped": [...], "signals": {...}} -- nothing is ever dropped
+         from the output list itself; a "drop" verdict always carries its
+         reasons, never a silent removal. "tripped" is the machine-stable
+         list of signal names that fired (e.g. ["stars"], [] on a pass) --
+         for a histogram-by-signal consumer, use this, not "reasons"
+         (free text meant for a human/log, not for parsing).
   one    <owner/name>
          Live single-repo lookup via vet_ab.extract_repo (full deep
          signal set, cached under _dev/vet-cache/ -- separate from
@@ -165,17 +182,6 @@ def load_popular_entries(popular_path=None):
 # Gate evaluation + verdict rendering (Step 2, the part vet.py owns)
 # =========================================================================
 
-def _clause_flag(row, clause):
-    v = row.get(clause["signal"])
-    flag = vet_ab.apply_op(v, clause["op"], clause["value"])
-    combine = clause.get("combine_with")
-    if combine is not None:
-        cv = row.get(combine["signal"])
-        cflag = vet_ab.apply_op(cv, combine["op"], combine["value"])
-        flag = None if (flag is None or cflag is None) else (flag and cflag)
-    return flag, v
-
-
 def _clause_reason(clause, value):
     text = f"{clause['signal']} {clause['op']} {clause['value']} (value={value!r})"
     combine = clause.get("combine_with")
@@ -192,26 +198,35 @@ def build_verdict(full_name, row, gate=None, advisory_only=None, advisory_reason
     every tripped clause; when advisory_only is set, every dropped row also
     carries "advisory: <advisory_reason>" alongside the signal reasons, so
     no downstream consumer can mistake an advisory drop for a
-    strongly-grounded one."""
+    strongly-grounded one.
+
+    Per-clause evaluation delegates to vet_ab.clause_flag (the single
+    source for a clause's AND/None-propagation semantics, shared with
+    vet_ab.evaluate_gate) -- this function only renders human reasons and
+    the machine-stable "tripped" signal-name list on top of that."""
     gate = GATE if gate is None else gate
     advisory_only = ADVISORY_ONLY if advisory_only is None else advisory_only
     advisory_reason = ADVISORY_REASON if advisory_reason is None else advisory_reason
 
-    tripped = []
+    tripped_reasons = []
+    tripped_signals = []
     for clause in gate:
-        flag, value = _clause_flag(row, clause)
+        flag, value = vet_ab.clause_flag(row, clause)
         if flag:
-            tripped.append(_clause_reason(clause, value))
+            tripped_reasons.append(_clause_reason(clause, value))
+            if clause["signal"] not in tripped_signals:
+                tripped_signals.append(clause["signal"])
 
-    verdict = "drop" if tripped else "pass"
-    reasons = list(tripped)
-    if tripped and advisory_only:
+    verdict = "drop" if tripped_reasons else "pass"
+    reasons = list(tripped_reasons)
+    if tripped_reasons and advisory_only:
         reasons.append(f"advisory: {advisory_reason}")
 
     return {
         "full_name": full_name,
         "verdict": verdict,
         "reasons": reasons,
+        "tripped": tripped_signals,
         "signals": {k: v for k, v in row.items() if k != "full_name"},
     }
 
@@ -285,6 +300,11 @@ def main():
                           help="also fetch owner/contributors/releases/commits/tree "
                                "per repo (one extra REST call per repo, plus one per "
                                "distinct owner) -- costly for a bulk feed, off by default")
+    batch_p.add_argument("--popular", default=None,
+                          help="path to a cached popular-names list (default: "
+                               "vet_ab's own _dev/measure/popular.json); typosquat_distance "
+                               "is unscorable if this cache is absent -- batch never "
+                               "fetches it fresh")
 
     one_p = sub.add_parser("one", help="vet a single live repo")
     one_p.add_argument("full_name", help="owner/name")
@@ -292,7 +312,8 @@ def main():
     args = ap.parse_args()
 
     if args.cmd == "batch":
-        results = batch(args.repos_json, out_path=args.out, deep=args.deep)
+        results = batch(args.repos_json, out_path=args.out, deep=args.deep,
+                         popular_path=args.popular)
         n_drop = sum(1 for r in results if r["verdict"] == "drop")
         print(f"[vet] {len(results)} items -> {n_drop} drop, "
               f"{len(results) - n_drop} pass -> {args.out}")

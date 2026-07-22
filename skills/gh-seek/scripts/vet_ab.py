@@ -150,24 +150,36 @@ def apply_op(value, op, threshold):
     raise ValueError(f"unknown op {op!r}")
 
 
+def clause_flag(row, clause):
+    """Evaluate ONE gate clause against `row`. Returns (flag, value): flag
+    is True/False/None (None = unscorable) and value is the row's raw
+    value for clause['signal'] (the primary signal, useful to callers that
+    render a human reason against the tripped clause, e.g. vet.py). A
+    combine_with sub-condition AND's another signal in; either side
+    unscorable makes the whole clause unscorable (None), never a silent
+    False. This is the single-clause primitive both evaluate_gate below
+    and vet.py's gate application are built on -- AND/None-propagation
+    semantics for one clause live here and only here."""
+    v = row.get(clause["signal"])
+    flag = apply_op(v, clause["op"], clause["value"])
+    combine = clause.get("combine_with")
+    if combine is not None:
+        cv = row.get(combine["signal"])
+        cflag = apply_op(cv, combine["op"], combine["value"])
+        flag = None if (flag is None or cflag is None) else (flag and cflag)
+    return flag, v
+
+
 def evaluate_gate(row, gate):
-    """OR across clauses; each clause with a combine_with is AND'd against
-    that sub-condition. A row is unscorable (None) only if every clause is
-    unscorable; a single scored-False clause plus unscorable ones still
-    yields a definite False, not None."""
+    """OR across clauses (each clause itself evaluated by clause_flag, so
+    its combine_with AND and None-propagation are not re-derived here). A
+    row is unscorable (None) only if every clause is unscorable; a single
+    scored-False clause plus unscorable ones still yields a definite
+    False, not None."""
     saw_scored = False
     flagged_any = False
     for clause in gate:
-        v = row.get(clause["signal"])
-        flag = apply_op(v, clause["op"], clause["value"])
-        combine = clause.get("combine_with")
-        if combine is not None:
-            cv = row.get(combine["signal"])
-            cflag = apply_op(cv, combine["op"], combine["value"])
-            if flag is None or cflag is None:
-                flag = None
-            else:
-                flag = flag and cflag
+        flag, _value = clause_flag(row, clause)
         if flag is not None:
             saw_scored = True
             if flag:
