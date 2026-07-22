@@ -37,9 +37,12 @@ gets a label and stays on the page.
 ## Labels
 
 - `origin`: the repository publishing the method or the trained artifact itself,
-  by the group that made it
+  by the group that made it; a method's own reference checkpoint keeps this
+  label even when it is trained on top of someone else's base model, because
+  this grouping exists to answer where a method came from
 - `derived`: trained or adapted from something else and adding weights of its own
-  (fine-tune, draft head, adapter, distillation)
+  (fine-tune, draft head, adapter, distillation), by someone other than the
+  method's own authors
 - `requant`: the same artifact repackaged in another precision or format (GGUF,
   AWQ, MLX, FP8, exl2) without new training
 - `eval-only`: benchmark results, configs, or evaluation harnesses with no usable
@@ -50,8 +53,8 @@ gets a label and stays on the page.
 
 - Exactly one label per record, for every record. Returning fewer records than
   you were given is the one failure that matters here.
-- `why` is one sentence naming the evidence you used. Twelve characters of
-  "looks fine" will be rejected.
+- `why` is one sentence naming the evidence you used. Fewer than {why_min}
+  characters of "looks fine" will be rejected.
 - Off-topic is not a label. A vision-language model that landed in the pool by a
   tag collision still gets its real label, and the page will show it.
 
@@ -68,10 +71,12 @@ class CoverageError(Exception):
 
 
 def build_prompt(query):
-    return PROMPT.format(query=query)
+    return PROMPT.format(query=query, why_min=WHY_MIN)
 
 
 def split_batches(records, size):
+    if size <= 0:
+        raise ValueError("batch size must be a positive integer, got %r" % (size,))
     return [records[i:i + size] for i in range(0, len(records), size)]
 
 
@@ -81,7 +86,15 @@ def check(records, labels):
     wanted_set = set(wanted)
     seen = {}
     problems = []
+    seen_wanted = set()
+    for rid in wanted:
+        if rid in seen_wanted:
+            problems.append("%s: duplicated in records input" % rid)
+        seen_wanted.add(rid)
     for entry in labels:
+        if not isinstance(entry, dict):
+            problems.append("labelled entry is not an object: %r" % (entry,))
+            continue
         rid = entry.get("id")
         if rid not in wanted_set:
             problems.append("%s: labelled but never sent" % rid)
