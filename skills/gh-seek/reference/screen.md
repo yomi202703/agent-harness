@@ -5,7 +5,7 @@ Lineage: this file is the port of `skills/harvest/reference/re-core.md`'s
 semantics, the malicious-verdict deliverable) into gh-seek. harvest is
 slated for retirement; this file is the permanent home for that content
 from here on, not a summary of it. What harvest lacked and this file adds:
-`scripts/inspect.py` automates tier-1 evidence collection so the reading
+`scripts/screen.py` automates tier-1 evidence collection so the reading
 agent is not doing the payload/lifecycle/grep walk by hand every time.
 
 ## Why this exists
@@ -46,7 +46,7 @@ something else), so nothing substitutes for them:
    the file.
 3. Hidden-execution grep, whole tree. Concealment is the signal:
    legitimate code has no reason to hide a spawn, discard its stdio, or
-   swallow its errors. The authoritative pattern list `inspect.py`
+   swallow its errors. The authoritative pattern list `screen.py`
    implements verbatim is below; it is a machine-checkable subset of this
    broader concealment principle, not the whole of it -- an agent doing a
    manual tier-1 read still watches for the wider family (bare
@@ -114,9 +114,9 @@ license running it. `git clone` of a candidate repo is forbidden in every
 gh-seek task regardless of verdict (see global-constraints.md); tarball
 inspection stays read-only evidence collection, full stop.
 
-## inspect.py: automating tier-1 evidence collection
+## screen.py: automating tier-1 evidence collection
 
-`scripts/inspect.py` collects tier-1 evidence mechanically so the reading
+`scripts/screen.py` collects tier-1 evidence mechanically so the reading
 agent starts from flagged facts instead of a blank tree walk. It never
 assigns MALICIOUS/SUSPECT/CLEAR -- that verdict is the reading agent's
 call, made from `flags.json` plus a look at the tree itself, exactly as
@@ -142,10 +142,10 @@ Safety invariants (absolute, not configurable by a flag):
 
 Interface:
 
-- `inspect.py fetch <owner/name> --dest <dir> [--ref <ref>]` -- fetches
+- `screen.py fetch <owner/name> --dest <dir> [--ref <ref>]` -- fetches
   the repo tarball via `/repos/{owner}/{repo}/tarball` (ghapi's token and
   rate-limit etiquette) and extracts it read-only into `--dest`.
-- `inspect.py flags <dir> --out flags.json` -- walks the extracted tree
+- `screen.py flags <dir> --out flags.json` -- walks the extracted tree
   and writes:
 
   ```
@@ -168,9 +168,9 @@ What `flags` covers, mapped to the tier-1 checks above:
   lines inside markdown.
 - hidden_exec: grep, case-insensitive, over every non-binary file in the
   tree, for the authoritative pattern list below. This is the single
-  source of truth for the grep list; `inspect.py`'s `HIDDEN_EXEC_PATTERNS`
+  source of truth for the grep list; `screen.py`'s `HIDDEN_EXEC_PATTERNS`
   constant is generated from and tested against this exact fence
-  (`_dev/tests/test_inspect.py`'s sync test fails if the two drift apart):
+  (`_dev/tests/test_screen.py`'s sync test fails if the two drift apart):
 
   ```hidden-exec-patterns
   powershell -enc

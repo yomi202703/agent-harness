@@ -5,6 +5,18 @@ This module never emits a verdict. MALICIOUS / SUSPECT / CLEAR is the
 reading agent's call, made from this script's output plus a look at the
 tree itself -- see screen.md's "What the agent still has to do" section.
 
+Named screen.py (not inspect.py, its original name during development):
+`inspect` is a stdlib module, and having a same-named file sitting in
+this scripts/ directory shadowed it for every sibling script invoked from
+here -- Python auto-prepends a script's own directory to sys.path[0], so
+any of these scripts' subprocess runs (e.g. probe.py via argparse, which
+lazily imports the real `inspect` through `_colorize`/`dataclasses` the
+first time an ArgumentParser is constructed on Python 3.14) would resolve
+`import inspect` to the wrong file and crash before writing output. A
+per-file sys.modules workaround only protects the file carrying it, not
+its siblings in the same directory, so the fix is the rename, not more
+import-time patching.
+
 Subcommands:
   fetch <owner/name> --dest <dir> [--ref <ref>]
       Downloads the repo tarball via GitHub's
@@ -35,63 +47,24 @@ Safety invariants (absolute):
     a clear error -- a tarball that trips a cap is itself evidence worth
     flagging to the owner, not something to silently truncate and move
     past.
-
-Module-naming note: this file is named inspect.py, which shadows the
-stdlib `inspect` module by name. Two distinct risks follow, both handled
-below:
-
-  1. Run directly (`python3 inspect.py ...`): the interpreter auto-
-     inserts this file's own directory at sys.path[0] before any of our
-     code runs. Python 3.14's argparse lazily imports the real `inspect`
-     module (via `_colorize`/`dataclasses`) the first time an
-     ArgumentParser is constructed -- if that first `import inspect`
-     anywhere in the process resolves to THIS file instead of the
-     stdlib, argparse crashes with an AttributeError. Fixed below by
-     force-caching the real stdlib module into sys.modules before
-     anything else runs, with our own directory temporarily off the
-     path for that one import.
-  2. Imported by name from another process (e.g. a test suite) that
-     also needs the real stdlib module: see _dev/tests/test_inspect.py's
-     module docstring for how the test suite avoids that trap
-     (spec_from_file_location under a distinct sys.modules key, never a
-     bare `import inspect`).
 """
-import os
-import sys
-
-# Must run before argparse (or anything else) can trigger the lazy
-# `import inspect` described above. Scrub any sys.path entry that
-# resolves to this file's own directory, import the real stdlib
-# `inspect` while it is absent so it lands in sys.modules under its own
-# name, then restore the entry so our own `import ghapi` below still
-# works. Once cached, every later `import inspect` in this process --
-# ours or the stdlib's -- hits the sys.modules cache and never
-# re-resolves from sys.path.
-_here = os.path.dirname(os.path.abspath(__file__))
-_removed_path_entries = [p for p in sys.path if os.path.abspath(p or ".") == _here]
-for p in _removed_path_entries:
-    sys.path.remove(p)
-import inspect as _stdlib_inspect  # noqa: F401  (force real stdlib module into sys.modules)
-for p in _removed_path_entries:
-    sys.path.insert(0, p)
-del _removed_path_entries
-
 import argparse
 import io
 import json
+import os
 import re
+import sys
 import tarfile
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-# inspect.py needs to `import ghapi` from its own directory regardless of
+# screen.py needs to `import ghapi` from its own directory regardless of
 # how it is invoked (direct script run, or loaded by path from a test).
 # This insert is scoped to making that one import work and never touches
-# a name ("ghapi") that collides with anything in the stdlib.
-if _here not in sys.path:
-    sys.path.insert(0, _here)
+# a stdlib name.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ghapi  # noqa: E402
 
 
@@ -247,7 +220,7 @@ LIFECYCLE_SCRIPT_KEYS = {
 
 # Authoritative hidden-execution grep list -- must stay identical to the
 # ```hidden-exec-patterns``` fence in reference/screen.md.
-# _dev/tests/test_inspect.py's sync test fails if the two drift apart.
+# _dev/tests/test_screen.py's sync test fails if the two drift apart.
 # kind "literal": case-insensitive substring match.
 # kind "curl_pipe_shell": curl/wget output piped into a shell on the same
 #   line -- a regex, since "curl|sh" is shorthand for the pattern family,
