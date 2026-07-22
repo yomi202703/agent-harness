@@ -33,6 +33,7 @@ CACHE_DIR = MEASURE_DIR / "ab-cache"
 POPULAR_PATH = MEASURE_DIR / "popular.json"
 BENCH_PATH = MEASURE_DIR / "bench.json"
 SIGNALS_PATH = MEASURE_DIR / "ab-signals.json"
+DOMAIN_AB_PATH = MEASURE_DIR / "domain-ab.json"
 
 BINARY_EXTS = {".exe", ".dll", ".msi", ".scr", ".bat", ".apk"}
 POPULAR_N = 1000
@@ -119,6 +120,16 @@ def bulk_history(commit_count, file_count, truncated, commit_threshold=3, file_t
     if truncated:
         return commit_count <= commit_threshold
     return commit_count <= commit_threshold and file_count > file_threshold
+
+
+def median(values):
+    """None-safe median, used for the domain A/B distribution comparison."""
+    vals = sorted(v for v in values if v is not None)
+    n = len(vals)
+    if n == 0:
+        return None
+    mid = n // 2
+    return vals[mid] if n % 2 else (vals[mid - 1] + vals[mid]) / 2
 
 
 def apply_op(value, op, threshold):
@@ -465,20 +476,49 @@ def sweep_all(good_rows, bad_rows):
     return {s: sweep_signal(good_rows, bad_rows, s) for s in SIGNAL_NAMES}
 
 
+def conservativeness(op, value):
+    """Lower = less aggressive (flags fewer rows as the threshold moves
+    toward the permissive end of its sweep direction). For a "<"/"<=" op a
+    SMALLER threshold flags fewer rows (more conservative); for a ">"/">="
+    op a LARGER threshold flags fewer rows (more conservative) -- negate so
+    ascending sort on this key always puts the least-aggressive threshold
+    first regardless of direction. Boolean ("==") signals have no threshold
+    to rank; treated as a flat tie (0)."""
+    if isinstance(value, bool) or op == "==":
+        return 0
+    if op in ("<", "<="):
+        return value
+    if op in (">", ">="):
+        return -value
+    raise ValueError(f"unknown op {op!r}")
+
+
 def pick_best_single(sweep_rows):
-    """Selection rule fixed in advance: smallest (fewest scorable rows
-    needed, i.e. most conservative threshold) gate meeting bad-recall>=0.85
-    at good-fpr<=0.05; else max bad-recall under the fpr cap."""
+    """Selection rule fixed in advance: among thresholds that already meet
+    bad-recall>=0.85 at good-fpr<=0.05, prefer the LEAST aggressive (most
+    conservative) one, not the one with the highest recall -- a more
+    aggressive threshold that clears the same bar by a wider margin is not
+    "better", it is undisclosed extra false-positive risk against any
+    population the benchmark doesn't already contain (see the stars<163 vs
+    stars<15 case in decisions.md). Ties are broken toward the conservative
+    end even in the max-recall fallback path when the target is unreachable.
+
+    Returns (winner_or_None, rejected_alternatives): every other threshold
+    that also met the target, most conservative first, so the sweep
+    narrative can name what was passed over and why."""
     eligible = [r for r in sweep_rows
                 if r["good_fpr"] is not None and r["bad_recall"] is not None
                 and r["good_fpr"] <= GOOD_FPR_CAP]
     if not eligible:
-        return None
+        return None, []
     meeting = [r for r in eligible if r["bad_recall"] >= BAD_RECALL_TARGET]
     if meeting:
-        # smallest gate = the one with the tightest (smallest) good_fpr among winners
-        return min(meeting, key=lambda r: (r["good_fpr"], -r["bad_recall"]))
-    return max(eligible, key=lambda r: r["bad_recall"])
+        meeting_sorted = sorted(meeting, key=lambda r: conservativeness(r["op"], r["value"]))
+        return meeting_sorted[0], meeting_sorted[1:]
+    max_recall = max(r["bad_recall"] for r in eligible)
+    tied = [r for r in eligible if r["bad_recall"] == max_recall]
+    tied_sorted = sorted(tied, key=lambda r: conservativeness(r["op"], r["value"]))
+    return tied_sorted[0], []
 
 
 def format_value(value):
@@ -553,7 +593,9 @@ def build_combinations(good_rows, bad_rows, best_singles):
 
 def choose_gate(good_rows, bad_rows):
     sweep = sweep_all(good_rows, bad_rows)
-    best_singles = {s: pick_best_single(rows) for s, rows in sweep.items()}
+    picked = {s: pick_best_single(rows) for s, rows in sweep.items()}
+    best_singles = {s: winner for s, (winner, _alts) in picked.items()}
+    rejected_alternatives = {s: alts for s, (_winner, alts) in picked.items() if alts}
     combos = build_combinations(good_rows, bad_rows, best_singles)
 
     candidates = []
@@ -586,7 +628,8 @@ def choose_gate(good_rows, bad_rows):
         shortfall = f"no candidate met good-fpr<={GOOD_FPR_CAP} at all"
 
     return {"sweep": sweep, "best_singles": best_singles, "combinations": combos,
-            "winner": winner, "shortfall": shortfall}
+            "winner": winner, "shortfall": shortfall,
+            "rejected_alternatives": rejected_alternatives}
 
 
 # =========================================================================
@@ -602,7 +645,20 @@ def fetch_unrestricted_mid_tier(n=25):
     return [bench._good_entry(i, "mid-tier sample, no topic:llm restriction") for i in picked]
 
 
+def _fpr_of(rows, gate):
+    scored = [evaluate_gate(r, gate) for r in rows]
+    scorable = [s for s in scored if s is not None]
+    return (sum(scorable) / len(scorable) if scorable else None), len(scorable)
+
+
 def domain_ab(signals_data, gate, cache_dir=None, n=25):
+    """The full domain-restriction A/B: fetches a topic:llm-unrestricted
+    mid-tier cohort (same star/age window as bench.json's restricted
+    mid-tier slice), scores it under both the winning gate and the named
+    NONSTARS_REFERENCE_GATE, and compares signal-distribution medians. This
+    is the entire computation cited in api-facts.md/decisions.md and dumped
+    to _dev/measure/domain-ab.json by the `domain-ab` CLI command -- nothing
+    about this comparison lives only in a one-off, uncommitted script."""
     popular = fetch_popular_names()["entries"]
     owner_cache = {}
     restricted_rows = [r for r in signals_data["good"] if r.get("why") == "mid-tier sample"]
@@ -615,19 +671,42 @@ def domain_ab(signals_data, gate, cache_dir=None, n=25):
         row["status"] = "live"
         unrestricted_rows.append(row)
 
-    def fpr_of(rows):
-        scored = [evaluate_gate(r, gate) for r in rows]
-        scorable = [s for s in scored if s is not None]
-        return (sum(scorable) / len(scorable) if scorable else None), len(scorable)
-
-    restricted_fpr, n_restricted = fpr_of(restricted_rows)
-    unrestricted_fpr, n_unrestricted = fpr_of(unrestricted_rows)
+    restricted_fpr, n_restricted = _fpr_of(restricted_rows, gate)
+    unrestricted_fpr, n_unrestricted = _fpr_of(unrestricted_rows, gate)
     delta = (None if restricted_fpr is None or unrestricted_fpr is None
              else unrestricted_fpr - restricted_fpr)
+
+    ns_restricted_fpr, ns_n_restricted = _fpr_of(restricted_rows, NONSTARS_REFERENCE_GATE)
+    ns_unrestricted_fpr, ns_n_unrestricted = _fpr_of(unrestricted_rows, NONSTARS_REFERENCE_GATE)
+    ns_delta = (None if ns_restricted_fpr is None or ns_unrestricted_fpr is None
+                else ns_unrestricted_fpr - ns_restricted_fpr)
+
+    def med(rows, key):
+        return median(r.get(key) for r in rows)
+
     return {
-        "restricted_topic_llm": {"fpr": restricted_fpr, "n": n_restricted},
-        "unrestricted": {"fpr": unrestricted_fpr, "n": n_unrestricted},
-        "delta_fpr_unrestricted_minus_restricted": delta,
+        "computed_at": dt.datetime.now().isoformat(),
+        "gate": gate,
+        "winner_gate_fpr": {
+            "restricted_topic_llm": {"fpr": restricted_fpr, "n": n_restricted},
+            "unrestricted": {"fpr": unrestricted_fpr, "n": n_unrestricted},
+            "delta_fpr_unrestricted_minus_restricted": delta,
+        },
+        "nonstars_gate_fpr": {
+            "restricted_topic_llm": {"fpr": ns_restricted_fpr, "n": ns_n_restricted},
+            "unrestricted": {"fpr": ns_unrestricted_fpr, "n": ns_n_unrestricted},
+            "delta": ns_delta,
+        },
+        "distribution_comparison": {
+            "restricted_median_stars": med(restricted_rows, "stars"),
+            "unrestricted_median_stars": med(unrestricted_rows, "stars"),
+            "restricted_median_owner_age_days": med(restricted_rows, "owner_age_days"),
+            "unrestricted_median_owner_age_days": med(unrestricted_rows, "owner_age_days"),
+            "restricted_median_contributors_leq": med(restricted_rows, "contributors_leq"),
+            "unrestricted_median_contributors_leq": med(unrestricted_rows, "contributors_leq"),
+            "restricted_median_fork_ratio": med(restricted_rows, "fork_ratio"),
+            "unrestricted_median_fork_ratio": med(unrestricted_rows, "fork_ratio"),
+        },
         "unrestricted_rows": unrestricted_rows,
     }
 
@@ -655,6 +734,7 @@ def main():
     dab = sub.add_parser("domain-ab")
     dab.add_argument("signals", nargs="?", default=str(SIGNALS_PATH))
     dab.add_argument("--n", type=int, default=25)
+    dab.add_argument("--out", default=str(DOMAIN_AB_PATH))
 
     args = ap.parse_args()
 
@@ -673,9 +753,10 @@ def main():
         result = choose_gate(data["good"], data["bad"])
         print(format_table(result["sweep"]))
         print("\n### combinations")
-        for c in result["combinations"]:
-            print(f"{c['signals']}: bad_recall={c['bad_recall']} good_fpr={c['good_fpr']} "
-                  f"n_scorable_bad={c['n_scorable_bad']} n_scorable_good={c['n_scorable_good']}")
+        print(format_combinations(result["combinations"]))
+        print("### rejected alternatives (also met the target, more aggressive than the winner)")
+        for s, alts in result["rejected_alternatives"].items():
+            print(f"{s}: {[a['value'] for a in alts]}")
         print("\n### winner")
         print(json.dumps(result["winner"], indent=1))
         if result["shortfall"]:
@@ -687,7 +768,11 @@ def main():
         result_eval = choose_gate(data["good"], data["bad"])
         gate = result_eval["winner"]["gate"]
         result = domain_ab(data, gate, n=args.n)
+        out_path = Path(args.out)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(result, indent=1))
         print(json.dumps({k: v for k, v in result.items() if k != "unrestricted_rows"}, indent=1))
+        print(f"[vet_ab] wrote {out_path}")
         return
 
 

@@ -577,43 +577,66 @@ Two-and-three-signal OR combinations (built from the strongest single
 signals under the fpr cap; also regenerated and diffed by check_facts.py):
 
 ```measured-combinations
-['stars', 'fork_ratio']: bad_recall=1.000 good_fpr=0.040 n_scorable_bad=18 n_scorable_good=50
-['stars', 'fork_ratio', 'contributors_leq']: bad_recall=1.000 good_fpr=0.040 n_scorable_bad=18 n_scorable_good=50
+['stars', 'fork_ratio']: bad_recall=1.000 good_fpr=0.000 n_scorable_bad=18 n_scorable_good=50
+['stars', 'fork_ratio', 'contributors_leq']: bad_recall=1.000 good_fpr=0.000 n_scorable_bad=18 n_scorable_good=50
 ```
 
 Selection rule (fixed before the sweep ran): choose the smallest gate with
 bad-recall >= 0.85 at good-fpr <= 0.05 on scorable rows; else the max-recall
-gate under the fpr cap, shortfall recorded honestly. `stars < 163` alone
-already reaches bad_recall=1.000 at good_fpr=0.000 (18/18 scorable bad rows
-caught, 0/50 good rows misflagged), beating both OR combinations above
-(which add clauses for no recall gain and a worse fpr), so it is the winner
-under the rule as stated.
+gate under the fpr cap, shortfall recorded honestly. Among thresholds that
+already clear that bar, the rule prefers the LEAST aggressive one (the most
+conservative threshold, not the highest recall) -- see the tie-break note
+below and _dev/decisions.md's 2026-07-23 fix-round-1 entry for why.
 
-CAVEAT (read before reusing this gate): `stars < 163` wins mechanically, but
-163 is suspiciously close to the good side's own construction floor -- the
-good benchmark's mid-tier cohort was seeded from `stars:100..1000` (see
+`stars < 15` is the winner: bad_recall=0.944, good_fpr=0.000 (17/18 scorable
+bad rows caught, 0/50 good rows misflagged). Rejected alternatives that also
+cleared the bar, more aggressive and therefore NOT chosen: `stars < 163`
+(bad_recall=1.000, good_fpr=0.000), `stars < 172` (bad_recall=1.000,
+good_fpr=0.020), `stars < 179` (bad_recall=1.000, good_fpr=0.040). The two
+OR combinations above (`[stars, fork_ratio]`, `[stars, fork_ratio,
+contributors_leq]`) also clear the bar (bad_recall=1.000, good_fpr=0.000)
+but lose on gate size (2-3 clauses vs 1), so `stars < 15` alone wins under
+the fixed rule.
+
+Tie-break rationale (why conservative, not max-recall): a more aggressive
+threshold that clears the same bar by a wider recall margin is not "better"
+-- it is undisclosed extra false-positive risk against any population this
+benchmark does not contain (see the CAVEAT below: this whole signal
+generalizes only as far as the benchmark's own star-count construction).
+Preferring the least-aggressive threshold that already meets the target
+keeps the gate as narrow as the evidence requires and forces every more
+aggressive alternative to be named and rejected in the open, rather than
+silently absorbed into "the" answer.
+
+CAVEAT (read before reusing this gate): even at the corrected, more
+conservative `stars < 15`, the underlying population problem is unchanged.
+The good benchmark's mid-tier cohort was seeded from `stars:100..1000` (see
 bench.py `seed_mid_tier`), so the good side contains zero repos below 163
-stars by construction, not by nature. The 18 live-bad repos independently
-happen to sit at 0-15 stars, so recall is real and not itself in question,
-but the good_fpr=0.000 measured here says only "no repo seeded from a
-100-1000-star query has fewer than 163 stars" -- it says nothing about the
-false-positive rate against a brand-new, honest, low-star repo, a population
-this benchmark does not contain. Every non-stars single signal fails the
-good-fpr<=0.05 cap at bad_recall>=0.85 within this benchmark (see the full
-sweep above: owner_age_days, repo_age_days, fork_ratio, contributors_leq,
-commit_count, bulk_history, description_url_only, has_binary_release all top
-out below 0.85 recall inside the cap; typosquat_distance reaches only
-0.016-0.078 recall inside the cap -- the documented negative finding that
-this bad set contains no live malicious typosquat). A named non-stars
-3-clause OR reference gate (`contributors_leq<=1 OR fork_ratio>0.2 OR
-commit_count<11`, `vet_ab.NONSTARS_REFERENCE_GATE`) reaches only
-bad_recall=0.778 at good_fpr=0.200, well short of the target. Do not deploy
-`stars<163` standalone against traffic that can include legitimate low-star
-repos without first measuring against a low-star honest cohort; see
-_dev/decisions.md for the fuller rationale and the domain-restriction A/B.
+stars by construction, not by nature -- `stars < 15` clears every rejected
+alternative up to 179 with an identical good_fpr=0.000 simply because there
+is no good-side repo anywhere under 163 stars to misflag, at ANY threshold
+below that floor. The 18 live-bad repos independently sit at 0-15 stars, so
+the recall side is real, but good_fpr=0.000 here proves only "no repo seeded
+from a 100-1000-star query has fewer than 15 stars" -- it says nothing about
+the false-positive rate against a brand-new, honest, low-star repo, a
+population this benchmark does not contain. Every non-stars single signal
+fails the good-fpr<=0.05 cap at bad_recall>=0.85 within this benchmark (see
+the full sweep above: owner_age_days, repo_age_days, fork_ratio,
+contributors_leq, commit_count, bulk_history, description_url_only,
+has_binary_release all top out below 0.85 recall inside the cap;
+typosquat_distance reaches only 0.016-0.078 recall inside the cap -- the
+documented negative finding that this bad set contains no live malicious
+typosquat). A named non-stars 3-clause OR reference gate
+(`contributors_leq<=1 OR fork_ratio>0.2 OR commit_count<11`,
+`vet_ab.NONSTARS_REFERENCE_GATE`) reaches only bad_recall=0.778 at
+good_fpr=0.200, well short of the target. Do not deploy `stars<15` (or any
+stars-only threshold up to ~163) standalone against traffic that can
+include legitimate low-star repos without first measuring against a
+low-star honest cohort; see _dev/decisions.md for the fuller rationale, the
+concrete trigger that clears this advisory, and the domain-restriction A/B.
 
 ```measured-gate
 {"measured_on": "2026-07-23", "gate": [
-  {"signal": "stars", "op": "<", "value": 163, "flags": "bad-recall 1.000, good-fpr 0.000, n_scorable_bad 18/64 (live only), n_scorable_good 50/50; CAVEAT: good-side floor is a benchmark-construction artifact (mid-tier seed used stars:100..1000), not independently validated against a low-star honest cohort -- see decisions.md"}
-], "shortfall": null}
+  {"signal": "stars", "op": "<", "value": 15, "flags": "bad-recall 0.944, good-fpr 0.000, n_scorable_bad 18/64 (live only), n_scorable_good 50/50; rejected more-aggressive alternatives also clearing the bar: stars<163 (recall 1.000), stars<172 (recall 1.000, fpr 0.020), stars<179 (recall 1.000, fpr 0.040)"}
+], "shortfall": null, "advisory_only": true, "advisory_reason": "no honest low-star cohort in bench; gate separates on a benchmark construction floor"}
 ```
