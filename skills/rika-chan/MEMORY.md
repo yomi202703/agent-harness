@@ -43,6 +43,7 @@
 - detector自身のsynthetic secret fixtureには理由つき `leak-ok` を使う。home path fixtureは `/Users/user` などのplaceholderにする。
 - HOMEPATHが出る典型は「guardやerrorの実出力をbugs/へ逐語で貼る」時。証拠として貼りたい気持ちがそのまま絶対パスを持ち込む。bugs/はtrackedなので、貼る前に `~` へ相対化する ── 主張が「根がHOMEだった」なら `~` で同じ意味が立ち、証拠価値は落ちない。2026-07-15に自分のcommitで実際に踏んだ。
 - 走行の最後にもう一度 `--tracked` を回す。処置が入った後のpassまで見て初めてゲートを通したことになる。
+- leak-check が独立 skill 化した際、旧配置(`skills/rika-chan/reference/leak_scan.sh`)だけを探す古い世代の git hook が各 repo に残っていて「不在 ── skip」で黙って fail-open する(ivy で 2026-07-22 実測・consult-cockpit serve.sh と同型の silent-dead-gate)。canonical hook(leak-check/hooks/)は新旧両 path を候補に持つので、走行で hook の skip メッセージを見たら canonical から貼り直す。他 repo も同世代の hook を持っている可能性が高い ── 次の総合走行で scope に入った repo は hook の SCAN 解決を1回実走して確かめる。
 
 ## 並走rika-chan
 
@@ -60,6 +61,8 @@
 - 同じ走行内で自分が一度 dismiss したものが観測パスから上がってきたら、新規として扱わず突き合わせる。2026-07-21 は step 3 で「範囲外」と落とした traces.md の stale 参照が catalog に出たのに、照合せず新規2件として報告した。
 
 ## maintenance gates
+
+- blind-sweep の `reject_clean` guard(observation_dag.py:46)は payload の JSON blob 全体を走査するので、inventory に「clean」を名に含む実在ファイルがある repo では catalog/plan の記録が構造的に不可能(ivy: `bugs/2026-07-20_silent-failure-family-read-as-empty-or-clean.md` で 2026-07-22 に実測)。迂回(伏字・改名)は契約違反 ── 拒否を finding として返し、pass は partial evidence(catalog は researcher の生出力として保持・lane 未走・verdict なし)で閉じる。恒久解は primitive 側で path 欄を走査対象から外すこと(agent-harness 側の修正・ivy からは触らない)。
 
 - 死んだ Workflow は journal から回収できる。session limit 等で killed になった run も、完了済み agent の返り値は `~/.claude/projects/<proj>/<session>/subagents/workflows/<runId>/journal.jsonl` に全部残る。ただし journal は agent を id でしか持たず `meta.json` に label が無いので、結果を入力へ戻すには `agent-<id>.jsonl` の最初の user prompt を読んで自分で対応づける ── prompt に slug 等の識別子を必ず入れておくと後で効く。`resumeFromRunId` は同一 session 限定なので、session をまたぐ回収は resume でなく「回収データをファイルへ固定 → agent にそのファイルを読ませる継続 script」を書く形になる。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
@@ -113,6 +116,7 @@ scope に入っている repo の節だけを読む。
 - ivy 方法論 skill(`skills/ivy` / `~/.claude/skills/ivy`)は 2026-07-19 退役(harness decisions 2026-07-19-ivy-skill-retirement)。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
 - ivy の焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / stream・selfmodel・attention baker + gate 5段)は 2026-07-19 に退役済み(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)。視覚 design の canonical は agent-harness の `design/` unit + visual-design.md 一本。残す viewer 資産= ivy-serve.py/workbench.html/strike-layer.js/monaco-loader.js。token_report.py は独立で存続。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
+- Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻(app/shell/main.swift・browser organ 同梱)。viewer 資産に app/shell/main.swift が加わった。build 正 = `sh app/build.sh`(swiftc 一発)/ `chrome` 引数で旧 Chrome 殻へ差し戻し。gate.sh は8段(+encoding_repro/browser_ledgers)。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
 
 ## tabby プラグイン(agent-harness 内・2026-07-17 統合)
 
