@@ -24,13 +24,26 @@ decoding holds 1,727 models and excludes `yuhuili/EAGLE-LLaMA3.1-Instruct-8B`
 EAGLE authors' own reference checkpoints, whose tags are `pytorch`, `llama`,
 three `arxiv:` ids and a license. The union's own top model has 24,460.
 
+## Open the vault first
+
+    mkdir -p ~/research/models/<topic> && cd ~/research/models/<topic>
+
+Every path below is inside it, and the report is written there, not into a
+session scratchpad. The first live run baked its report under `/private/tmp`,
+where the owner could not open it and where the session deleted it. Scratchpads
+are for intermediates nobody wants tomorrow; the report is the thing the run
+exists to produce. `reference/vault-schema.md` lists what a finished vault
+holds, and why `~/research/models/` sits beside the arxiv vaults rather than
+inside them.
+
 ## Settle the want first
 
 Ask a few questions, one at a time, until the want is one sentence the owner
-agrees with. That sentence is the `QUERY` argument below, and it has to be the
-same string in all three places that take one: `mine.py harvest`,
-`label.py prompt` and `bake.py render --query`. Nothing in this skill enforces
-that. Two of the three take it as a positional argument and the third as a
+agrees with. Write it to `query.txt` in the vault, then use it as the `QUERY`
+argument below: it has to be the same string in all three places that take one,
+`mine.py harvest`, `label.py prompt` and `bake.py render --query`. Nothing in
+this skill enforces that, and `query.txt` is a record rather than a contract,
+since all three still read the sentence from the command line. Two of the three take it as a positional argument and the third as a
 required flag, and all three are typed by the agent, so a wording that drifts
 between the mine, the labelling prompt and the page's own title reports one
 search as another with no error anywhere.

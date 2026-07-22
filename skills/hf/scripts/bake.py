@@ -74,6 +74,7 @@ tag was cut is the rule working, not a bug.
 import argparse
 import html
 import json
+import os
 import sys
 
 SWALLOW = 0.8
@@ -468,6 +469,38 @@ def format_for(path):
     return ext
 
 
+TEMP_ROOTS = ("/tmp/", "/private/tmp/", "/var/folders/")
+
+
+def check_destination(path, exists=os.path.exists):
+    """Refuse the two destinations that lose or destroy the deliverable.
+
+    A report under a session scratchpad is gone when the session ends and
+    cannot be opened from the owner's own machine in the meantime; the first
+    live run wrote one to `/private/tmp` and had to be told where it went.
+
+    An hf report written into an arxiv vault is worse than lost. The two
+    schemas share `report.md`, `recs.json` and `manifest.json`, so the run
+    would overwrite a paper vault's deliverable and enumeration with records
+    of a different shape, and neither skill would say a word. `predicates.json`
+    is the marker: no hf run writes one, and no arxiv vault lacks one.
+    """
+    full = os.path.abspath(str(path))
+    if full.startswith(TEMP_ROOTS):
+        raise SystemExit(
+            "refusing to write the report under a temp directory (%s). It is "
+            "deleted with the session and the owner cannot open it. Write it "
+            "into a vault: ~/research/models/<topic>/ (reference/vault-schema.md)"
+            % full)
+    if exists(os.path.join(os.path.dirname(full), "predicates.json")):
+        raise SystemExit(
+            "refusing to write into %s: it holds predicates.json, so it is an "
+            "arxiv vault, and this report would overwrite its report.md, "
+            "recs.json and manifest.json with records of another schema. hf "
+            "vaults live under ~/research/models/ (reference/vault-schema.md)"
+            % os.path.dirname(full))
+
+
 def _enumerated(arm, manifest):
     """How many rows this arm's walk actually returned, per the manifest."""
     for entry in manifest.get("arms", []):
@@ -502,8 +535,10 @@ def cmd_render(args):
     residue = []
     if args.residue:
         residue = json.load(open(args.residue, encoding="utf-8"))
+    fmt = format_for(args.out)
+    check_destination(args.out)
     page = render(args.query, rows, labels, members, resolved, manifest,
-                  floor_stats, residue=residue, fmt=format_for(args.out))
+                  floor_stats, residue=residue, fmt=fmt)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(page)
     kinds = classify_arms(members)

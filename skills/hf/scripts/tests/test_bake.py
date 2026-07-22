@@ -578,3 +578,27 @@ def test_markdown_escapes_a_pipe_in_a_why_line():
     # 7 columns means 8 unescaped delimiters; the escaped one must not count
     assert len(re.findall(r"(?<!\\)\|", row)) == 8
     assert r"a\|b split" in row
+
+
+def test_the_report_may_not_be_written_into_a_session_scratchpad():
+    # the first live run put its report under /private/tmp, where the session
+    # deletes it and the owner cannot open it
+    for bad in ("/tmp/report.md", "/private/tmp/x/y/report.html",
+                "/var/folders/ab/cd/T/report.md"):
+        with pytest.raises(SystemExit) as e:
+            bake.check_destination(bad, exists=lambda _p: False)
+        assert "vault" in str(e.value)
+
+
+def test_the_report_may_not_be_written_into_an_arxiv_vault():
+    # report.md, recs.json and manifest.json exist in both schemas, so this
+    # would silently replace a paper vault's deliverable and enumeration
+    with pytest.raises(SystemExit) as e:
+        bake.check_destination("/Users/x/research/topic/report.md",
+                               exists=lambda p: p.endswith("predicates.json"))
+    assert "arxiv vault" in str(e.value)
+
+
+def test_a_vault_path_is_accepted():
+    assert bake.check_destination("/Users/x/research/models/topic/report.md",
+                                  exists=lambda _p: False) is None
