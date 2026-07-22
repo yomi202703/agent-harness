@@ -14,9 +14,13 @@ description: >-
 
 ## 走行(固定順)
 
-0. 共有探索: repo を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存、Windows 渡しなら共有セット。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
+0. 対象の解決 → 共有探索。CWD は対象ではない ── ホームから走らせても同じに動く。
+   - 対象の解決: 引数に path が来たら `python3 -c "import os,sys;print(os.path.realpath(os.path.expanduser(sys.argv[1])))" <path>` で `~` 展開と symlink 解決をまとめて済ませ、実体 path を得る(runtime の skill path は canonical への symlink なので、解決前に所有 repo を探すと別 repo に着く)。実体 path から `git -C <実体path> rev-parse --show-toplevel` で所有 repo を決め、以後 git は必ず `-C <所有repo>` を付ける。
+   - 範囲: 実体 path が repo root なら従来どおり repo 全体。repo の一部なら観測の中心をその subtree に、検索半径を所有 repo 全体に置く。中心=掃除3パスと doc-sync が読む対象、検索半径=参照追従の grep と四役台帳の照合が見る範囲。C0・leak-check・step 8 のテストは所有 repo 単位のまま。
+   - `rev-parse` が失敗する path(ホーム直下・`~/Library` 等)は対象にしない。git-init へ落とさず、対象が定まらない旨を返して止まる。引数が無ければ CWD の repo、CWD が repo の外なら対象を owner に訊いて止まる。path が複数なら repo ごとに順に走る(並列化しない)。
+   - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存、Windows 渡しなら共有セット。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git -C <所有repo> log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
 0.5. blind-sweep パス(reference/blind-sweep.md): 総合走行では既定。全 cycle(catalog→lanes→synthesize→finalize)を C0・全 mutation の前に verdict まで通し、その間 target を触らない(触れば snapshot が動き verdict を失う)。lane は read-only、証拠は primitive 経由のみ、拒否は迂回せず finding。finalize に届かない閉じ方は走行を blocked(owner 明示 skip のみ免除)。target 編集で直す blocker だけ bootstrap 例外 ── 直して次走行で verdict。4分類と例外の詳細は reference。
-1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。`.git` 無しなら先に git-init。
+1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無い時だけ先に git-init を呼ぶ ── 対象が定まらない path では git-init を呼ばず止まる。
 2. doc-sync パス(reference/doc-sync.md): 四役台帳と grill/plan を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。
 3. 掃除3パス、順序固定で単独では呼ばない: 3a 整合追従(reference/ripple-check.md)が改名/契約変更の依存を新契約へ追従させ、3b 残骸(reference/supersession.md)がもう存在しない世界を掃除し、3c 到達性(reference/deadcode/deadcode.md)が 3b の生んだ二次 orphan を掃く。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。
 4. repo-shape パス(reference/repo-shape.md): 目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。
@@ -31,7 +35,7 @@ description: >-
 
 - leak-check: step 0 の全数監査と、step 1・10 の commit 前。
 - windows-share: step 7。
-- git-init: `.git` の無い repo を step 1 の前に。
+- git-init: step 0 で解決できた対象に `.git` が無い時だけ、step 1 の前に。
 - history-rewrite: leak-check が commit 済みの漏洩に当たった時だけ。
 
 ## 返り

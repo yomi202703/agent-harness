@@ -12,7 +12,7 @@ Loaded by rika-chan's cleanup pass, and by repo-shape for reference-following af
 
 ## Phase 0: Scope
 
-The caller hands the change surface (rika-chan's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
+The caller hands the change surface (rika-chan's cleanup: the derived git scope; repo-shape: the git-mv'd set). Take that as the changed lines. The change surface comes from the observation center, but every reference grep runs over the search radius (the owning repository) ── a caller inside a subtree is asking which references break, and the ones that break sit outside it. Pull intent from the conversation (goal, decisions, what was declared out of scope, what was reverted). If intent is compressed or cold and cannot be traced, proceed on the handed change surface alone and say so. If neither a handed surface nor intent exists, ask for scope and stop.
 
 ## Phase 1: Extract changed premises (deltas)
 
