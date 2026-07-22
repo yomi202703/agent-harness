@@ -105,6 +105,20 @@ def test_prompt_forbids_dropping_rows():
         assert value in text
 
 
+def test_every_enforced_label_is_defined_in_the_prompt():
+    # The five values are written twice: once as the tuple `check` enforces and
+    # once as prose in the prompt, with nothing binding them. Adding a sixth to
+    # LABELS without documenting it would leave the model guessing, and dropping
+    # one from the prose would make a rejection unexplainable. Assert the
+    # definition list, not a bare substring, so "unclear" cannot be satisfied by
+    # the word appearing somewhere in a sentence.
+    text = label.build_prompt("speculative decoding")
+    section = text.split("## Labels")[1].split("\n## ")[0]
+    defined = [line.split("`")[1] for line in section.splitlines()
+               if line.startswith("- `")]
+    assert defined == list(label.LABELS)
+
+
 def test_split_batches_covers_every_record_exactly_once():
     recs = _recs(250)
     batches = label.split_batches(recs, 100)
