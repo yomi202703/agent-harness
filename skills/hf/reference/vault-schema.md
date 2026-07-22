@@ -40,11 +40,11 @@ produce.
 
 ## query.txt
 
-The want as the owner agreed to it, one sentence, and the same string that goes
-to `mine.py harvest` and `bake.py render --query`. It is a record, not yet a
-contract: both commands still take the sentence as an argument typed by the
-agent, so nothing checks the file against what was actually passed.
-`SKILL.md`'s `## Settle the want first` says what drifting between them costs.
+The want as the owner agreed to it, one sentence. Both commands that need it
+read it from here, through `--query-file`, so it is the run's single copy
+rather than one of several typed separately. An inline want is still accepted
+by each; passing both at once is refused, because nothing could then tell the
+reader which one produced the result they are holding.
 
 ## The label cache lives outside every vault
 

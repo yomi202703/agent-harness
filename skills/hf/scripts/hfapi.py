@@ -128,3 +128,29 @@ def walk(url, fetch=None, page_cap=200):
                 "walk exceeded %d pages and the cursor is still live; refusing "
                 "to return a truncated set" % page_cap)
     return out
+
+
+def resolve_query(inline, path):
+    """The want, from exactly one source, so two commands cannot disagree.
+
+    The sentence has to be identical everywhere it is typed, and nothing used
+    to check that: it reached `mine.py harvest` and `bake.py render --query` as
+    two separately typed arguments, and a wording that drifted between them
+    reported one search as another with no error anywhere. A vault holds it in
+    `query.txt`; pointing both commands at that file is what makes the copy a
+    contract rather than a record. Passing both forms is refused rather than
+    ranked, because a caller who supplies two wants does not know which one
+    this run used.
+    """
+    if inline and path:
+        raise SystemExit(
+            "pass the want inline or as --query-file, not both: with two "
+            "sources nothing here can tell you which one the run used")
+    if path:
+        text = open(path, encoding="utf-8").read().strip()
+        if not text:
+            raise SystemExit("--query-file %s is empty; the want is the run's contract" % path)
+        return text
+    if not inline:
+        raise SystemExit("no want given: pass it inline or as --query-file query.txt")
+    return inline

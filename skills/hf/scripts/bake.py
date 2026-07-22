@@ -2,7 +2,7 @@
 """Bake one report. Deterministic, no model in the path.
 
     bake.py render --kept kept.json --labels labels.json --manifest manifest.json \
-        --lineage lineage.json --floor floor.json --query "QUERY" --out report.md
+        --lineage lineage.json --floor floor.json --query-file query.txt --out report.md
 
 `--out` picks the format by extension. Markdown is the default choice because
 this report is a list of ids, labels, counts and one-line reasons, which
@@ -77,6 +77,12 @@ import json
 import os
 import sys
 
+import hfapi
+
+# Also defined in mine.py, which shows it in the approval sheet's prose while
+# only this module classifies anything with it. Importing across would invert
+# the pipeline's direction, so the two copies are bound by a test instead
+# (test_bake.py asserts they are equal). Move one and move the other.
 SWALLOW = 0.8
 
 
@@ -535,6 +541,7 @@ def cmd_render(args):
     residue = []
     if args.residue:
         residue = json.load(open(args.residue, encoding="utf-8"))
+    args.query = hfapi.resolve_query(args.query, getattr(args, "query_file", None))
     fmt = format_for(args.out)
     check_destination(args.out)
     page = render(args.query, rows, labels, members, resolved, manifest,
@@ -551,9 +558,14 @@ def cmd_render(args):
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(required=True)
-    r = sub.add_parser("render", help="bake report.html")
-    for flag in ("kept", "labels", "manifest", "lineage", "floor", "query", "out"):
+    r = sub.add_parser("render", help="bake the report, format by --out extension")
+    for flag in ("kept", "labels", "manifest", "lineage", "floor", "out"):
         r.add_argument("--" + flag, required=True)
+    # The want is required, but from exactly one of two sources; see
+    # hfapi.resolve_query for why supplying both is refused rather than ranked.
+    r.add_argument("--query", default=None)
+    r.add_argument("--query-file", default=None,
+                   help="read the want from the vault's query.txt instead")
     r.add_argument("--residue", default=None,
                    help="mined hits no arm claims (mine.py residue)")
     r.set_defaults(func=cmd_render)

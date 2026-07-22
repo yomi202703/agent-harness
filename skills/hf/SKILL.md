@@ -39,20 +39,18 @@ inside them.
 ## Settle the want first
 
 Ask a few questions, one at a time, until the want is one sentence the owner
-agrees with. Write it to `query.txt` in the vault, then use it as the `QUERY`
-argument below: it has to be the same string in both places that take one,
-`mine.py harvest` and `bake.py render --query`. Nothing in this skill enforces
-that, and `query.txt` is a record rather than a contract, since both still read
-the sentence from the command line. One takes it as a positional argument and
-the other as a required flag, and both are typed by the agent, so a wording
-that drifts between the mine and the report's own title reports one search as
-another with no error anywhere. The labelling prompt used to be a third place;
-it no longer takes the want at all, because a label answers what an artifact is
-and not whether it fits a search.
+agrees with, and write it to `query.txt` in the vault. Both commands that need
+it read it from there, `mine.py harvest --query-file` and `bake.py render
+--query-file`, so the sentence exists once and cannot drift between the mine
+and the report's own title. Each still accepts an inline want; supplying both
+at once is refused rather than ranked, since a caller who gives two wants
+cannot be told which one the run used. The labelling prompt used to be a third
+place; it does not take the want at all, because a label answers what an
+artifact is and not whether it fits a search.
 
 ## Mine the vocabulary, do not pool it
 
-    python3 scripts/mine.py harvest "QUERY" --want 500 --out mined.json
+    python3 scripts/mine.py harvest --query-file query.txt --want 500 --out mined.json
     python3 scripts/mine.py sheet mined.json --top 12 --out approval.md \
         --live-out live.json
 
@@ -114,7 +112,7 @@ manifest; rerun the sweep.
     python3 scripts/mine.py residue mined.json recs.json --out residue.json
     python3 scripts/bake.py render --kept kept.json --labels labels.json \
         --manifest manifest.json --lineage lineage.json --floor floor.json \
-        --query "QUERY" --out report.md --residue residue.json
+        --query-file query.txt --out report.md --residue residue.json
 
 The floor drops what is measurably dead or stale, never what is off-topic, and
 it runs offline so moving the line costs zero requests. Its six constants are

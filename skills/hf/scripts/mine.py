@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Mine the community's tag vocabulary out of README full-text search.
 
-    mine.py harvest "QUERY" --want 500 --out mined.json
+    mine.py harvest --query-file query.txt --want 500 --out mined.json
     mine.py sheet mined.json --out approval.md --live-out live.json
     mine.py residue mined.json recs.json --out residue.json
 
@@ -118,7 +118,10 @@ def _fulltext_params(args):
 
 
 TAGS_BY_TYPE = hfapi.API + "/models-tags-by-type"
-SWALLOW = 0.8       # |A cap B| / |B| at or above this makes A a superset arm
+# |A cap B| / |B| at or above this makes A a superset arm. Used here only to
+# state the rule in the approval sheet; bake.py holds the copy that decides,
+# and a test binds the two equal. Move one and move the other.
+SWALLOW = 0.8
 
 
 def neighbourhood(tag):
@@ -409,6 +412,7 @@ def cmd_residue(args):
 
 
 def cmd_harvest(args):
+    args.query = hfapi.resolve_query(args.query, getattr(args, 'query_file', None))
     refuse_broken(_fulltext_params(args))
     got = harvest(args.query, want=args.want)
     got["candidates"] = [{"tag": t, "mined": n} for t, n in tag_frequency(got["hits"])]
@@ -426,7 +430,8 @@ def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(required=True)
     h = sub.add_parser("harvest", help="mine candidate arms from README full-text")
-    h.add_argument("query")
+    h.add_argument("query", nargs="?")
+    h.add_argument("--query-file", help="read the want from a file instead")
     h.add_argument("--want", type=int, default=500)
     h.add_argument("--out", required=True)
     h.set_defaults(func=cmd_harvest)
