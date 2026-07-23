@@ -21,18 +21,6 @@ SessionEnd = 10
 [hooks.status_messages]
 SessionStart = "Loading personal operations context"
 
-# Session-start lag sensor: the sense half (docs/traces.md) for the
-# stocktake sweep marker. One reminder line per stale
-# deposit, silent when fresh. Notification instead of unattended runs: a
-# recurring headless execution would spend tokens without oversight, which
-# the owner has not authorized.
-[[hooks]]
-id = "lag-sense"
-script = "harness/hooks/lag_sense.py"
-claude_events = ["SessionStart"]
-codex_events = ["SessionStart"]
-default_timeout = 5
-
 # Concealed-execution refusal on every Bash call. This is the only layer that
 # reads a command string before it runs: permissions.allow carries a bare
 # `Bash`, so no permission rule ever sees one, and PreToolUse is evaluated

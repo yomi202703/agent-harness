@@ -54,11 +54,24 @@
 - 上2つの中間状態が実在する。相手の `rika-chan/memory:` commit から数分空いていても、その後に別件の commit が数十秒前に並んでいることがある ── rika-chan の走行は完走、session は生存中。この時は狭い形で走れるが、C0 が危ない: 相手が未 commit WIP を順に commit している最中なので、`git add -A` 相当の C0 は相手のWIPを掴む。自分が触ったpathだけを `git add` して打つ。測るのは HEAD が session 開始時から動いたかで、`git log -8 --date=format:'%H:%M:%S'` と現在時刻を並べれば秒で出る。
 - 並走sessionが未commitで持つファイルに自分の変更をmergeしたい時、外科的 stash が効く: `git stash push <path>` でその1ファイルだけ退避(他のWIPは温存)→ `git merge <branch>`(FFなら pointer 移動のみ)→ `git stash pop` で相手のdiffをmerge結果の上に復元。両者のhunkがdisjointなら pop はclean(先に `git diff <path>` で重なりを確認する)。全 add はNG(相手のWIPを巻き込む)── 触るファイルだけstashする。
 
+
+## blind-sweep lane の書き込み禁止
+
+- lane/catalog researcher の prompt には「target 内へ書くコマンド禁止」を明記する(pytest・checker 実行は .pytest_cache/__pycache__ を書き、snapshot を汚して finalize を G6 で落とす)。2026-07-23 の gh-seek 走行で dev lane が pytest を回し、verdict を snapshot drift で失った。読み取り専用=ファイル読みと grep だけ、実行は main が step 8 でやる。
+- researcher へは primitive の schema(entries: id/path/evidence の list、report: claimed_files/catalog_hash/findings/stale_assessments/failed_files、禁止語 cle+an)を最初の prompt で渡す。後から renormalize させると1往復増える。
+- 欠陥が現存する木では verdict は構造的に出ない(present/preserve は open 扱い)── blocked(bootstrap) で C0 へ進み、修正後の次走行で verdict を取るのが正常系。
+
 ## 走行順序
 
 - blind-sweep(0.5)は C0 の前でなければ意味が無い。観測対象が「在るがまま」でなく「自分が直した後」になり、その走行の是正が観測に映らない。後から足しても回復しないので、飛ばしたと気づいたら部分証拠ではなく順序違反として返し、次走行の頭からやり直す。2026-07-21 に踏んだ ── 総合走行で既定 on なのに返りテンプレートが narrow run の skip 理由しか例示しておらず、そちらの条件を当てて飛ばした。step 1 に去就確認の関門を入れ、返り例を3通りにした。
 - 観測パスが出した finding は、その走行の台帳に必ず route する。2026-07-21 は stale catalog が2件返したのに primitive の欠陥だけ起票し、2件とも素通りさせた。観測を固定する仕組みを回して、固定した先から流したことになる。
 - 同じ走行内で自分が一度 dismiss したものが観測パスから上がってきたら、新規として扱わず突き合わせる。2026-07-21 は step 3 で「範囲外」と落とした traces.md の stale 参照が catalog に出たのに、照合せず新規2件として報告した。
+
+## 1つの問いに1つのコマンド
+
+- 複数の観測を1行に並べない。`ls A; ls B` の出力は境目が面に出ないので、片方が空だと隣の出力を自分の物として読む。2026-07-23(ivy)、`_dev/grill/` が空なのを archive の一覧と読み違え、catalog entry を「偽陽性」と owner と lane 2本に伝えた。lane が自分で `ls`/`find` を回して押し返したので台帳には入らなかった。
+- 同じ形の失敗が同 session で3回: primitive の schema をソースを読まずに書いた / plan にバイナリを割り当て `failed_files` の意味を確かめなかった / 上の `ls`。いずれも確かめる手は打っていて、その手が何を返したかを確かめていない。
+- 帰結として lane prompt には常に「main の言を鵜呑みにせず自分で確かめてから直せ。main が間違っていたならそう言って verdict を維持してよい」を入れる。2026-07-23 はこの一文だけが誤りの伝播を止めた。
 
 ## maintenance gates
 
@@ -71,6 +84,20 @@
 - assessment の verdict と reason が矛盾していても primitive は受理する。`record_report` は `verdict in ASSESS_VERDICTS` と `reason` が非空かしか見ないので、「is 前走行で修正済み」と書いた reason に `implicated` を付けても通る。しかも evidence は append-only なので、通った後は直せない ── synthesize が「implicated な entry が occurrence を持つ class へ route できない」で拒否し、欠陥が無いので occurrence も作れず、run ごと捨てるしかない。2026-07-23 に実測(hf-20260723a を破棄して b で取り直し)。規則: 前走行が直した entry は `not_implicated`。`implicated` は「この lane の担当ファイルの中に実在を確認した」の意。
 - lane の証拠は取りこぼす。同じ走行の skill-shape 段で機械照合を回したら、lane が2箇所しか挙げなかった provenance class の occurrence が4箇所あった(SKILL.md / mine.py に加えて reference/vault-schema.md / label.py)。lane は読解、検出器は網羅で、役割が違う ── 後段の検出器が既 promoted class の occurrence を足したら新規扱いせず同じ class へ合流させる。
 - provenance の線引きは「数値かどうか」でなく「その文書は行動のために読まれるか、保守のために読まれるか」。SKILL.md と reference/ は行動のために読まれるので実測値は除去、script の module docstring は保守のために読まれるのでそこが理由の置き場(hf の floor.py は走行前から EAGLE の DL 実数を持っている)。この境界を decisions に書いておかないと毎走行で蒸し返す。
+
+- `evidence_state._walk` が除外するのは `.git` だけ(`".git" in p.parts`)。`.git.broken` のような
+  兄弟名の退避 git dir は snapshot に丸ごと入り、object を全部ハッシュする(MSprimary で 874件)。
+  致命ではないが inventory が object で埋まるので、plan では prefix skip を必ず当てる。
+- 日本語パスの repo で plan を組む時は NFD/NFC を必ず揃える。inventory の path は macOS の
+  filesystem 正規化(NFD)で、こちらが書くリテラルは NFC。`startswith` が全部素通りして
+  skip も lane も崩れるのに、画面では同一に見えるので気づけない。照合時だけ
+  `unicodedata.normalize('NFC', ...)` を掛け、出力は inventory の綴りのまま返す
+  (primitive は inventory と逐語一致しか受け付けない)。2026-07-23 MSprimary で実測 ──
+  ocr-engine lane が0件・archive-data が383件に化けたのが症状。
+- lane prompt には「authored 欄に英語の clean を書くな」を明示する。`_reject_clean` は
+  findings/evidence/reason を走査するので、lane が無意識に書いた一語で report 記録が落ちる。
+  担当ファイル名に clean を含む時(MSprimary の `clean_md.py`)は「path 欄に写す以外で
+  その語を書かない」と添える。
 
 - 死んだ Workflow は journal から回収できる。session limit 等で killed になった run も、完了済み agent の返り値は `~/.claude/projects/<proj>/<session>/subagents/workflows/<runId>/journal.jsonl` に全部残る。ただし journal は agent を id でしか持たず `meta.json` に label が無いので、結果を入力へ戻すには `agent-<id>.jsonl` の最初の user prompt を読んで自分で対応づける ── prompt に slug 等の識別子を必ず入れておくと後で効く。`resumeFromRunId` は同一 session 限定なので、session をまたぐ回収は resume でなく「回収データをファイルへ固定 → agent にそのファイルを読ませる継続 script」を書く形になる。
 - runtime hook surfaceのdriftは `python3 scripts/harnessctl.py install --replace` でcanonicalから再設置し、`audit` と `doctor` の順で確認する。
@@ -124,7 +151,9 @@ scope に入っている repo の節だけを読む。
 - ivy 方法論 skill(`skills/ivy` / `~/.claude/skills/ivy`)は 2026-07-19 退役(harness decisions 2026-07-19-ivy-skill-retirement)。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
 - ivy の焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / stream・selfmodel・attention baker + gate 5段)は 2026-07-19 に退役済み(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)。視覚 design の canonical は agent-harness の `design/` unit + visual-design.md 一本。残す viewer 資産= ivy-serve.py/workbench.html/strike-layer.js/monaco-loader.js。token_report.py は独立で存続。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
-- Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻(app/shell/main.swift・browser organ 同梱)。viewer 資産に app/shell/main.swift が加わった。build 正 = `sh app/build.sh`(swiftc 一発)/ `chrome` 引数で旧 Chrome 殻へ差し戻し。gate.sh は8段(+encoding_repro/browser_ledgers)。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
+- Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻(app/shell/main.swift・browser organ 同梱)。viewer 資産に app/shell/main.swift が加わった。build 正 = `sh app/build.sh`(swiftc 一発)/ `chrome` 引数で旧 Chrome 殻へ差し戻し。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
+- gate.sh の段数をここにも ivy の doc にも書かない。2026-07-23 に CLAUDE.md・STATUS.md・この memory の3箇所が揃って「8段」のまま実物の12段から遅れていた ── 3箇所とも一次記述(`.ivy/gate.sh` の1行)を指す形へ直した。ivy で段や e2e の列挙を見たら、更新でなく「複写をやめて実物を指す」へ倒す。
+- ivy-serve.py の `ROOT` と `IVY_REPO` は別物。`ROOT` = 起動した `.ivy/` の親(他 repo の serve.sh もこの file を exec するので ivy とは限らない)、`IVY_REPO` = ivy repo の根(templates/ と vendor/ の親)。2026-07-23 まで両方「ivy skill dir」と書かれていた。
 
 ## tabby プラグイン(agent-harness 内・2026-07-17 統合)
 
@@ -132,6 +161,8 @@ scope に入っている repo の節だけを読む。
 - 注意フック本体は harness 所有: `harnessctl.py entries()` の SurfaceEntry が `packages/tabby-claude-status/hooks/tabby-claude-hook` を `$HOME/.local/bin/tabby-claude-hook` へ配置。hooks.toml の external_script 登録は不変(settings.json パス不変)。無条件 entry なので Tabby 無しマシンへ scope するなら entries() と hooks.toml の2箇所を戻す(TODO P2)。
 - live Tabby は `~/Library/Application Support/tabby/plugins/{package.json,node_modules/*}` で agent-harness 側 build を symlink。他人 clone の `tabby-scroll-fix` は `~/Projects/tabby-scroll-fix` へ独立(origin a-rank より1コミット先行のローカル修正あり・clone し直しで失う)。旧 `~/Projects/tabby-claude-status` は live 依存ゼロの凍結アーカイブ。
 - ビルドは harness 外(node-free 方針)。`tabby-ime-fix` は upstream peer 衝突で `.npmrc`(legacy-peer-deps=true)同梱。手順一次記述は README「Tabby (retiring)」節。
+
+- gh-seek/gh-pulse: measured-gate block(gh-seek reference/api-facts.md)を動かしたら、それを語る prose を必ず grep で追従させる ── api-facts 自身の narrative(NEAR_TARGET 節)、gh-seek SKILL.md の advisory 記述、gh-pulse SKILL.md の「What a feed listing is not」。2026-07-23 の owner 採用で block だけ更新され prose 3箇所が stale になった(blind-sweep が検出)。数値は doc に埋めず block/台帳への pointer にしたので再発面は減っているが、gate の形が変わる編集では同じ grep を回す。
 
 ## arxiv
 
@@ -168,3 +199,31 @@ scope に入っている repo の節だけを読む。
 - config を dir ごと symlink すると、runtime 状態を config dir に書く app(herdr: sock/log/session.json)の状態が repo 内へ流れ込む。blind-sweep の snapshot は生きた socket の read で落ちる(2026-07-23 実測)。処方: 状態を書く app は「実 dir + config ファイルだけ symlink」、純 config の app(wezterm/nvim/starship)は dir-link で良い。bootstrap.sh の herdr 節がこの形の実例。
 - Brewfile への非 brew 行(uv/npm)は brew bundle が黙って無視し、README 記載の `brew bundle dump --force` 再生成で消える。非 brew の道具は bootstrap.sh が直接持つ(2026-07-23 に移設済み)。
 - leak_scan の email pattern は `git@github.com:` clone URL に誤検知する(README.md:26、既知種 FP)。この行自体が同じ FP を踏むので行末 leak-ok で抑制している。
+
+## MSprimary(別 repo `~/Projects/MSprimary`)
+
+- 顧客(保険)の法人契約申込書 OCR 突合 PoC。四役は `report/`(STATUS/TODO/decisions/archive)、
+  計画は `_dev/plan/`。CLAUDE.md が「このファイルを信じすぎない・まず実体を見る」と明記する型。
+- 2026-07-23、Google Drive 経由の移送で `.git` の loose object と ref を失い履歴が復元不能に
+  なった。同日 allow-list `.gitignore` で git を新規に敷き直し(root commit `b584d9f`)。
+  `.git.broken` は退避物で、回収と全ゲート通過まで消さない。移送破損の診断記録は
+  `_dev/migration-2026-07-23/`(index/reflog/fsck/manifest)── 復元不能なので削除しない。
+- 実データ133件が未回収。`data/sampledata/` の申込書PDF36件と正解データが無いため PoC は
+  再走行できない。回収手順は `_dev/migration-2026-07-23/RECOVERY-ORDER.md`(元PCで実行)。
+  この状態なので「参照先が無い」を全部 stale と読むと誤る ── 回収対象リストは意図的な参照。
+- leak gate の DENY 検出器はこの repo では使えない。denylist が skill 直下の全 repo 共通
+  ファイルで repo 単位スコープを持たず、`--staged` が staged ファイルを全文走査するため、
+  実名が正当に載る議事録と台帳を追跡しているこの repo では台帳更新のたびに commit が止まる
+  (13語投入で 501件/28ファイル・上位2語を外しても report/ の3台帳は残る語で当たる)。
+  2026-07-23 に空へ revert。経緯は `_dev/migration-2026-07-23/leak-audit.md`。
+- `照合ビューアUI/server.py` の `infodeliver_extracted()` は入力不在も例外も等しく `{}` に潰す
+  (327-329行)。一致率を出す repo で「データ源が無い」を「読めた結果が空」に潰す形。owner は
+  同日 APPMAP 側で「不在時は stderr に warn」を採用済み(decisions 2026-07-23)なので、
+  同じ原則の未適用箇所として残っている。
+- `OCRエンジン/scripts/spec_overlay.py:32` の `SPEC_XLSX` は移送で失われた
+  `data/yomitori_check_ichiran_20260702/` を指し、77行目で読むので実行すれば落ちる。回収待ち。
+- `OCRエンジン/README.md:23` が「生きている11本のみ」と書くが `scripts/*.py` は13本。
+- 2026-07-23 の総合走行は blind-sweep 中に別 session が commit(`ed5e3d1`)して target が動き、
+  verdict を失って blocked。owner 判断で相手の完走待ち。run-id は使い捨て、次回は
+  `msprimary-20260723b` 以降を取る。
+
