@@ -129,10 +129,95 @@ def test_annotate_keeps_every_survivor_even_all_zeros():
         ["2607.1", "2607.2"],
         s2={"2607.1": {"citations": 3, "influential": 1}},
         hf={"2607.1": {"hf_upvotes": 9, "github_repo": None,
-                       "github_stars": None}})
+                       "github_stars": None}},
+        orv={"2607.1": "ICLR 2026 Conference Submission"})
     assert len(rows) == 2
     hot, cold = rows
     assert hot["hf_daily"] is True and hot["citations"] == 3
+    assert hot["or_venue"] == "ICLR 2026 Conference Submission"
     assert cold == {"id": "2607.2", "citations": 0, "influential": 0,
                     "hf_daily": False, "hf_upvotes": 0,
-                    "github_repo": None, "github_stars": None}
+                    "github_repo": None, "github_stars": None,
+                    "or_venue": None}
+
+
+def test_fetch_s2_sends_api_key_header_when_exported(monkeypatch):
+    monkeypatch.setenv("S2_API_KEY", "sk-test")
+    opener = _fake_opener([[{"citationCount": 1, "influentialCitationCount": 0}]])
+    attention.fetch_s2(["2607.1"], opener=opener, sleep=lambda s: None)
+    req = opener.calls[0]
+    assert req.get_header("X-api-key") == "sk-test"
+
+
+def test_fetch_s2_omits_api_key_header_without_env(monkeypatch):
+    monkeypatch.delenv("S2_API_KEY", raising=False)
+    opener = _fake_opener([[{"citationCount": 1, "influentialCitationCount": 0}]])
+    attention.fetch_s2(["2607.1"], opener=opener, sleep=lambda s: None)
+    assert opener.calls[0].get_header("X-api-key") is None
+
+
+def _or_note(title, venue):
+    return {"content": {"title": {"value": title}, "venue": {"value": venue}}}
+
+
+def test_openreview_venue_exact_normalized_match_only():
+    opener = _fake_opener([{"notes": [
+        _or_note("A Great  Paper!", "ICLR 2026 Oral"),
+        _or_note("A Great Paper: Extended", "Workshop X"),
+    ]}])
+    v = attention.openreview_venue("A Great Paper", opener=opener)
+    assert v == "ICLR 2026 Oral"
+
+
+def test_openreview_venue_ambiguous_or_missing_is_none():
+    # two exact-title hits with DIFFERENT venues -> ambiguity -> None
+    opener = _fake_opener([{"notes": [
+        _or_note("Same Title", "ICLR 2026"),
+        _or_note("Same Title", "NeurIPS 2026"),
+    ]}])
+    assert attention.openreview_venue("Same Title", opener=opener) is None
+    opener2 = _fake_opener([{"notes": []}])
+    assert attention.openreview_venue("Nothing Here", opener=opener2) is None
+
+
+def test_openreview_venue_survives_a_failed_request(capsys):
+    def opener(req, timeout=None):
+        raise OSError("down")
+    assert attention.openreview_venue("Any Title", opener=opener) is None
+    assert "search failed" in capsys.readouterr().err
+
+
+def test_fetch_s2_retries_then_degrades_instead_of_crashing(capsys):
+    calls = {"n": 0}
+
+    def opener(req, timeout=None):
+        calls["n"] += 1
+        raise OSError("429")
+
+    slept = []
+    out = attention.fetch_s2(["2607.1"], opener=opener, sleep=slept.append)
+    assert out == {}
+    assert calls["n"] == attention.S2_RETRIES + 1
+    assert slept == [2, 4, 8, 16]
+    assert "gave up" in capsys.readouterr().err
+
+
+def test_fetch_s2_recovers_on_a_retry():
+    calls = {"n": 0}
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def opener(req, timeout=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise OSError("429")
+        return Resp(json.dumps(
+            [{"citationCount": 2, "influentialCitationCount": 1}]).encode())
+
+    out = attention.fetch_s2(["2607.1"], opener=opener, sleep=lambda s: None)
+    assert out == {"2607.1": {"citations": 2, "influential": 1}}
