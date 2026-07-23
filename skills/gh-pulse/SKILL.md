@@ -49,6 +49,21 @@ agent at all, not just a cron job.
    one. An item you genuinely have nothing to add on is fine to leave
    noteless -- it still renders (see the contract below), just without a
    `note` line.
+
+   A mechanical keyword/substring pass may PROPOSE a theme for each item
+   as a bookkeeping aid (500 items is a lot to hold in one theme scheme by
+   hand) -- it may never DECIDE one. Confirm or move every single item's
+   placement yourself; a proposal you silently accept for hundreds of items
+   without having actually read them is not judgment, it is the script
+   deciding with your name on it (a real failure caught by review once:
+   a keyword pass alone left far too many items in "unclustered" purely
+   because no rule fired, and a fully-avoidable substring collision --
+   `"ide"` matching inside `"provide"`/`"guide"`/`"evidence"` -- silently
+   misrouted dozens of unrelated repos into one theme). Re-read the
+   unclustered tail once, in full, before publishing: an item landing
+   there because it genuinely does not cohere with anything else is fine;
+   an item landing there because no keyword happened to fire is a bug in
+   your own pass, not a property of the item.
 3. Optional: consult. Only ever runs on items the owner or this run
    explicitly names -- never a blanket sweep over the whole pool. Look up
    the target with `fetch.py targets list` (add one first with `fetch.py

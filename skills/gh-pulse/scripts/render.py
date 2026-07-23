@@ -278,6 +278,11 @@ def write_md(built, feed):
 # =========================================================================
 
 def merge_and_write(feed_path, notes_path, out_dir):
+    """Reads feed.json + notes.json exactly once, builds+renders exactly
+    once, writes the dated file, and returns (out_path, built) -- `built`
+    is handed back so a caller (cmd_merge below) can print a digest without
+    re-parsing the same two files and re-running build_render a second
+    time (IMPORTANT fix: this used to happen twice per merge invocation)."""
     feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
     notes = json.loads(Path(notes_path).read_text(encoding="utf-8"))
     built = build_render(feed, notes)
@@ -288,7 +293,7 @@ def merge_and_write(feed_path, notes_path, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{date}.md"
     out_path.write_text(md, encoding="utf-8")
-    return out_path
+    return out_path, built
 
 
 def _default_state_home():
@@ -300,13 +305,10 @@ def cmd_merge(args):
     state_home = _default_state_home()
     feed_path = Path(args.feed) if args.feed else state_home / "feed.json"
     out_dir = Path(args.out_dir) if args.out_dir else state_home
-    out_path = merge_and_write(feed_path, args.notes, out_dir)
+    out_path, built = merge_and_write(feed_path, args.notes, out_dir)
 
-    feed = json.loads(feed_path.read_text(encoding="utf-8"))
-    built = build_render(feed, json.loads(Path(args.notes).read_text(encoding="utf-8")))
-    n_clusters = len(built["clusters"])
     print(
-        f"[gh-pulse merge] total={built['total']} clusters={n_clusters} "
+        f"[gh-pulse merge] total={built['total']} clusters={len(built['clusters'])} "
         f"risers={len(built['risers'])} unclustered={len(built['unclustered'])} "
         f"consult={len(built['consult'])} -> {out_path}"
     )
