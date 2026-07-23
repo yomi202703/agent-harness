@@ -79,6 +79,9 @@ sys.path.insert(0, str(GH_SEEK_SCRIPTS))
 import ghapi   # noqa: E402
 import vet     # noqa: E402
 
+sys.path.insert(0, str(HERE))
+import hn      # noqa: E402
+
 
 # =========================================================================
 # constants -- every one documented, measured ones point at the record
@@ -511,10 +514,12 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
 
 # =========================================================================
 # public item shape: {full_name, url, description, stars, velocity, why_now,
-# first_seen, fork, parent} (+ factor for risers) -- description rides along
-# because SKILL.md step 2 has the reading agent cluster from titles AND
+# first_seen, fork, parent, hn} (+ factor for risers) -- description rides
+# along because SKILL.md step 2 has the reading agent cluster from titles AND
 # descriptions; it is a free field on every search item (api-facts.md), so
-# dropping it here would force one extra API call per item downstream.
+# dropping it here would force one extra API call per item downstream. hn is
+# hn.py's attention mark ({points, comments, stories, hn_url} or null) --
+# presentation weight only, never an input to anything upstream.
 # =========================================================================
 
 def _public_item(r):
@@ -523,6 +528,7 @@ def _public_item(r):
         "description": r.get("description", ""), "stars": r["stars"],
         "velocity": round(r["velocity"], 3), "why_now": r["why_now"],
         "first_seen": r["first_seen"], "fork": r["fork"], "parent": r["parent"],
+        "hn": r.get("hn"),
     }
     if "factor" in r:
         out["factor"] = r["factor"]
@@ -564,6 +570,11 @@ def run(window_days, domain, state_path=None, feed_path=None, fetch=None, graphq
         for r in new_rows + riser_rows:
             if r["fork"]:
                 r["parent"] = parents.get(r["full_name"])
+
+    # HN attention marks (hn.py): weights presentation only -- never touches
+    # discovery, vet, velocity, or state. A failed sweep degrades to no
+    # marks, loudly on stderr, never a dead run.
+    hn.annotate(new_rows + riser_rows, hn.window_sweep(window_days))
 
     repos_state = prune(repos_state, now, KEEP_DAYS)
     save_state(state_path, {"watermark": now, "repos": repos_state, "targets": state["targets"]})

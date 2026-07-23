@@ -89,6 +89,7 @@ def _row(item, note):
         "kind": item["kind"],
         "fork": item.get("fork", False),
         "parent": item.get("parent"),
+        "hn": item.get("hn"),
         "note": note,
     }
 
@@ -189,6 +190,11 @@ def _fmt_row(row):
     if row["fork"]:
         parent = f"`{row['parent']}`" if row["parent"] else "unresolved upstream"
         lines.append(f"  fork of {parent}")
+    if row.get("hn"):
+        h = row["hn"]
+        extra = f" ({h['stories']} stories)" if h.get("stories", 1) > 1 else ""
+        lines.append(f"  HN: {h['points']} pts, {h['comments']} comments{extra} "
+                     f"{h['hn_url']}")
     if row["note"]:
         lines.append(f"  note: {row['note']}")
     if row["why_now"]:
