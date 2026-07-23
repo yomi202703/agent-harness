@@ -2,8 +2,8 @@
 
 Lineage: this file is the port of `skills/harvest/reference/re-core.md`'s
 "Stage 0: provenance and payload screen" section (the tiers, the verdict
-semantics, the malicious-verdict deliverable) into gh-seek. harvest is
-slated for retirement; this file is the permanent home for that content
+semantics, the malicious-verdict deliverable) into gh-seek. harvest was
+retired (2026-07-23); this file is the permanent home for that content
 from here on, not a summary of it. What harvest lacked and this file adds:
 `scripts/screen.py` automates tier-1 evidence collection so the reading
 agent is not doing the payload/lifecycle/grep walk by hand every time.

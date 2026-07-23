@@ -1,4 +1,0 @@
-interface:
-  display_name: "Zeitgeist"
-  short_description: "Build a velocity-ranked exploration feed"
-  default_prompt: "Use $zeitgeist to show me what is gaining momentum now."

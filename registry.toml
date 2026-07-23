@@ -60,16 +60,8 @@ targets = ["claude", "codex"]
 source = "skills/gh-seek"
 targets = ["claude", "codex"]
 
-[skills.harvest]
-source = "skills/harvest"
-targets = ["claude", "codex"]
-
 [skills.hallmark]
 source = "skills/hallmark"
-targets = ["claude", "codex"]
-
-[skills.harvest-gh]
-source = "skills/harvest-gh"
 targets = ["claude", "codex"]
 
 [skills.hf]
@@ -142,10 +134,6 @@ targets = ["claude", "codex"]
 
 [skills.yolo]
 source = "skills/yolo"
-targets = ["claude", "codex"]
-
-[skills.zeitgeist]
-source = "skills/zeitgeist"
 targets = ["claude", "codex"]
 
 [skills.git-init]
