@@ -16,10 +16,6 @@ codex_legacy = "~/.codex/skills"
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
-[skills.antigravity]
-source = "skills/antigravity"
-targets = ["claude", "codex"]
-
 [skills.arxiv]
 source = "skills/arxiv"
 targets = []  # context-integrated behind right-research (2026-07-23)

@@ -48,7 +48,7 @@ def vtt_to_text(vtt):
 
 def fetch_transcript(url, langs):
     if not has_ytdlp():
-        return None, "yt-dlp が無い。`brew install yt-dlp` で入れる(または /antigravity で手動起こし)。"
+        return None, "yt-dlp が無い。`brew install yt-dlp` で入れる。"
     with tempfile.TemporaryDirectory() as d:
         tmpl = os.path.join(d, "sub.%(ext)s")
         for auto in ("--write-sub", "--write-auto-sub"):  # 手動字幕を先に
@@ -73,7 +73,7 @@ def fetch_transcript(url, langs):
                 )
                 raw = open(os.path.join(d, pick), encoding="utf-8", errors="replace").read()
                 return vtt_to_text(raw), None
-    return None, "字幕が見つからない(字幕無効の動画か lang 不一致)。--lang を変えるか /antigravity で起こす。"
+    return None, "字幕が見つからない(字幕無効の動画か lang 不一致)。--lang を変える。"
 
 
 def main():
