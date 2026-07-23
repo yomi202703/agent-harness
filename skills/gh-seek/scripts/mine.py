@@ -173,6 +173,7 @@ def harvest(query, want=500, fetch=None):
         if len(page_items) < PAGE:
             break
         page += 1
+        time.sleep(SHEET_PROBE_SLEEP_S)  # same search quota as the sheet probes
         if page > 10:  # measured cap: page 11 always 422s
             break
     total = total or 0

@@ -123,18 +123,6 @@ class SweepFailed(Exception):
 # Pure part 1: the date-split decision (Step 1)
 # =========================================================================
 
-def slices_needed(total_count, cap=CAP):
-    """How many equal partitions would be needed to bring each under `cap`,
-    assuming a roughly even distribution -- partition additivity is measured
-    additive within tolerance for date-based splits (api-facts.md's
-    partition_additivity probe: 0 difference over a 7-day window at this
-    query shape). Pure arithmetic; callers doing an actual split use
-    date_split_plan, which knows the window has a floor (one calendar day)."""
-    if total_count <= cap:
-        return 1
-    return -(-total_count // cap)  # ceil division, stdlib only
-
-
 def date_split_plan(window_start, window_end, total_count, cap=CAP):
     """Given a created-date window (`window_start`..`window_end`, ISO date
     strings, inclusive) and the total_count a search over it returned,

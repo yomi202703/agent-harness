@@ -1,12 +1,10 @@
 # The deep screen: three tiers before you read anything else
 
-Lineage: this file is the port of `skills/harvest/reference/re-core.md`'s
-"Stage 0: provenance and payload screen" section (the tiers, the verdict
-semantics, the malicious-verdict deliverable) into gh-seek. harvest was
-retired (2026-07-23); this file is the permanent home for that content
-from here on, not a summary of it. What harvest lacked and this file adds:
+This file is the authoritative home of the deep screen: the tiers, the
+verdict semantics, and the malicious-verdict deliverable live here.
 `scripts/screen.py` automates tier-1 evidence collection so the reading
 agent is not doing the payload/lifecycle/grep walk by hand every time.
+(Port lineage and its dates live in the decisions ledgers, not here.)
 
 ## Why this exists
 
@@ -116,8 +114,9 @@ untrusted bytes:
 
 A CLEAR verdict licenses reading the tree as a candidate. It does not
 license running it. `git clone` of a candidate repo is forbidden in every
-gh-seek task regardless of verdict (see global-constraints.md); tarball
-inspection stays read-only evidence collection, full stop.
+gh-seek task regardless of verdict (a standing hard line, restated in
+SKILL.md); tarball inspection stays read-only evidence collection, full
+stop.
 
 ## screen.py: automating tier-1 evidence collection
 

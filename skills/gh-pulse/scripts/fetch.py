@@ -469,7 +469,7 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
     last_shown_velocity = prior.get("last_shown_velocity")
     hours_since_shown = _hours_between(now, prior.get("last_shown_at"))
 
-    if (last_shown_stars is not None and last_shown_velocity
+    if (last_shown_stars is not None and last_shown_velocity is not None
             and hours_since_shown is not None and hours_since_shown >= min_riser_hours):
         riser = is_riser(stars, {"last_shown_stars": last_shown_stars}, jump_factor,
                           last_shown_velocity, hours_since_shown)

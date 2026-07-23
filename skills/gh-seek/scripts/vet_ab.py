@@ -89,6 +89,15 @@ def typosquat_distance(name, full_name, popular_entries):
     return (best_dist, best_name) if best_dist is not None else (None, None)
 
 
+def age_days(created_at):
+    """Days since an ISO-8601 created_at; None in, None out. The single
+    source for age math (vet.py and both extract paths call this)."""
+    if not created_at:
+        return None
+    return (dt.datetime.now(dt.timezone.utc)
+            - dt.datetime.fromisoformat(created_at.replace("Z", "+00:00"))).days
+
+
 def fork_ratio(forks, stars):
     return forks / max(stars, 1)
 
@@ -314,14 +323,10 @@ def extract_repo(full_name, popular_entries, owner_cache, cache_dir=None, known=
     row["_repo_status"] = repo_resp["status"]
     row["stars"] = stars
 
-    if created_at:
-        age_days = (dt.datetime.now(dt.timezone.utc)
-                    - dt.datetime.fromisoformat(created_at.replace("Z", "+00:00"))).days
-        row["repo_age_days"] = age_days
-        row["stars_per_day"] = stars / max(age_days, 1) if stars is not None else None
-    else:
-        row["repo_age_days"] = None
-        row["stars_per_day"] = None
+    repo_age = age_days(created_at)
+    row["repo_age_days"] = repo_age
+    row["stars_per_day"] = (stars / max(repo_age, 1)
+                            if repo_age is not None and stars is not None else None)
 
     row["fork_ratio"] = fork_ratio(forks, stars) if (forks is not None and stars is not None) else None
 
@@ -330,13 +335,7 @@ def extract_repo(full_name, popular_entries, owner_cache, cache_dir=None, known=
         if owner_login not in owner_cache:
             oresp = cached_get(f"/users/{owner_login}", cache_dir=cache_dir)
             owner_cache[owner_login] = oresp["body"].get("created_at") if oresp["status"] == 200 else None
-        owner_created = owner_cache[owner_login]
-        if owner_created:
-            row["owner_age_days"] = (
-                dt.datetime.now(dt.timezone.utc)
-                - dt.datetime.fromisoformat(owner_created.replace("Z", "+00:00"))).days
-        else:
-            row["owner_age_days"] = None
+        row["owner_age_days"] = age_days(owner_cache[owner_login])
     else:
         row["owner_age_days"] = None
 

@@ -208,6 +208,8 @@ def main():
 
     seed_p = sub.add_parser("seed", help="write the good side from a live search")
     seed_p.add_argument("--out", required=True)
+    seed_p.add_argument("--force-good", action="store_true", dest="force_good",
+                        help="overwrite an existing good side (hand-added cohorts are lost)")
 
     check_p = sub.add_parser("check", help="validate an existing bench.json")
     check_p.add_argument("path")
@@ -217,11 +219,20 @@ def main():
     if args.cmd == "seed":
         out = Path(args.out)
         existing_bad = []
+        existing_good = []
         if out.exists():
             try:
-                existing_bad = json.loads(out.read_text()).get("bad", [])
+                prior = json.loads(out.read_text())
+                existing_bad = prior.get("bad", [])
+                existing_good = prior.get("good", [])
             except (json.JSONDecodeError, OSError):
-                existing_bad = []
+                pass
+        if existing_good and not args.force_good:
+            sys.exit(
+                f"[bench] refusing: {out} already holds {len(existing_good)} good "
+                "entries (hand-added cohorts would be lost; the auto seed can never "
+                "rebuild the low-star-honest cohort the check requires). "
+                "Pass --force-good to overwrite the good side anyway.")
         data = {"good": build_good(), "bad": existing_bad}
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(data, indent=1))

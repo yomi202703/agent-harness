@@ -23,7 +23,7 @@ reference/screen.md for screen verdicts, sweep.py for recs/manifest):
    advisory reason."
  - manifest.json (optional): sweep.py's per-arm digest. An arm carrying
    `count_drift` or `oversized_windows` had its completeness qualified by
-   sweep.py itself (task-7-report.md fix round 1); this report surfaces both
+   sweep.py itself; this report surfaces both
    as a note on that arm's section, never silently.
  - screen.json (optional): the reading agent's own recorded MALICIOUS /
    SUSPECT / CLEAR verdict for a candidate that went through screen.py

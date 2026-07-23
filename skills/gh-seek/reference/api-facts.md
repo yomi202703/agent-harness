@@ -86,21 +86,21 @@ the network). Fix-round-1 (this section) changed no extraction and no
 ab-signals.json data -- only `vet_ab.py`'s sweep/selection code changed, so
 this is the same cached signal vectors, re-swept.
 
-**Task 4.5 addition (owner-directed, motivated by a real incident -- see
+Task 4.5 addition (owner-directed, motivated by a real incident -- see
 _dev/decisions.md): two new cohorts, selectable by a `why` prefix and enforced
-by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):**
+by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):
 
-- **"bought-star" bad cohort** (bench.py `BOUGHT_STAR_MIN=15`, delivered 22: 13
+- "bought-star" bad cohort (bench.py `BOUGHT_STAR_MIN=15`, delivered 22: 13
   live + 9 gone): repos with independently documented fake/bought stars, drawn
   from the hehao98/StarScout dataset (`domain=suspicious` rows) and Socket's
   "3.7 Million Fake GitHub Stars" report. See _dev/decisions.md for full
   per-entry sourcing.
-- **"low-star honest" good cohort** (bench.py `LOW_STAR_HONEST_MIN=20`,
+- "low-star honest" good cohort (bench.py `LOW_STAR_HONEST_MIN=20`,
   delivered 25, all live, stars 0-13): legitimate repos verified by a basis
   independent of any vet signal (paper/arXiv reference-implementation check,
   or GitHub-org identity of a real company). See _dev/decisions.md.
 
-**Fix-round-1 (this section): the initial Task 4.5 re-measurement swept
+Fix-round-1 (this section): the initial Task 4.5 re-measurement swept
 fork_ratio in only its original ">" direction and concluded fork_ratio scored
 zero recall on the bought-star cohort -- a misreading. fork_ratio =
 forks/stars; the owner's hypothesis (bought stars, near-zero forks, i.e. LOW
@@ -112,7 +112,7 @@ priori obvious once a bought-star cohort exists) are now swept in BOTH
 directions, and a new 2-signal AND-compound clause shape (`stars>=X AND
 fork_ratio<=Y`, and `stars_per_day>=X AND fork_ratio<=Y`) is pre-registered
 and grid-swept. The bad-recall>=0.85 / good-fpr<=0.05 targets and the
-conservative tie-break are UNCHANGED -- only the candidate space widened.**
+conservative tie-break are UNCHANGED -- only the candidate space widened.
 
 11 signals were extracted per repo: owner_age_days, repo_age_days, stars,
 stars_per_day, fork_ratio, contributors_leq, has_binary_release, commit_count,
@@ -937,7 +937,7 @@ Two-and-three-signal OR combinations of the strongest single-signal clauses
 ['stars', 'stars_per_day', 'contributors_leq']: bad_recall=0.419 good_fpr=0.053 n_scorable_bad=31 n_scorable_good=75
 ```
 
-**New: the stars-vs-fork_ratio AND-compound grid sweep** (pre-registered
+New: the stars-vs-fork_ratio AND-compound grid sweep (pre-registered
 this fix round, also regenerated and diffed by check_facts.py) -- a single
 clause of the shape `(primary_signal primary_op X) AND (secondary_signal
 secondary_op Y)`, grid-swept over every observed threshold pair, selected by
@@ -963,21 +963,21 @@ directions), 2-3 signal OR-of-singles combinations, the AND-compound clause
 alone, and the AND-compound clause OR'd with the strongest single-signal
 clause -- all evaluated under the same rule, side by side.
 
-**Result: still SHORTFALL under the strict rule, but the owner's fork
+Result: still SHORTFALL under the strict rule, but the owner's fork
 intuition is now directionally CONFIRMED, and a combined gate comes very
-close to the target.** `stars < 2` remains the formal winner among
+close to the target. `stars < 2` remains the formal winner among
 ELIGIBLE (good-fpr<=0.05) candidates (bad_recall=0.419, good_fpr=0.040
 pooled) because every stronger candidate exceeds the fpr cap. The single
 AND-compound clause `stars>=22 AND fork_ratio<=0.027` alone reaches
-bad_recall=0.323 pooled at good_fpr=0.013 -- modest pooled recall, but **on
+bad_recall=0.323 pooled at good_fpr=0.013 -- modest pooled recall, but on
 the bought-star cohort alone this single compound clause reaches
-bad_recall=0.769 (10/13)**, dramatically higher than fork_ratio's own
+bad_recall=0.769 (10/13), dramatically higher than fork_ratio's own
 0.000 in the wrong direction and higher than `stars<2`'s 0.000 on the same
 cohort. This is the owner's hypothesis, measured correctly: bought-star
 repos really do separate on "stars without forks" once direction and a
 stars-high condition are both accounted for.
 
-**NEAR_TARGET_COMBINED_GATE**: OR'ing `stars<2` with this AND-compound
+NEAR_TARGET_COMBINED_GATE: OR'ing `stars<2` with this AND-compound
 clause (`stars<2 OR (stars>=22 AND fork_ratio<=0.027)`) reaches
 bad_recall=0.742 at good_fpr=0.053 pooled -- close to, but not clearing, the
 target (0.85 recall) and just outside the fpr cap (0.053 > 0.05, by 3 good
@@ -988,18 +988,21 @@ matching 4/75=0.053): top-tier 0/25, mid-tier 1/25 (`GizClaw/flowcraft`,
 (`facebookresearch/hst-bench`, `facebookresearch/SaliMory`,
 `apple/ml-calibatt` -- all three already misflagged by `stars<2` alone,
 0/1/0 stars respectively; the AND-compound leg contributes none of these
-three). **Correction**: an earlier version of this section claimed the
+three). Correction: an earlier version of this section claimed the
 AND-compound leg "adds zero further false positives among top/mid-tier";
 that was wrong -- `GizClaw/flowcraft` is a real, AND-compound-attributable
 mid-tier false positive. See _dev/decisions.md's dated correction entry.
-This gate is NOT adopted as the measured-gate below,
-because it does not clear the pre-registered good-fpr<=0.05 cap and
-loosening the cap now, after seeing this number, would be exactly the
-post-hoc goalpost-moving Task 4's original fix-round-1 entry already
-flagged as a failure mode. It is recorded here, honestly, as the closest
-approach any candidate reached, and as the concrete lead for a future
-re-measurement (e.g. a slightly less aggressive AND-compound threshold, or a
-few more bought-star/low-star-honest rows, might close the remaining gap).
+Adoption status: this combined gate IS the deployed measured-gate below,
+by explicit owner ruling (recorded in _dev/decisions.md and
+docs/decisions/), which waived the pre-registered good-fpr<=0.05 cap in
+favor of the measured 0.053. The selection rule itself never cleared it:
+under the un-waived rule the formal winner remains `stars<2` alone, and
+that distinction is preserved in the sweep tables so the waiver stays
+visible as a waiver, never dressed as a rule-pass. The remaining shortfall
+(pooled recall 0.742 vs the 0.85 target) keeps the block advisory_only;
+the concrete leads for closing it (a less aggressive AND-compound
+threshold, more bought-star/low-star-honest rows) are recorded in
+_dev/decisions.md.
 
 CAVEAT (read before reusing this gate): the Task-4 population-coverage
 problem (good-fpr=0.000 was a benchmark-construction-floor artifact) remains
@@ -1012,13 +1015,12 @@ forks-low) reaches 0.769 recall on that same cohort at a low 0.013 pooled
 fpr standalone, and 0.742 pooled recall at 0.053 fpr combined with the
 near-zero-star clause -- 3 good-side false positives away from clearing the
 cap under this exact benchmark. Do not deploy `stars<2` alone as protection
-against a bought-star/reputation-farming threat model; it provides none. A
-consumer that wants that coverage today should apply the AND-compound clause
-`stars>=22 AND fork_ratio<=0.027` (or equivalent) as a SEPARATE, manually
-applied check alongside the measured-gate below, not as part of it, since it
-has not itself cleared the pre-registered bar as a standalone deployment
-decision. See _dev/decisions.md for the full per-cohort measurement and the
-concrete next-step trigger for revisiting this gate's shortfall.
+against a bought-star/reputation-farming threat model; it provides none.
+Since the owner adoption, the AND-compound clause is part of the deployed
+measured-gate below, so a consumer of that block gets the bought-star
+coverage without a separate manual check. See _dev/decisions.md for the
+full per-cohort measurement and the concrete next-step trigger for
+revisiting this gate's remaining shortfall.
 
 A named non-stars 3-clause OR reference gate
 (`contributors_leq<=1 OR fork_ratio>0.2 OR commit_count<11`,

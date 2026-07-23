@@ -134,10 +134,7 @@ ADVISORY_REASON = _GATE_DATA.get("advisory_reason")
 # =========================================================================
 
 def _age_days(created_at):
-    if not created_at:
-        return None
-    return (dt.datetime.now(dt.timezone.utc)
-            - dt.datetime.fromisoformat(created_at.replace("Z", "+00:00"))).days
+    return vet_ab.age_days(created_at)
 
 
 def extract_offline_signals(item, popular_entries):
