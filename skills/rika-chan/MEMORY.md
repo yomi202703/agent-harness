@@ -26,7 +26,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-走行のたびに再発する。2026-07-18 から 07-21 の間に7回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた。7回目(07-21、同日の別 session)は enumeration-integrity の SKILL.md 追記で、実測値(`measured +4.6% recovered, 0 lost`)と hard-wrap がまた同時に戻った ── 同じ2つが揃って戻るのが3回続いている。全面 rewrite だけでなく「規則を1本足した直後」も同じ確率で入る。
+走行のたびに再発する。2026-07-18 から 07-23 の間に8回、すべて自分が書いた runtime doc で起きた(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md)。5回目は commit 前に止めた。6回目(07-21)は同日の全面書き直し直後で、実測値・日付・hard-wrap が同時に戻っていた。7回目(07-21、同日の別 session)は enumeration-integrity の SKILL.md 追記で、実測値(`measured +4.6% recovered, 0 lost`)と hard-wrap がまた同時に戻った ── 同じ2つが揃って戻るのが3回続いている。8回目(07-23)は skill 新設同日の SKILL.md に「(owner ruling 2026-07-23)」の裁定日付スタンプと「the design's rejected alternative B」の設計史参照が入った ── blind-sweep lane が検出、同日の skill-shape で除去。全面 rewrite だけでなく「規則を1本足した直後」「skill を新設したその日」も同じ確率で入る。
 
 - 症状: 自分が書いた SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「時代の…」「N に退役した」。動機は毎回同じで「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -58,7 +58,7 @@
 ## blind-sweep lane の書き込み禁止
 
 - lane/catalog researcher の prompt には「target 内へ書くコマンド禁止」を明記する(pytest・checker 実行は .pytest_cache/__pycache__ を書き、snapshot を汚して finalize を G6 で落とす)。2026-07-23 の gh-seek 走行で dev lane が pytest を回し、verdict を snapshot drift で失った。読み取り専用=ファイル読みと grep だけ、実行は main が step 8 でやる。
-- researcher へは primitive の schema(entries: id/path/evidence の list、report: claimed_files/catalog_hash/findings/stale_assessments/failed_files、禁止語 cle+an)を最初の prompt で渡す。後から renormalize させると1往復増える。
+- researcher へは primitive の schema(entries: id/path/evidence の list、report: claimed_files/catalog_hash/findings/stale_assessments/failed_files、禁止語 cle+an)を最初の prompt で渡す。後から renormalize させると1往復増える。再発1回(07-23 right-research 走行): lane へ catalog の平型 id/path/evidence を渡してしまい renormalize が1往復発生。report の正しい形は findings=[{finding_id, occurrences:[{path, evidence}]}]・stale_assessments は dict(空でも {})・failed_files も dict。渡す前に record_report の validation(observation_dag.py)を1回開いて写す。
 - 欠陥が現存する木では verdict は構造的に出ない(present/preserve は open 扱い)── blocked(bootstrap) で C0 へ進み、修正後の次走行で verdict を取るのが正常系。
 
 ## 走行順序

@@ -30,7 +30,7 @@ A row is a link to a public discussion; nothing beyond public JSON is ever fetch
 
 ## Scheduling
 
-Mirror gh-pulse: a launchd job may run the script half daily (`hnfetch.py run`); the judgment half has no daemon, so the next interactive `/hn-pulse` folds the fresh `feed.json` into the dated page. Claude Code's in-session cron is a session-scoped stopgap, never the registered schedule.
+Mirror gh-pulse: a launchd job may run the script half daily (`hnfetch.py run`); the judgment half has no daemon, so the next interactive hn-pulse run (dispatched by right-research reading this file) folds the fresh `feed.json` into the dated page. Claude Code's in-session cron is a session-scoped stopgap, never the registered schedule.
 
 ## Anti-triggers
 

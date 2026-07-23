@@ -18,16 +18,16 @@ A router, not a source: it decides WHERE an information want should go and asks 
    ```
 
    A skill whose file cannot be read simply drops out of the candidate set; append one line to the proposal noting it dropped. The router never crashes on a bad inventory.
-2. Keep only information skills: a candidate qualifies when its deliverable answers "know something" -- a report, feed, digest, paper set, model list, acquisition of primary sources. Maintenance, conversion, and workflow skills (rika-chan, leak-check, xlsx-router, work-report, ...) never qualify, whatever their description matches. recall is a different faculty and is never proposed (owner ruling 2026-07-23).
+2. Keep only information skills: a candidate qualifies when its deliverable answers "know something" -- a report, feed, digest, paper set, model list, acquisition of primary sources. Maintenance, conversion, and workflow skills (rika-chan, leak-check, xlsx-router, work-report, ...) never qualify, whatever their description matches. recall is a different faculty and is never proposed.
 3. The one static route: a specific single-answer question ("what version is X at", "when did Y ship") goes to WebSearch, no skill. This line is the router's entire hand-written routing table; do not grow it.
-4. Match the want against the descriptions and pick ONE route. Judgment lives in the descriptions' triggers and anti-triggers, not here; if the pick feels wrong, the permanent fix is editing that skill's description, never adding a rule to this file (a rule pile here decays into a hand-maintained routing table, the design's rejected alternative B).
+4. Match the want against the descriptions and pick ONE route. Judgment lives in the descriptions' triggers and anti-triggers, not here; if the pick feels wrong, the permanent fix is editing that skill's description, never adding a rule to this file (a rule pile here decays into a hand-maintained routing table).
 5. Present the proposal and STOP. The block the owner sees (Japanese, one block, every run):
 
    > 振分け案: arxiv ── 論文の網羅が本命のため。返るもの: triage 済み recs + report。所要 ~20 分。
    > これでいい? (別案: gh-seek ── 実装 repo が欲しいなら)
 
    The 所要 figure is your own rough estimate -- descriptions carry no time cost, so it is judged, never read from the inventory. The 別案 line appears only when genuinely torn. A combined want ("X の論文も repo も") is proposed as one ordered sequence ("arxiv → gh-seek の順で 2 本") and confirmed with a single OK. Express lane inside the router: when the owner already names the integrated skill ("arxiv で", "gh-pulse 見せて"), that naming IS the confirmation -- skip the proposal and dispatch. No match: say so honestly and offer WebSearch; never force a fit.
-6. On OK (and only then) dispatch: Read the routed skill's SKILL.md at `$ROOT/<skill>/SKILL.md` and follow it in place -- the Skill tool cannot load uninstalled skills, and does not need to; a skill is its instructions plus scripts, and script paths resolve relative to that skill's own directory. The WebSearch route just runs the search. An owner reply that adjusts the route ("いや repo だけでいい") is a new proposal round, not a license to fire the adjusted route unconfirmed.
+6. On OK (and only then) dispatch: Read the routed skill's SKILL.md at `$ROOT/<skill>/SKILL.md` -- shell state does not persist between commands, so re-derive ROOT with step 1's one-liner rather than assuming the variable survived the confirmation stop -- and follow it in place -- the Skill tool cannot load uninstalled skills, and does not need to; a skill is its instructions plus scripts, and script paths resolve relative to that skill's own directory. The WebSearch route just runs the search. An owner reply that adjusts the route ("いや repo だけでいい") is a new proposal round, not a license to fire the adjusted route unconfirmed.
 
 ## Anti-triggers
 

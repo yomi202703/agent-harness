@@ -43,7 +43,7 @@ The durable daily schedule is a launchd job that runs the script half only:
     ProgramArguments: python3 <repo>/skills/gh-pulse/scripts/fetch.py run --domain ai
     StartCalendarInterval: Hour 6, Minute 47
 
-A script-only run writes `feed.json` and updates the watermark but bakes no themed page: the judgment half has no daemon. The next interactive `/gh-pulse` sees the fresh `feed.json` and folds it into the dated markdown page (run steps 2-5). Claude Code's in-session cron can stand in for the launchd job while a session is alive, but it is session-scoped and expires in days -- treat it as a stopgap, never the registered schedule. Whichever scheduler fires, the state cap and the judged-clustering contract above are unchanged.
+A script-only run writes `feed.json` and updates the watermark but bakes no themed page: the judgment half has no daemon. The next interactive gh-pulse run (dispatched by right-research reading this file, or a scheduled judgment prompt doing the same) sees the fresh `feed.json` and folds it into the dated markdown page (run steps 2-5). Claude Code's in-session cron can stand in for the launchd job while a session is alive, but it is session-scoped and expires in days -- treat it as a stopgap, never the registered schedule. Whichever scheduler fires, the state cap and the judged-clustering contract above are unchanged.
 
 ## What a feed listing is not
 
