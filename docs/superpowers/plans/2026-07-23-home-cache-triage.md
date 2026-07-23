@@ -8,6 +8,44 @@
 
 **Tech Stack:** Claude Code Agent tool (opus / sonnet ピン留め)、macOS coreutils (`du`, `find`, `stat`)、jq、markdown。
 
+```structure
+  ┌ W0 setup ──────────────┐ open   <- current
+  │ pre-snapshot           │      § Task 1
+  └──┬─────────────────────┘
+     v
+  ┌ W1 library-heavy ──────┐ open
+  │ A1 Caches / A2 AppSup  │      § Task 2, § Task 3
+  └──┬─────────────────────┘
+     ├──> reviewer per branch (read-only, judges the JSON)
+     v
+  ┌ W2 lang-runtimes ──────┐ open
+  │ A3 lib-rest A4 py A5 js│      § Task 4, § Task 5, § Task 6
+  └──┬─────────────────────┘
+     ├──> reviewer per branch
+     v
+  ┌ W3 compiled-and-loose ─┐ open
+  │ A6 compiled A7 br A8 f │      § Task 7, § Task 8, § Task 9
+  └──┬─────────────────────┘
+     ├──> reviewer per branch
+     v
+  ┌ M merge ───────────────┐ open
+  │ 8 json -> one ledger   │      § Task 10
+  └──┬─────────────────────┘
+     ├──> branch MISSING -> recorded as un-audited, never dropped
+     v
+  ┌ V verify ──────────────┐ open
+  │ re-measure top20 + diff│      § Task 11
+  └──┬─────────────────────┘
+     ├──> size mismatch -> both values kept in the ledger
+     v
+  ┌ R record ──────────────┐ open
+  │ spec status + decisions│      § Task 12
+  └────────────────────────┘
+```
+
+legend: W = wave（この波の中だけ agent を同時投入する）。A1-A8 は調査枝、
+各枝の直後に独立レビュア agent が 1 体つく。横に出る枝は本線に戻らない終端。
+
 ## Global Constraints
 
 これは spec `docs/superpowers/specs/2026-07-23-home-cache-triage-design.md` の実行計画。以下は全タスクに暗黙に含まれる。
@@ -17,6 +55,8 @@
 - `size_mb` は `du -sm` の実測値のみ。推定は禁止。測れなければ `null` + 理由。
 - `last_access` はディレクトリ自身の mtime ではなく、配下ファイルの最新 mtime。
 - `verdict` は `keep` / `stale` / `regenerable` の3値のみ。`delete` は作らない。
+- 投入は3波。W1 = A1, A2 / W2 = A3, A4, A5 / W3 = A6, A7, A8。波の中だけ同時投入し、波が閉じてから次へ進む。読み取り専用で書き先が枝ごとに分離しているため波内の衝突はない。
+- 各枝は返却後に、その枝専用の独立レビュア agent (`model: sonnet`, 読み取り専用) を1体通す。レビュアは計画内の jq ゲートを実行したうえで、判定の妥当性（verdict と証拠が噛み合っているか、参照調査が実際に行われているか）を見る。合否と、不合格なら差し戻す path を返す。
 - 中間 JSON の置き場: `~/research/cleanup/raw/A<N>.json`
 - 最終台帳: `~/research/cleanup/2026-07-23-home-cache-ledger.md`
 - 台帳と raw JSON は git 管理下に置かない。マシン固有の絶対パスが並ぶため。
