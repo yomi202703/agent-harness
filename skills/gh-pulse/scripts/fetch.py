@@ -607,6 +607,14 @@ def main(argv=None):
     run_p.add_argument("--domain", choices=["ai", "none"], default="ai")
     run_p.add_argument("--window-days", type=int, default=DEFAULT_WINDOW_DAYS, dest="window_days")
 
+    merge_p = sub.add_parser(
+        "merge", help="fold notes.json (agent-authored clusters/why-now/notes) into "
+                      "feed.json's dated markdown page -- thin passthrough to render.py")
+    merge_p.add_argument("notes")
+    merge_p.add_argument("--feed", default=None, help="default: <GH_PULSE_HOME>/feed.json")
+    merge_p.add_argument("--out-dir", default=None, dest="out_dir",
+                          help="default: <GH_PULSE_HOME> (~/research/gh-pulse)")
+
     targets_p = sub.add_parser("targets", help="consult-only ledger; never influences fetch/vet/order")
     targets_sub = targets_p.add_subparsers(dest="action", required=True)
     add_p = targets_sub.add_parser("add")
@@ -639,6 +647,18 @@ def main(argv=None):
     if args.cmd == "run":
         run(args.window_days, args.domain)
         return 0
+
+    if args.cmd == "merge":
+        # Lazy import so `fetch.py run`/`targets` never pay render.py's
+        # import cost, and so the two modules stay one-directional (render
+        # never needs to import fetch). Judgment (clustering, why-now,
+        # notes) lives in the reading agent's notes.json, not in this
+        # module -- render.py only folds it with feed.json into the dated
+        # markdown page (Task 10's division of labor, see render.py's own
+        # module docstring).
+        import render
+        return render.cmd_merge(argparse.Namespace(
+            notes=args.notes, feed=args.feed, out_dir=args.out_dir))
 
 
 if __name__ == "__main__":
