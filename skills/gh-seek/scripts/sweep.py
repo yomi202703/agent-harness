@@ -78,6 +78,23 @@ complete one.
 A record is stored as the first arm that returned it saw it: a later arm
 returning the same repo id contributes only its tag to `_arms`; no field on
 the stored row is ever refreshed from the later copy.
+
+Recency bound (owner ruling 2026-07-23, measured before adoption): a sweep
+may carry `--pushed-since YYYY-MM-DD` (or `--active-months N`, which
+computes that date as today minus N*30 days). Every repository-search arm
+then carries `pushed:>=DATE`, scoping the walk to repos maintained since
+that date. The bound is on PUSHED, deliberately not on created: measured on
+a live 5445-row sweep, `created:>=2026` would have cut 15 of that run's 21
+CLEAR shortlist repos (gpt-researcher, deer-flow, local-deep-research...),
+while `pushed:>=` floors cut only genuinely stale ones (arxiv-sanity-lite,
+storm) -- the owner's "old ones are superseded by better derivatives"
+intuition is exactly what a pushed floor expresses, because a superseded
+repo stops being pushed while a surviving old repo is the derivative war's
+winner. Measurement table in _dev/decisions.md. `pushed:` composes with the
+date-split's `created:` windows without interference (different qualifiers).
+Code-search arms take no `pushed:` qualifier (unsupported there); each arm
+report carries `pushed_since_applied` and the manifest records the bound, so
+a bounded sweep is never mistaken for an unbounded one.
 """
 import argparse
 import datetime as dt
@@ -371,7 +388,7 @@ def walk_code_arm(value, fetch=None, sleep=None):
 # Per-arm dispatch + the sweep
 # =========================================================================
 
-def sweep_arm(arm, fetch=None, sleep=None):
+def sweep_arm(arm, fetch=None, sleep=None, pushed_since=None):
     kind, value = arm["kind"], arm["value"]
     tag = f"{kind}:{value}"
     if kind == "code":
@@ -383,25 +400,36 @@ def sweep_arm(arm, fetch=None, sleep=None):
                 "typo before assuming no code matches this")
         return items, {"split": False,
                         "oversized_windows": [(None, None, total)] if oversized else [],
-                        "count_drift": count_drift}
+                        "count_drift": count_drift,
+                        # code search has no pushed: qualifier -- a bounded
+                        # sweep's code arms are walked UNbounded, and the
+                        # manifest says so rather than implying otherwise.
+                        "pushed_since_applied": False}
     base_q = base_query_for_arm(arm)
+    if pushed_since:
+        base_q = f"{base_q} pushed:>={pushed_since}"
     total0 = _search_total_count(base_q, fetch=fetch)
     if total0 == 0:
+        hint = (f" (query carried pushed:>={pushed_since}; an arm alive but "
+                "unmaintained since then also reads as empty here)"
+                if pushed_since else "")
         raise EmptyArm(
             f"arm {tag!r} matched nothing (total_count=0) -- a typo'd topic "
             "or query returns HTTP 200 with an empty result, which reads as "
-            "'nothing exists' rather than as a mistake")
+            f"'nothing exists' rather than as a mistake{hint}")
     items, split_occurred, oversized_windows, count_drift = walk_arm_windowed(
         base_q, fetch=fetch, sleep=sleep)
     return items, {"split": split_occurred, "oversized_windows": oversized_windows,
-                    "count_drift": count_drift}
+                    "count_drift": count_drift,
+                    "pushed_since_applied": bool(pushed_since)}
 
 
-def _manifest(arm_reports, gross, records, partial=None):
+def _manifest(arm_reports, gross, records, partial=None, pushed_since=None):
     manifest = {
         "arms": arm_reports,
         "gross": gross,
         "union": len(records),
+        "pushed_since": pushed_since,
     }
     if partial:
         tag, reason = partial
@@ -411,7 +439,7 @@ def _manifest(arm_reports, gross, records, partial=None):
     return manifest
 
 
-def sweep(arms, fetch=None, sleep=None):
+def sweep(arms, fetch=None, sleep=None, pushed_since=None):
     """Walk every arm. Returns (records, manifest). Raises EmptyArm before
     any request when arms is empty, and lets an individual arm's EmptyArm
     propagate as a hard stop (no partial manifest -- there is nothing
@@ -432,12 +460,14 @@ def sweep(arms, fetch=None, sleep=None):
     for arm in arms:
         tag = f"{arm['kind']}:{arm['value']}"
         try:
-            items, info = sweep_arm(arm, fetch=fetch, sleep=sleep)
+            items, info = sweep_arm(arm, fetch=fetch, sleep=sleep,
+                                    pushed_since=pushed_since)
         except EmptyArm:
             raise
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"
-            manifest = _manifest(arm_reports, gross, records, partial=(tag, reason))
+            manifest = _manifest(arm_reports, gross, records, partial=(tag, reason),
+                                 pushed_since=pushed_since)
             raise SweepFailed(tag, reason, records, manifest)
 
         before = set(records)
@@ -455,9 +485,10 @@ def sweep(arms, fetch=None, sleep=None):
             "split": info["split"],
             "oversized_windows": info["oversized_windows"],
             "count_drift": info["count_drift"],
+            "pushed_since_applied": info["pushed_since_applied"],
         })
 
-    return records, _manifest(arm_reports, gross, records)
+    return records, _manifest(arm_reports, gross, records, pushed_since=pushed_since)
 
 
 # =========================================================================
@@ -471,10 +502,35 @@ def _write_sweep(out_path, manifest_path, records, manifest):
         json.dump(manifest, fh, ensure_ascii=False, indent=1)
 
 
+def resolve_pushed_since(pushed_since, active_months, today=None):
+    """One recency bound from the two CLI spellings. `--pushed-since` is an
+    absolute ISO date (validated, passed through); `--active-months N`
+    computes today minus N*30 days (a deliberate 30-day month -- the bound
+    is a coarse scope cut, not calendar arithmetic). Both given is a usage
+    error; neither given returns None (unbounded sweep)."""
+    if pushed_since and active_months:
+        raise ValueError("--pushed-since and --active-months are two spellings "
+                         "of the same bound; pass one, not both")
+    if pushed_since:
+        dt.date.fromisoformat(pushed_since)  # validate, raises ValueError
+        return pushed_since
+    if active_months is not None:
+        if active_months < 1:
+            raise ValueError("--active-months must be >= 1")
+        today = today or dt.date.today()
+        return (today - dt.timedelta(days=30 * active_months)).isoformat()
+    return None
+
+
 def cmd_run(args):
     arms = json.loads(open(args.arms, encoding="utf-8").read())
     try:
-        records, manifest = sweep(arms)
+        pushed_since = resolve_pushed_since(args.pushed_since, args.active_months)
+    except ValueError as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    try:
+        records, manifest = sweep(arms, pushed_since=pushed_since)
     except EmptyArm as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
@@ -487,12 +543,16 @@ def cmd_run(args):
               "rerun it.", file=sys.stderr)
         return 1
     _write_sweep(args.out, args.manifest, records, manifest)
+    if pushed_since:
+        print(f"recency bound: pushed:>={pushed_since} on every repo-search arm")
     for a in manifest["arms"]:
         flags = ""
         if a["oversized_windows"]:
             flags += " OVERSIZED"
         if a["count_drift"]:
             flags += " COUNT_DRIFT"
+        if pushed_since and not a.get("pushed_since_applied"):
+            flags += " UNBOUNDED(code-arm)"
         print(f"{a['tag']:<32} total={a['total']:<6} unique={a['unique']:<6} "
               f"split={a['split']} watermark={a['watermark'][:10]}{flags}")
     print(f"gross={manifest['gross']} union={manifest['union']}")
@@ -509,6 +569,12 @@ def main():
     r.add_argument("--arms", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--manifest", required=True)
+    r.add_argument("--pushed-since", default=None, dest="pushed_since",
+                   help="recency bound: add pushed:>=DATE (ISO) to every "
+                        "repo-search arm; code arms are unaffected and flagged")
+    r.add_argument("--active-months", type=int, default=None, dest="active_months",
+                   help="same bound, spelled as a rolling window: today minus "
+                        "N*30 days (mutually exclusive with --pushed-since)")
     r.set_defaults(func=cmd_run)
 
     args = ap.parse_args()

@@ -24,6 +24,8 @@ Every artifact below lives here, not in a session scratchpad: `query.txt`, `mine
 
 Ask a few questions, one at a time, until the want is one sentence the owner agrees with, and write it to `query.txt` in the vault. Standing defaults carry everything else (result size, sort order, field scope) so this is not a long interview.
 
+One standing default worth restating at settle: the recency bound. AI-domain sweeps run with `--active-months 3` (repos pushed within ~3 months) by owner ruling -- the bound is on pushed, deliberately not created, because a superseded repo stops being pushed while a surviving old repo is the derivative war's winner (measurement in `_dev/decisions.md`, 2026-07-23 entry: a created-2026 floor would have cut 15 of a live run's 21 CLEAR shortlist repos; pushed floors cut only stale ones). Mention the bound when settling and let the owner override it; record any override in the vault alongside `query.txt`.
+
 ## Mine the vocabulary, do not pool it
 
     python3 scripts/mine.py harvest --query-file query.txt --want 500 --out mined.json
@@ -35,9 +37,10 @@ Post `approval.md` in full and STOP. That stop is the owner's ruling on which ar
 
 ## Sweep the approved arms to exhaustion
 
-    python3 scripts/sweep.py run --arms arms.json --out recs.json --manifest manifest.json
+    python3 scripts/sweep.py run --arms arms.json --out recs.json --manifest manifest.json \
+        --active-months 3
 
-Walks every arm with `sort=stars&order=desc`, recursively date-splitting any arm whose `total_count` exceeds 1000. `manifest.json` carries, per arm, whether it was `split`, its `oversized_windows`, and its `count_drift` (a mid-walk total_count mismatch -- a possible skip, not proof of one). Both markers qualify that arm's completeness; they are never silently dropped from the report. An arm with `total_count` 0 stops the run before any fetch (an empty vocabulary is a fact worth reporting, not a mistake to paper over). A walk that dies partway still writes every record already fetched, marks the manifest `partial`, and exits non-zero -- never bake a partial manifest as if it were a finished sweep.
+Walks every arm with `sort=stars&order=desc`, recursively date-splitting any arm whose `total_count` exceeds 1000. `--active-months 3` is the standing recency bound from the settle step (`pushed:>=` on every repo-search arm; `--pushed-since YYYY-MM-DD` is the absolute-date spelling; omit both only when the owner explicitly asked for an unbounded sweep). The bound is recorded in the manifest and surfaced in the report header, and code arms (which take no `pushed:` qualifier) are flagged `UNBOUNDED(code-arm)` rather than silently pretending the bound applied. `manifest.json` carries, per arm, whether it was `split`, its `oversized_windows`, and its `count_drift` (a mid-walk total_count mismatch -- a possible skip, not proof of one). Both markers qualify that arm's completeness; they are never silently dropped from the report. An arm with `total_count` 0 stops the run before any fetch (an empty vocabulary is a fact worth reporting, not a mistake to paper over). A walk that dies partway still writes every record already fetched, marks the manifest `partial`, and exits non-zero -- never bake a partial manifest as if it were a finished sweep.
 
 ## Vet the union
 

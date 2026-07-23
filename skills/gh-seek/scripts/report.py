@@ -193,6 +193,13 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         })
 
     manifest_notes = []
+    if (manifest or {}).get("pushed_since"):
+        ps = manifest["pushed_since"]
+        manifest_notes.append(
+            f"recency bound: every repo-search arm carried pushed:>={ps} -- "
+            "repos not pushed since that date are out of scope by owner "
+            "ruling, never fetched, so their absence is a bound, not a "
+            "completeness failure (code arms, if any, ran unbounded)")
     for entry in (manifest or {}).get("arms", []):
         flags = []
         if entry.get("count_drift"):
