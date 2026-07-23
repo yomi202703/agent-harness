@@ -49,7 +49,13 @@ silent drop would be worse than a loud stop.
 Date naming: the output file is named from feed.json's own `generated_at`
 date (not wall-clock `datetime.now()`), so re-rendering the same feed.json
 after editing notes.json (e.g. fixing a typo in a why_now line) overwrites
-the same file rather than drifting to a new one.
+the same file rather than drifting to a new one. Overwrite-in-place is
+ONLY for that same-feed re-render: when the dated file already holds a
+DIFFERENT feed's page (a second fetch+merge landing on the same date), the
+existing page is first moved aside to `YYYY-MM-DD.superseded-HHMMSSZ.md`
+(stamped from ITS OWN generated_at header, still no wall clock) --
+a day's earlier digest is owner-facing work product, never silently
+clobbered by a later run (`_preserve_existing`).
 
 House style: no ** bold, no em-dash (a plain hyphen or " -- " stands in),
 same as every other model-facing surface in this repo.
@@ -277,12 +283,57 @@ def write_md(built, feed):
 # CLI: merge feed.json + notes.json -> the dated markdown file
 # =========================================================================
 
+def _read_generated_at_header(path):
+    """The `generated_at:` header write_md itself emits near the top of
+    every page -- read back from an existing dated file to decide whether
+    an overwrite is a same-feed re-render or a different feed landing on
+    the same date. Returns None when no such header is found (not a
+    gh-pulse page, or a hand-edited one)."""
+    for line in path.read_text(encoding="utf-8").splitlines()[:8]:
+        if line.startswith("generated_at: "):
+            return line[len("generated_at: "):].strip()
+    return None
+
+
+def _preserve_existing(out_path, new_generated_at):
+    """Same-feed re-render (identical generated_at) overwrites in place --
+    that is the typo-fix path the module docstring promises. A DIFFERENT
+    feed landing on an already-written date first moves the existing page
+    to `YYYY-MM-DD.superseded-HHMMSSZ.md`, stamped from the OLD page's own
+    generated_at header (no wall clock anywhere), so a same-day second run
+    never silently destroys the day's earlier digest. Returns the path the
+    old page was moved to, or None when nothing needed preserving."""
+    out_path = Path(out_path)
+    if not out_path.exists():
+        return None
+    old_gen = _read_generated_at_header(out_path)
+    if old_gen == str(new_generated_at):
+        return None
+    if old_gen:
+        old_dt = dt.datetime.fromisoformat(old_gen.replace("Z", "+00:00"))
+        stamp = old_dt.astimezone(dt.timezone.utc).strftime("%H%M%S") + "Z"
+        dest = out_path.with_name(f"{out_path.stem}.superseded-{stamp}.md")
+    else:
+        # No readable generated_at header (foreign or hand-edited file):
+        # still preserve rather than guess, under the first free slot.
+        i = 1
+        while True:
+            dest = out_path.with_name(f"{out_path.stem}.superseded-{i}.md")
+            if not dest.exists():
+                break
+            i += 1
+    out_path.replace(dest)
+    return dest
+
+
 def merge_and_write(feed_path, notes_path, out_dir):
     """Reads feed.json + notes.json exactly once, builds+renders exactly
-    once, writes the dated file, and returns (out_path, built) -- `built`
-    is handed back so a caller (cmd_merge below) can print a digest without
-    re-parsing the same two files and re-running build_render a second
-    time (IMPORTANT fix: this used to happen twice per merge invocation)."""
+    once, writes the dated file, and returns (out_path, built, preserved)
+    -- `built` is handed back so a caller (cmd_merge below) can print a
+    digest without re-parsing the same two files and re-running
+    build_render a second time (IMPORTANT fix: this used to happen twice
+    per merge invocation); `preserved` is the path an existing
+    different-feed page was moved to (`_preserve_existing`), or None."""
     feed = json.loads(Path(feed_path).read_text(encoding="utf-8"))
     notes = json.loads(Path(notes_path).read_text(encoding="utf-8"))
     built = build_render(feed, notes)
@@ -292,8 +343,9 @@ def merge_and_write(feed_path, notes_path, out_dir):
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"{date}.md"
+    preserved = _preserve_existing(out_path, feed["generated_at"])
     out_path.write_text(md, encoding="utf-8")
-    return out_path, built
+    return out_path, built, preserved
 
 
 def _default_state_home():
@@ -305,8 +357,11 @@ def cmd_merge(args):
     state_home = _default_state_home()
     feed_path = Path(args.feed) if args.feed else state_home / "feed.json"
     out_dir = Path(args.out_dir) if args.out_dir else state_home
-    out_path, built = merge_and_write(feed_path, args.notes, out_dir)
+    out_path, built, preserved = merge_and_write(feed_path, args.notes, out_dir)
 
+    if preserved is not None:
+        print(f"[gh-pulse merge] existing page for this date held a different "
+              f"feed -- preserved it as {preserved.name}")
     print(
         f"[gh-pulse merge] total={built['total']} clusters={len(built['clusters'])} "
         f"risers={len(built['risers'])} unclustered={len(built['unclustered'])} "

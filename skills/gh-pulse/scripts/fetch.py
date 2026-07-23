@@ -434,6 +434,7 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
     age_hours = _hours_between(now, created_at) if created_at else None
     fork = bool(item.get("fork"))
     url = item.get("html_url") or f"https://github.com/{full_name}"
+    description = item.get("description") or ""
 
     if prior is None:
         vel = velocity(stars, prev=None, age_hours=age_hours, hours_since_prev=None)
@@ -449,6 +450,7 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
             "kind": "new",
             "full_name": full_name,
             "url": url,
+            "description": description,
             "stars": stars,
             "velocity": vel,
             "first_seen": now,
@@ -490,6 +492,7 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
         "kind": "riser" if riser else "quiet",
         "full_name": full_name,
         "url": url,
+        "description": description,
         "stars": stars,
         "velocity": vel,
         "first_seen": prior.get("first_seen"),
@@ -507,13 +510,17 @@ def classify_repo(item, prior, now, jump_factor, min_riser_hours=MIN_RISER_HOURS
 
 
 # =========================================================================
-# public item shape: {full_name, url, stars, velocity, why_now, first_seen,
-# fork, parent} (+ factor for risers)
+# public item shape: {full_name, url, description, stars, velocity, why_now,
+# first_seen, fork, parent} (+ factor for risers) -- description rides along
+# because SKILL.md step 2 has the reading agent cluster from titles AND
+# descriptions; it is a free field on every search item (api-facts.md), so
+# dropping it here would force one extra API call per item downstream.
 # =========================================================================
 
 def _public_item(r):
     out = {
-        "full_name": r["full_name"], "url": r["url"], "stars": r["stars"],
+        "full_name": r["full_name"], "url": r["url"],
+        "description": r.get("description", ""), "stars": r["stars"],
         "velocity": round(r["velocity"], 3), "why_now": r["why_now"],
         "first_seen": r["first_seen"], "fork": r["fork"], "parent": r["parent"],
     }
