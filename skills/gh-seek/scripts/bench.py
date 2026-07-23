@@ -40,6 +40,20 @@ GOOD_MIN = 50
 BAD_MIN = 30
 BAD_LIVE_MIN = 15
 
+# Task 4.5: two cohorts selectable by a why-prefix (see reference/api-facts.md
+# and _dev/decisions.md for what each measures). A cohort is any entry whose
+# "why" starts with the given prefix -- no separate side-channel list, so a
+# future edit that silently drops cohort entries fails this check instead of
+# only being caught by eyeballing bench.json.
+BOUGHT_STAR_PREFIX = "bought-star"
+BOUGHT_STAR_MIN = 15
+LOW_STAR_HONEST_PREFIX = "low-star honest"
+LOW_STAR_HONEST_MIN = 20
+
+
+def _cohort_count(entries, prefix):
+    return sum(1 for e in entries if str(e.get("why", "")).startswith(prefix))
+
 
 def validate_entry(entry, side):
     errors = []
@@ -97,6 +111,20 @@ def check(data):
     if bad_live < BAD_LIVE_MIN:
         errors.append(f"bad live count {bad_live} < minimum {BAD_LIVE_MIN}")
 
+    bought_star_count = _cohort_count(bad, BOUGHT_STAR_PREFIX)
+    if bought_star_count < BOUGHT_STAR_MIN:
+        errors.append(
+            f"bought-star cohort count {bought_star_count} < minimum "
+            f"{BOUGHT_STAR_MIN} (bad entries whose why starts with "
+            f"{BOUGHT_STAR_PREFIX!r})")
+
+    low_star_honest_count = _cohort_count(good, LOW_STAR_HONEST_PREFIX)
+    if low_star_honest_count < LOW_STAR_HONEST_MIN:
+        errors.append(
+            f"low-star honest cohort count {low_star_honest_count} < minimum "
+            f"{LOW_STAR_HONEST_MIN} (good entries whose why starts with "
+            f"{LOW_STAR_HONEST_PREFIX!r})")
+
     counts = {
         "good": len(good),
         "bad": len(bad),
@@ -104,6 +132,8 @@ def check(data):
         "bad_gone": len(bad) - bad_live,
         "good_live": sum(1 for e in good if e.get("status") == "live"),
         "good_gone": sum(1 for e in good if e.get("status") == "gone"),
+        "bought_star_cohort": bought_star_count,
+        "low_star_honest_cohort": low_star_honest_count,
     }
     return errors, counts
 
