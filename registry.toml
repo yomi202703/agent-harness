@@ -68,6 +68,10 @@ targets = ["claude", "codex"]
 source = "skills/hf"
 targets = ["claude", "codex"]
 
+[skills.hn-pulse]
+source = "skills/hn-pulse"
+targets = ["claude", "codex"]
+
 [skills.matlab-editor]
 source = "skills/matlab-editor"
 targets = ["claude", "codex"]
@@ -88,6 +92,10 @@ targets = ["claude", "codex"]
 source = "skills/recall"
 targets = ["claude", "codex"]
 
+[skills.right-research]
+source = "skills/right-research"
+targets = ["claude", "codex"]
+
 [skills.rika-chan]
 source = "skills/rika-chan"
 targets = ["claude", "codex"]
@@ -98,10 +106,6 @@ targets = ["claude", "codex"]
 
 [skills.self-model]
 source = "packages/personal-ops-skill/skills/self-model"
-targets = ["claude", "codex"]
-
-[skills.stocktake]
-source = "skills/stocktake"
 targets = ["claude", "codex"]
 
 [skills.stream]
