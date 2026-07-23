@@ -9,9 +9,9 @@ description: >-
 A themed markdown feed of what is new or rising on GitHub, read once and
 handed to the owner as one dated file. Discovery, vetting, and velocity are
 `fetch.py`'s job; theming, why-now prose, and per-repo notes are the reading
-agent's job, folded together by `render.py`'s `merge` step. Full contracts:
-`.superpowers/sdd/task-9-report.md` (fetch.py: floor, velocity, watermark,
-feed.json schema) and `.superpowers/sdd/task-10-report.md` (this render).
+agent's job, folded together by `render.py`'s `merge` step. The feed.json
+schema is stated inline in run step 1 below; measured constants live in
+gh-seek's `reference/api-facts.md`, design history in `_dev/decisions.md`.
 
 ## Division of labor: coverage is the script, judgment is the LLM
 
