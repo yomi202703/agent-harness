@@ -25,7 +25,7 @@ A router, not a source: it decides WHERE a vague information want should go and 
    > 振分け案: arxiv ── 論文の網羅が本命のため。返るもの: triage 済み recs + report。所要 ~20 分。
    > これでいい? (別案: gh-seek ── 実装 repo が欲しいなら)
 
-   The 別案 line appears only when genuinely torn. A combined want ("X の論文も repo も") is proposed as one ordered sequence ("arxiv → gh-seek の順で 2 本") and confirmed with a single OK. No match: say so honestly and offer WebSearch; never force a fit.
+   The 所要 figure is your own rough estimate -- descriptions carry no time cost, so it is judged, never read from the inventory. The 別案 line appears only when genuinely torn. A combined want ("X の論文も repo も") is proposed as one ordered sequence ("arxiv → gh-seek の順で 2 本") and confirmed with a single OK. No match: say so honestly and offer WebSearch; never force a fit.
 6. On OK (and only then): invoke the chosen skill via the Skill tool, or run the WebSearch. An owner reply that adjusts the route ("いや repo だけでいい") is a new proposal round, not a license to fire the adjusted route unconfirmed.
 
 ## Anti-triggers
