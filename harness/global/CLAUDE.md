@@ -34,14 +34,17 @@ Completed work moves from TODO to decisions; it is not left checked-off in TODO.
 
 ## Structure before prose
 
-A plan doc, a grill question set, and an explanation of how code works each
-open with an ASCII structure block: the whole shape on one screen, so the body
-is read only where the reader decides to read it.
+A plan doc, a grill question set, and an explanation of how code works are
+structured end to end: the doc is the drawing, and the sentences hang off its
+nodes. A single block at the head of an otherwise linear doc is the degenerate
+case, correct only when the doc is short.
 
-- Open the block with the info string `structure`. The main line runs vertically. Only branches that leave the main line and end (errors, rejects, logs) go sideways, one line each. Every line inside a `structure` block stays within 100 display columns, counting a full-width CJK character as 2.
-- Every node resolves to a place in the body: a heading name or `file:line`. A block whose nodes point nowhere sends the reader back to reading top to bottom.
-- Fewer than four nodes: write prose. A block written as ceremony stops being written.
-- Forms, the density escape route, and the CJK width rule: `harness/global/reference/ascii-structure.md`.
+- Draw the skeleton first (nodes and lines, no prose), ask the owner once whether the shape is right, then fill in the prose. Writing a whole doc onto the wrong shape is the one expensive mistake here.
+- The shape is chosen per doc, not picked from a template. ASCII is used because inventing a shape costs nothing and editing it is cheap.
+- Box rules go on the left and the top. Never close the right edge: nothing then has to align, which is what lets CJK prose sit inside the structure. The main line runs vertically; only branches that leave it and end (errors, rejects, logs) go sideways, one line each.
+- One `structure` fence per section, with markdown headings outside the fences. Every line inside a fence stays within 100 display columns, counting a full-width CJK character as 2.
+- Fewer than four nodes: write prose. A node pointing outside the doc carries `file:line`.
+- Forms, the density escape route, and the rest: `harness/global/reference/ascii-structure.md`.
 
 ## Do it yourself
 
