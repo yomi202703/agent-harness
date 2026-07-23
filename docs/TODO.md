@@ -24,6 +24,7 @@
 
 # Deferred
 
+- P2: Re-run `harnessctl install` on mac-main to render right-research and hn-pulse from the registry and prune the five context-integrated skills' stale managed symlinks; interim hand symlinks cover both until then (decisions/2026-07-23-right-research-context-integration) [personal-ops stream-hook migration lands].
 - P1: Retire cmux (remove app + Brewfile entry) and archive `_dev/plan/cmux-migration.md` [firstmate real-work trial stays stable for ~2 weeks]
 - P2: Grill whether to adopt Kun Chen's Nix/nix-darwin base at all: cleanup=zap deletes non-Nix brew packages, colliding head-on with the transplant/Brewfile line (`_dev/plan/ade-absorption.md` backlog) [owner opens the grill]
 - P2: Make prior-dismissal recheck a DAG-visible finalize precondition instead of a main-driven procedure step (phase-5 reviewer observation: the guarantee currently rests on main following reference/blind-sweep.md step 6) [a second real target accumulates cross-run dismissals].
