@@ -21,7 +21,6 @@
 
 - P1: Retire cmux (remove app + Brewfile entry) and archive `_dev/plan/cmux-migration.md` [firstmate real-work trial stays stable for ~2 weeks]
 - P2: Grill whether to adopt Kun Chen's Nix/nix-darwin base at all: cleanup=zap deletes non-Nix brew packages, colliding head-on with the transplant/Brewfile line (`_dev/plan/ade-absorption.md` backlog) [owner opens the grill]
-- P2: Brainstorm plan-artifact format: md/ascii vs lavish HTML; owner has prior adopt-then-drop history with an HTML planning surface as ivy (`_dev/plan/ade-absorption.md` ブレスト予約) [owner opens the brainstorm]
 - P2: Make prior-dismissal recheck a DAG-visible finalize precondition instead of a main-driven procedure step (phase-5 reviewer observation: the guarantee currently rests on main following reference/blind-sweep.md step 6) [a second real target accumulates cross-run dismissals].
 
 - P1: Unstick the stream daily review: pending shards for 2026-07-14 (partial) / 07-15 / 07-16 stay in 00-inbox until the compile cost question is decided ── cheaper model (`PERSONAL_OPS_REVIEW_MODEL=haiku`), higher budget (~$2/day sonnet), or delta-only compile redesign (see decisions/daily-review-budget) [owner picks the cost option].
