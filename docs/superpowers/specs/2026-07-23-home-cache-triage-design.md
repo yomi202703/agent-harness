@@ -1,7 +1,7 @@
 # ホームのツールキャッシュ・散乱ファイル選別 (design)
 
 date: 2026-07-23
-status: approved (design), not yet executed
+status: executed 2026-07-23
 
 ## 目的
 
