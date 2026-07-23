@@ -36,14 +36,19 @@ something else), so nothing substitutes for them:
    installer, archive, or minified/encoded blob for. A skill, plugin, or
    config candidate needs none, and a binary for the wrong OS needs
    explaining.
-2. Lifecycle hooks -- everything that runs on install rather than on use:
-   `package.json` `scripts` (pre/post/install/prepare) and `bin`,
-   `setup.py`, `Makefile` install targets, `.githooks/`, CI workflows,
-   container entrypoints. For an agent-harness candidate add the surfaces
-   that execute without a tool approval: `hooks/`, `monitors/`,
-   plugin-declared MCP/LSP servers, `bin/` on PATH, and `!`-prefixed
-   shell lines inside instruction docs, which run before the model reads
-   the file.
+2. Lifecycle hooks, whole tree -- everything that runs on install rather
+   than on use: every `package.json` in the tree (nested monorepo
+   packages included, `node_modules` included -- a vendored install hook
+   is itself suspicious, not noise to skip) for `scripts`
+   (pre/post/install/prepare) and `bin`, every `setup.py`, `Makefile`
+   install target, `.githooks/`, CI workflow, and container entrypoint at
+   any depth, not the tree root alone: a monorepo's nested package (say
+   `apps/web/package.json`) is exactly as live an install-time hook as one
+   at the root, and a root-only check is blind to it. For an
+   agent-harness candidate add the surfaces that execute without a tool
+   approval: `hooks/`, `monitors/`, plugin-declared MCP/LSP servers,
+   `bin/` on PATH, and `!`-prefixed shell lines inside instruction docs,
+   which run before the model reads the file.
 3. Hidden-execution grep, whole tree. Concealment is the signal:
    legitimate code has no reason to hide a spawn, discard its stdio, or
    swallow its errors. The authoritative pattern list `screen.py`
@@ -161,11 +166,13 @@ What `flags` covers, mapped to the tier-1 checks above:
 - payload inventory: walks the tree, flags non-text files by suspicious
   extension (executables, `.dll`/`.so`/`.dylib`, installers, archives) and
   by a null-byte/non-utf8 sniff for anything else that reads as binary.
-- lifecycle: `package.json` `scripts` (pre/post/install/prepare family)
-  and `bin`, `setup.py`, `Makefile` `install:` targets, `.githooks/`,
-  `.github/workflows/`, a Dockerfile `ENTRYPOINT`/`CMD`, the
-  agent-harness surfaces `hooks/` and `monitors/`, and `` !`...` ``-style
-  lines inside markdown.
+- lifecycle: every `package.json` in the tree, at any depth, `node_modules`
+  included, for `scripts` (pre/post/install/prepare family) and `bin`;
+  every `setup.py`, `Makefile` `install:` target, `.githooks/`,
+  `.github/workflows/`, and Dockerfile `ENTRYPOINT`/`CMD` in the tree, at
+  any depth; plus, at the tree root, the agent-harness surfaces `hooks/`
+  and `monitors/`, and `` !`...` ``-style lines inside markdown anywhere
+  in the tree.
 - hidden_exec: grep, case-insensitive, over every non-binary file in the
   tree, for the authoritative pattern list below. This is the single
   source of truth for the grep list; `screen.py`'s `HIDDEN_EXEC_PATTERNS`

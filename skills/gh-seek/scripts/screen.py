@@ -296,15 +296,49 @@ def payload_inventory(root):
     return flags
 
 
+def _rglob_files_outside_skip_dirs(root, pattern):
+    """root.rglob(pattern), minus anything under a directory named in
+    _SKIP_DIR_NAMES (currently just .git) -- the same VCS-internals skip
+    the other tier-1 walkers apply, kept here as its own helper because
+    Path.rglob has no built-in way to prune a directory name."""
+    for p in sorted(root.rglob(pattern)):
+        if any(part in _SKIP_DIR_NAMES for part in p.relative_to(root).parts[:-1]):
+            continue
+        yield p
+
+
 def lifecycle_hooks(root):
     """Tier-1 check 2: everything that runs on install rather than on
     use, plus the agent-harness surfaces that execute without a tool
-    approval."""
+    approval.
+
+    Walked over the WHOLE extracted tree, not just the root: a live
+    acceptance run proved a monorepo's nested package (e.g.
+    apps/web/package.json with a postinstall) is exactly as live an
+    install-time hook as one at the tree root, and a root-only check is
+    blind to it. Every check below (package.json, setup.py, Makefile,
+    .githooks, .github/workflows, Dockerfile) walks the same way, so the
+    tree walk is uniform rather than root-only for some checks and
+    tree-wide for others.
+
+    node_modules is a deliberate non-exclusion, not an oversight: this
+    function does NOT skip it (only .git is skipped, matching the other
+    tier-1 walkers). A vendored node_modules package.json carrying its
+    own postinstall/preinstall is itself suspicious -- why would a
+    legitimate vendored dependency need an install hook the top-level
+    project doesn't declare -- so silently exempting it here would be
+    exactly the kind of unannounced skip this module promises not to do.
+    If node_modules noise ever needs excluding from a DIFFERENT tier-1
+    check (payload inventory or hidden-exec grep, both of which also
+    currently walk into it), that must be its own documented decision at
+    the point it happens, not a side effect of this one."""
     root = Path(root)
     flags = []
 
-    pkg = root / "package.json"
-    if pkg.is_file():
+    for pkg in _rglob_files_outside_skip_dirs(root, "package.json"):
+        if not pkg.is_file():
+            continue
+        rel = str(pkg.relative_to(root))
         try:
             data = json.loads(pkg.read_text(encoding="utf-8", errors="ignore"))
         except ValueError:
@@ -315,63 +349,65 @@ def lifecycle_hooks(root):
                 for key, cmd in scripts.items():
                     if key in LIFECYCLE_SCRIPT_KEYS:
                         flags.append({
-                            "path": "package.json",
+                            "path": rel,
                             "reason": f"lifecycle script '{key}'",
                             "detail": str(cmd)[:200],
                         })
             if data.get("bin"):
                 flags.append({
-                    "path": "package.json",
+                    "path": rel,
                     "reason": "declares 'bin' (installs an executable on PATH)",
                     "detail": str(data.get("bin"))[:200],
                 })
 
-    setup_py = root / "setup.py"
-    if setup_py.is_file():
-        flags.append({
-            "path": "setup.py",
-            "reason": "python setup.py runs arbitrary code at install time",
-        })
+    for setup_py in _rglob_files_outside_skip_dirs(root, "setup.py"):
+        if setup_py.is_file():
+            flags.append({
+                "path": str(setup_py.relative_to(root)),
+                "reason": "python setup.py runs arbitrary code at install time",
+            })
 
-    makefile = root / "Makefile"
-    if makefile.is_file():
+    for makefile in _rglob_files_outside_skip_dirs(root, "Makefile"):
+        if not makefile.is_file():
+            continue
         try:
             text = makefile.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             text = ""
         if re.search(r"^install\s*:", text, re.MULTILINE):
             flags.append({
-                "path": "Makefile",
+                "path": str(makefile.relative_to(root)),
                 "reason": "has an 'install' target",
             })
 
-    githooks = root / ".githooks"
-    if githooks.is_dir():
-        for p in sorted(githooks.rglob("*")):
-            if p.is_file():
-                flags.append({
-                    "path": str(p.relative_to(root)),
-                    "reason": "git hook (runs on a git lifecycle event)",
-                })
+    for githooks in _rglob_files_outside_skip_dirs(root, ".githooks"):
+        if githooks.is_dir():
+            for p in sorted(githooks.rglob("*")):
+                if p.is_file():
+                    flags.append({
+                        "path": str(p.relative_to(root)),
+                        "reason": "git hook (runs on a git lifecycle event)",
+                    })
 
-    workflows = root / ".github" / "workflows"
-    if workflows.is_dir():
-        for p in sorted(workflows.iterdir()):
-            if p.is_file() and p.suffix in (".yml", ".yaml"):
-                flags.append({
-                    "path": str(p.relative_to(root)),
-                    "reason": "CI workflow (executes on trigger)",
-                })
+    for workflows in _rglob_files_outside_skip_dirs(root, ".github/workflows"):
+        if workflows.is_dir():
+            for p in sorted(workflows.iterdir()):
+                if p.is_file() and p.suffix in (".yml", ".yaml"):
+                    flags.append({
+                        "path": str(p.relative_to(root)),
+                        "reason": "CI workflow (executes on trigger)",
+                    })
 
-    dockerfile = root / "Dockerfile"
-    if dockerfile.is_file():
+    for dockerfile in _rglob_files_outside_skip_dirs(root, "Dockerfile"):
+        if not dockerfile.is_file():
+            continue
         try:
             text = dockerfile.read_text(encoding="utf-8", errors="ignore")
         except OSError:
             text = ""
         if re.search(r"^\s*(ENTRYPOINT|CMD)\b", text, re.MULTILINE):
             flags.append({
-                "path": "Dockerfile",
+                "path": str(dockerfile.relative_to(root)),
                 "reason": "declares ENTRYPOINT/CMD",
             })
 

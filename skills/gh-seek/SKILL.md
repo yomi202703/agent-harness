@@ -20,8 +20,16 @@ sub-window when it saturates) is complete for that arm. That is the only
 completeness claim available. Arms are hand-approved candidate vocabulary
 mined from a sample, not a partition of GitHub, so topical coverage is never
 claimed and no report sentence may upgrade the first into the second.
-Precision-first means the candidate list this skill hands back stays in the
-10-50 range: a wider net is a worse report, not a more thorough one.
+Precision-first governs the screened, deep-read shortlist: the repos the
+owner is actually asked to consider, out of the screen and adoption
+deep-read stages, stays in the 10-50 range -- a wider shortlist is a worse
+ask of the owner's attention, not a more thorough one. The folded report is
+a different artifact from the shortlist: it legitimately carries the full
+vetted population, passes and drops both, with every drop's reasons
+visible, so a report showing hundreds of rows is not a broken promise. A
+sweep that passes hundreds is still a signal to consider narrowing the arms
+before the shortlist stage, so the owner's attention stays scarce where it
+matters.
 
 A CLEAR verdict from the screen licenses reading a candidate's tree. It
 never licenses running anything from it. SUSPECT is treated as MALICIOUS for
@@ -146,8 +154,11 @@ deep-read steps above -- `report.py` has no way to invent either.
 - Never execute fetched code, ever, at any verdict. `git clone` of a
   candidate is forbidden in every task.
 - SUSPECT is MALICIOUS for execution purposes until resolved.
-- Precision-first: the candidate list stays in the 10-50 range. A sweep
-  that returns hundreds is a signal to narrow the arms, not a better report.
+- Precision-first: the screened, deep-read shortlist handed to the owner
+  stays in the 10-50 range; the folded report legitimately carries the
+  full vetted population, drops included. A sweep that passes hundreds is
+  a signal to narrow the arms before the shortlist stage, not a bigger
+  shortlist.
 - No coverage claim, ever. "Exhausted this arm" is not "covered this topic."
 - Every drop is visible with its reasons. A dropped row is a row, never an
   omission.
