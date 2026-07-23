@@ -160,3 +160,11 @@ scope に入っている repo の節だけを読む。
 - view を消す前に `git grep <view名>` を必ず当てる。旧 view 16枚を owner 裁定で撤去したら、生きた TODO/foundation が成果物として指していた。decisions 側の参照は append-only の歴史なので触らないが、TODO/STATUS/foundation は生きた依存。`.ivy` は view だけ見ると孤立して見えるが、台帳から名指しで参照される。
 - この repo の TODO/STATUS は `**` 強調と em-dash を多用する(owner 側の既存文)。自分が足した行でなければ surface に留める ── 是正すると owner の台帳を大書き換えすることになる。
 - 刺し/IDE/watcher は 2026-07-17 に廃止進行中。repo CLAUDE.md の「窓 :8078」「刺しは pull 一本」「session_boot.sh が strikes を報告」の記述は現況と食い違うが、移行の着地が未確定なので rewrite でなく surface。`.ivy/serve.sh` は撤去済みで現存しない。
+
+# repo 別
+
+## dotfiles
+
+- config を dir ごと symlink すると、runtime 状態を config dir に書く app(herdr: sock/log/session.json)の状態が repo 内へ流れ込む。blind-sweep の snapshot は生きた socket の read で落ちる(2026-07-23 実測)。処方: 状態を書く app は「実 dir + config ファイルだけ symlink」、純 config の app(wezterm/nvim/starship)は dir-link で良い。bootstrap.sh の herdr 節がこの形の実例。
+- Brewfile への非 brew 行(uv/npm)は brew bundle が黙って無視し、README 記載の `brew bundle dump --force` 再生成で消える。非 brew の道具は bootstrap.sh が直接持つ(2026-07-23 に移設済み)。
+- leak_scan の email pattern は `git@github.com:` clone URL に誤検知する(README.md:26、既知種 FP)。この行自体が同じ FP を踏むので行末 leak-ok で抑制している。
