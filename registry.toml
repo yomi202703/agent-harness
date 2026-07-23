@@ -52,6 +52,10 @@ targets = ["claude", "codex"]
 source = "skills/grill-plan"
 targets = ["claude", "codex"]
 
+[skills.gh-seek]
+source = "skills/gh-seek"
+targets = ["claude", "codex"]
+
 [skills.harvest]
 source = "skills/harvest"
 targets = ["claude", "codex"]
