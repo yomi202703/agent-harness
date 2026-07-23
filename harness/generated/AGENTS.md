@@ -34,6 +34,17 @@ Working docs get separate roles; do not blur them. Four core roles below, plus o
 
 Completed work moves from TODO to decisions; it is not left checked-off in TODO. State (Active/Deferred) is orthogonal to priority: an item can be important yet Deferred because it is blocked. A Deferred item with no concrete trigger is either Active or a "won't do" (recorded in decisions only, removed from TODO). File-mediated state/signal traces (vault TTL, gate verdicts) follow the deposit/sense/decay convention in agent-harness `docs/traces.md`; decisions ledgers and archives never decay.
 
+## Structure before prose
+
+A plan doc, a grill question set, and an explanation of how code works each
+open with an ASCII structure block: the whole shape on one screen, so the body
+is read only where the reader decides to read it.
+
+- Open the block with the info string `structure`. The main line runs vertically. Only branches that leave the main line and end (errors, rejects, logs) go sideways, one line each. Every line inside a `structure` block stays within 100 display columns, counting a full-width CJK character as 2.
+- Every node resolves to a place in the body: a heading name or `file:line`. A block whose nodes point nowhere sends the reader back to reading top to bottom.
+- Fewer than four nodes: write prose. A block written as ceremony stops being written.
+- Forms, the density escape route, and the CJK width rule: `harness/global/reference/ascii-structure.md`.
+
 ## Do it yourself
 
 - Agent model policy: when spawning any subagent (Agent tool or workflow agent), pin the model explicitly to opus or sonnet(Fable agents are NG). Typed agents in `~/.claude/agents/` must carry an explicit `model:` line for the same reason.
@@ -45,6 +56,7 @@ Completed work moves from TODO to decisions; it is not left checked-off in TODO.
 All under agent-harness `harness/global/reference/`:
 
 - Visual/UI design across surfaces (Artifacts, pages, dashboards): `visual-design.md`.
+- ASCII structure blocks at the head of plan, grill, and logic docs: `ascii-structure.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
 - Maintenance-skill dispatch (rika-chan, teardown): `maintenance-dispatch.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.
