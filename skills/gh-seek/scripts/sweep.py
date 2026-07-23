@@ -32,6 +32,25 @@ it is just carried by the one sort mode actually measured to hold still, not
 by the one named in the brief. `created_at` is still read off every row for
 each arm's watermark; it is simply not what pagination orders by.
 
+That stability measurement bounds a narrower claim than it sounds like: the
+`sort_stability` probe re-ran ONE query, 3 pages, 10 seconds apart, and found
+the same 239-item result set both times. It is evidence that sort=stars holds
+still at a short timescale over a small (sub-cap) result set; it is not
+evidence that a many-page walk of a large, oversized arm (many pages, tens of
+seconds to minutes of wall time, code-search's 7s-per-page spacing pushing it
+further) sees the same guarantee. Star counts are a live, mutable ordering
+key -- a repo gaining or losing stars while a walk is mid-flight can reshuffle
+pages, which can skip a record (it moves past the page boundary before its
+page is fetched) without producing a duplicate dedup would catch. Rather than
+assume the measured short-run stability generalizes, every page fetch's own
+`total_count` (already returned free on every response) is compared across
+the arm's own page fetches and, for a windowed arm, against the window's
+pre-walk probe -- see `detect_count_drift`. A mismatch is recorded in the
+manifest's `count_drift` (never silently dropped and never enough on its own
+to mark the manifest partial: what was fetched is still deduped and kept,
+this is a warning that something else may have been missed, not proof that
+it was).
+
 Code arms respect the measured `code_search` bucket (reference/api-facts.md
 "rate limits": limit 10/min) by sleeping CODE_SEARCH_SLEEP_S between
 requests and by reading X-RateLimit-Remaining/-Reset off each response to
@@ -45,7 +64,12 @@ result, which reads as "nothing exists" rather than as a mistake, exactly
 the failure mode hf's ancestor design names. An arm that cannot be split
 below one calendar day and is still over the cap is not a hard stop -- it is
 walked up to the cap and flagged oversized in the manifest, a marker, never
-a silent truncation. A walk that dies partway (a real API error, not an
+a silent truncation. Likewise, a page fetch whose own total_count disagrees
+with an earlier probe or an earlier page of the same arm is not a hard stop
+either -- it is named in the manifest's per-arm `count_drift`, a marker that
+a mid-walk skip is *possible* (not proven: what did get fetched is still
+correctly deduped), never something the manifest hides by staying silent.
+A walk that dies partway (a real API error, not an
 empty result) hands back every record gathered from arms that already
 finished; the caller writes that out with the manifest marked partial and
 exits non-zero, so a short sweep can never be mistaken downstream for a
@@ -66,7 +90,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ghapi
 
-CAP = 1000          # measured: reference/api-facts.md "search saturation"
+CAP = 1000          # measured: reference/api-facts.md "## search saturation"
+                    # -- hand-copied, not parsed from that file; re-check this
+                    # number by eye if that section's own number ever moves.
 PAGE = 100
 MAX_PAGES = 10       # page 11 always 422s past this per-page size, measured
 GH_EPOCH = "2008-01-01"   # GitHub's public launch; no repo predates this
@@ -164,6 +190,29 @@ def merge_arm_records(records, items, tag):
 
 
 # =========================================================================
+# Pure part 3: count-drift detection (Fix round 1)
+# =========================================================================
+
+def detect_count_drift(totals):
+    """`totals` is every total_count observed across a set of requests that
+    are all supposed to describe one identical, at-rest result count: either
+    the successive pages of one arm's own walk, or (for a windowed arm) the
+    window's pre-walk probe alongside the pages its walk then fetched. If
+    they don't all agree, the underlying result set moved between requests
+    -- sort=stars is a mutable key, so this is real, measurable churn, not a
+    bug in the walker (see the module docstring's stability caveat). None
+    values (a page this function was never given a total for) are ignored,
+    not treated as a mismatch. Returns None when every observed total
+    agrees (or there are fewer than two to compare), else the sorted list
+    of distinct counts actually seen -- named, not just flagged, so a reader
+    can judge how big the drift was."""
+    distinct = sorted({t for t in totals if t is not None})
+    if len(distinct) <= 1:
+        return None
+    return distinct
+
+
+# =========================================================================
 # Arm-kind query construction
 # =========================================================================
 
@@ -209,17 +258,23 @@ def walk_repo_query(q, fetch=None, sleep=None):
     """Walk one already-fully-qualified repository search query to
     exhaustion within the measured cap. Caller guarantees total_count<=cap
     (checked by the windowed walk before this is ever invoked) or accepts
-    the oversized truncation (walk_arm_windowed's oversized-window path)."""
+    the oversized truncation (walk_arm_windowed's oversized-window path).
+
+    Returns (items, totals) -- totals is every page's own total_count, in
+    fetch order, so the caller can run detect_count_drift over it (and, for
+    a windowed arm, fold in the pre-walk probe's total too)."""
     sleep = sleep or time.sleep
     items = []
+    totals = []
     for page in range(1, MAX_PAGES + 1):
-        page_items, _total = _search_page(q, page, fetch=fetch)
+        page_items, total = _search_page(q, page, fetch=fetch)
+        totals.append(total)
         items.extend(page_items)
         if len(page_items) < PAGE:
             break
         if page < MAX_PAGES:
             sleep(SEARCH_PAGE_SLEEP_S)
-    return items
+    return items, totals
 
 
 def walk_arm_windowed(base_query, fetch=None, sleep=None, window=None):
@@ -227,10 +282,13 @@ def walk_arm_windowed(base_query, fetch=None, sleep=None, window=None):
     created: qualifier of its own) until every leaf window's total_count fits
     the cap, then walk each leaf and concatenate.
 
-    Returns (items, split_occurred, oversized_windows) -- oversized_windows
-    is a list of (window_start, window_end, total_count) for any leaf that
-    could not be split below one day and was still over the cap (walked up
-    to the cap, flagged, not silently truncated)."""
+    Returns (items, split_occurred, oversized_windows, count_drift).
+    oversized_windows is a list of (window_start, window_end, total_count)
+    for any leaf that could not be split below one day and was still over
+    the cap (walked up to the cap, flagged, not silently truncated).
+    count_drift is a list of {"window": [ws, we], "counts": [...]} entries,
+    one per leaf window whose pre-walk probe total_count disagreed with any
+    of its own page fetches' total_count -- see detect_count_drift."""
     sleep = sleep or time.sleep
     window = window or (GH_EPOCH, dt.date.today().isoformat())
     ws, we = window
@@ -238,16 +296,19 @@ def walk_arm_windowed(base_query, fetch=None, sleep=None, window=None):
     total = _search_total_count(q, fetch=fetch)
     plan = date_split_plan(ws, we, total, cap=CAP)
     if not plan["split"]:
-        items = walk_repo_query(q, fetch=fetch, sleep=sleep)
+        items, page_totals = walk_repo_query(q, fetch=fetch, sleep=sleep)
         oversized = [(ws, we, total)] if plan.get("oversized") else []
-        return items, False, oversized
-    all_items, oversized = [], []
+        drifted = detect_count_drift([total] + page_totals)
+        count_drift = [{"window": [ws, we], "counts": drifted}] if drifted else []
+        return items, False, oversized, count_drift
+    all_items, oversized, count_drift = [], [], []
     for sub_window in plan["windows"]:
-        sub_items, _split, sub_oversized = walk_arm_windowed(
+        sub_items, _split, sub_oversized, sub_drift = walk_arm_windowed(
             base_query, fetch=fetch, sleep=sleep, window=sub_window)
         all_items.extend(sub_items)
         oversized.extend(sub_oversized)
-    return all_items, True, oversized
+        count_drift.extend(sub_drift)
+    return all_items, True, oversized, count_drift
 
 
 # =========================================================================
@@ -286,33 +347,36 @@ def walk_code_arm(value, fetch=None, sleep=None):
     single-page probe was run); this reuses the repository-search cap
     defensively (same MAX_PAGES ceiling, same page-11-shaped caution) rather
     than assuming an unmeasured, possibly larger or smaller, limit. Returns
-    (repo_rows, oversized) -- repo_rows are the `repository` sub-object of
-    each code hit (the thing sweep dedups by id), not the file-level hit
-    itself."""
+    (repo_rows, total, oversized, count_drift) -- repo_rows are the
+    `repository` sub-object of each code hit (the thing sweep dedups by
+    id), not the file-level hit itself; count_drift is
+    detect_count_drift(...) run over every page's own total_count (a
+    non-empty [...] naming the distinct counts seen, or None)."""
     fetch = fetch or ghapi.get
     sleep = sleep or time.sleep
     hits = []
-    total = None
+    page_totals = []
     for page in range(1, MAX_PAGES + 1):
         status, headers, body = fetch(_code_search_url(value, page))
         if status != 200:
             raise RuntimeError(f"code search failed status={status} "
                                f"q={value!r} page={page} body={str(body)[:200]}")
-        if total is None:
-            total = body.get("total_count", 0)
+        page_totals.append(body.get("total_count", 0))
         page_hits = body.get("items") or []
         hits.extend(page_hits)
         if page < MAX_PAGES:
             code_rate_sleep(headers, sleep=sleep)
         if len(page_hits) < PAGE:
             break
-    total = total or 0
+    total = page_totals[0] if page_totals else 0
     repo_rows = []
     for hit in hits:
         repo = hit.get("repository")
         if repo:
             repo_rows.append(repo)
-    return repo_rows, total, total > CAP
+    drifted = detect_count_drift(page_totals)
+    count_drift = [{"window": None, "counts": drifted}] if drifted else []
+    return repo_rows, total, total > CAP, count_drift
 
 
 # =========================================================================
@@ -323,13 +387,15 @@ def sweep_arm(arm, fetch=None, sleep=None):
     kind, value = arm["kind"], arm["value"]
     tag = f"{kind}:{value}"
     if kind == "code":
-        items, total, oversized = walk_code_arm(value, fetch=fetch, sleep=sleep)
+        items, total, oversized, count_drift = walk_code_arm(
+            value, fetch=fetch, sleep=sleep)
         if total == 0:
             raise EmptyArm(
                 f"arm {tag!r} matched nothing (total_count=0) -- check for a "
                 "typo before assuming no code matches this")
-        return items, {"split": False, "oversized_windows":
-                        [(None, None, total)] if oversized else []}
+        return items, {"split": False,
+                        "oversized_windows": [(None, None, total)] if oversized else [],
+                        "count_drift": count_drift}
     base_q = base_query_for_arm(arm)
     total0 = _search_total_count(base_q, fetch=fetch)
     if total0 == 0:
@@ -337,9 +403,10 @@ def sweep_arm(arm, fetch=None, sleep=None):
             f"arm {tag!r} matched nothing (total_count=0) -- a typo'd topic "
             "or query returns HTTP 200 with an empty result, which reads as "
             "'nothing exists' rather than as a mistake")
-    items, split_occurred, oversized_windows = walk_arm_windowed(
+    items, split_occurred, oversized_windows, count_drift = walk_arm_windowed(
         base_q, fetch=fetch, sleep=sleep)
-    return items, {"split": split_occurred, "oversized_windows": oversized_windows}
+    return items, {"split": split_occurred, "oversized_windows": oversized_windows,
+                    "count_drift": count_drift}
 
 
 def _manifest(arm_reports, gross, records, partial=None):
@@ -399,6 +466,7 @@ def sweep(arms, fetch=None, sleep=None):
             "total": len(items), "unique": len(added), "watermark": watermark,
             "split": info["split"],
             "oversized_windows": info["oversized_windows"],
+            "count_drift": info["count_drift"],
         })
 
     return records, _manifest(arm_reports, gross, records)
@@ -432,7 +500,11 @@ def cmd_run(args):
         return 1
     _write_sweep(args.out, args.manifest, records, manifest)
     for a in manifest["arms"]:
-        flags = " OVERSIZED" if a["oversized_windows"] else ""
+        flags = ""
+        if a["oversized_windows"]:
+            flags += " OVERSIZED"
+        if a["count_drift"]:
+            flags += " COUNT_DRIFT"
         print(f"{a['tag']:<32} total={a['total']:<6} unique={a['unique']:<6} "
               f"split={a['split']} watermark={a['watermark'][:10]}{flags}")
     print(f"gross={manifest['gross']} union={manifest['union']}")

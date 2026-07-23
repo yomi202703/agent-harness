@@ -52,7 +52,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import ghapi
 
-CAP = 1000          # measured: reference/api-facts.md "search saturation"
+CAP = 1000          # measured: reference/api-facts.md "## search saturation"
+                    # -- hand-copied, not parsed from that file; re-check this
+                    # number by eye if that section's own number ever moves.
 PAGE = 100           # per_page ceiling GitHub accepts for /search/repositories
 FIELD_QUALIFIER = "in:name,description,readme"
 
@@ -230,11 +232,11 @@ def render_sheet(mined, live_counts):
                              "usefully bound a sweep)" % GENERIC_LIVE_MIN)
         out.append("| `%s` | %s | %d | %s | %s |" % (
             value, kind, c["mined"], live_text, "; ".join(flags)))
-    out.append("")
-    out.append("Approving a row here means adding `{\"kind\": \"%s\", "
-                "\"value\": \"...\"}` to arms.json for sweep.py -- a table "
-                "row is not itself a sweep." % mined["candidates"][0]["kind"]
-                if mined["candidates"] else "")
+    if mined["candidates"]:
+        out.append("")
+        out.append("Approving a row here means adding `{\"kind\": \"%s\", "
+                    "\"value\": \"...\"}` to arms.json for sweep.py -- a table "
+                    "row is not itself a sweep." % mined["candidates"][0]["kind"])
     return "\n".join(x for x in out if x is not None) + "\n"
 
 
