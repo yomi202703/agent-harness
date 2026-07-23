@@ -43,8 +43,11 @@ is a read-only tarball extraction (`screen.py fetch`).
 
 Every artifact below lives here, not in a session scratchpad: `query.txt`,
 `mined.json`, `approval.md`, `arms.json`, `recs.json`, `manifest.json`,
-`vetted.json`, `report.md`. A report baked under `/private/tmp` or any other
-scratchpad is gone when the session ends and the owner can never open it.
+`vetted.json`, `screen.json`, `labels.json`, `parents.json`, `report.md`.
+A recorded screen verdict or adoption label is exactly as durable as
+`vetted.json` -- scratchpad is gone when the session ends and the owner
+can never open it, and neither can a future run re-derive a verdict a
+prior reading agent already decided.
 
 ## Settle the want first
 

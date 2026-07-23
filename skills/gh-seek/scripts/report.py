@@ -51,7 +51,14 @@ break: every full_name present in recs.json appears somewhere on the page --
 passed rows under their arm section(s) (folded by fork lineage), dropped
 rows under Dropped with their reasons, and (defensively, should not happen
 under the vet.py contract above but never assumed) a recs row with no
-matching vetted.json entry under Unvetted. No completeness claim beyond
+matching vetted.json entry under Unvetted. This is enforced, not only
+claimed: `build_report` calls `check_conservation` (gh-pulse's render.py
+`check_conservation`-in-`build_render` pattern, ported here) against
+`full_names_shown` before returning, and raises `ValueError` naming
+exactly what full_name went missing -- e.g. a passed rec that carries no
+`_arms` at all reaches no arm section, is not dropped, and is not
+unvetted, so without this check it would render silently absent from the
+page. No completeness claim beyond
 what manifest.json itself already claims is manufactured here -- this file
 folds and labels what recs.json and vetted.json already contain.
 
@@ -202,7 +209,7 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
             f"{manifest.get('failed_arm')} ({manifest.get('failure')}) -- "
             "everything below is what finished, not the whole intended sweep")
 
-    return {
+    built = {
         "query": query,
         "gross": len(recs),
         "passed": len(passed),
@@ -214,6 +221,9 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         "unvetted_rows": unvetted_rows,
         "screen_rows": screen_rows,
     }
+
+    check_conservation({r["full_name"] for r in recs}, full_names_shown(built))
+    return built
 
 
 def full_names_shown(built):
@@ -227,6 +237,31 @@ def full_names_shown(built):
     shown.update(r["full_name"] for r in built["dropped_rows"])
     shown.update(built["unvetted_rows"])
     return shown
+
+
+def check_conservation(all_names, shown_names):
+    """The hard-failure enforcement itself: raise, naming exactly what is
+    missing, rather than letting a lost row pass silently. `all_names` is
+    recs.json's own full full_name set; `shown_names` is whatever the
+    built report actually displays (`full_names_shown`). A row can be lost
+    here in a way `passed`/`dropped`/`unvetted` bookkeeping alone never
+    catches: a rec that vet.py passed but that carries no `_arms` at all
+    reaches no arm section (arm_membership is built purely from `_arms`),
+    is not dropped (vet said pass), and is not unvetted (it has a
+    vetted.json entry) -- so it lands nowhere. Mirrors gh-pulse's
+    render.py check_conservation exactly, including the defensive `extra`
+    check for a shown name absent from recs.json, which should not occur
+    under this file's own construction but is never assumed."""
+    lost = sorted(all_names - shown_names)
+    extra = sorted(shown_names - all_names)
+    if lost or extra:
+        parts = []
+        if lost:
+            parts.append(f"lost {len(lost)} rec(s) not shown anywhere: {lost}")
+        if extra:
+            parts.append(f"{len(extra)} shown name(s) not in recs.json: {extra}")
+        raise ValueError(
+            "gh-seek report count conservation failed -- " + "; ".join(parts))
 
 
 # ---------------------------------------------------------------------------

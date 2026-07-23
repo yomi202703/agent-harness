@@ -121,6 +121,19 @@ in days -- treat it as a stopgap, never the registered schedule. Whichever
 scheduler fires, the state cap and the judged-clustering contract above are
 unchanged.
 
+## What a feed listing is not
+
+A feed appearance means only that a repo cleared the measured discovery
+floor and the shared `vet.py` gate -- advisory-only metadata, currently
+the single clause `stars<2` (`reference/api-facts.md`), which has
+measured ZERO recall on the bought-star/reputation-farmed cohort (0/13,
+`skills/gh-seek/_dev/decisions.md`). gh-pulse never fetches, screens, or
+clones anything, so NO payload, lifecycle, or fork-lineage screen has run
+on any item in `feed.json`. Before adopting or cloning a feed item, run
+it through gh-seek's screen: `skills/gh-seek/scripts/screen.py` plus the
+tier-1/tier-2/tier-3 verdict flow in
+`skills/gh-seek/reference/screen.md`.
+
 ## Anti-triggers
 
 A specific question you already have in mind is WebSearch's job, not this
