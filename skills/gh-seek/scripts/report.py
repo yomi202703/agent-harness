@@ -7,8 +7,8 @@ parents) -> one markdown page in the vault.
         --out report.md [--manifest manifest.json] [--screen screen.json] \
         [--labels labels.json] [--parents parents.json]
 
-Interfaces this reads (full contracts: .superpowers/sdd/task-5-report.md,
-task-6-report.md, task-7-report.md):
+Interfaces this reads (producers: vet.py for vetted.json, screen.py plus
+reference/screen.md for screen verdicts, sweep.py for recs/manifest):
 
  - recs.json: sweep.py's raw GitHub search items, each carrying `full_name`,
    `fork`, `stargazers_count`, `description`, and `_arms` (the arm tags that

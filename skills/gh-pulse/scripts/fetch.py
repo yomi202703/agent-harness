@@ -11,8 +11,8 @@ is Task 10's `merge` subcommand and the reading agent -- not implemented
 here. This file only discovers, vets, computes velocity against watermark
 state, and writes feed.json + a stdout digest.
 
-Anti-SNS line (binding, see .superpowers/sdd/global-constraints.md and the
-task-9 brief): the ONLY state this tool is allowed to keep is exactly
+Anti-SNS line (binding, stated in SKILL.md's "The state line" section and
+in _dev/decisions.md): the ONLY state this tool is allowed to keep is exactly
 {"watermark", "repos", "targets"} -- no preference learning, no click
 tracking, no read tracking, feed order never personalized. `load_state`
 enforces this mechanically: an unknown top-level key is a hard refusal to
