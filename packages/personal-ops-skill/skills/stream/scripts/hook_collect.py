@@ -91,14 +91,32 @@ def collect_lifecycle(root: Path, payload: dict[str, Any], event_name: str, devi
     attention_events.write_event(event, raw_root=telemetry_root, personal_root=root)
 
 
-def review_notifications(root: Path) -> list[str]:
+def reads_reviews_here(root: Path, cwd: str) -> bool:
+    """Whether this session is a place the owner would actually read a review.
+
+    The ready-announcement is once-only: writing its marker consumes it. Any
+    session used to consume it, so it landed in whichever session happened to
+    start first after a compile and vanished there. Restricting the marker to
+    sessions under the personal-ops home means an unrelated session no longer
+    burns it, and the announcement waits instead.
+    """
+    if not cwd:
+        return False
+    try:
+        Path(cwd).expanduser().resolve().relative_to(root)
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def review_notifications(root: Path, cwd: str = "") -> list[str]:
     yesterday = personal_ops.now().date() - timedelta(days=1)
     date = yesterday.isoformat()
     shards = list((root / "00-inbox" / "pending").rglob(f"{date}.*.jsonl"))
     review = root / "30-reviews" / "daily" / date[:4] / date[5:7] / date[8:10]
     messages = []
     manifest = review / "COMPLETION.json"
-    if manifest.is_file():
+    if manifest.is_file() and reads_reviews_here(root, cwd):
         raw = manifest.read_bytes()
         digest = hashlib.sha256(raw).hexdigest()
         marker = review / ".completion-announced"
@@ -113,9 +131,9 @@ def review_notifications(root: Path) -> list[str]:
     return messages
 
 
-def review_reminder(root: Path) -> str | None:
+def review_reminder(root: Path, cwd: str = "") -> str | None:
     """Compatibility wrapper for callers expecting one message."""
-    messages = review_notifications(root)
+    messages = review_notifications(root, cwd)
     return "\n".join(messages) if messages else None
 
 
@@ -174,7 +192,8 @@ def main() -> None:
             collect_transcript(root, payload, args.device, args.surface)
         elif args.event == "SessionStart":
             prepare_yesterday_evidence(root)
-            messages = [value for value in (self_model_update_notice(root), *review_notifications(root)) if value]
+            cwd = str(payload.get("cwd") or "")
+            messages = [value for value in (self_model_update_notice(root), *review_notifications(root, cwd)) if value]
             if messages:
                 print("\n".join(messages))
     except Exception as exc:

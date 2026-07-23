@@ -31,6 +31,9 @@ def plist_value(args: argparse.Namespace, logs: Path) -> dict:
         "EnvironmentVariables": {
             "PATH": f"{Path.home()}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
             "PYTHONUNBUFFERED": "1",
+            # Without this the regenerated plist would drop the budget the
+            # installed one carried and fall back to the script default.
+            "PERSONAL_OPS_REVIEW_BUDGET": os.environ.get("PERSONAL_OPS_REVIEW_BUDGET", "5.00"),
         },
         "RunAtLoad": True,
         "StartCalendarInterval": {"Hour": 3, "Minute": 0},
@@ -70,7 +73,7 @@ def main() -> None:
     parser.add_argument("--ops-home", default="~/personal-ops")
     parser.add_argument("--local-root", default="~/.local/share/personal-ops-stream")
     parser.add_argument("--model-cli", default="claude")
-    parser.add_argument("--model", default="sonnet")
+    parser.add_argument("--model", default="haiku")
     parser.add_argument("--user-home", help=argparse.SUPPRESS)
     parser.add_argument("--no-load", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
