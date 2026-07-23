@@ -1,6 +1,6 @@
 ---
 name: self-harness
-description: Collect and normalize local Codex and Claude Code trajectories into a queryable evidence base, and answer questions about how skills are actually used from that base. Use when investigating why a skill is or is not invoked, auditing agent behavior against real transcripts, or grounding a harness change in evidence. Automatic trigger-description proposals for stream are retired; improvement judgments are made by a reader, not emitted by this skill.
+description: Collect and normalize local Codex and Claude Code trajectories into a queryable evidence base, and answer questions about how skills are actually used from that base. Use when investigating why a skill is or is not invoked, auditing agent behavior against real transcripts, or grounding a harness change in evidence. Automatic trigger-description proposals are retired; improvement judgments are made by a reader, not emitted by this skill.
 ---
 
 # Self Harness
@@ -42,7 +42,7 @@ Separate opportunity, invocation, fulfillment, and correction. Read `references/
 Two failure modes are worth naming, because both produced eight days of confident nonsense here:
 
 - A transcript `user` turn is often not the human. Skill bodies, task notifications, command stdout, and compaction handoffs all carry the user role. Route only what `human_text` returns.
-- Naming a skill is not using it. A transcript that discusses `stream`, or a session spent editing `skills/stream/SKILL.md`, is evidence of neither an opportunity nor an invocation. Prefer a runtime marker over a string match.
+- Naming a skill is not using it. A transcript that discusses a skill, or a session spent editing that skill's own `SKILL.md`, is evidence of neither an opportunity nor an invocation. Prefer a runtime marker over a string match.
 
 ## Safety boundary
 
@@ -55,4 +55,4 @@ Two failure modes are worth naming, because both produced eight days of confiden
 - Back up before replacement, validate the changed skill and package, and restore atomically on failure. Never record a failed or unrestored attempt as applied.
 - Archive or delete nothing during curation; report candidates only.
 
-This skill owns the trajectory evidence base. `self-model` owns user-tendency inference. `stream` owns behavioral recommendations through its investigation route. A future recommender may consume the same evidence contract, but it does not share mutation ownership. Nothing currently owns automatic routing quality for `stream`; that judgment is made by a reader against the evidence base.
+This skill owns the trajectory evidence base. `self-model` owns user-tendency inference. Nothing owns behavioural recommendations: the route that did, `stream`'s investigation, was retired on 2026-07-23 together with the rest of that skill, and no replacement was created. A future recommender may consume the same evidence contract, but it does not share mutation ownership.

@@ -1,13 +1,21 @@
 # Active
 
 - P1: Forward-test the new `agent-harness` canonical links and scheduled automation paths.
-- P1: Forward-test stream capture, wall, promote, decision, and daily-review routes with natural Codex and Claude Code sessions.
-- P1: Forward-test the 03:00 stream LaunchAgent, late-delta review update, and one-time SessionStart notice on a live machine.
-- P1: Forward-test daily self-harness delivery, immediate approval, validation rollback, and the monthly correction question with natural evidence.
-- P2: Reconcile the canonical project STATUS/NEXT records under `~/personal-ops` with the implemented repository state.
+- P1: Fix `self_model_automation.py daily`, which fails at its `claude` CLI call with an empty
+  stderr, and load the three self-model LaunchAgents. Last written observation is 2026-07-20.
+- P1: Forward-test daily self-harness delivery, immediate approval, validation rollback, and
+  the monthly correction question with natural evidence.
 
 # Deferred
 
-- Connect a second machine after a private remote and personal-ops sync transport are chosen.
-- Integrate personal-recommender after its trace and evidence contract has a stable ownership boundary.
-- Expand foreground-app, AFK, and CPU evidence after the time-observation policy and privacy boundary are accepted.
+- Rename the `personal-ops-skill` package now that it holds only self-model and self-harness.
+  [after the retirement settles and no restore is wanted]
+- Remove the dormant stream-routing measurement from `self_harness.py` (`route_stream`,
+  `stream_invoked`, `stream_skill_path`, the `review`/proposal path). It is already gated off
+  by `MEASURE_STREAM_AUTOROUTE`, but `stream_skill_path()` now points at a deleted file, so
+  re-enabling it would fail. [when the retirement is confirmed permanent]
+- Connect a second machine after a private remote is chosen.
+- Integrate personal-recommender after its trace and evidence contract has a stable ownership
+  boundary.
+- Expand foreground-app, AFK, and CPU evidence after the time-observation policy and privacy
+  boundary are accepted.
