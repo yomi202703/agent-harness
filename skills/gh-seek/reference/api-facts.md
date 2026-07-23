@@ -173,7 +173,7 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 <   1264         0.548       0.333     31              75
 <   1448         0.548       0.347     31              75
 <   1476         0.581       0.347     31              75
-<   1542         0.581       0.360     31              75
+<   1543         0.581       0.360     31              75
 <   1553         0.581       0.373     31              75
 <   1814         0.581       0.387     31              75
 <   1947         0.613       0.387     31              75
@@ -317,7 +317,7 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 <   1891         0.871       0.947     31              75
 <   1984         0.903       0.947     31              75
 <   2253         0.935       0.947     31              75
-<   2336         0.968       0.947     31              75
+<   2337         0.968       0.947     31              75
 <   2396         0.968       0.960     31              75
 <   2568         1.000       0.960     31              75
 <   2813         1.000       0.973     31              75
@@ -412,7 +412,7 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 <=  0.002726     0.387       0.040     31              75
 <=  0.003555     0.387       0.053     31              75
 <=  0.004098     0.419       0.053     31              75
-<=  0.005565     0.419       0.067     31              75
+<=  0.005563     0.419       0.067     31              75
 <=  0.006353     0.419       0.080     31              75
 <=  0.008877     0.452       0.080     31              75
 <=  0.010040     0.452       0.093     31              75
@@ -507,7 +507,7 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 >   0.002726     0.613       0.960     31              75
 >   0.003555     0.613       0.947     31              75
 >   0.004098     0.581       0.947     31              75
->   0.005565     0.581       0.933     31              75
+>   0.005563     0.581       0.933     31              75
 >   0.006353     0.581       0.920     31              75
 >   0.008877     0.548       0.920     31              75
 >   0.010040     0.548       0.907     31              75
@@ -981,12 +981,18 @@ stars-high condition are both accounted for.
 clause (`stars<2 OR (stars>=22 AND fork_ratio<=0.027)`) reaches
 bad_recall=0.742 at good_fpr=0.053 pooled -- close to, but not clearing, the
 target (0.85 recall) and just outside the fpr cap (0.053 > 0.05, by 3 good
-rows out of 75). Per-cohort: bought-star recall 0.769 (10/13), other-bad
-(Task-4 cohort) recall 0.722 (13/18); good-fpr split by cohort: top-tier
-0.000, mid-tier 0.040, low-star-honest 0.120 (3/25 -- the same 3 near-zero-
-star honest repos `stars<2` alone already misflags; the AND-compound leg
-adds zero further false positives among top/mid-tier and only marginally
-among low-star-honest). This gate is NOT adopted as the measured-gate below,
+rows out of 75). Per-cohort false-positive split (4 flagged good rows total,
+matching 4/75=0.053): top-tier 0/25, mid-tier 1/25 (`GizClaw/flowcraft`,
+486 stars/11 forks -- flagged solely by the AND-compound leg, since
+`stars<2` cannot fire on a 486-star repo), low-star-honest 3/25
+(`facebookresearch/hst-bench`, `facebookresearch/SaliMory`,
+`apple/ml-calibatt` -- all three already misflagged by `stars<2` alone,
+0/1/0 stars respectively; the AND-compound leg contributes none of these
+three). **Correction**: an earlier version of this section claimed the
+AND-compound leg "adds zero further false positives among top/mid-tier";
+that was wrong -- `GizClaw/flowcraft` is a real, AND-compound-attributable
+mid-tier false positive. See _dev/decisions.md's dated correction entry.
+This gate is NOT adopted as the measured-gate below,
 because it does not clear the pre-registered good-fpr<=0.05 cap and
 loosening the cap now, after seeing this number, would be exactly the
 post-hoc goalpost-moving Task 4's original fix-round-1 entry already
