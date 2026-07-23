@@ -34,6 +34,14 @@ Every plan starts with this, filled in:
 **目的**: 何が生まれるか、一文で。
 **方式**: 取る手、2-3文。
 
+## 地図
+
+<An ASCII structure block, fence `structure`: phases chained downward, each
+with its state, the current position, and the body section that holds it.
+Vertical main line, every node resolving to a section, within 100 display
+columns. Omit it when the plan has fewer than four phases. Form and rules:
+`harness/global/reference/ascii-structure.md`.>
+
 ## Global Constraints
 
 <Repo-wide requirements that bind every phase: version floors, dependency
