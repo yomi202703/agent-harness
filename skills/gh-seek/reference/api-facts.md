@@ -1033,3 +1033,68 @@ recommendation.
 ```measured-gate
 {"measured_on": "2026-07-23", "gate": [{"signal": "stars", "op": "<", "value": 2, "flags": "bad-recall 0.419, good-fpr 0.040, n_scorable_bad 31/86 (live only), n_scorable_good 75/75; bought-star-cohort-alone recall 0.000 (0/13) -- this single clause still does not address the bought-star threat model, see the near-target combined gate and CAVEAT below"}], "shortfall": "target bad-recall 0.85 not reached under good-fpr<=0.05 by any candidate, including the near-target combined gate (0.742 recall at 0.053 fpr, just over the cap): best ELIGIBLE (fpr<=0.05) candidate is stars<2 alone at bad-recall 0.419", "advisory_only": true, "advisory_reason": "gate is the single clause stars<2 only because the stronger stars-vs-fork_ratio combined gate (0.742 pooled recall, 0.769 bought-star-cohort recall) narrowly misses the good-fpr<=0.05 cap (0.053) under the pre-registered rule; stars<2 alone has ZERO measured recall on the bought-star cohort (0/13) -- do not treat a 'pass' verdict as evidence against a bought-star/reputation-farmed repo without also checking fork_ratio and stars manually; see _dev/decisions.md 2026-07-23 Task-4.5 fix-round-1 entry"}
 ```
+
+## discovery floor (measured 2026-07-23, gh-pulse Task 9)
+
+This section belongs to gh-pulse, not gh-seek -- gh-pulse borrows this file
+as the shared measured-facts home rather than starting a second one (its own
+`skills/gh-pulse/reference/` does not carry a competing api-facts.md).
+
+Owner directive: gh-pulse's discovery `stars:>=FLOOR` constant must be
+measured, not invented. Method: `_dev/measure/floor_probe.py`
+(gh-pulse's own `_dev/`, gitignored -- not committed, same convention as
+gh-seek's own probe.py -> api-facts.md relationship) read `total_count` for
+each of the five owner-named candidate floors (0, 1, 2, 5, 10), over the
+last 14 days, with no domain qualifier ("none") and per AI-domain arm
+("ai", gross = arms summed, NOT deduped -- GitHub cannot OR multiple
+`topic:` qualifiers in one query, so each arm is its own call).
+`total_count` alone needs no day-partitioning (only ITEM retrieval is
+capped at 1000 per the "search saturation" measurement above; `total_count`
+itself is exact and uncapped), so this cost 5 domain=none calls + 5*6
+domain=ai arm calls = 35 calls total, well under the 30/min search bucket
+with 2s spacing.
+
+Window: 2026-07-10..2026-07-23 (14 days, ending today).
+
+```measured-floor-volume
+floor  domain=none total_count   domain=ai gross total_count (arms summed, un-deduped)
+0      3777820                   97941
+1      139460                    14883
+2      26340                     5253
+5      7007                      1533
+10     3047                      767
+```
+
+Per-arm breakdown at floor=5 and floor=10 (domain=ai), for the record:
+
+```measured-floor-arms
+floor=5:  llm=190  agents=28  rag=31   mcp=140  ai-agents=211  keyword-leg=933
+floor=10: llm=110  agents=17  rag=13   mcp=67   ai-agents=115  keyword-leg=445
+```
+
+Gross is an upper bound (arms overlap: a repo tagged both `topic:llm` and
+`topic:ai-agents` counts twice, and the loose keyword-OR leg overlaps
+heavily with every topic arm). Because the 200-500/window budget target is
+about the REAL candidate count a live run produces, not the gross estimate,
+`_dev/measure/floor_dedup_check.py` (same gitignored `_dev/`) actually paged
+through every arm's real items at the two floors close to budget (5 and 10)
+and unioned them by `full_name`:
+
+```measured-floor-dedup
+floor=5:  deduped union=1056 repos (336 repos hit by >1 arm)
+floor=10: deduped union=510 repos (176 repos hit by >1 arm)
+```
+
+Pick: `DISCOVERY_FLOOR = 10`. Among the five owner-mandated candidate
+floors, floor=10's domain=ai deduped union (510 repos/14-day window) is the
+closest fit to the stated "roughly 200-500 candidate repos per window"
+budget -- floor=5 deduped to 1056, roughly double the top of the band; every
+floor below 5 is one to three orders of magnitude over. 510 sits a few
+repos past the band's own upper edge (not fully inside 200-500), which is
+disclosed here rather than rounded away: it is the closest available fit
+among the floors the owner directive fixed in advance, not a number chosen
+to land inside the band after the fact. See `skills/gh-pulse/_dev/decisions.md`
+for the full pick rationale and the honest caveat about `domain=none`'s much
+larger, deliberately-unrestricted volume at the same floor (3047/14 days --
+expected and acceptable, since `--domain none` is the standing A/B
+experiment path, not the routine schedule the budget target governs).
