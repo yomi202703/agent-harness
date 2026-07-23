@@ -22,7 +22,7 @@ targets = ["claude", "codex"]
 
 [skills.arxiv]
 source = "skills/arxiv"
-targets = ["claude", "codex"]
+targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.chatgpt-web]
 source = "skills/chatgpt-web"
@@ -38,11 +38,11 @@ targets = ["claude", "codex"]
 
 [skills.gh-pulse]
 source = "skills/gh-pulse"
-targets = ["claude", "codex"]
+targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.gh-seek]
 source = "skills/gh-seek"
-targets = ["claude", "codex"]
+targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.hallmark]
 source = "skills/hallmark"
@@ -50,11 +50,11 @@ targets = ["claude", "codex"]
 
 [skills.hf]
 source = "skills/hf"
-targets = ["claude", "codex"]
+targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.hn-pulse]
 source = "skills/hn-pulse"
-targets = ["claude", "codex"]
+targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.matlab-editor]
 source = "skills/matlab-editor"
