@@ -37,10 +37,14 @@ Every plan starts with this, filled in:
 ## 地図
 
 <An ASCII structure block, fence `structure`: phases chained downward, each
-with its state, the current position, and the body section that holds it.
-Vertical main line, every node resolving to a section, within 100 display
-columns. Omit it when the plan has fewer than four phases. Form and rules:
-`harness/global/reference/ascii-structure.md`.>
+with its state, the current position, and the sentences that belong to it.
+The map is not a summary of a prose body below it; the phases below are
+written in the same form, one `structure` fence per section, so the reader
+never leaves the drawing. Vertical main line, box rules on the left and top
+only with the right edge left open, every line within 100 display columns.
+Omit it when the plan has fewer than four phases. Draw the skeleton and
+confirm the shape with the human before filling in any prose. Form and
+rules: `harness/global/reference/ascii-structure.md`.>
 
 ## Global Constraints
 
