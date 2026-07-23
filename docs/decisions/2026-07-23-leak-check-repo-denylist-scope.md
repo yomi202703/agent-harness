@@ -65,3 +65,27 @@ README, and in seven ledger lines. It is the number the prior human audit did no
 remove. Disposition is the owner's (the ledger is append-only and redaction was
 refused once already); the finding is that a repo-scoped pattern found in one run
 what a name-based global list could never be armed to look for.
+
+## Disposition, same day
+
+The owner chose the full cleanup over grandfathering everything. Recorded in
+`~/Projects/MSprimary/report/decisions.md` (2026-07-23 続) and committed there as
+`ed5e3d1`.
+
+One correction to the finding above: three constants were functional, not two.
+`vendor_html_collation.py` carried `APP_ALIAS`, the reverse map from paper number
+to cf name, which the first pass had filed as prose. All three now read
+`local_appmap.json` at the repo root - gitignored, with a tracked
+`local_appmap.json.example` - and warn on stderr when it is absent rather than
+treating an empty map as a correct one. Six prose mentions dropped the number and
+kept the folder name plus a pointer to the config. The seven ledger lines took an
+HTML-comment `leak-ok` marker instead of redaction, holding to the owner's
+earlier append-only ruling.
+
+The example file's own placeholder was thirteen zeros, so the gate stopped the
+commit that introduced it. That is the detector working on its author, and the
+template now says why its placeholder must not be numeric.
+
+Left open: the value is still in that repo's history from the first commit of its
+2026-07-23 rebuilt base. It has no remote, so a rewrite is cheap right now.
+Carried in TODO.
