@@ -1,4 +1,0 @@
-interface:
-  display_name: "Claude Desktop"
-  short_description: "Delegate work to the local Claude desktop app"
-  default_prompt: "Use $claude-desktop to hand this task to the Claude desktop app."

@@ -88,8 +88,8 @@ all on by default.
 
 Terminal rendering, keybindings, fonts, and theme come from
 `~/.config/ghostty/config`; cmux's own behavior comes from
-`~/.config/cmux/cmux.json`. Both are carried by the transplant skill, not by
-`harnessctl`.
+`~/.config/cmux/cmux.json`. Neither is managed by `harnessctl`; carry them by
+hand when moving to another machine.
 
 Do not run `cmux hooks setup` with no argument. It installs hooks for every
 supported agent found on PATH, and its Codex integration writes

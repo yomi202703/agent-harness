@@ -27,7 +27,6 @@ clone でも効くのは改行正規化(`.gitattributes` の `eol=lf`)だけで�
 - ai-wiki 等の起動手順に出る `python3` は Windows では `python` / `py` に読み替える。
 
 Windows で動かない(降りてくるが起動しないこと)
-- claude-desktop — macOS Accessibility API / pyobjc(Mac 専用)。
 - antigravity — `open -a` + Mac アプリへの CDP(Mac 専用)。
 - recall — `~/Projects/recall` を絶対パス参照(別マシン固定。recall 本体を用意し
   パスを書き換えれば動く)。
@@ -67,6 +66,8 @@ Windows へ新規に配置する理由はもう無い(判断: `docs/decisions/20
 
 過渡期の間だけ、Windows でどうしても Tabby を使う場合の差分を残す: プラグイン dir は
 `%AppData%\tabby\plugins`(`$env:APPDATA\tabby`)、`file:` dep は相対パスが移らないので
-復元先の絶対パスへ書き換えてから `npm install`。写像表の一次記述は
-`skills/transplant/reference/windows.md`。注意インジケータのフック本体は harnessctl
-install が全マシンに自動配置する(これも Phase 4 で整理する)。
+復元先の絶対パスへ書き換えてから `npm install`。写像表の一次記述だった
+`skills/transplant/reference/windows.md` は transplant 退役で失われた
+(`docs/decisions/2026-07-23-four-skill-retirement.md`。必要なら git 履歴から復元する)。
+注意インジケータのフック本体は harnessctl install が全マシンに自動配置する
+(これも Phase 4 で整理する)。

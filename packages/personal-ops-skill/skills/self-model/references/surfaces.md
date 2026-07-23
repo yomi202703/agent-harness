@@ -8,7 +8,7 @@ Inspect `~/.claude/projects/**/<session-id>.jsonl` only after selecting a sessio
 
 ## Claude Desktop
 
-Use the `claude-desktop` capability when available to list or open visible sessions. Treat unavailable devices and sessions as missing coverage. Do not infer that Claude Code history includes Desktop history.
+Desktop sessions are not readable from this harness. Treat them as missing coverage, and do not infer that Claude Code history includes Desktop history.
 
 ## ChatGPT and Codex
 

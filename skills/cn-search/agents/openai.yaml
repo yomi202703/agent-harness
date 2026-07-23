@@ -1,4 +1,0 @@
-interface:
-  display_name: "CN Search"
-  short_description: "Collect current Chinese primary-source material"
-  default_prompt: "Use $cn-search to collect Chinese primary sources on this topic."

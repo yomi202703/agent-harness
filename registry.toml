@@ -28,14 +28,6 @@ targets = ["claude", "codex"]
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
 
-[skills.claude-desktop]
-source = "skills/claude-desktop"
-targets = ["claude", "codex"]
-
-[skills.cn-search]
-source = "skills/cn-search"
-targets = ["claude", "codex"]
-
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
@@ -108,16 +100,8 @@ targets = ["claude", "codex"]
 source = "skills/teardown"
 targets = ["claude", "codex"]
 
-[skills.transplant]
-source = "skills/transplant"
-targets = ["claude", "codex"]
-
 [skills.veins]
 source = "skills/veins"
-targets = ["claude", "codex"]
-
-[skills.webcheck]
-source = "skills/webcheck"
 targets = ["claude", "codex"]
 
 [skills.work-report]
