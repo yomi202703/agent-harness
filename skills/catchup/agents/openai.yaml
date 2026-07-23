@@ -1,4 +1,0 @@
-interface:
-  display_name: "Catch Up"
-  short_description: "Build a sourced general-news catch-up ledger"
-  default_prompt: "Use $catchup to catch me up on the important news."

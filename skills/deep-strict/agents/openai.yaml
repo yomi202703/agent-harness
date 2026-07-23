@@ -1,4 +1,0 @@
-interface:
-  display_name: "Deep Strict Research"
-  short_description: "Run reproducible multi-source web research"
-  default_prompt: "Use $deep-strict to research this claim with reproducible source checks."

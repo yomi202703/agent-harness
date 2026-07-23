@@ -24,10 +24,6 @@ targets = ["claude", "codex"]
 source = "skills/arxiv"
 targets = ["claude", "codex"]
 
-[skills.catchup]
-source = "skills/catchup"
-targets = ["claude", "codex"]
-
 [skills.chatgpt-web]
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
@@ -38,10 +34,6 @@ targets = ["claude", "codex"]
 
 [skills.cn-search]
 source = "skills/cn-search"
-targets = ["claude", "codex"]
-
-[skills.deep-strict]
-source = "skills/deep-strict"
 targets = ["claude", "codex"]
 
 [skills.grill]
