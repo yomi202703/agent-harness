@@ -19,16 +19,14 @@ advisory): HN presence changes how a feed row is presented, never whether
 it appears, and never feeds back into discovery, vetting, or ordering
 state. Nothing here touches state.json.
 """
-import json
 import re
 import sys
 import time
-import urllib.parse
-import urllib.request
+from pathlib import Path
 
-HN_SEARCH = "https://hn.algolia.com/api/v1/search_by_date?{qs}"
-PAGE_CAP = 1000      # measured: hitsPerPage tops out here, nbPages stays 1
-PAUSE_S = 1
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "hn-pulse" / "scripts"))
+import hnapi   # noqa: E402  (shared HN client, owned by the hn-pulse skill)
+
 GH_URL_RE = re.compile(
     r"^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+)", re.I)
 
@@ -44,39 +42,13 @@ def repo_from_url(url):
     return f"{owner}/{name}".lower()
 
 
-def _fetch_json(url):
-    with urllib.request.urlopen(url, timeout=60) as r:
-        return json.load(r)
-
-
-def _query(since_i, until_i, hits_per_page=PAGE_CAP):
-    qs = urllib.parse.urlencode({
-        "query": "github.com",
-        "restrictSearchableAttributes": "url",
-        "tags": "story",
-        "numericFilters": f"created_at_i>={since_i},created_at_i<{until_i}",
-        "hitsPerPage": hits_per_page,
-    })
-    return HN_SEARCH.format(qs=qs)
-
-
 def sweep_stories(since_i, until_i, fetch_json=None, sleep=None):
-    """Every HN story in [since_i, until_i) whose url is a github.com link,
-    date-partitioning any sub-window whose nbHits exceeds the page cap
-    (split in half on the epoch axis, recurse; a window down to one second
-    that still overflows is taken truncated -- physically impossible at
-    HN's real story rates, guarded anyway)."""
-    fetch_json = fetch_json or _fetch_json
-    sleep = sleep or time.sleep
-    body = fetch_json(_query(since_i, until_i))
-    if body.get("nbHits", 0) > PAGE_CAP and until_i - since_i > 1:
-        mid = (since_i + until_i) // 2
-        sleep(PAUSE_S)
-        left = sweep_stories(since_i, mid, fetch_json=fetch_json, sleep=sleep)
-        sleep(PAUSE_S)
-        right = sweep_stories(mid, until_i, fetch_json=fetch_json, sleep=sleep)
-        return left + right
-    return body.get("hits", []) or []
+    """Every HN story in [since_i, until_i) whose url is a github.com link.
+    The sweep machinery (URL-restricted query, over-cap date partition)
+    lives in hnapi.sweep, owned by the hn-pulse skill -- this wrapper only
+    fixes the github.com/url-restricted parameters."""
+    return hnapi.sweep(since_i, until_i, query="github.com",
+                       restrict_url=True, fetch_json=fetch_json, sleep=sleep)
 
 
 def best_by_repo(stories):
