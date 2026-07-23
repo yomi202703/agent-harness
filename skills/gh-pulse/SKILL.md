@@ -104,6 +104,23 @@ personalized. This is enforced structurally in `fetch.py`'s `load_state`
 (a state.json carrying any key outside `{watermark, repos, targets}` fails
 to load, loudly), not only documented here.
 
+## Scheduling
+
+The durable daily schedule is a launchd job that runs the script half only:
+
+    ~/Library/LaunchAgents/com.gh-pulse.fetch.plist
+    ProgramArguments: python3 <repo>/skills/gh-pulse/scripts/fetch.py run --domain ai
+    StartCalendarInterval: Hour 6, Minute 47
+
+A script-only run writes `feed.json` and updates the watermark but bakes no
+themed page: the judgment half has no daemon. The next interactive
+`/gh-pulse` sees the fresh `feed.json` and folds it into the dated markdown
+page (run steps 2-5). Claude Code's in-session cron can stand in for the
+launchd job while a session is alive, but it is session-scoped and expires
+in days -- treat it as a stopgap, never the registered schedule. Whichever
+scheduler fires, the state cap and the judged-clustering contract above are
+unchanged.
+
 ## Anti-triggers
 
 A specific question you already have in mind is WebSearch's job, not this
