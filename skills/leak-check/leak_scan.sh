@@ -13,8 +13,12 @@
 #   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx/csv 等)               → warn(実/顧客データでないか確認)
 #   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
 #
-# denylist: このディレクトリの .leak-denylist(1行1語・# コメント可・gitignore 必須=それ自体が PII)。
+# denylist: 2スコープを合成する(どちらも1行1語・# コメント可・gitignore 必須=それ自体が PII)。
+#   global = このディレクトリの .leak-denylist       ── マシン上の全 repo に効く
+#   repo   = <repo root>/.leak-denylist              ── その repo だけに効く
 #   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
+#   語は既定で平文部分一致。`re:<正規表現>` と書くとその repo 固有の形(申込番号13桁 等)を pattern で張れる。
+#   repo 側 denylist が tracked だと GATE: error(それ自体が PII の平文台帳なので追跡してはならない)。
 # 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
 #   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
 #   exit 1 = 巻き込み危険あり。
@@ -46,6 +50,19 @@ fi
 
 deny="$here/.leak-denylist"
 
+# repo スコープの denylist ── <repo root>/.leak-denylist。追跡されていたら error で止める
+# (denylist は語そのものが PII の平文列挙なので、tracked = 漏洩そのもの)。
+deny_repo=""
+top="$(git rev-parse --show-toplevel 2>/dev/null)"
+if [ -n "$top" ] && [ -f "$top/.leak-denylist" ]; then
+  deny_repo="$top/.leak-denylist"
+  if git -C "$top" ls-files --error-unmatch ".leak-denylist" >/dev/null 2>&1; then
+    echo "GATE: error (repo denylist が tracked ── .leak-denylist は語そのものが PII)"
+    echo "  git rm --cached .leak-denylist && echo .leak-denylist >> .gitignore"
+    exit 2
+  fi
+fi
+
 # python は python3 優先・無ければ python(Windows は python3 が無いことがある ── windows-share A3)
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
@@ -53,19 +70,48 @@ PY="$(command -v python3 || command -v python)"
 # ファイルリストは temp 経由で渡す(heredoc が stdin を占有するため pipe は使えない)。
 flist="$(mktemp)"
 printf '%s\n' "$files" > "$flist"
-"$PY" - "$deny" "$flist" <<'PY'
+"$PY" - "$deny" "$flist" "$deny_repo" <<'PY'
 import re, sys, os
 
 deny_path = sys.argv[1]
 files = [l for l in open(sys.argv[2], encoding='utf-8', errors='replace').read().splitlines() if l.strip()]
+deny_repo_path = sys.argv[3] if len(sys.argv) > 3 else ''
 
-# denylist(ローカル・個人固有語)
+# denylist(ローカル・個人固有語)。global(skill 直下)と repo(<repo root>/.leak-denylist)を合成する。
+# 語の形: 既定は平文部分一致 / `re:<正規表現>` はその repo 固有の形(申込番号 13桁 等)を張るための pattern。
+# 各項は (scope, 表示用の長さ, 判定関数) ── 生の語は出力に出さない。
 deny_terms = []
-if os.path.exists(deny_path):
-    for ln in open(deny_path, encoding='utf-8', errors='ignore'):
+bad_patterns = []
+
+def load_denylist(path, scope):
+    if not path or not os.path.exists(path):
+        return
+    for ln in open(path, encoding='utf-8', errors='ignore'):
         t = ln.strip()
-        if t and not t.startswith('#'):
-            deny_terms.append(t)
+        if not t or t.startswith('#'):
+            continue
+        if t.startswith('re:'):
+            pat = t[3:].strip()
+            if not pat:
+                continue
+            try:
+                rx = re.compile(pat)
+            except re.error as e:
+                # 壊れた pattern を黙って no-op にしない ── 張ったつもりの網が無いのが最悪
+                bad_patterns.append(f'{scope}: re: 行がコンパイルできない ({e})')
+                continue
+            deny_terms.append((scope, len(pat), rx.search))
+        else:
+            deny_terms.append((scope, len(t), lambda line, t=t: t in line))
+
+load_denylist(deny_path, 'global')
+load_denylist(deny_repo_path, 'repo')
+
+if bad_patterns:
+    print('GATE: error (denylist の pattern が不正 ── 張ったつもりの網が無効になる)')
+    for b in bad_patterns:
+        print('  ' + b)
+    sys.exit(2)
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
@@ -101,7 +147,7 @@ def matches_any(line):
         name = next((g for g in m.groups() if g), '')
         if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
             return True
-    return any(t in line for t in deny_terms)
+    return any(hit(line) for _, _, hit in deny_terms)
 
 for f in files:
     if not os.path.exists(f):
@@ -144,9 +190,9 @@ for f in files:
             # 実ユーザ名は英数字系のみ ── placeholder 記法(<名>・…・regex 断片 ([^ 等)を弾く
             if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
                 hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
-        for t in deny_terms:
-            if t in line:
-                hits['DENY'].append(f'{f}:{i}  <denylist: {t[:1]}***({len(t)})>')
+        for scope, tlen, hit in deny_terms:
+            if hit(line):
+                hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
 
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
 warn = len(hits['DATAFILE'])
@@ -173,6 +219,14 @@ if stale:
         print(f'  … 他 {len(stale) - 25} 件')
 
 print()
+# DENY は denylist が空だと「検査して 0 件」ではなく「検出器が動いていない」。
+# 差が出力に見えないと、不活性な gate の pass を clean と読み違える。
+if deny_terms:
+    scopes = sorted({s for s, _, _ in deny_terms})
+    print(f'[DENY-INSTRUMENT] 検出器 active ── 語 {len(deny_terms)} 件 (scope: {", ".join(scopes)})')
+else:
+    print('[DENY-INSTRUMENT] 検出器 inactive ── denylist に有効語なし(実名/顧客名は未検査。0 件は clean の意味ではない)')
+    print('  repo 単位で張る: <repo root>/.leak-denylist (gitignore 必須・`re:` で pattern も可)')
 if hard:
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
     if hits['DATAFILE']:

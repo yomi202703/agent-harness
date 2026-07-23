@@ -17,7 +17,7 @@ description: >-
    - `git config user.email '<handle>@users.noreply.github.com'` ── 個人 email を commit author に焼かない(GitHub noreply)。
 3. allow-list の .gitignore を置く(下のテンプレ)。
 4. leak-check を噛ませる(leak-check skill):
-   - denylist: `cp <leak-check>/.leak-denylist.example ./.leak-denylist` に実名・勤務先・顧客名を書く。`.leak-denylist` は gitignore 必須。
+   - denylist: `cp <leak-check>/.leak-denylist.example ./.leak-denylist` に、この repo でだけ効かせたい語を書く(顧客名・案件固有の ID 形は `re:\b[0-9]{13}\b` のように pattern で。実名・勤務先など全 repo 共通の語は leak-check 直下の global 側へ)。`.leak-denylist` は gitignore 必須 ── 追跡すると leak_scan が GATE: error で止める。
    - hook 2枚: `cp <leak-check>/hooks/pre-commit .git/hooks/pre-commit && cp <leak-check>/hooks/pre-push .git/hooks/pre-push && chmod +x .git/hooks/pre-commit .git/hooks/pre-push`。または `git config core.hooksPath <leak-check>/hooks` で丸ごと有効化。pre-commit は staged を、pre-push は push 差分全体を検査する。
 5. 初回 commit の前に全数監査: `sh <leak-check>/leak_scan.sh --tracked`。fail なら redact / gitignore してから。
 6. `git add -A && git commit`(hook が最終ゲート)。remote を付けるなら private を既定にし、public 化は `--tracked` が pass してから。

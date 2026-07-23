@@ -3,6 +3,14 @@
 # 使い方: cp .leak-denylist.example .leak-denylist して下に実値を書く。
 # ★ .leak-denylist(実ファイル)は PII そのものなので必ず gitignore すること(.example だけ追跡)。
 #
+# 置き場は2スコープ: この skill 直下 = 全 repo に効く / <repo root>/.leak-denylist = その repo だけ。
+# 全 repo で漏洩の語(実名・勤務先)は skill 側、案件固有の語や ID の形は repo 側へ。
+# 議事録・決定台帳に実名が正当に載る repo では、名前を skill 側に入れると commit が止まる ──
+# その repo は名前ではなく repo 側の pattern で網を張る。
+#
+# 語の形: 既定は平文部分一致。`re:` 始まりは正規表現。
+# re:\b[0-9]{13}\b        # 申込番号 13桁(repo 固有の ID 形の例)
+#
 # 記入例(コメントを外して実値に置き換える):
 # 山田太郎
 # ヤマダタロウ
