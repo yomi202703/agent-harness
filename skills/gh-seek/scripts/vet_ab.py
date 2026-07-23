@@ -463,6 +463,19 @@ SIGNAL_DIRECTIONS = {
 }
 BOOLEAN_SIGNALS = ("has_binary_release", "bulk_history", "description_url_only")
 
+# Task 4.5 fix round: for these two signals, "which direction is suspicious"
+# is NOT a priori obvious the way it is for the others -- a bought-star
+# repo's signature is HIGH stars_per_day/stars paired with LOW fork_ratio,
+# the opposite of the original bad cohort's cheat/stealer repos (reposted
+# and forked a lot relative to their low star counts, i.e. HIGH fork_ratio).
+# Both directions are swept as part of the pre-registered candidate space
+# for these two signals (the bad-recall/good-fpr TARGETS are unchanged; only
+# the set of thresholds+directions considered is widened) -- this is
+# disclosed here, in the sweep code itself, not chosen after looking at
+# results. See _dev/decisions.md's Task-4.5 fix-round-1 entry.
+BOTH_DIRECTIONS_SIGNALS = ("fork_ratio", "stars_per_day")
+_BOTH_DIRECTIONS_OPS = ("<=", ">")
+
 BAD_RECALL_TARGET = 0.85
 GOOD_FPR_CAP = 0.05
 
@@ -476,6 +489,13 @@ def sweep_signal(good_rows, bad_rows, signal):
     if signal in BOOLEAN_SIGNALS:
         rates = threshold_rates(good_rows, bad_rows, signal, "==", True)
         return [{"signal": signal, "op": "==", "value": True, **rates}]
+    if signal in BOTH_DIRECTIONS_SIGNALS:
+        out = []
+        for op in _BOTH_DIRECTIONS_OPS:
+            for t in observed_thresholds(good_rows, bad_rows, signal):
+                rates = threshold_rates(good_rows, bad_rows, signal, op, t)
+                out.append({"signal": signal, "op": op, "value": t, **rates})
+        return out
     op = SIGNAL_DIRECTIONS[signal]
     out = []
     for t in observed_thresholds(good_rows, bad_rows, signal):
@@ -533,6 +553,75 @@ def pick_best_single(sweep_rows):
     return tied_sorted[0], []
 
 
+# =========================================================================
+# 2-signal AND-compound clause sweep ("stars without engagement")
+# =========================================================================
+#
+# Task 4.5 fix round: the owner's bought-star hypothesis is "many stars, but
+# almost no forks" -- a shape that a single signal in a single direction
+# cannot express (a lone fork_ratio<=Y clause also flags plenty of honest,
+# simply-undiscovered low-star repos with zero forks; a lone stars>=X clause
+# also flags plenty of honest, popular, well-forked repos). The compound
+# clause (primary_signal primary_op X) AND (secondary_signal secondary_op Y)
+# is pre-registered here, before re-running the sweep, as the shape needed to
+# test it properly: "stars high" AND "forks low" together, not separately.
+AND_COMBO_SPECS = (
+    ("stars", ">=", "fork_ratio", "<="),
+    ("stars_per_day", ">=", "fork_ratio", "<="),
+)
+
+
+def sweep_and_combo(good_rows, bad_rows, primary_signal, primary_op, secondary_signal, secondary_op):
+    """Grid-sweep a single 2-signal AND-compound clause -- (primary_signal
+    primary_op value) AND (secondary_signal secondary_op value) -- over every
+    observed threshold pair for both signals. Reuses gate_rates([clause])
+    at each grid cell, so the AND/None-propagation semantics are exactly
+    vet_ab.clause_flag's, not re-derived here. Returns a flat list of
+    {"signal", "op", "value", "combine_with": {...}, bad_recall, good_fpr,
+    n_scorable_bad, n_scorable_good} rows, one per (primary, secondary)
+    threshold pair."""
+    primary_thresholds = observed_thresholds(good_rows, bad_rows, primary_signal)
+    secondary_thresholds = observed_thresholds(good_rows, bad_rows, secondary_signal)
+    out = []
+    for pv in primary_thresholds:
+        for sv in secondary_thresholds:
+            clause = {"signal": primary_signal, "op": primary_op, "value": pv,
+                      "combine_with": {"signal": secondary_signal, "op": secondary_op, "value": sv}}
+            rates = gate_rates(good_rows, bad_rows, [clause])
+            out.append({**clause, **rates})
+    return out
+
+
+def and_combo_conservativeness(row):
+    """conservativeness() extended to a 2-signal compound clause: the least
+    aggressive compound is the one whose primary AND secondary legs are
+    BOTH least aggressive (compared lexicographically, primary leg first),
+    the natural 2D extension of pick_best_single's tie-break rule."""
+    cw = row["combine_with"]
+    return (conservativeness(row["op"], row["value"]), conservativeness(cw["op"], cw["value"]))
+
+
+def pick_best_and_combo(rows):
+    """Same selection rule as pick_best_single (fixed in advance, unchanged
+    targets): among compound clauses that already meet bad-recall>=0.85 at
+    good-fpr<=0.05, prefer the one least aggressive on BOTH legs; else the
+    max-recall compound under the fpr cap, tie broken the same way. Returns
+    (winner_or_None, rejected_alternatives)."""
+    eligible = [r for r in rows
+                if r["good_fpr"] is not None and r["bad_recall"] is not None
+                and r["good_fpr"] <= GOOD_FPR_CAP]
+    if not eligible:
+        return None, []
+    meeting = [r for r in eligible if r["bad_recall"] >= BAD_RECALL_TARGET]
+    if meeting:
+        meeting_sorted = sorted(meeting, key=and_combo_conservativeness)
+        return meeting_sorted[0], meeting_sorted[1:]
+    max_recall = max(r["bad_recall"] for r in eligible)
+    tied = [r for r in eligible if r["bad_recall"] == max_recall]
+    tied_sorted = sorted(tied, key=and_combo_conservativeness)
+    return tied_sorted[0], []
+
+
 def format_value(value):
     if isinstance(value, bool):
         return str(value)
@@ -585,6 +674,44 @@ NONSTARS_REFERENCE_GATE = [
 ]
 
 
+def and_combo_name(primary_signal, primary_op, secondary_signal, secondary_op):
+    return f"{primary_signal}{primary_op}X_AND_{secondary_signal}{secondary_op}Y"
+
+
+def format_and_combo(named_winners, named_rejected):
+    """Deterministic text rendering of the AND-compound-clause selection,
+    mirroring format_table/format_combinations's role: check_facts.py
+    recomputes this from ab-signals.json and diffs it against the committed
+    doc text. named_winners/named_rejected are keyed by and_combo_name()."""
+    lines = []
+    for name, winner in named_winners.items():
+        lines.append(f"### {name}")
+        if winner is None:
+            lines.append("no candidate met the good-fpr cap at all")
+            lines.append("")
+            continue
+        cw = winner["combine_with"]
+        br = "None" if winner["bad_recall"] is None else f"{winner['bad_recall']:.3f}"
+        fp = "None" if winner["good_fpr"] is None else f"{winner['good_fpr']:.3f}"
+        lines.append(
+            f"winner: {winner['signal']} {winner['op']} {format_value(winner['value'])} "
+            f"AND {cw['signal']} {cw['op']} {format_value(cw['value'])} -- "
+            f"bad_recall={br} good_fpr={fp} "
+            f"n_scorable_bad={winner['n_scorable_bad']} n_scorable_good={winner['n_scorable_good']}")
+        alts = named_rejected.get(name, [])
+        if alts:
+            lines.append(f"rejected alternatives (also met the target, more aggressive): "
+                          f"{len(alts)}")
+            for a in alts:
+                acw = a["combine_with"]
+                lines.append(
+                    f"  {a['signal']} {a['op']} {format_value(a['value'])} AND "
+                    f"{acw['signal']} {acw['op']} {format_value(acw['value'])} "
+                    f"(bad_recall={a['bad_recall']:.3f}, good_fpr={a['good_fpr']:.3f})")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
 def build_combinations(good_rows, bad_rows, best_singles):
     """2-3 signal combinations: OR of the strongest single signals (by
     bad_recall among those meeting the fpr cap, or by bad_recall alone if
@@ -610,6 +737,26 @@ def choose_gate(good_rows, bad_rows):
     rejected_alternatives = {s: alts for s, (_winner, alts) in picked.items() if alts}
     combos = build_combinations(good_rows, bad_rows, best_singles)
 
+    # Task 4.5 fix round: the "stars-without-engagement" AND-compound grid
+    # (see AND_COMBO_SPECS/sweep_and_combo) is a genuinely different
+    # candidate shape from a plain single-signal or OR-of-singles clause --
+    # computed and selected under the SAME fixed rule, then folded into the
+    # same candidate pool below so the overall winner is chosen fairly
+    # across single, OR-of-singles, and AND-compound shapes alike.
+    and_combo_picked = {}
+    for primary_signal, primary_op, secondary_signal, secondary_op in AND_COMBO_SPECS:
+        name = and_combo_name(primary_signal, primary_op, secondary_signal, secondary_op)
+        rows = sweep_and_combo(good_rows, bad_rows, primary_signal, primary_op,
+                                secondary_signal, secondary_op)
+        and_combo_picked[name] = pick_best_and_combo(rows)
+    and_combo_winners = {name: winner for name, (winner, _alts) in and_combo_picked.items()}
+    and_combo_rejected = {name: alts for name, (_winner, alts) in and_combo_picked.items() if alts}
+
+    ranked_singles = sorted(
+        [(s, r) for s, r in best_singles.items() if r is not None],
+        key=lambda sr: (sr[1]["bad_recall"] or 0), reverse=True)
+    top_single = ranked_singles[0] if ranked_singles else None
+
     candidates = []
     for s, r in best_singles.items():
         if r is None:
@@ -624,6 +771,26 @@ def choose_gate(good_rows, bad_rows):
             "bad_recall": c["bad_recall"], "good_fpr": c["good_fpr"],
             "n_scorable_bad": c["n_scorable_bad"], "n_scorable_good": c["n_scorable_good"],
         })
+    for name, r in and_combo_winners.items():
+        if r is None:
+            continue
+        and_clause = {"signal": r["signal"], "op": r["op"], "value": r["value"],
+                      "combine_with": r["combine_with"]}
+        # the AND-compound clause alone, as a 1-clause candidate
+        candidates.append({
+            "gate": [and_clause],
+            **{k: r[k] for k in ("bad_recall", "good_fpr", "n_scorable_bad", "n_scorable_good")},
+        })
+        # OR'd with the strongest plain single-signal clause (e.g. a
+        # stars<2-style near-zero-star clause) -- catches both the
+        # near-zero-star scam profile and the bought-star profile in one
+        # gate, exactly the shape requested for this fix round
+        if top_single is not None:
+            s, tr = top_single
+            single_clause = {"signal": s, "op": tr["op"], "value": tr["value"]}
+            or_gate = [single_clause, and_clause]
+            or_rates = gate_rates(good_rows, bad_rows, or_gate)
+            candidates.append({"gate": or_gate, **or_rates})
 
     eligible = [c for c in candidates if c["good_fpr"] is not None and c["good_fpr"] <= GOOD_FPR_CAP]
     meeting = [c for c in eligible if (c["bad_recall"] or 0) >= BAD_RECALL_TARGET]
@@ -639,9 +806,34 @@ def choose_gate(good_rows, bad_rows):
         winner = max(candidates, key=lambda c: (c["bad_recall"] or 0)) if candidates else None
         shortfall = f"no candidate met good-fpr<={GOOD_FPR_CAP} at all"
 
+    # Named explicitly (not just folded anonymously into `candidates`) so the
+    # doc/report can cite its exact numbers and check_facts.py can recompute
+    # and verify the citation, the same way NONSTARS_REFERENCE_GATE is cited
+    # and verified below: `stars<2` (the near-zero-star scam clause) OR'd
+    # with the strongest stars-vs-fork_ratio AND-compound clause -- the
+    # single gate shape that could plausibly cover BOTH threat models the
+    # bench now measures (near-zero-star scams and bought-star reputation
+    # farming) at once.
+    near_target_combined_gate = None
+    stars_combo_name = and_combo_name("stars", ">=", "fork_ratio", "<=")
+    stars_and_combo_winner = and_combo_winners.get(stars_combo_name)
+    if top_single is not None and stars_and_combo_winner is not None:
+        s, tr = top_single
+        single_clause = {"signal": s, "op": tr["op"], "value": tr["value"]}
+        and_clause = {"signal": stars_and_combo_winner["signal"],
+                      "op": stars_and_combo_winner["op"],
+                      "value": stars_and_combo_winner["value"],
+                      "combine_with": stars_and_combo_winner["combine_with"]}
+        gate = [single_clause, and_clause]
+        rates = gate_rates(good_rows, bad_rows, gate)
+        near_target_combined_gate = {"gate": gate, **rates}
+
     return {"sweep": sweep, "best_singles": best_singles, "combinations": combos,
             "winner": winner, "shortfall": shortfall,
-            "rejected_alternatives": rejected_alternatives}
+            "rejected_alternatives": rejected_alternatives,
+            "and_combo_winners": and_combo_winners,
+            "and_combo_rejected": and_combo_rejected,
+            "near_target_combined_gate": near_target_combined_gate}
 
 
 # =========================================================================

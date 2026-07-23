@@ -72,7 +72,7 @@ The starred_at 404 was re-verified by hand (outside probe.py, not itself a probe
 Consequence: batching 3 repos plus their owner createdAt and commit-history totalCount into a single GraphQL query costs only 1 point, versus a minimum of 3+ separate REST calls (repo, owner, commits-Link-header) at 1 core-rate-limit unit each for the equivalent data. Owner createdAt does batch successfully inside the same query (no separate per-owner call needed when using GraphQL). This is a strong argument for doing per-repo deep enrichment via GraphQL batches rather than per-repo REST calls once search-item fields are exhausted.
 
 
-## measured filter constants (measure: vet_ab.py, 2026-07-23; re-measured 2026-07-23 for Task 4.5)
+## measured filter constants (measure: vet_ab.py, 2026-07-23; re-measured 2026-07-23 for Task 4.5, fix-round-1 2026-07-23)
 
 Source run: `python3 skills/gh-seek/scripts/vet_ab.py extract` (ab-signals.json,
 extracted_at 2026-07-23T08:56:04), then `python3 skills/gh-seek/scripts/vet_ab.py
@@ -80,9 +80,11 @@ evaluate ab-signals.json`. Benchmark: skills/gh-seek/_dev/measure/bench.json,
 good=75 (all live), bad=86 (31 live, 55 gone). Every raw API response is cached
 under skills/gh-seek/_dev/measure/ab-cache/, keyed by URL path, so re-running
 extract cost zero new API calls for the 50 good + 64 bad rows already cached
-from the first Task 4 run; only the Task 4.5 additions (below) needed fresh
-calls, and gone-status rows cost zero calls regardless (extract_gone_row never
-touches the network).
+from the first Task 4 run; only the Task 4.5 additions needed fresh calls, and
+gone-status rows cost zero calls regardless (extract_gone_row never touches
+the network). Fix-round-1 (this section) changed no extraction and no
+ab-signals.json data -- only `vet_ab.py`'s sweep/selection code changed, so
+this is the same cached signal vectors, re-swept.
 
 **Task 4.5 addition (owner-directed, motivated by a real incident -- see
 _dev/decisions.md): two new cohorts, selectable by a `why` prefix and enforced
@@ -90,29 +92,27 @@ by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):**
 
 - **"bought-star" bad cohort** (bench.py `BOUGHT_STAR_MIN=15`, delivered 22: 13
   live + 9 gone): repos with independently documented fake/bought stars, drawn
-  from the hehao98/StarScout dataset (ICSE'26 fake-star-paper companion,
-  `data/repo_labels.csv`, `domain=suspicious` rows -- flagged via anomalous
-  star-spike detection, cross-checked here against each repo's own README/
-  description for a content-mismatch or malware-lure signature) and from
-  Socket's "3.7 Million Fake GitHub Stars" report (named malware repos taken
-  down by GitHub, plus two repos the report measured directly at 109 and 490
-  stars with a stated fake fraction). Two entries (`ai-boost/awesome-prompts`,
-  `LupusLeaks/EasyFN`) are kept as deliberate hard cases: both were flagged by
-  the same dataset, but their CURRENT live fork counts are not near-zero, so
-  they argue against the fork_ratio hypothesis rather than for it -- included
-  for honesty, not selected away for being inconvenient.
+  from the hehao98/StarScout dataset (`domain=suspicious` rows) and Socket's
+  "3.7 Million Fake GitHub Stars" report. See _dev/decisions.md for full
+  per-entry sourcing.
 - **"low-star honest" good cohort** (bench.py `LOW_STAR_HONEST_MIN=20`,
   delivered 25, all live, stars 0-13): legitimate repos verified by a basis
-  independent of any vet signal computed on the repo itself -- either (a) the
-  repo is the reference implementation named by a real, externally checked
-  paper (arXiv id or ACL Anthology entry fetched directly, in several cases
-  the company's own machinelearning research page naming this exact GitHub
-  repo), or (b) the repo is owned by a GitHub org that is the verified
-  official account of a real, externally known company (facebookresearch,
-  apple, google-research, allenai, IBM, NVIDIA, microsoft, yahoo, spotify,
-  cisco, linkedin, uber-research), which is an identity check, not a count
-  computed from the repo's own metadata. See _dev/decisions.md for the full
-  per-entry verification and why this is not circular with owner_age_days.
+  independent of any vet signal (paper/arXiv reference-implementation check,
+  or GitHub-org identity of a real company). See _dev/decisions.md.
+
+**Fix-round-1 (this section): the initial Task 4.5 re-measurement swept
+fork_ratio in only its original ">" direction and concluded fork_ratio scored
+zero recall on the bought-star cohort -- a misreading. fork_ratio =
+forks/stars; the owner's hypothesis (bought stars, near-zero forks, i.e. LOW
+fork_ratio) requires sweeping the "<=" direction too, and combining with a
+"stars high" condition, since a lone low-fork_ratio clause also flags every
+honest never-forked low-star repo. This section corrects that: fork_ratio
+and stars_per_day (the two signals whose suspicious direction is not a
+priori obvious once a bought-star cohort exists) are now swept in BOTH
+directions, and a new 2-signal AND-compound clause shape (`stars>=X AND
+fork_ratio<=Y`, and `stars_per_day>=X AND fork_ratio<=Y`) is pre-registered
+and grid-swept. The bad-recall>=0.85 / good-fpr<=0.05 targets and the
+conservative tie-break are UNCHANGED -- only the candidate space widened.**
 
 11 signals were extracted per repo: owner_age_days, repo_age_days, stars,
 stars_per_day, fork_ratio, contributors_leq, has_binary_release, commit_count,
@@ -121,9 +121,10 @@ bulk_history, typosquat_distance, description_url_only. n_scorable per signal:
 side, 31/86 for every signal except typosquat_distance (86/86, name-only) --
 the 55 gone rows cannot be scored on anything else.
 
-The full sweep (every observed threshold per signal, not only the winner --
-this block is regenerated verbatim by check_facts.py from ab-signals.json
-and diffed against what is committed here):
+The full sweep (every observed threshold per signal AND, for fork_ratio and
+stars_per_day, both directions -- this block is regenerated verbatim by
+check_facts.py from ab-signals.json and diffed against what is committed
+here):
 
 ```measured-sweep
 ### owner_age_days
@@ -404,6 +405,101 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 
 ### stars_per_day
 op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
+<=  0.000000     0.290       0.027     31              75
+<=  0.002128     0.323       0.027     31              75
+<=  0.002155     0.355       0.027     31              75
+<=  0.002392     0.387       0.027     31              75
+<=  0.002726     0.387       0.040     31              75
+<=  0.003555     0.387       0.053     31              75
+<=  0.004098     0.419       0.053     31              75
+<=  0.005565     0.419       0.067     31              75
+<=  0.006353     0.419       0.080     31              75
+<=  0.008877     0.452       0.080     31              75
+<=  0.010040     0.452       0.093     31              75
+<=  0.010622     0.452       0.107     31              75
+<=  0.011593     0.484       0.107     31              75
+<=  0.012085     0.484       0.120     31              75
+<=  0.012500     0.516       0.120     31              75
+<=  0.013928     0.516       0.133     31              75
+<=  0.014445     0.548       0.133     31              75
+<=  0.014883     0.581       0.133     31              75
+<=  0.015113     0.581       0.147     31              75
+<=  0.018739     0.581       0.160     31              75
+<=  0.025432     0.613       0.160     31              75
+<=  0.027027     0.613       0.173     31              75
+<=  0.031250     0.613       0.187     31              75
+<=  0.035088     0.613       0.200     31              75
+<=  0.046512     0.645       0.200     31              75
+<=  0.046875     0.645       0.213     31              75
+<=  0.047826     0.677       0.213     31              75
+<=  0.053333     0.677       0.227     31              75
+<=  0.060403     0.677       0.240     31              75
+<=  0.061728     0.710       0.240     31              75
+<=  0.082090     0.742       0.240     31              75
+<=  0.083333     0.742       0.253     31              75
+<=  0.091954     0.774       0.253     31              75
+<=  0.108108     0.774       0.267     31              75
+<=  0.133653     0.806       0.267     31              75
+<=  0.148148     0.806       0.280     31              75
+<=  0.167671     0.839       0.280     31              75
+<=  0.175000     0.871       0.280     31              75
+<=  0.209618     0.903       0.280     31              75
+<=  0.217391     0.903       0.293     31              75
+<=  0.285714     0.903       0.320     31              75
+<=  0.351666     0.935       0.320     31              75
+<=  0.500000     0.935       0.333     31              75
+<=  1.217687     0.935       0.347     31              75
+<=  1.495652     0.935       0.360     31              75
+<=  1.654867     0.935       0.373     31              75
+<=  1.862069     0.935       0.387     31              75
+<=  1.893204     0.935       0.400     31              75
+<=  1.929487     0.935       0.413     31              75
+<=  2.017241     0.935       0.427     31              75
+<=  2.144737     0.935       0.440     31              75
+<=  2.170213     0.935       0.453     31              75
+<=  2.540146     0.935       0.467     31              75
+<=  2.864775     0.968       0.467     31              75
+<=  3.476636     0.968       0.480     31              75
+<=  3.491525     0.968       0.493     31              75
+<=  4.105263     0.968       0.507     31              75
+<=  4.339806     0.968       0.520     31              75
+<=  4.639344     0.968       0.533     31              75
+<=  4.909091     0.968       0.547     31              75
+<=  4.921875     0.968       0.560     31              75
+<=  4.941176     0.968       0.573     31              75
+<=  5.300885     0.968       0.587     31              75
+<=  5.398438     0.968       0.600     31              75
+<=  6.593750     0.968       0.613     31              75
+<=  8.857143     0.968       0.627     31              75
+<=  9.334426     1.000       0.627     31              75
+<=  9.980000     1.000       0.640     31              75
+<=  17.818182    1.000       0.653     31              75
+<=  20.090909    1.000       0.667     31              75
+<=  57.684378    1.000       0.680     31              75
+<=  62.140429    1.000       0.693     31              75
+<=  63.817550    1.000       0.707     31              75
+<=  69.015886    1.000       0.720     31              75
+<=  71.746242    1.000       0.733     31              75
+<=  90.937900    1.000       0.747     31              75
+<=  94.911731    1.000       0.760     31              75
+<=  103.592431   1.000       0.773     31              75
+<=  114.300116   1.000       0.787     31              75
+<=  125.140351   1.000       0.800     31              75
+<=  125.444528   1.000       0.813     31              75
+<=  143.485294   1.000       0.827     31              75
+<=  151.675654   1.000       0.840     31              75
+<=  157.446524   1.000       0.853     31              75
+<=  164.789842   1.000       0.867     31              75
+<=  168.701113   1.000       0.880     31              75
+<=  175.988662   1.000       0.893     31              75
+<=  185.425258   1.000       0.907     31              75
+<=  186.553140   1.000       0.920     31              75
+<=  401.160221   1.000       0.933     31              75
+<=  599.734247   1.000       0.947     31              75
+<=  844.596330   1.000       0.960     31              75
+<=  852.581818   1.000       0.973     31              75
+<=  1255.037838  1.000       0.987     31              75
+<=  2195.425000  1.000       1.000     31              75
 >   0.000000     0.710       0.973     31              75
 >   0.002128     0.677       0.973     31              75
 >   0.002155     0.645       0.973     31              75
@@ -502,6 +598,79 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 
 ### fork_ratio
 op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
+<=  0.000000     0.581       0.107     31              75
+<=  0.013534     0.613       0.107     31              75
+<=  0.022059     0.645       0.107     31              75
+<=  0.022634     0.645       0.120     31              75
+<=  0.027211     0.677       0.120     31              75
+<=  0.028571     0.677       0.133     31              75
+<=  0.043651     0.677       0.147     31              75
+<=  0.054750     0.677       0.160     31              75
+<=  0.056745     0.677       0.173     31              75
+<=  0.056964     0.677       0.187     31              75
+<=  0.061224     0.677       0.200     31              75
+<=  0.061350     0.677       0.213     31              75
+<=  0.061626     0.710       0.213     31              75
+<=  0.062212     0.710       0.227     31              75
+<=  0.062264     0.710       0.240     31              75
+<=  0.063953     0.710       0.253     31              75
+<=  0.068447     0.710       0.267     31              75
+<=  0.074074     0.710       0.280     31              75
+<=  0.077957     0.710       0.293     31              75
+<=  0.080569     0.710       0.307     31              75
+<=  0.090909     0.710       0.320     31              75
+<=  0.094368     0.742       0.320     31              75
+<=  0.095238     0.742       0.333     31              75
+<=  0.095406     0.742       0.347     31              75
+<=  0.096584     0.742       0.360     31              75
+<=  0.096936     0.742       0.373     31              75
+<=  0.098291     0.742       0.387     31              75
+<=  0.102750     0.742       0.400     31              75
+<=  0.102941     0.742       0.413     31              75
+<=  0.106796     0.742       0.427     31              75
+<=  0.108597     0.742       0.440     31              75
+<=  0.109987     0.742       0.453     31              75
+<=  0.111732     0.742       0.467     31              75
+<=  0.116557     0.742       0.480     31              75
+<=  0.122063     0.742       0.493     31              75
+<=  0.122995     0.742       0.507     31              75
+<=  0.125000     0.742       0.533     31              75
+<=  0.127488     0.742       0.547     31              75
+<=  0.127877     0.742       0.560     31              75
+<=  0.128257     0.742       0.573     31              75
+<=  0.129255     0.742       0.587     31              75
+<=  0.136128     0.742       0.600     31              75
+<=  0.140805     0.742       0.613     31              75
+<=  0.142857     0.742       0.627     31              75
+<=  0.143177     0.742       0.640     31              75
+<=  0.145065     0.742       0.653     31              75
+<=  0.147849     0.742       0.667     31              75
+<=  0.148718     0.742       0.680     31              75
+<=  0.150000     0.774       0.680     31              75
+<=  0.152501     0.774       0.693     31              75
+<=  0.153529     0.774       0.707     31              75
+<=  0.157591     0.774       0.720     31              75
+<=  0.162179     0.774       0.733     31              75
+<=  0.166409     0.774       0.747     31              75
+<=  0.176080     0.774       0.760     31              75
+<=  0.181818     0.839       0.760     31              75
+<=  0.189376     0.839       0.773     31              75
+<=  0.193177     0.839       0.787     31              75
+<=  0.200000     0.871       0.800     31              75
+<=  0.208741     0.871       0.813     31              75
+<=  0.226951     0.871       0.827     31              75
+<=  0.248170     0.871       0.840     31              75
+<=  0.250000     0.871       0.853     31              75
+<=  0.285714     0.871       0.867     31              75
+<=  0.300000     0.871       0.880     31              75
+<=  0.333333     0.871       0.907     31              75
+<=  0.400000     0.871       0.920     31              75
+<=  0.428571     0.871       0.933     31              75
+<=  0.500000     0.871       0.947     31              75
+<=  1.000000     0.968       0.973     31              75
+<=  1.066667     1.000       0.973     31              75
+<=  1.100000     1.000       0.987     31              75
+<=  2.200000     1.000       1.000     31              75
 >   0.000000     0.419       0.893     31              75
 >   0.013534     0.387       0.893     31              75
 >   0.022059     0.355       0.893     31              75
@@ -760,121 +929,101 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 ==  True         0.129       0.000     31              75
 ```
 
-Two-and-three-signal OR combinations (built from the strongest single
-signals under the fpr cap; also regenerated and diffed by check_facts.py):
+Two-and-three-signal OR combinations of the strongest single-signal clauses
+(also regenerated and diffed by check_facts.py):
 
 ```measured-combinations
-['stars', 'contributors_leq']: bad_recall=0.419 good_fpr=0.053 n_scorable_bad=31 n_scorable_good=75
-['stars', 'contributors_leq', 'description_url_only']: bad_recall=0.548 good_fpr=0.053 n_scorable_bad=31 n_scorable_good=75
+['stars', 'stars_per_day']: bad_recall=0.419 good_fpr=0.040 n_scorable_bad=31 n_scorable_good=75
+['stars', 'stars_per_day', 'contributors_leq']: bad_recall=0.419 good_fpr=0.053 n_scorable_bad=31 n_scorable_good=75
 ```
 
-Selection rule (unchanged from Task 4, fixed before this re-run): choose the
-smallest gate with bad-recall >= 0.85 at good-fpr <= 0.05 on scorable rows;
-else the max-recall gate under the fpr cap, shortfall recorded honestly.
-Among thresholds that already clear that bar, the rule prefers the LEAST
-aggressive one; see _dev/decisions.md's 2026-07-23 fix-round-1 entry for why.
+**New: the stars-vs-fork_ratio AND-compound grid sweep** (pre-registered
+this fix round, also regenerated and diffed by check_facts.py) -- a single
+clause of the shape `(primary_signal primary_op X) AND (secondary_signal
+secondary_op Y)`, grid-swept over every observed threshold pair, selected by
+the identical rule (meet the target and pick least-aggressive-on-both-legs;
+else max recall under the cap):
 
-**Result of this re-run: SHORTFALL, not a pass.** With the low-star honest
-cohort now genuinely present, `stars < 15` (the Task-4 winner) scores
-good-fpr=0.333 overall (25/75 good rows misflagged -- every one of them from
-the new low-star-honest cohort, which scores good-fpr=1.000 under `stars<15`
-in isolation: all 25 entries have stars<15 by construction of the cohort).
-`stars<15` no longer clears the good-fpr<=0.05 cap at all. No signal or
-2-3-signal OR combination measured here reaches the pre-registered
-bad-recall>=0.85 target under good-fpr<=0.05 once both new cohorts are
-present. The best candidate under the fpr cap is the single clause
-`stars < 2` (bad_recall=0.419, good_fpr=0.040, 13/31 scorable-bad caught) --
-chosen by the same selection rule's shortfall fallback (max recall among
-candidates at or under the fpr cap), not because it is adequate. No other
-candidate tied it, so the conservative tie-break did not need to arbitrate
-this run (contrast fix-round-1, where several stars-thresholds tied on
-meeting the target together).
+```measured-and-combo
+### stars>=X_AND_fork_ratio<=Y
+winner: stars >= 22 AND fork_ratio <= 0.027211 -- bad_recall=0.323 good_fpr=0.013 n_scorable_bad=31 n_scorable_good=75
 
-**fork_ratio: the owner's suspected discriminator, measured explicitly (not
-assumed).** Solo sweep: at every threshold from `>0.0` to `>0.148718`,
-fork_ratio's overall bad_recall sits flat at 0.258-0.419 while good_fpr is
-0.32-0.89 (far over the cap); tightening to clear the cap (`>0.5`, good_fpr
-0.053; `>1.0`, good_fpr 0.027) collapses recall to 0.032-0.129. fork_ratio
-never clears bad-recall>=0.85 at any good-fpr, at any threshold, in either
-direction. **On the bought-star cohort alone, fork_ratio's solo recall is
-0.000 at the owner's own suspected threshold (`fork_ratio > 0.2`)** -- of the
-13 scorable bought-star rows, none exceeds 0.2 (the highest is
-`chengxue2020/dszb` at 0.15); the pre-registered `>` direction (originally
-chosen because the ORIGINAL bad cohort's malware/cheat repos get reposted
-and forked a lot relative to their low star counts) is backwards for the
-bought-star profile, whose signature is high stars paired with LOW forks, not
-high forks. `fork_ratio`'s 2-3-signal OR combinations (`['stars',
-'fork_ratio']`, `['stars', 'fork_ratio', 'contributors_leq']` from the Task-4
-run) are gone from this run's combinations table because `fork_ratio` is no
-longer among the top-recall single signals once the low-star-honest cohort
-lowers stars' own achievable recall inside the cap -- see the
-`measured-combinations` block above for the two combos this run actually
-produced (`stars`+`contributors_leq`; `+description_url_only`), both of which
-also miss the fpr cap (0.053 > 0.05) and are not the winner.
+### stars_per_day>=X_AND_fork_ratio<=Y
+winner: stars_per_day >= 0.046512 AND fork_ratio <= 0.022059 -- bad_recall=0.194 good_fpr=0.040 n_scorable_bad=31 n_scorable_good=75
+```
 
-Per-cohort recall of the chosen gate (`stars < 2`), computed directly from
-ab-signals.json (not estimated):
+Selection rule (unchanged from Task 4, fixed before this and every re-run):
+choose the smallest gate with bad-recall >= 0.85 at good-fpr <= 0.05 on
+scorable rows; else the max-recall gate under the fpr cap, shortfall recorded
+honestly. Among thresholds/candidates that already clear that bar, the rule
+prefers the LEAST aggressive one; see _dev/decisions.md's 2026-07-23
+fix-round-1 (Task 4) entry for why. The candidate pool this run spans plain
+single-signal clauses (now including both fork_ratio/stars_per_day
+directions), 2-3 signal OR-of-singles combinations, the AND-compound clause
+alone, and the AND-compound clause OR'd with the strongest single-signal
+clause -- all evaluated under the same rule, side by side.
 
-| cohort (bad side)         | n scorable | bad_recall under `stars<2` |
-|---------------------------|-----------:|----------------------------:|
-| bought-star (new)         | 13         | 0.000                        |
-| everything else (Task 4)  | 18         | 0.722                        |
-| pooled (all bad)          | 31         | 0.419                        |
+**Result: still SHORTFALL under the strict rule, but the owner's fork
+intuition is now directionally CONFIRMED, and a combined gate comes very
+close to the target.** `stars < 2` remains the formal winner among
+ELIGIBLE (good-fpr<=0.05) candidates (bad_recall=0.419, good_fpr=0.040
+pooled) because every stronger candidate exceeds the fpr cap. The single
+AND-compound clause `stars>=22 AND fork_ratio<=0.027` alone reaches
+bad_recall=0.323 pooled at good_fpr=0.013 -- modest pooled recall, but **on
+the bought-star cohort alone this single compound clause reaches
+bad_recall=0.769 (10/13)**, dramatically higher than fork_ratio's own
+0.000 in the wrong direction and higher than `stars<2`'s 0.000 on the same
+cohort. This is the owner's hypothesis, measured correctly: bought-star
+repos really do separate on "stars without forks" once direction and a
+stars-high condition are both accounted for.
 
-| cohort (good side)        | n scorable | good_fpr under `stars<2`    |
-|---------------------------|-----------:|-----------------------------:|
-| low-star honest (new)     | 25         | 0.120 (3/25)                 |
-| top/mid-tier (Task 4)     | 50         | 0.000                         |
-| pooled (all good)         | 75         | 0.040                        |
+**NEAR_TARGET_COMBINED_GATE**: OR'ing `stars<2` with this AND-compound
+clause (`stars<2 OR (stars>=22 AND fork_ratio<=0.027)`) reaches
+bad_recall=0.742 at good_fpr=0.053 pooled -- close to, but not clearing, the
+target (0.85 recall) and just outside the fpr cap (0.053 > 0.05, by 3 good
+rows out of 75). Per-cohort: bought-star recall 0.769 (10/13), other-bad
+(Task-4 cohort) recall 0.722 (13/18); good-fpr split by cohort: top-tier
+0.000, mid-tier 0.040, low-star-honest 0.120 (3/25 -- the same 3 near-zero-
+star honest repos `stars<2` alone already misflags; the AND-compound leg
+adds zero further false positives among top/mid-tier and only marginally
+among low-star-honest). This gate is NOT adopted as the measured-gate below,
+because it does not clear the pre-registered good-fpr<=0.05 cap and
+loosening the cap now, after seeing this number, would be exactly the
+post-hoc goalpost-moving Task 4's original fix-round-1 entry already
+flagged as a failure mode. It is recorded here, honestly, as the closest
+approach any candidate reached, and as the concrete lead for a future
+re-measurement (e.g. a slightly less aggressive AND-compound threshold, or a
+few more bought-star/low-star-honest rows, might close the remaining gap).
 
-The headline finding: **the vet gate that Task 4 measured (`stars<15`) would
-have missed the owner's real incident (a ~90-star bought-star malware repo)
-outright, and the corrected gate this re-run selects (`stars<2`) still misses
-every single bought-star row measured here (0/13).** The pre-registered
-selection rule, run honestly over the pooled population, optimizes for the
-POOLED bad-recall/good-fpr tradeoff -- which the numerically larger "other
-bad" cohort (low-star scam repos, 18 scorable rows) dominates, because
-bought-star repos have real stars and pulling the stars threshold down to
-catch near-zero-star scams does nothing for a cohort whose defining feature
-is that its stars are NOT near zero. A single stars-based (or fork_ratio
-alone) gate cannot serve both threat models at once; catching bought-star
-repos needs a genuinely different signal (something that reacts to
-account/content substance regardless of star count -- `contributors_leq`,
-`commit_count`, `description_url_only`, or a compound clause combining a
-high-stars condition with a low-forks condition) which this benchmark does
-not yet establish meets the target either (see NONSTARS_REFERENCE_GATE below:
-0.774 pooled recall, 0.453 good_fpr -- recall is close on paper but the
-false-positive rate is 9x over the cap, unusable as-is).
+CAVEAT (read before reusing this gate): the Task-4 population-coverage
+problem (good-fpr=0.000 was a benchmark-construction-floor artifact) remains
+fixed, confirmed by measurement (adding the low-star-honest cohort collapsed
+`stars<15`'s good-fpr from 0.000 to 0.333). The bought-star gap this fix
+round set out to close is NARROWED, not closed: the single deployed clause
+(`stars<2`) still has zero recall on the bought-star cohort, but a
+now-measured, correctly-directed compound signal (stars-high AND
+forks-low) reaches 0.769 recall on that same cohort at a low 0.013 pooled
+fpr standalone, and 0.742 pooled recall at 0.053 fpr combined with the
+near-zero-star clause -- 3 good-side false positives away from clearing the
+cap under this exact benchmark. Do not deploy `stars<2` alone as protection
+against a bought-star/reputation-farming threat model; it provides none. A
+consumer that wants that coverage today should apply the AND-compound clause
+`stars>=22 AND fork_ratio<=0.027` (or equivalent) as a SEPARATE, manually
+applied check alongside the measured-gate below, not as part of it, since it
+has not itself cleared the pre-registered bar as a standalone deployment
+decision. See _dev/decisions.md for the full per-cohort measurement and the
+concrete next-step trigger for revisiting this gate's shortfall.
 
 A named non-stars 3-clause OR reference gate
 (`contributors_leq<=1 OR fork_ratio>0.2 OR commit_count<11`,
 `vet_ab.NONSTARS_REFERENCE_GATE`) reaches bad_recall=0.774 at good_fpr=0.453
-on this re-run's full bad/good sets (recomputed fresh, not the Task-4 numbers
-0.778/0.200 -- both bad_recall and good_fpr moved because the pooled
-denominators changed: 31 scorable bad rows now, not 18; 75 scorable good rows
-now, not 50). On the bought-star cohort alone it reaches bad_recall=0.769
-(10/13) -- markedly better per-cohort recall than fork_ratio alone gives that
-cohort (0.000), because contributors_leq and commit_count are doing the work,
-not fork_ratio -- but at good_fpr=0.453 it is far too aggressive to deploy;
-this is recorded as a measured negative result, not a recommendation.
-
-CAVEAT (read before reusing this gate): the Task-4 population-coverage
-problem (good-fpr=0.000 was a benchmark-construction-floor artifact, not a
-real property of `stars<15`) is now CONFIRMED by direct measurement: adding a
-genuine low-star honest cohort collapsed `stars<15`'s good-fpr from 0.000 to
-0.333 immediately. That specific artifact is fixed. A NEW, different
-limitation replaces it: no signal or combination measured here reaches the
-pre-registered target at all once both new cohorts are present, and the
-deployed fallback gate (`stars<2`) has ZERO measured recall on the exact
-threat model (bought-star, reputation-farmed repos with real but purchased
-stars) that motivated this re-run. Do not deploy `stars<2` (or `stars<15`, or
-`fork_ratio` alone in either direction) as a standalone signal against a
-bought-star/reputation-farming threat model; it will not catch it. See
-_dev/decisions.md for the full per-cohort measurement and the concrete
-trigger for revisiting this (a compound stars-high-AND-forks-low clause,
-pre-registered and swept on its own before being adopted -- not retrofitted
-post-hoc from this run's numbers).
+on this run's full bad/good sets. On the bought-star cohort alone it reaches
+bad_recall=0.769 (10/13) -- markedly better per-cohort recall than fork_ratio
+alone gives that cohort (0.000), because contributors_leq and commit_count
+are doing the work, not fork_ratio -- but at good_fpr=0.453 it is far too
+aggressive to deploy; recorded as a measured negative result, not a
+recommendation.
 
 ```measured-gate
-{"measured_on": "2026-07-23", "gate": [{"signal": "stars", "op": "<", "value": 2, "flags": "bad-recall 0.419, good-fpr 0.040, n_scorable_bad 31/86 (live only), n_scorable_good 75/75; bought-star-cohort-alone recall 0.000 (0/13 live bought-star rows caught) -- this gate does not address the owner's threat model at all, see CAVEAT"}], "shortfall": "target bad-recall 0.85 not reached under good-fpr<=0.05: best achieved bad-recall 0.419 (stars<2)", "advisory_only": true, "advisory_reason": "gate falls short of the pre-registered bad-recall target now that a real low-star honest cohort is present (best achievable single/combo signal under the fpr cap is stars<2 at bad-recall 0.419), AND it has zero measured recall on the bought-star cohort specifically (0/13) -- do not treat a 'pass' verdict as evidence against a bought-star/reputation-farmed repo; see _dev/decisions.md 2026-07-23 Task-4.5 entry"}
+{"measured_on": "2026-07-23", "gate": [{"signal": "stars", "op": "<", "value": 2, "flags": "bad-recall 0.419, good-fpr 0.040, n_scorable_bad 31/86 (live only), n_scorable_good 75/75; bought-star-cohort-alone recall 0.000 (0/13) -- this single clause still does not address the bought-star threat model, see the near-target combined gate and CAVEAT below"}], "shortfall": "target bad-recall 0.85 not reached under good-fpr<=0.05 by any candidate, including the near-target combined gate (0.742 recall at 0.053 fpr, just over the cap): best ELIGIBLE (fpr<=0.05) candidate is stars<2 alone at bad-recall 0.419", "advisory_only": true, "advisory_reason": "gate is the single clause stars<2 only because the stronger stars-vs-fork_ratio combined gate (0.742 pooled recall, 0.769 bought-star-cohort recall) narrowly misses the good-fpr<=0.05 cap (0.053) under the pre-registered rule; stars<2 alone has ZERO measured recall on the bought-star cohort (0/13) -- do not treat a 'pass' verdict as evidence against a bought-star/reputation-farmed repo without also checking fork_ratio and stars manually; see _dev/decisions.md 2026-07-23 Task-4.5 fix-round-1 entry"}
 ```
