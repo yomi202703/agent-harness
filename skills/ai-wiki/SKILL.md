@@ -27,6 +27,8 @@ description: >-
 ├── maps/<subject>-dag.json   # 教科 DAG (俯瞰地図) の真実源 - 手書き (LLM authoring)
 ├── maps/<subject>-dag.html   # 上記から subject-dag-render が生成する静的 SVG ビュー (file:// 可)
 ├── maps/_index.md            # auto-generated 全マップ一覧表 (file:// リンク, 外部ブラウザで開く)
+├── structures/<subject>-統合一枚.md  # 科目全体を1枚に畳んだ 2D 統合ビュー (理解用 ref・手作り)
+├── structures/README.md      # 統合一枚の形式仕様・横展開の雛形
 ├── index.md                  # auto-generated stats + dead links
 ├── log.md                    # append-only operation history
 └── manifest.json             # source delta tracking
@@ -46,3 +48,4 @@ Load the relevant reference file before working in a layer.
 | scan/draft a derivation spine (problem-generation input) | `reference/derivation.md` | `derivation-scan`, `derivation-draft`, `derivations` |
 | generate/revise foundation or applied problem sets | `reference/problem-set.md` | `problem-set-validate`, `problem-set-diff` |
 | author/validate/render a 教科 DAG (俯瞰地図) | `reference/subject-dag.md` | `subject-dag-render`, `subject-dag-validate`, `subject-dags` |
+| build/maintain a 統合一枚 (whole-subject 2D dedup understanding view) | `reference/統合一枚.md` | (hand-built, no command) |
