@@ -6,3 +6,4 @@ __pycache__/
 .env
 **/*-private/
 _data/processed/
+skills/*/_dev/

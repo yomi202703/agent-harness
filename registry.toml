@@ -32,6 +32,10 @@ targets = ["claude", "codex"]
 source = "skills/grill-plan"
 targets = ["claude", "codex"]
 
+[skills.logic]
+source = "skills/logic"
+targets = ["claude", "codex"]
+
 [skills.gh-pulse]
 source = "skills/gh-pulse"
 targets = []  # context-integrated behind right-research (2026-07-23)

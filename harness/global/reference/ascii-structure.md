@@ -131,7 +131,10 @@ settled
 ### Logic: the flow
 
 The main line runs down. Each node carries `file:line`, so a block that has
-drifted from the source shows up as a reference that no longer resolves.
+drifted from the source shows up as a reference that no longer resolves. This is
+the degenerate linear case. To reverse-engineer real code into a full topology
+(each mechanism drawn once, a typed legend, two completeness ledgers), use the
+`logic` skill, which builds on these rules.
 
 ```structure
   input
