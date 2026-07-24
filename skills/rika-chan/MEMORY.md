@@ -215,7 +215,19 @@ scope に入っている repo の節だけを読む。
   ファイルで repo 単位スコープを持たず、`--staged` が staged ファイルを全文走査するため、
   実名が正当に載る議事録と台帳を追跡しているこの repo では台帳更新のたびに commit が止まる
   (13語投入で 501件/28ファイル・上位2語を外しても report/ の3台帳は残る語で当たる)。
-  2026-07-23 に空へ revert。経緯は `_dev/migration-2026-07-23/leak-audit.md`。
+  2026-07-23 に空へ revert。経緯は `_dev/migration-2026-07-23/leak-audit.md`。その後 ed5e3d1
+  (申込番号を追跡下から追い出し・repo単位 denylist で機械検出に載せる)で repo-scoped の
+  `.leak-denylist` に1語(申込番号)を再導入済み＝現在 `leak_scan --tracked` は「DENY 語1件・
+  GATE pass」で通る(空 revert のままではない)。
+- `.lavish/decision-*.html`(決定ブリーフィング本体)は `.gitignore:111` で明示的に追跡=人が見る
+  耐久面。2026-07-25 の総合走行で working-tree に `.lavish/decision-kenken-engine.html` の pending
+  削除が居た(STATUS:9,14/TODO:21/decisions:393 が「点検エンジン設計・defer中」として生きた参照・
+  移送 manifest にも在り)＝ledger と矛盾する削除。C0 で commit せず restore が正。次走行は C0 前に
+  working-tree の削除を必ず ledger と突合する(この repo は削除=撤去とは限らない・回収/保存が既定)。
+- タブ改名は説明コメントを置き去りにする。2026-07-25 に点検タブを再構成(点検一覧→横断点検・
+  読み取り不良ハイライト撤去)した際、template.html の見出しコメント4箇所が旧レイアウト
+  「点検明細/不備詳細/読み取り項目」とハイライト仮実装の記述で残った(同走行の ripple で是正)。
+  UI の tab/機能を改名・撤去したら同ファイルの header コメント(CSS 冒頭・section 前・関数冒頭)を grep。
 - `照合ビューアUI/server.py` の `infodeliver_extracted()` は入力不在も例外も等しく `{}` に潰す
   (327-329行)。一致率を出す repo で「データ源が無い」を「読めた結果が空」に潰す形。owner は
   同日 APPMAP 側で「不在時は stderr に warn」を採用済み(decisions 2026-07-23)なので、
