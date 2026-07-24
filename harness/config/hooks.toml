@@ -1,25 +1,14 @@
 version = 1
 
-[[hooks]]
-id = "personal-ops"
-script = "packages/personal-ops-skill/skills/stream/scripts/hook_collect.py"
-claude_events = ["SessionStart", "UserPromptSubmit", "Notification", "Stop", "SessionEnd"]
-codex_events = ["SessionStart", "UserPromptSubmit", "Stop", "SubagentStart", "SubagentStop"]
-args = [
-  "--event", "{event}",
-  "--surface", "{surface}",
-  "--home", "{personal_ops_home}",
-  "--telemetry-home", "{telemetry_home}",
-  "--device", "{device}",
-]
-default_timeout = 5
-
-[hooks.timeouts]
-Stop = 10
-SessionEnd = 10
-
-[hooks.status_messages]
-SessionStart = "Loading personal operations context"
+# The personal-ops (stream) collection hook was removed here when the stream
+# skill was retired (2026-07-23, plan packages/personal-ops-skill/docs/plan/
+# stream-necessity.md). The declaration outlived the skill: it still named the
+# deleted skills/stream/scripts/hook_collect.py, so render_harness raised
+# "hook script missing" and took down render/install/audit and 23 tests, while
+# the already-installed Codex hooks kept firing the vanished script every
+# SessionStart/UserPromptSubmit. Deregistering completes that retirement; a
+# fresh install strips the stale hook from both surfaces
+# (decisions/2026-07-25-deregister-stream-hook).
 
 # Concealed-execution refusal on every Bash call. This is the only layer that
 # reads a command string before it runs: permissions.allow carries a bare

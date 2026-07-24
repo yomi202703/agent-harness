@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -64,16 +65,21 @@ class RenderHarnessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unknown or missing agent model"):
                 render_harness.render_agent(source)
 
-    def test_runtime_render_uses_machine_overlay_and_isolated_home(self):
+    def test_runtime_render_resolves_repo_root_and_leaves_codex_hookless(self):
+        # The personal-ops (stream) hook was the only codex-side hook and the
+        # only consumer of the machine device/home values; it is retired
+        # (decisions/2026-07-25-deregister-stream-hook). What remains: the
+        # claude exec-guard hook, resolved under the repo ROOT by the machine
+        # overlay, and an empty codex hook set.
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             out = Path(temporary) / "out"
             context = render_harness.machine_context("mac-main", home=home)
             values = render_harness.runtime_expected(out, context)
-            hooks = values[out / "codex-hooks.json"]
-            self.assertIn("--device mac-main", hooks)
-            self.assertIn(str(home / "personal-ops"), hooks)
-            self.assertIn(str(render_harness.ROOT), hooks)
+            claude = values[out / "claude-hooks.json"]
+            codex = values[out / "codex-hooks.json"]
+            self.assertIn(str(render_harness.ROOT / "harness" / "hooks"), claude)
+            self.assertEqual(json.loads(codex), {"hooks": {}})
 
     def test_external_hook_keeps_home_form_and_carries_its_matcher(self):
         context = render_harness.machine_context("mac-main")

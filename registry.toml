@@ -68,10 +68,6 @@ targets = ["claude", "codex"]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
 
-[skills.personal-ops]
-source = "packages/personal-ops-skill/skills/personal-ops"
-targets = ["claude", "codex"]
-
 [skills.recall]
 source = "skills/recall"
 targets = ["claude", "codex"]
@@ -90,10 +86,6 @@ targets = ["claude", "codex"]
 
 [skills.self-model]
 source = "packages/personal-ops-skill/skills/self-model"
-targets = ["claude", "codex"]
-
-[skills.stream]
-source = "packages/personal-ops-skill/skills/stream"
 targets = ["claude", "codex"]
 
 [skills.teardown]

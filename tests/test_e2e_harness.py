@@ -92,9 +92,13 @@ class HarnessE2ETest(unittest.TestCase):
             self.assertEqual(installed["permissions"], {"allow": ["Read"]})
             projection = harnessctl.managed_hook_projection(installed)
             stop_command = projection["hooks"]["Stop"][0]["hooks"][0]["command"]
-            self.assertIn(str(ROOT), stop_command)
-            self.assertIn(str(home / "personal-ops"), stop_command)
-            self.assertNotIn("/Users/user/Projects/personal-ops-skill", stop_command)
+            # The seeded stale personal-ops hook must be gone (managed legacy is
+            # stripped on install), replaced by the repo's own Stop hook. That
+            # hook used to be personal-ops (resolved under ROOT); since the
+            # stream retirement (decisions/2026-07-25-deregister-stream-hook)
+            # the only Stop hook the repo declares is tabby's external script.
+            self.assertNotIn("hook_collect.py", stop_command)
+            self.assertIn("tabby-claude-hook", stop_command)
             manager.rollback(transaction)
             restored = json.loads(settings.read_text(encoding="utf-8"))
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])

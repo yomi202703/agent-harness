@@ -1,5 +1,8 @@
 version = 1
-device = "auto"
 python = "python3"
-personal_ops_home = "{home}/personal-ops"
-telemetry_home = "{home}/.local/share/personal-ops-telemetry"
+# device / personal_ops_home / telemetry_home lived here only to feed the
+# personal-ops (stream) hook. That hook was retired
+# (decisions/2026-07-25-deregister-stream-hook), so the keys were removed with
+# it rather than left as config that names no consumer. machine_context still
+# renders any scalar key present here, so a future machine value drops straight
+# back in.
