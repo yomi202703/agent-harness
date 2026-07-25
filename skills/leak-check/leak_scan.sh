@@ -359,7 +359,29 @@ if bad_patterns:
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
-HOME = re.compile(r'/Users/([^/\s"\'`)]+)|/home/([^/\s"\'`)]+)|[A-Za-z]:\\Users\\([^\\\s"\'`]+)')
+# home path とみなすのは「絶対パスの根に付いた segment」だけ ── 先頭の / が本当に path の根で
+# あるか、Windows の drive letter があるか。直前が path 構成文字なら、それは相対パスの途中に
+# 現れた home/<x> であって home path ではない(fixture の "$case_dir/home/config"・./home/config・
+# foo/home/bar)。これを絶対パスと読むと、temp dir に偽 home を作る普通の test fixture が丸ごと
+# fail になる ── 実測で firstmate の tests 2 file だけで 38 件・touch 集合全体で 197 件が、
+# 実在の home path も実名も1つも含まないまま hit していた。
+# その量の FP は「fixture に注釈が要る」ではなく「pattern が間違っている」なので、`leak-ok` でも
+# denylist でもなく pattern 側で直す。ordinary な fixture で fail する gate は worker に
+# --no-verify を教え、次に本物が出た時に素通りする。
+# 判定は blocklist(直前が path 構成文字なら不採用)で書く。boundary の allow-list にすると
+# 数え落とした記号の分だけ検出器が黙って narrow になるので、迷う側は「撃つ」に倒す。
+# blocklist は2段。本物の path 構成文字(word 文字・`.` `~` `}` `]` `)` `%` `$` `\`)は行頭でも
+# 抑制する ── 行頭の ./home/config は本物の相対パスで、ここを撃つと元の FP が戻る。marker
+# (`+` `-` `*`)は行頭のときだけ撃つ ── diff の -/home/<名> ・+/home/<名> は行頭に絶対パスが
+# 立つ形で、marker は path component の末尾文字ではない。scanner は行単位で照合するので、
+# 幅2の lookbehind は index 1 では成立できず、行頭の marker 1文字を通す(**/home/<名> は
+# marker が2文字なので glob として抑制が残る)。
+_ROOTED = (r'(?<![\w.~}\])%$\\])'       # 直前が path を続ける文字ではない = ここが path の根
+           r'(?<![^\n][+\-*])')         # 行頭以外の diff/glob marker も path の続き扱い
+HOME = re.compile(
+    _ROOTED + r'/Users/([^/\s"\'`)]+)'
+    r'|' + _ROOTED + r'/home/([^/\s"\'`)]+)'
+    r'|[A-Za-z]:\\Users\\([^\\\s"\'`]+)')
 HOME_OK = {'victim', 'you', 'user', 'username', 'USERNAME', 'me', 'name', 'someone', 'alice', 'bob'}
 # 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える
 PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')

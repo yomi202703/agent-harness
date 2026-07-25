@@ -19,7 +19,7 @@ description: >-
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
 - EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。
-- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。
+- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。当たるのは絶対パスの根に付いた segment だけ ── `"$case_dir/home/config"`・`./home/config`・`foo/home/bar` のように相対パスの途中に現れる `home/<x>` は home path ではないので当たらない(temp dir に偽 home を作る test fixture を丸ごと落とさないため)。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 
@@ -105,19 +105,29 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 導入は `.git/hooks/` へ cp + chmod +x するか、`git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
 
-## 既知の穴(3本の独立監査で実証済み・未修正)
+## 既知の穴(実証済み・未修正)
 
-pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)が実証し、今回の修正では取っていない範囲。優先順に:
+pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)と、その後の HOMEPATH pass(decisions/2026-07-25-leak-homepath-absolute-root)が実証し、いずれも取っていない範囲。出所は各項に付す。優先順に:
 
 - DATAFILE の中身は読まない。csv は実質テキストなので、`.csv` に入った secret / email は名前 warn だけで素通りする。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
 - `SECRET 代入` は引用符付きの値しか見ない。`.env` 形の `PASSWORD=...`(引用符なし)は当たらない。`sk-proj-` のようなハイフン入り key も `sk-[A-Za-z0-9]{16,}` から外れる。
 - `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
+- (HOMEPATH pass)`HOMEPATH` の `_ROOTED` は、行頭であっても word 文字・`.` `~` `}` `]` `)` `%` `$` `\` を path の続きとみなす。`.../home/<名>`(切り詰めた log)や `%/home/<名>` のようにその1文字で始まる行の絶対 home path は落ちる。`*` は行頭1文字なら撃つが、glob の `**/home/<名>` は落ちる。行頭の `./home/config` を撃たないための意図的な取引で、緩めると元の FP が戻る。
+- (HOMEPATH pass・本 pass が狭めた)単文字 flag に直結した絶対 home path は落ちる。`-I/home/<名>`・`-i/home/<名>`・`-C/home/<名>`・`-e/home/<名>` は base(40cbd37)では撃っていたが、直前が word 文字なので 496c2e6 以降は落ちる。空白区切りの `-I /home/<名>` と `=` 連結の `-I=/home/<名>`・`--prefix=/home/<名>` は撃つ。Makefile・build script・貼り付けた build log に出る形。
+- (HOMEPATH pass・本 pass が狭めた)diff の marker は行頭1文字目のときだけ撃つ。字下げされた diff(4 空白・tab・`> ` 引用)の `-/home/<名>`・`+/home/<名>` は、幅2の lookbehind が「空白+marker」を見て落ちる。base(40cbd37)では撃っていた。行頭の `-` `+` は現行 head で撃つ。
+- (HOMEPATH pass)`HOMEPATH` の Windows 枝 `[A-Za-z]:\Users\` は左に anchor を持たない。colon で終わる文字列の直後に `\Users\` が続くと、その最後の1文字を drive letter と読む。どの corpus でも実例は出ていない。
 - `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
 - `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
 - hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
 
+## 既知の誤検出(実証済み・未修正)
+
+上の穴とは向きが逆 ── 撃つべきでない所で撃つと分かっている形。pass が隠すものではなく fail の側に出るので、穴の一覧には混ぜない。放置すると worker に `--no-verify` を教える側の負債なので、増えたらここで数える:
+
+- `HOMEPATH` は `<...>` の placeholder の直後に絶対パス風の tail が続く行でも撃つ。`>` は path 構成文字の blocklist に無いので、`<world>` の直後に `/home/<名>` の tail が続く doc の placeholder が根付きと読まれる。`>/home/<名>` は本物の redirect 先でもあるため、保守側(fail)に倒したまま残している。firstmate corpus に残る唯一の hit で、`tests/fm-secondmate-harness.test.sh:275` の1件(HOMEPATH pass・decisions/2026-07-25-leak-homepath-absolute-root)。
+
 ## 反肥大 gate
 
-判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わない ── 「実際に漏れた種別(email・home path・secret・実データ・固有名)」を確実に殺すことに絞る。誤検出は保守側(fail)に倒し、既知 FP は `leak-ok` か denylist 調整で個別に解く。モデルが賢くなっても「現実の公開面を平文で照合する」価値は消えない。
+判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わない ── 「実際に漏れた種別(email・home path・secret・実データ・固有名)」を確実に殺すことに絞る。誤検出は保守側(fail)に倒し、既知 FP は `leak-ok` か denylist 調整で個別に解く。個別抑制で解くのは「その行だけ」の FP に限る ── 同じ形が大量に出る時は fixture の注釈不足ではなく pattern の欠陥なので pattern 側で直す(実例と判定基準は decisions/2026-07-25-leak-homepath-absolute-root)。モデルが賢くなっても「現実の公開面を平文で照合する」価値は消えない。

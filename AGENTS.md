@@ -31,9 +31,10 @@ Keep each installed skill as a flat directory package with one root
 third-party skills outside this repository unless ownership is explicitly
 adopted.
 
-Run `python3 -m unittest discover -s tests` after changing `skillctl` or the
-registry. Run `python3 scripts/skillctl.py validate --all` after changing skill
-content or paths.
+Run `python3 -m unittest discover -s tests` after changing `skillctl`, the
+registry, or `skills/leak-check/leak_scan.sh`. Run
+`python3 scripts/skillctl.py validate --all` after changing skill content or
+paths.
 
 Never commit credentials, transcripts, telemetry, runtime state, or private
 datasets. Canonical hook and MCP config must remain secret-free. Put per-PC
