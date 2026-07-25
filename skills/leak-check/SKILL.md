@@ -23,6 +23,39 @@ description: >-
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 
+## 何を走査したか(走査集合の可視化)
+
+hit の一覧だけでは「検査して 0 件」と「そもそも検査していない」が同じ pass に見える。この gate の最大の故障は検出器が緩いことではなく、検査対象が黙って消えることなので、走査集合の大きさを毎回出す。
+
+- `[SCAN-SET] 列挙 N 件 / 本文走査 S (読んだ中身: object x, 作業ツリー y)` を fail・warn・pass のどの結末でも必ず印字する。対象 0 件でも印字する ── 無言の結末を作らない。
+- 未走査は理由別に別勘定で出す: `binary データ`(拡張子で判定・中身は読まず DATAFILE で報告)/ `binary skip`(未知拡張子で NUL 混じり)/ `submodule`(gitlink・親からは中身が見えない)/ `内容取得不能` / `対象ずれ`(公開される blob を読めず作業ツリーで代替した)。
+- 見出しの `未走査/対象ずれ N 件(record 実数)` は record を重複なく数えた実数で、列挙件数を超えない。続く `理由別:` の内訳は1 record が2つの理由に該当しうる(blob を読めず作業ツリーへ落ちた binary など)ので、内訳の合計が実数と一致しないことがある。判定に使うのは実数のほう。
+- 中身を1バイトも読めなかった path と submodule は `[UNSCANNED]` / `[UNSCANNED submodule]`、対象ずれは `[SUBJECT-MISMATCH]` として名指しする(件数だけではどれか分からない)。
+- 未走査/対象ずれが1件でもあれば結末は `GATE: warn` であって `pass` ではない。走査集合が縮んだまま clean と読まれないため。別の中身を読んだ走行も「対象を見ていない」に数える。
+- 列挙があるのに本文を1件も読めず、しかも `内容取得不能` が1件以上ある時は `GATE: error`(exit 2)。全盲の走行を通さない ── 元の quotePath 欠陥はまさにこの形(全 path が disk に存在しない)で pass を出していた。方針上のスキップ(binary データ・binary skip・submodule)だけで走査 0 件になった時は error ではなく `warn`。
+- 列挙コマンド自体が失敗した時(repo 外での実行・手元に無い object を指す push 差分など)も `GATE: error`(exit 2)。失敗した列挙は空を返すので、status を見ないと「対象が本当に 0 件」と同じ pass に潰れる。pre-push hook 側も同じで、列挙が非 0 なら空 flist を渡さず push を止める。
+- 走査ループのどの skip 経路も必ずカウンタを上げてから抜ける。無計上の `continue` を作らないことがこの計器の不変条件で、次の同型故障を可視にするのはここ。
+
+期待値は自分で照合する。`--tracked` なら `git ls-files -z | tr -cd '\0' | wc -c` と `列挙 N` が一致するはず ── ずれていたら列挙側の故障で、hit が 0 でも clean ではない。
+
+## 何の中身を読むか(公開される blob であって作業ツリーではない)
+
+漏れるのは remote に届く blob であって、手元の disk の今の中身ではない。作業ツリーだけを読む gate は、commit したあとに手で消した secret を pass と報告する。
+
+- `--staged` / pre-commit: index の blob を読む。commit されるのは作業ツリーではなく index の中身。
+- `--records-from`(pre-push): push される commit の blob を読む。hook は path だけでなく mode と blob oid を渡す。
+- `--tracked`: 作業ツリーを読み、disk から読めない時(sparse checkout・削除済み・権限なし)だけ object へ落ちる。落ちた件数と path は出力に出る。
+- 引数なし(`--auto`): staged があれば `--staged` と同じ index の blob、無ければ `--tracked` へ落ちる。
+- 明示ファイル群と `--files-from`(旧 hook 互換の path 一覧): 作業ツリーだけを読む。列挙が path しか持たず oid が無いので object へは落ちず、読めなければ `内容取得不能` として `[UNSCANNED]` に計上される。新しい hook は `--files-from` を使わない。
+
+`--staged` は rename(`R`)と type change(`T`)も対象に含める。`ACM` だけだと rename だけの commit が空集合になり、無検査のまま pass していた。
+
+## 列挙(config に依存させない)
+
+列挙は `core.quotePath=false` と `-z` の両方を強制する(repo 側の git config には依存しない)。git の既定 `core.quotePath=true` は非 ASCII を含む path を `"\346\227\245…"` と octal escape した文字列で返し、その名前は disk に存在しないので対象が黙って走査集合から落ちる。実測で 842 中 664 件(79%)が escape され、無検査のまま GATE: pass になった repo がある。`quotePath=false` だけでは足りない ── tab は git 2.50 でも C-quote されるので `-z` が要る。`-z` は path 中の改行でレコードが割れるのも同時に塞ぐ。
+
+repo に `core.quotePath=false` を設定して回避してはいけない。設定の無い machine で計器が無言で死ぬ、というのが元の欠陥そのもの。tracked・staged・push 差分の3経路すべてに効かせる。
+
 ## 出力の形(fingerprint のみ)
 
 hit 行は file:line + 種別 + fingerprint(len / head の先頭数文字 / 伏せ字)で示し、マッチした生の値(secret 本文・email 全体・実ユーザ名・denylist 語)は印字しない。scan 出力は scrollback や session transcript に落ちるので、印字自体が再漏洩になる。処置は file:line から対象を開いて行う。
@@ -51,7 +84,7 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 
 global に何でも入れると壊れる repo がある: 議事録や決定台帳に実名が正当に載る repo では、名前を global に入れた瞬間に台帳を更新するたび commit が止まる(実例は `~/Projects/MSprimary/_dev/migration-2026-07-23/leak-audit.md`。501件 hit し、語を間引いても3台帳が残る語で hit し続けた)。そういう repo は名前ではなく repo 側の pattern(ID の形など)で網を張る。
 
-DENY は denylist が空だと「検査して0件」ではなく「検出器が動いていない」。出力の `[DENY-INSTRUMENT]` 行がどちらかを毎回明示する ── 不活性な gate の pass を clean と読み違えないため。
+DENY は denylist が空だと「検査して0件」ではなく「検出器が動いていない」。出力の `[DENY-INSTRUMENT]` 行がどちらかを毎回明示する ── 不活性な gate の pass を clean と読み違えないため。`[SCAN-SET]` は同じことを検出器ではなく検査対象の側でやる: 網が張ってあっても、その下に対象が来ていなければ pass は何も意味しない。
 
 ## 実データ隔離(検出より上流の予防)
 
@@ -66,10 +99,24 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 ## 二段の hook(commit と push)
 
-- `hooks/pre-commit`: staged を検査。日々の commit の一次ゲート。
-- `hooks/pre-push`: push される差分全体を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。
+- `hooks/pre-commit`: staged(index の blob)を検査。日々の commit の一次ゲート。
+- `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 以前は空だと hook が黙って exit 0 し、GATE 行が1行も出なかった。
+- pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
 
 導入は `.git/hooks/` へ cp + chmod +x するか、`git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
+
+## 既知の穴(3本の独立監査で実証済み・未修正)
+
+pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)が実証し、今回の修正では取っていない範囲。優先順に:
+
+- DATAFILE の中身は読まない。csv は実質テキストなので、`.csv` に入った secret / email は名前 warn だけで素通りする。
+- submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
+- UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
+- `SECRET 代入` は引用符付きの値しか見ない。`.env` 形の `PASSWORD=...`(引用符なし)は当たらない。`sk-proj-` のようなハイフン入り key も `sk-[A-Za-z0-9]{16,}` から外れる。
+- `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
+- `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
+- `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
+- hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
 
 ## 反肥大 gate
 

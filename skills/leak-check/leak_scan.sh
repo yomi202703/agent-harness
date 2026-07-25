@@ -5,6 +5,8 @@
 #   sh leak_scan.sh --tracked      # 追跡ファイル全体を監査
 #   sh leak_scan.sh --staged       # staged のみ(commit 直前ゲート・pre-commit hook 向け)
 #   sh leak_scan.sh <file>...       # 明示ファイル群
+#   sh leak_scan.sh --records-from <f>  # pre-push hook 用: mode/oid 付きレコード(push される blob を読む)
+#   sh leak_scan.sh --files-from <f>    # 旧 hook 互換: path 一覧(中身は作業ツリー)
 #
 # 検出(高信号・保守側=疑わしきは warn/fail に倒す):
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
@@ -22,6 +24,17 @@
 # 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
 #   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
 #   exit 1 = 巻き込み危険あり。
+# [SCAN-SET](毎回): 列挙件数・本文を実際に走査した件数・未走査の件数を理由別の内訳で印字し、
+#   中身を1バイトも読めなかった path は名指しする。「走査集合が黙って縮んだ」を pass と読み違えない
+#   ための計器 ── 検出器が 0 件なのと検査対象が 0 件なのは、件数を出さない限り同じ pass に見える。
+#   スキップは全経路が計上される(暗黙の continue を作らない)。列挙があるのに本文を1件も読めず、
+#   内容取得不能が1件以上あれば GATE: error(exit 2)── 全盲の走行を pass として通さない
+#   (方針上のスキップ = binary・submodule だけで 0 件になった時は warn)。
+# 読む中身: commit/push される「その blob」を読む(作業ツリーではなく)。
+#   --staged / --auto(staged) = index の blob・--records-from = push される commit の blob。
+#   作業ツリーだけを見る gate は、commit 後に手元で消した secret を pass と報告する(監査 F3/D4)。
+#   --tracked は作業ツリーを読み、disk に無い時だけ object へ落ちる(sparse checkout)。明示ファイル群と
+#   --files-from は oid を持たないので作業ツリーだけ ── 読めなければ未走査として計上・名指しする。
 # [STALE-SUPPRESSION](情報のみ・fail にしない): `leak-ok` 行を suppress 無効で再検査し、どの検出器にも
 #   当たらない行を候補として報告する。引用符/backtick 内の `leak-ok`(定義・doc の言及)は対象外。
 #
@@ -31,20 +44,70 @@ set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 mode="${1:---auto}"
 
-# --- 走査対象ファイルの決定 ---
-if [ "$mode" = "--tracked" ]; then
-  files="$(git ls-files 2>/dev/null)"
-elif [ "$mode" = "--staged" ]; then
-  files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)"
-elif [ "$mode" = "--files-from" ]; then
-  files="$(cat "$2" 2>/dev/null)"   # pre-push hook 用: 走査ファイル一覧をファイルで受ける(特殊文字対策)
-elif [ "$mode" = "--auto" ]; then
-  files="$(git diff --cached --name-only --diff-filter=ACM 2>/dev/null)"
-  [ -z "$files" ] && files="$(git ls-files 2>/dev/null)"
-else
-  files="$(printf '%s\n' "$@")"   # 明示ファイル群は1行1ファイル("$*" だと space 連結の1行になり全滅する)
+# 走査対象一覧は temp file 経由で python へ渡す(heredoc が stdin を占有するため pipe は使えない)。
+# 中身は NUL 区切りの git 構造レコード ── path に改行/タブが入ってもレコードが割れない。
+flist="$(mktemp)"
+trap 'rm -f "$flist"' EXIT HUP INT TERM
+
+# --- 走査対象の決定 ---
+# 列挙は必ず core.quotePath=false と -z の両方で受ける。
+#   quotePath は git の既定が true で、非 ASCII を含む path を "\346\227\245..." と octal escape した
+#   別文字列で返す。その文字列は disk に存在しないので対象が黙って走査集合から落ち、検査していない
+#   のに GATE: pass と出る(実測で 842 中 664 件 = 79% が escape される repo があった)。
+#   quotePath=false だけでは足りない ── tab は git 2.50 でも C-quote されるので -z が要る。
+#   repo/machine の git config に依存させて直すのは不可: 設定の無い machine で計器が無言で死ぬ、
+#   というのが元の欠陥そのもの。
+# path だけでなく mode と blob oid も一緒に受ける。
+#   mode = gitlink(160000)を「親からは中身が見えない submodule」として名指しするため
+#   oid  = 作業ツリーではなく commit/push される中身そのものを読むため
+# fmt: records = git の構造出力(ls-files -s / ls-tree / diff --raw) / names = 素の path 列
+# src: object = blob を読む(commit/push される中身) / worktree = disk を読む
+gitq() { git -c core.quotePath=false "$@" 2>/dev/null; }
+fmt=records
+src=worktree
+
+# 列挙コマンドの exit status は必ず捕まえる。失敗した git も読めなかった file も空を返すので、
+# status を見ないと「列挙が壊れた」と「対象が本当に 0 件」が同じ空集合に潰れ、無検査の pass になる。
+enum_err=""
+
+case "$mode" in
+  --tracked)
+    gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--tracked)" ;;
+  --staged)
+    # commit されるのは作業ツリーではなく index の中身なので index blob を読む。
+    # R/T も拾う ── ACM だけだと rename だけの commit が空集合になり、無検査の pass になる。
+    src=object
+    gitq diff --cached --raw -z --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--staged)" ;;
+  --records-from)
+    # pre-push hook 用: mode/oid 付きレコードを受け、push される blob を読む
+    src=object
+    cat "${2:-/dev/null}" > "$flist" 2>/dev/null || enum_err="レコード file を読めない (--records-from ${2:-/dev/null})" ;;
+  --files-from)
+    # 旧 hook 互換: path 一覧(NUL 区切りでも改行区切りでも読む)。中身は作業ツリーから。
+    fmt=names
+    cat "${2:-/dev/null}" > "$flist" 2>/dev/null || enum_err="path 一覧を読めない (--files-from ${2:-/dev/null})" ;;
+  --auto)
+    # staged が空なのは正常(そのまま tracked 全体へ落ちる)。空でも status が非 0 なら故障。
+    src=object
+    gitq diff --cached --raw -z --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--auto)"
+    if [ -z "$enum_err" ] && [ ! -s "$flist" ]; then
+      src=worktree
+      gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--auto)"
+    fi ;;
+  *)
+    fmt=names
+    printf '%s\0' "$@" > "$flist" ;;   # 明示ファイル群(改行区切りだと path 中の改行で割れる)
+esac
+
+# 列挙の失敗を「走査対象なし」と読ませない ── 計器が動かなかった走行は pass でも 0 件でもない。
+if [ -n "$enum_err" ]; then
+  echo "GATE: error (走査対象の列挙に失敗 ── $enum_err)"
+  echo "  空の列挙を「対象なし」と読むと検査せずに pass になる。repo 外での実行か git の故障を疑う"
+  exit 2
 fi
-if [ -z "$files" ]; then
+
+if [ ! -s "$flist" ]; then
+  echo "[SCAN-SET] 列挙 0 件 / 本文走査 0 ── 走査対象なし"
   echo "GATE: pass (走査対象ファイルなし)"; exit 0
 fi
 
@@ -67,15 +130,196 @@ fi
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
-# ファイルリストは temp 経由で渡す(heredoc が stdin を占有するため pipe は使えない)。
-flist="$(mktemp)"
-printf '%s\n' "$files" > "$flist"
-"$PY" - "$deny" "$flist" "$deny_repo" <<'PY'
-import re, sys, os
+"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" <<'PY'
+import re, sys, os, subprocess
+
+# path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
+# 落ちうる。gate が traceback で死ぬより escape して出しきるほうが良い。
+try:
+    sys.stdout.reconfigure(errors='backslashreplace')
+except Exception:
+    pass
 
 deny_path = sys.argv[1]
-files = [l for l in open(sys.argv[2], encoding='utf-8', errors='replace').read().splitlines() if l.strip()]
 deny_repo_path = sys.argv[3] if len(sys.argv) > 3 else ''
+fmt = sys.argv[4] if len(sys.argv) > 4 else 'names'
+src_pref = sys.argv[5] if len(sys.argv) > 5 else 'worktree'
+
+# --- 走査対象レコードの読み取り ---
+# 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
+# NUL が1つも無いファイルは旧来の改行区切りとみなす(--files-from の後方互換)。
+LSFILES = re.compile(rb'^([0-7]{6}) ([0-9a-f]{40,}) [0-3]\t(.*)$', re.S)   # ls-files -s
+LSTREE = re.compile(rb'^([0-7]{6}) (?:blob|tree|commit) ([0-9a-f]{40,})\t(.*)$', re.S)
+ALLZERO = re.compile(rb'^0+$')
+
+def parse_records(raw, fmt):
+    fields = raw.split(b'\0') if b'\0' in raw else raw.split(b'\n')
+    recs, i = [], 0
+    while i < len(fields):
+        fl = fields[i]
+        i += 1
+        if fmt == 'names':
+            fl = fl.rstrip(b'\r')
+        if not fl.strip():
+            continue
+        if fmt == 'names':
+            recs.append((fl, None, None))
+            continue
+        if fl.startswith(b':'):
+            # diff --raw -z: ':<srcmode> <dstmode> <srcoid> <dstoid> <status>' の後に path が別 field
+            # (rename/copy は src と dst の2つ続く ── 走査したいのは dst 側)
+            p = fl[1:].split(b' ')
+            if len(p) < 5:
+                continue
+            npath = 2 if p[4][:1] in (b'R', b'C') else 1
+            paths = fields[i:i + npath]
+            i += npath
+            if paths and paths[-1]:
+                recs.append((paths[-1], p[1], p[3]))
+            continue
+        m = LSFILES.match(fl) or LSTREE.match(fl)
+        if m:
+            recs.append((m.group(3), m.group(1), m.group(2)))
+        else:
+            recs.append((fl, None, None))   # 想定外の形は path として扱う(黙って落とさない)
+        continue
+    return recs
+
+records, _seen = [], set()
+for _p, _m, _o in parse_records(open(sys.argv[2], 'rb').read(), fmt):
+    # os.fsdecode = disk 上の実バイトを保つ復号(不正 UTF-8 も surrogateescape で往復する)。
+    # ここを普通の decode にすると、その path で open できず対象が黙って落ちる。
+    f = os.fsdecode(_p)
+    oid = None if (_o is None or ALLZERO.match(_o)) else _o.decode('ascii')
+    fmode = _m.decode('ascii') if _m else ''
+    # object を読む時は同じ path の別 blob(複数 ref の push)を別物として扱う
+    key = (f, oid) if src_pref == 'object' else f
+    if key in _seen:
+        continue
+    _seen.add(key)
+    records.append((f, fmode, oid))
+
+# binary 判定は先頭 SNIFF_N バイトだけで足りる。全体を読んでから捨てると、追跡下の
+# 大きな binary(png/mp4/so 等)を毎回まるごと RAM に載せることになる。
+SNIFF_N = 2048
+CHUNK = 65536
+BINARY = object()   # 「先頭に NUL ── binary としてスキップ」を表す番兵(None = 読めなかった とは別物)
+
+def is_binary_head(head):
+    return b'\x00' in head[:SNIFF_N]
+
+# --- blob 読み出し ── git cat-file --batch を1本だけ立てる ---
+# 入力は oid のみ。16進なので改行も NUL も含みえず、path で protocol が壊れない。
+class Blobs:
+    def __init__(self):
+        self.p, self.dead = None, False
+
+    def _proc(self):
+        if self.p is None and not self.dead:
+            try:
+                self.p = subprocess.Popen(
+                    ['git', 'cat-file', '--batch'],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            except Exception:
+                self.dead = True
+        return self.p
+
+    def _kill(self):
+        # pipe の同期を失った reader は捨てる。読み進めた位置が分からないまま続けると、
+        # 以降の全ファイルが別の object の中身とすり替わって黙って誤判定になる。
+        self.dead = True
+        p, self.p = self.p, None
+        if p is not None:
+            try:
+                p.stdin.close()
+                p.stdout.close()
+                p.wait(timeout=5)
+            except Exception:
+                pass
+
+    def read(self, oid, sniff=False):
+        """blob の中身を返す。sniff=True なら先頭に NUL がある時点で BINARY を返す
+        (payload は同期のため最後まで読み捨てる)。blob でない object は None。"""
+        p = self._proc()
+        if p is None:
+            return None
+        try:
+            p.stdin.write((oid + '\n').encode('ascii'))
+            p.stdin.flush()
+            hdr = p.stdout.readline().split()
+            if len(hdr) == 2 and hdr[1] in (b'missing', b'ambiguous'):
+                return None      # 本文が続かない形 ── pipe は同期したまま
+            if len(hdr) < 3 or not hdr[2].isdigit():
+                self._kill()     # 何バイト読み飛ばせばよいか分からない = 当て推量は禁物
+                return None
+            n = int(hdr[2])
+            # blob 以外(commit/tag)でも git は既に <size> バイト + LF を書いている。
+            # 読み捨てずに抜けると pipe がずれ、次の read が中身を header として解釈する。
+            drop = hdr[1] != b'blob'
+            got, out, binary = 0, [], False
+            while got < n:
+                chunk = p.stdout.read(min(CHUNK, n - got))
+                if not chunk:
+                    self._kill()
+                    return None
+                got += len(chunk)
+                if drop or binary:
+                    continue     # 同期のために読むだけ ── 保持しない
+                out.append(chunk)
+                if sniff and len(out) == 1 and is_binary_head(chunk):
+                    binary, out = True, []
+            p.stdout.read(1)     # 末尾 LF
+            if drop:
+                return None
+            return BINARY if binary else b''.join(out)
+        except Exception:
+            self._kill()
+            return None
+
+    def close(self):
+        if self.p is not None:
+            try:
+                self.p.stdin.close()
+                self.p.wait(timeout=5)
+            except Exception:
+                pass
+
+blobs = Blobs()
+
+def read_worktree(f, sniff=False):
+    try:
+        with open(f, 'rb') as fh:
+            head = fh.read(SNIFF_N)
+            if sniff and is_binary_head(head):
+                return BINARY, None      # 本文は読まない(大きな binary を RAM に載せない)
+            if len(head) < SNIFF_N:
+                return head, None
+            return head + fh.read(), None
+    except FileNotFoundError:      # broken symlink もここ
+        return None, 'disk に無い'
+    except IsADirectoryError:
+        return None, 'ディレクトリ'
+    except Exception:
+        return None, '読取不能'
+
+def get_content(f, oid, prefer, sniff=False):
+    """(bytes|BINARY, 出所, 注記) を返す。読めなければ (None, None, 理由)。どの経路も必ず理由を返す。"""
+    if prefer == 'object' and oid:
+        data = blobs.read(oid, sniff)
+        if data is not None:
+            return data, 'object', None
+        data, why = read_worktree(f, sniff)
+        if data is not None:
+            return data, 'worktree', 'object-fallback'
+        return None, None, f'blob 読取不能 / {why}'
+    data, why = read_worktree(f, sniff)
+    if data is not None:
+        return data, 'worktree', None
+    if oid:
+        blob = blobs.read(oid, sniff)
+        if blob is not None:
+            return blob, 'object', f'worktree-fallback:{why}'
+    return None, None, why
 
 # denylist(ローカル・個人固有語)。global(skill 直下)と repo(<repo root>/.leak-denylist)を合成する。
 # 語の形: 既定は平文部分一致 / `re:<正規表現>` はその repo 固有の形(申込番号 13桁 等)を張るための pattern。
@@ -149,27 +393,72 @@ def matches_any(line):
             return True
     return any(hit(line) for _, _, hit in deny_terms)
 
-for f in files:
-    if not os.path.exists(f):
+# 走査集合の計器。列挙された数と実際に本文を読んだ数が「どこで」乖離したかを理由別に持つ。
+# 「検出器が 0 件」と「検査対象が 0 件」は出力上まったく同じ pass に見える ── その差を出すのがこれ。
+# 不変条件: このループのどの continue も、必ずどれかのカウンタを上げてから抜ける(暗黙の skip を作らない)。
+n_enumerated = len(records)
+n_scanned = 0       # 本文を実際に読んで照合した
+n_from_object = 0   # そのうち blob(commit/push される中身)から読んだ
+n_from_wt = 0       # そのうち作業ツリーから読んだ
+n_wt_absent = 0     # disk に無く object から読んだ(sparse checkout・削除済み)
+n_obj_fallback = 0  # blob が読めず作業ツリーで代替した
+n_datafile = 0      # 拡張子で binary データと判定(中身は読まず DATAFILE で報告)
+n_binary = 0        # 未知拡張子で NUL 混じり = binary としてスキップ
+n_submodule = 0     # gitlink ── 親 repo から中身が見えない
+n_unread = 0        # 中身を1バイトも取れなかった
+n_suppressed = 0    # `leak-ok` で全検出器を通さなかった行
+# 「対象を見ていない record」の実数。理由別カウンタは1 record で2つ立ちうる(blob を読めず
+# 作業ツリーへ落ちた binary 等)ので、合算ではなくループ内で record ごとに1だけ上げる。
+# 計器の総数が列挙数を超えたら、その時点で数え方のほうが壊れている。
+n_unscanned = 0
+unread_paths = []   # 未走査 path は名指しで出す(件数だけだとどれか分からない)
+submodule_paths = []
+wt_fallback_paths = []
+obj_fallback_paths = []
+
+for f, fmode, oid in records:
+    if fmode == '160000':
+        # gitlink。親からは中身が見えないので、走査したふりをせず名指しで未走査に計上する。
+        n_submodule += 1
+        n_unscanned += 1
+        submodule_paths.append(f)
         continue
     # binary データファイルは中身を読まず名前で拾う
     if DATA_EXT.search(f):
         hits['DATAFILE'].append(f)
+        n_datafile += 1
+        n_unscanned += 1
         continue
-    if not TEXT_EXT.search(f):
-        # 未知拡張子は軽く判定(NUL 混じりは binary 扱いでスキップ)
-        try:
-            head = open(f, 'rb').read(2048)
-            if b'\x00' in head:
-                continue
-        except Exception:
-            continue
-    try:
-        lines = open(f, encoding='utf-8', errors='replace').read().splitlines()
-    except Exception:
+    # 未知拡張子は先頭だけ嗅いで判定する(NUL 混じりは binary 扱いでスキップ・本文は読まない)
+    sniff = not TEXT_EXT.search(f)
+    data, origin, note = get_content(f, oid, src_pref, sniff)
+    if data is None:
+        n_unread += 1
+        n_unscanned += 1
+        unread_paths.append(f'{f}  ({note})')
         continue
+    off_subject = note == 'object-fallback'
+    if note and note.startswith('worktree-fallback:'):
+        n_wt_absent += 1
+        wt_fallback_paths.append(f'{f}  ({note.split(":", 1)[1]})')
+    elif off_subject:
+        n_obj_fallback += 1
+        obj_fallback_paths.append(f)
+    if data is BINARY:
+        n_binary += 1
+        n_unscanned += 1
+        continue
+    if off_subject:
+        n_unscanned += 1
+    lines = data.decode('utf-8', errors='replace').splitlines()
+    n_scanned += 1
+    if origin == 'object':
+        n_from_object += 1
+    else:
+        n_from_wt += 1
     for i, line in enumerate(lines, 1):
         if SUPPRESS in line:
+            n_suppressed += 1
             # stale 監査: 抑制が何も抑制していない行は候補として報告(引用符/backtick 内の言及は対象外)
             if not QUOTED_SUPPRESS.search(line) and not matches_any(line):
                 stale.append(f'{f}:{i}')
@@ -193,6 +482,8 @@ for f in files:
         for scope, tlen, hit in deny_terms:
             if hit(line):
                 hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
+
+blobs.close()
 
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
 warn = len(hits['DATAFILE'])
@@ -219,6 +510,57 @@ if stale:
         print(f'  … 他 {len(stale) - 25} 件')
 
 print()
+# 走査集合の可視化 ── hit 0 件の pass が「検査して clean」なのか「そもそも検査していない」なのかは
+# 件数を出さない限り区別できない。未走査は理由別に必ず内訳へ出し、path も名指しする。
+# n_unscanned はループ内で record ごとに1だけ上がっている(理由別カウンタの合算ではない)。
+# object-fallback(公開される blob を読めず作業ツリーで代替した)もそこに入る ──
+# 別の中身を読んだ走行は「対象を見た」ことにならないので、未走査と同じく pass を warn に落とす。
+origin = []
+if n_from_object:
+    origin.append(f'object {n_from_object}')
+if n_from_wt:
+    origin.append(f'作業ツリー {n_from_wt}')
+origin_s = f'(読んだ中身: {", ".join(origin)})' if origin else ''
+print(f'[SCAN-SET] 列挙 {n_enumerated} 件 / 本文走査 {n_scanned} {origin_s}'.rstrip())
+
+reasons = []
+if n_datafile:
+    reasons.append(f'binary データ {n_datafile}(名前で判定・DATAFILE で報告)')
+if n_binary:
+    reasons.append(f'binary skip {n_binary}(NUL 混じり)')
+if n_submodule:
+    reasons.append(f'submodule {n_submodule}(親からは中身が見えない)')
+if n_unread:
+    reasons.append(f'内容取得不能 {n_unread}')
+if n_obj_fallback:
+    reasons.append(f'対象ずれ {n_obj_fallback}(blob を読めず作業ツリーで代替)')
+if reasons:
+    print(f'  未走査/対象ずれ {n_unscanned} 件(record 実数)── 理由別: ' + ' / '.join(reasons))
+    print('  この件数が黙って増えるのが「検査せずに pass」── pass を clean と読む前にここを見る')
+for p in submodule_paths[:10]:
+    print(f'  [UNSCANNED submodule] {p}')
+if len(submodule_paths) > 10:
+    print(f'  … 他 {len(submodule_paths) - 10} 件')
+for p in unread_paths[:10]:
+    print(f'  [UNSCANNED] {p}')
+if len(unread_paths) > 10:
+    print(f'  … 他 {len(unread_paths) - 10} 件')
+if n_wt_absent:
+    # 以前はここが黙って skip だった(sparse checkout・削除済み・権限なしで丸ごと未走査)
+    print(f'  作業ツリーから読めず object から読んだ: {n_wt_absent} 件')
+    for p in wt_fallback_paths[:10]:
+        print(f'    {p}')
+    if len(wt_fallback_paths) > 10:
+        print(f'    … 他 {len(wt_fallback_paths) - 10} 件')
+if n_obj_fallback:
+    print(f'  blob を読めず作業ツリーで代替した: {n_obj_fallback} 件(公開される中身とは限らない)')
+    for p in obj_fallback_paths[:10]:
+        print(f'    [SUBJECT-MISMATCH] {p}')
+    if len(obj_fallback_paths) > 10:
+        print(f'    … 他 {len(obj_fallback_paths) - 10} 件')
+if n_suppressed:
+    print(f'  `leak-ok` で全検出器を通さなかった行: {n_suppressed}')
+
 # DENY は denylist が空だと「検査して 0 件」ではなく「検出器が動いていない」。
 # 差が出力に見えないと、不活性な gate の pass を clean と読み違える。
 if deny_terms:
@@ -235,13 +577,21 @@ if hard:
     for f in hits['DATAFILE'][:10]:
         print(f'    {f}')
     sys.exit(1)
-elif warn:
-    print(f'GATE: warn (binary データ {warn} 件 ── 実/顧客データでなければ通してよい)')
+# 列挙はあるのに1件も読めず、かつ理由が方針上のスキップ(binary/submodule)でない ── 全盲の走行。
+# 元の quotePath 欠陥はまさにこの形(全 path が disk に無い)で GATE: pass を出していた。
+if n_scanned == 0 and n_unread > 0:
+    print(f'GATE: error (列挙 {n_enumerated} 件のうち1件も中身を読めていない ── 検査できていない = 安全ではない)')
+    print('  上の [UNSCANNED] を見る。列挙側(git の path 出力)か読み取り側の故障で、0 件 hit は clean の意味ではない')
+    sys.exit(2)
+if warn or n_unscanned:
+    bits = []
+    if warn:
+        bits.append(f'binary データ {warn} 件')
+    if n_unscanned - n_datafile > 0:
+        bits.append(f'未走査/対象ずれ {n_unscanned - n_datafile} 件')
+    print(f'GATE: warn ({" / ".join(bits)} ── 実/顧客データでなく、未走査が想定どおりなら通してよい)')
     sys.exit(0)
-else:
-    print('GATE: pass (PII/secret/実データの巻き込みなし)')
-    sys.exit(0)
+print(f'GATE: pass (PII/secret/実データの巻き込みなし ── {n_scanned} 件を全数走査)')
+sys.exit(0)
 PY
-rc=$?
-rm -f "$flist"
-exit $rc
+exit $?
