@@ -123,3 +123,7 @@ targets = ["claude", "codex"]
 [skills.windows-share]
 source = "skills/windows-share"
 targets = ["claude", "codex"]
+
+[skills.x-seek]
+source = "skills/x-seek"
+targets = ["codex"]  # grok-facing root only; claude has no X search (2026-07-25)
