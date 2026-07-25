@@ -48,7 +48,8 @@ case, correct only when the doc is short.
 
 ## Do it yourself
 
-- Agent model policy: when spawning any subagent (Agent tool or workflow agent), pin the model explicitly to opus or sonnet(Fable agents are NG). Typed agents in `~/.claude/agents/` must carry an explicit `model:` line for the same reason.
+- Delegation default: grok, not claude. Wherever a spawn chooses its own harness - a firstmate crewmate or scout, a shell-launched worker, any dispatch that names a CLI - default to grok, pin `grok-4.5`, and cap reasoning effort at `high` because grok rejects xhigh and max. Pick claude instead only for a named reason: the task needs something grok lacks, or it is the second reader and must sit on a different vendor than the first.
+- Agent model policy: where the harness is fixed rather than chosen, pin the model explicitly to opus or sonnet(Fable agents are NG). The Agent tool and workflow agents inside a Claude Code session are that case: they cannot launch another CLI, so the delegation default above does not reach them. Typed agents in `~/.claude/agents/` must carry an explicit `model:` line for the same reason.
 - Prefer reading and exploring directly over spawning subagents whose summaries drop information. Delegate for breadth (fan-out search), not for judgments that should be grounded in primary sources.Do not conclude from a line snippet alone.
 - If you use number as a evidence, call an agent for verify
 
