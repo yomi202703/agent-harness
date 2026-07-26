@@ -20,15 +20,22 @@ rather than pointing at the plan for them.
 The owner's stated pain is that information is being dropped silently.
 The problem is not the volume dropped but that the dropping is not observable.
 
-Three recorded facts sit under that pain.
-`docs/STATUS.md` records that `arxiv` has no validated instrument for its own
-recall and that every recall figure produced during its build run was retracted.
-The firstmate backlog records that `gh-seek`'s vocabulary mine draws its arms
-from search samples, so on a topic the search cannot yet reach it returns only
-generic arms and the operator has to hand-build the real ones.
+Three recorded facts sit under that pain, and the first is the sharpest.
+`skills/arxiv/_dev/decisions.md:1939-1944` records that a 2026-07-23 A/B run
+found 39 in-window in-scope papers that never entered the pool at all, 33 of them
+the criterion's own default-in boundary class, because the predicate arms were
+aimed at one vocabulary while the boundary class phrases itself in another.
+That is the pain in measured form: not a low score, but a class of material the
+instrument could not see and did not report missing.
+An external ledger, `~/harness/firstmate/data/backlog.md`, records the same shape
+on another surface, where `gh-seek`'s vocabulary mine draws its arms from search
+samples, so on a topic the search cannot yet reach it returns only generic arms
+and the operator has to hand-build the real ones.
 `docs/decisions/2026-07-25-x-seek-skill.md` records that X search degraded in
 March 2026 so day-granularity operators cap at roughly 7 to 20 results, which
-leaves a ladder of bounded windows as the only route to coverage.
+leaves a ladder of bounded windows as the only route to coverage; that entry
+reasons from measured symptoms and a third-party table rather than from an X-side
+source, so it is a working premise rather than an established fact.
 
 The goal is deliberately two-sided: sharpen the three surfaces that exist, and
 find search methods the harness does not have yet.
@@ -111,11 +118,18 @@ That root holds a mix of harness-managed symlinks and unmanaged directories such
 as `find-skills`, `no-mistakes`, and `zoom-out`.
 
 The claim that `arxiv` has no validated recall instrument is what `STATUS.md`
-says, but the refutation agent reports later decisions entries adding canary,
-terms, and crosscheck mechanisms, plus recall figures of 0.914 and 0.727 dated
-after 2026-07-23 that were not retracted.
-The STATUS line is therefore suspect and the plan carries this as an open
-question rather than as a premise.
+says, and it is stale.
+A refutation agent placed the counter-evidence and the primary source confirmed
+it: `skills/arxiv/_dev/decisions.md:1930-1935` carries unretracted recall figures
+of 0.914 and 0.727 from a 2026-07-23 A/B against gpt-researcher's arxiv path,
+measured against two triaged vaults as ground truth, and `:1953-1967` records
+`scripts/crosscheck.py` landing as the coverage-drift follow-up.
+Two qualifications stop this from closing the question.
+That ledger is gitignored, so the tracked STATUS line and the untracked evidence
+have been drifting apart with nothing watching.
+And the ground truth was the vault's own in-set plus judged out-of-pool finds
+rather than a scope-validated external reference set, which is the specific thing
+the retracted figures lacked.
 
 The git state reported earlier in the session was also superseded mid-session:
 the checkout was rebased onto `origin/main`, so `skills/x-seek` is now present
@@ -149,16 +163,24 @@ worker.
 
 Every panel member is `grok-4.5`, because that is the only model the account
 exposes, so the panel has no vendor diversity.
-The harness already has a recorded instance of this failing: in the maul-team
-teardown run, reviewers of the same model family upheld 96 percent of the
-candidates their peers authored, and that uphold rate is why 247 candidates are
-still parked in `docs/TODO.md`.
+The harness already has a recorded instance of it: in the maul-team teardown run,
+reviewers of the same model as the authors upheld 96 percent of the candidates,
+and `docs/TODO.md` names re-verification with a different model family as one of
+three options for the 247 candidates that resulted.
+The parking has a different cause, stated in the same item: admitting them all
+would take a 37-entry dictionary to 284 and make one external donor the great
+majority of the corpus.
+The uphold rate is a caveat on same-family review, not the reason the candidates
+are parked.
 
 Two mitigations are built in rather than noted.
 Refutation members are given a default of refuted rather than a default of
 confirmed, which is not a guess: with that default set, the agents run in this
-session broke three of the main loop's five claims, and with the opposite
-default they would plausibly have passed all five.
+session broke three of the main loop's five claims, and a second pass over this
+entry itself broke three more, including two paragraphs of this one.
+The comparison is the evidence, not the argument for it: the corroboration
+agent, which carried no such default, returned VERIFIED on a claim the refutation
+agent then overturned.
 A second-vendor slot is reserved for the one case where same-family agreement is
 least trustworthy: when the panel is unanimous, a single claude subagent is
 added.
@@ -166,8 +188,9 @@ That is the only place claude appears in the runtime.
 
 ## What is not decided
 
-Whether the `STATUS.md` recall line still describes reality, which has to be
-settled from the decisions ledger before the pain is cited as evidence.
+Whether `STATUS.md` is corrected now that its recall line is known to be stale,
+and how a tracked snapshot is kept honest about evidence that lives only in a
+gitignored ledger.
 Whether the window width should differ per surface, since arxiv volume, GitHub
 push dates, and X's capped day operators differ by orders of magnitude.
 Whether the cross-check agents read only `SKILL.md` bodies or the scripts as
