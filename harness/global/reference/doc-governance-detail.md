@@ -34,7 +34,7 @@ The freeze pointer is a short README (or equivalent) next to the frozen ledger t
 
 ### Decision unit file
 
-One markdown file per decision. Filename is `{id}.md`. The body is a field list, not free prose with optional headings. Every field below is required; use the literal token `UNKNOWN` when a value cannot be stated honestly.
+One markdown file per decision. Filename is `{id}.md`. The body is a field list, not free prose with optional headings. Every field below is required; use the literal token `UNKNOWN` when a value cannot be stated honestly. Two fields are the exception and can never be UNKNOWN: `id`, because a record with no identifier cannot be named by any relation, and a relation's `type`, because UNKNOWN is not a member of the closed relation-type list.
 
 ```structure
 ┌─ fields of one decision unit

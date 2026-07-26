@@ -14,3 +14,7 @@ This repo has adopted the per-unit decision record form. Full format: `harness/g
 Namespace prefixes for this repo: decision ids use `d-ah-`, relation ids use `r-ah-`.
 
 The first unit record is `docs/decisions/units/d-ah-20260726-001.md` (adoption of this form).
+
+## Checking a record
+
+Run `python3 scripts/check_decision_records.py` after adding or editing anything under `units/` or `relations/`. It reads the format above and fails the whole set on a defect: exit 0 when clean, exit 1 with `path[:line]: message` on stderr. The frozen prose ADRs in this directory are outside its scope.

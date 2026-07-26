@@ -1,0 +1,401 @@
+"""Adversarial fixtures for the per-unit decision record validator.
+
+Each deliberate defect named in the launch brief is a separate case: a missing
+field, an empty field (absent-looking fabrication rather than UNKNOWN), a
+reused identifier, a nested relation, an unknown relation type, and a relation
+whose endpoints do not resolve. The live adoption unit must also pass.
+"""
+
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import check_decision_records
+
+
+UNIT_FIELDS = (
+    "id",
+    "question",
+    "choice",
+    "rejected",
+    "unknown-then",
+    "retrigger",
+    "provenance",
+)
+
+RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")
+
+
+def _unit_body(
+    unit_id: str = "d-ah-20260726-001",
+    *,
+    omit: str | None = None,
+    overrides: dict[str, str] | None = None,
+    extra_lines: str = "",
+) -> str:
+    values = {
+        "id": unit_id,
+        "question": "Should we adopt the unit form?",
+        "choice": "Yes, in this repo only.",
+        "rejected": "\n  - Keep prose only ── cannot project reversal",
+        "unknown-then": "Whether writers will fill unknown-then honestly.",
+        "retrigger": "When a new decision is about to be recorded.",
+        "provenance": (
+            "date=2026-07-26; actor=test; basis=fixture; kind=mixed"
+        ),
+    }
+    if overrides:
+        values.update(overrides)
+    lines = [f"# {unit_id}", ""]
+    for field in UNIT_FIELDS:
+        if field == omit:
+            continue
+        value = values[field]
+        if field == "rejected" and value.startswith("\n"):
+            lines.append(f"- {field}:{value}")
+        else:
+            lines.append(f"- {field}: {value}")
+    if extra_lines:
+        lines.append(extra_lines.rstrip("\n"))
+    lines.append("")
+    return "\n".join(lines)
+
+
+def _relation_body(
+    rel_id: str = "r-ah-20260726-001",
+    *,
+    subject: str = "d-ah-20260726-002",
+    rel_type: str = "supersedes",
+    object_id: str = "d-ah-20260726-001",
+    omit: str | None = None,
+    overrides: dict[str, str] | None = None,
+) -> str:
+    values = {
+        "id": rel_id,
+        "subject": subject,
+        "type": rel_type,
+        "object": object_id,
+        "provenance": (
+            "date=2026-07-26; actor=test; basis=fixture; kind=mixed"
+        ),
+    }
+    if overrides:
+        values.update(overrides)
+    lines = [f"# {rel_id}", ""]
+    for field in RELATION_FIELDS:
+        if field == omit:
+            continue
+        lines.append(f"- {field}: {values[field]}")
+    lines.append("")
+    return "\n".join(lines)
+
+
+class TreeFixture(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.units = self.root / "units"
+        self.relations = self.root / "relations"
+        self.units.mkdir()
+        self.relations.mkdir()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def write_unit(self, unit_id: str, text: str | None = None, **kwargs) -> Path:
+        path = self.units / f"{unit_id}.md"
+        path.write_text(text if text is not None else _unit_body(unit_id, **kwargs), encoding="utf-8")
+        return path
+
+    def write_relation(self, rel_id: str, text: str | None = None, **kwargs) -> Path:
+        path = self.relations / f"{rel_id}.md"
+        path.write_text(
+            text if text is not None else _relation_body(rel_id, **kwargs),
+            encoding="utf-8",
+        )
+        return path
+
+    def issues(self) -> list[check_decision_records.Issue]:
+        return check_decision_records.validate_tree(self.units, self.relations)
+
+    def issue_texts(self) -> str:
+        return "\n".join(issue.format() for issue in self.issues())
+
+
+class ValidRecordsTest(TreeFixture):
+    def test_minimal_valid_unit_passes(self):
+        self.write_unit("d-ah-20260726-001")
+        self.assertEqual(self.issues(), [])
+
+    def test_unknown_token_is_accepted_for_every_unit_field(self):
+        # Absent and UNKNOWN are different: the field is present, value is the
+        # literal token, and that is the honest empty state.
+        self.write_unit(
+            "d-ah-20260726-001",
+            overrides={
+                "question": "UNKNOWN",
+                "choice": "UNKNOWN",
+                "rejected": "UNKNOWN",
+                "unknown-then": "UNKNOWN",
+                "retrigger": "UNKNOWN",
+                "provenance": "UNKNOWN",
+            },
+        )
+        self.assertEqual(self.issues(), [])
+
+    def test_valid_relation_between_two_units_passes(self):
+        self.write_unit("d-ah-20260726-001")
+        self.write_unit("d-ah-20260726-002")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-002",
+            object_id="d-ah-20260726-001",
+            rel_type="supersedes",
+        )
+        self.assertEqual(self.issues(), [])
+
+    def test_readme_files_are_ignored(self):
+        self.write_unit("d-ah-20260726-001")
+        (self.units / "README.md").write_text("# units\n", encoding="utf-8")
+        (self.relations / "README.md").write_text("# relations\n", encoding="utf-8")
+        self.assertEqual(self.issues(), [])
+
+
+class MissingAndEmptyFieldTest(TreeFixture):
+    def test_missing_unit_field_is_error(self):
+        self.write_unit("d-ah-20260726-001", omit="unknown-then")
+        texts = self.issue_texts()
+        self.assertIn("missing field", texts)
+        self.assertIn("unknown-then", texts)
+
+    def test_empty_unit_field_is_error_not_unknown(self):
+        # Empty value is not UNKNOWN. The validator must not conflate them.
+        self.write_unit(
+            "d-ah-20260726-001",
+            overrides={"unknown-then": ""},
+        )
+        texts = self.issue_texts()
+        self.assertIn("empty", texts.lower())
+        self.assertIn("unknown-then", texts)
+        self.assertIn("UNKNOWN", texts)
+
+    def test_missing_relation_field_is_error(self):
+        self.write_unit("d-ah-20260726-001")
+        self.write_unit("d-ah-20260726-002")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-002",
+            object_id="d-ah-20260726-001",
+            omit="provenance",
+        )
+        texts = self.issue_texts()
+        self.assertIn("missing field", texts)
+        self.assertIn("provenance", texts)
+
+
+class IdentifierTest(TreeFixture):
+    def test_reused_unit_identifier_is_error(self):
+        # Uniqueness within one file proves nothing; reuse across the set fails.
+        body_a = _unit_body("d-ah-20260726-001")
+        body_b = _unit_body(
+            "d-ah-20260726-002",
+            overrides={"id": "d-ah-20260726-001"},
+        )
+        (self.units / "d-ah-20260726-001.md").write_text(body_a, encoding="utf-8")
+        (self.units / "d-ah-20260726-002.md").write_text(body_b, encoding="utf-8")
+        texts = self.issue_texts()
+        self.assertIn("reused", texts.lower())
+        self.assertIn("d-ah-20260726-001", texts)
+
+    def test_filename_must_match_id_field(self):
+        (self.units / "d-ah-20260726-001.md").write_text(
+            _unit_body("d-ah-20260726-001", overrides={"id": "d-ah-20260726-999"}),
+            encoding="utf-8",
+        )
+        texts = self.issue_texts()
+        self.assertIn("filename", texts.lower())
+
+    def test_unit_id_must_use_repo_namespace(self):
+        (self.units / "d-other-20260726-001.md").write_text(
+            _unit_body("d-other-20260726-001"),
+            encoding="utf-8",
+        )
+        texts = self.issue_texts()
+        self.assertIn("namespace", texts.lower())
+
+
+class NestedRelationTest(TreeFixture):
+    def test_nested_relations_block_inside_unit_is_error(self):
+        self.write_unit(
+            "d-ah-20260726-001",
+            extra_lines=(
+                "- relations:\n"
+                "  - type: supersedes\n"
+                "    object: d-ah-20260725-001"
+            ),
+        )
+        issues = self.issues()
+        self.assertEqual(len(issues), 1)
+        self.assertIn("nested", issues[0].message.lower())
+
+    def test_relation_nested_as_sub_bullets_under_a_field_is_error(self):
+        # The edge hides under an existing field instead of at column 0, so a
+        # top-level-name-only scan would pass it clean.
+        self.write_unit(
+            "d-ah-20260726-001",
+            extra_lines=(
+                "  - subject: d-ah-20260726-001\n"
+                "  - type: supersedes\n"
+                "  - object: d-ah-20260725-001"
+            ),
+        )
+        # One block, one issue, anchored at the first offending line and naming
+        # every relation-shaped field it found.
+        issues = self.issues()
+        self.assertEqual(len(issues), 1)
+        self.assertIn("nested relation fields", issues[0].message)
+        for name in ("subject", "type", "object"):
+            self.assertIn(f"'{name}'", issues[0].message)
+        self.assertEqual(issues[0].line, 11)
+
+
+class WrappedValueTest(TreeFixture):
+    def test_two_space_continuation_is_part_of_the_value_not_an_empty_field(self):
+        # A wrapped value is an honest value; reporting it empty would tell the
+        # writer to replace real content with UNKNOWN.
+        body = _unit_body("d-ah-20260726-001").replace(
+            "- question: Should we adopt the unit form?",
+            "- question:\n  Should we adopt the unit form?",
+        )
+        self.write_unit("d-ah-20260726-001", text=body)
+        self.assertEqual(self.issues(), [])
+
+
+class DirectoryTest(TreeFixture):
+    def test_missing_directory_is_error(self):
+        self.write_unit("d-ah-20260726-001")
+        issues = check_decision_records.validate_tree(
+            self.units, self.root / "no-such-relations"
+        )
+        texts = "\n".join(issue.format() for issue in issues)
+        self.assertIn("does not exist", texts)
+
+    def test_empty_tree_is_error(self):
+        # Both directories exist and hold nothing but a README: zero records
+        # validated is not a pass.
+        (self.units / "README.md").write_text("# units\n", encoding="utf-8")
+        texts = self.issue_texts()
+        self.assertIn("no decision records found", texts)
+
+    def test_main_exits_1_when_directories_are_missing(self):
+        buffer = io.StringIO()
+        with redirect_stderr(buffer):
+            code = check_decision_records.main(
+                [
+                    "--units",
+                    str(self.root / "nope"),
+                    "--relations",
+                    str(self.root / "nada"),
+                ]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("does not exist", buffer.getvalue())
+
+    def test_unset_directory_resolves_as_a_sibling_of_the_given_one(self):
+        self.write_unit("d-ah-20260726-001")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-001",
+            object_id="d-ah-20260726-999",
+        )
+        buffer = io.StringIO()
+        with redirect_stderr(buffer):
+            code = check_decision_records.main(["--units", str(self.units)])
+        self.assertEqual(code, 1)
+        self.assertIn("does not resolve", buffer.getvalue())
+
+
+class RelationTypeTest(TreeFixture):
+    def test_unknown_relation_type_is_error(self):
+        self.write_unit("d-ah-20260726-001")
+        self.write_unit("d-ah-20260726-002")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-002",
+            object_id="d-ah-20260726-001",
+            rel_type="depends-on",
+        )
+        texts = self.issue_texts()
+        self.assertIn("unknown relation type", texts.lower())
+        self.assertIn("depends-on", texts)
+
+
+class ResolutionTest(TreeFixture):
+    def test_dangling_object_is_error(self):
+        self.write_unit("d-ah-20260726-002")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-002",
+            object_id="d-ah-20260726-001",
+        )
+        texts = self.issue_texts()
+        self.assertIn("does not resolve", texts.lower())
+        self.assertIn("d-ah-20260726-001", texts)
+
+    def test_missing_subject_is_error(self):
+        self.write_unit("d-ah-20260726-001")
+        self.write_relation(
+            "r-ah-20260726-001",
+            subject="d-ah-20260726-002",
+            object_id="d-ah-20260726-001",
+        )
+        texts = self.issue_texts()
+        self.assertIn("does not resolve", texts.lower())
+        self.assertIn("d-ah-20260726-002", texts)
+
+
+class LiveAdoptionUnitTest(unittest.TestCase):
+    def test_live_adoption_unit_passes(self):
+        repo = Path(__file__).resolve().parents[1]
+        units = repo / "docs" / "decisions" / "units"
+        relations = repo / "docs" / "decisions" / "relations"
+        issues = check_decision_records.validate_tree(units, relations)
+        self.assertEqual(
+            issues,
+            [],
+            "live unit d-ah-20260726-001 must pass; investigate the validator first:\n"
+            + "\n".join(i.format() for i in issues),
+        )
+
+
+class MainExitCodeTest(TreeFixture):
+    def test_main_exits_1_on_failure_and_prints_stderr(self):
+        self.write_unit("d-ah-20260726-001", omit="choice")
+        buffer = io.StringIO()
+        with redirect_stderr(buffer):
+            code = check_decision_records.main(
+                ["--units", str(self.units), "--relations", str(self.relations)]
+            )
+        self.assertEqual(code, 1)
+        self.assertIn("missing field", buffer.getvalue())
+
+    def test_main_exits_0_on_success(self):
+        self.write_unit("d-ah-20260726-001")
+        buffer = io.StringIO()
+        with redirect_stderr(buffer):
+            code = check_decision_records.main(
+                ["--units", str(self.units), "--relations", str(self.relations)]
+            )
+        self.assertEqual(code, 0)
+        self.assertEqual(buffer.getvalue(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()
