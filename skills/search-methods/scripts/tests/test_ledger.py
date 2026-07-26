@@ -5,6 +5,27 @@ import pytest
 from ledger import Ledger
 
 
+def _complete_sighting(**overrides):
+    base = {
+        "generation": 1,
+        "window": "2026-06",
+        "surface": "paper",
+        "source_url": "https://example.org/p",
+        "source_kind": "paper",
+        "source_date": "2026-06-14",
+        "primary": True,
+        "span": "we walk the window",
+        "claim": "walk windows",
+        "collector": {
+            "worker": "acq-paper",
+            "model": "grok-4.5",
+            "effort": "high",
+        },
+    }
+    base.update(overrides)
+    return base
+
+
 def test_append_allocates_sequential_ids(tmp_path):
     led = Ledger(tmp_path)
     a = led.append("mechanism", {"what": "ladder", "prevents": "truncation"})
@@ -46,13 +67,7 @@ def test_sighting_missing_span_becomes_a_reject(tmp_path):
 
 def test_complete_sighting_is_accepted(tmp_path):
     led = Ledger(tmp_path)
-    rec, rej = led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "we walk the window",
-        "claim": "walk windows",
-        "collector": {"worker": "acq-paper", "model": "grok-4.5", "effort": "high"},
-    })
+    rec, rej = led.record_sighting(_complete_sighting())
     assert rej is None
     assert rec["id"] == "s-000001"
     assert rec["span_check"] == "unchecked"
@@ -64,3 +79,173 @@ def test_read_survives_a_blank_trailing_line(tmp_path):
     path = tmp_path / "window.jsonl"
     path.write_text(path.read_text() + "\n\n")
     assert len(led.read("window")) == 1
+
+
+# --- F1 / T1, T2: span_check allowlist ---
+
+def test_t1_span_check_ok_is_rejected(tmp_path):
+    """A row whose span_check is 'ok' is rejected; no sighting is written."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span_check="ok"))
+    assert rec is None
+    assert rej["reason"] == "bad_span_check:ok"
+    assert led.read("sighting") == []
+    assert len(led.read("reject")) == 1
+
+
+def test_t2_missing_span_check_defaults_to_unchecked(tmp_path):
+    """A row with no span_check is accepted and stored as 'unchecked'."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting())
+    assert rej is None
+    assert rec["span_check"] == "unchecked"
+
+
+# --- F2 / T3, T4: require_existing ---
+
+def test_t3_require_existing_unknown_id_raises(tmp_path):
+    """append with require_existing True and an unknown id raises ValueError."""
+    led = Ledger(tmp_path)
+    with pytest.raises(ValueError, match="m-999999") as exc_info:
+        led.append(
+            "mechanism",
+            {"what": "x"},
+            record_id="m-999999",
+            require_existing=True,
+        )
+    assert "m-999999" in str(exc_info.value)
+
+
+def test_t4_require_existing_known_id_appends_rev2(tmp_path):
+    """append with require_existing True and a known id appends revision 2."""
+    led = Ledger(tmp_path)
+    first = led.append("mechanism", {"what": "ladder", "status": "candidate"})
+    second = led.append(
+        "mechanism",
+        {"what": "ladder", "status": "admitted"},
+        record_id=first["id"],
+        require_existing=True,
+    )
+    assert second["id"] == first["id"]
+    assert second["rev"] == 2
+    assert second["status"] == "admitted"
+
+
+# --- F3 / T5, T6: latest last-line-wins on equal rev ---
+
+def test_t5_equal_rev_last_line_wins(tmp_path):
+    """Two lines sharing an id and the same rev fold to the LAST line."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    first = {
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-01-01T00:00:00+00:00", "status": "first",
+    }
+    second = {
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-01-02T00:00:00+00:00", "status": "second",
+    }
+    path.write_text(
+        json.dumps(first) + "\n" + json.dumps(second) + "\n",
+        encoding="utf-8",
+    )
+    latest = led.latest("mechanism")
+    assert len(latest) == 1
+    assert latest[0]["status"] == "second"
+
+
+def test_t6_folding_across_two_ids(tmp_path):
+    """Folding works across two different ids each with two revisions."""
+    led = Ledger(tmp_path)
+    a1 = led.append("mechanism", {"what": "a", "n": 1})
+    b1 = led.append("mechanism", {"what": "b", "n": 1})
+    led.append("mechanism", {"what": "a", "n": 2}, record_id=a1["id"])
+    led.append("mechanism", {"what": "b", "n": 2}, record_id=b1["id"])
+    latest = led.latest("mechanism")
+    by_id = {r["id"]: r for r in latest}
+    assert set(by_id) == {a1["id"], b1["id"]}
+    assert by_id[a1["id"]]["rev"] == 2 and by_id[a1["id"]]["n"] == 2
+    assert by_id[b1["id"]]["rev"] == 2 and by_id[b1["id"]]["n"] == 2
+
+
+# --- T7: accepted sighting on disk ---
+
+def test_t7_accepted_sighting_on_disk_reject_empty(tmp_path):
+    """An accepted sighting is on disk in sighting.jsonl; reject.jsonl empty."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting())
+    assert rej is None
+    assert rec is not None
+    sighting_path = tmp_path / "sighting.jsonl"
+    reject_path = tmp_path / "reject.jsonl"
+    assert sighting_path.exists()
+    lines = [ln for ln in sighting_path.read_text().splitlines() if ln.strip()]
+    assert len(lines) == 1
+    on_disk = json.loads(lines[0])
+    assert on_disk["id"] == rec["id"]
+    assert on_disk["claim"] == "walk windows"
+    if reject_path.exists():
+        assert reject_path.read_text().strip() == ""
+    else:
+        assert led.read("reject") == []
+
+
+# --- T8, T9: append contract ---
+
+def test_t8_unknown_kind_raises(tmp_path):
+    """append with an unknown kind raises ValueError."""
+    led = Ledger(tmp_path)
+    with pytest.raises(ValueError, match="unknown record kind"):
+        led.append("not-a-kind", {"x": 1})
+
+
+def test_t9_appended_record_carries_type_id_rev_ts(tmp_path):
+    """Every appended record carries type, id, rev, and ts."""
+    led = Ledger(tmp_path)
+    rec = led.append("window", {"window": "2026-06", "state": "open"})
+    assert rec["type"] == "window"
+    assert rec["id"]
+    assert rec["rev"] == 1
+    assert rec["ts"]
+
+
+# --- F4 / T10, T11: field presence typing ---
+
+def test_t10_span_empty_dict_is_rejected(tmp_path):
+    """A row whose span is {} is rejected with reason bad_field:span."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span={}))
+    assert rec is None
+    assert rej["reason"] == "bad_field:span"
+    assert led.read("sighting") == []
+
+
+def test_t11_primary_false_is_accepted(tmp_path):
+    """primary False is still accepted."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(primary=False))
+    assert rej is None
+    assert rec is not None
+    assert rec["primary"] is False
+
+
+# --- F5 / T12: malformed line message ---
+
+def test_t12_malformed_line_raises_valueerror_with_file_and_line(tmp_path):
+    """A malformed line makes read raise ValueError naming file and line number."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    good = {
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-01-01T00:00:00+00:00", "what": "ok",
+    }
+    path.write_text(
+        json.dumps(good) + "\n" + "{not valid json\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc_info:
+        led.read("mechanism")
+    msg = str(exc_info.value)
+    assert "line 2" in msg
+    assert "mechanism.jsonl" in msg
+    assert exc_info.value.__cause__ is not None

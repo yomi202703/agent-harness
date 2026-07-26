@@ -32,6 +32,15 @@ SIGHTING_REQUIRED = (
     "source_date", "primary", "span", "claim", "collector",
 )
 
+# Text fields must be a string with non-whitespace content.
+SIGHTING_TEXT_FIELDS = (
+    "source_url", "source_kind", "source_date", "span", "claim",
+)
+
+LEGAL_SPAN_CHECKS = frozenset({
+    "unchecked", "verified", "mismatch", "unfetchable",
+})
+
 
 class Ledger:
     def __init__(self, root):
@@ -47,18 +56,25 @@ class Ledger:
         if not path.exists():
             return []
         out = []
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line_no, line in enumerate(
+            path.read_text(encoding="utf-8").splitlines(), start=1
+        ):
             line = line.strip()
             if line:
-                out.append(json.loads(line))
+                try:
+                    out.append(json.loads(line))
+                except json.JSONDecodeError as exc:
+                    raise ValueError(
+                        f"malformed JSON in {path} at line {line_no}"
+                    ) from exc
         return out
 
     def latest(self, kind):
-        """Fold revisions: the highest rev per id wins."""
+        """Fold revisions: highest rev per id wins; last line wins on equal rev."""
         best = {}
         for rec in self.read(kind):
             current = best.get(rec["id"])
-            if current is None or rec["rev"] > current["rev"]:
+            if current is None or rec["rev"] >= current["rev"]:
                 best[rec["id"]] = rec
         return [best[key] for key in sorted(best)]
 
@@ -71,7 +87,7 @@ class Ledger:
                 highest = max(highest, int(match.group(1)))
         return f"{ID_PREFIX[kind]}-{highest + 1:06d}"
 
-    def append(self, kind, fields, record_id=None):
+    def append(self, kind, fields, record_id=None, require_existing=False):
         if kind not in RECORD_FILES:
             raise ValueError(f"unknown record kind: {kind}")
         with open(self.lock_path, "a+") as lock:
@@ -81,7 +97,14 @@ class Ledger:
                 rev = 1
             else:
                 seen = [r["rev"] for r in self.read(kind) if r["id"] == record_id]
-                rev = max(seen) + 1 if seen else 1
+                if not seen:
+                    if require_existing:
+                        raise ValueError(
+                            f"record id not found: {record_id}"
+                        )
+                    rev = 1
+                else:
+                    rev = max(seen) + 1
             rec = dict(fields)
             rec.update({
                 "type": kind,
@@ -94,21 +117,45 @@ class Ledger:
                 out.write(line + "\n")
         return rec
 
+    def _reject(self, reason, fields):
+        return self.append("reject", {
+            "reason": reason,
+            "window": fields.get("window"),
+            "surface": fields.get("surface"),
+            "payload": fields,
+        })
+
     def record_sighting(self, fields):
-        """Return (sighting, None) on success, (None, reject) on a missing field.
+        """Return (sighting, None) on success, (None, reject) on a bad field.
 
         A row that cannot become a sighting is written to the reject ledger with
         its reason. There is no path by which a row simply disappears.
         """
         for name in SIGHTING_REQUIRED:
-            if fields.get(name) in (None, "", []):
-                reject = self.append("reject", {
-                    "reason": f"missing_field:{name}",
-                    "window": fields.get("window"),
-                    "surface": fields.get("surface"),
-                    "payload": fields,
-                })
-                return None, reject
+            value = fields.get(name)
+            if value in (None, "", []):
+                return None, self._reject(f"missing_field:{name}", fields)
+
+            if name in SIGHTING_TEXT_FIELDS:
+                if not isinstance(value, str) or not value.strip():
+                    return None, self._reject(f"bad_field:{name}", fields)
+            elif name == "collector":
+                if not isinstance(value, dict) or not value:
+                    return None, self._reject(f"bad_field:{name}", fields)
+            elif name == "primary":
+                if not isinstance(value, bool):
+                    return None, self._reject(f"bad_field:{name}", fields)
+            elif name == "generation":
+                if not isinstance(value, int) or isinstance(value, bool):
+                    return None, self._reject(f"bad_field:{name}", fields)
+            # window and surface stay as they are today (any non-empty-ish value)
+
+        span_check = fields.get("span_check")
+        if span_check is None:
+            span_check = "unchecked"
+        elif span_check not in LEGAL_SPAN_CHECKS:
+            return None, self._reject(f"bad_span_check:{span_check}", fields)
+
         record = dict(fields)
-        record.setdefault("span_check", "unchecked")
+        record["span_check"] = span_check
         return self.append("sighting", record), None
