@@ -299,3 +299,66 @@ def test_v16_generation_closable_happy_path(tmp_path):
     })
     ok, why = generation_closable(led, 1, k=3)
     assert ok is True, why
+
+
+# --- K1 / W1-W2: streak only considers real YYYY-MM months ---------------
+
+def test_w1_dry_streak_raises_for_single_digit_month(tmp_path):
+    led = Ledger(tmp_path)
+    led.append("window", {
+        "generation": 1,
+        "window": "2026-7",
+        "state": "complete",
+        "date_complete": True,
+        "surfaces": {},
+        "new_mechanisms": 0,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id="w-g1-2026-7")
+    with pytest.raises(ValueError, match=re.escape("w-g1-2026-7")):
+        dry_streak(led, 1)
+    with pytest.raises(ValueError, match="2026-7"):
+        dry_streak(led, 1)
+
+
+def test_w2_dry_streak_raises_for_non_month_window(tmp_path):
+    led = Ledger(tmp_path)
+    led.append("window", {
+        "generation": 1,
+        "window": "not-a-month",
+        "state": "complete",
+        "date_complete": True,
+        "surfaces": {},
+        "new_mechanisms": 0,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id="w-g1-not-a-month")
+    with pytest.raises(ValueError, match=re.escape("w-g1-not-a-month")):
+        dry_streak(led, 1)
+    with pytest.raises(ValueError, match="not-a-month"):
+        dry_streak(led, 1)
+
+
+# --- K2 / W3: generation arg must be >= 1 --------------------------------
+
+def test_w3_generation_closable_rejects_zero_and_negative(tmp_path):
+    led = Ledger(tmp_path)
+    for bad in (0, -1):
+        with pytest.raises(ValueError, match="generation"):
+            generation_closable(led, bad, k=1)
+
+
+# --- K3: re-close with a lower count is intentional dry ------------------
+
+def test_k3_reclose_with_zero_counts_as_dry_and_keeps_both_revisions(tmp_path):
+    """Re-walk that finds nothing new records 0; both revisions stay on disk."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete", surfaces={},
+                 new_mechanisms=5, new_contradictions=0)
+    close_window(led, 1, "2026-06", "complete", surfaces={},
+                 new_mechanisms=0, new_contradictions=0)
+    assert dry_streak(led, 1) == 1
+    history = [r for r in led.read("window") if r["id"] == window_id(1, "2026-06")]
+    counts = [r["new_mechanisms"] for r in history if r["state"] == "complete"]
+    assert counts == [5, 0]

@@ -10,6 +10,13 @@ every stage of the walk finished. date_complete says whether the window's own
 calendar period has closed. A current-month window is walked with
 date_complete false; that field is set at open and carried through close
 unchanged.
+
+Re-closing a window is intentional, not a defect. A window may be re-walked
+(for example a current-month window once its month has ended); a re-walk that
+finds nothing new records zero because those mechanisms are already in the
+ledger. The dry streak means recent windows are adding nothing, which remains
+true in that case. Both revisions stay on the append-only history, so an audit
+can always see the earlier count and the later zero.
 """
 
 import re
@@ -27,7 +34,8 @@ def window_id(generation, window):
 
 
 def _require_generation_arg(generation, fn_name):
-    if not isinstance(generation, int) or isinstance(generation, bool):
+    if (not isinstance(generation, int) or isinstance(generation, bool)
+            or generation < 1):
         raise ValueError(
             f"{fn_name}: generation must be an int >= 1, got {generation!r}"
         )
@@ -122,6 +130,8 @@ def dry_streak(led, generation):
     _require_generation_arg(generation, "dry_streak")
     streak = 0
     for rec in reversed(_generation_windows(led, generation)):
+        # Saturation claims K consecutive months; void unless the label is one.
+        _require_window_ym(rec["window"], rec_id=rec["id"])
         if rec["state"] != "complete":
             continue
         nm = rec["new_mechanisms"]
