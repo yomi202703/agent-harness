@@ -116,17 +116,29 @@ def recover_sightings(led, generation, window, surface):
     return out
 
 
-def prior_window_surfaces(led, generation, window):
-    """Folded prior closed window surfaces for this generation and window.
+def prior_window_record(led, generation, window):
+    """Folded prior closed window for this generation and window, or None.
 
     Must be read before open_window, which appends an open revision with empty
-    surfaces and would hide the prior record from latest().
+    surfaces and would hide the prior record from latest(). Surfaces and
+    date_complete both come from this record for the same reason.
     """
     wid = window_id(generation, window)
     prior = next((r for r in led.latest("window") if r["id"] == wid), None)
     if prior is None:
-        return {}
+        return None
     if prior.get("state") not in ("complete", "partial", "failed"):
+        return None
+    return prior
+
+
+def prior_window_surfaces(led, generation, window):
+    """Folded prior closed window surfaces for this generation and window.
+
+    Must be read before open_window (see prior_window_record).
+    """
+    prior = prior_window_record(led, generation, window)
+    if prior is None:
         return {}
     surfaces = prior.get("surfaces")
     if not isinstance(surfaces, dict):
@@ -303,11 +315,24 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
     merge_fn = merge_fn or merge_sightings
 
     led = Ledger(args.ledger)
-    # Capture prior closed surfaces before open rewrites the folded record.
+    # Capture prior closed surfaces and date_complete before open rewrites the
+    # folded record. Reuse is only sound when the period the window covers has
+    # not changed; a date_complete flip (partial month -> full month, or the
+    # reverse) voids every surface reuse.
     prior_surfaces = {}
     if not args.restart:
-        prior_surfaces = prior_window_surfaces(
-            led, args.generation, args.window)
+        prior = prior_window_record(led, args.generation, args.window)
+        if prior is not None:
+            prior_map = prior.get("surfaces")
+            prior_surfaces = prior_map if isinstance(prior_map, dict) else {}
+            prior_dc = prior.get("date_complete")
+            if isinstance(prior_dc, bool) and prior_dc != args.date_complete:
+                print(
+                    f"date_complete changed ({prior_dc!r} -> "
+                    f"{args.date_complete!r}): re-acquire every surface",
+                    flush=True,
+                )
+                prior_surfaces = {}
 
     open_window(led, args.generation, args.window, args.date_complete)
 

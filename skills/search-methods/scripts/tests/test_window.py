@@ -35,11 +35,18 @@ def test_dry_streak_counts_only_trailing_empty_complete_windows(tmp_path):
 
 
 def test_a_partial_window_neither_counts_nor_resets(tmp_path):
+    """A non-complete window breaks the streak; it does not join dry completes.
+
+    Previously expected 2 (skip partial and join the completes on either side).
+    That encoded the C2 defect: a month that was never fully walked is not
+    evidence about what it held, so it must stop the run rather than be passed
+    over. Expectation is now 1 (only the oldest complete before the partial).
+    """
     led = Ledger(tmp_path)
     _close(led, "2026-06", "complete", 0)
     _close(led, "2026-05", "partial", 0)
     _close(led, "2026-04", "complete", 0)
-    assert dry_streak(led, 1) == 2, "a partial window carries no information"
+    assert dry_streak(led, 1) == 1
 
 
 def test_a_productive_window_resets_the_streak(tmp_path):
@@ -362,3 +369,51 @@ def test_k3_reclose_with_zero_counts_as_dry_and_keeps_both_revisions(tmp_path):
     history = [r for r in led.read("window") if r["id"] == window_id(1, "2026-06")]
     counts = [r["new_mechanisms"] for r in history if r["state"] == "complete"]
     assert counts == [5, 0]
+
+
+# --- S1-S4: non-complete windows break the dry streak (C2) ---------------
+
+def test_s1_partial_between_dry_windows_breaks_the_streak(tmp_path):
+    """Partial between dry completes must break the streak, not join them.
+
+    Reproduction ledger in walk order (newest first): 2026-07 complete dry,
+    2026-06 partial, 2026-05 complete dry, 2026-04 complete dry. Counting from
+    the oldest end, the partial stops the run after the two older dry completes.
+    Before the fix this returned 3 and generation_closable(k=3) was True.
+    """
+    led = Ledger(tmp_path)
+    _close(led, "2026-07", "complete", 0)
+    _close(led, "2026-06", "partial", 0)
+    _close(led, "2026-05", "complete", 0)
+    _close(led, "2026-04", "complete", 0)
+    assert dry_streak(led, 1) == 2
+    ok, why = generation_closable(led, 1, 3)
+    assert ok is False
+    assert "dry streak" in why
+
+
+def test_s2_failed_window_breaks_the_streak(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-07", "complete", 0)
+    _close(led, "2026-06", "failed", 0)
+    _close(led, "2026-05", "complete", 0)
+    _close(led, "2026-04", "complete", 0)
+    assert dry_streak(led, 1) == 2
+
+
+def test_s3_open_window_breaks_the_streak(tmp_path):
+    """An open window is not fully walked; it must break the streak."""
+    led = Ledger(tmp_path)
+    _close(led, "2026-07", "complete", 0)
+    open_window(led, 1, "2026-06", True)
+    _close(led, "2026-05", "complete", 0)
+    # Without the break, skipping open would join the two dry completes (2).
+    assert dry_streak(led, 1) == 1
+
+
+def test_s4_unbroken_run_of_dry_completes_is_unchanged(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-07", "complete", 0)
+    _close(led, "2026-06", "complete", 0)
+    _close(led, "2026-05", "complete", 0)
+    assert dry_streak(led, 1) == 3

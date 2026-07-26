@@ -30,7 +30,8 @@ is a directory you pass to `Ledger(root)`; a run that uses a relative
 - Never write a ledger file by hand. `scripts/ledger.py` (`Ledger.append` and
   friends) is the only writer.
 - Never mark a window `complete` when any stage failed. A failed stage makes the
-  window `partial`, and a partial window is invisible to the saturation counter.
+  window `partial`, and a partial window breaks the dry streak rather than
+  counting as a month that held nothing.
 - Never delete a record. Lower its status by appending a revision.
 - Merging two mechanisms needs a unanimous panel. One dissent keeps them apart.
   That rule is enforced in code by `panel.merge_allowed(verdicts)`, not by a
@@ -104,9 +105,10 @@ The sequence the driver runs, if you call the pieces by hand:
 1. `open_window(led, generation, window, date_complete)` with `date_complete`
    true only when the calendar month has already ended.
 2. For each surface, `acquire(led, generation, window, surface, instructions,
-   runner=None, span_checker=None)`. Any surface returning `state == "failed"`
-   makes the window `partial`; call `close_window` with that state and stop the
-   window there.
+   runner=None, span_checker=None)`. A surface returning `state == "failed"`
+   records that surface as failed; the driver continues the remaining surfaces
+   and closes the window `partial` at the end (`failed` is the surface's state,
+   not the window's).
 3. `merge_sightings(led, generation, window, sightings, runner=None,
    panel_runner=None, chunk_size=20)` over the accepted sightings from this
    window. It processes the batch in chunks (default 20) because a pilot run

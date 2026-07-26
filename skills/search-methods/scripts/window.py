@@ -1,9 +1,12 @@
 """Window lifecycle and the saturation counter.
 
 Saturation is read from this ledger and from nothing else. A window that died
-halfway is `partial` and carries no information: it neither counts toward the
-dry streak nor resets it. Collapsing that third state into `complete` would let
-a broken run read as an exhausted one, which is the whole failure this guards.
+halfway is `partial` and is not evidence about what its month held: it breaks
+the dry streak rather than joining dry completes on either side of it. Skipping
+it would let a month the runner never finished feed the saturation counter as
+if it had been walked and found nothing. Collapsing that state into `complete`
+would let a broken run read as an exhausted one, which is the whole failure
+this guards.
 
 Windows are calendar months. state (complete, partial, failed) says whether
 every stage of the walk finished. date_complete says whether the window's own
@@ -110,7 +113,12 @@ def close_window(led, generation, window, state, surfaces, new_mechanisms,
 
 
 def _generation_windows(led, generation):
-    """Closed windows of this generation, in the order the walk closed them."""
+    """Windows of this generation in first-seen order (latest revision each).
+
+    Includes open as well as closed states. An in-progress window is not
+    evidence about its month; if it vanished from this list, dry completes on
+    either side would join into one streak.
+    """
     order = []
     for rec in led.read("window"):
         gen = _require_record_generation(rec)
@@ -121,7 +129,7 @@ def _generation_windows(led, generation):
     for wid in order:
         rec = latest[wid]
         gen = _require_record_generation(rec)
-        if gen == generation and rec["state"] in CLOSED_STATES:
+        if gen == generation and rec["state"] in (*CLOSED_STATES, "open"):
             out.append(rec)
     return out
 
@@ -130,10 +138,14 @@ def dry_streak(led, generation):
     _require_generation_arg(generation, "dry_streak")
     streak = 0
     for rec in reversed(_generation_windows(led, generation)):
-        # Saturation claims K consecutive months; void unless the label is one.
+        # A window that was not fully walked is not evidence about what its
+        # month held, so it breaks the run rather than being passed over. An
+        # old partial window will hold a generation open until it is re-walked.
+        # That is the intended cost: the operator's recourse is to re-walk it
+        # (resume makes that viable), not to let saturation step over it.
         _require_window_ym(rec["window"], rec_id=rec["id"])
         if rec["state"] != "complete":
-            continue
+            break
         nm = rec["new_mechanisms"]
         if not isinstance(nm, int) or isinstance(nm, bool):
             raise ValueError(

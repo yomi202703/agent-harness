@@ -1088,3 +1088,124 @@ def test_r12_legacy_attempt_without_resumes_still_reuses(tmp_path, capsys):
     folded = _folded_window(led)
     assert folded["surfaces"]["x"].get("reused") is True
     assert "resumes" not in folded["surfaces"]["x"]["attempts"][0]
+
+
+# --- E28-E30: date_complete change voids surface reuse (C1) --------------
+
+def _complete_surface(name="x"):
+    return _surface_entry(
+        [f"q-{name}"], 3, False,
+        [_attempt("complete", accepted=1, rejected=0, hits=3)],
+    )
+
+
+def _seed_closed(led, surfaces, date_complete, state="complete"):
+    """Write an open then closed window with the given date_complete."""
+    open_window(led, GEN, WINDOW, date_complete)
+    if state == "complete":
+        close_window(led, GEN, WINDOW, "complete", surfaces, 0, 0)
+    else:
+        close_window(
+            led, GEN, WINDOW, state, surfaces, None, None,
+            note="seed closed for date_complete re-walk tests",
+        )
+
+
+def test_e28_date_complete_change_forces_reacquire(tmp_path, capsys):
+    """False -> True date_complete voids reuse; every surface is acquired."""
+    led = Ledger(tmp_path)
+    surfaces = {
+        "git": _complete_surface("git"),
+        "x": _complete_surface("x"),
+        "paper": _complete_surface("paper"),
+    }
+    _seed_closed(led, surfaces, date_complete=False, state="complete")
+    for surface in surfaces:
+        _seed_sighting(led, surface, f"prior-{surface}")
+
+    calls = []
+    results = {
+        "git": _ok_result("git"),
+        "x": _ok_result("x"),
+        "paper": _ok_result("paper"),
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "git,x,paper", "--attempts", "1"],
+        acquire_fn=_recording_acquire(calls, results),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["git", "x", "paper"], f"expected full re-acquire, got {calls}"
+    folded = _folded_window(led)
+    for surface in ("git", "x", "paper"):
+        assert "reused" not in folded["surfaces"][surface]
+    out = capsys.readouterr().out
+    assert "date_complete" in out
+    assert "re-acquire" in out.lower() or "reacquire" in out.lower()
+
+
+def test_e29_same_date_complete_still_reuses(tmp_path, capsys):
+    """Same date_complete as the prior record still reuses complete surfaces."""
+    led = Ledger(tmp_path)
+    surfaces = {
+        "git": _complete_surface("git"),
+        "x": _complete_surface("x"),
+        "paper": _complete_surface("paper"),
+    }
+    _seed_closed(led, surfaces, date_complete=False, state="complete")
+    for surface in surfaces:
+        _seed_sighting(led, surface, f"prior-{surface}")
+
+    calls = []
+    results = {
+        "git": _ok_result("git"),
+        "x": _ok_result("x"),
+        "paper": _ok_result("paper"),
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW,
+         "--surfaces", "git,x,paper", "--attempts", "1"],
+        acquire_fn=_recording_acquire(calls, results),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == [], f"expected reuse, got acquires {calls}"
+    folded = _folded_window(led)
+    for surface in ("git", "x", "paper"):
+        assert folded["surfaces"][surface].get("reused") is True
+    out = capsys.readouterr().out
+    assert "reused" in out
+
+
+def test_e30_date_complete_true_to_false_also_forces_reacquire(tmp_path, capsys):
+    """True -> False also voids reuse; any period change, not one direction."""
+    led = Ledger(tmp_path)
+    surfaces = {
+        "git": _complete_surface("git"),
+        "x": _complete_surface("x"),
+        "paper": _complete_surface("paper"),
+    }
+    _seed_closed(led, surfaces, date_complete=True, state="complete")
+    for surface in surfaces:
+        _seed_sighting(led, surface, f"prior-{surface}")
+
+    calls = []
+    results = {
+        "git": _ok_result("git"),
+        "x": _ok_result("x"),
+        "paper": _ok_result("paper"),
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW,
+         "--surfaces", "git,x,paper", "--attempts", "1"],
+        acquire_fn=_recording_acquire(calls, results),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["git", "x", "paper"], f"expected full re-acquire, got {calls}"
+    folded = _folded_window(led)
+    for surface in ("git", "x", "paper"):
+        assert "reused" not in folded["surfaces"][surface]
+    out = capsys.readouterr().out
+    assert "date_complete" in out
