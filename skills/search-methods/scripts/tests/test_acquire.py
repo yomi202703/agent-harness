@@ -63,3 +63,41 @@ def test_mismatched_span_is_kept_at_a_lower_grade(tmp_path):
     stored = led.latest("sighting")
     assert len(stored) == 1, "a mismatch lowers the grade, it never deletes"
     assert stored[0]["span_check"] == "mismatch"
+
+
+def test_b7_non_dict_sightings_entry_becomes_bad_row_type_reject(tmp_path):
+    led = Ledger(tmp_path)
+    payload = {
+        "queries": ["q"],
+        "hits": 1,
+        "capped": False,
+        "sightings": ["not-a-dict-row"],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert result["accepted"] == []
+    assert len(result["rejected"]) == 1
+    assert result["rejected"][0]["reason"] == "bad_row_type"
+    assert "not-a-dict-row" in result["rejected"][0]["payload"]
+    assert led.read("sighting") == []
+    assert led.read("reject")[0]["reason"] == "bad_row_type"
+
+
+def test_b8_hits_positive_with_empty_sightings_is_complete(tmp_path):
+    led = Ledger(tmp_path)
+    payload = {
+        "queries": ["q"],
+        "hits": 12,
+        "capped": False,
+        "sightings": [],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert result["hits"] == 12
+    assert result["accepted"] == []
+    assert result["rejected"] == []
+    assert led.read("sighting") == []

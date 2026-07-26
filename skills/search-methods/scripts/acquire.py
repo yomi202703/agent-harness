@@ -2,7 +2,10 @@
 
 The worker returns rows; the driver writes them. A row missing a required field
 goes to the reject ledger with its reason rather than vanishing, and a worker
-that fails makes the window `failed` rather than empty.
+that fails makes the window `failed` rather than empty. hits counts what the
+search returned; sightings counts the methods extracted from it, so a payload
+with a positive hits count and an empty sightings array is a complete empty
+window, not an error.
 """
 
 from ledger import Ledger  # noqa: F401  (imported for callers and tests)
@@ -73,6 +76,17 @@ def acquire(led, generation, window, surface, instructions, runner=None,
     payload = result.payload
     accepted, rejected = [], []
     for row in payload.get("sightings", []):
+        # A non-dict entry is neither a sighting nor a field reject; write it
+        # as bad_row_type so it does not vanish from the ledger.
+        if not isinstance(row, dict):
+            reject = led.append("reject", {
+                "reason": "bad_row_type",
+                "window": window,
+                "surface": surface,
+                "payload": repr(row),
+            })
+            rejected.append(reject)
+            continue
         fields = dict(row)
         fields.update({
             "generation": generation,

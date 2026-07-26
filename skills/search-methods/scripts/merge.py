@@ -72,10 +72,26 @@ def merge_sightings(led, generation, window, sightings, runner=None,
     if not result.ok:
         raise RuntimeError(f"merge worker failed: {result.error}")
 
+    decisions = result.payload.get("decisions", [])
+    expected = {s["id"] for s in sightings}
+    seen = set()
+    for decision in decisions:
+        sighting_id = decision["sighting_id"]
+        if sighting_id in seen:
+            raise RuntimeError(f"duplicate decision for sighting: {sighting_id}")
+        if sighting_id not in expected:
+            raise RuntimeError(f"unknown sighting id: {sighting_id}")
+        seen.add(sighting_id)
+    missing = expected - seen
+    if missing:
+        raise RuntimeError(
+            f"missing decisions for sightings: {', '.join(sorted(missing))}"
+        )
+
     by_id = {mech["id"]: mech for mech in existing}
     new_mechanisms, attached = [], []
 
-    for decision in result.payload.get("decisions", []):
+    for decision in decisions:
         sighting_id = decision["sighting_id"]
         target = by_id.get(decision.get("mechanism_id") or "")
         if decision["verdict"] == "same" and target is not None:

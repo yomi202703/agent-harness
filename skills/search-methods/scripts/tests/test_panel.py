@@ -66,3 +66,30 @@ def test_one_dissent_keeps_them_apart():
     allowed, why = merge_allowed(verdicts)
     assert allowed is False
     assert "refute" in why
+
+
+def test_b1_empty_verdict_list_is_not_unanimity():
+    allowed, why = merge_allowed([])
+    assert allowed is False
+    assert "no verdicts" in why
+
+
+def test_b2_string_false_same_counts_as_dissent():
+    verdicts = [{"lens": "attest", "ok": True, "same": "false", "grounds": "g"},
+                {"lens": "refute", "ok": True, "same": True, "grounds": "g"},
+                {"lens": "primacy", "ok": True, "same": True, "grounds": "g"},
+                {"lens": "scope", "ok": True, "same": True, "grounds": "g"}]
+    allowed, why = merge_allowed(verdicts)
+    assert allowed is False
+    assert "attest" in why
+    assert "false" in why
+
+
+def test_b3_missing_same_key_counts_as_dissent():
+    verdicts = [{"lens": "attest", "ok": True, "grounds": "g"},
+                {"lens": "refute", "ok": True, "same": True, "grounds": "g"},
+                {"lens": "primacy", "ok": True, "same": True, "grounds": "g"},
+                {"lens": "scope", "ok": True, "same": True, "grounds": "g"}]
+    allowed, why = merge_allowed(verdicts)
+    assert allowed is False
+    assert "attest" in why

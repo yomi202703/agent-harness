@@ -61,7 +61,9 @@ def convene(subject, lenses=LENSES, runner=None, max_workers=6):
             return {"lens": lens, "ok": False, "same": False,
                     "grounds": f"member failed: {result.error}"}
         payload = result.payload
-        return {"lens": lens, "ok": True, "same": bool(payload.get("same")),
+        # Keep same as returned. Coercing with bool would turn the string
+        # "false" into True; merge_allowed demands a real bool.
+        return {"lens": lens, "ok": True, "same": payload.get("same"),
                 "grounds": payload.get("grounds", "")}
 
     with ThreadPoolExecutor(max_workers=max_workers) as pool:
@@ -69,7 +71,22 @@ def convene(subject, lenses=LENSES, runner=None, max_workers=6):
 
 
 def merge_allowed(verdicts):
-    dissent = [v["lens"] for v in verdicts if not v.get("ok") or not v.get("same")]
+    # Empty is not unanimity: a panel that produced nothing must not fold.
+    if not verdicts:
+        return False, "panel returned no verdicts"
+    dissent = []
+    for v in verdicts:
+        lens = v["lens"]
+        if not v.get("ok"):
+            dissent.append(lens)
+            continue
+        same = v.get("same")
+        # only a real bool True is agreement; string "false" etc. are dissent
+        if type(same) is not bool:
+            dissent.append(f"{lens} (same={same!r})")
+            continue
+        if not same:
+            dissent.append(lens)
     if dissent:
         return False, f"dissent from: {', '.join(dissent)}"
     return True, "unanimous"
