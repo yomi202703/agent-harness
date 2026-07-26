@@ -29,7 +29,50 @@ class WorkerResult:
     label: str
 
 
+def _validate_schema(schema):
+    """Fail loudly on a malformed schema before any command is built.
+
+    Every schema in this project is authored in-repo, never worker data.
+    A malformed schema is a programming error. The required-keys floor in
+    run_worker only checks names listed under schema["required"]; a schema
+    that demands nothing gives that floor nothing to check, and a worker
+    could then return the envelope itself or an empty object and read as an
+    answer. Requiring a non-empty required list of strings is deliberate.
+    """
+    if not isinstance(schema, dict):
+        raise ValueError(
+            "schema must be a dict "
+            f"(argument 'schema'): got {type(schema).__name__}"
+        )
+    if "required" not in schema:
+        raise ValueError(
+            "schema must include a non-empty 'required' list "
+            "(argument 'schema')"
+        )
+    required = schema["required"]
+    if not isinstance(required, list):
+        raise ValueError(
+            "schema['required'] must be a list "
+            f"(argument 'schema'): got {type(required).__name__}"
+        )
+    if len(required) == 0:
+        raise ValueError(
+            "schema['required'] must be non-empty "
+            "(argument 'schema'): an empty required list disables the "
+            "payload floor"
+        )
+    for index, name in enumerate(required):
+        if not isinstance(name, str):
+            raise ValueError(
+                "schema['required'] entries must be strings "
+                f"(argument 'schema'): index {index} is "
+                f"{type(name).__name__}"
+            )
+
+
 def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25):
+    # Schema shape first: malformed required would skip or crash the floor.
+    _validate_schema(schema)
     try:
         schema_json = json.dumps(schema)
     except (TypeError, ValueError) as exc:
@@ -121,17 +164,13 @@ def _missing_required_keys(payload, schema):
     """Return required key names absent from payload.
 
     This is not a full JSON Schema validator. The whole check is: payload must
-    be a dict, and every name in schema["required"] (when present) must be a
-    key of that dict. Extra keys, types, and nested schemas are not checked.
+    be a dict, and every name in schema["required"] must be a key of that
+    dict. Extra keys, types, and nested schemas are not checked. Schema shape
+    (dict, non-empty required list of strings) is enforced in build_command.
     """
     if not isinstance(payload, dict):
         return ["(payload is not an object)"]
-    if not isinstance(schema, dict):
-        return []
-    required = schema.get("required")
-    if not isinstance(required, list):
-        return []
-    return [name for name in required if name not in payload]
+    return [name for name in schema["required"] if name not in payload]
 
 
 def _subprocess_runner(cmd, timeout):
@@ -142,8 +181,8 @@ def _subprocess_runner(cmd, timeout):
 def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
                timeout=TIMEOUT, runner=None):
     runner = runner or _subprocess_runner
-    # build_command raises ValueError on a non-serialisable schema (caller bug);
-    # that must not be folded into WorkerResult.
+    # build_command raises ValueError on a malformed or non-serialisable
+    # schema (caller bug); that must not be folded into WorkerResult.
     cmd = build_command(prompt, schema, label, model, effort, max_turns)
     try:
         code, stdout, stderr = runner(cmd, timeout)

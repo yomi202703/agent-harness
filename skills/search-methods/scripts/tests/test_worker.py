@@ -159,8 +159,13 @@ def test_w5_stop_reason_included_when_no_payload():
 
 
 def test_w6_non_serialisable_schema_raises_value_error_naming_schema():
+    # Shape is valid so validation reaches the serialisation check.
     with pytest.raises(ValueError) as caught:
-        build_command("p", {"bad": object()}, label="w6")
+        build_command(
+            "p",
+            {"type": "object", "required": ["status"], "bad": object()},
+            label="w6",
+        )
     msg = str(caught.value)
     assert "schema" in msg
     assert "JSON serialisable" in msg or "JSON serializable" in msg
@@ -212,3 +217,87 @@ def test_w10_nonzero_exit_takes_priority_over_valid_stdout_payload():
     assert result.payload is None
     assert "exit 1" in result.error
     assert "tool crashed" in result.error
+
+
+# --- Fix-round 2 pins (X1-X6): schema validation before command build ---
+
+
+def test_x1_schema_not_a_dict_raises_value_error_naming_schema():
+    with pytest.raises(ValueError) as caught:
+        build_command("p", ["not", "a", "dict"], label="x1")
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "dict" in msg
+
+
+def test_x2_schema_missing_required_key_raises_value_error():
+    with pytest.raises(ValueError) as caught:
+        build_command("p", {"type": "object"}, label="x2")
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "required" in msg
+
+
+def test_x3_schema_required_not_a_list_raises_value_error():
+    with pytest.raises(ValueError) as caught:
+        build_command(
+            "p",
+            {"type": "object", "required": "status"},
+            label="x3",
+        )
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "required" in msg
+    assert "list" in msg
+
+
+def test_x4_schema_required_empty_raises_value_error():
+    with pytest.raises(ValueError) as caught:
+        build_command(
+            "p",
+            {"type": "object", "required": []},
+            label="x4",
+        )
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "required" in msg
+    assert "empty" in msg or "non-empty" in msg
+
+
+def test_x5_schema_required_entry_not_string_raises_value_error():
+    # Previously a dict entry could TypeError deep inside the floor
+    # (unhashable key). Validation must raise ValueError at build_command.
+    with pytest.raises(ValueError) as caught:
+        build_command(
+            "p",
+            {"type": "object", "required": [{"not": "a string"}]},
+            label="x5",
+        )
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "required" in msg
+    assert "string" in msg
+
+
+def test_x6_envelope_without_structured_output_or_text_rejected_by_floor():
+    # extract_payload falls through to the whole object when neither
+    # structuredOutput nor stopReason is present. With a non-empty required
+    # list the floor must reject that object rather than accept it as payload.
+    envelope = {
+        "sessionId": "probe-session",
+        "requestId": "probe-request",
+        "usage": {"total_tokens": 1},
+    }
+    assert "structuredOutput" not in envelope
+    assert "text" not in envelope
+    assert extract_payload(json.dumps(envelope)) == envelope
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    result = run_worker("p", SCHEMA, label="x6", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert "missing required" in result.error
+    assert "status" in result.error
+
