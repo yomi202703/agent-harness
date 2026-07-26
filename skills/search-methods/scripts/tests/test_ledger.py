@@ -88,7 +88,7 @@ def test_t1_span_check_ok_is_rejected(tmp_path):
     led = Ledger(tmp_path)
     rec, rej = led.record_sighting(_complete_sighting(span_check="ok"))
     assert rec is None
-    assert rej["reason"] == "bad_span_check:ok"
+    assert rej["reason"] == "bad_span_check:'ok'"
     assert led.read("sighting") == []
     assert len(led.read("reject")) == 1
 
@@ -249,3 +249,170 @@ def test_t12_malformed_line_raises_valueerror_with_file_and_line(tmp_path):
     assert "line 2" in msg
     assert "mechanism.jsonl" in msg
     assert exc_info.value.__cause__ is not None
+
+
+# --- Round 2: G1-G4 / U1-U14 ---
+
+def test_u1_span_check_list_is_rejected_without_raise(tmp_path):
+    """U1: span_check of [] is rejected with bad_span_check; no raise."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span_check=[]))
+    assert rec is None
+    assert rej is not None
+    assert rej["reason"] == "bad_span_check:[]"
+    assert led.read("sighting") == []
+    assert len(led.read("reject")) == 1
+
+
+def test_u2_span_check_dict_is_rejected_without_raise(tmp_path):
+    """U2: span_check of {} is rejected with bad_span_check; no raise."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span_check={}))
+    assert rec is None
+    assert rej is not None
+    assert rej["reason"] == "bad_span_check:{}"
+    assert led.read("sighting") == []
+    assert len(led.read("reject")) == 1
+
+
+def test_u3_span_check_none_is_rejected_without_raise(tmp_path):
+    """U3: span_check of None is rejected with bad_span_check; no raise."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span_check=None))
+    assert rec is None
+    assert rej is not None
+    assert rej["reason"] == "bad_span_check:None"
+    assert led.read("sighting") == []
+    assert len(led.read("reject")) == 1
+
+
+def test_u4_legal_span_check_values_stored_unchanged(tmp_path):
+    """U4: verified, mismatch, unfetchable are accepted and stored unchanged."""
+    for value in ("verified", "mismatch", "unfetchable"):
+        led = Ledger(tmp_path / value)
+        rec, rej = led.record_sighting(_complete_sighting(span_check=value))
+        assert rej is None, value
+        assert rec is not None, value
+        assert rec["span_check"] == value
+
+
+def test_u5_latest_string_rev_raises_naming_id(tmp_path):
+    """U5: a record whose rev is a string makes latest raise ValueError naming id."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    path.write_text(
+        json.dumps({
+            "type": "mechanism", "id": "m-000007", "rev": "2",
+            "ts": "2026-01-01T00:00:00+00:00", "what": "bad",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc_info:
+        led.latest("mechanism")
+    msg = str(exc_info.value)
+    assert "m-000007" in msg
+    assert "mechanism" in msg
+
+
+def test_u6_latest_missing_rev_raises(tmp_path):
+    """U6: a record whose rev is missing makes latest raise ValueError."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    path.write_text(
+        json.dumps({
+            "type": "mechanism", "id": "m-000008",
+            "ts": "2026-01-01T00:00:00+00:00", "what": "no-rev",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc_info:
+        led.latest("mechanism")
+    msg = str(exc_info.value)
+    assert "m-000008" in msg
+    assert "mechanism" in msg
+
+
+def test_u7_blank_window_is_rejected(tmp_path):
+    """U7: a blank window is rejected with bad_field:window."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(window="   "))
+    assert rec is None
+    assert rej["reason"] == "bad_field:window"
+    assert led.read("sighting") == []
+
+
+def test_u8_non_string_surface_is_rejected(tmp_path):
+    """U8: a non-string surface is rejected with bad_field:surface."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(surface=1))
+    assert rec is None
+    assert rej["reason"] == "bad_field:surface"
+    assert led.read("sighting") == []
+
+
+def test_u9_generation_bool_rejected_int_accepted(tmp_path):
+    """U9: generation True is rejected; generation 1 is still accepted."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(generation=True))
+    assert rec is None
+    assert rej["reason"] == "bad_field:generation"
+    assert led.read("sighting") == []
+
+    rec2, rej2 = led.record_sighting(_complete_sighting(generation=1))
+    assert rej2 is None
+    assert rec2 is not None
+    assert rec2["generation"] == 1
+
+
+def test_u10_whitespace_only_span_is_rejected(tmp_path):
+    """U10: a whitespace-only span is rejected with bad_field:span."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span="   "))
+    assert rec is None
+    assert rej["reason"] == "bad_field:span"
+    assert led.read("sighting") == []
+
+
+def test_u11_collector_list_is_rejected(tmp_path):
+    """U11: collector of [] is rejected with bad_field:collector."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(collector=[]))
+    assert rec is None
+    assert rej["reason"] == "bad_field:collector"
+    assert led.read("sighting") == []
+
+
+def test_u12_primary_int_is_rejected(tmp_path):
+    """U12: primary of 1 is rejected with bad_field:primary."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(primary=1))
+    assert rec is None
+    assert rej["reason"] == "bad_field:primary"
+    assert led.read("sighting") == []
+
+
+def test_u13_append_unknown_id_default_creates_rev1(tmp_path):
+    """U13: require_existing default and unknown id still creates revision 1."""
+    led = Ledger(tmp_path)
+    rec = led.append(
+        "mechanism",
+        {"what": "fresh"},
+        record_id="m-000042",
+    )
+    assert rec["id"] == "m-000042"
+    assert rec["rev"] == 1
+    assert len(led.read("mechanism")) == 1
+
+
+def test_u14_next_id_prefix_for_each_kind(tmp_path):
+    """U14: next_id uses the right prefix for each of the five kinds."""
+    led = Ledger(tmp_path)
+    expected = {
+        "sighting": "s-000001",
+        "reject": "r-000001",
+        "mechanism": "m-000001",
+        "contradiction": "k-000001",
+        "window": "w-000001",
+    }
+    for kind, want in expected.items():
+        assert led.next_id(kind) == want, kind

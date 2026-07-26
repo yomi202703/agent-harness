@@ -34,6 +34,7 @@ SIGHTING_REQUIRED = (
 
 # Text fields must be a string with non-whitespace content.
 SIGHTING_TEXT_FIELDS = (
+    "window", "surface",
     "source_url", "source_kind", "source_date", "span", "claim",
 )
 
@@ -73,8 +74,14 @@ class Ledger:
         """Fold revisions: highest rev per id wins; last line wins on equal rev."""
         best = {}
         for rec in self.read(kind):
+            rev = rec.get("rev")
+            # bool is a subclass of int; reject it the same as any non-int.
+            if not isinstance(rev, int) or isinstance(rev, bool):
+                raise ValueError(
+                    f"{kind} record {rec.get('id')!r} has non-int rev: {rev!r}"
+                )
             current = best.get(rec["id"])
-            if current is None or rec["rev"] >= current["rev"]:
+            if current is None or rev >= current["rev"]:
                 best[rec["id"]] = rec
         return [best[key] for key in sorted(best)]
 
@@ -133,7 +140,7 @@ class Ledger:
         """
         for name in SIGHTING_REQUIRED:
             value = fields.get(name)
-            if value in (None, "", []):
+            if value is None or value == "":
                 return None, self._reject(f"missing_field:{name}", fields)
 
             if name in SIGHTING_TEXT_FIELDS:
@@ -148,13 +155,20 @@ class Ledger:
             elif name == "generation":
                 if not isinstance(value, int) or isinstance(value, bool):
                     return None, self._reject(f"bad_field:{name}", fields)
-            # window and surface stay as they are today (any non-empty-ish value)
 
-        span_check = fields.get("span_check")
-        if span_check is None:
+        # Missing key defaults to unchecked. An explicit None or any non-string
+        # (or string outside the allowlist) is a reject, never a crash.
+        if "span_check" not in fields:
             span_check = "unchecked"
-        elif span_check not in LEGAL_SPAN_CHECKS:
-            return None, self._reject(f"bad_span_check:{span_check}", fields)
+        else:
+            span_check = fields["span_check"]
+            if (
+                not isinstance(span_check, str)
+                or span_check not in LEGAL_SPAN_CHECKS
+            ):
+                return None, self._reject(
+                    f"bad_span_check:{span_check!r}", fields
+                )
 
         record = dict(fields)
         record["span_check"] = span_check
