@@ -188,3 +188,126 @@ def test_q6_contradictions_only_ledger_is_checked(tmp_path):
     verdict, findings = audit(led)
     assert verdict == "fail", findings
     assert any("cause" in f for f in findings), findings
+
+
+# --- Fix-round 2 pins (S1-S7) --------------------------------------------
+
+def _write_jsonl(path, records):
+    import json
+    path.write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records),
+        encoding="utf-8",
+    )
+
+
+def test_s1_mechanism_sightings_null_fails_without_raise(tmp_path):
+    """S1: mechanism whose sightings is null is fail with a finding, not a raise."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    _write_jsonl(tmp_path / "mechanism.jsonl", [{
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "what": "ladder", "prevents": "truncation",
+        "applies_to": {"surfaces": ["paper"]},
+        "sightings": None, "status": "candidate",
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "m-000001" in f and "sightings" in f for f in findings
+    ), findings
+
+
+def test_s2_mechanism_sightings_non_string_element_fails(tmp_path):
+    """S2: mechanism whose sightings list contains a non-string is fail."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    _write_jsonl(tmp_path / "mechanism.jsonl", [{
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "what": "ladder", "prevents": "truncation",
+        "applies_to": {"surfaces": ["paper"]},
+        "sightings": [1, "s-000001"], "status": "candidate",
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "m-000001" in f and "sightings" in f for f in findings
+    ), findings
+
+
+def test_s3_window_missing_state_fails_naming_field(tmp_path):
+    """S3: window record with no state field is fail naming the field, not silence."""
+    led = Ledger(tmp_path)
+    _write_jsonl(tmp_path / "window.jsonl", [{
+        "type": "window", "id": "w-g1-2026-06", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "generation": 1, "window": "2026-06",
+        # deliberately no "state"
+        "date_complete": True, "surfaces": {},
+        "new_mechanisms": 0, "new_contradictions": 0, "note": "",
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "w-g1-2026-06" in f and "state" in f for f in findings
+    ), findings
+
+
+def test_s4_sighting_missing_generation_fails(tmp_path):
+    """S4: sighting record with no generation field is fail."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    _write_jsonl(tmp_path / "sighting.jsonl", [{
+        "type": "sighting", "id": "s-000001", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        # deliberately no "generation"
+        "window": "2026-06", "surface": "paper",
+        "source_url": "https://example.org/p", "source_kind": "paper",
+        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
+        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "s-000001" in f and "generation" in f for f in findings
+    ), findings
+
+
+def test_s5_broken_symlink_sighting_jsonl_is_unevaluated(tmp_path):
+    """S5: broken symlink where sighting.jsonl should be is unevaluated naming the file."""
+    led = Ledger(tmp_path)
+    target = tmp_path / "missing-target-does-not-exist"
+    (tmp_path / "sighting.jsonl").symlink_to(target)
+    verdict, findings = audit(led)
+    assert verdict == "unevaluated"
+    assert any("sighting.jsonl" in f for f in findings), findings
+
+
+def test_s6_contradiction_missing_between_fails(tmp_path):
+    """S6: contradiction whose between field is missing is fail."""
+    led = Ledger(tmp_path)
+    _write_jsonl(tmp_path / "contradiction.jsonl", [{
+        "type": "contradiction", "id": "k-000001", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "generation": 1,
+        # deliberately no "between"
+        "cause": "undecided", "resolution": "undecided", "dug_at": 1,
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "k-000001" in f and "between" in f for f in findings
+    ), findings
+
+
+def test_s7_well_formed_ledger_still_passes(tmp_path):
+    """S7: fully well-formed ledger still returns pass (schema has not made pass unreachable)."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    sight, _ = led.record_sighting(_sighting_fields())
+    led.append("mechanism", {"what": "ladder", "prevents": "truncation",
+                             "applies_to": {"surfaces": ["paper"]},
+                             "sightings": [sight["id"]], "status": "admitted"})
+    verdict, findings = audit(led)
+    assert verdict == "pass", findings

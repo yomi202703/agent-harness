@@ -11,14 +11,20 @@ non-int generation or a non-YYYY-MM window. This audit must not die on those:
 each ledger read is caught and turned into a finding that names the exception
 message. A crashed audit is not a verdict. OSError (permission denied, or a
 directory where a jsonl file should be) is unevaluated: nothing was checked.
+
+A structurally damaged record (missing fields, wrong types) must not read as a
+sound ledger. Schema checks run before consistency checks; failures become
+findings and never raise.
 """
 
 import sys
 
 from ledger import Ledger
 
-
 EXIT = {"pass": 0, "fail": 1, "unevaluated": 2}
+
+# Kinds the audit loads. Order is fixed so findings stay stable.
+AUDIT_KINDS = ("sighting", "mechanism", "contradiction", "window")
 
 
 def _is_int_generation(gen):
@@ -26,22 +32,132 @@ def _is_int_generation(gen):
     return isinstance(gen, int) and not isinstance(gen, bool)
 
 
+def _precheck_paths(led, os_errors):
+    """Mark ledger paths that exist but are not readable regular files.
+
+    A broken symlink, a directory, or any non-file at a ledger path is not an
+    empty ledger. Absent paths are fine (treated as empty later).
+    """
+    for kind in AUDIT_KINDS:
+        path = led.path(kind)
+        try:
+            path.lstat()
+        except FileNotFoundError:
+            continue
+        except OSError as exc:
+            os_errors.append(f"cannot read {path}: {exc}")
+            continue
+        # Directory entry is present (including a broken symlink).
+        if not path.is_file():
+            os_errors.append(f"cannot read {path}: not a regular file")
+
+
 def _safe_latest(led, kind, findings, os_errors):
     """Return latest records for kind, or None if the read raised.
 
-    ValueError becomes a finding (checked-but-damaged path). OSError is
-    recorded separately so the audit can return unevaluated: a crash is not
-    one of the three verdicts, and an unreadable file means nothing was
-    checked for that kind.
+    ValueError, KeyError, and TypeError become findings (checked-but-damaged
+    path). OSError is recorded separately so the audit can return unevaluated:
+    a crash is not one of the three verdicts, and an unreadable file means
+    nothing was checked for that kind.
     """
     try:
         return led.latest(kind)
-    except ValueError as exc:
-        findings.append(str(exc))
+    except (ValueError, KeyError, TypeError) as exc:
+        findings.append(f"{type(exc).__name__}: {exc}")
         return None
     except OSError as exc:
         os_errors.append(f"cannot read {led.path(kind)}: {exc}")
         return None
+
+
+def _record_id(rec):
+    return rec.get("id")
+
+
+def _missing_field(rec, field, findings):
+    if field not in rec:
+        findings.append(
+            f"record {_record_id(rec)!r} missing required field {field}"
+        )
+        return True
+    return False
+
+
+def _check_sighting_schema(rec, findings):
+    for field in ("generation", "window", "surface", "id"):
+        _missing_field(rec, field, findings)
+
+
+def _check_mechanism_schema(rec, findings):
+    rid = _record_id(rec)
+    if "sightings" not in rec:
+        findings.append(
+            f"record {rid!r} missing required field sightings"
+        )
+    else:
+        sightings = rec["sightings"]
+        if not isinstance(sightings, list):
+            findings.append(
+                f"record {rid!r} field sightings: expected list of strings, "
+                f"got {type(sightings).__name__}"
+            )
+        elif any(not isinstance(item, str) for item in sightings):
+            findings.append(
+                f"record {rid!r} field sightings: expected list of strings, "
+                "contains non-string"
+            )
+    if "status" not in rec:
+        findings.append(
+            f"record {rid!r} missing required field status"
+        )
+    elif not isinstance(rec["status"], str):
+        findings.append(
+            f"record {rid!r} field status: expected string, "
+            f"got {type(rec['status']).__name__}"
+        )
+
+
+def _check_contradiction_schema(rec, findings):
+    rid = _record_id(rec)
+    if "between" not in rec:
+        findings.append(
+            f"record {rid!r} missing required field between"
+        )
+    elif not isinstance(rec["between"], list):
+        findings.append(
+            f"record {rid!r} field between: expected list, "
+            f"got {type(rec['between']).__name__}"
+        )
+    for field in ("cause", "resolution"):
+        if field not in rec:
+            # Absent is treated as null for these optional-shape fields.
+            continue
+        value = rec[field]
+        if value is not None and not isinstance(value, str):
+            findings.append(
+                f"record {rid!r} field {field}: expected string or null, "
+                f"got {type(value).__name__}"
+            )
+
+
+def _check_window_schema(rec, findings):
+    for field in (
+        "generation", "window", "state",
+        "new_mechanisms", "new_contradictions",
+    ):
+        _missing_field(rec, field, findings)
+
+
+def _schema_check(sightings, mechanisms, contradictions, windows, findings):
+    """Validate fields consistency checks depend on. Never raise."""
+    for rec in sightings:
+        _check_sighting_schema(rec, findings)
+    for rec in mechanisms:
+        _check_mechanism_schema(rec, findings)
+    for rec in contradictions:
+        _check_contradiction_schema(rec, findings)
+    for rec in windows:
+        _check_window_schema(rec, findings)
 
 
 def _check_generation(rec, findings):
@@ -58,6 +174,12 @@ def _check_generation(rec, findings):
 def audit(led):
     findings = []
     os_errors = []
+
+    # Paths that exist but are not openable regular files are not empty.
+    _precheck_paths(led, os_errors)
+    if os_errors:
+        return "unevaluated", os_errors
+
     sightings = _safe_latest(led, "sighting", findings, os_errors)
     mechanisms = _safe_latest(led, "mechanism", findings, os_errors)
     contradictions = _safe_latest(led, "contradiction", findings, os_errors)
@@ -87,6 +209,9 @@ def audit(led):
             return "fail", findings
         return "unevaluated", ["ledger is empty: nothing to check"]
 
+    # Schema first: a damaged structure must not look like a sound ledger.
+    _schema_check(sightings, mechanisms, contradictions, windows, findings)
+
     # Validate generation on every record that carries one. Do not raise:
     # a damaged ledger must survive and report.
     for rec in sightings:
@@ -99,21 +224,29 @@ def audit(led):
         if "generation" in rec:
             _check_generation(rec, findings)
 
-    sighting_ids = {rec["id"] for rec in sightings}
+    sighting_ids = {
+        rec["id"] for rec in sightings if isinstance(rec.get("id"), str)
+    }
     referenced = set()
     for mech in mechanisms:
-        for ref in mech.get("sightings", []):
+        refs = mech.get("sightings")
+        # Schema already reported bad shapes; skip them here so we never raise.
+        if not isinstance(refs, list):
+            continue
+        for ref in refs:
+            if not isinstance(ref, str):
+                continue
             referenced.add(ref)
             if ref not in sighting_ids:
                 findings.append(
-                    f"dangling reference: mechanism {mech['id']} cites {ref}")
+                    f"dangling reference: mechanism {mech.get('id')} cites {ref}")
         if mech.get("status") == "admitted":
             if not mech.get("prevents"):
                 findings.append(
-                    f"admitted mechanism {mech['id']} has empty prevents")
+                    f"admitted mechanism {mech.get('id')} has empty prevents")
             if not mech.get("applies_to"):
                 findings.append(
-                    f"admitted mechanism {mech['id']} has empty applies_to")
+                    f"admitted mechanism {mech.get('id')} has empty applies_to")
 
     # All known (generation, window) keys from window records with a valid gen.
     window_keys = set()
@@ -125,7 +258,10 @@ def audit(led):
         gen = rec.get("generation")
         if not _is_int_generation(gen):
             continue
-        key = (gen, rec["window"])
+        win = rec.get("window")
+        if not isinstance(win, str):
+            continue
+        key = (gen, win)
         window_keys.add(key)
         if rec.get("state") == "complete":
             complete_keys.add(key)
@@ -134,22 +270,26 @@ def audit(led):
         gen = sight.get("generation")
         if not _is_int_generation(gen):
             continue
-        key = (gen, sight["window"])
+        win = sight.get("window")
+        sid = sight.get("id")
+        if not isinstance(win, str) or not isinstance(sid, str):
+            continue
+        key = (gen, win)
         if key not in window_keys:
             findings.append(
-                f"sighting {sight['id']} has no window record for "
-                f"window {sight['window']!r} generation {gen}"
+                f"sighting {sid} has no window record for "
+                f"window {win!r} generation {gen}"
             )
-        elif key in complete_keys and sight["id"] not in referenced:
+        elif key in complete_keys and sid not in referenced:
             findings.append(
-                f"orphan sighting {sight['id']} in closed window {key[1]}: "
+                f"orphan sighting {sid} in closed window {key[1]}: "
                 "no mechanism references it and it is not a reject")
 
     for con in contradictions:
         if con.get("resolution") not in (None, "undecided") \
                 and con.get("cause") in (None, "undecided"):
             findings.append(
-                f"contradiction {con['id']} is resolved but its cause is "
+                f"contradiction {con.get('id')} is resolved but its cause is "
                 "undecided")
 
     return ("fail" if findings else "pass"), findings
