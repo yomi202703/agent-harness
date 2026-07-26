@@ -1,0 +1,99 @@
+"""Crosscheck the corpus against the implementation that already exists.
+
+Three lenses, not three copies of one. `conflict` outranks `missing` because a
+conflict is running code that the sources refute, which is the most direct
+evidence of the pain this whole runner exists for; `missing` is only ignorance.
+
+An `implemented` finding with no file:line is downgraded to `missing`. A claim
+that something is covered, with nothing to point at, is exactly the kind of
+comfortable answer this project is built to distrust.
+"""
+
+from worker import run_worker
+
+IMPL_LENSES = ("implemented", "missing", "conflict")
+
+TARGET_SKILLS = ("arxiv", "gh-seek", "gh-pulse", "hn-pulse", "hf", "x-seek",
+                 "right-research")
+
+RANK = {"conflict": 0, "missing": 1, "implemented": 2, "unevaluated": 3}
+
+CROSSCHECK_SCHEMA = {
+    "type": "object",
+    "required": ["findings"],
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["lens", "mechanism_id", "where", "detail"],
+                "properties": {
+                    "lens": {"type": "string",
+                             "enum": ["implemented", "missing", "conflict"]},
+                    "mechanism_id": {"type": "string"},
+                    "where": {"type": "string"},
+                    "detail": {"type": "string"},
+                },
+            },
+        },
+    },
+}
+
+PROMPT = """You are the {lens} lens of an implementation crosscheck.
+
+Read these skills in {repo_root}/skills/: {targets}.
+Read each SKILL.md at its absolute path. Relative paths will not resolve from
+your working directory, so build absolute paths yourself.
+
+Mechanisms from the corpus:
+{mechanisms}
+
+{lens_instruction}
+
+For every finding give the mechanism id, a file:line location, and one sentence
+of detail. A finding you cannot locate in a file has no location: leave `where`
+empty rather than inventing one.
+"""
+
+LENS_INSTRUCTION = {
+    "implemented": "Report each mechanism that these skills already implement, "
+                   "with the file:line that implements it.",
+    "missing": "Report each mechanism that is absent, or implemented only in "
+               "part. Name the stage that is missing.",
+    "conflict": "Report each place where the existing implementation contradicts "
+                "a mechanism. This is running code that the sources refute.",
+}
+
+
+def rank(findings):
+    return sorted(findings, key=lambda f: RANK.get(f["lens"], 9))
+
+
+def crosscheck(led, generation, repo_root, runner=None):
+    runner = runner or run_worker
+    mechanisms = [m for m in led.latest("mechanism") if m.get("status") != "superseded"]
+    described = "\n".join(
+        f"- {m['id']}: {m['what']} (prevents: {m.get('prevents')})" for m in mechanisms
+    ) or "(none)"
+
+    findings = []
+    for lens in IMPL_LENSES:
+        prompt = PROMPT.format(lens=lens, repo_root=repo_root,
+                               targets=", ".join(TARGET_SKILLS),
+                               mechanisms=described,
+                               lens_instruction=LENS_INSTRUCTION[lens])
+        result = runner(prompt, CROSSCHECK_SCHEMA, label=f"crosscheck-{lens}")
+        if not result.ok:
+            findings.append({"lens": "unevaluated", "mechanism_id": "",
+                             "where": "", "generation": generation,
+                             "detail": f"{lens} lens failed: {result.error}"})
+            continue
+        for row in result.payload.get("findings", []):
+            item = dict(row)
+            item["generation"] = generation
+            if item["lens"] == "implemented" and not item.get("where"):
+                item["lens"] = "missing"
+                item["detail"] = ("no location given for an implemented claim, "
+                                  "downgraded to missing: " + item.get("detail", ""))
+            findings.append(item)
+    return rank(findings)
