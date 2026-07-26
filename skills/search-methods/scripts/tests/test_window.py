@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from ledger import Ledger
@@ -93,3 +95,207 @@ def test_stale_windows_returns_past_incomplete_months(tmp_path):
     assert len(stale) == 1
     assert stale[0]["window"] == "2026-06"
     assert stale[0]["date_complete"] is False
+
+
+# --- J1 / V1-V4: complete counts must be real ints -----------------------
+
+def test_v1_close_refuses_complete_with_none_new_mechanisms(tmp_path):
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    with pytest.raises(ValueError, match="new_mechanisms"):
+        close_window(led, 1, "2026-06", "complete", surfaces={},
+                     new_mechanisms=None, new_contradictions=0)
+
+
+def test_v2_close_refuses_complete_with_bool_new_mechanisms(tmp_path):
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    with pytest.raises(ValueError, match="new_mechanisms"):
+        close_window(led, 1, "2026-06", "complete", surfaces={},
+                     new_mechanisms=True, new_contradictions=0)
+
+
+def test_v3_partial_may_carry_none_counts(tmp_path):
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    rec = close_window(led, 1, "2026-06", "partial", surfaces={},
+                       new_mechanisms=None, new_contradictions=None)
+    assert rec["state"] == "partial"
+    assert rec["new_mechanisms"] is None
+    assert rec["new_contradictions"] is None
+
+
+def test_v4_dry_streak_raises_on_stored_complete_non_int_count(tmp_path):
+    led = Ledger(tmp_path)
+    # Bypass close_window validation by writing a bad complete revision.
+    open_window(led, 1, "2026-06", True)
+    led.append("window", {
+        "generation": 1,
+        "window": "2026-06",
+        "state": "complete",
+        "date_complete": True,
+        "surfaces": {},
+        "new_mechanisms": None,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id=window_id(1, "2026-06"), require_existing=True)
+    with pytest.raises(ValueError, match=r"w-g1-2026-06"):
+        dry_streak(led, 1)
+
+
+# --- J2 / V5: k must be a positive int -----------------------------------
+
+def test_v5_generation_closable_rejects_bad_k(tmp_path):
+    led = Ledger(tmp_path)
+    for bad in (0, -1, True):
+        with pytest.raises(ValueError, match="k"):
+            generation_closable(led, 1, k=bad)
+
+
+# --- J3 / V6-V7: dug_at is None or int >= 1 ------------------------------
+
+def test_v6_dug_at_zero_raises(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-06", "complete", 0)
+    rec = led.append("contradiction", {
+        "generation": 1, "between": ["m-000001", "m-000002"],
+        "cause": "undecided", "resolution": "undecided", "dug_at": 0,
+    })
+    with pytest.raises(ValueError, match=re.escape(rec["id"])):
+        generation_closable(led, 1, k=1)
+
+
+def test_v7_dug_at_one_is_dug(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-06", "complete", 0)
+    led.append("contradiction", {
+        "generation": 1, "between": ["m-000001", "m-000002"],
+        "cause": "domain", "resolution": "split", "dug_at": 1,
+    })
+    ok, why = generation_closable(led, 1, k=1)
+    assert ok is True, why
+
+
+# --- J4 / V8-V9: generation type checks ----------------------------------
+
+def test_v8_generation_string_one_rejected_by_all_readers(tmp_path):
+    led = Ledger(tmp_path)
+    for fn in (
+        lambda: dry_streak(led, "1"),
+        lambda: generation_closable(led, "1", k=1),
+        lambda: stale_windows(led, "1", "2026-07-01"),
+    ):
+        with pytest.raises(ValueError, match="generation"):
+            fn()
+
+
+def test_v9_stored_string_generation_makes_dry_streak_raise(tmp_path):
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete", surfaces={},
+                 new_mechanisms=0, new_contradictions=0)
+    # Poison a second window with a string generation so equality would skip it.
+    led.append("window", {
+        "generation": "1",
+        "window": "2026-05",
+        "state": "complete",
+        "date_complete": True,
+        "surfaces": {},
+        "new_mechanisms": 0,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id="w-g1-2026-05-poison")
+    with pytest.raises(ValueError, match="w-g1-2026-05-poison"):
+        dry_streak(led, 1)
+
+
+# --- J5 / V10-V13: stale_windows strictness ------------------------------
+
+def test_v10_stale_windows_raises_without_date_complete(tmp_path):
+    led = Ledger(tmp_path)
+    led.append("window", {
+        "generation": 1,
+        "window": "2026-06",
+        "state": "complete",
+        "surfaces": {},
+        "new_mechanisms": 0,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id="w-g1-2026-06-nodc")
+    with pytest.raises(ValueError, match="w-g1-2026-06-nodc"):
+        stale_windows(led, 1, "2026-07-01")
+
+
+def test_v11_stale_windows_ignores_open_even_when_month_passed(tmp_path):
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", False)
+    assert stale_windows(led, 1, "2026-07-01") == []
+
+
+def test_v12_stale_windows_raises_on_malformed_window_month(tmp_path):
+    led = Ledger(tmp_path)
+    for bad in ("2026-7", "not-a-month"):
+        wid = f"w-bad-{bad}"
+        led.append("window", {
+            "generation": 1,
+            "window": bad,
+            "state": "complete",
+            "date_complete": False,
+            "surfaces": {},
+            "new_mechanisms": 0,
+            "new_contradictions": 0,
+            "note": "",
+        }, record_id=wid)
+        with pytest.raises(ValueError, match=re.escape(wid)):
+            stale_windows(led, 1, "2026-08-01")
+        # Clear for next case: supersede with a non-matching generation so the
+        # next append is isolated. Simpler: use a fresh ledger.
+        led = Ledger(tmp_path / bad.replace("/", "_"))
+
+
+def test_v13_stale_windows_raises_when_today_malformed(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-06", "complete", 0, date_complete=False)
+    with pytest.raises(ValueError, match="today"):
+        stale_windows(led, 1, "not-a-day")
+    with pytest.raises(ValueError, match="today"):
+        stale_windows(led, 1, "2026-7-01")
+
+
+# --- V14-V16: trailing streak and closable happy / near-miss paths -------
+
+def test_v14_productive_window_in_the_middle_does_not_break_later_dry_streak(
+        tmp_path):
+    """Streak is trailing only: productive then three empty -> streak 3."""
+    led = Ledger(tmp_path)
+    # Walk closes oldest first in these helpers' open order; dry_streak walks
+    # reverse of close order from the ledger read order.
+    _close(led, "2026-03", "complete", 5)   # productive early
+    _close(led, "2026-04", "complete", 0)
+    _close(led, "2026-05", "complete", 0)
+    _close(led, "2026-06", "complete", 0)
+    assert dry_streak(led, 1) == 3
+
+
+def test_v15_generation_closable_false_names_streak_when_below_k(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-06", "complete", 0)
+    _close(led, "2026-05", "complete", 0)
+    ok, why = generation_closable(led, 1, k=3)
+    assert ok is False
+    assert "dry streak" in why
+    assert "2" in why
+    assert "3" in why
+
+
+def test_v16_generation_closable_happy_path(tmp_path):
+    led = Ledger(tmp_path)
+    _close(led, "2026-06", "complete", 0)
+    _close(led, "2026-05", "complete", 0)
+    _close(led, "2026-04", "complete", 0)
+    led.append("contradiction", {
+        "generation": 1, "between": ["m-000001", "m-000002"],
+        "cause": "domain", "resolution": "split", "dug_at": 1,
+    })
+    ok, why = generation_closable(led, 1, k=3)
+    assert ok is True, why
