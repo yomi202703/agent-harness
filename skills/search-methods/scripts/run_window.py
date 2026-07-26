@@ -218,10 +218,13 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None,
     instructions = surface_instructions(surface)
     for attempt in range(1, attempts + 1):
         result = acquire_fn(led, generation, window, surface, instructions)
+        # resumes defaults to 0 for acquire mocks and pre-change records that
+        # omit the key; a missing key must not raise.
         log.append({"attempt": attempt, "state": result["state"],
                     "error": result["error"], "accepted": len(result["accepted"]),
                     "rejected": len(result["rejected"]),
-                    "hits": result["hits"]})
+                    "hits": result["hits"],
+                    "resumes": result.get("resumes", 0)})
         if result["state"] == "complete" and not _is_empty_observation(result):
             return result, log
         # Empty observation or failed: record and continue. Re-running an empty

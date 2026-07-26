@@ -94,3 +94,42 @@ still be a constant with no complete measurement behind it. Gate on
 `structuredOutputError` and surface whatever `stopReason` the envelope carries
 in the error string so a cancelled run is diagnosable from the ledger without
 re-running.
+
+## Third measurement: cancelled turn is recoverable via --resume (2026-07-26)
+
+The same git-surface cancelled envelope above was not a lost run.
+The grok unified log for session `019f9d4f-9831-7330-bc6a-cc918eada7e2`
+(`~/.grok/logs/unified.jsonl`) showed the run reached
+`shell.turn.inference_done` at `loop_index: 7` with `prompt_tokens: 38829`,
+then `shell.handle_prompt.done` with `ok: true` and `total_elapsed_ms: 79658`.
+There was no error, no limit, and no cancellation event in that log.
+The envelope's `total_tokens: 199797` is a sum across turns, not a single
+request, so a context limit is ruled out by measurement.
+The turn simply ended after a successful tool call (early turn-end), and the
+work was still in the session.
+
+Resuming that exact session with the same schema and a finish instruction
+returned, in one turn:
+
+    stopReason: EndTurn, num_turns: 1, structuredOutputError: None
+    22 queries, 73 hits, 6 sightings
+
+Command shape that recovered it (explicit session id, never `--continue`):
+
+    grok --resume <sessionId> -p "<finish instruction>" -m grok-4.5 \
+      --effort high --max-turns 30 --permission-mode auto \
+      --json-schema '<same schema>'
+
+`--resume` with an explicit session id is required.
+`--continue` / `-c` picks the most recent session for the working directory,
+and several workers run concurrently from the same directory, so `-c` can
+attach to another worker's session.
+`--resume` names the session and cannot cross.
+
+Rule: `run_worker` finishes an interrupted turn before it reports failure by
+resuming the same session (up to `max_resumes`, default 2) and asking only for
+structured emission of work already done.
+That is not a silent retry: a retry re-runs the work; a resume continues the
+same session.
+The resume count is returned on `WorkerResult` and written into attempt logs
+so a recovered cancelled turn is never invisible.

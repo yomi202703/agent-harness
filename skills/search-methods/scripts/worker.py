@@ -5,6 +5,13 @@ A worker failure is data, not an exception: the caller records the window as
 substitute a default payload, because either would make a dead worker look like
 a worker that found nothing.
 
+Resume is not a silent retry. A retry re-runs the work and can make a dead
+worker look like a worker that found nothing. A resume continues the SAME
+session (via --resume with an explicit session id) and asks only for the
+structured emission of work already done. It is used when an interrupted turn
+left recoverable work in the session but no usable structured payload. The
+resume count is returned on WorkerResult so the attempt is never invisible.
+
 KeyboardInterrupt and SystemExit propagate through run_worker (only Exception
 is caught), intentionally, so interruption is not swallowed.
 
@@ -20,6 +27,14 @@ MODEL = "grok-4.5"
 EFFORT = "high"
 TIMEOUT = 900
 
+# Measured finish instruction for an interrupted acquisition turn. Must not
+# invite new work: only the structured emission of work already done.
+FINISH_INSTRUCTION = (
+    "Finish now. Emit the structured result for the work you already did: the "
+    "queries you ran, the total hits, whether the count looked capped, and every "
+    "sighting you confirmed. Do not start new searches."
+)
+
 
 @dataclass
 class WorkerResult:
@@ -27,6 +42,7 @@ class WorkerResult:
     payload: dict
     error: str
     label: str
+    resumes: int = 0
 
 
 def _validate_schema(schema):
@@ -70,11 +86,11 @@ def _validate_schema(schema):
             )
 
 
-def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25):
-    # Schema shape first: malformed required would skip or crash the floor.
+def _schema_json(schema):
+    """Validate and serialise schema, or raise ValueError naming schema."""
     _validate_schema(schema)
     try:
-        schema_json = json.dumps(schema)
+        return json.dumps(schema)
     except (TypeError, ValueError) as exc:
         # Schema is authored in-repo, never worker data: a non-serialisable
         # value is a caller bug. Fail loudly rather than turning it into a
@@ -83,8 +99,34 @@ def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=2
             "schema must be JSON serialisable "
             f"(argument 'schema'): {exc}"
         ) from exc
+
+
+def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25):
+    # Schema shape first: malformed required would skip or crash the floor.
+    schema_json = _schema_json(schema)
     return [
         "grok", "-p", prompt,
+        "-m", model,
+        "--effort", effort,
+        "--max-turns", str(max_turns),
+        "--permission-mode", "auto",
+        "--json-schema", schema_json,
+    ]
+
+
+def build_resume_command(session_id, schema, label, model=MODEL, effort=EFFORT,
+                         max_turns=25):
+    """Build a resume command for an interrupted session.
+
+    Uses --resume with an explicit session id, never -c/--continue: several
+    workers run concurrently from the same directory, so --continue can attach
+    to another worker's session. --resume names the session and cannot cross.
+    """
+    schema_json = _schema_json(schema)
+    return [
+        "grok",
+        "--resume", session_id,
+        "-p", FINISH_INSTRUCTION,
         "-m", model,
         "--effort", effort,
         "--max-turns", str(max_turns),
@@ -201,6 +243,16 @@ def _structured_output_error_message(envelope):
     return f"structuredOutputError: {err_text} (stopReason={stop})"
 
 
+def _session_id_from_envelope(envelope):
+    """Return a non-empty sessionId string from envelope, else None."""
+    if not isinstance(envelope, dict):
+        return None
+    sid = envelope.get("sessionId")
+    if isinstance(sid, str) and sid.strip():
+        return sid
+    return None
+
+
 def _missing_required_keys(payload, schema):
     """Return required key names absent from payload.
 
@@ -247,23 +299,21 @@ def _subprocess_runner(cmd, timeout):
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
-               timeout=TIMEOUT, runner=None):
-    runner = runner or _subprocess_runner
-    # build_command raises ValueError on a malformed or non-serialisable
-    # schema (caller bug); that must not be folded into WorkerResult.
-    cmd = build_command(prompt, schema, label, model, effort, max_turns)
-    try:
-        code, stdout, stderr = runner(cmd, timeout)
-    except Exception as exc:
-        return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
+def _evaluate_run(code, stdout, stderr, schema):
+    """Classify one subprocess result.
+
+    Returns (ok, payload, error, session_id). session_id is a non-empty string
+    from the envelope when present, else None. A non-zero exit is a hard fail
+    without a session id so it is not resumed as if the turn merely truncated.
+    """
     if code != 0:
-        return WorkerResult(False, None, f"exit {code}: {stderr.strip()[:400]}", label)
+        return False, None, f"exit {code}: {stderr.strip()[:400]}", None
     envelope = _parse_envelope(stdout)
+    session_id = _session_id_from_envelope(envelope)
     if envelope is not None:
         env_error = envelope.get("error")
         if isinstance(env_error, str) and env_error.strip():
-            return WorkerResult(False, None, env_error, label)
+            return False, None, env_error, session_id
         # structuredOutputError is the CLI's statement that no schema-
         # constrained output was produced. Looking in text would go behind
         # the CLI's back (a cancelled run can leave a schema-shaped
@@ -271,7 +321,7 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
         # keys floor so the error names the cancellation, not a missing key.
         so_error_msg = _structured_output_error_message(envelope)
         if so_error_msg is not None:
-            return WorkerResult(False, {}, so_error_msg, label)
+            return False, {}, so_error_msg, session_id
     payload = extract_payload(stdout)
     if payload is None:
         snippet = (stdout or "").strip()[:400]
@@ -282,12 +332,54 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
             err = f"unparseable payload (stopReason={stop}): {snippet}"
         else:
             err = f"unparseable payload: {snippet}"
-        return WorkerResult(False, None, err, label)
+        return False, None, err, session_id
     missing = _missing_required_keys(payload, schema)
     if missing:
-        return WorkerResult(
+        return (
             False, None,
             f"missing required keys: {', '.join(str(k) for k in missing)}",
-            label,
+            session_id,
         )
-    return WorkerResult(True, payload, None, label)
+    return True, payload, None, session_id
+
+
+def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
+               timeout=TIMEOUT, runner=None, max_resumes=2):
+    runner = runner or _subprocess_runner
+    # build_command raises ValueError on a malformed or non-serialisable
+    # schema (caller bug); that must not be folded into WorkerResult.
+    cmd = build_command(prompt, schema, label, model, effort, max_turns)
+    try:
+        code, stdout, stderr = runner(cmd, timeout)
+    except Exception as exc:
+        return WorkerResult(
+            False, None, f"{type(exc).__name__}: {exc}", label, resumes=0,
+        )
+
+    ok, payload, error, session_id = _evaluate_run(code, stdout, stderr, schema)
+    if ok:
+        return WorkerResult(True, payload, None, label, resumes=0)
+
+    # Resume continues the same session; it is not a silent retry of the work.
+    resumes = 0
+    while resumes < max_resumes and session_id:
+        resumes += 1
+        resume_cmd = build_resume_command(
+            session_id, schema, label, model, effort, max_turns,
+        )
+        try:
+            code, stdout, stderr = runner(resume_cmd, timeout)
+        except Exception as exc:
+            return WorkerResult(
+                False, None, f"{type(exc).__name__}: {exc}", label,
+                resumes=resumes,
+            )
+        ok, payload, error, session_id = _evaluate_run(
+            code, stdout, stderr, schema,
+        )
+        if ok:
+            return WorkerResult(True, payload, None, label, resumes=resumes)
+
+    if resumes > 0 and error:
+        error = f"{error} (resumes={resumes})"
+    return WorkerResult(False, payload, error, label, resumes=resumes)

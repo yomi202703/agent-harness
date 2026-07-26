@@ -205,3 +205,30 @@ def test_n5_queries_and_sightings_still_complete(tmp_path):
     assert len(result["accepted"]) == 1
     assert len(result["rejected"]) == 1
     assert led.latest("sighting")[0]["span_check"] == "verified"
+
+
+def test_r10_acquire_reports_resumes(tmp_path):
+    # Resume count must be visible on both success and failure paths so a
+    # recovered cancelled turn cannot be mistaken for a silent retry.
+    led = Ledger(tmp_path)
+
+    ok = acquire(
+        led, 1, "2026-06", "paper", "instructions",
+        runner=lambda *a, **k: WorkerResult(
+            True, GOOD, None, "acq-paper", resumes=1,
+        ),
+        span_checker=lambda span, url, surface: "verified",
+    )
+    assert ok["state"] == "complete"
+    assert ok["resumes"] == 1
+
+    failed = acquire(
+        led, 1, "2026-06", "git", "instructions",
+        runner=lambda *a, **k: WorkerResult(
+            False, None, "structuredOutputError: cancelled", "acq-git",
+            resumes=1,
+        ),
+        span_checker=lambda span, url, surface: "verified",
+    )
+    assert failed["state"] == "failed"
+    assert failed["resumes"] == 1

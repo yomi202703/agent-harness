@@ -473,3 +473,199 @@ def test_w5_structured_output_error_beats_missing_keys():
     assert "Cancelled" in result.error
     assert "missing required" not in result.error
 
+
+# --- Resume interrupted turns (r1-r9 of task 18) ---
+# A cancelled envelope can leave recoverable work in the session. Resume asks
+# only for structured emission of work already done; it is not a silent retry.
+
+
+CANCELLED_ENVELOPE = {
+    "text": (
+        '{ "queries": [], "hits": 0, "capped": false, "sightings": [] }'
+        '{ "queries": [], "hits": 0, "capped": false, "sightings": [] }'
+    ),
+    "stopReason": "Cancelled",
+    "sessionId": "019f9d4f-9831-7330-bc6a-cc918eada7e2",
+    "requestId": "29c8b4c4-0961-4d02-bafa-e84fe78a8253",
+    "num_turns": 7,
+    "structuredOutput": None,
+    "structuredOutputError": "model did not produce structured output",
+}
+
+GOOD_ACQUIRE_PAYLOAD = {
+    "queries": ["q1", "q2"],
+    "hits": 73,
+    "capped": False,
+    "sightings": [
+        {
+            "source_url": "https://example.org/a",
+            "source_kind": "git",
+            "source_date": "2026-07-01",
+            "primary": True,
+            "span": "bisect the window",
+            "claim": "bisect an over-budget window",
+        },
+    ],
+}
+
+
+def _good_envelope(payload=None, session_id="resume-ok-session"):
+    body = payload if payload is not None else GOOD_ACQUIRE_PAYLOAD
+    return {
+        "text": json.dumps(body),
+        "stopReason": "EndTurn",
+        "sessionId": session_id,
+        "structuredOutput": body,
+        "structuredOutputError": None,
+        "num_turns": 1,
+    }
+
+
+def test_r1_cancelled_then_resume_succeeds():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return 0, json.dumps(CANCELLED_ENVELOPE), ""
+        return 0, json.dumps(_good_envelope()), ""
+
+    result = run_worker("p", ACQUIRE_SCHEMA, label="r1", runner=runner)
+    assert result.ok is True
+    assert result.payload == GOOD_ACQUIRE_PAYLOAD
+    assert result.resumes == 1
+    assert len(calls) == 2
+
+
+def test_r2_resume_uses_resume_flag_and_session_id():
+    calls = []
+    session_id = CANCELLED_ENVELOPE["sessionId"]
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return 0, json.dumps(CANCELLED_ENVELOPE), ""
+        return 0, json.dumps(_good_envelope()), ""
+
+    run_worker("p", ACQUIRE_SCHEMA, label="r2", runner=runner)
+    assert len(calls) == 2
+    resume_cmd = calls[1]
+    assert "--resume" in resume_cmd
+    assert resume_cmd[resume_cmd.index("--resume") + 1] == session_id
+    assert "-c" not in resume_cmd
+    assert "--continue" not in resume_cmd
+
+
+def test_r3_resume_follows_the_latest_session_id():
+    calls = []
+    session_a = "session-A"
+    session_b = "session-B"
+    first = dict(CANCELLED_ENVELOPE, sessionId=session_a)
+    second = dict(CANCELLED_ENVELOPE, sessionId=session_b)
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return 0, json.dumps(first), ""
+        if len(calls) == 2:
+            return 0, json.dumps(second), ""
+        return 0, json.dumps(_good_envelope(session_id=session_b)), ""
+
+    result = run_worker(
+        "p", ACQUIRE_SCHEMA, label="r3", runner=runner, max_resumes=2,
+    )
+    assert result.ok is True
+    assert result.resumes == 2
+    assert len(calls) == 3
+    resume1 = calls[1]
+    resume2 = calls[2]
+    assert resume1[resume1.index("--resume") + 1] == session_a
+    assert resume2[resume2.index("--resume") + 1] == session_b
+
+
+def test_r4_max_resumes_is_respected():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        return 0, json.dumps(CANCELLED_ENVELOPE), ""
+
+    result = run_worker(
+        "p", ACQUIRE_SCHEMA, label="r4", runner=runner, max_resumes=2,
+    )
+    assert len(calls) == 3
+    assert result.ok is False
+    assert result.resumes == 2
+
+
+def test_r5_max_resumes_zero_disables_resuming():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        return 0, json.dumps(CANCELLED_ENVELOPE), ""
+
+    result = run_worker(
+        "p", ACQUIRE_SCHEMA, label="r5", runner=runner, max_resumes=0,
+    )
+    assert len(calls) == 1
+    assert result.ok is False
+    assert result.resumes == 0
+
+
+def test_r6_no_session_id_cannot_resume():
+    calls = []
+    envelope = {k: v for k, v in CANCELLED_ENVELOPE.items() if k != "sessionId"}
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        return 0, json.dumps(envelope), ""
+
+    result = run_worker("p", ACQUIRE_SCHEMA, label="r6", runner=runner)
+    assert len(calls) == 1
+    assert result.ok is False
+    assert result.resumes == 0
+
+
+def test_r7_resume_carries_the_same_schema():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            return 0, json.dumps(CANCELLED_ENVELOPE), ""
+        return 0, json.dumps(_good_envelope()), ""
+
+    run_worker("p", ACQUIRE_SCHEMA, label="r7", runner=runner)
+    first_schema = json.loads(calls[0][calls[0].index("--json-schema") + 1])
+    resume_schema = json.loads(calls[1][calls[1].index("--json-schema") + 1])
+    assert first_schema == ACQUIRE_SCHEMA
+    assert resume_schema == first_schema
+
+
+def test_r8_success_first_time_does_not_resume():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        return 0, json.dumps(_good_envelope()), ""
+
+    result = run_worker("p", ACQUIRE_SCHEMA, label="r8", runner=runner)
+    assert len(calls) == 1
+    assert result.ok is True
+    assert result.resumes == 0
+
+
+def test_r9_failure_error_names_the_resume_count():
+    def runner(cmd, timeout):
+        return 0, json.dumps(CANCELLED_ENVELOPE), ""
+
+    result = run_worker(
+        "p", ACQUIRE_SCHEMA, label="r9", runner=runner, max_resumes=2,
+    )
+    assert result.ok is False
+    assert result.resumes == 2
+    assert "2" in result.error
+    assert "model did not produce structured output" in result.error
+    assert "Cancelled" in result.error
+

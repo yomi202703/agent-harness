@@ -1,7 +1,7 @@
 """Resume-on-rewalk for run_window: skip complete surfaces, re-acquire the rest."""
 
 from ledger import Ledger
-from run_window import main
+from run_window import last_attempt_complete, main
 from window import close_window, open_window, window_id
 
 
@@ -1024,3 +1024,67 @@ def test_e25_corroborated_empty_with_sightings_is_reacquired(tmp_path, capsys):
         for line in out.splitlines()
     ), out
     assert rc == 1
+
+
+def test_r11_attempt_log_records_resumes(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+
+    def acquire_fn(led_, generation, window, surface, instructions):
+        calls.append(surface)
+        return {
+            "state": "complete",
+            "accepted": [],
+            "rejected": [],
+            "hits": 5,
+            "queries": [f"q-{surface}"],
+            "capped": False,
+            "error": None,
+            "resumes": 1,
+        }
+
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "1"],
+        acquire_fn=acquire_fn,
+        merge_fn=_recording_merge([]),
+    )
+    attempts = _folded_window(led)["surfaces"]["x"]["attempts"]
+    assert len(attempts) == 1
+    assert attempts[0]["resumes"] == 1
+    assert set(attempts[0]) >= {
+        "attempt", "state", "error", "accepted", "rejected", "hits", "resumes",
+    }
+
+
+def test_r12_legacy_attempt_without_resumes_still_reuses(tmp_path, capsys):
+    # Pre-resume attempt entries lack resumes; reuse behaviour must not change.
+    led = Ledger(tmp_path)
+    legacy_attempt = {
+        "attempt": 1,
+        "state": "complete",
+        "error": None,
+        "accepted": 2,
+        "rejected": 0,
+        "hits": 4,
+    }
+    assert "resumes" not in legacy_attempt
+    entry = _surface_entry(["old-q"], 4, False, [legacy_attempt])
+    assert last_attempt_complete(entry) is True
+
+    _seed_partial(led, {"x": entry})
+    _seed_sighting(led, "x", "already-there")
+    calls = []
+    results = {"x": _ok_result("x", queries=["should-not-run"], hits=9)}
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "1"],
+        acquire_fn=_recording_acquire(calls, results),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == []
+    folded = _folded_window(led)
+    assert folded["surfaces"]["x"].get("reused") is True
+    assert "resumes" not in folded["surfaces"]["x"]["attempts"][0]
