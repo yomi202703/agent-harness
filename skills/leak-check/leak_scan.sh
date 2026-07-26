@@ -359,30 +359,158 @@ if bad_patterns:
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
-# home path とみなすのは「絶対パスの根に付いた segment」だけ ── 先頭の / が本当に path の根で
-# あるか、Windows の drive letter があるか。直前が path 構成文字なら、それは相対パスの途中に
-# 現れた home/<x> であって home path ではない(fixture の "$case_dir/home/config"・./home/config・
-# foo/home/bar)。これを絶対パスと読むと、temp dir に偽 home を作る普通の test fixture が丸ごと
-# fail になる ── 実測で firstmate の tests 2 file だけで 38 件・touch 集合全体で 197 件が、
-# 実在の home path も実名も1つも含まないまま hit していた。
-# その量の FP は「fixture に注釈が要る」ではなく「pattern が間違っている」なので、`leak-ok` でも
-# denylist でもなく pattern 側で直す。ordinary な fixture で fail する gate は worker に
-# --no-verify を教え、次に本物が出た時に素通りする。
-# 判定は blocklist(直前が path 構成文字なら不採用)で書く。boundary の allow-list にすると
-# 数え落とした記号の分だけ検出器が黙って narrow になるので、迷う側は「撃つ」に倒す。
-# blocklist は2段。本物の path 構成文字(word 文字・`.` `~` `}` `]` `)` `%` `$` `\`)は行頭でも
-# 抑制する ── 行頭の ./home/config は本物の相対パスで、ここを撃つと元の FP が戻る。marker
-# (`+` `-` `*`)は行頭のときだけ撃つ ── diff の -/home/<名> ・+/home/<名> は行頭に絶対パスが
-# 立つ形で、marker は path component の末尾文字ではない。scanner は行単位で照合するので、
-# 幅2の lookbehind は index 1 では成立できず、行頭の marker 1文字を通す(**/home/<名> は
-# marker が2文字なので glob として抑制が残る)。
-_ROOTED = (r'(?<![\w.~}\])%$\\])'       # 直前が path を続ける文字ではない = ここが path の根
-           r'(?<![^\n][+\-*])')         # 行頭以外の diff/glob marker も path の続き扱い
+# HOMEPATH rootedness: match unanchored, then classify the path SHAPE (post-match,
+# pre-report). Lead: santhreal/keyhog encodes path-ness as a prefix-class /
+# post-match classifier rather than a single-character lookbehind, because a
+# one-char lookbehind cannot separate -I/home/<n> (must fire) from
+# $case_dir/home/config (must stay clean) -- both have a word char immediately
+# before the slash (I vs r). Two earlier rounds proved that conflict.
+# Polarity is inverted from keyhog (they reject path-shaped secrets; we fire on
+# rooted homes), but the move is the same: stop inspecting the single character
+# before the match and classify the whole left shape instead.
+#
+# Classes the classifier knows:
+#   FIRE  - line start; introducer (ws/quote/=/:/(/[/{/</>/|/&/,/;); flag glued
+#           (-I/home, -isystem/home, gcc "-I/home") at a token boundary that is
+#           NOT a diff marker position; +|- glued to the root unless it is the
+#           tail of a word (foo-/home), so indented and quoted diffs fire;
+#           redirects < /home and > /home; Windows drive at a token boundary,
+#           including the \\?\ and \\.\ extended-length prefixes (strict
+#           absolute, keyhog is_windows_absolute spirit).
+#   CLEAN - mid-path word (foo/home, case_dir/home); ./ ../ ~ $ % \ ) ] };
+#           glob * / **; bare-word commands (cd/home -- same shape as foo/home;
+#           the bare-word/command conflict is proven, not a knob); '-word' whose
+#           dash sits in diff marker position (foo/home/bar with a diff '-' in
+#           front, at any indent or quote depth).
+# One definition of "marker position" (_home_marker_position) serves both the
+# bare-marker branch and the flag-glue branch, so a diff '-' and its '+' twin
+# can never classify differently: the asymmetry is structural, not a rule to
+# restate per context.
+# Unknown punctuation fails closed (FIRE). A leak gate takes the loud false
+# positive over the silent false negative: the '>' class fires on both the doc
+# placeholder tail (<world> glued to /home/<n>) and a real path inside markup
+# (<li>/home/<n>), because nothing local separates them. The FP side is counted
+# in SKILL.md 誤爆.
 HOME = re.compile(
-    _ROOTED + r'/Users/([^/\s"\'`)]+)'
-    r'|' + _ROOTED + r'/home/([^/\s"\'`)]+)'
-    r'|[A-Za-z]:\\Users\\([^\\\s"\'`]+)')
+    r'/Users/([^/\s"\'`)]+)'
+    r'|/home/([^/\s"\'`)]+)'
+    r'|([A-Za-z]):\\Users\\([^\\\s"\'`]+)')
 HOME_OK = {'victim', 'you', 'user', 'username', 'USERNAME', 'me', 'name', 'someone', 'alice', 'bob'}
+# Path introducers: the slash after these is a path root. ')' '}' ']' stay out --
+# they continue a path / close an expansion ($(pwd)/home stays clean). '<' and
+# '>' are both in, so cat </home/n and echo >/home/n fire.
+_HOME_INTRODUCER = set(' \t\n\r"\'`=;|&<>,([{:')
+
+def _home_marker_position(line, i):
+    """True when line[i] sits exactly where a diff marker sits.
+
+    Only indent, or a quote / '>' quote that is itself in marker position, may
+    stand behind it -- a quote anywhere mid-line is an ordinary token boundary,
+    not a diff context. This is the single definition of the position, so a '-'
+    and a '+' in the same spot are always classified alike.
+    """
+    while True:
+        k = i - 1
+        while k >= 0 and line[k] in ' \t':
+            k -= 1
+        if k < 0:
+            return True
+        if line[k] not in '>"\'`':
+            return False
+        i = k
+
+def _home_flag_glued(line, start):
+    """Option flag glued to the path: -I/home, -isystem/home, CFLAGS+=-I/home.
+
+    The leading '-' must sit at a token boundary that is not a diff marker
+    position, so word-I/home stays mid-path (honest residual of
+    flag-not-at-token-start; not recoverable without the refuted token rule's
+    false positives). A '-' in marker position is a diff marker, not a flag:
+    '-' in front of foo/home/bar is a diff-removed relative path and is
+    indistinguishable from '-I/home/<n>' locally, so it classifies exactly like
+    the '+' twin of the same line at every indent and quote depth. A quote that
+    is not itself in marker position is an ordinary token boundary, so
+    gcc "-I/home/<n>" and CC="-I/home/<n>" stay flags and fire.
+    """
+    j = start - 1
+    if j < 0 or not (line[j].isalnum() or line[j] in '._'):
+        return False
+    k = j
+    while k >= 0 and (line[k].isalnum() or line[k] in '._'):
+        k -= 1
+    if k < 0 or line[k] != '-':
+        return False
+    flag_start = k - 1 if k >= 1 and line[k - 1] == '-' else k
+    if _home_marker_position(line, flag_start):
+        return False
+    prev = line[flag_start - 1]
+    if prev == '+':
+        return not _home_marker_position(line, flag_start - 1)
+    return prev in _HOME_INTRODUCER
+
+def _home_is_rooted(line, start, kind):
+    """Post-match path-shape classifier. kind: 'posix' | 'windows'."""
+    if kind == 'windows':
+        # Strict absolute: drive letter itself must be at a token boundary.
+        # Prevents reading the last letter of a word as a drive (unanchored gap).
+        if start == 0:
+            return True
+        prev = line[start - 1]
+        if prev == '\\':
+            # Extended-length / device namespace prefix (\\?\C:\, \\.\C:\): only
+            # separators and the namespace selector may stand between the token
+            # boundary and the drive letter, so the drive is still rooted.
+            k = start - 1
+            while k >= 0 and line[k] in '\\?.':
+                k -= 1
+            return k < 0 or line[k] in _HOME_INTRODUCER
+        if prev.isalnum() or prev in '._$%~/':
+            return False
+        return True
+    if start == 0:
+        return True
+    j = start - 1
+    ch = line[j]
+    if _home_flag_glued(line, start):
+        return True
+    if ch in '+-*':
+        if ch == '*':
+            return False  # glob */ **
+        # A marker glued straight to the root is a prefix (diff marker, bullet,
+        # flag, redirect target), and the path behind it is still rooted. Only a
+        # word character IMMEDIATELY behind makes it the tail of a component:
+        # foo-/home is mid-token, foo -/home is a free-standing marker.
+        if j == 0:
+            return True
+        prev = line[j - 1]
+        return not (prev.isalnum() or prev in '._')
+    # Mid-path / relative / expansion / env (includes bare ) ] } so $(pwd)/home
+    # and ${TMPDIR}/home stay clean without treating closers as boundaries).
+    if ch.isalnum() or ch in '._~$%\\)]}':
+        return False
+    return True  # introducer, or unknown punctuation failing closed
+
+def _home_name_ok(name):
+    return bool(
+        name
+        and re.match(r'^[A-Za-z0-9._-]{2,}$', name)
+        and name not in HOME_OK
+        and not name.startswith('.')
+    )
+
+def home_hits(line):
+    """Yield (match, name) for each rooted absolute home path in line."""
+    for m in HOME.finditer(line):
+        if m.group(3) is not None:
+            name = m.group(4)
+            kind = 'windows'
+        else:
+            name = m.group(1) or m.group(2)
+            kind = 'posix'
+        if not _home_name_ok(name):
+            continue
+        if _home_is_rooted(line, m.start(), kind):
+            yield m, name
 # 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える
 PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')
 SUPPRESS = 'leak-ok'   # この文字列を含む行は全カテゴリで除外(既知 FP の明示的抑制)
@@ -409,10 +537,8 @@ def matches_any(line):
         e = m.group(0)
         if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
             return True
-    for m in HOME.finditer(line):
-        name = next((g for g in m.groups() if g), '')
-        if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
-            return True
+    for _m, _name in home_hits(line):
+        return True
     return any(hit(line) for _, _, hit in deny_terms)
 
 # 走査集合の計器。列挙された数と実際に本文を読んだ数が「どこで」乖離したかを理由別に持つ。
@@ -496,11 +622,9 @@ for f, fmode, oid in records:
             if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
                 local, _, dom = e.partition('@')
                 hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
-        for m in HOME.finditer(line):
-            name = next((g for g in m.groups() if g), '')
-            # 実ユーザ名は英数字系のみ ── placeholder 記法(<名>・…・regex 断片 ([^ 等)を弾く
-            if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
-                hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
+        for m, name in home_hits(line):
+            # fingerprint only: real username is masked
+            hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
         for scope, tlen, hit in deny_terms:
             if hit(line):
                 hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
