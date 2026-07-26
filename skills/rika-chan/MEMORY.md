@@ -152,6 +152,12 @@ scope に入っている repo の節だけを読む。
 - ivy の焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / stream・selfmodel・attention baker + gate 5段)は 2026-07-19 に退役済み(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)。視覚 design の canonical は agent-harness の `design/` unit + visual-design.md 一本。残す viewer 資産= ivy-serve.py/workbench.html/strike-layer.js/monaco-loader.js。token_report.py は独立で存続。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
 - Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻(app/shell/main.swift・browser organ 同梱)。viewer 資産に app/shell/main.swift が加わった。build 正 = `sh app/build.sh`(swiftc 一発)/ `chrome` 引数で旧 Chrome 殻へ差し戻し。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
+- ivy の leak-check hook は 2026-07-25 に実走で確認 ── commit のたびに `[DENY-INSTRUMENT]` と `GATE: pass` を
+  出す(2026-07-22 に「不在 ── skip」で黙って fail-open していた件は解消済み)。ただし DENY 検出器は
+  denylist 未設置で inactive なので、pass は「既知種のみ」の意味。
+- ivy の `.ivy/*.html` は2種類ある。追跡下の logic view 5枚は人の面なので現況へ直す対象。追跡外の
+  stream/selfmodel/attention の3枚は退役した baker の凍結出力なので、見出しコメントが古くても触らない
+  (誰も再生成しない生成物を書き換えても騒がしくなるだけ)。2026-07-25 の走行でこの線引きを採った。
 - gate.sh の段数をここにも ivy の doc にも書かない。2026-07-23 に CLAUDE.md・STATUS.md・この memory の3箇所が揃って「8段」のまま実物の12段から遅れていた ── 3箇所とも一次記述(`.ivy/gate.sh` の1行)を指す形へ直した。ivy で段や e2e の列挙を見たら、更新でなく「複写をやめて実物を指す」へ倒す。
 - ivy-serve.py の `ROOT` と `IVY_REPO` は別物。`ROOT` = 起動した `.ivy/` の親(他 repo の serve.sh もこの file を exec するので ivy とは限らない)、`IVY_REPO` = ivy repo の根(templates/ と vendor/ の親)。2026-07-23 まで両方「ivy skill dir」と書かれていた。
 
@@ -239,3 +245,10 @@ scope に入っている repo の節だけを読む。
   verdict を失って blocked。owner 判断で相手の完走待ち。run-id は使い捨て、次回は
   `msprimary-20260723b` 以降を取る。
 
+- lane prompt の JSON 例に実値を書くと placeholder と読まれる。ivy-20260725b で `catalog_hash` の実値を
+  出力例の中に置いたら、4本中3本が「例だから」と自分で `catalog-entries.json` の sha256 を計算して
+  差し替え、`record_report` が全部 refuse した(残り1本だけ逐語で使った)。束縛値は例の外に
+  「この値を逐語で写せ」と分けて書く。直しは lane へ送り返す1往復で済む(証拠には触らせない)。
+- promoted が全て present の走行は、closure までは記録できるが `finalize` が `zero_check` 証拠を要求して
+  止まる(ivy-20260725b で実測 ── MEMORY 上段の 2026-07-22 hf の記述は closure 側で止まる形だったので、
+  詰まる場所が closure → finalize へ動いている)。仕事を見つけた走行の正常な閉じ方は blocked(bootstrap)。
