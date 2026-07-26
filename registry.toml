@@ -80,6 +80,10 @@ targets = ["claude", "codex"]
 source = "skills/rika-chan"
 targets = ["claude", "codex"]
 
+[skills.search-methods]
+source = "skills/search-methods"
+targets = ["claude"]  # the main loop drives this; workers are launched, not installed
+
 [skills.self-harness]
 source = "packages/personal-ops-skill/skills/self-harness"
 targets = ["claude", "codex"]
