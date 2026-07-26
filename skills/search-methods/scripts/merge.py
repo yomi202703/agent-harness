@@ -14,7 +14,11 @@ that moment, including ones opened by earlier chunks in the same call.
 """
 
 from panel import LENSES, convene, merge_allowed
-from worker import run_worker
+from worker import run_worker, validate_object_list
+
+# Fields every merge decision element must carry. Nested check is separate from
+# run_worker's top-level floor; a missing field here raises rather than KeyError.
+DECISION_FIELDS = ("sighting_id", "verdict", "what", "prevents", "applies_to")
 
 MERGE_SCHEMA = {
     "type": "object",
@@ -80,6 +84,14 @@ def _process_chunk(led, generation, window, chunk, runner, panel_runner, by_id):
         raise RuntimeError(f"merge worker failed: {result.error}")
 
     decisions = result.payload.get("decisions", [])
+    # Shape before identity: a malformed element must not reach key access.
+    # Merge raises on any problem (unlike crosscheck) because it writes to the
+    # ledger and must not act on a batch it does not understand.
+    shape_problems = validate_object_list(decisions, DECISION_FIELDS)
+    if shape_problems:
+        raise RuntimeError(
+            "malformed decision: " + "; ".join(shape_problems)
+        )
     expected = {s["id"] for s in chunk}
     seen = set()
     for decision in decisions:

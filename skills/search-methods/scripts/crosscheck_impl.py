@@ -9,7 +9,7 @@ that something is covered, with nothing to point at, is exactly the kind of
 comfortable answer this project is built to distrust.
 """
 
-from worker import run_worker
+from worker import run_worker, validate_object_list
 
 IMPL_LENSES = ("implemented", "missing", "conflict")
 
@@ -17,6 +17,10 @@ TARGET_SKILLS = ("arxiv", "gh-seek", "gh-pulse", "hn-pulse", "hf", "x-seek",
                  "right-research")
 
 RANK = {"conflict": 0, "missing": 1, "implemented": 2, "unevaluated": 3}
+
+# Fields every finding row must carry. Nested check is separate from
+# run_worker's top-level floor; a bad row becomes unevaluated, not a crash.
+FINDING_FIELDS = ("lens", "mechanism_id", "where", "detail")
 
 CROSSCHECK_SCHEMA = {
     "type": "object",
@@ -88,7 +92,34 @@ def crosscheck(led, generation, repo_root, runner=None):
                              "where": "", "generation": generation,
                              "detail": f"{lens} lens failed: {result.error}"})
             continue
-        for row in result.payload.get("findings", []):
+        rows = result.payload.get("findings", [])
+        # Crosscheck only produces a report, so one bad row is unevaluated and
+        # good rows from the same lens are kept (unlike merge, which raises).
+        if not isinstance(rows, list):
+            findings.append({
+                "lens": "unevaluated", "mechanism_id": "", "where": "",
+                "generation": generation,
+                "detail": (
+                    f"{lens} lens: malformed findings list: "
+                    + "; ".join(validate_object_list(rows, FINDING_FIELDS))
+                ),
+            })
+            continue
+        for index, row in enumerate(rows):
+            shape_problems = validate_object_list([row], FINDING_FIELDS)
+            if shape_problems:
+                # Helper reports index 0 for the one-element slice; rename to
+                # the real row index so the report points at the payload.
+                named = [
+                    p.replace("index 0", f"index {index}", 1)
+                    for p in shape_problems
+                ]
+                findings.append({
+                    "lens": "unevaluated", "mechanism_id": "", "where": "",
+                    "generation": generation,
+                    "detail": "malformed finding: " + "; ".join(named),
+                })
+                continue
             item = dict(row)
             item["generation"] = generation
             where = (item.get("where") or "").strip()

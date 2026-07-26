@@ -65,3 +65,32 @@ def test_d4_whitespace_where_on_implemented_is_downgraded_to_missing(tmp_path):
     out = crosscheck(led, 1, "/repo", runner=runner)
     assert out[0]["lens"] == "missing"
     assert "no location" in out[0]["detail"]
+
+
+def test_l3_malformed_finding_is_unevaluated_good_rows_kept(tmp_path):
+    led = Ledger(tmp_path)
+    _mech(led, "bisect")
+    good = {
+        "lens": "missing", "mechanism_id": "m-000001",
+        "where": "skills/x.py:1", "detail": "not present",
+    }
+    bad = {
+        "mechanism_id": "m-000001", "where": "skills/y.py:2",
+        "detail": "no lens key",
+    }
+
+    def runner(prompt, schema, label, **kw):
+        if label.endswith("missing"):
+            return WorkerResult(
+                True, {"findings": [good, bad]}, None, label)
+        return WorkerResult(True, {"findings": []}, None, label)
+
+    out = crosscheck(led, 1, "/repo", runner=runner)
+    uneval = [f for f in out if f["lens"] == "unevaluated"]
+    kept = [f for f in out if f["lens"] == "missing"
+            and f.get("mechanism_id") == "m-000001"]
+    assert len(kept) == 1
+    assert kept[0]["detail"] == "not present"
+    assert len(uneval) == 1
+    assert "index 1" in uneval[0]["detail"]
+    assert "lens" in uneval[0]["detail"]

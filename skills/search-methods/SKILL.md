@@ -79,6 +79,27 @@ is idempotent on identical sightings. Also re-walk every window returned by
 Surfaces are the section names in `reference/surfaces.md`: `git`, `x`, and
 `paper`. Pass each section body as `instructions`.
 
+The end-to-end driver for one window is `scripts/run_window.py`. From the skill
+directory (or with paths adjusted):
+
+```
+python3 scripts/run_window.py --ledger <dir> --generation 1 --window YYYY-MM \
+    [--date-complete] [--attempts 3] [--surfaces git,x,paper] \
+    [--restart] [--dry-run]
+```
+
+It opens the window, acquires each surface (re-launching a failed worker up to
+`--attempts` times), merges accepted sightings, closes the window, and runs the
+audit. A re-walk of a partial window resumes rather than restarts: a surface
+whose last attempt in the folded prior window record is complete is not
+re-acquired; its query counts are carried forward and its already-stored
+sightings are recovered from the ledger. `--restart` forces a full re-acquire
+and will duplicate sightings for surfaces that already completed. A stage that
+raises closes the window as `partial` with the exception in the note, then
+re-raises, rather than leaving the window open.
+
+The sequence the driver runs, if you call the pieces by hand:
+
 1. `open_window(led, generation, window, date_complete)` with `date_complete`
    true only when the calendar month has already ended.
 2. For each surface, `acquire(led, generation, window, surface, instructions,
@@ -86,11 +107,15 @@ Surfaces are the section names in `reference/surfaces.md`: `git`, `x`, and
    makes the window `partial`; call `close_window` with that state and stop the
    window there.
 3. `merge_sightings(led, generation, window, sightings, runner=None,
-   panel_runner=None)` over the accepted sightings from this window. It raises
-   (it does not return quietly) when a decision is missing, duplicated, or names
-   a sighting that was not passed in, and when the merge worker itself fails.
+   panel_runner=None, chunk_size=20)` over the accepted sightings from this
+   window. It processes the batch in chunks (default 20) because a pilot run
+   with 121 sightings in one call lost 76 decisions. It raises (it does not
+   return quietly) when a decision is missing, duplicated, names a sighting that
+   was not passed in, or has a malformed element (missing required field or not
+   an object), and when the merge worker itself fails.
 4. Where two mechanisms are found to conflict,
-   `open_contradiction(led, generation, between, what_conflicts, evidence)`.
+   `open_contradiction(led, generation, between, what_conflicts, evidence)` from
+   `dig`.
 5. `close_window(led, generation, window, state, surfaces, new_mechanisms,
    new_contradictions, note="")`. This appends with `require_existing=True` on
    the window id, so the window must already have been opened. `surfaces` is a
@@ -98,7 +123,10 @@ Surfaces are the section names in `reference/surfaces.md`: `git`, `x`, and
    `{"paper": {"queries": [...], "hits": N, "capped": False}}`). For
    `state="complete"`, `new_mechanisms` and `new_contradictions` must be ints.
 6. From the skill directory (or with paths adjusted):
-   `python3 scripts/audit.py <ledger-root>`. Stop the run on `AUDIT: fail`.
+   `python3 scripts/audit.py <ledger-root>`. The audit is three-valued:
+   `pass`, `fail`, and `unevaluated`. Stop the run on `AUDIT: fail`.
+   `unevaluated` means nothing was checked (empty ledger, or a ledger that
+   could not be read); it is not a pass. Do not treat `unevaluated` as success.
 
 ## One generation
 
@@ -115,10 +143,15 @@ sits in the ledger rather than beside it.
 
 At the generation boundary, in this order:
 
-1. `dig_generation(led, generation, runner=None)`
+1. `dig_generation(led, generation, runner=None)` from `dig` (same module as
+   `open_contradiction`)
 2. `crosscheck(led, generation, repo_root, runner=None)` from
    `crosscheck_impl`
-3. `generate(led)` from `synth`
+3. `generate(led)` from `synth`. `synth` also carries `validate(led, text)`,
+   the half that refuses a document the ledger cannot back. CLI:
+   `python3 scripts/synth.py` writes the synthesis; `python3 scripts/synth.py
+   --check <ledger-root>` reads a document on stdin and prints a three-valued
+   verdict (`pass` / `fail` / `unevaluated`).
 
 ## The panel and the second-vendor slot
 

@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from worker import WorkerResult, build_command, extract_payload, run_worker
+from worker import (WorkerResult, build_command, extract_payload, run_worker,
+                    validate_object_list)
 
 SCHEMA = {"type": "object", "properties": {"status": {"type": "string"}},
           "required": ["status"]}
@@ -335,4 +336,15 @@ def test_f4_raw_stdout_fallback_takes_first_of_two():
     stdout = json.dumps(first) + "\n" + json.dumps(second)
     assert extract_payload(stdout) == first
     assert extract_payload(stdout) != second
+
+
+def test_l4_validate_object_list_empty_for_well_formed_list():
+    items = [
+        {"sighting_id": "s-1", "verdict": "new", "what": "a",
+         "prevents": "b", "applies_to": {}},
+        {"sighting_id": "s-2", "verdict": "same", "what": "c",
+         "prevents": "d", "applies_to": {"surfaces": ["paper"]}},
+    ]
+    fields = ("sighting_id", "verdict", "what", "prevents", "applies_to")
+    assert validate_object_list(items, fields) == []
 

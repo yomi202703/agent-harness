@@ -190,6 +190,34 @@ def _missing_required_keys(payload, schema):
     return [name for name in schema["required"] if name not in payload]
 
 
+def validate_object_list(items, required_fields):
+    """Return problems for list elements missing required names or not objects.
+
+    run_worker floors a payload on the schema's top-level required keys only.
+    Stages that then walk a list of objects must check each element's shape
+    themselves; this helper is that shared check. Each problem names the index
+    and the missing or wrongly typed field. A well formed list returns [].
+
+    Callers differ on purpose: merge raises on any problem because it writes to
+    the ledger and must not act on a batch it does not understand; crosscheck
+    records a problem as an unevaluated finding and keeps good rows, because it
+    only produces a report.
+    """
+    if not isinstance(items, list):
+        return [f"expected list, got {type(items).__name__}"]
+    problems = []
+    for index, item in enumerate(items):
+        if not isinstance(item, dict):
+            problems.append(
+                f"index {index}: expected object, got {type(item).__name__}"
+            )
+            continue
+        for name in required_fields:
+            if name not in item:
+                problems.append(f"index {index}: missing field {name!r}")
+    return problems
+
+
 def _subprocess_runner(cmd, timeout):
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
     return proc.returncode, proc.stdout, proc.stderr

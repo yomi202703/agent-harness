@@ -297,3 +297,38 @@ def test_j5_chunk_size_zero_or_negative_raises_value_error(tmp_path):
             assert "chunk_size" in str(exc)
         else:
             raise AssertionError(f"chunk_size={bad!r} must raise ValueError")
+
+
+def test_l1_decision_missing_verdict_raises_naming_index(tmp_path):
+    led = Ledger(tmp_path)
+    sight = _sighting(led, "bisect", "we bisect the window")
+    body = {
+        "sighting_id": sight["id"], "mechanism_id": None,
+        "what": "bisect", "prevents": "truncation",
+        "applies_to": {"surfaces": ["paper"]},
+    }
+    try:
+        merge_sightings(led, 1, "2026-06", [sight],
+                        runner=_decision({"decisions": [body]}),
+                        panel_runner=_panel(True))
+    except RuntimeError as exc:
+        msg = str(exc)
+        assert "index 0" in msg
+        assert "verdict" in msg
+    else:
+        raise AssertionError("decision missing verdict must raise RuntimeError")
+
+
+def test_l2_decision_not_a_dict_raises_naming_index(tmp_path):
+    led = Ledger(tmp_path)
+    sight = _sighting(led, "bisect", "we bisect the window")
+    try:
+        merge_sightings(led, 1, "2026-06", [sight],
+                        runner=_decision({"decisions": ["not-an-object"]}),
+                        panel_runner=_panel(True))
+    except RuntimeError as exc:
+        msg = str(exc)
+        assert "index 0" in msg
+        assert "object" in msg.lower() or "dict" in msg.lower() or "str" in msg
+    else:
+        raise AssertionError("non-dict decision must raise RuntimeError")
