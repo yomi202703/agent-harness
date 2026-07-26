@@ -6,12 +6,18 @@ to `mismatch` would both be lies. A mismatch never deletes a sighting; it lowers
 its grade, because the owner's preference is to keep false positives rather than
 lose true ones.
 
+A non-empty body that yields no visible text at all (for example a page that is
+entirely script) returns unfetchable, not mismatch: nothing readable came back,
+so there is nothing to compare against, and calling it mismatch would accuse the
+worker of misquoting a page that showed no text.
+
 The never-raises property belongs to Ledger.record_sighting, not to this module:
 non-string span, url, or surface raise ValueError. KeyboardInterrupt and
 SystemExit escape the fetch path on purpose; they are not fetch failures and
 swallowing them would break interruption.
 """
 
+import html
 import re
 import urllib.request
 from html.parser import HTMLParser
@@ -28,7 +34,8 @@ _INLINE = frozenset({
     "i", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub",
     "sup", "time", "u", "var", "wbr",
 })
-_SKIP = frozenset({"script", "style"})
+# script/style/template/noscript are not text a reader saw on the page.
+_SKIP = frozenset({"script", "style", "template", "noscript"})
 
 
 def normalise(text):
@@ -192,8 +199,9 @@ def check(span, url, surface, fetcher=None):
 
     # Body-shape guard: no markup means never rewrite the body into a form it
     # does not say (JSON, plain text, comparison operators that look like tags).
+    # Unescape entities only; do not strip. A plain or JSON body is never rewritten.
     if not saw_start_tag:
-        haystack = normalise(body)
+        haystack = normalise(html.unescape(body))
         if not haystack:
             return "unfetchable"
         needle = normalise(span)

@@ -254,3 +254,45 @@ def test_y12_inline_tag_between_words_is_verified():
     body = "<p>hello<em></em>world</p>"
     assert check("hello world", "https://example.org/p", "paper",
                  fetcher=lambda url: body) == "verified"
+
+
+# --- Fix round 3: template/noscript skip, no-markup unescape, empty-visible decision (Z1-Z4) ---
+
+# Z1: span only inside a template element -> mismatch
+def test_z1_span_only_in_template_is_mismatch():
+    body = (
+        "<html><body>"
+        "<template>secret template quote</template>"
+        "<p>visible text</p>"
+        "</body></html>"
+    )
+    assert check("secret template quote", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Z2: span only inside a noscript element -> mismatch
+def test_z2_span_only_in_noscript_is_mismatch():
+    body = (
+        "<html><body>"
+        "<noscript>secret noscript quote</noscript>"
+        "<p>visible text</p>"
+        "</body></html>"
+    )
+    assert check("secret noscript quote", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Z3: no-markup body with entity sequence verifies decoded form, mismatches raw entity form
+def test_z3_no_markup_entity_verifies_decoded_mismatches_raw():
+    body = "cats &amp; dogs"
+    assert check("cats & dogs", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+    assert check("cats &amp; dogs", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Z4: body that is entirely a script element -> unfetchable, not mismatch
+def test_z4_entirely_script_body_is_unfetchable():
+    body = '<script>var s = "only script content";</script>'
+    assert check("only script content", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "unfetchable"
