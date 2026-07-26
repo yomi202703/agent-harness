@@ -52,3 +52,16 @@ def test_a_failed_lens_is_reported_not_swallowed(tmp_path):
     failures = [f for f in out if f["lens"] == "unevaluated"]
     assert len(failures) == 1
     assert "timeout" in failures[0]["detail"]
+
+
+def test_d4_whitespace_where_on_implemented_is_downgraded_to_missing(tmp_path):
+    # D4: whitespace-only where is absent, same as empty string.
+    led = Ledger(tmp_path)
+    _mech(led, "bisect an over-budget window")
+    runner = lambda prompt, schema, label, **kw: WorkerResult(
+        True, {"findings": [{"lens": "implemented", "mechanism_id": "m-000001",
+                             "where": "   \t  ", "detail": "feels covered"}]},
+        None, label)
+    out = crosscheck(led, 1, "/repo", runner=runner)
+    assert out[0]["lens"] == "missing"
+    assert "no location" in out[0]["detail"]

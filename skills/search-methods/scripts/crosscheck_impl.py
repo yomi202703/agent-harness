@@ -91,7 +91,8 @@ def crosscheck(led, generation, repo_root, runner=None):
         for row in result.payload.get("findings", []):
             item = dict(row)
             item["generation"] = generation
-            if item["lens"] == "implemented" and not item.get("where"):
+            where = (item.get("where") or "").strip()
+            if item["lens"] == "implemented" and not where:
                 item["lens"] = "missing"
                 item["detail"] = ("no location given for an implemented claim, "
                                   "downgraded to missing: " + item.get("detail", ""))

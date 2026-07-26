@@ -77,32 +77,78 @@ def generate(led):
     return "\n".join(lines)
 
 
+MECH_SECTION = re.compile(r"^##\s+(m-\d{6})\b")
+ANY_SECTION = re.compile(r"^##\s+")
+
+
 def validate(led, text):
     """Three-valued: pass, fail, or unevaluated.
 
     An empty ledger is unevaluated, never pass: nothing was checked. A damaged
     ledger (ValueError on read) is also unevaluated: a crash is not a verdict.
+    A quote is valid only when its span belongs to a sighting the surrounding
+    mechanism section references. A document that cites no mechanism while the
+    ledger holds at least one is a fail, not a free-text pass.
     """
     try:
-        mechanisms = {rec["id"] for rec in led.latest("mechanism")}
-        contradictions = {rec["id"] for rec in led.latest("contradiction")}
-        spans = {rec["span"] for rec in led.latest("sighting")}
+        mechanisms_list = list(led.latest("mechanism"))
+        contradictions_list = list(led.latest("contradiction"))
+        sightings_list = list(led.latest("sighting"))
     except ValueError as exc:
         return "unevaluated", [f"refuse to generate: {exc}"]
+
+    mechanisms = {rec["id"]: rec for rec in mechanisms_list}
+    contradictions = {rec["id"] for rec in contradictions_list}
+    spans = set()
+    span_to_sights = {}
+    for rec in sightings_list:
+        spans.add(rec["span"])
+        span_to_sights.setdefault(rec["span"], set()).add(rec["id"])
 
     if not mechanisms and not contradictions and not spans:
         return "unevaluated", ["ledger is empty: nothing to validate against"]
 
     findings = []
-    for mech_id in set(MECH_ID.findall(text)):
+    cited_mechs = set(MECH_ID.findall(text))
+    if mechanisms and not cited_mechs:
+        findings.append(
+            "document cites no mechanism while the ledger holds at least one")
+    for mech_id in cited_mechs:
         if mech_id not in mechanisms:
             findings.append(f"document cites {mech_id}, which is not in the ledger")
     for con_id in set(CON_ID.findall(text)):
         if con_id not in contradictions:
             findings.append(f"document cites {con_id}, which is not in the ledger")
-    for quoted in QUOTE.findall(text):
-        if quoted.strip() not in spans:
-            findings.append(f"quoted span is not a ledger span: {quoted.strip()[:80]!r}")
+
+    current_mech = None
+    for line in text.splitlines():
+        head = MECH_SECTION.match(line)
+        if head:
+            current_mech = head.group(1)
+            continue
+        if ANY_SECTION.match(line):
+            current_mech = None
+            continue
+        qm = QUOTE.match(line)
+        if not qm:
+            continue
+        quoted = qm.group(1).strip()
+        if quoted not in spans:
+            findings.append(f"quoted span is not a ledger span: {quoted[:80]!r}")
+            continue
+        if current_mech is None:
+            findings.append(
+                f"quoted span appears outside a mechanism section: {quoted[:80]!r}")
+            continue
+        if current_mech not in mechanisms:
+            findings.append(
+                f"quoted span sits under unknown mechanism {current_mech}: "
+                f"{quoted[:80]!r}")
+            continue
+        allowed = set(mechanisms[current_mech].get("sightings") or [])
+        if not (span_to_sights.get(quoted, set()) & allowed):
+            findings.append(
+                f"quoted span is not referenced by {current_mech}: {quoted[:80]!r}")
 
     return ("fail" if findings else "pass"), findings
 

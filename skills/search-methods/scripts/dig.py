@@ -76,13 +76,23 @@ def dig_generation(led, generation, runner=None):
         if payload.get("resolution") not in RESOLUTIONS:
             raise ValueError(
                 f"unknown resolution {payload.get('resolution')!r} for {con['id']}")
+        grounds = (payload.get("grounds") or "").strip()
         folded = dict(con)
-        folded.update({
-            "cause": payload["cause"],
-            "resolution": payload["resolution"],
-            "grounds": payload["grounds"],
-            "dug_at": generation,
-        })
+        if not grounds:
+            # Looked-at but unsettled: empty grounds is not a settlement.
+            folded.update({
+                "cause": "undecided",
+                "resolution": "undecided",
+                "grounds": "worker returned no grounds",
+                "dug_at": generation,
+            })
+        else:
+            folded.update({
+                "cause": payload["cause"],
+                "resolution": payload["resolution"],
+                "grounds": payload["grounds"],
+                "dug_at": generation,
+            })
         dug.append(led.append(
             "contradiction", folded, record_id=con["id"], require_existing=True))
     return dug
