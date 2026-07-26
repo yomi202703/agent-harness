@@ -88,15 +88,16 @@ python3 scripts/run_window.py --ledger <dir> --generation 1 --window YYYY-MM \
     [--restart] [--dry-run]
 ```
 
-It opens the window, acquires each surface (re-launching a failed worker up to
-`--attempts` times), merges accepted sightings, closes the window, and runs the
-audit. A re-walk of a partial window resumes rather than restarts: a surface
-whose last attempt in the folded prior window record is complete is not
-re-acquired; its query counts are carried forward and its already-stored
-sightings are recovered from the ledger. `--restart` forces a full re-acquire
-and will duplicate sightings for surfaces that already completed. A stage that
-raises closes the window as `partial` with the exception in the note, then
-re-raises, rather than leaving the window open.
+It opens the window, acquires each surface (re-launching a failed worker or an
+empty observation up to `--attempts` times; a surface completes as empty only
+when emptiness is corroborated across attempts), merges accepted sightings,
+closes the window, and runs the audit. A re-walk of a partial window resumes
+rather than restarts: a surface whose last attempt in the folded prior window
+record is complete is not re-acquired; its query counts are carried forward and
+its already-stored sightings are recovered from the ledger. `--restart` forces a
+full re-acquire and will duplicate sightings for surfaces that already completed.
+A stage that raises closes the window as `partial` with the exception in the
+note, then re-raises, rather than leaving the window open.
 
 The sequence the driver runs, if you call the pieces by hand:
 

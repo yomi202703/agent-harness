@@ -329,6 +329,47 @@ def audit(led):
                 f"contradiction {con.get('id')} is resolved but its cause is "
                 "undecided")
 
+    # A complete window whose surface looks empty (hits not a positive int) and
+    # has no sightings for that generation/window/surface must carry
+    # empty_corroborated. Without it the empty could be a laundered single
+    # uncorroborated observation (run_window re-walk hole). Malformed surface
+    # entries are skipped, not raised.
+    for rec in windows:
+        if rec.get("state") != "complete":
+            continue
+        gen = rec.get("generation")
+        if not _is_int_generation(gen):
+            continue
+        win = rec.get("window")
+        if not isinstance(win, str):
+            continue
+        surfaces = rec.get("surfaces")
+        if not isinstance(surfaces, dict):
+            continue
+        for surface_name, entry in surfaces.items():
+            if not isinstance(entry, dict):
+                continue
+            hits = entry.get("hits")
+            # bool is a subclass of int; True must not count as hits=1.
+            if (isinstance(hits, int) and not isinstance(hits, bool)
+                    and hits > 0):
+                continue
+            if entry.get("empty_corroborated") is True:
+                continue
+            has_sighting = False
+            for sight in sightings:
+                if (sight.get("generation") == gen
+                        and sight.get("window") == win
+                        and sight.get("surface") == surface_name):
+                    has_sighting = True
+                    break
+            if has_sighting:
+                continue
+            findings.append(
+                f"complete window {rec.get('id')} surface {surface_name!r}: "
+                "empty observation without empty_corroborated"
+            )
+
     return ("fail" if findings else "pass"), findings
 
 

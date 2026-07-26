@@ -369,3 +369,85 @@ def test_u6_well_formed_ledger_still_passes(tmp_path):
                              "sightings": [sight["id"]], "status": "admitted"})
     verdict, findings = audit(led)
     assert verdict == "pass", findings
+
+
+# --- Empty-observation corroboration pins (E17-E19) ----------------------
+
+def test_e17_complete_window_with_uncorroborated_empty_surface_is_a_finding(
+        tmp_path):
+    """Complete window with empty surface and no empty_corroborated is fail."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={
+                     "x": {
+                         "queries": ["broad"],
+                         "hits": 0,
+                         "capped": False,
+                         "attempts": [
+                             {"attempt": 1, "state": "complete",
+                              "accepted": 0, "rejected": 0, "hits": 0},
+                         ],
+                     },
+                 },
+                 new_mechanisms=0, new_contradictions=0)
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "empty" in f and "empty_corroborated" in f for f in findings
+    ), findings
+
+
+def test_e18_corroborated_empty_surface_is_not_a_finding(tmp_path):
+    """empty_corroborated True on an empty complete surface is not a finding."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={
+                     "x": {
+                         "queries": ["q1", "q2"],
+                         "hits": 0,
+                         "capped": False,
+                         "empty_corroborated": True,
+                         "attempts": [
+                             {"attempt": 1, "state": "complete",
+                              "accepted": 0, "rejected": 0, "hits": 0},
+                             {"attempt": 2, "state": "complete",
+                              "accepted": 0, "rejected": 0, "hits": 0},
+                         ],
+                     },
+                 },
+                 new_mechanisms=0, new_contradictions=0)
+    verdict, findings = audit(led)
+    assert verdict == "pass", findings
+    assert not any("empty_corroborated" in f for f in findings)
+
+
+def test_e19_empty_surface_with_sightings_present_is_not_a_finding(tmp_path):
+    """Empty surface on complete window is fine when sightings exist for it."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={
+                     "x": {
+                         "queries": ["q"],
+                         "hits": 0,
+                         "capped": False,
+                         "attempts": [
+                             {"attempt": 1, "state": "complete",
+                              "accepted": 1, "rejected": 0, "hits": 0},
+                         ],
+                     },
+                 },
+                 new_mechanisms=0, new_contradictions=0)
+    fields = _sighting_fields(window="2026-06")
+    fields["surface"] = "x"
+    sight, _ = led.record_sighting(fields)
+    led.append("mechanism", {"what": "ladder", "prevents": "truncation",
+                             "applies_to": {"surfaces": ["x"]},
+                             "sightings": [sight["id"]], "status": "admitted"})
+    verdict, findings = audit(led)
+    assert not any(
+        "empty" in f and "empty_corroborated" in f for f in findings
+    ), findings
+    assert verdict == "pass", findings

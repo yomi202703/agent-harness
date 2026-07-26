@@ -86,7 +86,9 @@ def acquire(led, generation, window, surface, instructions, runner=None,
     # non-list) queries list is the worker's own statement that it searched
     # nothing; that must be failed so the retry loop tries again and a
     # surface that never searches leaves the window partial. One or more
-    # queries with zero sightings stays complete: a real empty result.
+    # queries with zero sightings stays complete at this layer: a real empty
+    # result. The driver above (run_window.py) may still demote that result
+    # when it is an uncorroborated or contradicted empty observation.
     queries = payload.get("queries")
     if not isinstance(queries, list) or len(queries) == 0:
         return {

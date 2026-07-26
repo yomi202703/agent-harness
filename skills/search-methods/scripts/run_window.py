@@ -52,11 +52,32 @@ def surface_instructions(surface):
     return body.split("\n## ", 1)[0].strip()
 
 
+def _log_entry_empty(entry):
+    """True when a per-attempt log entry is a complete empty observation.
+
+    Log stores accepted/rejected as counts, not lists. Missing hits (records
+    written before commit 6598e1c) is treated as not-a-positive-count: the
+    conservative reading so such a surface is re-acquired rather than reused.
+    """
+    if entry.get("state") != "complete":
+        return False
+    if _positive_hits(entry.get("hits")):
+        return False
+    return entry.get("accepted", 0) == 0 and entry.get("rejected", 0) == 0
+
+
 def last_attempt_complete(surface_entry):
-    """True only when the surface's last attempt state is complete.
+    """True only when the surface's last attempt is a reusable complete.
 
     Earlier attempts do not count: a later failure means the surface is not done.
     Missing or empty attempts means not complete.
+
+    An uncorroborated empty observation must not be reused. Demotion to failed
+    still leaves the attempt log's state as complete (what the worker said), so
+    state alone would launder a partial empty into a complete window on re-walk.
+    A surface is complete only when the last attempt is complete and either it
+    was not an empty observation, or the surface entry carries
+    empty_corroborated True.
     """
     if not isinstance(surface_entry, dict):
         return False
@@ -66,7 +87,11 @@ def last_attempt_complete(surface_entry):
     last = attempts[-1]
     if not isinstance(last, dict):
         return False
-    return last.get("state") == "complete"
+    if last.get("state") != "complete":
+        return False
+    if _log_entry_empty(last):
+        return surface_entry.get("empty_corroborated") is True
+    return True
 
 
 def recover_sightings(led, generation, window, surface):
@@ -123,7 +148,8 @@ def _is_empty_observation(result):
     return len(accepted) == 0 and len(rejected) == 0
 
 
-def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None):
+def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None,
+                    prior_surface_entry=None):
     """Acquire one surface, re-launching a failed worker up to `attempts` times.
 
     Returns (result, attempt_log). The log goes into the window record so a
@@ -143,6 +169,12 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None)
     to a blanket ban on zero-hit completion. With --attempts 1 an empty surface
     can never be corroborated and always leaves the window partial; that is
     intended.
+
+    prior_surface_entry is the folded prior closed surface record for this
+    surface, or None. main must compute it from prior_window_surfaces before
+    open_window: open appends an open revision with empty surfaces that would
+    hide the prior record from latest(). Default None keeps callers and tests
+    that do not pass it working.
     """
     if attempts < 1:
         raise ValueError(f"attempts must be at least 1, got {attempts}")
@@ -163,17 +195,26 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None)
     if result is None:
         raise RuntimeError("attempts loop did not run, which cannot happen")
 
-    def _log_entry_empty(entry):
-        # Log stores accepted/rejected as counts, not lists.
-        if entry.get("state") != "complete":
-            return False
-        if _positive_hits(entry.get("hits")):
-            return False
-        return entry.get("accepted", 0) == 0 and entry.get("rejected", 0) == 0
-
     all_empty = all(_log_entry_empty(e) for e in log)
     empty_n = sum(1 for e in log if _log_entry_empty(e))
     if all_empty and empty_n >= 2:
+        # Corroboration among re-runs of the same worker cannot see a tool that
+        # is systematically empty. When the ledger already contradicts emptiness
+        # for this generation/window/surface, prefer partial over a wrong close.
+        if recover_sightings(led, generation, window, surface):
+            out = dict(result)
+            out["state"] = "failed"
+            out["error"] = "empty contradicted by prior walk"
+            return out, log
+        # prior_surface_entry is passed in because main must read it before
+        # open_window; open appends an empty open revision that would hide the
+        # prior closed record from latest(). acquire_surface cannot re-read it.
+        if prior_surface_entry is not None and _positive_hits(
+                prior_surface_entry.get("hits")):
+            out = dict(result)
+            out["state"] = "failed"
+            out["error"] = "empty contradicted by prior walk"
+            return out, log
         out = dict(result)
         out["empty_corroborated"] = True
         return out, log
@@ -235,60 +276,67 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
     surface_records = {}
     accepted = []
     failed = []
-    for surface in surfaces:
-        prior_entry = prior_surfaces.get(surface)
-        if prior_entry is not None and last_attempt_complete(prior_entry):
-            recovered = recover_sightings(
-                led, args.generation, args.window, surface)
-            surface_records[surface] = {
-                "queries": prior_entry.get("queries", []),
-                "hits": prior_entry.get("hits", 0),
-                "capped": prior_entry.get("capped", False),
-                "attempts": prior_entry.get("attempts", []),
-                "reused": True,
-            }
-            print(f"[{surface}] reused sightings={len(recovered)}", flush=True)
-            accepted.extend(recovered)
-            continue
-
-        result, log = acquire_surface(
-            led, args.generation, args.window, surface, args.attempts,
-            acquire_fn=acquire_fn)
-        surface_records[surface] = {
-            "queries": result["queries"], "hits": result["hits"],
-            "capped": result["capped"], "attempts": log,
-        }
-        if result.get("empty_corroborated"):
-            surface_records[surface]["empty_corroborated"] = True
-        print(f"[{surface}] {result['state']} "
-              f"accepted={len(result['accepted'])} "
-              f"rejected={len(result['rejected'])} "
-              f"attempts={len(log)}", flush=True)
-        if result["state"] != "complete":
-            failed.append(surface)
-            continue
-        accepted.extend(result["accepted"])
-
-    if failed:
-        close_window(led, args.generation, args.window, "partial", surface_records,
-                     None, None,
-                     note=f"surfaces that never completed: {', '.join(failed)}")
-        print(f"WINDOW {args.window}: partial ({', '.join(failed)} failed)")
-        return 1
-
-    # Merge or close raising must still close the window. An open window is the
-    # resume authority with no record of what happened; partial plus a note is
-    # the honest state when the walk got part way. Re-raise so the operator
-    # still sees the traceback and the exit code stays non-zero.
+    # Any exception between open and the final close must leave a partial window
+    # with the surface records gathered so far. An open window is the resume
+    # authority with no record of what happened (measured: trailing open
+    # revisions in a pilot window.jsonl after a raise in the surface loop).
+    # Re-raise so the operator still sees the traceback and the exit code stays
+    # non-zero. Merge/close behaviour is unchanged: same partial note shape.
     try:
+        for surface in surfaces:
+            prior_entry = prior_surfaces.get(surface)
+            if prior_entry is not None and last_attempt_complete(prior_entry):
+                recovered = recover_sightings(
+                    led, args.generation, args.window, surface)
+                surface_records[surface] = {
+                    "queries": prior_entry.get("queries", []),
+                    "hits": prior_entry.get("hits", 0),
+                    "capped": prior_entry.get("capped", False),
+                    "attempts": prior_entry.get("attempts", []),
+                    "reused": True,
+                }
+                if prior_entry.get("empty_corroborated"):
+                    surface_records[surface]["empty_corroborated"] = True
+                print(f"[{surface}] reused sightings={len(recovered)}",
+                      flush=True)
+                accepted.extend(recovered)
+                continue
+
+            result, log = acquire_surface(
+                led, args.generation, args.window, surface, args.attempts,
+                acquire_fn=acquire_fn, prior_surface_entry=prior_entry)
+            surface_records[surface] = {
+                "queries": result["queries"], "hits": result["hits"],
+                "capped": result["capped"], "attempts": log,
+            }
+            if result.get("empty_corroborated"):
+                surface_records[surface]["empty_corroborated"] = True
+            print(f"[{surface}] {result['state']} "
+                  f"accepted={len(result['accepted'])} "
+                  f"rejected={len(result['rejected'])} "
+                  f"attempts={len(log)}", flush=True)
+            if result["state"] != "complete":
+                failed.append(surface)
+                continue
+            accepted.extend(result["accepted"])
+
+        if failed:
+            close_window(led, args.generation, args.window, "partial",
+                         surface_records, None, None,
+                         note=f"surfaces that never completed: "
+                              f"{', '.join(failed)}")
+            print(f"WINDOW {args.window}: partial "
+                  f"({', '.join(failed)} failed)")
+            return 1
+
         merged = merge_fn(led, args.generation, args.window, accepted)
         new_mechanisms = len(merged["new_mechanisms"])
         new_contradictions = len(merged["new_contradictions"])
-        close_window(led, args.generation, args.window, "complete", surface_records,
-                     new_mechanisms, new_contradictions)
+        close_window(led, args.generation, args.window, "complete",
+                     surface_records, new_mechanisms, new_contradictions)
     except Exception as exc:
-        close_window(led, args.generation, args.window, "partial", surface_records,
-                     None, None,
+        close_window(led, args.generation, args.window, "partial",
+                     surface_records, None, None,
                      note=f"{type(exc).__name__}: {exc}")
         raise
 
