@@ -627,6 +627,23 @@ def test_r6_no_session_id_cannot_resume():
     assert result.resumes == 0
 
 
+def test_r13_whitespace_session_id_cannot_resume():
+    # Whitespace-only and empty sessionId must not be treated as resumeable.
+    # Assert call count: a resume that also fails would still yield ok=False.
+    for bad_sid in ("   ", ""):
+        calls = []
+        envelope = dict(CANCELLED_ENVELOPE, sessionId=bad_sid)
+
+        def runner(cmd, timeout):
+            calls.append(cmd)
+            return 0, json.dumps(envelope), ""
+
+        result = run_worker("p", ACQUIRE_SCHEMA, label="r13", runner=runner)
+        assert len(calls) == 1
+        assert result.ok is False
+        assert result.resumes == 0
+
+
 def test_r7_resume_carries_the_same_schema():
     calls = []
 
