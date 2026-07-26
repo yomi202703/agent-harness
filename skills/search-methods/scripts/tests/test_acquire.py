@@ -1,0 +1,65 @@
+from acquire import SIGHTING_SCHEMA, acquire, build_prompt
+from ledger import Ledger
+from worker import WorkerResult
+
+GOOD = {
+    "queries": ["search technique"],
+    "hits": 2,
+    "capped": False,
+    "sightings": [
+        {"source_url": "https://example.org/a", "source_kind": "paper",
+         "source_date": "2026-06-02", "primary": True,
+         "span": "we bisect the window when a predicate exceeds the cap",
+         "claim": "bisect an over-budget window"},
+        {"source_url": "https://example.org/b", "source_kind": "paper",
+         "source_date": "2026-06-11", "primary": False,
+         "span": "", "claim": "union ids before triage"},
+    ],
+}
+
+
+def test_prompt_names_the_window_and_forbids_paraphrase():
+    prompt = build_prompt("paper", "2026-06", "search the literature")
+    assert "2026-06" in prompt
+    assert "verbatim" in prompt.lower()
+    assert "search the literature" in prompt
+
+
+def test_schema_requires_a_span():
+    item = SIGHTING_SCHEMA["properties"]["sightings"]["items"]
+    assert "span" in item["required"]
+    assert "source_url" in item["required"]
+    assert "source_date" in item["required"]
+
+
+def test_accepted_and_rejected_are_both_recorded(tmp_path):
+    led = Ledger(tmp_path)
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, GOOD, None, "acq-paper"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert len(result["accepted"]) == 1
+    assert len(result["rejected"]) == 1
+    assert led.read("reject")[0]["reason"] == "missing_field:span"
+    assert led.latest("sighting")[0]["span_check"] == "verified"
+
+
+def test_worker_failure_makes_the_window_failed_not_empty(tmp_path):
+    led = Ledger(tmp_path)
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(False, None, "timeout", "acq-paper"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "failed"
+    assert result["error"] == "timeout"
+    assert result["accepted"] == []
+    assert led.read("sighting") == []
+
+
+def test_mismatched_span_is_kept_at_a_lower_grade(tmp_path):
+    led = Ledger(tmp_path)
+    acquire(led, 1, "2026-06", "paper", "instructions",
+            runner=lambda *a, **k: WorkerResult(True, GOOD, None, "acq-paper"),
+            span_checker=lambda span, url, surface: "mismatch")
+    stored = led.latest("sighting")
+    assert len(stored) == 1, "a mismatch lowers the grade, it never deletes"
+    assert stored[0]["span_check"] == "mismatch"
