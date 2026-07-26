@@ -98,12 +98,51 @@ def prior_window_surfaces(led, generation, window):
     return surfaces
 
 
+def _positive_hits(hits):
+    """True only for a real positive int hit count.
+
+    bool is a subclass of int in Python; True must not count as hits=1.
+    """
+    return isinstance(hits, int) and not isinstance(hits, bool) and hits > 0
+
+
+def _is_empty_observation(result):
+    """Complete attempt that observed nothing at all.
+
+    Queries were reported (the lower gate already failed empty-query workers),
+    but hits is not a positive int and both accepted and rejected are empty.
+    If the worker returned rows, those rows are substance: hits may be wrong,
+    but re-running would duplicate sightings already written to the ledger.
+    """
+    if result.get("state") != "complete":
+        return False
+    if _positive_hits(result.get("hits")):
+        return False
+    accepted = result.get("accepted") or []
+    rejected = result.get("rejected") or []
+    return len(accepted) == 0 and len(rejected) == 0
+
+
 def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None):
     """Acquire one surface, re-launching a failed worker up to `attempts` times.
 
     Returns (result, attempt_log). The log goes into the window record so a
     reader can tell a surface that worked first time from one that took three
     goes, and from one that never worked at all.
+
+    Emptiness is corroborated, not asserted once. A single complete attempt with
+    zero hits and no rows is indistinguishable from a worker that observed
+    nothing (measured: 2026-07 x surface closed complete on 0 hits after 4
+    broad queries while a second walk of the same month found 157 hits). The
+    burden of proof is on "this surface-month is empty".
+
+    One failed attempt is a dissent: the panel did not reach the unanimity that
+    empty requires, so the surface is not closed. A genuinely empty
+    surface-month still completes after `attempts` agreeing empty reports, and
+    therefore still feeds the saturation dry streak - the strongest objection
+    to a blanket ban on zero-hit completion. With --attempts 1 an empty surface
+    can never be corroborated and always leaves the window partial; that is
+    intended.
     """
     if attempts < 1:
         raise ValueError(f"attempts must be at least 1, got {attempts}")
@@ -115,11 +154,39 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None)
         result = acquire_fn(led, generation, window, surface, instructions)
         log.append({"attempt": attempt, "state": result["state"],
                     "error": result["error"], "accepted": len(result["accepted"]),
-                    "rejected": len(result["rejected"])})
-        if result["state"] == "complete":
+                    "rejected": len(result["rejected"]),
+                    "hits": result["hits"]})
+        if result["state"] == "complete" and not _is_empty_observation(result):
             return result, log
+        # Empty observation or failed: record and continue. Re-running an empty
+        # attempt is safe - it wrote no rows, so it cannot duplicate sightings.
     if result is None:
         raise RuntimeError("attempts loop did not run, which cannot happen")
+
+    def _log_entry_empty(entry):
+        # Log stores accepted/rejected as counts, not lists.
+        if entry.get("state") != "complete":
+            return False
+        if _positive_hits(entry.get("hits")):
+            return False
+        return entry.get("accepted", 0) == 0 and entry.get("rejected", 0) == 0
+
+    all_empty = all(_log_entry_empty(e) for e in log)
+    empty_n = sum(1 for e in log if _log_entry_empty(e))
+    if all_empty and empty_n >= 2:
+        out = dict(result)
+        out["empty_corroborated"] = True
+        return out, log
+    # Uncorroborated empty must not close the surface. Returning the last
+    # complete-empty payload as-is would reintroduce the defect (window
+    # complete on a single zero-hit reading). Mark failed so main closes
+    # partial; the attempt log still shows each worker's reported state.
+    if _is_empty_observation(result):
+        out = dict(result)
+        out["state"] = "failed"
+        if not out.get("error"):
+            out["error"] = "empty observation not corroborated"
+        return out, log
     return result, log
 
 
@@ -191,6 +258,8 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
             "queries": result["queries"], "hits": result["hits"],
             "capped": result["capped"], "attempts": log,
         }
+        if result.get("empty_corroborated"):
+            surface_records[surface]["empty_corroborated"] = True
         print(f"[{surface}] {result['state']} "
               f"accepted={len(result['accepted'])} "
               f"rejected={len(result['rejected'])} "

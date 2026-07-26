@@ -95,6 +95,40 @@ def _recording_acquire(calls, results_by_surface):
     return acquire_fn
 
 
+def _sequence_acquire(calls, sequences_by_surface):
+    """Return an acquire_fn that serves the next result per surface in order."""
+    indices = {surface: 0 for surface in sequences_by_surface}
+
+    def acquire_fn(led, generation, window, surface, instructions):
+        calls.append(surface)
+        seq = sequences_by_surface.get(surface)
+        if seq is None:
+            raise AssertionError(f"unexpected acquire for surface {surface!r}")
+        i = indices[surface]
+        if i >= len(seq):
+            raise AssertionError(
+                f"surface {surface!r} called more times than sequence length "
+                f"({len(seq)})"
+            )
+        indices[surface] = i + 1
+        return dict(seq[i])
+
+    return acquire_fn
+
+
+def _empty_result(surface, queries=None, hits=0):
+    """Complete attempt that observed nothing: zero hits, no rows."""
+    return {
+        "state": "complete",
+        "accepted": [],
+        "rejected": [],
+        "hits": hits,
+        "queries": queries if queries is not None else [f"q-{surface}"],
+        "capped": False,
+        "error": None,
+    }
+
+
 def _recording_merge(merge_calls):
     def merge_fn(led, generation, window, sightings):
         merge_calls.append(list(sightings))
@@ -340,3 +374,208 @@ def test_j7_successful_path_still_closes_window_complete(tmp_path):
     )
     folded = _folded_window(led)
     assert folded["state"] == "complete"
+
+
+def test_e1_zero_hit_attempt_does_not_return_early(tmp_path):
+    """Empty observation must not short-circuit; next attempt can complete."""
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["broad"], hits=0),
+            _ok_result("x", queries=["narrow"], hits=5),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x"]
+    folded = _folded_window(led)
+    assert folded["surfaces"]["x"]["hits"] == 5
+    assert folded["surfaces"]["x"]["queries"] == ["narrow"]
+
+
+def test_e2_all_attempts_empty_is_complete_and_corroborated(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["q1"], hits=0),
+            _empty_result("x", queries=["q2"], hits=0),
+            _empty_result("x", queries=["q3"], hits=0),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x", "x"]
+    folded = _folded_window(led)
+    assert folded["state"] == "complete"
+    x = folded["surfaces"]["x"]
+    assert x["empty_corroborated"] is True
+    assert x["queries"] == ["q3"]
+    assert x["hits"] == 0
+
+
+def test_e3_one_failed_attempt_blocks_corroboration(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["q1"], hits=0),
+            _fail_result(),
+            _empty_result("x", queries=["q3"], hits=0),
+        ],
+    }
+    rc = main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x", "x"]
+    folded = _folded_window(led)
+    assert folded["state"] == "partial"
+    assert "x" in folded["note"]
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+    assert rc == 1
+
+
+def test_e4_single_attempt_cannot_corroborate(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [_empty_result("x", queries=["only"], hits=0)],
+    }
+    rc = main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "1"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x"]
+    folded = _folded_window(led)
+    assert folded["state"] == "partial"
+    assert "x" in folded["note"]
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+    assert rc == 1
+
+
+def test_e5_zero_hits_with_rows_returns_immediately(tmp_path):
+    """Rows are substance; zero hits alone must not re-run and duplicate."""
+    row = {
+        "id": "sighting-e5",
+        "generation": GEN,
+        "window": WINDOW,
+        "surface": "x",
+        "claim": "survives",
+    }
+    with_row = {
+        "state": "complete",
+        "accepted": [row],
+        "rejected": [],
+        "hits": 0,
+        "queries": ["q-with-row"],
+        "capped": False,
+        "error": None,
+    }
+    led = Ledger(tmp_path)
+    calls = []
+    merge_calls = []
+    sequences = {"x": [with_row]}
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge(merge_calls),
+    )
+    assert calls == ["x"]
+    assert len(merge_calls) == 1
+    assert merge_calls[0][0]["id"] == "sighting-e5"
+    folded = _folded_window(led)
+    assert folded["state"] == "complete"
+    assert folded["surfaces"]["x"]["hits"] == 0
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+
+
+def test_e6_hits_true_is_not_a_positive_count(tmp_path):
+    """bool is a subclass of int; True must not count as a positive hit count."""
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["bool-trap"], hits=True),
+            _ok_result("x", queries=["real"], hits=2),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x"]
+    folded = _folded_window(led)
+    assert folded["surfaces"]["x"]["hits"] == 2
+    assert folded["surfaces"]["x"]["queries"] == ["real"]
+
+
+def test_e7_attempt_log_records_hits(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["a"], hits=0),
+            _ok_result("x", queries=["b"], hits=7),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    attempts = _folded_window(led)["surfaces"]["x"]["attempts"]
+    assert len(attempts) == 2
+    assert attempts[0]["hits"] == 0
+    assert attempts[1]["hits"] == 7
+    for entry in attempts:
+        assert set(entry) >= {
+            "attempt", "state", "error", "accepted", "rejected", "hits",
+        }
+
+
+def test_e8_corroborated_flag_in_window_record(tmp_path):
+    led = Ledger(tmp_path)
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["e1"], hits=0),
+            _empty_result("x", queries=["e2"], hits=0),
+        ],
+        "git": [_ok_result("git", queries=["git-q"], hits=3)],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x,git", "--attempts", "2"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    folded = _folded_window(led)
+    assert folded["state"] == "complete"
+    assert folded["surfaces"]["x"]["empty_corroborated"] is True
+    assert "empty_corroborated" not in folded["surfaces"]["git"]
