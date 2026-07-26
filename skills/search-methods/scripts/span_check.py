@@ -12,17 +12,23 @@ SystemExit escape the fetch path on purpose; they are not fetch failures and
 swallowing them would break interruption.
 """
 
-import html
 import re
 import urllib.request
+from html.parser import HTMLParser
 
 UNFETCHABLE_SURFACES = ("x",)
-_SCRIPT_STYLE = re.compile(
-    r"<(script|style)\b[^>]*>.*?</\1\s*>",
-    re.IGNORECASE | re.DOTALL,
-)
+
+# Kept for unit tests that exercise tag stripping in isolation.
 _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")
+
+# Inline elements contribute no forced word break on the tight haystack.
+_INLINE = frozenset({
+    "a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em",
+    "i", "kbd", "mark", "q", "s", "samp", "small", "span", "strong", "sub",
+    "sup", "time", "u", "var", "wbr",
+})
+_SKIP = frozenset({"script", "style"})
 
 
 def normalise(text):
@@ -34,16 +40,127 @@ def strip_html(raw):
     return _TAG.sub(" ", raw)
 
 
-def strip_html_tight(raw):
-    """Remove tags entirely (rejoins a word split by a tag boundary)."""
-    return _TAG.sub("", raw)
+class VisibleTextParser(HTMLParser):
+    """Collect visible text with inline vs block boundaries in one walk.
+
+    Character references are converted by the parser after markup is understood
+    (convert_charrefs=True), so an entity that decodes to angle brackets stays
+    literal text and is never re-parsed as a tag.
+
+    CDATA mode is disabled so nested script/style emit start and end events;
+    skip depth then keeps an outer script's tail hidden, and an unclosed script
+    swallows the rest of the document.
+    """
+
+    # Nested script/style must fire start/end so depth tracking can work.
+    CDATA_CONTENT_ELEMENTS = ()
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        # seps[i] is the break between parts[i] and parts[i+1]: "inline" or "block"
+        self.seps = []
+        self._pending = None
+        self._skip_depth = 0
+        self.saw_start_tag = False
+
+    def _note_break(self, kind):
+        if self._skip_depth:
+            return
+        # Block always wins over a pending inline break.
+        if kind == "block" or self._pending is None:
+            self._pending = kind
+
+    def _emit_text(self, data):
+        if self._skip_depth or not data:
+            return
+        if not self.parts:
+            # Leading breaks (before any text) are discarded.
+            self.parts.append(data)
+            self._pending = None
+            return
+        if self._pending is None:
+            # Consecutive data events with no element between: same piece.
+            self.parts[-1] += data
+            return
+        self.seps.append(self._pending)
+        self.parts.append(data)
+        self._pending = None
+
+    def _open_skip(self, tag):
+        if tag in _SKIP:
+            self._skip_depth += 1
+            return True
+        return False
+
+    def _close_skip(self, tag):
+        if tag in _SKIP:
+            if self._skip_depth:
+                self._skip_depth -= 1
+            return True
+        return False
+
+    def handle_starttag(self, tag, attrs):
+        # Attribute values are intentionally never collected.
+        self.saw_start_tag = True
+        t = tag.lower()
+        if self._open_skip(t):
+            return
+        if self._skip_depth:
+            return
+        self._note_break("inline" if t in _INLINE else "block")
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        if self._close_skip(t):
+            return
+        if self._skip_depth:
+            return
+        self._note_break("inline" if t in _INLINE else "block")
+
+    def handle_startendtag(self, tag, attrs):
+        self.saw_start_tag = True
+        t = tag.lower()
+        if t in _SKIP:
+            # Self-closing script/style carries no content.
+            return
+        if self._skip_depth:
+            return
+        self._note_break("inline" if t in _INLINE else "block")
+
+    def handle_data(self, data):
+        self._emit_text(data)
+
+    # handle_comment / handle_decl / handle_pi left unimplemented so those
+    # constructs contribute no text.
+
+    def haystacks(self):
+        """Return (tight, space) joined strings from collected pieces.
+
+        Inline boundaries: tight joins with nothing, space joins with a space.
+        Block boundaries: both forms always insert a space.
+        """
+        if not self.parts:
+            return "", ""
+        tight = [self.parts[0]]
+        space = [self.parts[0]]
+        for i, sep in enumerate(self.seps):
+            piece = self.parts[i + 1]
+            if sep == "block":
+                tight.append(" ")
+                space.append(" ")
+            else:
+                space.append(" ")
+            tight.append(piece)
+            space.append(piece)
+        return "".join(tight), "".join(space)
 
 
-def _prepare_body(raw):
-    """Drop script/style, unescape entities, then produce both tag-strip forms."""
-    cleaned = _SCRIPT_STYLE.sub("", raw)
-    cleaned = html.unescape(cleaned)
-    return cleaned
+def _extract(raw):
+    parser = VisibleTextParser()
+    parser.feed(raw)
+    parser.close()
+    return parser.saw_start_tag, parser.haystacks()
 
 
 def _default_fetcher(url):
@@ -70,11 +187,25 @@ def check(span, url, surface, fetcher=None):
         return "unfetchable"
     if not body:
         return "unfetchable"
-    prepared = _prepare_body(body)
-    # Space form: tag separated two words. Tight form: tag split one word.
-    haystack_space = normalise(strip_html(prepared))
-    haystack_tight = normalise(strip_html_tight(prepared))
-    # Nothing readable after stripping: not a content mismatch.
+
+    saw_start_tag, (hay_tight, hay_space) = _extract(body)
+
+    # Body-shape guard: no markup means never rewrite the body into a form it
+    # does not say (JSON, plain text, comparison operators that look like tags).
+    if not saw_start_tag:
+        haystack = normalise(body)
+        if not haystack:
+            return "unfetchable"
+        needle = normalise(span)
+        if not needle:
+            return "mismatch"
+        if needle in haystack:
+            return "verified"
+        return "mismatch"
+
+    haystack_space = normalise(hay_space)
+    haystack_tight = normalise(hay_tight)
+    # Nothing readable after extraction: not a content mismatch.
     if not haystack_space and not haystack_tight:
         return "unfetchable"
     needle = normalise(span)

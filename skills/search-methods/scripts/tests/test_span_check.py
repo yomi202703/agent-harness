@@ -123,3 +123,134 @@ def test_x_surface_never_calls_fetcher():
         raise AssertionError("fetcher must not be called for x surface")
     assert check("anything", "https://x.com/a/status/1", "x",
                  fetcher=must_not_run) == "unfetchable"
+
+
+# --- Fix round 2: HTMLParser extraction (Y1-Y12) ---
+
+# Y1: span only inside an HTML comment -> mismatch
+def test_y1_span_only_in_comment_is_mismatch():
+    body = "<html><body><!-- secret quote here --><p>visible text</p></body></html>"
+    assert check("secret quote here", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Y2: span only inside an attribute value -> mismatch
+def test_y2_span_only_in_attribute_is_mismatch():
+    body = '<html><body><img alt="secret alt text" href="secret-href"><p>visible</p></body></html>'
+    assert check("secret alt text", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check("secret-href", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Y3: span only inside a title element -> verified (visible page text)
+def test_y3_span_in_title_is_verified():
+    body = "<html><head><title>unique title phrase</title></head><body><p>other</p></body></html>"
+    assert check("unique title phrase", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y4: uppercase SCRIPT and STYLE are skipped
+def test_y4_uppercase_script_and_style_are_skipped():
+    body = (
+        "<html><body>"
+        "<SCRIPT>var s = \"upper script secret\";</SCRIPT>"
+        "<STYLE>.x::before { content: \"upper style secret\"; }</STYLE>"
+        "<p>visible body</p>"
+        "</body></html>"
+    )
+    assert check("upper script secret", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check("upper style secret", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Y5: script tag carrying attributes is skipped
+def test_y5_script_with_attributes_is_skipped():
+    body = (
+        '<html><body>'
+        '<script type="text/javascript" src="app.js">attr script secret</script>'
+        '<p>visible</p>'
+        "</body></html>"
+    )
+    assert check("attr script secret", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Y6: nested script does not leak the outer script's tail
+def test_y6_nested_script_does_not_leak_outer_tail():
+    body = (
+        "<html><body>"
+        "<script>outer<script>inner</script>outer_tail_secret</script>"
+        "<p>after scripts</p>"
+        "</body></html>"
+    )
+    # Depth tracking: first </script> closes the inner level only;
+    # outer_tail_secret stays inside the outer script and must not verify.
+    assert check("outer_tail_secret", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check("after scripts", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y7: unclosed script swallows the rest of the document
+def test_y7_unclosed_script_swallows_rest():
+    body = (
+        "<html><body>"
+        "<p>before script</p>"
+        "<script>unclosed starts here"
+        "<p>text after unclosed script</p>"
+        "</body></html>"
+    )
+    assert check("text after unclosed script", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check("unclosed starts here", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check("before script", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y8: entity that decodes to angle brackets is literal text, not re-parsed as tags
+def test_y8_entity_angle_brackets_are_literal():
+    body = "<p>a&lt;b&gt;c</p>"
+    assert check("a<b>c", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+    # Deleting the decoded brackets (as if they were tags) must not verify.
+    assert check("ac", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+
+
+# Y9: JSON/plain body with a fake tag-like sequence does not invent a space match
+def test_y9_json_fake_tag_does_not_verify_spaced_span():
+    # Space after '<' so HTMLParser does not see a start tag; body-shape guard
+    # compares against the raw body. Old regex strip would turn < notag > into
+    # a space and falsely verify "xy" -> "x y".
+    body = '{"pair": "x < notag > y"}'
+    assert check("x y", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    assert check('x < notag > y', "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y10: block boundary does not join words without a space or as one word
+def test_y10_block_boundary_does_not_merge_words():
+    body = "<p>hello</p><p>world</p>"
+    assert check("helloworld", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "mismatch"
+    # Joining across the boundary with no space is the same false form.
+    assert check("hello world", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y11: word split by an inline tag is still verified
+def test_y11_inline_tag_split_word_is_verified():
+    body = "<p>hel<b>lo</b> world</p>"
+    assert check("hello world", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
+
+
+# Y12: two words separated by an inline tag are still verified
+def test_y12_inline_tag_between_words_is_verified():
+    body = "<p>hello<em></em>world</p>"
+    assert check("hello world", "https://example.org/p", "paper",
+                 fetcher=lambda url: body) == "verified"
