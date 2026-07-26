@@ -78,6 +78,11 @@ def last_attempt_complete(surface_entry):
     A surface is complete only when the last attempt is complete and either it
     was not an empty observation, or the surface entry carries
     empty_corroborated True.
+
+    accepted and rejected must both be non-bool ints (production always stores
+    counts). Any other type is malformed: re-acquire rather than reuse. That
+    check lives here, not in _log_entry_empty, so emptiness stays "is this an
+    empty observation" and this function stays "may this be reused".
     """
     if not isinstance(surface_entry, dict):
         return False
@@ -88,6 +93,12 @@ def last_attempt_complete(surface_entry):
     if not isinstance(last, dict):
         return False
     if last.get("state") != "complete":
+        return False
+    accepted = last.get("accepted")
+    rejected = last.get("rejected")
+    # bool is a subclass of int; True must not count as accepted=1.
+    if not (isinstance(accepted, int) and not isinstance(accepted, bool)
+            and isinstance(rejected, int) and not isinstance(rejected, bool)):
         return False
     if _log_entry_empty(last):
         return surface_entry.get("empty_corroborated") is True
@@ -129,6 +140,29 @@ def _positive_hits(hits):
     bool is a subclass of int in Python; True must not count as hits=1.
     """
     return isinstance(hits, int) and not isinstance(hits, bool) and hits > 0
+
+
+def _contradicts_empty(hits):
+    """True when prior hits evidence must block claiming the surface empty.
+
+    Asymmetry is intentional. Claiming a CURRENT attempt saw something
+    (corroboration / _positive_hits) stays strict: only a non-bool int greater
+    than zero counts, so a window is not closed on a float or string claim.
+    Refusing to call a surface empty is permissive: anything that plausibly
+    reads as a positive count (non-bool int or float > 0, or a str that parses
+    as a number > 0) blocks. Under-reporting missed work is worse than
+    over-reporting incomplete work.
+    """
+    if isinstance(hits, bool):
+        return False
+    if isinstance(hits, (int, float)):
+        return hits > 0
+    if isinstance(hits, str):
+        try:
+            return float(hits) > 0
+        except ValueError:
+            return False
+    return False
 
 
 def _is_empty_observation(result):
@@ -209,7 +243,8 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None,
         # prior_surface_entry is passed in because main must read it before
         # open_window; open appends an empty open revision that would hide the
         # prior closed record from latest(). acquire_surface cannot re-read it.
-        if prior_surface_entry is not None and _positive_hits(
+        # Permissive read: float/string positive counts still contradict empty.
+        if prior_surface_entry is not None and _contradicts_empty(
                 prior_surface_entry.get("hits")):
             out = dict(result)
             out["state"] = "failed"
@@ -288,19 +323,30 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
             if prior_entry is not None and last_attempt_complete(prior_entry):
                 recovered = recover_sightings(
                     led, args.generation, args.window, surface)
-                surface_records[surface] = {
-                    "queries": prior_entry.get("queries", []),
-                    "hits": prior_entry.get("hits", 0),
-                    "capped": prior_entry.get("capped", False),
-                    "attempts": prior_entry.get("attempts", []),
-                    "reused": True,
-                }
-                if prior_entry.get("empty_corroborated"):
-                    surface_records[surface]["empty_corroborated"] = True
-                print(f"[{surface}] reused sightings={len(recovered)}",
-                      flush=True)
-                accepted.extend(recovered)
-                continue
+                # Corroborated empty must not carry forward when the ledger now
+                # holds sightings for this generation/window/surface. Normal
+                # complete reuse recovering rows is unchanged (that is resume).
+                if (prior_entry.get("empty_corroborated") is True
+                        and recovered):
+                    print(
+                        f"[{surface}] re-acquire: empty_corroborated "
+                        f"contradicted by sightings={len(recovered)}",
+                        flush=True,
+                    )
+                else:
+                    surface_records[surface] = {
+                        "queries": prior_entry.get("queries", []),
+                        "hits": prior_entry.get("hits", 0),
+                        "capped": prior_entry.get("capped", False),
+                        "attempts": prior_entry.get("attempts", []),
+                        "reused": True,
+                    }
+                    if prior_entry.get("empty_corroborated"):
+                        surface_records[surface]["empty_corroborated"] = True
+                    print(f"[{surface}] reused sightings={len(recovered)}",
+                          flush=True)
+                    accepted.extend(recovered)
+                    continue
 
             result, log = acquire_surface(
                 led, args.generation, args.window, surface, args.attempts,

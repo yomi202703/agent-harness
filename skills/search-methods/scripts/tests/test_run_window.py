@@ -816,3 +816,211 @@ def test_e16_raise_during_acquire_closes_window_partial(tmp_path):
     assert "git" in folded["surfaces"]
     assert "reused" not in folded["surfaces"]["git"]
     assert folded["surfaces"]["git"]["queries"] == ["q-git"]
+
+
+# --- Adversarial residuals (E20-E25) ---------------------------------------
+
+
+def test_e20_attempt_with_list_counts_is_not_reused(tmp_path):
+    """accepted/rejected as lists is malformed; surface must re-acquire."""
+    led = Ledger(tmp_path)
+    _seed_partial(led, {
+        "x": _surface_entry(
+            ["broad"], 0, False,
+            [{"attempt": 1, "state": "complete", "hits": 0,
+              "accepted": [], "rejected": [], "error": None}],
+        ),
+    })
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["q1"], hits=0),
+            _empty_result("x", queries=["q2"], hits=0),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "2"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x"], f"expected re-acquire, got {calls}"
+    folded = _folded_window(led)
+    assert "reused" not in folded["surfaces"]["x"]
+
+
+def test_e21_attempt_with_none_counts_is_not_reused(tmp_path):
+    """accepted None is malformed; surface must re-acquire."""
+    led = Ledger(tmp_path)
+    _seed_partial(led, {
+        "x": _surface_entry(
+            ["broad"], 0, False,
+            [{"attempt": 1, "state": "complete", "hits": 0,
+              "accepted": None, "rejected": 0, "error": None}],
+        ),
+    })
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["q1"], hits=0),
+            _empty_result("x", queries=["q2"], hits=0),
+        ],
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "2"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x"], f"expected re-acquire, got {calls}"
+    folded = _folded_window(led)
+    assert "reused" not in folded["surfaces"]["x"]
+
+
+def test_e22_float_prior_hits_block_corroboration(tmp_path):
+    """Prior hits as float 157.0 must still block empty corroboration."""
+    led = Ledger(tmp_path)
+    _seed_partial(led, {
+        "x": _surface_entry(
+            ["old-q"] * 21, 157.0, False,
+            [_attempt("failed", attempt=1, error="timeout", hits=0),
+             _attempt("failed", attempt=2, error="timeout", hits=0),
+             _attempt("failed", attempt=3, error="timeout", hits=0)],
+        ),
+    })
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["a"], hits=0),
+            _empty_result("x", queries=["b"], hits=0),
+            _empty_result("x", queries=["c"], hits=0),
+        ],
+    }
+    rc = main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x", "x"]
+    folded = _folded_window(led)
+    assert folded["state"] == "partial"
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+    assert rc == 1
+
+
+def test_e23_string_prior_hits_block_corroboration(tmp_path):
+    """Prior hits as string '157' must still block empty corroboration."""
+    led = Ledger(tmp_path)
+    _seed_partial(led, {
+        "x": _surface_entry(
+            ["old-q"] * 21, "157", False,
+            [_attempt("failed", attempt=1, error="timeout", hits=0),
+             _attempt("failed", attempt=2, error="timeout", hits=0),
+             _attempt("failed", attempt=3, error="timeout", hits=0)],
+        ),
+    })
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["a"], hits=0),
+            _empty_result("x", queries=["b"], hits=0),
+            _empty_result("x", queries=["c"], hits=0),
+        ],
+    }
+    rc = main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "3"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x", "x"]
+    folded = _folded_window(led)
+    assert folded["state"] == "partial"
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+    assert rc == 1
+
+
+def test_e24_zero_and_junk_prior_hits_do_not_block(tmp_path):
+    """Prior hits of 0, 'none', None, True do not block corroboration."""
+    for i, junk_hits in enumerate((0, "none", None, True)):
+        case_root = tmp_path / f"case-{i}"
+        case_root.mkdir()
+        led = Ledger(case_root)
+        _seed_partial(led, {
+            "x": _surface_entry(
+                ["prior-q"], junk_hits, False,
+                [_attempt("failed", attempt=1, error="timeout", hits=0)],
+            ),
+        })
+        calls = []
+        sequences = {
+            "x": [
+                _empty_result("x", queries=["q1"], hits=0),
+                _empty_result("x", queries=["q2"], hits=0),
+            ],
+        }
+        main(
+            ["--ledger", str(case_root), "--generation", str(GEN),
+             "--window", WINDOW, "--date-complete",
+             "--surfaces", "x", "--attempts", "2"],
+            acquire_fn=_sequence_acquire(calls, sequences),
+            merge_fn=_recording_merge([]),
+        )
+        assert calls == ["x", "x"], f"hits={junk_hits!r}: got {calls}"
+        folded = next(
+            r for r in led.latest("window") if r["id"] == window_id(GEN, WINDOW)
+        )
+        assert folded["state"] == "complete", f"hits={junk_hits!r}"
+        assert folded["surfaces"]["x"]["empty_corroborated"] is True, (
+            f"hits={junk_hits!r}"
+        )
+
+
+def test_e25_corroborated_empty_with_sightings_is_reacquired(tmp_path, capsys):
+    """Corroborated empty must not reuse when ledger holds sightings."""
+    led = Ledger(tmp_path)
+    _seed_partial(led, {
+        "x": _surface_entry(
+            ["q1", "q2"], 0, False,
+            [_attempt("complete", attempt=1, accepted=0, rejected=0, hits=0),
+             _attempt("complete", attempt=2, accepted=0, rejected=0, hits=0)],
+            empty_corroborated=True,
+        ),
+    })
+    _seed_sighting(led, "x", "contradicts-empty")
+    calls = []
+    sequences = {
+        "x": [
+            _empty_result("x", queries=["fresh-a"], hits=0),
+            _empty_result("x", queries=["fresh-b"], hits=0),
+        ],
+    }
+    rc = main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "x", "--attempts", "2"],
+        acquire_fn=_sequence_acquire(calls, sequences),
+        merge_fn=_recording_merge([]),
+    )
+    assert calls == ["x", "x"], f"expected re-acquire, got {calls}"
+    folded = _folded_window(led)
+    assert "reused" not in folded["surfaces"]["x"]
+    # Prior sightings still contradict emptiness on the fresh walk.
+    assert folded["state"] == "partial"
+    assert "empty_corroborated" not in folded["surfaces"]["x"]
+    out = capsys.readouterr().out
+    assert "reused" not in out or "contradict" in out.lower() or "sighting" in out
+    # Decision must be visible: a reason line, not a silent re-acquire.
+    assert any(
+        "x" in line and ("contradict" in line.lower()
+                         or "sighting" in line.lower()
+                         or "re-acquire" in line.lower()
+                         or "reacquire" in line.lower())
+        for line in out.splitlines()
+    ), out
+    assert rc == 1

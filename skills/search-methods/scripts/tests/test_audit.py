@@ -451,3 +451,49 @@ def test_e19_empty_surface_with_sightings_present_is_not_a_finding(tmp_path):
         "empty" in f and "empty_corroborated" in f for f in findings
     ), findings
     assert verdict == "pass", findings
+
+
+def test_e26_reject_only_complete_surface_is_not_a_finding(tmp_path):
+    """Complete surface with only rejected rows is legitimate; not a finding."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={
+                     "x": {
+                         "queries": ["q"],
+                         "hits": 0,
+                         "capped": False,
+                         "attempts": [
+                             {"attempt": 1, "state": "complete",
+                              "accepted": 0, "rejected": 3, "hits": 0},
+                         ],
+                     },
+                 },
+                 new_mechanisms=0, new_contradictions=0)
+    verdict, findings = audit(led)
+    assert not any(
+        "empty" in f and "empty_corroborated" in f for f in findings
+    ), findings
+    assert verdict == "pass", findings
+
+
+def test_e27_malformed_attempts_does_not_suppress_the_finding(tmp_path):
+    """Malformed attempts must not raise and must not hide the finding."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={
+                     "x": {
+                         "queries": ["broad"],
+                         "hits": 0,
+                         "capped": False,
+                         # Not a list of attempt dicts: defensive read only.
+                         "attempts": "not-a-list",
+                     },
+                 },
+                 new_mechanisms=0, new_contradictions=0)
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "empty" in f and "empty_corroborated" in f for f in findings
+    ), findings

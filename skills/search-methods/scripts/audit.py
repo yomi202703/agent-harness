@@ -365,6 +365,24 @@ def audit(led):
                     break
             if has_sighting:
                 continue
+            # Reject-only surfaces are legitimately complete under
+            # acquire_surface (rows mean not an empty observation) yet leave no
+            # sightings. Do not flag them. Malformed attempts must not raise
+            # and must not suppress the finding.
+            attempts = entry.get("attempts")
+            if isinstance(attempts, list):
+                has_reject = False
+                for att in attempts:
+                    if not isinstance(att, dict):
+                        continue
+                    rejected = att.get("rejected")
+                    if (isinstance(rejected, int)
+                            and not isinstance(rejected, bool)
+                            and rejected > 0):
+                        has_reject = True
+                        break
+                if has_reject:
+                    continue
             findings.append(
                 f"complete window {rec.get('id')} surface {surface_name!r}: "
                 "empty observation without empty_corroborated"

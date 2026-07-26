@@ -137,6 +137,9 @@ comes from the pilot measurement in `_dev/decisions.md`; it is not a constant
 you may pick. `dry_streak(led, generation)` is the count behind that check;
 only trailing `complete` windows with `new_mechanisms == 0` count, and undug
 contradictions block close even when the streak is long enough.
+Run the audit and treat `fail` as blocking before a generation is closed: the
+window walk writes `complete` before the audit runs, so a generation close that
+skips the audit can count windows the audit would reject.
 
 How far back to walk is your decision, not the owner's. Record the reason for
 walking further in the window record's `note` field on close, so the judgment
