@@ -540,3 +540,29 @@ def test_lone_surrogate_in_invalid_row_becomes_reject(tmp_path):
     rejects = led.read("reject")
     assert len(rejects) == 1
     assert rejects[0]["payload"]["span"] == lone
+
+
+# --- Fix-round 3: ledger record must be a JSON object (U1, U2) ------------
+
+def test_r3_u1_json_array_line_raises_valueerror(tmp_path):
+    """U1: a line containing a JSON array makes read raise ValueError naming file and line."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    path.write_text("[1, 2, 3]\n", encoding="utf-8")
+    with pytest.raises(ValueError) as exc_info:
+        led.read("mechanism")
+    msg = str(exc_info.value)
+    assert "line 1" in msg
+    assert "mechanism.jsonl" in msg
+
+
+def test_r3_u2_bare_number_line_raises_valueerror(tmp_path):
+    """U2: a line containing a bare number makes read raise ValueError naming file and line."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "sighting.jsonl"
+    path.write_text("42\n", encoding="utf-8")
+    with pytest.raises(ValueError) as exc_info:
+        led.read("sighting")
+    msg = str(exc_info.value)
+    assert "line 1" in msg
+    assert "sighting.jsonl" in msg

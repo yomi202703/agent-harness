@@ -55,14 +55,15 @@ def _precheck_paths(led, os_errors):
 def _safe_latest(led, kind, findings, os_errors):
     """Return latest records for kind, or None if the read raised.
 
-    ValueError, KeyError, and TypeError become findings (checked-but-damaged
-    path). OSError is recorded separately so the audit can return unevaluated:
-    a crash is not one of the three verdicts, and an unreadable file means
-    nothing was checked for that kind.
+    ValueError, KeyError, TypeError, and AttributeError become findings
+    (checked-but-damaged path). A bare Exception is never caught. OSError is
+    recorded separately so the audit can return unevaluated: a crash is not
+    one of the three verdicts, and an unreadable file means nothing was
+    checked for that kind.
     """
     try:
         return led.latest(kind)
-    except (ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
         findings.append(f"{type(exc).__name__}: {exc}")
         return None
     except OSError as exc:
@@ -81,6 +82,21 @@ def _missing_field(rec, field, findings):
         )
         return True
     return False
+
+
+def _check_id_is_string(rec, findings):
+    """Every record's id must be a string. Violation names the record and field."""
+    rid = _record_id(rec)
+    if "id" not in rec:
+        findings.append(
+            f"record {rid!r} missing required field id"
+        )
+        return
+    if not isinstance(rid, str):
+        findings.append(
+            f"record {rid!r} field id: expected string, "
+            f"got {type(rid).__name__}"
+        )
 
 
 def _check_sighting_schema(rec, findings):
@@ -140,23 +156,44 @@ def _check_contradiction_schema(rec, findings):
             )
 
 
+def _is_int_or_null(value):
+    # bool is a subclass of int; reject it the same as any non-int.
+    if value is None:
+        return True
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def _check_window_schema(rec, findings):
     for field in (
         "generation", "window", "state",
         "new_mechanisms", "new_contradictions",
     ):
         _missing_field(rec, field, findings)
+    rid = _record_id(rec)
+    for field in ("new_mechanisms", "new_contradictions"):
+        if field not in rec:
+            continue
+        value = rec[field]
+        if not _is_int_or_null(value):
+            findings.append(
+                f"record {rid!r} field {field}: expected int or null, "
+                f"got {type(value).__name__}"
+            )
 
 
 def _schema_check(sightings, mechanisms, contradictions, windows, findings):
     """Validate fields consistency checks depend on. Never raise."""
     for rec in sightings:
+        _check_id_is_string(rec, findings)
         _check_sighting_schema(rec, findings)
     for rec in mechanisms:
+        _check_id_is_string(rec, findings)
         _check_mechanism_schema(rec, findings)
     for rec in contradictions:
+        _check_id_is_string(rec, findings)
         _check_contradiction_schema(rec, findings)
     for rec in windows:
+        _check_id_is_string(rec, findings)
         _check_window_schema(rec, findings)
 
 

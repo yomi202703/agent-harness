@@ -64,11 +64,19 @@ class Ledger:
             line = line.strip()
             if line:
                 try:
-                    out.append(json.loads(line))
+                    obj = json.loads(line)
                 except json.JSONDecodeError as exc:
                     raise ValueError(
                         f"malformed JSON in {path} at line {line_no}"
                     ) from exc
+                # Contract: a ledger record is a JSON object, never an array,
+                # number, string, or null. Enforce here so every consumer sees
+                # one ValueError shape instead of its own crash later.
+                if not isinstance(obj, dict):
+                    raise ValueError(
+                        f"malformed JSON in {path} at line {line_no}"
+                    )
+                out.append(obj)
         return out
 
     def latest(self, kind):

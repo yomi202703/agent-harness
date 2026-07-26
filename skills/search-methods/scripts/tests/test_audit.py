@@ -311,3 +311,61 @@ def test_s7_well_formed_ledger_still_passes(tmp_path):
                              "sightings": [sight["id"]], "status": "admitted"})
     verdict, findings = audit(led)
     assert verdict == "pass", findings
+
+
+# --- Fix-round 3 pins (U3-U6) --------------------------------------------
+
+def test_u3_sighting_json_array_line_fails_or_unevaluated(tmp_path):
+    """U3: sighting file with a JSON array line returns fail or unevaluated, no crash."""
+    led = Ledger(tmp_path)
+    (tmp_path / "sighting.jsonl").write_text("[1, 2]\n", encoding="utf-8")
+    verdict, findings = audit(led)
+    assert verdict in ("fail", "unevaluated"), findings
+    assert findings
+
+
+def test_u4_numeric_id_fails_naming_field(tmp_path):
+    """U4: a record whose id is a number returns fail with a finding naming the field."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    _write_jsonl(tmp_path / "mechanism.jsonl", [{
+        "type": "mechanism", "id": 42, "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "what": "ladder", "prevents": "truncation",
+        "applies_to": {"surfaces": ["paper"]},
+        "sightings": [], "status": "candidate",
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "id" in f and ("42" in f or "int" in f) for f in findings
+    ), findings
+
+
+def test_u5_window_new_mechanisms_list_fails(tmp_path):
+    """U5: a window whose new_mechanisms is a list returns fail."""
+    led = Ledger(tmp_path)
+    _write_jsonl(tmp_path / "window.jsonl", [{
+        "type": "window", "id": "w-g1-2026-06", "rev": 1,
+        "ts": "2026-06-01T00:00:00+00:00",
+        "generation": 1, "window": "2026-06", "state": "complete",
+        "date_complete": True, "surfaces": {},
+        "new_mechanisms": [1], "new_contradictions": 0, "note": "",
+    }])
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "w-g1-2026-06" in f and "new_mechanisms" in f for f in findings
+    ), findings
+
+
+def test_u6_well_formed_ledger_still_passes(tmp_path):
+    """U6: a fully well formed ledger still returns pass."""
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    sight, _ = led.record_sighting(_sighting_fields())
+    led.append("mechanism", {"what": "ladder", "prevents": "truncation",
+                             "applies_to": {"surfaces": ["paper"]},
+                             "sightings": [sight["id"]], "status": "admitted"})
+    verdict, findings = audit(led)
+    assert verdict == "pass", findings
