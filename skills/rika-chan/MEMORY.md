@@ -198,7 +198,7 @@ scope に入っている repo の節だけを読む。
 
 - config を dir ごと symlink すると、runtime 状態を config dir に書く app(herdr: sock/log/session.json)の状態が repo 内へ流れ込む。blind-sweep の snapshot は生きた socket の read で落ちる(2026-07-23 実測)。処方: 状態を書く app は「実 dir + config ファイルだけ symlink」、純 config の app(wezterm/nvim/starship)は dir-link で良い。bootstrap.sh の herdr 節がこの形の実例。
 - Brewfile への非 brew 行(uv/npm)は brew bundle が黙って無視し、README 記載の `brew bundle dump --force` 再生成で消える。非 brew の道具は bootstrap.sh が直接持つ(2026-07-23 に移設済み)。
-- leak_scan の email pattern は `git@github.com:` clone URL に誤検知する(README.md:26、既知種 FP)。この行自体が同じ FP を踏むので行末 leak-ok で抑制している。
+- leak_scan の email pattern が `git@github.com:` clone URL に誤検知していた件(README.md:26、既知種 FP)は解決済み。post-match の SSH remote URL shape 分類器 `_email_is_ssh_remote` が agent-harness 側の `skills/leak-check/leak_scan.sh` に入り、この形は撃たなくなった(判定条件は leak-check SKILL.md の EMAIL 行、経緯は d-ah-20260726-004)。実在した FP が塞がったという記録であって、最初から無かったという意味ではない。この行自体も抑制無しで通るようになったので、以前付けていた行末 marker は外した。
 
 ## MSprimary(別 repo `~/Projects/MSprimary`)
 

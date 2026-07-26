@@ -359,6 +359,16 @@ if bad_patterns:
 
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
+# SSH remote URL shape (git@host:path) is not a mail address. Classified per match, not by
+# adding the host to EMAIL_OK: a host allowlist goes silently narrow by every host nobody
+# thought of, and it would also excuse a genuine address at an excluded host (same move as
+# HOMEPATH's post-match path-shape classifier, not a lookbehind or a name list). Both
+# conditions are required: the local part must be exactly 'git' AND the character right
+# after the matched domain must be ':' -- 'git@example.org' with no colon and
+# 'someone@host:' with a non-git local part must both still fire.
+def _email_is_ssh_remote(line, m):
+    local = m.group(0).split('@', 1)[0]
+    return local == 'git' and m.end() < len(line) and line[m.end()] == ':'
 # HOMEPATH rootedness: match unanchored, then classify the path SHAPE (post-match,
 # pre-report). Lead: santhreal/keyhog encodes path-ness as a prefix-class /
 # post-match classifier rather than a single-character lookbehind, because a
@@ -534,6 +544,8 @@ def matches_any(line):
         if m and not PLACEHOLDER_VAL.search(m.group(0)):
             return True
     for m in EMAIL.finditer(line):
+        if _email_is_ssh_remote(line, m):
+            continue
         e = m.group(0)
         if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
             return True
@@ -618,6 +630,8 @@ for f, fmode, oid in records:
                 g = m.group(0)
                 hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
         for m in EMAIL.finditer(line):
+            if _email_is_ssh_remote(line, m):
+                continue
             e = m.group(0)
             if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
                 local, _, dom = e.partition('@')

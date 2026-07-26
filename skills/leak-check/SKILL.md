@@ -18,7 +18,7 @@ description: >-
 ## 何を見るか(高信号・保守側に倒す)
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
-- EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。
+- EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
 - HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
@@ -133,6 +133,7 @@ pass はこれらを検査した証明ではない。3本の独立した監査(2
 - 上を閉じるために contiguous `<word>` を抑制する案は 2026-07-26 に一度入れ、同 pass 内で撤回した。同じ形は markup に包まれた本物の絶対パス(`<li>/home/<名>`・`Set <var>/home/<名> as root`)でもあり、抑制すると fail-on-hit の gate が黙る。局所の判別子が無く HTML tag 名の allowlist は判別子ではないので、静かな見逃しより騒がしい誤爆を取る。`>/home/<名>` は本物の redirect 先でもある(decisions/2026-07-26-leak-homepath-path-shape)。
 - 根に直結した `+` `-` は、直前の1文字が word 文字(= `foo-/home/<名>` の mid-token)でない限り撃つ。`"-/home/<名>"`・`> -/home/<名>`・`echo "-/home/<名>"`・空白で切れた `foo -/home/<名>`・`ls -/home/<名>` はいずれも撃つ ── marker が何であれ後ろの絶対パスは根付きなので、fail 側に倒している。`+` 側も同じ位置で同じに撃つので、非対称ではない。
 - 分類の知らない punctuation は fail 側に倒す(`!/home/<名>`・`?/home/<名>`・`#/home/<名>`・`@/home/<名>` は撃つ)。allow-list にすると数え落とした記号の分だけ検出器が黙って narrow になるため、意図的にこちら側。
+- (EMAIL SSH remote URL)scp 形の `git@host:path` は shape 分類器で除外したが、scheme 形の `ssh://git@host/owner/repo.git` と `git+ssh://git@host/...` は今も EMAIL に当たって gate を落とす。同じ誤検出種の未修正分であって、出荷した shape 判定(local part が厳密に `git` かつ一致した domain の直後が `:`)の欠陥でも不整合でもない ── scheme 形は domain の直後が `/` なので、閉じるには scheme prefix を後ろ向きに見る別の判別子が要り、本 pass の範囲外(docs/decisions/units/d-ah-20260726-004)。follow-up として持つ。なお port 形 `ssh://git@host:22/...` は現分類器で既に除外される ── 実際に SSH remote URL なので判定として正しく、付随的に得られた正解であって閉じるべき不整合ではない(port 形で撃つように直すのは退行)。
 - いずれも `leak-ok` で行単位に抑制する。同じ形が大量に出るなら pattern の欠陥なので、pattern 側で直して当欄を更新する。
 
 ## 反肥大 gate
