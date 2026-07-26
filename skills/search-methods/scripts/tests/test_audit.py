@@ -11,6 +11,15 @@ def _complete_window(led, month="2026-06"):
                  new_mechanisms=1, new_contradictions=0)
 
 
+def _sighting_fields(generation=1, window="2026-06"):
+    return {
+        "generation": generation, "window": window, "surface": "paper",
+        "source_url": "https://example.org/p", "source_kind": "paper",
+        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
+        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+    }
+
+
 def test_empty_ledger_is_unevaluated_not_pass(tmp_path):
     verdict, findings = audit(Ledger(tmp_path))
     assert verdict == "unevaluated"
@@ -31,12 +40,7 @@ def test_dangling_sighting_reference_fails(tmp_path):
 def test_orphan_sighting_from_a_complete_window_fails(tmp_path):
     led = Ledger(tmp_path)
     _complete_window(led)
-    led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
-    })
+    led.record_sighting(_sighting_fields())
     verdict, findings = audit(led)
     assert verdict == "fail"
     assert any("orphan" in f for f in findings)
@@ -45,12 +49,7 @@ def test_orphan_sighting_from_a_complete_window_fails(tmp_path):
 def test_orphan_sighting_from_an_open_window_is_not_a_finding(tmp_path):
     led = Ledger(tmp_path)
     open_window(led, 1, "2026-06", True)
-    led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
-    })
+    led.record_sighting(_sighting_fields())
     verdict, findings = audit(led)
     assert verdict == "pass", findings
 
@@ -58,12 +57,7 @@ def test_orphan_sighting_from_an_open_window_is_not_a_finding(tmp_path):
 def test_admitted_mechanism_without_prevents_fails(tmp_path):
     led = Ledger(tmp_path)
     _complete_window(led)
-    sight, _ = led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
-    })
+    sight, _ = led.record_sighting(_sighting_fields())
     led.append("mechanism", {"what": "ladder", "prevents": "",
                              "applies_to": {"surfaces": ["paper"]},
                              "sightings": [sight["id"]], "status": "admitted"})
@@ -75,12 +69,7 @@ def test_admitted_mechanism_without_prevents_fails(tmp_path):
 def test_resolved_contradiction_without_a_cause_fails(tmp_path):
     led = Ledger(tmp_path)
     _complete_window(led)
-    sight, _ = led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
-    })
+    sight, _ = led.record_sighting(_sighting_fields())
     led.append("mechanism", {"what": "ladder", "prevents": "truncation",
                              "applies_to": {"surfaces": ["paper"]},
                              "sightings": [sight["id"]], "status": "candidate"})
@@ -95,14 +84,107 @@ def test_resolved_contradiction_without_a_cause_fails(tmp_path):
 def test_consistent_ledger_passes(tmp_path):
     led = Ledger(tmp_path)
     _complete_window(led)
-    sight, _ = led.record_sighting({
-        "generation": 1, "window": "2026-06", "surface": "paper",
-        "source_url": "https://example.org/p", "source_kind": "paper",
-        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
-        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
-    })
+    sight, _ = led.record_sighting(_sighting_fields())
     led.append("mechanism", {"what": "ladder", "prevents": "truncation",
                              "applies_to": {"surfaces": ["paper"]},
                              "sightings": [sight["id"]], "status": "admitted"})
     verdict, findings = audit(led)
     assert verdict == "pass", findings
+
+
+# --- Fix-round pins (Q1-Q6) ----------------------------------------------
+
+def test_q1_string_generation_on_closed_window_fails(tmp_path):
+    """Q1: closed window with string generation is a finding, not a silent pass."""
+    led = Ledger(tmp_path)
+    # Poison: write a closed window whose generation is the string "1".
+    led.append("window", {
+        "generation": "1",
+        "window": "2026-06",
+        "state": "complete",
+        "date_complete": True,
+        "surfaces": {},
+        "new_mechanisms": 0,
+        "new_contradictions": 0,
+        "note": "",
+    }, record_id="w-g1-2026-06")
+    # Unreferenced sighting with int generation 1: previously missed as orphan
+    # because ("1", window) != (1, window).
+    led.append("sighting", {
+        "generation": 1, "window": "2026-06", "surface": "paper",
+        "source_url": "https://example.org/p", "source_kind": "paper",
+        "source_date": "2026-06-14", "primary": True, "span": "s", "claim": "c",
+        "collector": {"worker": "w", "model": "grok-4.5", "effort": "high"},
+    }, record_id="s-000001")
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(
+        "w-g1-2026-06" in f and "generation" in f for f in findings
+    ), findings
+
+
+def test_q2_orphan_in_partial_not_finding_complete_is(tmp_path):
+    """Q2: orphan in partial is normal; same sighting in complete is a finding."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "partial",
+                 surfaces={"paper": {"queries": ["q"], "hits": 0, "capped": False}},
+                 new_mechanisms=0, new_contradictions=0)
+    sight, _ = led.record_sighting(_sighting_fields())
+    verdict, findings = audit(led)
+    assert verdict == "pass", findings
+    assert not any("orphan" in f for f in findings)
+
+    # Same sighting becomes an orphan once the window is complete.
+    close_window(led, 1, "2026-06", "complete",
+                 surfaces={"paper": {"queries": ["q"], "hits": 1, "capped": False}},
+                 new_mechanisms=0, new_contradictions=0)
+    verdict2, findings2 = audit(led)
+    assert verdict2 == "fail"
+    assert any("orphan" in f and sight["id"] in f for f in findings2), findings2
+
+
+def test_q3_orphan_in_failed_window_is_not_a_finding(tmp_path):
+    """Q3: orphan sighting in a failed window is not a finding."""
+    led = Ledger(tmp_path)
+    open_window(led, 1, "2026-06", True)
+    close_window(led, 1, "2026-06", "failed",
+                 surfaces={"paper": {"queries": ["q"], "hits": 0, "capped": False}},
+                 new_mechanisms=0, new_contradictions=0)
+    led.record_sighting(_sighting_fields())
+    verdict, findings = audit(led)
+    assert verdict == "pass", findings
+    assert not any("orphan" in f for f in findings)
+
+
+def test_q4_sighting_with_no_window_record_fails(tmp_path):
+    """Q4: sighting whose window has no window record is a real inconsistency."""
+    led = Ledger(tmp_path)
+    # Sighting only: no open/close, no window record at all.
+    sight, _ = led.record_sighting(_sighting_fields())
+    verdict, findings = audit(led)
+    assert verdict == "fail"
+    assert any(sight["id"] in f for f in findings), findings
+    assert any("window" in f for f in findings), findings
+
+
+def test_q5_directory_where_sighting_jsonl_is_unevaluated(tmp_path):
+    """Q5: directory where sighting.jsonl should be is unevaluated, not a crash."""
+    led = Ledger(tmp_path)
+    # Put a directory where the sighting ledger file should be.
+    (tmp_path / "sighting.jsonl").mkdir()
+    verdict, findings = audit(led)
+    assert verdict == "unevaluated"
+    assert any("sighting.jsonl" in f for f in findings), findings
+
+
+def test_q6_contradictions_only_ledger_is_checked(tmp_path):
+    """Q6: ledger holding only contradictions is checked, not unevaluated."""
+    led = Ledger(tmp_path)
+    led.append("contradiction", {
+        "generation": 1, "between": ["m-000001", "m-000002"],
+        "cause": "undecided", "resolution": "split", "dug_at": 1,
+    })
+    verdict, findings = audit(led)
+    assert verdict == "fail", findings
+    assert any("cause" in f for f in findings), findings

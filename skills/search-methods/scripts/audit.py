@@ -9,36 +9,63 @@ something wrong.
 Ledger.latest raises ValueError on a non-int rev; window helpers raise on a
 non-int generation or a non-YYYY-MM window. This audit must not die on those:
 each ledger read is caught and turned into a finding that names the exception
-message. A crashed audit is not a verdict.
+message. A crashed audit is not a verdict. OSError (permission denied, or a
+directory where a jsonl file should be) is unevaluated: nothing was checked.
 """
 
 import sys
 
 from ledger import Ledger
-from window import CLOSED_STATES
+
 
 EXIT = {"pass": 0, "fail": 1, "unevaluated": 2}
 
 
-def _safe_latest(led, kind, findings):
-    """Return latest records for kind, or None if the read raised ValueError.
+def _is_int_generation(gen):
+    # bool is a subclass of int; reject it the same as any non-int.
+    return isinstance(gen, int) and not isinstance(gen, bool)
 
-    Appends a finding that names the exception message. The audit never writes,
-    so it never passes require_existing to append.
+
+def _safe_latest(led, kind, findings, os_errors):
+    """Return latest records for kind, or None if the read raised.
+
+    ValueError becomes a finding (checked-but-damaged path). OSError is
+    recorded separately so the audit can return unevaluated: a crash is not
+    one of the three verdicts, and an unreadable file means nothing was
+    checked for that kind.
     """
     try:
         return led.latest(kind)
     except ValueError as exc:
         findings.append(str(exc))
         return None
+    except OSError as exc:
+        os_errors.append(f"cannot read {led.path(kind)}: {exc}")
+        return None
+
+
+def _check_generation(rec, findings):
+    """Validate generation on a record. Report and return False if bad."""
+    gen = rec.get("generation")
+    if not _is_int_generation(gen):
+        findings.append(
+            f"record {rec.get('id')!r} has non-int generation: {gen!r}"
+        )
+        return False
+    return True
 
 
 def audit(led):
     findings = []
-    sightings = _safe_latest(led, "sighting", findings)
-    mechanisms = _safe_latest(led, "mechanism", findings)
-    contradictions = _safe_latest(led, "contradiction", findings)
-    windows = _safe_latest(led, "window", findings)
+    os_errors = []
+    sightings = _safe_latest(led, "sighting", findings, os_errors)
+    mechanisms = _safe_latest(led, "mechanism", findings, os_errors)
+    contradictions = _safe_latest(led, "contradiction", findings, os_errors)
+    windows = _safe_latest(led, "window", findings, os_errors)
+
+    # Unreadable ledger files: nothing was checked.
+    if os_errors:
+        return "unevaluated", os_errors
 
     reads = (sightings, mechanisms, contradictions, windows)
     if all(r is None for r in reads):
@@ -51,11 +78,26 @@ def audit(led):
     contradictions = contradictions if contradictions is not None else []
     windows = windows if windows is not None else []
 
-    if not sightings and not mechanisms and not windows:
+    # Contradictions count as content: a ledger holding only contradictions
+    # must still be checked, not reported empty.
+    if (not sightings and not mechanisms and not windows
+            and not contradictions):
         if findings:
             # At least one kind loaded empty, another kind is damaged: checked.
             return "fail", findings
         return "unevaluated", ["ledger is empty: nothing to check"]
+
+    # Validate generation on every record that carries one. Do not raise:
+    # a damaged ledger must survive and report.
+    for rec in sightings:
+        _check_generation(rec, findings)
+    for rec in windows:
+        _check_generation(rec, findings)
+    for rec in contradictions:
+        _check_generation(rec, findings)
+    for rec in mechanisms:
+        if "generation" in rec:
+            _check_generation(rec, findings)
 
     sighting_ids = {rec["id"] for rec in sightings}
     referenced = set()
@@ -73,13 +115,32 @@ def audit(led):
                 findings.append(
                     f"admitted mechanism {mech['id']} has empty applies_to")
 
-    closed_windows = {
-        (rec["generation"], rec["window"])
-        for rec in windows if rec["state"] in CLOSED_STATES
-    }
+    # All known (generation, window) keys from window records with a valid gen.
+    window_keys = set()
+    # Only complete windows make an unreferenced sighting a finding.
+    # partial/failed windows died before merge, so their sightings are
+    # supposed to be unattached; that is normal, not an orphan.
+    complete_keys = set()
+    for rec in windows:
+        gen = rec.get("generation")
+        if not _is_int_generation(gen):
+            continue
+        key = (gen, rec["window"])
+        window_keys.add(key)
+        if rec.get("state") == "complete":
+            complete_keys.add(key)
+
     for sight in sightings:
-        key = (sight["generation"], sight["window"])
-        if key in closed_windows and sight["id"] not in referenced:
+        gen = sight.get("generation")
+        if not _is_int_generation(gen):
+            continue
+        key = (gen, sight["window"])
+        if key not in window_keys:
+            findings.append(
+                f"sighting {sight['id']} has no window record for "
+                f"window {sight['window']!r} generation {gen}"
+            )
+        elif key in complete_keys and sight["id"] not in referenced:
             findings.append(
                 f"orphan sighting {sight['id']} in closed window {key[1]}: "
                 "no mechanism references it and it is not a reject")
