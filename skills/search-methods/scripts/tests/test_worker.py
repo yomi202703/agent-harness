@@ -1,9 +1,20 @@
 import json
 
+import pytest
+
 from worker import WorkerResult, build_command, extract_payload, run_worker
 
 SCHEMA = {"type": "object", "properties": {"status": {"type": "string"}},
           "required": ["status"]}
+
+SCHEMA_TWO = {
+    "type": "object",
+    "properties": {
+        "status": {"type": "string"},
+        "score": {"type": "number"},
+    },
+    "required": ["status", "score"],
+}
 
 
 def test_command_pins_the_model_and_effort():
@@ -87,3 +98,117 @@ def test_run_worker_returns_the_payload_on_success():
     result = run_worker("p", SCHEMA, label="acq-git", runner=runner)
     assert result.ok is True
     assert result.payload == {"status": "ok"}
+
+
+# --- Fix-round pins (W1-W10) ---
+
+
+def test_w1_empty_object_missing_required_status():
+    def runner(cmd, timeout):
+        return 0, "{}", ""
+    result = run_worker("p", SCHEMA, label="w1", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert "status" in result.error
+    assert "missing required" in result.error
+
+
+def test_w2_payload_missing_one_of_two_required_keys():
+    def runner(cmd, timeout):
+        return 0, json.dumps({"status": "ok"}), ""
+    result = run_worker("p", SCHEMA_TWO, label="w2", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert "score" in result.error
+    assert "missing required" in result.error
+
+
+def test_w3_required_keys_floor_allows_extra_keys():
+    def runner(cmd, timeout):
+        return 0, json.dumps({"status": "ok", "extra": 1, "noise": "x"}), ""
+    result = run_worker("p", SCHEMA, label="w3", runner=runner)
+    assert result.ok is True
+    assert result.payload["status"] == "ok"
+    assert result.payload["extra"] == 1
+
+
+def test_w4_envelope_error_wins_over_text_field():
+    def runner(cmd, timeout):
+        return 0, json.dumps({
+            "error": "model refused the schema",
+            "text": '{"status":"ok"}',
+            "stopReason": "EndTurn",
+        }), ""
+    result = run_worker("p", SCHEMA, label="w4", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert result.error == "model refused the schema"
+
+
+def test_w5_stop_reason_included_when_no_payload():
+    def runner(cmd, timeout):
+        return 0, json.dumps({
+            "text": "I will keep searching",
+            "stopReason": "MaxTurns",
+        }), ""
+    result = run_worker("p", SCHEMA, label="w5", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert "MaxTurns" in result.error
+    assert "unparseable" in result.error
+
+
+def test_w6_non_serialisable_schema_raises_value_error_naming_schema():
+    with pytest.raises(ValueError) as caught:
+        build_command("p", {"bad": object()}, label="w6")
+    msg = str(caught.value)
+    assert "schema" in msg
+    assert "JSON serialisable" in msg or "JSON serializable" in msg
+
+
+def test_w7_build_command_pins_boundary():
+    cmd = build_command("probe-prompt", SCHEMA, label="w7",
+                        model="grok-4.5", effort="high", max_turns=7)
+    assert cmd[cmd.index("-m") + 1] == "grok-4.5"
+    assert cmd[cmd.index("--effort") + 1] == "high"
+    assert cmd[cmd.index("--permission-mode") + 1] == "auto"
+    assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
+
+
+def test_w8_structured_output_preferred_when_text_disagrees():
+    stdout = json.dumps({
+        "text": '{"status":"from-text"}',
+        "stopReason": "EndTurn",
+        "structuredOutput": {"status": "from-structured"},
+    })
+    assert extract_payload(stdout) == {"status": "from-structured"}
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+    result = run_worker("p", SCHEMA, label="w8", runner=runner)
+    assert result.ok is True
+    assert result.payload == {"status": "from-structured"}
+
+
+def test_w9_double_encoded_text_alone_is_extracted():
+    stdout = json.dumps({
+        "text": '{"status":"ok"}',
+        "stopReason": "EndTurn",
+    })
+    assert extract_payload(stdout) == {"status": "ok"}
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+    result = run_worker("p", SCHEMA, label="w9", runner=runner)
+    assert result.ok is True
+    assert result.payload == {"status": "ok"}
+
+
+def test_w10_nonzero_exit_takes_priority_over_valid_stdout_payload():
+    def runner(cmd, timeout):
+        return 1, '{"status": "ok"}', "tool crashed"
+    result = run_worker("p", SCHEMA, label="w10", runner=runner)
+    assert result.ok is False
+    assert result.payload is None
+    assert "exit 1" in result.error
+    assert "tool crashed" in result.error

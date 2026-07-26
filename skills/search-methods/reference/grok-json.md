@@ -48,4 +48,10 @@ Findings:
 - The same schema object also appears double-encoded as a JSON string in the `text` field; `structuredOutput` is the authoritative key path.
 - A failed or truncated turn that prints only a prose narration line (no JSON) is not a successful empty result: extract_payload must return None so the caller records ok False / unparseable.
 
+stopReason:
+
+- Observed value on a successful turn: `EndTurn` only.
+- The CLI is known to end a turn early without producing structured output; when no payload can be extracted, `run_worker` includes the envelope's `stopReason` in the error string so an early stop is distinguishable from malformed output at a glance.
+- Do not whitelist acceptable stop reasons. The only measured value so far is `EndTurn`; guessing the rest would be a constant with no measurement behind it. Surface whatever the envelope carries.
+
 `worker.extract_payload` parses exactly this shape (prefer `structuredOutput`, else bare object, else last balanced JSON object scan) and falls back to scanning for the last balanced JSON object, so a future CLI change degrades to a parse failure rather than to a silently wrong payload.
