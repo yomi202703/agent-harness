@@ -25,11 +25,11 @@ When an external system conflicts with a practice written here, the default ques
 
 ## Documentation governance
 
-Working docs get separate roles; do not blur them. Four core roles below, plus optional ones a repo takes only when it needs them (bugs, sources, and the repo-local narrative role; definitions + the decisions-split and "won't do" rules in `harness/global/reference/doc-governance-detail.md`).
+Working docs get separate roles; do not blur them. Four core roles below, plus optional ones a repo takes only when it needs them (bugs, sources, and the repo-local narrative role; definitions + the decisions unit form, the decisions-split, and "won't do" rules in `harness/global/reference/doc-governance-detail.md`).
 
 - TODO = future / execution queue. Single source of truth for what is next. Two states only: Active (actionable now, ranked P0 to P2) and Deferred (blocked; each item MUST name the concrete trigger that unblocks it, e.g. "[data X arrives]", "[owner decides]"). One line per item; rationale lives in decisions, never here. Delete when done.
 - STATUS = current snapshot. Rewritten each session. Keep it short.
-- decisions = append-only ADR ledger. Why a choice was made and what happened. Never rewrite past entries. (May split per-topic once large: see the reference doc.)
+- decisions = append-only ADR ledger. Why a choice was made and what happened. Never rewrite past entries. In agent-harness, currently the only repo on the unit form, each decision is one file with fixed fields (including `unknown-then` and `retrigger`); a field that cannot be filled honestly is recorded as UNKNOWN, never guessed; relations between decisions are separate records, never nested. Full format and the freeze/adopt path: `harness/global/reference/doc-governance-detail.md`.
 - archive = frozen history. Reference only.
 
 Completed work moves from TODO to decisions; it is not left checked-off in TODO. State (Active/Deferred) is orthogonal to priority: an item can be important yet Deferred because it is blocked. A Deferred item with no concrete trigger is either Active or a "won't do" (recorded in decisions only, removed from TODO). File-mediated state/signal traces (vault TTL, gate verdicts) follow the deposit/sense/decay convention in agent-harness `docs/traces.md`; decisions ledgers and archives never decay.
