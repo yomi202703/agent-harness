@@ -25,4 +25,6 @@ belongs in the reject ledger.
 Search arXiv and the open literature for papers published inside the window on
 retrieval, enumeration, recall estimation, coverage guarantees, query expansion,
 deduplication, and screening. A paper that reports a measured limit of a search
-method is worth more than one that proposes a new one.
+method is worth more than one that proposes a new one. Cite the exact URL whose
+own text contains the span you quoted: a span taken from the full text cites the
+full-text URL, and a span from the abstract page cites the abstract page.

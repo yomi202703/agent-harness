@@ -301,3 +301,38 @@ def test_x6_envelope_without_structured_output_or_text_rejected_by_floor():
     assert "missing required" in result.error
     assert "status" in result.error
 
+
+# --- E2E pilot fix pins (F1-F4): first balanced object wins ---
+
+
+def test_f1_text_field_same_object_concatenated_twice():
+    # Pilot failure: text held the schema object repeated and concatenated so
+    # json.loads on the whole field raised and extract_payload gave up.
+    obj = {"queries": [], "hits": 0, "capped": False, "sightings": []}
+    blob = json.dumps(obj) + json.dumps(obj)
+    stdout = json.dumps({"text": blob, "stopReason": "EndTurn"})
+    assert extract_payload(stdout) == obj
+
+
+def test_f2_text_field_two_different_objects_takes_first_not_last():
+    first = {"status": "first", "hits": 1}
+    second = {"status": "second", "hits": 99}
+    blob = json.dumps(first) + json.dumps(second)
+    stdout = json.dumps({"text": blob, "stopReason": "EndTurn"})
+    assert extract_payload(stdout) == first
+    assert extract_payload(stdout) != second
+
+
+def test_f3_text_field_exactly_one_object():
+    obj = {"status": "ok", "hits": 3}
+    stdout = json.dumps({"text": json.dumps(obj), "stopReason": "EndTurn"})
+    assert extract_payload(stdout) == obj
+
+
+def test_f4_raw_stdout_fallback_takes_first_of_two():
+    first = {"status": "first"}
+    second = {"status": "second"}
+    stdout = json.dumps(first) + "\n" + json.dumps(second)
+    assert extract_payload(stdout) == first
+    assert extract_payload(stdout) != second
+

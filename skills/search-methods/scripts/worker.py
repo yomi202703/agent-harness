@@ -93,6 +93,28 @@ def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=2
     ]
 
 
+def _first_balanced_object(text):
+    """Return the first balanced JSON object in text, or None.
+
+    First beats last: when the model restates the same answer by concatenating
+    copies (or emits a second divergent object), the first is the one it
+    committed to. Taking the last would flip the answer under restatement.
+    """
+    if not text:
+        return None
+    decoder = json.JSONDecoder()
+    for index in range(len(text)):
+        if text[index] != "{":
+            continue
+        try:
+            candidate, _ = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError:
+            continue
+        if isinstance(candidate, dict):
+            return candidate
+    return None
+
+
 def extract_payload(stdout):
     """Return the schema-constrained object, or None if unparseable.
 
@@ -121,28 +143,23 @@ def extract_payload(stdout):
             try:
                 inner = json.loads(raw_text)
             except json.JSONDecodeError:
-                inner = None
+                # Concatenated restatements of the schema object make whole-
+                # field loads fail; take the first balanced object (first beats
+                # last: see _first_balanced_object).
+                inner = _first_balanced_object(raw_text)
             if isinstance(inner, dict):
                 return inner
         return None
-    decoder = json.JSONDecoder()
-    last = None
-    for index in range(len(text)):
-        if text[index] != "{":
-            continue
-        try:
-            candidate, _ = decoder.raw_decode(text[index:])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(candidate, dict):
-            last = candidate
-    if last is None:
+    # Raw stdout fallback: first balanced object (first beats last for the
+    # same restatement reason as the text-field path above).
+    first = _first_balanced_object(text)
+    if first is None:
         return None
-    structured = last.get("structuredOutput")
+    structured = first.get("structuredOutput")
     if isinstance(structured, dict):
         return structured
-    if "structuredOutput" not in last and "stopReason" not in last:
-        return last
+    if "structuredOutput" not in first and "stopReason" not in first:
+        return first
     return None
 
 

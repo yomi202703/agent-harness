@@ -101,3 +101,21 @@ def test_b8_hits_positive_with_empty_sightings_is_complete(tmp_path):
     assert result["accepted"] == []
     assert result["rejected"] == []
     assert led.read("sighting") == []
+
+
+def test_f5_acquire_passes_max_turns_60(tmp_path):
+    # Acquisition needs more turns than the worker default; pin the call site.
+    led = Ledger(tmp_path)
+    captured = {}
+
+    def runner(*args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return WorkerResult(True, {
+            "queries": [], "hits": 0, "capped": False, "sightings": [],
+        }, None, "acq")
+
+    result = acquire(led, 1, "2026-06", "git", "instructions", runner=runner,
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert captured["kwargs"].get("max_turns") == 60

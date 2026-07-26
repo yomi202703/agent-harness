@@ -67,8 +67,10 @@ def acquire(led, generation, window, surface, instructions, runner=None,
     runner = runner or run_worker
     span_checker = span_checker or default_span_check
     label = f"acq-{surface}-{window}"
+    # Acquisition searches, reads, and quotes; 25 turns was measured too few
+    # on 2026-07-26 (CLI hit max turns). Other stages stay on worker default.
     result = runner(build_prompt(surface, window, instructions), SIGHTING_SCHEMA,
-                    label=label)
+                    label=label, max_turns=60)
     if not result.ok:
         return {"state": "failed", "accepted": [], "rejected": [], "hits": 0,
                 "queries": [], "capped": False, "error": result.error}
