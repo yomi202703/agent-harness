@@ -127,8 +127,11 @@ def test_t4_require_existing_known_id_appends_rev2(tmp_path):
         require_existing=True,
     )
     assert second["id"] == first["id"]
+    assert second["id"] == "m-000001"
     assert second["rev"] == 2
+    assert first["rev"] == 1
     assert second["status"] == "admitted"
+    assert len(led.read("mechanism")) == 2
 
 
 # --- F3 / T5, T6: latest last-line-wins on equal rev ---
@@ -162,10 +165,36 @@ def test_t6_folding_across_two_ids(tmp_path):
     led.append("mechanism", {"what": "a", "n": 2}, record_id=a1["id"])
     led.append("mechanism", {"what": "b", "n": 2}, record_id=b1["id"])
     latest = led.latest("mechanism")
+    assert len(latest) == 2
     by_id = {r["id"]: r for r in latest}
-    assert set(by_id) == {a1["id"], b1["id"]}
-    assert by_id[a1["id"]]["rev"] == 2 and by_id[a1["id"]]["n"] == 2
-    assert by_id[b1["id"]]["rev"] == 2 and by_id[b1["id"]]["n"] == 2
+    assert set(by_id.keys()) == {a1["id"], b1["id"]}
+    assert by_id[a1["id"]]["rev"] == 2
+    assert by_id[a1["id"]]["n"] == 2
+    assert by_id[b1["id"]]["rev"] == 2
+    assert by_id[b1["id"]]["n"] == 2
+
+
+def test_higher_rev_beats_later_lower_rev(tmp_path):
+    """A higher rev wins even when a later line carries a lower rev."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    higher_first = {
+        "type": "mechanism", "id": "m-000001", "rev": 2,
+        "ts": "2026-01-01T00:00:00+00:00", "status": "higher",
+    }
+    lower_later = {
+        "type": "mechanism", "id": "m-000001", "rev": 1,
+        "ts": "2026-01-02T00:00:00+00:00", "status": "lower-later",
+    }
+    path.write_text(
+        json.dumps(higher_first) + "\n" + json.dumps(lower_later) + "\n",
+        encoding="utf-8",
+    )
+    latest = led.latest("mechanism")
+    assert len(latest) == 1
+    assert latest[0]["id"] == "m-000001"
+    assert latest[0]["rev"] == 2
+    assert latest[0]["status"] == "higher"
 
 
 # --- T7: accepted sighting on disk ---
@@ -332,6 +361,25 @@ def test_u6_latest_missing_rev_raises(tmp_path):
     assert "mechanism" in msg
 
 
+def test_latest_bool_rev_true_raises(tmp_path):
+    """rev True (bool) makes latest raise; bool is not accepted as int."""
+    led = Ledger(tmp_path)
+    path = tmp_path / "mechanism.jsonl"
+    path.write_text(
+        json.dumps({
+            "type": "mechanism", "id": "m-000009", "rev": True,
+            "ts": "2026-01-01T00:00:00+00:00", "what": "bool-rev",
+        }) + "\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError) as exc_info:
+        led.latest("mechanism")
+    msg = str(exc_info.value)
+    assert "m-000009" in msg
+    assert "mechanism" in msg
+    assert "True" in msg
+
+
 def test_u7_blank_window_is_rejected(tmp_path):
     """U7: a blank window is rejected with bad_field:window."""
     led = Ledger(tmp_path)
@@ -416,3 +464,50 @@ def test_u14_next_id_prefix_for_each_kind(tmp_path):
     }
     for kind, want in expected.items():
         assert led.next_id(kind) == want, kind
+
+
+# --- Round 3: H2 field matrix and fold pins ---
+
+def test_h2_source_url_non_string_is_rejected(tmp_path):
+    """source_url of a non-string is rejected with bad_field:source_url."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(source_url=123))
+    assert rec is None
+    assert rej["reason"] == "bad_field:source_url"
+    assert led.read("sighting") == []
+
+
+def test_h2_source_kind_non_string_is_rejected(tmp_path):
+    """source_kind of a non-string is rejected with bad_field:source_kind."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(source_kind=["paper"]))
+    assert rec is None
+    assert rej["reason"] == "bad_field:source_kind"
+    assert led.read("sighting") == []
+
+
+def test_h2_source_date_non_string_is_rejected(tmp_path):
+    """source_date of a non-string is rejected with bad_field:source_date."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(source_date=20260614))
+    assert rec is None
+    assert rej["reason"] == "bad_field:source_date"
+    assert led.read("sighting") == []
+
+
+def test_h2_claim_non_string_is_rejected(tmp_path):
+    """claim of a non-string is rejected with bad_field:claim."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(claim={"text": "x"}))
+    assert rec is None
+    assert rej["reason"] == "bad_field:claim"
+    assert led.read("sighting") == []
+
+
+def test_h2_collector_empty_dict_is_rejected(tmp_path):
+    """collector of {} is rejected with bad_field:collector."""
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(collector={}))
+    assert rec is None
+    assert rej["reason"] == "bad_field:collector"
+    assert led.read("sighting") == []

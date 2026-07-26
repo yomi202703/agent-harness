@@ -132,12 +132,59 @@ class Ledger:
             "payload": fields,
         })
 
+    def _safe_payload(self, fields):
+        """JSON-serialisable payload, or repr(fields) truncated to 2000 chars."""
+        try:
+            json.dumps(fields, ensure_ascii=False, sort_keys=True)
+            return fields
+        except Exception:
+            try:
+                return repr(fields)[:2000]
+            except Exception:
+                return "<unrepresentable>"
+
+    def _unhandled_reject(self, exc, fields):
+        """Write a reject for an unexpected failure at the worker-data boundary.
+
+        Reason keeps the exception type and message visible so this path never
+        quietly relabels a failure as success.
+        """
+        reason = f"unhandled:{type(exc).__name__}:{exc}"
+        payload = self._safe_payload(fields)
+        window = None
+        surface = None
+        if isinstance(fields, dict):
+            try:
+                window = fields.get("window")
+                surface = fields.get("surface")
+                json.dumps({"window": window, "surface": surface})
+            except Exception:
+                window = None
+                surface = None
+        return self.append("reject", {
+            "reason": reason,
+            "window": window,
+            "surface": surface,
+            "payload": payload,
+        })
+
     def record_sighting(self, fields):
         """Return (sighting, None) on success, (None, reject) on a bad field.
 
         A row that cannot become a sighting is written to the reject ledger with
         its reason. There is no path by which a row simply disappears.
+
+        This is the only entry that accepts worker-authored data. Any unexpected
+        exception while building or writing becomes a reject with reason
+        unhandled:<ExceptionType>:<message>; this method does not raise for any
+        input. append, latest, and read still fail loudly.
         """
+        try:
+            return self._record_sighting_body(fields)
+        except Exception as exc:
+            return None, self._unhandled_reject(exc, fields)
+
+    def _record_sighting_body(self, fields):
         for name in SIGHTING_REQUIRED:
             value = fields.get(name)
             if value is None or value == "":
