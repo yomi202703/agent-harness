@@ -11,9 +11,17 @@ worker that failed, so this script may re-launch a surface, but every attempt is
 recorded in the window's own surface record and a surface that never succeeded
 still makes the window partial.
 
+A re-walk of a partial window resumes rather than restarts: a surface whose last
+attempt in the folded prior window record is complete is not re-acquired. Its
+query counts are carried forward and its already-stored sightings are recovered
+from the ledger by generation, window and surface. Surfaces whose last attempt
+was anything else are acquired again. --restart forces a full re-acquire and
+will duplicate sightings for surfaces that already completed.
+
 Usage:
     python3 run_window.py --ledger <dir> --generation 1 --window 2026-07 \\
-        [--date-complete] [--attempts 3] [--surfaces git,x,paper] [--dry-run]
+        [--date-complete] [--attempts 3] [--surfaces git,x,paper] \\
+        [--restart] [--dry-run]
 """
 
 import argparse
@@ -29,7 +37,7 @@ from acquire import acquire  # noqa: E402
 from audit import audit  # noqa: E402
 from ledger import Ledger  # noqa: E402
 from merge import merge_sightings  # noqa: E402
-from window import close_window, open_window  # noqa: E402
+from window import close_window, open_window, window_id  # noqa: E402
 
 SURFACES_DOC = HERE.parent / "reference" / "surfaces.md"
 
@@ -44,7 +52,53 @@ def surface_instructions(surface):
     return body.split("\n## ", 1)[0].strip()
 
 
-def acquire_surface(led, generation, window, surface, attempts):
+def last_attempt_complete(surface_entry):
+    """True only when the surface's last attempt state is complete.
+
+    Earlier attempts do not count: a later failure means the surface is not done.
+    Missing or empty attempts means not complete.
+    """
+    if not isinstance(surface_entry, dict):
+        return False
+    attempts = surface_entry.get("attempts")
+    if not isinstance(attempts, list) or not attempts:
+        return False
+    last = attempts[-1]
+    if not isinstance(last, dict):
+        return False
+    return last.get("state") == "complete"
+
+
+def recover_sightings(led, generation, window, surface):
+    """Sightings already stored for this generation, window and surface."""
+    out = []
+    for rec in led.latest("sighting"):
+        if (rec.get("generation") == generation
+                and rec.get("window") == window
+                and rec.get("surface") == surface):
+            out.append(rec)
+    return out
+
+
+def prior_window_surfaces(led, generation, window):
+    """Folded prior closed window surfaces for this generation and window.
+
+    Must be read before open_window, which appends an open revision with empty
+    surfaces and would hide the prior record from latest().
+    """
+    wid = window_id(generation, window)
+    prior = next((r for r in led.latest("window") if r["id"] == wid), None)
+    if prior is None:
+        return {}
+    if prior.get("state") not in ("complete", "partial", "failed"):
+        return {}
+    surfaces = prior.get("surfaces")
+    if not isinstance(surfaces, dict):
+        return {}
+    return surfaces
+
+
+def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None):
     """Acquire one surface, re-launching a failed worker up to `attempts` times.
 
     Returns (result, attempt_log). The log goes into the window record so a
@@ -53,11 +107,12 @@ def acquire_surface(led, generation, window, surface, attempts):
     """
     if attempts < 1:
         raise ValueError(f"attempts must be at least 1, got {attempts}")
+    acquire_fn = acquire_fn or acquire
     log = []
     result = None
     instructions = surface_instructions(surface)
     for attempt in range(1, attempts + 1):
-        result = acquire(led, generation, window, surface, instructions)
+        result = acquire_fn(led, generation, window, surface, instructions)
         log.append({"attempt": attempt, "state": result["state"],
                     "error": result["error"], "accepted": len(result["accepted"]),
                     "rejected": len(result["rejected"])})
@@ -68,7 +123,7 @@ def acquire_surface(led, generation, window, surface, attempts):
     return result, log
 
 
-def main(argv=None):
+def main(argv=None, acquire_fn=None, merge_fn=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ledger", required=True)
     parser.add_argument("--generation", type=int, default=1)
@@ -77,6 +132,11 @@ def main(argv=None):
                         help="set when the window's calendar month has ended")
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--surfaces", default="git,x,paper")
+    parser.add_argument(
+        "--restart", action="store_true",
+        help="re-acquire every surface even if a prior complete attempt exists; "
+             "will duplicate sightings for surfaces that already completed",
+    )
     parser.add_argument("--dry-run", action="store_true",
                         help="print the plan and exit without launching a worker")
     args = parser.parse_args(argv)
@@ -89,18 +149,44 @@ def main(argv=None):
         print(json.dumps({"ledger": args.ledger, "generation": args.generation,
                           "window": args.window, "surfaces": surfaces,
                           "date_complete": args.date_complete,
-                          "attempts": args.attempts}, indent=2))
+                          "attempts": args.attempts,
+                          "restart": args.restart}, indent=2))
         return 0
 
+    acquire_fn = acquire_fn or acquire
+    merge_fn = merge_fn or merge_sightings
+
     led = Ledger(args.ledger)
+    # Capture prior closed surfaces before open rewrites the folded record.
+    prior_surfaces = {}
+    if not args.restart:
+        prior_surfaces = prior_window_surfaces(
+            led, args.generation, args.window)
+
     open_window(led, args.generation, args.window, args.date_complete)
 
     surface_records = {}
     accepted = []
     failed = []
     for surface in surfaces:
-        result, log = acquire_surface(led, args.generation, args.window, surface,
-                                      args.attempts)
+        prior_entry = prior_surfaces.get(surface)
+        if prior_entry is not None and last_attempt_complete(prior_entry):
+            recovered = recover_sightings(
+                led, args.generation, args.window, surface)
+            surface_records[surface] = {
+                "queries": prior_entry.get("queries", []),
+                "hits": prior_entry.get("hits", 0),
+                "capped": prior_entry.get("capped", False),
+                "attempts": prior_entry.get("attempts", []),
+                "reused": True,
+            }
+            print(f"[{surface}] reused sightings={len(recovered)}", flush=True)
+            accepted.extend(recovered)
+            continue
+
+        result, log = acquire_surface(
+            led, args.generation, args.window, surface, args.attempts,
+            acquire_fn=acquire_fn)
         surface_records[surface] = {
             "queries": result["queries"], "hits": result["hits"],
             "capped": result["capped"], "attempts": log,
@@ -121,7 +207,7 @@ def main(argv=None):
         print(f"WINDOW {args.window}: partial ({', '.join(failed)} failed)")
         return 1
 
-    merged = merge_sightings(led, args.generation, args.window, accepted)
+    merged = merge_fn(led, args.generation, args.window, accepted)
     new_mechanisms = len(merged["new_mechanisms"])
     new_contradictions = len(merged["new_contradictions"])
     close_window(led, args.generation, args.window, "complete", surface_records,
