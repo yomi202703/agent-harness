@@ -348,3 +348,128 @@ def test_l4_validate_object_list_empty_for_well_formed_list():
     fields = ("sighting_id", "verdict", "what", "prevents", "applies_to")
     assert validate_object_list(items, fields) == []
 
+
+# --- Cancelled / structuredOutputError pins (W1-W5 of task 17) ---
+# structuredOutputError is the CLI's statement that no schema-constrained
+# output was produced. Falling through to a schema-shaped placeholder in text
+# would make a cancelled run look like a worker that searched and found nothing.
+
+
+ACQUIRE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "queries": {"type": "array"},
+        "hits": {"type": "number"},
+        "capped": {"type": "boolean"},
+        "sightings": {"type": "array"},
+    },
+    "required": ["queries", "hits", "capped", "sightings"],
+}
+
+
+def test_w1_structured_output_error_is_a_failure():
+    # Envelope reports structuredOutputError; text still carries a valid
+    # schema-shaped object. That object must not be treated as an answer.
+    stdout = json.dumps({
+        "text": json.dumps({"status": "ok"}),
+        "stopReason": "Cancelled",
+        "structuredOutput": None,
+        "structuredOutputError": "model did not produce structured output",
+    })
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+
+    result = run_worker("p", SCHEMA, label="soe-w1", runner=runner)
+    assert result.ok is False
+    assert result.payload == {}
+    assert "model did not produce structured output" in result.error
+    assert "Cancelled" in result.error
+
+
+def test_w2_empty_structured_output_error_is_ignored():
+    good = {"status": "ok"}
+    for soe in ("", "   ", None):
+        stdout = json.dumps({
+            "text": json.dumps({"status": "from-text"}),
+            "stopReason": "EndTurn",
+            "structuredOutput": good,
+            "structuredOutputError": soe,
+        })
+
+        def runner(cmd, timeout, _stdout=stdout):
+            return 0, _stdout, ""
+
+        result = run_worker("p", SCHEMA, label="soe-w2", runner=runner)
+        assert result.ok is True, f"soe={soe!r} should be ignored"
+        assert result.payload == good
+
+
+def test_w3_non_string_structured_output_error_is_a_failure():
+    soe = {"code": "cancelled", "detail": "budget"}
+    stdout = json.dumps({
+        "text": json.dumps({"status": "ok"}),
+        "stopReason": "Cancelled",
+        "structuredOutput": None,
+        "structuredOutputError": soe,
+    })
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+
+    result = run_worker("p", SCHEMA, label="soe-w3", runner=runner)
+    assert result.ok is False
+    assert result.payload == {}
+    assert repr(soe) in result.error
+    assert "Cancelled" in result.error
+
+
+def test_w4_cancelled_probe_envelope_is_a_failure():
+    # Verbatim shape from the 2026-07-26 git-surface acquisition probe
+    # (/tmp/sm-git-probe.stdout). Trimmed ids/usage only; keys that matter
+    # for the gate are unchanged.
+    placeholder = (
+        '{ "queries": [], "hits": 0, "capped": false, "sightings": [] }'
+        '{ "queries": [], "hits": 0, "capped": false, "sightings": [] }'
+    )
+    stdout = json.dumps({
+        "text": placeholder,
+        "stopReason": "Cancelled",
+        "sessionId": "019f9d4f-9831-7330-bc6a-cc918eada7e2",
+        "requestId": "29c8b4c4-0961-4d02-bafa-e84fe78a8253",
+        "thought": "mid-way through reading promising issues",
+        "num_turns": 7,
+        "structuredOutput": None,
+        "structuredOutputError": "model did not produce structured output",
+    })
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+
+    result = run_worker("p", ACQUIRE_SCHEMA, label="soe-w4", runner=runner)
+    assert result.ok is False
+    assert result.payload == {}
+    assert "model did not produce structured output" in result.error
+    assert "Cancelled" in result.error
+
+
+def test_w5_structured_output_error_beats_missing_keys():
+    # Without the gate, extract_payload would return {} and the required-keys
+    # floor would report missing keys. The cancellation must win.
+    stdout = json.dumps({
+        "text": "{}",
+        "stopReason": "Cancelled",
+        "structuredOutput": None,
+        "structuredOutputError": "model did not produce structured output",
+    })
+
+    def runner(cmd, timeout):
+        return 0, stdout, ""
+
+    result = run_worker("p", SCHEMA, label="soe-w5", runner=runner)
+    assert result.ok is False
+    assert result.payload == {}
+    assert "model did not produce structured output" in result.error
+    assert "Cancelled" in result.error
+    assert "missing required" not in result.error
+

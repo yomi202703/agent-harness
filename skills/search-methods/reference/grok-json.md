@@ -55,3 +55,42 @@ stopReason:
 - Do not whitelist acceptable stop reasons. The only measured value so far is `EndTurn`; guessing the rest would be a constant with no measurement behind it. Surface whatever the envelope carries.
 
 `worker.extract_payload` parses exactly this shape (prefer `structuredOutput`, else bare object, else last balanced JSON object scan) and falls back to scanning for the last balanced JSON object, so a future CLI change degrades to a parse failure rather than to a silently wrong payload.
+
+## Second measurement: cancelled acquisition worker (2026-07-26)
+
+A 60-turn git-surface acquisition worker was probed directly on 2026-07-26.
+Command shape: the same `grok -p ... --json-schema <acquire schema>` path as
+`worker.build_command`, with `max_turns=60` on the git surface for window
+2026-07. The run was cancelled mid-turn (turn 7 of 60) after authenticating
+`gh`, running GitHub searches, and starting to read promising issues.
+
+Keys and values observed that the first (success-path) probe did not show:
+
+- `structuredOutputError`: `"model did not produce structured output"`
+- `num_turns`: `7` (partial progress against a 60-turn budget)
+- `thought`: multi-turn tool narration (auth, search, issue reads in progress)
+- `stopReason`: `Cancelled` (not only `EndTurn`)
+- `structuredOutput`: `null`
+- `text`: a schema-shaped placeholder, concatenated twice:
+
+      { "queries": [], "hits": 0, "capped": false, "sightings": [] }{ ... same ... }
+
+Finding: while `structuredOutput` is null, `text` can still hold a
+schema-shaped object that every required key of the acquire schema accepts.
+`extract_payload` would then return that placeholder and `run_worker` would
+report `ok`. A cancelled run therefore reads as a worker that searched and
+found nothing. The empty-queries gate in acquire caught this specific payload
+by luck; a placeholder with any non-empty `queries` list would have closed a
+surface on a cancelled run.
+
+That is why `structuredOutputError`, when present and non-empty, is now a
+failure in `run_worker` (before payload extraction and the required-keys
+floor): it is the CLI's own statement that no schema-constrained output was
+produced, and looking for one in `text` goes behind the CLI's back.
+
+`stopReason` is still not whitelisted. Only `EndTurn` was measured on the
+success path; this probe adds `Cancelled`, but guessing a full allow-list would
+still be a constant with no complete measurement behind it. Gate on
+`structuredOutputError` and surface whatever `stopReason` the envelope carries
+in the error string so a cancelled run is diagnosable from the ledger without
+re-running.

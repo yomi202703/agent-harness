@@ -177,6 +177,30 @@ def _parse_envelope(stdout):
     return None
 
 
+def _structured_output_error_message(envelope):
+    """Return a failure message if structuredOutputError is present, else None.
+
+    Empty, whitespace-only, or falsy non-string values are treated as absent.
+    A truthy non-string (for example a dict) counts as present and is rendered
+    with repr. The envelope's stopReason is always surfaced so a cancelled run
+    is diagnosable from the ledger; stopReason is not whitelisted (only EndTurn
+    has been measured on the success path; see reference/grok-json.md).
+    """
+    so_err = envelope.get("structuredOutputError")
+    if so_err is None:
+        return None
+    if isinstance(so_err, str):
+        if not so_err.strip():
+            return None
+        err_text = so_err
+    elif so_err:
+        err_text = repr(so_err)
+    else:
+        return None
+    stop = envelope.get("stopReason")
+    return f"structuredOutputError: {err_text} (stopReason={stop})"
+
+
 def _missing_required_keys(payload, schema):
     """Return required key names absent from payload.
 
@@ -240,6 +264,14 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
         env_error = envelope.get("error")
         if isinstance(env_error, str) and env_error.strip():
             return WorkerResult(False, None, env_error, label)
+        # structuredOutputError is the CLI's statement that no schema-
+        # constrained output was produced. Looking in text would go behind
+        # the CLI's back (a cancelled run can leave a schema-shaped
+        # placeholder there). Gate before extract_payload and the required-
+        # keys floor so the error names the cancellation, not a missing key.
+        so_error_msg = _structured_output_error_message(envelope)
+        if so_error_msg is not None:
+            return WorkerResult(False, {}, so_error_msg, label)
     payload = extract_payload(stdout)
     if payload is None:
         snippet = (stdout or "").strip()[:400]
