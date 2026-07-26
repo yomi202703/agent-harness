@@ -207,11 +207,22 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
         print(f"WINDOW {args.window}: partial ({', '.join(failed)} failed)")
         return 1
 
-    merged = merge_fn(led, args.generation, args.window, accepted)
-    new_mechanisms = len(merged["new_mechanisms"])
-    new_contradictions = len(merged["new_contradictions"])
-    close_window(led, args.generation, args.window, "complete", surface_records,
-                 new_mechanisms, new_contradictions)
+    # Merge or close raising must still close the window. An open window is the
+    # resume authority with no record of what happened; partial plus a note is
+    # the honest state when the walk got part way. Re-raise so the operator
+    # still sees the traceback and the exit code stays non-zero.
+    try:
+        merged = merge_fn(led, args.generation, args.window, accepted)
+        new_mechanisms = len(merged["new_mechanisms"])
+        new_contradictions = len(merged["new_contradictions"])
+        close_window(led, args.generation, args.window, "complete", surface_records,
+                     new_mechanisms, new_contradictions)
+    except Exception as exc:
+        close_window(led, args.generation, args.window, "partial", surface_records,
+                     None, None,
+                     note=f"{type(exc).__name__}: {exc}")
+        raise
+
     print(f"WINDOW {args.window}: complete "
           f"sightings={len(accepted)} new_mechanisms={new_mechanisms} "
           f"attached={len(merged['attached'])} "

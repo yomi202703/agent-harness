@@ -145,3 +145,155 @@ def test_b6_decision_naming_unknown_sighting_id_raises(tmp_path):
         assert "unknown" in str(exc).lower()
     else:
         raise AssertionError("a decision for an unknown sighting id must raise")
+
+
+def _new_decision(sighting_id, what="claim", prevents="miss"):
+    return {
+        "sighting_id": sighting_id, "verdict": "new", "mechanism_id": None,
+        "what": what, "prevents": prevents,
+        "applies_to": {"surfaces": ["paper"]},
+    }
+
+
+def test_j1_chunk_size_20_on_45_sightings_makes_three_worker_calls(tmp_path):
+    led = Ledger(tmp_path)
+    sights = [
+        _sighting(led, f"claim-{i}", f"span claim {i}") for i in range(45)
+    ]
+    calls = []
+
+    def runner(prompt, schema, label, **kw):
+        # Capture which sighting ids this call's prompt lists under New sightings.
+        incoming = prompt.split("New sightings:\n", 1)[1].split("\n\nRules:", 1)[0]
+        ids = []
+        for line in incoming.splitlines():
+            if "id=" not in line:
+                continue
+            # lines look like: - id='s-...' | claim=... | ...
+            part = line.split("id=", 1)[1]
+            raw = part.split(" | ", 1)[0].strip()
+            if raw.startswith("'") and raw.endswith("'"):
+                raw = raw[1:-1]
+            elif raw.startswith('"') and raw.endswith('"'):
+                raw = raw[1:-1]
+            ids.append(raw)
+        calls.append(ids)
+        return WorkerResult(
+            True,
+            {"decisions": [_new_decision(sid, what=f"w-{i}")
+                           for i, sid in enumerate(ids)]},
+            None,
+            label,
+        )
+
+    merge_sightings(led, 1, "2026-06", sights, runner=runner,
+                    panel_runner=_panel(True), chunk_size=20)
+    assert len(calls) == 3
+    assert calls[0] == [s["id"] for s in sights[0:20]]
+    assert calls[1] == [s["id"] for s in sights[20:40]]
+    assert calls[2] == [s["id"] for s in sights[40:45]]
+
+
+def test_j2_mechanism_from_chunk_one_visible_in_chunk_two_prompt(tmp_path):
+    led = Ledger(tmp_path)
+    s1 = _sighting(led, "first method", "first span")
+    s2 = _sighting(led, "second method", "second span")
+    prompts = []
+
+    def runner(prompt, schema, label, **kw):
+        prompts.append(prompt)
+        # Decide new for every sighting listed in this prompt.
+        incoming = prompt.split("New sightings:\n", 1)[1].split("\n\nRules:", 1)[0]
+        decisions = []
+        for line in incoming.splitlines():
+            if "id=" not in line:
+                continue
+            part = line.split("id=", 1)[1]
+            raw = part.split(" | ", 1)[0].strip()
+            if raw.startswith("'") and raw.endswith("'"):
+                raw = raw[1:-1]
+            decisions.append(_new_decision(raw, what=f"opened-for-{raw}"))
+        return WorkerResult(True, {"decisions": decisions}, None, label)
+
+    merge_sightings(led, 1, "2026-06", [s1, s2], runner=runner,
+                    panel_runner=_panel(True), chunk_size=1)
+    assert len(prompts) == 2
+    mechs = led.latest("mechanism")
+    assert len(mechs) >= 1
+    first_mech = mechs[0]
+    # Chunk two's prompt must list the mechanism created by chunk one.
+    assert first_mech["id"] in prompts[1]
+    assert first_mech["what"] in prompts[1]
+
+
+def test_j3_chunk_two_attaches_to_mechanism_created_in_chunk_one(tmp_path):
+    led = Ledger(tmp_path)
+    s1 = _sighting(led, "bisect over budget", "we bisect the window")
+    s2 = _sighting(led, "halve the window", "halve the window on overflow")
+    call_n = {"n": 0}
+    mech_id_holder = {"id": None}
+
+    def runner(prompt, schema, label, **kw):
+        call_n["n"] += 1
+        if call_n["n"] == 1:
+            return WorkerResult(True, {"decisions": [
+                _new_decision(s1["id"], what="bisect", prevents="truncation"),
+            ]}, None, label)
+        # Chunk two: attach to the mechanism opened by chunk one.
+        mechs = led.latest("mechanism")
+        assert mechs, "chunk one must have opened a mechanism before chunk two"
+        mech_id_holder["id"] = mechs[0]["id"]
+        return WorkerResult(True, {"decisions": [{
+            "sighting_id": s2["id"], "verdict": "same",
+            "mechanism_id": mechs[0]["id"],
+            "what": "bisect", "prevents": "truncation",
+            "applies_to": {"surfaces": ["paper"]},
+        }]}, None, label)
+
+    out = merge_sightings(led, 1, "2026-06", [s1, s2], runner=runner,
+                          panel_runner=_panel(True), chunk_size=1)
+    assert out["attached"] == [s2["id"]]
+    assert len(out["new_mechanisms"]) == 1
+    folded = {m["id"]: m for m in led.latest("mechanism")}[mech_id_holder["id"]]
+    assert sorted(folded["sightings"]) == sorted([s1["id"], s2["id"]])
+
+
+def test_j4_missing_decision_in_chunk_two_names_only_that_chunk(tmp_path):
+    led = Ledger(tmp_path)
+    s1 = _sighting(led, "one", "span one")
+    s2 = _sighting(led, "two", "span two")
+    call_n = {"n": 0}
+
+    def runner(prompt, schema, label, **kw):
+        call_n["n"] += 1
+        if call_n["n"] == 1:
+            return WorkerResult(True, {"decisions": [
+                _new_decision(s1["id"], what="one"),
+            ]}, None, label)
+        # Chunk two: empty decisions - only s2 is missing.
+        return WorkerResult(True, {"decisions": []}, None, label)
+
+    try:
+        merge_sightings(led, 1, "2026-06", [s1, s2], runner=runner,
+                        panel_runner=_panel(True), chunk_size=1)
+    except RuntimeError as exc:
+        msg = str(exc)
+        assert s2["id"] in msg
+        assert s1["id"] not in msg
+        assert "missing" in msg.lower()
+    else:
+        raise AssertionError("missing decision in chunk two must raise")
+
+
+def test_j5_chunk_size_zero_or_negative_raises_value_error(tmp_path):
+    led = Ledger(tmp_path)
+    sight = _sighting(led, "bisect", "we bisect the window")
+    for bad in (0, -1, -20):
+        try:
+            merge_sightings(led, 1, "2026-06", [sight],
+                            runner=_decision({"decisions": []}),
+                            panel_runner=_panel(True), chunk_size=bad)
+        except ValueError as exc:
+            assert "chunk_size" in str(exc)
+        else:
+            raise AssertionError(f"chunk_size={bad!r} must raise ValueError")

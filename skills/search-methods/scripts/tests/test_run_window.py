@@ -294,3 +294,49 @@ def test_g6_reused_flag_in_new_window_record(tmp_path, capsys):
     assert "reused" not in folded["surfaces"]["git"]
     out = capsys.readouterr().out
     assert "[x] reused sightings=1" in out
+
+
+def test_j6_merge_raise_closes_window_partial_and_propagates(tmp_path):
+    led = Ledger(tmp_path)
+    results = {"paper": _ok_result("paper")}
+
+    def boom_merge(led_, generation, window, sightings):
+        raise RuntimeError("merge lost 76 decisions")
+
+    raised = None
+    try:
+        main(
+            ["--ledger", str(tmp_path), "--generation", str(GEN),
+             "--window", WINDOW, "--date-complete",
+             "--surfaces", "paper"],
+            acquire_fn=_recording_acquire([], results),
+            merge_fn=boom_merge,
+        )
+    except RuntimeError as exc:
+        raised = exc
+    else:
+        raise AssertionError("merge exception must propagate")
+
+    assert "merge lost 76 decisions" in str(raised)
+    folded = _folded_window(led)
+    assert folded["state"] == "partial"
+    assert "RuntimeError" in folded["note"]
+    assert "merge lost 76 decisions" in folded["note"]
+
+
+def test_j7_successful_path_still_closes_window_complete(tmp_path):
+    led = Ledger(tmp_path)
+    results = {
+        "git": _ok_result("git"),
+        "x": _ok_result("x"),
+        "paper": _ok_result("paper"),
+    }
+    main(
+        ["--ledger", str(tmp_path), "--generation", str(GEN),
+         "--window", WINDOW, "--date-complete",
+         "--surfaces", "git,x,paper"],
+        acquire_fn=_recording_acquire([], results),
+        merge_fn=_recording_merge([]),
+    )
+    folded = _folded_window(led)
+    assert folded["state"] == "complete"
