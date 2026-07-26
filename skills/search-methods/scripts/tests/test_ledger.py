@@ -511,3 +511,32 @@ def test_h2_collector_empty_dict_is_rejected(tmp_path):
     assert rec is None
     assert rej["reason"] == "bad_field:collector"
     assert led.read("sighting") == []
+
+
+# --- Lone UTF-16 surrogate in text fields (worker json.loads escape) ---
+
+def test_lone_surrogate_span_round_trips(tmp_path):
+    """A sighting whose span contains a lone surrogate writes and reads back unchanged."""
+    lone = "\ud800"
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span=lone))
+    assert rej is None
+    assert rec is not None
+    assert rec["span"] == lone
+    rows = led.read("sighting")
+    assert len(rows) == 1
+    assert rows[0]["span"] == lone
+
+
+def test_lone_surrogate_in_invalid_row_becomes_reject(tmp_path):
+    """Same lone surrogate in an otherwise invalid row yields a reject, not an exception."""
+    lone = "\ud800"
+    led = Ledger(tmp_path)
+    rec, rej = led.record_sighting(_complete_sighting(span=lone, primary=1))
+    assert rec is None
+    assert rej is not None
+    assert rej["reason"] == "bad_field:primary"
+    assert led.read("sighting") == []
+    rejects = led.read("reject")
+    assert len(rejects) == 1
+    assert rejects[0]["payload"]["span"] == lone

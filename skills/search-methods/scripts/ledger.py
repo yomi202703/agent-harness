@@ -58,7 +58,8 @@ class Ledger:
             return []
         out = []
         for line_no, line in enumerate(
-            path.read_text(encoding="utf-8").splitlines(), start=1
+            path.read_text(encoding="utf-8", errors="surrogatepass").splitlines(),
+            start=1,
         ):
             line = line.strip()
             if line:
@@ -120,7 +121,9 @@ class Ledger:
                 "ts": datetime.now(timezone.utc).isoformat(),
             })
             line = json.dumps(rec, ensure_ascii=False, sort_keys=True)
-            with open(self.path(kind), "a", encoding="utf-8") as out:
+            with open(
+                self.path(kind), "a", encoding="utf-8", errors="surrogatepass"
+            ) as out:
                 out.write(line + "\n")
         return rec
 
