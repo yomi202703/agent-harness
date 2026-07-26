@@ -112,10 +112,96 @@ def test_f5_acquire_passes_max_turns_60(tmp_path):
         captured["args"] = args
         captured["kwargs"] = kwargs
         return WorkerResult(True, {
-            "queries": [], "hits": 0, "capped": False, "sightings": [],
+            "queries": ["q"], "hits": 0, "capped": False, "sightings": [],
         }, None, "acq")
 
     result = acquire(led, 1, "2026-06", "git", "instructions", runner=runner,
                      span_checker=lambda span, url, surface: "verified")
     assert result["state"] == "complete"
     assert captured["kwargs"].get("max_turns") == 60
+
+
+def test_n1_empty_queries_list_is_failed_not_complete(tmp_path):
+    # Worker said it searched nothing; must not look like a real empty result.
+    led = Ledger(tmp_path)
+    payload = {
+        "queries": [],
+        "hits": 0,
+        "capped": False,
+        "sightings": [],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "failed"
+    assert result["error"] == "worker reported no queries"
+    assert result["accepted"] == []
+    assert result["rejected"] == []
+    assert led.read("sighting") == []
+
+
+def test_n2_one_query_zero_sightings_is_complete(tmp_path):
+    # A search that ran and found nothing is still a real result.
+    led = Ledger(tmp_path)
+    payload = {
+        "queries": ["methodology survey"],
+        "hits": 0,
+        "capped": False,
+        "sightings": [],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert result["error"] is None
+    assert result["queries"] == ["methodology survey"]
+    assert result["hits"] == 0
+    assert result["accepted"] == []
+    assert result["rejected"] == []
+    assert led.read("sighting") == []
+
+
+def test_n3_missing_queries_key_is_failed(tmp_path):
+    led = Ledger(tmp_path)
+    payload = {
+        "hits": 0,
+        "capped": False,
+        "sightings": [],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "failed"
+    assert result["error"] == "worker reported no queries"
+    assert led.read("sighting") == []
+
+
+def test_n4_queries_as_string_is_failed(tmp_path):
+    led = Ledger(tmp_path)
+    payload = {
+        "queries": "not-a-list",
+        "hits": 0,
+        "capped": False,
+        "sightings": [],
+    }
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, payload, None, "acq"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "failed"
+    assert result["error"] == "worker reported no queries"
+    assert result["queries"] == []
+    assert led.read("sighting") == []
+
+
+def test_n5_queries_and_sightings_still_complete(tmp_path):
+    # Regression: normal success path with queries and sightings unchanged.
+    led = Ledger(tmp_path)
+    result = acquire(led, 1, "2026-06", "paper", "instructions",
+                     runner=lambda *a, **k: WorkerResult(True, GOOD, None, "acq-paper"),
+                     span_checker=lambda span, url, surface: "verified")
+    assert result["state"] == "complete"
+    assert result["error"] is None
+    assert result["queries"] == ["search technique"]
+    assert len(result["accepted"]) == 1
+    assert len(result["rejected"]) == 1
+    assert led.latest("sighting")[0]["span_check"] == "verified"

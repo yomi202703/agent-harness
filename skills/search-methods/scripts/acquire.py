@@ -76,6 +76,29 @@ def acquire(led, generation, window, surface, instructions, runner=None,
                 "queries": [], "capped": False, "error": result.error}
 
     payload = result.payload
+    # A search that ran and found nothing is a different fact from a search
+    # that never ran. Measured 2026-07-26 on window 2026-07: first walk had
+    # paper 18 queries / 63028 hits / 41 sightings and x 21 queries / 157 hits
+    # / 35 sightings; a later walk of the same window had git and paper each
+    # run ZERO queries (0 hits) and x run three queries (0 hits), yet every
+    # surface returned a well-formed payload, was recorded complete, the
+    # window closed complete, and audit passed. An empty (or absent, or
+    # non-list) queries list is the worker's own statement that it searched
+    # nothing; that must be failed so the retry loop tries again and a
+    # surface that never searches leaves the window partial. One or more
+    # queries with zero sightings stays complete: a real empty result.
+    queries = payload.get("queries")
+    if not isinstance(queries, list) or len(queries) == 0:
+        return {
+            "state": "failed",
+            "accepted": [],
+            "rejected": [],
+            "hits": 0,
+            "queries": queries if isinstance(queries, list) else [],
+            "capped": False,
+            "error": "worker reported no queries",
+        }
+
     accepted, rejected = [], []
     for row in payload.get("sightings", []):
         # A non-dict entry is neither a sighting nor a field reject; write it
@@ -107,5 +130,5 @@ def acquire(led, generation, window, surface, instructions, runner=None,
         (accepted if record else rejected).append(record or reject)
 
     return {"state": "complete", "accepted": accepted, "rejected": rejected,
-            "hits": payload.get("hits", 0), "queries": payload.get("queries", []),
+            "hits": payload.get("hits", 0), "queries": queries,
             "capped": bool(payload.get("capped")), "error": None}
