@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""ai-tone の採点層: 指摘と実際の手直しを突き合わせ、辞書の下書きを書く。
+
+    score.py run --flags flags.json --pairs pairs.json \\
+        --artifact <path> --captured-at YYYY-MM-DD [--dest DIR]
+
+3 列に分ける。
+
+- hit            指摘した文が直り、指摘した文字列が消えた → その規則は生きている
+- false_positive 指摘したのに直っていない、または直っても文字列が残った → 規則を弱めるか外す
+- miss           直ったのに指摘できなかった → 新しい規則の種。辞書が育つのはここ
+
+台帳には owner が承認するまで status="pending" で入る。承認は SKILL.md の
+手順で行い、このスクリプトは判定を確定させない。文体ではないと判定された対も
+status="rejected" として残す(捨てない)。第2段で誤検出を止める材料になる。
+"""
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+TONE_DICT = Path.home() / ".claude" / "tone-dict"
+
+LAYERS = ["語彙", "文の型", "段落の運び", "断片の粒度", "構成"]
+
+
+def score(flags, paired):
+    """指摘と対応付けから 3 列を作る。"""
+    changed_by_addr = {c["before"]["addr"]: c for c in paired["changed"]}
+    unchanged_addrs = {u["addr"] for u in paired["unchanged"]}
+    removed_addrs = {u["addr"] for u in paired["removed"]}
+
+    hit, false_positive = [], []
+    flagged_addrs = set()
+    for f in flags:
+        flagged_addrs.add(f["addr"])
+        ch = changed_by_addr.get(f["addr"])
+        if ch is not None:
+            if f["match"] in ch["after"]["text"]:
+                false_positive.append(dict(f, why="書き換わったが指摘箇所は残った"))
+            else:
+                hit.append(dict(f, after=ch["after"]["text"]))
+        elif f["addr"] in unchanged_addrs:
+            false_positive.append(dict(f, why="文が変わっていない"))
+        elif f["addr"] in removed_addrs:
+            hit.append(dict(f, after=None, why="文ごと削除された"))
+        else:
+            false_positive.append(dict(f, why="対応付け不能"))
+
+    miss = [c for c in paired["changed"]
+            if c["before"]["addr"] not in flagged_addrs]
+    return {"hit": hit, "false_positive": false_positive, "miss": miss}
+
+
+def draft_ledger(artifact, captured_at, cov, flags, paired, scored):
+    """台帳の下書き。owner が承認するまで判定欄は空(None)で置く。"""
+    pairs = []
+    for c in paired["changed"]:
+        pairs.append({
+            "before": c["before"]["text"],
+            "after": c["after"]["text"],
+            "ratio": c["ratio"],
+            "unit_kind": c["before"]["kind"],
+            "flagged": any(f["addr"] == c["before"]["addr"] for f in flags),
+            "kind": None,
+            "reason": None,
+            "layer": None,
+            "general": None,
+            "source": artifact,
+            "status": "pending",
+        })
+    return {
+        "artifact": artifact,
+        "captured_at": captured_at,
+        "coverage": cov,
+        "counts": {
+            "flags": len(flags),
+            "hit": len(scored["hit"]),
+            "false_positive": len(scored["false_positive"]),
+            "miss": len(scored["miss"]),
+            "added": len(paired["added"]),
+            "removed": len(paired["removed"]),
+        },
+        "layers_allowed": LAYERS,
+        "pairs": pairs,
+    }
+
+
+def _slug(s):
+    stem = Path(s).stem
+    return re.sub(r"[^\w\-.]+", "-", stem, flags=re.U).strip("-") or "artifact"
+
+
+def write_ledger(ledger, dest_dir=TONE_DICT):
+    """成果物ごとに 1 ファイル。既存は黙って上書きしない。"""
+    dest_dir = Path(dest_dir)
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    path = dest_dir / ("%s-%s.json" % (_slug(ledger["artifact"]),
+                                       ledger["captured_at"]))
+    if path.exists():
+        raise FileExistsError(
+            "%s は既にある。上書きは採取済みの判断を消すので拒否する。" % path)
+    path.write_text(json.dumps(ledger, ensure_ascii=False, indent=1),
+                    encoding="utf-8")
+    return path
+
+
+def cmd_run(args):
+    flags = json.loads(Path(args.flags).read_text(encoding="utf-8"))
+    paired = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
+    scored = score(flags, paired)
+    print("hit            : %d" % len(scored["hit"]))
+    print("false_positive : %d" % len(scored["false_positive"]))
+    print("miss           : %d" % len(scored["miss"]))
+    led = draft_ledger(args.artifact, args.captured_at, args.coverage,
+                       flags, paired, scored)
+    path = write_ledger(led, Path(args.dest) if args.dest else TONE_DICT)
+    print("ledger         : %s (全 pair は status=pending)" % path)
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="score flags against pairs, draft a ledger")
+    r.add_argument("--flags", required=True)
+    r.add_argument("--pairs", required=True)
+    r.add_argument("--artifact", required=True)
+    r.add_argument("--captured-at", required=True, dest="captured_at")
+    r.add_argument("--coverage", type=float, default=1.0)
+    r.add_argument("--dest", default=None)
+    r.set_defaults(func=cmd_run)
+    args = ap.parse_args()
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
