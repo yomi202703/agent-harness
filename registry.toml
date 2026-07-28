@@ -131,3 +131,10 @@ targets = ["claude", "codex"]
 [skills.x-seek]
 source = "skills/x-seek"
 targets = ["codex"]  # grok-facing root only; claude has no X search (2026-07-25)
+
+[skills.x-pulse]
+source = "skills/x-pulse"
+# codex: grok discovers /x-pulse for acquire+judgment (X search).
+# claude: not installed; right-research still finds it via repo tree inventory.
+# (same split spirit as x-seek: X work lives on the grok-facing surface.)
+targets = ["codex"]
