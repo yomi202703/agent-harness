@@ -24,7 +24,15 @@ def _ratio(a, b):
 def pair(before, after, threshold=PAIR_THRESHOLD):
     """unit 列 2 本を unchanged / changed / added / removed に分ける。
 
-    どの unit も必ずどれか 1 つに入る(消えない)。
+    保存則: 手直し前の unit はすべて unchanged / changed の before /
+    removed のいずれか 1 つに、オブジェクトとして 1 度だけ現れる。
+
+    `unchanged` に入るのは手直し前側だけであることに注意。文字列が同一なので
+    手直し後側の unit は新しい情報を持たず、後段が突き合わせるのも手直し前側の
+    addr 空間なので、載せても誰も読まない。手直し後の unit は changed の after
+    か added に現れるか、同一文として unchanged の相手に消費される。
+
+    返すのは呼び出し側の dict そのもの。複製しない。
     """
     after_by_text = {}
     for v in after:
