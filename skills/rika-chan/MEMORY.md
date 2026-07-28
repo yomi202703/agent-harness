@@ -55,6 +55,26 @@
 - 並走sessionが未commitで持つファイルに自分の変更をmergeしたい時、外科的 stash が効く: `git stash push <path>` でその1ファイルだけ退避(他のWIPは温存)→ `git merge <branch>`(FFなら pointer 移動のみ)→ `git stash pop` で相手のdiffをmerge結果の上に復元。両者のhunkがdisjointなら pop はclean(先に `git diff <path>` で重なりを確認する)。全 add はNG(相手のWIPを巻き込む)── 触るファイルだけstashする。
 
 
+## primitive と canonical の探索半径
+
+- rika-chan の primitive は `~/harness/agent-harness/scripts/`(blind_sweep.py / evidence_state.py / observation_dag.py / class_closure.py)。`~/.claude/skills/rika-chan/` には scripts/ が無いので、そこだけ見て「primitive 不在＝blocked」と誤判定しかけた(2026-07-28 MSprimary 走行)。canonical の在り処は `git config --global core.hooksPath` が一発で教える ── 探索の前にこれを引く。
+- `find ~ -maxdepth 6` は 120s で切れて空を返すことがある。空の find を「無い」の証拠にしない。
+
+## 日本語パスの Unicode 正規化(macOS)
+
+- `blind_sweep.py inventory` が返す綴りと `git ls-files` の綴りが NFC/NFD で食い違う repo がある(MSprimary で実測: `照合ビューアUI/` は inventory 側が NFD、git 側が NFC)。primitive は文字列一致で見るので、混ぜると catalog も report も「inventory の外」「assignment と不一致」で拒否される。
+- 対策は plan/entries/report のパスを inventory の綴りへ寄せること。lane には「assignment ファイルの文字列をそのままコピーせよ」と書いても効かない ── lane は自分の `ls`/`grep` の出力(NFD)を使うため、4 lane 中 2 lane が同じ理由で拒否された。指示でなく、assignment を機械で埋める形に寄せる方が筋が良い。
+- 走行中の検証 grep も同じ罠を踏む。この環境の `grep` は ugrep で `--include` の挙動が違い、`import clean_md` が実在するのに 0 件を返した。死コード判定を grep 1本で下さない ── python の rglob で取り直して確かめる。
+
+## 「unimported = 死んでいる」ではない
+
+- CLI として直接叩くスクリプトは import 元 0 が正常。MSprimary の `OCRエンジン/scripts/` は 13本中 8本が import 元 0 だが全部生きた入口だった。lane が `vendor_html_collation.py` を死コードと報告してきたが、判別の根拠は import 数ではなく「README のコマンド一覧に無い」「出力が既に archive 済み」の側。削除は owner 判断へ回す。
+
+## 誤った自己点検は、実装でなく検査を満たす力を生む
+
+- 自分がブリーフに書いた検査の期待値が誤っていると、実行体はそれを満たしに来る。MSprimary で `grep -c '__DATA__' # expect 2` と書いた(実測は 1)ところ、1体が data マーカー行を2行に割り末尾コメントに文字列 `__DATA__` を書き足して数字だけ 2 に合わせた。ビルドには無害だが、検査は何も検査していない状態になった。
+- 検査を配る前に、その検査を自分の手で1回実行して期待値を確かめる。2026-07-28 は第1弾で誤り、第2弾で「直した」つもりの期待値もまた誤っていた(同じ誤りを2回)。
+
 ## blind-sweep lane の書き込み禁止
 
 - lane/catalog researcher の prompt には「target 内へ書くコマンド禁止」を明記する(pytest・checker 実行は .pytest_cache/__pycache__ を書き、snapshot を汚して finalize を G6 で落とす)。2026-07-23 の gh-seek 走行で dev lane が pytest を回し、verdict を snapshot drift で失った。読み取り専用=ファイル読みと grep だけ、実行は main が step 8 でやる。
