@@ -18,35 +18,35 @@ description: >-
 # x-pulse
 
 A themed markdown feed of what is new or rising on X in the AI/agent lane,
-handed to the owner as one dated file. Acquisition is a **grok worker** bound by
-`scripts/acquire_prompt.md` (X search only; **never the X API**). Classification
+handed to the owner as one dated file. Acquisition is a grok worker bound by
+`scripts/acquire_prompt.md` (X search only; never the X API). Classification
 and merge are `fetch.py` / `render.py`. Judgment (themes, why-now, per-post notes)
 is the reading agent's job.
 
 ## Division of labor
 
-- **Acquire (grok):** walk AI-domain arms over a disjoint time ladder; emit one
+- Acquire (grok): walk AI-domain arms over a disjoint time ladder; emit one
   posts JSON payload. No theming. No WebSearch. No write actions on X.
-- **Classify (script):** `fetch.py run --posts <payload.json>` validates rows,
+- Classify (script): `fetch.py run --posts <payload.json>` validates rows,
   drops URL-less and below-floor posts, classifies new/riser/quiet against
   state, writes `feed.json`. Do not re-derive that by hand.
-- **Judge (you):** read every title/text in `new` + `risers`, cluster, write
+- Judge (you): read every title/text in `new` + `risers`, cluster, write
   `notes.json`. A keyword pass may PROPOSE placements; it may never DECIDE them.
-  Re-read the unclustered tail once before merge. **Japanese is mandatory** for
+  Re-read the unclustered tail once before merge. Japanese is mandatory for
   `theme`, `why_now`, and each `note` (owner-facing report). Post `text` stays
   as transcribed from X (any language).
-- **Merge (script):** `fetch.py merge notes.json` folds into the dated page with
+- Merge (script): `fetch.py merge notes.json` folds into the dated page with
   hard count conservation. Report chrome (headers, kind labels) is Japanese by
   default in `render.py`.
 
 ## Run steps
 
-1. **Acquire.** If this session has no X search, launch a grok worker and pass
+1. Acquire. If this session has no X search, launch a grok worker and pass
    `scripts/acquire_prompt.md` in prose (do not open with a slash skill name in
    headless mode). Save the worker's JSON to a path, e.g.
    `~/research/x-pulse/acquired.json`. Window default is 1 day, domain=ai arms
    as listed in the prompt.
-2. **Classify.**
+2. Classify.
 
    ```bash
    python3 scripts/fetch.py run --posts ~/research/x-pulse/acquired.json
@@ -55,10 +55,10 @@ is the reading agent's job.
    Writes `~/research/x-pulse/feed.json` and updates `state.json`. Override home
    with `X_PULSE_HOME`. Schema highlights: `new[]`, `risers[]`, each item has
    `post_id`, `url`, `handle`, `text`, `likes`, `why_now`, `factor` (risers).
-3. **Cluster (Japanese).** Read the full pool (`new` + `risers`). Aim for
+3. Cluster (Japanese). Read the full pool (`new` + `risers`). Aim for
    order-of-magnitude fewer themes than items. Write one why-now line per theme
-   and a short note per post you can ground. **All of `theme` / `why_now` /
-   `note` must be Japanese.** English notes are a bug, not a style choice.
+   and a short note per post you can ground. All of `theme` / `why_now` /
+   `note` must be Japanese. English notes are a bug, not a style choice.
    Scratchpad `notes.json`:
 
    ```json
@@ -66,7 +66,7 @@ is the reading agent's job.
                   "items": [{"post_id": "...", "note": "日本語の短いメモ"}]}]}
    ```
 
-4. **Merge.**
+4. Merge.
 
    ```bash
    python3 scripts/fetch.py merge notes.json
@@ -76,7 +76,7 @@ is the reading agent's job.
    shell is Japanese (タイトル・窓・件数・再浮上・未分類・メモ). A different feed
    on the same calendar day first moves the old page to
    `YYYY-MM-DD.superseded-HHMMSSZ.md`. Lost items are a hard error, not a gap.
-5. Tell the owner the file path and a ~10-line digest **in Japanese** (top
+5. Tell the owner the file path and a roughly 10-line digest in Japanese (top
    themes + counts). Do not paste the whole page into chat.
 
 ## The state line (verbatim, binding)
@@ -91,7 +91,7 @@ load.
 A row is a public X post that cleared the likes floor and was transcribed with a
 URL. Nothing beyond grok X search is fetched. Engagement numbers are as the
 acquire worker reported them; they are not independently verified. This is a
-digest, not an origin investigation -- use **x-seek** when the question is who
+digest, not an origin investigation -- use x-seek when the question is who
 said something first.
 
 ## Scheduling
