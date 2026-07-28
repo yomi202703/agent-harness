@@ -69,6 +69,8 @@ For every repo you recorded CLEAR, read it as a candidate: the skeleton (what is
 
 `report.py parents` batch-resolves each fork row's upstream parent via one GraphQL query per chunk (api-facts.md's graphql-batch measurement: three repos' full parent chain is near-free; measured cost in `reference/api-facts.md`'s graphql section). `render` folds passed rows by that lineage -- a fork's own row is drawn beside its named upstream, never presented as if it had no history -- sections the survivors by arm, and never lets a row vanish: a dropped repo appears under `## Dropped` with its reasons, a repo present in `recs.json` with no `vetted.json` entry at all still appears under `## Unvetted` rather than silently missing, and any arm the manifest flagged `count_drift` or `oversized_windows` gets a note on its own section saying its completeness is qualified. `screen.json` and `labels.json` are files you write by hand (a JSON list of `{"full_name", "verdict", "note"}` and `{"full_name", "label"}` objects respectively) from the screen and deep-read steps above -- `report.py` has no way to invent either.
 
+Limitation (measured, not a bug): GitHub repository search excludes forks unless the query carries `fork:true`. gh-seek's repo-search arms never add that qualifier, so the fold is usually a no-op -- "0 fork rows" / empty `parents.json` means the instrument did not look at forks, not that no derivation exists. Copy-paste derivation with no fork edge is common in AI tooling and is invisible to this fold; do not read lineage silence as independence. See `reference/api-facts.md` "repository search excludes forks by default".
+
 ## Hard lines, restated
 
 - Never execute fetched code, ever, at any verdict. `git clone` of a candidate is forbidden in every task.

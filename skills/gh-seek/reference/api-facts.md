@@ -1100,3 +1100,25 @@ for the full pick rationale and the honest caveat about `domain=none`'s much
 larger, deliberately-unrestricted volume at the same floor (3047/14 days --
 expected and acceptable, since `--domain none` is the standing A/B
 experiment path, not the routine schedule the budget target governs).
+
+## repository search excludes forks by default (measured 2026-07-29)
+
+GitHub's `/search/repositories` omits forks unless the query carries
+`fork:true` (or `fork:only`). gh-seek's topic/query arms never add that
+qualifier, so every repo-search arm returns a fork-free population by
+construction. Measured same day on a live sweep (vault
+`~/research/gh/ai-tone-lint/`): 1657 unique repos collected, 0 of them had
+`fork=true`, so `report.py parents` resolved 0 parents. Direct probe:
+
+- `topic:ai-slop` -> 213
+- `topic:ai-slop fork:true` -> 216
+- `topic:ai-slop fork:only` -> 3
+
+Consequence: report.py's fork-lineage fold is structurally inert for
+repo-search arms. "0 fork rows" means the instrument does not look at
+forks, NOT that no derivation exists. In domains where derivation happens
+by copy-paste rather than GitHub fork (one live issue tracker showed a
+repo harvesting another's patterns with no fork edge), lineage silence is
+expected and must not be read as evidence of independence. Adding
+`fork:true` would silently change the population of every future sweep;
+that is an owner call, not a silent default change.
