@@ -53,8 +53,8 @@ def segments(text):
 def _units(texts, kind, seen):
     """テキスト列を unit 列にする。同じ文字列は最初の 1 つだけ採る。
 
-    畳むのは対応付けのため。被覆率の分子はここで畳む前に数える
-    (畳んだ後で数えると、繰り返しの多いデータ表が取りこぼしに見える)。
+    畳むのは対応付けのため。被覆率の分子はここではなく `_collect` が
+    畳む前に数える。
     """
     out = []
     for t in texts:
@@ -110,6 +110,11 @@ class _Reader(HTMLParser):
 
 
 def _collect(texts, kind, seen, units, tally):
+    """段落を文に割り、被覆率の分子を数えてから unit に畳む。
+
+    数えるのは畳む前。畳んだ後で数えると、同じ値を何百回も繰り返す
+    データ表が取りこぼしに見える(実測: 実データで 0.606 が 0.140 に落ちた)。
+    """
     segs = []
     for t in texts:
         segs.extend(segments(t))
