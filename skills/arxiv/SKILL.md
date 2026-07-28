@@ -29,6 +29,64 @@ Agree the span before the first fetch; `sweep.py` refuses past one week without 
 
 Reach stops at `REACH_DAYS` (120) before the watermark, enforced in both commands: the subject is AI, and a preprint four months old is no longer what is being asked for. Sweeping a hand-picked older span instead of walking leaves the days in between unswept forever, because nothing ever revisits a window.
 
+## Author the predicates (add, never drop)
+
+The predicate set is the one stage with no mechanical check behind it, and the
+only defect the coverage proof structurally cannot see. Two measurements say the
+same thing about where it fails: on 2026-07-23 a vault lost 39 in-window
+in-scope papers, 33 of them its criterion's own default-in boundary class,
+because no arm spoke that class's vocabulary; on 2026-07-28 a hand-written
+26-predicate set for `agent-experience` returned 548 records over a month and a
+32-predicate set built by the procedure below returned 86 records the hand set
+never saw, 69 of them through three strings the hand set did not contain
+(`agent harness`, `agent trajectory`, `agent benchmark`). The criterion had
+declared measurement papers in scope and the arms had no word for measurement.
+
+So the authoring rule is the same shape as the attention rule below it. A move
+that ADDS predicates can only raise recall; wrong, it costs reading. A move that
+DROPS a candidate predicate, or routes to one path over another, can lose a
+paper invisibly. Adding moves are adopted on judgment. Dropping moves are not
+adopted until something the author does not hold can score them. Of 102 papers
+read on 2026-07-27 (`skills/search-methods/_dev/experiments/2026-07-27-adopt/`),
+61 run in this setting and 45 of those are add-only; the ten moves below are the
+folds two independent readers both made from those 45, and the eighteen they
+disagreed about are recorded there rather than here.
+
+Run the moves in this order, appending to one predicate set. Never replace the
+set a person wrote: union it. The 2026-07-28 run is the reason ── the built set
+was the narrower of the two (234 records against 548) and still contributed 86,
+so as a replacement it would have been a large loss and as an added arm it paid.
+
+- Write the answer's vocabulary, not the criterion's. Before looking at any
+  result, have the model write terms and a short pseudo-passage that a relevant
+  abstract would contain and the criterion does not use, then lift predicates
+  from that text. This is the move that produced the three strings above.
+- Say the criterion's boundary classes out loud, one arm each. A default-in
+  class names itself with its own words (benchmark, evaluation, empirical
+  study); the subject's vocabulary never reaches it.
+- Split the need into parallel sub-needs and give each its own predicate. Splitting
+  the NEED is not the same as conjoining terms inside one predicate, which the
+  form rules already forbid.
+- Do not decompose at the first stage. Take a multi-condition criterion whole in
+  the first predicates and let the conditions separate in triage, not in the query.
+- Read what came back and name what is missing in a typed way, then turn that
+  phrase into the next predicate. "Broaden" is not a phrase; "no arm says
+  evaluation" is.
+- Keep a note of the titles already returned and feed it to the next round's
+  authoring rather than re-deriving from the criterion each time.
+- Grade the returned titles against the criterion and let the high-graded ones,
+  not the criterion, supply the next round's vocabulary.
+- Score whether each round moved you closer, and extend the direction that moved.
+  A round that adds nothing new is the signal to change move, not to repeat.
+- Resolve pronouns and ellipsis before issuing. Anything carried over from an
+  earlier turn or an earlier round has to stand alone inside the predicate.
+- When the need names attributes (a venue, a year band, an artifact type), turn
+  each attribute into its own arm rather than conjoining it into an existing one.
+
+A round that returns nothing new twice is the stop condition, not a fixed count.
+`triage.py terms` and `crosscheck.py` are the mechanical halves of two of these
+moves and run against the corpus rather than the model; prefer them where they apply.
+
 ## Enumerate (never rank)
 A top-N sweep has `recall ~= N/total` and no other lever; total hits is the only design variable. The date axis sheds count without shedding coverage; a semantic term sheds both. Absence is claimable from `total == returned` over a partition whose leaves sum to their parent, never from "not in the top N".
 
