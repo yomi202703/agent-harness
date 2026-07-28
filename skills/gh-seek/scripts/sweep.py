@@ -114,6 +114,13 @@ PAGE = 100
 MAX_PAGES = 10       # page 11 always 422s past this per-page size, measured
 GH_EPOCH = "2008-01-01"   # GitHub's public launch; no repo predates this
 
+# Must match mine.FIELD_QUALIFIER byte-for-byte. mine.py's approval sheet
+# probes kind:query arms with this qualifier; walking without it describes a
+# different population (measured 2026-07-29: multi-word CJK query arms can
+# show non-zero on the sheet and total_count 0 on the walk). See
+# _dev/decisions.md "query-arm field-qualifier mismatch".
+FIELD_QUALIFIER = "in:name,description,readme"
+
 # Spacing between requests against the two search buckets api-facts.md
 # measures (`rate limits`): search=30/min, code_search=10/min. 2s and 7s
 # leave headroom under 30/min and 10/min respectively.
@@ -226,7 +233,8 @@ def base_query_for_arm(arm):
     if kind == "topic":
         return f"topic:{value}"
     if kind == "query":
-        return value
+        # Same population as mine._live_total_count for kind=query.
+        return f"{value} {FIELD_QUALIFIER}"
     raise ValueError(f"base_query_for_arm does not handle kind={kind!r} "
                       "(code arms are walked by walk_code_arm, not this)")
 
