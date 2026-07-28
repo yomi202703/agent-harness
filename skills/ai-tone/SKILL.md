@@ -27,6 +27,23 @@ description: >-
 hallmark を経由しない成果物(markdown の報告書、work-report の本文)は直接ここに来る。
 会話の出力は対象外。
 
+## 置き場と実行位置(手順に入る前に固定する)
+
+作業の中間物と辞書は別の場所に置く。混ぜると辞書の「成果物ごとに 1 ファイル」が壊れる。
+
+- 中間物(`before.json` / `after.json` / `flags.json` / `pairs.json`): 
+  `~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>/`。以下これを `<vault>` と書く。
+  gh-seek が `~/research/gh/<topic>/` を使うのと同じ形。
+- 辞書(台帳): `~/.claude/tone-dict/`。`score.py` が既定でここに書く。中間物は置かない。
+
+中間物にも成果物の実文が入る。辞書と同じ扱いにする ── git 追跡下に置かず、外に出さない。
+
+コマンドはすべて **この skill のパッケージ直下** から実行する。`scripts/` は相対で、
+repo 直下から走らせると別の `scripts/` を指してしまう。
+
+    cd ~/.claude/skills/ai-tone        # 導入済みの場合
+    cd <agent-harness>/skills/ai-tone  # repo で作業している場合
+
 ## 手順
 
 ### 1. 生成直後に控える
@@ -86,7 +103,21 @@ pair は辞書として使わない。黙って confirmed にする経路を作�
 
 - 控えが無い: 差分は取れない。取れないと言って終わる。現物から手直しを推測しない。
 - 構成ごと作り直された: `pair.py` の changed がほぼ空で added/removed が大量になる。
-  無理に対を作らず「再構成のため差分採取不能」と台帳に記録して終わる。
+  この時は `score.py` を走らせない(空に近い台帳を辞書に置くと、採れなかったのか
+  何も直されなかったのかが後から区別できなくなる)。代わりに `<vault>/uncapturable.json`
+  に次の形だけを書いて終わる。辞書(`~/.claude/tone-dict/`)には何も置かない。
+
+      {
+        "artifact": "<成果物のパス>",
+        "captured_at": "<YYYY-MM-DD>",
+        "coverage": <被覆率>,
+        "status": "uncapturable",
+        "reason": "restructured",
+        "counts": {"changed": N, "added": N, "removed": N, "unchanged": N}
+      }
+
+  形をここで固定するのは、「記録して終わる」とだけ書くと読み手が独自の schema を
+  作ってしまうため。データを捏造しないための skill が、記録の形を捏造させては筋が通らない。
 - owner がセッション外で直してそのまま渡した: 控えが残っていれば後から突き合わせられる。
   だから控えは消さない。手順 4 は成果物を渡した後でも走る。
 
