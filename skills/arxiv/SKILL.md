@@ -83,6 +83,29 @@ so as a replacement it would have been a large loss and as an added arm it paid.
 - When the need names attributes (a venue, a year band, an artifact type), turn
   each attribute into its own arm rather than conjoining it into an existing one.
 
+    python3 scripts/armcheck.py <vault> --predicates preds.json [--explain] [--force "<reason>"]
+
+Run it before the sweep and do not sweep on exit 1. It refuses a predicate set
+that carries no word for something the vault DECLARED in scope: every `- slug:`
+line under `## aspects`, and every `## criterion` paragraph declaring a boundary
+class. An item's words are its own content words minus the subject's, so a set
+that merely names the subject no longer clears every class ── the first version
+of this gate passed all seven items on `agent-experience`, all seven on the word
+`agent`, which is the same as no gate. An item left with no word of its own is
+reported `undecidable` and fails: the gate says it cannot speak rather than
+passing the item quietly.
+
+What it sees is ABSENCE of a class's vocabulary, never thinness, because one
+matching word clears an item and no threshold above one can be set here without
+tuning it against the case it is meant to catch. It prints the matching word for
+that reason. On `agent-experience` 2026-07-28 the hand-written set cleared
+"Boundary class 1, measurement papers" on `analysis`, from an arm reading
+`failure analysis`, which is the narrow reading that criterion's own text
+rejects; the built set cleared it on `benchmark`, and 26 of the 86 records it
+found that the hand set never saw came through that arm. Both read "covered".
+Read the word. `--force "<reason>"` exits 0 and prints the reason, so an
+override is recorded rather than silent.
+
 A round that returns nothing new twice is the stop condition, not a fixed count.
 `triage.py terms` and `crosscheck.py` are the mechanical halves of two of these
 moves and run against the corpus rather than the model; prefer them where they apply.
