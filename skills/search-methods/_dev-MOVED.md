@@ -1,6 +1,6 @@
 # `_dev/` は移動しました
 
-2026-07-29 に `~/Projects/search-methods/` へ移しました。1.5G あり、その 1.4G は
+2026-07-29 に `~/Projects/query-construction/` へ移しました。1.5G あり、その 1.4G は
 再取得できる corpus(CLEF-TAR の clone と cs.IR の goldset)でした。
 
 向こうにあるもの: 実験の一次出力、goldset、CLEF-TAR、2026-07 の walk の ledger、
