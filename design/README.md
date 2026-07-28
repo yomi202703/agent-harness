@@ -44,6 +44,8 @@ extraction from ivy: `docs/decisions/2026-07-18-visual-design-reference.md` and
 - `predelivery.py` - ONE COMMAND to run before handing a view back. Runs the mechanical
   gates, prints the ledger lines that no script can decide, and tells you how to run the
   perceptual gate. Start here.
+- `check_linebreaks.js` - 和文が語の途中で折れていないかをブラウザ上で数える。目視では気づけない
+  種類の欠陥なので、読ませる面を出す前に数で見る(既定の行分割は仮名漢字のどこでも折る)。
 - `validate_svg.py` - SVG well-formedness gate.
 
 ## How to use

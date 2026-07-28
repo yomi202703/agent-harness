@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<!--
+  search-methods-journey.html - where the query-construction journey actually stands.
+  Built from design/templates/editorial.html, editorial register from design/registers.css.
+  Form (design/forms.md): serial chain with magnitude-encoded containers for the attrition,
+  sorted bars for the arm comparison. Every number re-read from its primary file, not from
+  the session's own earlier reports; three figures in those reports were wrong and are
+  corrected here.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>検索クエリの作り方を測る旅 ── 到達点</title>
+<style>
+:root{
+  /* editorial register (design/registers.css): warm grey ground, cool green accent */
+  --ink:#1f1d1a; --muted:#5f5a53; --faint:#8d867c;
+  --bg:#eae8e4; --card:#f7f6f3; --line:#d2cec7; --paper:#fff;
+  --panel:rgba(110,100,85,.08);
+  --accent:#2f6b4f; --accent-fill:#1f5f4b; --ok:#16a34a; --warn:#b45309; --danger:#b91c1c;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:15px;line-height:1.75;margin:0;-webkit-font-smoothing:antialiased}
+h1{font-size:28px;font-weight:700;line-height:1.35;letter-spacing:-.3px;margin:0 0 10px}
+h2{font-size:16px;font-weight:700;line-height:1.4;margin:0}
+h3{font-size:14.5px;font-weight:700;line-height:1.5;margin:22px 0 4px}
+p{font-size:15px;margin:.5em 0}
+code{font-family:var(--mono);font-size:12.5px;color:inherit}
+a{color:var(--accent)}
+table{border-collapse:collapse;font-size:13.5px;width:100%}
+th,td{border:0;border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{font-weight:700;color:var(--muted);font-size:12.5px;border-bottom:2px solid var(--ink)}
+td.n{font-family:var(--mono);white-space:nowrap;text-align:right}
+tbody th{font-weight:700;color:var(--ink);background:var(--panel);border-bottom:1px solid var(--line);font-size:13px}
+
+.kicker{font-size:12.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+.lead{font-size:17.5px;line-height:1.65;margin:.4em 0}
+hr.rule{border:0;height:1px;background:var(--line);margin:28px 0}
+.sec{margin:46px 0 12px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.note{font-size:13px;color:var(--muted);line-height:1.7;margin:8px 0}
+
+/* the focal instrument: each stage's WIDTH is its surviving count.
+   Position and size carry the real quantity; nothing here is a connector. */
+.chain{margin:20px 0 6px}
+/* fill + a gutter rule, deliberately NO full frame: the stages are the one region
+   whose grouping is carried by width, and an identical box on each would cancel it.
+   The peer tiles further down keep the drawn border instead.
+   The stagger is not decoration. A blind perception pass read the shrinking widths
+   alone as a RANKED LIST rather than a sequence, merging this region with the sorted
+   bars below it. Stepping each stage in makes the region a staircase, which the sorted
+   bars are not, so the two stop reading as one stack at a glance. */
+.chain .stage{background:var(--panel);border:0;border-left:3px solid var(--line);
+  border-radius:0 8px 8px 0;padding:10px 16px;margin-bottom:7px;min-width:170px}
+.chain .stage:nth-child(2){margin-left:2.5%}
+.chain .stage:nth-child(3){margin-left:5%}
+.chain .stage:nth-child(4){margin-left:7.5%}
+.chain .stage:nth-child(5){margin-left:10%}
+.chain .stage.focus{border-left-color:var(--accent);background:rgba(47,107,79,.09)}
+.chain .v{font-family:var(--mono);font-size:22px;font-weight:800;line-height:1.1}
+.chain .stage.focus .v{color:var(--accent)}
+.chain .l{font-size:13px;color:var(--muted);line-height:1.6;margin-top:2px}
+.chain .stage.focus .l{color:var(--ink)}
+
+/* sorted bars: value and magnitude in the same cell */
+.bars{margin:18px 0 4px;font-size:13.5px}
+.bars .row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) 4.6em;gap:12px;align-items:center;padding:5px 0;
+  border-bottom:1px solid var(--line)}
+.bars .k{min-width:0;overflow-wrap:anywhere}
+.bars .k .sub{display:block;font-size:12.5px;color:var(--muted)}
+.bars .track{min-width:0;height:16px;background:var(--panel);border-radius:3px}
+.bars .fill{height:100%;background:var(--muted);border-radius:3px}
+.bars .row.top .fill{background:var(--accent)}
+.bars .q{font-family:var(--mono);text-align:right;white-space:nowrap}
+
+.tiles{display:flex;flex-wrap:wrap;gap:14px;margin:16px 0}
+.tile{flex:1;min-width:190px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 18px}
+.tile .h{font-size:14.5px;font-weight:700;line-height:1.5}
+.tile .d{font-size:13px;color:var(--muted);margin-top:3px;line-height:1.65}
+.live{display:inline-block;font-size:12.5px;font-family:var(--mono);color:var(--warn);border:1px solid var(--warn);
+  border-radius:4px;padding:0 5px;margin-right:6px;vertical-align:1px}
+
+/* appendix: a reference region, so the leading column carries the entry point
+   (fill + heavier ink) and the body cell stays quiet. Horizontal rules only. */
+.sheet table th a{color:var(--ink);text-decoration:none;font-family:var(--mono)}
+.sheet table th a:hover,.sheet table th a:focus-visible{color:var(--accent);text-decoration:underline}
+th .mk{display:block;font-size:12.5px;font-weight:400;color:var(--muted);font-family:inherit;margin-top:1px}
+td .ti{display:block;font-size:13.5px;line-height:1.55}
+td .wy{display:block;font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:3px}
+td .chip{display:inline-block;font-size:12.5px;color:var(--accent);border:1px solid var(--line);
+  border-radius:4px;padding:0 5px;margin-right:5px;white-space:nowrap}
+tbody th{width:9.5em;white-space:nowrap;vertical-align:top}
+@media (max-width:720px){tbody th{width:auto;white-space:normal}}
+
+.sheet{max-width:900px;margin:36px auto 80px;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:52px 64px 56px;box-shadow:0 1px 2px rgba(31,29,26,.05)}
+@media (max-width:720px){
+  .sheet{margin:0;border-radius:0;padding:28px 20px}
+  h1{font-size:23px;overflow-wrap:anywhere}
+  .bars .row{grid-template-columns:minmax(0,1fr) 4.6em;row-gap:4px}
+  .bars .track{grid-column:1 / -1}
+}
+@media print{body{background:var(--paper)}.sheet{margin:0;border:0;box-shadow:none;padding:0}}
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <p class="kicker">検証レポート ── 2026-07-27</p>
+  <h1>検索クエリの作り方を測る旅 ── 到達点</h1>
+  <p class="lead">要旨だけで「対象」と貼った108本のうち、本文が取れた102本を読み直したら61本が対象ではなかった。
+  的を41本に絞り直しても上位2つの腕は上位2つのままで、検索の測定そのものは生きている。壊れていたのは、
+  何を見つけたことになっていたかの方だった。</p>
+
+  <hr class="rule">
+
+  <div class="sec"><h2>生き残ったもの</h2></div>
+  <p>cs.IR の2026年4月から6月を、意味語をひとつも使わずに全数列挙した。
+  <code>cat:cs.IR AND submittedDate:[...]</code> だけなので、どのモデルの語彙にも縛られない。
+  1391本を数え、<code>total == returned</code> が閉じたことを manifest に記録してある。
+  そこから先が下の鎖で、各段の<strong>幅がそのまま生存数</strong>になっている。</p>
+
+  <div class="chain">
+    <div class="stage" style="width:100%">
+      <div class="v">108</div>
+      <div class="l">要旨だけを読んで「対象」と貼った(1391本中。3判定の全員一致は66本)</div>
+    </div>
+    <div class="stage" style="width:94.4%">
+      <div class="v">102</div>
+      <div class="l">arxiv に HTML 版があり本文を取得できた。残り6本は読めていない</div>
+    </div>
+    <div class="stage focus" style="width:38.0%">
+      <div class="v">41</div>
+      <div class="l">本文を12体の grok に読ませて、対象のまま残った。61本が反転</div>
+    </div>
+    <div class="stage" style="width:28.7%">
+      <div class="v">31</div>
+      <div class="l">この環境で実行できる(部品をひとつ落とせば動く16本を含む)</div>
+    </div>
+    <div class="stage" style="width:13.9%">
+      <div class="v">15</div>
+      <div class="l">何も落とさずそのまま実行できる</div>
+    </div>
+  </div>
+  <p class="note">幅の基準は108本。段の順序は実際の順序(列挙 → 判定 → 取得 → 読解 → 実行可否)であり、
+  並列ではない。3判定の全員一致だった66本のうち、本文を読んで残ったのは32本(48%)。</p>
+
+  <div class="sec"><h2>反転の中身</h2></div>
+  <p>反転した論文は、要旨がクエリ手法を約束していて、本文が別のことをしているものだった。
+  SelRoute はクエリの型を分類して経路を振り分けるだけで、クエリ文字列には触れない。
+  関連フィードバックの論文は ViT 特徴量の上で SVM を訓練していた。
+  ルータ論文は TF-IDF 分類器でクエリ型を予測していた。</p>
+  <p>反証側の grok が、反転した61本から12本を独立に読み直して、1本も差し戻していない。
+  一方で、対象のまま残った41本については、実行可能かどうかの再判定は3体が別途かけているものの、
+  対象かどうかの判定を second reader が見直したことは一度もない。反転は片側しか検算していない。</p>
+
+  <div class="sec"><h2>腕ごとの到達</h2></div>
+  <p>検証済みの41本を的にした到達率。右端は投げた述語の数。</p>
+
+  <div class="bars">
+    <div class="row top">
+      <div class="k">語句述語<span class="sub">2語の引用句を並べる</span></div>
+      <div class="track"><div class="fill" style="width:85.4%"></div></div>
+      <div class="q">35 / 41<br><span style="color:var(--muted)">366本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">裸語の連言<span class="sub">arxiv skill 非準拠(<code>abs:</code> 単独・上限あり)</span></div>
+      <div class="track"><div class="fill" style="width:80.5%"></div></div>
+      <div class="q">33 / 41<br><span style="color:var(--muted)">54本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">LogicalRAG 由来<span class="sub">LLM に boolean 式を書かせ、返りを見て書き直させる</span></div>
+      <div class="track"><div class="fill" style="width:58.5%"></div></div>
+      <div class="q">24 / 41<br><span style="color:var(--muted)">19本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">facet 分解<span class="sub">需要を面に割り、面ごとに述語を立てる</span></div>
+      <div class="track"><div class="fill" style="width:31.7%"></div></div>
+      <div class="q">13 / 41<br><span style="color:var(--muted)">28本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">公平化した書き換え腕<span class="sub">置換・連結・和・4語まとめ・1語ずつ、全部同じ</span></div>
+      <div class="track"><div class="fill" style="width:24.4%"></div></div>
+      <div class="q">10 / 41<br><span style="color:var(--muted)">5..34本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">HyDE 由来<span class="sub">仮想文書を書かせてから引く</span></div>
+      <div class="track"><div class="fill" style="width:14.6%"></div></div>
+      <div class="q">6 / 41<br><span style="color:var(--muted)">26本</span></div>
+    </div>
+    <div class="row">
+      <div class="k">需要の文章そのまま<span class="sub">平均4.8語の記述的な句</span></div>
+      <div class="track"><div class="fill" style="width:0%"></div></div>
+      <div class="q">0 / 41<br><span style="color:var(--muted)">16本</span></div>
+    </div>
+  </div>
+  <p class="note">LogicalRAG 由来の腕は19述語で24本に届いている。語句述語は366本かけて35本なので、
+  述語を数で押すより論文の手順をそのまま移植する方が安い可能性がある(未検証)。
+  ただし述語あたりの命中数では、5述語で10本を返した公平化腕の方が上になる。この指標だけで腕は選べない。
+  上位2つの順序も的によって入れ替わる: 要旨の108本を的にすると連言が85本で語句の82本を上回り、
+  本文検証済みの41本を的にすると語句の35本が連言の33本を上回る。</p>
+
+  <div class="sec"><h2>論文同士の対立は、この索引には存在しなかった</h2></div>
+  <p>本文から取り出した41本の手順に、包含・合成・衝突の3つのレンズを当てると77件の関係が引けた。
+  供給する34件、衝突する23件、見解が割れる10件、取引がある5件、入れ子4件、包含1件。
+  包含レンズだけは41本中39本を「どれの特殊ケースでもない」と返している。
+  何の関係も持たない論文は41本中1本だけなので、手法同士は繋がってはいるが、言い換えではない。
+  そのうち3本の対立を A/B にした。元の要求を書き換えで置換するか、連結して1本の文字列にするか、
+  並列の信号として持つか。</p>
+  <p>語彙をひとつの在庫に固定し、<code>AND</code> を使わず、上限をかけずに走らせると、
+  書き換え側の語を含む腕は<strong>すべて同一の10本</strong>を返した。束ね方を変えても、
+  1述語に4語まとめても1語ずつにしても、返る集合は1ビットも変わらない。
+  boolean 索引では <code>(A OR B)</code> と、A と B を別々に投げた和が同じ集合だからである。</p>
+  <p>論文が争っているのは密検索の話だった。埋め込みを作る前に条件を混ぜるかどうかで結果が変わる世界の議論を、
+  語句索引に持ち込むと争点そのものが消える。検索機構を確かめずに文献の推奨を適用すると、無意味になるか反転する。</p>
+
+  <h3>効いていたのは語彙だけだった</h3>
+  <p>在庫34語のうち、何かを返したのは6語。的の論文を返したのは4語。</p>
+  <table>
+    <thead><tr><th>句</th><th class="n">返した件数</th><th class="n">うち的の論文</th></tr></thead>
+    <tbody>
+      <tr><th>query expansion</th><td class="n">15</td><td class="n">5</td></tr>
+      <tr><th>query reformulation</th><td class="n">9</td><td class="n">4</td></tr>
+      <tr><th>query formulation</th><td class="n">8</td><td class="n">1</td></tr>
+      <tr><th>vocabulary mismatch</th><td class="n">8</td><td class="n">1</td></tr>
+      <tr><th>interactive information retrieval</th><td class="n">1</td><td class="n">0</td></tr>
+      <tr><th>lexical gap detection</th><td class="n">1</td><td class="n">0</td></tr>
+      <tr><th>残り28語</th><td class="n">0</td><td class="n">0</td></tr>
+    </tbody>
+  </table>
+  <p class="note">ただし需要側の句は平均4.8語、書き換え側は2.9語。文体の差なのか長さの差なのかは、
+  この実験では分離できていない。正直に言えるのは、散文の需要から持ってきた長い記述句は語句索引で何も見つけない、ということだけ。</p>
+
+  <div class="sec"><h2>私が間違えて、反証側が見つけたもの</h2></div>
+  <p>この旅で確定した誤りは4件あり、4件とも見つけたのは私ではなく反証用に立てた agent だった。
+  順序のある系列ではないので、並べて置く。</p>
+  <div class="tiles">
+    <div class="tile">
+      <div class="h">統合段の原因仮説</div>
+      <div class="d">畳めていない原因を merge.py の chunk 内スナップショットだと書いた。
+      検証2体が独立に、3組の同一ペアのうち同一 chunk は1組だけだと示した。</div>
+    </div>
+    <div class="tile">
+      <div class="h">枠組みを変えると広がる</div>
+      <div class="d">語彙は2.5倍になったのに、文書レベルでは 18.6% 対 31.0% で逆に狭くなっていた。
+      78クエリ中44クエリが0件。arxiv が索引していない語彙に agent を送っていた。</div>
+    </div>
+    <div class="tile">
+      <div class="h">最初の衝突 A/B</div>
+      <div class="d">負ける側の腕にだけ「2語を <code>AND</code> で入れろ」と私が指示していた。
+      0件率は論文の立場ではなく私の指示文に追随していた。設計を反証側に書き直させた。</div>
+    </div>
+    <div class="tile">
+      <div class="h">「41本中4本しか使えない」</div>
+      <div class="d">Lucene の名前が出ただけで基盤必須と判定するなど、基準が一貫していなかった。
+      一度だけ定義して一律に当て直すと15本 + 16本。</div>
+    </div>
+  </div>
+  <p class="note">同じ形の失敗が3回起きている。測る道具を、答えが決まる形で私が作ってしまう。
+  正解集合を凍結するだけでは足りず、道具を作る側が何を見てよいかまで凍結しないと防げない。</p>
+
+  <div class="sec"><h2>まだ測っていないもの</h2></div>
+  <p>要旨で「対象外」と貼った1283本は、誰も読んでいない。反転が対象側で6割起きたなら、
+  逆向きにも起きているとみるのが自然で、その場合は正解集合そのものが小さすぎる。
+  今週の到達率はすべて<strong>上限側の見積もり</strong>として読む必要がある。</p>
+  <p>今日走っているのは2件。</p>
+  <div class="tiles">
+    <div class="tile">
+      <div class="h"><span class="live">実行中</span>準拠形の連言</div>
+      <div class="d">「語句の形が天井」という記録は、skill が禁じる <code>abs:</code> 単独かつ上限つきで測ったもの。
+      語彙は同じまま <code>((ti:X OR abs:X) AND (ti:Y OR abs:Y))</code> に機械的に書き換えて測り直している。</div>
+    </div>
+    <div class="tile">
+      <div class="h"><span class="live">実行中</span>他人の的での検証</div>
+      <div class="d">arxiv skill が自分で記録した39本の取りこぼしを的にする。別の基準、別の期間、私が作った的ではない。
+      腕は vault 自身のファイルからの機械生成で、形と語彙を分離してある。</div>
+    </div>
+  </div>
+
+  <!-- APPENDIX:BEGIN generated by skills/search-methods/_dev/experiments/2026-07-27-adopt/build_appendix.py -->
+<div class="sec"><h2>論文一覧</h2></div>
+<p>要旨だけで「対象」と貼った108本すべて。「全員一致」は3判定が揃って対象と言った66本の印で、本文を読んだ後もその印はそのまま残してある。リンクは arxiv の要旨ページ。</p>
+<h3>本文を読んで対象のまま残った 41 本</h3>
+<p class="note">説明はその論文が実際に指示している手順で、要旨からではなく本文から取ってある。</p>
+<table><tbody>
+<tr><th><a href="https://arxiv.org/abs/2604.01417">2604.01417</a> <span class="mk">全員一致</span></th><td><span class="ti">ReFormeR: Learning and Applying Explicit Query Reformulation Patterns</span><span class="wy"><span class="chip">そのまま実行できる</span> ReFormeR: from query–stronger-reformulation pairs, elicit and consolidate a library of reformulation patterns via LLM; train a context-aware pattern selector on those induced labels given query + top-k retrieval context; at inference select a pattern, generate a pattern-constrained reformulation, concatenate with original query as hybrid retrieval string.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.04593">2604.04593</a> <span class="mk">全員一致</span></th><td><span class="ti">Ruling Out to Rule In: Contrastive Hypothesis Retrieval for Medical Question Answering</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Contrastive Hypothesis Retrieval (CHR): with one LLM call generate a target hypothesis H+ (likely correct diagnosis) and a mimic hypothesis H- (most plausible incorrect alternative); score each document as cos(d,H+) - lambda*cos(d,H-) (equivalently retrieve with shifted query vector e(H+)-lambda*e(H-)); return top-k for answer generation. Requires dense document embeddings/index.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.07201">2604.07201</a> <span class="mk">全員一致</span></th><td><span class="ti">BRIDGE: Multimodal-to-Text Retrieval via Reinforcement-Learned Query Alignment</span><span class="wy"><span class="chip">ここでは実行できない</span> Caption the query image with GPT-4o, concatenate caption with the text question, then train FORGE (Qwen2.5-7B) via GRPO with a retrieval reward so it rewrites that noisy multimodal input into a compact search string (&lt;=200 words); at inference FORGE emits the aligned query which LENS (or any text retriever) embeds for retrieval. Requires RL training against a retriever with relevant-document labels/hard negatives.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.07220">2604.07220</a> <span class="mk">全員一致</span></th><td><span class="ti">HIVE: Query, Hypothesize, Verify An LLM Framework for Multimodal Reasoning-Intensive Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Caption the query image; retrieve top-k with a base retriever; prompt an LLM with the original multimodal query plus those candidates to synthesize a compensatory query that states visual/logical gaps; re-retrieve a larger candidate set with that refined query; LLM-verify and rerank the union of both candidate sets. Needs a live retriever over the corpus (no extra training).</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.08952">2604.08952</a></th><td><span class="ti">MAB-DQA: Addressing Query Aspect Importance in Document Question Answering with Multi-Armed Bandits</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> VLM rewrites the user query and decomposes it into aspect-aware subqueries (plus the original); retrieve top-k pages per subquery via late-interaction scoring to form hyperedges of a page hypergraph; treat each subquery as a multi-armed bandit arm with Beta prior, Thompson-sample which aspect to expand, score candidate pages by degree + arm confidence, pull top-b pages, update Beta parameters from VLM relevance rewards on those pages, then answer with a reflective reasoning agent over selected pages. Needs page graph/index, ColPali embeddings, and VLM scoring.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.09019">2604.09019</a> <span class="mk">全員一致</span></th><td><span class="ti">Regime-Conditional Retrieval: Theory and a Transferable Router for Two-Hop QA</span><span class="wy"><span class="chip">ここでは実行できない</span> For two-hop hop-2 retrieval, extract five surface features of the question and bridge (comparison-word flag, yes/no-start, question entity count, bridge-new-entity count, relation-sentence fraction); train a logistic RegimeRouter on self-supervised labels where Union beats question-only embedding rank; at inference if p(Union)&gt;0.5 score the candidate pool by question embedding plus relation-bearing bridge sentence embedding, else by question embedding alone (frozen threshold 0.5). Needs trained router, sentence selector, and dense embeddings over a hop-2 pool.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.15148">2604.15148</a> <span class="mk">全員一致</span></th><td><span class="ti">IG-Search: Step-Level Information Gain Rewards for Search-Augmented Reasoning</span><span class="wy"><span class="chip">そのまま実行できる</span> Train a search-augmented LLM with GRPO: for each search step compute IG as log P(gold answer</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.18257">2604.18257</a> <span class="mk">全員一致</span></th><td><span class="ti">DocQAC: Adaptive Trie-Guided Decoding for Effective In-Document Query Auto-Completion</span><span class="wy"><span class="chip">ここでは実行できない</span> For in-document query auto-completion: build document-query and/or document-ngram tries and (optionally) fine-tune an encoder-decoder LM on prefix+document-context → suffix; at decode time apply soft trie-guided beam search that subtracts an annealed bias from logits of tokens not allowed by the trie (bias decays with prefix length and beam index via hyperparameters)</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.22661">2604.22661</a> <span class="mk">全員一致</span></th><td><span class="ti">Can QPP Choose the Right Query Variant? Evaluating Query Variant Selection for RAG Pipelines</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Generate many LLM query variants of the same need (e.g. GenQR, Query2Doc), score each with a pre-retrieval QPP signal that uses collection statistics (IDF/SCS/etc.) or a post-retrieval signal on the retrieved list (NQC/WIG/etc.), then send only the highest-scoring variant through retrieval/RAG.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.23783">2604.23783</a> <span class="mk">全員一致</span></th><td><span class="ti">S2G-RAG: Structured Sufficiency and Gap Judging for Iterative Retrieval-Augmented QA</span><span class="wy"><span class="chip">そのまま実行できる</span> Iterative loop: a trained S2G-Judge predicts evidence sufficiency plus structured gap items (category/target/slot/description); if insufficient, map each gap to a phrase (prefer target+slot else description), append up to G phrases to the original question as the next retrieval query, retrieve, extract sentences into evidence memory, repeat until sufficient or budget.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.27421">2604.27421</a> <span class="mk">全員一致</span></th><td><span class="ti">A Reproducibility Study of LLM-Based Query Reformulation</span><span class="wy"><span class="chip">そのまま実行できる</span> Reproducibility study of LLM query reformulation: for each original query, prompt an LLM under one of the families (keyword expansion e.g. GenQR appends generated terms; pseudo-doc e.g. Query2Doc concatenates a synthesized answer passage; QA-Expand folds sub-question answers; corpus-grounded CSQE/LameR condition on retrieved evidence) and issue the reformulated query to the retriever.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.00560">2605.00560</a> <span class="mk">全員一致</span></th><td><span class="ti">When More Reformulations Hurt: Avoiding Drift using Ranker Feedback</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> ReformIR: generate many reformulations, retrieve a candidate pool with each (plus original), featurize each doc by scores vs each reformulation, then under a reranker budget run a linear-bandit loop that scores docs with a teacher reranker anchored to the original query and updates reformulation weights so useful reformulations are upweighted and drift ones downweighted.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.05344">2605.05344</a> <span class="mk">全員一致</span></th><td><span class="ti">Open-SAT: LLM-Guided Query Embedding Refinement for Open-Vocabulary Object Retrieval in Satellite Imagery</span><span class="wy"><span class="chip">ここでは実行できない</span> Open-SAT: LLM extracts the object of interest and typical satellite surrounding objects from the user query; form base/joint/surrounding CLIP-style text embeddings (&quot;a satellite photo of {object}&quot;, &quot;… with {surrounding}&quot;, &quot;… of {surrounding}&quot;); refine the query vector as the average over surroundings of (e_object + alpha*e_joint - beta*e_surrounding) with alpha=beta=1; retrieve tiles whose embedding is closer to the refined object embedding than to any surrounding-object embedding (threshold-free). Needs a precomputed tile embedding index and shared VLM text encoder.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.06647">2605.06647</a> <span class="mk">全員一致</span></th><td><span class="ti">Superintelligent Retrieval Agent: The Next Frontier of Agentic Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> SIRA: offline, LLM proposes missing search vocabulary per document, DF-filter, inject surviving n-grams into BM25 index; online, LLM produces an expected-response sketch of discriminative terms likely in relevant evidence but absent from the query (task-aware, forbid answer-guessing), DF-filter with 0 &lt; DF &lt;= upper bound, compile one weighted BM25 query combining original query with validated expansion, single retrieval call. Needs BM25 index and DF statistics; training-free.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.09836">2605.09836</a> <span class="mk">全員一致</span></th><td><span class="ti">ReCoVR: Closing the Loop in Interactive Composed Video Retrieval</span><span class="wy"><span class="chip">ここでは実行できない</span> ReCoVR for interactive composed video retrieval: each feedback turn, Intent Pathway decomposes feedback into a T2V target-description query and a CoVR relative-edit query; Query Reformer appends new intent to the running query and LLM-summarizes when too long; Reflection Pathway extracts positive/negative constraints for next-turn rewriting and rank-caps rejected/stagnant tops; TW-RRF fuses multi-turn dual-channel rankings. Needs T2V and CoVR video retrieval backbones over a gallery index.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.10097">2605.10097</a> <span class="mk">全員一致</span></th><td><span class="ti">H-MAPS: Hierarchical Memory-Augmented Proactive Search Assistant for Scientific Literature</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> H-MAPS proactive literature assistant: OCR screen text into hierarchical memory (local micro-summaries, session summary, inferred profile); on Sustained Attention or Content Revisit triggers, retrieve top memory summaries, prompt an LLM (trigger-conditioned: explore vs clarify) to emit explicit natural-language questions as search queries; dense-retrieve each question against a local FAISS title+abstract index (e5 fine-tuned on LitSearch). Needs on-device memory, fine-tuned dense index, and screen sensing.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.11374">2605.11374</a></th><td><span class="ti">Test-Time Compute for Frozen Embedding Models through Agentic Program Search</span><span class="wy"><span class="chip">ここでは実行できない</span> SoftCentroid dense PRF: encode the query, retrieve top-k documents with the frozen embedding model, form a temperature-softmax-weighted centroid of those document embeddings, interpolate the original query embedding with that centroid (defaults k=10, alpha=0.5, tau=0.05), then re-rank the candidate pool with the updated query vector; optionally fuse scores with BM25. Requires a dense embedding index and frozen encoder.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.11732">2605.11732</a> <span class="mk">全員一致</span></th><td><span class="ti">AgentDisCo: Towards Disentanglement and Collaboration in Open-ended Deep Research Agents</span><span class="wy"><span class="chip">そのまま実行できる</span> Critic-generator adversarial loop for deep research: planner classifies the user query; the outline critic emits blueprints (key points each paired with targeted search queries) that refine exploration; the outline generator executes those queries via a search tool, updates the outline and a document bank; iterate with the critic re-critiquing coverage and regenerating queries; a meta-harness can repurpose the generator as a scorer and auto-build a policy bank of query-generation strategies. Needs multi-agent web search tooling and document-bank infra.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.12028">2605.12028</a> <span class="mk">全員一致</span></th><td><span class="ti">Caraman at SemEval-2026 Task 8: Three-Stage Multi-Turn Retrieval with Query Rewriting, Hybrid Search, and Cross-Encoder Reranking</span><span class="wy"><span class="chip">そのまま実行できる</span> Multi-turn conversational query rewriting: LoRA-fine-tune Qwen 2.5 7B on gold rewrites so that, given conversation history and the current follow-up, the model emits one standalone search query (pronouns/ellipsis resolved); skip rewrite on first turns; decode with domain-specific temperature (technical domains low/deterministic, general domains higher); send that single rewritten query to hybrid BM25+dense+RRF retrieval then cross-encoder reranking.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.12487">2605.12487</a> <span class="mk">全員一致</span></th><td><span class="ti">Task-Adaptive Embedding Refinement via Test-time LLM Guidance</span><span class="wy"><span class="chip">ここでは実行できない</span> LLM-guided test-time query embedding optimization: rank the corpus with the frozen embedder on the original query embedding; score the top-K docs with a generative LLM teacher on each query-doc pair; for T gradient steps minimize KL between the embedder softmax over those K docs and the teacher softmax, updating only the query vector with step size eta; finally re-rank the full corpus with the refined query embedding. Needs dense index, differentiable query embedding, and LLM pair scoring.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.14306">2605.14306</a></th><td><span class="ti">Towards Recursive Self-Evolving Agentic Literature Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> PaSaMaster self-evolving literature search: a Navigator LLM turns the natural-language intent into a retrieval strategy and a query-specific verification checklist; a Librarian swarm runs multi-channel retrieval (semantic search, citation-network expansion, web-to-repository verification) over a customized paper corpus, scores candidates against checklist evidence chunks, and ranks; the Navigator inspects the ranked set, finds coverage gaps, and updates strategy plus checklist for the next round. Needs custom multi-tier paper index/tools (and a distilled scorer for cheap ranking).</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.16479">2605.16479</a> <span class="mk">全員一致</span></th><td><span class="ti">Policy-Grounded Dynamic Facet Suggestions for Job Search</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Interactive facet-based query refinement for job search: offline, LLM-generate facet keywords for short seed queries, filter by product-policy LLM-judge, job liquidity, and traffic, then human-curate a taxonomy; online, embed joint user-query context, retrieve top-N taxonomy facet candidates, rank with a distilled SLM, and when the user selects a facet append it to the original query as a narrowing refinement.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.18199">2605.18199</a> <span class="mk">全員一致</span></th><td><span class="ti">PIPER: Content-Based Table Search via profiling and LLM-Generated Pseudoqueries</span><span class="wy"><span class="chip">ここでは実行できない</span> PIPER table/dataset search: offline, compute a statistical column profile per table, LLM-generate multiple user-style pseudoqueries from that profile, embed and index them; online, LLM builds a short background expansion from the user query then decomposes into retrieval-oriented subqueries, dense-retrieve top pseudoqueries per subquery and aggregate by dataset, then listwise-LLM-rerank candidates (original query kept for rerank). Needs profile/pseudoquery vector index over tables.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.18299">2605.18299</a> <span class="mk">全員一致</span></th><td><span class="ti">SD-Search: On-Policy Hindsight Self-Distillation for Search-Augmented Reasoning</span><span class="wy"><span class="chip">そのまま実行できる</span> SD-Search trains a search-augmented reasoning policy with GRPO plus on-policy hindsight self-distillation: sample a group of rollouts per question; build a hindsight block of each rollout&#x27;s search-query spans and success/fail labels (future-masked to drop docs/answers); teacher is the same policy conditioned on that block, student is the inference-time prefix only; minimize token-level JS divergence between student and teacher at &lt;search&gt; query token positions, layered on the trajectory-level GRPO reward. No special test-time rewrite beyond the trained policy.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.27123">2605.27123</a> <span class="mk">全員一致</span></th><td><span class="ti">Rethinking Agentic RAG: Toward LLM-Driven Logical Retrieval Beyond Embeddings</span><span class="wy"><span class="chip">そのまま実行できる</span> LogicalRAG: LLM agent writes Lucene-style Boolean queries (AND/OR/NOT, parentheses, quoted phrases, optional fielded title/content) over an inverted index; BM25 ranks only within the lexically matched set. Loop: plan evidence needs, issue logical query, observe passages, then broaden/tighten/exclude distractors or change matching granularity and re-query until answerable or abstain; append prior queries and passages to context without specialized memory.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.27441">2605.27441</a> <span class="mk">全員一致</span></th><td><span class="ti">A Unified Structured Query Understanding Framework for Industrial Semantic Search</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Fine-tune a single SLM (teacher LLM auto-annotation + SFT/distillation) so that given a job-search query and member context it emits one schema-constrained artifact: router type (criteria / self-referential / unclear / trust-block), entity tags (title, company, location, remote, Easy Apply, etc.), optional profile-aware rewrite for self-referential queries (inject member location/profile into the query string), optional facet suggestion, and trust decision; guided decoding enforces the schema and tags/rewrites go to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.29271">2605.29271</a> <span class="mk">全員一致</span></th><td><span class="ti">CoHyDE: Iterative Co-Training of LLM Rewriter &amp;amp; Dense Encoder for Tool Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> CoHyDE: warm-start a dense encoder with InfoNCE on (query, tool) pairs and an LLM rewriter by SFT on catalog tool renderings; then iteratively (1) generate catalog-style hypothetical tool descriptions from each training query, (2) retrain the encoder with InfoNCE on (hypothetical-description, tool) pairs only, (3) sample multiple rewriter candidates per query, rank them by the encoder NDCG@5, and DPO-align the rewriter on best-vs-worst; at inference replace the user query entirely by one rewriter-generated catalog-style description and ANN-search the tool index with that embedding.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.29307">2605.29307</a></th><td><span class="ti">GrepSeek: Training Search Agents for Direct Corpus Interaction</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> GrepSeek trains a compact ReAct agent to iteratively issue Unix shell search commands (primarily rg/grep pipelines) over a raw line-oriented corpus, inspect tool outputs, and refine commands until it answers: cold-start trajectories are built by an answer-aware Tutor (backward target-masked command discovery + bridge entities) then an answer-blind Planner (forward causal reasoning aligned by Tutor), SFT on those trajectories, then GRPO with answer F1 reward; inference loops shell tool_calls without a pre-built IR index.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.30205">2605.30205</a></th><td><span class="ti">LexPath: A domain-oriented multi-path framework for legal article retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> LexPath: (1) IRAC-Exp sparse path - LLM does IRAC analysis of the legal query, extracts legal keywords, appends them to the original query for BM25; (2) structure-guided dense path - contrastive-train embeddings with Struct-Neg hard negatives from legal hierarchy buckets and citation graph; (3) fuse sparse and dense scores for candidates; (4) intent-aware reranker scores query-article intent consistency and reorders the candidate list.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.31377">2605.31377</a></th><td><span class="ti">DynaTree: Dynamic Agentic Retrieval Tree for Time-Sensitive News Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> DynaTree Stage I: for a query topic, agentically grow a reusable retrieval tree - Planning Agent path-conditionally proposes retrieval queries, Retrieval Agent routes each planned query to BM25/dense/hybrid and retrieves evidence, Augmented Agent normalizes evidence under budget, child nodes are generated and a Reflection Agent structurally corrects the tree; Stage II: without re-expanding, daily select a connected subtree using a time-localized evaluation proxy (LLM relevance labels) and retrieve by path-ensemble embedding similarity over that subtree.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.08577">2606.08577</a> <span class="mk">全員一致</span></th><td><span class="ti">When Should Queries Be Decomposed? A Stage-Aware Study of Query Decomposition for Multi-Condition Retrieval</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> Stage-Aware Decomposition for multi-condition queries: (1) run first-stage dense retrieval with the original monolithic multi-condition query (do not decompose at retrieval, to avoid semantic dilution); (2) decompose the query into fixed-size sub-queries each covering 2-3 conditions (paper also studies naive single-condition and LLM adaptive decomposition; fixed-size+Score-Sum wins); (3) pointwise-rerank the candidate pool against each sub-query independently; (4) fuse sub-query scores with Score-Sum (sum raw relevance scores; RRF is the alternative). Requires a multi-stage retriever+reranker pipeline.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.09109">2606.09109</a></th><td><span class="ti">Driving Video Retrieval for Complex Queries with Structured Grounding</span><span class="wy"><span class="chip">ここでは実行できない</span> STRIVE-D maps a natural-language driving query into an executable symbolic rule (entity selectors, hard gates, soft scores) over per-frame perception fields. Offline: mine events from auxiliary video captions and calibrate each rule form numerical thresholds via an LLM-as-optimizer learning-to-rank loop under distant supervision. At query time: an LLM matches the query to the closest library event with a confidence score; if confidence is high, reuse the calibrated rule; otherwise adapt that closest rule as an in-context exemplar to synthesize a specialized rule; score videos by rule satisfaction and fuse with dense and BM25 ranks via a query-conditioned weighted RRF router. Needs a perception pipeline, calibrated rule library, and multi-source video index.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.10621">2606.10621</a> <span class="mk">全員一致</span></th><td><span class="ti">STORM: Stepwise Token Optimization with Reward-Guided Beam Search</span><span class="wy"><span class="chip">そのまま実行できる</span> Train an LLM lexical rewriter via reward-guided beam search: at each generation step score partial keyword expansions against a BM25 index using an nDCG-based reward (plus document-frequency penalty and log-likelihood), prune low-reward beams, and update the policy with GCN-style importance weighting over a mixture of nucleus samples and best-beam rewrites; at inference run diverse beam search and concatenate the keyword sequences as the BM25 query. Requires a trained policy, inverted index, and relevance (or cross-encoder pseudo) labels for the reward.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.13905">2606.13905</a> <span class="mk">全員一致</span></th><td><span class="ti">ADORE: Iterative Query Expansion with Retrieval-Grounded Relevance Feedback</span><span class="wy"><span class="chip">そのまま実行できる</span> ADORE iterative expand loop: (1) Adapt - LLM generates N pseudo-passages from the original query (zero-shot round 1; later rounds condition on a graded feedback pool of prior top docs); (2) Observe - construct the BM25 query by repeating the original query (weight = expansion_length/query_length) and concatenating only the latest-round pseudo-passages, then retrieve top-k; (3) Evaluate - LLM assessor (UMBRELA-style) grades each new top doc 0-3 vs the original query and adds them to the feedback pool; (4) repeat up to T rounds, stopping early if all top-10 get max grade or top-10 is unchanged for two rounds. No model training or gold labels; needs a retriever over the target corpus.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.14127">2606.14127</a> <span class="mk">全員一致</span></th><td><span class="ti">CoRe: A Continuously Reward-Finetuned LLM Query Rewriter for Multi-Stage Context-Aware Relevance in Web-Scale Video Search</span><span class="wy"><span class="chip">部品を1つ落とせば実行できる</span> CoRe: train a 7B LLM query rewriter on (raw query, last-viewed feed document) tuples via semi-online Mixed Preference Optimization (DPO+BCO+SFT); reward multiplies production multimodal relevance scores of each rewrite over session-derived positives vs hard and easy negatives; weekly retrain with an auto-promotion gate; serve the rewrite as an additive parallel signal at recall, rawrank, and finerank. Requires production logs, relevance model, and continuous training.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.16817">2606.16817</a> <span class="mk">全員一致</span></th><td><span class="ti">Understanding the Behaviors of Environment-aware Information Retrieval</span><span class="wy"><span class="chip">そのまま実行できる</span> Train an LLM query rewriter with GRPO against a fixed black-box retriever: for each question sample a group of rewrites, retrieve, and reward with nDCG@10 vs ground-truth passages; multi-turn variant uses branching rollouts (sample several turn-1 rewrites each with several turn-2 completions) and weighted later-round rewards; optional retriever-specific human guidance in the prompt.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.17209">2606.17209</a> <span class="mk">全員一致</span></th><td><span class="ti">Beyond Parallel Sampling: Diverse Query Initialization for Agentic Search</span><span class="wy"><span class="chip">そのまま実行できる</span> DivInit for agentic search breadth: at turn 1 only, emit M candidate first queries from a single LLM call at temperature T, select K seeds with MMR (token Jaccard distance, relevance to the original question), then run one independent ReAct search trajectory per seed (later turns unchanged; aggregate as in standard parallel sampling). Training-free.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.28326">2606.28326</a> <span class="mk">全員一致</span></th><td><span class="ti">ADEPT: An Entropy-Driven Dual-Strategy Agent for Interactive Video Retrieval</span><span class="wy"><span class="chip">ここでは実行できない</span> Entropy-driven interactive video retrieval: retrieve candidates for the current query, k-means-cluster them, compute inter-cluster entropy H_inter (max centroid distance) and intra-cluster entropy H_intra (avg embedding-to-centroid distance); if H_inter high Macro-Ask abstract clarifying questions, if only H_intra high Micro-Ask via VLM on keyframes; after each ASK a Reformatter LLM merges the Q&amp;A into the query; when both entropies fall below thresholds a Refiner CoT-filters dialogue history into a final query for last retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.28352">2606.28352</a> <span class="mk">全員一致</span></th><td><span class="ti">Sifei at SemEval-2026 Task 8: Hybrid Retrieval and Query Rewriting for Multi-Turn RAG</span><span class="wy"><span class="chip">そのまま実行できる</span> For multi-turn RAG, build the retrieval query by concatenating the last user turn with an LLM-generated standalone rewrite of the dialogue (prompt fixed offline), so surface phrasing is preserved while implicit constraints are resolved; then run hybrid dense+sparse retrieval and rerank (rewriting itself needs only an LLM).</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.28566">2606.28566</a></th><td><span class="ti">R$^2$-Searcher: Calibrating Retrieval and Reasoning Boundaries for Agentic Search</span><span class="wy"><span class="chip">そのまま実行できる</span> Agentic multi-hop search: at each step split the current query into POS token groups (subjects, actions, degree modifiers, temporal markers), extract matching factual elements from retrieved docs into a fine-grained reasoning region, then emit a retrieval reflection that classifies the hit as sufficient / insufficient / mismatched and raises a refined next query (add constraints if mismatched, seek missing facts if insufficient); the agent is SFT-trained on teacher trajectories then optimized with tree-based R2PO RL.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2607.20431">2607.20431</a></th><td><span class="ti">Skill-Contracted Agents for Evidence-Aware Materials Literature Analysis</span><span class="wy"><span class="chip">そのまま実行できる</span> AlphaAgent retrieval skill: (1) rewrite the raw user request into a concise English retrieval intent that strips conversational phrasing and preserves material-specific entities (alloy grades, phases, processing parameters, temperature ranges, property terms, standards), storing intent alongside the raw question; (2) query a curated materials dense index with that intent; (3) score returned snippets/metadata on four alignment dimensions (material system, property, processing condition, analytical focus); (4) if any dimension is missing or misaligned, reformulate the intent from the observed evidence gap (narrow material system, add processing conditions, or inject mechanism-specific terms) and re-query under a bounded attempt budget; (5) promote the best-aligned attempt as the query result for answer generation. Requires a curated materials literature index and dense retrieval stack.</span></td></tr>
+</tbody></table>
+<h3>本文を読んで対象から外れた 61 本</h3>
+<p class="note">説明は、要旨が約束していたものではなく本文が実際にやっていること。</p>
+<table><tbody>
+<tr><th><a href="https://arxiv.org/abs/2604.00809">2604.00809</a> <span class="mk">全員一致</span></th><td><span class="ti">Revisiting Human-in-the-Loop Object Retrieval with Pre-Trained Vision Transformers</span><span class="wy">Interactive visual object retrieval with active learning and relevance feedback: trains a shallow SVM on ViT global/local representations from a seed image query plus user-labeled ROIs; substance is representation strategy and AL sample selection, not constructing or repairing the query sent to a retrieval system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.00865">2604.00865</a> <span class="mk">全員一致</span></th><td><span class="ti">Doctor-RAG: A Failure-Aware Repair Framework for Agentic Retrieval-Augmented Generation</span><span class="wy">Doctor-RAG diagnoses agentic RAG trajectory failures (format/reasoning/retriever/search) and applies tool-conditioned local repair with prefix reuse; query rewrite is only one of several repair operators for retriever failure, not the paper substance.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.02431">2604.02431</a> <span class="mk">全員一致</span></th><td><span class="ti">SelRoute: Query-Type-Aware Routing for Long-Term Conversational Memory Retrieval</span><span class="wy">SelRoute classifies conversational memory query type and routes the unchanged query to lexical/semantic/hybrid/enriched retrieval pipelines; also does storage-time vocabulary enrichment of the index. Substance is retriever routing and indexing, not constructing or repairing query terms.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.02988">2604.02988</a></th><td><span class="ti">Self-Optimizing Multi-Agent Systems for Deep Research</span><span class="wy">Self-optimizing multi-agent Deep Research via GEPA/TextGrad prompt optimization of orchestrator/reader/aggregator/writer system prompts; substance is agent prompt search against answer rubrics, not how retrieval queries are constructed.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.03384">2604.03384</a></th><td><span class="ti">BridgeRAG: Training-Free Bridge-Conditioned Retrieval for Multi-Hop Question Answering</span><span class="wy">BridgeRAG multi-hop retrieval: hop-1 ANN bridge selection, SVO/entity ANN pool expansion, then bridge-conditioned LLM judge + PIT fusion for final ranking. Substance is chain-disambiguation scoring/reranking of candidates conditioned on bridge evidence, not constructing or repairing the user query as the research object.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.03455">2604.03455</a> <span class="mk">全員一致</span></th><td><span class="ti">Lightweight Query Routing for Adaptive RAG: A Baseline Study on RAGRouter-Bench</span><span class="wy">Lightweight classifiers (TF-IDF/SVM etc.) predict RAGRouter-Bench query type (factual/reasoning/summarization) to route to different RAG paradigms for cost savings. Substance is query-type classification and strategy routing, not constructing or repairing the query string sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.03675">2604.03675</a></th><td><span class="ti">OASES: Outcome-Aligned Search-Evaluation Co-Training for Agentic Search</span><span class="wy">PRAISE improves RL training for agentic search via prefix-based rollout reuse and intermediate step rewards from adjacent-prefix answer gains; substance is training efficiency and process rewards for multi-turn search agents, not how search queries are constructed.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.06097">2604.06097</a> <span class="mk">全員一致</span></th><td><span class="ti">Masking or Mitigating? Deconstructing the Impact of Query Rewriting on Retriever Biases in RAG</span><span class="wy">Systematic evaluation of how existing query enhancement methods (LLM rewrite, HyDE, Query2Doc, CPT variants) affect dense-retriever biases (brevity/literal/position/repetition) on ColDER; contribution is bias measurement, mechanism taxonomy, and guidance, not a prescribed query-construction procedure.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.07079">2604.07079</a> <span class="mk">全員一致</span></th><td><span class="ti">MARVEL: Multimodal Adaptive Reasoning-intensiVe Expand-rerank and retrievaL</span><span class="wy">MARVEL multimodal expand-retrieve-rerank pipeline: GPT-4o captioning, LLM query expansion, fine-tuned MARVEL-Retriever, and GPT-4o CoT reranking with optional multi-pass RRF; substance is the unified multimodal retrieval system and trained dense retriever, not a standalone query-construction method.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.07415">2604.07415</a> <span class="mk">全員一致</span></th><td><span class="ti">SubSearch: Intermediate Rewards for Unsupervised Guided Reasoning in Complex Retrieval</span><span class="wy">SubSearch trains multi-turn search agents with GRPO using intrinsic intermediate rewards (subquery answerability via embedding cosine, decomposition coverage/splitability, format, EM answer); substance is RL credit assignment for deep search agents, with subquery emission only the agent action format, not a standalone method for constructing/repairing queries.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.07929">2604.07929</a></th><td><span class="ti">Same Outcomes, Different Journeys: A Trace-Level Framework for Comparing Human and GUI-Agent Behavior in Production Search Systems</span><span class="wy">Trace-level evaluation framework comparing human vs GUI-agent behavior (outcomes, query formulation patterns, navigation) in a production Spotify search app; whole-system behavioral evaluation study, does not prescribe how to construct or repair queries.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.09541">2604.09541</a></th><td><span class="ti">Trans-RAG: Query-Centric Vector Transformation for Secure Cross-Organizational Retrieval</span><span class="wy">Trans-RAG / vector2Trans applies multi-stage key-derived cryptographic transforms (permutation, blinding, non-linearity, orthogonal rotation) to query embedding vectors so each organization has an isolated vector space; substance is secure cross-organizational dense-retrieval infrastructure, not construction or repair of query terms/structure.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.10159">2604.10159</a></th><td><span class="ti">ODUTQA-MDC: A Task for Open-Domain Underspecified Tabular QA with Multi-turn Dialogue-based Clarification</span><span class="wy">Dataset and multi-agent framework for open-domain underspecified tabular QA with dialogue clarification; substance is task/benchmark construction and SQL-based answer generation, with table retrieval only a pipeline component</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.10604">2604.10604</a> <span class="mk">全員一致</span></th><td><span class="ti">NSFL: A Post-Training Neuro-Symbolic Fuzzy Logic Framework for Boolean Operators in Neural Embeddings</span><span class="wy">Post-training neuro-symbolic fuzzy logic operators over dense embedding similarity scores for Boolean retrieval; substance is re-ranking and embedding-space query-vector optimization (SQO), not construction of terms/structure sent as a text query</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.14222">2604.14222</a> <span class="mk">全員一致</span></th><td><span class="ti">Adaptive Query Routing: A Tier-Based Framework for Hybrid Retrieval Across Financial, Legal, and Medical Documents</span><span class="wy">Adaptive hybrid RAG that classifies query complexity tier and routes the unchanged query to vector search, tree reasoning, or fused backends; substance is system selection/evaluation across domains, not construction or repair of query terms/structure</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.17056">2604.17056</a></th><td><span class="ti">RLM-on-KG: Heuristics First, LLMs When Needed: Adaptive Retrieval Control over Mention Graphs for Scattered Evidence</span><span class="wy">LLM-vs-heuristic controllers for multi-hop exploration over RDF mention graphs for QA; substance is adaptive graph traversal and evidence discovery/ranking on a KG, not construction or repair of the text query sent to a retrieval system</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.17265">2604.17265</a></th><td><span class="ti">MemSearch-o1: Empowering Large Language Models with Reasoning-Aligned Memory Growth in Agentic Search</span><span class="wy">Agentic search memory framework that POS-splits search queries into seed tokens, grows memory fragments from retrieved docs guided by seeds, then contribution-scores and greedy-path-retraces fragments for answer generation; substance is memory dilution mitigation, not how queries are constructed or repaired for retrieval</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.17555">2604.17555</a></th><td><span class="ti">CoSearch: Joint Training of Reasoning and Document Ranking via Reinforcement Learning for Agentic Search</span><span class="wy">Joint GRPO training of a reasoning agent and a generative document ranker over fixed dense-retriever candidates, with semantic grouping of sub-queries for ranker GRPO and composite Hit@k/answer-F1 rewards; substance is trainable re-ranking of retrieved documents, not construction or repair of the query sent to retrieval</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.19859">2604.19859</a></th><td><span class="ti">DR-Venus: Towards Frontier Edge-Scale Deep Research Agents with Only 10K Open Data</span><span class="wy">Two-stage training recipe (agentic SFT on cleaned/resampled open trajectories, then IGPO RL with turn-level information-gain and format rewards) for a 4B deep-research agent that searches/browses/answers; substance is edge-scale agent training and data utilization, not construction or repair of retrieval queries</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.19899">2604.19899</a></th><td><span class="ti">A Reproducibility Study of Metacognitive Retrieval-Augmented Generation</span><span class="wy">Reproducibility study of MetaRAG and SIM-RAG metacognitive RAG: focuses on when to stop retrieval, answer quality, and reranking effects rather than prescribing how queries are constructed or adjusted.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.21096">2604.21096</a></th><td><span class="ti">Multilingual and Domain-Agnostic Tip-of-the-Tongue Query Generation for Simulated Evaluation</span><span class="wy">Dataset/test-collection paper: LLM synthetic ToT query generation to build multilingual evaluation benchmarks, not a method for constructing or repairing queries at retrieval time.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.22849">2604.22849</a> <span class="mk">全員一致</span></th><td><span class="ti">R$^3$AG: Retriever Routing for Retrieval-Augmented Generation</span><span class="wy">Retriever routing for RAG: learns which retriever (or no retrieval) to invoke per query; does not construct, adjust, or repair the query text sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.25182">2604.25182</a></th><td><span class="ti">CroSearch-R1: Better Leveraging Cross-lingual Knowledge for Retrieval-Augmented Generation</span><span class="wy">Cross-lingual RAG with RL (GRPO): multi-turn search over local then other-language collections, translate/normalize retrieved docs, and optimize the policy; substance is collection choice and knowledge integration, not how the search query string is built.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2604.27244">2604.27244</a> <span class="mk">全員一致</span></th><td><span class="ti">RAQG-QPP: Query Performance Prediction with Retrieved Query Variants and Retrieval Augmented Query Generation</span><span class="wy">QPP paper: retrieves/generates query variants only as auxiliary signals to estimate how well the original target query will retrieve; does not select or repair the query that is executed for search.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.01409">2605.01409</a> <span class="mk">全員一致</span></th><td><span class="ti">Interactive Multi-Turn Retrieval for Health Videos</span><span class="wy">Interactive multi-turn health video retrieval (DATR): dual-encoder coarse retrieval plus multi-turn query-embedding fusion and cross-encoder re-ranking on a synthetic multi-turn corpus (MHVRC); substance is video retrieval architecture, re-ranking, and dataset construction, not how query terms/structure sent to a search system are built or repaired.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.03824">2605.03824</a> <span class="mk">全員一致</span></th><td><span class="ti">Reproducing Complex Set-Compositional Information Retrieval</span><span class="wy">Reproducibility study and controlled benchmark (LIMIT+) for set-compositional IR: compares lexical/dense/late-interaction/sparse retrievers and re-rankers on QUEST/QUEST+/LIMIT+; substance is evaluation and first-stage retrieval effectiveness under compositional constraints, not how queries are constructed or repaired.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.04726">2605.04726</a> <span class="mk">全員一致</span></th><td><span class="ti">RecGPT-Mobile: On-Device Large Language Models for User Intent Understanding in Taobao Feed Recommendation</span><span class="wy">On-device RecGPT-Mobile for Taobao feed recommendation: fine-tunes a lightweight LLM to predict next search query from behavior sequences and uses it for item retrieval; substance is mobile recommendation deployment, SFT, and trigger/prompt optimization for rec, not IR query construction methodology.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.05538">2605.05538</a></th><td><span class="ti">AgenticRAG: Agentic Retrieval for Enterprise Knowledge Bases</span><span class="wy">AgenticRAG enterprise harness: reasoning LLM loops with search/find/open/summarize tools over an existing search stack; multi-query reformulation (up to 5 strings per search call) is an efficiency feature of the tool API, not a prescribed query-construction method: the substance is agentic document navigation and whole-system RAG.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.05855">2605.05855</a> <span class="mk">全員一致</span></th><td><span class="ti">Bridging Passive and Active: Enhancing Conversation Starter Recommendation via Active Expression Modeling</span><span class="wy">Conversation-starter recommendation (PA-Bridge): adversarially aligns passive starter candidates with active typed queries and RQ-VAE semantic IDs for popularity debiasing in industrial streaming training; substance is query suggestion / recommendation, not constructing the query sent to a retrieval system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.10530">2605.10530</a></th><td><span class="ti">Personalized Deep Research: A User-Centric Framework, Dataset, and Hybrid Evaluation for Knowledge Discovery</span><span class="wy">Whole-system Personalized Deep Research framework plus dataset and hybrid evaluation for personalized report generation; query development and gap-query evolution appear only as high-level stages inside a four-module pipeline whose substance is user-profiled generation, not how retrieval queries are built.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.18760">2605.18760</a> <span class="mk">全員一致</span></th><td><span class="ti">DOTRAG: Retrieval-Time Reasoning Along Paths</span><span class="wy">GraphRAG path-finding framework (Division of Thought): builds entity-relation graph index, selects anchor neighborhoods, expands constrained subgraphs, and scores relational paths for multi-hop generation; LLM-issued embedding probes are internal to graph traversal, not a method for constructing or repairing the query sent to a retrieval system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.18768">2605.18768</a></th><td><span class="ti">ClinQueryAgent: A Conversational Agent for Population Health Management</span><span class="wy">Medical text-to-query conversational agent (ClinQueryAgent) for population health: maps NL requests to logical cohort queries compiled to SQL; concept lookup and a retrieval sub-agent are pipeline components for entity linking into the DB query, not a method for constructing or repairing IR queries.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.19628">2605.19628</a></th><td><span class="ti">Understanding Wacky Weights: A Dissection of SPLADE&#x27;s Learned Term Importance</span><span class="wy">Interpretability/reproduction study of SPLADE learned sparse retrieval: defines and measures &quot;wacky weights&quot; (semantically unrelated expansion terms) across model architectures, losses, and sparsity; substance is learned term weighting inside a sparse retriever, not constructing or repairing the query sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.22511">2605.22511</a></th><td><span class="ti">Search-E1: Self-Distillation Drives Self-Evolution in Search-Augmented Reasoning</span><span class="wy">Post-training recipe for search-augmented reasoning agents: alternates GRPO outcome RL with offline self-distillation (OFSD) on paired trajectories; substance is policy training for when/what to search, not a prescribed procedure for constructing or repairing the query text sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.22843">2605.22843</a></th><td><span class="ti">Knowledge Distillation for Low-Resource Open-source Text-to-SQL Model</span><span class="wy">Knowledge-aware Text-to-SQL: builds schema/terminology/SQL-pattern knowledge base and injects it into ICL and RL training for NL-to-SQL generation; substance is SQL generation under low-resource DBs, not IR query construction or repair.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.25092">2605.25092</a> <span class="mk">全員一致</span></th><td><span class="ti">AgentIR: A Workload-Adaptive Cascade Retrieval Substrate for Long-Term Conversational Memory</span><span class="wy">Systems paper on AgentIR: workload-adaptive cascade retrieval substrate for long-term conversational agent memory (SIMD BM25, temporal partitions, GPU top-k, fusion routers); substance is index/engine design and latency, not how query terms or structure are constructed or repaired.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.27220">2605.27220</a> <span class="mk">全員一致</span></th><td><span class="ti">The Coverage Illusion: From Pre-retrieval Routing Failure to Post-retrieval Cascades in a Production RAG System</span><span class="wy">Production RAG case study (Danish National Encyclopedia): measures Coverage Illusion between synthetic and real queries, shows pre-retrieval routers fail, and evaluates a cheapest-first post-retrieval cascade that escalates Hybrid → QE-CE → HyDE only on empty result sets; substance is when to invoke existing augmentation workflows, not how query terms/structure are constructed or repaired.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.27437">2605.27437</a></th><td><span class="ti">MGRetrieval: Memory-Guided Reflective Retrieval for Long-Term Dialogue Agents</span><span class="wy">Dialogue agent memory retrieval (MGRetrieval): extracts keywords from stored memories into a vocabulary, builds a query-relevant keyword pyramid, and expands combinatorial keyword-group lookups with LLM sufficiency filtering; substance is iterative memory-bank access for long-term chat, not constructing or repairing IR queries sent to a search system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.28641">2605.28641</a> <span class="mk">全員一致</span></th><td><span class="ti">Subtraction Gets You More: Gap-Aware Retrieval for Multimodal Multi-Hop QA</span><span class="wy">Substance is multimodal multi-hop dense retrieval: train a bi-encoder with unified multimodal alignment plus gap-aware search that subtracts accumulated-context embeddings from the query embedding (implicit latent steering / GRAIL) and hybrid-routes additive vs subtractive update; not construction or repair of textual query terms/structure sent to a retrieval API.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.29606">2605.29606</a></th><td><span class="ti">HiKEY: Hierarchical Multimodal Retrieval for Open-Domain Document Question Answering</span><span class="wy">HiKEY redesigns document hierarchy, multimodal index cards, coarse-to-fine document/section routing, and subgraph packing for ODQA RAG; substance is retrieval-unit design and index construction, not how the user query is constructed, rewritten, or repaired.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.01613">2606.01613</a> <span class="mk">全員一致</span></th><td><span class="ti">TechRAG: Evidence-Gated Multimodal Agentic RAG for Technical Literature Reasoning</span><span class="wy">Whole-system agentic technical-literature RAG case study (13-stage pipeline: chunking/index, hybrid retrieval, evidence-sufficiency scoring, external academic search, Neo4j KG, citation verification, answer quality); query rewrite and retry reformulation are only pipeline steps, not the paper substance.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.03565">2606.03565</a></th><td><span class="ti">Skill Is Not Document: A Query-Conditional Benchmark and Two-Stage Retriever for LLM Agent Skill Routing</span><span class="wy">Dataset (R3-Skill) plus trained bi-encoder recall and cross-encoder reranker for agent skill routing with compatibility SKIP negatives; substance is embedding/retriever training and benchmark construction, not constructing or repairing the user query sent to a search system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.04650">2606.04650</a> <span class="mk">全員一致</span></th><td><span class="ti">Improving the Efficiency and Effectiveness of LLM Knowledge Distillation for Conversational Search</span><span class="wy">Substance is knowledge distillation training for sparse conversational retrievers (KLD+InfoNCE dual loss, negative sampling for KLD, FLOPS regularization on DiSCo/SPLADE). Query rewriting is only the frozen LLM teacher signal, not a method for constructing or repairing queries sent at inference.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.05658">2606.05658</a> <span class="mk">全員一致</span></th><td><span class="ti">Agent-Orchestrated Adaptive RAG: A Comparative Study on Structured and Multi-Hop Retrieval</span><span class="wy">Whole-system comparative evaluation of an Agent-Orchestrated Adaptive RAG stack (classifier, decomposer, evaluator, orchestrator, FAISS index, chunking). Query decomposition is one optional component; the paper studies domain-dependent tradeoffs of agentic enhancements, not a query-construction method.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.05931">2606.05931</a> <span class="mk">全員一致</span></th><td><span class="ti">To Be Multimodal or Not to Be: Query-Adaptive Audio-Visual Person Retrieval via Active Modality Detection</span><span class="wy">Audio-visual person retrieval: detects which biometric modalities are active via cross-modal score consistency and adapts late fusion weights. No construction, choice, or repair of textual query terms/structure sent to a search system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.06036">2606.06036</a></th><td><span class="ti">Memory is Reconstructed, Not Retrieved: Graph Memory for LLM Agents</span><span class="wy">Graph memory for LLM agents (Cue-Tag-Content associative graph plus active multi-step reconstruction that explores and prunes memory paths). About agent memory access over a KG, not how search queries are built or adjusted for a retrieval system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.06880">2606.06880</a></th><td><span class="ti">Towards Retrieving Interaction Spaces for Agentic Search</span><span class="wy">RISE reframes retrieval output as a bounded interaction space (BM25-selected working directory plus offline TOC/anchor document processing for shell tools). Multi-query BM25 import is incidental; the substance is corpus interface and index-time document processing, not query formulation.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.07972">2606.07972</a> <span class="mk">全員一致</span></th><td><span class="ti">OneFeed: A Unified Generative Framework for Feed Content Enhancement and Query Generation</span><span class="wy">OneFeed is a unified generative feed-recommendation architecture (shared behavior encoder, SID generator, Intent Query Generator, SID-Query alignment, closed-loop feedback). Query generation is a trained recsys head for candidate expansion; substance is recommendation training, not IR query construction.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.08466">2606.08466</a> <span class="mk">全員一致</span></th><td><span class="ti">ToolRec: Calibrated Preference Alignment for Query Recommendation in On-Device Assistants</span><span class="wy">ToolRec is on-device query recommendation: SysToolkit tool retrieval, dual-level click-signal calibration, sample-level weighted KTO alignment to maximize CTR. Explicit recommendation/preference-alignment application, not repairing queries for a retrieval system.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.11350">2606.11350</a></th><td><span class="ti">When More Documents Hurt RAG: Mitigating Vector Search Dilution with Domain-Scoped, Model-Agnostic Retrieval</span><span class="wy">Domain-scoped multi-agent RAG (MASDR-RAG / Hybrid-Routed): routes a query to organizational metadata scopes and restricts ANN search to those document_series filters; does not construct, expand, or repair the query terms sent to the retriever.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.13438">2606.13438</a> <span class="mk">全員一致</span></th><td><span class="ti">CQC-RAG: Robust Retrieval-Augmented Generation via Cross-Query Consistency</span><span class="wy">CQC-RAG rewrites the question into paraphrases only to rerank a shared already-retrieved document pool and select answers by cross-query confidence stability; rewrites are not issued to the retriever and gains are not from changed retrieval coverage.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.13837">2606.13837</a> <span class="mk">全員一致</span></th><td><span class="ti">Hybrid Neural Retrieval with Generative Query Refinement for Quranic Passage Retrieval</span><span class="wy">Four-phase Quranic PR system (AraColBERT+BM25 hybrid retrieval, CAMeLBERT-mix reranking, confidence gate); AraT5 &quot;query refinement&quot; only re-scores already-retrieved candidates in late fusion and is not re-issued to first-stage retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.15330">2606.15330</a> <span class="mk">全員一致</span></th><td><span class="ti">OneBar: An End-to-End Content-Grounded Generative Query Recommendation Framework for E-Commerce Video Feeds</span><span class="wy">OneBar is end-to-end generative query recommendation for short-video bottom-bar (suggests e-commerce search strings from the currently viewed video via multimodal grounding + BART generation + progressive preference training); it does not reformulate a user-issued retrieval query.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.19898">2606.19898</a> <span class="mk">全員一致</span></th><td><span class="ti">Query-aware Routing for Filtered Approximate Nearest Neighbors Search</span><span class="wy">Query-aware router that predicts per-method recall for filtered ANN and selects which ANN algorithm/parameters to run; does not construct or rewrite the query terms/predicates sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.20113">2606.20113</a> <span class="mk">全員一致</span></th><td><span class="ti">When Does Streaming Tool Use Help? Characterizing Tool-Intent Stabilization in Streaming Retrieval-Augmented Generation</span><span class="wy">Characterization study of tool-intent stabilization timing in streaming RAG (when partial-input speculative retrieval converges); measures latency-hiding headroom, does not prescribe how to construct or adjust the query sent to retrieval.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.24194">2606.24194</a></th><td><span class="ti">Dialogue to Discovery: Attribute-Aware Preference Elicitation for Conversational Product Search Assistants</span><span class="wy">Conversational product-search assistant that elicits attribute preferences and times recommendations inside an initial SBERT-retrieved catalog; substance is preference elicitation and recommendation, not constructing or repairing the retrieval query.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.24915">2606.24915</a></th><td><span class="ti">Error-Aware TF-IDF Retrieval-Augmented Generation for ASR Error Correction</span><span class="wy">Error-aware TF-IDF reweights tokens by historical ASR hallucination rates and normalizes ASR/KB text for ASR-correction RAG; substance is retriever scoring and ASR post-correction, not constructing search queries.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.27401">2606.27401</a> <span class="mk">全員一致</span></th><td><span class="ti">Recall Before Rerank: Benchmarking Deep Learning Models for Large-Scale Code-to-Code Retrieval</span><span class="wy">Large-scale benchmark of code embedding models for first-stage code-to-code recall (plus a style-normalisation ablation); substance is model evaluation and embedding quality, not a query-construction method.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.28370">2606.28370</a> <span class="mk">全員一致</span></th><td><span class="ti">Conversational Query Engine for Mixed-Modality Heterogeneous Enterprise Data Sources</span><span class="wy">Production conversational BI system (COGNI) covering slide-adaptive chunking, LoRA modality/complexity routing, hybrid RAG/RLM, self-correcting NL2SQL, and verified semantic cache; substance is whole-system enterprise retrieval architecture, not how the user query string is constructed.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2606.29328">2606.29328</a> <span class="mk">全員一致</span></th><td><span class="ti">Covering the Unseen: Information Demand Coverage Optimization for Retrieval-Augmented Generation</span><span class="wy">Substance is post-retrieval context selection (GeoRAG): models multi-dimensional demand via sub-queries only as demand-proxy signals, then picks a coverage-optimal chunk set from an already-recalled candidate pool via Sinkhorn/facility-location greedy; not about constructing or repairing the query sent to retrieval. Paper states sub-queries are not retrieval tools and the bottleneck is selection not recall.</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2607.15283">2607.15283</a> <span class="mk">全員一致</span></th><td><span class="ti">Adaptive Retrieval Strategies for Biomedical Question Answering</span><span class="wy">Whole-system BioASQ 13B biomedical QA pipeline (keyword multi-query via iSearch, dual reranking, LLM filtering, knowledge-graph augmentation, type-specific answer generation and evidence clustering). Keyword extraction and nine keyword-combination searches exist, but the paper&#x27;s substance and adaptive claim are type-specific evidence aggregation and answering on a competition system, not a method for constructing or repairing the query sent to retrieval.</span></td></tr>
+</tbody></table>
+<h3>本文が取れなかった 6 本</h3>
+<p class="note">arxiv に HTML 版が無く、判定は要旨のままで止まっている。対象かどうかは分からない。</p>
+<table><tbody>
+<tr><th><a href="https://arxiv.org/abs/2605.02411">2605.02411</a></th><td><span class="ti">FitText: Evolving Agent Tool Ecologies via Memetic Retrieval</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.05242">2605.05242</a></th><td><span class="ti">Beyond Semantic Similarity: Rethinking Retrieval for Agentic Search via Direct Corpus Interaction</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.10848">2605.10848</a></th><td><span class="ti">Rethinking Agentic Search with Pi-Serini: Is Lexical Retrieval Sufficient?</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.14177">2605.14177</a></th><td><span class="ti">Thinking Ahead: Prospection-Guided Retrieval of Memory with Language Models</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.18561">2605.18561</a></th><td><span class="ti">Improving BM25 Code Retrieval Under Fixed Generic Tokenization: Adaptive q-Log Odds as a Drop-In BM25 Fix</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+<tr><th><a href="https://arxiv.org/abs/2605.30237">2605.30237</a></th><td><span class="ti">GRASP: Plan-Guided Graph Retrieval with Adaptive Fusion and Reranking on Semi-Structured Knowledge Bases</span><span class="wy">本文未読。要旨判定のみ</span></td></tr>
+</tbody></table>
+<!-- APPENDIX:END -->
+
+  <hr class="rule">
+  <p class="note">数字の出所: <code>skills/search-methods/_dev/goldset/cs-IR-2026Q2/</code>(列挙と判定)、
+  <code>_dev/experiments/2026-07-27-adopt/</code>(本文読解・関係・A/B)、
+  <code>docs/decisions/units/d-ah-20260727-003.md</code> と <code>-004.md</code>(確定した判断)。
+  本レポートの数値はすべて一次ファイルから読み直したもので、会話中の以前の報告とは3箇所で食い違う
+  (関係の総数、corpus の記録数、同一視の関係名)。正しいのはこちらである。</p>
+
+</div>
+</body>
+</html>
