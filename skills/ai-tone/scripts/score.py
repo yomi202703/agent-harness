@@ -15,6 +15,7 @@
 status="rejected" として残す(捨てない)。第2段で誤検出を止める材料になる。
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -92,12 +93,25 @@ def _slug(s):
     return re.sub(r"[^\w\-.]+", "-", stem, flags=re.U).strip("-") or "artifact"
 
 
+def ledger_name(artifact, captured_at):
+    """台帳のファイル名。読める stem + 全体の指紋。
+
+    stem だけでは別の成果物が同じ名前に落ちる(`a/c.html` と `b/c.md` は
+    どちらも `c`、記号だけの stem はどれも `artifact`)。そこで衝突すると
+    上書き拒否が発火し、「もう採点済み」に見えて捕獲が止まる。上書き拒否は
+    同じ成果物を同じ日に採り直した時のためのものなので、別物の衝突に
+    使ってはいけない。指紋は成果物のパス全体から採るので別物は必ず分かれ、
+    同じ成果物は必ず同じ名前になる。
+    """
+    digest = hashlib.sha1(str(artifact).encode("utf-8")).hexdigest()[:8]
+    return "%s-%s-%s.json" % (_slug(artifact), captured_at, digest)
+
+
 def write_ledger(ledger, dest_dir=TONE_DICT):
     """成果物ごとに 1 ファイル。既存は黙って上書きしない。"""
     dest_dir = Path(dest_dir)
     dest_dir.mkdir(parents=True, exist_ok=True)
-    path = dest_dir / ("%s-%s.json" % (_slug(ledger["artifact"]),
-                                       ledger["captured_at"]))
+    path = dest_dir / ledger_name(ledger["artifact"], ledger["captured_at"])
     if path.exists():
         raise FileExistsError(
             "%s は既にある。上書きは採取済みの判断を消すので拒否する。" % path)
