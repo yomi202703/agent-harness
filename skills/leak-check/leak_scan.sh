@@ -21,6 +21,15 @@
 #   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
 #   語は既定で平文部分一致。`re:<正規表現>` と書くとその repo 固有の形(申込番号13桁 等)を pattern で張れる。
 #   repo 側 denylist が tracked だと GATE: error(それ自体が PII の平文台帳なので追跡してはならない)。
+# allowhome: <repo root>/.leak-allowhome(1行1ホーム・# コメント可・追跡してよい)。
+#   他機を設計する文書は、その機械のホーム(provisioning 先の /home/agent 等)を書かざるを得ない。
+#   行内 `leak-ok` はそこでは使えない ── shell block と、実行者がそのまま写す JSON の中に抑制印が
+#   混ざり、文書のほうが壊れる。だから宣言を repo 側に置く。安全性は3つで担保する:
+#     1. 項目は「ホーム根 + 名前1つ」に限る(/home のような根だけの宣言は検出器を丸ごと無効化する)。
+#     2. 走査している機械自身のホームは決して宣言できない ── 自分の家だけは許可できない。
+#     3. 抑制は必ず数で見える([ALLOWHOME])。何も抑制していない宣言は stale として報告する。
+#   EMAIL のホスト許可リストを退けた判断とは別物である。あちらは「誰も思いつかなかったホストの分だけ
+#   静かに狭くなる」グローバルな網の穴だった。こちらは repo が自分の設計対象を1つずつ名指しする。
 # 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
 #   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
 #   exit 1 = 巻き込み危険あり。
@@ -126,11 +135,18 @@ if [ -n "$top" ] && [ -f "$top/.leak-denylist" ]; then
   fi
 fi
 
+# repo スコープの allowhome ── <repo root>/.leak-allowhome。denylist と違い追跡してよい
+# (語そのものは PII ではなく、むしろ「この repo は他機のホームを書く」という公開可能な宣言)。
+allow_repo=""
+if [ -n "$top" ] && [ -f "$top/.leak-allowhome" ]; then
+  allow_repo="$top/.leak-allowhome"
+fi
+
 # python は python3 優先・無ければ python(Windows は python3 が無いことがある ── windows-share A3)
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
-"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" <<'PY'
+"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" <<'PY'
 import re, sys, os, subprocess
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -144,6 +160,7 @@ deny_path = sys.argv[1]
 deny_repo_path = sys.argv[3] if len(sys.argv) > 3 else ''
 fmt = sys.argv[4] if len(sys.argv) > 4 else 'names'
 src_pref = sys.argv[5] if len(sys.argv) > 5 else 'worktree'
+allow_repo_path = sys.argv[6] if len(sys.argv) > 6 else ''
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -357,6 +374,42 @@ if bad_patterns:
         print('  ' + b)
     sys.exit(2)
 
+# --- allowhome(repo スコープ) ------------------------------------------------
+# 「ホーム根 + 名前1つ」だけを受ける。根だけ(/home)や配下(/home/agent/.ssh)は形が違う
+# ので弾かれる ── 根だけを許すと検出器が丸ごと死に、配下を許すと同じ名前の別の行が
+# 素通りする。HOME の match は根+名前ちょうどで止まるので、比較は等値でよい。
+ALLOW_HOME_SHAPE = re.compile(r'^(?:/Users/|/home/|[A-Za-z]:\\Users\\)[A-Za-z0-9._-]{2,}$')
+
+
+def load_allowhome(path):
+    """Return ({home: 0}, [(entry, why), ...]) from <repo root>/.leak-allowhome."""
+    homes, bad = {}, []
+    if not path or not os.path.exists(path):
+        return homes, bad
+    own = os.path.expanduser('~').rstrip('/\\')
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        for raw in fh:
+            entry = raw.split('#', 1)[0].strip().rstrip('/\\')
+            if not entry:
+                continue
+            if not ALLOW_HOME_SHAPE.match(entry):
+                bad.append((entry, 'ホーム根 + 名前1つ の形でない'))
+            elif entry.lower() == own.lower():
+                # 自分の家だけは許可できない。これを許すと、この機械の本物のホームパスが
+                # 宣言ひとつで全部素通りする ── allowhome の存在意義がそこで消える。
+                bad.append((entry, '走査しているこの機械自身のホーム'))
+            else:
+                homes[entry] = 0
+    return homes, bad
+
+
+allow_homes, bad_allow = load_allowhome(allow_repo_path)
+if bad_allow:
+    print('GATE: error (.leak-allowhome の項目が不正 ── 検出器を無効化しかねない)')
+    for entry, why in bad_allow:
+        print(f'  {entry}  ── {why}')
+    sys.exit(2)
+
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
 # SSH remote URL shape (git@host:path) is not a mail address. Classified per match, not by
@@ -520,6 +573,11 @@ def home_hits(line):
         if not _home_name_ok(name):
             continue
         if _home_is_rooted(line, m.start(), kind):
+            # allowhome は rootedness の後で見る。前で見ると、そもそも fire しない
+            # 出現まで抑制数に数えてしまい、stale 判定が効かなくなる。
+            if m.group(0) in allow_homes:
+                allow_homes[m.group(0)] += 1
+                continue
             yield m, name
 # 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える
 PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')
@@ -661,6 +719,18 @@ dump('EMAIL', '個人 email ── placeholder/noreply へ')
 dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
 dump('DATAFILE', 'binary データ ── 実/顧客データでないか確認(問題なら .gitignore へ)')
+
+if allow_homes:
+    used = {e: n for e, n in allow_homes.items() if n}
+    unused = sorted(e for e, n in allow_homes.items() if not n)
+    if used:
+        print(f'\n[ALLOWHOME] .leak-allowhome が抑制した HOMEPATH  ({sum(used.values())})')
+        for e in sorted(used):
+            print(f'  {e}  {used[e]} 件')
+    if unused:
+        print(f'\n[STALE-ALLOWHOME] 何も抑制していない宣言(候補・情報のみ・fail にしない)  ({len(unused)})')
+        for e in unused:
+            print('  ' + e)
 
 if stale:
     print(f'\n[STALE-SUPPRESSION] `leak-ok` が何も抑制していない行(候補・情報のみ・fail にしない)  ({len(stale)})')
