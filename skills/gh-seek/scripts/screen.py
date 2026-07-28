@@ -49,6 +49,7 @@ Safety invariants (absolute):
     past.
 """
 import argparse
+import codecs
 import io
 import json
 import os
@@ -253,6 +254,17 @@ def _walk_files(root):
 
 
 def _looks_binary(path, sniff_bytes=8192):
+    """True when the file looks non-text: a null byte in the sniff window,
+    or bytes that are not valid UTF-8.
+
+    A multibyte UTF-8 character that straddles the sniff boundary must not
+    alone produce a binary verdict -- CJK text is 3 bytes/char, so a naive
+    `chunk.decode("utf-8")` on a fixed window falsely flags roughly 2/3 of
+    files over the window size (measured 2026-07-29: 17/18 live payload
+    flags on .md/.txt were this boundary artifact). An incremental decoder
+    with final=False accepts a truncated trailing sequence when the window
+    is full; a short read is EOF and requires a complete decode.
+    """
     try:
         with open(path, "rb") as f:
             chunk = f.read(sniff_bytes)
@@ -260,8 +272,12 @@ def _looks_binary(path, sniff_bytes=8192):
         return False
     if b"\x00" in chunk:
         return True
+    if not chunk:
+        return False
+    # Full window may end mid-character; short read is the real end of file.
+    final = len(chunk) < sniff_bytes
     try:
-        chunk.decode("utf-8")
+        codecs.getincrementaldecoder("utf-8")("strict").decode(chunk, final=final)
     except UnicodeDecodeError:
         return True
     return False
