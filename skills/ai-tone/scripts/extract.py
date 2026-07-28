@@ -10,10 +10,10 @@
 機械で止めるためにあり、閾値を割ったら比較に進ませない。
 """
 import argparse
-import html as html_mod
 import json
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 
 MIN_COVERAGE = 0.80
@@ -21,15 +21,17 @@ MIN_COVERAGE = 0.80
 KANA_RE = re.compile(r"[ぁ-んァ-ヶ]")
 JA_RE = re.compile(r"[ぁ-んァ-ヶ一-龥]")
 SENT_SPLIT_RE = re.compile(r"(?<=[。！？])")
-SCRIPT_STYLE_RE = re.compile(r"<(script|style)\b[^>]*>(.*?)</\1>", re.S | re.I)
-SCRIPT_RE = re.compile(r"<script\b[^>]*>(.*?)</script>", re.S | re.I)
-TAG_RE = re.compile(r"<[^>]+>")
-ATTR_RE = re.compile(
-    r'\b(?:alt|title|placeholder|aria-label)\s*=\s*"([^"]*)"|'
-    r"\b(?:alt|title|placeholder|aria-label)\s*=\s*'([^']*)'",
-    re.I,
+
+# 文字列リテラル。開きと閉じは同じ種類でなければならず、中身は空でもよい。
+# 種類を混ぜて中身に 1 文字以上を要求した前実装は、JSON の空文字列 "" で
+# 引用符の対応を失い、以降は値ではなく値の間の記号を拾っていた。
+JS_PATTERNS = (
+    re.compile(r'"((?:[^"\\\n]|\\.)*)"'),
+    re.compile(r"'((?:[^'\\\n]|\\.)*)'"),
+    re.compile(r"`((?:[^`\\]|\\.)*)`", re.S),
 )
-STR_LIT_RE = re.compile(r"""["'`]([^"'`\n]{1,400})["'`]""")
+
+ATTR_NAMES = ("alt", "title", "placeholder", "aria-label")
 
 
 def kana_count(s):
@@ -49,7 +51,11 @@ def segments(text):
 
 
 def _units(texts, kind, seen):
-    """テキスト列を unit 列にする。同じ文字列は最初の 1 つだけ採る。"""
+    """テキスト列を unit 列にする。同じ文字列は最初の 1 つだけ採る。
+
+    畳むのは対応付けのため。被覆率の分子はここで畳む前に数える
+    (畳んだ後で数えると、繰り返しの多いデータ表が取りこぼしに見える)。
+    """
     out = []
     for t in texts:
         if t in seen:
@@ -59,76 +65,133 @@ def _units(texts, kind, seen):
     return out
 
 
+class _Reader(HTMLParser):
+    """本文・対象属性・script の中身を、境界を持って集める。
+
+    正規表現でタグを剥がすのはやめた。この repo は search-methods Task 3 で
+    同じ正規表現剥がしを HTMLParser に置き換えており、理由は実体参照が
+    タグ文字に化ける・ブロック境界が偽の一致を作る・入れ子や閉じ忘れの
+    script が漏れる、の 3 経路が正規表現の形のままでは潰せなかったこと。
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth_skip = 0
+        self.in_script = False
+        self.body = []
+        self.attrs = []
+        self.scripts = []
+
+    def _take_attrs(self, attrs):
+        for k, v in attrs:
+            if k and k.lower() in ATTR_NAMES and v:
+                self.attrs.append(v)
+
+    def handle_starttag(self, tag, attrs):
+        self._take_attrs(attrs)
+        if tag in ("script", "style"):
+            self.depth_skip += 1
+            self.in_script = tag == "script"
+
+    def handle_startendtag(self, tag, attrs):
+        # 空要素 (<img ... />) は starttag を経由しないことがある
+        self._take_attrs(attrs)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style") and self.depth_skip:
+            self.depth_skip -= 1
+            self.in_script = False
+
+    def handle_data(self, data):
+        if self.in_script:
+            self.scripts.append(data)
+        elif not self.depth_skip:
+            self.body.append(data)
+
+
+def _collect(texts, kind, seen, units, tally):
+    segs = []
+    for t in texts:
+        segs.extend(segments(t))
+    tally[0] += sum(kana_count(s) for s in segs)   # 畳む前に数える
+    units.extend(_units(segs, kind, seen))
+
+
 def extract_markdown(text):
-    seen = set()
-    return _units(segments(text), "md", seen)
+    seen, units, tally = set(), [], [0]
+    _collect([text], "md", seen, units, tally)
+    return units, tally[0]
 
 
 def extract_html(text):
-    seen = set()
-    units = []
+    reader = _Reader()
+    reader.feed(text)
+    reader.close()
 
-    scripts = SCRIPT_RE.findall(text)
-    stripped = SCRIPT_STYLE_RE.sub(" ", text)
+    js_literals = []
+    for chunk in reader.scripts:
+        for pat in JS_PATTERNS:
+            for m in pat.finditer(chunk):
+                lit = m.group(1)
+                if JA_RE.search(lit):
+                    js_literals.append(lit)
 
-    attrs = []
-    for m in ATTR_RE.finditer(stripped):
-        val = m.group(1) if m.group(1) is not None else m.group(2)
-        attrs.extend(segments(html_mod.unescape(val)))
-
-    body_text = html_mod.unescape(TAG_RE.sub("\n", stripped))
-    body = segments(body_text)
-
-    js = []
-    for s in scripts:
-        for m in STR_LIT_RE.finditer(s):
-            lit = html_mod.unescape(m.group(1))
-            if JA_RE.search(lit):
-                js.extend(segments(lit))
-
-    units += _units(body, "html-body", seen)
-    units += _units(attrs, "html-attr", seen)
-    units += _units(js, "js-string", seen)
-    return units
+    seen, units, tally = set(), [], [0]
+    _collect(reader.body, "html-body", seen, units, tally)
+    _collect(reader.attrs, "html-attr", seen, units, tally)
+    _collect(js_literals, "js-string", seen, units, tally)
+    return units, tally[0]
 
 
-def extract(path):
+def _extract_both(path):
     path = Path(path)
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix.lower() in (".md", ".markdown", ".txt"):
-        return extract_markdown(text)
-    return extract_html(text)
+        return text, extract_markdown(text)
+    return text, extract_html(text)
 
 
-def coverage(raw, units):
-    """取り出せた仮名 / ファイル全体の仮名。0 除算は 1.0 とみなす。
+def extract(path):
+    """対応付けに渡す unit 列。被覆率が要るなら analyze を使う。"""
+    _raw, (units, _k) = _extract_both(path)
+    return units
 
-    unit は同一文字列を 1 つに畳むため、同じ文が body と script の両方に
-    出る文書では被覆率が実際より低く出る。床を割った時は、取りこぼしと
-    重複畳みのどちらなのかを人が見て判断する。低めに出る側の誤りなので、
-    見ていない物を見たことにする方向には倒れない。
-    """
+
+def analyze(path):
+    raw, (units, extracted) = _extract_both(path)
     total = kana_count(raw)
-    if total == 0:
+    return {"units": units, "extracted_kana": extracted,
+            "total_kana": total, "coverage": coverage(total, extracted)}
+
+
+def coverage(total_kana, extracted_kana):
+    """取り出した仮名 / ファイル全体の仮名。0 除算は 1.0 とみなす。
+
+    分子は重複除去の前に数えた出現数。畳んだ後で数えると、同じ値を
+    何百回も繰り返すデータ表が取りこぼしに見える。
+    """
+    if total_kana == 0:
         return 1.0
-    got = sum(kana_count(u["text"]) for u in units)
-    return min(got / total, 1.0)
+    return min(extracted_kana / total_kana, 1.0)
 
 
 def cmd_run(args):
     path = Path(args.file)
-    raw = path.read_text(encoding="utf-8", errors="replace")
-    units = extract(path)
-    cov = coverage(raw, units)
-    print("units    : %d" % len(units))
-    print("coverage : %.3f (floor %.2f)" % (cov, args.min_coverage))
-    if cov < args.min_coverage:
-        print("REFUSED: 被覆率が床を割った。比較に進まない。"
-              "取り出せていない本文がある可能性が高い。", file=sys.stderr)
+    got = analyze(path)
+    print("units    : %d" % len(got["units"]))
+    print("coverage : %.3f (floor %.2f)  [%d/%d kana]"
+          % (got["coverage"], args.min_coverage,
+             got["extracted_kana"], got["total_kana"]))
+    if got["coverage"] < args.min_coverage:
+        print("REFUSED: 被覆率が床を割った。比較に進まない。\n"
+              "  この成果物は信頼して差分を取れない、という判定であって不具合ではない。\n"
+              "  JS で DOM を組み立てる mock 資料は既知の射程外。",
+              file=sys.stderr)
         return 2
     if args.out:
         Path(args.out).write_text(
-            json.dumps({"source": str(path), "coverage": cov, "units": units},
+            json.dumps({"source": str(path), "coverage": got["coverage"],
+                        "units": got["units"]},
                        ensure_ascii=False, indent=1), encoding="utf-8")
         print("wrote    : %s" % args.out)
     return 0
