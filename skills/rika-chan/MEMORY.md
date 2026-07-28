@@ -71,6 +71,7 @@
 
 - 複数の観測を1行に並べない。`ls A; ls B` の出力は境目が面に出ないので、片方が空だと隣の出力を自分の物として読む。2026-07-23(ivy)、`_dev/grill/` が空なのを archive の一覧と読み違え、catalog entry を「偽陽性」と owner と lane 2本に伝えた。lane が自分で `ls`/`find` を回して押し返したので台帳には入らなかった。
 - 同じ形の失敗が同 session で3回: primitive の schema をソースを読まずに書いた / plan にバイナリを割り当て `failed_files` の意味を確かめなかった / 上の `ls`。いずれも確かめる手は打っていて、その手が何を返したかを確かめていない。
+- バイナリ割り当ては 2026-07-28(ivy)で再発(2回目)── `.ivy/attachments/*.png|docx|pdf|xlsx` と `*.perception/*.png` の20件を lane へ配り、synthesis が `failed_files` で拒否された。plan を書く前に inventory を拡張子で1回篩う(text でない物は skipped へ理由つきで置く)。復旧路: evidence は append-only なので catalog は差し替えられない ── 同じ snapshot のまま run id を変えて catalog を録り直し、影響を受けた lane にだけ SendMessage で report を再発行させる(main は lane の証拠を書き換えない・他 lane の JSON はそのまま録り直せる。catalog_hash は entries だけの hash なので plan を直しても変わらない)。
 - 帰結として lane prompt には常に「main の言を鵜呑みにせず自分で確かめてから直せ。main が間違っていたならそう言って verdict を維持してよい」を入れる。2026-07-23 はこの一文だけが誤りの伝播を止めた。
 
 ## maintenance gates
@@ -158,6 +159,7 @@ scope に入っている repo の節だけを読む。
 - ivy の `.ivy/*.html` は2種類ある。追跡下の logic view 5枚は人の面なので現況へ直す対象。追跡外の
   stream/selfmodel/attention の3枚は退役した baker の凍結出力なので、見出しコメントが古くても触らない
   (誰も再生成しない生成物を書き換えても騒がしくなるだけ)。2026-07-25 の走行でこの線引きを採った。
+- ivy の gate の線引きは「実 Chrome が要るか / 常駐 :8090 に依存するか」であって「server を立てるか」ではない(2026-07-28 に gate.sh の理由書きと CLAUDE.md の一行を現況へ直した)。自前で使い捨て server を立てて片づける py(serve_hardening_repro・security_cors_file_read)は gate 内。`tests/e2e_*.mjs` は実 Chrome と実 fixture が要るので gate 外で、その多くは :8090 に触らず自前 port で spawn する。
 - gate.sh の段数をここにも ivy の doc にも書かない。2026-07-23 に CLAUDE.md・STATUS.md・この memory の3箇所が揃って「8段」のまま実物の12段から遅れていた ── 3箇所とも一次記述(`.ivy/gate.sh` の1行)を指す形へ直した。ivy で段や e2e の列挙を見たら、更新でなく「複写をやめて実物を指す」へ倒す。
 - ivy-serve.py の `ROOT` と `IVY_REPO` は別物。`ROOT` = 起動した `.ivy/` の親(他 repo の serve.sh もこの file を exec するので ivy とは限らない)、`IVY_REPO` = ivy repo の根(templates/ と vendor/ の親)。2026-07-23 まで両方「ivy skill dir」と書かれていた。
 
