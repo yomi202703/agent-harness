@@ -35,6 +35,8 @@ hallmark を経由しない成果物(markdown の報告書、work-report の本�
   `~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>/`。以下これを `<vault>` と書く。
   gh-seek が `~/research/gh/<topic>/` を使うのと同じ形。
 - 辞書(台帳): `~/.claude/tone-dict/`。`score.py` が既定でここに書く。中間物は置かない。
+- `<vault>` は最初に作る: `mkdir -p ~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>`。
+  無いまま書きにいくと最初の手順で失敗する(黙って進むよりは正しいが、毎回踏む)。
 
 中間物にも成果物の実文が入る。辞書と同じ扱いにする ── git 追跡下に置かず、外に出さない。
 

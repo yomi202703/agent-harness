@@ -10,6 +10,7 @@
 機械で止めるためにあり、閾値を割ったら比較に進ませない。
 """
 import argparse
+import html as html_mod
 import json
 import re
 import sys
@@ -153,7 +154,7 @@ def _extract_both(path):
     text = path.read_text(encoding="utf-8", errors="replace")
     if path.suffix.lower() in (".md", ".markdown", ".txt"):
         return text, extract_markdown(text)
-    return text, extract_html(text)
+    return html_mod.unescape(text), extract_html(text)
 
 
 def extract(path):
@@ -163,8 +164,8 @@ def extract(path):
 
 
 def analyze(path):
-    raw, (units, extracted) = _extract_both(path)
-    total = kana_count(raw)
+    denom, (units, extracted) = _extract_both(path)
+    total = kana_count(denom)
     return {"units": units, "extracted_kana": extracted,
             "total_kana": total, "coverage": coverage(total, extracted)}
 

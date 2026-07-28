@@ -49,6 +49,9 @@ def score(flags, paired):
         else:
             false_positive.append(dict(f, why="対応付け不能"))
 
+    # 指摘が付いた文は、書き換えの理由が指摘と無関係でも miss に入らない。
+    # 既知の限界。addr 単位でしか結び付けられないため。第2段で辞書を作る時に、
+    # hit と false_positive の内訳を見て判断する材料が要る場合はここを見直す。
     miss = [c for c in paired["changed"]
             if c["before"]["addr"] not in flagged_addrs]
     return {"hit": hit, "false_positive": false_positive, "miss": miss}
@@ -142,7 +145,9 @@ def main():
     r.add_argument("--pairs", required=True)
     r.add_argument("--artifact", required=True)
     r.add_argument("--captured-at", required=True, dest="captured_at")
-    r.add_argument("--coverage", type=float, default=1.0)
+    r.add_argument("--coverage", type=float, required=True,
+                   help="extract.py が報告した被覆率。既定値は置かない ── "
+                        "測っていない数を台帳に入れると、後から測定と区別できない")
     r.add_argument("--dest", default=None)
     r.set_defaults(func=cmd_run)
     args = ap.parse_args()
