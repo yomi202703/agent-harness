@@ -277,3 +277,30 @@ scope に入っている repo の節だけを読む。
 - promoted が全て present の走行は、closure までは記録できるが `finalize` が `zero_check` 証拠を要求して
   止まる(ivy-20260725b で実測 ── MEMORY 上段の 2026-07-22 hf の記述は closure 側で止まる形だったので、
   詰まる場所が closure → finalize へ動いている)。仕事を見つけた走行の正常な閉じ方は blocked(bootstrap)。
+
+## blind-sweep lane に「読むだけ」の検査を許すとき
+
+- lane に `pytest` を許すと `.pytest_cache/` が target 直下に生まれ、snapshot が動いて
+  その走行の verdict が消える(2026-07-29 query-construction、4 ファイル・内容変更ゼロで失った)。
+  read-only は「観測対象を変えない」であって「何も書かない」ではない ── cache を書く道具は
+  read-only ではない。lane に許すコマンドは、書き込み先が target の外であることまで確かめてから渡す。
+- 同型: `python3 -m pytest`(`__pycache__` と `.pytest_cache`)、`ruff`/`mypy` の cache、
+  `git status` は無害だが `git add` は当然 NG。許す前に `--no-cache` 相当があるか見る
+  (pytest なら `-p no:cacheprovider`)。
+- 失ったのが verdict だけで観測は残るのが救い。lane の report と synthesis は run state に
+  残っているので、次走行は同じ観測をやり直すのではなく、bootstrap で直した上で verdict を取りに行く。
+
+## catalog lane に渡す schema は dispatch に書く
+
+- primitive が要求するのは `{"id","path","evidence"}`。`file` で返させると catalog が
+  記録できず、lane に差し戻すことになる(2026-07-29)。main が field 名を付け替えるのは
+  「証拠を書き換えない」の線上グレーなので、最初から schema を渡すほうが安い。
+- 予約語 `clean` は authored field で禁止。path field は除外されるので、`round2-form-clean/`
+  のような実在ディレクトリ名は通る。lane の prompt に「この語を使うな」を必ず入れる。
+
+## 自分の再現計算を証拠にしない
+
+- 2026-07-29、lane 2 体が `build_appendix.py` の `..` 過多を報告したのを、main が自分で
+  path 式を組み直して「正しく解決する」と誤判定しかけた。原因は `DEV = HERE/../..` の
+  `/../..` を落として写したこと。lane の要約は候補だが、それを否定する自分の再計算も候補である。
+  スクリプトの式は写経せず、その行をそのまま実行して確かめる。
