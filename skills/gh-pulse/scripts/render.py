@@ -63,6 +63,7 @@ same as every other model-facing surface in this repo.
 import argparse
 import datetime as dt
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -186,7 +187,22 @@ def check_conservation(all_names, shown_names):
 
 def _fmt_row(row):
     bits = [f"{row['stars']} stars", f"{row['velocity']:.2f}/h", row["kind"].upper()]
-    lines = [f"- `{row['full_name']}` -- {', '.join(bits)}"]
+    # NEW items: fold age into the header and drop the why_now line. Every
+    # other number in fetch.py's why_now already sits on the header; only age
+    # is new. Regex reads fetch.py's own format string at classify_repo
+    # (scripts/fetch.py ~462-463):
+    #   f"new: {stars} stars, {vel:.2f}/h since creation"
+    #   + (f" ({age_hours:.1f}h old)" if age_hours is not None else "")
+    # so a future change to that string is findable from here.
+    if row["kind"] == "new":
+        m = re.search(r"\((\d+(?:\.\d+)?)h old\)\s*$", row.get("why_now") or "")
+        if m:
+            bits.append(f"{m.group(1)}h old")
+    url = row.get("url") or ""
+    if url:
+        lines = [f"- [`{row['full_name']}`]({url}) -- {', '.join(bits)}"]
+    else:
+        lines = [f"- `{row['full_name']}` -- {', '.join(bits)}"]
     if row["fork"]:
         parent = f"`{row['parent']}`" if row["parent"] else "unresolved upstream"
         lines.append(f"  fork of {parent}")
@@ -197,7 +213,9 @@ def _fmt_row(row):
                      f"{h['hn_url']}")
     if row["note"]:
         lines.append(f"  note: {row['note']}")
-    if row["why_now"]:
+    # NEW: no why_now line (header already carries stars/velocity/age).
+    # Risers and any future kind: keep the full why_now line as today.
+    if row["kind"] != "new" and row.get("why_now"):
         lines.append(f"  why_now: {row['why_now']}")
     return "\n".join(lines)
 
