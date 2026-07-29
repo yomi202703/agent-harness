@@ -111,6 +111,14 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
       bash <agent-harness>/skills/leak-check/leak_scan.sh ~/.claude/tone-dict/*.json
 
+## 対照試験
+
+`tests/`(36 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+
+判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
+
+`_dev/decisions.md` は追跡外のまま。実案件の資料名と実測値を持つので、tests とは扱いを分ける。
+
 ## 検出器を作る段へ進む条件
 
 件数では決めない。新しく採った対が既存 entry から予測できる物ばかりになり、新しい型が 2 回続けて出なかった時点で飽和とみなす。
