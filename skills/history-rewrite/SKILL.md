@@ -30,7 +30,7 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
    - commit message: `git -C <mir> log --all --format='%B' | grep`。
    - author と committer: `git -C <mir> log --all --format='%ae%n%ce' | sort -u`。author だけ見ると committer 側が残る。
    - 検証が 0 でも、それは検査した語についてだけの 0。語の別の形(短縮・英字表記)を思いつくたびに足して測り直す。
-8. force-push の直前に live HEAD を再照合(★今回もう1つの落とし穴): mirror を取った後に別セッションが commit していると、force-push がそれを消す。照合は目視でなく機械で止める: `git fetch && [ "$(git rev-parse origin/<branch>)" = "$(cat <mir>/.base)" ] || echo DRIFT` ── DRIFT が出たら push せず mirror を取り直す(step 5 から)。
+8. force-push の直前に live HEAD を再照合: mirror を取った後に別セッションが commit していると、force-push がそれを消す。照合は目視でなく機械で止める: `git fetch && [ "$(git rev-parse origin/<branch>)" = "$(cat <mir>/.base)" ] || echo DRIFT` ── DRIFT が出たら push せず mirror を取り直す(step 5 から)。
 9. force-push: `git -C <mir> remote add gh <url> && git -C <mir> push gh --force <branch>:<branch>`(公開面の全 branch)。
 10. live local を整合(旧 dirty 履歴の再 push を防ぐ): `git fetch` → 未 checkout branch は `git branch -f <b> origin/<b>` → checkout 中の branch は `git reset --soft origin/<b>`(WIP 保持)。
 11. 旧オブジェクトを local から purge: 旧履歴を握る ref(古い branch・ghost worktree)を全削除 → `git reflog expire --expire=now --all && git gc --prune=now`。旧 commit が `git cat-file -e` で消えたか確認。
@@ -40,11 +40,11 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
 
 `tests/ab_dumpgrep.sh`。語が確かに在る dump に対して、grep の実装 x locale x `-a` の全組合せを引き、どの形が見逃すかを並べる。step 7 の grep の形を変えたら走らせる。
 
-## この手順が防ぐ、今回踏んだ轍
-- feature branch を綺麗にして「HEAD clean」と誤認 → 公開 branch には残っていた(step 4 で防ぐ)。
-- stale mirror を force-push して並走 commit を消した → 中身は保全できたが事故(step 8 で防ぐ)。
-- `git add -A` で他セッションの WIP を巻き込んだ → 明示パス add に(全般)。
-- PII 除去中の commit 自身が gmail を author に焼いた → 先に identity を noreply に(setup.sh が起こす)。
+## この手順が防ぐ落とし穴
+- feature branch を綺麗にして「HEAD clean」と読む ── 公開 branch には残る(step 4 で防ぐ)。
+- stale mirror を force-push して並走 commit を消す(step 8 で防ぐ)。
+- `git add -A` で他セッションの WIP を巻き込む ── 明示パス add にする。
+- PII 除去中の commit 自身が gmail を author に焼く ── 先に identity を noreply にする(setup.sh が起こす)。
 
 ## 反肥大 gate
 これは「起きてしまった漏洩の事後始末」の手順。一次予防は leak-check(commit/push hook)と実データ隔離(*-private/)であって、この rewrite を常用に落とさない。使うのは既に履歴へ入った時だけ。

@@ -4,7 +4,7 @@ description: >-
   Drive chatgpt.com from Claude over Chrome's DevTools Protocol - send a prompt, capture the reply - reusing a dedicated, signed-in Chrome profile with no API cost. Triggers: "ask ChatGPT via Chrome", "/chatgpt-web".
 ---
 
-Drives chatgpt.com in a dedicated Chrome instance: one signed-in browser, debug port 9333, profile `~/.gemini-chrome` (kept because it holds the sign-in). Inference runs on the user's signed-in ChatGPT account.
+Drive chatgpt.com through a dedicated Chrome instance: one signed-in browser, debug port 9333, profile `~/.gemini-chrome`, which holds the sign-in. Inference runs on the user's signed-in ChatGPT account, so there is no API cost.
 
 ## Language
 
@@ -23,7 +23,7 @@ python3 scripts/ask.py --new "prompt"       # start a fresh chat first
 python3 scripts/ask.py --timeout 400 "..."  # long jobs
 ```
 
-Autolaunch is OFF by default. Asking never spawns Chrome as a side effect: a killed Chrome stays dead. Start the shared browser only on an explicit trigger: `ask.py up`, or set `CHATGPT_WEB_AUTOLAUNCH=1` to restore the old auto-on-demand behavior. When Chrome is down, `ask.py`/`nav.py` fail with the exact command to bring it up (they still open a ChatGPT tab once attached). Prefer file handoff for long/important output: ask ChatGPT to write its answer into a fenced block you then read, rather than trusting the DOM capture.
+Autolaunch is off by default, so asking never spawns Chrome as a side effect and a killed Chrome stays dead. Start the shared browser on an explicit trigger: `ask.py up`, or set `CHATGPT_WEB_AUTOLAUNCH=1` for auto-on-demand. When Chrome is down, `ask.py`/`nav.py` fail with the exact command to bring it up (they still open a ChatGPT tab once attached). Prefer file handoff for long/important output: ask ChatGPT to write its answer into a fenced block you then read, rather than trusting the DOM capture.
 
 ## Repo-aware consult (nav.py)
 
@@ -45,7 +45,7 @@ The dedicated profile is fresh per surface, so on first use `ask.py` exits 3 (NO
 2. In that tab, log in to ChatGPT normally. If a Cloudflare "verify you are human" check appears, clear it once by hand there.
 3. Re-run `ask.py`: it now works and stays signed in.
 
-## How it works (for debugging)
+## When a run misbehaves, check these
 
 - `scripts/cdp.py`: dependency-free CDP client. Targets the `chatgpt.com` page on port 9333 (override `AI_CDP_PORT`); `new_tab()` opens tabs via the browser-level `Target.createTarget` (modern Chrome disables GET `/json/new`).
 - `scripts/ask.py`: ensures the shared Chrome + a ChatGPT tab, checks sign-in / Cloudflare, inserts the prompt into the ProseMirror `#prompt-textarea` via `execCommand('insertText')`, clicks `[data-testid="send-button"]` (falls back to Enter), then polls `[data-message-author-role="assistant"]` turns until a new reply appears and stabilizes.

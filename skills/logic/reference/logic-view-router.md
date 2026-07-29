@@ -1,16 +1,8 @@
 # Logic-view router: which shape fits which code
 
-This is the router for the logic skill. Its `SKILL.md` holds the invariant
-floor (each mechanism drawn once, two ledgers, file:line, topology over spine).
-This holds the part that is not invariant: which shape and which legend to reach
-for, given the kind of code in front of you. That judgment cannot be frozen into
-rules; it is grown by review.
+This is the router for the logic skill. Its `SKILL.md` holds the invariant floor (each mechanism drawn once, two ledgers, file:line, topology over spine). This holds the part that is not invariant: which shape and which legend to reach for, given the kind of code in front of you. That judgment cannot be frozen into rules; it is grown by review.
 
-The law is right-research's law, applied to writing instead of routing. Judgment
-lives in the examples below, not in a prescriptive table. When a shape choice
-turns out wrong, fix or add an example; never add a rule. A pile of rules here
-would rot into a hand-maintained routing table, which is the failure this
-structure exists to avoid.
+The law is right-research's law, applied to writing instead of routing. Judgment lives in the examples below, not in a prescriptive table. When a shape choice turns out wrong, fix or add an example; never add a rule. A pile of rules here would rot into a hand-maintained routing table, which is the failure this structure exists to avoid.
 
 ## How to use it
 
@@ -40,8 +32,7 @@ code-kind seen                           shape that fit                     entr
 
 ## Entries (evidence base: `~/research/gh/ascii-logic-view/views/`)
 
-The seed is the run that validated the method: gh-seek is the design origin, and
-the other seven were produced by cold-context agents and reviewed by the owner.
+gh-seek is the design origin; the rest were produced by cold-context agents and reviewed by the owner. Every entry here has been through that review.
 
 - gh-seek (the design origin; Python)
   - code-kind: a linear discovery pipeline with one owner-approval gate and

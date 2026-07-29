@@ -13,7 +13,7 @@ The plan's job is not to describe the work. It is to remove every reason to stop
 ## Input gate
 
 - Input is a settled `<repo>/_dev/grill/<topic>.md`: no `## Q` heading remains open.
-- If any question is still open, STOP and return to `grill`. Do NOT write a plan on an unsettled tree, and do NOT resolve the open question yourself to get moving.
+- If any question is still open, STOP and return to `grill`. Do not write a plan on an unsettled tree, and do not resolve the open question yourself to get moving.
 - Writing the plan will surface decisions the question stage could not see, because they only become visible once the work is concrete. That is expected, not failure. When it happens, STOP, take the decision back to `grill` as options plus a visible condition for choosing, and return here once it is settled. Round-trip as many times as it takes.
 
 ## Output
@@ -70,13 +70,11 @@ Each phase carries all of this. A phase missing any of it is not ready to execut
 **うまくいかない時**: 下記「代替の書き方」のとおり
 ```
 
-Interfaces exist because an executor sees only its own phase. It learns the
-names and shapes its neighbours use from this block and nowhere else.
+Interfaces exist because an executor sees only its own phase. It learns the names and shapes its neighbours use from this block and nowhere else.
 
 ## Task right-sizing
 
-A phase is the smallest unit that carries its own validation and is worth a
-fresh reviewer's gate.
+A phase is the smallest unit that carries its own validation and is worth a fresh reviewer's gate.
 
 - Fold setup, configuration, scaffolding, and documentation into the phase whose deliverable needs them.
 - Split only where a reviewer could meaningfully reject one phase while approving the one next to it.
@@ -84,8 +82,7 @@ fresh reviewer's gate.
 
 ## Alternatives: the core of this skill
 
-For every phase, write what to do when the phase does not work, BEFORE it is
-run. This is what makes a plan runnable to the end rather than a list of hopes.
+For every phase, write what to do when the phase does not work, before it is run. This is what makes a plan runnable to the end rather than a list of hopes.
 
 - The condition is visible and checkable, never a feeling: `rg が無い環境なら grep に落とす`, `作業場所がぶつかるなら別名に退避`.
 - Prefer an alternative that can be implemented inside the plan without collision. Waiting for a human is the last resort.
@@ -107,12 +104,11 @@ Every one of these is a plan defect. Never write them:
 - `TBD`, `TODO`, `後で埋める`, `詳細は別途`
 - `適切にエラー処理する`, `バリデーションを追加`, `エッジケースに対応`
 - `上記のテストを書く` with no acceptance and no validation command
-- `Phase N と同様` — repeat it; the executor may read phases out of order
+- `Phase N と同様`: repeat it; the executor may read phases out of order
 - A step that says what to do without saying how it is checked
 - A reference to a path, value, or interface no phase defines
 
-Complete code listings are NOT required. Exact paths, exact values, the
-command to run, and the expected result ARE.
+Complete code listings are not required. Exact paths, exact values, the command to run, and the expected result are.
 
 ## Self-audit before settling
 
@@ -124,15 +120,13 @@ Run this yourself against the question tree. It is a checklist, not a subagent d
 4. Constraint binding: does every phase that a Global Constraint touches actually state it?
 5. Acceptance check: is any acceptance unverifiable, or any validation missing its expected result?
 
-If anything is unresolved, the plan does NOT settle. Return to `grill`, forge
-it, come back. Do not begin implementation on an unsettled plan.
+If anything is unresolved, the plan does not settle. Return to `grill`, forge it, come back. Do not begin implementation on an unsettled plan.
 
 ## Handoff
 
-REQUIRED NEXT: hand the settled plan to exactly one of these. Do not implement here.
+Required next: hand the settled plan to exactly one of these. Do not implement here.
 
-- `/orchestrate` — the goal splits into tasks that can be owned separately, breadth helps, or the output would flood the main context. Workers own the writing; main plans, dispatches, and adjudicates.
-- `/yolo` — the work is sequential and single-threaded. main implements directly and does not stop between steps.
+- `/orchestrate`: the goal splits into tasks that can be owned separately, breadth helps, or the output would flood the main context. Workers own the writing; main plans, dispatches, and adjudicates.
+- `/yolo`: the work is sequential and single-threaded. main implements directly and does not stop between steps.
 
-Sequential single-track work does NOT go to `/orchestrate`. Do not stand up a
-worker pipeline for it.
+Sequential single-track work does not go to `/orchestrate`. Do not stand up a worker pipeline for it.

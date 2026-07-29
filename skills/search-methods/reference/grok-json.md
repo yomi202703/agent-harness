@@ -1,6 +1,6 @@
 # grok -p --json-schema envelope (measured)
 
-Measured on 2026-07-26 with grok 0.2.112 on mac-main.
+Measured with grok 0.2.112 on mac-main. Re-measure before trusting any of it against a newer grok build.
 
 Command:
 
@@ -58,11 +58,7 @@ stopReason:
 
 ## Second measurement: cancelled acquisition worker (2026-07-26)
 
-A 60-turn git-surface acquisition worker was probed directly on 2026-07-26.
-Command shape: the same `grok -p ... --json-schema <acquire schema>` path as
-`worker.build_command`, with `max_turns=60` on the git surface for window
-2026-07. The run was cancelled mid-turn (turn 7 of 60) after authenticating
-`gh`, running GitHub searches, and starting to read promising issues.
+A 60-turn git-surface acquisition worker was probed directly on 2026-07-26. Command shape: the same `grok -p ... --json-schema <acquire schema>` path as `worker.build_command`, with `max_turns=60` on the git surface for window 2026-07. The run was cancelled mid-turn (turn 7 of 60) after authenticating `gh`, running GitHub searches, and starting to read promising issues.
 
 Keys and values observed that the first (success-path) probe did not show:
 
@@ -75,41 +71,17 @@ Keys and values observed that the first (success-path) probe did not show:
 
       { "queries": [], "hits": 0, "capped": false, "sightings": [] }{ ... same ... }
 
-Finding: while `structuredOutput` is null, `text` can still hold a
-schema-shaped object that every required key of the acquire schema accepts.
-`extract_payload` would then return that placeholder and `run_worker` would
-report `ok`. A cancelled run therefore reads as a worker that searched and
-found nothing. The empty-queries gate in acquire caught this specific payload
-by luck; a placeholder with any non-empty `queries` list would have closed a
-surface on a cancelled run.
+Finding: while `structuredOutput` is null, `text` can still hold a schema-shaped object that every required key of the acquire schema accepts. `extract_payload` would then return that placeholder and `run_worker` would report `ok`. A cancelled run therefore reads as a worker that searched and found nothing. The empty-queries gate in acquire caught this specific payload by luck; a placeholder with any non-empty `queries` list would have closed a surface on a cancelled run.
 
-That is why `structuredOutputError`, when present and non-empty, is now a
-failure in `run_worker` (before payload extraction and the required-keys
-floor): it is the CLI's own statement that no schema-constrained output was
-produced, and looking for one in `text` goes behind the CLI's back.
+A non-empty `structuredOutputError` is a failure in `run_worker`, before payload extraction and the required-keys floor: it is the CLI's own statement that no schema-constrained output was produced, and looking for one in `text` goes behind the CLI's back.
 
-`stopReason` is still not whitelisted. Only `EndTurn` was measured on the
-success path; this probe adds `Cancelled`, but guessing a full allow-list would
-still be a constant with no complete measurement behind it. Gate on
-`structuredOutputError` and surface whatever `stopReason` the envelope carries
-in the error string so a cancelled run is diagnosable from the ledger without
-re-running.
+`stopReason` is still not whitelisted. Only `EndTurn` was measured on the success path; this probe adds `Cancelled`, but guessing a full allow-list would still be a constant with no complete measurement behind it. Gate on `structuredOutputError` and surface whatever `stopReason` the envelope carries in the error string so a cancelled run is diagnosable from the ledger without re-running.
 
 ## Third measurement: cancelled turn is recoverable via --resume (2026-07-26)
 
-The same git-surface cancelled envelope above was not a lost run.
-The grok unified log for session `019f9d4f-9831-7330-bc6a-cc918eada7e2`
-(`~/.grok/logs/unified.jsonl`) showed the run reached
-`shell.turn.inference_done` at `loop_index: 7` with `prompt_tokens: 38829`,
-then `shell.handle_prompt.done` with `ok: true` and `total_elapsed_ms: 79658`.
-There was no error, no limit, and no cancellation event in that log.
-The envelope's `total_tokens: 199797` is a sum across turns, not a single
-request, so a context limit is ruled out by measurement.
-The turn simply ended after a successful tool call (early turn-end), and the
-work was still in the session.
+The same git-surface cancelled envelope above was not a lost run. The grok unified log for session `019f9d4f-9831-7330-bc6a-cc918eada7e2` (`~/.grok/logs/unified.jsonl`) showed the run reached `shell.turn.inference_done` at `loop_index: 7` with `prompt_tokens: 38829`, then `shell.handle_prompt.done` with `ok: true` and `total_elapsed_ms: 79658`. There was no error, no limit, and no cancellation event in that log. The envelope's `total_tokens: 199797` is a sum across turns, not a single request, so a context limit is ruled out by measurement. The turn simply ended after a successful tool call (early turn-end), and the work was still in the session.
 
-Resuming that exact session with the same schema and a finish instruction
-returned, in one turn:
+Resuming that exact session with the same schema and a finish instruction returned, in one turn:
 
     stopReason: EndTurn, num_turns: 1, structuredOutputError: None
     22 queries, 73 hits, 6 sightings
@@ -120,16 +92,6 @@ Command shape that recovered it (explicit session id, never `--continue`):
       --effort high --max-turns 30 --permission-mode auto \
       --json-schema '<same schema>'
 
-`--resume` with an explicit session id is required.
-`--continue` / `-c` picks the most recent session for the working directory,
-and several workers run concurrently from the same directory, so `-c` can
-attach to another worker's session.
-`--resume` names the session and cannot cross.
+`--resume` with an explicit session id is required. `--continue` / `-c` picks the most recent session for the working directory, and several workers run concurrently from the same directory, so `-c` can attach to another worker's session. `--resume` names the session and cannot cross.
 
-Rule: `run_worker` finishes an interrupted turn before it reports failure by
-resuming the same session (up to `max_resumes`, default 2) and asking only for
-structured emission of work already done.
-That is not a silent retry: a retry re-runs the work; a resume continues the
-same session.
-The resume count is returned on `WorkerResult` and written into attempt logs
-so a recovered cancelled turn is never invisible.
+Rule: `run_worker` finishes an interrupted turn before it reports failure by resuming the same session (up to `max_resumes`, default 2) and asking only for structured emission of work already done. That is not a silent retry: a retry re-runs the work; a resume continues the same session. The resume count is returned on `WorkerResult` and written into attempt logs so a recovered cancelled turn is never invisible.

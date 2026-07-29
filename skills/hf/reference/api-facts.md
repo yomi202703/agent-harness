@@ -1,17 +1,14 @@
 # HuggingFace Hub API: measured facts
 
-Measured against the live API on 2026-07-22. The API can move; a fact here that
-stops matching is a finding, not a doc to quietly edit.
+Measured against the live API on 2026-07-22. The API can move; a fact here that stops matching is a finding, not a doc to quietly edit.
 
-These are the measured behaviours the `hf` skill's scripts are written around.
-Most of the traps below do not fail loudly: the endpoint answers 200 with a
-result that looks correct and is not. Read this before touching the API
-directly, and before trusting a script that does not go through `hfapi.py`.
+Sections: `/api/models` and its cursor internals (why every walk sorts by `createdAt`); `filter=` and `search=` semantics; full-text search and its saturation; `expand[]`; repo visibility (401 covers both gone and private); rate limiting; population facts.
+
+These are the measured behaviours the `hf` skill's scripts are written around. Most of the traps below do not fail loudly: the endpoint answers 200 with a result that looks correct and is not. Read this before touching the API directly, and before trusting a script that does not go through `hfapi.py`.
 
 ## `/api/models`
 
-This is the enumerable listing endpoint, the one instrument in this skill that
-can be walked to exhaustion.
+This is the enumerable listing endpoint, the one instrument in this skill that can be walked to exhaustion.
 
 - `limit` caps at 1000 and clamps silently above it. Asking for `limit=5000`
   does not error; it quietly returns 1000 rows, so a caller who checks only
@@ -76,8 +73,7 @@ can be walked to exhaustion.
 
 ## Full-text search: `/api/search/full-text?q=&type=model`
 
-This is the only instrument that reads model card text, and it is
-deliberately not treated as an enumerable index anywhere in this skill.
+This is the only instrument that reads model card text, and it is deliberately not treated as an enumerable index anywhere in this skill.
 
 - `limit` is rejected above 100, not clamped to it. `limit=200` returns HTTP
   400 with `Too big: expected number to be <=100 at limit`. This is the opposite of `/api/models` above, which clamps
@@ -103,10 +99,7 @@ deliberately not treated as an enumerable index anywhere in this skill.
   so adding words to narrow a query does not reliably shrink the result set
   the way it would against a real search index.
 
-Net effect: full-text search is useful for learning what vocabulary a
-community actually uses in its model cards, since it is the only thing that
-reads that text, but it cannot be walked to completeness and must never be
-treated as the population to enumerate.
+Net effect: full-text search is useful for learning what vocabulary a community actually uses in its model cards, since it is the only thing that reads that text, but it cannot be walked to completeness and must never be treated as the population to enumerate.
 
 ## `expand[]`
 

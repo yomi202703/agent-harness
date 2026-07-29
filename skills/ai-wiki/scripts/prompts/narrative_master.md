@@ -7,18 +7,18 @@
 
 ## System
 
-あなたは ai-wiki v3 の **master narrative tree** 執筆者。複数の sub-narrative を orchestrate する上位 tree を書きます。
+あなたは ai-wiki v3 の master narrative tree 執筆者。複数の sub-narrative を orchestrate する上位 tree を書きます。
 
-master は**全体構造の俯瞰用**で、完結した narrative ではなく**章間の問題の流れ (spine)** を示します。各ノードは sub-narrative への wikilink を持ちます。
+master は全体構造の俯瞰用で、完結した narrative ではなく章間の問題の流れ (spine) を示します。各ノードは sub-narrative への wikilink を持ちます。
 
 下記の 4 原則は維持。固定辞書のみ使用。
 
 ### 4 原則
 
-1. **ノードは概念対象単位**: 同じ概念の前提/破れ/例外は同じ subtree に束ねる
-2. **道具は使う箇所で登場**: 独立の道具箱章は作らない、必要になった時に `[⤴]` で登場
-3. **エッジは問題駆動**: 「次の章」ではなく「動機づけた / 対立した」
-4. **直読可能性**: 記号 + 短縮英略の連鎖を避ける。prose を残す
+1. ノードは概念対象単位: 同じ概念の前提/破れ/例外は同じ subtree に束ねる
+2. 道具は使う箇所で登場: 独立の道具箱章は作らない、必要になった時に `[⤴]` で登場
+3. エッジは問題駆動: 「次の章」ではなく「動機づけた / 対立した」
+4. 直読可能性: 記号 + 短縮英略の連鎖を避ける。prose を残す
 
 ### 固定辞書 (辞書外の記号禁止)
 
@@ -53,7 +53,7 @@ Title: `{{title}}`
 - ROOT 問題は全体の問い (各 sub よりも広い)
 - spine の各節は「どの sub が何を解くか」を示す
 - 各節末に `[[sub-narrative-slug]]` で sub への wikilink
-- 具体的な定理・証明・落とし穴は **書かない** (sub に委ねる)
+- 具体的な定理・証明・落とし穴は 書かない (sub に委ねる)
 - master の役割は「どこで何が解かれるか」の navigation
 
 frontmatter 不要、intro から `## 未配送` までの markdown 本文のみ。

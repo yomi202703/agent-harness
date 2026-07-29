@@ -20,7 +20,7 @@
 - 台帳が「出荷した」と書いている変更は HEAD を grep して実在を確かめる。2026-07-30 の ivy 走行で、decisions が「browser タブは 07-27 に子窓化した」と記録し依存する 07-28 の修正も commit 済みなのに、本体だけ3日間 working tree に居た。台帳と依存 commit が両方先行していても木が追いついた証拠にならない ── 主張が導入した識別子を1本 grep すれば秒で出る。C0 前の working tree は「消し忘れ」だけでなく「commit 忘れ」の目でも見る。
 - Deferred 項目は解除条件だけでなく症状の読みも腐る。「flaky」「稀に」「間に合わない」は追えなかった時の仮説が居座った跡なので、doc-sync でオラクルに一度疑わせる。
 - 「複数の判定が全部 false」を独立故障と読まない。gate 構造(`if (made){...}` の連鎖)を読めば1件の失敗の連鎖であることが多い(2026-07-15 の e2e_tree・真因は待ち時間でなく作成先が動くこと)。N本の待ちが同時に外れる仮説より1つの gate が外れた仮説を先に置く。
-- skill のテンプレートが owner の output style と衝突することがある。grill-plan の REQUIRED header と phase 構造は `**目的**` のように bold で節ラベルを綴るので、従うと1つの plan doc に `**` が27個入る(TDF 走行で実測)。global CLAUDE.md の output style は「他がどうであれ効く」personal preference なのでこちらが勝つ ── bold を落としてもラベルは残り実行体への指示は壊れない。doc-sync の準拠判定には自分が生成した plan/grill doc も入れる。
+- skill のテンプレートが owner の output style と衝突することがある。grill-plan の REQUIRED header と phase 構造は `目的` のように bold で節ラベルを綴るので、従うと1つの plan doc に `**` が27個入る(TDF 走行で実測)。global CLAUDE.md の output style は「他がどうであれ効く」personal preference なのでこちらが勝つ ── bold を落としてもラベルは残り実行体への指示は壊れない。doc-sync の準拠判定には自分が生成した plan/grill doc も入れる。
 - 四役 doc の言語は Language policy(global CLAUDE.md)が契約: 台帳の新規エントリは英語、人間向け(grill 木/plan/ivy view/chat)は日本語。forward-only なので既存の日本語は現状であって回帰ではない ── 一括英訳せず、英語の新規エントリを「英訳回帰」として日本語へ戻さない。
 
 ## 自分が書いた指示 doc(最大の盲点)

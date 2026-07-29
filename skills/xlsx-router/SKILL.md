@@ -21,7 +21,7 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 3. Act per sheet:
    - `html` → the `.html` is the artifact; read it to answer. Headers, merged-label groups (rowspan/colspan), and transposed layouts reconstruct straight from it.
    - `jsonl` → the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f` as the formula text, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the sheet name, the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count), and `hasUnevaluatedCf`. Grep or read a slice; do not load the whole file.
-   - A PNG render (`xlsx_visual.py`, `docs/p6_visual.md`) is for the case where meaning depends on layout that the annotations cannot convey. Every shape is already annotated with the range it covers and its left-to-right order, so this is rarer than it used to be. Expensive; one sheet at a time.
+   - A PNG render (`xlsx_visual.py`, `docs/p6_visual.md`) is for the case where meaning depends on layout that the annotations cannot convey. Every shape is already annotated with the range it covers and its left-to-right order, so reach for a render only when meaning lives in layout the annotations cannot convey. Expensive; one sheet at a time.
 
 4. Multi-sheet: process every sheet; write `_manifest.md` from `templates/manifest.md` (see `docs/multi_sheet.md`). Never ask "which sheet" or "which format".
 
@@ -48,6 +48,6 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 - `xlsx_read.py`: ad-hoc range read with merges
 - `xlsx_materialize.py`: huge sheet → SQLite, for when SQL beats grep. Not part of the artifact: the artifact is text so it needs no extra tool.
 - `xlsx_verify.py <xlsx> <sqlite>`: xlsx ↔ SQLite fidelity check (positional args)
-- `xlsx_to_html.py`, `xlsx_drawings.py`, `xlsx_comments.py`, `xlsx_primitives.py`: the previous Python converter, kept for comparison and for the two paths above. It places 35 of 484 drawings where the current converter places all 484, because it drops any shape without text; do not use it as the entry point.
+- `xlsx_to_html.py`, `xlsx_drawings.py`, `xlsx_comments.py`, `xlsx_primitives.py`: a secondary Python converter, kept for the two paths above. It drops any shape without text, so it under-places drawings; do not use it as the entry point.
 
 Downstream consumer: a fresh, cache-cleared LLM - it must answer from the artifact alone, without the original xlsx.

@@ -22,6 +22,8 @@ What a run writes to disk. It lives once here, never copied into a vault.
 
 `git init` at bootstrap: git history is the operation log, and a run's writes show up as a reviewable diff. Vaults never live under the skill (`~/.claude` is a shared tree; a vault there bloats it).
 
+Sections: `STATUS.md` and its `## aspects` block; `verdicts.json`; `unsettled.md`; `recs.json`; `rounds.json`; `synth/` and its two synthesis routes; `closed.html`.
+
 ## STATUS.md
 Two blocks, both verbatim.
 
@@ -110,13 +112,13 @@ The scan is one level deep and matches `.md` case-sensitively, whatever the file
 
 The page splits the two layers by eye as well: each md becomes an `<h2>` section on a panel background, headed "解釈。根拠は下のカードの検証済み引用のみ", above the card bodies whose mechanism, quotes and numbers are verified or machine-extracted. The older single-file `--synthesis` block wears the same panel background, since it is interpretation too, and a background that means "interpretation" on one block and nothing on the other teaches the reader the wrong rule.
 
-### The older `--synthesis` file is NOT checked
+### The older `--synthesis` file is not checked
 `--synthesis synthesis.md` renders its file verbatim and no citation in it is checked -- not the ids, not the brackets, nothing. It predates this gate and survives only so that vaults frozen before the closed line keep baking. Those files cite in prose (`最有力 2607.16851 (AgentBrew)`) and even truncate ids to a suffix (`残り(15535/15257/...)`), which no pattern can resolve back to a paper, so putting them under the gate would break the vaults the flag exists to serve. The trade is: that route stays unchecked, and it is named here rather than left to be discovered.
 
 New runs do not use it. A page the owner reads goes through `synth/`, where every citation is machine-checked and a bad one stops the bake.
 
 ### File names under `synth/` also answer to `## aspects` (4b)
-Independently of citation checking, `bake.py` (below) checks the FILE NAME itself: every `synth/<name>.md` other than `_top.md` must have `name` matching a slug declared in STATUS.md's `## aspects` section. This is a different failure from a bad citation -- a typo'd observer file (`memroy-write.md` for the declared `memory-write`) parses and cites cleanly, renders as an ordinary-looking section, and the real `memory-write` aspect silently gets no synthesis at all. Nothing about citations catches that; only checking the name against the declared set does. A vault with no `## aspects` section at all (this schema's own optional section, see above) declares nothing to typo against, so the check is empty there, not a hard failure -- see `bake.py --check`'s third gate below.
+Independently of citation checking, `bake.py` (below) checks the file name itself: every `synth/<name>.md` other than `_top.md` must have `name` matching a slug declared in STATUS.md's `## aspects` section. This is a different failure from a bad citation -- a typo'd observer file (`memroy-write.md` for the declared `memory-write`) parses and cites cleanly, renders as an ordinary-looking section, and the real `memory-write` aspect silently gets no synthesis at all. Nothing about citations catches that; only checking the name against the declared set does. A vault with no `## aspects` section at all (this schema's own optional section, see above) declares nothing to typo against, so the check is empty there, not a hard failure -- see `bake.py --check`'s third gate below.
 
 ## closed.html
 Baked by `bake.py`, the owner-facing terminal artifact of the closed line: one page per vault, produced from `recs.json`, `verdicts.json`, `manifest.json`, `cards/*.json` and `synth/*.md` with no model in the assembly path (the cards and the synthesis are model-written upstream; the page itself is rendered deterministically, the same discipline `report.py` and `answers.py` already keep).
@@ -149,5 +151,5 @@ The page opens with the reduction trail and the effective window, both read off 
 
 Below the trail: one interpretation section per `synth/*.md` file (`_top.md` first, general to specific, the same order `answers.py --synthesis-dir` renders them in), then every read card, tier-sorted (`answers` -> `partial` -> `off`), with markup identical to `answers.py`'s own cards -- mechanism, verified quotes, refutation, fit reasoning, machine-extracted numbers, transplant note, and links to the localized md/pdf so checking any claim costs one click. The chain shape measured for this closed line is `parallel` (decisions 2026-07-22): one independent card per paper plus one post-hoc synthesis, never a per-aspect nesting of cards under their own synthesis.
 
-## Retired
-Earlier runs wrote a ledger of dated `reinforce | refute | update` lines under per-question pages, each citing a verbatim span, plus source nodes carrying `verdict` / `grounding` / `refute` / `refute_by`, checked by `quotes.py`, `grounding.py` and `current_numbers.py`. That layer is retired; the reasoning is in `_dev/decisions.md`. Frozen vaults on the old schema stay readable and are not migrated.
+## Frozen vaults
+A vault may carry a per-question ledger of `reinforce | refute | update` lines with verbatim spans, and source nodes carrying `verdict` / `grounding` / `refute` / `refute_by`. That layer is no longer written. Read such a vault as-is; do not migrate it and do not produce that shape in a new run.

@@ -36,12 +36,12 @@ ledger as a pre-delivery checklist.
 Two rules about what goes in, added 2026-07-19 after a field survey found this ledger was
 partly spending its entries on public knowledge:
 
-- **Name the replacement, not just the prohibition.** A line that only forbids removes an
+- Name the replacement, not just the prohibition. A line that only forbids removes an
   option; a line that names its substitute is actionable. This matters most for a reader with
   reliable negative taste and no positive taste, who can tell that something is wrong and
   cannot author what should replace it. Older lines below predate this rule and are being
   brought up to it as they are touched.
-- **Do not spend entries on the public anti-slop consensus.** Purple gradients, uniform
+- Do not spend entries on the public anti-slop consensus. Purple gradients, uniform
   rounded corners, Inter, centred single columns, equal card grids: at least four widely
   used design skills ship that same list. Rediscovering it costs an append-only entry and
   buys nothing. The two things this ledger can hold that nobody else's can are entries about

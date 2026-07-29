@@ -46,6 +46,6 @@ description: >-
 .leak-denylist
 ```
 
-## なぜ allow-list か
+## allow-list を崩さない
 
-deny-list(「これは無視」)は「足し忘れた物が漏れる」失敗モードを持つ。実例として `~/.claude` の公開 repo は allow-list だったので transcripts / credentials は漏れず、逆に allow-list 内に紛れた実データと PII だけが漏れた。allow-list は「意図しない物は既定で出ない」を構造で保証し、leak-check が「意図した物に紛れた PII」を二段目で殺す。
+deny-list(「これは無視」)に書き換えない。deny-list は「足し忘れた物が漏れる」失敗モードを持ち、allow-list は「意図しない物は既定で出ない」を構造で保証する。allow-list に入れた物へ紛れ込む PII は leak-check が二段目で殺す ── 一段目を緩めるとその二段目しか残らない。

@@ -32,8 +32,7 @@ npx -y tsc --noEmit --noFallthroughCasesInSwitch --allowUnreachableCode false 2>
 
 ## TEST_CMD
 
-Run `scripts.test` from `package.json`: `npm test` / `pnpm test` / `yarn test` (pick by lockfile).
-Typecheck: `scripts.typecheck` if defined, else `npx tsc --noEmit`.
+Run `scripts.test` from `package.json`: `npm test` / `pnpm test` / `yarn test` (pick by lockfile). Typecheck: `scripts.typecheck` if defined, else `npx tsc --noEmit`.
 
 ## FRAMEWORK_HOOKS (skip: treated as live)
 

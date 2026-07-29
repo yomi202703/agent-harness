@@ -6,9 +6,7 @@ Rendered on the anchor cell, right after the cell value:
 〔コメント: 著者: 本文〕
 ```
 
-The count gate compares the number of comments in the original against the
-number written, and reports the pair in `counts` on stdout. A comment cannot go
-missing without the gate saying so.
+The count gate compares the number of comments in the original against the number written, and reports the pair in `counts` on stdout. A comment cannot go missing without the gate saying so.
 
 ## Two comment systems
 
@@ -26,38 +24,18 @@ Excel has two, and a workbook can mix them.
 
 ## The back-compat mirror
 
-When you add a threaded comment, Excel also writes a legacy comment on the same
-cell whose author is `tc={GUID}`. Emitting both would duplicate the content, so
-a mirror is dropped when a threaded comment on the same sheet has the same
-`ref`.
+When you add a threaded comment, Excel also writes a legacy comment on the same cell whose author is `tc={GUID}`. Emitting both would duplicate the content, so a mirror is dropped when a threaded comment on the same sheet has the same `ref`.
 
-It is not dropped otherwise. One real workbook carries six comments parts and no
-threaded comments part at all: 14 of its 99 comments existed only as mirrors,
-and they were the substantive ones, 176 to 327 characters against 16 to 20 for
-the notes beside them. An orphaned mirror is kept, with an empty author, because
-its own text opens with the display name and `tc={...}` is not a person.
+It is not dropped otherwise. A workbook can carry several comments parts and no threaded comments part at all, and the mirrors are often the substantive text while the notes beside them are one line. An orphaned mirror is kept, with an empty author, because its own text opens with the display name and `tc={...}` is not a person.
 
 ## Anchoring
 
-The anchor is the comment's `ref`. When it lands on a merged non-anchor cell the
-note is redirected to the merge anchor, the same path shape notes take. A
-comment anchored beyond the used grid is listed at the end of the sheet.
+The anchor is the comment's `ref`. When it lands on a merged non-anchor cell the note is redirected to the merge anchor, the same path shape notes take. A comment anchored beyond the used grid is listed at the end of the sheet.
 
 ## Search
 
-A comment whose body changes under NFKC also carries the normalised form in
-`data-nfkc`, so a search for `2026` finds a comment written with full-width
-digits. The body itself is never rewritten.
+A comment whose body changes under NFKC also carries the normalised form in `data-nfkc`, so a search for `2026` finds a comment written with full-width digits. The body itself is never rewritten.
 
 ## Oversized sheets
 
-A sheet past 20000 value cells goes to JSONL. Its comments are in
-`<slug>.meta.json` under `comments`, one entry per comment with `ref`, `author`,
-`text`, and `nfkc` when the text needs it. They are not dropped: the previous
-converter's SQLite path dropped them and flagged `comments_dropped`, and there
-is no equivalent flag here because there is no equivalent loss.
-
-That was true only from 2026-07-30. Until then nothing on the JSONL path wrote a
-comment, and the count gate could not see it because its artifact side counted
-the converted workbook in memory rather than the files on disk. Both are fixed;
-the gate now counts what was written.
+A sheet past 20000 value cells goes to JSONL. Its comments are in `<slug>.meta.json` under `comments`, one entry per comment with `ref`, `author`, `text`, and `nfkc` when the text needs it. They are not dropped, and there is no `comments_dropped` flag because there is no loss to flag. The count gate counts what was written to disk, not the converted workbook in memory, so a comment missing from the JSONL path shows up as a gate failure.

@@ -1,9 +1,8 @@
 # search-methods logic view
 
 How the code in `skills/search-methods/scripts/` actually works, drawn so the
-topology is visible rather than described. Produced by the `logic` skill on
-2026-07-26 by seven cold-context grok agents, one per block, against the tree at
-commit `725e605`.
+topology is visible rather than described. Drawn against the tree at commit
+`725e605`; check a node against the current tree before trusting it.
 
 Every node carries `file:LINE`. A reference that no longer resolves is how this
 document reports its own drift; all 180 references resolved when it was written.

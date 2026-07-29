@@ -17,11 +17,7 @@ description: >-
 
 # x-pulse
 
-A themed markdown feed of what is new or rising on X in the AI/agent lane,
-handed to the owner as one dated file. Acquisition is a grok worker bound by
-`scripts/acquire_prompt.md` (X search only; never the X API). Classification
-and merge are `fetch.py` / `render.py`. Judgment (themes, why-now, per-post notes)
-is the reading agent's job.
+Hand the owner one dated markdown file of what is new or rising on X in the AI/agent lane. Acquisition is a grok worker bound by `scripts/acquire_prompt.md` (X search only, never the X API). Classification and merge are `fetch.py` / `render.py`. Themes, why-now lines and per-post notes are yours.
 
 ## Division of labor
 
@@ -81,25 +77,15 @@ is the reading agent's job.
 
 ## The state line (verbatim, binding)
 
-Allowed state is watermark + post snapshots. Never preference learning, click
-tracking, or read tracking. Feed order is never personalized. Enforced in
-`fetch.load_state`: any top-level key outside `{watermark, posts}` refuses to
-load.
+Allowed state is watermark + post snapshots. Never preference learning, click tracking, or read tracking. Feed order is never personalized. Enforced in `fetch.load_state`: any top-level key outside `{watermark, posts}` refuses to load.
 
 ## What a feed row is and is not
 
-A row is a public X post that cleared the likes floor and was transcribed with a
-URL. Nothing beyond grok X search is fetched. Engagement numbers are as the
-acquire worker reported them; they are not independently verified. This is a
-digest, not an origin investigation -- use x-seek when the question is who
-said something first.
+A row is a public X post that cleared the likes floor and was transcribed with a URL. Nothing beyond grok X search is fetched. Engagement numbers are as the acquire worker reported them; they are not independently verified. This is a digest, not an origin investigation -- use x-seek when the question is who said something first.
 
 ## Scheduling
 
-Optional: run acquire+classify on a daily cadence (script half only). Judgment
-has no daemon; the next interactive x-pulse run folds a fresh `feed.json`.
-Claude Code in-session cron is a stopgap, never the durable schedule. Launchd
-is not registered in v1.
+Optional: run acquire+classify on a daily cadence (script half only). Judgment has no daemon; the next interactive x-pulse run folds a fresh `feed.json`. Claude Code in-session cron is a stopgap, never the durable schedule. No launchd job is registered; register one if the cadence needs to survive sessions.
 
 ## Anti-triggers
 

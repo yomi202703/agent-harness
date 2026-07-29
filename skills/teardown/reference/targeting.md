@@ -1,6 +1,6 @@
 # Targeting and stop conditions: where mining pays, when to stop
 
-Read this when scoping a mechanism or scars run: before choosing what to grep, and at each subsystem boundary when deciding whether to continue. Grounded in measured yield (external binary runs promoted 3→4→3→1 per run, all weight ≤0.5; one own-repo bugfix capture promoted 12 at weight 1.0).
+Read this when scoping a mechanism or scars run: before choosing what to grep, and at each subsystem boundary when deciding whether to continue. Measured yield sets the priority: external binary runs promoted 3, 4, 3 and 1 per run, all at weight <=0.5, while one own-repo bugfix capture promoted 12 at weight 1.0. Scope toward own-repo bugfix events.
 
 ## Anchor greps to first-party namespaces
 
