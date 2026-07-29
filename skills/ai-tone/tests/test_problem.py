@@ -150,3 +150,25 @@ def test_ledger_is_bound_to_the_package_not_the_cwd():
     """
     assert problem.DEST == SCRIPTS.parent / "_dev" / "problems.jsonl"
     assert problem.DEST.is_absolute()
+
+
+def test_raised_by_defaults_to_owner_and_is_constrained(tmp_path):
+    """誰が言い出したかを欄に持つ。
+
+    台帳は owner の異議を受けるために作ったが、使っていて私が見つける問題も
+    ある(実演で辞書を汚した件)。それを `quote` に自分の言葉で入れると、
+    「言い出した側の言葉そのまま」という欄の意味が壊れる。
+    """
+    dest = tmp_path / "problems.jsonl"
+    assert problem.add(dict(FULL), dest=dest)["raised_by"] == "owner"
+    mine = problem.add(dict(FULL, raised_by="claude"), dest=dest)
+    assert mine["raised_by"] == "claude"
+    with pytest.raises(ValueError):
+        problem.add(dict(FULL, raised_by="somebody"), dest=dest)
+
+
+def test_list_shows_who_raised_it(tmp_path):
+    dest = tmp_path / "problems.jsonl"
+    problem.add(dict(FULL, quote="私が見つけた", raised_by="claude"), dest=dest)
+    out = _run("list", "--dest", str(dest)).stdout
+    assert "by claude" in out

@@ -34,6 +34,12 @@ DEST = Path(__file__).resolve().parents[1] / "_dev" / "problems.jsonl"
 FIELDS = ("context", "quote", "expected", "unknown")
 CLOSE_AS = ("fixed", "decided", "not-a-problem")
 
+# 誰が言い出したか。既定は owner ── この台帳は owner の異議を受けるために
+# 作った。ただし使っていて私が見つける問題もあり(実演で辞書を汚した件が
+# それ)、その時に `quote` へ自分の言葉を入れると、owner の言葉そのままと
+# いう欄の意味が壊れる。欄を分ける。
+RAISED_BY = ("owner", "claude")
+
 
 def load(dest=DEST):
     if not dest.exists():
@@ -69,9 +75,13 @@ def add(record, dest=DEST):
                 "%s が空。問題はその場でしか採れないので、空欄で通さない ── "
                 "分からないなら owner に聞く。埋められないなら UNKNOWN と書く"
                 % f)
+    by = record.get("raised_by", "owner")
+    if by not in RAISED_BY:
+        raise ValueError("raised_by は %s のいずれか" % " / ".join(RAISED_BY))
     events = load(dest)
     record = dict(record)
     record.setdefault("date", date_cls.today().isoformat())
+    record["raised_by"] = by
     record["kind"] = "problem"
     record.setdefault("id", next_id(events, record["date"]))
     return _append(record, dest)
@@ -116,7 +126,8 @@ def fold(events):
 def cmd_add(args):
     # 既定値はここに置かない。record の形は `add` の 1 箇所だけが決める。
     rec = {"context": args.context, "quote": args.quote,
-           "expected": args.expected, "unknown": args.unknown}
+           "expected": args.expected, "unknown": args.unknown,
+           "raised_by": args.raised_by}
     if args.date:
         rec["date"] = args.date
     rec = add(rec, Path(args.dest) if args.dest else DEST)
@@ -139,7 +150,8 @@ def cmd_list(args):
         recs = [r for r in recs if r["status"] == "open"]
     print("problems : %d%s" % (len(recs), "" if args.all else " (open)"))
     for r in recs:
-        print("\n  %s  [%s]" % (r["id"], r["status"]))
+        print("\n  %s  [%s]  by %s"
+              % (r["id"], r["status"], r.get("raised_by", "owner")))
         print("    出所  : %s" % r["context"])
         print("    問題  : %s" % r["quote"])
         print("    閉条件: %s" % r["expected"])
@@ -158,12 +170,16 @@ def main():
     a.add_argument("--context", required=True,
                    help="どこで出た問題か。走行中なら成果物と vault も")
     a.add_argument("--quote", required=True,
-                   help="owner の言葉そのまま。要約しない")
+                   help="言い出した側の言葉そのまま。要約しない")
     a.add_argument("--expected", required=True,
                    help="どうなれば閉じられるか。不満と問題を分けているのはここ")
     a.add_argument("--unknown", required=True,
                    help="その時点で owner にも私にも分かっていなかったこと。"
                         "後から復元できない唯一の欄なので、無ければ UNKNOWN と書く")
+    a.add_argument("--raised-by", default="owner", choices=RAISED_BY,
+                   dest="raised_by",
+                   help="言い出した側。owner の異議が既定で、使っていて私が"
+                        "見つけた問題は claude")
     a.add_argument("--date", default=None)
     a.add_argument("--dest", default=None)
     a.set_defaults(func=cmd_add)

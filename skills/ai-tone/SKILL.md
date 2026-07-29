@@ -76,6 +76,8 @@ loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだ�
     python3 scripts/score.py run --flags <vault>/flags.json --pairs <vault>/pairs.json \
         --artifact <artifact> --captured-at <YYYY-MM-DD> --coverage <被覆率>
 
+試し走行と実演では `--dry-run` を付ける。3 列は出るが辞書に書かない。辞書は証拠しか持たない ── 合成の対が入ると、後から証拠と区別できなくなる。2026-07-30 に実演の対が実際に `~/.claude/tone-dict/` へ入り、手で消した。`--dest` とは同時に指定できない。
+
 3 列が出る。
 
 - hit: その規則は生きている
@@ -124,10 +126,11 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
 ## 問題を残す
 
-owner がこの skill 自体の問題・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。
+owner がこの skill 自体の問題・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。使っていて私が見つけた問題も同じ台帳に入れるが、`--raised-by claude` で欄を分ける ── 自分の言葉を owner の言葉として置くと、`quote` の意味が壊れる。
 
-    python3 scripts/problem.py add --context <どこで出たか> --quote <owner の言葉そのまま> \
-        --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと>
+    python3 scripts/problem.py add --context <どこで出たか> --quote <言い出した側の言葉そのまま> \
+        --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと> \
+        [--raised-by owner|claude]
     python3 scripts/problem.py list                                   # 開いているものを読む
     python3 scripts/problem.py close <id> --as fixed --ref <根拠>      # 閉じる
 
@@ -142,7 +145,7 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 
 ## 対照試験
 
-`tests/`(60 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(65 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 

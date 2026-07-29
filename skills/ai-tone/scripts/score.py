@@ -132,6 +132,13 @@ def cmd_run(args):
     print("miss           : %d" % len(scored["miss"]))
     led = draft_ledger(args.artifact, args.captured_at, args.coverage,
                        flags, paired, scored)
+    if args.dry_run:
+        # 辞書は証拠しか持たない。試し走行の対をここに置くと、後から証拠と
+        # 区別できない ── 実演で書いた行を手で消した実例が 2026-07-30 にある。
+        print("ledger         : 書かない(--dry-run)")
+        print("                 対 %d 件は捨てられる。辞書に残すなら "
+              "--dry-run を外して走らせ直す。" % len(led["pairs"]))
+        return 0
     path = write_ledger(led, Path(args.dest) if args.dest else TONE_DICT)
     print("ledger         : %s (全 pair は status=pending)" % path)
     return 0
@@ -148,7 +155,12 @@ def main():
     r.add_argument("--coverage", type=float, required=True,
                    help="extract.py が報告した被覆率。既定値は置かない ── "
                         "測っていない数を台帳に入れると、後から測定と区別できない")
-    r.add_argument("--dest", default=None)
+    # 「どこに書くか」と「書かない」は同時に言えない。黙ってどちらかを勝たせない。
+    where = r.add_mutually_exclusive_group()
+    where.add_argument("--dest", default=None)
+    where.add_argument("--dry-run", action="store_true", dest="dry_run",
+                       help="3 列を出すだけで辞書に書かない。試し走行と実演はこれ ── "
+                            "合成の対が辞書に入ると、証拠と区別できなくなる")
     r.set_defaults(func=cmd_run)
     args = ap.parse_args()
     return args.func(args)
