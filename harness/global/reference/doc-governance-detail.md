@@ -11,9 +11,9 @@ Two fields carry that projection: `unknown-then` (what was unknown at decision t
 ### When a repo adopts the unit form
 
 ```structure
-┌─ adopt path (agent-harness is the first and currently the only repo on this form)
-│  every other repo waits until the form survives contact there, and keeps its
-│  decisions on the plain prose ledger until it is told otherwise
+┌─ adopt path (open to any repo; adoption is per-repo and explicit)
+│  a repo joins by placing the freeze pointer, never by a fleet-wide sweep
+│  a repo without a pointer stays on the plain prose ledger and nothing moves it
 │
 │  freeze the existing prose ledger in place
 │  │  do not migrate old entries here
@@ -30,7 +30,7 @@ Two fields carry that projection: `unknown-then` (what was unknown at decision t
 │     if the form cannot express its own adoption, the design has failed
 ```
 
-The freeze pointer is a short README (or equivalent) next to the frozen ledger that says, in plain language, that old prose entries are frozen and that new decisions go to the unit path. Do not delete or rewrite frozen entries. A repo is on the unit form only once it carries that pointer: agent-harness does (`docs/decisions/README.md`), so in any other repo the plain prose ledger is still the form in force.
+The freeze pointer is a short README (or equivalent) next to the frozen ledger that says, in plain language, that old prose entries are frozen and that new decisions go to the unit path. Do not delete or rewrite frozen entries. The pointer is the switch and the only one: a repo is on the unit form once it carries one and on the plain prose ledger while it does not. Read that switch off the repo instead of assuming a form, and never convert a repo silently ── adoption is itself a decision, recorded as the first unit.
 
 ### Decision unit file
 
