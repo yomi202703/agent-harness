@@ -73,12 +73,24 @@ touch ~/.ssh/config
 chmod 600 ~/.ssh/config
 ```
 
-Append a host block (edit User / HostName to real values from your tailnet and guest account):
+Put the keychain lines FIRST, before any host block. They are what makes the passphrase a
+one-time cost: macOS loads the key from the keychain on first use and keeps doing so
+across reboots. Without them the key must be re-added by hand after every Mac restart,
+which is exactly the step a traveller forgets, and the failure looks like the guest
+refusing the connection rather than like a missing key.
 
 ```
-Host fleet-guest
+Host *
+  UseKeychain yes
+  AddKeysToAgent yes
+```
+
+Then append the host block (edit HostName to the real tailnet name):
+
+```
+Host agent-fleet
   HostName GUEST
-  User YOUR_GUEST_LINUX_USERNAME
+  User agent
   IdentityFile ~/.ssh/id_ed25519
   IdentitiesOnly yes
   # Keepalives: detect dead peers; Herdr remote also adds its own fallbacks, your values win
@@ -93,7 +105,8 @@ Host fleet-guest
   Compression no
 ```
 
-If the key is passphrase-protected, load it once per Mac login session:
+Load the key into the keychain once. With the `Host *` block above this is the only time
+it is needed; without it, this line comes back after every restart.
 
 ```bash
 # bash (MacBook)
@@ -101,6 +114,11 @@ ssh-add --apple-use-keychain ~/.ssh/id_ed25519
 # Older OpenSSH without keychain flag:
 # ssh-add ~/.ssh/id_ed25519
 ```
+
+Done on the MacBook 2026-07-29: key `SHA256:DFqGNVq8ecwX2XojYYkiqfGIDiGJOIufUE9xbcyqZa0`,
+passphrase set, loaded into the agent. `~/.ssh/config` did not exist and still has to be
+written here. FileVault was also off and is now on, so the private key at rest is behind
+the login password.
 
 VERIFY:
 ```bash
