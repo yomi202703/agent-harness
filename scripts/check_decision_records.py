@@ -28,6 +28,22 @@ UNIT_FIELDS = (
     "provenance",
 )
 
+# Requirements added to the form after records already existed. The ledger is
+# append-only, so a frozen record cannot grow a field it was never written
+# with, and a flat requirement would fail the whole back catalogue on the day
+# it lands. A late requirement therefore binds only records dated on or after
+# the day it was adopted.
+#
+# The date is read off the record id (d-ah-YYYYMMDD-NNN), never off provenance
+# and never off the file: provenance carries a date the author typed, which is
+# editable until the record is committed, and an mtime is a fact about the
+# filesystem rather than about the decision.
+VERSIONED_UNIT_FIELDS = (("confirmation", "20260731"),)
+
+# Sub-keys required inside `provenance` from a given date, checked as a plain
+# substring of the field value. `provenance` is otherwise unparsed prose.
+VERSIONED_PROVENANCE_KEYS = (("model=", "20260731"),)
+
 RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")
 
 RELATION_TYPES = frozenset({"supersedes", "constrained-by", "enabled-by"})
@@ -147,6 +163,47 @@ def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
 
     commit()
     return ParsedRecord(path, fields, field_lines, order, body_lines), issues
+
+
+def _record_date(record: ParsedRecord) -> str | None:
+    """The YYYYMMDD embedded in the record id, or None when the id is absent
+    or malformed. A record whose id cannot be read carries no late
+    requirement: the id-shape check reports that defect on its own, and
+    stacking a second failure on it would hide the first."""
+    value = record.fields.get("id", "")
+    match = UNIT_ID_RE.match(value)
+    return value[len("d-ah-") : len("d-ah-") + 8] if match else None
+
+
+def _unit_fields_for(record: ParsedRecord) -> tuple[str, ...]:
+    """UNIT_FIELDS plus every versioned field already in force for this
+    record's own date."""
+    date = _record_date(record)
+    if date is None:
+        return UNIT_FIELDS
+    late = tuple(name for name, since in VERSIONED_UNIT_FIELDS if date >= since)
+    return UNIT_FIELDS + late
+
+
+def _check_provenance_keys(record: ParsedRecord) -> list[Issue]:
+    date = _record_date(record)
+    if date is None:
+        return []
+    value = record.fields.get("provenance")
+    if value is None or value == "":
+        return []  # absence is already reported by the required-field check
+    issues: list[Issue] = []
+    for key, since in VERSIONED_PROVENANCE_KEYS:
+        if date >= since and key not in value:
+            issues.append(
+                Issue(
+                    record.path,
+                    f"provenance is missing '{key}' (required from {since}); "
+                    f"write {key}{UNKNOWN} when no model applies or none is known",
+                    line=record.field_lines.get("provenance"),
+                )
+            )
+    return issues
 
 
 def _require_fields(
@@ -275,7 +332,8 @@ def validate_tree(units_dir: Path, relations_dir: Path) -> list[Issue]:
         record, parse_issues = parse_record(path)
         issues.extend(parse_issues)
         units.append(record)
-        issues.extend(_require_fields(record, UNIT_FIELDS))
+        issues.extend(_require_fields(record, _unit_fields_for(record)))
+        issues.extend(_check_provenance_keys(record))
         issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-ah-"))
         issues.extend(_check_nested_relation(record))
 
