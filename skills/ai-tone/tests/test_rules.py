@@ -3,7 +3,11 @@ from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
+import pytest
+
+import extract
 import rules
 
 EM = "—"
@@ -64,3 +68,32 @@ def test_two_rules_can_fire_on_the_same_unit():
     got = rules.flag(units)
     assert sorted(f["rule"] for f in got) == ["R001", "R002"]
     assert all(f["addr"] == "md:0" for f in got)
+
+
+def test_kind_vocabulary_has_one_definition():
+    """辞書の kind 語彙は取り出し層のものと同一。書き写しではない。
+
+    2026-07-30 まで両者が独立に同じ 4 語を持っており、extract に 5 つ目を
+    足した時 ALL_KINDS が追従せず、`kinds: ALL_KINDS` の規則がその kind を
+    素通りする経路があった。素通りは 0 件として出るので、綺麗なのか見て
+    いないのかが区別できない。
+    """
+    assert rules.ALL_KINDS == list(extract.KINDS)
+    assert rules.RULES[1]["kinds"] == list(extract.KINDS)   # R002 は全 kind
+
+
+def test_extract_refuses_a_kind_the_dictionary_does_not_know():
+    """宣言していない kind で unit を作れない。ずれる状態そのものを塞ぐ。"""
+    seen, units, tally = set(), [], [0]
+    with pytest.raises(ValueError):
+        extract._collect(["日本語の文です。"], "html-title", seen, units, tally)
+    assert units == []              # 拒んだ後に何も残らない
+
+
+def test_declared_kinds_are_all_reachable():
+    """正の対照。KINDS の 4 語は実際に fixture から出る ── 上の 2 本が
+    「誰も通らない語を守っている」だけでないことをここで示す。"""
+    seen = set()
+    for fx in ("sample.md", "sample_before.html"):
+        seen |= {u["kind"] for u in extract.extract(FIXTURES / fx)}
+    assert seen == set(extract.KINDS)

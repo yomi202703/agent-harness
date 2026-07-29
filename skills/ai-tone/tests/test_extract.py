@@ -1,3 +1,5 @@
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -108,3 +110,45 @@ def test_script_body_is_not_counted_as_body_text():
     body = [u["text"] for u in units if u["kind"] == "html-body"]
     assert "本文です。" in body
     assert all("スクリプトの値" not in t for t in body)
+
+
+def _run(*argv):
+    """CLI をそのまま起動する。argparse の契約を測るので main を通す。"""
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "extract.py"), *argv],
+        capture_output=True, text=True)
+
+
+def test_out_is_required():
+    """控えずに走らせられない。
+
+    2026-07-30、`--out` が任意だった頃に第1対を失った。指摘 5 件の数だけが
+    台帳に残り、突き合わせる before の実体はどこにも無いまま成果物が上書き
+    され、対は永久に採れなくなった。数が残って実体が消える形をここで止める。
+    """
+    r = _run("run", str(FIXTURES / "sample.md"))
+    assert r.returncode != 0
+    assert "--out" in r.stderr
+
+
+def test_out_written_when_given(tmp_path):
+    """正の対照。上のテストが「常に落ちる」ので通っていないことを示す。"""
+    dest = tmp_path / "before.json"
+    r = _run("run", str(FIXTURES / "sample.md"), "--out", str(dest))
+    assert r.returncode == 0
+    assert json.loads(dest.read_text(encoding="utf-8"))["units"]
+
+
+def test_below_floor_writes_nothing(tmp_path):
+    """床を割ったら控えも残さない。信頼できない unit 列を対の材料にしない。"""
+    # 仮名の大半を script の「文字列リテラルでない」位置に置く。js-string 経路は
+    # リテラルしか拾わないので、ここは既定の床 0.80 を素で割る。
+    src = tmp_path / "js.html"
+    src.write_text(
+        '<html><body><p>本文です。</p><script>\n// %s\n</script></body></html>'
+        % ("かなが山ほど入った註釈です。" * 40), encoding="utf-8")
+    dest = tmp_path / "before.json"
+    r = _run("run", str(src), "--out", str(dest))
+    assert r.returncode == 2
+    assert "REFUSED" in r.stderr
+    assert not dest.exists()

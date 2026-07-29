@@ -11,9 +11,7 @@ description: >-
 
 # ai-tone
 
-人に見せる成果物の日本語から AI 臭を減らす。捕獲と採点までを担い、検出器は作らない。
-
-設計と根拠は `_dev/plan/ai-tone-design.md`(agent-harness)、判断の台帳は `_dev/decisions.md`。
+人に見せる成果物の日本語について、owner の手直しを捕獲し、house 辞書をそれで採点する。検出器は作らない。
 
 正解データは owner の手直しそのものである。他人が作った禁止語リストを持ち込まない。
 
@@ -44,7 +42,9 @@ description: >-
 
     python3 scripts/extract.py run <artifact> --out <vault>/before.json
 
-被覆率が床(0.80)を割ったら止まる。owner に被覆率を報告し、比較に進まない。取り出せていない本文がある状態で指摘 0 件を出すと、綺麗なのか見ていないのかが区別できなくなる。
+`--out` は必須で、置き場は `<vault>` にする。ここを省くと後の手順が全部死ぬ。控えの実体が無ければ台帳には指摘の件数しか残らず、その対は永久に採れない。控えは手順4まで消さない。成果物は owner の手が入る前に上書きされることがある。
+
+被覆率が床(0.80)を割ったら止まる。owner に被覆率を報告し、比較に進まない。取り出せていない本文がある状態で指摘 0 件を出すと、綺麗なのか見ていないのかが区別できなくなる。床を割った時は控えも書かれない。
 
 ### 2. 出す直前に指摘を出す
 
@@ -111,9 +111,26 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
       bash <agent-harness>/skills/leak-check/leak_scan.sh ~/.claude/tone-dict/*.json
 
+## 不満を残す
+
+owner がこの skill 自体に不満・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。
+
+    python3 scripts/gripe.py add --context <何をしていた時か> --quote <owner の言葉そのまま> \
+        --expected <何が起きてほしかったか> --unknown <その時点で分からなかったこと>
+    python3 scripts/gripe.py list          # 開いているものを読む
+
+台帳は `_dev/friction.jsonl`、追記のみ。4 欄は必須で、埋まらなければ owner に聞く。状況・期待・未知は不満が出た瞬間にしか正確に採れず、後から読む側には復元できない。`--quote` は要約しない ── 「なんとも言えん」と「これは違う」は別の状態で、前者を後者に均すと、迷っていたという事実が消える。
+
+一番踏みやすいのは、不満に答えてしまって控え忘れることである。反論には情報があるので黙る必要は無いが、順番が逆になると会話の終了で不満だけが消える。
+
+    NG: 不満に対して反論と代案を書き、質問を返す。控えは残らない。
+    OK: 先に gripe.py add で控え、それから反論なり質問なりをする。
+
+不満が決定になったら `_dev/decisions.md` に entry を書き、その行の `status` を `closed` に、`promoted_to` に決定の見出しを入れる。決定にならないまま閉じることはしない ── 開いたままの不満は、開いたままだと分かる方がよい。
+
 ## 対照試験
 
-`tests/`(36 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(51 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 
@@ -132,3 +149,8 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 - owner の代わりに成果物を書き換えない。指摘して終わる。
 - 承認されていない pair を辞書として使わない。
 - 実証済みでない規則を `rules.py` に足さない。足す時は根拠を `_dev/decisions.md` に書く。
+
+一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると owner の手直しが観測できなくなり、この skill の正解データが消える。
+
+    NG: flags.json を見て `~/Downloads/報告書.md` の該当箇所を書き換え、直った版を渡す。
+    OK: flags.json の該当行を owner に見せ、owner が直した結果を after.json として控える。
