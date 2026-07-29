@@ -3,7 +3,7 @@
 
     problem.py add --context <どこで出たか> --quote <owner の言葉そのまま> \
         --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと>
-    problem.py close <id> --as fixed|decided|not-a-problem --ref <根拠>
+    problem.py close <id> --as fixed|adopted|declined|not-a-problem --ref <根拠>
     problem.py list [--all]
 
 問題は出た瞬間にしか正確に採れない。後から読む側は「その時何をしていたか」も
@@ -12,6 +12,9 @@
 不満ではなく問題として扱う、というのがこの台帳の性格を決めている。不満は閉じる
 条件を持たないが、問題は持つ。だから `close` は必ず `--ref` を要求する ── 何を
 見れば閉じてよいと分かるのかを指させないものは、まだ閉じられない。
+
+壊れているものと、そうしたいという意見の両方がここに入る。控える時に型は聞かず、
+閉じ方の語で分ける(`fixed` / `adopted` / `declined` / `not-a-problem`)。
 
 `--quote` は owner の言葉そのまま。要約しない。問題の言い回しには情報がある
 (「なんとも言えん」と「これは違う」は別の状態で、前者を後者に直すと、迷って
@@ -32,7 +35,17 @@ from pathlib import Path
 DEST = Path(__file__).resolve().parents[1] / "_dev" / "problems.jsonl"
 
 FIELDS = ("context", "quote", "expected", "unknown")
-CLOSE_AS = ("fixed", "decided", "not-a-problem")
+# 閉じ方。控える時に「問題か意見か」を聞かないので、その判断は閉じる時まで
+# 遅らせる ── 出た瞬間には本人にも分からないことがあり(2026-07-30-2 と -5 は
+# owner が「なんだろう」と言いながら出した)、その時点で型を要求すると推測で
+# 埋まる。閉じる時なら、直したのか採ったのか見送ったのかは分かっている。
+#   fixed          直した(壊れていたもの)
+#   adopted        採った(意見)
+#   declined       採らなかった(意見)
+#   not-a-problem  そもそも壊れていなかった
+# `decided` は 2026-07-30-2 で一度だけ使い、この 4 語に置き換えた。読む側は
+# 既存の値をそのまま出すので、過去の行は壊れない。
+CLOSE_AS = ("fixed", "adopted", "declined", "not-a-problem")
 
 # 誰が言い出したか。既定は owner ── この台帳は owner の異議を受けるために
 # 作った。ただし使っていて私が見つける問題もあり(実演で辞書を汚した件が

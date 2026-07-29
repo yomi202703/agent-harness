@@ -132,9 +132,16 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
         --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと> \
         [--raised-by owner|claude]
     python3 scripts/problem.py list                                   # 開いているものを読む
-    python3 scripts/problem.py close <id> --as fixed --ref <根拠>      # 閉じる
+    python3 scripts/problem.py close <id> --as fixed --ref <根拠>       # 閉じる
 
-不満ではなく問題として扱う。不満は閉じる条件を持たないが、問題は持つ。だから `--expected` は「どうなれば閉じられるか」を書き、`close` は必ず `--ref` を要求する ── 何を見れば閉じてよいと分かるのかを指させないものは、まだ閉じられない。閉じ方は 3 つだけで、`fixed`(直した)、`decided`(決定になった。`_dev/decisions.md` の見出しを指す)、`not-a-problem`(問題ではなかった)。
+不満ではなく問題として扱う。不満は閉じる条件を持たないが、問題は持つ。だから `--expected` は「どうなれば閉じられるか」を書き、`close` は必ず `--ref` を要求する ── 何を見れば閉じてよいと分かるのかを指させないものは、まだ閉じられない。
+
+壊れているものと、そうしたいという意見の両方がここに入る。控える時に「問題か意見か」は聞かない ── 出た瞬間には本人にも分からないことがあり、その時点で型を要求すると推測で埋まる。判断は閉じ方の語に持たせる。
+
+    fixed          直した(壊れていたもの)
+    adopted        採った(意見)
+    declined       採らなかった(意見)
+    not-a-problem  そもそも壊れていなかった
 
 台帳は `_dev/problems.jsonl`、追記のみ。閉じる時も既存行を書き換えず close の行を足すので、いつ閉じたかが残り、元の主張は原文のまま残る。4 欄は必須で、埋まらなければ owner に聞く。出所・閉条件・未知は問題が出た瞬間にしか正確に採れず、後から読む側には復元できない。`--quote` は要約しない ── 「なんとも言えん」と「これは違う」は別の状態で、前者を後者に均すと、迷っていたという事実が消える。
 
@@ -145,7 +152,7 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 
 ## 対照試験
 
-`tests/`(65 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(68 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 

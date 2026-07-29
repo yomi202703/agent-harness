@@ -172,3 +172,43 @@ def test_list_shows_who_raised_it(tmp_path):
     problem.add(dict(FULL, quote="私が見つけた", raised_by="claude"), dest=dest)
     out = _run("list", "--dest", str(dest)).stdout
     assert "by claude" in out
+
+
+def test_an_opinion_can_be_adopted_or_declined(tmp_path):
+    """意見にも自然に言える閉じ方がある。
+
+    2026-07-30-1 と -5 は壊れたものではなく「そうしたい」という意見で、
+    `fixed` とも `not-a-problem` とも言えなかった。控える時に型を聞かず、
+    閉じる時に何が起きたかを言う。
+    """
+    dest = tmp_path / "problems.jsonl"
+    a = problem.add(dict(FULL, quote="この形の方が良い"), dest=dest)
+    b = problem.add(dict(FULL, quote="こうしたい"), dest=dest)
+    problem.close(a["id"], "adopted", "SKILL.md に入れた", dest=dest)
+    problem.close(b["id"], "declined", "owner 判断で見送り", dest=dest)
+    got = {r["id"]: r["status"] for r in problem.fold(problem.load(dest))}
+    assert got[a["id"]] == "adopted"
+    assert got[b["id"]] == "declined"
+
+
+def test_the_retired_word_is_refused_for_new_closes(tmp_path):
+    """`decided` は 4 語に置き換えたので、新しくは使えない。"""
+    dest = tmp_path / "problems.jsonl"
+    p = problem.add(dict(FULL), dest=dest)
+    with pytest.raises(ValueError):
+        problem.close(p["id"], "decided", "x", dest=dest)
+
+
+def test_a_historical_close_word_still_reads(tmp_path):
+    """過去の行は壊れない。読む側は保存された値をそのまま出す。
+
+    2026-07-30-2 は `decided` で閉じてある。語彙を絞った時に既存の台帳が
+    読めなくなると、追記のみで残した意味が無くなる。
+    """
+    dest = tmp_path / "problems.jsonl"
+    p = problem.add(dict(FULL), dest=dest)
+    with dest.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"id": p["id"], "kind": "close",
+                             "date": "2026-07-30", "as": "decided",
+                             "ref": "古い語"}, ensure_ascii=False) + "\n")
+    assert problem.fold(problem.load(dest))[0]["status"] == "decided"
