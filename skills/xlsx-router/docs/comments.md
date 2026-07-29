@@ -1,56 +1,63 @@
-# Cell comments → anchored notes
+# Cell comments in the artifact
 
-`xlsx_comments.py` extracts cell comments and hands them to `xlsx_to_html.py`,
-which renders each on its anchor cell as `〔コメント: 作者: 本文〕` (right after
-the cell value, in the same `<span class="anno">` used for shape notes).
+Rendered on the anchor cell, right after the cell value:
+
+```
+〔コメント: 著者: 本文〕
+```
+
+The count gate compares the number of comments in the original against the
+number written, and reports the pair in `counts` on stdout. A comment cannot go
+missing without the gate saying so.
 
 ## Two comment systems
 
-Excel has two, and a workbook can mix them:
+Excel has two, and a workbook can mix them.
 
-- Legacy comments / メモ: `xl/comments{N}.xml`, linked from the sheet's
-  `.rels` (rel type ending `/comments`). Author comes from the file's
-  `<authors>` list by `authorId`. openpyxl can read these via `cell.comment`,
-  but we parse the OOXML directly (same posture as `xlsx_drawings.py`) to
-  control dedup and author resolution ourselves.
-- Threaded comments / スレッドコメント: `xl/threadedComments/threadedComment{N}.xml`
-  (rel type ending `/threadedComment`). Each `<threadedComment>` carries a
-  `personId`; display names live in `xl/persons/person*.xml`. A thread is
-  several `<threadedComment>` elements sharing one `ref` - kept in document
-  order so root→reply reads correctly.
+- Legacy comments / メモ live in a part reached by a `comments` relationship
+  from the sheet. Producers place them at `xl/commentsN.xml` or under
+  `xl/comments/`, and the converter follows the relationship rather than a path,
+  so both work. The author comes from the part's own `<authors>` list.
+- Threaded comments / スレッドコメント live in a part reached by a
+  `threadedComment` relationship. Each carries a `personId`, and the display
+  name comes from the people table; when it cannot be resolved the `personId` is
+  shown rather than an invented name. A thread is several entries sharing one
+  `ref`, kept in document order so root then reply reads correctly.
 
-## Threaded-wins dedup
+## The back-compat mirror
 
-When you add a threaded comment, Excel ALSO writes a legacy comment on the same
-cell as a back-compat shadow (often `"Author:\n\t\ttext"`). Emitting both would
-duplicate the content. So per cell: if a `ref` has a threaded comment, the
-legacy comment on that same `ref` is dropped. Cells with only a legacy comment
-are unaffected.
+When you add a threaded comment, Excel also writes a legacy comment on the same
+cell whose author is `tc={GUID}`. Emitting both would duplicate the content, so
+a mirror is dropped when a threaded comment on the same sheet has the same
+`ref`.
 
-## Anchoring & merges
+It is not dropped otherwise. One real workbook carries six comments parts and no
+threaded comments part at all: 14 of its 99 comments existed only as mirrors,
+and they were the substantive ones, 176 to 327 characters against 16 to 20 for
+the notes beside them. An orphaned mirror is kept, with an empty author, because
+its own text opens with the display name and `tc={...}` is not a person.
 
-Anchors are 1-indexed `(row, col)` from the comment's `ref`. If the anchor lands
-on a merged non-anchor cell, `sheet_to_html` redirects the note to the merge
-anchor (same path as shape notes). Comments anchored beyond the used grid fall
-to the trailing `<ul class="drawings">` list as `〔コメント <ref>: …〕`.
+## Anchoring
 
-## Coverage & limits
+The anchor is the comment's `ref`. When it lands on a merged non-anchor cell the
+note is redirected to the merge anchor, the same path shape notes take. A
+comment anchored beyond the used grid is listed at the end of the sheet.
 
-- The faithfulness hard gate checks source cell values only. Comments are
-  additive and not gated, same as shape text. The manifest reports
-  `comment_count` per HTML sheet so their presence is visible.
-- Huge (SQLite-path) sheets: comments are not carried into materialization.
-  The manifest flags `comments_dropped: true` (and logs a `[warn]`). Read such a
-  sheet's comments directly with `xlsx_comments.py <file> --sheet "<sheet>"` if
-  they matter.
-- Rel types are matched by suffix, so namespace/version drift in the MS
-  extensions doesn't break detection.
+## Search
 
-## Standalone
+A comment whose body changes under NFKC also carries the normalised form in
+`data-nfkc`, so a search for `2026` finds a comment written with full-width
+digits. The body itself is never rewritten.
 
-```bash
-python3 ~/.claude/skills/xlsx-router/scripts/xlsx_comments.py <file.xlsx>
-python3 ~/.claude/skills/xlsx-router/scripts/xlsx_comments.py <file.xlsx> --sheet "<sheet>"
-```
+## Oversized sheets
 
-Prints `{sheet: {"<A1 ref>": ["作者: 本文", ...]}}`.
+A sheet past 20000 value cells goes to JSONL. Its comments are in
+`<slug>.meta.json` under `comments`, one entry per comment with `ref`, `author`,
+`text`, and `nfkc` when the text needs it. They are not dropped: the previous
+converter's SQLite path dropped them and flagged `comments_dropped`, and there
+is no equivalent flag here because there is no equivalent loss.
+
+That was true only from 2026-07-30. Until then nothing on the JSONL path wrote a
+comment, and the count gate could not see it because its artifact side counted
+the converted workbook in memory rather than the files on disk. Both are fixed;
+the gate now counts what was written.
