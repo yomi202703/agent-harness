@@ -81,6 +81,7 @@
 - 前走行が直した entry は `not_implicated`。`implicated` は「この lane の担当ファイルの中に実在を確認した」の意。`record_report` は verdict と reason の矛盾を受理し、evidence は append-only なので通った後は直せない ── synthesize が「implicated な entry が occurrence を持つ class へ route できない」で拒否し、run ごと捨てるしかない(2026-07-23 に hf-20260723a を破棄)。
 - lane は証拠を取りこぼす。同じ走行の skill-shape 段で機械照合を回したら、lane が2箇所しか挙げなかった provenance class の occurrence が4箇所あった。lane は読解、検出器は網羅で役割が違う ── 後段の検出器が既 promoted class の occurrence を足したら新規扱いせず同じ class へ合流させる。
 - 欠陥が現存する木では verdict は構造的に出ない(present/preserve は open 扱い)── blocked(bootstrap) で C0 へ進み、修正後の次走行で verdict を取るのが正常系。
+- 出力契約は「キー名入りの object 骨組み」で見せる。裸の配列を頼むと typed `researcher` の既定の報告形式(DONE/FINDINGS/COMMANDS/GAPS)が勝つ。2026-07-30 paper-log で catalog lane に「JSON 配列だけを返せ」と書いたら散文で返り、main が entries.json を書き起こす1往復が要った ── 同走行の lane 3本には `{claimed_files, catalog_hash, findings, stale_assessments, failed_files}` を丸ごと例示し、3本とも逐語で従った。
 
 ## 走行順序
 
@@ -210,3 +211,12 @@ scope に入っている repo の節だけを読む。
 - `照合ビューアUI/server.py` の `infodeliver_extracted()` は入力不在も例外も等しく `{}` に潰す(327-329行)。一致率を出す repo で「データ源が無い」を「読めた結果が空」に潰す形。owner は同日 APPMAP 側で「不在時は stderr に warn」を採用済み(decisions 2026-07-23)なので、同じ原則の未適用箇所。
 - `OCRエンジン/README.md:23` が「生きている11本のみ」と書くが `scripts/*.py` は13本。
 - run-id は使い捨て。2026-07-23 の総合走行は blind-sweep 中に別 session の commit(`ed5e3d1`)で target が動き verdict を失った ── 次回は `msprimary-20260723b` 以降を取る。
+
+## paper-log(別 repo `~/paper-log`)
+
+- 個人の論文台帳。1論文1ファイル(`papers/<slug>.md` と `sources/<slug>.pdf`)、`index.md` は生成物、`log.md` は append-only。四役は `_dev/`(STATUS/TODO/decisions/plan)。
+- `~/.claude/skills/paper-log` が repo root への symlink なので、repo 自体が live な skill ── SKILL.md を編集した瞬間にモデルの挙動が変わる。step 0 の realpath 解決で正しく repo root に着く。
+- その symlink が root を指すため、skill の runtime directory に `papers/` `sources/` `tests/` `_dev/` が丸ごと見える。skill-shape の directory gate(生成物と保守材料を runtime path から外す)は構造的に鳴り続ける ── owner 受容済みで、TODO に「SKILL.md 単体 symlink へ絞る」が trigger 付きで Deferred。再指摘しない。
+- `.gitignore` は allow-list(全部無視してから `!/<name>` で戻す)。root に doc を1枚足すたびに allow 行が要る ── 2026-07-30 の CLAUDE.md 新設で踏んだ。
+- `papers/.gitkeep` と `sources/.gitkeep`、および `.pytest_cache` の消えたテスト名は 2026-07-30 に「残す」で裁定済み(decisions)。残骸として再度上げない。
+- SKILL.md 本文と decisions が日本語である件は、global の言語方針と承認済み実装計画が正面から食い違っている未裁定 ── TODO の P2。走行のたびに新規 finding として立てない。
