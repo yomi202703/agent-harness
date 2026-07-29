@@ -29,11 +29,11 @@ inside a run, and the same standard applies to the skill itself.
 It is for deciding, from material, when a summary would flatten the thing you
 need. Twenty-eight seats disagreeing is the product; one tidy answer is not.
 
-It cannot tell you that its own two-stage shape beats a single-stage council.
-That was put to 27 repo-seats on 2026-07-30 and no material in the field
-supported it, because nobody has built it (`reference/findings.md`). Run it
-because you want the disagreement recorded, not because two stages are known
-to be better. Say this to the owner whenever the run is being justified.
+It cannot tell you that its own two-stage shape beats a single-stage council:
+that has never been measured, and the field it was put to had no implementation
+to answer with. Run it because you want the disagreement recorded, not because
+two stages are known to be better, and say so to the owner whenever the run is
+being justified. `reference/findings.md` holds what was actually measured.
 
 ## Hard rules
 
@@ -68,10 +68,12 @@ python3 $S/arena.py stage2 --run "$RUN"
 python3 $S/arena.py report --run "$RUN"
 ```
 
-Optional `seat_framing.txt` in the run directory is injected into every seat
-prompt: use it to say what the material is when the seats are not code (a
-paper's claim, a transcript's speaker). Env overrides: `ARENA_PARALLEL` (6),
-`ARENA_TIMEOUT` (1500), `ARENA_MAX_OBJECTIONS` (4), `ARENA_WORD_CAP` (180).
+Optional `seat_framing.txt` in the run directory is injected into stage-1 seat
+prompts only: use it to say what the material is when the seats are not code (a
+paper's claim, a transcript's speaker). Stage-2 seats carry plans rather than
+the source material, so it does not reach them. Env overrides:
+`ARENA_PARALLEL` (6), `ARENA_TIMEOUT` (1500), `ARENA_MAX_OBJECTIONS` (4),
+`ARENA_WORD_CAP` (180).
 
 Rounds are resumable: a seat whose output file already exists is not re-run, so
 a killed run continues where it stopped.
@@ -90,11 +92,11 @@ one call, so agendas are cheap and seats are not.
 ## Reading the result
 
 `report.md` carries the stance table (round 0 against the final pass) and the
-concession rate. Read the concession rate first. On the 2026-07-30 run it was
-10 per cent: 290 objections, 28 concessions, 249 refusals. A low rate means the
-seats hardened and the chair's synthesis is doing the work, which is a fact
-about the run that a reader of the final answer alone would never see. Report
-it every time.
+concession rate. Read the concession rate first, and report it every time. A
+low rate means the seats hardened and the chair's synthesis is doing the work,
+which is a fact about the run that a reader of the final answer alone would
+never see. Expect it low: `reference/findings.md` records what one run measured
+and it is the number to compare against.
 
 Then read `unresolved` in `FINAL.json` before `design`. What did not converge is
 the part that needs the owner, and it is the part a summary would delete.
@@ -102,14 +104,14 @@ the part that needs the owner, and it is the part a summary would delete.
 `what_is_new` is the honest gap: which part of the result is in no seat's
 material. When it says "nothing", that is a finding and not a failure.
 
-## Failure modes measured on the first run
+## When a seat dies
 
-- Output truncation killed 5 of 84 workers (`max_tokens_truncation`), all in
-  the rounds with the largest emissions. The word cap and objection cap exist
-  because of this. Raising them brings it back.
-- A seat that dies is a hole, not a retry: its round-0 position is already
-  baked into the digest the next round was handed. Record the run as N of M and
-  do not silently re-run one seat into a round that has moved on.
+- `max_tokens_truncation` is the failure to expect, in the rounds with the
+  largest emissions. The word cap and the objection cap exist to hold it off;
+  raising them brings it back.
+- A dead seat is a hole, not a retry: its round-0 position is already baked into
+  the digest the next round was handed. Record the run as N of M and do not
+  re-run one seat into a round that has moved on.
 
 ## Anti-triggers
 

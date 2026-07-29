@@ -1,9 +1,15 @@
 # Where each rule came from
 
 Arena invented none of its protocol. Every rule below is implemented by a
-repository that was read on 2026-07-30 (source trees screened CLEAR by gh-seek;
-all MIT). This file is the attribution, and it is also the reason the rules are
-worth keeping: each one was written by someone who hit the failure it prevents.
+repository that was read on 2026-07-30, source trees screened CLEAR by gh-seek.
+This file is the attribution, and it is also the reason the rules are worth
+keeping: each one was written by someone who hit the failure it prevents.
+
+Licences of the repositories named below, checked one by one rather than
+assumed: MIT for all except `Multi-Agent-LLMs/mallm`, which is Apache 2.0, and
+`tjhavranek/paper-workshop`, which is CC BY 4.0 and therefore carries an
+attribution condition MIT does not. Nothing here vendors their code; the debt
+is to their design, and this file is how it is paid.
 
 ## The venue: one file per seat, never one shared body
 
@@ -61,15 +67,16 @@ Everything else in the field stops on a condition that can fail to fire:
 
 Arena takes co-evolution's rule as primary and treats agreement as an early
 label only. The 2026-07-30 chair on this agenda put it in one line worth
-keeping: **halt is not correctness clearance.**
+keeping: halt is not correctness clearance.
 
 ## The chair: synthesis that does not manufacture agreement
 
-`thelarryrutledge/counterpoint` -- `SKILL.md`, `core/workflow.md` Phase 2
+`thelarryrutledge/counterpoint` -- `core/workflow.md` Phase 2, line 79
 
-"Controlled convergence" is defined there as ranking and reconciling divergent
-perspectives "while explicitly preserving the tradeoffs that remain unresolved
--- never collapsing disagreement into a single false consensus."
+That line is the canonical definition and says so: README.md and SKILL.md echo
+it. "Controlled convergence" is ranking and reconciling divergent perspectives
+"while explicitly preserving the tradeoffs that remain unresolved, never
+collapsing disagreement into a single false consensus."
 
 `PromtEngineer/llm-council-app` supplies the other half: the chairman always
 authors the final answer, and peer ranking is advisory rather than the
