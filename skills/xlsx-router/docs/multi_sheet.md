@@ -4,7 +4,7 @@ When a workbook has 2+ sheets, process every sheet independently. Never ask "whi
 
 ## Pipeline
 
-1. `xlsx_to_html.py` writes the manifest + per-sheet HTML in one call. Act on each sheet's `path` (`html` / `sqlite`) and `suggests_image` flag - just execute each.
+1. `xlsx_artifact.sh` writes the manifest, the per-sheet output and the sidecar in one call. Act on each sheet's `format` (`html` / `jsonl`) from the JSON on stdout - just execute each.
 2. Create output directory at `<project>/data/<workbook_slug>/`.
    - `workbook_slug` = filename (no extension) sanitized: spaces/brackets/slashes → `_`, collapse runs, trim to 64 chars. Pass it as the converter's `--out-dir`.
 3. Each sheet's output → `<workbook_slug>/<sheet_slug>.<ext>`.

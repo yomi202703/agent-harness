@@ -6,20 +6,24 @@
 
 ## Sheets
 
-| シート | 規模 (行×列 / Nマージ) | パス | 忠実性 | 出力ファイル |
+| シート | 規模 (行×列) | 形式 | 図形/コメント | 出力ファイル |
 |---|---|---|---|---|
-| <sheet1> | 11×21 / 18マージ | html | 187/187 | `<slug1>.html` |
-| <sheet2> | 60×32 / 147マージ | html (図形あり) | 232/232 | `<slug2>.html` |
-| <sheet3> | 3862×11 | sqlite | - | `<slug3>.sqlite` |
-| <sheet4> | 7472×3 | sqlite | - | `<slug4>.sqlite` |
+| <sheet1> | 11×21 | html | 0 / 12 | `<slug1>.html` |
+| <sheet2> | 60×32 | html | 52 / 0 | `<slug2>.html` |
+| <sheet3> | 3862×11 | jsonl | 17 / 0 | `<slug3>.jsonl` + `<slug3>.meta.json` |
+| <sheet4> | 7472×3 | jsonl | 0 / 0 | `<slug4>.jsonl` + `<slug4>.meta.json` |
 
 ## Detected relationships (heuristic)
 
 (If none found, write `なし` explicitly. Do not omit the section.)
 
-- `<slug3>.sqlite` と `<slug4>.sqlite` に共通カラム候補: `プランコード`
-  - 推定JOIN: `SELECT * FROM <table3> JOIN <table4> USING (プランコード)`
+- `<slug3>.jsonl` と `<slug4>.jsonl` に共通カラム候補: `プランコード`
+  - 各 `.meta.json` の列インデックスで、その列が値を持つ行範囲を確認できる
   - 備考: heuristic - 人間確認が必要
+
+## 原本要否
+
+- 各シートの manifest.md 冒頭の判定を1行で写す。未対応パート / 未表現機能があれば名指しする。
 
 ## Notes
 
