@@ -20,6 +20,10 @@ targets = ["claude", "codex"]
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
+[skills.arena]
+source = "skills/arena"
+targets = ["claude", "codex"]
+
 [skills.arxiv]
 source = "skills/arxiv"
 targets = []  # context-integrated behind right-research (2026-07-23)
