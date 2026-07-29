@@ -243,6 +243,16 @@ scope に入っている repo の節だけを読む。
 
 ## MSprimary(別 repo `~/Projects/MSprimary`)
 
+- 走行の入口で必ず `.leak-denyexempt` の有無を見る。無ければ C0 が global denylist の顧客名で止まる
+  (2026-07-30 に設置済み・gitignore 下)。
+- 検証 grep がパス綴りで空振りする。shell に直接書く日本語パスは NFC、filesystem は NFD で、
+  `sed`/`grep` が「そんなファイルは無い」を返す。inventory の綴りで開く python 一枚を通すのが速い
+  (2026-07-30 に実際に3回踏んだ)。
+- lane が「README の記述が repo のどこにも無い」と押し返してきたら、その lane の担当が
+  root README でなく `OCRエンジン/README.md` 側でないかを先に見る。2026-07-30 の ocr-engine lane が
+  自分の README を見て catalog 4件を「実在しない」と報告したが、catalog は root README を指していた。
+  verdict(not_implicated)は正しかったので害は出ていない。
+
 - 顧客(保険)の法人契約申込書 OCR 突合 PoC。四役は `report/`(STATUS/TODO/decisions/archive)、
   計画は `_dev/plan/`。CLAUDE.md が「このファイルを信じすぎない・まず実体を見る」と明記する型。
 - 2026-07-23、Google Drive 経由の移送で `.git` の loose object と ref を失い履歴が復元不能に
@@ -252,6 +262,11 @@ scope に入っている repo の節だけを読む。
 - 実データ133件が未回収。`data/sampledata/` の申込書PDF36件と正解データが無いため PoC は
   再走行できない。回収手順は `_dev/migration-2026-07-23/RECOVERY-ORDER.md`(元PCで実行)。
   この状態なので「参照先が無い」を全部 stale と読むと誤る ── 回収対象リストは意図的な参照。
+- 2026-07-30 解決: repo 単位の例外機構 `<repo root>/.leak-denyexempt` を canonical へ入れた
+  (agent-harness 98588a6 / decisions unit d-ah-20260730-003)。global の語をその repo だけ外す・
+  外せるのは global の語だけ・`re:` 不可・tracked なら error・抑制は `[DENY-EXEMPT]` で面に出る。
+  MSprimary には設置済みなので、次走行の C0 は止まらない。他 repo で同じ形(global の語がその repo
+  では正当)を見たら、語を global から抜かずにこの宣言を置く。
 - 2026-07-30 再発: global 側 `.leak-denylist` に顧客名(10文字)が戻っており、pre-commit hook が
   C0 を止めた(hit 25件・全て台帳の見出し行と資料名)。同じ文字列は HEAD に既に commit 済みなので
   gate は新規の漏洩を1件も守っていない。repo-scoped で解いた 2026-07-23 の処置は global 側の
