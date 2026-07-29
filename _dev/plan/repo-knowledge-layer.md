@@ -41,8 +41,16 @@
 │
 ├─ 部品1: 役割判定(recall 内の新しい Python モジュール)
 │  │  入力 = repo のパス / 出力 = 台帳ファイルの一覧
-│  │  役割で拾う: STATUS.md / TODO.md / decisions*.md / decisions・archive・units 配下
-│  │  場所は問わない
+│  │
+│  │  段1 統治ディレクトリを特定する
+│  │  │  STATUS.md か TODO.md か decisions ディレクトリを含む場所。名前は問わない
+│  │  │  (実測で _dev / 成果物 / report / docs / repo 直下 / ネストの6種)
+│  │  │
+│  │  段2 その中だけを拾う
+│  │  │  STATUS.md / TODO.md / decisions*.md
+│  │  │  decisions・archive・units ディレクトリの直下1階層
+│  │  └  統治ディレクトリの外にある archive は見ない
+│  │
 │  ├  relation は除外
 │  └  0 本なら空リストを黙って返さず、評価不能として報告する
 │
@@ -66,12 +74,14 @@
 
 `ivy` `lab_akatsuki_pipeline` `MSprimary` `personal-recommender` `query-construction` `recall` `TDF` `agent-harness` `xlsx-jsf`
 
-判断が要る3本は初回では外す。
+判断が要る3本は初回では外す。理由と、再び検討する条件を書く。
 
-- `firstmate` ── 検出されたのは `data/arxiv2/STATUS.md` で、firstmate 自身の台帳ではなく成果物データ。かつ外部クローン。
-- `requirements-agent`、`tabby-claude-status` ── ディレクトリのみ検出され、STATUS/TODO を持たない。台帳と呼べるかは中身を見て判断する。
+- `firstmate` ── 検出されたのは `data/arxiv2/STATUS.md` で、firstmate 自身の台帳ではなく成果物データ。かつ外部クローン。再検討の条件: firstmate 自身が統治記録を持った時。
+- `requirements-agent`、`tabby-claude-status` ── ディレクトリのみ検出され、STATUS/TODO を持たない。再検討の条件: どちらかに STATUS.md か TODO.md が現れた時。
 
 外した理由は記録に残す。黙って落とさない。
+
+なお、この規則は「統治ディレクトリの外の archive は見ない」に依存している。agent-harness で実測すると `docs/archive/` は台帳の凍結分(7ファイル)、`_dev/archive/` は grill 木と計画書の保管庫(15ファイル)で、後者は台帳ではない。段1で統治ディレクトリを先に特定してから段2で中だけを拾う二段構えは、この区別のために要る。四役の定義でも archive は台帳の凍結履歴であって、作業文書の保管庫は別の役割。
 
 ## 失敗の扱い
 
@@ -92,7 +102,7 @@ A/B で弁別を証明する。陽性の隣に、ほぼ同一の陰性(`data/arx
 
 空を pass にしない床を最初から持たせる。これは `seams.registered_sources` が `registry.toml` に `[skills]` が無い時に `Unevaluated` を上げるのと同じ規則で、docs/TODO.md の P1「filesystem 側にこの床が無く、空の列挙が何も検査せず pass する」と同じ形の防止。
 
-残り3つ: 衝突試験(平坦化後に同名になる2ファイルで落ちる)、relation 除外試験、クエリガード試験(空 corpus と非空 corpus の A/B で、メッセージが corpus を名指しし query を名指ししないこと)。
+残り4つ: 衝突試験(平坦化後に同名になる2ファイルで落ちる)、relation 除外試験、統治ディレクトリ外の archive を拾わない試験(fixture に grill 木の保管庫を置き、リンクされないことを assert する)、クエリガード試験(空 corpus と非空 corpus の A/B で、メッセージが corpus を名指しし query を名指ししないこと)。
 
 試験しないもの: symlink が常に最新であること。ファイルシステムの性質であって、このコードの性質ではない。
 
@@ -101,6 +111,14 @@ A/B で弁別を証明する。陽性の隣に、ほぼ同一の陰性(`data/arx
 relation を corpus から外した結果、「この判断は後で覆されている」という信号は検索では出ない。relation は id しか持たず、corpus に入れても topic 検索では当たらないので、これはどの案でも残る穴。直すなら hit の id で relation を引き直す別の仕組みが要るが、今回は入れない。
 
 生成ツール(Graphify / agentmap 等)は入れない。出るのは派生物で、いつでも再導出できる。再導出できない側(なぜそう決めたか)が今のボトルネック。
+
+## 工程(2本は独立。順序は推奨であって依存ではない)
+
+第1工程 ── recall 側。部品1を fixture と試験ごと作り、部品2を書き直し、部品3のガードを足す。完了条件は、明示リストの 9 repo すべてから寄与ファイル数が出て、合計が 0 でないこと。この工程だけで「引ける」状態になる。
+
+第2工程 ── repo 側。9 repo に `AGENTS.md` を実体で置き、`CLAUDE.md` を symlink にする。TDF は既存2実体から参照行を落として symlink 化。完了条件は、対象 repo すべてで `CLAUDE.md` が symlink であること。
+
+第1工程が先なのは、第2工程の `AGENTS.md` に「うちの台帳はここ」と書く時、部品1が実際に何を拾うかが分かっている方が正確に書けるため。逆順でも壊れない。
 
 ## 影響する既存項目
 
