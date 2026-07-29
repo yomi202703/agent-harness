@@ -20,6 +20,7 @@
 - `packages/personal-ops-skill` は自前の四役を持つ(`docs/STATUS.md`・`docs/TODO.md`・`docs/decisions/` ── 日付トピックファイル)。self-harness/stream/self-model を触った doc-sync はこの package 台帳に書く。harness 直下の `docs/decisions/` ではない。判定基準は「自前の canonical state を持たない役は skill ではない」。
 - harness 自身の四役は `docs/`(STATUS/TODO/decisions/)、問い木は root 直下 `_dev/grill/`。これは ivy の `_dev/grill/` とは別物 ── 混同すると owner の未決を踏む。
 - STATUSをcurrent truthとして、TODOの完了項目、削除済みtest参照、撤去済みUIの説明commentを追従させる。
+- 台帳が「出荷した」と書いている変更は、HEAD を grep して実在を確かめる。2026-07-30 の ivy 走行で、decisions が「browser タブは 07-27 に子窓化した」と記録し、その子窓化を前提にする 07-28 の修正も commit 済みなのに、子窓化の本体だけが3日間 working tree に居た(HEAD の `browserWindows` は0件)。台帳と依存 commit の両方が先行していても、木が追いついている保証にはならない ── decisions の主張が導入した識別子を1本 grep すれば秒で出る。C0 が拾う典型なので、C0 前の working tree は「消し忘れ」だけでなく「commit 忘れ」の目でも見る。
 - Deferred項目は「解除条件」だけでなく「症状の読み」も腐る。doc-syncでは書いてある因果をオラクルで一度疑う ── 特に「flaky」「稀に」「間に合わない」は、追えなかった時の仮説がそのまま台帳に居座った跡。
 - 「複数の判定が全部false」を独立故障と読まない。gate構造(`if (made){...}` の連鎖)を読めば1件の失敗が連鎖しただけと分かることが多い。2026-07-15のe2e_tree「6項目が全false」がそれで、真因は待ち時間ではなく作成先が動くことだった。N本の待ちが同時に外れる仮説より、1つのgateが外れた仮説を先に置く。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
@@ -102,7 +103,7 @@
 - `blind_sweep.py init ROOT RUN_ID TARGET` の ROOT は state の置き場所であって repo root ではない。guard は「state が target の中でないこと」しか見ないので、`.`(worktree root)を渡すと素通りし、run.json が repo の中に湧く。無視されない数十KBが repo root に居ると、並走 session の commit に巻き込まれる(2026-07-22 に agent-harness で実測・手で退避)。正しくは `~/.local/state/agent-harness/blind-sweep` を渡す。恒久解は guard を target ではなく worktree 基準にすること(primitive 側)。
 - lane に「テストを走らせて確かめて」と書くと、その走行の verdict が死ぬ。pytest が target の中に `.pytest_cache` を書き、snapshot guard が「観測中に対象が動いた」として finalize を拒否する。2026-07-22 の hf 走行がこれで bootstrap blocked になった。repo の `.gitignore` に `.pytest_cache/` を足して再発は止めたが、snapshot は untracked も凍らせるので ignore だけでは足りない ── lane prompt では「テストは走らせてよいが target の外から」と書くか、検証を main が C0 前に済ませて lane には読ませるだけにする。
 
-- blind-sweep の DAG は「promoted が全て present」の走行を表現できない。`record_closure` が closure の前に `zero_check` ノードを要求し、`zero_check` は passing の時しか永続せず(evidence_state.py:354)、passing には欠陥の不在が要り、`vacuous-check` は promoted があると拒否する。つまり実際に仕事を見つけた走行ほど closure 証拠を丸ごと失う。2026-07-22 の hf 走行で実測(promoted 6 / 全て present)。verdict が出ないこと自体は設計どおり(finalize は open がある限り拒否する)なので、直すべきは closure を記録できないことの方 ── 恒久解は primitive 側。再発3回目 2026-07-27(lab_akatsuki_pipeline・promoted 9 / 全て present)で、`close` は通るが `finalize` が `no ['zero_check'] evidence` で落ち `vacuous-check` も promoted 有りで拒否、という同じ袋小路を確認。この形は blocked(bootstrap) が正常系なので、袋小路に入ったら primitive と格闘せず即 C0 へ進み、次走行で verdict を取る。4回とも同じ所で時間を溶かしている。4回目は 2026-07-29 の paper-log(promoted 1 / present)── 対象が23ファイルの小 repo でも同型で、規模ではなく「欠陥が現存する木」という条件だけで決まる。
+- blind-sweep の DAG は「promoted が全て present」の走行を表現できない。`record_closure` が closure の前に `zero_check` ノードを要求し、`zero_check` は passing の時しか永続せず(evidence_state.py:354)、passing には欠陥の不在が要り、`vacuous-check` は promoted があると拒否する。つまり実際に仕事を見つけた走行ほど closure 証拠を丸ごと失う。2026-07-22 の hf 走行で実測(promoted 6 / 全て present)。verdict が出ないこと自体は設計どおり(finalize は open がある限り拒否する)なので、直すべきは closure を記録できないことの方 ── 恒久解は primitive 側。再発3回目 2026-07-27(lab_akatsuki_pipeline・promoted 9 / 全て present)で、`close` は通るが `finalize` が `no ['zero_check'] evidence` で落ち `vacuous-check` も promoted 有りで拒否、という同じ袋小路を確認。この形は blocked(bootstrap) が正常系なので、袋小路に入ったら primitive と格闘せず即 C0 へ進み、次走行で verdict を取る。4回とも同じ所で時間を溶かしている。4回目は 2026-07-29 の paper-log(promoted 1 / present)── 対象が23ファイルの小 repo でも同型で、規模ではなく「欠陥が現存する木」という条件だけで決まる。5回目 2026-07-30 の ivy(promoted 12 / 全て present)は、close まで通して finalize の `no ['zero_check'] evidence` を1回見た所で即 C0 へ抜けた ── 溶けた時間ゼロ。この袋小路は診断に1コマンドしか要らないので、見たら考えずに blocked(bootstrap) と書いて先へ進む。
 - assessment の verdict と reason が矛盾していても primitive は受理する。`record_report` は `verdict in ASSESS_VERDICTS` と `reason` が非空かしか見ないので、「is 前走行で修正済み」と書いた reason に `implicated` を付けても通る。しかも evidence は append-only なので、通った後は直せない ── synthesize が「implicated な entry が occurrence を持つ class へ route できない」で拒否し、欠陥が無いので occurrence も作れず、run ごと捨てるしかない。2026-07-23 に実測(hf-20260723a を破棄して b で取り直し)。規則: 前走行が直した entry は `not_implicated`。`implicated` は「この lane の担当ファイルの中に実在を確認した」の意。
 - lane の証拠は取りこぼす。同じ走行の skill-shape 段で機械照合を回したら、lane が2箇所しか挙げなかった provenance class の occurrence が4箇所あった(SKILL.md / mine.py に加えて reference/vault-schema.md / label.py)。lane は読解、検出器は網羅で、役割が違う ── 後段の検出器が既 promoted class の occurrence を足したら新規扱いせず同じ class へ合流させる。
 - provenance の線引きは「数値かどうか」でなく「その文書は行動のために読まれるか、保守のために読まれるか」。SKILL.md と reference/ は行動のために読まれるので実測値は除去、script の module docstring は保守のために読まれるのでそこが理由の置き場(hf の floor.py は走行前から EAGLE の DL 実数を持っている)。この境界を decisions に書いておかないと毎走行で蒸し返す。
@@ -175,11 +176,14 @@ scope に入っている repo の節だけを読む。
 - ivy の四役は `~/Projects/ivy/_dev/`(gitignore・on-disk)+ tracked bugs/・narrative/。
 - Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻(app/shell/main.swift・browser organ 同梱)。viewer 資産に app/shell/main.swift が加わった。build 正 = `sh app/build.sh`(swiftc 一発)/ `chrome` 引数で旧 Chrome 殻へ差し戻し。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
 - ivy の leak-check hook は 2026-07-25 に実走で確認 ── commit のたびに `[DENY-INSTRUMENT]` と `GATE: pass` を
-  出す(2026-07-22 に「不在 ── skip」で黙って fail-open していた件は解消済み)。ただし DENY 検出器は
-  denylist 未設置で inactive なので、pass は「既知種のみ」の意味。
-- ivy の `.ivy/*.html` は2種類ある。追跡下の logic view 5枚は人の面なので現況へ直す対象。追跡外の
-  stream/selfmodel/attention の3枚は退役した baker の凍結出力なので、見出しコメントが古くても触らない
-  (誰も再生成しない生成物を書き換えても騒がしくなるだけ)。2026-07-25 の走行でこの線引きを採った。
+  出す(2026-07-22 に「不在 ── skip」で黙って fail-open していた件は解消済み)。DENY 検出器は
+  2026-07-30 時点で active(global scope の語つき)── ただし語数は少ないので pass は「既知種のみ」の意味。
+- ivy の `.ivy/*.html` は2種類ある。追跡下の view(`git ls-files .ivy` が正・枚数は動くので数えて使う)は
+  人の面なので現況へ直す対象。追跡外の stream/selfmodel/attention/foundation は退役した baker の凍結出力
+  なので、見出しコメントが古くても触らない(誰も再生成しない生成物を書き換えても騒がしくなるだけ)。
+  2026-07-25 の走行でこの線引きを採った。2026-07-30 追記: 直すのは見出しコメントだけでは足りない ──
+  logic-ivy.html は本文の流れ図が 2026-07-15 に退役した「見張りが起こす」層を説明したままで、07-25 の
+  走行は header だけ見て本文を素通りしていた。view を見る時は本文の主張まで読む。
 - ivy の gate の線引きは「実 Chrome が要るか / 常駐 :8090 に依存するか」であって「server を立てるか」ではない(2026-07-28 に gate.sh の理由書きと CLAUDE.md の一行を現況へ直した)。自前で使い捨て server を立てて片づける py(serve_hardening_repro・security_cors_file_read)は gate 内。`tests/e2e_*.mjs` は実 Chrome と実 fixture が要るので gate 外で、その多くは :8090 に触らず自前 port で spawn する。
 - gate.sh の段数をここにも ivy の doc にも書かない。2026-07-23 に CLAUDE.md・STATUS.md・この memory の3箇所が揃って「8段」のまま実物の12段から遅れていた ── 3箇所とも一次記述(`.ivy/gate.sh` の1行)を指す形へ直した。ivy で段や e2e の列挙を見たら、更新でなく「複写をやめて実物を指す」へ倒す。
 - ivy-serve.py の `ROOT` と `IVY_REPO` は別物。`ROOT` = 起動した `.ivy/` の親(他 repo の serve.sh もこの file を exec するので ivy とは限らない)、`IVY_REPO` = ivy repo の根(templates/ と vendor/ の親)。2026-07-23 まで両方「ivy skill dir」と書かれていた。
