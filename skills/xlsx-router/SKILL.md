@@ -20,7 +20,7 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 
 3. Act per sheet:
    - `html` → the `.html` is the artifact; read it to answer. Headers, merged-label groups (rowspan/colspan), and transposed layouts reconstruct straight from it.
-   - `jsonl` → the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f`, `s`, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count), and `hasUnevaluatedCf`. Grep or read a slice; do not load the whole file.
+   - `jsonl` → the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f` as the formula text, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the sheet name, the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count), and `hasUnevaluatedCf`. Grep or read a slice; do not load the whole file.
    - A PNG render (`xlsx_visual.py`, `docs/p6_visual.md`) is for the case where meaning depends on layout that the annotations cannot convey. Every shape is already annotated with the range it covers and its left-to-right order, so this is rarer than it used to be. Expensive; one sheet at a time.
 
 4. Multi-sheet: process every sheet; write `_manifest.md` from `templates/manifest.md` (see `docs/multi_sheet.md`). Never ask "which sheet" or "which format".
@@ -30,6 +30,7 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 - Shapes and images: every one of them, as `〔図形: 種別=… 範囲=… media=… 左右=1/2 下のセルが空〕` on the cell it covers. `sidecar.json` holds the geometry behind those notes: covered range, left-to-right order within a shared band, overlap, containment, group membership, z order, connector endpoints. Two pictures anchored on the same cell are told apart there.
 - Comments: legacy and threaded, as `〔コメント: 著者: 本文〕` on the anchor cell, author resolved through the people table. On a JSONL sheet they are in the meta file under `comments`.
 - Dates: as `1987-11-19`, `1987-11-19T12:00:00` or `02:57:07`, with the original serial in `data-serial`.
+- Formulas: the resolved text on the cell that carries one (`data-f`, `f` in JSONL), including a cell that takes its formula from a shared-formula anchor. This is how to answer where a number came from.
 - Search: a cell or comment whose text changes under NFKC also carries `data-nfkc` (`nfkc` in JSONL), so a search for `2026` finds `２０２６`. The verbatim text is never rewritten.
 - Media: extracted under `media/`, named `<original>-<sha1 prefix>.<ext>`, cited by the notes that need them.
 
