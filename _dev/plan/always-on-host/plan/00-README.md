@@ -147,6 +147,24 @@ Not installed on the guest, on purpose:
 Section 06 removes the SessionStart hooks that called the two axi tools, and removes Tabby status
 hooks (owner moved to WezTerm). Do not re-add them to satisfy a copied Mac `settings.json`.
 
+## The SSH key does not exist yet
+
+Sections 01, 03 and 05 all install "the MacBook's public key". Measured 2026-07-29 there
+is no key to install: `~/.ssh/` on the MacBook holds only `known_hosts` and the agent
+socket directory. GitHub is reached over HTTPS with a `gh` token, so a keypair was never
+needed. The first section that asks for the key is really asking you to create one.
+
+```bash
+ssh-keygen -t ed25519 -C "owner@macbook" -f ~/.ssh/id_ed25519
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+```
+
+Section 03 previously suggested `-N ""`, which contradicted section 05's keychain step.
+Resolved in favour of a passphrase. This one key opens the always-on machine and
+everything on it, from a laptop that leaves the country, so a passphrase-less private
+file means whoever takes the laptop takes the fleet. The keychain makes the passphrase a
+one-time cost rather than a daily one.
+
 ## Two configuration changes that are not migration
 
 Both are in section 04 but are worth doing regardless of this project.

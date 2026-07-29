@@ -98,9 +98,24 @@ OWNER ACTION (once): On the MacBook, print the public key that will be used to S
 ```bash
 # MacBook bash/zsh
 cat ~/.ssh/id_ed25519.pub
-# if that file does not exist:
-#   ssh-keygen -t ed25519 -C "owner@macbook" -f ~/.ssh/id_ed25519 -N ""
-#   cat ~/.ssh/id_ed25519.pub
+```
+
+Measured 2026-07-29: this MacBook has NO keypair at all. `~/.ssh/` holds only
+`known_hosts` and the agent socket directory, because GitHub is reached over HTTPS
+with a `gh` token and no key was ever needed. Expect this step to be a generation,
+not a lookup.
+
+Generate it WITH a passphrase. Do not use `-N ""`. This key opens the always-on
+machine and everything on it, and it lives on a laptop that leaves the country; a
+passphrase-less private key means whoever takes the laptop takes the fleet. The
+passphrase costs nothing day to day because section 05 loads the key into the macOS
+keychain, after which it is never typed again.
+
+```bash
+# MacBook - OWNER ACTION, prompts for a passphrase
+ssh-keygen -t ed25519 -C "owner@macbook" -f ~/.ssh/id_ed25519
+ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+cat ~/.ssh/id_ed25519.pub
 ```
 
 Copy the single line starting with `ssh-ed25519` (or `ssh-rsa`).
