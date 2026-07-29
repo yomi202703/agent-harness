@@ -22,7 +22,10 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
    - 置換規則には語の全ての形を並べる。長い形だけ書くと短い形が残る(`<社名>生命` だけ書くと `<社名>` 単体が残る)。英字表記・略称・ローマ字も別の語。長い形を先に置く。
    - zsh は unquoted 変数を word-split しないので `python3 /path/git-filter-repo ...` は直書きする(変数展開でハマる)。
 7. mirror を検証してから push。4 つを別々に見る。
-   - 全 object の中身: `git -C <mir> rev-list --all --objects | awk '{print $1}' | git -C <mir> cat-file --batch > <dump>` の後に dump を grep する。`rev-list --all --objects | grep` は object の一覧(oid と path)を見るだけで中身を読まない ── path に出ない語は素通りする。
+   - 全 object の中身: `git -C <mir> rev-list --all --objects | awk '{print $1}' | git -C <mir> cat-file --batch > <dump>` の後に dump を `LC_ALL=C grep -a` する。`rev-list --all --objects | grep` は object の一覧(oid と path)を見るだけで中身を読まない ── path に出ない語は素通りする。
+   - grep には `-a` と `LC_ALL=C` を両方付ける。dump には tree object の生バイトが混ざるので、grep はこれをバイナリ file と見なす。実測(語が確かに在る dump に対して): BSD grep は UTF-8 locale だと `-a` を付けても見逃し、`LC_ALL=C` で見つける。agent の shell の `grep` は ugrep へ差し替えられていて `-I`(バイナリ file を読まない)が既定で付くため、`-a` が無いと file ごと走査から外れる。どちらも「一致なし」を返すので、無検査と clean が区別できない。片方だけでは足りない。
+   - しかも外れるかどうかは並びで決まる。ugrep はバイナリ判定を先頭ブロックで下すので、先頭が commit object(text)の大きな dump は走査され、NUL が早く来る小さな dump は丸ごと外れる。小さな repo で試すと通り、本番で黙って外れる。
+   - 陽性対照を必ず1つ通す。その dump に確実に在る語(`git-filter-repo` でも repo 名でもよい)を同じコマンド・同じ flag で引き、件数が 0 でないことを見てから、消したい語の 0 を信じる。flag も locale も grep の実装も環境で変わるので、「この形なら大丈夫」と覚えるのではなく、その場の instrument が生きていることを毎回1行で示す。
    - 走査量の下限を必ず確かめる(`wc -c < <dump>`)。`cat-file --batch` は object 名を stdin から読む。`xargs` で引数として渡すと引数を無視して EOF を受け取り、0 バイト読んで正常終了する。grep は空入力に 0 を返すので、「0 件見つかった」と「0 バイト検査した」が同じ 0 に見える。書き換え前の同じ走査と bytes を比べ、桁が合わない時は検査できていない。
    - commit message: `git -C <mir> log --all --format='%B' | grep`。
    - author と committer: `git -C <mir> log --all --format='%ae%n%ce' | sort -u`。author だけ見ると committer 側が残る。
