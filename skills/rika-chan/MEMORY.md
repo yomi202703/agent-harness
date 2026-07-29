@@ -23,6 +23,7 @@
 - 台帳が「出荷した」と書いている変更は、HEAD を grep して実在を確かめる。2026-07-30 の ivy 走行で、decisions が「browser タブは 07-27 に子窓化した」と記録し、その子窓化を前提にする 07-28 の修正も commit 済みなのに、子窓化の本体だけが3日間 working tree に居た(HEAD の `browserWindows` は0件)。台帳と依存 commit の両方が先行していても、木が追いついている保証にはならない ── decisions の主張が導入した識別子を1本 grep すれば秒で出る。C0 が拾う典型なので、C0 前の working tree は「消し忘れ」だけでなく「commit 忘れ」の目でも見る。
 - Deferred項目は「解除条件」だけでなく「症状の読み」も腐る。doc-syncでは書いてある因果をオラクルで一度疑う ── 特に「flaky」「稀に」「間に合わない」は、追えなかった時の仮説がそのまま台帳に居座った跡。
 - 「複数の判定が全部false」を独立故障と読まない。gate構造(`if (made){...}` の連鎖)を読めば1件の失敗が連鎖しただけと分かることが多い。2026-07-15のe2e_tree「6項目が全false」がそれで、真因は待ち時間ではなく作成先が動くことだった。N本の待ちが同時に外れる仮説より、1つのgateが外れた仮説を先に置く。
+- skill のテンプレートが owner の output style と衝突することがある。grill-plan の REQUIRED header と phase 構造は `**目的**` `**Acceptance**` のように bold で節ラベルを綴るので、そのまま従うと1つの plan doc に `**` が27個入る(TDF 走行で実測)。global CLAUDE.md の output style は「他がどうであれ効く」と明記された personal preference なので、こちらが勝つ ── `**` を落としてもラベルは残るので実行体への指示は壊れない。doc-sync の準拠判定は自分が生成した plan/grill doc も対象に入れる(skill が書けと言った形だから、で見逃さない)。
 - 四役docの言語は2026-07-17のLanguage policy(global CLAUDE.md)が契約: 台帳(STATUS/TODO/decisions/bugs/sources)の新規エントリは英語、人間向け(grill木/plan/ivy view/chat)は日本語。forward-onlyなので既存の日本語エントリは回帰ではなく現状 ── 一括英訳もしない。英語の新規台帳エントリを「英訳回帰」として日本語へ戻さないこと。
 
 ## 自分が書いた指示 doc(最大の盲点)
@@ -66,6 +67,10 @@
 
 - `blind_sweep.py inventory` が返す綴りと `git ls-files` の綴りが NFC/NFD で食い違う repo がある(MSprimary で実測: `照合ビューアUI/` は inventory 側が NFD、git 側が NFC)。primitive は文字列一致で見るので、混ぜると catalog も report も「inventory の外」「assignment と不一致」で拒否される。
 - 対策は plan/entries/report のパスを inventory の綴りへ寄せること。lane には「assignment ファイルの文字列をそのままコピーせよ」と書いても効かない ── lane は自分の `ls`/`grep` の出力(NFD)を使うため、4 lane 中 2 lane が同じ理由で拒否された。指示でなく、assignment を機械で埋める形に寄せる方が筋が良い。
+- 2026-07-30: catalog lane 1本と lane 4本中3本が、指示に反して NFC でパスを書いた(自分の ls 出力や
+  タイプ入力から拾うため)。lane へ言っても効かないので、main 側に「inventory の綴りへ寄せるだけの
+  転送層」(scratchpad の normalize_report.py)を置いて受け口で機械的に直す形にした。証拠文・判定・
+  件数には触れないので evidence の書き換えには当たらない。次走行はこの1本を最初から用意する。
 - 走行中の検証 grep も同じ罠を踏む。この環境の `grep` は ugrep で `--include` の挙動が違い、`import clean_md` が実在するのに 0 件を返した。死コード判定を grep 1本で下さない ── python の rglob で取り直して確かめる。
 
 ## 「unimported = 死んでいる」ではない
@@ -247,6 +252,12 @@ scope に入っている repo の節だけを読む。
 - 実データ133件が未回収。`data/sampledata/` の申込書PDF36件と正解データが無いため PoC は
   再走行できない。回収手順は `_dev/migration-2026-07-23/RECOVERY-ORDER.md`(元PCで実行)。
   この状態なので「参照先が無い」を全部 stale と読むと誤る ── 回収対象リストは意図的な参照。
+- 2026-07-30 再発: global 側 `.leak-denylist` に顧客名(10文字)が戻っており、pre-commit hook が
+  C0 を止めた(hit 25件・全て台帳の見出し行と資料名)。同じ文字列は HEAD に既に commit 済みなので
+  gate は新規の漏洩を1件も守っていない。repo-scoped で解いた 2026-07-23 の処置は global 側の
+  再投入で無効化される ── この repo を触る前に global denylist の語数と語長を必ず見る
+  (`grep -vc '^#\|^$'` と `awk '{print length}'`)。処置は owner 枠(global から外すか、この repo だけ
+  `--no-verify` を許すか)で、走行側で勝手に迂回しない。
 - leak gate の DENY 検出器はこの repo では使えない。denylist が skill 直下の全 repo 共通
   ファイルで repo 単位スコープを持たず、`--staged` が staged ファイルを全文走査するため、
   実名が正当に載る議事録と台帳を追跡しているこの repo では台帳更新のたびに commit が止まる
