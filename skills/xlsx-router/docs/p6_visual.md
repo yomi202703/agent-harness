@@ -15,8 +15,10 @@ used to be needed for is in there.
 What is left:
 
 - conditional formatting whose colour carries meaning and whose rule is not
-  `cellIs` or `duplicateValues`, so the artifact cannot evaluate it. The
-  manifest names such a sheet.
+  `cellIs` or `duplicateValues`, so the artifact does not evaluate it. The sheet
+  says so at its end and the ledger names the type. A `cellIs` or
+  `duplicateValues` match is already in the artifact as `data-cf` naming the
+  fill, so it is not a reason to render.
 - a chart, which is recorded as present but not rendered.
 - an EMF image, which is extracted as a file but not rasterised, and which macOS
   Preview cannot display.

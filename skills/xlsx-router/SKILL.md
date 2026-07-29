@@ -20,7 +20,7 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 
 3. Act per sheet:
    - `html` → the `.html` is the artifact; read it to answer. Headers, merged-label groups (rowspan/colspan), and transposed layouts reconstruct straight from it.
-   - `jsonl` → the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f`, `s`, `iso`, `nfkc`); `<slug>.meta.json` beside it carries the merges, the shape annotations, the comments, the used range, the value-cell count, and a per-column index (first row, last row, count). Grep or read a slice; do not load the whole file.
+   - `jsonl` → the sheet was past 20000 value cells. One JSON record per line (`ref`, `v`, `f`, `s`, `iso`, `nfkc`, `cf`); `<slug>.meta.json` beside it carries the merges, the shape annotations, the comments, the used range, the value-cell count, a per-column index (first row, last row, count), and `hasUnevaluatedCf`. Grep or read a slice; do not load the whole file.
    - A PNG render (`xlsx_visual.py`, `docs/p6_visual.md`) is for the case where meaning depends on layout that the annotations cannot convey. Every shape is already annotated with the range it covers and its left-to-right order, so this is rarer than it used to be. Expensive; one sheet at a time.
 
 4. Multi-sheet: process every sheet; write `_manifest.md` from `templates/manifest.md` (see `docs/multi_sheet.md`). Never ask "which sheet" or "which format".
@@ -36,7 +36,8 @@ The converter copies structure verbatim: no header-guessing, no splitting choice
 ## Notes
 
 - The manifest's two-axis ledger is the coverage claim. The part axis is machine-complete (every ZIP part is classified by the relationship that reached it). The feature axis is hand-enumerated and says so in its own output.
-- Known gaps, all named in the manifest when present: conditional formatting other than `cellIs` and `duplicateValues` is not evaluated, pivot tables and autofilter state are not shown, external links are not expanded, EMF images are not rasterised, charts are not rendered. Builtin number format ids 27-36 are locale-dependent and stay on their en-US reading, with a warning naming the count.
+- Conditional formatting: `cellIs` and `duplicateValues` are evaluated, and a matching cell carries `data-cf` (`cf` in JSONL) naming the fill the rule applies. Any other rule type is not evaluated; the sheet says so at its end and the ledger calls that type unrepresented. A rule whose formula cannot resolve is `inert`: it exists and colours nothing, which is worth knowing because it means the absence of colour carries no meaning.
+- Known gaps, all named in the manifest when present: pivot tables and autofilter state are not shown, external links are not expanded, EMF images are not rasterised, charts are not rendered. Builtin number format ids 27-36 are locale-dependent and stay on their en-US reading, with a warning naming the count.
 - Hygiene: one file at a time; never print raw cell values (use `len`/`type`/first ~20 chars); trust the manifest, don't eyeball huge HTML.
 
 ## Scripts
