@@ -36,6 +36,10 @@ commit 済み・push 済みの履歴に secret/PII/実データが紛れた時�
 11. 旧オブジェクトを local から purge: 旧履歴を握る ref(古い branch・ghost worktree)を全削除 → `git reflog expire --expire=now --all && git gc --prune=now`。旧 commit が `git cat-file -e` で消えたか確認。
 12. backup/mirror(漏洩物を含む一時物)を検証後に削除。
 
+## 対照試験
+
+`tests/ab_dumpgrep.sh`。語が確かに在る dump に対して、grep の実装 x locale x `-a` の全組合せを引き、どの形が見逃すかを並べる。step 7 の grep の形を変えたら走らせる。
+
 ## この手順が防ぐ、今回踏んだ轍
 - feature branch を綺麗にして「HEAD clean」と誤認 → 公開 branch には残っていた(step 4 で防ぐ)。
 - stale mirror を force-push して並走 commit を消した → 中身は保全できたが事故(step 8 で防ぐ)。

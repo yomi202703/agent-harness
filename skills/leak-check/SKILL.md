@@ -107,6 +107,14 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 導入は `.git/hooks/` へ cp + chmod +x するか、`git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
 
+## 対照試験(gate が生きているかを確かめる)
+
+`tests/ab_prepush.sh`(11 セル)と `tests/ab_scan.sh`(7 セル)。どちらも引数なしで走り、OK/MISS を数えて返す。hook か scanner を触ったら両方走らせる。
+
+対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── この skill が繰り返し踏んだのはその形で、`[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
+
+覆う形: 差分経路、全数経路(remote tip 不明)、削除済み file の blob、commit message、author 行、新規 branch、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
+
 ## 既知の穴(実証済み・未修正)
 
 pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)、HOMEPATH absolute-root pass(decisions/2026-07-25-leak-homepath-absolute-root)、および HOMEPATH path-shape pass(decisions/2026-07-26-leak-homepath-path-shape)が実証し、いずれも取っていない範囲。出所は各項に付す。優先順に:
