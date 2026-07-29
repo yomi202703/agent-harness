@@ -84,6 +84,16 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 
 global に何でも入れると壊れる repo がある: 議事録や決定台帳に実名が正当に載る repo では、名前を global に入れた瞬間に台帳を更新するたび commit が止まる(実例は `~/Projects/MSprimary/_dev/migration-2026-07-23/leak-audit.md`。501件 hit し、語を間引いても3台帳が残る語で hit し続けた)。そういう repo は名前ではなく repo 側の pattern(ID の形など)で網を張る。
 
+## denyexempt(global の語を1つの repo だけ外す)
+
+`<repo root>/.leak-denyexempt`。1行1語・`#` コメント可・語そのものが PII なので gitignore 必須(tracked なら GATE: error)。
+
+顧客名を global に置くと全 repo を予防的に守れるが、その顧客の仕事そのものを持つ repo では台帳の見出し行にまで正当に載るので commit が構造的に不可能になる。語を global から抜けば全 repo で守りが消え、必要な repo 全部に repo denylist を配れば平文の PII が repo の数だけ増えて、後から作る repo は守られない。だから既定は守りのままにして、例外を「その例外が実在する repo の側」で1語ずつ宣言する(decisions unit `d-ah-20260730-003`)。
+
+- 外せるのは global スコープの語だけ。repo 側 denylist はその repo のために足した語なので、同じ repo が自分で無効化するのは宣言として意味を成さない。
+- `re:` 行は受けない(GATE: error)。広い pattern 一発で検出器が丸ごと死ぬため、外すのは逐語の1語ずつ。
+- 抑制は必ず数で見える(`[DENY-EXEMPT]` に件数と長さの fingerprint)。global に該当語が無い宣言は `[STALE-DENYEXEMPT]` として報告する(情報のみ・fail にしない)。
+
 DENY は denylist が空だと「検査して0件」ではなく「検出器が動いていない」。出力の `[DENY-INSTRUMENT]` 行がどちらかを毎回明示する ── 不活性な gate の pass を clean と読み違えないため。`[SCAN-SET]` は同じことを検出器ではなく検査対象の側でやる: 網が張ってあっても、その下に対象が来ていなければ pass は何も意味しない。
 
 ## 実データ隔離(検出より上流の予防)

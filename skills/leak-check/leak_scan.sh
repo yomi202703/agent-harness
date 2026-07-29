@@ -21,6 +21,16 @@
 #   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
 #   語は既定で平文部分一致。`re:<正規表現>` と書くとその repo 固有の形(申込番号13桁 等)を pattern で張れる。
 #   repo 側 denylist が tracked だと GATE: error(それ自体が PII の平文台帳なので追跡してはならない)。
+# denyexempt: <repo root>/.leak-denyexempt(1行1語・# コメント可・gitignore 必須=それ自体が PII)。
+#   global の語を「この repo だけ」外す。顧客名を global に置くと全 repo を予防的に守れるが、
+#   その顧客の仕事そのものを持つ repo では台帳の見出し行にまで正当に載るので commit が構造的に
+#   不可能になる(MSprimary で実測・2026-07-30)。語を global から抜くと全 repo で守りが消え、
+#   必要な repo 全部に repo denylist を配ると平文の PII が repo の数だけ増える。だから既定は
+#   守りのままにして、例外を「その例外が実在する repo の側」で1語ずつ宣言する形にした。
+#   外せるのは global スコープの語だけ ── repo 側 denylist はその repo のために足した語なので、
+#   同じ repo が自分で無効化するのは宣言として意味を成さない。
+#   `re:` 行は受けない(広い pattern 一発で検出器が丸ごと死ぬため。外すのは逐語の1語ずつ)。
+#   抑制は必ず数で見える([DENY-EXEMPT])。当たらなかった宣言は stale として報告する。
 # allowhome: <repo root>/.leak-allowhome(1行1ホーム・# コメント可・追跡してよい)。
 #   他機を設計する文書は、その機械のホーム(provisioning 先の /home/agent 等)を書かざるを得ない。
 #   行内 `leak-ok` はそこでは使えない ── shell block と、実行者がそのまま写す JSON の中に抑制印が
@@ -135,6 +145,18 @@ if [ -n "$top" ] && [ -f "$top/.leak-denylist" ]; then
   fi
 fi
 
+# repo スコープの denyexempt ── <repo root>/.leak-denyexempt。global の語をこの repo だけ外す。
+# denylist と同じく語そのものが PII なので、追跡されていたら error で止める。
+deny_exempt=""
+if [ -n "$top" ] && [ -f "$top/.leak-denyexempt" ]; then
+  deny_exempt="$top/.leak-denyexempt"
+  if git -C "$top" ls-files --error-unmatch ".leak-denyexempt" >/dev/null 2>&1; then
+    echo "GATE: error (denyexempt が tracked ── .leak-denyexempt は語そのものが PII)"
+    echo "  git rm --cached .leak-denyexempt && echo .leak-denyexempt >> .gitignore"
+    exit 2
+  fi
+fi
+
 # repo スコープの allowhome ── <repo root>/.leak-allowhome。denylist と違い追跡してよい
 # (語そのものは PII ではなく、むしろ「この repo は他機のホームを書く」という公開可能な宣言)。
 allow_repo=""
@@ -146,7 +168,7 @@ fi
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
-"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" <<'PY'
+"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" <<'PY'
 import re, sys, os, subprocess
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -161,6 +183,7 @@ deny_repo_path = sys.argv[3] if len(sys.argv) > 3 else ''
 fmt = sys.argv[4] if len(sys.argv) > 4 else 'names'
 src_pref = sys.argv[5] if len(sys.argv) > 5 else 'worktree'
 allow_repo_path = sys.argv[6] if len(sys.argv) > 6 else ''
+deny_exempt_path = sys.argv[7] if len(sys.argv) > 7 else ''
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -344,12 +367,31 @@ def get_content(f, oid, prefer, sniff=False):
 deny_terms = []
 bad_patterns = []
 
+# denyexempt(repo スコープ)── global の語をこの repo だけ外す。語そのものは出力に出さない。
+# 逐語の1語ずつだけを受ける: `re:` を許すと広い pattern 一発で検出器が丸ごと死ぬ。
+exempt_terms = {}
+bad_exempt = []
+if deny_exempt_path and os.path.exists(deny_exempt_path):
+    for ln in open(deny_exempt_path, encoding='utf-8', errors='ignore'):
+        t = ln.strip()
+        if not t or t.startswith('#'):
+            continue
+        if t.startswith('re:'):
+            bad_exempt.append('re: 行は受けない(外すのは逐語の1語ずつ)')
+            continue
+        exempt_terms[t] = 0
+
 def load_denylist(path, scope):
     if not path or not os.path.exists(path):
         return
     for ln in open(path, encoding='utf-8', errors='ignore'):
         t = ln.strip()
         if not t or t.startswith('#'):
+            continue
+        # 外せるのは global の語だけ。repo 側 denylist はこの repo のために足した語なので、
+        # 同じ repo が自分で無効化するのは宣言として意味を成さない。
+        if scope == 'global' and t in exempt_terms:
+            exempt_terms[t] += 1
             continue
         if t.startswith('re:'):
             pat = t[3:].strip()
@@ -371,6 +413,12 @@ load_denylist(deny_repo_path, 'repo')
 if bad_patterns:
     print('GATE: error (denylist の pattern が不正 ── 張ったつもりの網が無効になる)')
     for b in bad_patterns:
+        print('  ' + b)
+    sys.exit(2)
+
+if bad_exempt:
+    print('GATE: error (.leak-denyexempt の項目が不正 ── 検出器を無効化しかねない)')
+    for b in bad_exempt:
         print('  ' + b)
     sys.exit(2)
 
@@ -799,6 +847,19 @@ if deny_terms:
 else:
     print('[DENY-INSTRUMENT] 検出器 inactive ── denylist に有効語なし(実名/顧客名は未検査。0 件は clean の意味ではない)')
     print('  repo 単位で張る: <repo root>/.leak-denylist (gitignore 必須・`re:` で pattern も可)')
+
+# 抑制は必ず数で見せる ── 黙って外れた語があると、pass が何を検査した pass なのか読めない。
+if exempt_terms:
+    hit = {t: n for t, n in exempt_terms.items() if n}
+    stale = [t for t, n in exempt_terms.items() if not n]
+    if hit:
+        print(f'[DENY-EXEMPT] この repo が global から外した語  ({len(hit)})')
+        for t in hit:
+            print(f'  ***({len(t)})  <.leak-denyexempt>')
+    if stale:
+        print(f'[STALE-DENYEXEMPT] global に無い宣言(候補・情報のみ・fail にしない)  ({len(stale)})')
+        for t in stale:
+            print(f'  ***({len(t)})  global denylist に該当語なし ── 語が変わったか、宣言が要らなくなった')
 if hard:
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
     if hits['DATAFILE']:

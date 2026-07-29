@@ -57,6 +57,31 @@ printf '\n' > .gitignore                      # denylist を無視しない = �
 git add doc.md .gitignore .leak-denylist; git commit -qm x
 runscan "$ROOT/t_c" --tracked; report "T-C denylist を追跡してしまった" fail "$V" "$GATE"
 
+# --- denyexempt(repo が global の語を1語だけ外す)。
+# global の語がその repo では正当な場合(顧客名を持つ当の顧客 repo)に、守りを全 repo から
+# 落とさずに例外を宣言できるか。newrepo は repo denylist に語を置くので、ここでは
+# global を模した denylist を skill 直下でなく repo 側に持てない ── 代わりに
+# 「repo denylist の語は外せない」という不変条件のほうを対照にする。
+newrepo e_a; printf '顧客: %s\n' "$TERM_A" > doc.md
+printf '%s\n' "$TERM_A" > .leak-denyexempt
+printf '.leak-denylist\n.leak-denyexempt\n' > .gitignore
+git add doc.md .gitignore
+runscan "$ROOT/e_a" --staged; report "E-A repo の語は exempt で外せない" fail "$V" "$GATE"
+
+# --- denyexempt が tracked(語そのものが PII)── error で止まるか
+newrepo e_b; printf '顧客: 取引先\n' > doc.md
+printf '%s\n' "$TERM_A" > .leak-denyexempt
+printf '.leak-denylist\n' > .gitignore          # denyexempt を無視しない = 追跡してしまう
+git add doc.md .gitignore .leak-denyexempt; git commit -qm x
+runscan "$ROOT/e_b" --tracked; report "E-B denyexempt を追跡してしまった" fail "$V" "$GATE"
+
+# --- denyexempt に re: 行(広い pattern 一発で検出器が死ぬ)── error で止まるか
+newrepo e_c; printf '顧客: 取引先\n' > doc.md
+printf 're:.*\n' > .leak-denyexempt
+printf '.leak-denylist\n.leak-denyexempt\n' > .gitignore
+git add doc.md .gitignore
+runscan "$ROOT/e_c" --staged; report "E-C exempt に re: 行" fail "$V" "$GATE"
+
 echo ""
 echo "OK $pass / MISS $fail"
 [ "$fail" = 0 ] || exit 1
