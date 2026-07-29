@@ -45,8 +45,9 @@ Run the moves in this order, appending to one predicate set. Never replace the s
   class names itself with its own words (benchmark, evaluation, empirical
   study); the subject's vocabulary never reaches it.
 - Split the need into parallel sub-needs and give each its own predicate. Splitting
-  the need is not the same as conjoining terms inside one predicate, which the
-  form rules already forbid.
+  the need is not the same as conjoining terms inside one predicate: that is the
+  second form arm under the form rules, authored over vocabulary already spent and
+  unioned in, never a way to narrow one of these.
 - Do not decompose at the first stage. Take a multi-condition criterion whole in
   the first predicates and let the conditions separate in triage, not in the query.
 - Read what came back and name what is missing in a typed way, then turn that
@@ -74,6 +75,8 @@ A round that returns nothing new twice is the stop condition, not a fixed count.
 ## Enumerate (never rank)
 A top-N sweep has `recall ~= N/total` and no other lever; total hits is the only design variable. The date axis sheds count without shedding coverage; a semantic term sheds both. Absence is claimable from `total == returned` over a partition whose leaves sum to their parent, never from "not in the top N".
 
+The same rule binds any recall figure, not only an absence claim. A predicate whose fetch stopped at the runner's result cap holds a truncation, not a result, and an arm scored from such rows understates itself by whatever the cap removed: one arm read as worse than the arm it was being compared against, and better on every target once refetched with no cap. `cap_hit` is not the check, because a runner may write it as a constant; `total == n_ids` per row is. Verify it before any arm is compared to another (`d-ah-20260730-012`).
+
 The sweep's window ends at the watermark it observed, not the date requested: arxiv announces on a delay, so a window's trailing days are empty at fetch time and `total == returned` passes trivially over nothing. When the declared window outran the index, `enumerate` prints `next_since`; carry that value into the next run's `--since` by hand. Nothing does this for you, and windows are disjoint, so a next run started from the declared end skips those days permanently. Report the effective window, never the declared one.
 
     python3 ~/Projects/trawl/trawl.py review --predicates preds.json --since YYYY-MM-DD
@@ -81,7 +84,9 @@ The sweep's window ends at the watermark it observed, not the date requested: ar
 
 Post the review output in full: the strings and their live counts, not a paraphrase, and stop until the owner answers. That stop is the approval, and it holds because an agent cannot author the owner's turn; the scripts only bind what ran to what was displayed.
 
-Predicate form: enumerate over `(ti:X OR abs:X)`, never `all:` (which spans comments and authors); quote phrases or write the operator (a bare space is OR); anchor phrases with content words (stopwords are dropped before matching); aim a phrase at two content words and correct by dropping the generic word, not conjoining it; never a bare year. `abs:` alone does not search titles and loses papers whose title carries the term their abstract phrases differently. `~/Projects/trawl/sweep.py` refuses the mechanically detectable forms, abs:-only among them, and prints the rewritten form. The one defect no proof can see is a predicate set that misses the criterion's own vocabulary: check the arms against the criterion's named subject areas before running, and bias wide, because a loose arm with a poor in-rate can still be the top unique contributor. A criterion carrying a default-in boundary class needs arms for that class's own vocabulary, not just the subject's: a criterion whose boundary class is benchmarks loses in-window in-scope papers when no arm speaks "benchmark / evaluation / empirical study".
+Predicate form: enumerate over `(ti:X OR abs:X)`, never `all:` (which spans comments and authors); quote phrases or write the operator (a bare space is OR); anchor phrases with content words (stopwords are dropped before matching); aim a phrase at two content words and correct by dropping the generic word; never a bare year. `abs:` alone does not search titles and loses papers whose title carries the term their abstract phrases differently. `~/Projects/trawl/sweep.py` refuses the mechanically detectable forms, abs:-only among them, and prints the rewritten form. The one defect no proof can see is a predicate set that misses the criterion's own vocabulary: check the arms against the criterion's named subject areas before running, and bias wide, because a loose arm with a poor in-rate can still be the top unique contributor. A criterion carrying a default-in boundary class needs arms for that class's own vocabulary, not just the subject's: a criterion whose boundary class is benchmarks loses in-window in-scope papers when no arm speaks "benchmark / evaluation / empirical study".
+
+Run two forms and union them. The quoted phrase is the cheap arm and it is not the ceiling: `"query routing"` cannot match a paper titled "Query-Type-Aware Routing", and a conjunction of two content words the phrase arms have already spent can. Measured against a target whose labels were re-read in full rather than judged from abstracts, the phrase arm reaches 35 of 41, a 54-predicate conjunction arm over no new vocabulary reaches 39, and the union reaches 40, missing one paper neither form reached. The second form is not free: about three and a half times the papers returned per verified paper found. So run both, union them, and state the reading cost; never replace one form with the other, and never read the conjunction arm's recall off a capped fetch. Whether it wins on form or on breadth is not settled, because it returns four times the papers from a seventh as many predicates (`d-ah-20260730-012`).
 
 ## Triage the abstracts
 The only judgment the standard line makes, and the abstract is enough for it.
