@@ -102,6 +102,8 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 - `hooks/pre-commit`: staged(index の blob)を検査。日々の commit の一次ゲート。
 - `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 以前は空だと hook が黙って exit 0 し、GATE 行が1行も出なかった。
 - pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
+- remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── history-rewrite は必ず force-push で終わるので、ここを止めたままにすると両者は毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
+- commit message と author/committer 行も読むのは、実際の漏洩がそこにあったため。PII を除去した時の commit が、除去した物の一覧として顧客名を message に書いていた。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
 導入は `.git/hooks/` へ cp + chmod +x するか、`git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
 
