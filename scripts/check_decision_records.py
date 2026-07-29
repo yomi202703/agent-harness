@@ -1,0 +1,408 @@
+#!/usr/bin/env python3
+"""Validate per-unit decision records and independent relation records.
+
+Scope is only docs/decisions/units/ and docs/decisions/relations/. Frozen prose
+ADRs under docs/decisions/ are out of scope by captain decision.
+
+Contract source (in force over any restatement):
+  - docs/decisions/README.md
+  - docs/decisions/relations/README.md
+  - harness/global/reference/doc-governance-detail.md (per-unit decision record)
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+UNIT_FIELDS = (
+    "id",
+    "question",
+    "choice",
+    "rejected",
+    "unknown-then",
+    "retrigger",
+    "provenance",
+)
+
+RELATION_FIELDS = ("id", "subject", "type", "object", "provenance")
+
+RELATION_TYPES = frozenset({"supersedes", "constrained-by", "enabled-by"})
+
+# Nested-relation smell: these names belong on relation records only.
+UNIT_FORBIDDEN_FIELDS = frozenset(
+    {
+        "relations",
+        "subject",
+        "object",
+        "type",
+        "supersedes",
+        "constrained-by",
+        "enabled-by",
+    }
+)
+
+UNIT_ID_RE = re.compile(r"^d-ah-\d{8}-\d{3,}$")
+RELATION_ID_RE = re.compile(r"^r-ah-\d{8}-\d{3,}$")
+
+FIELD_LINE_RE = re.compile(r"^- ([^:]+):(.*)$")
+NESTED_BULLET_RE = re.compile(r"^\s+- (.+)$")
+BODY_FIELD_RE = re.compile(r"^(?:-\s+)?([A-Za-z][A-Za-z0-9_-]*)\s*:")
+
+UNKNOWN = "UNKNOWN"
+SKIP_NAMES = frozenset({"README.md"})
+
+
+@dataclass(frozen=True)
+class Issue:
+    path: Path
+    message: str
+    line: int | None = None
+
+    def format(self) -> str:
+        if self.line is None:
+            return f"{self.path}: {self.message}"
+        return f"{self.path}:{self.line}: {self.message}"
+
+
+@dataclass
+class ParsedRecord:
+    path: Path
+    fields: dict[str, str]
+    field_lines: dict[str, int]
+    order: list[str]
+    body_lines: list[tuple[int, str]]
+
+
+def _iter_record_files(directory: Path) -> list[Path]:
+    if not directory.is_dir():
+        return []
+    return sorted(
+        path
+        for path in directory.iterdir()
+        if path.is_file() and path.suffix == ".md" and path.name not in SKIP_NAMES
+    )
+
+
+def parse_record(path: Path) -> tuple[ParsedRecord, list[Issue]]:
+    """Parse a top-level markdown field list into a record.
+
+    Multi-line field bodies are the indented lines that follow a field: nested
+    bullets (the rejected list shape) and wrapped continuations of the value.
+    Free prose at column 0 after a field is not part of the form.
+    """
+    issues: list[Issue] = []
+    text = path.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    fields: dict[str, str] = {}
+    field_lines: dict[str, int] = {}
+    order: list[str] = []
+    body_lines: list[tuple[int, str]] = []
+    current: str | None = None
+    current_parts: list[str] = []
+
+    def commit() -> None:
+        nonlocal current, current_parts
+        if current is None:
+            return
+        raw = "\n".join(current_parts).strip()
+        fields[current] = raw
+        current = None
+        current_parts = []
+
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        if line.startswith("#"):
+            # Title line is allowed; it is not a field.
+            continue
+        match = FIELD_LINE_RE.match(line)
+        if match:
+            commit()
+            name = match.group(1).strip()
+            rest = match.group(2)
+            if name in fields:
+                issues.append(
+                    Issue(path, f"duplicate field '{name}'", line=number)
+                )
+            current = name
+            field_lines[name] = number
+            order.append(name)
+            current_parts = []
+            stripped_rest = rest.strip()
+            if stripped_rest:
+                current_parts.append(stripped_rest)
+            continue
+        if current is not None and line[:1].isspace():
+            nested = NESTED_BULLET_RE.match(line)
+            value = nested.group(1).strip() if nested else line.strip()
+            current_parts.append(value)
+            body_lines.append((number, value))
+            continue
+        # Anything else at column 0 that is not a field is ignored for parsing
+        # but nested-relation detection still sees field names collected above.
+
+    commit()
+    return ParsedRecord(path, fields, field_lines, order, body_lines), issues
+
+
+def _require_fields(
+    record: ParsedRecord, required: tuple[str, ...]
+) -> list[Issue]:
+    issues: list[Issue] = []
+    for name in required:
+        if name not in record.fields:
+            issues.append(
+                Issue(
+                    record.path,
+                    f"missing field '{name}' "
+                    f"(use the literal token {UNKNOWN} if it cannot be filled honestly)",
+                )
+            )
+            continue
+        value = record.fields[name]
+        if value == "":
+            issues.append(
+                Issue(
+                    record.path,
+                    f"field '{name}' is empty; absent and {UNKNOWN} are different "
+                    f"states - write {UNKNOWN} when the value cannot be stated honestly",
+                    line=record.field_lines.get(name),
+                )
+            )
+    return issues
+
+
+def _check_id_shape(
+    record: ParsedRecord, pattern: re.Pattern[str], namespace: str
+) -> list[Issue]:
+    issues: list[Issue] = []
+    record_id = record.fields.get("id")
+    if not record_id:
+        return issues
+    if record_id == UNKNOWN:
+        issues.append(
+            Issue(
+                record.path,
+                f"field 'id' cannot be {UNKNOWN}; identifiers must be stable and opaque",
+                line=record.field_lines.get("id"),
+            )
+        )
+        return issues
+    stem = record.path.stem
+    if record_id != stem:
+        issues.append(
+            Issue(
+                record.path,
+                f"filename stem '{stem}' does not match id field '{record_id}'",
+                line=record.field_lines.get("id"),
+            )
+        )
+    if not pattern.match(record_id):
+        issues.append(
+            Issue(
+                record.path,
+                f"id '{record_id}' is outside the {namespace} namespace pattern "
+                f"({pattern.pattern})",
+                line=record.field_lines.get("id"),
+            )
+        )
+    return issues
+
+
+def _check_nested_relation(record: ParsedRecord) -> list[Issue]:
+    hits: list[tuple[int | None, str]] = []
+    for name in record.order:
+        if name in UNIT_FORBIDDEN_FIELDS:
+            hits.append((record.field_lines.get(name), name))
+    for number, value in record.body_lines:
+        match = BODY_FIELD_RE.match(value)
+        if match and match.group(1) in UNIT_FORBIDDEN_FIELDS:
+            hits.append((number, match.group(1)))
+    if not hits:
+        return []
+
+    hits.sort(key=lambda hit: (hit[0] is None, hit[0] or 0))
+    names: list[str] = []
+    for _, name in hits:
+        if name not in names:
+            names.append(name)
+    quoted = ", ".join(f"'{name}'" for name in names)
+    label = "field" if len(names) == 1 else "fields"
+    return [
+        Issue(
+            record.path,
+            f"nested relation {label} {quoted} inside a unit record; "
+            "relations are independent files under docs/decisions/relations/",
+            line=hits[0][0],
+        )
+    ]
+
+
+def validate_tree(units_dir: Path, relations_dir: Path) -> list[Issue]:
+    """Validate every unit and relation file under the two directories."""
+    issues: list[Issue] = []
+    units: list[ParsedRecord] = []
+    relations: list[ParsedRecord] = []
+
+    missing = [
+        Issue(
+            directory,
+            f"{label} directory does not exist; a gate that validates nothing "
+            "cannot report a pass",
+        )
+        for label, directory in (("units", units_dir), ("relations", relations_dir))
+        if not directory.is_dir()
+    ]
+    if missing:
+        return missing
+
+    unit_files = _iter_record_files(units_dir)
+    relation_files = _iter_record_files(relations_dir)
+    if not unit_files and not relation_files:
+        return [
+            Issue(
+                units_dir,
+                "no decision records found under this directory or "
+                f"{relations_dir}; a gate that validates nothing cannot report a pass",
+            )
+        ]
+
+    for path in unit_files:
+        record, parse_issues = parse_record(path)
+        issues.extend(parse_issues)
+        units.append(record)
+        issues.extend(_require_fields(record, UNIT_FIELDS))
+        issues.extend(_check_id_shape(record, UNIT_ID_RE, "d-ah-"))
+        issues.extend(_check_nested_relation(record))
+
+    for path in relation_files:
+        record, parse_issues = parse_record(path)
+        issues.extend(parse_issues)
+        relations.append(record)
+        issues.extend(_require_fields(record, RELATION_FIELDS))
+        issues.extend(_check_id_shape(record, RELATION_ID_RE, "r-ah-"))
+        rel_type = record.fields.get("type")
+        if rel_type is not None and rel_type != "":
+            if rel_type == UNKNOWN:
+                issues.append(
+                    Issue(
+                        record.path,
+                        f"field 'type' cannot be {UNKNOWN}; "
+                        f"type must be one of: {', '.join(sorted(RELATION_TYPES))}",
+                        line=record.field_lines.get("type"),
+                    )
+                )
+            elif rel_type not in RELATION_TYPES:
+                issues.append(
+                    Issue(
+                        record.path,
+                        f"unknown relation type '{rel_type}' "
+                        f"(allowed: {', '.join(sorted(RELATION_TYPES))})",
+                        line=record.field_lines.get("type"),
+                    )
+                )
+
+    # Identifier reuse across the whole set (units and relations together).
+    seen: dict[str, Path] = {}
+    for record in (*units, *relations):
+        record_id = record.fields.get("id")
+        if not record_id or record_id in ("", UNKNOWN):
+            continue
+        if record_id in seen:
+            issues.append(
+                Issue(
+                    record.path,
+                    f"identifier '{record_id}' is reused "
+                    f"(also defined in {seen[record_id]}); ids are never reused",
+                    line=record.field_lines.get("id"),
+                )
+            )
+        else:
+            seen[record_id] = record.path
+
+    unit_ids = {
+        record.fields["id"]
+        for record in units
+        if record.fields.get("id") not in (None, "", UNKNOWN)
+        and UNIT_ID_RE.match(record.fields["id"] or "")
+    }
+
+    for record in relations:
+        for endpoint in ("subject", "object"):
+            value = record.fields.get(endpoint)
+            if value in (None, "", UNKNOWN):
+                continue
+            if value not in unit_ids:
+                issues.append(
+                    Issue(
+                        record.path,
+                        f"{endpoint} '{value}' does not resolve to an existing "
+                        "decision unit under docs/decisions/units/",
+                        line=record.field_lines.get(endpoint),
+                    )
+                )
+
+    return issues
+
+
+def default_dirs(start: Path | None = None) -> tuple[Path, Path]:
+    """Resolve units/ and relations/ from a repo root or a decisions root."""
+    base = start or Path.cwd()
+    candidates = [
+        base / "docs" / "decisions",
+        base,
+    ]
+    for candidate in candidates:
+        units = candidate / "units"
+        relations = candidate / "relations"
+        if units.is_dir() or relations.is_dir():
+            return units, relations
+    return base / "docs" / "decisions" / "units", base / "docs" / "decisions" / "relations"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--units",
+        type=Path,
+        default=None,
+        help="directory of decision unit records (default: docs/decisions/units)",
+    )
+    parser.add_argument(
+        "--relations",
+        type=Path,
+        default=None,
+        help="directory of relation records (default: docs/decisions/relations)",
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=None,
+        help="decisions root containing units/ and relations/ "
+        "(ignored when --units/--relations are set)",
+    )
+    args = parser.parse_args(argv)
+
+    if args.units is not None or args.relations is not None:
+        units = args.units
+        relations = args.relations
+        if units is None:
+            units = relations.parent / "units"
+        if relations is None:
+            relations = units.parent / "relations"
+    else:
+        units, relations = default_dirs(args.root)
+
+    failed = False
+    for issue in validate_tree(units, relations):
+        print(issue.format(), file=sys.stderr)
+        failed = True
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

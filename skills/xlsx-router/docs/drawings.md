@@ -1,66 +1,78 @@
-# drawings: Tier A (deterministic shape + image extraction)
+# Shapes and images in the artifact
 
-Triggered when the `xlsx_to_html` manifest reports `has_drawings: true` for a sheet
-(actual shapes / pictures / connectors, not empty `wsDr` shells).
+Every drawing reaches the artifact. There is no "has drawings" flag to act on,
+because there is no path where a drawing is silently absent: the count gate
+compares the number of `pic` / `sp` / `cxnSp` / `grpSp` elements in the original
+against the number of records written, and reports the pair in `counts` on
+stdout.
 
-## What the script does
+This is the difference from the previous Python converter, which annotated only
+shapes carrying text. Measured on 28 business workbooks: it placed 35 of 484.
+The other 449 are ellipses over fields, arrows between boxes, pasted screenshots
+spanning empty cells. Their meaning is where they sit, not what they say.
 
-`xlsx_drawings.py` parses `xl/drawings/drawing*.xml` directly via
-`zipfile` + `xml.etree`: it does NOT use openpyxl for drawings, because
-openpyxl has known gaps with text boxes, grouped shapes, and SmartArt.
+## What a note looks like
 
-For each sheet it emits:
-- shapes (text boxes with `<a:t>` content + anchor cellref)
-- pictures (resolved `xl/media/<name>` + anchor cellref)
-- connectors (when they carry text)
+On the cell a drawing covers:
 
-Anchors are converted 0-indexed col/row → Excel-style `G17` / `G17:I20`.
+```
+〔図形: 種別=bitmap 範囲=E2:F3 media=media/image1-c0eed979.png 左右=1/2 下のセルが空〕
+```
 
-## How `xlsx_materialize` consumes it
+- `種別`: `bitmap` / `shape` / `connectionShape` / `group` / `chart`
+- `範囲`: the cell range the drawing covers, derived from the anchor rectangle
+  and the resolved column widths and row heights, not from the anchor cell alone
+- `media`: relative path to the extracted file. Open it with the Read tool when
+  the surrounding text cannot answer the question. Read handles images natively.
+- `左右=1/2`: position within a band of drawings sharing the same rows. This is
+  the whole reason the geometry layer exists: two pictures anchored on the same
+  cell differ only in `colOff`, and per-cell recording loses the ordering.
+- `下のセルが空`: every cell under the covered range is empty, so the picture is
+  the content there rather than decoration over data.
+- rotation, flip, shape text and connector endpoints appear when present.
 
-When materializing a workbook to SQLite, the script also writes a
-`<sheet_slug>_drawings` table per sheet that has extracted content:
+A drawing whose anchor does not resolve to a finite rectangle is listed at the
+end of the sheet as 位置不明 rather than given a plausible range.
 
-| column | meaning |
-|---|---|
-| kind | `shape` / `pic` / `cxn` |
-| anchor_range | e.g. `G17:I20` - where the drawing is anchored on the sheet |
-| anchor_from | top-left anchor cell |
-| anchor_to | bottom-right anchor cell |
-| name | drawing's display name (e.g. `テキスト ボックス 8`) |
-| text | shape text content (empty for `pic`) |
-| media_path | in-zip path, e.g. `xl/media/image3.png` |
-| extracted_path | staged PNG/EMF/JPG path, e.g. `/out_dir/.../image3_a1b2c3.png` |
+## sidecar.json
 
-Staged media lives in `<sqlite_stem>_drawings/<sheet>/media/<image>_<sha1>.ext`.
+The notes are rendered from `sidecar.json`, which holds the geometry itself:
 
-## How Claude Code should use the output
+```
+sheets: { "<sheet name>": { items: [...], relations: {...} } }
+```
 
-1. Treat shape text as authoritative labels. Product / plan codes
-   drawn as floating text boxes on diagrams are usually NOT in any cell:
-   the drawings table is the only place they exist. When a user asks
-   "what is VL3?" the shape text is the answer.
-2. Join shape text to the main table by anchor. The `anchor_range`
-   tells you which cells a shape covers. Shape labels near (or on) a
-   specific row are context for that row.
-3. Read image files directly. `extracted_path` is a real PNG/EMF
-   on disk - open it with the Read tool when the surrounding text can't
-   answer the question. No Vision API call is needed; Read supports
-   images natively.
-4. Don't flood context. Read one image at a time, only the ones
-   your current question requires. Images cost input tokens.
+Each item carries `id`, `kind`, `coverage` (A1 range), `rect` (points), `z`
+(document order), `coversEmptyCells`, and optionally `groupId`, `mediaId`,
+`mediaPath`, `desc`, `text`, `rotation`, `flip`, `connection`,
+`geometryUnavailable`.
+
+`relations` carries three lists of ids: `sameBand` (groups sharing rows, ordered
+left to right), `overlaps` (pairs, stable order), `contains` (`[outer, inner]`).
+
+Read the sidecar when you need the relationship between drawings rather than the
+drawings themselves: which arrow connects which two boxes, which label sits
+inside which frame, which of three pictures is the middle one.
+
+## Groups
+
+A group's children are placed inside the group's box, as a fraction of the
+group's `chOff` / `chExt` child coordinate space. They do not inherit the
+group's rectangle: that would stack every child on the group and give them all
+its covered range. Group membership is kept in `groupId`, and the group itself is
+excluded from overlap and containment relations, since a container overlapping
+its own children says nothing.
 
 ## Edge cases
 
-- Grouped shapes (`<xdr:grpSp>`): the parser walks into groups
-  recursively; child shapes/pics inherit the group's anchor.
-- `mc:AlternateContent`: when present, the parser prefers
-  `<mc:Choice>` (newer DrawingML) and falls back to `<mc:Fallback>`.
-- Chart-only drawings: sheets whose `drawing*.xml` contains only
-  `<xdr:graphicFrame>` (chart references) produce zero shapes/pics and
-  the sheet is NOT flagged `has_drawings`: charts are out of scope.
-- vmlDrawing: legacy VML (typically cell-comment shapes) is flagged
-  as `has_vml_drawings: true` but NOT parsed. If a workbook relies on
-  VML for semantic content, reach for Tier B (`p6_visual.md`).
-- EMF images: staged as-is. macOS Preview can't display EMF; if the
-  content matters, fall back to Tier B and read the rendered page PNG.
+- `mc:AlternateContent`: `mc:Choice` is preferred, `mc:Fallback` is the fallback.
+- Connectors usually carry no logical endpoints. Real workbooks draw arrows by
+  coordinates, so `stCxn` / `endCxn` are read when present and the proximity and
+  overlap relations carry the rest.
+- Charts: none in the measured corpus. A chart drawing is recorded as an item of
+  kind `chart` and the feature ledger names charts as unrepresented.
+- EMF: extracted as a file like any other image, not rasterised. macOS Preview
+  cannot display it. The feature ledger names it.
+- VML: comment chrome. Classified by reading its `ObjectType`, not by its name:
+  `Note` only means it carries nothing the artifact needs, anything else makes
+  the part unsupported and the manifest says so.

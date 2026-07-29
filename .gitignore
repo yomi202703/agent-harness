@@ -2,7 +2,6 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 .obsidian/
-/_dev/
 /.worktrees/
 /scratchpad/
 /skills/*/_dev/

@@ -18,8 +18,8 @@ description: >-
 ## 何を見るか(高信号・保守側に倒す)
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
-- EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。
-- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。当たるのは絶対パスの根に付いた segment だけ ── `"$case_dir/home/config"`・`./home/config`・`foo/home/bar` のように相対パスの途中に現れる `home/<x>` は home path ではないので当たらない(temp dir に偽 home を作る test fixture を丸ごと落とさないため)。
+- EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
+- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 
@@ -84,6 +84,16 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 
 global に何でも入れると壊れる repo がある: 議事録や決定台帳に実名が正当に載る repo では、名前を global に入れた瞬間に台帳を更新するたび commit が止まる(実例は `~/Projects/MSprimary/_dev/migration-2026-07-23/leak-audit.md`。501件 hit し、語を間引いても3台帳が残る語で hit し続けた)。そういう repo は名前ではなく repo 側の pattern(ID の形など)で網を張る。
 
+## denyexempt(global の語を1つの repo だけ外す)
+
+`<repo root>/.leak-denyexempt`。1行1語・`#` コメント可・語そのものが PII なので gitignore 必須(tracked なら GATE: error)。
+
+顧客名を global に置くと全 repo を予防的に守れるが、その顧客の仕事そのものを持つ repo では台帳の見出し行にまで正当に載るので commit が構造的に不可能になる。語を global から抜けば全 repo で守りが消え、必要な repo 全部に repo denylist を配れば平文の PII が repo の数だけ増えて、後から作る repo は守られない。だから既定は守りのままにして、例外を「その例外が実在する repo の側」で1語ずつ宣言する(decisions unit `d-ah-20260730-003`)。
+
+- 外せるのは global スコープの語だけ。repo 側 denylist はその repo のために足した語なので、同じ repo が自分で無効化するのは宣言として意味を成さない。
+- `re:` 行は受けない(GATE: error)。広い pattern 一発で検出器が丸ごと死ぬため、外すのは逐語の1語ずつ。
+- 抑制は必ず数で見える(`[DENY-EXEMPT]` に件数と長さの fingerprint)。global に該当語が無い宣言は `[STALE-DENYEXEMPT]` として報告する(情報のみ・fail にしない)。
+
 DENY は denylist が空だと「検査して0件」ではなく「検出器が動いていない」。出力の `[DENY-INSTRUMENT]` 行がどちらかを毎回明示する ── 不活性な gate の pass を clean と読み違えないため。`[SCAN-SET]` は同じことを検出器ではなく検査対象の側でやる: 網が張ってあっても、その下に対象が来ていなければ pass は何も意味しない。
 
 ## 実データ隔離(検出より上流の予防)
@@ -102,22 +112,35 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 - `hooks/pre-commit`: staged(index の blob)を検査。日々の commit の一次ゲート。
 - `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 以前は空だと hook が黙って exit 0 し、GATE 行が1行も出なかった。
 - pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
+- remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── history-rewrite は必ず force-push で終わるので、ここを止めたままにすると両者は毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
+- commit message と author/committer 行も読むのは、実際の漏洩がそこにあったため。PII を除去した時の commit が、除去した物の一覧として顧客名を message に書いていた。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
 導入は `.git/hooks/` へ cp + chmod +x するか、`git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
 
+## 対照試験(gate が生きているかを確かめる)
+
+`tests/ab_prepush.sh`(11 セル)と `tests/ab_scan.sh`(7 セル)。どちらも引数なしで走り、OK/MISS を数えて返す。hook か scanner を触ったら両方走らせる。
+
+対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── この skill が繰り返し踏んだのはその形で、`[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
+
+覆う形: 差分経路、全数経路(remote tip 不明)、削除済み file の blob、commit message、author 行、新規 branch、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
+
 ## 既知の穴(実証済み・未修正)
 
-pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)と、その後の HOMEPATH pass(decisions/2026-07-25-leak-homepath-absolute-root)が実証し、いずれも取っていない範囲。出所は各項に付す。優先順に:
+pass はこれらを検査した証明ではない。3本の独立した監査(2026-07-25)、HOMEPATH absolute-root pass(decisions/2026-07-25-leak-homepath-absolute-root)、および HOMEPATH path-shape pass(decisions/2026-07-26-leak-homepath-path-shape)が実証し、いずれも取っていない範囲。出所は各項に付す。優先順に:
 
 - DATAFILE の中身は読まない。csv は実質テキストなので、`.csv` に入った secret / email は名前 warn だけで素通りする。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
 - `SECRET 代入` は引用符付きの値しか見ない。`.env` 形の `PASSWORD=...`(引用符なし)は当たらない。`sk-proj-` のようなハイフン入り key も `sk-[A-Za-z0-9]{16,}` から外れる。
 - `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
-- (HOMEPATH pass)`HOMEPATH` の `_ROOTED` は、行頭であっても word 文字・`.` `~` `}` `]` `)` `%` `$` `\` を path の続きとみなす。`.../home/<名>`(切り詰めた log)や `%/home/<名>` のようにその1文字で始まる行の絶対 home path は落ちる。`*` は行頭1文字なら撃つが、glob の `**/home/<名>` は落ちる。行頭の `./home/config` を撃たないための意図的な取引で、緩めると元の FP が戻る。
-- (HOMEPATH pass・本 pass が狭めた)単文字 flag に直結した絶対 home path は落ちる。`-I/home/<名>`・`-i/home/<名>`・`-C/home/<名>`・`-e/home/<名>` は base(40cbd37)では撃っていたが、直前が word 文字なので 496c2e6 以降は落ちる。空白区切りの `-I /home/<名>` と `=` 連結の `-I=/home/<名>`・`--prefix=/home/<名>` は撃つ。Makefile・build script・貼り付けた build log に出る形。
-- (HOMEPATH pass・本 pass が狭めた)diff の marker は行頭1文字目のときだけ撃つ。字下げされた diff(4 空白・tab・`> ` 引用)の `-/home/<名>`・`+/home/<名>` は、幅2の lookbehind が「空白+marker」を見て落ちる。base(40cbd37)では撃っていた。行頭の `-` `+` は現行 head で撃つ。
-- (HOMEPATH pass)`HOMEPATH` の Windows 枝 `[A-Za-z]:\Users\` は左に anchor を持たない。colon で終わる文字列の直後に `\Users\` が続くと、その最後の1文字を drive letter と読む。どの corpus でも実例は出ていない。
+- (HOMEPATH path-shape)`cd/home/<名>`・`pushd/home/<名>`・`source/home/<名>` のように、空白無しで command 名に直結した絶対 home 形は撃たない。path shape は `foo/home/bar` と同じ mid-path word であり、bare-word を撃つと fragment FP が戻る。token 規則の検証で衝突が証明済みで、knob ではない(honest residual FN。decisions/2026-07-26-leak-homepath-path-shape)。
+- (HOMEPATH path-shape)flag が token 先頭に無い形(`word-I/home/<名>`・`foo-I/home/<名>`)は撃たない。行内の token 境界に立つ `-I/home` だけを flag glued と読む。
+- (HOMEPATH path-shape)diff marker の位置に立つ `-` に直結した flag(`-I/home/<名>`・`--prefix/home/<名>` が行頭・字下げ・tab、またはそれ自身が marker 位置にある引用符・`>` 引用の直後に立つ形。行頭の `` `-I/home/<名>` `` もこれ)は撃たない。行の途中の引用符はただの token 境界なので、`gcc "-I/home/<名>"`・`CC="-I/home/<名>"`・`["-I/home/<名>"]` は flag として撃つ。同じ位置の同じ形は diff で消された相対パス(`foo/home/bar` の前に `-` が付いた形)でもあり、局所には区別できない。marker 位置の定義は1箇所(`_home_marker_position`)にまとめてあるので、`-` と `+` が同じ位置で違う判定になることは構造上起きない。空白区切りの `-I /home/<名>`・`=` 連結の `-I=/home/<名>`・行内の `gcc -I/home/<名>` は撃つ。
+- (HOMEPATH path-shape)行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる(従来どおり)。
+- (HOMEPATH path-shape・本 pass が狭めた)`*` は1文字でも glob として落とす。`*/home/<名>`・`**/home/<名>` はどちらも撃たない。base(566d2c7)の幅2 lookbehind は index 1 で成立できず、行頭1文字の `*/home/<名>` だけは撃っていた。glob pattern を絶対 home path と読む方が害が大きいので狭めた側に倒している。
+- (HOMEPATH 名前 charset・本 pass 以前から)閉じ tag が名前に噛む形(`<code>/home/<名></code>`・`<b>/Users/<名></b>`)は撃たない。名前の切り出し `[^/\s"'`)]+` は閉じ tag の `/` で止まるので、captured name は `<名>` の末尾に `<` が1文字付いた形になり、その `<` が `^[A-Za-z0-9._-]{2,}$` から外す。path shape ではなく charset 側の穴で、閉じ tag の無い `<li>/home/<名>` は撃つ。
+- (HOMEPATH 名前 charset・本 pass 以前から)名前の切り出しが末尾の区切り記号を飲むため、その1文字で名前が charset から外れて落ちる。最悪の形は `/etc/passwd` の行そのもの ── `<名>:x:1000:1000::/home/<名>:/bin/bash` は captured name が `<名>:` になり、行ごと clean と読まれる。単体の `/home/<名>:/bin/bash` も同じ。名前側を直すと今度は句読点を含む tail を名前と読む FP が増えるので、path shape の pass では触っていない(base 566d2c7 にも同じ形で存在)。
 - `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
 - `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
 - hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
@@ -126,7 +149,12 @@ pass はこれらを検査した証明ではない。3本の独立した監査(2
 
 上の穴とは向きが逆 ── 撃つべきでない所で撃つと分かっている形。pass が隠すものではなく fail の側に出るので、穴の一覧には混ぜない。放置すると worker に `--no-verify` を教える側の負債なので、増えたらここで数える:
 
-- `HOMEPATH` は `<...>` の placeholder の直後に絶対パス風の tail が続く行でも撃つ。`>` は path 構成文字の blocklist に無いので、`<world>` の直後に `/home/<名>` の tail が続く doc の placeholder が根付きと読まれる。`>/home/<名>` は本物の redirect 先でもあるため、保守側(fail)に倒したまま残している。firstmate corpus に残る唯一の hit で、`tests/fm-secondmate-harness.test.sh:275` の1件(HOMEPATH pass・decisions/2026-07-25-leak-homepath-absolute-root)。
+- `HOMEPATH` は `<...>` の placeholder の直後に絶対パス風の tail が続く行でも撃つ。`>` は path 続き文字ではなく introducer 側なので、doc の `<world>` の直後に `/home/<名>` の tail が続く形が根付きと読まれる(HOMEPATH pass・decisions/2026-07-25-leak-homepath-absolute-root)。
+- 上を閉じるために contiguous `<word>` を抑制する案は 2026-07-26 に一度入れ、同 pass 内で撤回した。同じ形は markup に包まれた本物の絶対パス(`<li>/home/<名>`・`Set <var>/home/<名> as root`)でもあり、抑制すると fail-on-hit の gate が黙る。局所の判別子が無く HTML tag 名の allowlist は判別子ではないので、静かな見逃しより騒がしい誤爆を取る。`>/home/<名>` は本物の redirect 先でもある(decisions/2026-07-26-leak-homepath-path-shape)。
+- 根に直結した `+` `-` は、直前の1文字が word 文字(= `foo-/home/<名>` の mid-token)でない限り撃つ。`"-/home/<名>"`・`> -/home/<名>`・`echo "-/home/<名>"`・空白で切れた `foo -/home/<名>`・`ls -/home/<名>` はいずれも撃つ ── marker が何であれ後ろの絶対パスは根付きなので、fail 側に倒している。`+` 側も同じ位置で同じに撃つので、非対称ではない。
+- 分類の知らない punctuation は fail 側に倒す(`!/home/<名>`・`?/home/<名>`・`#/home/<名>`・`@/home/<名>` は撃つ)。allow-list にすると数え落とした記号の分だけ検出器が黙って narrow になるため、意図的にこちら側。
+- (EMAIL SSH remote URL)scp 形の `git@host:path` は shape 分類器で除外したが、scheme 形の `ssh://git@host/owner/repo.git` と `git+ssh://git@host/...` は今も EMAIL に当たって gate を落とす。同じ誤検出種の未修正分であって、出荷した shape 判定(local part が厳密に `git` かつ一致した domain の直後が `:`)の欠陥でも不整合でもない ── scheme 形は domain の直後が `/` なので、閉じるには scheme prefix を後ろ向きに見る別の判別子が要り、本 pass の範囲外(docs/decisions/units/d-ah-20260726-004)。follow-up として持つ。なお port 形 `ssh://git@host:22/...` は現分類器で既に除外される ── 実際に SSH remote URL なので判定として正しく、付随的に得られた正解であって閉じるべき不整合ではない(port 形で撃つように直すのは退行)。
+- いずれも `leak-ok` で行単位に抑制する。同じ形が大量に出るなら pattern の欠陥なので、pattern 側で直して当欄を更新する。
 
 ## 反肥大 gate
 

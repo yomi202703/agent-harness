@@ -331,3 +331,26 @@ below are about a channel that fails at the structure layer while looking correc
   intended at the content layer and landed as damage at the structure layer. -> Replace by
   matching the code colour to its surrounding text and letting the family alone carry the
   distinction; keep the precise term, per the real-terms-glossed-in-place rule.
+
+### From an owner strike on Japanese line breaking (2026-07-27)
+Struck on a logic explainer: the owner pointed at a lead paragraph breaking mid-word (約|束,
+言い|方, 見|通し) and asked whether the model can even perceive it. Two findings, one about the
+defect and one about the blind spot.
+
+- Do not ship a Japanese reading surface on default line breaking. Browsers break between any two
+  kana or kanji, so long prose splits words at the line end at a high rate: measured on one real
+  view, 20 of 73 breaks (27%) fell inside a word. -> Replace by setting `word-break: auto-phrase`
+  on the body, which picks break points at phrase boundaries; the same view dropped to 3 of 73
+  (4%), and across nine pages to 14 of 777 (1.8%). Non-supporting browsers fall back to the
+  default, so it costs nothing. `line-break: strict` adds nothing on top (measured, no change).
+  Narrowing the side padding, the owner's first guess, does help but only by making lines longer
+  so there are fewer breaks to get wrong (20 -> 14); the per-break rate is unchanged and every
+  width still splits words somewhere. Re-check horizontal overflow after applying, since phrase
+  breaking makes some runs unbreakable.
+- The blind spot is worth naming: rendering a view and looking at it does NOT catch this, because
+  the reviewer reads for meaning and the eye repairs the split word. It is only visible when
+  measured. -> Add it to the pre-delivery pass as a number, not a glance: walk the text nodes, use
+  a Range per character to find where the top offset changes (the real break points), and test each
+  break offset against `Intl.Segmenter('ja', {granularity:'word'})` segment starts. Breaks that are
+  not segment starts are split words. Roughly 15 lines of JS run in the page; a working copy lives
+  with the design unit's checks.

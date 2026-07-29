@@ -27,6 +27,21 @@
 - 図表: HHIのセーフハーバー表・M&A規制フロー図（届出→市場画定→シェア分析→競争分析→結論）・国際線シェア表など、表はmarkdownテーブルに、フロー図はfenced code blockに変換。フロー図で特定ボックスが赤破線で強調される場合は日本語で一言注記する（例「（「競争分析」が赤破線で強調）」）。
 - 第14回（合併・買収）: 28p / 5 batch、hybrid（一部ページ non born-digital フラグだが本文はテキスト層あり）。初回転写は数式を LaTeX/ASCII（$p$, $c$, \dfrac, \sum 等）でのみ表現し、テキスト層側の数式は Unicode 数学英字（𝑝 𝑐 𝐷 𝜃 𝐹 𝑞 𝑎 𝛼 𝛽 𝜀 太字数字𝟓𝟖等）だったため char-multiset coverage が 0.9885 で gate 未達（要 ≥0.995）。対処：LaTeX 表記は読みやすさのため残しつつ、各数式の直後に fenced code block でテキスト層の生の行（配置が壊れていても構わない ── gate は position-insensitive）をそのまま追記し、Unicode 数学英字・太字数字・プライム(′)・全角Ｈ/Ｉ等の字体差も含め一字残らず出現させる。修正の妥当性は python で NFKC 正規化後の文字 multiset 差分（Counter 引き算）を自作スクリプトで都度検算すると、assemble.py を回さずに事前確認できる（残る missing は「産業組織論Ⅰ（第14回）」等の footer chrome と日付/ページ番号のみに収束すれば OK の目安）。
 
+## 計量経済学各論（Lecture12.pdf）
+
+- 形式: born-digital の日本語 PowerPoint 講義スライド。cover は `#`、以後は各スライドタイトルを `##` にする。同じ節タイトルの連続も各スライドを別の `##` として残す。
+- 数式は text layer の Unicode 数学英字を保持すること。見た目用の LaTex/ASCII へ置換せず fenced code block に生の行を入れると coverage を落とさない。
+- 右上の青い楕円「前回のスライド」は本文の running header ではなくスライド内ラベル。ページごとに本文として残す。
+- p13-18: 6p batchは text-layer char-multiset の欠落0で完了。p16の製品固定効果データは、列見出しの改行を一つに畳んだmarkdown tableにした。
+- p25-30: 6p batch、hybrid（p28のみimage-only）。p28の需要自己・交差価格弾力性、p29のアウトサイド・グッドへの代替性は、スライド埋込の英語表をmarkdown tableとして転記した。born-digital p25-27・p29-30のtext-layer char-multiset preflightは欠落0。
+- p31-36: 6p batch、hybrid。p31-34の数式は text layer の行順を fenced code block にそのまま収め、p35の「今回の内容」は同一でも再掲し、preflight の text-layer char-multiset は欠落0。
+
+## 計量経済学各論の課題シート（課題３-1.pdf）
+
+- 形式: 1p born-digital の日本語課題配布資料。上部の所属・科目名・`Problem Set #03` はタイトルブロックとして順に残し、「注意事項」のみ `##` 見出しにした。本文の「問題：」「注意：」は独立見出しにはせず、原文の段落として残す。
+- 箇条書き: 注意事項は原文の `1.`〜`3.` を順序付きリスト、採点基準は `・` をMarkdownの非順序リストに対応させた。URLは独立行で文字列をそのまま維持した。
+- prepare.py は全角数字を含むPDF名のstemを `課題_-1` に正規化した。指定された納品先に合わせ、assemble後に出力ディレクトリ・Markdown名・manifest中のパスを `課題３-1` へ揃えた。1p / 1 batch / hybrid、coverage 1.0で通過。
+
 ## 交通経済学『料金規制』講義スライドの手撮り写真（stem "13" ── 5章 料金規制）
 
 - 形式: 教室スクリーンに投影された PowerPoint スライドを座席から撮った JPG 写真列（image-only、テキスト層なし、born_digital=false）。prepare は画像列として扱い coverage gate は N/A。ground truth が無いので自分の vision だけが頼り ── 数値表・数式・出典は特に丁寧に読む。

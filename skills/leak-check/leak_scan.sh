@@ -21,6 +21,25 @@
 #   実名・勤務先・顧客名など「generic パターンでは拾えない自分固有の語」をここに置くと fail 検出できる。
 #   語は既定で平文部分一致。`re:<正規表現>` と書くとその repo 固有の形(申込番号13桁 等)を pattern で張れる。
 #   repo 側 denylist が tracked だと GATE: error(それ自体が PII の平文台帳なので追跡してはならない)。
+# denyexempt: <repo root>/.leak-denyexempt(1行1語・# コメント可・gitignore 必須=それ自体が PII)。
+#   global の語を「この repo だけ」外す。顧客名を global に置くと全 repo を予防的に守れるが、
+#   その顧客の仕事そのものを持つ repo では台帳の見出し行にまで正当に載るので commit が構造的に
+#   不可能になる(MSprimary で実測・2026-07-30)。語を global から抜くと全 repo で守りが消え、
+#   必要な repo 全部に repo denylist を配ると平文の PII が repo の数だけ増える。だから既定は
+#   守りのままにして、例外を「その例外が実在する repo の側」で1語ずつ宣言する形にした。
+#   外せるのは global スコープの語だけ ── repo 側 denylist はその repo のために足した語なので、
+#   同じ repo が自分で無効化するのは宣言として意味を成さない。
+#   `re:` 行は受けない(広い pattern 一発で検出器が丸ごと死ぬため。外すのは逐語の1語ずつ)。
+#   抑制は必ず数で見える([DENY-EXEMPT])。当たらなかった宣言は stale として報告する。
+# allowhome: <repo root>/.leak-allowhome(1行1ホーム・# コメント可・追跡してよい)。
+#   他機を設計する文書は、その機械のホーム(provisioning 先の /home/agent 等)を書かざるを得ない。
+#   行内 `leak-ok` はそこでは使えない ── shell block と、実行者がそのまま写す JSON の中に抑制印が
+#   混ざり、文書のほうが壊れる。だから宣言を repo 側に置く。安全性は3つで担保する:
+#     1. 項目は「ホーム根 + 名前1つ」に限る(/home のような根だけの宣言は検出器を丸ごと無効化する)。
+#     2. 走査している機械自身のホームは決して宣言できない ── 自分の家だけは許可できない。
+#     3. 抑制は必ず数で見える([ALLOWHOME])。何も抑制していない宣言は stale として報告する。
+#   EMAIL のホスト許可リストを退けた判断とは別物である。あちらは「誰も思いつかなかったホストの分だけ
+#   静かに狭くなる」グローバルな網の穴だった。こちらは repo が自分の設計対象を1つずつ名指しする。
 # 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
 #   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
 #   exit 1 = 巻き込み危険あり。
@@ -126,11 +145,30 @@ if [ -n "$top" ] && [ -f "$top/.leak-denylist" ]; then
   fi
 fi
 
+# repo スコープの denyexempt ── <repo root>/.leak-denyexempt。global の語をこの repo だけ外す。
+# denylist と同じく語そのものが PII なので、追跡されていたら error で止める。
+deny_exempt=""
+if [ -n "$top" ] && [ -f "$top/.leak-denyexempt" ]; then
+  deny_exempt="$top/.leak-denyexempt"
+  if git -C "$top" ls-files --error-unmatch ".leak-denyexempt" >/dev/null 2>&1; then
+    echo "GATE: error (denyexempt が tracked ── .leak-denyexempt は語そのものが PII)"
+    echo "  git rm --cached .leak-denyexempt && echo .leak-denyexempt >> .gitignore"
+    exit 2
+  fi
+fi
+
+# repo スコープの allowhome ── <repo root>/.leak-allowhome。denylist と違い追跡してよい
+# (語そのものは PII ではなく、むしろ「この repo は他機のホームを書く」という公開可能な宣言)。
+allow_repo=""
+if [ -n "$top" ] && [ -f "$top/.leak-allowhome" ]; then
+  allow_repo="$top/.leak-allowhome"
+fi
+
 # python は python3 優先・無ければ python(Windows は python3 が無いことがある ── windows-share A3)
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
-"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" <<'PY'
+"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" <<'PY'
 import re, sys, os, subprocess
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -144,6 +182,8 @@ deny_path = sys.argv[1]
 deny_repo_path = sys.argv[3] if len(sys.argv) > 3 else ''
 fmt = sys.argv[4] if len(sys.argv) > 4 else 'names'
 src_pref = sys.argv[5] if len(sys.argv) > 5 else 'worktree'
+allow_repo_path = sys.argv[6] if len(sys.argv) > 6 else ''
+deny_exempt_path = sys.argv[7] if len(sys.argv) > 7 else ''
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -327,12 +367,31 @@ def get_content(f, oid, prefer, sniff=False):
 deny_terms = []
 bad_patterns = []
 
+# denyexempt(repo スコープ)── global の語をこの repo だけ外す。語そのものは出力に出さない。
+# 逐語の1語ずつだけを受ける: `re:` を許すと広い pattern 一発で検出器が丸ごと死ぬ。
+exempt_terms = {}
+bad_exempt = []
+if deny_exempt_path and os.path.exists(deny_exempt_path):
+    for ln in open(deny_exempt_path, encoding='utf-8', errors='ignore'):
+        t = ln.strip()
+        if not t or t.startswith('#'):
+            continue
+        if t.startswith('re:'):
+            bad_exempt.append('re: 行は受けない(外すのは逐語の1語ずつ)')
+            continue
+        exempt_terms[t] = 0
+
 def load_denylist(path, scope):
     if not path or not os.path.exists(path):
         return
     for ln in open(path, encoding='utf-8', errors='ignore'):
         t = ln.strip()
         if not t or t.startswith('#'):
+            continue
+        # 外せるのは global の語だけ。repo 側 denylist はこの repo のために足した語なので、
+        # 同じ repo が自分で無効化するのは宣言として意味を成さない。
+        if scope == 'global' and t in exempt_terms:
+            exempt_terms[t] += 1
             continue
         if t.startswith('re:'):
             pat = t[3:].strip()
@@ -357,32 +416,217 @@ if bad_patterns:
         print('  ' + b)
     sys.exit(2)
 
+if bad_exempt:
+    print('GATE: error (.leak-denyexempt の項目が不正 ── 検出器を無効化しかねない)')
+    for b in bad_exempt:
+        print('  ' + b)
+    sys.exit(2)
+
+# --- allowhome(repo スコープ) ------------------------------------------------
+# 「ホーム根 + 名前1つ」だけを受ける。根だけ(/home)や配下(/home/agent/.ssh)は形が違う
+# ので弾かれる ── 根だけを許すと検出器が丸ごと死に、配下を許すと同じ名前の別の行が
+# 素通りする。HOME の match は根+名前ちょうどで止まるので、比較は等値でよい。
+ALLOW_HOME_SHAPE = re.compile(r'^(?:/Users/|/home/|[A-Za-z]:\\Users\\)[A-Za-z0-9._-]{2,}$')
+
+
+def load_allowhome(path):
+    """Return ({home: 0}, [(entry, why), ...]) from <repo root>/.leak-allowhome."""
+    homes, bad = {}, []
+    if not path or not os.path.exists(path):
+        return homes, bad
+    own = os.path.expanduser('~').rstrip('/\\')
+    with open(path, encoding='utf-8', errors='replace') as fh:
+        for raw in fh:
+            entry = raw.split('#', 1)[0].strip().rstrip('/\\')
+            if not entry:
+                continue
+            if not ALLOW_HOME_SHAPE.match(entry):
+                bad.append((entry, 'ホーム根 + 名前1つ の形でない'))
+            elif entry.lower() == own.lower():
+                # 自分の家だけは許可できない。これを許すと、この機械の本物のホームパスが
+                # 宣言ひとつで全部素通りする ── allowhome の存在意義がそこで消える。
+                bad.append((entry, '走査しているこの機械自身のホーム'))
+            else:
+                homes[entry] = 0
+    return homes, bad
+
+
+allow_homes, bad_allow = load_allowhome(allow_repo_path)
+if bad_allow:
+    print('GATE: error (.leak-allowhome の項目が不正 ── 検出器を無効化しかねない)')
+    for entry, why in bad_allow:
+        print(f'  {entry}  ── {why}')
+    sys.exit(2)
+
 EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}')
 EMAIL_OK = ('users.noreply.github.com', 'example.com', 'example.org', 'example.net', '.invalid', 'localhost')
-# home path とみなすのは「絶対パスの根に付いた segment」だけ ── 先頭の / が本当に path の根で
-# あるか、Windows の drive letter があるか。直前が path 構成文字なら、それは相対パスの途中に
-# 現れた home/<x> であって home path ではない(fixture の "$case_dir/home/config"・./home/config・
-# foo/home/bar)。これを絶対パスと読むと、temp dir に偽 home を作る普通の test fixture が丸ごと
-# fail になる ── 実測で firstmate の tests 2 file だけで 38 件・touch 集合全体で 197 件が、
-# 実在の home path も実名も1つも含まないまま hit していた。
-# その量の FP は「fixture に注釈が要る」ではなく「pattern が間違っている」なので、`leak-ok` でも
-# denylist でもなく pattern 側で直す。ordinary な fixture で fail する gate は worker に
-# --no-verify を教え、次に本物が出た時に素通りする。
-# 判定は blocklist(直前が path 構成文字なら不採用)で書く。boundary の allow-list にすると
-# 数え落とした記号の分だけ検出器が黙って narrow になるので、迷う側は「撃つ」に倒す。
-# blocklist は2段。本物の path 構成文字(word 文字・`.` `~` `}` `]` `)` `%` `$` `\`)は行頭でも
-# 抑制する ── 行頭の ./home/config は本物の相対パスで、ここを撃つと元の FP が戻る。marker
-# (`+` `-` `*`)は行頭のときだけ撃つ ── diff の -/home/<名> ・+/home/<名> は行頭に絶対パスが
-# 立つ形で、marker は path component の末尾文字ではない。scanner は行単位で照合するので、
-# 幅2の lookbehind は index 1 では成立できず、行頭の marker 1文字を通す(**/home/<名> は
-# marker が2文字なので glob として抑制が残る)。
-_ROOTED = (r'(?<![\w.~}\])%$\\])'       # 直前が path を続ける文字ではない = ここが path の根
-           r'(?<![^\n][+\-*])')         # 行頭以外の diff/glob marker も path の続き扱い
+# SSH remote URL shape (git@host:path) is not a mail address. Classified per match, not by
+# adding the host to EMAIL_OK: a host allowlist goes silently narrow by every host nobody
+# thought of, and it would also excuse a genuine address at an excluded host (same move as
+# HOMEPATH's post-match path-shape classifier, not a lookbehind or a name list). Both
+# conditions are required: the local part must be exactly 'git' AND the character right
+# after the matched domain must be ':' -- 'git@example.org' with no colon and
+# 'someone@host:' with a non-git local part must both still fire.
+def _email_is_ssh_remote(line, m):
+    local = m.group(0).split('@', 1)[0]
+    return local == 'git' and m.end() < len(line) and line[m.end()] == ':'
+# HOMEPATH rootedness: match unanchored, then classify the path SHAPE (post-match,
+# pre-report). Lead: santhreal/keyhog encodes path-ness as a prefix-class /
+# post-match classifier rather than a single-character lookbehind, because a
+# one-char lookbehind cannot separate -I/home/<n> (must fire) from
+# $case_dir/home/config (must stay clean) -- both have a word char immediately
+# before the slash (I vs r). Two earlier rounds proved that conflict.
+# Polarity is inverted from keyhog (they reject path-shaped secrets; we fire on
+# rooted homes), but the move is the same: stop inspecting the single character
+# before the match and classify the whole left shape instead.
+#
+# Classes the classifier knows:
+#   FIRE  - line start; introducer (ws/quote/=/:/(/[/{/</>/|/&/,/;); flag glued
+#           (-I/home, -isystem/home, gcc "-I/home") at a token boundary that is
+#           NOT a diff marker position; +|- glued to the root unless it is the
+#           tail of a word (foo-/home), so indented and quoted diffs fire;
+#           redirects < /home and > /home; Windows drive at a token boundary,
+#           including the \\?\ and \\.\ extended-length prefixes (strict
+#           absolute, keyhog is_windows_absolute spirit).
+#   CLEAN - mid-path word (foo/home, case_dir/home); ./ ../ ~ $ % \ ) ] };
+#           glob * / **; bare-word commands (cd/home -- same shape as foo/home;
+#           the bare-word/command conflict is proven, not a knob); '-word' whose
+#           dash sits in diff marker position (foo/home/bar with a diff '-' in
+#           front, at any indent or quote depth).
+# One definition of "marker position" (_home_marker_position) serves both the
+# bare-marker branch and the flag-glue branch, so a diff '-' and its '+' twin
+# can never classify differently: the asymmetry is structural, not a rule to
+# restate per context.
+# Unknown punctuation fails closed (FIRE). A leak gate takes the loud false
+# positive over the silent false negative: the '>' class fires on both the doc
+# placeholder tail (<world> glued to /home/<n>) and a real path inside markup
+# (<li>/home/<n>), because nothing local separates them. The FP side is counted
+# in SKILL.md 誤爆.
 HOME = re.compile(
-    _ROOTED + r'/Users/([^/\s"\'`)]+)'
-    r'|' + _ROOTED + r'/home/([^/\s"\'`)]+)'
-    r'|[A-Za-z]:\\Users\\([^\\\s"\'`]+)')
+    r'/Users/([^/\s"\'`)]+)'
+    r'|/home/([^/\s"\'`)]+)'
+    r'|([A-Za-z]):\\Users\\([^\\\s"\'`]+)')
 HOME_OK = {'victim', 'you', 'user', 'username', 'USERNAME', 'me', 'name', 'someone', 'alice', 'bob'}
+# Path introducers: the slash after these is a path root. ')' '}' ']' stay out --
+# they continue a path / close an expansion ($(pwd)/home stays clean). '<' and
+# '>' are both in, so cat </home/n and echo >/home/n fire.
+_HOME_INTRODUCER = set(' \t\n\r"\'`=;|&<>,([{:')
+
+def _home_marker_position(line, i):
+    """True when line[i] sits exactly where a diff marker sits.
+
+    Only indent, or a quote / '>' quote that is itself in marker position, may
+    stand behind it -- a quote anywhere mid-line is an ordinary token boundary,
+    not a diff context. This is the single definition of the position, so a '-'
+    and a '+' in the same spot are always classified alike.
+    """
+    while True:
+        k = i - 1
+        while k >= 0 and line[k] in ' \t':
+            k -= 1
+        if k < 0:
+            return True
+        if line[k] not in '>"\'`':
+            return False
+        i = k
+
+def _home_flag_glued(line, start):
+    """Option flag glued to the path: -I/home, -isystem/home, CFLAGS+=-I/home.
+
+    The leading '-' must sit at a token boundary that is not a diff marker
+    position, so word-I/home stays mid-path (honest residual of
+    flag-not-at-token-start; not recoverable without the refuted token rule's
+    false positives). A '-' in marker position is a diff marker, not a flag:
+    '-' in front of foo/home/bar is a diff-removed relative path and is
+    indistinguishable from '-I/home/<n>' locally, so it classifies exactly like
+    the '+' twin of the same line at every indent and quote depth. A quote that
+    is not itself in marker position is an ordinary token boundary, so
+    gcc "-I/home/<n>" and CC="-I/home/<n>" stay flags and fire.
+    """
+    j = start - 1
+    if j < 0 or not (line[j].isalnum() or line[j] in '._'):
+        return False
+    k = j
+    while k >= 0 and (line[k].isalnum() or line[k] in '._'):
+        k -= 1
+    if k < 0 or line[k] != '-':
+        return False
+    flag_start = k - 1 if k >= 1 and line[k - 1] == '-' else k
+    if _home_marker_position(line, flag_start):
+        return False
+    prev = line[flag_start - 1]
+    if prev == '+':
+        return not _home_marker_position(line, flag_start - 1)
+    return prev in _HOME_INTRODUCER
+
+def _home_is_rooted(line, start, kind):
+    """Post-match path-shape classifier. kind: 'posix' | 'windows'."""
+    if kind == 'windows':
+        # Strict absolute: drive letter itself must be at a token boundary.
+        # Prevents reading the last letter of a word as a drive (unanchored gap).
+        if start == 0:
+            return True
+        prev = line[start - 1]
+        if prev == '\\':
+            # Extended-length / device namespace prefix (\\?\C:\, \\.\C:\): only
+            # separators and the namespace selector may stand between the token
+            # boundary and the drive letter, so the drive is still rooted.
+            k = start - 1
+            while k >= 0 and line[k] in '\\?.':
+                k -= 1
+            return k < 0 or line[k] in _HOME_INTRODUCER
+        if prev.isalnum() or prev in '._$%~/':
+            return False
+        return True
+    if start == 0:
+        return True
+    j = start - 1
+    ch = line[j]
+    if _home_flag_glued(line, start):
+        return True
+    if ch in '+-*':
+        if ch == '*':
+            return False  # glob */ **
+        # A marker glued straight to the root is a prefix (diff marker, bullet,
+        # flag, redirect target), and the path behind it is still rooted. Only a
+        # word character IMMEDIATELY behind makes it the tail of a component:
+        # foo-/home is mid-token, foo -/home is a free-standing marker.
+        if j == 0:
+            return True
+        prev = line[j - 1]
+        return not (prev.isalnum() or prev in '._')
+    # Mid-path / relative / expansion / env (includes bare ) ] } so $(pwd)/home
+    # and ${TMPDIR}/home stay clean without treating closers as boundaries).
+    if ch.isalnum() or ch in '._~$%\\)]}':
+        return False
+    return True  # introducer, or unknown punctuation failing closed
+
+def _home_name_ok(name):
+    return bool(
+        name
+        and re.match(r'^[A-Za-z0-9._-]{2,}$', name)
+        and name not in HOME_OK
+        and not name.startswith('.')
+    )
+
+def home_hits(line):
+    """Yield (match, name) for each rooted absolute home path in line."""
+    for m in HOME.finditer(line):
+        if m.group(3) is not None:
+            name = m.group(4)
+            kind = 'windows'
+        else:
+            name = m.group(1) or m.group(2)
+            kind = 'posix'
+        if not _home_name_ok(name):
+            continue
+        if _home_is_rooted(line, m.start(), kind):
+            # allowhome は rootedness の後で見る。前で見ると、そもそも fire しない
+            # 出現まで抑制数に数えてしまい、stale 判定が効かなくなる。
+            if m.group(0) in allow_homes:
+                allow_homes[m.group(0)] += 1
+                continue
+            yield m, name
 # 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える
 PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')
 SUPPRESS = 'leak-ok'   # この文字列を含む行は全カテゴリで除外(既知 FP の明示的抑制)
@@ -406,13 +650,13 @@ def matches_any(line):
         if m and not PLACEHOLDER_VAL.search(m.group(0)):
             return True
     for m in EMAIL.finditer(line):
+        if _email_is_ssh_remote(line, m):
+            continue
         e = m.group(0)
         if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
             return True
-    for m in HOME.finditer(line):
-        name = next((g for g in m.groups() if g), '')
-        if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
-            return True
+    for _m, _name in home_hits(line):
+        return True
     return any(hit(line) for _, _, hit in deny_terms)
 
 # 走査集合の計器。列挙された数と実際に本文を読んだ数が「どこで」乖離したかを理由別に持つ。
@@ -492,15 +736,15 @@ for f, fmode, oid in records:
                 g = m.group(0)
                 hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
         for m in EMAIL.finditer(line):
+            if _email_is_ssh_remote(line, m):
+                continue
             e = m.group(0)
             if not any(ok in e for ok in EMAIL_OK) and 'noreply' not in e:
                 local, _, dom = e.partition('@')
                 hits['EMAIL'].append(f'{f}:{i}  {local[:2]}***@{dom}')
-        for m in HOME.finditer(line):
-            name = next((g for g in m.groups() if g), '')
-            # 実ユーザ名は英数字系のみ ── placeholder 記法(<名>・…・regex 断片 ([^ 等)を弾く
-            if name and re.match(r'^[A-Za-z0-9._-]{2,}$', name) and name not in HOME_OK and not name.startswith('.'):
-                hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
+        for m, name in home_hits(line):
+            # fingerprint only: real username is masked
+            hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
         for scope, tlen, hit in deny_terms:
             if hit(line):
                 hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
@@ -523,6 +767,18 @@ dump('EMAIL', '個人 email ── placeholder/noreply へ')
 dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
 dump('DATAFILE', 'binary データ ── 実/顧客データでないか確認(問題なら .gitignore へ)')
+
+if allow_homes:
+    used = {e: n for e, n in allow_homes.items() if n}
+    unused = sorted(e for e, n in allow_homes.items() if not n)
+    if used:
+        print(f'\n[ALLOWHOME] .leak-allowhome が抑制した HOMEPATH  ({sum(used.values())})')
+        for e in sorted(used):
+            print(f'  {e}  {used[e]} 件')
+    if unused:
+        print(f'\n[STALE-ALLOWHOME] 何も抑制していない宣言(候補・情報のみ・fail にしない)  ({len(unused)})')
+        for e in unused:
+            print('  ' + e)
 
 if stale:
     print(f'\n[STALE-SUPPRESSION] `leak-ok` が何も抑制していない行(候補・情報のみ・fail にしない)  ({len(stale)})')
@@ -591,6 +847,19 @@ if deny_terms:
 else:
     print('[DENY-INSTRUMENT] 検出器 inactive ── denylist に有効語なし(実名/顧客名は未検査。0 件は clean の意味ではない)')
     print('  repo 単位で張る: <repo root>/.leak-denylist (gitignore 必須・`re:` で pattern も可)')
+
+# 抑制は必ず数で見せる ── 黙って外れた語があると、pass が何を検査した pass なのか読めない。
+if exempt_terms:
+    hit = {t: n for t, n in exempt_terms.items() if n}
+    stale = [t for t, n in exempt_terms.items() if not n]
+    if hit:
+        print(f'[DENY-EXEMPT] この repo が global から外した語  ({len(hit)})')
+        for t in hit:
+            print(f'  ***({len(t)})  <.leak-denyexempt>')
+    if stale:
+        print(f'[STALE-DENYEXEMPT] global に無い宣言(候補・情報のみ・fail にしない)  ({len(stale)})')
+        for t in stale:
+            print(f'  ***({len(t)})  global denylist に該当語なし ── 語が変わったか、宣言が要らなくなった')
 if hard:
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
     if hits['DATAFILE']:

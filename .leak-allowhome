@@ -1,0 +1,5 @@
+# 他機のホーム。この repo の設計文書が provisioning 対象として書く先であり、
+# この機械のものではない。形は「ホーム根 + 名前1つ」だけ。自分のホームは宣言できない。
+#
+# always-on-host: Windows デスクトップ上に立てる Ubuntu ゲスト。利用者名は agent。
+/home/agent
