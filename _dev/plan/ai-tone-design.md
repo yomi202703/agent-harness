@@ -33,7 +33,7 @@
 | 対象                                        | 仮名  | 検出 |
 | ------------------------------------------- | ----- | ---- |
 | docs/views の HTML 4 本                      | 676-7000 | 0 |
-| 顧客(保険)_点検業務APPモック(提案版) | 8281  | 0 |
+| 顧客提案資料(JS 描画の業務APPモック) | 8281  | 0 |
 | 対照: わざと AI 臭くした合成サンプル          | ---   | 12 |
 
 計器は正しい(合成には 12 件)。見落としも潰した(仮名 8281 のうち 6913 が
@@ -57,14 +57,34 @@ owner の回答: 完成品が綺麗なのは出す前に自分で直している
 - 第1段(今作る): 捕獲と採点。上の 3 列を貯める。
 - 第2段(辞書が飽和してから): 検出器。今は作らない。当てる辞書が無い門は空振りする。
 
-## 発火と並走
+## 発火と受け渡し
 
-hallmark の発火条件をそのまま借りる ── "will a human open this and look at it? If yes, fire."
-これに hallmark が扱わない成果物(markdown の報告書、work-report の本文)を足した
-上位集合を ai-tone の条件とする。会話の出力は対象外(owner が明示)。
+hallmark を入口のまま使い、SKILL.md に 1 行足して文章の層を ai-tone へ渡す。
 
-hallmark 本体は編集しない。frontmatter に `upstream: github.com/nutlope/hallmark@aeb42fb`
-があり、gate を足しても upstream 更新で消える。CLAUDE.md が名指しする失敗そのもの。
+差し込む位置は Step 7。hallmark 本文が 58 gate を "strictly Step 7, after Build" と
+定めており、見た目の gate を通した直後・渡す前が ai-tone の出番だから。
+load-per-build の枠(`visual-design.md` が入っている場所)は「作る間ずっと効く規則」の
+置き場で、作った後の検査である第1段とは時期が合わない。
+
+hallmark の編集は既に確立した実践であり、`docs/decisions/2026-07-21-hallmark-wholesale-adoption.md`
+に根拠がある。
+
+- SKILL.md の frontmatter description は差し替え済み。同 ledger は「donor 自身が
+  5 回書き直しており、ここでも数回は要る。編集は安い」と明記している
+- 本文も編集済み。SKILL.md:363 が house style を load-per-build 枠へ差し込んでおり、
+  `references/visual-design.md` は global ファイルへの symlink
+- hallmark は手置きコピーから repo の `skills/hallmark` へ移され `registry.toml` に
+  登録済み。git 管理下で再インストールに耐える。package manager が上書きする物ではない
+- 同 ledger は「assistant がまず別の routing skill を提案し、owner が前提を否定し、
+  直すのは 1 行だった」経緯も記録している。同じ誤りを繰り返さない
+
+hallmark 経由で来ない成果物(markdown の報告書、work-report の本文)のために、
+ai-tone は自前の引き金も併せ持つ。条件は hallmark の
+"will a human open this and look at it? If yes, fire." に非視覚の成果物を足した上位集合。
+会話の出力は対象外(owner が明示)。
+
+再取り込みの際は、この 1 行を含む house の改変を持ち越す必要がある。ledger が
+leak-ok マーカーについて同じ drift を既に懸念しているため、新しい種類の負債ではない。
 
 ## 文章の取り出しと被覆率
 
@@ -171,11 +191,14 @@ Downloads にあり harness とは無関係)。teardown の `~/.claude/scar-dict
 
 ## 初日に指摘がゼロになることの明示
 
-実証済みの規則は 2 つだけ(`**` 禁止、em dash 禁止)。どちらも markdown の記法に
-対する規則で、HTML では `**` は `<strong>` になっており出現しない。
+実証済みの規則は 2 つだけ(`**` 禁止、em dash 禁止)。効く範囲が違う。
 
-つまり HTML の成果物に対しては、初日の指摘は文字どおり 0 件になる。markdown の
-成果物でのみ 2 規則が動く。これは不具合ではなく、辞書が空であることの正しい表示。
+- `**` 禁止は markdown の記法に対する規則。HTML では `<strong>` になっており
+  出現しないので、HTML の成果物では発火しない
+- em dash 禁止は文字に対する規則。記法ではないので HTML でも markdown でも発火する
+
+したがって HTML の成果物に対する初日の指摘は em dash のみ、markdown では 2 規則。
+どちらにせよ指摘はごく少ない。これは不具合ではなく、辞書が空であることの正しい表示。
 第1段の価値は指摘そのものではなく、3 列目(取りこぼし)を貯めることにある。
 
 ## 実装時に決める値と、その決め方

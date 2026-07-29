@@ -34,7 +34,7 @@ workflow 設計 / blader の型 20 個)を材料に、何を fork し何に依�
 | docs/views/scar-run.html                     |  1057  |  0   |
 | docs/views/search-methods-catalog.html       |  7000  |  0   |
 | docs/views/search-methods-journey.html       |  1767  |  0   |
-| 顧客(保険)_点検業務APPモック(提案版)  |  8281  |  0   |
+| 顧客提案資料(JS 描画の業務APPモック)  |  8281  |  0   |
 | 課題３-1.md                                   |   411  |  2 (Info) |
 | (対照)わざと AI 臭くした合成サンプル          |   ---  | 12   |
 
