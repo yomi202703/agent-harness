@@ -4,11 +4,11 @@ description: >-
   Reverse-engineer a real codebase or subsystem into a byte-honest ASCII logic
   view: a 2D topology where every mechanism is drawn exactly once, with a typed
   legend, file:line resolvers, and two completeness ledgers. Reachable from the
-  grill line: when understanding how existing code works is the blocker to
-  grilling or planning, produce a logic view here and return with it. Consults a
+  design line: when understanding how existing code works is the blocker to
+  designing or planning, produce a logic view here and return with it. Consults a
   grown router (reference/logic-view-router.md) for which shape fits which code,
   and trains it by appending each owner-reviewed view. Not for writing new code,
-  and not for a plan or grill doc's own head diagram (that is the ascii-structure
+  and not for a design or plan doc's own head diagram (that is the ascii-structure
   convention, harness/global/reference/ascii-structure.md).
 ---
 
@@ -16,13 +16,13 @@ description: >-
 
 Produce a byte-honest ASCII overview of how real code works: a view a person can take in at a glance, where every mechanism appears exactly once and the shape carries the structure. This is a comprehension artifact, not a plan.
 
-It fires when understanding an existing subsystem is the blocker. From the grill line that is the "先にコードを読む" step: when reading the code well enough to grill or plan needs a real topology, come here, produce the view, and return with it. This skill does not write the plan; it hands the view back to grill / grill-plan.
+It fires when understanding an existing subsystem is the blocker. From the design line that is the "先にコードを読む" step: when reading the code well enough to design or plan needs a real topology, come here, produce the view, and return with it. This skill does not write the plan; it hands the view back to `superpowers:brainstorming` / `superpowers:writing-plans`.
 
 All the drawing rules ── box rules on the left and top only, the 100-column width cap, one `structure` fence per section, skeleton-first, the adjacency-matrix escape at density ── are inherited from `harness/global/reference/ascii-structure.md` and not repeated here. `ascii-structure.md`'s "Logic: the flow" form is the degenerate linear case; this skill is the full method for real code. What follows is only the code-specific delta.
 
 ## Topology, not a spine
 
-A single vertical spine hides structure. It reads like a grill tree: a list you scroll, not a shape you see. A logic view must make convergence (several nodes feeding one) and divergence (one node fanning to several) visible in two dimensions. If the drawing has flattened into one line down the page, it is not yet a logic view.
+A single vertical spine hides structure. It reads like a flat question list: a list you scroll, not a shape you see. A logic view must make convergence (several nodes feeding one) and divergence (one node fanning to several) visible in two dimensions. If the drawing has flattened into one line down the page, it is not yet a logic view.
 
 ```structure
 divergence                         convergence
@@ -32,7 +32,7 @@ divergence                         convergence
     └─▶ chain ──▶ render_horiz:143
 ```
 
-The narrative / grill tree is a different artifact: minimal, information-stripped, agent-only. The logic view is the human's overview, and its whole value is that the topology is legible.
+The narrative / question list is a different artifact: minimal, information-stripped, agent-only. The logic view is the human's overview, and its whole value is that the topology is legible.
 
 ## Each mechanism drawn once (the decomposition rule)
 
@@ -109,7 +109,7 @@ The dispatch, which holds across Rust, Go, Python and TypeScript:
 
 ## Handoff
 
-The view is a comprehension artifact. Hand it back to whatever needed the understanding: grill (so the question tree can be built from facts) or grill-plan. This skill does not write the plan or the question tree; it produces the topology they stand on.
+The view is a comprehension artifact. Hand it back to whatever needed the understanding: `superpowers:brainstorming` (so the design questions can be built from facts) or `superpowers:writing-plans`. This skill does not write the plan or the questions; it produces the topology they stand on.
 
 ## What this does not restate
 
