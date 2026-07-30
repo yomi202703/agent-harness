@@ -98,7 +98,7 @@
     <h2>先に6語</h2>
     <dl>
       <dt>router</dt><dd>SKILL.md 本体。発火すると必ず読まれる 15 KB。自分では作らず、どの手順書を開くかだけ決める。</dd>
-      <dt>lane</dt><dd>依頼の種類ごとの経路。full (新規1枚) · polish (既存の手直し) · component (部品1個) · verb (審査/改装/模写) の4本。</dd>
+      <dt>lane</dt><dd>依頼の種類ごとの経路。full (新規1枚) · polish (既存の手直し) · component (部品1個) · verb (下の3語) の4本。</dd>
       <dt>stage</dt><dd>経路上の一段。1段が1ファイルで、lane が名指したときだけ開く。</dd>
       <dt>bind</dt><dd>そのプロジェクトに既にある見た目の決まり。<code>design.md</code>、<code>tokens.css</code>、自前の design system のどれか。あれば従うのが正解になる。</dd>
       <dt>catalogue</dt><dd>hallmark 同梱の見た目の在庫。テーマ20種、ページ構成 (macrostructure) 21種、ヘッダとフッタの型 (archetype)。デザイン提案のためだけにある。</dd>
@@ -230,8 +230,12 @@
   </div>
 
   <p class="after">
-    verb (<code>audit</code> 審査 / <code>redesign</code> 改装 / <code>study</code> 模写) は 3 の直後に
-    専用ファイルへ抜け、本線を歩かない。<b>ただし gate 行の V が抜きなのは、router の一覧表が
+    verb は 3 の直後に専用ファイルへ抜け、本線を歩かない。<code>audit</code> は既存の面を採点して
+    直し所の一覧を返すだけで、編集しない。<code>redesign</code> は内容と意図を保ったまま視覚の層だけ
+    差し替える。<code>study</code> は渡された1枚 (画像か URL) を分解して構造に名前を付け、診断書を返す
+    ── ページの骨格・ヘッダとフッタの型・書体の組み・色の基準点、および真似すべきでない点。画素は写さず、
+    テンプレート販売サイトは受け付けない。入力が <code>http</code> で始まれば URL mode でフォント名と色値
+    を正確に取れる代わりに間の取り方は判定できず、画像なら逆になる。<b>ただし gate 行の V が抜きなのは、router の一覧表が
     「gate はどの lane も飛ばさない」と書いているのと食い違う。</b>審査は成果物を出さないので
     描画証拠を当てる対象が無く、一覧表のほうが言い過ぎている。2026-07-30 時点の未修整。
   </p>
