@@ -9,6 +9,13 @@ Fix an existing repo's mess by safely moving what is there one reversible step a
 - Decide and execute the move; do not author the content of the files moved. CLAUDE.md text, the four-role governance docs, and the secret discipline (.gitignore / .env.example) belong to claude-md: compose it, never duplicate it.
 - The owner is the審級. Present every proposed tree and every migration as a diff to ratify before it lands. Never self-approve a move.
 
+## Order of the four questions
+Ask these in order before proposing a tree; each one decides a slot and the later ones do not override the earlier:
+1. Does it hold real data? If yes the gen/source firewall is mandatory, in three classes. A source-versus-generated split silently destroys the third.
+2. Is there a surface a human looks at daily? If yes place the view workspace, if no place nothing. An empty view slot is residue a later reader has to interpret.
+3. Does this repo own the ledger it reads? If not, one pointer file, never a copy.
+4. Does the mechanism that fills this slot still exist? Adoption count cannot answer this: a retired mechanism keeps its adopters. `_dev/grill/` scored 4 with its producer already gone.
+
 ## Two entrances
 Both start by exploring: mandatory, never propose or lay a tree from assumptions. Read the existing tree, the current CLAUDE.md, the docs, and build config first; you cannot classify a mess or place base slots you have not seen. The settled tree always ends in a claude-md call: repo-shape moves the tree, then hands the result to claude-md to author the memory layer. Running repo-shape gets you claude-md: the owner does not invoke it separately.
 - Remedial (primary): a repo with accumulated mess. Explore + classify what is there → propose a target tree → owner ratifies → migrate one category at a time → ripple-check pass → test → next category → once all categories land and the tree is settled, invoke claude-md to author CLAUDE.md + governance docs + the orientation map for the post-move tree.
@@ -39,6 +46,19 @@ Take these only when the repo needs them. They are not part of the base layer, a
 - `outputs/<unit>/` and any serving or delivery carve-out: 0/13. Nothing in this fleet has ever used the name, so reserve it only where a unit actually produces deliverables, and leave the internal shape until the unit settles. It was carried here as a canonical reservation on no adopters at all, which is what the adoption counts are for.
 
 Do not place these (judgment-specific - outside the base layer): `contract/` `factlayer/` `gt/` `spike/` `review_server/` `eval/` `access/`. Fix the base; a judgment layer adds its own delta on top.
+
+## What a repo adds on top of the base, by what it does
+
+The base above is identical for every repo. Six kinds were read off this fleet on 2026-07-30 by what each repository actually holds (code file count at depth 2, plus which slots exist), not by picking types and sorting repos into them. Each kind adds a small delta and nothing else. Classify by asking what the repo does, never by its name.
+
+- harness (agent-harness): `skills/` `scripts/` `tests/` `packages/`. It renders and installs into runtime surfaces, so its `_dev/` doubles as protected runtime state; that dual role is an exception this one repo earns and no other should copy.
+- product with a daily human surface (ivy): the view workspace, `narrative/`, `scripts/`, `tests/`. Views are committed rather than gitignored because the surface is durable. This is the only kind that takes `narrative/` by default.
+- tool (recall, xlsx-jsf, trawl): `tests/`, and a source layer only once it earns one. `trawl` runs 8 code files flat at the root and is correct that way. The README is the contract, because a tool's inputs and outputs are what other things depend on.
+- client engagement carrying real data (lab_akatsuki_pipeline, MSprimary, TDF): a data root (`_data/` or `data/`), often a view workspace, and in the multi-module case a governance dir per module rather than one at the root. This is the only kind where the gen/source firewall is mandatory rather than advisable, because it is the only kind holding material that cannot be regenerated.
+- reading (query-construction): a place for experiments, and nothing that duplicates a ledger owned elsewhere. When the records belong to another repo, place one pointer file, never a reading copy: a copy fell to 25 records against the owner's 72 without anything saying so.
+- no code (pdftomd, personal-recommender): the base and nothing else, whether it is a carrier or a project still at the design stage. The entry file must say the tree is empty on purpose, because an empty tree with a name that implies code reads as a broken checkout.
+
+Two limits on this list, both open. `tool` groups three repos whose only shared property is being small and contract-shaped; `recall` carries five corpora and is heavier than the other two, so the kind may be two. `client engagement` groups one multi-module repo with two single-module ones, and the per-module governance dir may be its own kind rather than a variation. Neither was tested; both were read off a single fleet by one author.
 
 ## Safe-move procedure
 Per category, in order, never skipping:
