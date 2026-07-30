@@ -3,14 +3,14 @@
 What a run writes to disk. It lives once here, never copied into a vault.
 
     <vault>/
-      STATUS.md            the owner's question, the aspects, and the grilled criterion, verbatim
+      STATUS.md            the owner's question, the aspects, and the settled criterion, verbatim
       predicates.json      the predicate set, one string per arxiv query
       triage-prompt.md     generated from the criterion; what the executors receive
       recs.json            the enumeration: every record, with `via` naming which predicates found it
       batches/batch-NN.json   the enumeration split for the triage agents
       batches/canaries.json   only when `split --canary` was used (toolbox, not standard)
       verdicts.json        one verdict per enumerated id, with one line of why
-      unsettled.md         cases the criterion did not decide, for the next grill
+      unsettled.md         cases the criterion did not decide, for the next criterion conversation
       blocks.json          labeled unsettled sections for the report, {"sections": [{"label", "ids"}]}
       report.md            baked by `report.py`: deterministic rendering of the artifacts above.
                            The handed-over deliverable, and the one that diffs between rounds
@@ -27,7 +27,7 @@ Sections: `STATUS.md` and its `## aspects` block; `verdicts.json`; `unsettled.md
 ## STATUS.md
 Two blocks, both verbatim.
 
-The owner's request as they wrote it, so nothing downstream paraphrases it. Then, under a `## criterion` heading, what the grill settled: subject, contribution, and the boundaries the owner ruled on. The heading is load-bearing, since `triage.py prompt` reads that section and refuses a STATUS without it. The criterion is the run's contract, and a run that finds itself reasoning from the request instead has lost it.
+The owner's request as they wrote it, so nothing downstream paraphrases it. Then, under a `## criterion` heading, what the conversation settled: subject, contribution, and the boundaries the owner ruled on. The heading is load-bearing, since `triage.py prompt` reads that section and refuses a STATUS without it. The criterion is the run's contract, and a run that finds itself reasoning from the request instead has lost it.
 
 Its exact text is also what `triage.py split` hashes for approval, so editing it withdraws the owner's approval of the prompt built from it.
 
@@ -60,7 +60,7 @@ The `why` on an `out` is the expensive field and the load-bearing one. It is the
 ## unsettled.md
 One entry per case the criterion did not decide: the id, the call that was made, and one clause naming the gap in the criterion text rather than the paper. A gap named as "the criterion does not say whether training-time compute counts" is reusable; "this paper was hard" is not.
 
-This file is the input to the next grill, so it is written even when the run is otherwise clean.
+This file is the input to the next criterion conversation, so it is written even when the run is otherwise clean.
 
 ## recs.json
 Written by `trawl enumerate`. Each record carries `id`, `title`, `abstract`, `comment`, `categories`, `published`, and `via`, the list of predicates that returned it. `via` is what makes per-predicate yield computable after triage without re-reading anything.
