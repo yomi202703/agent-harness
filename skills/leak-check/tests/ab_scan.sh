@@ -68,6 +68,34 @@ printf '.leak-denylist\n.leak-denyexempt\n' > .gitignore
 git add doc.md .gitignore
 runscan "$ROOT/e_a" --staged; report "E-A repo の語は exempt で外せない" fail "$V" "$GATE"
 
+# --- denyexempt が実際に global の語を外せるか。
+# E-A は「repo の語は外せない」という隣の不変条件で代用していて、denyexempt が存在する理由
+# そのもの(global の語を1つの repo だけ外す)には 2026-07-30 までセルが無かった。その空白を
+# 通って、宣言の membership だけ case を畳まない欠陥が出荷された(d-ah-20260730-049)。
+# global 側は skill 直下の .leak-denylist なので、scanner を写して合成の global を隣に置く。
+gtest() { # $1 名前 / $2 global に置く語 / $3 repo が exempt に書く語
+  g="$ROOT/$1"; mkdir -p "$g/skill" "$g/repo"
+  cp "$SCAN" "$g/skill/leak_scan.sh"
+  printf '%s\n' "$2" > "$g/skill/.leak-denylist"
+  cd "$g/repo" || exit 1
+  git init -q .; git config core.hooksPath /dev/null
+  git config user.email a@example.invalid; git config user.name a
+  printf '.leak-deny*\n' > .gitignore
+  printf '%s\n' "$3" > .leak-denyexempt
+  printf 'legitimate here: %s\n' "$2" > doc.md
+  git add -A >/dev/null 2>&1
+  out="$(sh "$g/skill/leak_scan.sh" --staged 2>&1)"; RC=$?
+  printf '\n##### %s\n%s\n' "$g" "$out" >> "$ROOT/scan.log"
+  GATE="$(printf '%s\n' "$out" | grep -o 'GATE: [a-z]*' | tail -1)"
+  [ "$RC" = 0 ] && V=pass || V=fail
+}
+gtest g_a 'ZZTanaka' 'ZZTanaka'
+report "G-A global の語を逐語で外せる" pass "$V" "$GATE"
+gtest g_b 'ZZTanaka' 'zztanaka'
+report "G-B 大小だけ違う宣言でも外せる" pass "$V" "$GATE"
+gtest g_c 'ZZTanaka' 'ZZSomeoneElse'
+report "G-C 別語の宣言では外れない" fail "$V" "$GATE"
+
 # --- denyexempt が tracked(語そのものが PII)── error で止まるか
 newrepo e_b; printf '顧客: 取引先\n' > doc.md
 printf '%s\n' "$TERM_A" > .leak-denyexempt

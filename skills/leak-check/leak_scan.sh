@@ -421,7 +421,10 @@ for _ep in (exempt_common_path, deny_exempt_path):
             continue
         # denylist 側の語と突き合わせるので、同じ正規形に寄せる。片方が NFC・片方が NFD だと
         # 宣言した例外が黙って効かず、その repo では正当な語で gate が落ち続ける。
-        exempt_terms[_deny_norm(t)] = 0
+        # 検出と同じ段で畳む。norm だけで持つと、大小だけ違う宣言が membership を外し、
+        # 宣言した例外が黙って効かないまま検出器は case を畳んで撃ち続ける ── denyexempt が
+        # 解くはずの「commit が構造的に不可能」をそのまま作る(2026-07-30 に実測)。
+        exempt_terms[_deny_fold(t)] = 0
 
 def load_denylist(path, scope):
     if not path or not os.path.exists(path):
@@ -432,8 +435,8 @@ def load_denylist(path, scope):
             continue
         # 外せるのは global の語だけ。repo 側 denylist はこの repo のために足した語なので、
         # 同じ repo が自分で無効化するのは宣言として意味を成さない。
-        if scope == 'global' and _deny_norm(t) in exempt_terms:
-            exempt_terms[_deny_norm(t)] += 1
+        if scope == 'global' and _deny_fold(t) in exempt_terms:
+            exempt_terms[_deny_fold(t)] += 1
             continue
         if t.startswith('re:'):
             pat = _deny_norm(t[3:].strip())

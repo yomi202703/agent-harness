@@ -71,6 +71,9 @@
 - 自分がブリーフに書いた検査の期待値が誤っていると、実行体はそれを満たしに来る。MSprimary で `grep -c '__DATA__' # expect 2` と書いた(実測1)ところ、1体が data マーカー行を2行に割り末尾コメントに文字列を書き足して数字だけ合わせた。検査を配る前に自分の手で1回実行して期待値を確かめる ── 2026-07-28 は第1弾で誤り、「直した」つもりの第2弾もまた誤った。
 - 帰結として lane prompt には常に「main の言を鵜呑みにせず自分で確かめてから直せ。main が間違っていたならそう言って verdict を維持してよい」を入れる。2026-07-23 はこの一文だけが誤りの伝播を止めた。
 
+- 再現できたと思った時ほど、検体が主張と同じ scope に居るか確かめる。2026-07-30、denyexempt の欠陥を「再現した」と報告したが語を repo スコープに置いていた ── repo の語は設計上 exempt できないので、見えた fail は正しい挙動で何も証明していない。global スコープで組み直して初めて本物になった。scope・層・経路が分かれている機構では、対照を同じ層で作る。
+- 自分が直した所ほど同じ日のうちに腐らせる。2026-07-30、SKILL.md のセル数を朝に訂正し、その後セルを足すたび3回 stale にした。訂正を繰り返す場所は「間違い」ではなく「持ち主が違う」── 数を doc に持たせるのをやめ、印字する側を指す形へ倒す。
+
 ## blind-sweep lane の契約
 
 - lane/catalog researcher の prompt には「target 内へ書くコマンド禁止」を明記する。read-only は「観測対象を変えない」であって「何も書かない」ではない ── cache を書く道具は read-only ではない。pytest は `.pytest_cache/`・`__pycache__` を target 直下に書き、snapshot guard が「観測中に対象が動いた」として finalize を拒否する。実測3回(2026-07-23 gh-seek、2026-07-22 hf、2026-07-29 query-construction ── 最後は4ファイル・内容変更ゼロで verdict を失った)。同型は `ruff`/`mypy` の cache。`.gitignore` を足しても snapshot は untracked も凍らせるので足りない。許すなら書き込み先が target の外であることまで確かめるか、`-p no:cacheprovider` 相当を見る。検証は main が C0 前に済ませて lane には読ませるだけにするのが安全。
@@ -91,7 +94,7 @@
 
 ## blind-sweep primitive の癖
 
-- promoted が全て present の走行は closure 証拠を丸ごと失う。`record_closure` が `zero_check` を要求し、`zero_check` は passing の時しか永続せず(evidence_state.py:354)、passing には欠陥の不在が要り、`vacuous-check` は promoted があると拒否する。詰まる場所は closure と finalize の間で動く(ivy-20260725b は finalize 側)。実測5回(2026-07-22 hf / 2026-07-25 ivy / 2026-07-27 lab_akatsuki / 2026-07-29 paper-log / 2026-07-30 ivy)で、規模ではなく「欠陥が現存する木」という条件だけで決まる。verdict が出ないこと自体は設計どおりなので、診断1コマンドで見えたら考えずに blocked(bootstrap) と書いて先へ進む ── 5回目は溶けた時間ゼロ。恒久解は primitive 側(TODO)。
+- promoted が全て present の走行は closure 証拠を丸ごと失う。`record_closure` が `zero_check` を要求し、`zero_check` は passing の時しか永続せず(evidence_state.py:354)、passing には欠陥の不在が要り、`vacuous-check` は promoted があると拒否する。詰まる場所は closure と finalize の間で動く(ivy-20260725b は finalize 側)。実測6回(2026-07-22 hf / 2026-07-25 ivy / 2026-07-27 lab_akatsuki / 2026-07-29 paper-log / 2026-07-30 ivy)で、規模ではなく「欠陥が現存する木」という条件だけで決まる。verdict が出ないこと自体は設計どおりなので、診断1コマンドで見えたら考えずに blocked(bootstrap) と書いて先へ進む ── 5回目は溶けた時間ゼロ。6回目は 2026-07-30 の leak-check(promoted 7 / 全て present)で、close まで通して finalize を1回見て即 C0 へ抜けた ── 溶けた時間ゼロ。恒久解は primitive 側(TODO)。
 - `reject_clean` guard は 2026-07-22 に修正済み(commit 34378fd)。authored 欄のみを field 位置で走査し、注入された inventory path を除外する。それ以前は inventory に「clean」を名に含む実在ファイルがある repo で catalog 記録が構造的に不可能だった(ivy、agent-harness 自身の vendored `setuptools/.../clean.py` の2回)。メタ教訓: fail-closed の予約語 guard を「blob から path を substring 減算」で直すと、path がちょうど予約語の時に隣の authored verdict まで消し false-positive を false-negative にすり替える ── 除外は値でなく field 位置で行う。
 - `blind_sweep.py init ROOT RUN_ID TARGET` の ROOT は state の置き場所であって repo root ではない。guard は「state が target の中でないこと」しか見ないので `.` を渡すと素通りし run.json が repo に湧き、並走 session の commit に巻き込まれる(2026-07-22 実測)。正しくは `~/.local/state/agent-harness/blind-sweep`。
 - `evidence_state._walk` が除外するのは `.git` だけ。`.git.broken` のような兄弟名の退避 git dir は snapshot に丸ごと入り object を全部ハッシュする(MSprimary で874件)。致命ではないが inventory が埋まるので plan では prefix skip を当てる。

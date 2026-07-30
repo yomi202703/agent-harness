@@ -77,7 +77,9 @@ ENV_A='PASSWORD=hunter2hunter2hunter2'                       # leak-ok: 合成 S
 ENV_B='PASSWORD=changeme'
 # 引用符なし代入の誤検出側。式への代入は secret ではない ── 最初の実装は追跡面で
 # `token = uuid.uuid4().hex` 等を10件撃ったので、値側を式の入らない charset に絞った。
-EXPR_A='PASSWORD=hunter2hunter2hunter2'                      # leak-ok: 合成 SECRET 検体
+# 変えるのは値の形だけ(literal か式か)。変数名も空白も揃える ── 二つ以上動かすと
+# 「式と literal を見分けた」ではなく「無関係な2行が想定どおりに落ちた」しか言えない。
+EXPR_A='token = SOMELONGLITERALVALUE123'                     # leak-ok: 合成 SECRET 検体
 EXPR_B='token = uuid.uuid4().hex'
 
 echo "=== 内容検出器 A/B (HOMEPATH / SECRET / EMAIL / DATAFILE) ==="
