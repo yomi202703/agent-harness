@@ -486,16 +486,34 @@ def test_a_name_collision_fails_instead_of_losing_a_ledger(tmp_path: Path):
     # 平坦化は情報を落とすので、異なる2ファイルが同名になり得る。
     # 上書きは台帳を1本消す。中断も部分的な corpus を残す。先に検出して落とす。
     #
-    # 衝突するのは module も親も名前が同じ時。decisions/ と archive/ は
-    # どちらも収集対象なので、その下に同名の親と同名のファイルが並ぶと
-    # <repo>__docs__units__x.md が2本できる。
+    # 名前は repo 相対パスなので、残る衝突経路はパス要素に `__` が入る場合だけ。
+    # docs/decisions/a__b/x.md と docs/decisions/a/b__x.md はどちらも
+    # repo__docs__decisions__a__b__x.md になる。ここが最後の穴で、
+    # 上書きすれば台帳が1本消えるので、書き込み前に落とす。
     repo = tmp_path / "repo"
-    for mid in ("decisions", "archive"):
-        (repo / "docs" / mid / "units").mkdir(parents=True, exist_ok=True)
-        (repo / "docs" / mid / "units" / "x.md").write_text("x\n", encoding="utf-8")
+    (repo / "docs" / "decisions" / "a__b").mkdir(parents=True, exist_ok=True)
+    (repo / "docs" / "decisions" / "a__b" / "x.md").write_text("x\n", encoding="utf-8")
+    (repo / "docs" / "decisions" / "a").mkdir(parents=True, exist_ok=True)
+    (repo / "docs" / "decisions" / "a" / "b__x.md").write_text("x\n", encoding="utf-8")
     (repo / "docs" / "STATUS.md").write_text("x\n", encoding="utf-8")
     with pytest.raises(CollisionError):
         rebuild(tmp_path / "ledger", [repo])
+
+
+def test_two_governance_dirs_with_the_same_name_do_not_collide(tmp_path: Path):
+    # 実測の退行そのもの: lab_akatsuki_pipeline は aegis/成果物 と factcheck/成果物 を
+    # 持ち、統治ディレクトリ名だけを識別子にすると STATUS.md が同名になる。
+    repo = tmp_path / "repo"
+    for mid in ("aegis", "factcheck"):
+        (repo / mid / "成果物").mkdir(parents=True, exist_ok=True)
+        (repo / mid / "成果物" / "STATUS.md").write_text("x\n", encoding="utf-8")
+    dest = tmp_path / "ledger"
+    rebuild(dest, [repo])
+    names = sorted(p.name for p in dest.iterdir())
+    assert names == [
+        "repo__aegis__成果物__STATUS.md",
+        "repo__factcheck__成果物__STATUS.md",
+    ]
 ```
 
 - [ ] **Step 2: 試験を走らせて落ちることを確認**
@@ -525,15 +543,15 @@ class CollisionError(RuntimeError):
     """平坦化後のリンク名が衝突した。上書きすれば台帳が1本消える。"""
 
 
-def link_name(repo_name: str, gov: Path, path: Path) -> str:
-    """出所が名前だけで分かるように平坦化する: <repo>__<module>__<親>__<ファイル>"""
-    module = gov.name
-    parent = path.parent.name
-    parts = [repo_name, module]
-    if parent != gov.name:
-        parts.append(parent)
-    parts.append(path.name)
-    return "__".join(parts)
+def link_name(repo_name: str, repo: Path, path: Path) -> str:
+    """出所が名前だけで分かるように平坦化する: <repo>__<repo からの相対パス>
+
+    統治ディレクトリ名だけを識別子にすると衝突する。実測: lab_akatsuki_pipeline は
+    aegis/成果物/ と factcheck/成果物/ の2つを持ち、どちらも名前は 成果物 なので
+    STATUS.md が同名になる。相対パス全体を使えば、パス要素に `__` が現れない限り
+    構造的に一意になる。その残りの穴は衝突検出が引き受ける。
+    """
+    return "__".join([repo_name, *path.relative_to(repo).parts])
 
 
 def rebuild(dest: Path, repos: list[Path]) -> list[RepoScan]:
@@ -542,10 +560,8 @@ def rebuild(dest: Path, repos: list[Path]) -> list[RepoScan]:
 
     planned: dict[str, Path] = {}
     for scan in scans:
-        govs = find_governance_dirs(scan.repo)
         for path in scan.files:
-            gov = next(g for g in govs if g in path.parents or g == path.parent)
-            name = link_name(scan.repo.name, gov, path)
+            name = link_name(scan.repo.name, scan.repo, path)
             if name in planned and planned[name] != path:
                 raise CollisionError(
                     f"リンク名が衝突: {name}\n  {planned[name]}\n  {path}"
