@@ -18,7 +18,7 @@ Invoke via `python3 ~/.claude/skills/ai-wiki/scripts/dispatcher.py <cmd> [args]`
 - 下層 = 既存の章/講 tree (`narratives/`、無改変): 一塊の詳細な流れ。学習担当。各 DAG ノードの `trees` が出所 tree へ降りる配線。
 
 機械と判断の分離 (スキルの哲学通り):
-- 判断 = LLM が `maps/<slug>-dag.json` を手で書く (下記手順)。トポロジー発見・再切断・配置は判断であり、決定論化しない。
+- 判断 = LLM が `maps/<slug>.json` を手で書く (slug は `<subject>-dag`。下記手順)。トポロジー発見・再切断・配置は判断であり、決定論化しない。
 - 機械 = `subject-dag-render` / `subject-dag-validate` (`scripts/subject_dag.py`)。JSON を真実源に検証・描画。HTML は生成物 (手で触らない)。schema は `subject_dag.py` の docstring。
 
 ## authoring 手順 (LLM)
@@ -28,4 +28,4 @@ Invoke via `python3 ~/.claude/skills/ai-wiki/scripts/dispatcher.py <cmd> [args]`
 3. 疎な骨格ノードへ再切断。章と 1 対 1 にしない: 散った一問題を merge、一章の別問題を split。各ノード `desc` は参照ゼロの数行、`trees` に出所 tree (複数可) を配線。
 4. エッジを問題構造で張る。`kind`: `flow` (論理の本筋) / `join` (合流=複数親、木で描けない核) / `fan` (分岐・拡散) / `cross` (枝間に残る細い共有の糸) / `dissolve` (消滅)。`label` 任意。
 5. 決定論的レイアウト。`layer` (縦=論理段) と `col` (横) を手で置く。背骨 + 分岐/合流で、force 配置の毛玉を避ける。同層の水平エッジは避ける。
-6. `maps/<slug>-dag.json` を書く → `subject-dag-validate <slug>` で検査 → `subject-dag-render <slug>` で HTML 生成 (`maps/_index.md` も自動更新)。一覧 `maps/_index.md` のリンクから外部ブラウザで開く。
+6. `maps/<slug>.json` を書く → `subject-dag-validate <slug>` で検査 → `subject-dag-render <slug>` で HTML 生成 (`maps/_index.md` も自動更新)。一覧 `maps/_index.md` のリンクから外部ブラウザで開く。

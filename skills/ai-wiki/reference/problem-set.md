@@ -2,6 +2,8 @@
 
 Generate source-grounded problem artifacts from ai-wiki narratives, immutable sources, verified derivation spines, and optional homework/exam exemplars. This layer owns questions, answer keys, rubrics, coverage, and minimal-diff revision. It does not own cards, interactive discovery, learner state, sessions, or spaced repetition.
 
+節: Route / Build from evidence / Foundation profile / Application profile / Answers and rubrics / Existing-set revision / File contract。
+
 ## Route
 
 - `foundation`: individual concepts and short dependency chains; advanced topics may still be foundation problems.

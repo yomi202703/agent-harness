@@ -1,15 +1,8 @@
 # Shapes and images in the artifact
 
-Every drawing reaches the artifact. There is no "has drawings" flag to act on,
-because there is no path where a drawing is silently absent: the count gate
-compares the number of `pic` / `sp` / `cxnSp` / `grpSp` elements in the original
-against the number of records written, and reports the pair in `counts` on
-stdout.
+Every drawing reaches the artifact. There is no "has drawings" flag to act on, because there is no path where a drawing is silently absent: the count gate compares the number of `pic` / `sp` / `cxnSp` / `grpSp` elements in the original against the number of records written, and reports the pair in `counts` on stdout.
 
-This is the difference from the previous Python converter, which annotated only
-shapes carrying text. Measured on 28 business workbooks: it placed 35 of 484.
-The other 449 are ellipses over fields, arrows between boxes, pasted screenshots
-spanning empty cells. Their meaning is where they sit, not what they say.
+Shapes without text are placed too: ellipses over fields, arrows between boxes, pasted screenshots spanning empty cells. Their meaning is where they sit, not what they say, so a converter that annotates only text-carrying shapes loses most of them.
 
 ## What a note looks like
 
@@ -31,8 +24,7 @@ On the cell a drawing covers:
   the content there rather than decoration over data.
 - rotation, flip, shape text and connector endpoints appear when present.
 
-A drawing whose anchor does not resolve to a finite rectangle is listed at the
-end of the sheet as 位置不明 rather than given a plausible range.
+A drawing whose anchor does not resolve to a finite rectangle is listed at the end of the sheet as 位置不明 rather than given a plausible range.
 
 ## sidecar.json
 
@@ -42,26 +34,15 @@ The notes are rendered from `sidecar.json`, which holds the geometry itself:
 sheets: { "<sheet name>": { items: [...], relations: {...} } }
 ```
 
-Each item carries `id`, `kind`, `coverage` (A1 range), `rect` (points), `z`
-(document order), `coversEmptyCells`, and optionally `groupId`, `mediaId`,
-`mediaPath`, `desc`, `text`, `rotation`, `flip`, `connection`,
-`geometryUnavailable`.
+Each item carries `id`, `kind`, `coverage` (A1 range), `rect` (points), `z` (document order), `coversEmptyCells`, and optionally `groupId`, `mediaId`, `mediaPath`, `desc`, `text`, `rotation`, `flip`, `connection`, `geometryUnavailable`.
 
-`relations` carries three lists of ids: `sameBand` (groups sharing rows, ordered
-left to right), `overlaps` (pairs, stable order), `contains` (`[outer, inner]`).
+`relations` carries three lists of ids: `sameBand` (groups sharing rows, ordered left to right), `overlaps` (pairs, stable order), `contains` (`[outer, inner]`).
 
-Read the sidecar when you need the relationship between drawings rather than the
-drawings themselves: which arrow connects which two boxes, which label sits
-inside which frame, which of three pictures is the middle one.
+Read the sidecar when you need the relationship between drawings rather than the drawings themselves: which arrow connects which two boxes, which label sits inside which frame, which of three pictures is the middle one.
 
 ## Groups
 
-A group's children are placed inside the group's box, as a fraction of the
-group's `chOff` / `chExt` child coordinate space. They do not inherit the
-group's rectangle: that would stack every child on the group and give them all
-its covered range. Group membership is kept in `groupId`, and the group itself is
-excluded from overlap and containment relations, since a container overlapping
-its own children says nothing.
+A group's children are placed inside the group's box, as a fraction of the group's `chOff` / `chExt` child coordinate space. They do not inherit the group's rectangle: that would stack every child on the group and give them all its covered range. Group membership is kept in `groupId`, and the group itself is excluded from overlap and containment relations, since a container overlapping its own children says nothing.
 
 ## Edge cases
 

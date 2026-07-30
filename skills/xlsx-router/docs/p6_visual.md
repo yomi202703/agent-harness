@@ -1,16 +1,10 @@
 # Rendering a sheet to PNG
 
-The last resort, and rarer than it used to be. Reach for it only when the
-meaning of a sheet lives in a layout that no annotation conveys.
+The last resort. Reach for it only when the meaning of a sheet lives in a layout that no annotation conveys.
 
 ## When it is warranted
 
-The artifact already carries, for every drawing, the cell range it covers, its
-left-to-right order within a band of drawings sharing the same rows, whether the
-cells underneath are empty, its rotation and flip, its text when it has any, and
-its connector endpoints when it has them. `sidecar.json` carries the overlap and
-containment relations behind those notes. Most of what a picture of the sheet
-used to be needed for is in there.
+The artifact already carries, for every drawing, the cell range it covers, its left-to-right order within a band of drawings sharing the same rows, whether the cells underneath are empty, its rotation and flip, its text when it has any, and its connector endpoints when it has them. `sidecar.json` carries the overlap and containment relations behind those notes. Most of what a picture of the sheet would show is already in there.
 
 What is left:
 
@@ -61,11 +55,6 @@ Two modes:
 - LibreOffice sometimes leaves background `soffice` processes. If conversions
   start failing, `pkill soffice`.
 
-## Why per-sheet mode edits the zip directly (do NOT change)
+## Why per-sheet mode edits the zip directly (do not change)
 
-`_single_sheet_xlsx` rebuilds the per-sheet xlsx by rewriting `xl/workbook.xml`
-through `zipfile`. It deliberately does not use `openpyxl.load_workbook().save()`,
-because openpyxl discards shapes, text boxes and grouped drawings on save
-("DrawingML support is incomplete and limited to charts and images only"). That
-is exactly the content this tier exists to show. If you refactor it, verify with
-a roundtrip: the shape count before and after must match.
+`_single_sheet_xlsx` rebuilds the per-sheet xlsx by rewriting `xl/workbook.xml` through `zipfile`. It deliberately does not use `openpyxl.load_workbook().save()`, because openpyxl discards shapes, text boxes and grouped drawings on save ("DrawingML support is incomplete and limited to charts and images only"). That is exactly the content this tier exists to show. If you refactor it, verify with a roundtrip: the shape count before and after must match.

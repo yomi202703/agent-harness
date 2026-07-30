@@ -12,16 +12,9 @@ description: >-
 
 # search-methods
 
-You issue windows and decide admission. You do not search and you do not judge
-a mechanism yourself. Every execution body is grok, pinned to `grok-4.5` at
-effort `high`, launched through `scripts/worker.py` as
-`run_worker(prompt, schema, label, model='grok-4.5', effort='high',
-max_turns=25, timeout=900, runner=None)`.
+You issue windows and decide admission. You do not search and you do not judge a mechanism yourself. Every execution body is grok, pinned to `grok-4.5` at effort `high`, launched through `scripts/worker.py` as `run_worker(prompt, schema, label, model='grok-4.5', effort='high', max_turns=25, timeout=900, runner=None)`.
 
-Scripts live under this skill's `scripts/` directory. Import them with that
-directory on `sys.path`, or invoke the audit CLI as shown below. The ledger root
-is a directory you pass to `Ledger(root)`; a run that uses a relative
-`ledger/` path resolves it from the process working directory.
+Scripts live under this skill's `scripts/` directory. Import them with that directory on `sys.path`, or invoke the audit CLI as shown below. The ledger root is a directory you pass to `Ledger(root)`; a run that uses a relative `ledger/` path resolves it from the process working directory.
 
 ## Hard rules
 
@@ -44,10 +37,7 @@ is a directory you pass to `Ledger(root)`; a run that uses a relative
 
 ## Windows
 
-Windows are calendar months, labelled `YYYY-MM`. The newest window is the
-CURRENT month up to today, not the last closed month. Walking back from the last
-closed month would leave everything since the first of this month unswept until
-the month ends.
+Windows are calendar months, labelled `YYYY-MM`. The newest window is the current month up to today, not the last closed month. Walking back from the last closed month would leave everything since the first of this month unswept until the month ends.
 
 `state` and `date_complete` are separate axes:
 
@@ -58,30 +48,17 @@ the month ends.
   month with `date_complete=False`. Open a month that has already ended with
   `date_complete=True`.
 
-A current-month window is re-walked once the month ends.
-`window.stale_windows(led, generation, today)` returns the folded closed windows
-of that generation whose `date_complete` is still false and whose month is past
-relative to `today` (`YYYY-MM-DD`). Re-walk those before treating the generation
-as fully swept. Re-closing is intentional: a re-walk that finds nothing new
-records zero new mechanisms because they are already in the ledger, and that
-zero still counts toward the dry streak.
+A current-month window is re-walked once the month ends. `window.stale_windows(led, generation, today)` returns the folded closed windows of that generation whose `date_complete` is still false and whose month is past relative to `today` (`YYYY-MM-DD`). Re-walk those before treating the generation as fully swept. Re-closing is intentional: a re-walk that finds nothing new records zero new mechanisms because they are already in the ledger, and that zero still counts toward the dry streak.
 
 ## Resume
 
-Read the window ledger via `led.latest("window")` (file: `window.jsonl` under
-the ledger root). The run resumes after the last window whose folded state is
-`complete`. Discard and re-walk any `partial` window: its sightings are already
-in the ledger and its mechanisms will be re-merged, which is why the merge stage
-is idempotent on identical sightings. Also re-walk every window returned by
-`stale_windows(led, generation, today)`.
+Read the window ledger via `led.latest("window")` (file: `window.jsonl` under the ledger root). The run resumes after the last window whose folded state is `complete`. Discard and re-walk any `partial` window: its sightings are already in the ledger and its mechanisms will be re-merged, which is why the merge stage is idempotent on identical sightings. Also re-walk every window returned by `stale_windows(led, generation, today)`.
 
 ## One window
 
-Surfaces are the section names in `reference/surfaces.md`: `git`, `x`, and
-`paper`. Pass each section body as `instructions`.
+Surfaces are the section names in `reference/surfaces.md`: `git`, `x`, and `paper`. Pass each section body as `instructions`.
 
-The end-to-end driver for one window is `scripts/run_window.py`. From the skill
-directory (or with paths adjusted):
+The end-to-end driver for one window is `scripts/run_window.py`. From the skill directory (or with paths adjusted):
 
 ```
 python3 scripts/run_window.py --ledger <dir> --generation 1 --window YYYY-MM \
@@ -89,16 +66,7 @@ python3 scripts/run_window.py --ledger <dir> --generation 1 --window YYYY-MM \
     [--restart] [--dry-run]
 ```
 
-It opens the window, acquires each surface (re-launching a failed worker or an
-empty observation up to `--attempts` times; a surface completes as empty only
-when emptiness is corroborated across attempts), merges accepted sightings,
-closes the window, and runs the audit. A re-walk of a partial window resumes
-rather than restarts: a surface whose last attempt in the folded prior window
-record is complete is not re-acquired; its query counts are carried forward and
-its already-stored sightings are recovered from the ledger. `--restart` forces a
-full re-acquire and will duplicate sightings for surfaces that already completed.
-A stage that raises closes the window as `partial` with the exception in the
-note, then re-raises, rather than leaving the window open.
+It opens the window, acquires each surface (re-launching a failed worker or an empty observation up to `--attempts` times; a surface completes as empty only when emptiness is corroborated across attempts), merges accepted sightings, closes the window, and runs the audit. A re-walk of a partial window resumes rather than restarts: a surface whose last attempt in the folded prior window record is complete is not re-acquired; its query counts are carried forward and its already-stored sightings are recovered from the ledger. `--restart` forces a full re-acquire and will duplicate sightings for surfaces that already completed. A stage that raises closes the window as `partial` with the exception in the note, then re-raises, rather than leaving the window open.
 
 The sequence the driver runs, if you call the pieces by hand:
 
@@ -111,8 +79,8 @@ The sequence the driver runs, if you call the pieces by hand:
    not the window's).
 3. `merge_sightings(led, generation, window, sightings, runner=None,
    panel_runner=None, chunk_size=20)` over the accepted sightings from this
-   window. It processes the batch in chunks (default 20) because a pilot run
-   with 121 sightings in one call lost 76 decisions. It raises (it does not
+   window. It processes the batch in chunks (default 20): a
+   worker handed a large batch in one call silently drops decisions. It raises (it does not
    return quietly) when a decision is missing, duplicated, names a sighting that
    was not passed in, or has a malformed element (missing required field or not
    an object), and when the merge worker itself fails.
@@ -133,19 +101,9 @@ The sequence the driver runs, if you call the pieces by hand:
 
 ## One generation
 
-Walk windows newest to oldest (current month first, then prior `YYYY-MM` labels)
-until `generation_closable(led, generation, k)` returns `(True, reason)`. K
-comes from the pilot measurement in `_dev/decisions.md`; it is not a constant
-you may pick. `dry_streak(led, generation)` is the count behind that check;
-only trailing `complete` windows with `new_mechanisms == 0` count, and undug
-contradictions block close even when the streak is long enough.
-Run the audit and treat `fail` as blocking before a generation is closed: the
-window walk writes `complete` before the audit runs, so a generation close that
-skips the audit can count windows the audit would reject.
+Walk windows newest to oldest (current month first, then prior `YYYY-MM` labels) until `generation_closable(led, generation, k)` returns `(True, reason)`. K comes from the pilot measurement recorded in the repo's `docs/decisions/`; it is not a constant you may pick. `dry_streak(led, generation)` is the count behind that check; only trailing `complete` windows with `new_mechanisms == 0` count, and undug contradictions block close even when the streak is long enough. Run the audit and treat `fail` as blocking before a generation is closed: the window walk writes `complete` before the audit runs, so a generation close that skips the audit can count windows the audit would reject.
 
-How far back to walk is your decision, not the owner's. Record the reason for
-walking further in the window record's `note` field on close, so the judgment
-sits in the ledger rather than beside it.
+How far back to walk is your decision, not the owner's. Record the reason for walking further in the window record's `note` field on close, so the judgment sits in the ledger rather than beside it.
 
 At the generation boundary, in this order:
 
@@ -161,18 +119,10 @@ At the generation boundary, in this order:
 
 ## The panel and the second-vendor slot
 
-`convene(subject, lenses=('attest', 'refute', 'primacy', 'scope'), runner=None,
-max_workers=6)` runs one independent grok process per lens.
-`merge_allowed(verdicts)` returns `(allowed: bool, why: str)`.
+`convene(subject, lenses=('attest', 'refute', 'primacy', 'scope'), runner=None, max_workers=6)` runs one independent grok process per lens. `merge_allowed(verdicts)` returns `(allowed: bool, why: str)`.
 
-When a panel is unanimous, dispatch one claude subagent over the same subject
-before recording the merge. Unanimity among four members of one model family is
-the case with the least independence, and it is the only place claude appears in
-this runtime. Supply that check through `panel_runner` (or refuse the fold when
-claude dissents); do not let same-family unanimity alone write the fold.
+When a panel is unanimous, dispatch one claude subagent over the same subject before recording the merge. Unanimity among four members of one model family is the case with the least independence, and it is the only place claude appears in this runtime. Supply that check through `panel_runner` (or refuse the fold when claude dissents); do not let same-family unanimity alone write the fold.
 
 ## Anti-triggers
 
-An information want ("find me papers on X") is not this skill. That is
-right-research. Applying the corpus to the existing skills is a separate cycle
-and a separate spec.
+An information want ("find me papers on X") is not this skill. That is right-research. Applying the corpus to the existing skills is a separate cycle and a separate spec.

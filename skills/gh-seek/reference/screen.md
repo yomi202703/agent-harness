@@ -1,33 +1,18 @@
 # The deep screen: three tiers before you read anything else
 
-This file is the authoritative home of the deep screen: the tiers, the
-verdict semantics, and the malicious-verdict deliverable live here.
-`scripts/screen.py` automates tier-1 evidence collection so the reading
-agent is not doing the payload/lifecycle/grep walk by hand every time.
-(Port lineage and its dates live in the decisions ledgers, not here.)
+This file is the authoritative home of the deep screen: the tiers, the verdict semantics, and the malicious-verdict deliverable live here. `scripts/screen.py` automates tier-1 evidence collection so the reading agent is not doing the payload/lifecycle/grep walk by hand every time.
 
-## Why this exists
+Sections: the three tiers and what each one can see; verdict semantics (MALICIOUS / SUSPECT / CLEAR) and the rejection brief; `screen.py`'s interface for tier-1 evidence; what the agent still has to do by hand.
 
-A candidate repo is untrusted code. It reached you because gh-seek's
-discovery and vet stages pointed at it, which is exactly the position an
-attacker wants an agent in. Screen before you read the candidate as a
-donor and before anything from its tree is ever executed, imported, or
-installed. This gate is mechanical: it runs on every candidate no matter
-how legitimate it looks, and "it has stars, a real README, a plausible
-purpose" is not a pass. The owner has cloned a malware repo once already.
-This screen is the mechanism that must never let that recur, so treat
-every rule below as load-bearing, not advisory.
+A candidate repo is untrusted code, and it reached you because discovery and vet pointed at it, which is exactly the position an attacker wants an agent in. Screen before you read the candidate as a donor and before anything from its tree is ever executed, imported, or installed. The gate is mechanical: it runs on every candidate no matter how legitimate it looks, and "it has stars, a real README, a plausible purpose" is not a pass. Every rule below is load-bearing, never advisory.
 
 ## Three tiers, not a checklist walked in order
 
-Tier 1 runs on every candidate. Tier 2 fires the instant tier 1 flags
-anything, before you analyze the flag itself. Tier 3 only weights the
-other two; it never decides anything on its own.
+Tier 1 runs on every candidate. Tier 2 fires the instant tier 1 flags anything, before you analyze the flag itself. Tier 3 only weights the other two; it never decides anything on its own.
 
 ### Tier 1: always, no candidate exempt
 
-These are the only checks that fire on ORIGINAL malware (not a copy of
-something else), so nothing substitutes for them:
+These are the only checks that fire on original malware (not a copy of something else), so nothing substitutes for them:
 
 1. Payload inventory. List every non-source artifact in the tree, then
    ask what a candidate of this stated purpose needs a compiled binary,
@@ -56,24 +41,16 @@ something else), so nothing substitutes for them:
    `powershell`, `RunAs`, `WindowStyle Hidden`, any shell piped from a
    download) even where no single substring match fires.
 
-Tier 1 fires broadly by design. A real repo can trip the payload or grep
-checks for benign reasons (a `dist/*.min.js` build artifact, a test
-fixture that happens to contain a substring). A tier-1 flag is not a
-verdict; it is what makes tier 2 mandatory. Do not wave a flag away
-because it looks explainable -- resolve it via tier 2, on the record.
+Tier 1 fires broadly by design. A real repo can trip the payload or grep checks for benign reasons (a `dist/*.min.js` build artifact, a test fixture that happens to contain a substring). A tier-1 flag is not a verdict; it is what makes tier 2 mandatory. Do not wave a flag away because it looks explainable -- resolve it via tier 2, on the record.
 
 ### Tier 2: lineage. Run it before analyzing the flag itself
 
-The moment tier 1 flags anything, run lineage BEFORE you analyze the flag
-in isolation. Lineage is not a detector, it is an analysis reducer: it
-turns "is this whole tree hostile" into "read the diff this copy added",
-and turns a suspicion into a fact about who added what. Reaching for it
-early is what makes the rest of the screen cheap.
+The moment tier 1 flags anything, run lineage before you analyze the flag in isolation. Lineage is not a detector, it is an analysis reducer: it turns "is this whole tree hostile" into "read the diff this copy added", and turns a suspicion into a fact about who added what. Reaching for it early is what makes the rest of the screen cheap.
 
 - Does the candidate's claimed identity (`package.json`
   `repository`/`name`, LICENSE holder, README links) match where you
   actually fetched it? On a mismatch, fetch the real upstream and diff.
-  Additions the upstream lacks ARE the attack surface; read that diff,
+  Additions the upstream lacks are the attack surface; read that diff,
   not the tree.
 - Direction is not given by age or endorsement count. Do not assume the
   older or better-starred side is authentic: a legitimate project may
@@ -82,25 +59,21 @@ early is what makes the rest of the screen cheap.
   build the code incrementally, and which side received it in bulk. A
   tree whose entire content arrived in one upload commit is the copy,
   whatever the dates say.
-- A candidate with no upstream is NOT thereby cleared. Lineage catches
+- A candidate with no upstream is not thereby cleared. Lineage catches
   impersonation, which is one subtype of attack; against original
   malware it is silent. "No upstream found" resolves nothing and never
   converts a tier-1 flag into a pass.
 
 ### Tier 3: distribution shape. Weights, never decides
 
-Target age against endorsement count, bulk-drop history, author identity.
-Inorganic popularity on a young target is a distribution boost, not a
-recommendation. This tier weights the other two and decides nothing on
-its own -- a clean tier-3 shape never overrides a tier-1/tier-2 finding.
+Target age against endorsement count, bulk-drop history, author identity. Inorganic popularity on a young target is a distribution boost, not a recommendation. This tier weights the other two and decides nothing on its own -- a clean tier-3 shape never overrides a tier-1/tier-2 finding.
 
 ## Verdict semantics
 
-Record a verdict before treating the candidate as anything other than
-untrusted bytes:
+Record a verdict before treating the candidate as anything other than untrusted bytes:
 
 - MALICIOUS -- any concealed execution path, or a payload the stated
-  purpose cannot justify. STOP. Read no further as a donor, dispatch no
+  purpose cannot justify. Stop. Read no further as a donor, dispatch no
   lanes, execute nothing, ever. The deliverable becomes a rejection brief
   (what it impersonates, the chain, the artifact evidence, path/line and
   hashes) and an immediate report to the owner -- not a note buried
@@ -112,20 +85,11 @@ untrusted bytes:
   the tree runs, imports, or installs while the verdict sits at SUSPECT.
 - CLEAR -- proceed.
 
-A CLEAR verdict licenses reading the tree as a candidate. It does not
-license running it. `git clone` of a candidate repo is forbidden in every
-gh-seek task regardless of verdict (a standing hard line, restated in
-SKILL.md); tarball inspection stays read-only evidence collection, full
-stop.
+A CLEAR verdict licenses reading the tree as a candidate. It does not license running it. `git clone` of a candidate repo is forbidden in every gh-seek task regardless of verdict (a standing hard line, restated in SKILL.md); tarball inspection stays read-only evidence collection, full stop.
 
 ## screen.py: automating tier-1 evidence collection
 
-`scripts/screen.py` collects tier-1 evidence mechanically so the reading
-agent starts from flagged facts instead of a blank tree walk. It never
-assigns MALICIOUS/SUSPECT/CLEAR -- that verdict is the reading agent's
-call, made from `flags.json` plus a look at the tree itself, exactly as
-tier 2/tier 3 above describe. The script's job ends at evidence; the
-ruling is always a human-legible judgment, never a script exit code.
+`scripts/screen.py` collects tier-1 evidence mechanically so the reading agent starts from flagged facts instead of a blank tree walk. It never assigns MALICIOUS/SUSPECT/CLEAR -- that verdict is the reading agent's call, made from `flags.json` plus a look at the tree itself, exactly as tier 2/tier 3 above describe. The script's job ends at evidence; the ruling is always a human-legible judgment, never a script exit code.
 
 Safety invariants (absolute, not configurable by a flag):
 
@@ -137,7 +101,7 @@ Safety invariants (absolute, not configurable by a flag):
   member (including symlink/hardlink targets) -- belt and suspenders, not
   either alone.
 - Any member whose path would resolve outside the destination directory
-  is refused and the WHOLE tarball extraction is aborted, not just that
+  is refused and the whole tarball extraction is aborted, not just that
   member.
 - Extraction is capped at 20000 members and 200MB of uncompressed
   content. A tarball that trips either cap is refused with a clear error
@@ -197,8 +161,7 @@ What `flags` covers, mapped to the tier-1 checks above:
 
 ## What the agent still has to do
 
-`flags.json` plus a look at the extracted tree is tier-1 evidence, not a
-ruling. The reading agent:
+`flags.json` plus a look at the extracted tree is tier-1 evidence, not a ruling. The reading agent:
 
 1. Reads `flags.json`. Any non-empty list means tier 1 flagged something
    -- go straight to tier 2 (lineage) before forming an opinion about
@@ -210,7 +173,4 @@ ruling. The reading agent:
 4. On MALICIOUS: stops immediately, writes the rejection brief, and
    reports to the owner without waiting for a batch summary.
 
-An all-empty `flags.json` is still read by a human eye against the tree
-before a CLEAR verdict is recorded -- tier 1 is necessary, not
-sufficient; it cannot see a tier-2 impersonation or a tier-3 distribution
-anomaly on its own.
+An all-empty `flags.json` is still read by a human eye against the tree before a CLEAR verdict is recorded -- tier 1 is necessary, not sufficient; it cannot see a tier-2 impersonation or a tier-3 distribution anomaly on its own.

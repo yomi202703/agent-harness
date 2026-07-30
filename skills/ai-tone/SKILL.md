@@ -11,9 +11,7 @@ description: >-
 
 # ai-tone
 
-人に見せる成果物の日本語から AI 臭を減らす。捕獲と採点までを担い、検出器は作らない。
-
-設計と根拠は `_dev/plan/ai-tone-design.md`(agent-harness)、判断の台帳は `_dev/decisions.md`。
+人に見せる成果物の日本語について、owner の手直しを捕獲し、house 辞書をそれで採点する。検出器は作らない。
 
 正解データは owner の手直しそのものである。他人が作った禁止語リストを持ち込まない。
 
@@ -38,13 +36,26 @@ description: >-
 
 ## 手順
 
+手順1と2は 1 コマンドで走る。vault の作成もここに含む。
+
+    python3 scripts/run.py start <artifact>
+
+この skill は「使いながら気に入らない所を見つける」形で育てると決めた。走らせるのに
+コマンド 4 本とパス 3 本の組み立てが要ると、規則の良し悪しではなく摩擦の方が先に
+loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだけで、規則も閾値も
+持たない ── 手で走らせた時と結果が変わらないことが、この層を置いてよい条件である。
+
+以下は各段の中身。手で走らせる時はこちらを使う。
+
 ### 1. 生成直後に控える
 
 成果物ができた時点、owner が直し始める前に控える。
 
     python3 scripts/extract.py run <artifact> --out <vault>/before.json
 
-被覆率が床(0.80)を割ったら止まる。owner に被覆率を報告し、比較に進まない。取り出せていない本文がある状態で指摘 0 件を出すと、綺麗なのか見ていないのかが区別できなくなる。
+`--out` は必須で、置き場は `<vault>` にする。ここを省くと後の手順が全部死ぬ。控えの実体が無ければ台帳には指摘の件数しか残らず、その対は永久に採れない。控えは手順4まで消さない。成果物は owner の手が入る前に上書きされることがある。
+
+被覆率が床(0.80)を割ったら止まる。owner に被覆率を報告し、比較に進まない。取り出せていない本文がある状態で指摘 0 件を出すと、綺麗なのか見ていないのかが区別できなくなる。床を割った時は控えも書かれない。
 
 ### 2. 出す直前に指摘を出す
 
@@ -64,6 +75,8 @@ description: >-
     python3 scripts/pair.py run <vault>/before.json <vault>/after.json --out <vault>/pairs.json
     python3 scripts/score.py run --flags <vault>/flags.json --pairs <vault>/pairs.json \
         --artifact <artifact> --captured-at <YYYY-MM-DD> --coverage <被覆率>
+
+試し走行と実演では `--dry-run` を付ける。3 列は出るが辞書に書かない。辞書は証拠しか持たない ── 合成の対が入ると、後から証拠と区別できなくなる。2026-07-30 に実演の対が実際に `~/.claude/tone-dict/` へ入り、手で消した。`--dest` とは同時に指定できない。
 
 3 列が出る。
 
@@ -111,9 +124,35 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
       bash <agent-harness>/skills/leak-check/leak_scan.sh ~/.claude/tone-dict/*.json
 
+## 問題を残す
+
+owner がこの skill 自体の問題・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。使っていて私が見つけた問題も同じ台帳に入れるが、`--raised-by claude` で欄を分ける ── 自分の言葉を owner の言葉として置くと、`quote` の意味が壊れる。
+
+    python3 scripts/problem.py add --context <どこで出たか> --quote <言い出した側の言葉そのまま> \
+        --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと> \
+        [--raised-by owner|claude]
+    python3 scripts/problem.py list                                   # 開いているものを読む
+    python3 scripts/problem.py close <id> --as fixed --ref <根拠>       # 閉じる
+
+不満ではなく問題として扱う。不満は閉じる条件を持たないが、問題は持つ。だから `--expected` は「どうなれば閉じられるか」を書き、`close` は必ず `--ref` を要求する ── 何を見れば閉じてよいと分かるのかを指させないものは、まだ閉じられない。
+
+壊れているものと、そうしたいという意見の両方がここに入る。控える時に「問題か意見か」は聞かない ── 出た瞬間には本人にも分からないことがあり、その時点で型を要求すると推測で埋まる。判断は閉じ方の語に持たせる。
+
+    fixed          直した(壊れていたもの)
+    adopted        採った(意見)
+    declined       採らなかった(意見)
+    not-a-problem  そもそも壊れていなかった
+
+台帳は `_dev/problems.jsonl`、追記のみ。閉じる時も既存行を書き換えず close の行を足すので、いつ閉じたかが残り、元の主張は原文のまま残る。4 欄は必須で、埋まらなければ owner に聞く。出所・閉条件・未知は問題が出た瞬間にしか正確に採れず、後から読む側には復元できない。`--quote` は要約しない ── 「なんとも言えん」と「これは違う」は別の状態で、前者を後者に均すと、迷っていたという事実が消える。
+
+一番踏みやすいのは、問題に答えてしまって控え忘れることである。反論には情報があるので黙る必要は無いが、順番が逆になると会話の終了で問題だけが消える。
+
+    NG: 指摘に対して反論と代案を書き、質問を返す。控えは残らない。
+    OK: 先に problem.py add で控え、それから反論なり質問なりをする。
+
 ## 対照試験
 
-`tests/`(36 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(68 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 
@@ -132,3 +171,8 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 - owner の代わりに成果物を書き換えない。指摘して終わる。
 - 承認されていない pair を辞書として使わない。
 - 実証済みでない規則を `rules.py` に足さない。足す時は根拠を `_dev/decisions.md` に書く。
+
+一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると owner の手直しが観測できなくなり、この skill の正解データが消える。
+
+    NG: flags.json を見て `~/Downloads/報告書.md` の該当箇所を書き換え、直った版を渡す。
+    OK: flags.json の該当行を owner に見せ、owner が直した結果を after.json として控える。

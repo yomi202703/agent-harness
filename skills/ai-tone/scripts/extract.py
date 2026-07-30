@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ai-tone の取り出し層: 成果物から比較可能な文の列を作り、被覆率を測る。
 
-    extract.py run <file> [--out units.json] [--min-coverage 0.80]
+    extract.py run <file> --out units.json [--min-coverage 0.80]
 
 取り出しは 4 経路。markdown はそのまま、HTML は本文・属性・script 内の
 文字列リテラルの 3 つ。JS 経路が要るのは実測による: あるクライアント資料は
@@ -18,6 +18,14 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 MIN_COVERAGE = 0.80
+
+# unit の kind 語彙。取り出し層が出しうる種類はここが唯一の定義で、
+# `rules.py` の ALL_KINDS はこれを取り込む。両方が独立に同じ 4 語を
+# 持っていた頃、5 つ目を足すと辞書側が追従せず、「全 kind に効く」と
+# 宣言した規則がその kind を素通りする経路があった(指摘漏れは 0 件と
+# 同じ見え方をするので、綺麗なのかと区別がつかない)。
+# `_collect` がここに無い kind を拒むので、宣言せずに足すことはできない。
+KINDS = ("md", "html-body", "html-attr", "js-string")
 
 KANA_RE = re.compile(r"[ぁ-んァ-ヶ]")
 JA_RE = re.compile(r"[ぁ-んァ-ヶ一-龥]")
@@ -116,6 +124,11 @@ def _collect(texts, kind, seen, units, tally):
     数えるのは畳む前。畳んだ後で数えると、同じ値を何百回も繰り返す
     データ表が取りこぼしに見える(実測: 実データで 0.606 が 0.140 に落ちた)。
     """
+    if kind not in KINDS:
+        raise ValueError(
+            "unknown kind %r. KINDS に足してから使う ── "
+            "宣言していない kind は rules.py の ALL_KINDS にも入らず、"
+            "その経路だけ規則が当たらないまま 0 件になる" % (kind,))
     segs = []
     for t in texts:
         segs.extend(segments(t))
@@ -194,12 +207,11 @@ def cmd_run(args):
               "  JS で DOM を組み立てる mock 資料は既知の射程外。",
               file=sys.stderr)
         return 2
-    if args.out:
-        Path(args.out).write_text(
-            json.dumps({"source": str(path), "coverage": got["coverage"],
-                        "units": got["units"]},
-                       ensure_ascii=False, indent=1), encoding="utf-8")
-        print("wrote    : %s" % args.out)
+    Path(args.out).write_text(
+        json.dumps({"source": str(path), "coverage": got["coverage"],
+                    "units": got["units"]},
+                   ensure_ascii=False, indent=1), encoding="utf-8")
+    print("wrote    : %s" % args.out)
     return 0
 
 
@@ -208,7 +220,10 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="extract units and check coverage")
     r.add_argument("file")
-    r.add_argument("--out", default=None)
+    r.add_argument("--out", required=True,
+                   help="unit 列の置き場。既定値は置かず、省略も許さない ── "
+                        "控えずに走らせると、台帳に数だけ残って突き合わせる"
+                        "実体が消える(2026-07-30 に第1対をこれで失った)")
     r.add_argument("--min-coverage", type=float, default=MIN_COVERAGE,
                    dest="min_coverage")
     r.set_defaults(func=cmd_run)

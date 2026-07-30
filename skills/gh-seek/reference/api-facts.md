@@ -1,9 +1,14 @@
 # GitHub API facts (measured)
 
-Every number here was printed by scripts/probe.py or scripts/vet_ab.py on the
-date given. A constant in vet.py or gh-pulse fetch.py that does not appear
-here with its measurement does not exist. Re-run the probes before moving a
-constant; do not move one from memory.
+Every number here was printed by scripts/probe.py or scripts/vet_ab.py on the date given. A constant in vet.py or gh-pulse fetch.py that does not appear here with its measurement does not exist. Re-run the probes before moving a constant; do not move one from memory. The measurement date on each section is load-bearing: it is how you judge whether a number is still true of the live API.
+
+Sections:
+
+- rate limits, search saturation, sort stability, partition additivity, field inventory: what the search API can and cannot deliver in one sweep.
+- per-repo deep calls, graphql batch cost: what an extra field costs per repo.
+- measured filter constants: the A/B sweep behind every `vet.py` threshold, one subsection per signal, ending in the deployed `measured-gate` block.
+- discovery floor: gh-pulse's `stars:>=FLOOR` constant, homed here as the shared measured-facts file.
+- repository search excludes forks by default: why the lineage fold is usually a no-op.
 
 Source run: `python3 skills/gh-seek/scripts/probe.py run --out skills/gh-seek/_dev/measure/probes.json --window-days 7`, ran_at 2026-07-23T03:34:48 (probes.json field `ran_at`), measurement window 2026-07-15..2026-07-21 (probes.json field `window`). Every number below comes from this one run.
 
@@ -72,23 +77,11 @@ The starred_at 404 was re-verified by hand (outside probe.py, not itself a probe
 Consequence: batching 3 repos plus their owner createdAt and commit-history totalCount into a single GraphQL query costs only 1 point, versus a minimum of 3+ separate REST calls (repo, owner, commits-Link-header) at 1 core-rate-limit unit each for the equivalent data. Owner createdAt does batch successfully inside the same query (no separate per-owner call needed when using GraphQL). This is a strong argument for doing per-repo deep enrichment via GraphQL batches rather than per-repo REST calls once search-item fields are exhausted.
 
 
-## measured filter constants (measure: vet_ab.py, 2026-07-23; re-measured 2026-07-23 for Task 4.5, fix-round-1 2026-07-23)
+## measured filter constants (measure: vet_ab.py, 2026-07-23)
 
-Source run: `python3 skills/gh-seek/scripts/vet_ab.py extract` (ab-signals.json,
-extracted_at 2026-07-23T08:56:04), then `python3 skills/gh-seek/scripts/vet_ab.py
-evaluate ab-signals.json`. Benchmark: skills/gh-seek/_dev/measure/bench.json,
-good=75 (all live), bad=86 (31 live, 55 gone). Every raw API response is cached
-under skills/gh-seek/_dev/measure/ab-cache/, keyed by URL path, so re-running
-extract cost zero new API calls for the 50 good + 64 bad rows already cached
-from the first Task 4 run; only the Task 4.5 additions needed fresh calls, and
-gone-status rows cost zero calls regardless (extract_gone_row never touches
-the network). Fix-round-1 (this section) changed no extraction and no
-ab-signals.json data -- only `vet_ab.py`'s sweep/selection code changed, so
-this is the same cached signal vectors, re-swept.
+Source run: `python3 skills/gh-seek/scripts/vet_ab.py extract` (ab-signals.json, extracted_at 2026-07-23T08:56:04), then `python3 skills/gh-seek/scripts/vet_ab.py evaluate ab-signals.json`. Benchmark: skills/gh-seek/_dev/measure/bench.json, good=75 (all live), bad=86 (31 live, 55 gone). Every raw API response is cached under skills/gh-seek/_dev/measure/ab-cache/, keyed by URL path, so re-running extract costs no new API calls for rows already cached, and gone-status rows cost zero calls regardless (extract_gone_row never touches the network). The sweep below runs over those cached signal vectors; changing `vet_ab.py`'s sweep or selection code does not re-extract.
 
-Task 4.5 addition (owner-directed, motivated by a real incident -- see
-_dev/decisions.md): two new cohorts, selectable by a `why` prefix and enforced
-by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):
+Two owner-directed cohorts, selectable by a `why` prefix and enforced by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):
 
 - "bought-star" bad cohort (bench.py `BOUGHT_STAR_MIN=15`, delivered 22: 13
   live + 9 gone): repos with independently documented fake/bought stars, drawn
@@ -100,31 +93,11 @@ by `bench.py check` (`BOUGHT_STAR_MIN`/`LOW_STAR_HONEST_MIN`):
   independent of any vet signal (paper/arXiv reference-implementation check,
   or GitHub-org identity of a real company). See _dev/decisions.md.
 
-Fix-round-1 (this section): the initial Task 4.5 re-measurement swept
-fork_ratio in only its original ">" direction and concluded fork_ratio scored
-zero recall on the bought-star cohort -- a misreading. fork_ratio =
-forks/stars; the owner's hypothesis (bought stars, near-zero forks, i.e. LOW
-fork_ratio) requires sweeping the "<=" direction too, and combining with a
-"stars high" condition, since a lone low-fork_ratio clause also flags every
-honest never-forked low-star repo. This section corrects that: fork_ratio
-and stars_per_day (the two signals whose suspicious direction is not a
-priori obvious once a bought-star cohort exists) are now swept in BOTH
-directions, and a new 2-signal AND-compound clause shape (`stars>=X AND
-fork_ratio<=Y`, and `stars_per_day>=X AND fork_ratio<=Y`) is pre-registered
-and grid-swept. The bad-recall>=0.85 / good-fpr<=0.05 targets and the
-conservative tie-break are UNCHANGED -- only the candidate space widened.
+fork_ratio = forks/stars, so the bought-star signature (bought stars, near-zero forks) is a low fork_ratio and needs the "<=" direction swept, combined with a "stars high" condition: a lone low-fork_ratio clause also flags every honest never-forked low-star repo. Sweep fork_ratio and stars_per_day in both directions, since their suspicious direction is not a priori obvious once a bought-star cohort exists, and grid-sweep the pre-registered 2-signal AND-compound shapes (`stars>=X AND fork_ratio<=Y`, `stars_per_day>=X AND fork_ratio<=Y`). The bad-recall>=0.85 / good-fpr<=0.05 targets and the conservative tie-break hold across every candidate.
 
-11 signals were extracted per repo: owner_age_days, repo_age_days, stars,
-stars_per_day, fork_ratio, contributors_leq, has_binary_release, commit_count,
-bulk_history, typosquat_distance, description_url_only. n_scorable per signal:
-75/75 on the good side for every signal (all good rows are live); on the bad
-side, 31/86 for every signal except typosquat_distance (86/86, name-only) --
-the 55 gone rows cannot be scored on anything else.
+11 signals were extracted per repo: owner_age_days, repo_age_days, stars, stars_per_day, fork_ratio, contributors_leq, has_binary_release, commit_count, bulk_history, typosquat_distance, description_url_only. n_scorable per signal: 75/75 on the good side for every signal (all good rows are live); on the bad side, 31/86 for every signal except typosquat_distance (86/86, name-only) -- the 55 gone rows cannot be scored on anything else.
 
-The full sweep (every observed threshold per signal AND, for fork_ratio and
-stars_per_day, both directions -- this block is regenerated verbatim by
-check_facts.py from ab-signals.json and diffed against what is committed
-here):
+The full sweep (every observed threshold per signal AND, for fork_ratio and stars_per_day, both directions -- this block is regenerated verbatim by check_facts.py from ab-signals.json and diffed against what is committed here):
 
 ```measured-sweep
 ### owner_age_days
@@ -929,20 +902,14 @@ op  value  bad_recall  good_fpr  n_scorable_bad  n_scorable_good
 ==  True         0.129       0.000     31              75
 ```
 
-Two-and-three-signal OR combinations of the strongest single-signal clauses
-(also regenerated and diffed by check_facts.py):
+Two-and-three-signal OR combinations of the strongest single-signal clauses (also regenerated and diffed by check_facts.py):
 
 ```measured-combinations
 ['stars', 'stars_per_day']: bad_recall=0.419 good_fpr=0.040 n_scorable_bad=31 n_scorable_good=75
 ['stars', 'stars_per_day', 'contributors_leq']: bad_recall=0.419 good_fpr=0.053 n_scorable_bad=31 n_scorable_good=75
 ```
 
-New: the stars-vs-fork_ratio AND-compound grid sweep (pre-registered
-this fix round, also regenerated and diffed by check_facts.py) -- a single
-clause of the shape `(primary_signal primary_op X) AND (secondary_signal
-secondary_op Y)`, grid-swept over every observed threshold pair, selected by
-the identical rule (meet the target and pick least-aggressive-on-both-legs;
-else max recall under the cap):
+New: the stars-vs-fork_ratio AND-compound grid sweep (pre-registered this fix round, also regenerated and diffed by check_facts.py) -- a single clause of the shape `(primary_signal primary_op X) AND (secondary_signal secondary_op Y)`, grid-swept over every observed threshold pair, selected by the identical rule (meet the target and pick least-aggressive-on-both-legs; else max recall under the cap):
 
 ```measured-and-combo
 ### stars>=X_AND_fork_ratio<=Y
@@ -952,109 +919,25 @@ winner: stars >= 22 AND fork_ratio <= 0.027211 -- bad_recall=0.323 good_fpr=0.01
 winner: stars_per_day >= 0.046512 AND fork_ratio <= 0.022059 -- bad_recall=0.194 good_fpr=0.040 n_scorable_bad=31 n_scorable_good=75
 ```
 
-Selection rule (unchanged from Task 4, fixed before this and every re-run):
-choose the smallest gate with bad-recall >= 0.85 at good-fpr <= 0.05 on
-scorable rows; else the max-recall gate under the fpr cap, shortfall recorded
-honestly. Among thresholds/candidates that already clear that bar, the rule
-prefers the LEAST aggressive one; see _dev/decisions.md's 2026-07-23
-fix-round-1 (Task 4) entry for why. The candidate pool this run spans plain
-single-signal clauses (now including both fork_ratio/stars_per_day
-directions), 2-3 signal OR-of-singles combinations, the AND-compound clause
-alone, and the AND-compound clause OR'd with the strongest single-signal
-clause -- all evaluated under the same rule, side by side.
+Selection rule, fixed before every run: choose the smallest gate with bad-recall >= 0.85 at good-fpr <= 0.05 on scorable rows; else the max-recall gate under the fpr cap, shortfall recorded honestly. Among thresholds/candidates that already clear that bar, the rule prefers the LEAST aggressive one; see _dev/decisions.md for why. The candidate pool this run spans plain single-signal clauses (now including both fork_ratio/stars_per_day directions), 2-3 signal OR-of-singles combinations, the AND-compound clause alone, and the AND-compound clause OR'd with the strongest single-signal clause -- all evaluated under the same rule, side by side.
 
-Result: still SHORTFALL under the strict rule, but the owner's fork
-intuition is now directionally CONFIRMED, and a combined gate comes very
-close to the target. `stars < 2` remains the formal winner among
-ELIGIBLE (good-fpr<=0.05) candidates (bad_recall=0.419, good_fpr=0.040
-pooled) because every stronger candidate exceeds the fpr cap. The single
-AND-compound clause `stars>=22 AND fork_ratio<=0.027` alone reaches
-bad_recall=0.323 pooled at good_fpr=0.013 -- modest pooled recall, but on
-the bought-star cohort alone this single compound clause reaches
-bad_recall=0.769 (10/13), dramatically higher than fork_ratio's own
-0.000 in the wrong direction and higher than `stars<2`'s 0.000 on the same
-cohort. This is the owner's hypothesis, measured correctly: bought-star
-repos really do separate on "stars without forks" once direction and a
-stars-high condition are both accounted for.
+Result: still a shortfall under the strict rule, but the owner's fork intuition is directionally confirmed, and a combined gate comes very close to the target. `stars < 2` remains the formal winner among ELIGIBLE (good-fpr<=0.05) candidates (bad_recall=0.419, good_fpr=0.040 pooled) because every stronger candidate exceeds the fpr cap. The single AND-compound clause `stars>=22 AND fork_ratio<=0.027` alone reaches bad_recall=0.323 pooled at good_fpr=0.013 -- modest pooled recall, but on the bought-star cohort alone this single compound clause reaches bad_recall=0.769 (10/13), dramatically higher than fork_ratio's own 0.000 in the wrong direction and higher than `stars<2`'s 0.000 on the same cohort. This is the owner's hypothesis, measured correctly: bought-star repos really do separate on "stars without forks" once direction and a stars-high condition are both accounted for.
 
-NEAR_TARGET_COMBINED_GATE: OR'ing `stars<2` with this AND-compound
-clause (`stars<2 OR (stars>=22 AND fork_ratio<=0.027)`) reaches
-bad_recall=0.742 at good_fpr=0.053 pooled -- close to, but not clearing, the
-target (0.85 recall) and just outside the fpr cap (0.053 > 0.05, by 3 good
-rows out of 75). Per-cohort false-positive split (4 flagged good rows total,
-matching 4/75=0.053): top-tier 0/25, mid-tier 1/25 (`GizClaw/flowcraft`,
-486 stars/11 forks -- flagged solely by the AND-compound leg, since
-`stars<2` cannot fire on a 486-star repo), low-star-honest 3/25
-(`facebookresearch/hst-bench`, `facebookresearch/SaliMory`,
-`apple/ml-calibatt` -- all three already misflagged by `stars<2` alone,
-0/1/0 stars respectively; the AND-compound leg contributes none of these
-three). Correction: an earlier version of this section claimed the
-AND-compound leg "adds zero further false positives among top/mid-tier";
-that was wrong -- `GizClaw/flowcraft` is a real, AND-compound-attributable
-mid-tier false positive. See _dev/decisions.md's dated correction entry.
-Adoption status: this combined gate IS the deployed measured-gate below,
-by explicit owner ruling (recorded in _dev/decisions.md and
-docs/decisions/), which waived the pre-registered good-fpr<=0.05 cap in
-favor of the measured 0.053. The selection rule itself never cleared it:
-under the un-waived rule the formal winner remains `stars<2` alone, and
-that distinction is preserved in the sweep tables so the waiver stays
-visible as a waiver, never dressed as a rule-pass. The remaining shortfall
-(pooled recall 0.742 vs the 0.85 target) keeps the block advisory_only;
-the concrete leads for closing it (a less aggressive AND-compound
-threshold, more bought-star/low-star-honest rows) are recorded in
-_dev/decisions.md.
+NEAR_TARGET_COMBINED_GATE: OR'ing `stars<2` with this AND-compound clause (`stars<2 OR (stars>=22 AND fork_ratio<=0.027)`) reaches bad_recall=0.742 at good_fpr=0.053 pooled -- close to, but not clearing, the target (0.85 recall) and just outside the fpr cap (0.053 > 0.05, by 3 good rows out of 75). Per-cohort false-positive split (4 flagged good rows total, matching 4/75=0.053): top-tier 0/25, mid-tier 1/25 (`GizClaw/flowcraft`, 486 stars/11 forks -- flagged solely by the AND-compound leg, since `stars<2` cannot fire on a 486-star repo), low-star-honest 3/25 (`facebookresearch/hst-bench`, `facebookresearch/SaliMory`, `apple/ml-calibatt` -- all three already misflagged by `stars<2` alone, 0/1/0 stars respectively; the AND-compound leg contributes none of these three). `GizClaw/flowcraft` is an AND-compound-attributable mid-tier false positive: the leg does not come free on top/mid-tier. Adoption status: this combined gate IS the deployed measured-gate below, by explicit owner ruling (recorded in _dev/decisions.md and docs/decisions/), which waived the pre-registered good-fpr<=0.05 cap in favor of the measured 0.053. The selection rule itself never cleared it: under the un-waived rule the formal winner remains `stars<2` alone, and that distinction is preserved in the sweep tables so the waiver stays visible as a waiver, never dressed as a rule-pass. The remaining shortfall (pooled recall 0.742 vs the 0.85 target) keeps the block advisory_only; the concrete leads for closing it (a less aggressive AND-compound threshold, more bought-star/low-star-honest rows) are recorded in _dev/decisions.md.
 
-CAVEAT (read before reusing this gate): the Task-4 population-coverage
-problem (good-fpr=0.000 was a benchmark-construction-floor artifact) remains
-fixed, confirmed by measurement (adding the low-star-honest cohort collapsed
-`stars<15`'s good-fpr from 0.000 to 0.333). The bought-star gap this fix
-round set out to close is NARROWED, not closed: the single deployed clause
-(`stars<2`) still has zero recall on the bought-star cohort, but a
-now-measured, correctly-directed compound signal (stars-high AND
-forks-low) reaches 0.769 recall on that same cohort at a low 0.013 pooled
-fpr standalone, and 0.742 pooled recall at 0.053 fpr combined with the
-near-zero-star clause -- 3 good-side false positives away from clearing the
-cap under this exact benchmark. Do not deploy `stars<2` alone as protection
-against a bought-star/reputation-farming threat model; it provides none.
-Since the owner adoption, the AND-compound clause is part of the deployed
-measured-gate below, so a consumer of that block gets the bought-star
-coverage without a separate manual check. See _dev/decisions.md for the
-full per-cohort measurement and the concrete next-step trigger for
-revisiting this gate's remaining shortfall.
+CAVEAT (read before reusing this gate): the Task-4 population-coverage problem (good-fpr=0.000 was a benchmark-construction-floor artifact) remains fixed, confirmed by measurement (adding the low-star-honest cohort collapsed `stars<15`'s good-fpr from 0.000 to 0.333). The bought-star gap this fix round set out to close is NARROWED, not closed: the single deployed clause (`stars<2`) still has zero recall on the bought-star cohort, but a now-measured, correctly-directed compound signal (stars-high AND forks-low) reaches 0.769 recall on that same cohort at a low 0.013 pooled fpr standalone, and 0.742 pooled recall at 0.053 fpr combined with the near-zero-star clause -- 3 good-side false positives away from clearing the cap under this exact benchmark. Do not deploy `stars<2` alone as protection against a bought-star/reputation-farming threat model; it provides none. Since the owner adoption, the AND-compound clause is part of the deployed measured-gate below, so a consumer of that block gets the bought-star coverage without a separate manual check. See _dev/decisions.md for the full per-cohort measurement and the concrete next-step trigger for revisiting this gate's remaining shortfall.
 
-A named non-stars 3-clause OR reference gate
-(`contributors_leq<=1 OR fork_ratio>0.2 OR commit_count<11`,
-`vet_ab.NONSTARS_REFERENCE_GATE`) reaches bad_recall=0.774 at good_fpr=0.453
-on this run's full bad/good sets. On the bought-star cohort alone it reaches
-bad_recall=0.769 (10/13) -- markedly better per-cohort recall than fork_ratio
-alone gives that cohort (0.000), because contributors_leq and commit_count
-are doing the work, not fork_ratio -- but at good_fpr=0.453 it is far too
-aggressive to deploy; recorded as a measured negative result, not a
-recommendation.
+A named non-stars 3-clause OR reference gate (`contributors_leq<=1 OR fork_ratio>0.2 OR commit_count<11`, `vet_ab.NONSTARS_REFERENCE_GATE`) reaches bad_recall=0.774 at good_fpr=0.453 on this run's full bad/good sets. On the bought-star cohort alone it reaches bad_recall=0.769 (10/13) -- markedly better per-cohort recall than fork_ratio alone gives that cohort (0.000), because contributors_leq and commit_count are doing the work, not fork_ratio -- but at good_fpr=0.453 it is far too aggressive to deploy; recorded as a measured negative result, not a recommendation.
 
 ```measured-gate
 {"measured_on": "2026-07-23", "gate": [{"signal": "stars", "op": "<", "value": 2, "flags": "near-zero-star scam clause; recall_bought_star_cohort_alone 0.000 (0/13) -- contributes none of the bought-star coverage this gate now has, see clause 2 for that; retained because it alone still catches the near-zero-star scam profile clause 2 cannot reach"}, {"signal": "stars", "op": ">=", "value": 22, "combine_with": {"signal": "fork_ratio", "op": "<=", "value": 0.027210884353741496}, "flags": "bad-recall 0.742, good-fpr 0.053 (pooled, whole gate, both clauses ORed); bought-star-cohort-alone recall 0.769 (10/13) contributed by this AND-compound leg alone; owner-adopted 2026-07-23 waiving the pre-registered good-fpr<=0.05 cap in favor of this measured 0.053 (4 named good-repo false positives, all visible drops -- see _dev/decisions.md 2026-07-23 adoption entry)"}], "shortfall": "target bad-recall 0.85 not reached under good-fpr<=0.05 by any candidate, including this adopted combined gate (0.742 recall at 0.053 fpr, just over the pre-registered cap, waived by owner ruling): best ELIGIBLE (fpr<=0.05) candidate under the un-waived rule is stars<2 alone at bad-recall 0.419", "advisory_only": true, "advisory_reason": "owner-adopted 2026-07-23 waiving the pre-registered good-fpr<=0.05 cap in favor of the measured 0.053 (the fpr cost is 4 named good repos rendered as visible drops, never silent -- see _dev/decisions.md); pooled bad-recall is 0.742, still below the 0.85 target, so a PASS verdict is not proof of cleanliness and a DROP verdict is not proof of malice -- this gate is the only measured gate with real recall (10/13) on the bought-star threat profile, the owner's actual past incident; see _dev/decisions.md 2026-07-23 adoption entry for the full per-cohort breakdown and the 4 named false-positive repos", "adopted_by": "owner 2026-07-23"}
 ```
 
-## discovery floor (measured 2026-07-23, gh-pulse Task 9)
+## discovery floor (measured 2026-07-23)
 
-This section belongs to gh-pulse, not gh-seek -- gh-pulse borrows this file
-as the shared measured-facts home rather than starting a second one (its own
-`skills/gh-pulse/reference/` does not carry a competing api-facts.md).
+This section belongs to gh-pulse, not gh-seek -- gh-pulse borrows this file as the shared measured-facts home rather than starting a second one (its own `skills/gh-pulse/reference/` does not carry a competing api-facts.md).
 
-Owner directive: gh-pulse's discovery `stars:>=FLOOR` constant must be
-measured, not invented. Method: `_dev/measure/floor_probe.py`
-(gh-pulse's own `_dev/`, gitignored -- not committed, same convention as
-gh-seek's own probe.py -> api-facts.md relationship) read `total_count` for
-each of the five owner-named candidate floors (0, 1, 2, 5, 10), over the
-last 14 days, with no domain qualifier ("none") and per AI-domain arm
-("ai", gross = arms summed, NOT deduped -- GitHub cannot OR multiple
-`topic:` qualifiers in one query, so each arm is its own call).
-`total_count` alone needs no day-partitioning (only ITEM retrieval is
-capped at 1000 per the "search saturation" measurement above; `total_count`
-itself is exact and uncapped), so this cost 5 domain=none calls + 5*6
-domain=ai arm calls = 35 calls total, well under the 30/min search bucket
-with 2s spacing.
+Owner directive: gh-pulse's discovery `stars:>=FLOOR` constant must be measured, not invented. Method: `_dev/measure/floor_probe.py` (gh-pulse's own `_dev/`, gitignored -- not committed, same convention as gh-seek's own probe.py -> api-facts.md relationship) read `total_count` for each of the five owner-named candidate floors (0, 1, 2, 5, 10), over the last 14 days, with no domain qualifier ("none") and per AI-domain arm ("ai", gross = arms summed, NOT deduped -- GitHub cannot OR multiple `topic:` qualifiers in one query, so each arm is its own call). `total_count` alone needs no day-partitioning (only ITEM retrieval is capped at 1000 per the "search saturation" measurement above; `total_count` itself is exact and uncapped), so this cost 5 domain=none calls + 5*6 domain=ai arm calls = 35 calls total, well under the 30/min search bucket with 2s spacing.
 
 Window: 2026-07-10..2026-07-23 (14 days, ending today).
 
@@ -1074,51 +957,21 @@ floor=5:  llm=190  agents=28  rag=31   mcp=140  ai-agents=211  keyword-leg=933
 floor=10: llm=110  agents=17  rag=13   mcp=67   ai-agents=115  keyword-leg=445
 ```
 
-Gross is an upper bound (arms overlap: a repo tagged both `topic:llm` and
-`topic:ai-agents` counts twice, and the loose keyword-OR leg overlaps
-heavily with every topic arm). Because the 200-500/window budget target is
-about the REAL candidate count a live run produces, not the gross estimate,
-`_dev/measure/floor_dedup_check.py` (same gitignored `_dev/`) actually paged
-through every arm's real items at the two floors close to budget (5 and 10)
-and unioned them by `full_name`:
+Gross is an upper bound (arms overlap: a repo tagged both `topic:llm` and `topic:ai-agents` counts twice, and the loose keyword-OR leg overlaps heavily with every topic arm). Because the 200-500/window budget target is about the REAL candidate count a live run produces, not the gross estimate, `_dev/measure/floor_dedup_check.py` (same gitignored `_dev/`) actually paged through every arm's real items at the two floors close to budget (5 and 10) and unioned them by `full_name`:
 
 ```measured-floor-dedup
 floor=5:  deduped union=1056 repos (336 repos hit by >1 arm)
 floor=10: deduped union=510 repos (176 repos hit by >1 arm)
 ```
 
-Pick: `DISCOVERY_FLOOR = 10`. Among the five owner-mandated candidate
-floors, floor=10's domain=ai deduped union (510 repos/14-day window) is the
-closest fit to the stated "roughly 200-500 candidate repos per window"
-budget -- floor=5 deduped to 1056, roughly double the top of the band; every
-floor below 5 is one to three orders of magnitude over. 510 sits a few
-repos past the band's own upper edge (not fully inside 200-500), which is
-disclosed here rather than rounded away: it is the closest available fit
-among the floors the owner directive fixed in advance, not a number chosen
-to land inside the band after the fact. See `skills/gh-pulse/_dev/decisions.md`
-for the full pick rationale and the honest caveat about `domain=none`'s much
-larger, deliberately-unrestricted volume at the same floor (3047/14 days --
-expected and acceptable, since `--domain none` is the standing A/B
-experiment path, not the routine schedule the budget target governs).
+Pick: `DISCOVERY_FLOOR = 10`. Among the five owner-mandated candidate floors, floor=10's domain=ai deduped union (510 repos/14-day window) is the closest fit to the stated "roughly 200-500 candidate repos per window" budget -- floor=5 deduped to 1056, roughly double the top of the band; every floor below 5 is one to three orders of magnitude over. 510 sits a few repos past the band's own upper edge (not fully inside 200-500), which is disclosed here rather than rounded away: it is the closest available fit among the floors the owner directive fixed in advance, not a number chosen to land inside the band after the fact. See `skills/gh-pulse/_dev/decisions.md` for the full pick rationale and the honest caveat about `domain=none`'s much larger, deliberately-unrestricted volume at the same floor (3047/14 days -- expected and acceptable, since `--domain none` is the standing A/B experiment path, not the routine schedule the budget target governs).
 
 ## repository search excludes forks by default (measured 2026-07-29)
 
-GitHub's `/search/repositories` omits forks unless the query carries
-`fork:true` (or `fork:only`). gh-seek's topic/query arms never add that
-qualifier, so every repo-search arm returns a fork-free population by
-construction. Measured same day on a live sweep (vault
-`~/research/gh/ai-tone-lint/`): 1657 unique repos collected, 0 of them had
-`fork=true`, so `report.py parents` resolved 0 parents. Direct probe:
+GitHub's `/search/repositories` omits forks unless the query carries `fork:true` (or `fork:only`). gh-seek's topic/query arms never add that qualifier, so every repo-search arm returns a fork-free population by construction. Measured same day on a live sweep (vault `~/research/gh/ai-tone-lint/`): 1657 unique repos collected, 0 of them had `fork=true`, so `report.py parents` resolved 0 parents. Direct probe:
 
 - `topic:ai-slop` -> 213
 - `topic:ai-slop fork:true` -> 216
 - `topic:ai-slop fork:only` -> 3
 
-Consequence: report.py's fork-lineage fold is structurally inert for
-repo-search arms. "0 fork rows" means the instrument does not look at
-forks, NOT that no derivation exists. In domains where derivation happens
-by copy-paste rather than GitHub fork (one live issue tracker showed a
-repo harvesting another's patterns with no fork edge), lineage silence is
-expected and must not be read as evidence of independence. Adding
-`fork:true` would silently change the population of every future sweep;
-that is an owner call, not a silent default change.
+Consequence: report.py's fork-lineage fold is structurally inert for repo-search arms. "0 fork rows" means the instrument does not look at forks, NOT that no derivation exists. In domains where derivation happens by copy-paste rather than GitHub fork (one live issue tracker showed a repo harvesting another's patterns with no fork edge), lineage silence is expected and must not be read as evidence of independence. Adding `fork:true` would silently change the population of every future sweep; that is an owner call, not a silent default change.

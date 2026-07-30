@@ -1,4 +1,5 @@
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -146,3 +147,56 @@ def test_every_flag_lands_in_exactly_one_bucket():
     assert [f["rule"] for f in res["hit"]] == ["R002"]
     assert [f["rule"] for f in res["false_positive"]] == ["R001"]
     assert res["miss"] == []
+
+
+def _cli(*argv):
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / "score.py"), *argv],
+        capture_output=True, text=True)
+
+
+def _fixture_run(tmp_path):
+    """flags と pairs を最小限で用意する。中身より書き込みの有無を見る。"""
+    flags = tmp_path / "flags.json"
+    pairs = tmp_path / "pairs.json"
+    flags.write_text(json.dumps([]), encoding="utf-8")
+    pairs.write_text(json.dumps({"changed": [], "added": [], "removed": [],
+                                 "unchanged": []}, ensure_ascii=False),
+                     encoding="utf-8")
+    return flags, pairs
+
+
+def test_dry_run_writes_no_ledger(tmp_path):
+    """試し走行が辞書を汚さない。
+
+    2026-07-30 に実演で走らせた対が `~/.claude/tone-dict/` に入り、手で消した。
+    辞書は証拠しか持たない ── 合成の対が混ざると、後から証拠と区別できない。
+    """
+    flags, pairs = _fixture_run(tmp_path)
+    dest = tmp_path / "dict"
+    r = _cli("run", "--flags", str(flags), "--pairs", str(pairs),
+             "--artifact", "/x/y.md", "--captured-at", "2026-07-30",
+             "--coverage", "1.0", "--dry-run")
+    assert r.returncode == 0
+    assert "書かない" in r.stdout
+    assert not dest.exists()
+
+
+def test_without_dry_run_it_does_write(tmp_path):
+    """正の対照。上が「常に書かない」わけではないことを示す。"""
+    flags, pairs = _fixture_run(tmp_path)
+    dest = tmp_path / "dict"
+    r = _cli("run", "--flags", str(flags), "--pairs", str(pairs),
+             "--artifact", "/x/y.md", "--captured-at", "2026-07-30",
+             "--coverage", "1.0", "--dest", str(dest))
+    assert r.returncode == 0
+    assert list(dest.glob("*.json"))
+
+
+def test_dest_and_dry_run_cannot_be_given_together(tmp_path):
+    """「どこに書くか」と「書かない」は同時に言えない。黙って片方を勝たせない。"""
+    flags, pairs = _fixture_run(tmp_path)
+    r = _cli("run", "--flags", str(flags), "--pairs", str(pairs),
+             "--artifact", "/x/y.md", "--captured-at", "2026-07-30",
+             "--coverage", "1.0", "--dest", str(tmp_path / "d"), "--dry-run")
+    assert r.returncode != 0

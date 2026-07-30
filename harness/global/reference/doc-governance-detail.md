@@ -58,11 +58,26 @@ One markdown file per decision. Filename is `{id}.md`. The body is a field list,
 │  retrigger     conditions under which this decision becomes relevant again
 │  │              projects to the failure-catalogue trigger
 │  │
+│  confirmation  how you would check the decision is actually being followed
+│  │              not whether it was right; whether it is in force
+│  │              (from 2026-07-31)
+│  │
 │  provenance    when; who (human / LLM / code, named if known); what it rested on
 │  │              basis may be a path, a conversation date, a measured fact
+│  │              model= names the model that wrote it, or UNKNOWN
+│  │              (model= from 2026-07-31)
 │  │
 │  └ a field that cannot be filled honestly is UNKNOWN, never guessed
 ```
+
+A requirement added after records already exist binds only records dated on or
+after the day it was adopted, and the date is read off the record id. The ledger
+is append-only, so a frozen record cannot grow a field it was never written
+with; a flat requirement would either fail the whole back catalogue or force an
+edit the form forbids. `scripts/check_decision_records.py` holds the cutoffs in
+`VERSIONED_UNIT_FIELDS` and `VERSIONED_PROVENANCE_KEYS`. Do not read the date
+off `provenance` (prose the author typed, editable until commit) or off the
+file's mtime (a fact about the filesystem, not about the decision).
 
 Minimal shape a writer can copy:
 
@@ -77,7 +92,8 @@ Minimal shape a writer can copy:
   - option B ── criterion that ruled it out
 - unknown-then: ...
 - retrigger: ...
-- provenance: date=YYYY-MM-DD; actor=...; basis=...; kind=human|llm|code|mixed
+- confirmation: ...
+- provenance: date=YYYY-MM-DD; actor=...; model=...; basis=...; kind=human|llm|code|mixed
 ```
 
 Do not add free-form sections that re-bundle several decisions into one file. If two questions were decided, write two unit files and, when one depends on the other, a relation record.

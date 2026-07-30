@@ -15,7 +15,7 @@ Invoke via `python3 ~/.claude/skills/ai-wiki/scripts/dispatcher.py <cmd> [args]`
 ## How it works
 
 - A derivation = a subgoal-labeled spine. `derivations/<slug>.md` holds an ordered `[⇣n]` step chain from a GOAL to its result, each step tagged with an abstract subgoal label (subgoal labeling lowers cognitive load and transfers to new problems).
-- Provenance is asymmetric with cards. Cards are built *from the tree* (the tree has everything they need). Derivations are built *from the source*: the tree's 1-3-sentence nodes don't contain the algebra, so building a spine from the tree would hallucinate steps. The narrative is used only as the anchor (wikilink) and the subgoal *structure*. Source stays the single source of truth (hard rule #3) and the verification target.
+- Provenance is asymmetric with cards. Cards are built *from the tree* (the tree has everything they need). Derivations are built *from the source*: the tree's 1-3-sentence nodes don't contain the algebra, so building a spine from the tree would hallucinate steps. The narrative is used only as the anchor (wikilink) and the subgoal *structure*. Source stays the single source of truth (hard rule #2) and the verification target.
 - The source need not contain the derivation. `derivation-scan` separates *target setting* (always possible from stated results) from *step acquisition* (tiered). Three tiers, by where the steps come from / confidence:
   - T1 harvest: full steps present in the source → safe, verified, high.
   - cross: steps live in another source ("see Hansen / 補足参照 / ○章参照") → fetch from there.

@@ -28,24 +28,9 @@ default_timeout = 5
 [hooks.matchers]
 PreToolUse = "Bash"
 
-# Tabby workspace attention indicator. The script belongs to the
-# tabby-claude-status repo and only ever lives in $HOME, so it is external:
-# this harness declares the registration, not the code. Declared here because
-# the hand-written registration was silently dropped when a settings.json
-# template was applied over it, and nothing owned it well enough to notice.
-[[hooks]]
-id = "tabby-claude-status"
-external_script = "$HOME/.local/bin/tabby-claude-hook"
-claude_events = ["Notification", "Stop", "UserPromptSubmit"]
-codex_events = []
-default_timeout = 5
-
-[hooks.event_args]
-Notification = ["attention"]
-Stop = ["attention"]
-UserPromptSubmit = ["clear"]
-
-# Only a permission prompt is worth lighting a pane for; other notifications
-# are not the "it wants you" state the indicator means.
-[hooks.matchers]
-Notification = "permission_prompt"
+# The Tabby workspace attention indicator was registered here until
+# 2026-07-30 (d-ah-20260730-018). Tabby is not installed, cmux that replaced
+# it is retired, and the terminal is now WezTerm plus herdr, which carries its
+# own semantic per-agent state. The registration is dropped rather than scoped
+# to Tabby machines: there are none. `packages/tabby-claude-status/` stays in
+# the tree; retiring the package is a separate question nobody has asked.

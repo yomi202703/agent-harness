@@ -19,7 +19,13 @@ import re
 import sys
 from pathlib import Path
 
-ALL_KINDS = ["md", "html-body", "html-attr", "js-string"]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import extract  # noqa: E402  (自分の隣を先に見せてから取り込む)
+
+# kind 語彙は取り出し層が持つ。ここで書き写さないのは、両方が独立に同じ 4 語を
+# 持っていると extract 側に 5 つ目が増えた時に追従せず、`kinds: ALL_KINDS` と
+# 書いて「全 kind に効く」と宣言した規則がその kind を素通りするため。
+ALL_KINDS = list(extract.KINDS)
 
 RULES = [
     {

@@ -36,8 +36,6 @@ While processing, run these cheap checks:
 - Shared ID patterns (same regex across sheets): potential join key even if column names differ
 - Reference-master pattern: one sheet has small unique set of values for a column; another sheet's values are a subset → master/detail candidate
 
-For a `jsonl` sheet, the `<slug>.meta.json` column index gives each column's
-first row, last row and value count without reading the records, which is enough
-for the first two checks.
+For a `jsonl` sheet, the `<slug>.meta.json` column index gives each column's first row, last row and value count without reading the records, which is enough for the first two checks.
 
 Record findings in `_manifest.md` under `Detected relationships (heuristic)`. Label every finding as heuristic: user must confirm before building JOINs. If nothing is found, write `なし` in that section. Do not omit the section.

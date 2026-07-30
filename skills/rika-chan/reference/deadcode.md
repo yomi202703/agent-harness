@@ -2,21 +2,18 @@
 
 Loaded by rika-chan for the reachability pass: either a repo-wide scan, or the candidate orphans handed in for the reachability mop-up; reference resolution is always repo-wide. Detect dead code, verify it, delete it, confirm with tests: end to end. Never escalate "needs review" items.
 
+節: Rules / Phase 0 stack detection / Phase 1 baseline / Phase 2 per-finding verification / Phase 2.5 runtime-evidence gate / Phase 3 batch delete と bisect / flag-retirement mode / Phase 4 final commit。
+
 ## Rules
 
-R1. Passing tests is the minimum gate for deletion: necessary, not sufficient.
-R2. Make a safety commit before any deletion.
-R3. Tool output is a candidate list. Final judgment is by your own grep + code reading.
-R4. "Zero dead reports" does not mean "no dead code exists".
-R5. Test-green ≠ safe. Dead code can revive through feature flags, config, serialization, or reflection, none of which a passing suite exercises. `safety: 3` candidates (functions / methods / classes) are not deleted on the test gate alone: they pass through the Phase 2.5 runtime-evidence gate first; where runtime evidence is unobtainable they are deferred, not deleted.
-R6. Dynamic-dispatch indicators in a file - `getattr` / `setattr`, `importlib` / `__import__`, `__getattr__` / `__getattribute__`, `eval` / `exec`, or other reflection - make every finding in that file low-confidence. Low-confidence findings are excluded from auto-delete and routed to Phase 2.5.
+R1. Passing tests is the minimum gate for deletion: necessary, not sufficient. R2. Make a safety commit before any deletion. R3. Tool output is a candidate list. Final judgment is by your own grep + code reading. R4. "Zero dead reports" does not mean "no dead code exists". R5. Test-green ≠ safe. Dead code can revive through feature flags, config, serialization, or reflection, none of which a passing suite exercises. `safety: 3` candidates (functions / methods / classes) are not deleted on the test gate alone: they pass through the Phase 2.5 runtime-evidence gate first; where runtime evidence is unobtainable they are deferred, not deleted. R6. Dynamic-dispatch indicators in a file - `getattr` / `setattr`, `importlib` / `__import__`, `__getattr__` / `__getattribute__`, `eval` / `exec`, or other reflection - make every finding in that file low-confidence. Low-confidence findings are excluded from auto-delete and routed to Phase 2.5.
 
 ## Phase 0: Stack detection & route
 
 | manifest | language | framework file |
 |----------|----------|----------------|
-| `package.json` | JS/TS | `frameworks/js-ts.md` |
-| `pyproject.toml` / `requirements.txt` | Python | `frameworks/python.md` |
+| `package.json` | JS/TS | `deadcode-js-ts.md` |
+| `pyproject.toml` / `requirements.txt` | Python | `deadcode-python.md` |
 
 Multi-language repo: ask via AskUserQuestion to pick one.
 
@@ -31,7 +28,7 @@ Load `LENSES`, `TEST_CMD`, `FRAMEWORK_HOOKS`, `ENTRYPOINTS` from the framework f
 2. Capture the typecheck baseline: run the typechecker and record the pre-existing error set. The deletion gate (Phase 3a) is "no new errors versus this baseline", not "absolute green": a repo that already has unrelated typecheck errors must not make every deletion look unsafe.
 3. `git add -A && git commit -m "wip: pre-deadcode-scan snapshot" --allow-empty`
 4. Run all `LENSES` in parallel, union the outputs, dedup by `(file, line, name)`. Each lens has `name` and `safety` (1 = safest, 3 = riskiest). Carry `lens` and `safety` on every finding.
-   - A lens that is `command not found` → AskUserQuestion to run `bash reference/deadcode/setup.sh --<lang>`. no → `status: aborted_no_tool`.
+   - A lens that is `command not found` → AskUserQuestion to run `bash reference/deadcode-setup.sh --<lang>`. no → `status: aborted_no_tool`.
    - A lens that times out, crashes, or returns malformed/non-JSON output → record `{lens, status: "error", detail}`, drop only that lens's findings, and continue with the others. Never treat a crashed lens as "zero findings = clean".
 
 Output schema: `[{file, line, name, kind, lens, safety}]`.
@@ -86,8 +83,7 @@ for c in sorted(deletion_list, by safety):
 TEST_CMD
 ```
 
-green → accept all, go to Phase 4.
-red → `git bisect start HEAD <safety_commit> && git bisect run TEST_CMD` to find bad commit → `git revert --no-edit <bad>` → rerun TEST_CMD → repeat until green. Record in `rejected_by_test`.
+green → accept all, go to Phase 4. red → `git bisect start HEAD <safety_commit> && git bisect run TEST_CMD` to find bad commit → `git revert --no-edit <bad>` → rerun TEST_CMD → repeat until green. Record in `rejected_by_test`.
 
 ### 3c: AST delete (functions/methods/classes)
 

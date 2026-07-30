@@ -36,12 +36,12 @@ ledger as a pre-delivery checklist.
 Two rules about what goes in, added 2026-07-19 after a field survey found this ledger was
 partly spending its entries on public knowledge:
 
-- **Name the replacement, not just the prohibition.** A line that only forbids removes an
+- Name the replacement, not just the prohibition. A line that only forbids removes an
   option; a line that names its substitute is actionable. This matters most for a reader with
   reliable negative taste and no positive taste, who can tell that something is wrong and
   cannot author what should replace it. Older lines below predate this rule and are being
   brought up to it as they are touched.
-- **Do not spend entries on the public anti-slop consensus.** Purple gradients, uniform
+- Do not spend entries on the public anti-slop consensus. Purple gradients, uniform
   rounded corners, Inter, centred single columns, equal card grids: at least four widely
   used design skills ship that same list. Rediscovering it costs an append-only entry and
   buys nothing. The two things this ledger can hold that nobody else's can are entries about
@@ -245,6 +245,35 @@ confirmed by the next, so both are mechanism.
   `nowrap`+ellipsis cell that by construction has no measure. Leave the warn standing and say
   why; re-expressing the cap in px silences the gate without changing the artifact, which is
   the wrong reason to choose a unit.
+
+### From gating a two-bar comparison (2026-07-30)
+Three blind passes on `docs/views/gh-seek-two-instruments.html`, whose whole claim is that
+two search instruments overlapped by 18 out of 2048. Two lines were fixed between passes and
+confirmed by the next. The third survived two revisions, so by this unit's own rule it stops
+being a fix and becomes mechanism.
+
+- Equal frames on every section flatten the page after the header. All three sections carried
+  the same card and the same hairline, and the reviewer reported "a wall of peer rectangles"
+  with the hierarchy stalling after the title, ranking the section that carried the entire
+  claim outside its top three. -> Frame only the section carrying the claim; ground the rest
+  by fill and spacing. This is the existing ONE BORDER LEVEL checklist line, and it failed in
+  practice because it is easy to read as being about nesting depth rather than about siblings.
+  Read it as siblings too. The next pass cleared the repulsion.
+- A data mark must not be confusable with a decorative rule. The 0.88 % shared segment was a
+  3px accent-filled bar at the left edge of each track, and the callout below it had a 3px
+  accent-filled left border. At a glance the two are the same object, so the quantity read as
+  chrome. -> Either the rule goes or the mark changes. Kill decorative left rules on any page
+  where a thin saturated mark carries data.
+- Mechanism, not a fix: two bars inside one framed section, under a full-width title band, are
+  read as a hierarchy (an announcement, then its expansion), not as a comparison. Both later
+  passes named the title mass as the entry and ranked the bars below it; the third answered
+  the topic question with "hierarchy" after the repulsion had been cleared. Two marks are not
+  enough to assert comparison at blur resolution, and a title band that spans the full measure
+  outweighs whatever single panel follows it. -> When the comparison IS the page, do not put
+  it inside one panel under a full-width head. Give the comparison the page's dominant mass,
+  or accept that the reader will be told the finding in prose rather than seeing it. Do not
+  spend another revision trying to out-weight the title from inside the panel; that was the
+  revision that did not work here.
 
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The

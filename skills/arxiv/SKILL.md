@@ -20,7 +20,7 @@ The aspects fall out of that same conversation, so never ask for them separately
 Cases the criterion does not settle default to `in` and ship inside the deliverable as labeled blocks, one glance to skip a class. Never send them back as abstract axis questions: in-or-out is relative to what the owner is looking for that week. Rulings are harvested from reactions, not demanded.
 
 ## Fix the window
-Agree the span before the first fetch; `sweep.py` refuses past one week without `--window-days`. Offer spans with record counts; default to the shortest the question admits, and start at the newest end -- reaching back is a later round's job, never this one's. A wide first sweep is not cheaper than the same ground taken a round at a time, only earlier: it spends the whole triage budget before one verdict has been read, and the verdicts are what say whether reaching back was worth anything. Date windows are disjoint, so neither direction taxes the other: narrowing later refunds nothing already triaged, and an older round later adds records without re-paying for the ones already judged. Both readings point the same way, which is why "settle the window first" never means "take the widest span the question might eventually want".
+Agree the span before the first fetch; `~/Projects/trawl/sweep.py` refuses past one week without `--window-days`. Offer spans with record counts; default to the shortest the question admits, and start at the newest end -- reaching back is a later round's job, never this one's. A wide first sweep is not cheaper than the same ground taken a round at a time, only earlier: it spends the whole triage budget before one verdict has been read, and the verdicts are what say whether reaching back was worth anything. Date windows are disjoint, so neither direction taxes the other: narrowing later refunds nothing already triaged, and an older round later adds records without re-paying for the ones already judged. Both readings point the same way, which is why "settle the window first" never means "take the widest span the question might eventually want".
 
 `walk.py` moves the window and nothing else, anchored to the watermark the sweep observed rather than to today. `next` proposes the window one step older than the oldest recorded round; `record` writes it only once that window was actually swept, and refuses forward, overlapping, tampered-ledger and below-floor requests.
 
@@ -31,42 +31,23 @@ Reach stops at `REACH_DAYS` (120) before the watermark, enforced in both command
 
 ## Author the predicates (add, never drop)
 
-The predicate set is the one stage with no mechanical check behind it, and the
-only defect the coverage proof structurally cannot see. Two measurements say the
-same thing about where it fails: on 2026-07-23 a vault lost 39 in-window
-in-scope papers, 33 of them its criterion's own default-in boundary class,
-because no arm spoke that class's vocabulary; on 2026-07-28 a hand-written
-26-predicate set for `agent-experience` returned 548 records over a month and a
-32-predicate set built by the procedure below returned 86 records the hand set
-never saw, 69 of them through three strings the hand set did not contain
-(`agent harness`, `agent trajectory`, `agent benchmark`). The criterion had
-declared measurement papers in scope and the arms had no word for measurement.
+The predicate set is the one stage with no mechanical check behind it, and the only defect the coverage proof structurally cannot see. It fails one way: the arms carry no word for a class the criterion declared in scope, so that class's papers are lost in-window and the proof still passes. A hand-written predicate set loses most to a set built by the procedure below, and the gap is concentrated in a handful of strings the hand set never thought to write.
 
-So the authoring rule is the same shape as the attention rule below it. A move
-that ADDS predicates can only raise recall; wrong, it costs reading. A move that
-DROPS a candidate predicate, or routes to one path over another, can lose a
-paper invisibly. Adding moves are adopted on judgment. Dropping moves are not
-adopted until something the author does not hold can score them. Of 102 papers
-read on 2026-07-27 (`skills/search-methods/_dev/experiments/2026-07-27-adopt/`),
-61 run in this setting and 45 of those are add-only; the ten moves below are the
-folds two independent readers both made from those 45, and the eighteen they
-disagreed about are recorded there rather than here.
+So the authoring rule is the same shape as the attention rule below it. A move that adds predicates can only raise recall; wrong, it costs reading. A move that drops a candidate predicate, or routes to one path over another, can lose a paper invisibly. Adding moves are adopted on judgment. Dropping moves are not adopted until something the author does not hold can score them. The moves below are the ones two independent readers both folded in; where they disagreed, nothing was adopted.
 
-Run the moves in this order, appending to one predicate set. Never replace the
-set a person wrote: union it. The 2026-07-28 run is the reason ── the built set
-was the narrower of the two (234 records against 548) and still contributed 86,
-so as a replacement it would have been a large loss and as an added arm it paid.
+Run the moves in this order, appending to one predicate set. Never replace the set a person wrote: union it. A built set can be the narrower of the two and still contribute records the hand set never saw, so as a replacement it is a large loss and as an added arm it pays.
 
 - Write the answer's vocabulary, not the criterion's. Before looking at any
   result, have the model write terms and a short pseudo-passage that a relevant
   abstract would contain and the criterion does not use, then lift predicates
-  from that text. This is the move that produced the three strings above.
+  from that text. This is the move that produces the vocabulary a hand-written set never thinks to write (`agent harness`, `agent trajectory`, `agent benchmark` on one worked subject).
 - Say the criterion's boundary classes out loud, one arm each. A default-in
   class names itself with its own words (benchmark, evaluation, empirical
   study); the subject's vocabulary never reaches it.
 - Split the need into parallel sub-needs and give each its own predicate. Splitting
-  the NEED is not the same as conjoining terms inside one predicate, which the
-  form rules already forbid.
+  the need is not the same as conjoining terms inside one predicate: that is the
+  second form arm under the form rules, authored over vocabulary already spent and
+  unioned in, never a way to narrow one of these.
 - Do not decompose at the first stage. Take a multi-condition criterion whole in
   the first predicates and let the conditions separate in triage, not in the query.
 - Read what came back and name what is missing in a typed way, then turn that
@@ -85,42 +66,27 @@ so as a replacement it would have been a large loss and as an added arm it paid.
 
     python3 scripts/armcheck.py <vault> --predicates preds.json [--explain] [--force "<reason>"]
 
-Run it before the sweep and do not sweep on exit 1. It refuses a predicate set
-that carries no word for something the vault DECLARED in scope: every `- slug:`
-line under `## aspects`, and every `## criterion` paragraph declaring a boundary
-class. An item's words are its own content words minus the subject's, so a set
-that merely names the subject no longer clears every class ── the first version
-of this gate passed all seven items on `agent-experience`, all seven on the word
-`agent`, which is the same as no gate. An item left with no word of its own is
-reported `undecidable` and fails: the gate says it cannot speak rather than
-passing the item quietly.
+Run it before the sweep and do not sweep on exit 1. It refuses a predicate set that carries no word for something the vault declared in scope: every `- slug:` line under `## aspects`, and every `## criterion` paragraph declaring a boundary class. An item's words are its own content words minus the subject's, so a set that merely names the subject does not clear every class ── a gate that counted the subject word itself would pass every item on `agent` alone, which is the same as no gate. An item left with no word of its own is reported `undecidable` and fails: the gate says it cannot speak rather than passing the item quietly.
 
-What it sees is ABSENCE of a class's vocabulary, never thinness, because one
-matching word clears an item and no threshold above one can be set here without
-tuning it against the case it is meant to catch. It prints the matching word for
-that reason. On `agent-experience` 2026-07-28 the hand-written set cleared
-"Boundary class 1, measurement papers" on `analysis`, from an arm reading
-`failure analysis`, which is the narrow reading that criterion's own text
-rejects; the built set cleared it on `benchmark`, and 26 of the 86 records it
-found that the hand set never saw came through that arm. Both read "covered".
-Read the word. `--force "<reason>"` exits 0 and prints the reason, so an
-override is recorded rather than silent.
+What it sees is absence of a class's vocabulary, never thinness, because one matching word clears an item and no threshold above one can be set here without tuning it against the case it is meant to catch. It prints the matching word for that reason. On `agent-experience` 2026-07-28 the hand-written set cleared "Boundary class 1, measurement papers" on `analysis`, from an arm reading `failure analysis`, which is the narrow reading that criterion's own text rejects; the built set cleared it on `benchmark`, and 26 of the 86 records it found that the hand set never saw came through that arm. Both read "covered". Read the word. `--force "<reason>"` exits 0 and prints the reason, so an override is recorded rather than silent.
 
-A round that returns nothing new twice is the stop condition, not a fixed count.
-`triage.py terms` and `crosscheck.py` are the mechanical halves of two of these
-moves and run against the corpus rather than the model; prefer them where they apply.
+A round that returns nothing new twice is the stop condition, not a fixed count. `triage.py terms` and `crosscheck.py` are the mechanical halves of two of these moves and run against the corpus rather than the model; prefer them where they apply.
 
 ## Enumerate (never rank)
 A top-N sweep has `recall ~= N/total` and no other lever; total hits is the only design variable. The date axis sheds count without shedding coverage; a semantic term sheds both. Absence is claimable from `total == returned` over a partition whose leaves sum to their parent, never from "not in the top N".
 
-The sweep's window ends at the WATERMARK it observed, not the date requested: arxiv announces on a delay, so a window's trailing days are empty at fetch time and `total == returned` passes trivially over nothing. When the declared window outran the index, `enumerate` prints `next_since`; carry that value into the next run's `--since` by hand. Nothing does this for you, and windows are disjoint, so a next run started from the declared end skips those days permanently. Report the effective window, never the declared one.
+The same rule binds any recall figure, not only an absence claim. A predicate whose fetch stopped at the runner's result cap holds a truncation, not a result, and an arm scored from such rows understates itself by whatever the cap removed: one arm read as worse than the arm it was being compared against, and better on every target once refetched with no cap. `cap_hit` is not the check, because a runner may write it as a constant; `total == n_ids` per row is. Verify it before any arm is compared to another (`d-ah-20260730-012`).
+
+The sweep's window ends at the watermark it observed, not the date requested: arxiv announces on a delay, so a window's trailing days are empty at fetch time and `total == returned` passes trivially over nothing. When the declared window outran the index, `enumerate` prints `next_since`; carry that value into the next run's `--since` by hand. Nothing does this for you, and windows are disjoint, so a next run started from the declared end skips those days permanently. Report the effective window, never the declared one.
 
     python3 ~/Projects/trawl/trawl.py review --predicates preds.json --since YYYY-MM-DD
     python3 ~/Projects/trawl/trawl.py enumerate --predicates preds.json --since YYYY-MM-DD --out recs.json --manifest manifest.json
 
 Post the review output in full: the strings and their live counts, not a paraphrase, and stop until the owner answers. That stop is the approval, and it holds because an agent cannot author the owner's turn; the scripts only bind what ran to what was displayed.
 
-Predicate form: enumerate over `(ti:X OR abs:X)`, never `all:` (which spans comments and authors); quote phrases or write the operator (a bare space is OR); anchor phrases with content words (stopwords are dropped before matching); aim a phrase at two content words and correct by dropping the generic word, not conjoining it; never a bare year. `abs:` alone does not search titles and loses papers whose title carries the term their abstract phrases differently. `sweep.py` refuses the mechanically detectable forms, abs:-only among them, and prints the rewritten form. The one defect no proof can see is a predicate set that misses the criterion's own vocabulary: check the arms against the criterion's named subject areas before running, and bias wide, because a loose arm with a poor in-rate can still be the top unique contributor. A criterion carrying a default-in boundary class needs arms for that class's OWN vocabulary, not just the subject's: measured 2026-07-23 (`_dev/decisions.md`), a store-and-reuse criterion whose boundary class was benchmarks lost 39 in-window in-scope papers because no arm spoke "benchmark / evaluation / empirical study".
+Predicate form: enumerate over `(ti:X OR abs:X)`, never `all:` (which spans comments and authors); quote phrases or write the operator (a bare space is OR); anchor phrases with content words (stopwords are dropped before matching); aim a phrase at two content words and correct by dropping the generic word; never a bare year. `abs:` alone does not search titles and loses papers whose title carries the term their abstract phrases differently. `~/Projects/trawl/sweep.py` refuses the mechanically detectable forms, abs:-only among them, and prints the rewritten form. The one defect no proof can see is a predicate set that misses the criterion's own vocabulary: check the arms against the criterion's named subject areas before running, and bias wide, because a loose arm with a poor in-rate can still be the top unique contributor. A criterion carrying a default-in boundary class needs arms for that class's own vocabulary, not just the subject's: a criterion whose boundary class is benchmarks loses in-window in-scope papers when no arm speaks "benchmark / evaluation / empirical study".
+
+Run two forms and union them. The quoted phrase is the cheap arm and it is not the ceiling: `"query routing"` cannot match a paper titled "Query-Type-Aware Routing", and a conjunction of two content words the phrase arms have already spent can. Measured against a target whose labels were re-read in full rather than judged from abstracts, the phrase arm reaches 35 of 41, a 54-predicate conjunction arm over no new vocabulary reaches 39, and the union reaches 40, missing one paper neither form reached. The second form is not free: about three and a half times the papers returned per verified paper found. So run both, union them, and state the reading cost; never replace one form with the other, and never read the conjunction arm's recall off a capped fetch. The order matters, because the two arms are not doing the same job. At a matched reading budget the phrase arm buys recall more cheaply at every level either arm can reach, without exception, so spend the budget on phrase vocabulary first. The conjunction arm is not an efficiency move, it is a ceiling move: of the target papers only it reaches, not one has its pair sitting adjacent anywhere in the title or abstract, so no quoted phrase over that vocabulary reaches them at any budget. On one verified target the split is 25 papers reachable by adjacency over the conjunction arm's own vocabulary, 10 more bought by a much larger phrase inventory and still by adjacency, and 5 more reachable only by dropping adjacency (`d-ah-20260730-019`).
 
 ## Triage the abstracts
 The only judgment the standard line makes, and the abstract is enough for it.
@@ -137,13 +103,13 @@ Toolbox, not phases: `split --canary K` measures batch drift, `terms` mines the 
 
     python3 scripts/crosscheck.py run <vault> --query "subject + boundary-class vocabulary as a person would search it"
 
-One relevance-sorted arxiv query over the same `submittedDate` window, diffed against `recs.json`. Relevance sort is term-match ranking, not popularity, and it sees the window through DIFFERENT vocabulary than the predicates -- measured 2026-07-23 (`_dev/decisions.md`): on one vault the two views overlapped by only 20 of 104+57 in-scope papers, and the crosscheck exposed a 39-paper predicate-vocabulary leak the coverage proof structurally cannot see. Its outside-pool rows land in `crosscheck-recs.json` in recs-row shape: run them through the same triage line (`split crosscheck-recs.json ... --out batches-crosscheck/`, verdicts to `crosscheck-verdicts.json`, `check crosscheck-recs.json crosscheck-verdicts.json`). There is no alarm threshold constant -- the raw outside-pool count is meaningless (measured 79/100 outside with 3 leaks on one vault, 56/100 with 39 on another); the post-triage `in` count IS the signal. Any `in` here is a real leak: ship it with the survivors as a labeled `via=crosscheck` block, and widen the arms next round with the vocabulary those papers actually use (`terms` over them names it). A clean crosscheck never upgrades "exhausted these predicates" into "covered the topic"; it is one more arm with unknown recall, weighting the claim, not rewriting it.
+One relevance-sorted arxiv query over the same `submittedDate` window, diffed against `recs.json`. Relevance sort is term-match ranking, not popularity, and it sees the window through different vocabulary than the predicates, so a large share of what it returns can be in-window in-scope papers no predicate arm matched, which the coverage proof structurally cannot see. Measured on one vault: a single K=100 relevance query returned 57 in-scope papers against a predicate pool holding 104, and only 20 of the 57 were papers the pool already held. The other 37 sit inside the 39-paper leak the gpt-researcher A/B exposed, sonnet-judged and owner-unratified (`d-ah-20260730-011`). Its outside-pool rows land in `crosscheck-recs.json` in recs-row shape: run them through the same triage line (`split crosscheck-recs.json ... --out batches-crosscheck/`, verdicts to `crosscheck-verdicts.json`, `check crosscheck-recs.json crosscheck-verdicts.json`). There is no alarm threshold constant: the raw outside-pool count is meaningless, and the post-triage `in` count is the signal. Any `in` here is a real leak: ship it with the survivors as a labeled `via=crosscheck` block, and widen the arms next round with the vocabulary those papers actually use (`terms` over them names it). A clean crosscheck never upgrades "exhausted these predicates" into "covered the topic"; it is one more arm with unknown recall, weighting the claim, not rewriting it.
 
 ## Annotate attention (weights, never decides)
 
     python3 scripts/attention.py annotate <vault>
 
-After triage, annotate the `in` survivors with external attention: Semantic Scholar batch citations (`S2_API_KEY` from the owner's `~/.zshenv` rides as the x-api-key header when exported; OpenAlex is rejected by prior owner ruling and is never the fallback), Hugging Face daily_papers membership, which carries upvotes, implementation-repo existence, and that repo's stars in one endpoint, and OpenReview venue metadata by exact-title match (metadata ONLY -- review text and ratings sit behind an account token and are deliberately not fetched, by owner ruling; venue acceptance is the one attention signal that is hard to buy). All APIs probed live before this was written -- fields and limits in `_dev/decisions.md`. A rate-limited source degrades to zeros with a stderr note; annotation never crashes the run. The output (`attention.json`) orders the reading and marks rows in the deliverable; it never touches a verdict and never filters. That line is absolute for the same reason gh-seek's screen keeps its tier 3 advisory: attention is buyable (citation rings, bought stars -- the owner has met the latter), so a filter keyed on it hands the filter to whoever buys it, while an ordering keyed on it costs at worst a misordered read. An all-zeros row is information ("no external attention yet"), not a defect, and stays in the deliverable unmarked.
+After triage, annotate the `in` survivors with external attention: Semantic Scholar batch citations (`S2_API_KEY` from the owner's `~/.zshenv` rides as the x-api-key header when exported; OpenAlex is rejected by prior owner ruling and is never the fallback), Hugging Face daily_papers membership, which carries upvotes, implementation-repo existence, and that repo's stars in one endpoint, and OpenReview venue metadata by exact-title match (metadata only: review text and ratings sit behind an account token and are deliberately not fetched, by owner ruling; venue acceptance is the one attention signal that is hard to buy). Fields and limits per source are in `_dev/decisions.md`. A rate-limited source degrades to zeros with a stderr note; annotation never crashes the run. The output (`attention.json`) orders the reading and marks rows in the deliverable; it never touches a verdict and never filters. That line is absolute for the same reason gh-seek's screen keeps its tier 3 advisory: attention is buyable (citation rings, bought stars), so a filter keyed on it hands the filter to whoever buys it, while an ordering keyed on it costs at worst a misordered read. An all-zeros row is information ("no external attention yet"), not a defect, and stays in the deliverable unmarked.
 
 ## Hand it over
 

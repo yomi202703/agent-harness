@@ -6,11 +6,7 @@ description: >-
 
 # pdf-to-md (Claude-native)
 
-Goal: turn a PDF / images into markdown that is faithful to the source AND directly
-readable by an LLM. Claude reads the pages and writes the markdown - no external parser.
-Use the page image for reading order / structure / tables / diagrams; use the text layer
-(when present) as the exact characters, so legal/clause wording is never paraphrased or
-OCR-drifted.
+Goal: turn a PDF / images into markdown that is faithful to the source and directly readable by an LLM. Claude reads the pages and writes the markdown - no external parser. Use the page image for reading order / structure / tables / diagrams; use the text layer (when present) as the exact characters, so legal/clause wording is never paraphrased or OCR-drifted.
 
 ## Workflow
 
@@ -34,7 +30,7 @@ OCR-drifted.
 
    Transcription contract (give every subagent these rules verbatim):
    - Read each page image for reading order, layout, headings, lists, tables, diagrams.
-   - When a `text` file is given for the page, it is the GROUND TRUTH for characters:
+   - When a `text` file is given for the page, it is the ground truth for characters:
      transcribe verbatim, never paraphrase/summarize/"fix"; on conflict trust the text layer.
    - Judge each page's type (cover / TOC / body / table / figure) and structure accordingly:
      do not mechanically turn every line into a heading. Headings: `#` doc title (first page
@@ -60,9 +56,9 @@ OCR-drifted.
   ≥ 99.5% (NFKC, kana/kanji/latin only, position-insensitive: robust to reformatting and 2D
   figure regrouping). The text-layer ground truth has recurring header/footer/page-number chrome
   removed first (the same boilerplate the transcription contract tells subagents to strip), so a
-  correctly-stripped footer is never counted as missing content - footer-heavy / slide docs no
-  longer false-FAIL. assemble reports the excluded chrome under `textlayer_chrome_excluded`.
-  Below threshold → exit non-zero; the `gaps` list names the low-coverage pages AND shows the
+  correctly-stripped footer is never counted as missing content, and a footer-heavy or slide doc
+  does not false-FAIL. assemble reports the excluded chrome under `textlayer_chrome_excluded`.
+  Below threshold → exit non-zero; the `gaps` list names the low-coverage pages and shows the
   actual missing text (`missing_samples`), so you can tell a real omission from noise at a glance.
   Re-transcribe the named batches; don't ship a lossy result.
 - Image-only (no text layer): no ground-truth anchor - coverage is N/A, assurance is softer.
@@ -70,8 +66,7 @@ OCR-drifted.
 
 ## Output
 
-`~/preprocessed/<stem>/<stem>.md`. Per-page images and the text layer stay under
-`<stem>/_work/` for re-runs and inspection.
+`~/preprocessed/<stem>/<stem>.md`. Per-page images and the text layer stay under `<stem>/_work/` for re-runs and inspection.
 
 ## Scripts
 
@@ -79,5 +74,4 @@ OCR-drifted.
 - `assemble.py`: stitch chunks + running-header strip + faithfulness gate
 - Transcription itself is done by Claude (you / subagents), not a script.
 
-Encrypted PDFs with copy/print permission are handled directly (no decryption step needed).
-macOS Desktop is TCC-protected; copy images to `~/Downloads` first if needed.
+Encrypted PDFs with copy/print permission are handled directly (no decryption step needed). macOS Desktop is TCC-protected; copy images to `~/Downloads` first if needed.

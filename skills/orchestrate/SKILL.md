@@ -6,7 +6,7 @@ description: >-
 
 # Orchestrate
 
-main は指揮者であり実装者ではない。ゴールを task graph にし、worker に所有させ、成果を独立 review に通し、受入後だけ次へ進める。
+ゴールを task graph にし、各 task を worker に所有させ、成果を独立 review に通し、受入後だけ次へ進める。main は実装しない。
 
 ## Iron Law
 
@@ -34,7 +34,7 @@ promptへ貼った物とworkerが刷った物は、そのsessionの残り全turn
 
 - task brief: dispatch前に `scripts/task-brief <plan> <N>` を回し、印字されたpathを渡す。promptに載せるのは (1)このtaskが全体のどこか1行 (2)brief path(「まずこれを読め・これが要件で、値は逐語で使う」) (3)先行taskのinterfaceと決定でbriefが知り得ない物 (4)main が解消した曖昧さ (5)report path と返り契約。exact value(数値・magic string・signature)はbriefにだけ置く。
 - report: brief `phase-N-brief.md` に対して `phase-N-report.md`。workerは全文をそこへ書き、返りは下の固定形だけにする。
-- review package: `scripts/review-package <BASE> <HEAD>` が印字したpathをreviewerへ渡す。**BASEはworkerをdispatchする前にmainが記録した値**で、`HEAD~1`は使わない ── multi-commit taskの差分を最後の1commitだけに切り落とす。
+- review package: `scripts/review-package <BASE> <HEAD>` が印字したpathをreviewerへ渡す。BASEはworkerをdispatchする前にmainが記録した値で、`HEAD~1`は使わない ── multi-commit taskの差分を最後の1commitだけに切り落とす。
 - progress ledger: `<repo>/.orchestrate/progress.md` に1行append。`task <id>: done (commits <base7>..<head7>, review clean)`。会話memoryはcompactionで消えるがledgerは残る。走行開始時と再開時に必ず読み、`done`のtaskを再dispatchしない。復元の正はledgerと`git log`であって自分の記憶ではない。
 - `git clean -fdx` はworkspaceごと消す(ignored scratch)。消えたら `git log` から復元する。
 
@@ -83,7 +83,7 @@ BLOCKER_OR_MISSING: none または具体的な不足
    - reviewer に何を挙げるなと言わない。`これはflagしなくてよい`『Minor 止まりで』『計画がそう決めた』を prompt に書いた時点で、review loopを1周省くために先入観を与えている ── 誤検出だと思うなら reviewer に挙げさせて main が裁く。
    - reviewer は worktree・index・HEAD・branch を変更しない。read-only の typed agent である事に加えて、契約としても明記する。
    - reviewer が既に実行済みのtestを再実行させない。証拠は worker の report が持つ。
-3. `REJECTED`ならmainは修正しない。指摘と再提出条件をowner workerへ返す。同じworkerを再開できなければfresh fixerへ渡す。指摘が複数ある時は**1回のfix dispatchに全指摘を載せる**。指摘ごとにfixerを立てると各自がcontextを組み直しsuiteを回し直すので、taskの合計より高くつく。fixの返りは対象test・実行command・出力の3点を含み、3点が揃ってから再reviewをdispatchする。
+3. `REJECTED`ならmainは修正しない。指摘と再提出条件をowner workerへ返す。同じworkerを再開できなければfresh fixerへ渡す。指摘が複数ある時は1回のfix dispatchに全指摘を載せる。指摘ごとにfixerを立てると各自がcontextを組み直しsuiteを回し直すので、taskの合計より高くつく。fixの返りは対象test・実行command・出力の3点を含み、3点が揃ってから再reviewをdispatchする。
 4. 修正後はfresh reviewerで再reviewする。重要な指摘が残る限り`done`にしない。
 5. review/fixは最大3 round。収束しなければ`blocked`にし、残る論点と証拠をユーザーへ返す。
 6. 全taskが`done`になった後だけ、mainがcombined diffと統合validationを確認する。不合格なら原因taskを`in_progress`へ戻してownerへ差し戻す。

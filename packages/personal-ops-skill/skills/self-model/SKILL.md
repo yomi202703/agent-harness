@@ -10,7 +10,7 @@ Build a versioned model of recurring, context-dependent tendencies. Own feature 
 ## Run the workflow
 
 1. Define the question, time window, surfaces, devices, and excluded material.
-2. Inventory Claude Code prompts with `scripts/collect_claude_sessions.py`. Use linked ChatGPT conversations or Codex task readers when the user supplies or authorizes them. Never inspect browser cookies, account stores, or credentials.
+2. Inventory Claude Code prompts with `scripts/collect_claude_sessions.py`. Use linked ChatGPT conversations or Codex task readers when the user supplies or authorizes them, under the privacy boundary in `references/surfaces.md`.
 3. Select bounded, independent contexts. Prefer different tasks or domains over many repetitions inside one session.
 4. Extract observations before proposing features. Separate user behavior from tutor failure, missing prerequisites, fatigue, deadline pressure, and tool friction.
 5. Classify each explanation as `state`, `knowledge`, `environment`, `strategy`, `preference`, or `cross-context feature`.
@@ -33,7 +33,7 @@ python3 scripts/self_model_automation.py --date 2026-07-13 weekly
 
 Keep raw Claude Code and ChatGPT prompts device-local. Extract bounded daily observations with source references, then compile seven days of observations against the current feature ledger. Apply the evidence gates deterministically before writing `CURRENT.md`; archive every replaced version. A prompt timestamp is not attention or continuous work.
 
-Install the macOS collector and schedules with `scripts/install_automation.py install`. Claude Code reads `~/.claude/history.jsonl`. ChatGPT capture requires loading the generated unpacked extension once in a Chromium-compatible browser; after that, user-authored messages are posted only to the loopback collector. Never inspect cookies, browser account stores, or assistant messages.
+Install the macOS collector and schedules with `scripts/install_automation.py install`. Claude Code reads `~/.claude/history.jsonl`. ChatGPT capture requires loading the generated unpacked extension once in a Chromium-compatible browser; after that, user-authored messages are posted only to the loopback collector, and assistant messages are out of scope.
 
 Daily extraction may create observations only. The weekly compiler may update features, but `PROVISIONAL` requires two independent contexts plus alternatives, and `SUPPORTED` requires three contexts, counterevidence, and a falsifier. Report the weekly diff once at the next Claude Code `SessionStart`; do not require routine approval.
 
@@ -49,9 +49,11 @@ Lead with the most discriminating finding, not a personality summary. Include:
 - for each feature: where it helps, where it costs, counterevidence, confidence, and falsifier;
 - the next evidence that would distinguish competing explanations.
 
-Use concrete formulations such as "when a causal link remains unnamed, the user pauses progression and requests the mechanism". Avoid broad labels such as "slow learner", "visual learner", "perfectionist", or "high intelligence" unless they have been operationalized and rival explanations have been tested.
+Write a feature as an observable if-then, not a label. Concrete: "when a causal link remains unnamed, the user pauses progression and requests the mechanism". Not concrete: "slow learner", "visual learner", "perfectionist", "high intelligence". A label is admissible only once it has been operationalized into that if-then form and rival explanations have been tested.
 
 ## Guardrails
+
+The privacy boundary in `references/surfaces.md` holds across every step above; these are the inference limits on top of it.
 
 - A single session can create an observation or candidate, never a stable feature.
 - Repetition inside one task is not independent replication.

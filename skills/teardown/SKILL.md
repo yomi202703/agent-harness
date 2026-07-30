@@ -17,7 +17,7 @@ Find where your code is missing a guard the corpus says this shape of code needs
 1. Scope the target: a repo, a subsystem, or a diff. A diff is the sweet spot: small surface, concrete triggers.
 2. Read the code's shape and select relevant entries by domain_tags; do not dump all classes. Writes state files → atomicity-io, unbounded-hang; renders out-of-band signals → correlation-identity, stale-cache; spawns/patches → resource-cleanup.
 3. For each candidate entry, read the actual lines: is the trigger condition present and the guard absent or partial? A present, correct guard is a pass. Do not conclude from a grep hit.
-4. Report each finding as `<file:line> — <entry-id> — trigger present, guard missing/partial → risk of <symptom>. Fix: <guard>.`, ranked by trigger reachability. State what you checked and found clean, so "no findings" means checked, not skipped.
+4. Report each finding as `<file:line> | <entry-id> | trigger present, guard missing/partial → risk of <symptom>. Fix: <guard>.`, ranked by trigger reachability. State what you checked and found clean, so "no findings" means checked, not skipped.
 5. Do not edit the user's code from audit: report, let them fix. A finding whose trigger truly cannot occur here is dropped with that reason, not padded into the list.
 6. This is the same checkpoint as a repo's `bugs/README.md` ritual; consult scar-dict alongside it. A confirmed new bug earns a bugs/ entry + decisions note per repo governance, and if generalizable a scar-dict promotion: the loop where your own bug becomes a corpus pattern.
 

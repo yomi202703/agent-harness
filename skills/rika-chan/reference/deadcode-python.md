@@ -50,8 +50,7 @@ mypy が configured されてなければスキップ。
 
 ## TEST_CMD
 
-`pytest` if `[tool.pytest.ini_options]` in `pyproject.toml`, else `python -m unittest discover`.
-Typecheck: `pyright` or `mypy` if configured.
+`pytest` if `[tool.pytest.ini_options]` in `pyproject.toml`, else `python -m unittest discover`. Typecheck: `pyright` or `mypy` if configured.
 
 ## FRAMEWORK_HOOKS (skip: treated as live)
 

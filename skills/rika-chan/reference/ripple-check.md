@@ -16,11 +16,9 @@ The caller hands the change surface (rika-chan's cleanup: the derived git scope;
 
 ## Phase 1: Extract changed premises (deltas)
 
-List how the meaning of values changed, from the changed lines. Number them `D1, D2…` as `<what changed how> @ file:line (goal)`.
-Angles: return value (range / meaning / type / null / unit) / arguments (count, order, meaning, defaults) / side effects (write target, firing, order) / exceptions (condition, type, swallowing) / invariants / data shape (schema, enum, constants) / branch conditions (thresholds, boundaries).
+List how the meaning of values changed, from the changed lines. Number them `D1, D2…` as `<what changed how> @ file:line (goal)`. Angles: return value (range / meaning / type / null / unit) / arguments (count, order, meaning, defaults) / side effects (write target, firing, order) / exceptions (condition, type, swallowing) / invariants / data shape (schema, enum, constants) / branch conditions (thresholds, boundaries).
 
-Also check intent-vs-diff mismatch: in the diff but not the intent = unintended change (suspected accident); in the intent but not the diff = not applied (forgotten). Present both in Phase 4.
-If there is no delta (formatting-only, etc.), report and stop.
+Also check intent-vs-diff mismatch: in the diff but not the intent = unintended change (suspected accident); in the intent but not the diff = not applied (forgotten). Present both in Phase 4. If there is no delta (formatting-only, etc.), report and stop.
 
 ## Phase 2: Find dependents (per delta)
 
@@ -36,7 +34,7 @@ Collect as `<delta ID> → file:line / content`.
 
 ## Phase 2b: Redundancy the change left
 
-Pick up what the change made unnecessary or duplicated. Scope to the changed lines and their neighborhood (whole-repo dead-code sweeping is delegated to the deadcode pass, deadcode/deadcode.md).
+Pick up what the change made unnecessary or duplicated. Scope to the changed lines and their neighborhood (whole-repo dead-code sweeping is delegated to the deadcode pass, deadcode.md).
 
 - Old-path residue: old code or branches the new logic replaced and no longer reaches.
 - Dead branches: conditions a delta made always-true/false, collapsed cases.
