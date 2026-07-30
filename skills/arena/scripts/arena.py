@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Arena: a two-stage sealed debate machine.
+"""Arena: a sealed debate machine.
 
 Every protocol rule below was taken from a repository that implements it, not
 invented here. The sources are named in reference/protocol.md and in the
 `borrowed_from` field of every final synthesis this produces.
 
-  stage 1   one seat per source (a paper, a repo, a document). Each seat reads
+  debate    one seat per source (a paper, a repo, a document). Each seat reads
             ONLY its own material and takes a position on every agenda.
               r0  sealed    no seat can see another (discuss-skill blind briefs)
               r1  cross     an objection must carry a concrete alternative
@@ -13,25 +13,29 @@ invented here. The sources are named in reference/protocol.md and in the
               r2  final     no NEW objection may be raised and every inherited
                             objection must be resolved (co-evolution's
                             convergence rule) - this is what bounds the run
-            then one chair per agenda writes one plan, carrying surviving
-            disagreement rather than averaging it (counterpoint)
 
-  stage 2   one seat per plan, same three rounds, then one chair writes the
-            single design.
+  reduce    one chair reads the whole record and writes one result, carrying
+            surviving disagreement rather than averaging it (counterpoint).
+
+`--staged` swaps that last step for a chair per agenda, then a debate among the
+resulting plans, then a final chair. It is opt-in because it lost 3-0 on the one
+blind comparison that has been run: same evidence, same model, criteria sealed
+by a worker that saw neither result. It reached the same design and paid two
+extra rounds for it (docs/arena-first-run.md).
 
 One file per seat per round, written with os.replace, so no seat can overwrite
 another's contribution (ensemble). Seats never co-edit one document: that shape
-was put to 27 repo-seats and lost (see docs/arena-first-run.md in this repo).
+was put to 27 repo-seats and lost.
 
 Usage:
   arena.py seats-from-dirs   <dir>  --out seats.json   one seat per subdirectory
   arena.py seats-from-files  <glob> --out seats.json   one seat per file
   arena.py stage1 --run <dir>
-  arena.py stage2 --run <dir>
+  arena.py reduce --run <dir> [--staged]
   arena.py report --run <dir>
 
-A run directory holds: agendas.json, seats.json, question.txt, then r0/ r1/ r2/
-plans/ s0/ s1/ s2/ FINAL.json ledger.jsonl.
+A run directory holds: agendas.json, seats.json, question.txt, then r0/ r1/ r2/,
+FINAL.json and ledger.jsonl, plus plans/ s0/ s1/ s2/ when --staged ran.
 """
 import argparse
 import concurrent.futures as cf
@@ -583,6 +587,61 @@ def stage1(run):
     print(f"r2: {sum(1 for v in r2.values() if v)}/{len(seats)}", flush=True)
 
 
+SINGLE_PROMPT = """You are the single chair of a finished debate. Turn the record into ONE
+result. There is no second stage: you are the only reduction step, and you see
+the whole record at once.
+
+THE QUESTION:
+{question}
+
+THE RECORD. Every seat spoke for one piece of material it alone read, took a
+position on each proposition, cross-examined the others under a rule that an
+objection must carry a concrete alternative, and then made a final pass in
+which no new objection could be raised and every inherited one had to be
+resolved. All of it is below, grouped by proposition.
+
+{record}
+
+Rules that bind you:
+- One result, actionable. State each load-bearing choice as a decision, not a
+  menu.
+- borrowed_from names, for every mechanism you adopt, the seat it came from. A
+  mechanism with no named source is not admissible.
+- unresolved carries what genuinely did not converge, with both sides and who
+  has to decide it. Do not manufacture agreement.
+- what_is_new states honestly which part of this result is NOT present in any
+  seat's material. If the answer is "nothing", say so.
+
+Emit the JSON object the schema demands. Nothing else.
+"""
+
+
+def whole_record(agendas, r1, r2):
+    """Every dossier concatenated: what one chair sees instead of seven."""
+    return "\n".join(
+        f"===== {a['id']} ({a['title']}): {a['proposition']}\n"
+        + dossier(a["id"], r1, r2) for a in agendas)
+
+
+def reduce_single(run):
+    """Default reduction: one chair, whole record, one result."""
+    agendas = load_json(os.path.join(run, "agendas.json"), "agendas.json")
+    question = open(os.path.join(run, "question.txt")).read().strip()
+    r1, r2 = load_round(run, "r1"), load_round(run, "r2")
+    rec = whole_record(agendas, r1, r2)
+    atomic_write(os.path.join(run, "record-whole.md"), rec)
+    print(f"record handed to the chair: {len(rec)} chars", flush=True)
+    res = run_worker(SINGLE_PROMPT.format(question=question, record=rec),
+                     FINAL_SCHEMA, "single", timeout=TIMEOUT, max_turns=25)
+    atomic_write(os.path.join(run, "FINAL.json"), json.dumps(
+        {"ok": res.ok, "error": res.error, "reduction": "single",
+         "payload": res.payload}, ensure_ascii=False, indent=1))
+    ledger(run, {"seat": "single", "round": "final", "ok": res.ok,
+                 "error": res.error, "resumes": res.resumes})
+    print("final: " + ("ok" if res.ok else "FAIL " + str(res.error)[:200]),
+          flush=True)
+
+
 def stage2(run):
     agendas = load_json(os.path.join(run, "agendas.json"), "agendas.json")
     question = open(os.path.join(run, "question.txt")).read().strip()
@@ -779,17 +838,23 @@ def main():
     b = sub.add_parser("seats-from-files")
     b.add_argument("pattern")
     b.add_argument("--out", required=True)
-    for name in ("stage1", "stage2", "report"):
+    for name in ("stage1", "report"):
         s = sub.add_parser(name)
         s.add_argument("--run", required=True)
+    r = sub.add_parser("reduce")
+    r.add_argument("--run", required=True)
+    r.add_argument("--staged", action="store_true",
+                   help="opt in to the two-stage reduction; it lost 3-0 to the "
+                        "default on one blind comparison (docs/arena-first-run.md)")
     args = ap.parse_args()
     if args.cmd == "seats-from-dirs":
         seats_from_dirs(args.root, args.out)
     elif args.cmd == "seats-from-files":
         seats_from_files(args.pattern, args.out)
+    elif args.cmd == "reduce":
+        (stage2 if args.staged else reduce_single)(args.run)
     else:
-        {"stage1": stage1, "stage2": stage2, "report": report}[args.cmd](
-            args.run)
+        {"stage1": stage1, "report": report}[args.cmd](args.run)
 
 
 if __name__ == "__main__":

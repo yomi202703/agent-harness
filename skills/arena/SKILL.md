@@ -5,9 +5,10 @@ description: >-
   of material (a paper, a repo, a document), each reading only its own, taking
   a position on every proposition, cross-examining under a rule that an
   objection must carry a concrete alternative, then a bounded final pass where
-  no new objection may be raised. A chair per agenda writes one plan carrying
-  surviving disagreement; a second stage puts one seat per plan and converges
-  to one result. Fires when the owner wants a corpus argued rather than
+  no new objection may be raised. One chair then reduces the whole record to a
+  single result that carries the disagreement which survived, with a staged
+  reduction available as an opt-in. Fires when the owner wants a corpus argued
+  rather than
   summarised ("この論文群で議論させて", "arena 回して", "repo 同士を戦わせて").
   Not a search skill (that is right-research) and not a summariser: it produces
   a decision record with dissent, not a digest.
@@ -29,11 +30,17 @@ inside a run, and the same standard applies to the skill itself.
 It is for deciding, from material, when a summary would flatten the thing you
 need. Twenty-eight seats disagreeing is the product; one tidy answer is not.
 
-It cannot tell you that its own two-stage shape beats a single-stage council:
-that has never been measured, and the field it was put to had no implementation
-to answer with. Run it because you want the disagreement recorded, not because
-two stages are known to be better, and say so to the owner whenever the run is
-being justified. `docs/arena-first-run.md` in this repo holds what was measured.
+It cannot tell you that more stages buy a better answer. Reducing the record
+through a chair per agenda and then a debate among the resulting plans was put
+against one chair reading the whole record, on the same evidence with criteria
+sealed by a worker that saw neither result, and it lost every judge. It reached
+the same design and paid two extra rounds for it. So `reduce` is one chair, and
+`--staged` exists for the case where an agenda's material is too large for one
+context, which is the condition that comparison did not test.
+
+Run arena because you want the disagreement recorded. Never present a staged
+run as the stronger one. `docs/arena-first-run.md` holds both measurements and
+the limits on them, including that a single comparison decided this.
 
 ## Hard rules
 
@@ -62,18 +69,18 @@ mkdir -p "$RUN"
 python3 $S/arena.py seats-from-dirs  <dir>   --out "$RUN/seats.json"
 python3 $S/arena.py seats-from-files '<glob>' --out "$RUN/seats.json"
 
-# agendas.json: [{"id","title","proposition"}]  question.txt: the stage-2 question
+# agendas.json: [{"id","title","proposition"}]  question.txt: what the chair answers
 python3 $S/arena.py stage1 --run "$RUN"
-python3 $S/arena.py stage2 --run "$RUN"
+python3 $S/arena.py reduce --run "$RUN"
 python3 $S/arena.py report --run "$RUN"
 ```
 
-Optional `seat_framing.txt` in the run directory is injected into stage-1 seat
-prompts only: use it to say what the material is when the seats are not code (a
-paper's claim, a transcript's speaker). Stage-2 seats carry plans rather than
-the source material, so it does not reach them. Env overrides:
-`ARENA_PARALLEL` (6), `ARENA_TIMEOUT` (1500), `ARENA_MAX_OBJECTIONS` (4),
-`ARENA_WORD_CAP` (180).
+Optional `seat_framing.txt` in the run directory is injected into the debate
+seats' prompts: use it to say what the material is when the seats are not code
+(a paper's claim, a transcript's speaker). It does not reach the plan seats a
+`--staged` reduction creates, because those carry plans rather than the source
+material. Env overrides: `ARENA_PARALLEL` (6), `ARENA_TIMEOUT` (1500),
+`ARENA_MAX_OBJECTIONS` (4), `ARENA_WORD_CAP` (180).
 
 Rounds are resumable: a seat whose output file already exists is not re-run, so
 a killed run continues where it stopped.
