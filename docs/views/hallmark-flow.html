@@ -7,6 +7,9 @@
      Vertical is order and nothing else; the lane marks carry membership so the spine never
      has to fork four ways. Branches that leave and terminate go sideways, one line each.
      State colour is used only for states (blocked, stopped), never for a stage.
+     Every coined term is glossed: the six structural words once in the band above the spine,
+     the domain words in the node that first uses them. Internal names are kept rather than
+     softened, per the REAL TERMS checklist line.
      Register: logic. Values copied inline. -->
 <style>
   :root {
@@ -21,47 +24,55 @@
   * { box-sizing:border-box; }
   html, body { overflow-x:clip; }
   body { margin:0; background:var(--bg); color:var(--ink); padding:40px 26px 64px;
-         font:15px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
-  .wrap { max-width:960px; margin:0 auto; }
+         font:15px/1.62 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; }
 
   h1 { font-size:19px; font-weight:650; margin:0 0 4px; }
-  .sub { color:var(--muted); font-size:13px; margin:0 0 8px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 22px; }
+
+  /* ---- vocabulary band: quiet, fill only, no border. Read once, then the spine uses it ---- */
+  .vocab { background:var(--panel); border-radius:3px; padding:14px 18px; margin:0 0 10px; }
+  .vocab h2 { font:650 12px/1.4 var(--mono); color:var(--muted); margin:0 0 9px;
+              letter-spacing:.03em; }
+  .vocab dl { margin:0; display:grid; grid-template-columns:minmax(0,124px) minmax(0,1fr);
+              gap:5px 14px; }
+  .vocab dt { font:650 12.5px/1.55 var(--mono); color:var(--accent); white-space:nowrap; }
+  .vocab dd { margin:0; font-size:13px; color:var(--ink); }
+
   .legend { display:flex; flex-wrap:wrap; gap:6px 16px; font:12.5px/1.5 var(--mono);
-            color:var(--muted); margin:0 0 26px; }
+            color:var(--muted); margin:0 0 22px; }
   .legend b { color:var(--ink); font-weight:650; }
 
-  /* ---- the spine: the page's dominant mass, one border level, on this region only ---- */
+  /* ---- the spine: the page's dominant mass, and the only bordered region ---- */
   .spine { background:var(--card); border:1px solid var(--line); border-radius:4px;
            padding:6px 0 10px; }
 
-  .node { display:grid; grid-template-columns:minmax(0,168px) minmax(0,1fr) minmax(0,96px);
-          gap:0 16px; padding:13px 22px 13px 22px; position:relative; align-items:start; }
-  .node + .node { border-top:0; }
+  .node { display:grid; grid-template-columns:minmax(0,166px) minmax(0,1fr) minmax(0,96px);
+          gap:0 16px; padding:14px 22px; position:relative; align-items:start; }
   .node::before { content:""; position:absolute; left:11px; top:0; bottom:0; width:2px;
                   background:var(--rail); }
-  .node:first-of-type::before { top:22px; }
-  .node.last::before { bottom:auto; height:22px; }
-  .node::after { content:""; position:absolute; left:7px; top:19px; width:10px; height:10px;
+  .node:first-of-type::before { top:23px; }
+  .node.last::before { bottom:auto; height:23px; }
+  .node::after { content:""; position:absolute; left:7px; top:20px; width:10px; height:10px;
                  border-radius:50%; background:var(--accent-fill); }
 
   .nm { font:650 13.5px/1.45 var(--mono); white-space:nowrap; }
   .nm .f { display:block; font-weight:400; font-size:12px; color:var(--muted); }
   .nb { font-size:13.5px; min-width:0; }
-  .nb ul { margin:4px 0 0; padding-left:16px; }
-  .nb li { font-size:13px; color:var(--muted); margin:1px 0; }
+  .nb ul { margin:5px 0 0; padding-left:16px; }
+  .nb li { font-size:13px; color:var(--muted); margin:2px 0; }
   .nb .settles { color:var(--ink); }
+  .nb .g { color:var(--faint); }
 
   .lanes { display:flex; gap:4px; justify-content:flex-end; padding-top:2px; }
   .lanes i { font:650 10.5px/16px var(--mono); font-style:normal; width:17px; height:17px;
              text-align:center; border-radius:2px; background:var(--panel); color:var(--faint); }
   .lanes i.on { background:var(--accent-fill); color:#fff; }
 
-  /* branch that leaves the main line and ends */
-  .exit { grid-column:2 / span 2; margin-top:7px; font:12.5px/1.5 var(--mono);
+  .exit { grid-column:2 / span 2; margin-top:8px; font:12.5px/1.5 var(--mono);
           color:var(--danger); }
   .exit::before { content:"└──▶ "; color:var(--rail); }
 
-  /* a side lane: offset, no rail dot of its own */
   .node.side { background:var(--panel); margin:6px 12px; border-radius:3px; padding-left:34px; }
   .node.side::after { left:19px; background:var(--rail); }
   .node.side::before { left:23px; }
@@ -70,9 +81,11 @@
   .after b { color:var(--ink); font-weight:650; }
   code { font:12.5px/1.5 var(--mono); }
 
-  @media (max-width:660px) {
+  @media (max-width:700px) {
     .node { grid-template-columns:minmax(0,1fr); gap:6px; }
     .lanes { justify-content:flex-start; }
+    .vocab dl { grid-template-columns:minmax(0,1fr); gap:1px 0; }
+    .vocab dd { margin-bottom:7px; }
   }
 </style>
 
@@ -80,36 +93,56 @@
   <h1>hallmark の実行フロー</h1>
   <p class="sub">縦が順序。横に出て終わる線は停止条件。右の印はその段を通る lane。<br>
     出典は <code>main</code> の SKILL.md と stage ファイル。runtime surface はまだ再構成前を指している。</p>
+
+  <div class="vocab">
+    <h2>先に6語</h2>
+    <dl>
+      <dt>router</dt><dd>SKILL.md 本体。発火すると必ず読まれる 15 KB。自分では作らず、どの手順書を開くかだけ決める。</dd>
+      <dt>lane</dt><dd>依頼の種類ごとの経路。full (新規1枚) · polish (既存の手直し) · component (部品1個) · verb (審査/改装/模写) の4本。</dd>
+      <dt>stage</dt><dd>経路上の一段。1段が1ファイルで、lane が名指したときだけ開く。</dd>
+      <dt>bind</dt><dd>そのプロジェクトに既にある見た目の決まり。<code>design.md</code>、<code>tokens.css</code>、自前の design system のどれか。あれば従うのが正解になる。</dd>
+      <dt>catalogue</dt><dd>hallmark 同梱の見た目の在庫。テーマ20種、ページ構成 (macrostructure) 21種、ヘッダとフッタの型 (archetype)。デザイン提案のためだけにある。</dd>
+      <dt>gate</dt><dd>出荷前の検査。58個の二択と、実際に描画して他人に見せる工程。通らないと「できた」と言えない。</dd>
+    </dl>
+  </div>
+
   <p class="legend">
     <span><b>F</b> full</span><span><b>P</b> polish</span><span><b>C</b> component</span><span><b>V</b> verb</span>
-    <span>塗り = 通る / 抜き = 開かない</span>
+    <span>塗り = その段を通る / 抜き = 開かない</span>
   </p>
 
   <div class="spine">
 
     <div class="node">
       <div class="nm">1 · FIRE<span class="f">frontmatter だけ</span></div>
-      <div class="nb"><span class="settles">人が開いて見るものか。本体はまだ読まない。</span>
-        <ul><li>混在依頼なら視覚の側だけ取り、取った側を先に言う</li></ul>
-        <div class="exit">非発火 ── chat 内の文章 / UI の無いコード / 見た目を保つ修正</div>
-      </div>
-      <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i class="on">V</i></div>
-    </div>
-
-    <div class="node">
-      <div class="nm">2 · ENTRY MODE<span class="f">SKILL.md</span></div>
-      <div class="nb"><span class="settles">装置をどれだけ載せるか。ここで lane が確定する。</span>
-        <ul><li>mixed · component · polish · full · verb を1行で宣言</li></ul>
-      </div>
-      <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i class="on">V</i></div>
-    </div>
-
-    <div class="node">
-      <div class="nm">3 · DIRECTION<span class="f">SKILL.md</span></div>
-      <div class="nb"><span class="settles">方向を誰が決めるか。判定は文面ではなく走行の中身。</span>
+      <div class="nb"><span class="settles">そもそも hallmark の出番か。この判定に本体は読まない。</span>
         <ul>
-          <li>catalogue を開くか ── theme rotation · macrostructure · hero · nav / footer</li>
-          <li>開く = design 面、owner が決める / 開かない = reading 面、forms.md が決める</li>
+          <li>基準は1つ ── 人がそれを開いて見るか</li>
+          <li>依頼に見た目とそれ以外が混ざっていたら、見た目の側だけ取り、取った側を先に言う</li>
+        </ul>
+        <div class="exit">出番でない ── chat 内の文章 / 画面のないコード / 見た目を変えない修正</div>
+      </div>
+      <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">2 · ENTRY MODE<span class="f">router 内</span></div>
+      <div class="nb"><span class="settles">どれだけの手順を載せるか。ここで lane が確定する。</span>
+        <ul>
+          <li>出番があることと、全部の手順を回すことは別の判断。分けないと、ボタン1個の依頼に全工程が乗る</li>
+          <li>4本のどれかを1行で宣言してから、初めてファイルを開く</li>
+        </ul>
+      </div>
+      <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">3 · DIRECTION<span class="f">router 内</span></div>
+      <div class="nb"><span class="settles">見た目の方向を誰が決めるか。依頼の言い回しでは判定しない。</span>
+        <ul>
+          <li>判定は1問 ── この走行は catalogue を開くか</li>
+          <li class="g">開く = 成果物そのものが提案物 (モック・製品画面・LP)。正解が無いので owner が選ぶ</li>
+          <li class="g">開かない = 読ませる面 (説明図・レポート)。読者の理解課題から形が決まるので、その索引 <code>design/forms.md</code> が答える</li>
         </ul>
       </div>
       <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i class="on">V</i></div>
@@ -117,32 +150,36 @@
 
     <div class="node side">
       <div class="nm">escalate<span class="f">escalate.md</span></div>
-      <div class="nb"><span class="settles">design 面のときだけ。本線に入る前に済ませる。</span>
+      <div class="nb"><span class="settles">owner が選ぶとき（＝catalogue を開くとき）だけ。本線より先。</span>
         <ul>
-          <li>開いている軸を名指す ── type / colour / layout</li>
-          <li>軸1本につき1案。足しても軸が増えないなら止める。数は出力</li>
-          <li>案ごとに別 worker、互いの出力は見せない ── grok-4.5 / high</li>
-          <li>選ばれた案を design.md に compile。以降の bind になる</li>
+          <li>まだ決まっていない要素を挙げる ── 書体の組み / 配色 / 配置の骨格</li>
+          <li>1要素につき1案。1案足しても要素が増えないなら止める。案の数は結果であって目標ではない</li>
+          <li>案ごとに別の実行体に書かせ、互いの出力を見せない ── 1体が全案を書くと同じ癖の3枚になる</li>
+          <li>選ばれた案を <code>design.md</code> に書き出す。それが以降の bind になる</li>
         </ul>
-        <div class="exit">owner 無応答 ── 止める。案を足さない。塞がっている面を言って終わり</div>
+        <div class="exit">owner が答えない ── 止める。案を足さない。どの面が止まっているか言って終わり</div>
       </div>
       <div class="lanes"><i class="on">F</i><i>P</i><i>C</i><i>V</i></div>
     </div>
 
     <div class="node side">
       <div class="nm">component-scope<span class="f">component-scope.md</span></div>
-      <div class="nb"><span class="settles">3 の直後に分岐し、本線の 4 · 5 · 6 を丸ごと置き換える。</span>
-        <ul><li>8状態を全部出す。macrostructure も hero も log.json も無い</li></ul>
+      <div class="nb"><span class="settles">部品1個の依頼。3 の直後に分かれ、本線の 4 · 5 · 6 を丸ごと置き換える。</span>
+        <ul>
+          <li>8つの状態を全部出す ── 通常 / hover / focus / 押下 / 無効 / 読込中 / エラー / 成功</li>
+          <li class="g">ページ構成もヘッダもフッタも履歴も無い。部品にはページが無いので</li>
+        </ul>
       </div>
       <div class="lanes"><i>F</i><i>P</i><i class="on">C</i><i>V</i></div>
     </div>
 
     <div class="node">
       <div class="nm">4 · scan<span class="f">flow-scan.md</span></div>
-      <div class="nb"><span class="settles">既存の資産と、作る前に要る3つの答え。</span>
+      <div class="nb"><span class="settles">既にあるものを調べ、作る前に3つ訊く。</span>
         <ul>
-          <li>step 0 font / palette / motion / spacing / framework を検出</li>
-          <li>step 1 audience · use case · tone。聞くのは必須、答えるのは任意</li>
+          <li>step 0 プロジェクトの既存資産を検出 ── 書体・配色・動きの有無・余白の刻み・使用フレームワーク</li>
+          <li class="g">既にある配色を踏み潰さないための工程。見つけたものは踏襲すると宣言してから進む</li>
+          <li>step 1 読み手は誰か / この面の一仕事は何か / 語調はどれか。訊くのは必須、答えるのは任意</li>
         </ul>
       </div>
       <div class="lanes"><i class="on">F</i><i>P</i><i>C</i><i>V</i></div>
@@ -150,11 +187,12 @@
 
     <div class="node">
       <div class="nm">5 · pick<span class="f">flow-pick.md</span></div>
-      <div class="nb"><span class="settles">構造とテーマ。bind があれば多様化を全部止める。</span>
+      <div class="nb"><span class="settles">骨格と色を決める。bind があれば「変える」規則を全部止める。</span>
         <ul>
-          <li>step 2 bind 判定 (design.md · tokens.css · 自前の design system の有無) → macrostructure と nav / footer archetype</li>
-          <li>step 2.5 log.json。bind ありなら1行で抑制を宣言して飛ばす</li>
-          <li>step 2.6 theme route ── studied-DNA / custom / catalog</li>
+          <li>step 2 bind の有無を見る → ページ構成と、ヘッダ・フッタの型を選ぶ</li>
+          <li class="g">bind ありなら前回と同じで正解。同じ製品の2ページが似ているのは成功であって手抜きではない</li>
+          <li>step 2.5 過去の走行記録 <code>.hallmark/log.json</code>。bind ありなら1行で「変えない」と宣言して飛ばす</li>
+          <li>step 2.6 色と書体をどこから取るか ── 模写した見本 / この依頼用に新規 / catalogue の20種</li>
         </ul>
       </div>
       <div class="lanes"><i class="on">F</i><i>P</i><i>C</i><i>V</i></div>
@@ -164,10 +202,10 @@
       <div class="nm">6 · build<span class="f">flow-build.md</span></div>
       <div class="nb"><span class="settles">読む・見せる・書く。polish はここから入る。</span>
         <ul>
-          <li>step 3 視覚 ruleset。visual-design.md を最初に、毎回</li>
-          <li>step 4 hero enrichment</li>
-          <li>step 5 preview を先に出す。コードの前、redirect できるうちに</li>
-          <li>step 6 実装 · stamp · log.json に追記</li>
+          <li>step 3 その回に要る規則書だけ開く。house の作法書を毎回いちばん先に</li>
+          <li>step 4 主役の絵をどうするか (置かない、も選択肢)</li>
+          <li>step 5 コードの前に、これから作るものの要約を文字で出す。読者がまだ引き返せるうちに</li>
+          <li>step 6 実装。成果物の先頭に何を選んだか刻み、走行記録に1行足す</li>
         </ul>
       </div>
       <div class="lanes"><i class="on">F</i><i class="on">P</i><i>C</i><i>V</i></div>
@@ -175,15 +213,16 @@
 
     <div class="node last">
       <div class="nm">7 · gate<span class="f">flow-gate.md</span></div>
-      <div class="nb"><span class="settles">ここを通らずに完了はない。閉じたら散文層を ai-tone へ。</span>
+      <div class="nb"><span class="settles">ここを通らずに完了はない。閉じてから文章の推敲 (<code>ai-tone</code>) へ。</span>
         <ul>
-          <li>step 7 58 gate に全部 no · 六軸 self-critique を stamp</li>
-          <li>7b MECHANICAL 落ちたら欠陥、何より先に直す</li>
-          <li>7b CHECKLIST script を持てない行。意味を知らないと判定できない</li>
-          <li>7b PERCEPTUAL 描画 → ぼかす → ソースを見ていない agent が読む。intent は撮る前に宣言</li>
-          <li>台帳 capture path と finding。直して再描画。空か全部 fixed で閉じる</li>
+          <li>step 7 既知の失敗58個に全部「該当なし」。6観点の自己採点を成果物に刻む</li>
+          <li>7b ここまでは全部、書いた本人が、描いてもいない物について答えている。だから3層を足す</li>
+          <li class="g">機械 ── 配色のコントラスト等を計測。落ちたら欠陥、何より先に直す</li>
+          <li class="g">目視 ── 計測できない項目。内容の意味を知らないと判定できないので機械化しない</li>
+          <li class="g">知覚 ── 実際に描画し、文字が読めなくなるまでぼかし、ソースを見ていない別の実行体に「何の話に見えるか / どこに目が行くか」を訊く。何が主役かは撮る前に宣言しておき、宣言と答えの差が所見になる</li>
+          <li>所見を1行ずつ台帳に。直して撮り直す。空になるか全部「直した」になったら閉じる</li>
         </ul>
-        <div class="exit">撮れない環境 ── 出荷を止め、どの面か言う。silent green は禁止</div>
+        <div class="exit">描画できない環境 ── 出荷を止め、どの面が撮れなかったか言う。黙って通すのは禁止</div>
       </div>
       <div class="lanes"><i class="on">F</i><i class="on">P</i><i class="on">C</i><i>V</i></div>
     </div>
@@ -191,16 +230,16 @@
   </div>
 
   <p class="after">
-    verb (<code>audit</code> / <code>redesign</code> / <code>study</code>) は 3 の直後に
-    <code>references/verbs/</code> へ抜け、本線を歩かない。<b>ただし gate 行の V が抜きなのは、
-    router の stage 表が「gate はどの lane も飛ばさない」と書いているのと食い違う。</b>
-    audit は artifact を出さないので描画証拠を当てる対象が無く、表のほうが言い過ぎている。
-    2026-07-30 時点の未修整。
+    verb (<code>audit</code> 審査 / <code>redesign</code> 改装 / <code>study</code> 模写) は 3 の直後に
+    専用ファイルへ抜け、本線を歩かない。<b>ただし gate 行の V が抜きなのは、router の一覧表が
+    「gate はどの lane も飛ばさない」と書いているのと食い違う。</b>審査は成果物を出さないので
+    描画証拠を当てる対象が無く、一覧表のほうが言い過ぎている。2026-07-30 時点の未修整。
   </p>
 
   <p class="after">
-    各 stage ファイルの頭に「何を受け取り・何を確定させ・次はどこか」が3行あるので、router は
-    どの段にいるかだけ持てばよく、失敗しても先頭ではなく段から再開できる。権威順は全段に等しくかかる
-    ── 依頼者の言葉 → 既存の design system → house style → hallmark。
+    各 stage ファイルの頭に「何を受け取り・何を確定させ・次はどこか」の3行がある。だから router は
+    どの段にいるかだけ持てばよく、失敗しても先頭ではなく段から再開できる。優先順位は全段に等しくかかる
+    ── 依頼者の言葉 → そのプロジェクトの既存 design system → house の作法書 → hallmark 自身。
+    衝突したら hallmark が折れる。
   </p>
 </div>
