@@ -1,4 +1,8 @@
-# What the first run measured
+# arena: what the first run measured
+
+Maintenance record for `skills/arena`, kept out of the skill's runtime path so
+the executor is not handed provenance it does not act on. `SKILL.md` points
+here for the two numbers a run should be compared against.
 
 One run, 2026-07-30. Twenty-eight GitHub repositories as seats, seven
 propositions, 113 grok workers. Read this before quoting arena as evidence for

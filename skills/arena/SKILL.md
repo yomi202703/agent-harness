@@ -33,7 +33,7 @@ It cannot tell you that its own two-stage shape beats a single-stage council:
 that has never been measured, and the field it was put to had no implementation
 to answer with. Run it because you want the disagreement recorded, not because
 two stages are known to be better, and say so to the owner whenever the run is
-being justified. `reference/findings.md` holds what was actually measured.
+being justified. `docs/arena-first-run.md` in this repo holds what was measured.
 
 ## Hard rules
 
@@ -95,8 +95,8 @@ one call, so agendas are cheap and seats are not.
 concession rate. Read the concession rate first, and report it every time. A
 low rate means the seats hardened and the chair's synthesis is doing the work,
 which is a fact about the run that a reader of the final answer alone would
-never see. Expect it low: `reference/findings.md` records what one run measured
-and it is the number to compare against.
+never see. Expect it low: one run has been measured, and
+`docs/arena-first-run.md` carries the rate to compare against.
 
 Then read `unresolved` in `FINAL.json` before `design`. What did not converge is
 the part that needs the owner, and it is the part a summary would delete.

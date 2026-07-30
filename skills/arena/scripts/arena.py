@@ -21,7 +21,7 @@ invented here. The sources are named in reference/protocol.md and in the
 
 One file per seat per round, written with os.replace, so no seat can overwrite
 another's contribution (ensemble). Seats never co-edit one document: that shape
-was put to 27 repo-seats on 2026-07-30 and lost (see reference/findings.md).
+was put to 27 repo-seats and lost (see docs/arena-first-run.md in this repo).
 
 Usage:
   arena.py seats-from-dirs   <dir>  --out seats.json   one seat per subdirectory
