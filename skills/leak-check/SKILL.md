@@ -78,6 +78,8 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 - global = この skill 直下の `.leak-denylist`。マシン上の全 repo に効く。初期化は `cp .leak-denylist.example .leak-denylist`。
 - repo = `<repo root>/.leak-denylist`。その repo でだけ効く。git-init はこれを作る手順を最初から踏む。
 - 語の形: 既定は平文部分一致。`re:<正規表現>` と書くと pattern を張れる(例 `re:\b[0-9]{13}\b` = 申込番号13桁)。壊れた pattern は GATE: error で止まる ── 張ったつもりの網が黙って無効になるのが最悪。
+- 照合は Unicode NFC へ寄せ、case を畳んだ側で行う。宣言ファイルの綴りは触らない ── 直すのは比較であって owner が書いた語ではない。2026-07-30 に両方の素通りを実測: NFC で宣言した日本語名が NFD の本文に当たらず(macOS の filesystem は NFD を返し、他ツール由来のテキストは NFC で来るので同じ名前が両方の形で repo に入る)、`Tanaka` と宣言して `tanaka` が通っていた。部分一致なので case を畳んでも網の形は変わらない。denyexempt の語も同じ正規形で突き合わせる ── 片方が NFC・片方が NFD だと宣言した例外が黙って効かない。
+- `re:` の pattern には IGNORECASE を足さない。書いた人の pattern の意味を黙って変える方が危ないため、case を畳みたい pattern は `(?i)` を自分で付ける。pattern 自身は NFC へ寄せる。
 - repo 側 `.leak-denylist` が tracked だと GATE: error。denylist は固有語の平文列挙なので、追跡されること自体が漏洩。
 
 どちらに置くかは「その語が全 repo で漏洩か」で決める。実名・勤務先は global。顧客名・案件固有の ID 形は repo。

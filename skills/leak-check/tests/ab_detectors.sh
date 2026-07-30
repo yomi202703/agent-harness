@@ -19,6 +19,17 @@ newrepo() {
   git init -q .; git config core.hooksPath /dev/null
   git config user.email a@example.invalid; git config user.name a
   printf '.leak-denylist\n' > .gitignore
+  [ -n "${2:-}" ] && printf '%s\n' "$2" > .leak-denylist
+  return 0
+}
+# DENY の A/B。宣言する語と本文の語を別に渡せる ── 綴りが違っても当たるか、が対照の主題。
+# $1 ラベル / $2 denylist に置く語 / $3 撃つべき本文 / $4 撃つべきでない本文
+deny_pair() {
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "d${n}_a" "$2"; printf '%s\n' "$3" > doc.md; git add -A >/dev/null 2>&1
+  runscan "$ROOT/d${n}_a" --staged; report "$1 (当たるべき)" fail "$V" "$GATE"
+  newrepo "d${n}_b" "$2"; printf '%s\n' "$4" > doc.md; git add -A >/dev/null 2>&1
+  runscan "$ROOT/d${n}_b" --staged; report "$1 (当たるべきでない)" pass "$V" "$GATE"
 }
 runscan() { # repo mode
   out="$(cd "$1" && sh "$SCAN" "$2" 2>&1)"; RC=$?
@@ -85,6 +96,14 @@ newrepo datafile_b; printf 'a,b\n1,2\n' > sheet.txt; git add -A >/dev/null 2>&1
 runscan "$ROOT/datafile_b" --staged
 d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE\]')"
 report "DATAFILE 拡張子なし (検出行)" 0 "$d_hit" "$GATE"
+
+# --- DENY: 宣言と本文で綴りが揃わない形。どちらも 2026-07-30 に素通りを実測して閉じた。
+#     正規形は python 側で作る(shell リテラルに NFD を書くと編集で壊れるため)。
+NFC_TERM="$(python3 -c 'import unicodedata;print(unicodedata.normalize("NFC","薔薇ガ丘"))')"
+NFD_TERM="$(python3 -c 'import unicodedata;print(unicodedata.normalize("NFD","薔薇ガ丘"))')"
+deny_pair "DENY case を畳む" 'ZZTanaka' 'user zztanaka owns this' 'user someone owns this'
+deny_pair "DENY NFC宣言/NFD本文" "$NFC_TERM" "顧客: $NFD_TERM" '顧客: 別会社'
+deny_pair "DENY NFD宣言/NFC本文" "$NFD_TERM" "顧客: $NFC_TERM" '顧客: 別会社'
 
 echo ""
 echo "OK $pass / MISS $fail"

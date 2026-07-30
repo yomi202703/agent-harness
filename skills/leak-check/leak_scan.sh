@@ -169,7 +169,7 @@ PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
 "$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" <<'PY'
-import re, sys, os, subprocess
+import re, sys, os, subprocess, unicodedata
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
 # 落ちうる。gate が traceback で死ぬより escape して出しきるほうが良い。
@@ -364,6 +364,20 @@ def get_content(f, oid, prefer, sniff=False):
 # denylist(ローカル・個人固有語)。global(skill 直下)と repo(<repo root>/.leak-denylist)を合成する。
 # 語の形: 既定は平文部分一致 / `re:<正規表現>` はその repo 固有の形(申込番号 13桁 等)を張るための pattern。
 # 各項は (scope, 表示用の長さ, 判定関数) ── 生の語は出力に出さない。
+#
+# 照合は正規化して畳んだ側で行う。宣言ファイルの綴りは触らない ── 直すのは比較であって
+# owner が書いた語ではない。理由は2つとも実測(2026-07-30):
+#   NFC で宣言した日本語名が NFD の本文に当たらない。macOS の filesystem は NFD を返し、
+#   他ツール由来のテキストは NFC で来るので、同じ名前が両方の形で repo に入る。
+#   `Tanaka` と宣言して `tanaka` が通る。部分一致なので case を畳んでも網の形は変わらない。
+# `re:` の pattern には IGNORECASE を足さない ── 書いた人の pattern の意味を黙って変える方が
+# 危ない。case を畳みたい pattern は書き手が `(?i)` を付ける(SKILL.md に明記)。
+def _deny_norm(s):
+    return unicodedata.normalize('NFC', s)
+
+def _deny_fold(s):
+    return _deny_norm(s).casefold()
+
 deny_terms = []
 bad_patterns = []
 
@@ -379,7 +393,9 @@ if deny_exempt_path and os.path.exists(deny_exempt_path):
         if t.startswith('re:'):
             bad_exempt.append('re: 行は受けない(外すのは逐語の1語ずつ)')
             continue
-        exempt_terms[t] = 0
+        # denylist 側の語と突き合わせるので、同じ正規形に寄せる。片方が NFC・片方が NFD だと
+        # 宣言した例外が黙って効かず、その repo では正当な語で gate が落ち続ける。
+        exempt_terms[_deny_norm(t)] = 0
 
 def load_denylist(path, scope):
     if not path or not os.path.exists(path):
@@ -390,11 +406,11 @@ def load_denylist(path, scope):
             continue
         # 外せるのは global の語だけ。repo 側 denylist はこの repo のために足した語なので、
         # 同じ repo が自分で無効化するのは宣言として意味を成さない。
-        if scope == 'global' and t in exempt_terms:
-            exempt_terms[t] += 1
+        if scope == 'global' and _deny_norm(t) in exempt_terms:
+            exempt_terms[_deny_norm(t)] += 1
             continue
         if t.startswith('re:'):
-            pat = t[3:].strip()
+            pat = _deny_norm(t[3:].strip())
             if not pat:
                 continue
             try:
@@ -403,12 +419,27 @@ def load_denylist(path, scope):
                 # 壊れた pattern を黙って no-op にしない ── 張ったつもりの網が無いのが最悪
                 bad_patterns.append(f'{scope}: re: 行がコンパイルできない ({e})')
                 continue
-            deny_terms.append((scope, len(pat), rx.search))
+            # pattern は畳まない側の行に当てる(書き手の pattern の意味を変えないため)
+            deny_terms.append((scope, len(pat), False, rx.search))
         else:
-            deny_terms.append((scope, len(t), lambda line, t=t: t in line))
+            needle = _deny_fold(t)
+            deny_terms.append((scope, len(t), True, lambda folded, n=needle: n in folded))
 
 load_denylist(deny_path, 'global')
 load_denylist(deny_repo_path, 'repo')
+
+# 1行につき畳んだ形は1回だけ作る(語ごとに作り直さない)。逐語の語は畳んだ側に、
+# `re:` の pattern は生の行に当てる。
+def deny_hits(line):
+    folded = None
+    for scope, tlen, needs_fold, hit in deny_terms:
+        if needs_fold:
+            if folded is None:
+                folded = _deny_fold(line)
+            if hit(folded):
+                yield scope, tlen
+        elif hit(line):
+            yield scope, tlen
 
 if bad_patterns:
     print('GATE: error (denylist の pattern が不正 ── 張ったつもりの網が無効になる)')
@@ -657,7 +688,7 @@ def matches_any(line):
             return True
     for _m, _name in home_hits(line):
         return True
-    return any(hit(line) for _, _, hit in deny_terms)
+    return any(True for _ in deny_hits(line))
 
 # 走査集合の計器。列挙された数と実際に本文を読んだ数が「どこで」乖離したかを理由別に持つ。
 # 「検出器が 0 件」と「検査対象が 0 件」は出力上まったく同じ pass に見える ── その差を出すのがこれ。
@@ -745,9 +776,8 @@ for f, fmode, oid in records:
         for m, name in home_hits(line):
             # fingerprint only: real username is masked
             hits['HOMEPATH'].append(f'{f}:{i}  {m.group(0).replace(name, name[:1] + "***")}')
-        for scope, tlen, hit in deny_terms:
-            if hit(line):
-                hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
+        for scope, tlen in deny_hits(line):
+            hits['DENY'].append(f'{f}:{i}  <denylist/{scope}: ***({tlen})>')
 
 blobs.close()
 
@@ -842,7 +872,7 @@ if n_suppressed:
 # DENY は denylist が空だと「検査して 0 件」ではなく「検出器が動いていない」。
 # 差が出力に見えないと、不活性な gate の pass を clean と読み違える。
 if deny_terms:
-    scopes = sorted({s for s, _, _ in deny_terms})
+    scopes = sorted({s for s, _, _, _ in deny_terms})
     print(f'[DENY-INSTRUMENT] 検出器 active ── 語 {len(deny_terms)} 件 (scope: {", ".join(scopes)})')
 else:
     print('[DENY-INSTRUMENT] 検出器 inactive ── denylist に有効語なし(実名/顧客名は未検査。0 件は clean の意味ではない)')
