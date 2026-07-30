@@ -144,8 +144,8 @@ def _criterion(path):
     if not m or not m.group(1).strip():
         raise SystemExit(
             "%s has no `## criterion` section.\n"
-            "  The criterion is settled with the owner up front and written into the\n"
-            "  vault STATUS verbatim. Without it there is nothing to filter against,\n"
+            "  The criterion is settled with the owner through superpowers:brainstorming\n"
+            "  and written into the vault STATUS verbatim. Without it there is nothing to filter against,\n"
             "  and a run that derives one from the original request writes one broader\n"
             "  than what was asked." % path)
     return m.group(1).strip()

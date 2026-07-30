@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure one triage prompt against another on a vault that was already judged.
 
-The criterion was grilled, the predicates were measured, the chain shape was
+The criterion was settled, the predicates were measured, the chain shape was
 measured, and batch drift has a canary. The PROMPT that turns the criterion into
 a verdict is the one lever never varied, and every verdict in every vault came
 through it. This is the harness for varying it.

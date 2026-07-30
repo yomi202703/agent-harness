@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:subagent-driven-development)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:writing-plans / superpowers:subagent-driven-development / superpowers:executing-plans)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
 ---
 
 # rika-chan

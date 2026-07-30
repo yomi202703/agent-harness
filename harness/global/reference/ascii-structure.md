@@ -103,7 +103,7 @@ to it.
   done
 ```
 
-### Grill: the branch board plus the settled list
+### Question set: the branch board plus the settled list
 
 Open questions expand into their options and carry the reasoning under them;
 settled ones collapse to one line. Both grow downward only.
