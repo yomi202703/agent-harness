@@ -32,14 +32,6 @@ targets = []  # context-integrated behind right-research (2026-07-23)
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
 
-[skills.grill]
-source = "skills/grill"
-targets = ["claude", "codex"]
-
-[skills.grill-plan]
-source = "skills/grill-plan"
-targets = ["claude", "codex"]
-
 [skills.logic]
 source = "skills/logic"
 targets = ["claude", "codex"]
@@ -66,10 +58,6 @@ targets = []  # context-integrated behind right-research (2026-07-23)
 
 [skills.matlab-editor]
 source = "skills/matlab-editor"
-targets = ["claude", "codex"]
-
-[skills.orchestrate]
-source = "skills/orchestrate"
 targets = ["claude", "codex"]
 
 [skills.pdf-to-md]
@@ -114,10 +102,6 @@ targets = ["claude", "codex"]
 
 [skills.xlsx-router]
 source = "skills/xlsx-router"
-targets = ["claude", "codex"]
-
-[skills.yolo]
-source = "skills/yolo"
 targets = ["claude", "codex"]
 
 [skills.git-init]

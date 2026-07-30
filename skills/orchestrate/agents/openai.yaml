@@ -1,4 +1,0 @@
-interface:
-  display_name: "Orchestrate"
-  short_description: "Delegate implementation and review while main coordinates"
-  default_prompt: "Use $orchestrate to delegate this goal to workers, review their output, and integrate the accepted result."
