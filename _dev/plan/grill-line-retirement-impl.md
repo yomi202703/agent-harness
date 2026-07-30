@@ -24,6 +24,14 @@
 - `skills/*/_dev/` は `.gitignore:7` で無視されている。`git mv` は失敗するので `mv` を使う。
 - `docs/TODO.md` と `docs/STATUS.md` の行番号は当てにしない。並行セッションが同じツリーを
   編集しうるため、対象は本文の文字列で特定する。
+- 共有 working tree で走る。別セッションが同じ tree を同時に編集しており、`docs/TODO.md`
+  ほか十数パスに未 commit の変更がある。規約は `harness/global/reference/parallel-claude-sessions.md`。
+  `git add -A` と `git add <ディレクトリ>` を使わない ── 他セッターの WIP を巻き込む。
+  自分のファイルだけを明示パスで `git add` するか、`git commit -- <path>` を使う。
+  他セッションが編集中のファイル(`docs/TODO.md`)は private index で自分の hunk だけを
+  commit する: `GIT_INDEX_FILE=<tmp> git read-tree HEAD` → `git apply --cached` →
+  同じ変数付きで commit → `git reset HEAD -- <paths>` で共有 index を戻す。
+- branch を切らない。tree は現在 `arena-skill` にいる。ここで commit する。
 - 検証コマンドは `AGENTS.md` に従う。skill 内容やパスを変えたら
   `python3 scripts/skillctl.py validate --all`、registry を変えたら
   `python3 -m unittest discover -s tests`。
@@ -207,7 +215,8 @@ python3 -m unittest discover -s tests 2>&1 | tail -5
 
 ```bash
 cd ~/harness/agent-harness
-git add -A skills registry.toml
+git add registry.toml
+git add -u skills/grill skills/grill-plan skills/orchestrate skills/yolo
 git commit -m "retire: remove grill, grill-plan, orchestrate and yolo
 
 The design intake, the plan writer and both execution modes move to the
@@ -785,7 +794,9 @@ cd ~/harness/agent-harness
 grep -rn "grill" harness/global/ ; echo "grep_exit=$?"
 python3 scripts/check_ascii_width.py harness/global/reference/ascii-structure.md; echo "width_exit=$?"
 python3 -m unittest discover -s tests 2>&1 | tail -3
-git add harness/global
+git add harness/global/CLAUDE.md \
+        harness/global/reference/ascii-structure.md \
+        harness/global/reference/maintenance-dispatch.md
 git commit -m "global: drop the grill vocabulary, keep the structure rule
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
@@ -851,15 +862,28 @@ grep -n "grill\|orchestrate\|yolo" docs/TODO.md; echo "grep_exit=$?"
 期待: `grep_exit=1`。Step 3 の書き換え文が `orchestrate` を1回含むので、その1行だけは
 残ってよい。その場合は出力がその1行だけであることを確認する。
 
-- [ ] Step 5: commit
+- [ ] Step 5: 他セッションの未 commit 変更の有無で分岐する
 
 ```bash
 cd ~/harness/agent-harness
+git status --porcelain docs/TODO.md
+```
+
+出力が空(= HEAD と一致していた状態から自分だけが編集した)なら、そのまま:
+
+```bash
 git add docs/TODO.md
 git commit -m "TODO: retire three items with the grill line, re-point two triggers
 
 Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 ```
+
+このタスクに入る前から ` M docs/TODO.md` が出ていた場合、そのファイルには他セッションの
+変更が同居している。`git add` も `git commit -- <path>` も相手の変更ごと commit するので
+どちらも使えない(`git commit -- <path>` が使えるのは working tree のコピーが全部自分の
+ものである時だけ)。その場合は commit せず、このタスクを保留にして main に報告する。
+自分の hunk だけを private index で切り出す方法は規約にあるが、同一ファイル内で相手の
+編集と交錯している時は誤爆しやすいので、相手が commit するのを待つ方を既定とする。
 
 ---
 
