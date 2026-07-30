@@ -113,3 +113,104 @@ def test_unparsable_payload_exits_zero_and_stays_silent():
                        capture_output=True, text=True)
     assert r.returncode == 0
     assert r.stdout == ""
+
+
+def _line(obj) -> str:
+    import json as _json
+    return _json.dumps(obj) + "\n"
+
+
+def _transcript(tmp_path) -> Path:
+    p = tmp_path / "t.jsonl"
+    p.write_text(
+        _line({"type": "assistant", "isSidechain": False, "message": {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "Read",
+                         "input": {"file_path": "/x/one.py"}}],
+            "usage": {"input_tokens": 2, "cache_creation_input_tokens": 100,
+                      "cache_read_input_tokens": 9000, "output_tokens": 5}}})
+        + _line({"type": "assistant", "isSidechain": False, "message": {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "Bash",
+                         "input": {"command": "git status --porcelain"}}],
+            "usage": {"input_tokens": 1, "cache_creation_input_tokens": 50,
+                      "cache_read_input_tokens": 12000, "output_tokens": 7}}})
+        + _line({"type": "assistant", "isSidechain": True, "message": {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "name": "Read",
+                         "input": {"file_path": "/x/subagent-only.py"}}],
+            "usage": {"input_tokens": 1, "cache_creation_input_tokens": 1,
+                      "cache_read_input_tokens": 1, "output_tokens": 1}}}),
+        encoding="utf-8",
+    )
+    return p
+
+
+def test_extract_takes_main_loop_facts_and_ignores_sidechain(tmp_path):
+    m = load()
+    chunk = _transcript(tmp_path).read_text(encoding="utf-8")
+    got = m.extract(chunk)
+    assert got["context"] == 12051
+    assert "/x/one.py" in got["files"]
+    assert "/x/subagent-only.py" not in got["files"]
+    assert any("git status" in c for c in got["commands"])
+
+
+def test_read_tail_advances_the_offset(tmp_path):
+    m = load()
+    t = _transcript(tmp_path)
+    chunk1, state1 = m.read_tail(t, {})
+    assert chunk1
+    assert state1["offset"] == t.stat().st_size
+    chunk2, state2 = m.read_tail(t, state1)
+    assert chunk2 == ""
+    assert state2["offset"] == state1["offset"]
+
+
+def test_read_tail_resets_when_the_file_shrank(tmp_path):
+    m = load()
+    t = _transcript(tmp_path)
+    _, state = m.read_tail(t, {})
+    t.write_text(_line({"type": "assistant", "isSidechain": False, "message": {
+        "role": "assistant", "content": [],
+        "usage": {"input_tokens": 1, "cache_creation_input_tokens": 0,
+                  "cache_read_input_tokens": 3, "output_tokens": 1}}}),
+        encoding="utf-8")
+    chunk, state2 = m.read_tail(t, state)
+    assert chunk
+    assert state2["offset"] == t.stat().st_size
+
+
+def test_first_read_is_capped(tmp_path):
+    m = load()
+    t = tmp_path / "big.jsonl"
+    t.write_text("x" * (m.TAIL_CAP_BYTES + 5000), encoding="utf-8")
+    chunk, _ = m.read_tail(t, {})
+    assert len(chunk.encode("utf-8")) <= m.TAIL_CAP_BYTES
+
+
+def test_end_to_end_writes_a_marker_with_the_facts(tmp_path, monkeypatch):
+    m = load()
+    monkeypatch.setattr(m, "STATE_ROOT", tmp_path / "state")
+    t = _transcript(tmp_path)
+    payload = {"session_id": "sess-1", "cwd": str(tmp_path),
+               "transcript_path": str(t)}
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(
+        __import__("json").dumps(payload)))
+    assert m.main() == 0
+    slug = m.slug_for(str(tmp_path))
+    body = m.marker_path(slug, "sess-1").read_text(encoding="utf-8")
+    assert "12051" in body
+    assert "/x/one.py" in body
+
+
+def test_missing_transcript_still_writes_a_marker(tmp_path, monkeypatch):
+    m = load()
+    monkeypatch.setattr(m, "STATE_ROOT", tmp_path / "state")
+    payload = {"session_id": "sess-2", "cwd": str(tmp_path),
+               "transcript_path": str(tmp_path / "absent.jsonl")}
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(
+        __import__("json").dumps(payload)))
+    assert m.main() == 0
+    slug = m.slug_for(str(tmp_path))
+    assert m.marker_path(slug, "sess-2").exists()
