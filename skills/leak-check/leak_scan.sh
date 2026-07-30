@@ -700,11 +700,17 @@ def home_hits(line):
 PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')
 SUPPRESS = 'leak-ok'   # この文字列を含む行は全カテゴリで除外(既知 FP の明示的抑制)
 SECRET = [
-    ('sk- key', re.compile(r'sk-[A-Za-z0-9]{16,}')),
+    # `\b` が要る: hyphen を許した瞬間 `risk-management-...` の `sk-` が当たる。
+    ('sk- key', re.compile(r'\bsk-[A-Za-z0-9][A-Za-z0-9_-]{15,}')),
     ('gh token', re.compile(r'gh[pousr]_[A-Za-z0-9]{20,}')),
+    # fine-grained PAT は gh[pousr]_ の形ではない(`github_pat_`)ので別項が要る。
+    ('gh fine-grained PAT', re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}')),
     ('AWS key', re.compile(r'AKIA[0-9A-Z]{16}')),
     ('PEM 秘密鍵', re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----')),
     ('secret 代入', re.compile(r'(?i)\b(?:api[_-]?key|secret|token|password|passwd|authorization|bearer)\b\s*[:=]\s*["\'][^"\']{12,}["\']')),
+    # 引用符なしの値(.env 形)。値側は空白と行内コメント記号で切る。PLACEHOLDER_VAL が
+    # `<your-token>` `changeme` 等を落とすのは引用符つきと同じ経路。
+    ('secret 代入(引用符なし)', re.compile(r'(?i)\b(?:api[_-]?key|secret|token|password|passwd|authorization|bearer)\b\s*[:=]\s*[A-Za-z0-9_+-]{12,}(?![A-Za-z0-9_+.(\[-])')),
 ]
 DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|csv|zip|db|sqlite3?)$', re.I)
 TEXT_EXT = re.compile(r'\.(md|py|ts|js|tsx|jsx|sh|json|yml|yaml|txt|html|css|toml|cfg|ini|env|example)$', re.I)

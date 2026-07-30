@@ -68,6 +68,17 @@ ASSIGN_A='password: "hunter2-hunter2-hunter2"'               # leak-ok: 合成 S
 ASSIGN_B='password: "<REDACTED>"'
 MAIL_A='contact: someone@realdomain.jp'                      # leak-ok: 合成 EMAIL 検体
 MAIL_B='contact: someone@example.com'
+# 2026-07-30 に閉じた3形。撃たない側は placeholder(PLACEHOLDER_VAL が落とす)。
+PAT_A='token=github_pat_11AAAAAAA01234567890123456789'       # leak-ok: 合成 SECRET 検体
+PAT_B='token=github_pat_REDACTED'
+PROJ_A='key = "sk-proj-abcdefghijklmnopqrstuvwxyz012345"'    # leak-ok: 合成 SECRET 検体
+PROJ_B='key = "sk-proj-REDACTED"'
+ENV_A='PASSWORD=hunter2hunter2hunter2'                       # leak-ok: 合成 SECRET 検体
+ENV_B='PASSWORD=changeme'
+# 引用符なし代入の誤検出側。式への代入は secret ではない ── 最初の実装は追跡面で
+# `token = uuid.uuid4().hex` 等を10件撃ったので、値側を式の入らない charset に絞った。
+EXPR_A='PASSWORD=hunter2hunter2hunter2'                      # leak-ok: 合成 SECRET 検体
+EXPR_B='token = uuid.uuid4().hex'
 
 echo "=== 内容検出器 A/B (HOMEPATH / SECRET / EMAIL / DATAFILE) ==="
 
@@ -82,6 +93,11 @@ pair "SECRET gh token"         "$GH_A"     "$GH_B"     conf.py
 pair "SECRET AWS key"          "$AWS_A"    "$AWS_B"    conf.py
 pair "SECRET PEM"              "$PEM_A"    "$PEM_B"    key.pem
 pair "SECRET 引用符つき代入"   "$ASSIGN_A" "$ASSIGN_B" conf.yml
+
+pair "SECRET fine-grained PAT" "$PAT_A"    "$PAT_B"    conf.env
+pair "SECRET sk-proj- 形"      "$PROJ_A"   "$PROJ_B"   conf.py
+pair "SECRET 引用符なし代入"   "$ENV_A"    "$ENV_B"    conf.env
+pair "SECRET 式は secret でない" "$EXPR_A" "$EXPR_B"   app.py
 
 # --- EMAIL: 実アドレスと、除外側に落ちるアドレス
 pair "EMAIL 実アドレス"        "$MAIL_A"   "$MAIL_B"   doc.md

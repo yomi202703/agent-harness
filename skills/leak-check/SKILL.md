@@ -137,7 +137,7 @@ pass はこれらを検査した証明ではない。以下はいずれも実証
 - DATAFILE の中身は読まない。csv は実質テキストなので、`.csv` に入った secret / email は名前 warn だけで素通りする。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
-- `SECRET 代入` は引用符付きの値しか見ない。`.env` 形の `PASSWORD=...`(引用符なし)は当たらない。`sk-proj-` のようなハイフン入り key も `sk-[A-Za-z0-9]{16,}` から外れる。
+- `SECRET 代入(引用符なし)` の値は式の入らない charset(`[A-Za-z0-9_+-]`)に限る。`token = SOME_CONST` のように十分長い定数からの代入は撃つが(この doc の例は 12 文字の下限未満なので撃たない)、`token = uuid.uuid4().hex` のような式は撃たない。最初の実装は値側を「空白まで」にして追跡面で 10 件の誤検出を出したので絞った(2026-07-30・d-ah-20260730-044)。
 - `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
 - (HOMEPATH path-shape)`cd/home/<名>`・`pushd/home/<名>`・`source/home/<名>` のように、空白無しで command 名に直結した絶対 home 形は撃たない。path shape は `foo/home/bar` と同じ mid-path word であり、bare-word を撃つと fragment FP が戻る。token 規則の検証で衝突が証明済みで、knob ではない(honest residual FN。decisions/2026-07-26-leak-homepath-path-shape)。
 - (HOMEPATH path-shape)flag が token 先頭に無い形(`word-I/home/<名>`・`foo-I/home/<名>`)は撃たない。行内の token 境界に立つ `-I/home` だけを flag glued と読む。
