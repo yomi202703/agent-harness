@@ -66,6 +66,8 @@ Walks every arm with `sort=stars&order=desc`, recursively date-splitting any arm
 
 Every row in `recs.json` gets a verdict in `vetted.json`, `pass` or `drop`, never an omission: a drop stays in the list with its `reasons`. The committed gate is recorded in `reference/api-facts.md`'s `measured-gate` block, and it is `advisory_only`: every drop's `reasons` carries a trailing `"advisory: ..."` entry stating the gate's limits. Treat an advisory drop as "read the reason," never as strong evidence of malice on its own.
 
+A pass is not automatically a vetted row. Every row carries `scorable_clauses` and `unscorable`: when the gate could not score a single clause the row passes fail-open, which is the documented default and is not evidence about the row. Code arms produce this by construction, because `/search/code` items carry no `stargazers_count`, `created_at`, `pushed_at` or `topics`, so an all-code sweep passes everything while proving nothing. Measured 2026-07-30: 2048 code-arm rows reported `0 drop` while the repo-search sweep on the same want dropped 677 of 1228 on the identical gate. Both `vet.py batch` and the report header now say how many rows were unscorable. When a code arm's rows matter, hydrate `/repos/{owner}/{name}` for them and re-vet before treating the pass as anything.
+
 ## Screen the top candidates before reading any of them
 
     python3 "$SEEK/scripts/screen.py" fetch <owner/name> --dest <dir>

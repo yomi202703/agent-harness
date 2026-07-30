@@ -15,7 +15,9 @@ reference/screen.md for screen verdicts, sweep.py for recs/manifest):
    surfaced this row -- a row surfaced by two arms carries both, never
    duplicated as two rows).
  - vetted.json: vet.py's verdict list, {full_name, verdict: pass|drop, reasons,
-   tripped, signals}. A drop stays IN the list with verdict "drop" -- never an
+   tripped, scorable_clauses, gate_clauses, unscorable, signals}. A pass with
+   unscorable=true is fail-open, not a cleared row, and the header says how many
+   there are rather than letting the passed count absorb them. A drop stays IN the list with verdict "drop" -- never an
    omission (task-5-report.md's own invariant). The committed gate is
    advisory_only, so every drop's reasons carries a trailing
    "advisory: ..." entry; this report never reads a drop as strong evidence
@@ -143,12 +145,18 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
             arm_membership.setdefault(arm, []).append(r["full_name"])
 
     passed, dropped, unvetted = set(), set(), set()
+    unscorable = set()
     for r in recs:
         v = vet_by_name.get(r["full_name"])
         if v is None:
             unvetted.add(r["full_name"])
         elif v["verdict"] == "pass":
             passed.add(r["full_name"])
+            # A pass the gate could not score is fail-open, not a cleared row
+            # (vet.py module docstring). Counted separately so the header can
+            # never present it as vetting that happened.
+            if v.get("unscorable"):
+                unscorable.add(r["full_name"])
         else:
             dropped.add(r["full_name"])
 
@@ -220,6 +228,7 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         "query": query,
         "gross": len(recs),
         "passed": len(passed),
+        "unscorable": len(unscorable),
         "dropped": len(dropped),
         "unvetted": len(unvetted_rows),
         "manifest_notes": manifest_notes,
@@ -285,6 +294,16 @@ def write_md(built):
         + (f", unvetted {built['unvetted']}" if built["unvetted"] else "")
     )
     out.append("")
+    if built.get("unscorable"):
+        out.append(
+            f"NOTE: {built['unscorable']} of the {built['passed']} passed rows were "
+            f"UNSCORABLE -- the gate had no data to read on any clause, so they passed "
+            f"fail-open. That is not a cleared population. Code-search arms produce this "
+            f"by construction (/search/code items carry no stars, dates or topics); "
+            f"hydrate /repos metadata for those rows and re-vet before reading the pass "
+            f"as evidence."
+        )
+        out.append("")
     if built["manifest_notes"]:
         for note in built["manifest_notes"]:
             out.append(f"- {note}")
