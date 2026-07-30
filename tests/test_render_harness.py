@@ -37,10 +37,10 @@ class RenderHarnessTest(unittest.TestCase):
         self.assertIn("# Codex surface adapter", rendered)
 
     def test_claude_agent_converts_to_codex_toml(self):
-        source = render_harness.CLAUDE_AGENTS / "implementer.md"
+        source = render_harness.CLAUDE_AGENTS / "researcher.md"
         name, rendered = render_harness.render_agent(source)
-        self.assertEqual(name, "implementer")
-        self.assertIn('name = "implementer"', rendered)
+        self.assertEqual(name, "researcher")
+        self.assertIn('name = "researcher"', rendered)
         self.assertIn("developer_instructions = ", rendered)
         self.assertIn('model = "gpt-5.6-terra"', rendered)
 
