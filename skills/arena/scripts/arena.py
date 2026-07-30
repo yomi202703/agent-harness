@@ -47,7 +47,7 @@ import tempfile
 import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _worker import run_worker  # noqa: E402
+from _worker import launcher_drift, run_worker  # noqa: E402
 
 MAX_PARALLEL = int(os.environ.get("ARENA_PARALLEL", "6"))
 TIMEOUT = int(os.environ.get("ARENA_TIMEOUT", "1500"))
@@ -723,8 +723,8 @@ def stage2(run):
     final = run_worker(FINAL_PROMPT.format(question=question, record=record),
                        FINAL_SCHEMA, "final", timeout=TIMEOUT, max_turns=25)
     atomic_write(os.path.join(run, "FINAL.json"), json.dumps(
-        {"ok": final.ok, "error": final.error, "payload": final.payload},
-        ensure_ascii=False, indent=1))
+        {"ok": final.ok, "error": final.error, "reduction": "staged",
+         "payload": final.payload}, ensure_ascii=False, indent=1))
     ledger(run, {"seat": "final", "round": "final", "ok": final.ok,
                  "error": final.error, "resumes": final.resumes})
     print("final: " + ("ok" if final.ok
@@ -792,8 +792,16 @@ def report(run):
 
     fp = os.path.join(run, "FINAL.json")
     if os.path.exists(fp):
-        p = (json.load(open(fp)) or {}).get("payload") or {}
-        out += ["## final", "", str(p.get("design", "")), "",
+        doc = json.load(open(fp)) or {}
+        p = doc.get("payload") or {}
+        how = doc.get("reduction") or "unrecorded"
+        out += [f"## final (reduction: {how})", ""]
+        if how == "staged":
+            out.append("The staged reduction produced this. It lost the one "
+                       "blind comparison that has been run, so do not present "
+                       "it as the stronger result (docs/arena-first-run.md).")
+            out.append("")
+        out += [str(p.get("design", "")), "",
                 "### what is new", "", str(p.get("what_is_new", "")), "",
                 "### unresolved", ""]
         for u in p.get("unresolved", []) or []:
@@ -830,6 +838,9 @@ def seats_from_files(pattern, out):
 
 
 def main():
+    drift = launcher_drift()
+    if drift:
+        print(f"[arena] {drift}", flush=True)
     ap = argparse.ArgumentParser(description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("seats-from-dirs")

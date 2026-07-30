@@ -28,7 +28,7 @@ inside a run, and the same standard applies to the skill itself.
 ## What this is for, and what it cannot tell you
 
 It is for deciding, from material, when a summary would flatten the thing you
-need. Twenty-eight seats disagreeing is the product; one tidy answer is not.
+need. The seats disagreeing is the product; one tidy answer is not.
 
 It cannot tell you that more stages buy a better answer. Reducing the record
 through a chair per agenda and then a debate among the resulting plans was put
