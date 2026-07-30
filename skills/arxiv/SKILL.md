@@ -1,7 +1,7 @@
 ---
 name: arxiv
 description: >-
-  Exhaustive literature filter on one question. Grill the owner into a decidable scope criterion, enumerate every arxiv hit in a date-partitioned window (never a top-N), union, then judge each abstract in-scope or out with one line of why, and hand the owner the surviving list. Absence is claimable only from a proven partition. The criterion is the owner's to set and is never inferred. Fires when the owner wants a field covered exhaustively rather than sampled (「このテーマを網羅的に調べて」). Not for one-shot questions (use WebSearch).
+  Exhaustive literature filter on one question. Settle a decidable scope criterion with the owner, enumerate every arxiv hit in a date-partitioned window (never a top-N), union, then judge each abstract in-scope or out with one line of why, and hand the owner the surviving list. Absence is claimable only from a proven partition. The criterion is the owner's to set and is never inferred. Fires when the owner wants a field covered exhaustively rather than sampled (「このテーマを網羅的に調べて」). Not for one-shot questions (use WebSearch).
 ---
 
 # arxiv
