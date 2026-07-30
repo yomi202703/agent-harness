@@ -19,7 +19,7 @@ description: >-
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
 - EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
-- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
+- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(2026-07-30 に閉じた。d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 
@@ -77,7 +77,7 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 
 - global = この skill 直下の `.leak-denylist`。マシン上の全 repo に効く。初期化は `cp .leak-denylist.example .leak-denylist`。
 - repo = `$(git rev-parse --git-common-dir)/leak-denylist`。その repo でだけ効き、その repo の全 worktree に効く。旧位置 `<repo root>/.leak-denylist` も読み続けるが、そちらは linked worktree から見えない。
-- 置き場を git common dir にした理由: 2026-07-30 実測で、作業ツリー根に置いた宣言は `git worktree add` した先に存在せず、DENY 検出器が語 2 件から 1 件へ黙って狭まったまま `GATE: pass` を返し、語入りの blob が着地した。common dir は通常配置でも `--separate-git-dir` でも両 worktree から同一値を返した唯一のアンカーで、作業ツリーの外なので tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも separate-git-dir で本体 worktree を指さなかったので採らない(d-ah-20260730-035)。
+- 置き場を git common dir にした理由: 2026-07-30 実測で、作業ツリー根に置いた宣言は `git worktree add` した先に存在せず、DENY 検出器が語 2 件から 1 件へ黙って狭まったまま `GATE: pass` を返し、語入りの blob が着地した。common dir は通常配置でも `--separate-git-dir` でも両 worktree から同一値を返した唯一のアンカーで、作業ツリーの外なので tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも separate-git-dir で本体 worktree を指さなかったので採らない(d-ah-20260730-039)。
 - linked worktree に居て common dir 側に宣言が無い時は `[DENY-SCOPE]` を出す。そこは「宣言が無い repo」と「本体 worktree の旧位置にある宣言が届いていない」を局所には区別できない位置で、前者が大多数の正常な状態なので error にはしない ── repo denylist を持たない全 repo の linked worktree が毎回止まると `--no-verify` を教える側になる。
 - `.leak-allowhome` は移さない。あれは「この repo は他機のホームを書く」という公開可能な宣言で意図的に tracked、つまり checkout で linked worktree にも付いてくる。
 - 語の形: 既定は平文部分一致。`re:<正規表現>` と書くと pattern を張れる(例 `re:\b[0-9]{13}\b` = 申込番号13桁)。壊れた pattern は GATE: error で止まる ── 張ったつもりの網が黙って無効になるのが最悪。
@@ -144,8 +144,6 @@ pass はこれらを検査した証明ではない。以下はいずれも実証
 - diff marker の位置に立つ `-` に直結した flag(`-I/home/<名>`・`--prefix/home/<名>` が行頭・字下げ・tab、またはそれ自身が marker 位置にある引用符・`>` 引用の直後に立つ形。行頭の `` `-I/home/<名>` `` もこれ)は撃たない。行の途中の引用符はただの token 境界なので、`gcc "-I/home/<名>"`・`CC="-I/home/<名>"`・`["-I/home/<名>"]` は flag として撃つ。同じ位置の同じ形は diff で消された相対パス(`foo/home/bar` の前に `-` が付いた形)でもあり、局所には区別できない。marker 位置の定義は1箇所(`_home_marker_position`)にまとめてあるので、`-` と `+` が同じ位置で違う判定になることは構造上起きない。空白区切りの `-I /home/<名>`・`=` 連結の `-I=/home/<名>`・行内の `gcc -I/home/<名>` は撃つ。
 - 行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる(従来どおり)。
 - `*` は1文字でも glob として落とす。`*/home/<名>`・`**/home/<名>` はどちらも撃たない。glob pattern を絶対 home path と読む方が害が大きいので、狭めた側に倒してある。
-- 閉じ tag が名前に噛む形(`<code>/home/<名></code>`・`<b>/Users/<名></b>`)は撃たない。名前の切り出し `[^/\s"'`)]+` は閉じ tag の `/` で止まるので、captured name は `<名>` の末尾に `<` が1文字付いた形になり、その `<` が `^[A-Za-z0-9._-]{2,}$` から外す。path shape ではなく charset 側の穴で、閉じ tag の無い `<li>/home/<名>` は撃つ。
-- 名前の切り出しが末尾の区切り記号を飲むため、その1文字で名前が charset から外れて落ちる。最悪の形は `/etc/passwd` の行そのもの ── `<名>:x:1000:1000::/home/<名>:/bin/bash` は captured name が `<名>:` になり、行ごと clean と読まれる。単体の `/home/<名>:/bin/bash` も同じ。名前側を直すと今度は句読点を含む tail を名前と読む FP が増えるので、触っていない。
 - `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
 - `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
 - hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。

@@ -240,21 +240,23 @@ class HomepathPathShapeTest(unittest.TestCase):
         self.assertEqual(result.lines("HOMEPATH"), list(range(1, len(cases) + 1)))
         self.assertEqual(result.returncode, 1)
 
-    def test_closing_tag_glued_to_the_name_is_a_charset_hole(self):
-        """Separate, pre-existing hole: the name charset, not the path-shape classifier.
+    def test_closing_tag_glued_to_the_name_now_fires(self):
+        """Closed 2026-07-30 (d-ah-20260730-042). Was a capture hole, not path shape.
 
-        `/home/([^/\\s"'`)]+)` stops at the closing tag's own slash, so the captured name is
-        `jdoe<` - the trailing `<` is what fails `^[A-Za-z0-9._-]{2,}$`, not an unstopped `>`.
-        Unchanged by this pass and pinned so a later reader does not mistake it for
-        path-shape behaviour (SKILL.md 穴).
+        The old class `[^/\\s"'`)]+` did not stop at `<`, so the captured name was `jdoe<`
+        and the trailing `<` is what failed `^[A-Za-z0-9._-]{2,}$`. The stop set now holds
+        every character the scanner already treats as a path boundary, so the name ends at
+        the tag and the path is reported. Rootedness is unaffected: `>` was already an
+        introducer, so these lines were always rooted and only the name was lost.
         """
         cases = [
-            "<code>/home/agent</code>",
-            "<td>/home/agent</td>",
-            "<b>/home/agent</b>",
+            "<code>/home/agent</code>",                  # leak-ok
+            "<td>/home/agent</td>",                      # leak-ok
+            "<b>/home/agent</b>",                       # leak-ok
         ]
         result = scan(cases)
-        self.assertEqual(result.lines("HOMEPATH"), [])
+        self.assertEqual(result.lines("HOMEPATH"), [1, 2, 3])
+        self.assertEqual(result.returncode, 1)
 
     def test_angle_placeholder_tail_is_a_counted_false_positive(self):
         """The other side of the same ambiguity: a doc placeholder tail fires too.
@@ -501,24 +503,41 @@ class HomepathPathShapeTest(unittest.TestCase):
             "a drive letter reached from a word must stay clean",
         )
 
-    def test_trailing_punctuation_in_the_name_is_a_documented_hole(self):
-        """Pre-existing name-charset hole, pinned rather than closed (SKILL.md 穴).
+    def test_trailing_punctuation_in_the_name_now_fires(self):
+        """Closed 2026-07-30 (d-ah-20260730-042). The worst shape this hole had.
 
-        The name capture swallows the delimiter that follows it, so `jdoe:` fails the name
-        charset and a whole `/etc/passwd` line reads clean. Present on the parent commit too.
-        Closing it on the name side would read punctuated tails as usernames, so this pass
-        records the hole instead of trading one direction of error for the other.
+        The name capture used to swallow the delimiter after it, so `jdoe:` failed the name
+        charset and a whole `/etc/passwd` line read clean. The feared trade (punctuated
+        tails read as usernames) does not happen, because rootedness is decided separately:
+        a name only reaches the charset check on a line the shape classifier already called
+        rooted, and `:` was already an introducer.
         """
         cases = [
-            "/home/agent:/bin/bash",
-            "jdoe:x:1000:1000::/home/agent:/bin/bash",
+            "/home/agent:/bin/bash",                     # leak-ok
+            "jdoe:x:1000:1000::/home/agent:/bin/bash",   # leak-ok
+            "see /home/agent, then stop",                # leak-ok
         ]
         result = scan(cases)
-        self.assertEqual(
-            result.lines("HOMEPATH"),
-            [],
-            "documented hole: the captured name keeps its trailing delimiter",
-        )
+        self.assertEqual(result.lines("HOMEPATH"), [1, 2, 3])
+        self.assertEqual(result.returncode, 1)
+
+    def test_placeholders_stay_clean_after_the_stop_set_widened(self):
+        """The other direction of the same change: a wider stop set must not create hits.
+
+        A doc placeholder captures an empty name (the class stops at `<`), and a shell
+        expansion captures `$`; both fail the name check, so widening the stop set moves
+        these from 'rejected by charset' to 'rejected by length' without changing the
+        verdict. Pinned because the change could plausibly have made them fire.
+        """
+        cases = [
+            "doc placeholder /home/<name>/x",
+            "expand /home/${USER}/x",
+            "rel foo/home/bar is clean",
+            "expand $case_dir/home/config",
+        ]
+        result = scan(cases)
+        self.assertEqual(result.lines("HOMEPATH"), [])
+        self.assertEqual(result.returncode, 0)
 
     def test_spaced_and_equals_flags_still_fire(self):
         """Pre-existing fire cases the lookbehind already got right must not regress."""

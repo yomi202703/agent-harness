@@ -560,9 +560,20 @@ def _email_is_ssh_remote(line, m):
 # placeholder tail (<world> glued to /home/<n>) and a real path inside markup
 # (<li>/home/<n>), because nothing local separates them. The FP side is counted
 # in SKILL.md 誤爆.
+# 名前の切り出しは、path の境界になり得る文字では必ず止める。止めないと名前がその1文字を
+# 飲み、`_home_name_ok` の charset から外れて行ごと clean と読まれる ── 最悪の形は
+# `/etc/passwd` の行そのもの(`<名>:x:1000:1000::/home/<名>:/bin/bash` の captured name が
+# `<名>:` になる)。閉じ tag(`<code>/home/<名></code>`)と読点(`/home/<名>, then`)も同じ。
+# これは path shape の話ではなく capture の話なので、mid-path の `foo/home/bar` を撃つ側へ
+# 倒す必要は無い ── 根付きかどうかは `_home_is_rooted` が別に決めており、ここを直しても
+# あちらの判定は動かない。停止集合は introducer(= path を導き得る文字)と閉じ括弧の合併:
+# 境界として読む文字が名前の中に立てるのは矛盾している。placeholder は今までどおり落ちる
+# (`/home/<名>` は `<` で止まって捕獲が空になり、空の名前は `_home_name_ok` が撃たない)。
+_HOME_NAME_STOP = ''.join(sorted(set(' \t\n\r"\'`=;|&<>,([{:' + '/)]}')))
+_HOME_NAME_CLASS = '[^' + re.escape(_HOME_NAME_STOP) + ']+'
 HOME = re.compile(
-    r'/Users/([^/\s"\'`)]+)'
-    r'|/home/([^/\s"\'`)]+)'
+    r'/Users/(' + _HOME_NAME_CLASS + r')'
+    r'|/home/(' + _HOME_NAME_CLASS + r')'
     r'|([A-Za-z]):\\Users\\([^\\\s"\'`]+)')
 HOME_OK = {'victim', 'you', 'user', 'username', 'USERNAME', 'me', 'name', 'someone', 'alice', 'bob'}
 # Path introducers: the slash after these is a path root. ')' '}' ']' stay out --
