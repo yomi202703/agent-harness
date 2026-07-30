@@ -4,6 +4,7 @@ __pycache__/
 .obsidian/
 /.worktrees/
 /scratchpad/
+/docs/views/*.perception/
 /skills/*/_dev/
 /skills/*/scripts/.venv/
 /skills/*/reference/.leak-denylist
