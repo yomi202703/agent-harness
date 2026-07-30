@@ -94,14 +94,14 @@ class HarnessE2ETest(unittest.TestCase):
             self.assertEqual(installed["permissions"], {"allow": ["Read"]})
             projection = harnessctl.managed_hook_projection(installed)
             # The seeded stale personal-ops hook must be gone: managed legacy is
-            # stripped on install. Nothing replaces it now. That hook used to be
-            # personal-ops (resolved under ROOT); the stream retirement
-            # (decisions/2026-07-25-deregister-stream-hook) left tabby's
-            # external attention script as the only Stop hook the repo
-            # declared, and that went with Tabby, so the managed projection
-            # carries no Stop event at all. This asserts the strip still
-            # happens with nothing to put back, which is the weaker case.
-            self.assertNotIn("Stop", projection.get("hooks", {}))
+            # stripped on install (decisions/2026-07-25-deregister-stream-hook).
+            # Asserted against the whole projection rather than against whatever
+            # Stop hook the repo currently declares. The earlier form named the
+            # replacement, which was tabby's external script, then broke twice
+            # in one day: once when Tabby was removed and no Stop hook was left,
+            # and again minutes later when a new one was registered. What this
+            # test is about is the strip, not the successor.
+            self.assertNotIn("hook_collect.py", json.dumps(projection))
             manager.rollback(transaction)
             restored = json.loads(settings.read_text(encoding="utf-8"))
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])
