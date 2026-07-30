@@ -134,7 +134,7 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 pass はこれらを検査した証明ではない。以下はいずれも実証済みで、いずれも取っていない範囲。優先順に:
 
-- DATAFILE の中身は読まない。csv は実質テキストなので、`.csv` に入った secret / email は名前 warn だけで素通りする。
+- DATAFILE のうち binary(xlsx/pdf/docx/zip/db 等)の中身は読まない。csv/tsv は 2026-07-30 から中身も検出器に通す(名指しは続ける ── 実/顧客データかは人が見る。d-ah-20260730-045)。xlsx の中身は parser が要るので未対応で、実在の追跡下 PII はそちら側にある。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
 - `SECRET 代入(引用符なし)` の値は式の入らない charset(`[A-Za-z0-9_+-]`)に限る。`token = SOME_CONST` のように十分長い定数からの代入は撃つが(この doc の例は 12 文字の下限未満なので撃たない)、`token = uuid.uuid4().hex` のような式は撃たない。最初の実装は値側を「空白まで」にして追跡面で 10 件の誤検出を出したので絞った(2026-07-30・d-ah-20260730-044)。

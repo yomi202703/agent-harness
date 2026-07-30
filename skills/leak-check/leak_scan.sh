@@ -712,7 +712,12 @@ SECRET = [
     # `<your-token>` `changeme` 等を落とすのは引用符つきと同じ経路。
     ('secret 代入(引用符なし)', re.compile(r'(?i)\b(?:api[_-]?key|secret|token|password|passwd|authorization|bearer)\b\s*[:=]\s*[A-Za-z0-9_+-]{12,}(?![A-Za-z0-9_+.(\[-])')),
 ]
-DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|csv|zip|db|sqlite3?)$', re.I)
+# 名前で中身を読まないと決める側。csv/tsv はここから外した ── 実質テキストなので、
+# 中の secret/email/home path/denylist 語が名前 warn だけで素通りしていた(2026-07-30)。
+DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|zip|db|sqlite3?)$', re.I)
+# 実質テキストのデータファイル。DATAFILE として名指しは続ける(実/顧客データかは人が見る)が、
+# 中身も検出器に通し、未走査には数えない。
+DATA_EXT_TEXT = re.compile(r'\.(csv|tsv)$', re.I)
 TEXT_EXT = re.compile(r'\.(md|py|ts|js|tsx|jsx|sh|json|yml|yaml|txt|html|css|toml|cfg|ini|env|example)$', re.I)
 
 hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': []}
@@ -770,6 +775,10 @@ for f, fmode, oid in records:
         n_datafile += 1
         n_unscanned += 1
         continue
+    # csv/tsv は名指ししたうえで中身も読む。名前 warn だけで通すと、実質テキストの中の
+    # secret/email/home path/denylist 語が検出器に一度も当たらない。
+    if DATA_EXT_TEXT.search(f):
+        hits['DATAFILE'].append(f)
     # 未知拡張子は先頭だけ嗅いで判定する(NUL 混じりは binary 扱いでスキップ・本文は読まない)
     sniff = not TEXT_EXT.search(f)
     data, origin, note = get_content(f, oid, src_pref, sniff)

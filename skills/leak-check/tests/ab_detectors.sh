@@ -112,6 +112,14 @@ newrepo datafile_b; printf 'a,b\n1,2\n' > sheet.txt; git add -A >/dev/null 2>&1
 runscan "$ROOT/datafile_b" --staged
 d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE\]')"
 report "DATAFILE 拡張子なし (検出行)" 0 "$d_hit" "$GATE"
+# csv は名前で warn しつつ中身も読む(2026-07-30 に閉じた)。名指しは続くので、
+# 対照は GATE ではなく「中の検出器が当たるか」で見る。
+newrepo datafile_c; printf 'name,mail\nfoo,someone@realdomain.jp\n' > s.csv   # leak-ok: 合成 EMAIL 検体
+git add -A >/dev/null 2>&1
+runscan "$ROOT/datafile_c" --staged; report "DATAFILE csv の中身を読む" fail "$V" "$GATE"
+newrepo datafile_d; printf 'name,mail\nfoo,someone@example.com\n' > s.csv
+git add -A >/dev/null 2>&1
+runscan "$ROOT/datafile_d" --staged; report "DATAFILE csv 語なしは warn 止まり" pass "$V" "$GATE"
 
 # --- DENY: 宣言と本文で綴りが揃わない形。どちらも 2026-07-30 に素通りを実測して閉じた。
 #     正規形は python 側で作る(shell リテラルに NFD を書くと編集で壊れるため)。
