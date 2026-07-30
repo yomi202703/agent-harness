@@ -1,0 +1,153 @@
+"""SessionStart hook ── 生きた marker を冒頭へ出す。stdlib only, 作業は止めない。
+
+固定する義務: 期限切れは黙って cold start にする、schema 不明は黙って捨てない、
+そして他セッションの marker を自分の作業として先頭に出さない。
+"""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import subprocess
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parents[1] / "harness" / "hooks" / "cut_sense.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("cut_sense", HOOK)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _marker(cwd: str, when: str, schema: int = 1, why: str = "") -> str:
+    return (
+        f"<!-- session-cut schema={schema} writer=cut_watch date={when} "
+        f"ttl_hours=72 consumer=cut_sense fold=overwritten-by-next-stop-of-this-session -->\n"
+        f"# session-cut: slug / sess\n\n"
+        f"- cwd: {cwd}\n- branch: main\n- context: 42 tokens (last turn)\n"
+        f"- updated: {when}\n\n## recent files\n- /x/a.py\n\n"
+        f"## recent commands\n- ls\n\n## why\n{why}\n"
+    )
+
+
+def _run(mod, payload, tmp_path, monkeypatch):
+    monkeypatch.setattr(mod, "STATE_ROOT", tmp_path / "state")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(payload)))
+    buf = io.StringIO()
+    monkeypatch.setattr("sys.stdout", buf)
+    rc = mod.main()
+    return rc, buf.getvalue()
+
+
+def test_parse_header_reads_the_six_fields():
+    m = load()
+    h = m.parse_header(_marker("/x", "2026-07-30T00:00:00Z"))
+    assert h["schema"] == 1
+    assert h["writer"] == "cut_watch"
+    assert h["ttl_hours"] == 72
+    assert h["date"] == "2026-07-30T00:00:00Z"
+
+
+def test_no_header_is_not_a_marker():
+    m = load()
+    assert m.parse_header("# plain file\n") is None
+
+
+def test_expired_marker_is_ignored():
+    m = load()
+    old = (datetime.now(timezone.utc) - timedelta(hours=100)).strftime(
+        "%Y-%m-%dT%H:%M:%SZ")
+    h = m.parse_header(_marker("/x", old))
+    assert m.is_expired(h, datetime.now(timezone.utc)) is True
+
+
+def test_fresh_marker_is_not_expired():
+    m = load()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    h = m.parse_header(_marker("/x", now))
+    assert m.is_expired(h, datetime.now(timezone.utc)) is False
+
+
+def test_own_cwd_marker_is_hoisted(tmp_path, monkeypatch):
+    m = load()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    (d / "sess-a.md").write_text(_marker(str(tmp_path), now, why="- 理由A\n"),
+                                 encoding="utf-8")
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    payload = json.loads(out)
+    ctx = payload["hookSpecificOutput"]["additionalContext"]
+    assert "理由A" in ctx
+    assert "/x/a.py" in ctx
+
+
+def test_other_session_marker_is_only_a_one_line_notice(tmp_path, monkeypatch):
+    m = load()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    (d / "sess-elsewhere.md").write_text(
+        _marker("/some/other/place", now, why="- 秘密の理由\n"), encoding="utf-8")
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert "秘密の理由" not in ctx
+    assert "sess-elsewhere" in ctx
+
+
+def test_unknown_schema_is_surfaced_not_swallowed(tmp_path, monkeypatch):
+    m = load()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    (d / "sess-future.md").write_text(_marker(str(tmp_path), now, schema=99),
+                                      encoding="utf-8")
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    payload = json.loads(out)
+    assert "schema" in payload["systemMessage"]
+    assert "99" in payload["systemMessage"]
+
+
+def test_no_marker_prints_nothing(tmp_path, monkeypatch):
+    m = load()
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    assert out == ""
+
+
+def test_context_is_capped(tmp_path, monkeypatch):
+    m = load()
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    (d / "sess-a.md").write_text(
+        _marker(str(tmp_path), now, why="- " + "x" * 20000 + "\n"),
+        encoding="utf-8")
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert len(ctx.encode("utf-8")) <= m.CONTEXT_CAP_BYTES + 400
+
+
+def test_unparsable_payload_exits_zero():
+    r = subprocess.run([sys.executable, str(HOOK)], input="not json",
+                       capture_output=True, text=True)
+    assert r.returncode == 0
+    assert r.stdout == ""
