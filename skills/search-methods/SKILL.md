@@ -84,16 +84,30 @@ The sequence the driver runs, if you call the pieces by hand:
    return quietly) when a decision is missing, duplicated, names a sighting that
    was not passed in, or has a malformed element (missing required field or not
    an object), and when the merge worker itself fails.
-4. Where two mechanisms are found to conflict,
+4. Where two mechanisms already written turn out to be the same method,
+   `fold_mechanisms(led, keep_id, absorb_id, panel_runner=None,
+   force_reason=None)` from `fold`. Merge only ever asks whether an incoming
+   sighting matches one existing mechanism, so without this an over-split is
+   permanent: the sightings are spent and re-running merge cannot repair it.
+   The panel rule is the same one, unanimous to fold and one dissent refuses,
+   because folding two methods that are not the same destroys a distinction no
+   later pass can see was lost. Neither row is rewritten: the survivor gains a
+   revision carrying both sighting sets and the id it absorbed, the absorbed row
+   gains one whose `status` is `superseded`. Read the current method set with
+   `fold.live_mechanisms(led)`, never `led.latest("mechanism")`, which still
+   returns both by design so an audit can see what happened. Window records are
+   untouched, so a fold cannot lower a `new_mechanisms` count that was honestly
+   recorded and cannot manufacture a dry streak.
+5. Where two mechanisms are found to conflict,
    `open_contradiction(led, generation, between, what_conflicts, evidence)` from
    `dig`.
-5. `close_window(led, generation, window, state, surfaces, new_mechanisms,
+6. `close_window(led, generation, window, state, surfaces, new_mechanisms,
    new_contradictions, note="")`. This appends with `require_existing=True` on
    the window id, so the window must already have been opened. `surfaces` is a
    dict of per-surface query records (for example
    `{"paper": {"queries": [...], "hits": N, "capped": False}}`). For
    `state="complete"`, `new_mechanisms` and `new_contradictions` must be ints.
-6. From the skill directory (or with paths adjusted):
+7. From the skill directory (or with paths adjusted):
    `python3 scripts/audit.py <ledger-root>`. The audit is three-valued:
    `pass`, `fail`, and `unevaluated`. Stop the run on `AUDIT: fail`.
    `unevaluated` means nothing was checked (empty ledger, or a ledger that

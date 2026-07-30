@@ -12,6 +12,7 @@ a refusal to generate (or unevaluated on validate), never as a traceback.
 import re
 import sys
 
+from fold import FOLDED_STATUS
 from ledger import Ledger
 
 MECH_ID = re.compile(r"\bm-\d{6}\b")
@@ -46,7 +47,9 @@ def generate(led):
     lines.append("")
 
     for mech in mechanisms:
-        if mech.get("status") == "superseded":
+        # A mechanism folded into another leaves the synthesis but stays in the
+        # ledger, so `validate` below can still resolve a citation to it.
+        if mech.get("status") == FOLDED_STATUS:
             continue
         lines.append(f"## {mech['id']} {mech['what']}")
         lines.append("")

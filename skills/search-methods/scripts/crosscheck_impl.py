@@ -9,6 +9,7 @@ that something is covered, with nothing to point at, is exactly the kind of
 comfortable answer this project is built to distrust.
 """
 
+from fold import live_mechanisms
 from worker import run_worker, validate_object_list
 
 IMPL_LENSES = ("implemented", "missing", "conflict")
@@ -75,7 +76,7 @@ def rank(findings):
 
 def crosscheck(led, generation, repo_root, runner=None):
     runner = runner or run_worker
-    mechanisms = [m for m in led.latest("mechanism") if m.get("status") != "superseded"]
+    mechanisms = live_mechanisms(led)
     described = "\n".join(
         f"- {m['id']}: {m['what']} (prevents: {m.get('prevents')})" for m in mechanisms
     ) or "(none)"
