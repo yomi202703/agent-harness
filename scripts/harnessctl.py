@@ -15,6 +15,7 @@ import sys
 import tempfile
 import tomllib
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -264,19 +265,9 @@ class HarnessManager:
                 self.render_dir / "codex-hooks.json",
                 self.home / ".codex" / "hooks.json",
             ),
-            # The Tabby attention hook, whose settings.json registration lives in
-            # hooks.toml as an external_script under $HOME. Owning the script body
-            # here is what lets probe report it missing instead of it being an
-            # unowned hand-written file, which is how the glow was silently lost.
-            SurfaceEntry(
-                "tabby/claude-hook",
-                self.repo
-                / "packages"
-                / "tabby-claude-status"
-                / "hooks"
-                / "tabby-claude-hook",
-                self.home / ".local" / "bin" / "tabby-claude-hook",
-            ),
+            # The Tabby attention hook was declared here until 2026-07-30.
+            # Tabby is gone from this fleet; its records are in
+            # docs/archive/tabby-retirement-2026-07/.
         ]
         for source in sorted(
             (self.repo / "harness" / "agents" / "claude").glob("*.md")
@@ -414,11 +405,25 @@ class HarnessManager:
                 desired[str(dest)] = {"kind": "symlink", "target": str(skill.source)}
         return desired
 
-    def _managed_path_allowed(self, path: Path) -> bool:
+    def _managed_path_allowed(
+        self, path: Path, previously_managed: Iterable[Path] = ()
+    ) -> bool:
+        """Is this a directory the harness itself puts files in?
+
+        `previously_managed` carries the parents of paths recorded in managed
+        state. Without it the roots came only from entries that still exist, so
+        removing the last entry under a directory removed the authority to
+        clean that directory: whatever the harness had installed there could
+        never be retired. `tabby/claude-hook` was the only entry under
+        ~/.local/bin and hit exactly that. Widening to what was managed before
+        keeps the guard's meaning, since the harness had to have placed a file
+        there for it to be in the record at all.
+        """
         roots = [
             *self.skills.targets.values(),
             self.home / ".claude" / "agents",
             self.home / ".codex" / "agents",
+            *previously_managed,
         ]
         roots.extend(entry.dest.parent for entry in self.entries())
         absolute = Path(os.path.abspath(path))
@@ -432,12 +437,15 @@ class HarnessManager:
             self.managed_state_path, {"paths": {}, "claude_mcp": {}}
         )
         desired_paths = self._desired_managed_paths(entries)
+        managed_roots = [
+            Path(raw).parent for raw in previous_managed.get("paths", {})
+        ]
         stale_paths: list[Path] = []
         for raw_path, expected in previous_managed.get("paths", {}).items():
             if raw_path in desired_paths:
                 continue
             path = Path(raw_path)
-            if not self._managed_path_allowed(path):
+            if not self._managed_path_allowed(path, managed_roots):
                 raise SkillError(f"refusing unsafe managed retirement path: {path}")
             if lexists(path) and fingerprint(path) != expected:
                 raise SkillError(f"managed retirement collision: {path}")

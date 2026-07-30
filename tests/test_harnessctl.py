@@ -54,7 +54,6 @@ targets = ["claude", "codex"]
             "harness/quota/statusline.py": "raise SystemExit(0)\n",
             "harness/quota/agent-quota.py": "raise SystemExit(0)\n",
             "harness/quota/governor.py": "raise SystemExit(0)\n",
-            "packages/tabby-claude-status/hooks/tabby-claude-hook": "#!/bin/sh\nexit 0\n",
             "harness/machines/default.toml": """version = 1
 device = "test-device"
 python = "python3"
@@ -103,6 +102,36 @@ events = []
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_retiring_the_last_surface_in_a_directory_is_allowed(self):
+        # The guard built its safe roots only from the entries that still
+        # exist, so removing the last entry under a directory also removed the
+        # authority to clean that directory. The harness could install a file
+        # and then never retire it, which is the state `tabby/claude-hook` was
+        # found in: the only entry under ~/.local/bin, so dropping it raised
+        # "refusing unsafe managed retirement path" on the file it had placed.
+        # Tabby is gone, so the case is built here rather than borrowed.
+        source = self.repo / "packages" / "solo" / "only-hook"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        dest = self.home / ".local" / "bin" / "only-hook"
+        entry = harnessctl.SurfaceEntry("solo/only-hook", source, dest)
+
+        base = self.manager.entries()
+        self.manager.entries = lambda: [*base, entry]
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.assertTrue(dest.is_symlink())
+
+        self.manager.entries = lambda: list(base)
+        self.manager.install(replace=True, retire_legacy=True, dry_run=False)
+        self.assertFalse(harnessctl.lexists(dest))
+
+    def test_a_path_the_harness_never_managed_is_still_refused(self):
+        # The companion to the test above: widening the roots to cover what was
+        # managed before must not widen them to cover anything at all.
+        self.assertFalse(
+            self.manager._managed_path_allowed(self.home / "unrelated" / "file.txt")
+        )
 
     def test_group_install_and_rollback(self):
         transaction, _ = self.manager.install(
