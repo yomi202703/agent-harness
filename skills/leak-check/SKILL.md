@@ -76,7 +76,10 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 2スコープを合成する。どちらも1行1語・`#` コメント可・語そのものが PII なので gitignore 必須(テンプレ = `.leak-denylist.example`)。
 
 - global = この skill 直下の `.leak-denylist`。マシン上の全 repo に効く。初期化は `cp .leak-denylist.example .leak-denylist`。
-- repo = `<repo root>/.leak-denylist`。その repo でだけ効く。git-init はこれを作る手順を最初から踏む。
+- repo = `$(git rev-parse --git-common-dir)/leak-denylist`。その repo でだけ効き、その repo の全 worktree に効く。旧位置 `<repo root>/.leak-denylist` も読み続けるが、そちらは linked worktree から見えない。
+- 置き場を git common dir にした理由: 2026-07-30 実測で、作業ツリー根に置いた宣言は `git worktree add` した先に存在せず、DENY 検出器が語 2 件から 1 件へ黙って狭まったまま `GATE: pass` を返し、語入りの blob が着地した。common dir は通常配置でも `--separate-git-dir` でも両 worktree から同一値を返した唯一のアンカーで、作業ツリーの外なので tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも separate-git-dir で本体 worktree を指さなかったので採らない(d-ah-20260730-035)。
+- linked worktree に居て common dir 側に宣言が無い時は `[DENY-SCOPE]` を出す。そこは「宣言が無い repo」と「本体 worktree の旧位置にある宣言が届いていない」を局所には区別できない位置で、前者が大多数の正常な状態なので error にはしない ── repo denylist を持たない全 repo の linked worktree が毎回止まると `--no-verify` を教える側になる。
+- `.leak-allowhome` は移さない。あれは「この repo は他機のホームを書く」という公開可能な宣言で意図的に tracked、つまり checkout で linked worktree にも付いてくる。
 - 語の形: 既定は平文部分一致。`re:<正規表現>` と書くと pattern を張れる(例 `re:\b[0-9]{13}\b` = 申込番号13桁)。壊れた pattern は GATE: error で止まる ── 張ったつもりの網が黙って無効になるのが最悪。
 - 照合は Unicode NFC へ寄せ、case を畳んだ側で行う。宣言ファイルの綴りは触らない ── 直すのは比較であって owner が書いた語ではない。2026-07-30 に両方の素通りを実測: NFC で宣言した日本語名が NFD の本文に当たらず(macOS の filesystem は NFD を返し、他ツール由来のテキストは NFC で来るので同じ名前が両方の形で repo に入る)、`Tanaka` と宣言して `tanaka` が通っていた。部分一致なので case を畳んでも網の形は変わらない。denyexempt の語も同じ正規形で突き合わせる ── 片方が NFC・片方が NFD だと宣言した例外が黙って効かない。
 - `re:` の pattern には IGNORECASE を足さない。書いた人の pattern の意味を黙って変える方が危ないため、case を畳みたい pattern は `(?i)` を自分で付ける。pattern 自身は NFC へ寄せる。

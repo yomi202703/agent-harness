@@ -82,6 +82,37 @@ printf '.leak-denylist\n.leak-denyexempt\n' > .gitignore
 git add doc.md .gitignore
 runscan "$ROOT/e_c" --staged; report "E-C exempt に re: 行" fail "$V" "$GATE"
 
+# --- linked worktree(2026-07-30 に語入り blob の着地を実測して閉じた)。
+# gitignore される宣言は作業ツリー根に置くと linked worktree から消える。git common dir は
+# 通常配置でも --separate-git-dir でも両 worktree から同一値を返す唯一のアンカー。
+wtrepo() { # $1 名前 / $2 宣言の置き場 common|old
+  r="$ROOT/$1"; mkdir -p "$r"; cd "$r" || exit 1
+  git init -q main; cd main || exit 1
+  git config core.hooksPath /dev/null
+  git config user.email a@example.invalid; git config user.name a
+  printf '.leak-denylist\n' > .gitignore
+  printf 'x\n' > base.txt; git add -A; git commit -qm base
+  if [ "$2" = common ]; then
+    printf '%s\n' "$TERM_A" > "$(git rev-parse --git-common-dir)/leak-denylist"
+  else
+    printf '%s\n' "$TERM_A" > .leak-denylist
+  fi
+  git worktree add -q ../wt -b wtb
+  cd ../wt || exit 1
+}
+wtrepo w_a common; printf '顧客: %s\n' "$TERM_A" > doc.md; git add doc.md
+runscan "$ROOT/w_a/wt" --staged; report "W-A common 宣言/worktree に語あり" fail "$V" "$GATE"
+wtrepo w_b common; printf '顧客: 取引先\n' > doc.md; git add doc.md
+runscan "$ROOT/w_b/wt" --staged; report "W-B common 宣言/worktree に語なし" pass "$V" "$GATE"
+wtrepo w_c old; printf '顧客: %s\n' "$TERM_A" > doc.md; git add doc.md
+runscan "$ROOT/w_c/wt" --staged
+scope_line="$(printf '%s\n' "$out" | grep -c 'DENY-SCOPE')"
+report "W-C 旧位置のみ/届かないと言うか" 1 "$scope_line" "$GATE"
+wtrepo w_d common; printf '顧客: %s\n' "$TERM_A" > doc.md; git add doc.md
+runscan "$ROOT/w_d/wt" --staged
+scope_line="$(printf '%s\n' "$out" | grep -c 'DENY-SCOPE')"
+report "W-D common にあれば黙る" 0 "$scope_line" "$GATE"
+
 echo ""
 echo "OK $pass / MISS $fail"
 [ "$fail" = 0 ] || exit 1

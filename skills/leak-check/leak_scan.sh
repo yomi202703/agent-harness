@@ -132,7 +132,27 @@ fi
 
 deny="$here/.leak-denylist"
 
-# repo スコープの denylist ── <repo root>/.leak-denylist。追跡されていたら error で止める
+# repo スコープの宣言の在り処。gitignore される2種(denylist・denyexempt)は git common dir を
+# 正とする。2026-07-30 実測: linked worktree では作業ツリー根の宣言が存在しないので DENY 検出器が
+# 黙って狭まり(語 2 件 → 1 件)、語入りの blob が pass で着地した。common dir は通常の worktree でも
+# --separate-git-dir でも両 worktree から同一の値を返した唯一のアンカーで、作業ツリーの外なので
+# tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも
+# separate-git-dir で本体 worktree を指さなかったので採らない。
+# .leak-allowhome は移さない ── あれは「この repo は他機のホームを書く」という公開可能な宣言で
+# 意図的に tracked、つまり linked worktree にも checkout で付いてくる(実測)。
+gitcommon="$(git rev-parse --git-common-dir 2>/dev/null)"
+[ -n "$gitcommon" ] && gitcommon="$(cd "$gitcommon" 2>/dev/null && pwd)"
+gitdir="$(git rev-parse --git-dir 2>/dev/null)"
+[ -n "$gitdir" ] && gitdir="$(cd "$gitdir" 2>/dev/null && pwd)"
+linked_wt=0
+[ -n "$gitdir" ] && [ -n "$gitcommon" ] && [ "$gitdir" != "$gitcommon" ] && linked_wt=1
+
+deny_common=""
+[ -n "$gitcommon" ] && [ -f "$gitcommon/leak-denylist" ] && deny_common="$gitcommon/leak-denylist"
+exempt_common=""
+[ -n "$gitcommon" ] && [ -f "$gitcommon/leak-denyexempt" ] && exempt_common="$gitcommon/leak-denyexempt"
+
+# 旧位置 <repo root>/.leak-* も読み続ける(移行)。追跡されていたら error で止める
 # (denylist は語そのものが PII の平文列挙なので、tracked = 漏洩そのもの)。
 deny_repo=""
 top="$(git rev-parse --show-toplevel 2>/dev/null)"
@@ -168,7 +188,8 @@ fi
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
-"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" <<'PY'
+"$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" \
+  "$deny_common" "$exempt_common" "$linked_wt" <<'PY'
 import re, sys, os, subprocess, unicodedata
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -184,6 +205,10 @@ fmt = sys.argv[4] if len(sys.argv) > 4 else 'names'
 src_pref = sys.argv[5] if len(sys.argv) > 5 else 'worktree'
 allow_repo_path = sys.argv[6] if len(sys.argv) > 6 else ''
 deny_exempt_path = sys.argv[7] if len(sys.argv) > 7 else ''
+# git common dir 側(全 worktree 共有・正)。旧位置と両方読む ── 移行中の repo を落とさない。
+deny_common_path = sys.argv[8] if len(sys.argv) > 8 else ''
+exempt_common_path = sys.argv[9] if len(sys.argv) > 9 else ''
+linked_worktree = (sys.argv[10] if len(sys.argv) > 10 else '0') == '1'
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -385,8 +410,9 @@ bad_patterns = []
 # 逐語の1語ずつだけを受ける: `re:` を許すと広い pattern 一発で検出器が丸ごと死ぬ。
 exempt_terms = {}
 bad_exempt = []
-if deny_exempt_path and os.path.exists(deny_exempt_path):
-    for ln in open(deny_exempt_path, encoding='utf-8', errors='ignore'):
+for _ep in (exempt_common_path, deny_exempt_path):
+  if _ep and os.path.exists(_ep):
+    for ln in open(_ep, encoding='utf-8', errors='ignore'):
         t = ln.strip()
         if not t or t.startswith('#'):
             continue
@@ -426,6 +452,7 @@ def load_denylist(path, scope):
             deny_terms.append((scope, len(t), True, lambda folded, n=needle: n in folded))
 
 load_denylist(deny_path, 'global')
+load_denylist(deny_common_path, 'repo')
 load_denylist(deny_repo_path, 'repo')
 
 # 1行につき畳んだ形は1回だけ作る(語ごとに作り直さない)。逐語の語は畳んだ側に、
@@ -876,7 +903,17 @@ if deny_terms:
     print(f'[DENY-INSTRUMENT] 検出器 active ── 語 {len(deny_terms)} 件 (scope: {", ".join(scopes)})')
 else:
     print('[DENY-INSTRUMENT] 検出器 inactive ── denylist に有効語なし(実名/顧客名は未検査。0 件は clean の意味ではない)')
-    print('  repo 単位で張る: <repo root>/.leak-denylist (gitignore 必須・`re:` で pattern も可)')
+    print('  repo 単位で張る: $(git rev-parse --git-common-dir)/leak-denylist (`re:` で pattern も可)')
+
+# linked worktree で common dir 側に宣言が無い時だけ出す。ここは「宣言が無い」と
+# 「本体 worktree の旧位置にある宣言が届いていない」を局所には区別できない位置で、
+# 前者は大多数の repo の正常な状態なので error にはしない(fail closed にすると
+# repo denylist を持たない全 repo の linked worktree が毎回止まり、--no-verify を教える)。
+# 区別できないこと自体を面に出すのがここの役目。
+if linked_worktree and not deny_common_path and not exempt_common_path:
+    print('[DENY-SCOPE] linked worktree ── repo スコープの宣言が git common dir に無い')
+    print('  本体 worktree の <repo root>/.leak-* はここからは読めない。宣言があるなら')
+    print('  $(git rev-parse --git-common-dir)/leak-denylist へ移すと全 worktree で効く')
 
 # 抑制は必ず数で見せる ── 黙って外れた語があると、pass が何を検査した pass なのか読めない。
 if exempt_terms:
