@@ -1,0 +1,91 @@
+#!/bin/sh
+# 内容検出器の A/B。ab_scan.sh が走査集合と宣言ファイルを見るのに対し、こちらは
+# HOMEPATH / SECRET / EMAIL / DATAFILE そのものが「語を入れた検体で撃ち、抜いただけの
+# 検体で黙る」かを見る。片側だけの試験は、検出できたのか何も見ていないのかを区別しない。
+#
+# ここに在るのは現時点で通る対照だけ。既知の穴に当たる形は、それを閉じる commit で
+# 同時に足す ── 赤い suite は他の作業の gate に使えないため。
+set -u
+SCAN="$(cd "$(dirname "$0")/.." && pwd)/leak_scan.sh"
+ROOT="${TMPDIR:-/tmp}/ab-$(basename "$0" .sh)"
+rm -rf "$ROOT"; mkdir -p "$ROOT"
+pass=0; fail=0
+report() {
+  if [ "$2" = "$3" ]; then pass=$((pass+1)); m="OK  "; else fail=$((fail+1)); m="MISS"; fi
+  printf '%s  %-40s 期待=%-4s 実際=%-4s | %s\n' "$m" "$1" "$2" "$3" "$4"
+}
+newrepo() {
+  r="$ROOT/$1"; mkdir -p "$r"; cd "$r" || exit 1
+  git init -q .; git config core.hooksPath /dev/null
+  git config user.email a@example.invalid; git config user.name a
+  printf '.leak-denylist\n' > .gitignore
+}
+runscan() { # repo mode
+  out="$(cd "$1" && sh "$SCAN" "$2" 2>&1)"; RC=$?
+  printf '\n##### %s %s\n%s\n' "$1" "$2" "$out" >> "$ROOT/scan.log"
+  GATE="$(printf '%s\n' "$out" | grep -o 'GATE: [a-z]*' | tail -1)"
+  [ "$RC" = 0 ] && V=pass || V=fail
+}
+# A/B 一組。$1 ラベル / $2 語ありの本文 / $3 語を抜いただけの本文 / $4 ファイル名
+pair() {
+  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9' '_')"
+  newrepo "${n}_a"; printf '%s\n' "$2" > "$4"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/${n}_a" --staged; report "$1 (語あり)" fail "$V" "$GATE"
+  newrepo "${n}_b"; printf '%s\n' "$3" > "$4"; git add -A >/dev/null 2>&1
+  runscan "$ROOT/${n}_b" --staged; report "$1 (語なし)" pass "$V" "$GATE"
+}
+
+# 検体はここで組み立てる。撃つ側の検体は定義上その語を持つので、行末に理由つきの
+# `leak-ok` を置く(SKILL.md「detector 自身の synthetic fixture」)。placeholder へ
+# 置き換えると検体が撃たなくなり、A/B が成立しない ── だから抑制であって置換ではない。
+# 実行時に走査されるのは scratch repo へ書き出した側なので、この抑制は cell を弱めない。
+HP_POSIX_A='root: /Users/realuser/work/x'                    # leak-ok: 合成 HOMEPATH 検体
+HP_POSIX_B='root: ~/work/x'
+HP_LINUX_A='root: /home/realuser/work/x'                     # leak-ok: 合成 HOMEPATH 検体
+HP_LINUX_B='root: ~/work/x'
+HP_WIN_A='root: C:\Users\realuser\work'                      # leak-ok: 合成 HOMEPATH 検体
+HP_WIN_B='root: %USERPROFILE%\work'
+SK_A='key = "sk-0123456789abcdefghij"'                       # leak-ok: 合成 SECRET 検体
+SK_B='key = "sk-REDACTED"'
+GH_A='token = "ghp_0123456789012345678901234567890123"'      # leak-ok: 合成 SECRET 検体
+GH_B='token = "ghp_REDACTED"'
+AWS_A='aws = "AKIA0123456789ABCDEF"'                         # leak-ok: 合成 SECRET 検体
+AWS_B='aws = "AKIA_REDACTED"'
+PEM_A='-----BEGIN RSA PRIVATE KEY-----'                      # leak-ok: 合成 SECRET 検体
+PEM_B='-----BEGIN CERTIFICATE-----'
+ASSIGN_A='password: "hunter2-hunter2-hunter2"'               # leak-ok: 合成 SECRET 検体
+ASSIGN_B='password: "<REDACTED>"'
+MAIL_A='contact: someone@realdomain.jp'                      # leak-ok: 合成 EMAIL 検体
+MAIL_B='contact: someone@example.com'
+
+echo "=== 内容検出器 A/B (HOMEPATH / SECRET / EMAIL / DATAFILE) ==="
+
+# --- HOMEPATH: 根付きの絶対 home と、相対化しただけの同じ行
+pair "HOMEPATH posix"   "$HP_POSIX_A" "$HP_POSIX_B" doc.md
+pair "HOMEPATH linux"   "$HP_LINUX_A" "$HP_LINUX_B" doc.md
+pair "HOMEPATH windows" "$HP_WIN_A"   "$HP_WIN_B"   doc.md
+
+# --- SECRET: 語彙ごとに1組。撃たない側は形だけ残して値を抜く
+pair "SECRET sk- key"          "$SK_A"     "$SK_B"     conf.py
+pair "SECRET gh token"         "$GH_A"     "$GH_B"     conf.py
+pair "SECRET AWS key"          "$AWS_A"    "$AWS_B"    conf.py
+pair "SECRET PEM"              "$PEM_A"    "$PEM_B"    key.pem
+pair "SECRET 引用符つき代入"   "$ASSIGN_A" "$ASSIGN_B" conf.yml
+
+# --- EMAIL: 実アドレスと、除外側に落ちるアドレス
+pair "EMAIL 実アドレス"        "$MAIL_A"   "$MAIL_B"   doc.md
+
+# --- DATAFILE: 名前で拾う側。拡張子だけを替えた同じ中身
+#     DATAFILE は warn(exit 0)なので gate ではなく検出行の有無で見る
+newrepo datafile_a; printf 'a,b\n1,2\n' > sheet.csv; git add -A >/dev/null 2>&1
+runscan "$ROOT/datafile_a" --staged
+d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE\]')"
+report "DATAFILE 拡張子あり (検出行)" 1 "$d_hit" "$GATE"
+newrepo datafile_b; printf 'a,b\n1,2\n' > sheet.txt; git add -A >/dev/null 2>&1
+runscan "$ROOT/datafile_b" --staged
+d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE\]')"
+report "DATAFILE 拡張子なし (検出行)" 0 "$d_hit" "$GATE"
+
+echo ""
+echo "OK $pass / MISS $fail"
+[ "$fail" = 0 ] || exit 1
