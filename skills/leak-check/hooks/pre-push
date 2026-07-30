@@ -30,7 +30,10 @@ flist="$(mktemp)"
 # 全数経路で commit message を書き出す先。走査結果に出る名前になるので、
 # 何を読んだのか報告から分かる名前にする。
 msgdir="$(mktemp -d)"
-msgfile="$msgdir/pushed-commit-messages.txt"
+# ref ごとに別名にする。固定名にすると、2つ以上の ref を1回の push で送った時に
+# 後の ref が前の ref の message を上書きし、path だけ2回列挙されて前の分が
+# 一度も走査されないまま pass する(2026-07-30 に読み取りで発見)。
+msgseq=0
 trap 'rm -f "$flist"; rm -rf "$msgdir"' EXIT HUP INT TERM
 # 列挙は core.quotePath=false と -z で受ける。既定(quotePath=true)だと非 ASCII を含む path が
 # octal escape された「disk に存在しない別文字列」で返り、走査集合から黙って落ちる。
@@ -55,6 +58,8 @@ is_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }   # sha1/sha
 # 同じ 0 に見え、無検査を pass と誤読する。件数は leak_scan の [SCAN-SET] が毎回印字する。
 emit_all_reachable() {
   ref="$1"
+  msgseq=$((msgseq + 1))
+  msgfile="$msgdir/pushed-commit-messages.$msgseq.txt"
   git rev-list --objects "$ref" 2>/dev/null \
     | git cat-file --batch-check='%(objectname) %(objecttype) %(rest)' 2>/dev/null \
     | while read -r oid otype opath; do
@@ -78,12 +83,15 @@ while IFS=' ' read -r _ local_sha _ remote_sha; do
     mb=""
     [ -n "$base" ] && mb="$(git merge-base "$base" "$local_sha" 2>/dev/null)"
     if [ -n "$mb" ]; then
-      gitq diff --raw -z --diff-filter=d "$mb" "$local_sha" || enum_err="git diff --raw $mb $local_sha"
+      emit_all_reachable "$mb..$local_sha" || enum_err="git rev-list --objects $mb..$local_sha"
     else
-      gitq ls-tree -r -z "$local_sha" || enum_err="git ls-tree -r $local_sha"   # 基準不明は全 tree(安全側)
+      emit_all_reachable "$local_sha" || enum_err="git rev-list --objects $local_sha"   # 基準不明は全数
     fi
   elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-    gitq diff --raw -z --diff-filter=d "$remote_sha" "$local_sha" || enum_err="git diff --raw $remote_sha $local_sha"
+    # tip 同士の差分ではなく、push される範囲の到達集合を読む。差分だと中間 commit で
+    # 足して tip までに消した blob が列挙 0 件になり、その blob は push で上がるのに
+    # GATE: pass が出る(2026-07-30 実測)。同じ経路で commit message と author 行も入る。
+    emit_all_reachable "$remote_sha..$local_sha" || enum_err="git rev-list --objects $remote_sha..$local_sha"
   else
     # remote の tip が手元に無い。差分は取れないので全数へ落とす(上の emit_all_reachable 参照)。
     echo "leak-check(push): remote の tip $remote_sha が手元に無い ── 差分でなく全数を検査する" >&2

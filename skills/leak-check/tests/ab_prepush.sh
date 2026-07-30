@@ -113,9 +113,16 @@ run_hook "$ROOT/k2a" "$TIP" "$BOGUS"; report "2A 全数・履歴の blob に語"
 build k2b "" blob-history
 run_hook "$ROOT/k2b" "$TIP" "$BOGUS"; report "2B 全数・語なし" pass "$(verdict)" "$GATE" "$SCANSET"
 
-# --- 形2': 同じ検体を差分経路で見たら見逃す(全数経路が要る理由の対照)
+# --- 形2': 同じ検体を差分経路で見ても撃つ(2026-07-30 に閉じた)。
+# tip 同士の差分は、中間 commit で足して tip までに消した blob を列挙 0 件にする。その blob は
+# push で上がるので、列挙 0 件の pass は「押す物が無い」ではなく「見ていない」だった。
 build k2c "$TERM_A" blob-history
-run_hook "$ROOT/k2c" "$TIP" "$BASE"; report "2C 差分では見えない(既知の穴)" pass "$(verdict)" "$GATE" "$SCANSET"
+run_hook "$ROOT/k2c" "$TIP" "$BASE"; report "2C 差分経路でも履歴の blob を見る" fail "$(verdict)" "$GATE" "$SCANSET"
+# 差分経路で message と author を見るか(全数経路にしかセルが無く、通常経路は盲だった)
+build k3c "$TERM_A" message
+run_hook "$ROOT/k3c" "$TIP" "$BASE"; report "3C 差分経路・message に語" fail "$(verdict)" "$GATE" "$SCANSET"
+build k4c "$TERM_A" author
+run_hook "$ROOT/k4c" "$TIP" "$BASE"; report "4C 差分経路・author に語" fail "$(verdict)" "$GATE" "$SCANSET"
 
 # --- 形3: commit message
 build k3a "$TERM_A" message
