@@ -34,3 +34,25 @@ PreToolUse = "Bash"
 # own semantic per-agent state. The registration is dropped rather than scoped
 # to Tabby machines: there are none. `packages/tabby-claude-status/` stays in
 # the tree; retiring the package is a separate question nobody has asked.
+
+# Session continuity. cut_watch deposits one marker per session on every Stop;
+# cut_sense reads it back at SessionStart. Neither carries a threshold: the
+# context-cost half of the original design went to CLAUDE_AUTOCOMPACT_PCT_OVERRIDE
+# instead (docs/decisions/units/d-ah-20260730-021.md, held at 45 per cent by
+# d-ah-20260730-023). Claude only: codex was not verified to carry these events
+# in the shape these scripts read. The timeout is 20s rather than the usual 5
+# because the largest local transcript is 93.4 MB and a lost offset falls back
+# to a 4 MiB tail read.
+[[hooks]]
+id = "session-cut-watch"
+script = "harness/hooks/cut_watch.py"
+claude_events = ["Stop"]
+codex_events = []
+default_timeout = 20
+
+[[hooks]]
+id = "session-cut-sense"
+script = "harness/hooks/cut_sense.py"
+claude_events = ["SessionStart"]
+codex_events = []
+default_timeout = 20

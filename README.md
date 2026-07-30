@@ -97,39 +97,17 @@ supported agent found on PATH, and its Codex integration writes
 owns; the two installers would overwrite each other. Claude Code is not in that
 agent list, so there is no reason to run the bare command.
 
-### Tabby (retiring)
+### Tabby (removed)
 
-Tabby was the previous terminal, and `packages/tabby-claude-status/` still
-vendors the two hand-written plugins that made it usable: the workspace-tab
-attention indicator (`tabby-ivymee-claude-status`) and the Japanese IME
-double-input fix (`tabby-ime-fix`). Both exist only to patch Electron and
-xterm.js defects that a native terminal does not have, so cmux replaces them
-with no owner-written code.
+Tabby was the terminal before cmux, and this repo vendored the two hand-written
+plugins that made it usable: the workspace-tab attention indicator and the
+Japanese IME double-input fix. Both existed only to patch Electron and xterm.js
+defects that a native terminal does not have.
 
-The sources, the `tabby-claude-hook` attention hook, and its `hooks.toml`
-registration are deliberately still here. Tabby's installed plugins are
-symlinks into `packages/tabby-claude-status/`, so deleting the directory would
-stop the glow and the IME fix on a machine still running Tabby. They come out in
-one commit once the parallel trial confirms cmux, which is phase 4 of
-`_dev/plan/cmux-migration.md`. Rationale is in
-`docs/decisions/2026-07-19-cmux-migration.md`.
-
-While they remain, the build and placement steps are unchanged: the harness
-carries no node or npm, so building is manual (Node.js is a prerequisite).
-
-```sh
-cd packages/tabby-claude-status && npm ci && npm run build
-cd packages/tabby-claude-status/tabby-ime-fix && npm install && npm run build
-```
-
-`tabby-ime-fix` has a peer-dependency conflict from its upstream deps
-(`@angular/animations` ^9 vs ^15); its `.npmrc` sets `legacy-peer-deps=true` so a
-plain `npm install` resolves. Each build emits `dist/index.js`. Tabby loads
-plugins from `~/Library/Application Support/tabby/plugins` on Mac and
-`%AppData%\tabby\plugins` on Windows, resolved through the `file:` dependency
-method described in `packages/tabby-claude-status/CLAUDE.md`. A third-party
-companion, `tabby-scroll-fix`, is not vendored here; its clone step and the
-caveat about a local commit missing from upstream are tracked in `docs/TODO.md`.
-
-`harnessctl` does not build or place any plugin. It owns only the attention hook
-symlink.
+Everything Tabby went out on 2026-07-30: the `packages/tabby-claude-status/`
+sources, the `tabby-claude-hook` attention hook and its `harnessctl` surface,
+and the `hooks.toml` registration. The terminal is now WezTerm plus herdr, which
+carries its own per-agent state and needs none of it. Reasoning is in
+`docs/decisions/units/d-ah-20260730-018.md` and `-037.md`; the plugins' own
+records, including nineteen bug write-ups on Electron plugin loading and CJK
+input, are kept in `docs/archive/tabby-retirement-2026-07/`.

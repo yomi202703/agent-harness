@@ -28,6 +28,51 @@ def render_settings_declaring(repo: Path, declaration: str):
     return render_harness.render_settings(context)
 
 
+def render_hooks_declaring(repo: Path, declaration: str, *, events: list[str]):
+    """Render `declaration` as harness/config/hooks.toml from a bare repo.
+
+    The external-hook tests used to read the live config, where Tabby's
+    attention hook was the only `external_script` declared. Tabby was removed
+    on 2026-07-30 and the assertions went with it, taking the renderer
+    invariants they were really about. A synthetic declaration keeps those
+    invariants pinned without depending on which hook happens to be installed.
+    """
+    (repo / "harness" / "machines").mkdir(parents=True, exist_ok=True)
+    (repo / "harness" / "machines" / "default.toml").write_text(
+        'version = 1\ndevice = "test"\npython = "python3"\n', encoding="utf-8"
+    )
+    (repo / "harness" / "config").mkdir(parents=True, exist_ok=True)
+    (repo / "harness" / "config" / "hooks.toml").write_text(
+        declaration, encoding="utf-8"
+    )
+    listed = ", ".join(f'"{event}"' for event in events)
+    (repo / "harness" / "config" / "surfaces.toml").write_text(
+        f"version = 1\n[surfaces.claude]\nevents = [{listed}]\n"
+        "[surfaces.codex]\nevents = []\n",
+        encoding="utf-8",
+    )
+    context = render_harness.machine_context("default", repo=repo, home=repo)
+    return render_harness.render_hooks(context)
+
+
+EXTERNAL_HOOK = """version = 1
+[[hooks]]
+id = "demo-external"
+external_script = "$HOME/.local/bin/demo-hook"
+claude_events = ["Notification", "Stop", "UserPromptSubmit"]
+codex_events = []
+default_timeout = 5
+
+[hooks.event_args]
+Notification = ["attention"]
+Stop = ["attention"]
+UserPromptSubmit = ["clear"]
+
+[hooks.matchers]
+Notification = "permission_prompt"
+"""
+
+
 class RenderHarnessTest(unittest.TestCase):
     def test_global_contains_exact_claude_guidance_and_adapter(self):
         rendered = render_harness.render_global()
@@ -82,37 +127,38 @@ class RenderHarnessTest(unittest.TestCase):
             self.assertEqual(json.loads(codex), {"hooks": {}})
 
     def test_external_hook_keeps_home_form_and_carries_its_matcher(self):
-        context = render_harness.machine_context("mac-main")
-        claude, codex = render_harness.render_hooks(context)
-        stop = [
-            group
-            for group in claude["hooks"]["Stop"]
-            if any("tabby-claude-hook" in hook["command"] for hook in group["hooks"])
-        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            claude, codex = render_hooks_declaring(
+                Path(temporary),
+                EXTERNAL_HOOK,
+                events=["Notification", "Stop", "UserPromptSubmit"],
+            )
+        stop = claude["hooks"]["Stop"]
         self.assertEqual(len(stop), 1)
         command = stop[0]["hooks"][0]["command"]
         # $HOME must survive rendering: probe only inspects tokens that name
         # $HOME or carry a script suffix, and this script has no suffix, so a
         # resolved absolute path would escape the missing-dependency check.
-        self.assertIn('"$HOME/.local/bin/tabby-claude-hook" attention', command)
-        self.assertIn("AGENT_HARNESS_HOOK=tabby-claude-status", command)
-        notification = [
-            group
-            for group in claude["hooks"]["Notification"]
-            if any("tabby-claude-hook" in hook["command"] for hook in group["hooks"])
-        ]
-        self.assertEqual(notification[0]["matcher"], "permission_prompt")
-        self.assertNotIn("tabby", str(codex["hooks"]))
+        self.assertIn('"$HOME/.local/bin/demo-hook" attention', command)
+        self.assertIn("AGENT_HARNESS_HOOK=demo-external", command)
+        self.assertEqual(
+            claude["hooks"]["Notification"][0]["matcher"], "permission_prompt"
+        )
+        # codex_events is empty, so nothing of this hook reaches that surface.
+        self.assertEqual(codex["hooks"], {})
 
     def test_event_args_pick_the_mode_per_event(self):
-        context = render_harness.machine_context("mac-main")
-        claude, _ = render_harness.render_hooks(context)
+        with tempfile.TemporaryDirectory() as temporary:
+            claude, _ = render_hooks_declaring(
+                Path(temporary),
+                EXTERNAL_HOOK,
+                events=["Notification", "Stop", "UserPromptSubmit"],
+            )
         modes = {
             event: hook["command"].rsplit(" ", 1)[-1]
             for event in ("Stop", "UserPromptSubmit")
             for group in claude["hooks"][event]
             for hook in group["hooks"]
-            if "tabby-claude-hook" in hook["command"]
         }
         self.assertEqual(modes, {"Stop": "attention", "UserPromptSubmit": "clear"})
 

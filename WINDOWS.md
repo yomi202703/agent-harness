@@ -59,19 +59,14 @@ Windows実機でのHook command quotingとClaude/Codexプロセス探索は引�
 
 ## ターミナル
 
-mac の常用ターミナルは cmux(libghostty ベースのネイティブアプリ)。harness 側の
-設定は不要で、Claude Code 連携は `cmux-claude-wrapper` が起動時に `--settings`
-オーバーレイを渡す方式なので、harness が生成する settings.json と衝突しない。
+mac の常用ターミナルは WezTerm + herdr。harness 側の設定は不要。
 
-cmux は macOS 専用なので、Windows デスクトップに常用ターミナルの写像は無い。
-`packages/tabby-claude-status/` の自作2プラグインは退役予定で残しているだけであり、
-Windows へ新規に配置する理由はもう無い(判断: `docs/decisions/2026-07-19-cmux-migration.md`、
-段取り: `_dev/plan/cmux-migration.md` の Phase 4)。
+Windows デスクトップに常用ターミナルの写像は無い。Tabby とその自作2プラグイン
+(注意インジケータ・日本語 IME 二重入力の修正)は 2026-07-30 に完全撤去した
+(`docs/decisions/units/d-ah-20260730-037.md`)。プラグインの記録は
+`docs/archive/tabby-retirement-2026-07/` に凍結してある。Windows へ新規に配置する
+物はもう無い。
 
-過渡期の間だけ、Windows でどうしても Tabby を使う場合の差分を残す: プラグイン dir は
-`%AppData%\tabby\plugins`(`$env:APPDATA\tabby`)、`file:` dep は相対パスが移らないので
-復元先の絶対パスへ書き換えてから `npm install`。写像表の一次記述だった
-`skills/transplant/reference/windows.md` は transplant 退役で失われた
-(`docs/decisions/2026-07-23-four-skill-retirement.md`。必要なら git 履歴から復元する)。
-注意インジケータのフック本体は harnessctl install が全マシンに自動配置する
-(これも Phase 4 で整理する)。
+写像表の一次記述だった `skills/transplant/reference/windows.md` は transplant 退役で
+失われた(`docs/decisions/2026-07-23-four-skill-retirement.md`。必要なら git 履歴から
+復元する)。

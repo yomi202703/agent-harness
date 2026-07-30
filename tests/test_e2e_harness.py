@@ -23,11 +23,13 @@ def provision_external_hook_scripts(home: Path) -> None:
     A HOME the harness manages has to carry them, so an isolated one does too.
     Probe reports any that are absent, which would otherwise read as an
     unhealthy install for a reason none of these tests are about.
+
+    The repo currently declares none. The last one was Tabby's attention hook,
+    removed with Tabby on 2026-07-30. The hook stays as the seam: the next
+    external script the harness declares belongs here, and finding this empty
+    is cheaper than rediscovering why probe fails.
     """
-    external = home / ".local" / "bin" / "tabby-claude-hook"
-    external.parent.mkdir(parents=True, exist_ok=True)
-    external.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    external.chmod(0o755)
+    home.mkdir(parents=True, exist_ok=True)
 
 
 def audit_status(manager, name: str) -> str:
@@ -91,14 +93,15 @@ class HarnessE2ETest(unittest.TestCase):
             installed = json.loads(settings.read_text(encoding="utf-8"))
             self.assertEqual(installed["permissions"], {"allow": ["Read"]})
             projection = harnessctl.managed_hook_projection(installed)
-            stop_command = projection["hooks"]["Stop"][0]["hooks"][0]["command"]
-            # The seeded stale personal-ops hook must be gone (managed legacy is
-            # stripped on install), replaced by the repo's own Stop hook. That
-            # hook used to be personal-ops (resolved under ROOT); since the
-            # stream retirement (decisions/2026-07-25-deregister-stream-hook)
-            # the only Stop hook the repo declares is tabby's external script.
-            self.assertNotIn("hook_collect.py", stop_command)
-            self.assertIn("tabby-claude-hook", stop_command)
+            # The seeded stale personal-ops hook must be gone: managed legacy is
+            # stripped on install. Nothing replaces it now. That hook used to be
+            # personal-ops (resolved under ROOT); the stream retirement
+            # (decisions/2026-07-25-deregister-stream-hook) left tabby's
+            # external attention script as the only Stop hook the repo
+            # declared, and that went with Tabby, so the managed projection
+            # carries no Stop event at all. This asserts the strip still
+            # happens with nothing to put back, which is the weaker case.
+            self.assertNotIn("Stop", projection.get("hooks", {}))
             manager.rollback(transaction)
             restored = json.loads(settings.read_text(encoding="utf-8"))
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])
