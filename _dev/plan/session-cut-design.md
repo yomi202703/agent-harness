@@ -105,7 +105,7 @@ brainstorming 2026-07-30、superpowers:brainstorming 経由。調査は gh-seek 
 2. marker が `<slug>/<sessionId>.md` に atomic に置かれ、writer / date / ttl / consumer / schema / fold rule を持つ。ttl 切れは無視され、schema 不明は `systemMessage` に出る。
 3. 同一 repo で2セッションを同時に走らせても、互いの marker を上書きしない。新セッションは自分の cwd の marker を先頭に出し、他セッションのものは1行の存在通知に留める。
 4. worktree と本体で slug が分かれ、marker が混ざらない。
-5. Stop hook が deposit を止めた場合、marker の date が更新されなくなり、ttl 到達で cold start に落ちる。この遷移が `systemMessage` に出る(初稿の基準5は反証不能だったため差し替えた ── deposit が無ければ marker も日付も無く、避けたい沈黙のまま合格していた)。
+5. Stop hook が deposit を止めた場合、marker の date が更新されなくなり、ttl 到達で cold start に落ちる(初稿の基準5は反証不能だったため差し替えた ── deposit が無ければ marker も日付も無く、避けたい沈黙のまま合格していた)。この遷移は `systemMessage` に出さない: 期限切れは `docs/traces.md` が「無視してよい」と定めた正常な減衰であり、正常な減衰を毎回報告すると報告が意味を失う。異常(schema 不明)だけを報告する。実装時に狭めた(`_dev/plan/session-cut-impl.md` の対応表)。
 
 ## 検証
 
