@@ -607,7 +607,7 @@ DEFAULT_REPOS=(
   "$HOME/Projects/query-construction"
   "$HOME/Projects/recall"
   "$HOME/Projects/TDF"
-  "$HOME/Projects/xlsx-jsf"
+  "$HOME/harness/xlsx-jsf"
   "$HOME/harness/agent-harness"
 )
 REPOS=("${@:-${DEFAULT_REPOS[@]}}")
@@ -879,7 +879,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 | `~/Projects/personal-recommender` | `_dev/` |
 | `~/Projects/query-construction` | repo 直下 |
 | `~/Projects/recall` | `成果物/` |
-| `~/Projects/xlsx-jsf` | `_dev/` |
+| `~/harness/xlsx-jsf` | `_dev/` |
 | `~/harness/agent-harness` | `docs/` |
 
 - [ ] **Step 1: 1 repo で雛形を作って確かめる**
@@ -931,7 +931,7 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 ```bash
 for r in ~/Projects/ivy ~/Projects/lab_akatsuki_pipeline ~/Projects/MSprimary \
          ~/Projects/personal-recommender ~/Projects/query-construction \
-         ~/Projects/recall ~/Projects/xlsx-jsf ~/harness/agent-harness; do
+         ~/Projects/recall ~/harness/xlsx-jsf ~/harness/agent-harness; do
   printf "%-40s %s\n" "$(basename $r)" "$(readlink $r/CLAUDE.md || echo 'NOT A SYMLINK')"
 done
 ```
@@ -1059,7 +1059,7 @@ Expected: `chunks=` が 0 でなく、`d-ah-20260730-008` を含むチャンク�
 ```bash
 for r in ~/Projects/ivy ~/Projects/lab_akatsuki_pipeline ~/Projects/MSprimary \
          ~/Projects/personal-recommender ~/Projects/query-construction \
-         ~/Projects/recall ~/Projects/TDF ~/Projects/xlsx-jsf ~/harness/agent-harness; do
+         ~/Projects/recall ~/Projects/TDF ~/harness/xlsx-jsf ~/harness/agent-harness; do
   printf "%-40s %s\n" "$(basename $r)" "$(readlink $r/CLAUDE.md || echo 'NOT A SYMLINK')"
 done
 ```
