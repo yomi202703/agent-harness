@@ -106,7 +106,7 @@ def main() -> int:
         return 0
 
     now = datetime.now(timezone.utc)
-    mine: list[tuple[str, str]] = []
+    mine: list[tuple[str, str, str]] = []
     others: list[str] = []
     bad_schema: list[str] = []
 
@@ -124,7 +124,7 @@ def main() -> int:
         if is_expired(header, now):
             continue
         if _cwd_of(body) == cwd:
-            mine.append((header.get("date", ""), body))
+            mine.append((header.get("date", ""), path.stem, body))
         else:
             others.append(path.stem)
 
@@ -140,12 +140,18 @@ def main() -> int:
     parts: list[str] = []
     if mine:
         mine.sort(key=lambda kv: kv[0])
-        newest = mine[-1][1]
+        newest = mine[-1][2]
         clipped = newest.encode("utf-8")[:CONTEXT_CAP_BYTES].decode(
             "utf-8", errors="ignore")
         parts.append(
             "前のセッションがこの作業ディレクトリに残した状態です。"
             "続きから入る場合の手掛かりとして読んでください。\n\n" + clipped)
+        # Siblings share the cwd, so cwd alone cannot tell "the previous work
+        # here" from "another session working here right now". Only the newest
+        # is hoisted; the rest are announced by name. Dropping them silently
+        # was the live behaviour on the first real run, where three sessions of
+        # this repo shared one cwd and two vanished from the report.
+        others = [stem for _, stem, _ in mine[:-1]] + others
     if others:
         parts.append(
             "同じ repo で別セッションの marker もあります(中身は出しません): "

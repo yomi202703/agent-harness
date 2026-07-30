@@ -106,6 +106,36 @@ def test_other_session_marker_is_only_a_one_line_notice(tmp_path, monkeypatch):
     assert "sess-elsewhere" in ctx
 
 
+def test_sibling_sessions_sharing_the_cwd_are_named_not_dropped(
+        tmp_path, monkeypatch):
+    """同時セッションは cwd を共有する。最新以外を黙って捨てないこと。
+
+    実機の初回走行で、同じ repo の3セッションが同じ cwd を報告し、cwd 一致だけを
+    見る判定では2つが報告から消えていた。混線を防ぐための1行通知が、混線が最も
+    起きる場合に出ないという裏返しになる。
+    """
+    m = load()
+    now = datetime.now(timezone.utc)
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    for name, minutes, why in (("sess-old", 30, "- 古い理由\n"),
+                               ("sess-mid", 20, "- 中間の理由\n"),
+                               ("sess-new", 1, "- 最新の理由\n")):
+        when = (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (d / f"{name}.md").write_text(_marker(str(tmp_path), when, why=why),
+                                      encoding="utf-8")
+    rc, out = _run(m, {"session_id": "new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert "最新の理由" in ctx
+    assert "古い理由" not in ctx
+    assert "中間の理由" not in ctx
+    assert "sess-old" in ctx
+    assert "sess-mid" in ctx
+
+
 def test_unknown_schema_is_surfaced_not_swallowed(tmp_path, monkeypatch):
     m = load()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
