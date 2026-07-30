@@ -1,35 +1,46 @@
-# hallmark: house additions to carry forward on re-sync
+# hallmark: what is ours, and how a re-sync works now
 
-`skills/hallmark` is adopted wholesale from `github.com/nutlope/hallmark@aeb42fb` and is
-re-synced from upstream rather than maintained here. Everything below is this harness's own
-and is not in the donor. A re-sync that takes the upstream file whole erases all of it
-silently, so re-apply this list against the new `SKILL.md` before installing.
+`skills/hallmark` was adopted wholesale from `github.com/nutlope/hallmark@aeb42fb`. It is no
+longer a copy of the donor. `SKILL.md` is a router and the Design flow lives in per-stage
+files, so a re-sync is a merge and not a replacement: diff upstream against `aeb42fb`, then
+apply that diff to whichever file now holds the section it touched.
 
-The list lives here rather than as markers in `SKILL.md` because the executor does nothing
-with it: it is maintenance material, and a runtime doc carries only what changes what the
-executor does.
+This list is maintenance material and lives outside the runtime path on purpose. The
+executor does nothing with it.
 
-## In `SKILL.md`
+## Layout, and where the donor's sections went
 
-- Frontmatter `description`. Rewritten from the donor's. Carries the non-firing cases (chat-only text, code with no visual surface, edits preserving an existing look), the decisive signal, the mixed-request rule, and the non-marketing surfaces. Also `metadata.version` and `metadata.upstream`, which the donor does not have.
-- `## Entry mode`. Whole section. Settles how much apparatus loads before any of it loads.
-- `## Direction owner` and `### On a design surface, escalate before building`. Whole sections. The reading-surface / design-surface split, the catalogue-use test, and the escalation discipline.
-- Step 2 bind check, from "Bind check first." through the "No bind" bullet, plus the pointer to "Direction owner". Scopes diversification to independent products.
-- Step 2.5 opening line, the one-line bound-project statement that replaces the rotation block.
-- Step 5 preview, the "Render evidence" bullet.
-- `### 7b. Render evidence`. Whole subsection. Binds ship language to a stored capture and a closed ledger, and wires `design/predelivery.py` and `design/perception_gate.py`.
-- Reference list, the `visual-design.md` line declaring that the house style outranks this skill and naming the two live conflicts.
-- Reference list, the `ai-tone` prose-layer handoff line.
-- Step 5 preview, the emitted format sample. The donor bolds every label; the house style bans `**` in output and outranks this skill, so the sample carries no bold and the format line says why.
-- House style applied throughout the donor's own prose: no `**` emphasis, no em dash.
+| Donor section in its `SKILL.md` | Here |
+| --- | --- |
+| Steps 0, 1 | `references/flow-scan.md` |
+| Steps 2, 2.5, 2.6 | `references/flow-pick.md` |
+| Steps 3, 4, 5, 6 | `references/flow-build.md` |
+| Steps 7, 7b | `references/flow-gate.md` |
+| Component-scope flow | `references/component-scope.md` |
+| `hallmark study` body | `references/verbs/study.md`, matching the donor's own `verbs/audit.md` and `verbs/redesign.md` |
+| Everything else | `SKILL.md`, which is now the router |
 
-## Elsewhere in the package
+Each stage file opens with a header the donor does not have: what it takes in, what it
+settles, where it hands off. That header is the workflow spine; a re-sync must not drop it.
 
+## Ours, not the donor's
+
+- Frontmatter `description`, rewritten. Carries the non-firing cases, the decisive signal, the mixed-request rule, and the non-marketing surfaces. Plus `metadata.version` and `metadata.upstream`.
+- `## Entry mode` in the router. Settles how much apparatus loads before any of it loads.
+- `## Direction owner` in the router, and `references/escalate.md`. The reading-surface and design-surface split, the catalogue-use test, and the contest discipline including independent authorship.
+- The authority-order paragraph at the head of `## Invariants`. The donor states precedence inside its step 3 reference list; here it is an invariant because every lane needs it and most lanes never open step 3.
+- The bind check and its two branches, in `flow-pick.md`. Scopes diversification to independent products.
+- Step 2.5's one-line bound-project statement, in `flow-pick.md`.
+- Step 5's "Render evidence" preview bullet, and the de-bolded preview sample, in `flow-build.md`. The donor bolds every label; the house style bans `**` in output and outranks this skill.
+- `### 7b. Render evidence`, in `flow-gate.md`. Binds ship language to a stored capture and a closed ledger, and wires `design/predelivery.py` and `design/perception_gate.py`.
+- The `visual-design.md` and `ai-tone` lines in the step 3 reference list, in `flow-build.md`.
+- House style over the donor's own prose: no `**` emphasis, no em dash. Three em dashes and one `**` survive as mentions rather than uses.
 - `references/visual-design.md` is a symlink into `harness/global/reference/`, not a donor file.
-- Synthetic demo addresses in the donor's HTML carry `leak-ok` markers.
+- `leak-ok` markers on the synthetic demo addresses in the donor's HTML.
 
 ## Checking a re-sync
 
-Re-apply, then confirm each item is present in the new file before install. The sections are
-findable by their headings; the inline items are not, so read Step 2, Step 2.5, Step 5 and
-the reference list directly.
+Re-apply, then confirm every heading above is present in the file that now owns it, and that
+each stage file still carries its header. The sections are findable by heading; the inline
+items are not, so read the router's invariants, `flow-pick.md`'s Step 2 and 2.5, and
+`flow-build.md`'s Step 3 and Step 5 directly.
