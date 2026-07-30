@@ -107,9 +107,21 @@ The sequence the driver runs, if you call the pieces by hand:
    dict of per-surface query records (for example
    `{"paper": {"queries": [...], "hits": N, "capped": False}}`). For
    `state="complete"`, `new_mechanisms` and `new_contradictions` must be ints.
+   Every surface record also carries `spend`: `cost_usd`, and `invocations`
+   summed over every attempt including the failed ones, because a worker that
+   failed after two resumes still cost money. `cost_usd` is `None` when no
+   invocation reported one, which is not the same as zero; the driver prints
+   `unmeasured` rather than `$0.0000` for that case. `run_worker` returns the
+   same three on its `WorkerResult`, plus `session_id`, which is the only record
+   of which session a resume would continue after the process exits.
 7. From the skill directory (or with paths adjusted):
    `python3 scripts/audit.py <ledger-root>`. The audit is three-valued:
    `pass`, `fail`, and `unevaluated`. Stop the run on `AUDIT: fail`.
+   It reads the reject ledger too, which nothing used to: a reject with no
+   reason fails, and so does one whose reason begins `unhandled:`, since that is
+   `Ledger._unhandled_reject` reporting an exception that reached the
+   worker-data boundary. A ledger holding nothing but rejects is `unevaluated`,
+   not `pass`: no material was accepted, so nothing was checked.
    `unevaluated` means nothing was checked (empty ledger, or a ledger that
    could not be read); it is not a pass. Do not treat `unevaluated` as success.
 

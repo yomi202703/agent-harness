@@ -497,3 +497,64 @@ def test_e27_malformed_attempts_does_not_suppress_the_finding(tmp_path):
     assert any(
         "empty" in f and "empty_corroborated" in f for f in findings
     ), findings
+
+
+# --- reject ledger ---------------------------------------------------------
+# Until 2026-07-30 the audit never loaded reject.jsonl: the rows were written
+# faithfully and read by nothing.
+
+def test_reject_with_no_reason_fails(tmp_path):
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    led.append("sighting", _sighting_fields())
+    led.append("reject", {"reason": "", "window": "2026-06",
+                          "surface": "paper", "payload": {}})
+
+    verdict, findings = audit(led)
+
+    assert verdict == "fail"
+    assert any("has no reason" in f for f in findings)
+
+
+def test_an_unhandled_reject_fails_the_audit(tmp_path):
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    led.append("sighting", _sighting_fields())
+    led.append("reject", {"reason": "unhandled:TypeError:not subscriptable",
+                          "window": "2026-06", "surface": "paper",
+                          "payload": {}})
+
+    verdict, findings = audit(led)
+
+    assert verdict == "fail"
+    assert any("unhandled failure at the worker-data boundary" in f
+               for f in findings)
+
+
+def test_an_ordinary_field_reject_is_not_a_finding(tmp_path):
+    """A row dropped on its own field rules is the reject ledger working.
+
+    Asserted on the record id rather than the word "reject", because an
+    unrelated rule's message ("... and it is not a reject") also carries it.
+    """
+    led = Ledger(tmp_path)
+    _complete_window(led)
+    led.append("sighting", _sighting_fields())
+    rec = led.append("reject", {"reason": "missing_field:span",
+                                "window": "2026-06", "surface": "paper",
+                                "payload": {}})
+
+    _, findings = audit(led)
+
+    assert not [f for f in findings if rec["id"] in f]
+
+
+def test_a_ledger_of_only_rejects_is_not_checked_content(tmp_path):
+    led = Ledger(tmp_path)
+    led.append("reject", {"reason": "missing_field:span", "window": "2026-06",
+                          "surface": "paper", "payload": {}})
+
+    verdict, findings = audit(led)
+
+    assert verdict == "unevaluated"
+    assert any("empty" in f for f in findings)

@@ -72,10 +72,20 @@ def acquire(led, generation, window, surface, instructions, runner=None,
     result = runner(build_prompt(surface, window, instructions), SIGHTING_SCHEMA,
                     label=label, max_turns=60)
     resumes = getattr(result, "resumes", 0)
+    # What this surface consumed, carried on every return path including the
+    # failing ones: a worker that failed after two resumes still cost money,
+    # and a cost recorded only on success understates a run by exactly its
+    # worst parts. cost_usd is None when no invocation reported one, which is
+    # not the same as zero.
+    spend = {
+        "cost_usd": getattr(result, "cost_usd", None),
+        "invocations": getattr(result, "invocations", 0),
+        "session_id": getattr(result, "session_id", None),
+    }
     if not result.ok:
         return {"state": "failed", "accepted": [], "rejected": [], "hits": 0,
                 "queries": [], "capped": False, "error": result.error,
-                "resumes": resumes}
+                "resumes": resumes, "spend": spend}
 
     payload = result.payload
     # A search that ran and found nothing is a different fact from a search
@@ -102,6 +112,7 @@ def acquire(led, generation, window, surface, instructions, runner=None,
             "capped": False,
             "error": "worker reported no queries",
             "resumes": resumes,
+            "spend": spend,
         }
 
     accepted, rejected = [], []
@@ -137,4 +148,4 @@ def acquire(led, generation, window, surface, instructions, runner=None,
     return {"state": "complete", "accepted": accepted, "rejected": rejected,
             "hits": payload.get("hits", 0), "queries": queries,
             "capped": bool(payload.get("capped")), "error": None,
-            "resumes": resumes}
+            "resumes": resumes, "spend": spend}

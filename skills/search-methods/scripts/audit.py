@@ -24,7 +24,7 @@ from ledger import Ledger
 EXIT = {"pass": 0, "fail": 1, "unevaluated": 2}
 
 # Kinds the audit loads. Order is fixed so findings stay stable.
-AUDIT_KINDS = ("sighting", "mechanism", "contradiction", "window")
+AUDIT_KINDS = ("sighting", "reject", "mechanism", "contradiction", "window")
 
 
 def _is_int_generation(gen):
@@ -208,6 +208,31 @@ def _check_generation(rec, findings):
     return True
 
 
+def _reject_check(rejects, findings):
+    """Read the reject ledger, which until now nothing did.
+
+    Two things are worth failing on. A reject with no reason is a row that
+    records something was dropped without recording why, which is the same
+    silence the reject ledger exists to prevent. And a reason beginning
+    `unhandled:` is `Ledger._unhandled_reject` reporting an exception that
+    reached the worker-data boundary: a defect in this code rather than in the
+    data, written down faithfully and then read by nobody. A generation must not
+    close over either.
+    """
+    for rec in rejects:
+        reason = rec.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            findings.append(
+                f"reject {_record_id(rec)!r} has no reason: {reason!r}"
+            )
+            continue
+        if reason.startswith("unhandled:"):
+            findings.append(
+                f"reject {_record_id(rec)!r} records an unhandled failure at "
+                f"the worker-data boundary: {reason}"
+            )
+
+
 def audit(led):
     findings = []
     os_errors = []
@@ -221,12 +246,13 @@ def audit(led):
     mechanisms = _safe_latest(led, "mechanism", findings, os_errors)
     contradictions = _safe_latest(led, "contradiction", findings, os_errors)
     windows = _safe_latest(led, "window", findings, os_errors)
+    rejects = _safe_latest(led, "reject", findings, os_errors)
 
     # Unreadable ledger files: nothing was checked.
     if os_errors:
         return "unevaluated", os_errors
 
-    reads = (sightings, mechanisms, contradictions, windows)
+    reads = (sightings, mechanisms, contradictions, windows, rejects)
     if all(r is None for r in reads):
         # Every kind failed to load; nothing was checked.
         return "unevaluated", findings
@@ -236,9 +262,14 @@ def audit(led):
     mechanisms = mechanisms if mechanisms is not None else []
     contradictions = contradictions if contradictions is not None else []
     windows = windows if windows is not None else []
+    rejects = rejects if rejects is not None else []
+
+    _reject_check(rejects, findings)
 
     # Contradictions count as content: a ledger holding only contradictions
-    # must still be checked, not reported empty.
+    # must still be checked, not reported empty. Rejects do not count: a ledger
+    # of nothing but rejects has no material in it, and calling that checked
+    # would let a run that accepted nothing at all report a pass.
     if (not sightings and not mechanisms and not windows
             and not contradictions):
         if findings:

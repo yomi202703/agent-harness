@@ -43,6 +43,19 @@ class WorkerResult:
     error: str
     label: str
     resumes: int = 0
+    # What this call consumed. `cost_usd` is the sum over every invocation the
+    # call made, the first plus each resume, because a resume is billed
+    # separately and reporting only the last one would understate a run that
+    # needed two. None means no invocation reported a cost, which is not the
+    # same as a run that cost nothing: a gate that renders "instrument absent"
+    # as a real value is a failure shape this harness has already been bitten
+    # by, so the absent case stays absent.
+    cost_usd: "float | None" = None
+    invocations: int = 0
+    # The session the last invocation ran under, kept because the resume path
+    # otherwise has no record of which session it would resume after the
+    # process exits.
+    session_id: "str | None" = None
 
 
 def _validate_schema(schema):
@@ -253,6 +266,40 @@ def _session_id_from_envelope(envelope):
     return None
 
 
+def _cost_from_envelope(envelope):
+    """Return the invocation's cost in USD as a float, else None.
+
+    None and 0.0 are different answers. None means the envelope carried no cost
+    field at all, so this invocation's cost is unknown; 0.0 means the CLI
+    reported zero. Summing them as if both were numbers would turn "we never
+    measured this" into "this was free", which is the shape of failure where an
+    absent instrument prints a real value.
+
+    `total_cost_usd_ticks` is preferred when present because it is an integer
+    and does not accumulate float error over a summed run; the reference
+    envelope in `reference/grok-json.md` carries 307244000 ticks beside
+    0.0307244 dollars, so one tick is 1e-9 USD.
+    """
+    if not isinstance(envelope, dict):
+        return None
+    ticks = envelope.get("total_cost_usd_ticks")
+    if isinstance(ticks, int) and not isinstance(ticks, bool):
+        return ticks / 1e9
+    cost = envelope.get("total_cost_usd")
+    if isinstance(cost, bool):
+        return None
+    if isinstance(cost, (int, float)):
+        return float(cost)
+    return None
+
+
+def _add_cost(running, one):
+    """Sum two costs where None means unknown rather than zero."""
+    if one is None:
+        return running
+    return one if running is None else running + one
+
+
 def _missing_required_keys(payload, schema):
     """Return required key names absent from payload.
 
@@ -356,9 +403,17 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
             False, None, f"{type(exc).__name__}: {exc}", label, resumes=0,
         )
 
+    # Cost is read from the same stdout _evaluate_run classifies, rather than
+    # threaded through its return, so its contract stays four values. A failed
+    # invocation still cost money, so it is summed whatever the verdict.
+    cost = _cost_from_envelope(_parse_envelope(stdout))
+    invocations = 1
+
     ok, payload, error, session_id = _evaluate_run(code, stdout, stderr, schema)
     if ok:
-        return WorkerResult(True, payload, None, label, resumes=0)
+        return WorkerResult(True, payload, None, label, resumes=0,
+                            cost_usd=cost, invocations=invocations,
+                            session_id=session_id)
 
     # Resume continues the same session; it is not a silent retry of the work.
     resumes = 0
@@ -372,14 +427,21 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
         except Exception as exc:
             return WorkerResult(
                 False, None, f"{type(exc).__name__}: {exc}", label,
-                resumes=resumes,
+                resumes=resumes, cost_usd=cost, invocations=invocations,
+                session_id=session_id,
             )
+        cost = _add_cost(cost, _cost_from_envelope(_parse_envelope(stdout)))
+        invocations += 1
         ok, payload, error, session_id = _evaluate_run(
             code, stdout, stderr, schema,
         )
         if ok:
-            return WorkerResult(True, payload, None, label, resumes=resumes)
+            return WorkerResult(True, payload, None, label, resumes=resumes,
+                                cost_usd=cost, invocations=invocations,
+                                session_id=session_id)
 
     if resumes > 0 and error:
         error = f"{error} (resumes={resumes})"
-    return WorkerResult(False, payload, error, label, resumes=resumes)
+    return WorkerResult(False, payload, error, label, resumes=resumes,
+                        cost_usd=cost, invocations=invocations,
+                        session_id=session_id)

@@ -154,6 +154,32 @@ def _positive_hits(hits):
     return isinstance(hits, int) and not isinstance(hits, bool) and hits > 0
 
 
+def _sum_spend(entries):
+    """Total the spend across attempt or surface records.
+
+    None and 0.0 stay different all the way up. `cost_usd` is None when nothing
+    in the set reported a cost, so a run whose CLI never printed one reads as
+    unmeasured rather than free; it is a number as soon as any one entry carried
+    one, and the entries that did not are then simply not added. `invocations`
+    counts what was actually launched, so a window with a cost of None and a
+    positive invocation count is the signal that the figures are missing rather
+    than that nothing ran.
+    """
+    cost = None
+    invocations = 0
+    for entry in entries or ():
+        spend = (entry or {}).get("spend") or {}
+        one = spend.get("cost_usd")
+        if isinstance(one, bool):
+            one = None
+        if isinstance(one, (int, float)):
+            cost = float(one) if cost is None else cost + float(one)
+        count = spend.get("invocations")
+        if isinstance(count, int) and not isinstance(count, bool):
+            invocations += count
+    return {"cost_usd": cost, "invocations": invocations}
+
+
 def _contradicts_empty(hits):
     """True when prior hits evidence must block claiming the surface empty.
 
@@ -236,7 +262,8 @@ def acquire_surface(led, generation, window, surface, attempts, acquire_fn=None,
                     "error": result["error"], "accepted": len(result["accepted"]),
                     "rejected": len(result["rejected"]),
                     "hits": result["hits"],
-                    "resumes": result.get("resumes", 0)})
+                    "resumes": result.get("resumes", 0),
+                    "spend": result.get("spend")})
         if result["state"] == "complete" and not _is_empty_observation(result):
             return result, log
         # Empty observation or failed: record and continue. Re-running an empty
@@ -368,6 +395,11 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
                         "capped": prior_entry.get("capped", False),
                         "attempts": prior_entry.get("attempts", []),
                         "reused": True,
+                        # Reuse costs nothing this walk. The prior walk's spend
+                        # stays on the prior window record; copying it forward
+                        # would double-count it across a re-walk.
+                        "spend": {"cost_usd": 0.0, "invocations": 0,
+                                  "session_id": None},
                     }
                     if prior_entry.get("empty_corroborated"):
                         surface_records[surface]["empty_corroborated"] = True
@@ -382,6 +414,9 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
             surface_records[surface] = {
                 "queries": result["queries"], "hits": result["hits"],
                 "capped": result["capped"], "attempts": log,
+                # Every attempt is billed, not only the one that succeeded, so
+                # the surface's spend is summed over the whole log.
+                "spend": _sum_spend(log),
             }
             if result.get("empty_corroborated"):
                 surface_records[surface]["empty_corroborated"] = True
@@ -418,6 +453,14 @@ def main(argv=None, acquire_fn=None, merge_fn=None):
           f"sightings={len(accepted)} new_mechanisms={new_mechanisms} "
           f"attached={len(merged['attached'])} "
           f"new_contradictions={new_contradictions}")
+    spend = _sum_spend(surface_records.values())
+    cost = spend["cost_usd"]
+    # "unmeasured" is printed, not silently rendered as 0.00, so an operator
+    # reading the line can tell a free window from one whose CLI reported no
+    # cost at all.
+    shown = "unmeasured" if cost is None else f"${cost:.4f}"
+    print(f"WINDOW {args.window}: spend {shown} over "
+          f"{spend['invocations']} invocation(s)")
 
     verdict, findings = audit(led)
     for finding in findings:
