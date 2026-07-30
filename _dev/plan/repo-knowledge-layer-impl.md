@@ -823,12 +823,12 @@ def render_search(docs, query: str, *, precise: bool = False, before: int = 1,
                         corpus=Path(args.corpus)))
 ```
 
-- [ ] **Step 5: 試験を走らせて通ることを確認**
+- [ ] **Step 7: 試験を走らせて通ることを確認**
 
 Run: `cd ~/Projects/recall && uv run --group dev pytest tests/ -v`
-Expected: PASS 13件
+Expected: PASS 17件
 
-- [ ] **Step 6: 実際に空 corpus と非空 corpus で A/B を取る**
+- [ ] **Step 8: 実際に空 corpus と非空 corpus で A/B を取る**
 
 ```bash
 cd ~/Projects/recall
@@ -839,7 +839,7 @@ uv run python -m recall_spike.search --query firstmate --corpus corpus/ledger | 
 
 Expected: 前者に `CORPUS EMPTY` が出て、後者には出ないこと。両方に出るなら状態を見ていない。
 
-- [ ] **Step 7: commit**
+- [ ] **Step 9: commit**
 
 ```bash
 cd ~/Projects/recall
