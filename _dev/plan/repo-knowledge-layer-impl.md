@@ -862,71 +862,117 @@ Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
 ### Task 6: 第2工程 ── 8 repo の入口ファイル
 
 **Files:**
-- Create: `AGENTS.md`(下記 8 repo それぞれ)
-- Create: `CLAUDE.md`(symlink、同 8 repo)
+- Rename: `CLAUDE.md` → `AGENTS.md`(5 repo。中身は動かさない)
+- Create: `AGENTS.md`(2 repo。入口ファイルが1本も無い repo だけ)
+- Modify: `AGENTS.md`(agent-harness。台帳の在り処を書き足す)
+- Create: `CLAUDE.md`(symlink、8 repo すべて)
 
 **Interfaces:**
 - Consumes: Task 4 で確定した台帳の場所
 - Produces: なし(最終成果物)
 
-対象と台帳の場所(実測値)。
+対象と、着手前に実測した現況。**既存の CLAUDE.md を消して雛形で置き換えてはならない**
+── ivy だけで 13,535 バイトの固有教義が入っており、消せば戻らない。
 
-| repo | 台帳の場所 |
-| --- | --- |
-| `~/Projects/ivy` | `_dev/` |
-| `~/Projects/lab_akatsuki_pipeline` | `factcheck/成果物/` |
-| `~/Projects/MSprimary` | `report/` |
-| `~/Projects/personal-recommender` | `_dev/` |
-| `~/Projects/query-construction` | repo 直下 |
-| `~/Projects/recall` | `成果物/` |
-| `~/harness/xlsx-jsf` | `_dev/` |
-| `~/harness/agent-harness` | `docs/` |
+| repo | 台帳の場所 | 現況 | やること |
+| --- | --- | --- | --- |
+| `~/Projects/ivy` | `_dev/` | CLAUDE.md 13,535B / AGENTS.md 無し | 改名 + symlink |
+| `~/Projects/lab_akatsuki_pipeline` | `factcheck/成果物/` ほか | CLAUDE.md 4,952B / AGENTS.md 無し | 改名 + symlink |
+| `~/Projects/MSprimary` | `report/` | CLAUDE.md 1,314B / AGENTS.md 無し | 改名 + symlink |
+| `~/Projects/personal-recommender` | `_dev/` | CLAUDE.md 2,083B / AGENTS.md 無し | 改名 + symlink |
+| `~/Projects/query-construction` | repo 直下 | CLAUDE.md 3,582B / AGENTS.md 無し | 改名 + symlink |
+| `~/Projects/recall` | `成果物/` | どちらも無し | 新規作成 + symlink |
+| `~/harness/xlsx-jsf` | `_dev/` | どちらも無し | 新規作成 + symlink |
+| `~/harness/agent-harness` | `docs/` | AGENTS.md 2,341B / CLAUDE.md 180B の転送用 stub | 追記 + symlink |
 
-- [ ] **Step 1: 1 repo で雛形を作って確かめる**
+台帳の在り処の記述は、改名する 5 repo すべてに既にある(実測)。ivy は `_dev/STATUS.md`
+以下を読み順として、lab_akatsuki_pipeline は「ドキュメント (成果物/)」節でモジュールごとの
+在り処を、MSprimary は `report/(STATUS=今 / TODO=次 / decisions=なぜ)` を、
+personal-recommender は `_dev/` の読み順を、query-construction は repo 直下の
+`STATUS.md` / `TODO.md` を名指ししている。よってこの 5 repo は中身を書き換えない。
+書き足すのは agent-harness だけで、皮肉にも harness 自身の AGENTS.md にだけ
+`docs/` を名指しする行が無い。
 
-`~/Projects/ivy/AGENTS.md` を新規作成する。`<台帳の場所>` は上表の値。
+- [ ] **Step 1: 1 repo(ivy)で改名と symlink を確かめる**
+
+```bash
+cd ~/Projects/ivy
+git status --porcelain          # 空であること。汚れていたら止める
+git mv CLAUDE.md AGENTS.md
+ln -s AGENTS.md CLAUDE.md
+ls -l CLAUDE.md
+git show HEAD:CLAUDE.md | diff - AGENTS.md && echo "CONTENT UNCHANGED"
+```
+
+Expected: `CLAUDE.md -> AGENTS.md`、そして `CONTENT UNCHANGED`。
+diff が出るなら中身を触ってしまっているので `git checkout` で戻す。
+
+- [ ] **Step 2: commit して1本目を確定**
+
+```bash
+cd ~/Projects/ivy
+git add AGENTS.md CLAUDE.md
+git commit -m "docs: one entry file, named for every agent rather than one
+
+The body moves to AGENTS.md unchanged and CLAUDE.md becomes a symlink to it,
+so a second copy of the same instructions is structurally impossible rather
+than merely absent. Codex reads AGENTS.md and Claude Code reads CLAUDE.md;
+both now reach the same bytes.
+
+Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
+```
+
+- [ ] **Step 3: 残り 4 repo を同じ手順で改名する**
+
+`lab_akatsuki_pipeline`、`MSprimary`、`personal-recommender`、`query-construction`。
+Step 1 と 2 をそのまま繰り返す。`lab_akatsuki_pipeline` と `agent-harness` は
+作業ツリーが汚れているので、`git add` は AGENTS.md と CLAUDE.md の2本だけに限る。
+`lab_akatsuki_pipeline/deploy/CLAUDE.md` は下位ディレクトリの別ファイルで、対象外。
+
+- [ ] **Step 4: 入口ファイルが無い 2 repo に新規作成する**
+
+`~/Projects/recall/AGENTS.md` と `~/harness/xlsx-jsf/AGENTS.md`。
+`<台帳の場所>` は recall が `成果物/`、xlsx-jsf が `_dev/`。
 
 ```markdown
 # Repository instructions
 
-このリポジトリの統治記録は `_dev/` にある。STATUS(現況)、TODO(次にやること)、
+このリポジトリの統治記録は `<台帳の場所>` にある。STATUS(現況)、TODO(次にやること)、
 decisions(なぜそう決めたか)、archive(凍結履歴)の四役。
 
 グローバル規則は各ツールが自分の側を自動で読むので、ここには書かない。
 ここに書くのはこのリポジトリ固有のことだけ。
 ```
 
-- [ ] **Step 2: CLAUDE.md を symlink にする**
+その後 `ln -s AGENTS.md CLAUDE.md` して、Step 2 と同じ本文で commit する。
+
+- [ ] **Step 5: agent-harness に台帳の在り処を書き足し、stub を symlink にする**
+
+`~/harness/agent-harness/AGENTS.md` の `# Repository instructions` 見出しの直後に
+次を挿入する。
+
+```markdown
+This repository keeps its governance records in `docs/`: STATUS (where things
+stand), TODO (what is next), decisions (why a choice was made), and archive
+(frozen history). The decisions ledger is in unit form under
+`docs/decisions/units/`, one file per decision, with relations as separate
+records in `docs/decisions/relations/`.
+```
+
+続いて 180 バイトの転送用 stub を symlink に置き換える。stub は
+`~/.claude/CLAUDE.md` とは別物で、`harnessctl` が管理しているのは
+`harness/global/CLAUDE.md` → `~/.claude/CLAUDE.md` の線だけ(確認済み)。
+この repo 直下の CLAUDE.md はどの install 経路にも乗っていない。
 
 ```bash
-cd ~/Projects/ivy
-[ -e CLAUDE.md ] && git rm --cached CLAUDE.md 2>/dev/null; rm -f CLAUDE.md
+cd ~/harness/agent-harness
+git rm --cached CLAUDE.md
+rm -f CLAUDE.md
 ln -s AGENTS.md CLAUDE.md
 ls -l CLAUDE.md
 ```
 
-Expected: `CLAUDE.md -> AGENTS.md`
-
-- [ ] **Step 3: commit して1本目を確定**
-
-```bash
-cd ~/Projects/ivy
-git add AGENTS.md CLAUDE.md
-git commit -m "docs: one entry file for a cold-context agent
-
-AGENTS.md carries the body and CLAUDE.md is a symlink to it, so a second copy
-of the same instructions is structurally impossible rather than merely absent.
-It names where this repository keeps its governance records, which is the one
-thing an agent with no session history cannot guess.
-
-Co-Authored-By: Claude Opus 5 (1M context) <noreply@anthropic.com>"
-```
-
-- [ ] **Step 4: 残り 7 repo に同じことをする**
-
-上表の台帳の場所を差し替えて Step 1 から 3 を繰り返す。`query-construction` の本文は「統治記録は repo 直下にある」と書く。
-
-- [ ] **Step 5: 全 8 repo で symlink になっていることを確認**
+- [ ] **Step 6: 全 8 repo で symlink になっていることを確認**
 
 ```bash
 for r in ~/Projects/ivy ~/Projects/lab_akatsuki_pipeline ~/Projects/MSprimary \
@@ -937,6 +983,22 @@ done
 ```
 
 Expected: 8 行すべて `AGENTS.md`
+
+- [ ] **Step 7: 改名した 5 repo で中身が1バイトも動いていないことを確認**
+
+```bash
+for r in ~/Projects/ivy ~/Projects/lab_akatsuki_pipeline ~/Projects/MSprimary \
+         ~/Projects/personal-recommender ~/Projects/query-construction; do
+  n=$(basename $r)
+  if (cd $r && git show HEAD~1:CLAUDE.md | diff -q - AGENTS.md >/dev/null 2>&1); then
+    printf "%-40s SAME\n" "$n"
+  else
+    printf "%-40s CHANGED\n" "$n"
+  fi
+done
+```
+
+Expected: 5 行すべて `SAME`。`CHANGED` が出た repo は中身を失っている可能性がある。
 
 ---
 
