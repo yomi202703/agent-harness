@@ -485,10 +485,14 @@ def test_reports_a_repo_that_contributed_nothing(fleet: Path, tmp_path: Path):
 def test_a_name_collision_fails_instead_of_losing_a_ledger(tmp_path: Path):
     # 平坦化は情報を落とすので、異なる2ファイルが同名になり得る。
     # 上書きは台帳を1本消す。中断も部分的な corpus を残す。先に検出して落とす。
+    #
+    # 衝突するのは module も親も名前が同じ時。decisions/ と archive/ は
+    # どちらも収集対象なので、その下に同名の親と同名のファイルが並ぶと
+    # <repo>__docs__units__x.md が2本できる。
     repo = tmp_path / "repo"
-    for sub in ("a", "b"):
-        (repo / "docs" / "decisions" / sub).mkdir(parents=True, exist_ok=True)
-        (repo / "docs" / "decisions" / sub / "x.md").write_text("x\n", encoding="utf-8")
+    for mid in ("decisions", "archive"):
+        (repo / "docs" / mid / "units").mkdir(parents=True, exist_ok=True)
+        (repo / "docs" / mid / "units" / "x.md").write_text("x\n", encoding="utf-8")
     (repo / "docs" / "STATUS.md").write_text("x\n", encoding="utf-8")
     with pytest.raises(CollisionError):
         rebuild(tmp_path / "ledger", [repo])
