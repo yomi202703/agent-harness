@@ -79,8 +79,8 @@ emit_all_reachable() {
   # git は全 commit の author/committer に push 者の値を書くので、そのまま走査すると
   # 自分の email が EMAIL 検出器に当たり、そのマシンからの push が構造的に全部止まる
   # (query-construction で 9 commit × 2 = 18 hit。しかも同じ email は origin の
-  # 既存 commit に公開済みだった)。author 行に leak-ok は貼れず、同じ形が大量に出るので
-  # 個別抑制ではなく pattern 側で直す ── ただし丸ごと出すのをやめると他人名義の author が
+  # 既存 commit に公開済みだった)。commit の author header に行末 marker は書けず、
+  # 同じ形が大量に出るので pattern 側で直す ── ただし丸ごと出すのをやめると他人名義の author が
   # 素通りする(A/B の 4A・4C がそれを固定している)ので、落とすのは自分の identity だけ。
   # 比較は grep -vxF の完全一致。部分一致にすると自分の名を含む別人の identity まで消える。
   self_ident="$(git config user.name 2>/dev/null) <$(git config user.email 2>/dev/null)>"
