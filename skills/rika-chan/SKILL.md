@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは grill / orchestrate / yolo)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:subagent-driven-development)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
 ---
 
 # rika-chan
@@ -21,7 +21,7 @@ description: >-
    - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存、Windows 渡しなら共有セット。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git -C <所有repo> log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
 0.5. blind-sweep パス(reference/blind-sweep.md): 総合走行では既定。全 cycle(catalog→lanes→synthesize→finalize)を C0・全 mutation の前に verdict まで通し、その間 target を触らない(触れば snapshot が動き verdict を失う)。lane は read-only、証拠は primitive 経由のみ、拒否は迂回せず finding。finalize に届かない閉じ方は走行を blocked(owner 明示 skip のみ免除)。target 編集で直す blocker だけ bootstrap 例外 ── 直して次走行で verdict。4分類と例外の詳細は reference。
 1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無い時だけ先に git-init を呼ぶ。
-2. doc-sync パス(reference/doc-sync.md): 四役台帳と grill/plan を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。
+2. doc-sync パス(reference/doc-sync.md): 四役台帳と _dev/plan/ を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。
 3. 掃除3パス、順序固定で単独では呼ばない: 3a 整合追従(reference/ripple-check.md)が改名/契約変更の依存を新契約へ追従させ、3b 残骸(reference/supersession.md)がもう存在しない世界を掃除し、3c 到達性(reference/deadcode.md)が 3b の生んだ二次 orphan を掃く。3c の削除が新たな不整合を生んだ時だけ 3a を1回だけ再走する。
 4. repo-shape パス(reference/repo-shape.md): 目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。
 5. claude-md パス(reference/claude-md.md): CLAUDE.md・四役 doc・orientation map を整備する。
@@ -47,7 +47,7 @@ DONE rika-chan(<総合 or パス名>)
 - blind-sweep: <coverage と verdict / blocked:<reason>(非 verdict の閉じ方・must-fix) / blocked(bootstrap):<blocker>・次走行で verdict / 総合走行で owner が省略を明示した場合のみ「省略(owner 指示)」/ 特定パス走行で名指しが無ければ「対象外(名指しなし)」>
 - checkpoint: C0 <sha>(clean なら「clean・種=直近commit」)
 - leak-check: <全数監査 clean or hit N件の処置 or 対象外>
-- doc-sync(四役+grill): <処置一行 or clean or 対象外>
+- doc-sync(四役+plan): <処置一行 or clean or 対象外>
 - 準拠判定(global CLAUDE.md): <準拠 or 違反N件(file:line・直した/surfaceした)>
 - 掃除(整合/残骸/到達): <処置一行 or clean or 対象外>
 - repo-shape: <目標提示/移動 or tree clean or 対象外>(走ったら claude-md 内包済み)

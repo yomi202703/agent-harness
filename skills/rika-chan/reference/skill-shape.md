@@ -7,7 +7,7 @@ A SKILL.md is a forward instruction to the model instance that will execute it: 
 ## Scope
 - Shapes one skill: its description, its body, its reference/*.md files, its directory. A reference/*.md is also read by the executor at runtime, so the same forward-voice rules below apply to it.
 - The forward-voice discipline (below) is the standard for every model-facing instruction doc. CLAUDE.md is such a doc too; rika-chan's claude-md pass shapes it to this same standard (no history, no dates, no emphasis, forward voice), so route CLAUDE.md there rather than here.
-- Does not decide whether the skill should exist. Invoke ivy (grill) alongside for that.
+- Does not decide whether the skill should exist. Invoke `superpowers:brainstorming` alongside for that.
 - Present the result as a diff; the author ratifies. Do not silently overwrite.
 - Self-authored edits are in scope, and they are the highest-risk case. When the run itself edited an instruction doc (a doc-sync fix, a claude-md touch, a one-line currency update), that doc is a skill-shape target: do not self-skip on "no skill changed": one edited line of an instruction doc triggers the pass on those lines. Same-process bias peaks here: the writer trusts its own just-written text, so apply the Ship gate by re-reading it against the changed lines, not from memory. This is mechanical detector-application, not the load-bearing judgment that stays in main, so it may run as an independent fresh-context lint under wrap-up or budget pressure, where the shortcut is most likely.
 

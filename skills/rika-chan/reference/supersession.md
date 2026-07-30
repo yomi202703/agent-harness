@@ -9,7 +9,7 @@ Lenses (collect candidates):
 - Git metadata residue: a fully-merged branch still present, a worktree whose branch is gone, remote-tracking refs for deleted remotes: VCS-layer residue no file grep sees. Candidate feeds: `git branch --merged`, `git worktree list`, `git fetch --prune --dry-run`.
 - Version-duplicate or deprecation marker: `foo_old`, `v2`, commented-out blocks, 旧 / deprecated / `TODO(remove)`.
 
-Four-role ledger currency (STATUS/TODO/decisions staleness, grill fold) is the doc-sync pass, run just before this one; do not re-author ledgers here. This pass sweeps code/file/git-metadata residue. When a residue candidate is itself a governance doc, two masks from doc-sync still hold here:
+Four-role ledger currency (STATUS/TODO/decisions staleness) is the doc-sync pass, run just before this one; do not re-author ledgers here. This pass sweeps code/file/git-metadata residue. When a residue candidate is itself a governance doc, two masks from doc-sync still hold here:
 
 - `archive/` is out of scope: frozen-old by design.
 - A decisions entry is never a deletion target: the ledger is append-only; the residue is the artifact an old decision produced (old code or file), not the entry text.

@@ -1,28 +1,22 @@
 # doc-sync pass (ledger currency)
 
-Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. Bring the repo's four-role ledgers and its grill/plan to current: author what the scope's work changed into STATUS / TODO / decisions, and fold decided grill trees into plan and TODO. The inverse of supersession: supersession removes doc residue that points at a dead world, doc-sync writes the current world into the docs. Runs before the cleanup passes so the ledgers are current when the residue sweep reads them. Enacts the four-role governance defined in global CLAUDE.md; it does not redefine those roles.
+Loaded by rika-chan for the doc-sync pass, on the shared git scope from step 0. Bring the repo's four-role ledgers and its `_dev/plan/` docs to current: author what the scope's work changed into STATUS / TODO / decisions. The inverse of supersession: supersession removes doc residue that points at a dead world, doc-sync writes the current world into the docs. Runs before the cleanup passes so the ledgers are current when the residue sweep reads them. Enacts the four-role governance defined in global CLAUDE.md; it does not redefine those roles.
 
 ## Scope
-- Input is the step-0 understanding: the C0 diff and recent commits (what work happened), plus the repo's four-role docs and any `_dev/grill/` trees.
+- Input is the step-0 understanding: the C0 diff and recent commits (what work happened), plus the repo's four-role docs and any `_dev/plan/` docs.
 - Self-skip when the scope carries no material work and the ledgers already read current. Zero change is a valid result; say so.
 
 ## The four roles (author to current)
 - STATUS: rewrite to a current snapshot, short. What is true now, not how it got there. A STATUS older than the latest decision is the signal it needs rewriting.
 - TODO: future queue only. Move completed items out to decisions (do not leave them checked-off). Re-rank Active P0-P2. Every Deferred item names its concrete unblock trigger; a Deferred item with no trigger is surfaced as a governance smell, not kept. Delete done lines; rationale lives in decisions, never here.
-- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Record only a judgment reached, never a speculative or draft entry; an unsettled question stays in grill, not the ledger. Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry.
+- decisions: append-only. Append any material judgment made in the scope that is not yet recorded (the dated why, and what happened). Record only a judgment reached, never a speculative or draft entry; an unsettled question stays in the design doc, not the ledger. Never rewrite or delete a past entry; a wrong past entry is corrected by a new appended entry.
 - decisions, which form: read it off the repo, never assume it. A repo whose ledger carries a freeze pointer (a README naming a unit path) is on the per-unit form; every other repo is on the prose ledger. On the prose ledger, route a topic-split entry to its topic file, defaulting to the cross-cutting bucket when unsure. On the unit form, appending to a frozen prose entry is forbidden: write one unit file per judgment with the fixed field list, and each relation as its own record, never nested in the unit. `unknown-then` and `retrigger` carry the projection to the failure catalogue, so an honest `UNKNOWN` is required where a value cannot be stated and a guess is worse than the gap. Field list, id shape, relation types, and the adopt path: `harness/global/reference/doc-governance-detail.md`.
 - archive: untouched (frozen history).
-
-## grill fold
-- For each `_dev/grill/<topic>.md` that is decided (no open questions remain, a terminal judgment is reached), enact the fold: distil it into `_dev/plan/<topic>.md`, cut the next execution fragment into TODO, then move the settled tree to `_dev/archive/grill/<topic>.md` (frozen history, so `_dev/grill/` holds only live trees). The fold+archive method is owned by the `grill-plan` skill (its "Output" section); doc-sync triggers and enacts it during a maintenance run. Read `skills/grill-plan/SKILL.md` for the plan shape and the settle-to-archive move rather than restating them. The plan stays in `_dev/plan/` (durable role); only the tree is archived.
-- A grill tree with open questions is left as-is. Do not fold an undecided tree, and do not answer its questions here (that is grill's forge, and owner-facing questions wait for the owner).
-- plan is a durable upstream role; TODO is the fragment cut from it, and TODO stays the single source of what is next. Do not invert plan and TODO.
 
 ## Staleness signatures (what to catch)
 - STATUS older than the latest decision. Generate this candidate mechanically before the pass writes anything (the pass rewrites STATUS/TODO and resets their timestamps, so read it first): `git log -1 --format=%cI -- <docs>/STATUS.md` against the same on the decisions file(s); STATUS older is a flag. Also `git rev-list --count <STATUS's last commit>..HEAD -- <scope>` > 0 surfaces landed work the snapshot predates, with the count as the staleness weight. Git timestamps, not an embedded doc date. The count is a candidate; read the intervening `git log <since>..HEAD` to judge whether the drift is material. A gitignored ledger (a skill's `_dev/` STATUS, say) has no git history, so the oracle returns empty there: that is silence, not freshness, and the check falls back to reading STATUS against the latest decision directly.
 - A completed item still sitting in TODO Active.
 - A decision reversed by a later one whose TODO or STATUS still asserts the old state.
-- A decided grill tree that was never folded into plan/TODO (forward orphan).
 - A reverse orphan: a recent decision that asserts a change with no TODO/plan item cut and no enacting code, or a plan phase with no TODO fragment. Grep TODO/plan/code for each recent decision's enactment; report both directions, auto-fix neither. This is the miss where a decided phase freezes because its queue item was never cut.
 
 ## Compliance verdict (global CLAUDE.md 準拠判定)
@@ -52,4 +46,4 @@ Applies to the scope's AI-authored surface: the scope's commit messages and the 
 - Truth comes from executed/entrypoint-reachable code and the scope's diff, not from what an old doc asserts. When code and the latest decision disagree, that conflict is itself a finding: surface it, do not auto-resolve.
 
 ## Boundary
-- Memory-layer content (CLAUDE.md, orientation map) is claude-md's pass. Code, file, and git-metadata residue is supersession's. This pass owns only the four-role ledger currency and the grill fold.
+- Memory-layer content (CLAUDE.md, orientation map) is claude-md's pass. Code, file, and git-metadata residue is supersession's. This pass owns only the four-role ledger currency.
