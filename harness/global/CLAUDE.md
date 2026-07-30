@@ -18,7 +18,7 @@ When an external system conflicts with a practice written here, the default ques
 ## Language policy
 
 - Model-facing natural language is English: SKILL.md and reference/ docs, agent definitions, prompts for LLM executors, governance ledgers (STATUS, TODO, decisions, bugs, sources), commit messages. English is native to any model's training corpus and to agent-to-agent handoffs.
-- Human-facing surfaces stay Japanese: grill trees, plan docs (`_dev/plan/`), narrative, and conversation with the owner. In chat, match the language the owner writes in.
+- Human-facing surfaces stay Japanese: design and plan docs (`_dev/plan/`), narrative, and conversation with the owner. In chat, match the language the owner writes in.
 - Forward-only: the rule governs new docs and substantive rewrites. Do not bulk-translate existing Japanese docs. Retro-translate a doc only when a non-Claude executor will actually consume it, one file at a time, verifying behavior first (plan: agent-harness `_dev/plan/english-unification.md`).
 
 ## Documentation governance
@@ -38,7 +38,7 @@ Completed work moves from TODO to decisions; it is not left checked-off in TODO.
 
 ## Structure before prose
 
-A plan doc, a grill question set, and an explanation of how code works are
+A plan doc, a design doc's question set, and an explanation of how code works are
 structured end to end: the doc is the drawing, and the sentences hang off its
 nodes. A single block at the head of an otherwise linear doc is the degenerate
 case, correct only when the doc is short.
@@ -63,7 +63,7 @@ case, correct only when the doc is short.
 All under agent-harness `harness/global/reference/`:
 
 - Visual/UI design across surfaces (Artifacts, pages, dashboards): `visual-design.md`.
-- ASCII structure blocks at the head of plan, grill, and logic docs: `ascii-structure.md`.
+- ASCII structure blocks at the head of design, plan, and logic docs: `ascii-structure.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
 - Maintenance-skill dispatch (rika-chan, teardown): `maintenance-dispatch.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.

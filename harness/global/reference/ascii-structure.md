@@ -1,6 +1,6 @@
 # ASCII structure blocks
 
-Read this when writing a plan doc, a grill question set, or an explanation of
+Read this when writing a plan doc, a design doc's question set, or an explanation of
 how some code works. Those three kinds of doc are structured end to end: the
 doc is the drawing, and the sentences hang off its nodes. A single block at the
 head of an otherwise linear doc is the degenerate case. It is correct when the
@@ -108,7 +108,7 @@ to it.
 Open questions expand into their options and carry the reasoning under them;
 settled ones collapse to one line. Both grow downward only.
 
-Do NOT draw a tree of questions. A grill artifact is a flat set of `## Q`
+Do NOT draw a tree of questions. A design doc's question set is a flat set of `## Q`
 headings, and what branches is the options under a question, not the questions
 themselves.
 
