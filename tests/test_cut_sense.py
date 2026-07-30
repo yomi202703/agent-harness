@@ -136,6 +136,52 @@ def test_sibling_sessions_sharing_the_cwd_are_named_not_dropped(
     assert "sess-mid" in ctx
 
 
+def test_own_marker_beats_a_newer_sibling_on_compact(tmp_path, monkeypatch):
+    """compact は同じ session_id で SessionStart を撃つ。自分の marker を返すこと。
+
+    `SessionStart:compact` はローカル transcript 全体で166回発火している実在の経路。
+    同じ cwd に4本走っていると最新 marker はたいてい他人のもので、date だけで選ぶと
+    compact のたびに隣のセッションの状態を自分の作業として読むことになる。
+    """
+    m = load()
+    now = datetime.now(timezone.utc)
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    for name, minutes, why in (("me", 10, "- 自分の理由\n"),
+                               ("sibling", 1, "- 隣の理由\n")):
+        when = (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (d / f"{name}.md").write_text(_marker(str(tmp_path), when, why=why),
+                                      encoding="utf-8")
+    rc, out = _run(m, {"session_id": "me", "cwd": str(tmp_path),
+                       "source": "compact"}, tmp_path, monkeypatch)
+    assert rc == 0
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert "自分の理由" in ctx
+    assert "隣の理由" not in ctx
+    assert "sibling" in ctx
+
+
+def test_cold_startup_with_no_own_marker_takes_the_newest(tmp_path, monkeypatch):
+    m = load()
+    now = datetime.now(timezone.utc)
+    slug = m.slug_for(str(tmp_path))
+    d = tmp_path / "state" / slug
+    d.mkdir(parents=True)
+    for name, minutes, why in (("older", 10, "- 古い理由\n"),
+                               ("newer", 1, "- 新しい理由\n")):
+        when = (now - timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        (d / f"{name}.md").write_text(_marker(str(tmp_path), when, why=why),
+                                      encoding="utf-8")
+    rc, out = _run(m, {"session_id": "brand-new", "cwd": str(tmp_path),
+                       "source": "startup"}, tmp_path, monkeypatch)
+    assert rc == 0
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert "新しい理由" in ctx
+    assert "古い理由" not in ctx
+    assert "older" in ctx
+
+
 def test_unknown_schema_is_surfaced_not_swallowed(tmp_path, monkeypatch):
     m = load()
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

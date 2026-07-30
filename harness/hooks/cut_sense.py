@@ -100,6 +100,7 @@ def main() -> int:
     if not isinstance(payload, dict):
         return 0
     cwd = str(payload.get("cwd") or os.getcwd())
+    session_id = str(payload.get("session_id") or "")
     slug = slug_for(cwd)
     d = STATE_ROOT / slug
     if not d.is_dir():
@@ -140,18 +141,33 @@ def main() -> int:
     parts: list[str] = []
     if mine:
         mine.sort(key=lambda kv: kv[0])
-        newest = mine[-1][2]
-        clipped = newest.encode("utf-8")[:CONTEXT_CAP_BYTES].decode(
+        # This session's own marker wins over a newer sibling's. At a cold
+        # startup no marker carries this id yet, so the newest same-cwd one is
+        # the best guess. On the other four sources ── compact above all, and
+        # resume, clear, fork ── the session continues under its own id and its
+        # own marker exists, and handing it a sibling's state is the exact
+        # mixing this layer was built to prevent. Compaction is where it would
+        # have bitten: SessionStart fires with source=compact, and with four
+        # sessions depositing every turn in one cwd the newest marker is
+        # usually somebody else's.
+        own = [row for row in mine if session_id and row[1] == session_id]
+        chosen = own[-1] if own else mine[-1]
+        clipped = chosen[2].encode("utf-8")[:CONTEXT_CAP_BYTES].decode(
             "utf-8", errors="ignore")
-        parts.append(
+        lead = (
+            "このセッション自身が直前まで残していた状態です。"
+            "compact や resume で文脈が切れた場合の手掛かりとして読んでください。"
+            if own else
             "前のセッションがこの作業ディレクトリに残した状態です。"
-            "続きから入る場合の手掛かりとして読んでください。\n\n" + clipped)
+            "続きから入る場合の手掛かりとして読んでください。"
+        )
+        parts.append(lead + "\n\n" + clipped)
         # Siblings share the cwd, so cwd alone cannot tell "the previous work
-        # here" from "another session working here right now". Only the newest
-        # is hoisted; the rest are announced by name. Dropping them silently
-        # was the live behaviour on the first real run, where three sessions of
-        # this repo shared one cwd and two vanished from the report.
-        others = [stem for _, stem, _ in mine[:-1]] + others
+        # here" from "another session working here right now". Only the chosen
+        # marker is hoisted; the rest are announced by name. Dropping them
+        # silently was the live behaviour on the first real run, where three
+        # sessions of this repo shared one cwd and two vanished from the report.
+        others = [stem for _, stem, _ in mine if stem != chosen[1]] + others
     if others:
         parts.append(
             "同じ repo で別セッションの marker もあります(中身は出しません): "
