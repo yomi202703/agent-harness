@@ -121,12 +121,23 @@ class HarnessE2ETest(unittest.TestCase):
             manager.install(replace=True, retire_legacy=True, dry_run=False)
             self.assertEqual(audit_status(manager, "claude/settings-env"), "ok-merge")
             installed = json.loads(settings.read_text(encoding="utf-8"))
-            installed["env"] = {"CLAUDE_CODE_EFFORT_LEVEL": "max"}
+            declared = installed["env"]
+            # The table stopped being empty on 2026-07-30 when the compaction
+            # override moved into it (d-ah-20260730-040). What is being tested
+            # is unchanged: the declaration is the whole value, so a foreign key
+            # is drift whether or not the table already carries one of ours.
+            installed["env"] = dict(declared, CLAUDE_CODE_EFFORT_LEVEL="max")
             settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
             self.assertEqual(audit_status(manager, "claude/settings-env"), "drift")
-            del installed["env"]
+            installed["env"] = declared
             settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
             self.assertEqual(audit_status(manager, "claude/settings-env"), "ok-merge")
+            # Removing our own declared key is drift too, which is what the
+            # first attempt at holding this value never had: it lived only in
+            # the live file, so its disappearance was invisible.
+            del installed["env"]
+            settings.write_text(json.dumps(installed) + "\n", encoding="utf-8")
+            self.assertEqual(audit_status(manager, "claude/settings-env"), "drift")
 
     def test_seized_status_line_is_reported_as_drift_and_clears_when_restored(self):
         # The other half of the accident, and the other branch of

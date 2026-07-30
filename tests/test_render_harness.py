@@ -191,15 +191,21 @@ class RenderHarnessTest(unittest.TestCase):
         )
         self.assertEqual(tokens, ['"$HOME/nope/absent-script"'])
 
-    def test_env_is_declared_and_carries_nothing(self):
-        # Declaring `env` empty is the whole point of declaring it: Claude
-        # injects the table into every session's environment, an external
-        # bootstrap wrote CLAUDE_CODE_EFFORT_LEVEL=max into it, and audit had
-        # nothing to say because nothing owned the key. Empty is the claim.
+    def test_env_is_declared_and_carries_only_the_compaction_override(self):
+        # Declaring `env` is the whole point: Claude injects the table into
+        # every session's environment, an external bootstrap wrote
+        # CLAUDE_CODE_EFFORT_LEVEL=max into it, and audit had nothing to say
+        # because nothing owned the key. The declaration is the claim, and it
+        # is exhaustive, so this pins the exact contents rather than a subset.
+        # It was empty until 2026-07-30, when the compaction override moved in
+        # from the live settings.json that every install was wiping
+        # (d-ah-20260730-040).
         context = render_harness.machine_context("mac-main")
         settings = render_harness.render_settings(context)
         self.assertIn("env", settings)
-        self.assertEqual(settings["env"], {})
+        self.assertEqual(
+            settings["env"], {"CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "30"}
+        )
 
     def test_statusline_command_renders_in_home_form_under_machine_python(self):
         # The interpreter comes from the machine overlay, as hooks take it, so

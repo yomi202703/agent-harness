@@ -32,14 +32,28 @@ version = 1
 # capability, not just the one that asked.
 disableSkillShellExecution = true
 
-# Empty on purpose, and empty means the key must be absent. Claude injects this
-# table into every session's process environment, so an entry here silently
-# overrides the owner's own settings. An external bootstrap wrote
-# CLAUDE_CODE_EFFORT_LEVEL=max into it, /effort reported an override nobody had
-# chosen, and audit stayed silent for forty minutes because it can only see
-# what is declared. Declaring nothing is a claim, not a gap: any key that
-# appears here on a machine is drift.
+# Claude injects this table into every session's process environment, so an
+# entry here silently overrides the owner's own settings. An external bootstrap
+# wrote CLAUDE_CODE_EFFORT_LEVEL=max into it, /effort reported an override
+# nobody had chosen, and audit stayed silent for forty minutes because it can
+# only see what is declared. The declaration is the whole value, so anything
+# not listed below is drift and install removes it. That is why the table read
+# empty until 2026-07-30: nothing was meant to be here.
+#
+# CLAUDE_AUTOCOMPACT_PCT_OVERRIDE is the one entry, and it is here rather than
+# in the live settings.json for exactly the reason above: a hand-placed value
+# in a key the harness owns is popped by the next install, which is how the
+# first attempt at this vanished without anyone noticing. It sets auto
+# compaction to 30 per cent of the window (about 300K on opus[1m]) instead of
+# the default window - 13000 (about 987K), which 66 of 67 recorded compactions
+# never reached. The value read as 45 in d-ah-20260730-023 while the continuity
+# layer did not exist; that layer is now built and verified
+# (d-ah-20260730-040), so the descent resumes at the 30 that
+# d-ah-20260730-021 chose. Undocumented internal knob: it is read as
+# testPctOverride inside the binary and a future release may drop it, which
+# would show up as compaction no longer firing.
 [env]
+CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "30"
 
 # The registration, not the script: harnessctl already installs statusline.py
 # as a symlink. The same bootstrap replaced this and nothing noticed. {python}
