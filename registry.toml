@@ -56,10 +56,6 @@ targets = []  # context-integrated behind right-research (2026-07-23)
 source = "skills/hn-pulse"
 targets = []  # context-integrated behind right-research (2026-07-23)
 
-[skills.matlab-editor]
-source = "skills/matlab-editor"
-targets = ["claude", "codex"]
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
