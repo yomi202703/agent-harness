@@ -5,40 +5,42 @@ import plan
 
 SEATS = catalog.load(catalog.DEFAULT_PATH)
 
+READONLY_IDS = [s.id for s in SEATS if s.permission != "write"]
+
 
 def test_picks_resolve_to_seats_in_order():
-    got = plan.validate(["enumerate", "citation"], SEATS, is_git_repo=True)
+    got = plan.validate(["enumerate", "citation"], SEATS, in_git_worktree=True)
     assert [s.id for s in got] == ["enumerate", "citation"]
 
 
 def test_unknown_pick_is_rejected_by_name():
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["enumerate", "nosuchseat"], SEATS, is_git_repo=True)
+        plan.validate(["enumerate", "nosuchseat"], SEATS, in_git_worktree=True)
     assert "nosuchseat" in str(exc.value)
 
 
 def test_inspection_seats_cap_at_twelve():
     picks = ["enumerate"] * 13
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(picks, SEATS, is_git_repo=True)
+        plan.validate(picks, SEATS, in_git_worktree=True)
     assert "12" in str(exc.value)
 
 
 def test_duplicate_readonly_seat_is_rejected():
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["enumerate", "enumerate"], SEATS, is_git_repo=True)
+        plan.validate(["enumerate", "enumerate"], SEATS, in_git_worktree=True)
     assert "enumerate" in str(exc.value)
     assert "readonly" in str(exc.value)
 
 
 def test_duplicate_write_seat_is_allowed_as_a_bake_off():
-    got = plan.validate(["implement"] * 3, SEATS, is_git_repo=True)
+    got = plan.validate(["implement"] * 3, SEATS, in_git_worktree=True)
     assert [s.id for s in got] == ["implement"] * 3
 
 
 def test_write_seats_cap_at_three():
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["implement"] * 4, SEATS, is_git_repo=True)
+        plan.validate(["implement"] * 4, SEATS, in_git_worktree=True)
     assert "3" in str(exc.value)
 
 
@@ -46,30 +48,198 @@ def test_write_and_inspect_budgets_are_counted_separately():
     picks = ["enumerate", "citation", "attacker", "reach", "assumption",
              "external", "primary", "coldread", "backward", "analogy",
              "execute", "repro"] + ["implement"] * 3
-    got = plan.validate(picks, SEATS, is_git_repo=True)
+    got = plan.validate(picks, SEATS, in_git_worktree=True)
     assert len(got) == 15
 
 
 def test_write_seat_outside_a_git_repo_is_rejected():
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["implement"], SEATS, is_git_repo=False)
+        plan.validate(["implement"], SEATS, in_git_worktree=False)
     assert "git" in str(exc.value)
 
 
 def test_readonly_run_outside_a_git_repo_is_fine():
-    got = plan.validate(["enumerate"], SEATS, is_git_repo=False)
+    got = plan.validate(["enumerate"], SEATS, in_git_worktree=False)
     assert [s.id for s in got] == ["enumerate"]
 
 
 def test_more_than_one_refuter_needs_the_odd_panel_size():
-    got = plan.validate(["refuter"] * 3, SEATS, is_git_repo=True)
+    got = plan.validate(["refuter"] * 3, SEATS, in_git_worktree=True)
     assert len(got) == 3
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["refuter"] * 2, SEATS, is_git_repo=True)
+        plan.validate(["refuter"] * 2, SEATS, in_git_worktree=True)
     assert "1 か 3" in str(exc.value)
 
 
 def test_empty_pick_list_is_rejected():
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate([], SEATS, is_git_repo=True)
+        plan.validate([], SEATS, in_git_worktree=True)
     assert "空" in str(exc.value)
+
+
+# --- D1: git gate must be a genuine bool ------------------------------------
+
+def test_path_string_as_git_argument_is_refused():
+    with pytest.raises(TypeError) as exc:
+        plan.validate(["implement"], SEATS, "/tmp")
+    assert "bool" in str(exc.value).lower() or "in_git_worktree" in str(exc.value)
+
+
+def test_uncalled_helper_as_git_argument_is_refused():
+    with pytest.raises(TypeError) as exc:
+        plan.validate(["implement"], SEATS, plan.is_git_repo)
+    assert "bool" in str(exc.value).lower() or "in_git_worktree" in str(exc.value)
+
+
+# --- D2: collect every violation --------------------------------------------
+
+def test_thirteen_distinct_inspection_seats_hit_cap_only():
+    picks = READONLY_IDS[:13]
+    assert len(picks) == 13
+    assert len(set(picks)) == 13
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(picks, SEATS, in_git_worktree=True)
+    msg = str(exc.value)
+    assert "12" in msg
+    assert "readonly" not in msg
+
+
+def test_exactly_twelve_distinct_inspection_seats_are_accepted():
+    picks = READONLY_IDS[:12]
+    assert len(picks) == 12
+    assert len(set(picks)) == 12
+    got = plan.validate(picks, SEATS, in_git_worktree=True)
+    assert [s.id for s in got] == picks
+
+
+def test_refuter_times_thirteen_names_cap_and_panel():
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["refuter"] * 13, SEATS, in_git_worktree=True)
+    msg = str(exc.value)
+    assert "12" in msg
+    assert "refuter" in msg
+    assert "1 か 3" in msg or "1" in msg
+
+
+def test_four_writes_outside_worktree_names_cap_and_worktree():
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["implement"] * 4, SEATS, in_git_worktree=False)
+    msg = str(exc.value)
+    assert "3" in msg
+    assert "git" in msg or "worktree" in msg
+
+
+# --- D3/D4: panel sizes and message from REFUTER_PANEL_SIZES ----------------
+
+def test_refuter_panel_of_four_and_five_refused_without_parity_claim():
+    for n in (4, 5):
+        with pytest.raises(plan.PlanError) as exc:
+            plan.validate(["refuter"] * n, SEATS, in_git_worktree=True)
+        msg = str(exc.value)
+        assert "偶数" not in msg
+        assert "1 か 3" in msg or "1" in msg
+
+
+def test_panel_message_follows_refuter_panel_sizes(monkeypatch):
+    monkeypatch.setattr(plan, "REFUTER_PANEL_SIZES", (1, 5))
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["refuter"] * 3, SEATS, in_git_worktree=True)
+    msg = str(exc.value)
+    assert "1 か 5" in msg
+    assert "1 か 3" not in msg
+
+
+def test_panel_of_one_is_governed_by_refuter_panel_sizes(monkeypatch):
+    monkeypatch.setattr(plan, "REFUTER_PANEL_SIZES", (3,))
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["refuter"], SEATS, in_git_worktree=True)
+    msg = str(exc.value)
+    assert "refuter" in msg
+    assert "3" in msg
+
+
+# --- D5: independence group, not id literal ---------------------------------
+
+def test_independence_group_may_panel_any_id_others_may_not():
+    independence = catalog.Seat(
+        id="refute",
+        group="independence",
+        runtime="opus",
+        permission="read",
+        tools=("read",),
+        withhold=("x",),
+    )
+    other = catalog.Seat(
+        id="lookalike",
+        group="breadth",
+        runtime="grok",
+        permission="read",
+        tools=("read",),
+        withhold=("x",),
+    )
+    seats = [independence, other]
+    got = plan.validate(["refute"] * 3, seats, in_git_worktree=True)
+    assert [s.id for s in got] == ["refute"] * 3
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["lookalike"] * 3, seats, in_git_worktree=True)
+    assert "lookalike" in str(exc.value)
+    assert "readonly" in str(exc.value)
+
+
+# --- D8: seats list with duplicate ids --------------------------------------
+
+def test_seats_list_with_duplicate_id_is_refused():
+    a = catalog.Seat(
+        id="x", group="breadth", runtime="grok", permission="read",
+        tools=("read",), withhold=("a",),
+    )
+    b = catalog.Seat(
+        id="x", group="build", runtime="grok", permission="write",
+        tools=("write",), withhold=("b",),
+    )
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["x", "x"], [a, b], in_git_worktree=True)
+    assert "x" in str(exc.value)
+
+
+# --- D7: CLI empty picks reach validate -------------------------------------
+
+def test_main_empty_picks_returns_plan_error(capsys):
+    code = plan.main([])
+    captured = capsys.readouterr()
+    assert code == 1
+    assert "空" in captured.err
+    assert "plan error:" in captured.err
+
+
+# --- D6: catalogue vs plan error prefixes -----------------------------------
+
+def test_main_distinguishes_catalogue_and_plan_errors(monkeypatch, capsys):
+    def boom():
+        raise ValueError("seat fence has repeated key 'id'")
+
+    monkeypatch.setattr(plan.catalog, "load", boom)
+    code = plan.main(["enumerate"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("catalogue error:")
+    assert "plan error:" not in err
+
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    code = plan.main(["nosuchseat"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("plan error:")
+    assert "catalogue error:" not in err
+
+
+# --- D14: is_git_repo helper ------------------------------------------------
+
+def test_is_git_repo_true_for_repo_and_subdir_false_outside(tmp_path):
+    repo_root = plan.__file__
+    from pathlib import Path
+    root = Path(repo_root).resolve().parents[3]  # agent-harness
+    assert (root / ".git").exists() or (root / ".git").is_file()
+    assert plan.is_git_repo(str(root)) is True
+    assert plan.is_git_repo(str(root / "skills")) is True
+    assert plan.is_git_repo(str(tmp_path)) is False
