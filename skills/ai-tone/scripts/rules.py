@@ -1,17 +1,23 @@
 #!/usr/bin/env python3
-"""ai-tone の house 辞書: 実証済みの規則だけを持ち、指摘を出す。
+"""ai-tone の house 辞書: 規則を当てて指摘を出す。規則は由来を持つ。
 
     rules.py run <units.json> [--out flags.json]
 
-初日の辞書は 2 件しかない。どちらも owner の CLAUDE.md に既にあり、かつ
-外部の実装(blader/humanizer の型 #14 と #15、31.7k star)が独立に同じ結論に
-達しているため、推測ではなく検証済みとして扱える。
+規則は 2 系統ある。どちらも同じ 3 列(hit / false_positive / miss)で採点
+されるが、由来が混ざると「辞書が育っているか」が読めなくなるので `origin`
+で分ける。
 
-他人の禁止語リストをここに流し込まないこと。実測では、既存の日本語 preset
-(textlint-rule-preset-ai-writing, 96 パターン)を owner の実物 5 本に当てて
-0 件だった。当たらない辞書を積むと、指摘が出ない理由が「綺麗だから」なのか
-「見ていないから」なのか区別できなくなる。規則を足すのは、第1段が採った
-取りこぼしから根拠が出てからで、その根拠は _dev/decisions.md に書く。
+- origin="owner"    owner の CLAUDE.md に既にある規則。R001 / R002 の 2 件。
+- origin="external" 他人の判断を流用したもの。`source` に出所を書く。
+
+外部由来を入れたのは owner の裁定(2026-07-31、_dev/decisions.md)。それ以前は
+「96 パターンを owner の実物 5 本に当てて 0 件だった」を理由に持ち込まない方針
+だったが、その 0 件は owner が手で直した後の完成品に対する測定であり、規則が
+外れていることと owner が既に症状を消していたことを区別できていなかった。
+
+移植できなかった上流規則がある(ブロックの隣接や形態素解析を要するもの)。
+何を落としたかは _dev/decisions.md に列挙する。落とした規則は「当たらなかった」
+のではなく「当てていない」ので、0 件の意味が変わる。
 """
 import argparse
 import json
@@ -27,9 +33,11 @@ import extract  # noqa: E402  (自分の隣を先に見せてから取り込む)
 # 書いて「全 kind に効く」と宣言した規則がその kind を素通りするため。
 ALL_KINDS = list(extract.KINDS)
 
-RULES = [
+OWNER_RULES = [
     {
         "id": "R001",
+        "origin": "owner",
+        "source": "CLAUDE.md",
         "kinds": ["md"],
         "pattern": r"\*\*[^*\n]+\*\*",
         "note": "`**` の太字強調。house 規則(CLAUDE.md)。"
@@ -37,12 +45,130 @@ RULES = [
     },
     {
         "id": "R002",
+        "origin": "owner",
+        "source": "CLAUDE.md",
         "kinds": ALL_KINDS,
         "pattern": "—",
         "note": "em dash。house 規則(CLAUDE.md)。"
                 "記法ではなく文字なので、どの形式でも出る。",
     },
 ]
+
+# 外部由来の出所。commit を含めるのは、上流が語を足した時に「いつの版を流用した
+# のか」が指せないと、false_positive を上流に返せなくなるため。
+UPSTREAM = "textlint-ja/textlint-rule-preset-ai-writing@45bb648"
+
+# 上流が 1 本の規則の中に配列で持っているものを、こちらは 1 パターン 1 規則に
+# 割る。3 列は規則ごとに付くので、まとめると「どの語が効いたか」が消える。
+# (id, 上流の規則名, 分類, 正規表現, 覚え書き)
+_EXTERNAL = [
+    # -- no-ai-hype-expressions: 絶対性と完全性 ---------------------------
+    ("E001", "no-ai-hype-expressions", "誇張/絶対性", r"革命的な", "具体的な改善点で書けないか"),
+    ("E002", "no-ai-hype-expressions", "誇張/絶対性", r"ゲームチェンジャー", "具体的な変化で書けないか"),
+    ("E003", "no-ai-hype-expressions", "誇張/絶対性", r"世界初の", "事実に基づいた表現にできないか"),
+    ("E004", "no-ai-hype-expressions", "誇張/絶対性", r"究極の", "控えめな表現にできないか"),
+    ("E005", "no-ai-hype-expressions", "誇張/絶対性", r"完全に", "断定を弱められないか"),
+    ("E006", "no-ai-hype-expressions", "誇張/絶対性", r"完璧な", "具体的な利点で書けないか"),
+    ("E007", "no-ai-hype-expressions", "誇張/絶対性", r"最高の", "客観的な評価にできないか"),
+    ("E008", "no-ai-hype-expressions", "誇張/絶対性", r"最先端の", "具体的な技術的特徴で書けないか"),
+    ("E009", "no-ai-hype-expressions", "誇張/絶対性", r"大幅に", "数値や割合で書けないか"),
+    # -- no-ai-hype-expressions: 抽象的・感覚的 ---------------------------
+    ("E010", "no-ai-hype-expressions", "誇張/抽象", r"魔法のように", "具体的な仕組みで書けないか"),
+    ("E011", "no-ai-hype-expressions", "誇張/抽象", r"奇跡的な", "具体的な成果で書けないか"),
+    ("E012", "no-ai-hype-expressions", "誇張/抽象", r"驚異的な", "数値や事実で書けないか"),
+    ("E013", "no-ai-hype-expressions", "誇張/抽象", r"可能性を解き放つ", "具体的な利益で書けないか"),
+    ("E014", "no-ai-hype-expressions", "誇張/抽象", r"潜在能力を引き出す", "具体的な効果で書けないか"),
+    ("E015", "no-ai-hype-expressions", "誇張/抽象", r"民主化する", "「利用しやすくする」等にできないか"),
+    ("E016", "no-ai-hype-expressions", "誇張/抽象", r"スーパーチャージ", "具体的な改善内容で書けないか"),
+    ("E017", "no-ai-hype-expressions", "誇張/抽象", r"驚嘆させ", "客観的な評価にできないか"),
+    # -- no-ai-hype-expressions: 権威的・予言的 ---------------------------
+    ("E018", "no-ai-hype-expressions", "誇張/予言", r"業界を再定義", "具体的な変化で書けないか"),
+    ("E019", "no-ai-hype-expressions", "誇張/予言", r"未来を変える", "具体的な改善点で書けないか"),
+    ("E020", "no-ai-hype-expressions", "誇張/予言", r"パラダイムシフト", "具体的な変化で書けないか"),
+    ("E021", "no-ai-hype-expressions", "誇張/予言", r"不可避の", "「可能性が高い」等にできないか"),
+    ("E022", "no-ai-hype-expressions", "誇張/予言", r"新たな基準を設定", "具体的な改善内容で書けないか"),
+    ("E023", "no-ai-hype-expressions", "誇張/予言", r"次世代の", "具体的な技術的進歩で書けないか"),
+    ("E024", "no-ai-hype-expressions", "誇張/予言", r"フロンティアを開拓", "具体的な取り組みで書けないか"),
+    ("E025", "no-ai-hype-expressions", "誇張/予言", r"根本的に変革", "具体的な変化で書けないか"),
+    # -- ai-tech-writing-guideline: 簡潔性 --------------------------------
+    ("E026", "ai-tech-writing-guideline", "簡潔性", r"まず最初に", "「まず」か「最初に」"),
+    ("E027", "ai-tech-writing-guideline", "簡潔性", r"あらかじめ予測", "「予測」"),
+    ("E028", "ai-tech-writing-guideline", "簡潔性", r"することができます", "「できます」か「します」"),
+    ("E029", "ai-tech-writing-guideline", "簡潔性", r"する必要があります", "「してください」か「します」"),
+    ("E030", "ai-tech-writing-guideline", "簡潔性", r"言うまでもなく", "前置きを落として核心から"),
+    # -- ai-tech-writing-guideline: 明確性(態) ----------------------------
+    ("E031", "ai-tech-writing-guideline", "明確性", r"が行われ(て|る|ます)", "能動態の具体的な動詞に"),
+    ("E032", "ai-tech-writing-guideline", "明確性", r"の変更を行", "「を変更する」"),
+    ("E033", "ai-tech-writing-guideline", "明確性", r"の実装を実施", "「を実装する」"),
+    # 上流の [実行処理実施] は文字クラス(この 6 文字のいずれか 1 字)。誤記に
+    # 見えるが、直すと上流と別の規則になる。移植は原文のまま、判断は 3 列に任せる。
+    ("E034", "ai-tech-writing-guideline", "明確性", r"によって[実行処理実施]され", "能動態に"),
+    ("E035", "ai-tech-writing-guideline", "明確性", r"がシステムによって実行される", "能動態に"),
+    ("E036", "ai-tech-writing-guideline", "明確性", r"によって実行され", "能動態に"),
+    # -- ai-tech-writing-guideline: 具体性 --------------------------------
+    ("E037", "ai-tech-writing-guideline", "具体性", r"高速な(?:パフォーマンス|処理|動作)", "数値基準を出せないか"),
+    ("E038", "ai-tech-writing-guideline", "具体性", r"大幅に(?:向上|改善|削減)", "数値や割合を出せないか"),
+    ("E039", "ai-tech-writing-guideline", "具体性", r"効率的な", "何に対してどう効率的か"),
+    ("E040", "ai-tech-writing-guideline", "具体性", r"適切な", "何を基準に適切か"),
+    ("E041", "ai-tech-writing-guideline", "具体性", r"必要に応じて", "どういう状況で必要か"),
+    # -- ai-tech-writing-guideline: 一貫性 --------------------------------
+    ("E042", "ai-tech-writing-guideline", "一貫性",
+     r"(ユーザー.*?(?:クライアント|顧客))|(?:(?:クライアント|顧客).*?ユーザー)", "同一対象の用語が混在"),
+    ("E043", "ai-tech-writing-guideline", "一貫性",
+     r"(設定画面.*?(?:設定ページ|環境設定))|(?:(?:設定ページ|環境設定).*?設定画面)", "機能名称の表記揺れ"),
+    # -- ai-tech-writing-guideline: 構造化 --------------------------------
+    ("E044", "ai-tech-writing-guideline", "構造化", r"また、.*?また、", "接続表現の重複"),
+    ("E045", "ai-tech-writing-guideline", "構造化",
+     r"(?:第一に|まず).*?(?:第二に|次に).*?(?:第三に|最後に)", "番号付きリストか見出しに"),
+]
+
+# 上流が「絵文字 + 太字」で数えている絵文字。no-ai-emphasis-patterns の一覧。
+_EMPHASIS_EMOJI = "ℹ️|🔍|✅|❌|⚠️|💡|📝|📋|📌|🔗|🎯|🚀|⭐|✨|💯|🔥|📊|📈"
+
+# 上流が「機械的な情報系プレフィックス」として太字と組で数えている語。
+_INFO_PREFIX = ("注意|重要|ポイント|メモ|参考|補足|確認|チェック|推奨|おすすめ|"
+                "検出される例|推奨される表現|良い例|悪い例|例|サンプル|使用例|設定例")
+
+# 上流が「派手な絵文字」として箇条書きの中で数えているもの。no-ai-list-formatting。
+_FLASHY_EMOJI = ("✅|❌|⭐|✨|💯|⚠️|❗|❓|💥|🔥|⚡|💪|🚀|💡|🤔|💭|🧠|🎯|📈|📊|🏆|"
+                 "👍|👎|😊|😎|🎉|🌟|📝|📋|✏️|🖊️|💼")
+
+# 箇条書きの行頭。上流は ListItem ノードで見ているが、こちらの unit は行なので
+# 行頭の記号で代用する。同じ物ではない ── 折り返した 2 行目は捕まえられない。
+_BULLET = r"^[ \t]*(?:[-*+]|\d+[.)])\s+"
+
+_EXTERNAL_MD = [
+    ("E046", "no-ai-emphasis-patterns", "強調",
+     r"(?:%s)\s*\*\*[^*]+\*\*" % _EMPHASIS_EMOJI, "絵文字と太字の組み合わせ"),
+    ("E047", "no-ai-emphasis-patterns", "強調",
+     r"\*\*(?:%s)(?:[：:].*?)?\*\*" % _INFO_PREFIX, "太字の情報プレフィックス"),
+    ("E048", "no-ai-emphasis-patterns", "強調",
+     r"^#{1,6}\s.*?(\*\*|__).+?\1", "見出し内の太字は冗長"),
+    ("E049", "no-ai-list-formatting", "箇条書き",
+     _BULLET + r"\*\*[^*]+\*\*(?:\s*[:：]|\s+[-—–](?=\s))", "箇条書きの太字 + 区切り"),
+    ("E050", "no-ai-list-formatting", "箇条書き",
+     _BULLET + r".*?(?:%s)" % _FLASHY_EMOJI, "箇条書きの中の派手な絵文字"),
+]
+
+
+def _external(table, kinds):
+    out = []
+    for rid, upstream, category, pattern, hint in table:
+        out.append({
+            "id": rid,
+            "origin": "external",
+            "source": "%s %s" % (UPSTREAM, upstream),
+            "kinds": list(kinds),
+            "pattern": pattern,
+            "note": "%s。%s。外部由来(%s)。" % (category, hint, upstream),
+        })
+    return out
+
+
+# 順序は変えない。R001 / R002 が先頭にいることに依存している検査がある。
+RULES = (OWNER_RULES
+         + _external(_EXTERNAL, ALL_KINDS)
+         + _external(_EXTERNAL_MD, ["md"]))
 
 
 def flag(units, rules=RULES):
@@ -56,6 +182,8 @@ def flag(units, rules=RULES):
             for m in pat.finditer(u["text"]):
                 out.append({
                     "rule": r["id"],
+                    "origin": r["origin"],
+                    "source": r["source"],
                     "addr": u["addr"],
                     "kind": u["kind"],
                     "text": u["text"],
@@ -65,13 +193,21 @@ def flag(units, rules=RULES):
     return out
 
 
+def by_origin(items):
+    """由来ごとの件数。混ぜて数えると辞書が育っているのか読めなくなる。"""
+    out = {}
+    for it in items:
+        out[it["origin"]] = out.get(it["origin"], 0) + 1
+    return out
+
+
 def cmd_run(args):
     units = json.loads(Path(args.units).read_text(encoding="utf-8"))["units"]
     got = flag(units)
-    print("rules    : %d" % len(RULES))
-    print("flags    : %d" % len(got))
+    print("rules    : %d  %s" % (len(RULES), by_origin(RULES)))
+    print("flags    : %d  %s" % (len(got), by_origin(got)))
     for f in got:
-        print("  [%s] %s  %s" % (f["rule"], f["addr"], f["match"]))
+        print("  [%s/%s] %s  %s" % (f["rule"], f["origin"], f["addr"], f["match"]))
     if args.out:
         Path(args.out).write_text(
             json.dumps(got, ensure_ascii=False, indent=1), encoding="utf-8")

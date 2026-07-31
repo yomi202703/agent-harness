@@ -5,6 +5,8 @@ SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 
+import re
+
 import pytest
 
 import extract
@@ -13,9 +15,29 @@ import rules
 EM = "—"
 
 
-def test_only_two_proven_rules_exist():
-    """推測で規則を足さない。増やす時は decisions に根拠を書いてから。"""
-    assert [r["id"] for r in rules.RULES] == ["R001", "R002"]
+def test_owner_rules_are_still_the_two_proven_ones():
+    """house 側は推測で増やさない。owner 由来はこの 2 件のまま。
+
+    2026-07-31 に外部由来を入れたが、それは `origin="external"` として別に
+    数える。混ぜると「owner の手直しから育った規則が何件か」が読めなくなる。
+    """
+    owner = [r for r in rules.RULES if r["origin"] == "owner"]
+    assert [r["id"] for r in owner] == ["R001", "R002"]
+
+
+def test_external_rules_point_at_where_they_came_from():
+    """流用した規則は出所を持つ。false_positive を上流に返せなくなるため。"""
+    ext = [r for r in rules.RULES if r["origin"] == "external"]
+    assert ext, "外部由来が 1 件も無い"
+    assert all(rules.UPSTREAM in r["source"] for r in ext)
+
+
+def test_every_rule_has_a_unique_id_and_a_valid_pattern():
+    ids = [r["id"] for r in rules.RULES]
+    assert len(ids) == len(set(ids))
+    for r in rules.RULES:
+        re.compile(r["pattern"])            # 壊れた規則は黙って 0 件になる
+        assert set(r["kinds"]) <= set(extract.KINDS), r["id"]
 
 
 def test_bold_rule_fires_on_markdown():
@@ -50,8 +72,33 @@ def test_flag_carries_addr_and_note():
     f = rules.flag(units)[0]
     assert f["addr"] == "md:7"
     assert f["kind"] == "md"
-    assert set(f) == {"rule", "addr", "kind", "text", "match", "note"}
+    assert set(f) == {"rule", "origin", "source",
+                      "addr", "kind", "text", "match", "note"}
+    assert f["origin"] == "owner"
     assert f["note"] == rules.RULES[0]["note"]
+
+
+def test_external_rule_fires_and_says_it_is_external():
+    units = [{"kind": "md", "addr": "md:0", "text": "これは革命的な仕組みです。"}]
+    got = rules.flag(units)
+    assert [(f["rule"], f["origin"]) for f in got] == [("E001", "external")]
+
+
+def test_external_prose_rules_reach_html_but_md_only_ones_do_not():
+    """誇張表現は文字なので HTML にも出る。箇条書きの型は markdown の記法。"""
+    text = "- **注意**: 完全に効率的な仕組みです。"
+    md = rules.flag([{"kind": "md", "addr": "md:0", "text": text}])
+    html = rules.flag([{"kind": "html-body", "addr": "html-body:0", "text": text}])
+    assert {"E005", "E039"} <= {f["rule"] for f in md}
+    assert {"E005", "E039"} <= {f["rule"] for f in html}
+    assert "E049" in {f["rule"] for f in md}
+    assert "E049" not in {f["rule"] for f in html}
+
+
+def test_by_origin_counts_the_two_systems_separately():
+    counts = rules.by_origin(rules.RULES)
+    assert counts["owner"] == 2
+    assert counts["external"] == len(rules.RULES) - 2
 
 
 def test_one_unit_can_produce_several_flags():
