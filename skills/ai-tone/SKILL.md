@@ -67,9 +67,9 @@ loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだ�
 
     python3 scripts/rules.py run <vault>/before.json --out <vault>/flags.json
 
-辞書は 52 規則(owner 由来 2、外部由来 50)。それでも指摘はほとんど出ない ── 実測で rationale.html が 1 件、作業報告書の下書きが 0 件、対照に合成した AI くさい markdown が 26 件(24 規則が発火)。少ないのは計器が死んでいるからではないので、不具合として直しにいかない。
+辞書は 62 規則(owner 由来 2、外部由来 50、型由来 10)。実測では、書き換え前の rationale の下書きに 12 件、owner の指示で書き換えた後に 2 件。作業報告書の下書きに 2 件。合成した対照には 26 件(24 規則)。
 
-`rules.py run` は件数を `{'owner': 2, 'external': 50}` の形で由来ごとに分けて出す。owner 由来だけが house の証拠で、外部由来は流用した他人の判断である。
+`rules.py run` は件数を `{'owner': 2, 'external': 50, 'type': 10}` の形で由来ごとに分けて出す。owner 由来だけが house の証拠、外部由来は他人の判断の流用、型由来は他人が英語で書いた型を日本語の表層形に起こしたもの(訳ではない)。
 
 指摘は chat に要約だけ返し、実体はファイルに残す。chat だけに流すとセッション終了で消え、3 列の採点ができなくなる。
 
@@ -160,7 +160,7 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 
 ## 対照試験
 
-`tests/`(77 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(79 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 

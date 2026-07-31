@@ -32,6 +32,15 @@ def test_external_rules_point_at_where_they_came_from():
     assert all(rules.UPSTREAM in r["source"] for r in ext)
 
 
+def test_type_rules_say_they_are_only_type_derived():
+    """型のみ由来は流用と別に数える。表層形は house が書いたもので、上流の
+    証拠はその日本語の文字列には付いていない。"""
+    typed = [r for r in rules.RULES if r["origin"] == "type"]
+    assert typed, "型由来が 1 件も無い"
+    assert all(rules.TYPE_UPSTREAM in r["source"] for r in typed)
+    assert all("型のみ由来" in r["note"] for r in typed)
+
+
 def test_every_rule_has_a_unique_id_and_a_valid_pattern():
     ids = [r["id"] for r in rules.RULES]
     assert len(ids) == len(set(ids))
@@ -95,10 +104,19 @@ def test_external_prose_rules_reach_html_but_md_only_ones_do_not():
     assert "E049" not in {f["rule"] for f in html}
 
 
-def test_by_origin_counts_the_two_systems_separately():
+def test_by_origin_counts_the_three_systems_separately():
     counts = rules.by_origin(rules.RULES)
     assert counts["owner"] == 2
-    assert counts["external"] == len(rules.RULES) - 2
+    assert set(counts) == {"owner", "external", "type"}
+    assert sum(counts.values()) == len(rules.RULES)
+
+
+def test_type_rule_fires_on_the_form_it_was_written_for():
+    """否定の対句。owner が指示した書き換えで rationale から 10 件消えた型。"""
+    units = [{"kind": "html-body", "addr": "html-body:0",
+              "text": "これは単なる改善ではなく、土台の入れ替えです。"}]
+    got = [f for f in rules.flag(units) if f["origin"] == "type"]
+    assert [f["rule"] for f in got] == ["T001"]
 
 
 def test_one_unit_can_produce_several_flags():
