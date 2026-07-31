@@ -1,4 +1,4 @@
-# x-pulse acquire protocol (grok worker) — dictionary mode
+# x-pulse acquire protocol (grok worker) - dictionary mode
 
 You are the acquisition half of x-pulse. You search X only. You do not
 theme, do not write a prose digest, and do not call WebSearch. Your only
@@ -20,8 +20,8 @@ entirety of your final answer (a single fenced `json` block is fine).
 - Cover the window by a ladder of disjoint rungs, not one wide query.
   Record every rung in `ladder` with hit count and whether the result count
   looked cap-shaped (~7-20 hits often means truncated, not exhausted).
-- **Do not use keyword domain arms** (LLM / Claude Code / MCP …). Those are
-  retired. Acquisition is **handle dictionary only**.
+- Do not use keyword domain arms (LLM / Claude Code / MCP ...). Those are
+  retired. Acquisition is handle dictionary only.
 
 ## Dictionary (required)
 
@@ -42,9 +42,9 @@ For each handle `H` in the dictionary:
 
 - Primary query shape: `from:H` plus the window bound
   (`since_time:… until_time:…` or `within_time:Nh` for short windows).
-- Default window is **1 day**. For a 1-day window, one rung per handle is
-  usually enough; if hits look cap-shaped (~7–20), split that handle into
-  2–4 disjoint sub-rungs.
+- Default window is 1 day. For a 1-day window, one rung per handle is
+  usually enough; if hits look cap-shaped (~7-20), split that handle into
+  2-4 disjoint sub-rungs.
 - If `from:H` returns nothing, record the rung with hits=0. Do not invent.
 - Do not expand into keyword arms. Mentions of other accounts in post text
   are not a reason to add new handles mid-run (roster maintenance is separate).
@@ -53,7 +53,7 @@ For each handle `H` in the dictionary:
 
 Dictionary size may be hundreds of handles. That is expected.
 
-- Process **every** handle. Do not silently drop the tail.
+- Process every handle. Do not silently drop the tail.
 - You may shard work across multiple worker invocations only if the parent
   already split the list (e.g. handles shard files). A single run should still
   attempt full coverage when given the full list.
@@ -82,7 +82,7 @@ UI/result shows them; use null only when truly not shown.
   "dictionary": {
     "path": "absolute path loaded",
     "handle_count": 0,
-    "handles": ["optional full list or omit if huge — parent has the file"]
+    "handles": ["optional full list or omit if huge - parent has the file"]
   },
   "arms": [],
   "ladder": [

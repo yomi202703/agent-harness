@@ -18,7 +18,7 @@ description: >-
 
 # x-pulse
 
-Hand the owner one dated markdown file of what is new or rising on X in the AI/agent lane among a curated account dictionary. Acquisition is a grok worker bound by `scripts/acquire_prompt.md` (X search only, never the X API; **dictionary / `from:handle` only**). Classification and merge are `fetch.py` / `render.py`. Themes, why-now lines and per-post notes are yours.
+Hand the owner one dated markdown file of what is new or rising on X in the AI/agent lane among a curated account dictionary. Acquisition is a grok worker bound by `scripts/acquire_prompt.md` (X search only, never the X API; dictionary / `from:handle` only). Classification and merge are `fetch.py` / `render.py`. Themes, why-now lines and per-post notes are yours.
 
 ## Division of labor
 
@@ -47,7 +47,7 @@ Hand the owner one dated markdown file of what is new or rising on X in the AI/a
 | `~/research/x-pulse/roster/reject.json` | rejected accounts + reason codes |
 | `~/research/x-pulse/roster/RUNBOOK.md` | how to grow accept/reject |
 
-Roster maintenance (expand, judge, axis coverage) is **not** part of a normal
+Roster maintenance (expand, judge, axis coverage) is not part of a normal
 x-pulse run. Do not snowball new handles during acquire. Owner or a dedicated
 roster pass updates the dictionary.
 
@@ -96,7 +96,7 @@ roster pass updates the dictionary.
 
 Allowed state is watermark + post snapshots. Never preference learning, click tracking, or read tracking. Feed order is never personalized. Enforced in `fetch.load_state`: any top-level key outside `{watermark, posts}` refuses to load.
 
-The roster dictionary is **outside** pulse `state.json`. Accept/reject are not preference learning; they are an explicit curated input list.
+The roster dictionary is outside pulse `state.json`. Accept/reject are not preference learning; they are an explicit curated input list.
 
 ## What a feed row is and is not
 
@@ -104,7 +104,7 @@ A row is a public X post from a dictionary handle that cleared the likes floor a
 
 ## Scheduling
 
-Optional: run acquire+classify on a daily cadence (script half only). Judgment has no daemon; the next interactive x-pulse run folds a fresh `feed.json`. Claude Code in-session cron is a stopgap, never the durable schedule. No launchd job is registered; register one if the cadence needs to survive sessions.
+Optional: run acquire+classify on a daily cadence (script half only). Judgment has no daemon; the next interactive x-pulse run folds a fresh `feed.json`. Claude Code in-session cron is a stopgap, never the durable schedule. A LaunchAgent may be registered on the owner machine (label com.ivymee.x-pulse.daily, script under ~/research/x-pulse/scripts/daily.sh) for acquire+classify+Discord notify; judgment remains interactive or separately automated.
 
 ## Anti-triggers
 
