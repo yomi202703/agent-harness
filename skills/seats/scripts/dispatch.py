@@ -229,8 +229,26 @@ def _ensure_dest_dir(dest_dir):
         )
 
 
+def _unpack_seat_brief(item):
+    """Accept (seat, brief) or (seat, brief, cwd); return the three-tuple."""
+    if len(item) == 2:
+        seat, brief = item
+        return seat, brief, None
+    if len(item) == 3:
+        seat, brief, cwd = item
+        return seat, brief, cwd
+    raise ValueError(
+        f"seat_briefs item must be (seat, brief) or (seat, brief, cwd), "
+        f"got length {len(item)}"
+    )
+
+
 def run(seat_briefs, dest_dir, runner_for=None):
-    """Dispatch every (seat, brief) pair and return one row per seat.
+    """Dispatch every (seat, brief[, cwd]) triple and return one row per seat.
+
+    seat_briefs items are (seat, brief) or (seat, brief, cwd). A two-element
+    item keeps working and passes no cwd. Each launcher receives the seat's
+    catalogue tools and its cwd.
 
     Unexpected exceptions stay inside the seat that raised them: a hole is
     recorded for that seat and the other seats keep their rows. Using
@@ -252,12 +270,15 @@ def run(seat_briefs, dest_dir, runner_for=None):
     max_workers = _resolve_max_parallel()
     _ensure_dest_dir(dest_dir)
 
-    def job(index, seat, brief):
+    def job(index, seat, brief, cwd):
         def go():
             path = _dest(dest_dir, seat.id, index)
             try:
                 launcher = runner_for(seat)
-                res = launcher(brief, FINDINGS_SCHEMA, f"seats:{seat.id}")
+                res = launcher(
+                    brief, FINDINGS_SCHEMA, f"seats:{seat.id}",
+                    tools=list(seat.tools), cwd=cwd,
+                )
                 if res.ok:
                     floor = _payload_findings_error(res.payload)
                     if floor is not None:
@@ -310,8 +331,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
             return index, row
         return go
 
-    jobs = [job(i, seat, brief)
-            for i, (seat, brief) in enumerate(seat_briefs)]
+    jobs = [
+        job(i, *_unpack_seat_brief(item))
+        for i, item in enumerate(seat_briefs)
+    ]
     rows = {}
     with cf.ThreadPoolExecutor(max_workers=max_workers) as ex:
         futures = [ex.submit(j) for j in jobs]
@@ -331,7 +354,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
 
 
 def _load_briefs(path):
-    """Load and validate the briefs JSON file. Raises ValueError on bad shape."""
+    """Load and validate the briefs JSON file. Raises ValueError on bad shape.
+
+    Optional per-entry 'cwd' must be a string when present.
+    """
     with open(path, encoding="utf-8") as handle:
         spec = json.load(handle)
     if not isinstance(spec, list):
@@ -358,6 +384,11 @@ def _load_briefs(path):
                 f"briefs[{i}]: 'brief' must be a string, "
                 f"got {type(row['brief']).__name__}"
             )
+        if "cwd" in row and not isinstance(row["cwd"], str):
+            raise ValueError(
+                f"briefs[{i}]: 'cwd' must be a string, "
+                f"got {type(row['cwd']).__name__}"
+            )
     return spec
 
 
@@ -378,17 +409,26 @@ def main(argv=None):
         print(f"briefs error: {exc}", file=sys.stderr)
         return 1
     picks = [row["seat"] for row in spec]
+    cwds = [row.get("cwd") for row in spec]
     try:
         seats = catalog.load()
     except (OSError, ValueError) as exc:
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
     try:
-        chosen = plan.validate(picks, seats, plan.is_git_repo(args.cwd))
+        chosen = plan.validate(
+            picks, seats, plan.is_git_repo(args.cwd), cwds=cwds,
+        )
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
-    rows = run(list(zip(chosen, [row["brief"] for row in spec])), args.dest)
+    seat_briefs = []
+    for seat, row, cwd in zip(chosen, spec, cwds):
+        if cwd is not None:
+            seat_briefs.append((seat, row["brief"], cwd))
+        else:
+            seat_briefs.append((seat, row["brief"]))
+    rows = run(seat_briefs, args.dest)
     dead = [r["seat"] for r in rows if not r["ok"]]
     if dead:
         print(f"[seats] holes: {', '.join(dead)}", file=sys.stderr)

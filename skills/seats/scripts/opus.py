@@ -29,6 +29,7 @@ The envelope this parses is recorded in reference/opus-json.md with the
 command that measured it.
 """
 
+import inspect
 import json
 import subprocess
 import sys
@@ -53,11 +54,18 @@ PAYLOAD_KEY = "structured_output"
 SESSION_KEY = "session_id"
 COST_KEY = "total_cost_usd"
 
-# Catalogue for the refuter seat (reference/seats.md): tools: read, grep.
-# --tools bounds availability; --allowedTools bounds what may run without
-# asking. Both must match the catalogue. Glob is not listed there.
-REFUTER_TOOLS = "Read,Grep"
-REFUTER_ALLOWED_TOOLS = "Read Grep"
+# Abstract catalogue tokens -> Claude Code tool names. Allow list, never deny
+# list: a seat must not open seats (depth 0). Claude Code has no spawn_subagent
+# equivalent in this map either. Both --tools (availability) and
+# --allowedTools (what may run without asking) receive the mapped names.
+_OPUS_TOOL_MAP = {
+    "read": ("Read",),
+    "grep": ("Grep",),
+    "list": ("Glob",),
+    "shell": ("Bash",),
+    "edit": ("Edit",),
+    "web": ("WebSearch", "WebFetch"),
+}
 
 # Diagnostic envelope fields to surface when is_error is true. Payload is
 # never put in the error string; reference/opus-json.md says gate on is_error
@@ -70,7 +78,34 @@ _ERROR_DIAG_KEYS = (
 )
 
 
-def build_command(prompt, schema, model=MODEL):
+def map_tools(tools):
+    """Map abstract catalogue tools to Claude Code names.
+
+    tools is an iterable of abstract tokens, or None (no binding). An unknown
+    token raises ValueError naming it -- never a silent omission.
+    """
+    if tools is None:
+        return None
+    mapped = []
+    for token in tools:
+        names = _OPUS_TOOL_MAP.get(token)
+        if names is None:
+            raise ValueError(
+                f"unmapped tool token {token!r} "
+                f"(known: {', '.join(_OPUS_TOOL_MAP)})"
+            )
+        mapped.extend(names)
+    return mapped
+
+
+def build_command(prompt, schema, tools=None, model=MODEL):
+    """Build a claude -p command.
+
+    tools is an iterable of abstract catalogue tokens. When present and
+    non-empty, both --tools (comma-separated) and --allowedTools
+    (space-separated) receive the mapped Claude Code names. Empty or None
+    omits both flags.
+    """
     _validate_schema(schema)
     try:
         schema_json = json.dumps(schema)
@@ -79,19 +114,44 @@ def build_command(prompt, schema, model=MODEL):
             "schema must be JSON serialisable "
             f"(argument 'schema'): {exc}"
         ) from exc
-    return [
+    cmd = [
         "claude", "-p", prompt,
         "--model", model,
         "--output-format", "json",
-        "--tools", REFUTER_TOOLS,
-        "--allowedTools", REFUTER_ALLOWED_TOOLS,
-        "--json-schema", schema_json,
     ]
+    mapped = map_tools(tools)
+    if mapped:
+        cmd.extend(["--tools", ",".join(mapped)])
+        cmd.extend(["--allowedTools", " ".join(mapped)])
+    cmd.extend(["--json-schema", schema_json])
+    return cmd
 
 
-def _subprocess_runner(cmd, timeout):
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def _subprocess_runner(cmd, timeout, cwd=None):
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
+    )
     return proc.returncode, proc.stdout, proc.stderr
+
+
+def _call_runner(runner, cmd, timeout, cwd=None):
+    """Invoke runner; pass cwd only when the runner accepts it.
+
+    Contract: injected runners are (cmd, timeout) -> (code, stdout, stderr).
+    The default runner also takes cwd=None and forwards it to subprocess.run.
+    Signature inspection keeps the two-arg contract working without a
+    try/except that would swallow TypeError raised inside a runner.
+    """
+    try:
+        sig = inspect.signature(runner)
+    except (TypeError, ValueError):
+        return runner(cmd, timeout)
+    params = sig.parameters
+    if "cwd" in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    ):
+        return runner(cmd, timeout, cwd=cwd)
+    return runner(cmd, timeout)
 
 
 def _missing_required(payload, schema):
@@ -133,13 +193,14 @@ def _error_from_envelope(envelope):
     return "is_error: true"
 
 
-def run_opus_worker(prompt, schema, label, timeout=TIMEOUT, runner=None):
+def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
+                    runner=None, cwd=None):
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
-    cmd = build_command(prompt, schema)
+    cmd = build_command(prompt, schema, tools=tools)
     try:
-        code, stdout, stderr = runner(cmd, timeout)
+        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
     except Exception as exc:
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
     if code != 0:

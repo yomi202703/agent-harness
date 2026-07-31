@@ -59,13 +59,18 @@ def _panel_sizes_text(sizes):
     return " か ".join(str(n) for n in sizes)
 
 
-def validate(picks, seats, in_git_worktree):
+def validate(picks, seats, in_git_worktree, cwds=None):
     """Return the picked seats in order, or raise PlanError.
 
     Unknown seat ids are fatal on their own and named in the message. Every
     other violation is collected and raised together so a caller sees the full
     illegal set. Budget, worktree, and empty-picks errors name the rule; seat-
     specific errors name the seat.
+
+    cwds is a list the same length as picks, each entry a path or None.
+    Passing None for the whole argument means no seat has a per-seat cwd.
+    Writing seats require a distinct git-worktree cwd each; inspection seats
+    must not carry one.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -99,6 +104,18 @@ def validate(picks, seats, in_git_worktree):
     inspects = [s for s in chosen if s.permission != "write"]
 
     errors = []
+
+    if cwds is None:
+        resolved_cwds = [None] * len(picks)
+    else:
+        if len(cwds) != len(picks):
+            errors.append(
+                f"cwds length {len(cwds)} does not match picks length "
+                f"{len(picks)}"
+            )
+            resolved_cwds = None
+        else:
+            resolved_cwds = list(cwds)
 
     if len(inspects) > MAX_INSPECT:
         errors.append(
@@ -134,6 +151,37 @@ def validate(picks, seats, in_git_worktree):
                 f"席 {seat_id!r} を {count} 席複製できません。readonly の席は"
                 "複製しても同じ確率分布を引き直すだけです。席の種類を変えてください"
             )
+
+    if resolved_cwds is not None:
+        write_cwd_owners = {}
+        for index, (seat, cwd) in enumerate(zip(chosen, resolved_cwds)):
+            if cwd is None:
+                if seat.permission == "write":
+                    errors.append(
+                        f"席 {seat.id!r}: writing seat has no cwd and would "
+                        f"run in the main tree; cut a worktree and pass it"
+                    )
+                continue
+            if seat.permission != "write":
+                errors.append(
+                    f"席 {seat.id!r}: cwd is only for writing seats "
+                    f"(inspection seats read the tree under review)"
+                )
+                continue
+            if not is_git_repo(cwd):
+                errors.append(
+                    f"席 {seat.id!r}: cwd {cwd!r} is not a git worktree"
+                )
+                continue
+            # Two writing seats sharing one cwd is not a bake-off.
+            owner = write_cwd_owners.get(cwd)
+            if owner is not None:
+                errors.append(
+                    f"席 {seat.id!r} and {owner!r} share cwd {cwd!r}; "
+                    f"each writing seat needs its own worktree"
+                )
+            else:
+                write_cwd_owners[cwd] = seat.id
 
     if errors:
         raise PlanError("\n".join(errors))

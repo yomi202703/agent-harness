@@ -346,3 +346,69 @@ def test_safe_seat_ids_still_parse():
     # cold-read may not be in shipped catalogue but is a safe form
     seats = catalog.parse(text)
     assert [s.id for s in seats] == ["enumerate", "cold-read"]
+
+
+# --- tools vocabulary + material field ---
+
+
+def test_tools_token_outside_vocabulary_raises_naming_seat_and_token():
+    text = GOOD.replace(
+        "tools: read, grep\nwithhold: grok 席の推論過程",
+        "tools: read, bash\nwithhold: grok 席の推論過程",
+    )
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    msg = str(exc.value)
+    assert "refuter" in msg
+    assert "bash" in msg
+
+
+def test_every_vocabulary_token_is_accepted():
+    tokens = ",".join(catalog.TOOLS)
+    text = f"""```seat
+id: alltools
+group: breadth
+runtime: grok
+permission: read
+tools: {tokens}
+withhold: scope
+```
+"""
+    seats = catalog.parse(text)
+    assert seats[0].tools == catalog.TOOLS
+
+
+def test_material_is_optional_and_defaults_to_empty_tuple():
+    seats = catalog.parse(GOOD)
+    assert seats[0].material == ()
+    assert seats[1].material == ()
+
+
+def test_material_parses_to_tuple_and_rejects_empty_after_split():
+    text = GOOD.replace(
+        "tools: read, grep\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nmaterial: scar-dict, findings\nwithhold: grok 席の推論過程",
+    )
+    seats = catalog.parse(text)
+    assert seats[1].material == ("scar-dict", "findings")
+
+    empty = GOOD.replace(
+        "tools: read, grep\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nmaterial: , ,\nwithhold: grok 席の推論過程",
+    )
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(empty)
+    msg = str(exc.value)
+    assert "refuter" in msg
+    assert "material" in msg
+
+
+def test_shipped_catalogue_has_sixteen_seats_with_valid_tools():
+    seats = catalog.load(catalog.DEFAULT_PATH)
+    assert len(seats) == 16
+    for seat in seats:
+        assert seat.tools, f"{seat.id} has empty tools"
+        for token in seat.tools:
+            assert token in catalog.TOOLS, (
+                f"{seat.id}: tools token {token!r} not in vocabulary"
+            )

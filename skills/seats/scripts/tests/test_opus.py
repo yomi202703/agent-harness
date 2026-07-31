@@ -30,7 +30,7 @@ def test_command_carries_output_format_json():
 def test_command_grants_no_write_permission():
     """refuter is read-only; the command must not open write paths."""
     schema = VALID_SCHEMA
-    cmd = opus.build_command("do it", schema)
+    cmd = opus.build_command("do it", schema, tools=["read", "grep"])
     assert "--permission-mode" not in cmd
     assert "--dangerously-skip-permissions" not in cmd
     assert "--allow-dangerously-skip-permissions" not in cmd
@@ -54,7 +54,7 @@ def test_command_grants_no_write_permission():
 
 def test_command_tools_bound_availability_to_read_and_grep():
     """--tools bounds what exists; --allowedTools bounds approval. Both match catalogue."""
-    cmd = opus.build_command("do it", VALID_SCHEMA)
+    cmd = opus.build_command("do it", VALID_SCHEMA, tools=["read", "grep"])
     assert "--tools" in cmd
     tools_arg = cmd[cmd.index("--tools") + 1]
     avail = {t.strip() for t in tools_arg.replace(",", " ").split() if t.strip()}
@@ -270,3 +270,51 @@ def test_absent_structured_output_says_payload_is_not_an_object():
     res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
     assert res.ok is False
     assert "not an object" in res.error
+
+
+# --- abstract tools vocabulary mapping ---
+
+
+def test_build_command_maps_each_abstract_token_to_opus_names():
+    expected = {
+        "read": "Read",
+        "grep": "Grep",
+        "list": "Glob",
+        "shell": "Bash",
+        "edit": "Edit",
+    }
+    for abstract, concrete in expected.items():
+        cmd = opus.build_command("do it", VALID_SCHEMA, tools=[abstract])
+        assert "--tools" in cmd
+        assert cmd[cmd.index("--tools") + 1] == concrete
+        assert "--allowedTools" in cmd
+        assert cmd[cmd.index("--allowedTools") + 1] == concrete
+
+    cmd_web = opus.build_command("do it", VALID_SCHEMA, tools=["web"])
+    tools_arg = cmd_web[cmd_web.index("--tools") + 1]
+    names = {t.strip() for t in tools_arg.replace(",", " ").split() if t.strip()}
+    assert names == {"WebSearch", "WebFetch"}
+    allowed_arg = cmd_web[cmd_web.index("--allowedTools") + 1]
+    allowed = {t.strip() for t in allowed_arg.replace(",", " ").split() if t.strip()}
+    assert allowed == {"WebSearch", "WebFetch"}
+
+
+def test_unmapped_tool_token_raises_in_opus():
+    with pytest.raises(ValueError) as exc:
+        opus.build_command("do it", VALID_SCHEMA, tools=["bash"])
+    assert "bash" in str(exc.value)
+
+
+def test_opus_never_emits_spawn_subagent():
+    cmd = opus.build_command(
+        "do it", VALID_SCHEMA,
+        tools=["read", "grep", "list", "shell", "edit", "web"],
+    )
+    joined = " ".join(str(part) for part in cmd)
+    assert "spawn_subagent" not in joined
+
+
+def test_empty_tools_list_emits_no_tools_flag_in_opus():
+    cmd = opus.build_command("do it", VALID_SCHEMA, tools=[])
+    assert "--tools" not in cmd
+    assert "--allowedTools" not in cmd

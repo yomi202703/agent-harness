@@ -39,6 +39,7 @@ while a schema-shaped placeholder sits in text and would otherwise read as a
 worker that searched and found nothing (skills/arena/reference/grok-json.md).
 """
 
+import inspect
 import json
 import subprocess
 import sys
@@ -69,13 +70,51 @@ MODEL = "grok-4.5"
 EFFORT = "high"
 TIMEOUT = 900
 
+# Abstract catalogue tokens -> grok CLI tool names. This is an allow list,
+# never a deny list: spawn_subagent is a real grok tool and never appears
+# here, which is what enforces depth 0 (a seat must not open seats).
+# Measured: grok --tools binds by exact name and does not validate; an
+# unknown name is accepted silently and grants that tool nothing. The binding
+# is tight but not airtight: search_tool and use_tool appear to remain present
+# even when not named, and this session did not measure what they can reach.
+_GROK_TOOL_MAP = {
+    "read": ("read_file",),
+    "grep": ("grep",),
+    "list": ("list_dir",),
+    "shell": ("run_terminal_command",),
+    "edit": ("search_replace",),
+    "web": ("web_search", "open_page"),
+}
+
+
+def map_tools(tools):
+    """Map abstract catalogue tools to grok CLI names.
+
+    tools is an iterable of abstract tokens, or None (no binding). An unknown
+    token raises ValueError naming it -- never a silent omission that would
+    grant nothing because a name was misspelled.
+    """
+    if tools is None:
+        return None
+    mapped = []
+    for token in tools:
+        names = _GROK_TOOL_MAP.get(token)
+        if names is None:
+            raise ValueError(
+                f"unmapped tool token {token!r} "
+                f"(known: {', '.join(_GROK_TOOL_MAP)})"
+            )
+        mapped.extend(names)
+    return mapped
+
 
 def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT):
     """Build a grok -p command with no --permission-mode flag.
 
-    tools, when given, is a list of CLI tool names emitted as
-    --tools <comma-separated>. When tools is None the flag is omitted entirely
-    (grok --help: "Built-in tools to allow (comma-separated)").
+    tools, when given, is an iterable of abstract catalogue tokens mapped to
+    grok CLI names and emitted as --tools <comma-separated>. When tools is
+    None or empty the flag is omitted entirely (grok --help: "Built-in tools
+    to allow (comma-separated)").
     """
     _validate_schema(schema)
     try:
@@ -91,14 +130,37 @@ def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT):
         "--effort", effort,
         "--json-schema", schema_json,
     ]
-    if tools is not None:
-        cmd.extend(["--tools", ",".join(tools)])
+    mapped = map_tools(tools)
+    if mapped:
+        cmd.extend(["--tools", ",".join(mapped)])
     return cmd
 
 
-def _subprocess_runner(cmd, timeout):
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+def _subprocess_runner(cmd, timeout, cwd=None):
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
+    )
     return proc.returncode, proc.stdout, proc.stderr
+
+
+def _call_runner(runner, cmd, timeout, cwd=None):
+    """Invoke runner; pass cwd only when the runner accepts it.
+
+    Contract: injected runners are (cmd, timeout) -> (code, stdout, stderr).
+    The default runner also takes cwd=None and forwards it to subprocess.run.
+    Signature inspection keeps the two-arg contract working without a
+    try/except that would swallow TypeError raised inside a runner.
+    """
+    try:
+        sig = inspect.signature(runner)
+    except (TypeError, ValueError):
+        return runner(cmd, timeout)
+    params = sig.parameters
+    if "cwd" in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    ):
+        return runner(cmd, timeout, cwd=cwd)
+    return runner(cmd, timeout)
 
 
 def _missing_required(payload, schema):
@@ -119,13 +181,13 @@ def _missing_required(payload, schema):
 
 
 def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                    runner=None):
+                    runner=None, cwd=None):
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
     cmd = build_command(prompt, schema, tools=tools)
     try:
-        code, stdout, stderr = runner(cmd, timeout)
+        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
     except Exception as exc:
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
     if code != 0:

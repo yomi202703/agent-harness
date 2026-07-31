@@ -748,3 +748,77 @@ def test_launcher_without_audit_attrs_is_not_a_hole(tmp_path):
     assert "session_id" in rows[0]
     assert "invocations" in rows[0]
 
+
+# --- per-seat cwd + tools through dispatch ---
+
+
+def test_three_element_seat_briefs_passes_cwd_to_launcher(tmp_path):
+    seen = []
+
+    def runner_for(seat):
+        def go(prompt, schema, label, **kw):
+            seen.append(kw)
+            return FakeResult(True, {"findings": []}, None, label)
+        return go
+
+    rows = dispatch.run(
+        [(SEATS["implement"], "brief", "/tmp/seat-implement-1")],
+        str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert len(seen) == 1
+    assert seen[0].get("cwd") == "/tmp/seat-implement-1"
+    # tools must also reach the launcher from the seat catalogue entry
+    assert "tools" in seen[0]
+    assert list(seen[0]["tools"]) == list(SEATS["implement"].tools)
+
+
+def test_two_element_seat_briefs_still_works_and_passes_no_cwd(tmp_path):
+    seen = []
+
+    def runner_for(seat):
+        def go(prompt, schema, label, **kw):
+            seen.append(kw)
+            return FakeResult(True, {"findings": []}, None, label)
+        return go
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert len(seen) == 1
+    assert seen[0].get("cwd") is None
+    assert "tools" in seen[0]
+    assert list(seen[0]["tools"]) == list(SEATS["enumerate"].tools)
+
+
+def test_main_reads_cwd_from_briefs_and_rejects_non_string(tmp_path, monkeypatch, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    # Non-string cwd is a briefs error.
+    briefs.write_text(
+        json.dumps([{"seat": "enumerate", "brief": "b", "cwd": 1}]),
+        encoding="utf-8",
+    )
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+    assert "cwd" in err
+
+    # String cwd is read and handed to validate (inspection seat: plan refuses).
+    import subprocess
+    wt = tmp_path / "wt"
+    wt.mkdir()
+    subprocess.run(["git", "init"], cwd=str(wt), check=True, capture_output=True)
+    briefs.write_text(
+        json.dumps([{
+            "seat": "enumerate", "brief": "b", "cwd": str(wt),
+        }]),
+        encoding="utf-8",
+    )
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("plan error:")
+

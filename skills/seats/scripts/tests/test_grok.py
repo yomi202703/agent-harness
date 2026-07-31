@@ -14,7 +14,7 @@ VALID_SCHEMA = {
 def test_command_carries_no_permission_mode():
     cmd = grok.build_command("do it", VALID_SCHEMA)
     assert "--permission-mode" not in cmd
-    cmd_tools = grok.build_command("do it", VALID_SCHEMA, tools=["bash", "read"])
+    cmd_tools = grok.build_command("do it", VALID_SCHEMA, tools=["shell", "read"])
     assert "--permission-mode" not in cmd_tools
     joined = " ".join(str(part) for part in cmd + cmd_tools).lower()
     assert "permission-mode" not in joined
@@ -35,10 +35,12 @@ def test_command_tools_when_given_and_absent_when_not():
     assert "--tools" not in without
 
     with_tools = grok.build_command(
-        "do it", VALID_SCHEMA, tools=["bash", "read_file"],
+        "do it", VALID_SCHEMA, tools=["shell", "read"],
     )
     assert "--tools" in with_tools
-    assert with_tools[with_tools.index("--tools") + 1] == "bash,read_file"
+    assert with_tools[with_tools.index("--tools") + 1] == (
+        "run_terminal_command,read_file"
+    )
 
 
 def test_success_returns_the_payload():
@@ -204,9 +206,52 @@ def test_run_grok_worker_forwards_tools_into_command():
         return 0, json.dumps(envelope), ""
 
     res = grok.run_grok_worker(
-        "p", VALID_SCHEMA, "execute", tools=["bash"], runner=runner,
+        "p", VALID_SCHEMA, "execute", tools=["shell"], runner=runner,
     )
     assert res.ok is True
     assert "--tools" in seen[0]
-    assert seen[0][seen[0].index("--tools") + 1] == "bash"
+    assert seen[0][seen[0].index("--tools") + 1] == "run_terminal_command"
     assert "--permission-mode" not in seen[0]
+
+
+# --- abstract tools vocabulary mapping ---
+
+
+def test_build_command_maps_each_abstract_token_to_grok_names():
+    expected = {
+        "read": "read_file",
+        "grep": "grep",
+        "list": "list_dir",
+        "shell": "run_terminal_command",
+        "edit": "search_replace",
+    }
+    for abstract, concrete in expected.items():
+        cmd = grok.build_command("do it", VALID_SCHEMA, tools=[abstract])
+        assert "--tools" in cmd
+        assert cmd[cmd.index("--tools") + 1] == concrete
+
+    cmd_web = grok.build_command("do it", VALID_SCHEMA, tools=["web"])
+    tools_arg = cmd_web[cmd_web.index("--tools") + 1]
+    names = tools_arg.split(",")
+    assert "web_search" in names
+    assert "open_page" in names
+
+
+def test_unmapped_tool_token_raises_in_grok():
+    with pytest.raises(ValueError) as exc:
+        grok.build_command("do it", VALID_SCHEMA, tools=["bash"])
+    assert "bash" in str(exc.value)
+
+
+def test_grok_never_emits_spawn_subagent():
+    cmd = grok.build_command(
+        "do it", VALID_SCHEMA,
+        tools=["read", "grep", "list", "shell", "edit", "web"],
+    )
+    joined = " ".join(str(part) for part in cmd)
+    assert "spawn_subagent" not in joined
+
+
+def test_empty_tools_list_emits_no_tools_flag_in_grok():
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=[])
+    assert "--tools" not in cmd

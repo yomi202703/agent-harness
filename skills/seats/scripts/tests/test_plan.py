@@ -1,3 +1,5 @@
+import subprocess
+
 import pytest
 
 import catalog
@@ -6,6 +8,16 @@ import plan
 SEATS = catalog.load(catalog.DEFAULT_PATH)
 
 READONLY_IDS = [s.id for s in SEATS if s.permission != "write"]
+
+
+def _git_worktree(tmp_path, name):
+    """Create a real git repository under tmp_path and return its path string."""
+    root = tmp_path / name
+    root.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(root), check=True, capture_output=True,
+    )
+    return str(root)
 
 
 def test_picks_resolve_to_seats_in_order():
@@ -33,22 +45,41 @@ def test_duplicate_readonly_seat_is_rejected():
     assert "readonly" in str(exc.value)
 
 
-def test_duplicate_write_seat_is_allowed_as_a_bake_off():
-    got = plan.validate(["implement"] * 3, SEATS, in_git_worktree=True)
+def test_duplicate_write_seat_is_allowed_as_a_bake_off(tmp_path):
+    cwds = [
+        _git_worktree(tmp_path, "w1"),
+        _git_worktree(tmp_path, "w2"),
+        _git_worktree(tmp_path, "w3"),
+    ]
+    got = plan.validate(
+        ["implement"] * 3, SEATS, in_git_worktree=True, cwds=cwds,
+    )
     assert [s.id for s in got] == ["implement"] * 3
 
 
-def test_write_seats_cap_at_three():
+def test_write_seats_cap_at_three(tmp_path):
+    # Four write seats: cap fires; each also needs a cwd so the cap is the
+    # named failure rather than a cascade of missing-cwd errors alone.
+    cwds = [
+        _git_worktree(tmp_path, f"w{i}") for i in range(4)
+    ]
     with pytest.raises(plan.PlanError) as exc:
-        plan.validate(["implement"] * 4, SEATS, in_git_worktree=True)
+        plan.validate(
+            ["implement"] * 4, SEATS, in_git_worktree=True, cwds=cwds,
+        )
     assert "3" in str(exc.value)
 
 
-def test_write_and_inspect_budgets_are_counted_separately():
+def test_write_and_inspect_budgets_are_counted_separately(tmp_path):
     picks = ["enumerate", "citation", "attacker", "reach", "assumption",
              "external", "primary", "coldread", "backward", "analogy",
              "execute", "repro"] + ["implement"] * 3
-    got = plan.validate(picks, SEATS, in_git_worktree=True)
+    cwds = [None] * 12 + [
+        _git_worktree(tmp_path, "w1"),
+        _git_worktree(tmp_path, "w2"),
+        _git_worktree(tmp_path, "w3"),
+    ]
+    got = plan.validate(picks, SEATS, in_git_worktree=True, cwds=cwds)
     assert len(got) == 15
 
 
@@ -243,3 +274,78 @@ def test_is_git_repo_true_for_repo_and_subdir_false_outside(tmp_path):
     assert plan.is_git_repo(str(root)) is True
     assert plan.is_git_repo(str(root / "skills")) is True
     assert plan.is_git_repo(str(tmp_path)) is False
+
+
+# --- per-seat cwd rules ---
+
+
+def test_cwd_on_inspection_seat_is_refused(tmp_path):
+    wt = _git_worktree(tmp_path, "inspect-wt")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["enumerate"], SEATS, in_git_worktree=True, cwds=[wt],
+        )
+    msg = str(exc.value)
+    assert "enumerate" in msg
+
+
+def test_cwd_that_is_not_a_git_worktree_is_refused(tmp_path):
+    plain = tmp_path / "not-a-repo"
+    plain.mkdir()
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True, cwds=[str(plain)],
+        )
+    msg = str(exc.value)
+    assert "implement" in msg or "worktree" in msg or "git" in msg
+
+
+def test_writing_seat_with_no_cwd_is_refused_naming_main_tree():
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(["implement"], SEATS, in_git_worktree=True)
+    msg = str(exc.value)
+    assert "implement" in msg
+    assert "main tree" in msg or "main" in msg
+
+
+def test_two_writing_seats_sharing_one_cwd_are_refused(tmp_path):
+    shared = _git_worktree(tmp_path, "shared")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement", "implement"], SEATS,
+            in_git_worktree=True, cwds=[shared, shared],
+        )
+    msg = str(exc.value)
+    assert "cwd" in msg.lower() or "worktree" in msg or "共有" in msg or "same" in msg or "share" in msg
+
+
+def test_mismatched_cwds_length_is_refused(tmp_path):
+    wt = _git_worktree(tmp_path, "w1")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement", "implement"], SEATS,
+            in_git_worktree=True, cwds=[wt],
+        )
+    msg = str(exc.value)
+    assert "cwd" in msg.lower() or "length" in msg or "長" in msg or "2" in msg
+
+
+def test_three_writing_seats_with_distinct_worktree_cwds_are_accepted(tmp_path):
+    cwds = [
+        _git_worktree(tmp_path, "a"),
+        _git_worktree(tmp_path, "b"),
+        _git_worktree(tmp_path, "c"),
+    ]
+    got = plan.validate(
+        ["implement"] * 3, SEATS, in_git_worktree=True, cwds=cwds,
+    )
+    assert [s.id for s in got] == ["implement"] * 3
+
+
+def test_cwds_none_keeps_existing_readonly_cases_working():
+    got = plan.validate(["enumerate"], SEATS, in_git_worktree=False, cwds=None)
+    assert [s.id for s in got] == ["enumerate"]
+    got2 = plan.validate(
+        ["enumerate", "citation"], SEATS, in_git_worktree=True, cwds=None,
+    )
+    assert [s.id for s in got2] == ["enumerate", "citation"]

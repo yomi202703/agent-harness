@@ -22,6 +22,10 @@ from dataclasses import dataclass
 GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build")
 RUNTIMES = ("grok", "opus")
 PERMISSIONS = ("read", "write")
+# Abstract capability vocabulary. Each launcher maps these to its own CLI
+# tool names; the catalogue never names a CLI's tools directly. Deliberately
+# not one product's vocabulary: grok and Claude Code do not share names.
+TOOLS = ("read", "grep", "list", "shell", "edit", "web")
 REQUIRED = ("id", "group", "runtime", "permission", "tools", "withhold")
 
 # Seat ids are filenames, CLI tokens, and JSON keys. Conservative safe set:
@@ -53,6 +57,11 @@ class Seat:
     permission: str
     tools: tuple
     withhold: tuple
+    # What the seat is handed (findings, scar-dict, domain-pack, scratchpad).
+    # Optional; absent means nothing extra. Never enforced by a launcher --
+    # read by whoever writes the brief. No sentinel for "none": an absent key
+    # is the honest representation (same reason withhold lost its "なし").
+    material: tuple = ()
 
 
 def _normalize(text):
@@ -158,6 +167,21 @@ def _seat_from_fields(rec, index):
             raise ValueError(
                 f"seat {where}: key {key!r} produced no tokens after splitting"
             )
+    for token in tools:
+        if token not in TOOLS:
+            raise ValueError(
+                f"seat {where}: unknown tools token {token!r} "
+                f"(one of {', '.join(TOOLS)})"
+            )
+    material = ()
+    if "material" in rec:
+        if _is_empty_chars(rec["material"]):
+            raise ValueError(f"seat {where}: key 'material' is empty")
+        material = _split(rec["material"])
+        if not material:
+            raise ValueError(
+                f"seat {where}: key 'material' produced no tokens after splitting"
+            )
     return Seat(
         id=rec["id"],
         group=rec["group"],
@@ -165,6 +189,7 @@ def _seat_from_fields(rec, index):
         permission=rec["permission"],
         tools=tools,
         withhold=withhold,
+        material=material,
     )
 
 
