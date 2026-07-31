@@ -44,6 +44,10 @@ targets = []  # context-integrated behind right-research (2026-07-23)
 source = "skills/gh-seek"
 targets = []  # context-integrated behind right-research (2026-07-23)
 
+[skills.design-seek]
+source = "skills/design-seek"
+targets = ["claude", "codex"]
+
 [skills.hallmark]
 source = "skills/hallmark"
 targets = ["claude", "codex"]
