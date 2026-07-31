@@ -275,6 +275,32 @@ being a fix and becomes mechanism.
   spend another revision trying to out-weight the title from inside the panel; that was the
   revision that did not work here.
 
+### From gating a sequence view with a stop in it (2026-07-31)
+Three blind passes on `docs/views/hallmark-flow.html`, a serial process with one hard stop in
+the middle. Entry, priority and shape passed by the third pass. Two repulsion findings did
+not, and both are the same class, so they become mechanism rather than a fourth revision.
+
+- A block whose only job is to be loud must still be differentiated inside. The stop band was
+  the page's one inverted full-bleed mass, and the third reviewer named it the entry and then
+  said "loud container, flat contents": its own lines were all one weight, so the eye arrived
+  with high expectation and found a wall. -> Weight promises differentiation. Any region built
+  to win the glance must carry an internal hierarchy of its own, or it converts attention into
+  disappointment at exactly the moment it has the reader.
+- A vocabulary band placed before the content reads as a wall however light you make it. The
+  band existed because REAL TERMS GLOSSED requires a term to be glossed before use, and the
+  revision that removed its fill, its box and a point of type size did not move the finding:
+  both reviewers that saw it called it preamble to chew through, and the second said outright
+  it would skip it and be wrong to. Uniform small type at the top of a page is a wall at blur
+  resolution no matter what it says, because the blur removes the only thing distinguishing a
+  glossary from a paragraph. -> Do not open with a definition list. Gloss each term in the
+  node that first uses it, which is what the checklist line actually asks for, and keep a band
+  only when the same term is used by three or more nodes. Do not spend a revision making the
+  band quieter; that was the revision that did not work here.
+- Accepted as a true reading, not a defect: every reviewer said row weight is flat and that
+  you cannot tell which step matters without reading. The content is a flat sequence in which
+  no stage outranks another, so a hierarchy would be a lie. Scoring a repulsion finding
+  against intent is the rule that makes this an accept rather than a fix.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.
