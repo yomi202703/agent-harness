@@ -76,6 +76,12 @@ targets = ["claude", "codex"]
 source = "skills/rika-chan"
 targets = ["claude", "codex"]
 
+[skills.seats]
+source = "skills/seats"
+# claude only: the skill exists so a claude session can open grok seats, and a
+# grok session opening grok seats is not a shape this was designed for.
+targets = ["claude"]
+
 [skills.self-harness]
 source = "packages/personal-ops-skill/skills/self-harness"
 targets = ["claude", "codex"]
