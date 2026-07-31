@@ -12,6 +12,7 @@ caller can filter without parsing prose. A source that fails prints a record wit
 rather than dying, because a run that loses one feed should still return the others.
 """
 import argparse
+import html
 import json
 import re
 import sys
@@ -36,15 +37,26 @@ FEEDS = {
     "nngroup": ("https://www.nngroup.com/feed/rss/", "UX principles"),
 }
 
-# Rows probe re-checks. (name, url, recorded status on 2026-07-31)
+# Rows probe re-checks. (name, url, what this script's own fetch returned on 2026-07-31)
+# The recorded value is in classify()'s vocabulary, not a bare status, because a wall is
+# invisible to a status code.
 RECORDED = [
-    ("arena.search", ARENA + "/search/channels?q=landing+page&per=1", "200"),
-    ("arena.contents", ARENA + "/channels/web-landing-page-9yf71fgk5lu/contents?per=1", "200"),
+    ("arena.search", ARENA + "/search/channels?q=landing+page&per=1", "200 json"),
+    ("arena.contents", ARENA + "/channels/web-landing-page-9yf71fgk5lu/contents?per=1", "200 json"),
     ("arena.v3", "https://api.are.na/v3/search?q=test", "401"),
-] + [(f"feed.{n}", u, "200") for n, (u, _) in FEEDS.items()] + [
-    ("walled.land-book", "https://land-book.com/", "403"),
-    ("walled.lapa", "https://www.lapa.ninja/", "403"),
-    ("walled.refero", "https://refero.design/", "200 empty shell"),
+] + [(f"feed.{n}", u, "200 feed") for n, (u, _) in FEEDS.items()] + [
+    # Every row reference/sources.md calls hard to reach, so `probe` covers that table rather
+    # than a sample of it. A wall that drops is the most valuable change this table can report,
+    # and two of these turned out never to have been walled against this fetch at all.
+    ("hard.land-book", "https://land-book.com/", "200 html"),
+    ("hard.lapa", "https://www.lapa.ninja/", "200 html"),
+    ("hard.mobbin", "https://mobbin.com/", "200 html"),
+    ("hard.refero", "https://refero.design/", "200 shell"),
+    ("hard.pageflows", "https://pageflows.com/", "200 html"),
+    ("hard.uxarchive", "https://uxarchive.com/", "403"),
+    ("hard.screensdesign", "https://screensdesign.com/", "200 html"),
+    ("hard.uisources", "https://uisources.com/", "200 html"),
+    ("hard.siteinspire", "https://www.siteinspire.com/websites.rss", "404"),
 ]
 
 
@@ -76,6 +88,7 @@ def emit(record):
 
 
 def cmd_arena(args):
+    rc = 0
     q = urllib.parse.quote_plus(args.query)
     try:
         found = get_json("%s/search/channels?q=%s&per=%d" % (ARENA, q, args.channels))
@@ -94,6 +107,7 @@ def cmd_arena(args):
                                 % (ARENA, urllib.parse.quote(slug), args.per))
         except Exception as exc:  # noqa: BLE001
             emit({"error": "channel read failed", "channel": slug, "detail": str(exc)})
+            rc = 1
             continue
         for b in contents.get("contents", []) or []:
             src = (b.get("source") or {}).get("url") or ""
@@ -114,10 +128,10 @@ def cmd_arena(args):
             if args.thumbs:
                 record["thumb"] = ((b.get("image") or {}).get("display") or {}).get("url")
             emit(record)
-    return 0
+    return rc
 
 
-ITEM = re.compile(r"<item[ >].*?</item>|<item>.*?</item>", re.S)
+ITEM = re.compile(r"<item[ >].*?</item>", re.S)
 ENTRY = re.compile(r"<entry[ >].*?</entry>", re.S)
 
 
@@ -127,7 +141,10 @@ def _tag(chunk, name):
         return ""
     text = m.group(1).strip()
     text = re.sub(r"^<!\[CDATA\[|\]\]>$", "", text).strip()
-    return re.sub(r"<[^>]+>", "", text).strip()
+    text = re.sub(r"<[^>]+>", "", text).strip()
+    # Feeds carry entity-encoded text, so a URL arrives as ...?a=1&amp;b=2 and stays broken for
+    # every downstream fetch unless it is unescaped here.
+    return html.unescape(text)
 
 
 def cmd_feed(args):
@@ -155,8 +172,8 @@ def cmd_feed(args):
             link = _tag(chunk, "link")
             if not link:
                 m = re.search(r'<link[^>]*href="([^"]+)"', chunk)
-                link = m.group(1) if m else ""
-            tags = [re.sub(r"^<!\[CDATA\[|\]\]>$", "", t).strip()
+                link = html.unescape(m.group(1)) if m else ""
+            tags = [html.unescape(re.sub(r"^<!\[CDATA\[|\]\]>$", "", t).strip())
                     for t in re.findall(r"<category[^>]*>(.*?)</category>", chunk, re.S)]
             emit({
                 "source": name,
@@ -168,23 +185,49 @@ def cmd_feed(args):
     return rc
 
 
+CHALLENGE = re.compile(
+    r"cloudflare|attention required|just a moment|checking your browser|しばらくお待ち", re.I)
+
+
+def classify(status, body):
+    """Status alone cannot see a wall: a Cloudflare interstitial is served as 200.
+
+    Reading a wall as reachable is the one error this table must not make, since the whole
+    point of re-probing is to notice a wall dropping.
+    """
+    if status != 200:
+        return str(status)
+    head = body[:2000].decode("utf-8", "replace")
+    if CHALLENGE.search(head):
+        return "200 challenge"
+    if head.lstrip()[:1] in ("{", "["):
+        return "200 json"
+    if re.search(r"<rss|<feed|<\?xml", head, re.I):
+        return "200 feed"
+    if len(body) < 8000:
+        return "200 shell"
+    return "200 html"
+
+
 def cmd_probe(_args):
+    rc = 0
     for name, url, recorded in RECORDED:
+        extra = {}
         try:
             status, body = get(url, timeout=15)
-            now = str(status)
+            now = classify(status, body)
             extra = {"bytes": len(body)}
         except urllib.error.HTTPError as exc:
             now = str(exc.code)
-            extra = {}
         except Exception as exc:  # noqa: BLE001
             now = "error"
             extra = {"detail": str(exc)}
+            rc = 1
         record = {"name": name, "url": url, "recorded": recorded, "now": now,
-                  "match": recorded.split()[0] == now}
+                  "match": recorded == now}
         record.update(extra)
         emit(record)
-    return 0
+    return rc
 
 
 def main(argv=None):
