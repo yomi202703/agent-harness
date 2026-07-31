@@ -157,3 +157,23 @@ def merge_verdict_files(paths: list[str]) -> list[dict]:
             seen.add(cid)
             merged.append(entry)
     return merged
+
+
+def compute_apply_stats(
+    pre_roster: set[str], post_roster: set[str], merged: list[dict]
+) -> dict:
+    """Stats for one apply-wave from before/after roster sets and merged verdicts.
+
+    new_roster_* = channels present in post but not pre (became roster this apply).
+    pass/reject/hold count merged verdict values (not final db status).
+    """
+    new_roster = post_roster - pre_roster
+    judged = len(merged)
+    return {
+        "judged_count": judged,
+        "new_roster_count": len(new_roster),
+        "new_roster_ids": sorted(new_roster),
+        "pass": sum(1 for m in merged if m.get("verdict") == "pass"),
+        "reject": sum(1 for m in merged if m.get("verdict") == "reject"),
+        "hold": sum(1 for m in merged if m.get("verdict") == "hold"),
+    }

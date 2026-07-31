@@ -8,11 +8,12 @@ status snapshot from veins.db, and initial state.json.
 Phase 1 prep: requeue hold (with video) → list candidates → fetch
 transcripts → nosub park → write audition batches + worker prompts.
 
-Later tasks grow this CLI: apply-wave, inject, expand, run, report.
+Later tasks grow this CLI: inject, expand, run, report.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -212,6 +213,47 @@ def call_fetch_transcripts(transcripts_dir: str, status: str = "candidate") -> i
         cwd=HERE,
     )
     return int(r.returncode or 0)
+
+
+def call_apply_verdicts(verdict_path: str) -> int:
+    """Apply a merged verdict JSON list. Prefer in-process audition.apply_verdicts."""
+    import audition  # local
+
+    return audition.apply_verdicts(verdict_path)
+
+
+def collect_verdict_paths(wdir: str) -> list[str]:
+    """Sorted list of wave-NNN/verdicts/*.json (batch verdict files only)."""
+    vdir = os.path.join(wdir, "verdicts")
+    if not os.path.isdir(vdir):
+        return []
+    paths = [
+        os.path.join(vdir, name)
+        for name in os.listdir(vdir)
+        if name.endswith(".json") and os.path.isfile(os.path.join(vdir, name))
+    ]
+    return sorted(paths)
+
+
+def net_new_enqueued_from_wave(wdir: str) -> int:
+    """Read net_new_enqueued left by inject/expand; 0 for pure audition waves."""
+    enq_path = os.path.join(wdir, "enqueued.json")
+    if not os.path.isfile(enq_path):
+        return 0
+    try:
+        enq = campaign_lib.read_json(enq_path)
+    except (OSError, json.JSONDecodeError, ValueError):
+        return 0
+    if not isinstance(enq, dict):
+        return 0
+    if enq.get("net_new_enqueued") is not None:
+        return int(enq["net_new_enqueued"])
+    if enq.get("count") is not None:
+        return int(enq["count"])
+    ids = enq.get("channel_ids")
+    if isinstance(ids, list):
+        return len(ids)
+    return 0
 
 
 def requeue_in_chunks(channel_ids: list[str], chunk_size: int = REQUEUE_CHUNK) -> int:
@@ -514,6 +556,159 @@ def cmd_write_batches(args) -> int:
     return 0
 
 
+def cmd_apply_wave(args) -> int:
+    """Merge batch verdicts, single-writer apply, stats, roster regression check.
+
+    Steps:
+      1. Collect wave-NNN/verdicts/*.json
+      2. merge → wave-NNN/merged-verdicts.json
+      3. Snapshot roster ids before apply
+      4. audition.apply_verdicts(merged_path)
+      5. Compute stats (judged / new roster / pass|reject|hold)
+      6. Write stats.json; update state.json
+      7. roster_regression vs snapshot start roster → REGRESSION.json + nonzero
+
+    Live db is only touched via apply_verdicts (and regression read). Tests must
+    monkeypatch db.connect and/or call_apply_verdicts.
+    """
+    run_id = args.run_id
+    wave = int(args.wave)
+    phase = args.phase
+    if wave < 1:
+        print("error: --wave must be >= 1", file=sys.stderr)
+        return 2
+    if phase not in ("phase1", "phase2"):
+        print("error: --phase must be phase1 or phase2", file=sys.stderr)
+        return 2
+
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    state = _load_state(run_id)
+    constants = campaign_lib.load_constants(run_id)
+    wdir = campaign_lib.wave_dir(run_id, wave)
+    os.makedirs(wdir, exist_ok=True)
+
+    # 1–2. collect + merge
+    paths = collect_verdict_paths(wdir)
+    merged = campaign_lib.merge_verdict_files(paths)
+    merged_path = os.path.join(wdir, "merged-verdicts.json")
+    campaign_lib.write_json(merged_path, merged)
+    print(f"merged: {len(merged)} verdict(s) from {len(paths)} file(s) → {merged_path}")
+
+    # 3. pre-apply roster snapshot
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        pre_roster = set(db.channel_ids_with_status(conn, "roster"))
+    finally:
+        conn.close()
+
+    # 4. single apply
+    apply_rc = call_apply_verdicts(merged_path)
+    if apply_rc != 0:
+        print(f"error: apply_verdicts exit {apply_rc}", file=sys.stderr)
+        return int(apply_rc) if apply_rc else 1
+
+    # post-apply roster + regression inputs
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        post_roster = set(db.channel_ids_with_status(conn, "roster"))
+        snap_path = os.path.join(root, "snapshot.json")
+        start_roster: set[str] = set()
+        if os.path.isfile(snap_path):
+            snap = campaign_lib.read_json(snap_path)
+            ids = (snap.get("ids") or {}).get("roster") or []
+            start_roster = set(ids)
+        regressed = campaign_lib.roster_regression(start_roster, conn)
+    finally:
+        conn.close()
+
+    # 5–6. stats + state
+    core = campaign_lib.compute_apply_stats(pre_roster, post_roster, merged)
+    net_new = net_new_enqueued_from_wave(wdir)
+    stats: dict[str, Any] = {
+        **core,
+        "net_new_enqueued": net_new,
+        "reject_count": core["reject"],
+        "hold_count": core["hold"],
+        "wave": wave,
+        "phase": phase,
+        "applied_at": datetime.now(timezone.utc).isoformat(),
+        "verdict_files": len(paths),
+        "pre_roster_count": len(pre_roster),
+        "post_roster_count": len(post_roster),
+    }
+    dry = campaign_lib.is_wave_dry(stats, constants)
+    stats["dry"] = dry
+
+    stats_path = campaign_lib.write_wave_stats(run_id, wave, stats)
+    print(
+        f"stats: judged={stats['judged_count']} new_roster={stats['new_roster_count']} "
+        f"pass={stats['pass']} reject={stats['reject']} hold={stats['hold']} "
+        f"net_new_enqueued={net_new} dry={dry} → {stats_path}"
+    )
+
+    state["wave"] = wave
+    state["phase"] = phase
+    state["roster_count"] = len(post_roster)
+    if phase == "phase2":
+        state["auditions_p2"] = int(state.get("auditions_p2") or 0) + int(
+            stats["judged_count"]
+        )
+        state["waves"] = int(state.get("waves") or 0) + 1
+        dry_flags = list(state.get("dry_flags") or [])
+        dry_flags.append(dry)
+        state["dry_flags"] = dry_flags
+    _save_state(run_id, state)
+
+    campaign_lib.append_run_event(
+        run_id,
+        {
+            "type": "apply_wave",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "wave": wave,
+            "phase": phase,
+            "judged_count": stats["judged_count"],
+            "new_roster_count": stats["new_roster_count"],
+            "net_new_enqueued": net_new,
+            "dry": dry,
+            "regression": len(regressed),
+        },
+    )
+
+    # 7. regression guard (start roster ∩ now rejected)
+    if regressed:
+        reg_payload = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "run_id": run_id,
+            "wave": wave,
+            "phase": phase,
+            "channel_ids": regressed,
+            "count": len(regressed),
+            "message": (
+                "start-snapshot roster channels are now rejected; "
+                "reject-is-permanent should have blocked this for pre-existing "
+                "rejected rows — investigate apply path or snapshot drift"
+            ),
+        }
+        reg_wave = os.path.join(wdir, "REGRESSION.json")
+        reg_root = os.path.join(root, "REGRESSION.json")
+        campaign_lib.write_json(reg_wave, reg_payload)
+        campaign_lib.write_json(reg_root, reg_payload)
+        print(
+            f"REGRESSION: {len(regressed)} start-roster id(s) now rejected → {reg_root}",
+            file=sys.stderr,
+        )
+        return 1
+
+    print(wdir)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="veins roster campaign runner")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -583,6 +778,19 @@ def main() -> int:
         help="path to campaign-audition-prompt.md",
     )
 
+    aw_ap = sub.add_parser(
+        "apply-wave",
+        help="Merge batch verdicts, single apply, write stats, check roster regression",
+    )
+    aw_ap.add_argument("--run-id", required=True, help="campaign run id")
+    aw_ap.add_argument("--wave", type=int, required=True, help="wave number (>= 1)")
+    aw_ap.add_argument(
+        "--phase",
+        required=True,
+        choices=("phase1", "phase2"),
+        help="campaign phase for this apply",
+    )
+
     args = ap.parse_args()
 
     if args.command == "init":
@@ -591,6 +799,8 @@ def main() -> int:
         return cmd_phase1_prep(args)
     if args.command == "write-batches":
         return cmd_write_batches(args)
+    if args.command == "apply-wave":
+        return cmd_apply_wave(args)
     ap.error(f"unknown command: {args.command}")
     return 2
 

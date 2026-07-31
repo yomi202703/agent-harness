@@ -7,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from campaign_lib import (
     DEFAULTS,
     chunked,
+    compute_apply_stats,
     is_dry_stop,
     is_wave_dry,
     merge_verdict_files,
@@ -84,3 +85,46 @@ def test_init_run_dir_and_constants(tmp_path, monkeypatch):
     assert path.endswith("wave-001/stats.json")
     cl.append_run_event("run-test", {"type": "wave_done", "wave": 1})
     assert (tmp_path / "run-test" / "events.jsonl").read_text(encoding="utf-8").strip()
+
+
+def test_compute_apply_stats_fake_before_after():
+    pre = {"UCold1", "UCold2"}
+    post = {"UCold1", "UCold2", "UCnew1", "UCnew2"}
+    merged = [
+        {"channel_id": "UCnew1", "verdict": "pass", "why": "a"},
+        {"channel_id": "UCnew2", "verdict": "pass", "why": "b"},
+        {"channel_id": "UCrej", "verdict": "reject", "why": "c"},
+        {"channel_id": "UChold", "verdict": "hold", "why": "d"},
+        {"channel_id": "UCskip", "verdict": "unknown", "why": "e"},
+    ]
+    stats = compute_apply_stats(pre, post, merged)
+    assert stats["judged_count"] == 5
+    assert stats["new_roster_count"] == 2
+    assert stats["new_roster_ids"] == ["UCnew1", "UCnew2"]
+    assert stats["pass"] == 2
+    assert stats["reject"] == 1
+    assert stats["hold"] == 1
+
+
+def test_compute_apply_stats_no_growth():
+    pre = {"UCa"}
+    post = {"UCa"}
+    merged = [
+        {"channel_id": "UCb", "verdict": "reject", "why": "x"},
+        {"channel_id": "UCc", "verdict": "hold", "why": "y"},
+    ]
+    stats = compute_apply_stats(pre, post, merged)
+    assert stats["judged_count"] == 2
+    assert stats["new_roster_count"] == 0
+    assert stats["new_roster_ids"] == []
+    assert stats["pass"] == 0
+    assert stats["reject"] == 1
+    assert stats["hold"] == 1
+
+
+def test_compute_apply_stats_empty_merged():
+    stats = compute_apply_stats(set(), {"UCx"}, [])
+    assert stats["judged_count"] == 0
+    assert stats["new_roster_count"] == 1
+    assert stats["new_roster_ids"] == ["UCx"]
+    assert stats["pass"] == stats["reject"] == stats["hold"] == 0
