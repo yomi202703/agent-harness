@@ -2,7 +2,9 @@
 
 Every row carries what a probe returned, not what the site claims. `python3 "$ROOT/scripts/sources.py" probe` re-checks all 18 rows and prints the current status beside the recorded one; when a row disagrees, update this file from the probe rather than the other way round.
 
-Reachability is measured per fetcher, and the fetchers disagree. Three of them are in play and a source can answer one while refusing another: `scripts/sources.py` (a plain urllib GET with a browser user-agent), `WebFetch`, and a driven Chrome. Two rows below are reachable by the first and refused by the other two, which is why the table records the method.
+Ask a site's own machine-readable surfaces before concluding anything about reachability: `/robots.txt`, `/sitemap.xml`, `/feed`, `/rss.xml`. A gallery whose HTML index refuses every fetcher usually publishes a feed that refuses none, and its robots.txt states what it wants read. Judging a source by its front page is how three of the best sources here were written off as walled.
+
+Reachability is also measured per fetcher, and the fetchers disagree. Three are in play and a source can answer one while refusing another: `scripts/sources.py` (a plain urllib GET with a browser user-agent), `WebFetch`, and a driven Chrome. `land-book.com` returns its real page to the first and 403 to the second while serving the third a Cloudflare Turnstile checkbox, so "unreachable" is never a property of the site alone.
 
 ## Tier A - machine-readable, no key
 
@@ -10,6 +12,9 @@ Reachability is measured per fetcher, and the fetchers disagree. Three of them a
 | --- | --- | --- |
 | Are.na | `GET https://api.are.na/v2/search/channels?q=<q>&per=<n>` → 200 json, no auth | human-curated channels |
 | Are.na | `GET https://api.are.na/v2/channels/<slug>/contents?per=<n>` → 200 json, no auth | live site URLs + thumbnails |
+| land-book | `https://land-book.com/feed` → 200 feed, 50 items | the strongest filtering in the field |
+| lapa.ninja | `https://www.lapa.ninja/rss.xml` → 200 feed, 100 items | large landing-page gallery |
+| pageflows | `https://pageflows.com/feed` → 200 feed, 20 items | UX: real product flows, screen by screen |
 | muuuuu.org | `https://muuuuu.org/feed` → 200 feed | JP + overseas sites, richly tagged |
 | One Page Love | `https://onepagelove.com/feed` → 200 feed | one-page sites, curated by hand |
 | SaaS Landing Page | `https://saaslandingpage.com/feed/` → 200 feed | B2B SaaS landing pages |
@@ -33,27 +38,20 @@ UX axis: `goodui.org` (patterns with A/B evidence), `lawsofux.com` (principles),
 
 `io3000.com/feed` alternated between a feed and an empty body across two probes minutes apart. It sits here rather than in tier A until it proves stable.
 
-## Tier B-script - reachable only through this skill's own fetch
+## Tier C - content still does not arrive
 
-`land-book.com` and `lapa.ninja` answer `scripts/sources.py` with their real pages (330 KB and 353 KB of gallery HTML), while curl with the same user-agent gets 403, WebFetch gets 403, and a driven Chrome is served a Cloudflare Turnstile checkbox. They are not out of reach; they are out of reach of the default tool. Do not describe them as walled, and do not claim to have read one through WebFetch.
-
-land-book carries the strongest filtering in the field, so this row matters more than its size suggests.
-
-## Tier C - content not reachable, whatever the status says
-
-| Source | What the probe returns | Why it is still unusable |
+| Source | What the probe returns | Why it is unusable, and what is reachable instead |
 | --- | --- | --- |
-| mobbin.com | 200 html | the browsing app is behind a login |
-| pageflows.com | 200 html | paid, login |
-| refero.design | 200 shell | 4.5 KB JS shell, no content in the HTML |
+| mobbin.com | 200 html | the browsing app is behind a login; `sitemap.xml` (460 KB) enumerates its pages, and its robots.txt disallows GPTBot by name while allowing everything else |
+| refero.design | 200 shell | 4.5 KB JS shell; sitemap, feed and rss all return the same shell |
 | screensdesign.com | 200 html | 9 KB shell |
 | uisources.com | 200 html | serves the same 9 KB ScreensDesign page; one product, two names |
-| uxarchive.com | 403 | refused outright |
+| uxarchive.com | 403 | refuses every path tried, including robots.txt |
 | siteinspire.com | 404 | its RSS path is gone |
 
-A 200 in this table means the request succeeded, not that the content arrived. That is why `probe` classifies the body rather than trusting the status: a Cloudflare interstitial and a login shell both answer 200, and reading either as reachable is the one mistake this table exists to prevent.
+A 200 here means the request succeeded, not that the content arrived. That is why `probe` classifies the body rather than trusting the status: a challenge page and a login shell both answer 200, and reading either as reachable is the mistake this table exists to prevent.
 
-The whole "real product screens and flows" layer of UX research sits here (mobbin, refero, pageflows, uxarchive, screensdesign). The UX axis therefore stands on principles, annotated case studies, Are.na's app-UI channels, and the owner's own hand-offs. It does not stand on a screen gallery, because there is not one this skill can open.
+The UX axis no longer stands on principles alone: pageflows publishes its flow pages as a feed, which is the screen-by-screen layer this skill once recorded as entirely out of reach. mobbin and uxarchive remain closed, so a specific product's screens may still be unavailable; principles, annotated case studies, Are.na's app-UI channels and the owner's hand-offs cover the rest.
 
 ## No API at all
 

@@ -29,11 +29,14 @@ ARENA = "https://api.are.na/v2"
 
 # name -> (url, what it is). Tier A only; tier B is reached with WebSearch, not here.
 FEEDS = {
+    "landbook": ("https://land-book.com/feed", "the strongest filtering in the field"),
+    "lapa": ("https://www.lapa.ninja/rss.xml", "large landing-page gallery"),
     "muuuuu": ("https://muuuuu.org/feed", "JP + overseas, tagged"),
     "onepagelove": ("https://onepagelove.com/feed", "one-page sites"),
     "saaslandingpage": ("https://saaslandingpage.com/feed/", "B2B SaaS landing pages"),
     "minimal": ("https://minimal.gallery/feed/", "minimal end"),
     "sankou": ("https://sankoudesign.com/feed/", "JP sites"),
+    "pageflows": ("https://pageflows.com/feed", "UX: real product flows, screen by screen"),
     "nngroup": ("https://www.nngroup.com/feed/rss/", "UX principles"),
 }
 
@@ -45,18 +48,15 @@ RECORDED = [
     ("arena.contents", ARENA + "/channels/web-landing-page-9yf71fgk5lu/contents?per=1", "200 json"),
     ("arena.v3", "https://api.are.na/v3/search?q=test", "401"),
 ] + [(f"feed.{n}", u, "200 feed") for n, (u, _) in FEEDS.items()] + [
-    # Every row reference/sources.md calls hard to reach, so `probe` covers that table rather
-    # than a sample of it. A wall that drops is the most valuable change this table can report,
-    # and two of these turned out never to have been walled against this fetch at all.
-    ("hard.land-book", "https://land-book.com/", "200 html"),
-    ("hard.lapa", "https://www.lapa.ninja/", "200 html"),
-    ("hard.mobbin", "https://mobbin.com/", "200 html"),
-    ("hard.refero", "https://refero.design/", "200 shell"),
-    ("hard.pageflows", "https://pageflows.com/", "200 html"),
-    ("hard.uxarchive", "https://uxarchive.com/", "403"),
-    ("hard.screensdesign", "https://screensdesign.com/", "200 html"),
-    ("hard.uisources", "https://uisources.com/", "200 html"),
-    ("hard.siteinspire", "https://www.siteinspire.com/websites.rss", "404"),
+    # Rows once recorded as walled. Ask a site's own machine-readable surface before concluding
+    # anything about reachability: three of these publish a feed, and the sitemaps enumerate what
+    # the HTML index would have shown.
+    ("open.mobbin-sitemap", "https://mobbin.com/sitemap.xml", "200 feed"),
+    ("open.refero", "https://refero.design/", "200 shell"),
+    ("open.uxarchive", "https://uxarchive.com/", "403"),
+    ("open.screensdesign", "https://screensdesign.com/", "200 html"),
+    ("open.uisources", "https://uisources.com/", "200 html"),
+    ("open.siteinspire", "https://www.siteinspire.com/websites.rss", "404"),
 ]
 
 

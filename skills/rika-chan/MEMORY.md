@@ -126,6 +126,11 @@
 
 - auto mode の classifier は `git push origin --delete <branch>` と `skillctl.py validate --all` を止めることがある。前者は surface へ落とす(merged 確認の sha を添える)。後者は owner に実行を頼む一行を返りに載せる ── 再試行や bash 迂回で押さない。
 
+## 到達不能と書く前に
+
+- サイトを「取れない」と判定する前に、そのサイト自身の機械可読面を訊く: `/robots.txt`・`/sitemap.xml`・`/feed`・`/rss.xml`。2026-07-31 design-seek で、HTML のトップを3つの道具(curl・WebFetch・自動 Chrome)で叩いて全部弾かれたのを根拠に land-book / lapa.ninja / pageflows を「壁」と断定したが、3つとも feed を公開していた(50件 / 100件 / 20件)。land-book の robots.txt は `ClaudeBot` `Claude-User` を名指しで歓迎し「content is crawlable」と書いてあった ── 壁どころか読んでくれと書いてある側を、壁と記録していた。
+- 到達性はサイト単体の性質ではなく「サイト × 取得手段」の組の性質。同じ land-book が urllib には実ページ、curl と WebFetch には 403、自動 Chrome には Turnstile を返す。判定を書く時は必ずどの手で叩いたかを併記する。
+
 ## 出自を仮定しない
 
 - `~/.claude` 直下のファイルは owner の物とは限らない。gitignore が root 直下を全部落とすので履歴が無く、出自を問う手がかりが面に無い。2026-07-15、`statusline.py` と `agent-quota.py` を owner の物と仮定して ADR を書き畳んだが、実体は `yzhao062/anywhere-agents` の Apache-2.0 コードだった(upstream 134行中128行が逐語)。

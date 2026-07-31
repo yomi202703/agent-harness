@@ -24,6 +24,8 @@ Every path below is written against `$ROOT`. Shell state does not survive betwee
 
 Say what you actually read. A source you did not open is not a source you searched, and a measurement you did not take is not a measurement. Write 見えず for anything that did not load, was refused, or was too heavy to render: a guessed number feeds a brief that looks equally confident either way.
 
+Before calling any source unreachable, ask its own machine-readable surfaces: `/robots.txt`, `/sitemap.xml`, `/feed`, `/rss.xml`. A front page that refuses every fetcher usually sits beside a feed that refuses none, and robots.txt states what the site wants read. Reachability is a property of the pairing, not of the site.
+
 [`reference/sources.md`](reference/sources.md) holds the source table, the tiers, and what each fetcher can and cannot reach. Open it at step 3, and update it whenever `probe` disagrees with it.
 
 ## Step 1 - settle the job before searching
@@ -50,9 +52,10 @@ Hits join the candidate sheet labelled `ledger`. Zero hits, or no such directory
 
 Tier A, machine-readable, stdlib only, no key:
 
-    python3 "$ROOT/scripts/sources.py" arena "landing page"    # Are.na channels -> live site URLs
-    python3 "$ROOT/scripts/sources.py" feed muuuuu --limit 20  # tagged JP + overseas sites
-    python3 "$ROOT/scripts/sources.py" feed all --limit 10     # every tier-A feed at once
+    python3 "$ROOT/scripts/sources.py" arena "landing page"     # Are.na channels -> live site URLs
+    python3 "$ROOT/scripts/sources.py" feed landbook --limit 20 # the strongest filtering here
+    python3 "$ROOT/scripts/sources.py" feed pageflows           # UX: real flows, screen by screen
+    python3 "$ROOT/scripts/sources.py" feed all --limit 10      # every tier-A feed at once
 
 Query Are.na with a broad noun (`landing page`, `onboarding`, `editorial`, `portfolio`), not the whole brief: it matches channel titles, so `saas landing page` finds nothing while `landing page` finds a 254-block channel. Records carry `kind`: `site` can be opened at step 5, `image` cannot, and an image is still a real reference on the UX axis as long as you say which it is.
 
@@ -64,9 +67,7 @@ Tier B, web search scoped to the galleries listed in `reference/sources.md`:
 
     WebSearch: <terms> site:goodui.org OR site:lawsofux.com OR site:baymard.com
 
-Two galleries answer only this skill's own fetch and refuse WebFetch. Reach them through the script, and never claim to have read one any other way:
-
-    python3 -c "import urllib.request as u;print(u.urlopen(u.Request('https://land-book.com/',headers={'User-Agent':'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0 Safari/537.36'}),timeout=20).read().decode('utf-8','replace'))" | head -c 4000
+Some galleries refuse WebFetch while answering the script; land-book is one. Reach those through `feed`, and never claim to have read one through a tool that was refused.
 
 Tier C holds sources whose content does not arrive whatever the status says. Do not search them. They join a run only when the owner opens one and pastes a URL, which enters at step 5.
 
