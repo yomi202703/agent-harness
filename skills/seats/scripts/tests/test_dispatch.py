@@ -90,8 +90,12 @@ def test_opus_seat_is_routed_to_the_opus_runner(tmp_path):
 
 
 def test_default_router_picks_by_runtime():
-    assert dispatch.default_runner_for(SEATS["refuter"]).__name__ == "run_opus_worker"
-    assert dispatch.default_runner_for(SEATS["enumerate"]).__name__ == "run_worker"
+    """Route by identity of the launcher, not by name string (D1 / item 12)."""
+    import grok
+    import opus
+
+    assert dispatch.default_runner_for(SEATS["refuter"]) is opus.run_opus_worker
+    assert dispatch.default_runner_for(SEATS["enumerate"]) is grok.run_grok_worker
 
 
 def test_findings_schema_allows_an_empty_result():
@@ -565,6 +569,8 @@ def test_main_exits_nonzero_when_a_seat_died(tmp_path, monkeypatch, capsys):
 
 def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
     """run(..., runner_for=None) must call the real default router (D10)."""
+    import grok
+
     seen = []
 
     def fake_opus(prompt, schema, label, **kw):
@@ -576,7 +582,7 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
         return FakeResult(True, {"findings": []}, None, label)
 
     monkeypatch.setattr(dispatch.opus, "run_opus_worker", fake_opus)
-    monkeypatch.setattr(dispatch, "run_worker", fake_grok)
+    monkeypatch.setattr(dispatch.grok, "run_grok_worker", fake_grok)
 
     rows = dispatch.run(
         [(SEATS["refuter"], "b1"), (SEATS["enumerate"], "b2")],
@@ -588,3 +594,157 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
     assert ("opus", "seats:refuter") in seen
     assert ("grok", "seats:enumerate") in seen
     assert len(seen) == 2
+
+
+# --- final-review fix: D2 findings shape floor -----------------------------
+
+
+def _good_finding(**overrides):
+    base = {
+        "claim": "c",
+        "evidence": "e",
+        "confidence": 1,
+        "kind": "k",
+    }
+    base.update(overrides)
+    return base
+
+
+def test_findings_null_is_a_hole_naming_the_field(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": None}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert "findings" in rows[0]["error"].lower()
+
+
+def test_findings_string_is_a_hole_naming_the_field(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": "x"}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert "findings" in rows[0]["error"].lower()
+
+
+def test_findings_item_missing_required_keys_is_a_hole(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": [{"x": 1}]}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    err = rows[0]["error"].lower()
+    assert "0" in rows[0]["error"]  # first item index
+    assert any(f in err for f in ("claim", "evidence", "kind", "confidence"))
+
+
+def test_findings_item_empty_evidence_is_a_hole(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True,
+            {"findings": [_good_finding(evidence="")]},
+            None,
+            label,
+        )
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert "0" in rows[0]["error"]
+    assert "evidence" in rows[0]["error"].lower()
+
+
+def test_findings_empty_list_is_still_success(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert rows[0]["payload"] == {"findings": []}
+
+
+# --- final-review fix: D3 audit fields on the row --------------------------
+
+
+class RichResult(FakeResult):
+    def __init__(self, ok, payload, error, label, cost_usd=0.12,
+                 session_id="sess-xyz", invocations=2):
+        super().__init__(ok, payload, error, label)
+        self.cost_usd = cost_usd
+        self.session_id = session_id
+        self.invocations = invocations
+
+
+def test_success_row_carries_audit_fields(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: RichResult(
+            True, {"findings": []}, None, label,
+            cost_usd=0.12, session_id="sess-ok", invocations=3,
+        )
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert rows[0]["cost_usd"] == 0.12
+    assert rows[0]["session_id"] == "sess-ok"
+    assert rows[0]["invocations"] == 3
+
+
+def test_hole_row_carries_audit_fields(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: RichResult(
+            False, None, "exit 1: boom", label,
+            cost_usd=0.05, session_id="sess-fail", invocations=1,
+        )
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["cost_usd"] == 0.05
+    assert rows[0]["session_id"] == "sess-fail"
+    assert rows[0]["invocations"] == 1
+
+
+class BareResult:
+    """Launcher result with no cost_usd / session_id / invocations attrs."""
+
+    def __init__(self, ok, payload, error, label):
+        self.ok = ok
+        self.payload = payload
+        self.error = error
+        self.label = label
+
+
+def test_launcher_without_audit_attrs_is_not_a_hole(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: BareResult(
+            True, {"findings": []}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert "cost_usd" in rows[0]
+    assert "session_id" in rows[0]
+    assert "invocations" in rows[0]
+

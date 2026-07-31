@@ -1,0 +1,212 @@
+import json
+
+import pytest
+
+import grok
+
+VALID_SCHEMA = {
+    "type": "object",
+    "properties": {"a": {"type": "string"}},
+    "required": ["a"],
+}
+
+
+def test_command_carries_no_permission_mode():
+    cmd = grok.build_command("do it", VALID_SCHEMA)
+    assert "--permission-mode" not in cmd
+    cmd_tools = grok.build_command("do it", VALID_SCHEMA, tools=["bash", "read"])
+    assert "--permission-mode" not in cmd_tools
+    joined = " ".join(str(part) for part in cmd + cmd_tools).lower()
+    assert "permission-mode" not in joined
+    assert "permission_mode" not in joined
+
+
+def test_command_pins_model_and_effort():
+    cmd = grok.build_command("do it", VALID_SCHEMA)
+    assert cmd[0] == "grok"
+    assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.5"
+    assert "--effort" in cmd and cmd[cmd.index("--effort") + 1] == "high"
+    assert "--json-schema" in cmd
+    assert json.loads(cmd[cmd.index("--json-schema") + 1]) == VALID_SCHEMA
+
+
+def test_command_tools_when_given_and_absent_when_not():
+    without = grok.build_command("do it", VALID_SCHEMA)
+    assert "--tools" not in without
+
+    with_tools = grok.build_command(
+        "do it", VALID_SCHEMA, tools=["bash", "read_file"],
+    )
+    assert "--tools" in with_tools
+    assert with_tools[with_tools.index("--tools") + 1] == "bash,read_file"
+
+
+def test_success_returns_the_payload():
+    envelope = {
+        "structuredOutput": {"a": "yes"},
+        "sessionId": "s-1",
+        "total_cost_usd": 0.01,
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is True
+    assert res.payload == {"a": "yes"}
+    assert res.label == "enumerate"
+    assert res.session_id == "s-1"
+    assert res.cost_usd == 0.01
+    assert res.invocations == 1
+
+
+def test_non_zero_exit_is_a_failure_not_an_empty_finding():
+    def runner(cmd, timeout):
+        return 1, "", "boom"
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert res.payload is None
+    assert "boom" in res.error
+
+
+def test_unparseable_envelope_is_a_failure():
+    def runner(cmd, timeout):
+        return 0, "not json at all", ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert res.error
+    assert "unparseable" in res.error.lower() or "not json" in res.error.lower() or "payload" in res.error.lower()
+
+
+def test_non_object_payload_is_a_failure():
+    # structuredOutput present but not an object; text absent so extract yields None
+    # or we fail on not-an-object when a list sneaks in as bare object.
+    envelope = {"structuredOutput": [1, 2], "stopReason": "EndTurn"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert res.error
+
+
+def test_missing_required_key_is_a_failure():
+    envelope = {"structuredOutput": {"b": 1}, "sessionId": "s-1"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert "a" in res.error
+
+
+def test_null_required_key_is_a_failure():
+    envelope = {"structuredOutput": {"a": None}, "sessionId": "s-1"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert "a" in res.error
+
+
+def test_structured_output_error_is_a_failure_not_text_placeholder():
+    """Gate on structuredOutputError before extract_payload (cancelled run)."""
+    envelope = {
+        "structuredOutput": None,
+        "structuredOutputError": "model did not produce structured output",
+        "stopReason": "Cancelled",
+        "text": '{"a": "placeholder-from-text"}',
+        "sessionId": "s-cancel",
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert res.payload is None or res.payload == {}
+    assert "structuredOutputError" in res.error
+    assert "placeholder-from-text" not in (res.error or "")
+
+
+def test_runner_exception_becomes_a_failure_result():
+    def runner(cmd, timeout):
+        raise TimeoutError("too slow")
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "enumerate", runner=runner)
+    assert res.ok is False
+    assert "TimeoutError" in res.error
+
+
+def test_schema_without_required_raises_before_runner():
+    called = []
+
+    def runner(cmd, timeout):
+        called.append(True)
+        return 0, "{}", ""
+
+    with pytest.raises(ValueError, match="required"):
+        grok.run_grok_worker(
+            "p", {"type": "object"}, "enumerate", runner=runner,
+        )
+    assert called == [], "runner must not be invoked for a malformed schema"
+
+
+def test_schema_with_empty_required_raises():
+    with pytest.raises(ValueError, match="required"):
+        grok.run_grok_worker(
+            "p", {"type": "object", "required": []}, "enumerate",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+def test_schema_none_raises_value_error_not_attribute_error():
+    with pytest.raises(ValueError):
+        grok.run_grok_worker(
+            "p", None, "enumerate",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+def test_schema_list_raises_value_error_not_attribute_error():
+    with pytest.raises(ValueError):
+        grok.run_grok_worker(
+            "p", ["not", "a", "schema"], "enumerate",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+def test_no_resume_path_exists():
+    """No resume/continue in built argv; no public attribute names resume."""
+    cmd = grok.build_command("do it", VALID_SCHEMA)
+    joined = " ".join(str(part) for part in cmd).lower()
+    assert "resume" not in joined
+    assert "continue" not in joined
+    public = [name for name in dir(grok) if not name.startswith("_")]
+    for name in public:
+        assert "resume" not in name.lower(), (
+            f"public attribute {name!r} mentions resume"
+        )
+
+
+def test_run_grok_worker_forwards_tools_into_command():
+    seen = []
+
+    def runner(cmd, timeout):
+        seen.append(cmd)
+        envelope = {"structuredOutput": {"a": "ok"}}
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker(
+        "p", VALID_SCHEMA, "execute", tools=["bash"], runner=runner,
+    )
+    assert res.ok is True
+    assert "--tools" in seen[0]
+    assert seen[0][seen[0].index("--tools") + 1] == "bash"
+    assert "--permission-mode" not in seen[0]

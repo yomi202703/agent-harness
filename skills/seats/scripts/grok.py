@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Launch one grok worker and return its schema-constrained payload.
+
+seats drives grok for every seat except the refuter. This module exists so
+seats can launch grok without the --permission-mode flag that
+arena/scripts/worker.py hardcodes. That flag was measured harmful: under
+--permission-mode auto the CLI silently cancels shell commands while still
+exiting 0; under acceptEdits it silently cancels file creation the same way.
+grok's own config already carries permission_mode = "always-approve", and the
+flag was overriding it. Passing no permission-mode flag is correct
+(d-ah-20260731-015).
+
+arena is unaffected: its seats only read. seats is not: execute, repro and
+implement run commands or write files.
+
+There is no resume path. Two reasons:
+1. opus.py has none because resume recovers an interruption measured on grok,
+   not on every CLI, and a dead seat is a hole until that interruption is
+   measured here as something other than a hole.
+2. arena's resume injects a fixed finish instruction written in
+   search-methods vocabulary (queries, hit counts, capped searches) that
+   would fight this skill's findings schema. Separately, all 17 grok workers
+   driven during the seats build finished in their opening dispatch with zero
+   nudges, so the early-turn behaviour did not reproduce at these turn counts.
+A dead seat is a hole, never a resume and never an empty findings list.
+
+Schema shape is validated before any command is built or any runner is
+called. A schema without a non-empty required list of strings raises
+ValueError (caller programming error), not a WorkerResult.
+
+The payload floor is presence-and-not-null only: every name in
+schema["required"] must be a key of a dict payload whose value is not None.
+Wrong types still pass. There is no JSON Schema validator in the standard
+library.
+
+Envelope parsing reuses arena's measured extract_payload and the
+structuredOutputError gate: a cancelled run can leave structuredOutput null
+while a schema-shaped placeholder sits in text and would otherwise read as a
+worker that searched and found nothing (skills/arena/reference/grok-json.md).
+"""
+
+import json
+import subprocess
+import sys
+import os
+
+sys.path.insert(0, os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__)))),
+    "arena", "scripts",
+))
+
+# Import WorkerResult, schema gate, and measured envelope parsing from arena.
+# _validate_schema and _structured_output_error_message are private names;
+# importing them is still right. Those encode failures arena already paid for
+# (a schema that demands nothing; a cancelled run with a text placeholder).
+# Do not "clean up" these imports by re-copying the functions into this module.
+from worker import (  # noqa: E402
+    WorkerResult,
+    _validate_schema,
+    extract_payload,
+    _structured_output_error_message,
+    _parse_envelope,
+    _session_id_from_envelope,
+    _cost_from_envelope,
+)
+
+MODEL = "grok-4.5"
+EFFORT = "high"
+TIMEOUT = 900
+
+
+def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT):
+    """Build a grok -p command with no --permission-mode flag.
+
+    tools, when given, is a list of CLI tool names emitted as
+    --tools <comma-separated>. When tools is None the flag is omitted entirely
+    (grok --help: "Built-in tools to allow (comma-separated)").
+    """
+    _validate_schema(schema)
+    try:
+        schema_json = json.dumps(schema)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "schema must be JSON serialisable "
+            f"(argument 'schema'): {exc}"
+        ) from exc
+    cmd = [
+        "grok", "-p", prompt,
+        "-m", model,
+        "--effort", effort,
+        "--json-schema", schema_json,
+    ]
+    if tools is not None:
+        cmd.extend(["--tools", ",".join(tools)])
+    return cmd
+
+
+def _subprocess_runner(cmd, timeout):
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def _missing_required(payload, schema):
+    """Return missing required key names, or a not-an-object marker.
+
+    Presence-and-not-null floor only: a required key whose value is None
+    counts as missing. Wrong types still pass (no full JSON Schema check).
+    Arena's _missing_required_keys does not treat null as missing; this
+    module matches opus.py's floor because the seats failure discipline
+    names a null required key as a failure.
+    """
+    if not isinstance(payload, dict):
+        return ["(payload is not an object)"]
+    return [
+        name for name in schema["required"]
+        if name not in payload or payload[name] is None
+    ]
+
+
+def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
+                    runner=None):
+    # Validate schema before building or running: malformed schema is a
+    # programming error (ValueError), not a dead-seat WorkerResult.
+    runner = runner or _subprocess_runner
+    cmd = build_command(prompt, schema, tools=tools)
+    try:
+        code, stdout, stderr = runner(cmd, timeout)
+    except Exception as exc:
+        return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
+    if code != 0:
+        return WorkerResult(
+            False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
+        )
+    envelope = _parse_envelope(stdout)
+    session_id = _session_id_from_envelope(envelope)
+    cost = _cost_from_envelope(envelope)
+    if envelope is None:
+        snippet = (stdout or "").strip()[:400]
+        return WorkerResult(
+            False, None, f"unparseable envelope: {snippet}", label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+        )
+    # structuredOutputError is the CLI's statement that no schema-constrained
+    # output was produced. Looking in text would go behind the CLI's back
+    # (a cancelled run can leave a schema-shaped placeholder there). Gate
+    # before extract_payload and the required-keys floor.
+    so_error_msg = _structured_output_error_message(envelope)
+    if so_error_msg is not None:
+        return WorkerResult(
+            False, None, so_error_msg, label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+        )
+    env_error = envelope.get("error")
+    if isinstance(env_error, str) and env_error.strip():
+        return WorkerResult(
+            False, None, env_error, label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+        )
+    payload = extract_payload(stdout)
+    if payload is None:
+        snippet = (stdout or "").strip()[:400]
+        stop = envelope.get("stopReason")
+        if stop:
+            err = f"unparseable payload (stopReason={stop}): {snippet}"
+        else:
+            err = f"unparseable payload: {snippet}"
+        return WorkerResult(
+            False, None, err, label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+        )
+    missing = _missing_required(payload, schema)
+    if missing:
+        return WorkerResult(
+            False, None, f"missing required keys: {', '.join(missing)}", label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+        )
+    return WorkerResult(
+        True, payload, None, label,
+        cost_usd=cost, invocations=1, session_id=session_id,
+    )

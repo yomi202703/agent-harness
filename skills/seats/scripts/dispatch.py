@@ -4,11 +4,14 @@
 This module holds no rules about which seats may run: limits and permissions
 are plan.py's; which seat exists is catalog.py's. Here the judgments are that
 a seat is routed to the launcher its runtime names, that a success must carry
-a findings payload, and that a dead seat is written down as dead.
+a findings payload whose items have the shape FINDINGS_SCHEMA describes, and
+that a dead seat is written down as dead.
 
 A dead seat is a hole, never a retry and never an empty findings list. Both
 substitutions make a seat that never ran look like a seat that looked and
 found nothing, which is the exact reading the owner is trying to avoid.
+An empty findings list is a first-class answer (looked and found nothing);
+null or malformed findings are holes.
 
 main exits non-zero when any seat is a hole: a hole is a defect in the run
 that the operator must look at, and the whole skill exists to stop a hole
@@ -28,20 +31,21 @@ sys.path.insert(0, os.path.join(
 ))
 
 import catalog  # noqa: E402
+import grok  # noqa: E402
 import opus  # noqa: E402
 import plan  # noqa: E402
-from worker import run_worker  # noqa: E402
 
 # Default concurrency. SEATS_PARALLEL is resolved at run time (not import
 # time) so a bad value cannot make the module unimportable.
 DEFAULT_PARALLEL = 6
 PARALLEL_CAP = 64
-MAX_PARALLEL = DEFAULT_PARALLEL
 
 # Every seat returns this shape. `findings: []` is a first-class answer and
 # must stay cheap to give: a seat that cannot say "nothing here" invents
-# something instead. Only top-level required keys are enforced here; there is
-# no JSON Schema validator in the standard library.
+# something instead. The success floor in _payload_findings_error checks the
+# narrow shape this module needs (list of items with non-empty claim,
+# evidence, kind strings and an integer confidence). That is not general
+# JSON Schema validation; the standard library has none.
 FINDINGS_SCHEMA = {
     "type": "object",
     "properties": {
@@ -69,7 +73,7 @@ def default_runner_for(seat):
     if seat.runtime == "opus":
         return opus.run_opus_worker
     if seat.runtime == "grok":
-        return run_worker
+        return grok.run_grok_worker
     raise ValueError(
         f"seat {seat.id}: unknown runtime {seat.runtime!r} "
         f"(one of grok, opus)"
@@ -106,8 +110,22 @@ def _atomic_write(path, text):
     os.replace(tmp, path)
 
 
-def _dead_row(seat, path, error, written=False):
+def _audit_fields(res=None):
+    """Copy cost_usd, session_id, invocations from a launcher result.
+
+    getattr with defaults so a launcher that does not set them never becomes a
+    hole. Present on holes as well as successes so a finished run directory
+    can answer what a seat cost and which session it used.
+    """
     return {
+        "cost_usd": getattr(res, "cost_usd", None),
+        "session_id": getattr(res, "session_id", None),
+        "invocations": getattr(res, "invocations", None),
+    }
+
+
+def _dead_row(seat, path, error, written=False, res=None):
+    row = {
         "seat": seat.id,
         "runtime": seat.runtime,
         "permission": seat.permission,
@@ -117,6 +135,8 @@ def _dead_row(seat, path, error, written=False):
         "path": path,
         "written": written,
     }
+    row.update(_audit_fields(res))
+    return row
 
 
 def _write_row(path, row):
@@ -124,7 +144,14 @@ def _write_row(path, row):
 
 
 def _payload_findings_error(payload):
-    """Return an error string if payload is not a findings object, else None."""
+    """Return an error string if payload is not a findings object, else None.
+
+    The check is deliberately narrow: findings must be a list; each item must
+    carry claim, evidence and kind as non-empty strings and confidence as an
+    integer (bool is not an integer). This is the shape FINDINGS_SCHEMA
+    declares and this module actually requires - not general JSON Schema
+    validation. An empty list is a first-class success.
+    """
     if payload is None:
         return "success payload is None (required key 'findings' missing)"
     if not isinstance(payload, dict):
@@ -134,6 +161,35 @@ def _payload_findings_error(payload):
         )
     if "findings" not in payload:
         return "success payload lacks required key 'findings'"
+    findings = payload["findings"]
+    if not isinstance(findings, list):
+        return (
+            f"findings is {type(findings).__name__}, not a list"
+        )
+    for index, item in enumerate(findings):
+        if not isinstance(item, dict):
+            return (
+                f"findings[{index}]: expected object, "
+                f"got {type(item).__name__}"
+            )
+        for field in ("claim", "evidence", "kind"):
+            if field not in item:
+                return f"findings[{index}]: missing field {field!r}"
+            value = item[field]
+            if not isinstance(value, str) or value == "":
+                return (
+                    f"findings[{index}]: field {field!r} must be a "
+                    f"non-empty string, got {type(value).__name__}"
+                )
+        if "confidence" not in item:
+            return f"findings[{index}]: missing field 'confidence'"
+        conf = item["confidence"]
+        # bool is a subclass of int; reject it so True is not confidence 1.
+        if isinstance(conf, bool) or not isinstance(conf, int):
+            return (
+                f"findings[{index}]: field 'confidence' must be an "
+                f"integer, got {type(conf).__name__}"
+            )
     return None
 
 
@@ -205,7 +261,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 if res.ok:
                     floor = _payload_findings_error(res.payload)
                     if floor is not None:
-                        row = _dead_row(seat, path, floor)
+                        row = _dead_row(seat, path, floor, res=res)
                     else:
                         row = {
                             "seat": seat.id,
@@ -217,6 +273,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                             "path": path,
                             "written": False,
                         }
+                        row.update(_audit_fields(res))
                 else:
                     row = {
                         "seat": seat.id,
@@ -228,6 +285,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                         "path": path,
                         "written": False,
                     }
+                    row.update(_audit_fields(res))
                 _try_persist(path, row)
             except Exception as exc:
                 row = _dead_row(seat, path, f"{type(exc).__name__}: {exc}")
