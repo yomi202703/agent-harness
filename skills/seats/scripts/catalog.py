@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from dataclasses import dataclass
 
 GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build")
@@ -28,8 +29,14 @@ DEFAULT_PATH = os.path.join(
     "reference", "seats.md",
 )
 
+# Exact column-0 opener and the body up to a line that begins with ```.
+# Near-miss openers (indent, format prefix, trailing text) are rejected by
+# _reject_near_miss_openers rather than by counting.
 _FENCE = re.compile(r"^```seat[ \t]*\n(.*?)^```", re.M | re.S)
-_OPENER = re.compile(r"^```seat[ \t]*$", re.M)
+
+# Unicode categories treated as empty in a token or as ignorable prefix on an
+# opener line: space separators, line/paragraph separators, format, control.
+_EMPTY_CATS = frozenset(("Zs", "Zl", "Zp", "Cf", "Cc"))
 
 
 @dataclass(frozen=True)
@@ -43,16 +50,44 @@ class Seat:
 
 
 def _normalize(text):
-    """Drop a leading BOM and treat CRLF/CR as LF so the fence regex is stable."""
-    if text.startswith("\ufeff"):
+    # Strip every leading BOM. Normalise CRLF to LF only; do not rewrite bare CR.
+    # A bare CR inside a value must stay inside the value. CR-only (classic Mac)
+    # files then fail loudly, which is preferred over silently breaking a value:
+    # CRLF is the case that actually occurs, and nothing in this repo produces
+    # CR-only line endings. Do not "fix" bare-CR rewriting back in.
+    while text.startswith("\ufeff"):
         text = text[1:]
-    return text.replace("\r\n", "\n").replace("\r", "\n")
+    return text.replace("\r\n", "\n")
 
 
-def _fields(block):
-    """Return the key/value pairs in one seat fence, values unsplit."""
+def _is_empty_chars(s):
+    """True if s is empty or every character is whitespace/format/control."""
+    if not s:
+        return True
+    return all(unicodedata.category(ch) in _EMPTY_CATS for ch in s)
+
+
+def _lstrip_opener_prefix(line):
+    """Drop leading whitespace and format/control chars for opener detection."""
+    i = 0
+    while i < len(line) and unicodedata.category(line[i]) in _EMPTY_CATS:
+        i += 1
+    return line[i:]
+
+
+def _looks_like_seat_opener(line):
+    """True if the line starts with ```seat after ignorable leading characters."""
+    return _lstrip_opener_prefix(line).startswith("```seat")
+
+
+def _fields(block, index):
+    """Return the key/value pairs in one seat fence, values unsplit.
+
+    Split on LF only. str.splitlines() also breaks on bare CR, which would
+    treat a CR inside a value as a line boundary (see _normalize).
+    """
     out = {}
-    for line in block.splitlines():
+    for line in block.split("\n"):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -61,13 +96,20 @@ def _fields(block):
         key, _, value = line.partition(":")
         key = key.strip()
         if key in out:
-            raise ValueError(f"seat fence has repeated key {key!r}")
+            where = out.get("id") or f"fence #{index + 1}"
+            raise ValueError(f"seat {where}: repeated key {key!r}")
         out[key] = value.strip()
     return out
 
 
 def _split(value):
-    return tuple(p.strip() for p in value.split(",") if p.strip())
+    parts = []
+    for p in value.split(","):
+        token = p.strip()
+        if _is_empty_chars(token):
+            continue
+        parts.append(token)
+    return tuple(parts)
 
 
 def _seat_from_fields(rec, index):
@@ -75,7 +117,7 @@ def _seat_from_fields(rec, index):
     for key in REQUIRED:
         if key not in rec:
             raise ValueError(f"seat {where}: missing required key {key!r}")
-        if not rec[key].strip():
+        if _is_empty_chars(rec[key]):
             raise ValueError(f"seat {where}: key {key!r} is empty")
     if rec["group"] not in GROUPS:
         raise ValueError(
@@ -109,28 +151,52 @@ def _seat_from_fields(rec, index):
     )
 
 
+def _opener_line_numbers(text, matches):
+    """Line numbers (1-based) of the exact openers that produced each match."""
+    lines = set()
+    for m in matches:
+        lines.add(text.count("\n", 0, m.start()) + 1)
+    return lines
+
+
+def _reject_near_miss_openers(text, matched_opener_lines):
+    """Raise if any line looks like a seat opener but did not open a block.
+
+    Counting exact openers against matched fences cannot see a near-miss:
+    trailing text, a format-character prefix, or indentation make the line
+    invisible to both counters, so a seat vanishes with no error. This walk
+    names the offending line so the author can find it.
+    """
+    # Split on LF only so a bare CR inside a value is not a line boundary.
+    for lineno, line in enumerate(text.split("\n"), 1):
+        if not _looks_like_seat_opener(line):
+            continue
+        if lineno not in matched_opener_lines:
+            raise ValueError(
+                f"line {lineno}: seat opener did not open a well-formed seat block"
+            )
+
+
 def parse(text):
     """Return the seats in catalogue text, in file order.
 
-    Normalises a leading UTF-8 BOM and CRLF/CR line endings before matching.
-    Raises ValueError naming the offending seat, or describing a fence
-    problem (unclosed fence, or a ```seat line consumed as a closer). Never
-    returns a partial list: a catalogue that half-parses would silently drop
-    a seat the caller asked for, which reads as "that seat found nothing".
-    An empty or prose-only text returns an empty list; a minimum seat count
-    is enforced by the check CLI, not here.
+    Normalises every leading UTF-8 BOM and CRLF to LF before matching. Bare CR
+    is not rewritten (it stays inside values). Raises ValueError naming the
+    offending seat, or naming the line of a fence problem: an unclosed fence,
+    a ```seat line used as a closer, or any near-miss opener (trailing text,
+    format-character prefix, indentation). Never returns a partial list: a
+    catalogue that half-parses would silently drop a seat the caller asked for,
+    which reads as "that seat found nothing". An empty or prose-only text
+    returns an empty list; load() rejects a file with no seats.
     """
     text = _normalize(text)
-    blocks = _FENCE.findall(text)
-    openers = _OPENER.findall(text)
-    if len(openers) != len(blocks):
-        raise ValueError(
-            "catalogue has an unclosed seat fence or a ```seat line used as a closer"
-        )
+    matches = list(_FENCE.finditer(text))
+    matched_openers = _opener_line_numbers(text, matches)
+    _reject_near_miss_openers(text, matched_openers)
     seats = []
     seen = {}
-    for index, block in enumerate(blocks):
-        seat = _seat_from_fields(_fields(block), index)
+    for index, match in enumerate(matches):
+        seat = _seat_from_fields(_fields(match.group(1), index), index)
         if seat.id in seen:
             raise ValueError(
                 f"seat {seat.id}: duplicate id (first at fence #{seen[seat.id] + 1})"
@@ -141,8 +207,17 @@ def parse(text):
 
 
 def load(path=DEFAULT_PATH):
+    """Read a catalogue file and return its seats.
+
+    A file is a catalogue; a catalogue with no seats is malformed, so this
+    raises ValueError rather than returning []. parse() stays pure over
+    arbitrary text and may return an empty list.
+    """
     with open(path, encoding="utf-8") as handle:
-        return parse(handle.read())
+        seats = parse(handle.read())
+    if not seats:
+        raise ValueError("no seats found")
+    return seats
 
 
 def main(argv=None):
@@ -161,9 +236,6 @@ def main(argv=None):
     if args.cmd == "list":
         print(json.dumps([s.__dict__ for s in seats], ensure_ascii=False, indent=1))
     else:
-        if not seats:
-            print("catalogue error: no seats found", file=sys.stderr)
-            return 1
         print(f"ok: {len(seats)} seats")
     return 0
 

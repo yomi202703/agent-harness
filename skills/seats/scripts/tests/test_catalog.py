@@ -125,11 +125,12 @@ def test_tools_of_only_commas_is_rejected():
 
 
 def test_unclosed_fence_is_rejected():
+    # GOOD has two closed seats; the third ```seat is the unclosed orphan.
     text = GOOD + "\n```seat\nid: orphan\ngroup: breadth\nruntime: grok\n"
+    orphan_line = [i for i, ln in enumerate(text.splitlines(), 1) if ln == "```seat"][-1]
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
-    msg = str(exc.value).lower()
-    assert "unclosed" in msg or "fence" in msg
+    assert f"line {orphan_line}" in str(exc.value)
 
 
 def test_seat_opener_used_as_closer_is_rejected():
@@ -149,10 +150,11 @@ tools: read
 withhold: w2
 ```
 """
+    # The second ```seat is consumed as a closer, so seat b never opens.
+    bad_line = [i for i, ln in enumerate(text.splitlines(), 1) if ln == "```seat"][1]
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
-    msg = str(exc.value).lower()
-    assert "unclosed" in msg or "fence" in msg
+    assert f"line {bad_line}" in str(exc.value)
 
 
 def test_crlf_parses_like_lf():
@@ -175,7 +177,119 @@ def test_repeated_key_in_one_fence_is_rejected():
     assert "withhold" in str(exc.value)
 
 
-def test_check_exits_1_when_catalogue_has_no_seats(tmp_path):
+def test_check_exits_1_when_catalogue_has_no_seats(tmp_path, capsys):
     path = tmp_path / "empty.md"
     path.write_text("just prose, no fences\n", encoding="utf-8")
     assert catalog.main(["check", "--path", str(path)]) == 1
+    err = capsys.readouterr().err
+    assert "no seats found" in err
+
+
+# --- fix pass 2: near-miss openers (D1) ---
+
+
+def test_opener_with_trailing_text_raises_with_line_number():
+    text = GOOD + "\n```seat please\nid: ghost\ngroup: breadth\nruntime: grok\npermission: read\ntools: read\nwithhold: w\n```\n"
+    bad_line = [i for i, ln in enumerate(text.splitlines(), 1) if "```seat please" in ln][0]
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert f"line {bad_line}" in str(exc.value)
+
+
+def test_opener_prefixed_with_zero_width_space_raises():
+    zwsp = "\u200b"
+    text = GOOD + f"\n{zwsp}```seat\nid: ghost\ngroup: breadth\nruntime: grok\npermission: read\ntools: read\nwithhold: w\n```\n"
+    bad_line = [i for i, ln in enumerate(text.splitlines(), 1) if "```seat" in ln and ln != "```seat"][-1]
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert f"line {bad_line}" in str(exc.value)
+
+
+def test_indented_opener_raises():
+    text = GOOD + "\n  ```seat\nid: ghost\ngroup: breadth\nruntime: grok\npermission: read\ntools: read\nwithhold: w\n```\n"
+    bad_line = [i for i, ln in enumerate(text.splitlines(), 1) if ln.startswith("  ```seat")][0]
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert f"line {bad_line}" in str(exc.value)
+
+
+# --- fix pass 2: format-only tokens (D2) ---
+
+
+def test_withhold_of_only_zero_width_space_is_rejected():
+    text = GOOD.replace("withhold: grok 席の推論過程", "withhold: \u200b")
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "refuter" in str(exc.value)
+    assert "withhold" in str(exc.value)
+
+
+def test_tools_of_only_zero_width_joiner_is_rejected():
+    text = GOOD.replace(
+        "tools: read, grep\nwithhold: grok 席の推論過程",
+        "tools: \u200d\nwithhold: grok 席の推論過程",
+    )
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "refuter" in str(exc.value)
+    assert "tools" in str(exc.value)
+
+
+# --- fix pass 2: zero-seat gate on load (D3) ---
+
+
+def test_load_prose_only_file_raises(tmp_path):
+    path = tmp_path / "prose.md"
+    path.write_text("just prose, no fences\n", encoding="utf-8")
+    with pytest.raises(ValueError) as exc:
+        catalog.load(path)
+    assert "no seats" in str(exc.value).lower()
+
+
+def test_list_exits_1_when_catalogue_has_no_seats(tmp_path):
+    path = tmp_path / "prose.md"
+    path.write_text("just prose, no fences\n", encoding="utf-8")
+    assert catalog.main(["list", "--path", str(path)]) == 1
+
+
+# --- fix pass 2: duplicate key names seat (D4) ---
+
+
+def test_duplicate_key_error_names_seat_id():
+    text = GOOD.replace(
+        "withhold: grok 席の推論過程",
+        "withhold: first-scope\nwithhold: second-scope",
+    )
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "refuter" in str(exc.value)
+    assert "withhold" in str(exc.value)
+
+
+# --- fix pass 2: CR and doubled BOM (D5) ---
+
+
+def test_bare_cr_inside_value_is_kept():
+    text = GOOD.replace(
+        "withhold: grok 席の推論過程",
+        "withhold: aa\rbb,cc",
+    )
+    seats = catalog.parse(text)
+    assert seats[1].id == "refuter"
+    assert seats[1].withhold == ("aa\rbb", "cc")
+
+
+def test_doubled_leading_bom_still_parses():
+    # Doubled BOM immediately before ```seat (stripping only one would hide it).
+    one = (
+        "```seat\n"
+        "id: enumerate\n"
+        "group: breadth\n"
+        "runtime: grok\n"
+        "permission: read\n"
+        "tools: read, grep\n"
+        "withhold: scope-a\n"
+        "```\n"
+    )
+    seats = catalog.parse("\ufeff\ufeff" + one)
+    assert [s.id for s in seats] == ["enumerate"]
