@@ -56,7 +56,7 @@ def is_git_repo(path="."):
 
 
 def _panel_sizes_text(sizes):
-    return " か ".join(str(n) for n in sizes)
+    return " or ".join(str(n) for n in sizes)
 
 
 def validate(picks, seats, in_git_worktree, cwds=None):
@@ -78,14 +78,14 @@ def validate(picks, seats, in_git_worktree, cwds=None):
         )
 
     if not picks:
-        raise PlanError("席が空です。最低1席を選んでください")
+        raise PlanError("No seats chosen. Pick at least one seat")
 
     seen_ids = set()
     for s in seats:
         if s.id in seen_ids:
             raise PlanError(
-                f"seats に id {s.id!r} が重複しています。"
-                "カタログ側の定義を直してください"
+                f"seats list has duplicate id {s.id!r}. "
+                "Fix the catalogue definition"
             )
         seen_ids.add(s.id)
 
@@ -95,7 +95,7 @@ def validate(picks, seats, in_git_worktree, cwds=None):
     if unknowns:
         named = ", ".join(repr(u) for u in unknowns)
         raise PlanError(
-            f"未知の席 {named}。カタログにあるのは: "
+            f"unknown seat {named}. Catalogue has: "
             f"{', '.join(sorted(by_id))}"
         )
 
@@ -119,16 +119,16 @@ def validate(picks, seats, in_git_worktree, cwds=None):
 
     if len(inspects) > MAX_INSPECT:
         errors.append(
-            f"検査席が {len(inspects)} 席。上限は {MAX_INSPECT} です"
+            f"inspection seats: {len(inspects)}. Cap is {MAX_INSPECT}"
         )
     if len(writes) > MAX_WRITE:
         errors.append(
-            f"書く席が {len(writes)} 席。上限は {MAX_WRITE} です"
+            f"writing seats: {len(writes)}. Cap is {MAX_WRITE}"
         )
     if writes and not in_git_worktree:
         errors.append(
-            "書く席は git repo でのみ選べます。worktree を切れないため、"
-            "readonly の席に置き換えてください"
+            "Writing seats may only be chosen in a git repo. Without a "
+            "worktree to cut, replace them with readonly seats"
         )
 
     counts = {}
@@ -142,14 +142,16 @@ def validate(picks, seats, in_git_worktree, cwds=None):
             if count not in REFUTER_PANEL_SIZES:
                 allowed = _panel_sizes_text(REFUTER_PANEL_SIZES)
                 errors.append(
-                    f"{seat_id} は {allowed} です({count} 席が選ばれました)。"
-                    "パネルは多数が成立し同点にならないサイズに限ります"
+                    f"{seat_id} must be {allowed} ({count} seats were chosen). "
+                    "Panel size is limited to sizes where a majority can form "
+                    "without a tie"
                 )
             continue
         if count > 1 and seat.permission != "write":
             errors.append(
-                f"席 {seat_id!r} を {count} 席複製できません。readonly の席は"
-                "複製しても同じ確率分布を引き直すだけです。席の種類を変えてください"
+                f"cannot duplicate seat {seat_id!r} to {count} copies. A "
+                "readonly seat only redraws the same probability distribution. "
+                "Change the seat type"
             )
 
     if resolved_cwds is not None:
@@ -158,26 +160,26 @@ def validate(picks, seats, in_git_worktree, cwds=None):
             if cwd is None:
                 if seat.permission == "write":
                     errors.append(
-                        f"席 {seat.id!r}: writing seat has no cwd and would "
+                        f"seat {seat.id!r}: writing seat has no cwd and would "
                         f"run in the main tree; cut a worktree and pass it"
                     )
                 continue
             if seat.permission != "write":
                 errors.append(
-                    f"席 {seat.id!r}: cwd is only for writing seats "
+                    f"seat {seat.id!r}: cwd is only for writing seats "
                     f"(inspection seats read the tree under review)"
                 )
                 continue
             if not is_git_repo(cwd):
                 errors.append(
-                    f"席 {seat.id!r}: cwd {cwd!r} is not a git worktree"
+                    f"seat {seat.id!r}: cwd {cwd!r} is not a git worktree"
                 )
                 continue
             # Two writing seats sharing one cwd is not a bake-off.
             owner = write_cwd_owners.get(cwd)
             if owner is not None:
                 errors.append(
-                    f"席 {seat.id!r} and {owner!r} share cwd {cwd!r}; "
+                    f"seat {seat.id!r} and {owner!r} share cwd {cwd!r}; "
                     f"each writing seat needs its own worktree"
                 )
             else:

@@ -99,13 +99,13 @@ def test_more_than_one_refuter_needs_the_odd_panel_size():
     assert len(got) == 3
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(["refuter"] * 2, SEATS, in_git_worktree=True)
-    assert "1 か 3" in str(exc.value)
+    assert "1 or 3" in str(exc.value)
 
 
 def test_empty_pick_list_is_rejected():
     with pytest.raises(plan.PlanError) as exc:
         plan.validate([], SEATS, in_git_worktree=True)
-    assert "空" in str(exc.value)
+    assert "No seats" in str(exc.value)
 
 
 # --- D1: git gate must be a genuine bool ------------------------------------
@@ -149,7 +149,7 @@ def test_refuter_times_thirteen_names_cap_and_panel():
     msg = str(exc.value)
     assert "12" in msg
     assert "refuter" in msg
-    assert "1 か 3" in msg or "1" in msg
+    assert "1 or 3" in msg or "1" in msg
 
 
 def test_four_writes_outside_worktree_names_cap_and_worktree():
@@ -167,8 +167,8 @@ def test_refuter_panel_of_four_and_five_refused_without_parity_claim():
         with pytest.raises(plan.PlanError) as exc:
             plan.validate(["refuter"] * n, SEATS, in_git_worktree=True)
         msg = str(exc.value)
-        assert "偶数" not in msg
-        assert "1 か 3" in msg or "1" in msg
+        assert "even" not in msg
+        assert "1 or 3" in msg or "1" in msg
 
 
 def test_panel_message_follows_refuter_panel_sizes(monkeypatch):
@@ -176,8 +176,8 @@ def test_panel_message_follows_refuter_panel_sizes(monkeypatch):
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(["refuter"] * 3, SEATS, in_git_worktree=True)
     msg = str(exc.value)
-    assert "1 か 5" in msg
-    assert "1 か 3" not in msg
+    assert "1 or 5" in msg
+    assert "1 or 3" not in msg
 
 
 def test_panel_of_one_is_governed_by_refuter_panel_sizes(monkeypatch):
@@ -239,7 +239,7 @@ def test_main_empty_picks_returns_plan_error(capsys):
     code = plan.main([])
     captured = capsys.readouterr()
     assert code == 1
-    assert "空" in captured.err
+    assert "No seats" in captured.err
     assert "plan error:" in captured.err
 
 
@@ -316,7 +316,7 @@ def test_two_writing_seats_sharing_one_cwd_are_refused(tmp_path):
             in_git_worktree=True, cwds=[shared, shared],
         )
     msg = str(exc.value)
-    assert "cwd" in msg.lower() or "worktree" in msg or "共有" in msg or "same" in msg or "share" in msg
+    assert "cwd" in msg.lower() or "worktree" in msg or "same" in msg or "share" in msg
 
 
 def test_mismatched_cwds_length_is_refused(tmp_path):
@@ -327,7 +327,7 @@ def test_mismatched_cwds_length_is_refused(tmp_path):
             in_git_worktree=True, cwds=[wt],
         )
     msg = str(exc.value)
-    assert "cwd" in msg.lower() or "length" in msg or "長" in msg or "2" in msg
+    assert "cwd" in msg.lower() or "length" in msg or "2" in msg
 
 
 def test_three_writing_seats_with_distinct_worktree_cwds_are_accepted(tmp_path):

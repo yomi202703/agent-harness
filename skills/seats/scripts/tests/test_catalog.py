@@ -3,7 +3,7 @@ import pytest
 import catalog
 
 GOOD = """
-### 列挙
+### Enumerate
 
 ```seat
 id: enumerate
@@ -11,10 +11,10 @@ group: breadth
 runtime: grok
 permission: read
 tools: read, grep
-withhold: 他席の存在と結果, main の当たり
+withhold: other seats' existence and results, main's hit
 ```
 
-全経路を数え上げる席。
+Seat that enumerates every path.
 
 ### refuter
 
@@ -24,10 +24,10 @@ group: independence
 runtime: opus
 permission: read
 tools: read, grep
-withhold: grok 席の推論過程
+withhold: the reasoning of the grok seats
 ```
 
-既定を refuted に置く席。
+Seat that places the default as refuted.
 """
 
 
@@ -39,7 +39,9 @@ def test_parse_returns_every_seat_in_order():
 def test_parse_splits_tools_and_withhold_into_tuples():
     seats = catalog.parse(GOOD)
     assert seats[0].tools == ("read", "grep")
-    assert seats[0].withhold == ("他席の存在と結果", "main の当たり")
+    assert seats[0].withhold == (
+        "other seats' existence and results", "main's hit",
+    )
 
 
 def test_parse_keeps_runtime_and_permission():
@@ -49,7 +51,7 @@ def test_parse_keeps_runtime_and_permission():
 
 
 def test_missing_withhold_is_rejected_by_seat_id():
-    text = GOOD.replace("withhold: grok 席の推論過程\n", "")
+    text = GOOD.replace("withhold: the reasoning of the grok seats\n", "")
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "refuter" in str(exc.value)
@@ -57,7 +59,7 @@ def test_missing_withhold_is_rejected_by_seat_id():
 
 
 def test_empty_withhold_is_rejected():
-    text = GOOD.replace("withhold: grok 席の推論過程", "withhold:")
+    text = GOOD.replace("withhold: the reasoning of the grok seats", "withhold:")
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "refuter" in str(exc.value)
@@ -84,15 +86,20 @@ def test_unknown_runtime_is_rejected():
 
 
 def test_unknown_permission_is_rejected():
-    text = GOOD.replace("permission: read\ntools: read, grep\nwithhold: grok",
-                        "permission: sudo\ntools: read, grep\nwithhold: grok")
+    # Target the refuter seat only (unique runtime: opus) so enumerate stays valid.
+    text = GOOD.replace(
+        "runtime: opus\npermission: read\ntools: read, grep\n"
+        "withhold: the reasoning of the grok seats",
+        "runtime: opus\npermission: sudo\ntools: read, grep\n"
+        "withhold: the reasoning of the grok seats",
+    )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "sudo" in str(exc.value)
 
 
 def test_prose_outside_fences_is_ignored():
-    seats = catalog.parse("前置き\n\n" + GOOD + "\n\nあとがき\n")
+    seats = catalog.parse("preface\n\n" + GOOD + "\n\nafterword\n")
     assert len(seats) == 2
 
 
@@ -108,7 +115,9 @@ def test_shipped_catalogue_parses_and_covers_every_group():
 
 
 def test_withhold_of_only_commas_and_whitespace_is_rejected():
-    text = GOOD.replace("withhold: grok 席の推論過程", "withhold: , , ,")
+    text = GOOD.replace(
+        "withhold: the reasoning of the grok seats", "withhold: , , ,",
+    )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "refuter" in str(exc.value)
@@ -116,8 +125,10 @@ def test_withhold_of_only_commas_and_whitespace_is_rejected():
 
 
 def test_tools_of_only_commas_is_rejected():
-    text = GOOD.replace("tools: read, grep\nwithhold: grok 席の推論過程",
-                        "tools: ,,,\nwithhold: grok 席の推論過程")
+    text = GOOD.replace(
+        "tools: read, grep\nwithhold: the reasoning of the grok seats",
+        "tools: ,,,\nwithhold: the reasoning of the grok seats",
+    )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "refuter" in str(exc.value)
@@ -169,7 +180,7 @@ def test_leading_bom_does_not_prevent_parsing():
 
 def test_repeated_key_in_one_fence_is_rejected():
     text = GOOD.replace(
-        "withhold: grok 席の推論過程",
+        "withhold: the reasoning of the grok seats",
         "withhold: first-scope\nwithhold: second-scope",
     )
     with pytest.raises(ValueError) as exc:
@@ -217,7 +228,9 @@ def test_indented_opener_raises():
 
 
 def test_withhold_of_only_zero_width_space_is_rejected():
-    text = GOOD.replace("withhold: grok 席の推論過程", "withhold: \u200b")
+    text = GOOD.replace(
+        "withhold: the reasoning of the grok seats", "withhold: \u200b",
+    )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
     assert "refuter" in str(exc.value)
@@ -226,8 +239,8 @@ def test_withhold_of_only_zero_width_space_is_rejected():
 
 def test_tools_of_only_zero_width_joiner_is_rejected():
     text = GOOD.replace(
-        "tools: read, grep\nwithhold: grok 席の推論過程",
-        "tools: \u200d\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nwithhold: the reasoning of the grok seats",
+        "tools: \u200d\nwithhold: the reasoning of the grok seats",
     )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
@@ -257,7 +270,7 @@ def test_list_exits_1_when_catalogue_has_no_seats(tmp_path):
 
 def test_duplicate_key_error_names_seat_id():
     text = GOOD.replace(
-        "withhold: grok 席の推論過程",
+        "withhold: the reasoning of the grok seats",
         "withhold: first-scope\nwithhold: second-scope",
     )
     with pytest.raises(ValueError) as exc:
@@ -271,7 +284,7 @@ def test_duplicate_key_error_names_seat_id():
 
 def test_bare_cr_inside_value_is_kept():
     text = GOOD.replace(
-        "withhold: grok 席の推論過程",
+        "withhold: the reasoning of the grok seats",
         "withhold: aa\rbb,cc",
     )
     seats = catalog.parse(text)
@@ -353,8 +366,8 @@ def test_safe_seat_ids_still_parse():
 
 def test_tools_token_outside_vocabulary_raises_naming_seat_and_token():
     text = GOOD.replace(
-        "tools: read, grep\nwithhold: grok 席の推論過程",
-        "tools: read, bash\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nwithhold: the reasoning of the grok seats",
+        "tools: read, bash\nwithhold: the reasoning of the grok seats",
     )
     with pytest.raises(ValueError) as exc:
         catalog.parse(text)
@@ -386,15 +399,17 @@ def test_material_is_optional_and_defaults_to_empty_tuple():
 
 def test_material_parses_to_tuple_and_rejects_empty_after_split():
     text = GOOD.replace(
-        "tools: read, grep\nwithhold: grok 席の推論過程",
-        "tools: read, grep\nmaterial: scar-dict, findings\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nwithhold: the reasoning of the grok seats",
+        "tools: read, grep\nmaterial: scar-dict, findings\n"
+        "withhold: the reasoning of the grok seats",
     )
     seats = catalog.parse(text)
     assert seats[1].material == ("scar-dict", "findings")
 
     empty = GOOD.replace(
-        "tools: read, grep\nwithhold: grok 席の推論過程",
-        "tools: read, grep\nmaterial: , ,\nwithhold: grok 席の推論過程",
+        "tools: read, grep\nwithhold: the reasoning of the grok seats",
+        "tools: read, grep\nmaterial: , ,\n"
+        "withhold: the reasoning of the grok seats",
     )
     with pytest.raises(ValueError) as exc:
         catalog.parse(empty)

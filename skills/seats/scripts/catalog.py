@@ -60,7 +60,7 @@ class Seat:
     # What the seat is handed (findings, scar-dict, domain-pack, scratchpad).
     # Optional; absent means nothing extra. Never enforced by a launcher --
     # read by whoever writes the brief. No sentinel for "none": an absent key
-    # is the honest representation (same reason withhold lost its "なし").
+    # is the honest representation (same reason withhold lost its "none").
     material: tuple = ()
 
 
