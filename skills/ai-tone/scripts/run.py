@@ -2,6 +2,7 @@
 """手順1と2を 1 コマンドにまとめる。使うことを安くするためだけの層。
 
     run.py start <artifact> [--date YYYY-MM-DD]
+    run.py check <artifact> [--date YYYY-MM-DD]
 
 vault を作り、控えを取り、指摘を出すところまでを続けて走らせる。判断は何もせず、
 `extract` と `rules` をそのまま呼ぶ ── ここに規則も閾値も置かない。置くと、同じ
@@ -13,6 +14,11 @@ vault を作り、控えを取り、指摘を出すところまでを続けて�
 
 床を割った時は `rules` に進まない。取り出せていない本文がある状態の指摘 0 件は、
 綺麗なのか見ていないのか区別できない。
+
+`check` は既に作られている成果物に辞書を当てるだけの経路(2026-07-31 に owner の
+求めで追加)。控え(before.json)は作らず、既にあるものにも触らない ── 作成後の
+成果物は既に owner の手が入っている可能性があり、それを控えにすると「手直しの
+前」ではなくなる。証拠は採れない、指摘だけ出る、と分かる形で分けてある。
 """
 import argparse
 import subprocess
@@ -58,6 +64,47 @@ def cmd_start(args):
     return 0
 
 
+def next_check_path(vault):
+    """`check-1.json` から順に空いている名を返す。既存は上書きしない。
+
+    同じ成果物を直しながら何度も当てるのが `check` の使い方なので、上書きすると
+    前回何を指摘したかが消える。何回目で何が消えたかは、規則が効いたかどうかの
+    唯一の手掛かりである(対が採れない経路なので、3 列では追えない)。
+    """
+    n = 1
+    while (vault / ("check-%d.json" % n)).exists():
+        n += 1
+    return vault / ("check-%d.json" % n)
+
+
+def cmd_check(args):
+    """作成後の成果物に辞書を当てる。控えは作らないし、既存の控えも触らない。"""
+    artifact = Path(args.artifact).expanduser()
+    if not artifact.is_file():
+        print("そんな成果物は無い: %s" % artifact, file=sys.stderr)
+        return 2
+    vault = vault_for(artifact, args.date or date_cls.today().isoformat())
+    vault.mkdir(parents=True, exist_ok=True)
+    snap = next_check_path(vault)
+    print("vault    : %s" % vault)
+
+    rc = _call("extract.py", "run", str(artifact), "--out", str(snap))
+    if rc != 0:
+        print("取り出せなかったので指摘に進まない。", file=sys.stderr)
+        return rc
+
+    rc = _call("rules.py", "run", str(snap),
+               "--out", str(snap.with_suffix(".flags.json")))
+    if rc != 0:
+        return rc
+
+    print("\nこれは指摘だけの走行。対は採れない ── この成果物には手直しの前の"
+          "控えが無いため。")
+    print("owner の手直しを証拠として残すなら、直す前に `start` を走らせる。")
+    print("指摘を見て私が書き換えることはしない。直すのは owner。")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -65,6 +112,11 @@ def main():
     s.add_argument("artifact")
     s.add_argument("--date", default=None)
     s.set_defaults(func=cmd_start)
+
+    c = sub.add_parser("check", help="flag an artifact that already exists")
+    c.add_argument("artifact")
+    c.add_argument("--date", default=None)
+    c.set_defaults(func=cmd_check)
     args = ap.parse_args()
     return args.func(args)
 

@@ -41,6 +41,56 @@ def test_start_writes_both_intermediates(tmp_path, monkeypatch):
     assert (vault / "flags.json").exists()
 
 
+def test_check_flags_without_making_a_baseline(tmp_path, monkeypatch):
+    """作成後の経路。指摘は出るが、控え(before.json)は作らない。"""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    r = _run("check", str(FIXTURES / "sample.md"), "--date", "2026-07-30")
+    assert r.returncode == 0, r.stderr
+    vault = tmp_path / "research" / "ai-tone" / "sample-2026-07-30"
+    assert (vault / "check-1.json").exists()
+    assert (vault / "check-1.flags.json").exists()
+    assert not (vault / "before.json").exists()
+    assert "対は採れない" in r.stdout
+
+
+def test_check_does_not_touch_an_existing_capture(tmp_path, monkeypatch):
+    """既に控えがある成果物に当てても、控えと指摘は書き換わらない。
+
+    作成後の成果物には owner の手が入っている可能性がある。それで before を
+    上書きすると、控えが「手直しの前」でなくなり、対が嘘になる。
+    """
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert _run("start", str(FIXTURES / "sample.md"),
+                "--date", "2026-07-30").returncode == 0
+    vault = tmp_path / "research" / "ai-tone" / "sample-2026-07-30"
+    before = (vault / "before.json").read_text(encoding="utf-8")
+    flags = (vault / "flags.json").read_text(encoding="utf-8")
+
+    assert _run("check", str(FIXTURES / "sample.md"),
+                "--date", "2026-07-30").returncode == 0
+    assert (vault / "before.json").read_text(encoding="utf-8") == before
+    assert (vault / "flags.json").read_text(encoding="utf-8") == flags
+    assert (vault / "check-1.json").exists()
+
+
+def test_repeated_checks_do_not_overwrite_each_other(tmp_path, monkeypatch):
+    """直しながら何度も当てるのが check の使い方。前回の指摘を消さない。"""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for _ in range(2):
+        assert _run("check", str(FIXTURES / "sample.md"),
+                    "--date", "2026-07-30").returncode == 0
+    vault = tmp_path / "research" / "ai-tone" / "sample-2026-07-30"
+    assert (vault / "check-1.json").exists()
+    assert (vault / "check-2.json").exists()
+
+
+def test_check_stops_on_a_missing_artifact(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    r = _run("check", str(tmp_path / "nope.html"))
+    assert r.returncode == 2
+    assert not (tmp_path / "research" / "ai-tone").exists()
+
+
 def test_below_floor_stops_before_flagging(tmp_path, monkeypatch):
     """床を割ったら指摘に進まない。控えも指摘も残さない。
 
