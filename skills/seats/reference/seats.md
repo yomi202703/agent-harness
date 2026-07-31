@@ -6,7 +6,8 @@ withhold が空の席はカタログに入らない(`catalog.py` が弾く)。
 
 withhold は「この席に見せないもの」。全席に共通の既定として、他席の存在と結果、
 および main の当たり(どこが怪しいと思っているか)は見せない。席ごとの追加分だけを
-各 fence に書く。
+各 fence に書く。共通分の言い直しも「なし」も追加分ではない。そこに書けない席は
+席として立っていないので、カタログに入れない。
 
 ### 反証 (refuter)
 
@@ -31,11 +32,11 @@ group: breadth
 runtime: grok
 permission: read
 tools: read, grep
-withhold: なし(共通分のみ)
+withhold: 経路の優先度づけ, 是非の判断
 ```
 
 全経路・全分岐・全該当箇所を数え上げる席。
-網羅が仕事であり、優先度付けや是非の判断は scope に入らない。
+網羅が仕事であり、どれが重要かを渡すと数え上げが打ち切られるので渡さない。
 一覧(と数え落としの候補)を返せば仕事をしたことになる。
 
 ### 後方探索 (backward)
@@ -181,11 +182,11 @@ group: gap
 runtime: grok
 permission: read
 tools: findings
-withhold: main の当たり
+withhold: 各 finding の出所席
 ```
 
-既出 findings の集合に穴が無いかを見る席。
-main の当たりを渡すと、当たりの周辺だけを埋める作業に縮む。
+既出 findings の集合に穴が無いかを見る席。findings を読む唯一の席なので、
+どの席が出したかは伏せる。出所の重みではなく被覆だけで穴を見るため。
 欠けている軸・未カバーの区画を返せば仕事をしたことになる。
 
 ### 前提 (assumption)
