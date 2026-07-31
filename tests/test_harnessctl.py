@@ -126,6 +126,56 @@ events = []
         self.manager.install(replace=True, retire_legacy=True, dry_run=False)
         self.assertFalse(harnessctl.lexists(dest))
 
+    def test_retiring_a_relatively_written_link_is_not_a_collision(self):
+        # The managed record is written from the intended source, which is
+        # always absolute; a link put there by an earlier tool can be relative
+        # and still point at the same file. Comparing the two records verbatim
+        # called that a collision and refused the retirement, which is what
+        # blocked search-methods on 2026-07-31 (d-ah-20260731-001). 27 of the
+        # 61 live entries were in this state.
+        source = self.repo / "packages" / "solo" / "relative-hook"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        dest = self.home / ".local" / "bin" / "relative-hook"
+        entry = harnessctl.SurfaceEntry("solo/relative-hook", source, dest)
+
+        base = self.manager.entries()
+        self.manager.entries = lambda: [*base, entry]
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        self.assertEqual(os.readlink(dest), str(source))
+
+        relative = os.path.relpath(source, dest.parent)
+        dest.unlink()
+        dest.symlink_to(relative)
+        self.assertEqual(os.readlink(dest), relative)
+
+        self.manager.entries = lambda: list(base)
+        self.manager.install(replace=True, retire_legacy=True, dry_run=False)
+        self.assertFalse(harnessctl.lexists(dest))
+
+    def test_retiring_a_link_that_moved_is_still_a_collision(self):
+        # The companion: forgiving the spelling must not forgive a link that
+        # now points somewhere else, which is the case the guard exists for.
+        source = self.repo / "packages" / "solo" / "moved-hook"
+        source.parent.mkdir(parents=True, exist_ok=True)
+        source.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        dest = self.home / ".local" / "bin" / "moved-hook"
+        entry = harnessctl.SurfaceEntry("solo/moved-hook", source, dest)
+
+        base = self.manager.entries()
+        self.manager.entries = lambda: [*base, entry]
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+
+        elsewhere = self.repo / "packages" / "solo" / "someone-elses-hook"
+        elsewhere.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        dest.unlink()
+        dest.symlink_to(elsewhere)
+
+        self.manager.entries = lambda: list(base)
+        with self.assertRaises(harnessctl.SkillError):
+            self.manager.install(replace=True, retire_legacy=True, dry_run=False)
+        self.assertTrue(harnessctl.lexists(dest))
+
     def test_a_path_the_harness_never_managed_is_still_refused(self):
         # The companion to the test above: widening the roots to cover what was
         # managed before must not widen them to cover anything at all.

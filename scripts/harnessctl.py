@@ -22,7 +22,12 @@ from typing import Any
 
 import render_harness
 from skillctl import Manager, SkillError, expand_path, lexists
-from mutation_guard import atomic_write_json, fingerprint, mutation_lock
+from mutation_guard import (
+    atomic_write_json,
+    fingerprint,
+    fingerprints_agree,
+    mutation_lock,
+)
 
 
 GOOD_STATUSES = {"ok-link", "ok-copy", "ok-merge", "not-managed"}
@@ -447,7 +452,9 @@ class HarnessManager:
             path = Path(raw_path)
             if not self._managed_path_allowed(path, managed_roots):
                 raise SkillError(f"refusing unsafe managed retirement path: {path}")
-            if lexists(path) and fingerprint(path) != expected:
+            if lexists(path) and not fingerprints_agree(
+                path, fingerprint(path), expected
+            ):
                 raise SkillError(f"managed retirement collision: {path}")
             if lexists(path):
                 stale_paths.append(path)

@@ -43,6 +43,37 @@ def fingerprint(path: Path) -> dict[str, str]:
     return {"kind": "directory", "sha256": digest.hexdigest()}
 
 
+def fingerprints_agree(
+    path: Path, live: dict[str, str], expected: dict[str, str]
+) -> bool:
+    """Whether two fingerprints of `path` describe the same object.
+
+    A symlink's fingerprint records its target verbatim, so a link written
+    relative and a record written absolute disagree while naming the same file.
+    That is not a hypothetical: a managed-state record is written from the
+    intended source, which is always absolute, while a link put there by an
+    earlier tool or by hand can be relative, and every such pair reads as a
+    collision to a caller that compares the dicts.
+
+    The forgiveness is lexical on purpose. Only the spelling of a symlink target
+    is resolved, against the link's own directory; intermediate symlinks are not
+    followed, and files and directories keep comparing by digest, so a changed
+    byte is still a difference.
+    """
+    if live == expected:
+        return True
+    if live.get("kind") != "symlink" or expected.get("kind") != "symlink":
+        return False
+    base = os.path.dirname(os.path.abspath(path))
+
+    def resolved(target: str | None) -> str | None:
+        if target is None:
+            return None
+        return os.path.normpath(os.path.join(base, target))
+
+    return resolved(live.get("target")) == resolved(expected.get("target"))
+
+
 def atomic_write_json(path: Path, value: Any, *, mode: int | None = None) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.parent / f".{path.name}.write-{uuid.uuid4().hex[:8]}"
