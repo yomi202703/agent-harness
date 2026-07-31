@@ -1,19 +1,21 @@
 ---
 name: ai-tone
 description: >-
-  Capture what the owner rewrites in a Japanese deliverable and score the house dictionary
-  against those rewrites, so a prose detector can later be built from real corrections.
-  Runs at hand-off on anything a person will open and read: hallmark hands the prose layer
-  over at its Step 7, and markdown reports and work-report output arrive directly. It
-  captures and scores; it does not detect. Not for chat answers, and it never rewrites the
-  artifact itself.
+  Flag the Japanese prose of a deliverable with the house dictionary and record, per flag,
+  whether the owner will fix it or leave it, so the dictionary is pruned by the owner's own
+  verdicts. Runs at hand-off on anything a person will open and read: hallmark hands the
+  prose layer over at its Step 7, and markdown reports and work-report output arrive
+  directly. It flags and records verdicts; it never rewrites the artifact itself. Not for
+  chat answers.
 ---
 
 # ai-tone
 
-人に見せる成果物の日本語について、owner の手直しを捕獲し、house 辞書をそれで採点する。検出器は作らない。
+人に見せる成果物の日本語に house 辞書を当て、指摘 1 件ごとに owner の「直す / 直さない」を控える。辞書はその可否で剪定される。
 
-正解データは owner の手直しそのものである。他人が作った規則も使うが(2026-07-31 の裁定)、owner 由来とは `origin` で分けて数える。混ぜると、owner の手直しから育った規則が何件かが読めなくなる。
+正解データは owner の可否である。2026-07-31 に「owner の手直しそのもの」から変えた ── owner は after を確認しないし、直す理由を言葉にもしない。手直しを待つ設計では、3 日走らせて辞書に 1 件も入らなかった。owner がやるのは指摘 1 件につき「はい / いいえ」だけで、それ以上を要求しない。
+
+規則は 3 系統あり、`origin` で分けて数える(owner / external / type)。混ぜると、owner の可否で生き残った規則が何件かが読めなくなる。
 
 ## いつ走るか
 
@@ -73,28 +75,35 @@ loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだ�
 
 指摘は chat に要約だけ返し、実体はファイルに残す。chat だけに流すとセッション終了で消え、3 列の採点ができなくなる。
 
-### 3. owner が直す
+### 3. 指摘 1 件ごとに owner の可否を取る
 
-ここでは何もしない。owner の代わりに書き換えない。
+`flags.json` の該当行を owner に見せ、1 件につき「直す / 直さない」だけを受ける。理由は聞かない。owner は直す理由を言葉にしていないので、聞けば推測で埋まる。
 
-### 4. 渡す直前に突き合わせる
+- 直す   → その規則は生きている(hit)
+- 直さない → 規則を弱めるか外す(false_positive)。根拠を `_dev/decisions.md` に書く
+
+owner の代わりに成果物を書き換えない。可否を取るだけで、直すのは owner。
+
+可否を台帳に書く器はまだ無い(2026-07-31 の裁定の未実装部分、`_dev/decisions.md` 参照)。実装するまでは、可否は chat で受けてその場で `_dev/decisions.md` に残す。`score.py` は差分からしか 3 列を作れないので、可否だけの走行では走らせない。
+
+### 4. owner が実際に手を入れた時だけ、差分も採る
+
+owner が自分で書き換えた成果物が手元にある時に限り、旧来の対も採れる。既定の経路ではない ── owner は after を確認しないので、多くの走行でここは空振りする。
 
     python3 scripts/extract.py run <artifact> --out <vault>/after.json
     python3 scripts/pair.py run <vault>/before.json <vault>/after.json --out <vault>/pairs.json
     python3 scripts/score.py run --flags <vault>/flags.json --pairs <vault>/pairs.json \
         --artifact <artifact> --captured-at <YYYY-MM-DD> --coverage <被覆率>
 
+直したのが owner でない差分をここに通さない。main が書き換えた版を通すと、main の書き換えが owner の手直しとして台帳に入る。2026-07-31 の rationale.html がその状態で、53 組の changed は全て main のものだった。
+
 試し走行と実演では `--dry-run` を付ける。3 列は出るが辞書に書かない。辞書は証拠しか持たない ── 合成の対が入ると、後から証拠と区別できなくなる。2026-07-30 に実演の対が実際に `~/.claude/tone-dict/` へ入り、手で消した。`--dest` とは同時に指定できない。
 
-3 列が出る。
-
-- hit: その規則は生きている
-- false_positive: 規則を弱めるか外す。根拠を `_dev/decisions.md` に書く
-- miss: 新しい規則の種。辞書が育つのはここ
+miss(指摘できなかったのに直った文)が採れるのはこの経路だけである。可否だけの走行では hit と false_positive しか埋まらない。新しい型は owner からは出てこないので、私と外部が出し、owner は要る / 要らないで剪定する側に回る。
 
 ### 5. 仕分けを提案し、owner の承認を取る
 
-台帳の pair は全て `status: "pending"` で書かれる。読む agent が 1 件ずつ案を出す。
+手順4 を走らせた時だけ。台帳の pair は全て `status: "pending"` で書かれる。読む agent が 1 件ずつ案を出す。
 
 - kind: 文体 / 内容 / 事実
 - reason: なぜ直したかを owner の言葉で 1 行
@@ -107,7 +116,7 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
 ### 6. 採取不能な場合
 
-- 控えが無い: 差分は取れない。取れないと言って終わる。現物から手直しを推測しない。指摘だけなら `run.py check` で出せるが、それは辞書を当てただけで、証拠にはならない。
+- 控えが無い: 差分は取れない。取れないと言って終わる。現物から手直しを推測しない。指摘と可否は `run.py check` から採れる ── 既定の経路はこちらなので、控えが無いことは走行を止める理由にならない。
 - 構成ごと作り直された: `pair.py` の changed がほぼ空で added/removed が大量になる。この時は `score.py` を走らせず、`<vault>/uncapturable.json` に次の形だけを書いて終わる。辞書には何も置かない。空に近い台帳を辞書に置くと、採れなかったのか何も直されなかったのかが後から区別できなくなる。
 
       {
@@ -125,7 +134,7 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
 `~/.claude/tone-dict/`、成果物ごとに 1 ファイル。既存ファイルは上書きしない。成果物ごとに 1 ファイルにするのは「その資料の中では他の文は直さなかった」という文脈を保つため。
 
-- 入れるのは書き換わった対だけ。前後の文脈や資料全体は入れない。
+- 入れるのは書き換わった対だけ。前後の文脈や資料全体は入れない。可否の台帳はまだ形が決まっていない ── 手順3 が未実装なので、今この場所に入るのは手順4 を走らせた時の対だけである。
 - クライアント資料の実文が入る。git 追跡下に置かない。
 - 固有名詞は伏せない。伏せると型が見えなくなる。代わりに辞書を外に出さない。
 - 公開の前に leak-check を当てる。
@@ -168,19 +177,23 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 
 ## 検出器を作る段へ進む条件
 
-件数では決めない。新しく採った対が既存 entry から予測できる物ばかりになり、新しい型が 2 回続けて出なかった時点で飽和とみなす。
+件数では決めない。新しく出した指摘に対する owner の可否が、既存の可否から予測できる物ばかりになり、予測を外す判定が 2 回続けて出なかった時点で飽和とみなす。
 
 ## これが失敗だと分かる条件
 
-成果物を何本か通した後、採れた対が内容の修正ばかりで文体の修正が 1 件も無い場合。owner が感じている AI くささは文章の書き換えとして現れていない、ということなので、検出器の段に進まず、そう報告する。
+成果物を何本か通した後、owner が「直す」と言った指摘が 1 件も無い場合。62 規則が見ているものは owner の言う AI くささではない、ということなので、検出器の段に進まず、そう報告する。
+
+旧い失敗条件(採れた対が内容の修正ばかりで文体の修正が無い)は、手順4 を走らせた時だけ効く。owner が after を確認しない以上、この条件では失敗を検出できない ── 対そのものが発生しないので、いつまでも判定が出ないまま走り続ける。
 
 ## 触らない線
 
 - owner の代わりに成果物を書き換えない。指摘して終わる。
+- 可否のついていない指摘を、生きている規則の証拠として扱わない。
 - 承認されていない pair を辞書として使わない。
+- owner に理由を聞かない。可否だけを取る。
 - `origin="owner"` の規則を推測で足さない。owner の手直しから根拠が出た時だけ足し、根拠を `_dev/decisions.md` に書く。外部由来を足す時も出所(`source`)を必ず持たせる ── 出所を指せない規則は、false_positive が出ても上流に返せない。
 
-一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると owner の手直しが観測できなくなり、この skill の正解データが消える。
+一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると可否を取る相手が居なくなり、この skill の正解データが消える。
 
     NG: flags.json を見て `~/Downloads/報告書.md` の該当箇所を書き換え、直った版を渡す。
-    OK: flags.json の該当行を owner に見せ、owner が直した結果を after.json として控える。
+    OK: flags.json の該当行を owner に見せ、「直す / 直さない」だけを受けて控える。
