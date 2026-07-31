@@ -58,19 +58,19 @@ Fix. Tint toward your anchor hue. See agent-harness `skills/hallmark/references/
 
 ### Default-attractor sameness
 
-Two consecutive Hallmark outputs in the same project use the same macrostructure. The first emitted left-margin numbered labels + huge serif + asymmetric spans (Specimen); the second did exactly the same. The page looks redesigned only because copy changed.
+A page that lands on the same structural shape every time: left-margin numbered labels + huge serif + asymmetric spans, or hero → 3 features → CTA → footer, regardless of the brief. The page looks redesigned only because copy changed.
 
-Why it fails. Hallmark's whole point is that two pages for two briefs feel like *different sites*, not colour-swaps of one template. Repeating a macrostructure across outputs is the structural fingerprint of templating, which is the AI tell Hallmark exists to defeat.
+Why it fails. Hallmark's whole point is that two pages for two briefs feel like *different sites*, not colour-swaps of one template. Falling into one default shape is the structural fingerprint of templating, which is the AI tell Hallmark exists to defeat.
 
-Fix. Before writing code, look in the project's CSS for a `/* Hallmark · macrostructure: <name> · ... */` stamp. If one exists, your pick must be a different macrostructure - categorically different where possible (a serif-led editorial macrostructure paired with a sans-led grid one, not two editorial variants).
+Fix. Name the form from agent-harness `design/forms.md` for this brief's comprehension task, then build it with the axes in agent-harness `skills/hallmark/references/structure.md`. Do not default to one favourite shape. (Prior-run rotation is not required: `.hallmark/log.json` is memory, not a difference rule.)
 
 ### Specimen fall-through
 
-Producing the Specimen macrostructure (numbered left-margin labels like `01 — HELLO.` + huge serif display + asymmetric spans + hairline rules + typographic-only CTA + sometimes a hand-drawn SVG accent) when the brief did not explicitly request editorial / foundry / specimen energy. This is the single most-repeated Hallmark output, and it's the reason the skill felt like it had one shape.
+Producing the editorial specimen shape (numbered left-margin labels like `01 — HELLO.` + huge serif display + asymmetric spans + hairline rules + typographic-only CTA + sometimes a hand-drawn SVG accent) when the brief did not explicitly request editorial / foundry / specimen energy. This is the single most-repeated Hallmark default, and it's the reason the skill felt like it had one shape.
 
-Why it fails. Specimen is a beautiful pattern when the brief is editorial. Applied to a SaaS pricing page, a developer tool, an e-commerce site, or a personal app, it looks like the AI defaulted - because it did.
+Why it fails. That shape is beautiful when the brief is editorial. Applied to a SaaS pricing page, a developer tool, an e-commerce site, or a personal app, it looks like the AI defaulted - because it did.
 
-Fix. The Specimen macrostructure is not a default. Reach for Specimen only when the brief explicitly says "editorial", "specimen sheet", "type foundry", or names the Specimen theme.
+Fix. That shape is not a default. Reach for it only when the brief explicitly says "editorial", "specimen sheet", "type foundry", or otherwise asks for foundry / specimen energy.
 
 ### The AI nav
 
@@ -78,7 +78,7 @@ Wordmark hard-left, 4–5 inline text links (`Features · Pricing · Docs · Blo
 
 Why it fails. The shape is genre-blind: it lands the same on a wedding photographer's portfolio, a bakery, a B2B SaaS, and a manifesto. When the nav can't tell you what kind of site you're on, the page is templated.
 
-Fix. The genre routes you to one of N5–N9: Floating pill (modern-minimal / atmospheric), Newspaper masthead (editorial), Brutal slab (playful), Terminal command (CLI), Edge-aligned minimal (luxury / quiet). Reach for N1 *only* when the page genuinely has 2 destinations. State the rationale in a one-line comment.
+Fix. Design a nav that belongs to this brief and genre. Floating pill (modern-minimal / atmospheric), newspaper masthead (editorial), brutal slab (playful), terminal command (CLI), edge-aligned minimal (luxury / quiet) are honest alternatives when they fit - but invent the bar from the content, not from a code table. A wordmark + two links is fair only when the page genuinely has two destinations.
 
 ### The AI footer
 
@@ -86,7 +86,7 @@ Fix. The genre routes you to one of N5–N9: Floating pill (modern-minimal / atm
 
 Why it fails. Same as the AI nav - the shape is genre-blind. A bakery doesn't have a "Resources" column. An editorial page doesn't have a four-link "Legal". The footer should *close the page*, not catalogue its absent sitemap.
 
-Fix. Default to Ft1 Mast-headed, Ft2 Inline single line, Ft4 Dense colophon, Ft5 Statement, Ft6 Letter close, Ft7 Newsletter-first, or Ft8 Marquee scroll. Use Ft3 Index columns *only* on a genuine hub or docs root with a real sitemap - and even then, never with the social-icon row + tiny copyright tail.
+Fix. Close the page with a shape that fits: masthead band, single line, dense colophon, statement, letter close, newsletter-first, or marquee. Four index columns only on a genuine hub or docs root with a real sitemap - and even then, never with the social-icon row + tiny copyright tail.
 
 ### Aurora-blob background
 
@@ -148,7 +148,7 @@ Every section starts with an uppercase mono-cap eyebrow - `01 / EXAMPLES`, `02 /
 
 Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered. Used as decoration they erase the hierarchy they were meant to create; when every section is "chaptered," none of them are.
 
-Fix. Ship the page with zero eyebrows unless either (a) the user explicitly asked for chapter / step / section numbering, OR (b) the macrostructure is Long Document, Manifesto, or Catalogue numbered AND the content is genuinely ordinal (steps you must do in order, chapters that build, items in a deliberate sequence). Even then: cap at 1–2 per page.
+Fix. Ship the page with zero eyebrows unless either (a) the user explicitly asked for chapter / step / section numbering, OR (b) the form is a long document, manifesto, or numbered catalogue AND the content is genuinely ordinal (steps you must do in order, chapters that build, items in a deliberate sequence). Even then: cap at 1–2 per page.
 
 Hard ban: tag-left / header-right two-column section heads. Patterns like `01 · THE TOUR` in a narrow left column with the section title to its right (a.k.a. *hanging header*, *left-margin label*) are the single most reliable AI-templated tell for editorial-style SaaS pages. When an eyebrow IS used, the heading goes directly underneath it, in the same column - vertical stack only. Never a two-column section-head grid. Gate 54 enforces this.
 
@@ -212,7 +212,7 @@ A stat-led layout, comparison row, or proof bar carrying numbers the user never 
 
 Why it fails. Audiences read invented stats as fast as they read invented testimonials. A page that lies on its proof bar can't be trusted on its claims either, and the AI tell is unmistakable: every fabricated number reads "this was generated, not written".
 
-Fix. Three options, in order of preference: (1) replace the number with `—` and a labelled grey block ("metric to confirm" or "stat pending"); (2) ask the user for the real number and pause the run; (3) rebuild the section without the proof slot - a stat-led macrostructure with no real stats is the wrong macrostructure. The number-shaped hole is honest; the fabricated number is slop. *(Slop-test gate 46.)*
+Fix. Three options, in order of preference: (1) replace the number with `—` and a labelled grey block ("metric to confirm" or "stat pending"); (2) ask the user for the real number and pause the run; (3) rebuild the section without the proof slot - a stat-led form with no real stats is the wrong form. The number-shaped hole is honest; the fabricated number is slop. *(Slop-test gate 46.)*
 
 ### Generic emoji as feature icon
 
@@ -232,9 +232,9 @@ Fix. Use a real screenshot wrapped in `<figure>` (with a hairline border at most
 
 ### Mid-render token improvisation
 
-A theme is selected at the top of the run, but the artifact contains inline colour values (`#5b6cff`, `oklch(74% 0.18 245)`, `rgb(...)`) or `font-family` declarations that aren't drawn from the token block. Or: the artifact ships with the theme's token set *plus* one extra hex tucked into a hover state, a focus ring, or a single border. The model picked the theme, then drifted.
+The register supplies tokens at the top of the run, but the artifact contains inline colour values (`#5b6cff`, `oklch(74% 0.18 245)`, `rgb(...)`) or `font-family` declarations that aren't drawn from the token block. Or: the artifact ships with the token set *plus* one extra hex tucked into a hover state, a focus ring, or a single border. The model set the tokens, then drifted.
 
-Why it fails. Token discipline is the difference between a system and a freestyle. Once a theme is locked, every colour and every font in the file must reference a named token (`var(--color-accent)`, `font-family: var(--font-display)`). Inline values are how cohesion erodes - by the third edit pass, the page has eight colours instead of three, and the editorial restraint that made the theme work is gone. Audiences don't see the inline value, but they feel the looseness.
+Why it fails. Token discipline is the difference between a system and a freestyle. Once tokens are locked, every colour and every font in the file must reference a named token (`var(--color-accent)`, `font-family: var(--font-display)`). Inline values are how cohesion erodes - by the third edit pass, the page has eight colours instead of three, and the restraint that made the system work is gone. Audiences don't see the inline value, but they feel the looseness.
 
 Fix. Every colour and every font in the artifact must come through `var(--token-name)`. If you need a value that doesn't exist as a token, add it to the token block first (`--color-accent-warm: oklch(...)`) and then reference it. Inline OKLCH or one-off hex values mid-render are not allowed. *(Slop-test gate 48. See also agent-harness `skills/hallmark/SKILL.md` § Locked tokens.)*
 
@@ -252,7 +252,7 @@ Reaching for a LottieFiles community animation - the spinning logo, the checkmar
 
 Why it fails. Lottie pulls were an AI-tool shortcut throughout 2023–2024; the audience now reads them as one. The 50–500 KB JSON file plus the runtime cost is a tax on a job CSS does in zero bytes.
 
-Fix. Build it custom. Spinning logo → CSS `@keyframes rotate`. Checkmark → SVG `stroke-dasharray` animated. Loading dots → CSS `@property` + `animation-delay`. Lottie is Tier F in the enrichment hierarchy - last resort, only for genuinely articulated character motion.
+Fix. Build it custom. Spinning logo → CSS `@keyframes rotate`. Checkmark → SVG `stroke-dasharray` animated. Loading dots → CSS `@property` + `animation-delay`. Lottie is last resort, only for genuinely articulated character motion that hand-build cannot reach.
 
 ### Three.js for a still object
 
