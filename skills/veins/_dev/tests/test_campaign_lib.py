@@ -1,0 +1,73 @@
+# skills/veins/_dev/tests/test_campaign_lib.py
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from campaign_lib import (
+    DEFAULTS,
+    chunked,
+    is_dry_stop,
+    is_wave_dry,
+    merge_verdict_files,
+    safety_stop,
+)
+
+
+def test_defaults_match_spec():
+    assert DEFAULTS["DRY_WAVES"] == 3
+    assert DEFAULTS["YIELD_TAU"] == 0.05
+    assert DEFAULTS["ENQUEUE_EPS"] == 10
+    assert DEFAULTS["MAX_WAVES"] == 12
+    assert DEFAULTS["MAX_AUDITIONS_P2"] == 800
+    assert DEFAULTS["MAX_ROSTER"] == 400
+    assert DEFAULTS["BATCH_SIZE"] == 12
+    assert DEFAULTS["REPEAT_RESAMPLE"] == 4
+
+
+def test_is_wave_dry_both_conditions():
+    c = DEFAULTS
+    dry = {
+        "new_roster_count": 0,
+        "judged_count": 100,
+        "net_new_enqueued": 5,
+    }
+    assert is_wave_dry(dry, c) is True
+    wet = {
+        "new_roster_count": 10,
+        "judged_count": 100,
+        "net_new_enqueued": 50,
+    }
+    assert is_wave_dry(wet, c) is False
+
+
+def test_is_wave_dry_zero_judged_is_dry():
+    assert is_wave_dry(
+        {"new_roster_count": 0, "judged_count": 0, "net_new_enqueued": 0},
+        DEFAULTS,
+    )
+
+
+def test_is_dry_stop_needs_consecutive_waves():
+    assert is_dry_stop([True, True, True], DEFAULTS) is True
+    assert is_dry_stop([True, True, False], DEFAULTS) is False
+    assert is_dry_stop([True, True], DEFAULTS) is False
+
+
+def test_safety_stop_reasons():
+    c = DEFAULTS
+    assert safety_stop({"waves": 12, "auditions_p2": 0, "roster_count": 0}, c) == "max_waves"
+    assert safety_stop({"waves": 1, "auditions_p2": 800, "roster_count": 0}, c) == "max_auditions_p2"
+    assert safety_stop({"waves": 1, "auditions_p2": 0, "roster_count": 400}, c) == "max_roster"
+    assert safety_stop({"waves": 1, "auditions_p2": 0, "roster_count": 100}, c) is None
+
+
+def test_chunked_and_merge(tmp_path):
+    assert chunked([1, 2, 3, 4, 5], 2) == [[1, 2], [3, 4], [5]]
+    p1 = tmp_path / "a.json"
+    p2 = tmp_path / "b.json"
+    p1.write_text('[{"channel_id":"UCa","verdict":"pass","why":"x"}]', encoding="utf-8")
+    p2.write_text('[{"channel_id":"UCb","verdict":"reject","why":"y"}]', encoding="utf-8")
+    merged = merge_verdict_files([str(p1), str(p2)])
+    assert len(merged) == 2
+    assert {m["channel_id"] for m in merged} == {"UCa", "UCb"}
