@@ -779,13 +779,21 @@ def cmd_phase1_prep(args) -> int:
     # update state
     state["wave"] = wave
     state["phase"] = phase
-    # phase1_done only when nothing left to judge after prep (phase1 only)
+    # phase1_done only when nothing left to judge. Missing transcripts after a
+    # partial/rate-limited fetch are NOT done — candidates still need re-fetch.
     if phase == "phase1":
-        if not with_tx:
-            # no judgable inventory (all nosub or empty targets)
-            state["phase1_done"] = True
-        else:
+        if with_tx:
             state["phase1_done"] = False
+        else:
+            conn = db.connect()
+            db.init_db(conn)
+            try:
+                still_video = list_status_with_video(conn, "candidate")
+            finally:
+                conn.close()
+            # Done only if no candidate with a representative video remains,
+            # or all such targets were explicitly parked (opt-in).
+            state["phase1_done"] = len(still_video) == 0
     _save_state(run_id, state)
 
     event_type = "phase1_prep" if phase == "phase1" else "phase2_prep"
@@ -1481,7 +1489,9 @@ def cmd_run(args) -> int:
     max_p1 = int(getattr(args, "max_phase1_waves", None) or 50)
     skip_fetch = bool(getattr(args, "skip_fetch", False))
     skip_requeue = bool(getattr(args, "skip_requeue", False))
-    park_nosub = bool(getattr(args, "park_nosub", True))
+    # Default False: same safety as phase1-prep. Parking after a mid-queue
+    # 429 would permanently park untried candidates as no_captions_campaign.
+    park_nosub = bool(getattr(args, "park_nosub", False))
     dry_scripts = bool(getattr(args, "dry_scripts", False))
     template = getattr(args, "template", None)
 
@@ -1767,9 +1777,9 @@ def main() -> int:
         help="prep without requeue (tests)",
     )
     run_ap.add_argument(
-        "--no-park-nosub",
+        "--park-nosub",
         action="store_true",
-        help="do not park nosub during run prep (default: park)",
+        help="park nosub after prep (default: off; safe under partial 429 fetch)",
     )
     run_ap.add_argument(
         "--dry-scripts",
@@ -1807,9 +1817,9 @@ def main() -> int:
 
     args = ap.parse_args()
 
-    # Normalize park_nosub for run (default True unless --no-park-nosub)
+    # run: park_nosub is opt-in via --park-nosub (default False)
     if args.command == "run":
-        args.park_nosub = not bool(getattr(args, "no_park_nosub", False))
+        args.park_nosub = bool(getattr(args, "park_nosub", False))
 
     if args.command == "init":
         return cmd_init(args)

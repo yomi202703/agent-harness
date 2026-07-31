@@ -415,7 +415,8 @@ def test_cmd_phase1_prep_skip_fetch_default_no_park(tmp_path, monkeypatch):
         (tmp_path / "campaign" / "unit-p1b" / "state.json").read_text(encoding="utf-8")
     )
     assert state["wave"] == 2
-    assert state["phase1_done"] is True  # no with_tx left
+    # skip-fetch leaves candidates with video still pending re-fetch → not done
+    assert state["phase1_done"] is False
 
 
 def test_write_batches_from_targets(tmp_path, monkeypatch):
