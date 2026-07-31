@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<!--
+  gh-seek-logic.html - a dense technical explainer of the gh-seek pipeline.
+  Form: serial chain (design/forms.md entry 10), population encoded as container
+  width (visual-design.md, the scar-run finding: a connector plus a numeral does
+  not survive a glance; a real quantity in the container does).
+  Register: logic (design/registers.css). Skeleton: design/templates/explainer.html.
+  Grounded in the primary source, re-verified 2026-07-30 against
+  skills/gh-seek/SKILL.md, scripts/vet.py, scripts/sweep.py, scripts/report.py and
+  the ~/research/gh/agent-kit-methodology vault. Numbers are one named run's, not
+  constants of the skill.
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gh-seek logic view</title>
+<style>
+:root{
+  /* logic register - design/registers.css. Accent is teal so that STRUCTURE
+     (chain, stage borders, region labels) stays distinguishable from STATE
+     (ok / warn / danger), which house blue does not. */
+  --ink:#14181d; --muted:#545c66; --faint:#868d97;
+  --bg:#e4e8ec; --card:#f5f7f9; --line:#c6ccd4; --paper:#fff;
+  --panel:rgba(90,105,120,.09);
+  --accent:#0f766e; --accent-fill:#0d635c;
+  --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+  /* dropped rows are a CATEGORY, not a severity, so they get their own neutral
+     rather than borrowing --danger. Routed through a token like every other
+     colour on the page. */
+  --cut:#aab3bd;
+  --mono:ui-monospace,"SF Mono",Menlo,monospace;
+  /* type floor: information never below 12.5px and never on --faint.
+     --faint is reserved for structural cues (band labels). */
+}
+*{box-sizing:border-box}
+html,body{overflow-x:clip}
+body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+  color:var(--ink);background:var(--bg);font-size:15px;line-height:1.65;margin:0;
+  -webkit-font-smoothing:antialiased;
+  /* 2026-07-27 ledger line: default breaking splits Japanese words at the line end
+     at ~27%; auto-phrase picks phrase boundaries and drops it to ~2%. */
+  word-break:auto-phrase}
+.sheet{max-width:1360px;margin:32px auto 72px;background:var(--card);border:1px solid var(--line);
+  border-radius:14px;padding:44px 52px 52px;box-shadow:0 1px 2px rgba(18,24,40,.05)}
+.kicker{font-size:12.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 9px}
+h1{font-size:34px;letter-spacing:-.5px;line-height:1.24;margin:0 0 10px;font-weight:800;overflow-wrap:anywhere;min-width:0}
+.lead{font-size:15.5px;line-height:1.6;color:var(--muted);margin:0;max-width:940px}
+.lead b{color:var(--ink);font-weight:700}
+.band{font-size:12.5px;font-weight:700;color:var(--faint);margin:34px 0 12px}
+
+/* ---- register 1: the spine, at a glance ---------------------------------
+   Carries the one drawn border in the body so it wins against the detail. */
+.spine{display:grid;grid-template-columns:repeat(var(--n,8),minmax(0,1fr));gap:15px;position:relative;margin-bottom:6px}
+.node{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 11px 13px;position:relative;
+  cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.node .p{font-family:var(--mono);font-size:12.5px;font-weight:700;color:var(--accent)}
+.node .n{font-size:15px;font-weight:700;margin-top:2px;line-height:1.3}
+/* a filename must never split inside itself: `manifest.jso|n` is unreadable and
+   the default breaking will do it the moment the column is a pixel short. So
+   the spine carries ONE artifact per stage (the product that leaves it) and the
+   complete list lives in the table below. */
+.node .a{font-family:var(--mono);font-size:12.5px;color:var(--muted);margin-top:5px;line-height:1.4;
+  word-break:normal;overflow-wrap:normal}
+.node:not(:last-child)::after{content:"";position:absolute;top:50%;right:-13px;transform:translateY(-50%);
+  width:0;height:0;border-top:6px solid transparent;border-bottom:6px solid transparent;border-left:9px solid var(--accent)}
+.node.stop{background:var(--panel)}
+.node.stop .p{color:var(--ink)}
+.node.now{border-color:var(--accent);box-shadow:0 1px 3px rgba(18,24,40,.09)}
+.node.now .n{color:var(--accent)}
+.node:hover,.node:focus-visible{border-color:var(--accent);outline:none}
+.node:focus-visible{box-shadow:0 0 0 2px var(--accent)}
+
+/* ---- register 2: the population walk ------------------------------------
+   Width IS the count, on one shared scale anchored at the gross. Where the bar
+   is narrower than its own label the number sits outside it, so the encoding
+   stays linear rather than being floored to keep text inside. Dropped rows are
+   a CATEGORY, not a severity, so they take a neutral fill and never a state
+   colour (visual-design.md: a state colour on a structural category makes the
+   page read as a severity register). */
+.walk{background:var(--panel);border-radius:12px;padding:16px 20px 18px}
+.wr{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;align-items:center;padding:6px 0}
+.wl{font-size:12.5px;font-weight:700;line-height:1.4}
+.wl .s{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
+.wt{display:flex;align-items:center;gap:9px;min-width:0}
+.wbar{height:20px;border-radius:4px;background:var(--accent);flex:none}
+.wbar.cut{background:var(--cut)}
+.wn{font-family:var(--mono);font-size:13px;font-weight:700;color:var(--ink);white-space:nowrap}
+.wn .u{font-family:inherit;font-weight:400;font-size:12.5px;color:var(--muted);white-space:normal}
+/* the two vet rows are children of the union row. Indentation alone carries
+   that; a second drawn rule here would put borders at two levels. */
+.wsub{padding-left:20px}
+.wnote{font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:12px;max-width:900px}
+.wnote b{color:var(--ink);font-weight:700}
+/* prose between two structured regions is the wall, and scattered emphasis
+   turns the wall into speckle. The ledger's replacement is a short measure and
+   a real sub-head, so each reading gets its own key instead of a bold fragment
+   inside a paragraph. */
+.wread{margin-top:14px;background:var(--card);border-radius:11px;padding:13px 16px 15px;max-width:900px}
+.wrh{font-size:12.5px;font-weight:700;color:var(--accent);margin-bottom:8px}
+.wri{font-size:12.5px;color:var(--muted);line-height:1.6;padding:6px 0;border-bottom:1px dashed var(--line)}
+.wri:last-child{border-bottom:0;padding-bottom:0}
+.wrk{display:block;font-weight:700;color:var(--ink)}
+
+/* ---- register 3: one container per stage --------------------------------
+   Units are an ordered sequence. The rail plus the marker says so before
+   anything is read; the container itself stays quiet (fill and space, no
+   border) so it never competes with the spine. */
+.units{position:relative;padding-left:34px}
+.units::before{content:"";position:absolute;left:11px;top:14px;bottom:14px;width:2px;background:var(--line)}
+.unit{background:var(--panel);border:0;border-radius:12px;padding:16px 20px 18px;margin-bottom:14px;position:relative}
+.unit::before{content:"";position:absolute;left:-28px;top:19px;width:12px;height:12px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 3px var(--card)}
+.unit.gate{background:rgba(15,118,110,.07)}
+.unit.gate::before{background:var(--ink)}
+.uh{display:flex;align-items:baseline;gap:11px;flex-wrap:wrap;margin-bottom:11px}
+.uh .un{font-family:var(--mono);font-size:22px;font-weight:800;color:var(--accent);line-height:1}
+.uh .ut{font-size:17.5px;font-weight:700}
+.uh .uc{font-family:var(--mono);font-size:12.5px;color:var(--muted);word-break:normal}
+.uh .ue{font-size:13.5px;color:var(--muted);flex:1;min-width:240px}
+.io{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:11px}
+.io span{font-family:var(--mono);font-size:12.5px;padding:3px 9px;border-radius:5px;background:var(--card);
+  color:var(--muted);word-break:normal}
+.io span b{color:var(--ink);font-weight:700}
+.seqlab{display:inline-block;font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:5px;margin-bottom:8px}
+.seqlab.ser{color:var(--accent);background:rgba(15,118,110,.11)}
+.seqlab.par{color:var(--ink);background:var(--card)}
+.chain{display:flex;flex-direction:column;gap:0}
+.chain .st{display:flex;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line)}
+.chain .st:last-child{border-bottom:0}
+.chain .st .k{flex:none;width:21px;height:21px;border-radius:50%;background:var(--accent-fill);color:#fff;
+  font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;margin-top:2px}
+.chain .st .c{font-size:12.5px;line-height:1.6;color:var(--muted)}
+.chain .st .c b{color:var(--ink);font-weight:700}
+/* inline code matches the colour of the prose around it: a darker mono chip
+   inside muted prose reads as speckle at blur (visual-design.md). */
+code{font-family:var(--mono);font-size:12.5px;color:inherit;word-break:normal}
+.grid{display:grid;gap:10px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.group{border:0;border-radius:11px;padding:12px 14px;background:var(--card)}
+.group>.gh{font-size:12.5px;font-weight:700;color:var(--accent);margin-bottom:9px}
+.group>.gh .sub{color:var(--muted);font-weight:400;font-size:12.5px}
+.comp{background:var(--bg);border:0;border-radius:9px;padding:10px 12px}
+.comp .cn{font-size:12.5px;font-weight:700;line-height:1.4}
+.comp .cn .t{font-family:var(--mono);color:var(--accent);word-break:normal}
+.comp .cx{font-size:12.5px;color:var(--muted);line-height:1.55;margin-top:4px}
+.comp .cx b{color:var(--ink);font-weight:700}
+.cant{margin-top:11px;background:var(--card);border-radius:9px;padding:10px 13px;font-size:12.5px;
+  line-height:1.6;color:var(--muted)}
+.cant .lab{font-weight:700;color:var(--ink)}
+.pnote{font-size:12.5px;color:var(--muted);line-height:1.6;margin-top:10px}
+.pnote b{color:var(--ink);font-weight:700}
+
+/* ---- register 4: parametric data ----------------------------------------
+   Leading column takes a fill and heavier ink, header row a fill and full ink:
+   without an entry point a table flattens into a grey field (visual-design.md,
+   the dense-reference gating run). Horizontal rules only. */
+/* the table needs ~440px at its narrowest (a nowrap filename column plus three
+   prose columns). Below that it must scroll inside its own region rather than
+   pushing the body sideways. */
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:440px;font-size:12.5px}
+th,td{border:0;border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top;line-height:1.45}
+th{font-weight:700;color:var(--ink);font-size:12.5px;border-bottom:2px solid var(--ink);background:var(--panel)}
+tbody td:first-child{background:var(--panel);font-weight:700;color:var(--ink);font-family:var(--mono);
+  font-size:12.5px;white-space:nowrap;word-break:normal}
+.tg{font-size:12.5px;font-weight:700;padding:2px 9px;border-radius:5px;white-space:nowrap;display:inline-block}
+.tg.machine{color:var(--accent);background:rgba(15,118,110,.11)}
+.tg.hand{color:var(--ink);background:var(--panel)}
+/* The four invariants are peers with no order between them. A vertical stack
+   would claim one; a grid claims independence, which is the true reading.
+   Equal treatment is correct here for the same reason: a flat peer set with
+   nothing outranking anything else (visual-design.md scoring note). */
+.hard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.hard .hr{background:var(--panel);border-radius:12px;padding:14px 18px 16px}
+.hard .ht{font-size:13.5px;font-weight:700;margin-bottom:3px}
+.hard .hc{font-size:12.5px;color:var(--muted);line-height:1.6}
+.foot{margin-top:32px;padding-top:14px;border-top:1px solid var(--line);font-size:12.5px;color:var(--muted);line-height:1.7}
+.foot b{color:var(--ink);font-weight:700}
+
+body[data-brush] [data-entity]{opacity:.32;transition:opacity .12s}
+body[data-brush] [data-entity].brushed{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:920px){
+  .sheet{margin:0;border-radius:0;padding:26px 18px}
+  .spine{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .node:not(:last-child)::after{display:none}
+  .g4,.g3,.g2,.hard{grid-template-columns:minmax(0,1fr)}
+  .wr{grid-template-columns:minmax(0,1fr);gap:4px}
+  .units{padding-left:26px}
+  .units::before{left:7px}
+  .unit::before{left:-25px}
+}
+</style>
+</head>
+<body>
+<div class="sheet">
+  <p class="kicker">logic view</p>
+  <h1>gh-seek ── 段の順序と、各段が決められないこと</h1>
+  <p class="lead">GitHub から「これができる repo」を探す precision-first の pipeline。検索 API 自身の語彙を掘って arm 候補にし、<b>どの arm を歩くかは owner が決める段で必ず止まり</b>、承認された arm を尽きるまで掃き、測定済みの metadata gate と三層 screen を通してから初めて候補として読む。網羅は主張せず、取得した物は一切実行しない。この頁は各段の入出力と、その段が決められない範囲を引くための参照図。</p>
+
+  <div class="band">段の順序（8段、うち1段は owner の停止点。各節に添えたのは其の段が出す主要 artifact 1つで、全 12 件は下の表）</div>
+  <div class="spine" style="--n:8">
+    <div class="node now" data-entity="u1" tabindex="0" role="button"><div class="p">1</div><div class="n">言い切る</div><div class="a">query.txt</div></div>
+    <div class="node" data-entity="u2" tabindex="0" role="button"><div class="p">2</div><div class="n">語彙を掘る</div><div class="a">approval.md</div></div>
+    <div class="node stop" data-entity="u3" tabindex="0" role="button"><div class="p">STOP</div><div class="n">owner 承認</div><div class="a">arms.json</div></div>
+    <div class="node" data-entity="u4" tabindex="0" role="button"><div class="p">4</div><div class="n">掃く</div><div class="a">recs.json</div></div>
+    <div class="node" data-entity="u5" tabindex="0" role="button"><div class="p">5</div><div class="n">vet</div><div class="a">vetted.json</div></div>
+    <div class="node" data-entity="u6" tabindex="0" role="button"><div class="p">6</div><div class="n">screen</div><div class="a">screen.json</div></div>
+    <div class="node" data-entity="u7" tabindex="0" role="button"><div class="p">7</div><div class="n">精読</div><div class="a">labels.json</div></div>
+    <div class="node" data-entity="u8" tabindex="0" role="button"><div class="p">8</div><div class="n">報告</div><div class="a">report.md</div></div>
+  </div>
+
+  <div class="band">母集団はどこで幾ら減るか（幅は件数、gross を全幅とする共通尺度）</div>
+  <div class="walk">
+    <div class="wr">
+      <div class="wl">arm 合計<span class="s">重複を含む</span></div>
+      <div class="wt"><div class="wbar" style="width:100%"></div><span class="wn">7,353</span></div>
+    </div>
+    <div class="wr">
+      <div class="wl">union<span class="s">重複を除いた実体</span></div>
+      <div class="wt"><div class="wbar" style="width:86.6%"></div><span class="wn">6,369</span></div>
+    </div>
+    <div class="wr wsub">
+      <div class="wl">vet 通過<span class="s">詐欺 signal 未発火</span></div>
+      <div class="wt"><div class="wbar" style="width:34.7%"></div><span class="wn">2,552</span></div>
+    </div>
+    <div class="wr wsub">
+      <div class="wl">vet 落ち<span class="s">全て報告に残る</span></div>
+      <div class="wt"><div class="wbar cut" style="width:51.9%"></div><span class="wn">3,817 <span class="u">/ うち 3,758 は star が 0 か 1</span></span></div>
+    </div>
+    <div class="wr">
+      <div class="wl">screen 実施<span class="s">tree を実際に取得</span></div>
+      <div class="wt"><div class="wbar" style="width:.37%"></div><span class="wn">27</span></div>
+    </div>
+    <div class="wr">
+      <div class="wl">CLEAR<span class="s">精読の対象</span></div>
+      <div class="wt"><div class="wbar" style="width:.35%"></div><span class="wn">26 <span class="u">/ 1件は tarball 200MB 超で展開拒否</span></span></div>
+    </div>
+    <div class="wread">
+      <div class="wrh">この形から読める事</div>
+      <div class="wri"><span class="wrk">100:1 の絞りに script が無い</span>2,552 から 27 への絞りを担う段は pipeline に存在しない。vet と screen の間に関連性を見る段が無く、この絞りは読む agent の手作業で、記録も残らない。</div>
+      <div class="wri"><span class="wrk">gate が効いているのは star の床だけ</span>vet 落ちの 98.5% は「star が 0 か 1」だけが理由。star 2以上に対して gate が追加で落としたのは 2,611 件中 59 件（2.3%）。</div>
+      <div class="wri"><span class="wrk">これは1本の走行の実測</span>2026-07-30 の agent-kit-methodology 走行を数えた値で、skill の定数ではない。arm の選び方が変われば全ての段の件数が変わる。</div>
+    </div>
+  </div>
+
+  <div class="band">段ごとの詳細（各段が要求する物 ・ 出す物 ・ 決められない事）</div>
+
+  <div class="units">
+
+  <div class="unit" id="u1" data-entity="u1">
+    <div class="uh"><span class="un">1</span><span class="ut">言い切る</span><span class="uc">settle</span><span class="ue">want を owner が同意する一文にし、recency bound を先に確定する</span></div>
+    <div class="io"><span>出 <b>query.txt</b></span><span>出 recency override の記録</span></div>
+    <span class="seqlab ser">serial</span>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c">一問ずつ聞いて一文にする。結果の件数・並び順・field 範囲は既定が持つので長い聞き取りにはならない</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>recency bound を宣言する。</b>AI 領域の既定は <code>--active-months 3</code>。owner の上書きは vault に併記する</span></div>
+      <div class="st"><span class="k">3</span><span class="c">bound は <b>pushed</b> に掛け、created には掛けない。押されなくなった repo は淘汰された側、古くて生きている repo は派生競争の勝者なので、created 側の床は勝者を切り pushed 側の床は古い物だけを切る</span></div>
+    </div>
+    <div class="cant"><span class="lab">決められない事:</span> 何が対象範囲かはここでは決まらない。範囲を決めるのは arm であって want の一文ではない。</div>
+  </div>
+
+  <div class="unit" id="u2" data-entity="u2">
+    <div class="uh"><span class="un">2</span><span class="ut">語彙を掘る</span><span class="uc">mine.py harvest / sheet</span><span class="ue">検索結果そのものではなく、arm 候補になる語彙を採る</span></div>
+    <div class="io"><span>入 query.txt</span><span>出 <b>mined.json</b></span><span>出 <b>approval.md</b></span></div>
+    <span class="seqlab ser">serial</span>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c"><b>harvest。</b><code>/search/repositories</code> は total_count が幾つでも取り出せるのは 1000 件までなので、これは best-match 標本からの語彙採掘であって網羅走行ではない</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>sheet。</b>掘った候補ごとに live の total_count を引き、<code>oversized</code>（sweep で日付分割が要る）と <code>generic</code>（広すぎて sweep を縛れない）を旗立てする</span></div>
+      <div class="st"><span class="k">3</span><span class="c">この2つの旗は <b>owner の裁定材料であって filter ではない</b>。旗が立った候補が自動で落ちることはない</span></div>
+    </div>
+    <div class="cant"><span class="lab">決められない事:</span> どの arm を歩くかを選ばない。表の行は表の行であって、sweep ではない。</div>
+  </div>
+
+  <div class="unit gate" id="u3" data-entity="u3">
+    <div class="uh"><span class="un">STOP</span><span class="ut">owner 承認</span><span class="uc">SKILL: Post approval.md in full and stop</span><span class="ue">pipeline 唯一の無人走行禁止点</span></div>
+    <div class="io"><span>入 approval.md</span><span>出 <b>arms.json</b>（owner が手で書く）</span></div>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c">approval.md を省略せず全文提示して止まる</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>agent は arm を選ばず、ここから先へ無人で進まない。</b>承認された行をそのまま <code>{"kind","value"}</code> の並びとして arms.json に書く</span></div>
+    </div>
+    <div class="cant"><span class="lab">決められない事:</span> agent 側には何も決められない。ここは機械の段ではなく、人の段。</div>
+  </div>
+
+  <div class="unit" id="u4" data-entity="u4">
+    <div class="uh"><span class="un">4</span><span class="ut">掃く</span><span class="uc">sweep.py run</span><span class="ue">承認された arm を、各 arm が尽きるまで歩く</span></div>
+    <div class="io"><span>入 arms.json</span><span>出 <b>recs.json</b></span><span>出 <b>manifest.json</b></span></div>
+    <div class="group"><div class="gh"><span class="seqlab par">parallel</span> arm ごとに独立に歩く <span class="sub">（arm 同士に順序は無い。順序があるのは arm の中の頁送りだけ）</span></div>
+      <div class="grid g3">
+        <div class="comp"><div class="cn">歩き方</div><div class="cx"><b><span class="t">sort=stars&amp;order=desc</span></b> で頁送りし、total_count が 1000 を超える arm は日付で再帰的に分割する</div></div>
+        <div class="comp"><div class="cn">recency の適用</div><div class="cx">repo 検索 arm には <b>pushed:&gt;=</b> を付ける。code arm は <code>pushed:</code> を取れないので <b>UNBOUNDED(code-arm)</b> と印を付け、掛かった振りをしない</div></div>
+        <div class="comp"><div class="cn">manifest が持つ物</div><div class="cx">arm ごとに <b>split</b> / <b>oversized_windows</b> / <b>count_drift</b>（走行中に total_count がずれた事実。取りこぼしの可能性であって証拠ではない）</div></div>
+      </div>
+    </div>
+    <div class="pnote"><b>止まる条件が2つ。</b>total_count が 0 の arm は fetch 前に走行を止める（空の語彙は報告に値する事実であって、埋める失敗ではない）。途中で死んだ走行は、取得済みの record を全部書いた上で manifest に <b>partial</b> を立て、非ゼロで終了する。partial を完走扱いで report に焼いてはならない。</div>
+    <div class="cant"><span class="lab">決められない事:</span> arm を歩き尽くしたことは、その arm について完全というだけ。話題を網羅したという主張には決してならない。</div>
+  </div>
+
+  <div class="unit gate" id="u5" data-entity="u5">
+    <div class="uh"><span class="un">5</span><span class="ut">vet</span><span class="uc">vet.py batch</span><span class="ue">全 rec に pass か drop を付ける。省略はしない</span></div>
+    <div class="io"><span>入 recs.json</span><span>出 <b>vetted.json</b></span></div>
+    <div class="group"><div class="gh">gate は file に焼かれていない <span class="sub">（import 時に api-facts.md の <code>measured-gate</code> ブロックから parse する。ブロックが無ければ hard error で、既定の閾値は存在しない）</span></div>
+      <div class="grid g2">
+        <div class="comp"><div class="cn">現行 gate</div><div class="cx"><b><span class="t">stars &lt; 2</span></b> <b>OR</b> <b><span class="t">stars &gt;= 22 AND fork_ratio &lt;= 0.0272</span></b>。前者が star ほぼ無しの詐欺形、後者が star を買った形。<b>advisory_only</b> なので、drop は必ず末尾に advisory 行を伴う</div></div>
+        <div class="comp"><div class="cn">採点不能な行</div><div class="cx">gate の全 clause が採点できない行は第三の状態にはせず <b>pass</b>（fail-open）。何も証明できない gate は行を落とさない、という明示の既定</div></div>
+      </div>
+    </div>
+    <div class="pnote"><b>pass の意味。</b>pass は「gate の signal が1つも発火しなかった」であって、良し悪しの判断ではない。実測の走行では pass 2,552 行のうち tripped が空でない行は 0 件だった。</div>
+    <div class="cant"><span class="lab">決められない事:</span> 関連性を見ない（want に合っているか）。品質も見ない。この gate が答えている問いは「詐欺形か」だけで、pass も drop も、それぞれ清廉さの証明にも悪意の証明にもならない。</div>
+  </div>
+
+  <div class="unit" id="u6" data-entity="u6">
+    <div class="uh"><span class="un">6</span><span class="ut">screen</span><span class="uc">screen.py fetch / flags</span><span class="ue">深く読む気のある候補だけに掛ける。union 全体には掛けない</span></div>
+    <div class="io"><span>入 shortlist</span><span>出 <b>flags.json</b>（機械）</span><span>出 <b>screen.json</b>（読む agent が手で書く）</span></div>
+    <span class="seqlab ser">serial</span>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c"><b>fetch。</b>読み取り専用の tarball 展開のみ。<b>候補の <code>git clone</code> は全 task で禁止</b>で、取得経路はこれ1本しかない</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>flags。</b>payload 目録、lifecycle hook、隠れ実行の grep を機械的に集める。<b>flags.json に verdict の field は存在しない</b></span></div>
+      <div class="st"><span class="k">3</span><span class="c">判断は読む agent が下し、screen.json に自分で記録する。空の flags.json でも tree は見る（第1層だけでは第2層の詐称も第3層の配布異常も見えない）</span></div>
+      <div class="st"><span class="k">4</span><span class="c"><b>MALICIOUS なら即停止。</b>拒否理由を書いて owner に直ちに報告し、batch の要約に畳み込まない</span></div>
+    </div>
+    <div class="cant"><span class="lab">決められない事:</span> CLEAR は tree を読む許可であって、そこから何かを実行してよいという許可では決してない。SUSPECT は解消されるまで実行上 MALICIOUS と同じに扱う。</div>
+  </div>
+
+  <div class="unit" id="u7" data-entity="u7">
+    <div class="uh"><span class="un">7</span><span class="ut">精読</span><span class="uc">deep-read</span><span class="ue">CLEAR を付けた repo だけを候補として読む</span></div>
+    <div class="io"><span>入 screen.json の CLEAR</span><span>出 <b>labels.json</b>（手書き）</span></div>
+    <div class="group"><div class="gh">読む物 <span class="sub">（3つは対等な一次証拠。順序は無いので grid）</span></div>
+      <div class="grid g3">
+        <div class="comp"><div class="cn">skeleton</div><div class="cx">tree に実際に何が入っているか</div></div>
+        <div class="comp"><div class="cn">tests</div><div class="cx">固定されている不変条件</div></div>
+        <div class="comp"><div class="cn">issues / PR</div><div class="cx">なぜその作りなのかの一次証拠</div></div>
+      </div>
+    </div>
+    <div class="pnote"><b>README は読まない。</b>maintainer が自分について書いた宣伝文であって一次証拠ではない。これは上の3つと並ぶ選択肢ではなく、除外。<br>一行の「これは何か」label は、この読みから書く。description field から写さない。report.py が行に貼るのはこの label。</div>
+    <div class="cant"><span class="lab">決められない事:</span> shortlist に載らなかった repo については何も分からない。読まれていないことは、価値が無いと示されたことではない。</div>
+  </div>
+
+  <div class="unit" id="u8" data-entity="u8">
+    <div class="uh"><span class="un">8</span><span class="ut">報告</span><span class="uc">report.py parents / render</span><span class="ue">1行も消えない台帳として焼く</span></div>
+    <div class="io"><span>入 recs / vetted / manifest / screen / labels / parents</span><span>出 <b>report.md</b></span></div>
+    <span class="seqlab ser">serial</span>
+    <div class="chain">
+      <div class="st"><span class="k">1</span><span class="c"><b>parents。</b>fork 行の上流を GraphQL の chunk 1問ずつで解決する</span></div>
+      <div class="st"><span class="k">2</span><span class="c"><b>render。</b>lineage で畳み、arm ごとに節を切り、count_drift か oversized_windows の付いた arm の節には完全性が限定される旨の註を必ず付ける</span></div>
+      <div class="st"><span class="k">3</span><span class="c"><b>check_conservation。</b>recs.json の full_name が1つでも表示されなければ例外で落ちる。<b>間引きは構造的に不可能</b>で、drop は Dropped 節に、vetted に無い行は Unvetted 節に必ず現れる</span></div>
+    </div>
+    <div class="pnote"><b>測定済みの限界。</b>GitHub の repo 検索は <code>fork:true</code> が無い限り fork を除外し、gh-seek の arm はこの qualifier を付けない。so「fork 行 0」や空の parents.json は、<b>器具が fork を見なかった</b>という意味であって、派生が無いという意味ではない。fork edge を伴わない複製派生は AI 系で普通に起き、この畳み込みには映らない。</div>
+    <div class="cant"><span class="lab">決められない事:</span> report.md は読み物ではなく監査用の台帳。読む面は別に作る shortlist であって、report が厚いことは約束違反ではない。</div>
+  </div>
+
+  </div>
+
+  <div class="band">artifact ── 誰が書き、誰が読むか（手書きか script かの別が要点）</div>
+  <div class="tw">
+  <table>
+    <thead><tr><th>file</th><th>書く</th><th>読む</th><th>これが無いと</th></tr></thead>
+    <tbody>
+      <tr><td>query.txt</td><td><span class="tg hand">手書き</span> settle</td><td>mine</td><td>mine が走らない</td></tr>
+      <tr><td>mined.json</td><td><span class="tg machine">mine.py harvest</span></td><td>mine.py sheet</td><td>候補表が作れない</td></tr>
+      <tr><td>approval.md</td><td><span class="tg machine">mine.py sheet</span></td><td>owner</td><td>承認の停止点が成立しない</td></tr>
+      <tr><td>arms.json</td><td><span class="tg hand">手書き</span> owner 承認</td><td>sweep</td><td>sweep が走らない</td></tr>
+      <tr><td>recs.json</td><td><span class="tg machine">sweep.py run</span></td><td>vet / report</td><td>母集団が失われる</td></tr>
+      <tr><td>manifest.json</td><td><span class="tg machine">sweep.py run</span></td><td>report</td><td>完全性の限定が報告に出ない</td></tr>
+      <tr><td>vetted.json</td><td><span class="tg machine">vet.py batch</span></td><td>report</td><td>全行が Unvetted 節に落ちる</td></tr>
+      <tr><td>flags.json</td><td><span class="tg machine">screen.py flags</span></td><td>読む agent</td><td>第1層の証拠が無い</td></tr>
+      <tr><td>screen.json</td><td><span class="tg hand">手書き</span> 読む agent</td><td>report</td><td>screen 節が空になる。<b>再導出できない</b></td></tr>
+      <tr><td>labels.json</td><td><span class="tg hand">手書き</span> 精読</td><td>report</td><td>行に label が付かない</td></tr>
+      <tr><td>parents.json</td><td><span class="tg machine">report.py parents</span></td><td>report.py render</td><td>lineage の畳み込みが無効化</td></tr>
+      <tr><td>report.md</td><td><span class="tg machine">report.py render</span></td><td>owner</td><td>台帳が残らない</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="wnote">手書きの4つ（query.txt / arms.json / screen.json / labels.json）は <b>vault に置く。session の scratchpad には置かない</b>。scratchpad は session が終われば消え、owner は開けず、既に読む agent が下した判定を後の走行が再導出する方法は無い。</p>
+
+  <div class="band">全段に掛かる不変条件</div>
+  <div class="hard">
+    <div class="hr"><div class="ht">取得した code は実行しない</div><div class="hc">候補の <code>git clone</code> は全 task で禁止。取得経路は読み取り専用の tarball 展開1本のみ。verdict が何であれ、いつであれ、この線は動かない。</div></div>
+    <div class="hr"><div class="ht">SUSPECT は解消されるまで MALICIOUS と同じ</div><div class="hc">実行に関する限り、疑いは黒と同じ扱いにする。</div></div>
+    <div class="hr"><div class="ht">網羅は主張しない</div><div class="hc">「この arm を歩き尽くした」は「この話題を網羅した」ではない。arm は標本から掘って人が承認した語彙であって、GitHub の分割ではない。報告のどの一文もこの2つを取り違えてはならない。</div></div>
+    <div class="hr"><div class="ht">落ちた行も理由付きで必ず見える</div><div class="hc">drop は省略ではなく1行。screen と精読を通した shortlist は 10 から 50 に収める一方、畳んだ report は vetted 母集団の全部を正当に載せる。数百件が pass する走行は shortlist を大きくする合図ではなく、shortlist の段より前で arm を絞る合図。</div></div>
+  </div>
+
+  <p class="foot">一次情報から再検証して構成: <b>skills/gh-seek/SKILL.md</b>, <b>scripts/vet.py</b>（gate は <code>build_verdict</code>、閾値は reference/api-facts.md の measured-gate ブロック）, <b>scripts/sweep.py</b>, <b>scripts/report.py</b>（<code>check_conservation</code>）。件数は <b>~/research/gh/agent-kit-methodology</b> の 2026-07-30 走行 1本を数えた実測で、skill の定数ではない。既存の ASCII logic view は <b>~/research/gh/ascii-logic-view/gh-seek-logicview.md</b>。<br>Form: design/forms.md entry 10（sequence）。Register: logic。骨格: design/templates/explainer.html。教義: harness/global/reference/visual-design.md（Dense explainer genre）。</p>
+</div>
+
+<script>
+/* Linking. Browsing the overview must not disturb the detail; movement in the
+   detail is reflected in the overview immediately. With JS off this stays the
+   same static document. */
+(function () {
+  var body = document.body;
+
+  function brush(e) {
+    var host = e.target.closest && e.target.closest('[data-entity]');
+    var key = host && host.dataset.entity;
+    document.querySelectorAll('[data-entity]').forEach(function (el) {
+      el.classList.toggle('brushed', !!key && el.dataset.entity === key);
+    });
+    if (key) { body.dataset.brush = key; } else { delete body.dataset.brush; }
+  }
+  document.addEventListener('mouseover', brush);
+  document.addEventListener('focusin', brush);
+  document.addEventListener('mouseleave', brush, true);
+
+  function go(el) {
+    var t = document.getElementById(el.dataset.entity);
+    if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  }
+  document.querySelectorAll('.spine .node').forEach(function (n) {
+    n.addEventListener('click', function () { go(n); });
+    n.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(n); }
+    });
+  });
+
+  var units = document.querySelectorAll('.unit[data-entity]');
+  if (units.length && 'IntersectionObserver' in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        document.querySelectorAll('.spine .node').forEach(function (n) {
+          n.classList.toggle('now', n.dataset.entity === en.target.dataset.entity);
+        });
+      });
+    }, { rootMargin: '-45% 0px -45% 0px' });
+    units.forEach(function (u) { io.observe(u); });
+  }
+})();
+</script>
+</body>
+</html>
