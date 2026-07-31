@@ -221,12 +221,24 @@ def main():
         existing_bad = []
         existing_good = []
         if out.exists():
+            # A file that is there but unreadable is not the same fact as no
+            # file, and the two must not resolve to the same empty lists. They
+            # did: the good-side guard below reads `existing_good` and would
+            # see an empty list for a corrupt file exactly as for a missing
+            # one, then overwrite; and the bad side has no guard at all, so it
+            # would be dropped while the closing line still said "bad
+            # preserved from existing file". Refuse instead, and name which of
+            # the two happened.
             try:
                 prior = json.loads(out.read_text())
-                existing_bad = prior.get("bad", [])
-                existing_good = prior.get("good", [])
-            except (json.JSONDecodeError, OSError):
-                pass
+            except (json.JSONDecodeError, OSError) as exc:
+                sys.exit(
+                    f"[bench] refusing: {out} exists but could not be read "
+                    f"({type(exc).__name__}: {exc}). Seeding now would treat "
+                    "it as absent and overwrite both cohorts. Repair or move "
+                    "the file, then seed.")
+            existing_bad = prior.get("bad", [])
+            existing_good = prior.get("good", [])
         if existing_good and not args.force_good:
             sys.exit(
                 f"[bench] refusing: {out} already holds {len(existing_good)} good "

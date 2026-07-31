@@ -57,12 +57,16 @@ Subcommands:
          GitHub's own /search/repositories response uses). Writes
          vetted.json: a list of
          {"full_name", "verdict": "pass"|"drop", "reasons": [...],
-          "tripped": [...], "signals": {...}} -- nothing is ever dropped
+          "tripped": [...], "scorable_clauses": N, "gate_clauses": N,
+          "unscorable": bool, "signals": {...}} -- nothing is ever dropped
          from the output list itself; a "drop" verdict always carries its
          reasons, never a silent removal. "tripped" is the machine-stable
          list of signal names that fired (e.g. ["stars"], [] on a pass) --
          for a histogram-by-signal consumer, use this, not "reasons"
-         (free text meant for a human/log, not for parsing).
+         (free text meant for a human/log, not for parsing). "unscorable"
+         is true when no clause could be scored at all: the verdict is
+         still "pass", but nothing judged the row, and a consumer counting
+         passes must not read those two as the same fact.
   one    <owner/name>
          Live single-repo lookup via vet_ab.extract_repo (full deep
          signal set, cached under _dev/vet-cache/ -- separate from
@@ -207,8 +211,11 @@ def build_verdict(full_name, row, gate=None, advisory_only=None, advisory_reason
 
     tripped_reasons = []
     tripped_signals = []
+    scorable = 0
     for clause in gate:
         flag, value = vet_ab.clause_flag(row, clause)
+        if flag is not None:
+            scorable += 1
         if flag:
             tripped_reasons.append(_clause_reason(clause, value))
             if clause["signal"] not in tripped_signals:
@@ -224,6 +231,16 @@ def build_verdict(full_name, row, gate=None, advisory_only=None, advisory_reason
         "verdict": verdict,
         "reasons": reasons,
         "tripped": tripped_signals,
+        # A pass the gate could not read is not a cleared row. When every
+        # clause comes back unscorable the verdict is still "pass" (fail-open
+        # is the documented default and does not change here), but the row was
+        # never actually judged, and a consumer counting passes cannot tell the
+        # two apart from the verdict alone. Code-search items are the standing
+        # case: they carry no stars, no dates and no topics, so a whole code
+        # arm reads as a cleared population when nothing scored it.
+        "scorable_clauses": scorable,
+        "gate_clauses": len(gate),
+        "unscorable": scorable == 0,
         "signals": {k: v for k, v in row.items() if k != "full_name"},
     }
 

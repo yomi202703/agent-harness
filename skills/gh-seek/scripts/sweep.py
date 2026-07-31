@@ -711,7 +711,7 @@ def main():
 
     r = sub.add_parser("run", help="walk approved arms to exhaustion")
     b = sub.add_parser("budget", help="pick --min-stars from a reading budget")
-    b.set_defaults(fn=cmd_budget)
+    b.set_defaults(func=cmd_budget)
     b.add_argument("--arms", required=True)
     b.add_argument("--target", type=int, required=True,
                    help="how many candidates can actually be read deeply")

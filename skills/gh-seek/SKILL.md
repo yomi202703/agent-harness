@@ -44,7 +44,7 @@ State the recency bound while settling and let the owner override it, recording 
 
 Ask the reading budget here too, as its own question: how many candidates can actually be read deeply this run. It is the binding constraint on a sweep, not the fetch cost, and a run that fetches thousands and reads twenty has spent everything on rows nobody opens. Record the answer in the vault beside `query.txt`. Ask for a count, never for a star floor: the owner knows their reading capacity and cannot know what floor produces it, because that depends on a population nobody has measured yet. The floor is derived at the approval step below.
 
-Two measured facts belong in that conversation, because they set the price. First, the floor buys depth and pays in discovery yield, steeply: on the two past sweeps that carry repos whose mechanisms were later adopted, cutting the pool to roughly 30 candidates needed a floor of 3419 stars on one (which keeps 0 of its 13 adopted repos) and 774 on the other (2 of 7). Second, no cheaper signal was found to substitute: at equal pool sizes, topic-rarity ranking kept 2 of 13 and 1 of 7, no better than the star floor and no better than chance at that pool size. Both candidates read self-declared metadata, while what decided those adoptions lived in the trees, so the shortfall is not a tuning problem. When the yield matters more than the depth, narrow the arms instead of raising the floor: that is the same ruling as the precision-first line below.
+Two things belong in that conversation, because they set the price. First, the floor buys depth per candidate and pays in discovery yield, and the rate is steep: on the sweeps that carry repos whose mechanisms were later adopted, a floor tight enough to leave a few dozen candidates keeps almost none of them. Second, no cheaper signal substitutes for it, because every candidate tried reads self-declared metadata while what decided those adoptions lived in the trees. Quote the measured rate from `docs/decisions/units/d-ah-20260731-005.md`, which holds both figures; do not restate them here, where they would drift from the record. When the yield matters more than the depth, narrow the arms instead of raising the floor: that is the same ruling as the precision-first line below.
 
 ## Mine the vocabulary, do not pool it
 
@@ -62,7 +62,7 @@ Then turn the settled budget into a floor, and post that with the arms:
 
 `total_count` is exact and carries no 1000-result ceiling, so the whole ladder is priced before any walk is paid for; the cost is one search call per arm per rung. It recommends the LEAST aggressive floor that fits, since raising a floor never adds rows and a higher one discards more of the want for no gain. Two refusals are deliberate: a rung yielding zero is never recommended (it satisfies the arithmetic and sweeps nothing), and when no rung fits, the answer is that the arms are too broad for this budget. Narrow the arms then; do not invent a higher floor, which keeps only the few most-starred repos in the field and discards the rest of the want.
 
-Counts on that ladder are gross, summed per arm without dedup, so the union runs lower (7353 to 6369, about 13 per cent, on the one run measured). Code arms take no `stars:` qualifier and are listed separately rather than folded into a total the bound never touched.
+Counts on that ladder are gross, summed per arm without dedup, so the union runs lower and a floor picked off the table lands slightly under its target rather than over: read the target as a ceiling, not an estimate. The measured spread is in `sweep.probe_budget`'s docstring. Code arms take no `stars:` qualifier and are listed separately rather than folded into a total the bound never touched.
 
 ## Sweep the approved arms to exhaustion
 
@@ -80,6 +80,8 @@ A row under either bound is never fetched, so it cannot appear in the report eve
     python3 "$SEEK/scripts/vet.py" batch "$VAULT/recs.json" --out "$VAULT/vetted.json" [--deep] [--popular popular.json]
 
 Every row in `recs.json` gets a verdict in `vetted.json`, `pass` or `drop`, never an omission: a drop stays in the list with its `reasons`. The committed gate is recorded in `reference/api-facts.md`'s `measured-gate` block, and it is `advisory_only`: every drop's `reasons` carries a trailing `"advisory: ..."` entry stating the gate's limits. Treat an advisory drop as "read the reason," never as strong evidence of malice on its own.
+
+`pass` is not a clearance. The gate answers one question, whether a scam signal fired, so a pass means only that none did; it says nothing about whether the repo is worth reading, which no stage before the screen answers. A row also carries `unscorable`, true when no clause could be scored against it at all: its pass is fail-open and judged nothing. Code arms produce these, because `/search/code` items carry no stars, no dates and no topics. `report.py` states the count in the header; read those rows as unvetted, and never quote a pass count as a population that was checked.
 
 ## Screen the top candidates before reading any of them
 

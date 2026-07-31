@@ -16,7 +16,8 @@ reference/screen.md for screen verdicts, sweep.py for recs/manifest):
    duplicated as two rows).
  - vetted.json: vet.py's verdict list, {full_name, verdict: pass|drop, reasons,
    tripped, signals}. A drop stays IN the list with verdict "drop" -- never an
-   omission (task-5-report.md's own invariant). The committed gate is
+   omission, which `check_conservation` below enforces rather than assumes.
+   The committed gate is
    advisory_only, so every drop's reasons carries a trailing
    "advisory: ..." entry; this report never reads a drop as strong evidence
    of malice, only as "below a benchmark-construction floor, see the
@@ -142,13 +143,20 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         for arm in r.get("_arms", []):
             arm_membership.setdefault(arm, []).append(r["full_name"])
 
-    passed, dropped, unvetted = set(), set(), set()
+    passed, dropped, unvetted, unscorable = set(), set(), set(), set()
     for r in recs:
         v = vet_by_name.get(r["full_name"])
         if v is None:
             unvetted.add(r["full_name"])
         elif v["verdict"] == "pass":
             passed.add(r["full_name"])
+            # A pass the gate could not read is counted apart from a pass it
+            # cleared. Both are "pass" and both belong in the arm sections;
+            # what must not happen is a header reporting one number for two
+            # different facts, which is how a code arm's whole population once
+            # read as vetted when no clause could fire on it.
+            if v.get("unscorable"):
+                unscorable.add(r["full_name"])
         else:
             dropped.add(r["full_name"])
 
@@ -232,6 +240,7 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         "query": query,
         "gross": len(recs),
         "passed": len(passed),
+        "unscorable": len(unscorable),
         "dropped": len(dropped),
         "unvetted": len(unvetted_rows),
         "manifest_notes": manifest_notes,
@@ -297,6 +306,14 @@ def write_md(built):
         + (f", unvetted {built['unvetted']}" if built["unvetted"] else "")
     )
     out.append("")
+    if built.get("unscorable"):
+        out.append(
+            f"UNSCORABLE: {built['unscorable']} of the {built['passed']} "
+            "passed rows were never judged -- no gate clause could be scored "
+            "against them, so their pass is fail-open and says nothing. Code "
+            "arms produce this: /search/code items carry no stars, no dates "
+            "and no topics. Read those rows as unvetted, not as cleared.")
+        out.append("")
     if built["manifest_notes"]:
         for note in built["manifest_notes"]:
             out.append(f"- {note}")
@@ -330,7 +347,8 @@ def write_md(built):
         out.append(
             "Every vet-dropped repo, with reasons; a drop is a row, never an "
             "omission. The committed gate is advisory_only "
-            "(task-5-report.md), so a drop here is a below-floor signal, not "
+            "(reference/api-facts.md, measured-gate block), so a drop here is "
+            "a below-floor signal, not "
             "proof of malice -- read the reasons before treating any of "
             "these as strong evidence."
         )

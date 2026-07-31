@@ -30,8 +30,9 @@ names). This is functionally identical to what `vet.batch` does internally
 over a list already in memory; `vet.batch` itself is file-path-only (reads
 `repos.json` off disk), which would mean writing a throwaway temp file for
 data this module already holds -- `vet_items` avoids that file round-trip
-while producing the exact same verdict shape
-({full_name, verdict, reasons, tripped, signals}).
+while producing the exact same verdict shape, whatever vet.py's is: read the
+key list off `vet.batch`'s own docstring rather than restating it here, since
+a copy of it here goes stale the moment vet.py adds a field.
 
 CONTROLLER RULING (binding): `vet_dropped.reasons_histogram` keys on each
 verdict's "tripped" list (machine-stable signal names), never on "reasons"
