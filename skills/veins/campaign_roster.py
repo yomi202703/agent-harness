@@ -28,10 +28,20 @@ import db  # local: skills/veins/db.py
 HERE = os.path.dirname(os.path.abspath(__file__))
 AUDITION_PY = os.path.join(HERE, "audition.py")
 FETCH_TRANSCRIPTS_PY = os.path.join(HERE, "fetch_transcripts.py")
+VEINS_PY = os.path.join(HERE, "veins.py")
+SEARCH_PY = os.path.join(HERE, "search.py")
+RESOLVE_XPULSE_PY = os.path.join(HERE, "resolve_xpulse_yt.py")
 PROMPT_TEMPLATE = os.path.join(HERE, "_dev", "campaign-audition-prompt.md")
 
 # Chunk size when calling audition requeue/park via subprocess.
 REQUEUE_CHUNK = 50
+# Max --seed flags per veins.py invocation (argv length safety).
+SEED_CHUNK = 20
+DEFAULT_XPULSE_HANDLES = os.path.expanduser(
+    "~/research/x-pulse/roster/handles.txt"
+)
+# Exit code when external sonnet workers must write verdict batches.
+EXIT_AUDITION_NEEDED = 2
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +276,325 @@ def requeue_in_chunks(channel_ids: list[str], chunk_size: int = REQUEUE_CHUNK) -
     return last_rc
 
 
+def run_script(
+    argv: list[str],
+    *,
+    cwd: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Run a sibling script. Monkeypatchable for unit tests.
+
+    Returns {returncode, cmd, stdout, stderr}. When dry_run=True, does not
+    spawn a process (returncode 0, empty stdout/stderr).
+    """
+    cmd = list(argv)
+    if dry_run:
+        return {"returncode": 0, "cmd": cmd, "stdout": "", "stderr": ""}
+    r = subprocess.run(
+        cmd,
+        cwd=cwd or HERE,
+        capture_output=True,
+        text=True,
+    )
+    return {
+        "returncode": int(r.returncode or 0),
+        "cmd": cmd,
+        "stdout": r.stdout or "",
+        "stderr": r.stderr or "",
+    }
+
+
+def candidate_count(conn) -> int:
+    return int(db.status_counts(conn).get("candidate") or 0)
+
+
+def resolve_seed_video_ids(conn, channel_ids: list[str]) -> list[str]:
+    """Map roster channel ids to seed video ids (latest preferred).
+
+    Prefer latest_video_id, else representative_video_id. Skip missing ids.
+    Order follows channel_ids; dedupe video ids (first wins).
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+    for cid in channel_ids:
+        row = db.get_channel(conn, cid)
+        if row is None:
+            continue
+        d = dict(row)
+        vid = d.get("latest_video_id") or d.get("representative_video_id")
+        if not vid or vid in seen:
+            continue
+        seen.add(vid)
+        out.append(vid)
+    return out
+
+
+def load_new_roster_ids(
+    run_id: str,
+    wave: int,
+    ids_file: str | None = None,
+) -> list[str]:
+    """Load new_roster_ids for expand: explicit file or prior wave stats."""
+    if ids_file:
+        path = os.path.expanduser(ids_file)
+        data = campaign_lib.read_json(path)
+        if isinstance(data, list):
+            return [str(x) for x in data]
+        if isinstance(data, dict):
+            ids = data.get("new_roster_ids") or data.get("channel_ids") or []
+            return [str(x) for x in ids]
+        raise ValueError(f"unsupported new-roster-ids payload in {path}")
+    # Prefer previous applied wave's stats (expand targets next wave).
+    prev = wave - 1
+    if prev < 1:
+        return []
+    stats_path = os.path.join(campaign_lib.wave_dir(run_id, prev), "stats.json")
+    if not os.path.isfile(stats_path):
+        return []
+    stats = campaign_lib.read_json(stats_path)
+    ids = stats.get("new_roster_ids") or []
+    return [str(x) for x in ids]
+
+
+def count_batch_json_files(wdir: str) -> int:
+    bdir = os.path.join(wdir, "batches")
+    if not os.path.isdir(bdir):
+        return 0
+    return sum(
+        1
+        for name in os.listdir(bdir)
+        if name.startswith("batch-")
+        and name.endswith(".json")
+        and not name.endswith(".prompt.md")
+        and os.path.isfile(os.path.join(bdir, name))
+    )
+
+
+def wave_awaiting_audition(run_id: str, wave: int) -> int:
+    """Return batch count if wave has batches but no stats yet; else 0."""
+    if wave < 1:
+        return 0
+    wdir = campaign_lib.wave_dir(run_id, wave)
+    stats_path = os.path.join(wdir, "stats.json")
+    if os.path.isfile(stats_path):
+        return 0
+    return count_batch_json_files(wdir)
+
+
+def print_audition_needed(run_id: str, wave: int, batches: int) -> None:
+    path = campaign_lib.wave_dir(run_id, wave)
+    line = (
+        f"AUDITION_NEEDED run_id={run_id} wave={wave} "
+        f"batches={batches} path={path}"
+    )
+    print(line)
+    print(line, file=sys.stderr)
+
+
+def list_wave_stats(run_id: str) -> list[dict[str, Any]]:
+    """Load all wave-NNN/stats.json sorted by wave number."""
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        return []
+    out: list[dict[str, Any]] = []
+    for name in sorted(os.listdir(root)):
+        if not name.startswith("wave-") or not os.path.isdir(
+            os.path.join(root, name)
+        ):
+            continue
+        try:
+            n = int(name.split("-", 1)[1])
+        except ValueError:
+            continue
+        sp = os.path.join(root, name, "stats.json")
+        if not os.path.isfile(sp):
+            continue
+        try:
+            stats = campaign_lib.read_json(sp)
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(stats, dict):
+            continue
+        stats = dict(stats)
+        stats.setdefault("wave", n)
+        out.append(stats)
+    out.sort(key=lambda s: int(s.get("wave") or 0))
+    return out
+
+
+def build_report_markdown(
+    run_id: str,
+    state: dict,
+    snapshot: dict | None,
+    end_counts: dict[str, int],
+    wave_stats: list[dict],
+    inject_stats: dict | None,
+    regressed: list[str],
+) -> str:
+    """Pure builder for Phase 3 REPORT.md (Japanese)."""
+    start_counts = (snapshot or {}).get("counts") or {}
+    start_roster = int(start_counts.get("roster") or 0)
+    end_roster = int(end_counts.get("roster") or 0)
+    delta_roster = end_roster - start_roster
+    stop = state.get("stop_reason") or "(未設定)"
+
+    p1 = [s for s in wave_stats if s.get("phase") == "phase1"]
+    p2 = [s for s in wave_stats if s.get("phase") == "phase2"]
+    if not p1 and not p2:
+        # fall back: treat missing phase as phase1 for early waves
+        p1 = [s for s in wave_stats if not s.get("phase")]
+        p2 = []
+
+    def _sum_key(rows: list[dict], key: str) -> int:
+        return sum(int(r.get(key) or 0) for r in rows)
+
+    p1_judged = _sum_key(p1, "judged_count")
+    p1_pass = _sum_key(p1, "pass")
+    p1_reject = _sum_key(p1, "reject")
+    p1_hold = _sum_key(p1, "hold")
+
+    s3_unresolved = 0
+    if inject_stats:
+        s3 = inject_stats.get("s3") or {}
+        s3_unresolved = int(
+            s3.get("unresolved_count")
+            or inject_stats.get("s3_unresolved_count")
+            or 0
+        )
+
+    lines: list[str] = [
+        f"# 名簿網羅キャンペーン報告: {run_id}",
+        "",
+        "## 目的と停止理由",
+        "",
+        "- 目的: 通常パイプラインを維持したまま、チャンネル名簿（roster / rejected）を網羅レベルまで厚くする。",
+        f"- 停止理由 (`stop_reason`): `{stop}`",
+        "  - 取りうる値: `dry` / `max_waves` / `max_auditions_p2` / `max_roster`",
+        "",
+        "## 開始時 vs 終了時 status counts",
+        "",
+        "| status | 開始 | 終了 |",
+        "|--------|------|------|",
+    ]
+    statuses = sorted(
+        set(start_counts) | set(end_counts) | set(db.VALID_STATUSES)
+    )
+    for st in statuses:
+        lines.append(
+            f"| {st} | {int(start_counts.get(st) or 0)} | "
+            f"{int(end_counts.get(st) or 0)} |"
+        )
+    lines.extend(
+        [
+            "",
+            "## roster 純増",
+            "",
+            f"- 開始 roster: {start_roster}",
+            f"- 終了 roster: {end_roster}",
+            f"- 純増: {delta_roster}",
+            "",
+            "## Phase1",
+            "",
+            f"- waves: {len(p1)}",
+            f"- judged: {p1_judged}",
+            f"- pass: {p1_pass} / reject: {p1_reject} / hold: {p1_hold}",
+            "",
+            "## Phase2 yield 表",
+            "",
+            "| wave | judged | new_roster | net_new_enqueued | dry |",
+            "|------|--------|------------|------------------|-----|",
+        ]
+    )
+    if p2:
+        for s in p2:
+            lines.append(
+                f"| {s.get('wave')} | {s.get('judged_count', 0)} | "
+                f"{s.get('new_roster_count', 0)} | "
+                f"{s.get('net_new_enqueued', 0)} | {s.get('dry')} |"
+            )
+    else:
+        lines.append("| (なし) |  |  |  |  |")
+
+    lines.extend(
+        [
+            "",
+            "## 退行 (start roster ∩ now rejected)",
+            "",
+        ]
+    )
+    if regressed:
+        lines.append(f"- 件数: {len(regressed)}")
+        for cid in regressed:
+            lines.append(f"- `{cid}`")
+    else:
+        lines.append("- なし (0)")
+
+    lines.extend(
+        [
+            "",
+            "## S3 unresolved",
+            "",
+            f"- unresolved handle 数: {s3_unresolved}",
+            "",
+            "## 明示: 未実行",
+            "",
+            "- report / deep / curation は本キャンペーンでは**未実行**。",
+            "- 終点は roster / rejected / hold / parked の status 遷移のみ。",
+            "",
+        ]
+    )
+    return "\n".join(lines)
+
+
+def record_empty_phase2_wave(
+    run_id: str,
+    wave: int,
+    state: dict,
+    constants: dict,
+) -> dict:
+    """When phase2 prep yields 0 batches, record a dry wave and update state."""
+    wdir = campaign_lib.wave_dir(run_id, wave)
+    os.makedirs(wdir, exist_ok=True)
+    net_new = net_new_enqueued_from_wave(wdir)
+    stats: dict[str, Any] = {
+        "judged_count": 0,
+        "new_roster_count": 0,
+        "new_roster_ids": [],
+        "pass": 0,
+        "reject": 0,
+        "hold": 0,
+        "reject_count": 0,
+        "hold_count": 0,
+        "net_new_enqueued": net_new,
+        "wave": wave,
+        "phase": "phase2",
+        "applied_at": datetime.now(timezone.utc).isoformat(),
+        "verdict_files": 0,
+        "empty_prep": True,
+    }
+    stats["dry"] = campaign_lib.is_wave_dry(stats, constants)
+    campaign_lib.write_wave_stats(run_id, wave, stats)
+    state["wave"] = wave
+    state["phase"] = "phase2"
+    state["auditions_p2"] = int(state.get("auditions_p2") or 0)
+    state["waves"] = int(state.get("waves") or 0) + 1
+    dry_flags = list(state.get("dry_flags") or [])
+    dry_flags.append(bool(stats["dry"]))
+    state["dry_flags"] = dry_flags
+    _save_state(run_id, state)
+    campaign_lib.append_run_event(
+        run_id,
+        {
+            "type": "empty_phase2_wave",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "wave": wave,
+            "net_new_enqueued": net_new,
+            "dry": stats["dry"],
+        },
+    )
+    return stats
+
+
 # ---------------------------------------------------------------------------
 # Commands
 # ---------------------------------------------------------------------------
@@ -345,11 +674,20 @@ def cmd_phase1_prep(args) -> int:
       --skip-fetch   do not call fetch_transcripts (classify existing files only)
       --park-nosub   park nosub channels with reason no_captions_campaign
       --skip-requeue do not requeue holds
+
+    Phase flag (for run loop phase2 reuse):
+      --phase phase1|phase2  (default phase1). phase1_done is only auto-set
+      when phase is phase1.
     """
     run_id = args.run_id
     root = campaign_lib.campaign_root(run_id)
     if not os.path.isdir(root):
         print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    phase = getattr(args, "phase", None) or "phase1"
+    if phase not in ("phase1", "phase2"):
+        print(f"error: phase must be phase1 or phase2, got {phase!r}", file=sys.stderr)
         return 2
 
     state = _load_state(run_id)
@@ -440,24 +778,24 @@ def cmd_phase1_prep(args) -> int:
 
     # update state
     state["wave"] = wave
-    state["phase"] = "phase1"
-    # phase1_done only when nothing left to judge after prep
-    if not with_tx and not targets:
-        # no candidates with video at all
-        state["phase1_done"] = True
-    elif not with_tx and targets:
-        # all nosub/parked → inventory drain complete for this prep
-        state["phase1_done"] = True
-    else:
-        state["phase1_done"] = False
+    state["phase"] = phase
+    # phase1_done only when nothing left to judge after prep (phase1 only)
+    if phase == "phase1":
+        if not with_tx:
+            # no judgable inventory (all nosub or empty targets)
+            state["phase1_done"] = True
+        else:
+            state["phase1_done"] = False
     _save_state(run_id, state)
 
+    event_type = "phase1_prep" if phase == "phase1" else "phase2_prep"
     campaign_lib.append_run_event(
         run_id,
         {
-            "type": "phase1_prep",
+            "type": event_type,
             "at": datetime.now(timezone.utc).isoformat(),
             "wave": wave,
+            "phase": phase,
             "requeued": len(requeued_ids),
             "targets": len(targets),
             "nosub": len(nosub),
@@ -709,6 +1047,570 @@ def cmd_apply_wave(args) -> int:
     return 0
 
 
+def cmd_inject(args) -> int:
+    """Phase 2 entry: S1 roster re-sample + S2 concept search + S3 x-pulse resolve.
+
+    Runs once per campaign (sets inject_done). Does not audition.
+    Prefer after phase1_done; standalone use is allowed with a warning.
+
+    --dry-run: skip real subprocess (unit tests mock run_script either way).
+    """
+    run_id = args.run_id
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    state = _load_state(run_id)
+    if state.get("inject_done"):
+        print(f"inject: already done for {run_id}; no-op")
+        return 0
+    if not state.get("phase1_done"):
+        print(
+            "warn: inject is Phase 2 entry; phase1_done is false "
+            "(run continues only after inventory drain)",
+            file=sys.stderr,
+        )
+
+    constants = campaign_lib.load_constants(run_id)
+    repeat = int(
+        constants.get("REPEAT_RESAMPLE") or campaign_lib.DEFAULTS["REPEAT_RESAMPLE"]
+    )
+    concept_limit = int(
+        constants.get("CONCEPT_LIMIT") or campaign_lib.DEFAULTS["CONCEPT_LIMIT"]
+    )
+    search_window = str(
+        constants.get("SEARCH_WINDOW") or campaign_lib.DEFAULTS["SEARCH_WINDOW"]
+    )
+    max_fetches = getattr(args, "max_fetches", None)
+    dry_run = bool(getattr(args, "dry_run", False))
+    handles_path = os.path.expanduser(
+        getattr(args, "handles", None) or DEFAULT_XPULSE_HANDLES
+    )
+
+    inject_dir = os.path.join(root, "inject")
+    os.makedirs(inject_dir, exist_ok=True)
+    xpulse_out = os.path.join(inject_dir, "xpulse-candidates.json")
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        before = candidate_count(conn)
+    finally:
+        conn.close()
+
+    # S1: roster hubs related re-sample (hop 1)
+    s1_cmd = [
+        sys.executable,
+        VEINS_PY,
+        "--from-roster",
+        "--repeat",
+        str(repeat),
+        "--max-hop",
+        "1",
+    ]
+    if max_fetches is not None:
+        s1_cmd.extend(["--max-fetches", str(int(max_fetches))])
+    print(f"inject S1: {' '.join(s1_cmd)}")
+    s1 = run_script(s1_cmd, dry_run=dry_run)
+    if s1["returncode"] != 0:
+        print(
+            f"warn: S1 veins.py exit {s1['returncode']}: {(s1.get('stderr') or '')[:400]}",
+            file=sys.stderr,
+        )
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        after_s1 = candidate_count(conn)
+    finally:
+        conn.close()
+
+    # S2: concept search inject
+    s2_cmd = [
+        sys.executable,
+        SEARCH_PY,
+        "--from-concepts",
+        str(concept_limit),
+        "--window",
+        search_window,
+    ]
+    print(f"inject S2: {' '.join(s2_cmd)}")
+    s2 = run_script(s2_cmd, dry_run=dry_run)
+    if s2["returncode"] != 0:
+        print(
+            f"warn: S2 search.py exit {s2['returncode']}: {(s2.get('stderr') or '')[:400]}",
+            file=sys.stderr,
+        )
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        after_s2 = candidate_count(conn)
+    finally:
+        conn.close()
+
+    # S3: x-pulse handles → YT candidates (--out required)
+    s3_cmd = [
+        sys.executable,
+        RESOLVE_XPULSE_PY,
+        "--handles",
+        handles_path,
+        "--out",
+        xpulse_out,
+        "--apply",
+    ]
+    if getattr(args, "xpulse_limit", None) is not None:
+        s3_cmd.extend(["--limit", str(int(args.xpulse_limit))])
+    print(f"inject S3: {' '.join(s3_cmd)}")
+    s3 = run_script(s3_cmd, dry_run=dry_run)
+    if s3["returncode"] != 0:
+        print(
+            f"warn: S3 resolve_xpulse_yt.py exit {s3['returncode']}: "
+            f"{(s3.get('stderr') or '')[:400]}",
+            file=sys.stderr,
+        )
+
+    unresolved_path = os.path.join(inject_dir, "unresolved.json")
+    s3_unresolved = 0
+    if os.path.isfile(unresolved_path):
+        try:
+            unresolved = campaign_lib.read_json(unresolved_path)
+            if isinstance(unresolved, list):
+                s3_unresolved = len(unresolved)
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        after = candidate_count(conn)
+    finally:
+        conn.close()
+
+    net_new = max(0, after - before)
+    stats: dict[str, Any] = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "run_id": run_id,
+        "candidate_before": before,
+        "candidate_after": after,
+        "net_new_enqueued": net_new,
+        "s1": {
+            "cmd": s1["cmd"],
+            "returncode": s1["returncode"],
+            "repeat": repeat,
+            "max_hop": 1,
+            "max_fetches": max_fetches,
+            "candidate_delta": after_s1 - before,
+        },
+        "s2": {
+            "cmd": s2["cmd"],
+            "returncode": s2["returncode"],
+            "concept_limit": concept_limit,
+            "window": search_window,
+            "candidate_delta": after_s2 - after_s1,
+        },
+        "s3": {
+            "cmd": s3["cmd"],
+            "returncode": s3["returncode"],
+            "handles": handles_path,
+            "out": xpulse_out,
+            "unresolved_count": s3_unresolved,
+            "candidate_delta": after - after_s2,
+        },
+        "s3_unresolved_count": s3_unresolved,
+        "dry_run": dry_run,
+        "note": (
+            "inject is Phase 2 entry after phase1_done; does not audition. "
+            "net_new_enqueued is candidate count delta (approx)."
+        ),
+    }
+    stats_path = os.path.join(inject_dir, "stats.json")
+    campaign_lib.write_json(stats_path, stats)
+
+    # Side enqueued fragment for apply-wave merge if a wave reuses inject enqueue.
+    # Primary home is inject/stats.json; wave enqueued is written by expand.
+    state = _load_state(run_id)
+    state["inject_done"] = True
+    state["phase"] = "phase2"
+    _save_state(run_id, state)
+
+    campaign_lib.append_run_event(
+        run_id,
+        {
+            "type": "inject",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "net_new_enqueued": net_new,
+            "s3_unresolved": s3_unresolved,
+            "dry_run": dry_run,
+        },
+    )
+    print(
+        f"inject done: net_new_enqueued={net_new} s3_unresolved={s3_unresolved} "
+        f"→ {stats_path}"
+    )
+    return 0
+
+
+def cmd_expand(args) -> int:
+    """Expand from new roster hubs (hop 1 related re-sample).
+
+    Seeds: latest_video_id preferred, else representative_video_id.
+    Writes wave-NNN/enqueued.json with net_new_enqueued for apply-wave merge.
+    Empty new_roster_ids → no-op with net_new_enqueued=0.
+    """
+    run_id = args.run_id
+    wave = int(args.wave)
+    if wave < 1:
+        print("error: --wave must be >= 1", file=sys.stderr)
+        return 2
+
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    constants = campaign_lib.load_constants(run_id)
+    repeat = int(
+        constants.get("REPEAT_RESAMPLE") or campaign_lib.DEFAULTS["REPEAT_RESAMPLE"]
+    )
+    dry_run = bool(getattr(args, "dry_run", False))
+    ids_file = getattr(args, "new_roster_ids_file", None)
+
+    new_ids = load_new_roster_ids(run_id, wave, ids_file=ids_file)
+    wdir = campaign_lib.wave_dir(run_id, wave)
+    os.makedirs(wdir, exist_ok=True)
+
+    if not new_ids:
+        enq = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "wave": wave,
+            "new_roster_ids": [],
+            "seed_video_ids": [],
+            "net_new_enqueued": 0,
+            "count": 0,
+            "channel_ids": [],
+            "note": "empty new_roster_ids; expand no-op",
+        }
+        enq_path = os.path.join(wdir, "enqueued.json")
+        campaign_lib.write_json(enq_path, enq)
+        print(f"expand: no-op (empty new_roster_ids) → {enq_path}")
+        return 0
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        before = candidate_count(conn)
+        seeds = resolve_seed_video_ids(conn, new_ids)
+    finally:
+        conn.close()
+
+    if not seeds:
+        enq = {
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "wave": wave,
+            "new_roster_ids": new_ids,
+            "seed_video_ids": [],
+            "net_new_enqueued": 0,
+            "count": 0,
+            "channel_ids": [],
+            "note": "no seed videos resolved for new_roster_ids",
+        }
+        enq_path = os.path.join(wdir, "enqueued.json")
+        campaign_lib.write_json(enq_path, enq)
+        print(f"expand: no seeds for {len(new_ids)} id(s) → {enq_path}")
+        return 0
+
+    results: list[dict] = []
+    for chunk in campaign_lib.chunked(seeds, SEED_CHUNK):
+        cmd = [sys.executable, VEINS_PY]
+        for vid in chunk:
+            cmd.extend(["--seed", vid])
+        cmd.extend(["--max-hop", "1", "--repeat", str(repeat)])
+        print(f"expand: {' '.join(cmd)}")
+        r = run_script(cmd, dry_run=dry_run)
+        results.append(r)
+        if r["returncode"] != 0:
+            print(
+                f"warn: expand veins.py exit {r['returncode']}: "
+                f"{(r.get('stderr') or '')[:400]}",
+                file=sys.stderr,
+            )
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        after = candidate_count(conn)
+    finally:
+        conn.close()
+
+    net_new = max(0, after - before)
+    enq = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "wave": wave,
+        "new_roster_ids": new_ids,
+        "seed_video_ids": seeds,
+        "net_new_enqueued": net_new,
+        "count": net_new,
+        "candidate_before": before,
+        "candidate_after": after,
+        "repeat": repeat,
+        "max_hop": 1,
+        "dry_run": dry_run,
+        "invocations": len(results),
+        "returncodes": [r["returncode"] for r in results],
+    }
+    enq_path = os.path.join(wdir, "enqueued.json")
+    campaign_lib.write_json(enq_path, enq)
+
+    campaign_lib.append_run_event(
+        run_id,
+        {
+            "type": "expand",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "wave": wave,
+            "new_roster_ids": len(new_ids),
+            "seeds": len(seeds),
+            "net_new_enqueued": net_new,
+            "dry_run": dry_run,
+        },
+    )
+    print(f"expand: seeds={len(seeds)} net_new_enqueued={net_new} → {enq_path}")
+    return 0
+
+
+def cmd_report(args) -> int:
+    """Phase 3: write Japanese REPORT.md under the campaign run root."""
+    run_id = args.run_id
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    state = _load_state(run_id)
+    snap_path = os.path.join(root, "snapshot.json")
+    snapshot = campaign_lib.read_json(snap_path) if os.path.isfile(snap_path) else None
+
+    conn = db.connect()
+    db.init_db(conn)
+    try:
+        end_counts = db.status_counts(conn)
+        start_roster: set[str] = set()
+        if snapshot:
+            ids = (snapshot.get("ids") or {}).get("roster") or []
+            start_roster = set(ids)
+        regressed = campaign_lib.roster_regression(start_roster, conn)
+    finally:
+        conn.close()
+
+    inject_stats = None
+    inject_path = os.path.join(root, "inject", "stats.json")
+    if os.path.isfile(inject_path):
+        try:
+            inject_stats = campaign_lib.read_json(inject_path)
+        except (OSError, json.JSONDecodeError, ValueError):
+            inject_stats = None
+
+    wave_stats = list_wave_stats(run_id)
+    body = build_report_markdown(
+        run_id,
+        state,
+        snapshot,
+        end_counts,
+        wave_stats,
+        inject_stats,
+        regressed,
+    )
+    report_path = os.path.join(root, "REPORT.md")
+    with open(report_path, "w", encoding="utf-8") as f:
+        f.write(body)
+        if not body.endswith("\n"):
+            f.write("\n")
+
+    campaign_lib.append_run_event(
+        run_id,
+        {
+            "type": "report",
+            "at": datetime.now(timezone.utc).isoformat(),
+            "stop_reason": state.get("stop_reason"),
+            "path": report_path,
+        },
+    )
+    print(report_path)
+    return 0
+
+
+def _prep_args(
+    run_id: str,
+    wave: int,
+    *,
+    phase: str,
+    skip_fetch: bool,
+    skip_requeue: bool,
+    park_nosub: bool,
+    template: str | None,
+):
+    return type(
+        "PrepArgs",
+        (),
+        {
+            "run_id": run_id,
+            "wave": wave,
+            "phase": phase,
+            "skip_fetch": skip_fetch,
+            "skip_requeue": skip_requeue,
+            "park_nosub": park_nosub,
+            "template": template,
+        },
+    )()
+
+
+def cmd_run(args) -> int:
+    """State-machine loop: phase1 drain → inject once → phase2 until stop → report.
+
+    Deterministic steps only. When batches need sonnet audition, exits 2 with
+    AUDITION_NEEDED line. External orchestrator writes verdicts, runs
+    apply-wave, then re-invokes run to resume from state.json.
+    """
+    run_id = args.run_id
+    root = campaign_lib.campaign_root(run_id)
+    if not os.path.isdir(root):
+        print(f"error: campaign root missing: {root}", file=sys.stderr)
+        return 2
+
+    max_p1 = int(getattr(args, "max_phase1_waves", None) or 50)
+    skip_fetch = bool(getattr(args, "skip_fetch", False))
+    skip_requeue = bool(getattr(args, "skip_requeue", False))
+    park_nosub = bool(getattr(args, "park_nosub", True))
+    dry_scripts = bool(getattr(args, "dry_scripts", False))
+    template = getattr(args, "template", None)
+
+    # Guard against unbounded empty-wave loops inside one invocation.
+    for _step in range(max_p1 + int(campaign_lib.DEFAULTS["MAX_WAVES"]) + 5):
+        state = _load_state(run_id)
+        constants = campaign_lib.load_constants(run_id)
+
+        if state.get("stop_reason"):
+            return cmd_report(
+                type("R", (), {"run_id": run_id})()
+            )
+
+        wave = int(state.get("wave") or 0)
+        awaiting = wave_awaiting_audition(run_id, wave) if wave >= 1 else 0
+        if awaiting > 0:
+            print_audition_needed(run_id, wave, awaiting)
+            return EXIT_AUDITION_NEEDED
+
+        # ---- Phase 1 ----
+        if not state.get("phase1_done"):
+            next_wave = wave + 1
+            if next_wave > max_p1:
+                print(
+                    f"warn: max-phase1-waves={max_p1} reached; forcing phase1_done",
+                    file=sys.stderr,
+                )
+                state["phase1_done"] = True
+                _save_state(run_id, state)
+                continue
+
+            prep = _prep_args(
+                run_id,
+                next_wave,
+                phase="phase1",
+                skip_fetch=skip_fetch,
+                skip_requeue=skip_requeue,
+                park_nosub=park_nosub,
+                template=template,
+            )
+            rc = cmd_phase1_prep(prep)
+            if rc != 0:
+                return rc
+            state = _load_state(run_id)
+            w = int(state.get("wave") or next_wave)
+            n_batches = count_batch_json_files(campaign_lib.wave_dir(run_id, w))
+            if n_batches > 0:
+                print_audition_needed(run_id, w, n_batches)
+                return EXIT_AUDITION_NEEDED
+            # 0 batches → phase1_done should be set; loop to inject
+            continue
+
+        # ---- Inject once ----
+        if not state.get("inject_done"):
+            inj = type(
+                "Inj",
+                (),
+                {
+                    "run_id": run_id,
+                    "dry_run": dry_scripts,
+                    "max_fetches": getattr(args, "max_fetches", None),
+                    "handles": getattr(args, "handles", None),
+                    "xpulse_limit": getattr(args, "xpulse_limit", None),
+                },
+            )()
+            rc = cmd_inject(inj)
+            if rc != 0:
+                return rc
+            continue
+
+        # ---- Phase 2 stop checks (after at least one applied wave updates flags) ----
+        reason = campaign_lib.safety_stop(state, constants)
+        if reason:
+            state["stop_reason"] = reason
+            _save_state(run_id, state)
+            print(f"stop: {reason}")
+            return cmd_report(type("R", (), {"run_id": run_id})())
+        if campaign_lib.is_dry_stop(list(state.get("dry_flags") or []), constants):
+            state["stop_reason"] = "dry"
+            _save_state(run_id, state)
+            print("stop: dry")
+            return cmd_report(type("R", (), {"run_id": run_id})())
+
+        # ---- Expand (skip on first phase2 wave: waves==0 post-inject) ----
+        next_wave = int(state.get("wave") or 0) + 1
+        p2_waves_done = int(state.get("waves") or 0)
+        if p2_waves_done > 0:
+            exp = type(
+                "Exp",
+                (),
+                {
+                    "run_id": run_id,
+                    "wave": next_wave,
+                    "new_roster_ids_file": None,
+                    "dry_run": dry_scripts,
+                },
+            )()
+            rc = cmd_expand(exp)
+            if rc != 0:
+                return rc
+
+        # ---- Phase 2 prep ----
+        prep = _prep_args(
+            run_id,
+            next_wave,
+            phase="phase2",
+            skip_fetch=skip_fetch,
+            skip_requeue=skip_requeue,
+            park_nosub=park_nosub,
+            template=template,
+        )
+        rc = cmd_phase1_prep(prep)
+        if rc != 0:
+            return rc
+        state = _load_state(run_id)
+        w = int(state.get("wave") or next_wave)
+        n_batches = count_batch_json_files(campaign_lib.wave_dir(run_id, w))
+        if n_batches > 0:
+            print_audition_needed(run_id, w, n_batches)
+            return EXIT_AUDITION_NEEDED
+
+        # Empty phase2 prep: record dry wave and re-check stop conditions.
+        record_empty_phase2_wave(run_id, w, state, constants)
+        continue
+
+    print("error: run loop step budget exhausted", file=sys.stderr)
+    return 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="veins roster campaign runner")
     sub = ap.add_subparsers(dest="command", required=True)
@@ -733,6 +1635,12 @@ def main() -> int:
         type=int,
         default=None,
         help="wave number (default: state.wave or 1)",
+    )
+    prep_ap.add_argument(
+        "--phase",
+        default="phase1",
+        choices=("phase1", "phase2"),
+        help="phase label written to state (default phase1)",
     )
     prep_ap.add_argument(
         "--skip-fetch",
@@ -791,7 +1699,117 @@ def main() -> int:
         help="campaign phase for this apply",
     )
 
+    inj_ap = sub.add_parser(
+        "inject",
+        help="Phase 2 entry once: S1 veins + S2 search + S3 x-pulse (no audition)",
+    )
+    inj_ap.add_argument("--run-id", required=True, help="campaign run id")
+    inj_ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="do not spawn S1/S2/S3 subprocesses (tests)",
+    )
+    inj_ap.add_argument(
+        "--max-fetches",
+        type=int,
+        default=None,
+        help="optional veins.py --max-fetches for S1",
+    )
+    inj_ap.add_argument(
+        "--handles",
+        default=None,
+        help="x-pulse handles.txt path (default: ~/research/x-pulse/roster/handles.txt)",
+    )
+    inj_ap.add_argument(
+        "--xpulse-limit",
+        type=int,
+        default=None,
+        help="pass --limit N to resolve_xpulse_yt.py",
+    )
+
+    exp_ap = sub.add_parser(
+        "expand",
+        help="Hop-1 related expand from new_roster_ids into wave enqueued.json",
+    )
+    exp_ap.add_argument("--run-id", required=True, help="campaign run id")
+    exp_ap.add_argument("--wave", type=int, required=True, help="target wave number")
+    exp_ap.add_argument(
+        "--new-roster-ids-file",
+        default=None,
+        dest="new_roster_ids_file",
+        help="JSON list or {new_roster_ids:[...]} (default: prior wave stats)",
+    )
+    exp_ap.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="do not spawn veins.py (tests)",
+    )
+
+    run_ap = sub.add_parser(
+        "run",
+        help="Resume state machine: phase1 → inject → phase2 → report; exit 2 if AUDITION_NEEDED",
+    )
+    run_ap.add_argument("--run-id", required=True, help="campaign run id")
+    run_ap.add_argument(
+        "--max-phase1-waves",
+        type=int,
+        default=50,
+        help="safety cap on phase1 prep waves (default 50)",
+    )
+    run_ap.add_argument(
+        "--skip-fetch",
+        action="store_true",
+        help="prep without fetch_transcripts (tests)",
+    )
+    run_ap.add_argument(
+        "--skip-requeue",
+        action="store_true",
+        help="prep without requeue (tests)",
+    )
+    run_ap.add_argument(
+        "--no-park-nosub",
+        action="store_true",
+        help="do not park nosub during run prep (default: park)",
+    )
+    run_ap.add_argument(
+        "--dry-scripts",
+        action="store_true",
+        help="inject/expand without real S1/S2/S3/veins subprocesses",
+    )
+    run_ap.add_argument(
+        "--template",
+        default=None,
+        help="audition prompt template path",
+    )
+    run_ap.add_argument(
+        "--handles",
+        default=None,
+        help="x-pulse handles path for inject",
+    )
+    run_ap.add_argument(
+        "--xpulse-limit",
+        type=int,
+        default=None,
+        help="inject S3 --limit",
+    )
+    run_ap.add_argument(
+        "--max-fetches",
+        type=int,
+        default=None,
+        help="inject S1 --max-fetches",
+    )
+
+    rep_ap = sub.add_parser(
+        "report",
+        help="Write Japanese REPORT.md from state + wave stats + snapshot",
+    )
+    rep_ap.add_argument("--run-id", required=True, help="campaign run id")
+
     args = ap.parse_args()
+
+    # Normalize park_nosub for run (default True unless --no-park-nosub)
+    if args.command == "run":
+        args.park_nosub = not bool(getattr(args, "no_park_nosub", False))
 
     if args.command == "init":
         return cmd_init(args)
@@ -801,6 +1819,14 @@ def main() -> int:
         return cmd_write_batches(args)
     if args.command == "apply-wave":
         return cmd_apply_wave(args)
+    if args.command == "inject":
+        return cmd_inject(args)
+    if args.command == "expand":
+        return cmd_expand(args)
+    if args.command == "run":
+        return cmd_run(args)
+    if args.command == "report":
+        return cmd_report(args)
     ap.error(f"unknown command: {args.command}")
     return 2
 

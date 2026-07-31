@@ -82,6 +82,14 @@ Do not run opus on every stage. The value split is sharp, and the pyramid keeps 
 - Heartbeat (implemented, LLM-zero): a weekly crontab runs `veins-cron.sh` = `veins.py --from-roster` + `fetch_channel_meta.py --status roster` + `sync_ingests.py` + `digest.py`. It refreshes the candidate queue from roster channels' new uploads, refreshes roster metadata (latest_video_id, so the follow-loop stays current), syncs the ingests table, and snapshots the digest to `veins-lib/latest-digest.md`. The candidate queue accumulates across heartbeats in the db, so nothing found between processing sessions is lost. Discovery is free, so the cadence can be raised; the expensive tiers stay on demand.
 - Processing (on demand): run the sonnet-audition -> main-select -> opus-ingest loop when the queue is worth it (the digest shows the pending count). New uploads from roster channels become the next seeds (roster update = exploration update).
 
+## Roster campaign (exhaustive channel bootstrap)
+
+Separate from the normal processing pyramid. Design: `_dev/plan/roster-campaign.md`.
+Runner: `campaign_roster.py` + `campaign_lib.py`. Ends at roster/rejected only
+(no report/deep/curation). Human gates are not part of the loop; resume via
+`state.json` after external sonnet verdict batches. Do not conflate with daily
+`/veins` processing.
+
 ## Files
 
 - search.py: domain-query discovery (primary lane). Concept-derived queries, optional time window, `--dry-run` reports known-precision.
@@ -98,5 +106,7 @@ Do not run opus on every stage. The value split is sharp, and the pyramid keeps 
 - fetch_channel_meta.py: channel metadata capture (non-popularity into columns; popularity isolated to popularity_display, never read into a judge path).
 - sync_ingests.py: refresh the ingests table from wiki summary headers, including the pyramid depth (run after report/ingest batches).
 - veins-cron.sh: LLM-zero weekly heartbeat (crawl --from-roster + metadata refresh + ingests sync + digest).
+- campaign_roster.py / campaign_lib.py: roster exhaustive bootstrap campaign (init, phase1-prep, inject, expand, apply-wave, run, report). Runtime under `~/.claude/veins-lib/campaign/<run_id>/`.
+- resolve_xpulse_yt.py: S3 inject helper (x-pulse handles → YouTube candidates; enumerate only).
 - veins-lib/wiki/: vault (CLAUDE.md schema, wiki.py, sources/, wiki/summaries|entities|concepts).
 - state = veins-lib/veins.db (channels with status candidate|roster|rejected|hold|parked|screened-out, ingests with depth report|deep, visited). Any roster/rejected/hold/visited/candidates.json beside it is a frozen backup; never read or write it.
