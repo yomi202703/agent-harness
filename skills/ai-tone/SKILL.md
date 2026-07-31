@@ -25,7 +25,7 @@ description: >-
 
 作業の中間物と辞書は別の場所に置く。混ぜると辞書の「成果物ごとに 1 ファイル」が壊れる。
 
-- 中間物(`before.json` / `after.json` / `flags.json` / `pairs.json`): `~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>/`。以下これを `<vault>` と書く。
+- 中間物(`before.json` / `after.json` / `flags.json` / `pairs.json` / `check-N.json`): `~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>/`。以下これを `<vault>` と書く。
 - 辞書(台帳): `~/.claude/tone-dict/`。`score.py` が既定でここに書く。中間物は置かない。
 - `<vault>` は最初に作る: `mkdir -p ~/research/ai-tone/<成果物の stem>-<YYYY-MM-DD>`。
 
@@ -77,14 +77,22 @@ loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだ�
 
 ### 3. 指摘 1 件ごとに owner の可否を取る
 
-`flags.json` の該当行を owner に見せ、1 件につき「直す / 直さない」だけを受ける。理由は聞かない。owner は直す理由を言葉にしていないので、聞けば推測で埋まる。
+    python3 scripts/verdict.py show --flags <vault>/flags.json
+    python3 scripts/verdict.py record --flags <vault>/flags.json \
+        --artifact <artifact> --fix 1,3 --leave 2
+
+`show` が指摘に番号を振る。owner は番号で「直す / 直さない」だけを答える。理由は聞かない ── owner は直す理由を言葉にしていないので、聞けば推測で埋まる。台帳に理由の欄は無い。
 
 - 直す   → その規則は生きている(hit)
 - 直さない → 規則を弱めるか外す(false_positive)。根拠を `_dev/decisions.md` に書く
 
-owner の代わりに成果物を書き換えない。可否を取るだけで、直すのは owner。
+答えのなかった指摘は記録しない。黙って leave にしない ── 答えていないことと「直さない」は別の状態で、均すと規則が生き残った証拠が水増しされる。
 
-可否を台帳に書く器はまだ無い(2026-07-31 の裁定の未実装部分、`_dev/decisions.md` 参照)。実装するまでは、可否は chat で受けてその場で `_dev/decisions.md` に残す。`score.py` は差分からしか 3 列を作れないので、可否だけの走行では走らせない。
+可否が変わった時は上書きせず追記し、`repeat: true` が付く。揺れたこと自体がデータで、消すと一度で決まったのと区別できなくなる。
+
+    python3 scripts/verdict.py tally            # 規則ごとの fix / leave
+
+owner の代わりに成果物を書き換えない。可否を取るだけで、直すのは owner。
 
 ### 4. owner が実際に手を入れた時だけ、差分も採る
 
@@ -134,7 +142,13 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
 `~/.claude/tone-dict/`、成果物ごとに 1 ファイル。既存ファイルは上書きしない。成果物ごとに 1 ファイルにするのは「その資料の中では他の文は直さなかった」という文脈を保つため。
 
-- 入れるのは書き換わった対だけ。前後の文脈や資料全体は入れない。可否の台帳はまだ形が決まっていない ── 手順3 が未実装なので、今この場所に入るのは手順4 を走らせた時の対だけである。
+可否の台帳だけは 1 本にまとめてある。
+
+    ~/.claude/tone-dict/verdicts.jsonl    追記のみ、1 行 1 可否
+
+数える単位が規則の側にあるためで(その規則が何回生き残ったか)、どの走行から来たかは各行が持っている。実文が入るので扱いは他と同じ。
+
+- 入れるのは書き換わった対だけ。前後の文脈や資料全体は入れない。
 - クライアント資料の実文が入る。git 追跡下に置かない。
 - 固有名詞は伏せない。伏せると型が見えなくなる。代わりに辞書を外に出さない。
 - 公開の前に leak-check を当てる。
@@ -169,7 +183,7 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 
 ## 対照試験
 
-`tests/`(79 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
+`tests/`(89 本・`python3 -m pytest tests -q`)。script を触ったら走らせる。fixture は `fixtures/`。
 
 判定と検体の生死は別に見る。fixture を退けると 11 本が落ちる ── 全部 green でも、それが「検体を読んで通った」証拠になるとは限らない。
 
