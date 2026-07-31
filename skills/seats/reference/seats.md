@@ -1,29 +1,36 @@
-# 席カタログ
+# Seat catalogue
 
-席は名前ではなく scope で立つ。同じ仕事を別名で呼ぶ席は入れない。
-各席は id / group / runtime / permission / tools / withhold を必ず持ち、
-withhold が空の席はカタログに入らない(`catalog.py` が弾く)。
+A seat stands on its scope, not its name. Two seats that do the same work under
+different names are one seat, and the second one does not go in here. Every seat
+carries id / group / runtime / permission / tools / withhold, and a seat whose
+withhold is empty does not enter the catalogue (`catalog.py` refuses it).
 
-tools は「この席に許す能力」。語彙は read / grep / list / shell / edit / web の
-6 つに固定で、それ以外は `catalog.py` が弾く。各 launcher がこの語彙を自分の CLI の
-tool 名に写して `--tools` で渡すので、ここに書いた以外の道具は席の手元に存在しない。
-grok と Claude Code は tool 名を共有していない(実測: grok は `read_file`、
-Claude Code は `Read`)ので、語彙は抽象のままにして写像は launcher が持つ。
-grok の `spawn_subagent` はどの席にも写さない。これが深さ 0(席が席を立てない)を、
-文章ではなく機構で止めている唯一の場所。
+`tools` is what this seat is allowed to do. The vocabulary is fixed at six words
+── read, grep, list, shell, edit, web ── and `catalog.py` refuses anything else.
+Each launcher maps this vocabulary onto its own CLI's tool names and passes them
+with `--tools`, so a capability not written here does not exist in that seat's
+hands. The vocabulary stays abstract because the two CLIs do not share one:
+measured, grok spells it `read_file` and Claude Code spells it `Read`. No seat's
+vocabulary maps to grok's `spawn_subagent`. That omission is the only place
+depth 0 ── a seat never opens seats ── is stopped by machinery rather than by a
+sentence.
 
-material は「この席に渡す材料」。任意で、無い席は行ごと書かない。launcher は
-これを強制しない ── brief を書くときに何を渡すかの指定であって、能力ではない。
+`material` is what this seat is given. Optional: a seat with none omits the line
+entirely. No launcher enforces it. It tells whoever writes the brief what to put
+in front of this seat, and it is not a capability.
 
-withhold は「この席に見せないもの」。全席に共通の既定として、他席の存在と結果、
-および main の当たり(どこが怪しいと思っているか)は見せない。席ごとの追加分だけを
-各 fence に書く。共通分の言い直しも「なし」も追加分ではない。そこに書けない席は
-席として立っていないので、カタログに入れない。
+`withhold` is what this seat is not shown. Two things are withheld from every
+seat by default and are never written in a fence: the other seats' existence and
+results, and the main session's hunch about where the problem is. Each fence
+carries only what that seat withholds on top of those. A restatement of the
+defaults is not an addition, and neither is "none". A seat with nothing of its
+own to withhold is not standing on a scope, so it does not go in the catalogue.
 
-このファイルに ```seat fence の記入例を置かないこと。parser は例と本物を区別
-できないので、例を書いた時点でそれが席として走る。書き方はこの前置きで説明する。
+Do not put an example ```seat fence in this file. The parser cannot tell an
+example from a real entry, so an example becomes a seat and runs. Explain the
+format in this preamble instead.
 
-### 反証 (refuter)
+### refuter
 
 ```seat
 id: refuter
@@ -31,14 +38,15 @@ group: independence
 runtime: opus
 permission: read
 tools: read, grep, list
-withhold: grok 席の推論過程
+withhold: the reasoning of the grok seats
 ```
 
-既定の読みを refuted に置いて、崩れる点を探す席。
-他席と同じ runtime にすると同じ癖で同じ結論に寄りやすいので、opus だけがここに立つ。
-「この主張はここが崩れる」という具体箇所を返せば仕事をしたことになる。
+Puts the default reading at refuted and looks for where it gives way.
+A seat on the same runtime as the others leans the same way for the same
+reasons, so this is the one seat that sits on opus.
+It has done its job when it returns the specific place a claim breaks.
 
-### 列挙 (enumerate)
+### enumerate
 
 ```seat
 id: enumerate
@@ -46,14 +54,16 @@ group: breadth
 runtime: grok
 permission: read
 tools: read, grep, list
-withhold: 経路の優先度づけ, 是非の判断
+withhold: any ranking of the paths, any call on whether they are right
 ```
 
-全経路・全分岐・全該当箇所を数え上げる席。
-網羅が仕事であり、どれが重要かを渡すと数え上げが打ち切られるので渡さない。
-一覧(と数え落としの候補)を返せば仕事をしたことになる。
+Counts every path, every branch, every site.
+Coverage is the work: told which ones matter, it stops counting early, so it is
+not told.
+It has done its job when it returns the list, and the candidates it may have
+missed.
 
-### 後方探索 (backward)
+### backward
 
 ```seat
 id: backward
@@ -61,14 +71,15 @@ group: breadth
 runtime: grok
 permission: read
 tools: read
-withhold: 実装の詳細
+withhold: the implementation details
 ```
 
-望ましい結果から前提へ逆向きに辿る席。
-実装の細部を先に見せると前向きの実装読みに寄り道するので、意図と結果だけを渡す。
-到達に必要な条件の鎖を返せば仕事をしたことになる。
+Walks backward from the wanted outcome to the conditions it needs.
+Shown the details first, it drifts into reading the implementation forward, so
+it gets the intent and the outcome only.
+It has done its job when it returns the chain of conditions required to arrive.
 
-### 攻撃者 (attacker)
+### attacker
 
 ```seat
 id: attacker
@@ -76,14 +87,16 @@ group: breadth
 runtime: grok
 permission: read
 tools: read, grep
-withhold: 設計の意図
+withhold: what the design intended
 ```
 
-壊し方・抜け道・濫用を先に探す席。
-設計の意図を渡すと「こうあるべき」に引きずられ攻撃面が狭まるので渡さない。
-具体的な攻撃手順または再現条件を返せば仕事をしたことになる。
+Looks first for how to break it, get around it, or abuse it.
+Given the intent, it is pulled toward how things ought to be and the attack
+surface narrows, so it is not given it.
+It has done its job when it returns a concrete attack or a reproduction
+condition.
 
-### 類推 (analogy)
+### analogy
 
 ```seat
 id: analogy
@@ -92,14 +105,16 @@ runtime: grok
 permission: read
 tools: read, shell
 material: scar-dict
-withhold: 対象コードの新規性
+withhold: any claim that the target is new
 ```
 
-過去の類似失敗や既知パターンから当たる席。
-対象が新しいと聞くと類推を止めがちなので、新規性の主張は見せない。
-照合したパターンと、それが刺さる根拠を返せば仕事をしたことになる。
+Reaches for past failures of the same shape and known patterns.
+Told the target is novel, it stops reasoning by analogy, so the novelty claim is
+withheld.
+It has done its job when it returns the pattern it matched and why that pattern
+bites here.
 
-### 冷読 (coldread)
+### coldread
 
 ```seat
 id: coldread
@@ -107,30 +122,33 @@ group: breadth
 runtime: grok
 permission: read
 tools: read
-withhold: 本題の経緯, 過去の決定
+withhold: how this came about, the decisions already taken
 ```
 
-経緯も過去決定も持たず、いま目の前の材料だけで読む席。
-経緯を渡すと既知の物語に沿って読み直すだけになるので、冷たい状態が scope の本体。
-材料だけから読めることと、読めない穴を返せば仕事をしたことになる。
+Reads only what is in front of it, carrying no history and no prior decisions.
+Given the history, it re-reads along the story it was told; being cold is not a
+handicap here, it is the scope.
+It has done its job when it returns what the material alone says, and where the
+material says nothing.
 
-### 領域 (domain)
+### domain
 
 ```seat
 id: domain
 group: breadth
 runtime: grok
 permission: read
-tools: read
 material: domain-pack
-withhold: 領域外の文脈
+tools: read
+withhold: context from outside the domain
 ```
 
-対象領域の規範・慣習・既知の落とし穴だけで見る席。
-領域外の事情を混ぜると一般論に薄まるので、領域内の眼鏡だけをかけさせる。
-領域の言葉で言える指摘を返せば仕事をしたことになる。
+Looks through the domain's norms, conventions and known traps and nothing else.
+Mixed with outside concerns it thins into general advice, so it wears only the
+one pair of glasses.
+It has done its job when it returns something stated in the domain's own words.
 
-### 引用 (citation)
+### citation
 
 ```seat
 id: citation
@@ -138,15 +156,17 @@ group: evidence
 runtime: grok
 permission: read
 tools: read
-withhold: 主張の是非
+withhold: whether the claim is right
 ```
 
-主張が一次の文に支えられるかを、read だけで確かめる席。grep を tools に入れないのは
-scope そのもので、全文検索を許すと引用照合が査読にすり替わる。
-是非の判断も渡さない。
-引用箇所(または支えが無いことの明示)を返せば仕事をしたことになる。
+Checks whether a claim is carried by the primary text, reading only.
+Grep is left out of its tools deliberately, and that omission is the scope:
+allowed full-text search, checking a citation turns into reviewing an argument.
+Whether the claim is right is withheld for the same reason.
+It has done its job when it returns the supporting passage, or states plainly
+that there is none.
 
-### 再現 (repro)
+### repro
 
 ```seat
 id: repro
@@ -155,14 +175,15 @@ runtime: grok
 permission: read
 tools: read, shell
 material: scratchpad
-withhold: 他席の再現手順
+withhold: how other seats reproduced it
 ```
 
-現象を自分の手順で再現する席。
-他席の手順を渡すと追試になり独立した再現にならない。
-再現できた手順、または再現できなかった条件を返せば仕事をしたことになる。
+Reproduces the phenomenon by its own route.
+Handed someone else's steps it is confirming a result, not reproducing one.
+It has done its job when it returns the steps that worked, or the conditions
+under which it could not reproduce.
 
-### 実行 (execute)
+### execute
 
 ```seat
 id: execute
@@ -170,14 +191,15 @@ group: evidence
 runtime: grok
 permission: read
 tools: read, shell
-withhold: 期待される結果
+withhold: the expected result
 ```
 
-コマンドや手順を実際に走らせ、出たものだけを記録する席。
-期待を書いたら失格: 期待は観測を歪める。
-実行ログと終了状態を返せば仕事をしたことになる。
+Actually runs the commands and records only what came out.
+Writing down an expectation disqualifies the seat: an expectation bends the
+observation.
+It has done its job when it returns the log and the exit status.
 
-### 到達性 (reach)
+### reach
 
 ```seat
 id: reach
@@ -185,14 +207,16 @@ group: evidence
 runtime: grok
 permission: read
 tools: read, grep, list
-withhold: 削除の可否判断
+withhold: whether the thing may be deleted
 ```
 
-ある定義・分岐・経路が実際に到達しうるかを辿る席。
-削除してよいかの判断を混ぜると到達性の証拠集めが方針論に化ける。
-到達経路、または到達不能の根拠を返せば仕事をしたことになる。
+Traces whether a definition, a branch or a path can actually be reached.
+Mixed with the question of deletion, gathering evidence about reachability turns
+into an argument about policy.
+It has done its job when it returns the path in, or the grounds for saying there
+is none.
 
-### 完全性 (completeness)
+### completeness
 
 ```seat
 id: completeness
@@ -201,14 +225,15 @@ runtime: grok
 permission: read
 tools: read
 material: findings
-withhold: 各 finding の出所席
+withhold: which seat each finding came from
 ```
 
-既出 findings の集合に穴が無いかを見る席。findings を読む唯一の席なので、
-どの席が出したかは伏せる。出所の重みではなく被覆だけで穴を見るため。
-欠けている軸・未カバーの区画を返せば仕事をしたことになる。
+Looks for holes in the set of findings already returned. It is the only seat
+that reads the other seats' findings, so provenance is hidden: it should judge
+coverage, not weight a finding by who produced it.
+It has done its job when it returns the missing axis or the uncovered region.
 
-### 前提 (assumption)
+### assumption
 
 ```seat
 id: assumption
@@ -216,14 +241,15 @@ group: gap
 runtime: grok
 permission: read
 tools: read
-withhold: 明示された前提
+withhold: the assumptions already stated
 ```
 
-まだ書かれていない前提を掘り起こす席。
-明示済みの前提を渡すと、そこだけをなぞる作業になる。
-暗黙の前提とその根拠(または根拠の欠如)を返せば仕事をしたことになる。
+Digs up the assumptions nobody has written down.
+Handed the stated ones, it traces over those and stops.
+It has done its job when it returns an unstated assumption and its grounds, or
+the absence of grounds.
 
-### 外部 (external)
+### external
 
 ```seat
 id: external
@@ -231,14 +257,16 @@ group: corroboration
 runtime: grok
 permission: read
 tools: web
-withhold: 自 repo の実装
+withhold: this repository's own implementation
 ```
 
-repo の外の一次・準一次情報で裏を取る席。
-自 repo の実装を渡すと外部照合が内部説明の繰り返しになる。
-外部で確認できたことと確認できなかったことを返せば仕事をしたことになる。
+Corroborates against primary and near-primary sources outside the repository.
+Given the local implementation, external corroboration becomes a restatement of
+the internal explanation.
+It has done its job when it returns what it could confirm outside and what it
+could not.
 
-### 一次資料 (primary)
+### primary
 
 ```seat
 id: primary
@@ -246,14 +274,15 @@ group: corroboration
 runtime: grok
 permission: read
 tools: read, web
-withhold: 二次資料の要約
+withhold: the secondary summaries
 ```
 
-二次の要約を捨て、一次資料そのものに当たる席。
-要約を渡すと要約の再話になり一次に戻らない。
-一次資料の該当箇所と、要約との差分を返せば仕事をしたことになる。
+Drops the second-hand summary and goes to the primary source itself.
+Handed the summary, it retells the summary and never returns to the source.
+It has done its job when it returns the passage in the primary source and how it
+differs from the summary.
 
-### 実装 (implement)
+### implement
 
 ```seat
 id: implement
@@ -261,9 +290,12 @@ group: build
 runtime: grok
 permission: write
 tools: read, edit, shell
-withhold: 他の実装席の成果
+withhold: what the other implementing seats produced
 ```
 
-カタログ上ただ一つの write 席。読んだ範囲で実際に直す・足す。
-他の実装席の成果を渡すと追従実装になり独立した build にならない。
-変更と、それが通る根拠(テスト結果など)を返せば仕事をしたことになる。
+The one writing seat in the catalogue. Actually fixes or adds, within what it
+read.
+Shown another implementing seat's work it follows that lead, and the build stops
+being independent.
+It has done its job when it returns the change and the grounds it passes on, test
+results among them.
