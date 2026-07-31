@@ -34,10 +34,7 @@ def collect_dangling(skill_dir):
 # Breaks that predate this test, each one inside donor content that is on its way
 # out. The test asserts the set never grows; whatever deletes the file deletes its
 # entry here too, and an empty list is the end state.
-KNOWN = {
-    # The donor documents a `refine` verb and ships no example directory for it.
-    ("hallmark", "examples/verbs/redesign/notes.md", "../refine/"),
-}
+KNOWN = set()
 
 
 class SkillLinksResolve(unittest.TestCase):
