@@ -78,6 +78,14 @@ Tier B, web search scoped to known galleries. Pick the sites for the axis from
 
 Tier C is not searched. If the owner pastes a land-book or mobbin URL, it joins at step 5.
 
+Tier A is a site-gallery layer, so it earns its keep on sites and landing pages and goes cold on
+anything else. Measured on the first real run, a desktop app shell: Are.na returned fictional
+movie interfaces for `interface` and research tools for `software`, and the six feeds were not
+worth calling at all, because they index marketing sites rather than application chrome. When the
+surface is an app, a tool, or an editor, run one Are.na query to check, then go to tier B and to
+live web apps that can actually be opened and measured (vscode.dev, tldraw, stackblitz and their
+kind are worth more than any gallery here, because step 5 can run on them).
+
 Three exclusions, applied while collecting, not after:
 
 - Round-up articles ("10 best landing page sites") - they point at galleries, not at a design.
@@ -99,12 +107,31 @@ cheap and keeps the choosing with the owner.
 
 ## Step 5 - actually look
 
-Only at what was chosen. Per target:
+Only at what was chosen. Take your own browser rather than the owner's - on the first real run,
+two `eval` calls landed on a page the owner was working in, because the tab they are using takes
+selection back and `eval` targets whatever is selected. An isolated session avoids the fight and
+leaves their tabs alone:
 
-    chrome-devtools-axi newpage "<url>"
+    export CHROME_DEVTOOLS_AXI_SESSION=design-seek
+    chrome-devtools-axi open "<url>"
     chrome-devtools-axi resize 1440 900   ; chrome-devtools-axi screenshot fold.png
     chrome-devtools-axi scroll down       ; chrome-devtools-axi screenshot mid.png
-    chrome-devtools-axi resize 390 844    ; chrome-devtools-axi screenshot mobile.png
+    chrome-devtools-axi stop              # when finished with the target
+
+Check the title in the result of every call. A screenshot of the wrong page is indistinguishable
+from a right one until it is read.
+
+Add `resize 390 844` for a mobile frame only when the surface has a mobile life. A desktop-only
+app shell does not, and shooting it anyway invents a constraint the job never had - say that the
+frame was skipped and why, rather than shipping a shot nobody asked for.
+
+Before measuring, check whether the thing being measured is DOM or an image:
+
+    chrome-devtools-axi eval "document.elementFromPoint(160,600).tagName"
+
+A marketing page's product mock is often live HTML, in which case its real numbers are readable
+and worth far more than reading pixels off a picture. If it is an `img`, say so, and keep the
+analysis to what an image can honestly support.
 
 Read the screenshots. Then measure rather than guess, with `chrome-devtools-axi eval` and
 `getComputedStyle`: the type scale actually used, line height, the real palette (including how
