@@ -294,9 +294,14 @@ def _resolve_wave(state: dict, wave_arg: int | None) -> int:
 def cmd_phase1_prep(args) -> int:
     """Requeue holds, list candidates, fetch transcripts, write batches.
 
+    Always writes nosub.json for channels with missing/empty transcripts so
+    operators can park later. Parking is opt-in only: without --park-nosub,
+    nosub channels are not parked (safe when fetch_transcripts stops early on
+    429 and remaining candidates were never tried).
+
     Safety flags (for tests / controlled smoke):
-      --skip-fetch  do not call fetch_transcripts (classify existing files only)
-      --no-park     write nosub.json but do not park
+      --skip-fetch   do not call fetch_transcripts (classify existing files only)
+      --park-nosub   park nosub channels with reason no_captions_campaign
       --skip-requeue do not requeue holds
     """
     run_id = args.run_id
@@ -378,11 +383,11 @@ def cmd_phase1_prep(args) -> int:
     )
     print(f"nosub: {len(nosub)}  with_transcript: {len(with_tx)}")
 
-    if nosub_ids and not getattr(args, "no_park", False):
+    if nosub_ids and getattr(args, "park_nosub", False):
         print(f"park {len(nosub_ids)} channel(s) reason=no_captions_campaign")
         call_park(nosub_ids, reason="no_captions_campaign")
     elif nosub_ids:
-        print("park: skipped (--no-park)")
+        print("park: skipped (default; pass --park-nosub to park)")
 
     # 6. batches + prompts
     template_path = getattr(args, "template", None) or PROMPT_TEMPLATE
@@ -416,7 +421,7 @@ def cmd_phase1_prep(args) -> int:
             "nosub": len(nosub),
             "batches": len(written),
             "skip_fetch": bool(getattr(args, "skip_fetch", False)),
-            "no_park": bool(getattr(args, "no_park", False)),
+            "park_nosub": bool(getattr(args, "park_nosub", False)),
         },
     )
 
@@ -545,9 +550,9 @@ def main() -> int:
         help="do not requeue hold channels",
     )
     prep_ap.add_argument(
-        "--no-park",
+        "--park-nosub",
         action="store_true",
-        help="write nosub.json but do not park channels",
+        help="park nosub channels (default: write nosub.json only, do not park)",
     )
     prep_ap.add_argument(
         "--template",

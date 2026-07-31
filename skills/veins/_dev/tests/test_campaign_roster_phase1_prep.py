@@ -273,7 +273,7 @@ def test_cmd_phase1_prep_wiring(tmp_path, monkeypatch):
         wave = None
         skip_fetch = False
         skip_requeue = False
-        no_park = False
+        park_nosub = False  # default: write nosub.json, do not park
         template = None
 
     rc = cr.cmd_phase1_prep(PrepArgs())
@@ -298,7 +298,8 @@ def test_cmd_phase1_prep_wiring(tmp_path, monkeypatch):
     nosub = json.loads((wdir / "nosub.json").read_text(encoding="utf-8"))
     assert nosub["channel_ids"] == ["UCcand2"]
     assert nosub["reason"] == "no_captions_campaign"
-    assert park_calls == [(["UCcand2"], "no_captions_campaign")]
+    # default does not park (opt-in via --park-nosub only)
+    assert park_calls == []
 
     # batches only for channels with transcript (hold1, cand1) → BATCH_SIZE 12 → 1 batch
     batch_files = sorted((wdir / "batches").glob("batch-*.json"))
@@ -321,9 +322,57 @@ def test_cmd_phase1_prep_wiring(tmp_path, monkeypatch):
         .splitlines()
     )
     assert any('"type": "phase1_prep"' in line for line in events)
+    prep_ev = json.loads(next(l for l in events if '"type": "phase1_prep"' in l))
+    assert prep_ev.get("park_nosub") is False
 
 
-def test_cmd_phase1_prep_skip_fetch_no_park(tmp_path, monkeypatch):
+def test_cmd_phase1_prep_park_nosub_opt_in(tmp_path, monkeypatch):
+    """--park-nosub parks missing-transcript channels after writing nosub.json."""
+    monkeypatch.setattr(cl, "CAMPAIGN_BASE", str(tmp_path / "campaign"))
+    db_path = str(tmp_path / "veins.db")
+    _orig_connect = db.connect
+    monkeypatch.setattr(
+        db, "connect", lambda db_path=db_path: _orig_connect(db_path)
+    )
+    _seed_db(db_path)
+    assert cr.cmd_init(type("A", (), {"run_id": "unit-p1-park"})()) == 0
+
+    park_calls: list[tuple[list[str], str]] = []
+
+    def fake_park(ids, reason="no_captions_campaign"):
+        park_calls.append((list(ids), reason))
+        return 0
+
+    def fake_fetch(transcripts_dir, status="candidate"):
+        Path(transcripts_dir).mkdir(parents=True, exist_ok=True)
+        (Path(transcripts_dir) / "tx-UCcand1.txt").write_text(
+            "transcript body", encoding="utf-8"
+        )
+        return 0
+
+    monkeypatch.setattr(cr, "call_requeue", lambda ids: 0)
+    monkeypatch.setattr(cr, "call_park", fake_park)
+    monkeypatch.setattr(cr, "call_fetch_transcripts", fake_fetch)
+
+    class PrepArgs:
+        run_id = "unit-p1-park"
+        wave = None
+        skip_fetch = False
+        skip_requeue = True
+        park_nosub = True
+        template = None
+
+    assert cr.cmd_phase1_prep(PrepArgs()) == 0
+    nosub = json.loads(
+        (tmp_path / "campaign" / "unit-p1-park" / "wave-001" / "nosub.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert set(nosub["channel_ids"]) == {"UCcand2"}
+    assert park_calls == [(["UCcand2"], "no_captions_campaign")]
+
+
+def test_cmd_phase1_prep_skip_fetch_default_no_park(tmp_path, monkeypatch):
     monkeypatch.setattr(cl, "CAMPAIGN_BASE", str(tmp_path / "campaign"))
     db_path = str(tmp_path / "veins.db")
     _orig_connect = db.connect
@@ -350,7 +399,7 @@ def test_cmd_phase1_prep_skip_fetch_no_park(tmp_path, monkeypatch):
         wave = 2
         skip_fetch = True
         skip_requeue = True
-        no_park = True
+        park_nosub = False  # default: nosub.json only
         template = None
 
     assert cr.cmd_phase1_prep(PrepArgs()) == 0
