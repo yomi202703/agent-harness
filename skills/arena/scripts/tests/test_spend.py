@@ -1,13 +1,17 @@
-"""What a run consumed, from the envelope up to the window record.
+"""What one worker consumed, from the envelope up to its `WorkerResult`.
 
 The distinction every test here turns on: None means no invocation reported a
-cost, 0.0 means one reported zero. Collapsing them would let a window whose CLI
-printed no cost at all read as a window that was free.
+cost, 0.0 means one reported zero. Collapsing them would let a call whose CLI
+printed no cost at all read as a call that was free.
+
+The four tests that summed spend across a window's records went with
+`search-methods` on 2026-07-31 (d-ah-20260731-001): they exercised that skill's
+`run_window._sum_spend`, which no longer exists. What is left is the launcher's
+own half, the envelope up to one `WorkerResult`.
 """
 
 import json
 
-from run_window import _sum_spend
 from worker import _cost_from_envelope, run_worker
 
 SCHEMA = {"type": "object", "required": ["ok"]}
@@ -102,32 +106,3 @@ def test_g_a_runner_that_raises_never_launched_anything():
     assert not result.ok
     assert result.cost_usd is None
     assert result.invocations == 0
-
-
-def test_h_summing_keeps_unmeasured_distinct_from_free():
-    unmeasured = [{"spend": {"cost_usd": None, "invocations": 2}}]
-    assert _sum_spend(unmeasured) == {"cost_usd": None, "invocations": 2}
-
-    free = [{"spend": {"cost_usd": 0.0, "invocations": 1}}]
-    assert _sum_spend(free) == {"cost_usd": 0.0, "invocations": 1}
-
-
-def test_i_summing_adds_what_is_known_and_ignores_what_is_not():
-    entries = [
-        {"spend": {"cost_usd": 0.25, "invocations": 1}},
-        {"spend": {"cost_usd": None, "invocations": 3}},
-        {"spend": {"cost_usd": 0.25, "invocations": 1}},
-    ]
-    assert _sum_spend(entries) == {"cost_usd": 0.5, "invocations": 5}
-
-
-def test_j_records_with_no_spend_key_do_not_raise():
-    assert _sum_spend([{}, None, {"spend": None}]) == {
-        "cost_usd": None, "invocations": 0}
-    assert _sum_spend([]) == {"cost_usd": None, "invocations": 0}
-    assert _sum_spend(None) == {"cost_usd": None, "invocations": 0}
-
-
-def test_k_a_bool_is_not_a_cost_and_not_an_invocation_count():
-    entries = [{"spend": {"cost_usd": True, "invocations": True}}]
-    assert _sum_spend(entries) == {"cost_usd": None, "invocations": 0}

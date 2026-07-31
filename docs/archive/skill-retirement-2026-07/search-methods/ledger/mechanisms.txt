@@ -1,0 +1,282 @@
+m-000001 [git] WHAT: Detect and surface silent Search-API hard-caps (e.g. GitHub 1000) when export or fetch stops at the page ceiling without warning.
+   PREVENTS: Incomplete but plausible exports that look complete while omitting results past the vendor hard cap.
+m-000002 [git] WHAT: After a capped search fetch, compare returned length to total_count and require explicit user confirmation before accepting a partial export, with guidance to narrow filters.
+   PREVENTS: Users treating a partial capped export as complete coverage without knowing how much was truncated.
+m-000003 [git] WHAT: Order pagination so limit checks run before retaining whole pages, and advance pagination (and rate counters) even when text-match fragments are malformed.
+   PREVENTS: Overfetch past the requested limit, extra requests at the exact limit, and infinite retries stuck on the same page.
+m-000004 [git] WHAT: Honor the documented Search Code contract: max 100 per page, explicit page/per_page, optional text-match metadata and versioned Accept headers.
+   PREVENTS: Misconfigured page size or missing metadata that breaks code-search pagination or text-match handling.
+m-000005 [git] WHAT: Treat non-silent truncation and non-looping pagination as an acceptance criterion for any source-code discovery contract.
+   PREVENTS: Discovery pipelines that silently drop results or hang in pagination loops without a testable guarantee.
+m-000006 [git] WHAT: Architect around Search API rate quotas that are far stricter than ordinary REST (tens of requests per minute vs thousands per hour).
+   PREVENTS: Designs that treat search-backed signals as cheap REST and collapse under search-specific rate limits.
+m-000007 [git] WHAT: When Search API quota is exhausted, degraded mode must mark the signal as unavailable rather than as empty matches.
+   PREVENTS: False-negative interpretations of quota failure as 'no results found'.
+m-000008 [git] WHAT: Send custom code-search queries as HTTP params (not URL-interpolated) and follow Link-header pagination URLs without re-appending original query parameters.
+   PREVENTS: Broken or double-encoded custom/regex queries and corrupted pagination URLs that skip or re-query wrong pages.
+m-000009 [git] WHAT: Thread cursor-based pagination for branch search through the provider layer so non-first pages are valid requests.
+   PREVENTS: Branch search failing with 400 on page 2+ and silently missing later branches.
+m-000010 [git] WHAT: Use `gh --paginate` (or equivalent full pagination) for search listings that return multiple pages once matches exceed one page.
+   PREVENTS: Silent drop of search results past the first page when there are 100+ matching PRs or similar listings.
+m-000011 [git] WHAT: Never call `/search/code` with a bare user query without a repository (or other intended) scope qualifier.
+   PREVENTS: Unintentionally searching all accessible GitHub content instead of the current repository.
+m-000012 [git] WHAT: Scope code search by prepending `repo:{owner}/{repo}` to the query before calling `/search/code` (mirror of prepending `is:issue` for issues).
+   PREVENTS: Repo-local code search bleeding into global results or missing intended-repo constraint.
+m-000013 [git] WHAT: Prefer Search Issues with `is:issue` over listing `/repos/.../issues`, which mixes PRs and forces client-side filtering.
+   PREVENTS: Incorrect issue sets and extra client filtering when the list endpoint returns PRs mixed with issues.
+m-000014 [git] WHAT: Use server-side `GET /search/repositories` with qualifiers (e.g. `in:name fork:true`) instead of enumerate-all-then-filter for large org sets.
+   PREVENTS: Slow or incomplete client-side repo filtering when the user has many repos/orgs.
+m-000015 [git] WHAT: Do not stop after a single page (~1000 items) when total_count exceeds the page size; single-page fetch is silent undercount.
+   PREVENTS: Reports and dashboards built on partial mention/search data presented as full coverage.
+m-000016 [git] WHAT: Page via response cursor (`search_after_token`) until max_items or total_count is exhausted, including an all-items mode.
+   PREVENTS: Partial retrieval when more pages exist and the caller wanted full or max_items coverage.
+m-000017 [git] WHAT: Coverage proofs and dashboards must report items pulled versus total_count so partial retrieval is explicit.
+   PREVENTS: Silent presentation of incomplete retrieval as if the full corpus were covered.
+m-000018 [git] WHAT: Avoid low default search-result limits that hide present tools and make the model treat them as unavailable.
+   PREVENTS: False negatives where a present capability is buried by an arbitrary low limit and concluded missing.
+m-000019 [git] WHAT: Hard caps (e.g. 100 results) without clear truncation signaling must not be treated as complete or as the best-ranked full set.
+   PREVENTS: UI and ranking failures that present a hard-capped slice as the full match set with no truncation cue.
+m-000020 [git] WHAT: When a date range crosses index/era tiers, query every applicable tier and merge rather than serving only one tier.
+   PREVENTS: Silent omission of later-tier (or other-tier) records when a range spans an index boundary.
+m-000021 [git] WHAT: When a date range crosses index/era tiers, query every applicable tier and merge with honest metadata, or reject the cross-tier interval and force the caller to split it.
+   PREVENTS: Silent omission of later-tier or other-tier records when a range spans an index boundary, presented as a successful complete result.
+m-000022 [git] WHAT: Do not stop after a single upstream page (~1000 items) and then filter or paginate that fixed snapshot client-side; continue upstream paging when more matches exist.
+   PREVENTS: Reports and tools that permanently omit matches past the first upstream page while local page controls only reshuffle the truncated snapshot.
+m-000023 [git] WHAT: If a response exposes page-based pagination metadata, also expose a page (or equivalent) input that can request later pages; do not strip pagination from resources that can exceed one page.
+   PREVENTS: Clients stuck on a silently incomplete first page with metadata implying more pages but no retrieval path to fetch them.
+m-000024 [git] WHAT: Follow response continuation cursors (e.g. nextRecordsUrl) until done or an explicit max is reached, rather than returning only the first SOQL/query page.
+   PREVENTS: Silent drop of all rows after the first page (~2000 records, or less for tooling) with no missing-data signal.
+m-000025 [git] WHAT: Auto-paginate query wrappers to done:true, and when serialized results exceed a size budget, spill to an artifact and return a summary handle instead of truncating in the transcript.
+   PREVENTS: Missed rows from one-shot query wrappers and from transcript or transport size caps that hide the rest of an otherwise complete result set.
+m-000026 [git] WHAT: Avoid unbounded N+1 hierarchical crawls that enumerate parents then fetch only page 0 of each leaf list for client-side matching.
+   PREVENTS: Silent omission of items beyond the first leaf page (~100) and rate-limit thrash on real multi-level workspaces.
+m-000027 [git] WHAT: Prefer a single server-side filtered and paginated search endpoint, paging to exhaustion, over multi-level client-side enumeration then filter.
+   PREVENTS: Slow, rate-heavy, or incomplete client-side enumeration when a scoped server-side search with pagination already exists.
+m-000028 [git] WHAT: Bounded-or-fail search: abort with an explicit result-limit error when the match set exceeds the effective limit, and route large sets to async or paginated search instead of silent top-N truncation.
+   PREVENTS: Silent top-N truncation presented as a complete direct-search answer when the true match set exceeds the bound.
+m-000029 [git] WHAT: Signal truncation by fetching limit+1 (or a separate COUNT) so responses report truncated status and never present a capped page length as the full total.
+   PREVENTS: UI and clients treating a hard-capped page length as a complete match set with no truncation cue.
+m-000030 [git] WHAT: Give every offset-pagination ordering a unique primary-key (or equivalent) tiebreaker so rows that share non-unique sort keys have a stable total order.
+   PREVENTS: Skipped or duplicated rows across offset pages when multiple rows share the same sort key.
+m-000031 [git] WHAT: Do not range-paginate ordered only by a non-unique timestamp; add a unique tiebreaker so boundary rows have a deterministic order across .range() (or equivalent) fetches.
+   PREVENTS: Skipped or duplicated boundary rows when many records share the same created_at (or similar) after bulk sync or import.
+m-000032 [git] WHAT: Keyset cursors must use the same column(s) as ORDER BY; do not cursor on a random UUID while sorting by createdAt, name, or another uncorrelated field.
+   PREVENTS: Rows skipped or repeated across pages when the cursor predicate has no correlation with the sort order.
+m-000033 [git] WHAT: When a vendor rejects oversized single-shot size params, page by offset (or equivalent) with a stable sort instead of failing the whole collection on one large request.
+   PREVENTS: Total loss of a collection when a former single-shot large fetch starts returning 400, and silent undercount when only one legal page is taken.
+m-000034 [git] WHAT: When a list/store returns a non-empty continuation cursor, keep fetching until the cursor is empty rather than returning after the first page.
+   PREVENTS: Silent drop of all entities past the first datastore page with no missing-data signal.
+m-000035 [git] WHAT: Deadline- or budget-limited searches return partial results with resume cursors, coverage or omitted counts, and typed non-security errors, not opaque failure or silent loss.
+   PREVENTS: Opaque failures, silent truncation, or confusion of transport/deadline limits with security denials when time or size budgets cut a search short.
+m-000036 [git] WHAT: Race-safe search pagination stamps each successful search state with a monotonic generation and drops next-page results if the generation advanced during the in-flight request.
+   PREVENTS: Stale next-page responses after a newer search or refresh corrupting the visible result set and pagination state.
+m-000037 [git] WHAT: Account for default result limits interacting with fusion or dedup so exact-phrase or chunk-level hits in long documents are not buried; treat limit as affecting ranking and evidence class, not only page length.
+   PREVENTS: False negatives where present chunk or phrase matches are unreachable at default settings even though lower-level FTS finds them, and inconsistent ranking when limit is raised.
+m-000038 [git] WHAT: Path normalization, ignore-aware pruning, and zero-result handling must not discard requested paths or exit success with no output when the search should have reported a miss or a hit.
+   PREVENTS: Exit-0 false negatives that look like successful empty searches when path stripping, glob treatment, or silent zero-result branches hide real targets.
+m-000039 [git] WHAT: Graph-partitioned ANN search uses bounded partition fanout, partition-local searches, then deterministic dedupe and merge into a global top-k with matched-recall proof.
+   PREVENTS: Incomplete or non-deterministic global ANN results when partitions are searched without bounded fanout, honest merge, or recall evidence.
+m-000040 [git] WHAT: Do not run early slug-based (or similar pre-resolution) deduplication that collapses multi-source candidates before entity resolution and enrichment can run.
+   PREVENTS: Loss of cross-source enrichment and bypass of entity-resolution machinery while later stages report no duplicates because candidates were already collapsed.
+m-000041 [git] WHAT: Plugin/manifest discovery via GitHub search uses owner and public-repo filters plus bounded pagination with stable table/JSON output.
+   PREVENTS: Unscoped or unbounded plugin discovery that hits the wrong owners/private repos, thrash-paginates, or yields non-reproducible hit lists.
+m-000042 [x] WHAT: Locate a user's video posts on X with advanced search combining from:, filter:videos, and a date range.
+   PREVENTS: Missed or hard-to-find user video posts when only scrolling the profile or using unfiltered search.
+m-000043 [x] WHAT: Use Gmail operators (from:, has:attachment, older_than:, is:unread) to filter a large mailbox instead of scrolling.
+   PREVENTS: Missed or buried mail that scrolling a large inbox never surfaces (attachments, old mail, unread sets).
+m-000044 [x] WHAT: Use Gmail larger: (or equivalent size) search to find oversized attachments for cleanup without bulk-deleting important mail.
+   PREVENTS: Missed oversized attachments that waste storage, and accidental deletion of important mail during untargeted cleanup.
+m-000045 [x] WHAT: Combine Gmail operators (from:, has:attachment, before:/after:, subject:) to isolate a single matching email.
+   PREVENTS: Ambiguous multi-hit sets that hide the one relevant message among many near-misses.
+m-000046 [x] WHAT: Audit web indexation and page quality with Google operators site:, intitle:, inurl:, and exact-match queries.
+   PREVENTS: Missed index gaps, thin/duplicate pages, messy URLs, and important pages absent from search that manual browsing does not reveal.
+m-000047 [x] WHAT: On exhaustive search tasks, capture every returned URL and chase redirects and offshoot entities into the working record.
+   PREVENTS: Loss of corporate successors, obsolete-site redirects, and related entities that appear only as secondary hits or redirect targets.
+m-000048 [x] WHAT: Pair an entity name with its city (or place) in search to surface related entities sharing an address or locale.
+   PREVENTS: Missed co-located or same-address related entities that name-only search does not connect.
+m-000049 [x] WHAT: Index sub-chunks for matching but return the parent chunk as retrieval context.
+   PREVENTS: Missed fine-grained matches when only large chunks are indexed, and under-context answers when only tiny fragments are returned.
+m-000050 [x] WHAT: Index LLM-generated hypothetical questions derived from each chunk so retrieval aligns user queries to question embeddings.
+   PREVENTS: Semantic-gap misses where raw-chunk embeddings fail to match natural QA phrasing that the chunk could answer.
+m-000051 [x] WHAT: Index LLM summaries of chunks for matching while returning full chunks at retrieval time.
+   PREVENTS: Noisy raw-text embedding misses and loss of full context when only a summary would be returned as the evidence unit.
+m-000052 [x] WHAT: Index the same corpus at multiple chunk sizes and fuse multi-scale hits at retrieval with reciprocal rank fusion.
+   PREVENTS: Missed material whose best match granularity differs from a single fixed chunk size, without re-embedding per query scale.
+m-000053 [x] WHAT: Production agentic retrieval treats threads as contiguous chunks with context heuristics, keeps real-time sync, separates code pipelines, and uses hybrid search.
+   PREVENTS: Fragmented thread context, stale indexes, code/text mishandling, and pure-vector misses on production knowledge bases.
+m-000054 [x] WHAT: Expose multiple search primitives (semantic, keyword, regex, file search, read) over a standing indexed knowledge base.
+   PREVENTS: Missed evidence that only one retrieval mode can reach when agents are limited to a single search tool.
+m-000055 [x] WHAT: Route information needs to different retrieval paths (hybrid RAG, metadata, inventory, compiled structure, agentic search) instead of one RAG default.
+   PREVENTS: Wrong-path misses: incomplete sets, stale versions, buried relations, or investigative gaps that a single RAG default cannot cover.
+m-000056 [x] WHAT: Treat a credible RAG baseline as keyword plus vector search with metadata filters, contextualized chunks, and reranking—not vector-only.
+   PREVENTS: False negatives and weak evidence from vector-only retrieval that omit keyword hits, filterable fields, or post-rank relevance.
+m-000057 [x] WHAT: Use Shodan-style passive internet-device search with filters (ports, SSL, etc.) instead of active probing.
+   PREVENTS: Missed internet-facing assets that only passive indexed device search would surface, and unnecessary active contact with targets.
+m-000058 [x] WHAT: Find exposed assets with Google dork operators such as site:, filetype:, and intitle:.
+   PREVENTS: Missed exposed files, admin surfaces, and asset pages that ordinary keyword search or manual browsing does not surface.
+m-000059 [x] WHAT: Retrieve a wide vector candidate set then re-rank with a cross-encoder (or equivalent joint scorer) and keep only the top results.
+   PREVENTS: Missed relevant chunks buried by fast bi-encoder ranking, and noisy final sets when wide retrieval is used without re-ranking.
+m-000060 [x] WHAT: Run vector, BM25, and fuzzy search in parallel and fuse ranked lists with reciprocal rank fusion (RRF).
+   PREVENTS: Missed hits that only one of vector, exact-token, or fuzzy matching would find when a single retriever is used alone.
+m-000061 [x] WHAT: Optionally re-rank hybrid code-search hits with an LLM that scores answer-fit, then RRF-fuse that list with the hybrid ranking so recall is preserved.
+   PREVENTS: Missed code that hybrid rank alone under-orders relative to the query, and recall loss when LLM re-ranking replaces rather than fuses with hybrid results.
+m-000062 [x] WHAT: Apply selective id-allowlist filters inside the search kernel at query time so the filtered search still returns the full eligible set under the allowlist.
+   PREVENTS: Recall loss when selective filters are applied outside the kernel or post-hoc in ways that drop valid allowlisted matches.
+m-000063 [x] WHAT: When the need is exact structured match, prefer keyword search plus metadata filters over vector similarity alone.
+   PREVENTS: False or noisy misses on exact fields, APIs, or structured attributes when vector similarity drifts or fails.
+m-000064 [x] WHAT: Enumerate a single username across thousands of social networks and websites with a multi-site username OSINT scanner.
+   PREVENTS: Missed profile presence on platforms that manual or single-site search never checks.
+m-000065 [x] WHAT: Auto-generate Google dorks from a person name plus a clue to drive people-search queries.
+   PREVENTS: Missed personal footprints that unguided keyword search or manual dork authoring would not formulate.
+m-000066 [x] WHAT: In Outlook search settings, disable top-results ranking and enable search of deleted items.
+   PREVENTS: Buried or ranked-out mail and messages that exist only in deleted items remaining invisible to default search.
+m-000067 [x] WHAT: Prefer the institution's own site-internal search over general web search when locating current campus or org documents.
+   PREVENTS: Obsolete, extinct, or stale indexed links from general web search presented as current institutional pages.
+m-000068 [x] WHAT: Prefer the institution's own site-internal search over general web search when locating current campus or org documents.
+   PREVENTS: Obsolete, extinct, or stale indexed links from general web search presented as current institutional pages.
+m-000069 [x] WHAT: Treat a credible RAG baseline as keyword plus vector search with metadata filters, contextualized chunks, and reranking—not vector-only.
+   PREVENTS: False negatives and weak evidence from vector-only retrieval that omit keyword hits, filterable fields, or post-rank relevance.
+m-000070 [x] WHAT: Run a standing shared retrieval service with continuous content-hash sync, and let agents call it in a multi-step loop that refines queries against the same index.
+   PREVENTS: Stale or duplicated indexes across clients, full re-embed cost on unchanged content, and one-shot retrieval that cannot refine after reading intermediate results.
+m-000071 [x] WHAT: Retrieve a wide vector candidate set then re-rank with a cross-encoder (or equivalent joint scorer) and keep only the top results.
+   PREVENTS: Missed relevant chunks buried by fast bi-encoder ranking, and noisy final sets when wide retrieval is used without re-ranking.
+m-000072 [x] WHAT: Index code with hierarchical chunking that preserves nested structure, combined with hybrid search, so retrieval returns components in their parent context.
+   PREVENTS: Missed or invented nested components (e.g. child UI pieces without their parent form or page) when flat chunks drop hierarchy.
+m-000073 [x] WHAT: Run reverse video or image search to check for prior uploads or matches before treating media as new or original.
+   PREVENTS: Treating recirculated or previously uploaded media as novel when reverse search would show prior matches.
+m-000074 [x] WHAT: For China-focused OSINT, search Chinese-language platforms directly rather than relying on Google alone.
+   PREVENTS: Missed material that exists only on local Chinese platforms and never appears in Google-indexed results.
+m-000075 [x] WHAT: On LinkedIn job search, use exact phrases (e.g. visa sponsorship, relocation) plus location filters to find matching openings.
+   PREVENTS: Missed sponsorship or relocation roles buried in broad unfiltered job results.
+m-000076 [x] WHAT: Use X advanced search with filter:verified, min_faves (or similar engagement floors), and -filter:replies to find verified high-signal accounts or posts.
+   PREVENTS: Missed verified high-engagement voices when only keyword or reply-heavy timelines are scanned.
+m-000077 [paper,x] WHAT: Run vector, BM25, and related sparse/dense signals and fuse ranked lists with reciprocal rank fusion (RRF), optionally with recency or keyword priors and cross-encoder reranking.
+   PREVENTS: Missed hits that only one of vector, exact-token, or prior-biased matching would find when a single retriever is used alone.
+m-000078 [x] WHAT: When a commerce or shopping search does not support negation inside site: (or similar operators), use native store filters or third-party blocklist tools instead of relying on the unsupported operator.
+   PREVENTS: Missed exclusion of unwanted stores or sellers when site-operator negation is silently unsupported and queries look valid but do not filter.
+m-000079 [x] WHAT: Measure HNSW parameters (M, efConstruction, efSearch) against Recall@k, index build time, and search latency rather than shipping unmeasured defaults.
+   PREVENTS: Missed true nearest neighbors or unnecessary latency and index cost from uncalibrated HNSW settings that under-recall or over-spend.
+m-000080 [x] WHAT: Find exposed public pages and assets with Google dork operators (e.g. simple dorks for shared AI conversation URLs).
+   PREVENTS: Missed exposed files, admin surfaces, shared pages, and asset pages that ordinary keyword search or manual browsing does not surface.
+m-000081 [x] WHAT: When archive or HTML search is text-only, also match media IDs or embedded scripts so caption-light video posts can be found.
+   PREVENTS: Silent omission of caption-light or text-poor video posts that a text-only archive search never surfaces.
+m-000082 [paper] WHAT: Evaluate pseudo-relevance feedback (PRF) per query for drift harm, not only by aggregate offline gains, before treating PRF as default-safe.
+   PREVENTS: Missed recognition that PRF degrades a large share of queries via drift while averages still look improved, so harmful expansions stay on by default.
+m-000083 [paper] WHAT: Participatory user audit of PRF that measures per-query help versus harm rates and treats harm avoidance as higher value than harvesting gains when deciding selective application.
+   PREVENTS: Default-on PRF that degrades more user sessions than it helps when only mean effectiveness is optimized.
+m-000084 [paper] WHAT: Apply PRF selectively by using an LLM reranker as a preference predictor, grounded in inspectable document evidence, to decide when expansion should run.
+   PREVENTS: Blanket PRF that expands harmful queries, and missed automation of selective PRF when only manual labels would gate it.
+m-000085 [paper] WHAT: PLAID-PRF: expand multi-vector ColBERT queries from top-retrieved results using PLAID centroids, then re-retrieve.
+   PREVENTS: Missed relevant passages that the original multi-vector query under-covers when PRF is not adapted to PLAID/ColBERT representations.
+m-000086 [paper] WHAT: For multi-vector PRF, select a small diverse set of high-utility expansion vectors, append them to the query, and run a second PLAID pass for candidate generation and scoring.
+   PREVENTS: Missed refinement of multi-vector retrieval when expansion vectors are absent, redundant, or not re-run through the ANN/index path.
+m-000087 [paper] WHAT: Validate multi-vector PRF by reporting nDCG/MRR gains over the base multi-vector path together with PRF compute overhead versus prior PRF methods.
+   PREVENTS: Adopting multi-vector PRF that looks effective on rank metrics but is too costly, or rejecting lower-overhead PRF without measured rank gains.
+m-000088 [paper] WHAT: On long-horizon retrieval diagnostics, compare full-text BM25, temporal and citation signals, RM3 expansion, cross-encoder reranking, and RRF rather than a single baseline.
+   PREVENTS: Missed ranking or recall regimes that only one of sparse full-text, temporal, expansion, rerank, or fusion paths would cover if only one retriever is measured.
+m-000089 [paper] WHAT: Treat full-text BM25 as the strong top-rank single retriever and RRF as the deep-recall path; do not apply uncalibrated score overlays that degrade top ranks.
+   PREVENTS: Missed top-rank quality when RRF or overlays are used where BM25 alone is stronger, and missed deep recall when only a top-rank single retriever is kept.
+m-000090 [paper] WHAT: Prefer temporal full-text BM25 (optionally with citation) for long-horizon or multi-snapshot retrieval when plain BM25 relative change across snapshots is large.
+   PREVENTS: Missed or misranked documents on later temporal snapshots when non-temporal BM25 drifts and later-era material is under-recovered.
+m-000091 [paper] WHAT: Stack a LongEval-style RAG pipeline: provenance tracking, passage retrieval, deterministic query expansion, PRF, RRF, evidence reranking, citation-aware aggregation, and optional MiniLM sentence selection.
+   PREVENTS: Missed evidence passages and untraceable rankings when multi-stage expansion, fusion, citation context, and sentence selection are omitted from a long-horizon RAG path.
+m-000092 [paper] WHAT: Pair rule-based chunking with query expansion, PRF, RRF, reranking, citation prior, and late MiniLM sentence selection as a balanced multi-stage RAG variant.
+   PREVENTS: Missed or poorly localized evidence when chunking is weak and late sentence selection or citation priors are absent from an otherwise fused pipeline.
+m-000093 [paper] WHAT: Temporally fence citation context for BM25 to citations known to predate the query, and decompose gains into a phantom fraction from unfenced post-query citations.
+   PREVENTS: Credit for post-query citations and inflated citation-context gains that would not have been available at query time.
+m-000094 [paper] WHAT: Quantify the phantom fraction of unfenced citation-context gain over BM25 on temporal retrieval evaluations (share of gain from citations not known to predate the query).
+   PREVENTS: Treating unfenced citation-context improvements as fully legitimate temporal gains when a material share is post-query leakage.
+m-000095 [paper] WHAT: On support-annotated multi-hop evaluations, interpret top-k answer scores only after checking whether the full annotated support chain is present in the retrieved window.
+   PREVENTS: Misreading top-k answer metrics as retrieval success when missing support-chain links explain the score drop.
+m-000096 [paper] WHAT: Report complete-support coverage alongside top-k answer scores on support-annotated multi-hop evaluations.
+   PREVENTS: Silent omission of whether the full evidence chain survived ranking when only answer-level top-k scores are shown.
+m-000097 [paper] WHAT: Measure answer-reconstruction search density (ARSD): the minimum distinct conventional query actions, under a fixed dated reconstruction policy, needed to support a target share of atomic retrievable answer units in a conversational answer.
+   PREVENTS: Underestimating how much conventional query work is compressed into conversational answers, and treating dense answers as low-search-need when many retrievable units still require separate query actions.
+m-000098 [paper] WHAT: Use a parallel page-density measure alongside query-action density so query compression and source compression are scored separately for the same answers.
+   PREVENTS: Conflating fewer queries with fewer sources and optimizing the wrong compression axis, missing material that needs more sources versus more query actions.
+m-000099 [paper] WHAT: Search over representation programs that slice, enrich, normalize, reweight, or reorganize documents before indexing, rather than only tuning retrievers, rerankers, or a small set of preprocessing hyperparameters.
+   PREVENTS: Missed recall when only retriever or reranker knobs are tuned while a poor fixed document representation still hides matchable content.
+m-000100 [paper] WHAT: Prefer learned document representation programs over static full-document BM25 indexing when the goal is higher first-stage recall and nDCG.
+   PREVENTS: Missed material that static full-document BM25 under-recalls because documents were not sliced, enriched, normalized, reweighted, or reorganized before indexing.
+m-000101 [paper] WHAT: Use trace-driven diagnosis that labels each failure as recall, ranking, final candidate selection, clarification, rule-derived evidence, or action policy before changing the RAG or agent stack.
+   PREVENTS: Fixing the wrong stage and leaving the true miss mode (e.g. recall vs selection vs policy) unaddressed while material still fails to surface.
+m-000102 [paper] WHAT: Benchmark fine-grained document deduplication with unsupervised text hashing (MinHash, SimHash, Winnowing, FuzzyHash, FlyHash, and frozen embedding quantizations such as BGE-BIHash/LSHash) rather than choosing one hash family by intuition.
+   PREVENTS: Choosing a dedup hash that misses near-duplicates or rewritten near-duplicates, or over-collapses distinct documents, without measured fine-grained behavior.
+m-000103 [paper] WHAT: Choose lexical or structural fingerprints for near-duplicate matching and semantic-sensitive hashes for rewritten content, accepting higher cost for the latter.
+   PREVENTS: Missed rewritten near-duplicates when only lexical fingerprints are used, and wasted cost or false collapses when semantic hashes are used where lexical near-dup matching suffices.
+m-000104 [paper] WHAT: Equip an LLM search agent with a Boolean retrieval engine over a large segment collection and run multi-step search under an explicit model-call budget.
+   PREVENTS: Missed competitive first-stage ranking quality when agents are limited to one-shot dense or sparse retrieval without multi-step Boolean search under a call budget.
+m-000105 [paper] WHAT: Rank Boolean or substring retrieval by match density of corpus substrings matching the query, without supervised learning, global collection statistics, or term weights.
+   PREVENTS: Missed ranking signal when term weights or collection stats are unavailable or untrusted, and over-reliance on learned rankers for simple substring match sets.
+m-000106 [paper] WHAT: Restore navigability in graph ANN indexes (HNSW, DiskANN/Vamana) under insert/delete churn by repairing the graph on a fixed consolidation schedule (every X operations).
+   PREVENTS: Tail-recall loss when deletions orphan greedy-search paths and no scheduled graph repair restores routes through the remaining nodes.
+m-000107 [paper] WHAT: Compare ANN repair or consolidation policies only at matched realized repair budget (e.g. same consolidation count the triggered policy actually used), not against an unmatched fixed-cadence baseline.
+   PREVENTS: False claims of tail-recall gains for navigability-triggered repair that disappear when the fixed-cadence baseline is run at the same realized consolidation count.
+m-000108 [paper] WHAT: When repair or consolidation gains are concave in budget, evaluate baselines at the actual discrete budgets used rather than linearly interpolating between zero and a high-budget endpoint.
+   PREVENTS: Manufactured false improvements when an interpolated baseline understates the true concave baseline by more than the claimed method effect.
+m-000109 [paper] WHAT: Do not rely on plain ACORN-1-style in-filtering over an existing HNSW index alone below about 5% selectivity (and especially below 1%), where connectivity becomes unstable and recall collapses.
+   PREVENTS: Silent recall collapse and connectivity failure on low-selectivity filtered ANN when filter-failing nodes sever search paths with no bridge or fallback.
+m-000110 [paper] WHAT: In filtered HNSW search, repurpose filter-failing nodes as transient bridges (Adaptive Search Fallback) and select bridge or two-hop candidates with stride sampling for spatial diversity (RACORN-1 style).
+   PREVENTS: Recall collapse at low selectivity when filter-failing nodes sever the graph and no diverse bridge path remains to reach valid matches.
+m-000111 [paper] WHAT: At low selectivity, use RACORN-1-style bridge search over plain ACORN-1 or unfiltered HNSW when both recall recovery and latency reduction are required.
+   PREVENTS: Missed neighbors in the low-selectivity regime where ACORN-1 recall collapses (e.g. toward 0.03-0.10) while still needing large latency gains over plain HNSW.
+m-000112 [paper] WHAT: Evaluate open-web retrieval and curated-corpus RAG as separate paths on both answer coverage and source trustworthiness (flagged or untrustworthy citations), not coverage alone.
+   PREVENTS: Treating higher open-web answer counts as strictly better when a large share of cited sources are untrustworthy or irrelevant compared with a curated corpus.
+m-000113 [paper] WHAT: Do not treat a trusted-domain list in the system prompt as sufficient citation control; measure realized listed-domain citation rate rather than assuming prompt steering enforces sources.
+   PREVENTS: False confidence that prompt-only domain lists keep citations on approved sources when they only weakly shift citation share and leave most citations off-list.
+m-000114 [paper] WHAT: Report cited-claim faithfulness and trustworthy coverage of the right sources as separate metrics for research or deep-research agents, not as one fused score.
+   PREVENTS: Hiding whether failures come from unsupported claims versus missing the right sources when only a single faithfulness-or-coverage number is reported.
+m-000115 [paper] WHAT: Raise per-source exposure (how much of each retrieved or gold source is shown) as a first-order lever for cited-claim faithfulness; do not attribute faithfulness gaps only to source correctness when exposure is low.
+   PREVENTS: Misdiagnosing low faithfulness as a wrong-source problem when the bound is how little of each source the model was allowed to see, leaving support for claims unread.
+m-000116 [paper] WHAT: When the goal is trustworthy source coverage, raise retrieval recall first; do not treat per-source exposure as a substitute while recall remains low.
+   PREVENTS: Trustworthy sources remaining uncited because coverage is bound by low retrieval recall while effort goes only to exposure or faithfulness knobs.
+m-000117 [paper] WHAT: After retrieval, force completion and reconciliation of the full evidence chain before accepting an answer-like document (counter verification inertia).
+   PREVENTS: Truthful retrieved records left unreconciled while a single planted or answer-like misleading document captures the agent answer.
+m-000118 [paper] WHAT: Score or retain agent-trajectory bridge documents that are causally load-bearing under counterfactual trajectory utility even when static RAG utility rates them as useless.
+   PREVENTS: Dropping intermediate bridge evidence that only multi-step agents need, when static single-shot RAG utility would discard it.
+m-000119 [paper] WHAT: Prefer or keep documents that supply discriminative entities that redirect the agent's next query (entity-driven bridge evidence), not only documents with high static relevance.
+   PREVENTS: Missed next-query steering signals when only static-relevance docs are kept and entity-rich bridge docs are discarded.
+m-000120 [paper] WHAT: Evaluate cluster-based semantic chunking against fixed-size and recursive chunking on long structured documents with a RAG assessment suite (e.g. RAGAs) before adopting it.
+   PREVENTS: Committing to semantic cluster chunking without measured retrieval and answer quality versus simpler chunking baselines.
+m-000121 [paper] WHAT: Prefer fixed-size or recursive chunking over cluster-based semantic chunking when evaluation shows no retrieval or answer gain from the cluster-based strategy.
+   PREVENTS: Missed or weaker evidence from adopting more complex cluster-based chunking that underperforms simpler chunking under the tested setup.
+m-000122 [paper] WHAT: Budgeted web collection via BFS link discovery with liveness checks, then provenance and accessibility validation of extracted multimodal artifacts.
+   PREVENTS: Hallucinated or dead links and unvalidated multimodal artifacts entering the collected set as if they were live, accessible evidence.
+m-000123 [paper] WHAT: Use history-based self-reflection to recover from failed or incomplete collection steps while budget remains.
+   PREVENTS: Permanent omission of still-collectable material after a failed or incomplete step when remaining budget could retry or repair.
+m-000124 [paper] WHAT: Diagnose modern-encoder lag on learned sparse retrieval as a tokenizer vocabulary gap (case-sensitive redundant surface forms) rather than only as ranking-architecture failure.
+   PREVENTS: Missed lexical matches and wasted capacity on morphological noise when case-sensitive vocabularies fragment semantic units for sparse retrieval.
+m-000125 [paper] WHAT: Vocabulary Transfer: migrate advanced encoders onto normalized sparse-friendly vocabularies for learned sparse retrieval at low remapping cost.
+   PREVENTS: Lexical-matching losses when advanced dense-oriented encoders keep raw case-sensitive vocabularies for sparse retrieval.
+m-000126 [paper] WHAT: Cast exploratory natural-language retrieval problems as logical query trees for planned multi-step retrieval (PlanRAG-style).
+   PREVENTS: Unstructured one-shot RAG misses on exploratory multi-step information needs that require planned query structure.
+m-000127 [paper] WHAT: Decompose exploratory problems into atomic queries, organize them into costed logical query trees with dynamic programming, then execute concurrent rewrite-retrieve-generate with upward result propagation.
+   PREVENTS: Missed or inefficient multi-hop coverage when atomic steps are unordered, uncosted, or run strictly serially without intermediate aggregation.
+m-000128 [paper] WHAT: Task-adaptive routing between graph and document retrieval by query need, plus strict knowledge-boundary control that abstains outside available evidence.
+   PREVENTS: Wrong-path misses from a single retrieval mode, and unsupported answers that leave the accessible evidence boundary.
+m-000129 [paper] WHAT: Equip agentic conversational search with tools for query rewriting, retrieval and reranking, answer generation, clarification-need prediction, and clarification question generation.
+   PREVENTS: Missed evidence or unresolved ambiguity when conversational search lacks rewrite, multi-tool retrieval/rerank, or clarification paths.
+m-000130 [paper] WHAT: Build ANN graphs with Equi-Voronoi Polytopes (EVP) quantization plus targeted reranking so construction speed does not collapse recall.
+   PREVENTS: Missed true neighbors when fast ANN construction quantization drops recall without a targeted rerank recovery step.
+m-000131 [paper] WHAT: Apply FLAS 1D presorting before ANN graph construction to improve spatial locality and cache hit rates during traversal.
+   PREVENTS: High query latency and cache-miss-driven under-traversal that fails to reach true neighbors in poorly laid-out graphs.
+m-000132 [paper] WHAT: Corpus-aligned multi-agent QA: structure-anchored specialist roles, database-aware query decomposition on a local corpus summary, multi-path retrieval, and validity-gated reranking separate from semantic similarity.
+   PREVENTS: Missed structure-tied evidence and acceptance of semantically similar but evidentially invalid passages in domain-structured corpora (e.g. SEC 10-K).
+m-000133 [paper] WHAT: Set-level multi-hop retrieval: score joint query-set compatibility and rank complete compatible passage sets above incomplete noisy alternatives.
+   PREVENTS: Incomplete multi-hop evidence chains when passage-level ranking prefers larger incomplete or noisy sets over jointly complete ones.
+m-000134 [paper] WHAT: Combine outputs of set-level multi-hop retrievers rather than only increasing passage count from a single document-level retriever.
+   PREVENTS: Missed complementary multi-hop evidence that extra top-k from one document-level retriever does not cover.
+m-000135 [paper] WHAT: C3R-style control: from a domain posterior without query-time labels, certify per-domain contamination budgets for multi-domain retrieval and abstain when certification is infeasible.
+   PREVENTS: Silent multi-domain contamination past a certified budget presented as a valid complete retrieval result.
+m-000136 [paper] WHAT: Under multi-domain certified contamination budgets, prefer soft demotion over the strongest calibrated hard cascade, and treat certificate stability across resampled calibrations (never violated) as required evidence against marginal conformal control that fails the worst domain.
+   PREVENTS: Excess recall loss at equal certified contamination when hard cascade over-prunes, and false trust in marginal conformal control that silently violates the most-contaminated domain.
+m-000137 [paper] WHAT: Automate biomedical literature curation over PMC with staged components: initial screening, multi-panel figure detection, figure separation, caption separation and alignment, and medical figure classification.
+   PREVENTS: Missed or misaligned medical figures and captions, and weak initial literature triage, when only undifferentiated text screening is used.
+m-000138 [paper] WHAT: Put reasoning before retrieval via either explicit rewrite-then-retrieve or soft-token implicit-reasoning retrievers (e.g. GIRCSE, LaSER) rather than retrieving only on the raw user query.
+   PREVENTS: Missed evidence that only appears after query-side reasoning, when one-shot retrieval on the unreasoned query fails to surface the needed material.
+m-000139 [paper] WHAT: Use sampling-based reachability methods that give finite-sample guarantees bounding the probability mass left uncovered.
+   PREVENTS: Silent incomplete coverage of the reachable or searchable set when only finite samples are known and no bound is placed on remaining uncovered mass.
+m-000140 [paper] WHAT: Treat sample complexity of reachable-set recovery as intrinsically exponential in dimension and horizon for every estimator; do not expect any method to remove that dependence.
+   PREVENTS: Under-sampling and false completeness claims when a pipeline assumes some estimator will avoid the exponential cost of high-dimensional long-horizon reachable-set recovery.
+m-000141 [paper] WHAT: Diagnose multimodal (e.g. CLIP) retrieval failures along two nearly uncorrelated axes: visual coherence of term photographs and text-image label alignment to the visual cluster.
+   PREVENTS: Missed failure modes where terms with tight photo clusters but distant labels retrieve poorly (sometimes worse than dual failures), when diagnosis only checks one of coherence or alignment.

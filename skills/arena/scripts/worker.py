@@ -1,9 +1,13 @@
 """Launch one grok worker and return its schema-constrained payload.
 
-A worker failure is data, not an exception: the caller records the window as
-`partial` and the saturation counter skips it. Never retry silently and never
-substitute a default payload, because either would make a dead worker look like
-a worker that found nothing.
+A worker failure is data, not an exception: the caller records the failure and
+carries on with it recorded. Never retry silently and never substitute a
+default payload, because either would make a dead worker look like a worker
+that found nothing.
+
+This launcher was written for `search-methods` and moved here on 2026-07-31
+when that skill was retired (d-ah-20260731-001). Arena was its only other
+caller and is now its only one, so there is still exactly one copy.
 
 Resume is not a silent retry. A retry re-runs the work and can make a dead
 worker look like a worker that found nothing. A resume continues the SAME

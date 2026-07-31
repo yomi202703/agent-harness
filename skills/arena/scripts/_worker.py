@@ -1,33 +1,14 @@
-"""Resolve search-methods' measured grok launcher instead of copying it.
+"""Arena's pin over the measured grok launcher in `worker.py`.
 
-`run_worker` is a tested launcher with a measured JSON envelope parser and a
-resume path that continues a session rather than silently retrying the work.
-Copying those 400 lines here would create a second copy that drifts from the
-one that gets fixed. Arena imports it and fails loudly when it is absent, so a
-missing dependency is a named error rather than a mysterious NameError.
+`run_worker` is a tested launcher with a measured JSON envelope parser
+(`reference/grok-json.md`) and a resume path that continues a session rather
+than silently retrying the work. It was written for `search-methods` and was
+imported from there until that skill was retired on 2026-07-31
+(d-ah-20260731-001). Arena was its only other caller, so the launcher moved
+here rather than being copied: there is still exactly one of it.
 """
-import os
-import sys
+import worker as _worker
 
-_SEARCH_METHODS = os.path.expanduser(
-    "~/harness/agent-harness/skills/search-methods/scripts")
-
-
-def _load():
-    path = os.path.join(_SEARCH_METHODS, "worker.py")
-    if not os.path.exists(path):
-        raise RuntimeError(
-            "arena needs search-methods' grok launcher and it is missing: "
-            f"{path}. Arena does not carry its own copy on purpose (one "
-            "launcher, one place it gets fixed). Restore search-methods or "
-            "point _worker.py at the launcher's new home.")
-    if _SEARCH_METHODS not in sys.path:
-        sys.path.insert(0, _SEARCH_METHODS)
-    import worker  # noqa: E402
-    return worker
-
-
-_worker = _load()
 _run_worker = _worker.run_worker
 
 # Arena's own pin, written here as a literal because SKILL.md names these values
@@ -43,8 +24,8 @@ def launcher_drift():
     """Return a message when the launcher's defaults have moved off arena's pin.
 
     Not an error. Arena keeps running its own pin; the drift is worth saying out
-    loud because it means the two skills no longer agree about what a worker is,
-    and silence there is how a stated invariant rots.
+    loud because it means the launcher and this skill no longer agree about what
+    a worker is, and silence there is how a stated invariant rots.
     """
     theirs = (getattr(_worker, "MODEL", None), getattr(_worker, "EFFORT", None))
     if theirs == (MODEL, EFFORT):
