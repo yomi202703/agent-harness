@@ -76,6 +76,10 @@
 
 # Deferred
 
+- P2: Restyle the four fingerprint side-A views (`docs/views/install-pipeline.html`, `scar-run.html`, `search-methods-catalog.html`, `search-methods-journey.html`, per `~/research/hallmark-fingerprint/fixtures.json`) from the old palette (`--line` #c6ccd4 at 1.51:1 against `--card` and 1.31:1 against `--bg`) onto `--edge`. They still carry the raised-surface defect and are deliberately not updated now, because restyling them would confound the fingerprint perceptual re-run already queued as Active P2: a change in the result could not be attributed to the authored intents rather than to the views moving [the fingerprint perceptual leg has been re-run].
+
+- P2: Restyle the three ledger-source views (`docs/views/gh-seek-logic.html`, `gh-seek-two-instruments.html`, `hallmark-flow.html`) onto `--edge` when each is next revised for its own reasons. They are named in the forbidden ledger as the artifacts whose blind passes produced its lines, so restyling them now desynchronises each ledger line from the render it came from. `hallmark-router.html` is untracked and being written by another session, so it is out of scope here [each is next revised for its own reasons, at which point it moves to `--edge`].
+
 - P1: Put arena's A/B rubric author and judges on a vendor other than the executors'. The 2026-07-30 comparison sealed its criteria before the second arm existed and ran three blind judges, but rubric, judges and seats were all grok, so the instrument fails exactly the cross-vendor independence that proposition Q5 of that same debate was about, and the owner accepted the limit rather than closing it (d-ah-20260730-035) [a non-grok judge vendor is named and budgeted].
 
 - P2: Measure whether one chair still holds past 463,271 characters. That is what the winning arm swallowed in a single context on 2026-07-30, and it is the sole reason `--staged` was kept rather than deleted; nothing larger has been tried, so the fallback is unexercised and the default is unbounded on the only axis that should bound it [seat evidence larger than 463,271 characters is ready for one question].

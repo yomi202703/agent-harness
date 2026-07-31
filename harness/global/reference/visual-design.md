@@ -409,3 +409,50 @@ defect and one about the blind spot.
   break offset against `Intl.Segmenter('ja', {granularity:'word'})` segment starts. Breaks that are
   not segment starts are split words. Roughly 15 lines of JS run in the page; a working copy lives
   with the design unit's checks.
+
+### From an owner strike on raised surfaces that disappear (2026-07-31)
+Struck while building real views: the background and a raised surface (a panel, a card, an
+input box) keep landing on colours so close that the boundary is invisible. The 2026-07-19
+faint-structural-cues correction is narrowed here, not deleted; grouping and identification
+are different tasks.
+
+- Do not put a raised surface on a ground so close in lightness that the edge cannot be told.
+  Measured on the house register: `--bg` #e9ebee against `--card` #f8f9fb is 1.13:1, and
+  `--line` #ccd2da against `--card` is 1.44:1. In the explainer template, `.node` and `.sheet`
+  both paint `background: var(--card)`, so fill separation is 1.00:1 and the edge is carried by
+  `--line` alone. `skills/hallmark/references/color.md` already requires 3:1 for UI component
+  boundaries, and the slop-test list covered text-against-background exhaustively without ever
+  asking whether a surface can be told from the surface under it. -> Replace with a fill or a
+  hairline that clears 3:1 against the surface beneath (either channel is enough when both are
+  present). For operable controls (input, select, textarea, button) the edge is what identifies
+  the control, so the stricter reading applies: a low-salience fill that only groups is not
+  enough. Enforced as slop-test gate 59.
+- The 2026-07-19 correction that faint structural cues are a virtue does not extend to
+  identifying a control or a raised surface. That line was derived from grouping content
+  regions: a dashed contour, an illusory contour, or a slight background lightness shift all
+  group as strongly as a solid line, so low salience is enough to read "these things belong
+  together". Identification is a different task. Low salience is not enough to find the edge of
+  an operable control or to tell a panel from the page ground it sits on. The correction has been
+  over-applied to controls. -> Narrow it to grouping of content regions. Keep the original
+  virtue for structure that only groups; do not cite it to excuse a raised surface or a control
+  whose boundary fails 3:1.
+
+### Gate 59 narrowed to identification (2026-07-31)
+Within hours of the raised-surface strike above, gate 59's scope was narrowed. The first
+wording made the 3:1 requirement turn on whether a surface is raised; the thing that decides
+it is whether the reader has to find the surface's edge.
+
+- Do not require a 3:1 boundary on every raised surface. The first wording of gate 59 failed
+  any raised surface that did not clear 3:1 against the surface beneath it, and so forbade the
+  grouping-at-low-salience pattern the 2026-07-19 correction already measured and endorsed: a
+  dashed contour, an illusory contour, or a slight background lightness shift all group as
+  strongly as a solid line. The concrete case that exposed the over-breadth was
+  `design/templates/explainer.html`'s `.unit` / `.group` / `.comp` - fill-only at 1.07-1.13:1,
+  non-operable, nested inside one sheet. Those containers group content; the reader never needs
+  to locate their edge. -> Replace with a 3:1 requirement scoped to identification only:
+  operable controls (input, select, textarea, button, or anything with a role, tabindex or
+  click handler that makes it operable); the outermost raised surface of a view against the
+  page ground; and sibling surfaces at the same level that the reader must tell apart. A
+  non-operable nested grouping container keeps a grouping channel (fill shift, contour, rule,
+  or tint) and fails only when every channel is absent. Enforced as the narrowed slop-test
+  gate 59.

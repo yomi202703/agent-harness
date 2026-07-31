@@ -10,9 +10,14 @@ button fill with a white label. This checks pairs against the real WCAG math
 instead of eyeballing (house style: contrast is computed, not eyeballed).
 
 Usage:
-    # single pair
+    # single pair (body-text floor 4.5:1 - the default, unchanged)
     python3 check_contrast.py 050315 fbfbfe
     python3 check_contrast.py "#050315" "#FBFBFE"
+
+    # single pair at the non-text floor 3:1 (UI component boundaries, large text,
+    # icons, focus rings - not body text on a background)
+    python3 check_contrast.py --ui e9ebee f8f9fb
+    python3 check_contrast.py e9ebee f8f9fb --ui
 
     # a five-role palette at once (checks text/bg, white-on-primary,
     # dark-text-on-primary, primary/bg visibility, accent/bg visibility)
@@ -94,10 +99,26 @@ def main():
         if "accent" in roles:
             all_pass &= report("accent / background (visibility + hyperlink-text floor)", roles["accent"], roles["bg"], AA_LARGE_OR_UI)
     else:
-        if len(args) != 2:
-            print("Usage: check_contrast.py <hex1> <hex2>  OR  check_contrast.py --palette text=.. bg=.. primary=.. accent=..", file=sys.stderr)
+        # Optional non-text flag: 3:1 floor for UI boundaries / large text / icons
+        # / focus rings. Flag may sit before or after the two hex values. Default
+        # with no flag stays body-text floor 4.5:1 exactly as before.
+        ui_mode = "--ui" in args
+        pair = [a for a in args if a != "--ui"]
+        if len(pair) != 2:
+            print(
+                "Usage: check_contrast.py <hex1> <hex2>\n"
+                "       check_contrast.py --ui <hex1> <hex2>\n"
+                "       check_contrast.py --palette text=.. bg=.. primary=.. accent=..",
+                file=sys.stderr,
+            )
             sys.exit(1)
-        all_pass = report("given pair", args[0], args[1], AA_NORMAL)
+        if ui_mode:
+            all_pass = report(
+                "given pair (UI boundary / large text / icon / focus-ring floor)",
+                pair[0], pair[1], AA_LARGE_OR_UI,
+            )
+        else:
+            all_pass = report("given pair", pair[0], pair[1], AA_NORMAL)
 
     sys.exit(0 if all_pass else 1)
 

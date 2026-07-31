@@ -1,4 +1,4 @@
-# Slop test - 58 gates + pre-emit self-critique
+# Slop test - 59 gates + pre-emit self-critique
 
 Run this list before handing back any output. Every answer must be no. Update the Step 5 preview block's `Slop test` row to reflect the actual outcome of this run.
 
@@ -8,7 +8,7 @@ Some gates are universal (apply to every genre); some are genre-scoped (apply on
 
 ## Pre-emit self-critique (six axes)
 
-Run this before the gate list, not after. Score the planned output 1–5 on each axis. Anything < 3 on any axis triggers a revision pass before the gate sweep - don't bring known weakness into a fifty-eight-gate review.
+Run this before the gate list, not after. Score the planned output 1–5 on each axis. Anything < 3 on any axis triggers a revision pass before the gate sweep - don't bring known weakness into a fifty-nine-gate review.
 
 Two passes is normal. Three is a sign the brief is wrong, not the design - re-read the brief.
 
@@ -182,6 +182,12 @@ Universal. Every emitted page must render flawlessly at 320 px, 375 px, 414 px, 
 56. Sticky element at `top: 0` below a sticky page-level nav → bleed. Does the artifact declare `position: sticky; top: 0;` on any element OTHER than the page's top-level nav / banner / header, when a sticky `<header>` / `<nav>` / `.banner` also exists at `top: 0` (i.e. there are two sticky-at-top-0 elements on the page)? Auto-fail. Both stick to the viewport top during scroll and overlap; the deeper-in-DOM element paints over the nav (visible as a "section header bleeding into the nav bar" glitch). Fix: define a `--banner-height` token (~44–64 px depending on nav design) and offset every secondary sticky to `top: var(--banner-height)`, so it docks beneath the nav. Also give the nav a higher z-index than in-page sticky elements - split `--z-sticky` (in-page, e.g. 200) from `--z-sticky-nav` (top nav, e.g. 300) so the nav always out-paints when sticky boxes momentarily overlap. This gate fires only when the page actually has sticky elements (sticky-pinned section heads, sticky-scroll feature stacks, sticky tables-of-contents); pages without sticky behaviour pass trivially.
 
 57. Retired. Catalog-theme vs studied-DNA enforcement belonged to the deleted theme pick stage (old Step 2.6). There is no theme catalogue and no custom-theme protocol; colour comes from the registers in agent-harness `design/registers.css`. The gate goes with that machinery.
+
+## Surface-boundary contrast
+
+Universal - apply to every genre. Gate 40 and its sub-cases cover text, icons, and focus rings against their background. This gate asks the complementary question: can a raised surface be told from the surface under it. `skills/hallmark/references/color.md` already requires 3:1 for UI component boundaries; until this gate, nothing in the list enforced it.
+
+59. Does any surface that needs identification fail to clear WCAG 3:1 against the surface beneath it - whether the separation is carried by fill contrast or by a hairline border? Surfaces that need identification: any operable control (input, select, textarea, button, or anything with a role, tabindex or click handler that makes it operable); the outermost raised surface of a view, which the reader must tell from the page ground; and sibling surfaces at the same level that the reader must tell apart from each other. Fail. Separation by fill alone, by hairline alone, or by both is fine as long as at least one channel clears 3:1. Nested same-token fills (a child and its parent both `var(--card)`, so fill separation is 1.00:1) pass only if the hairline clears 3:1 against that fill, and only when the surface is under this rule. The 3:1 boundary is not required for a non-operable container nested inside one surface whose only job is to group content, where the reader never needs to locate its edge - but that container must still carry a grouping channel (a fill shift, a contour, a rule, or a tint). Absence of every channel is still a failure. (Cross-reference: agent-harness `harness/global/reference/visual-design.md` 2026-07-31 raised-surface strike; agent-harness `skills/hallmark/references/color.md` UI component boundaries.)
 
 
 ---

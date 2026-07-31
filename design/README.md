@@ -32,7 +32,7 @@ extraction from ivy: `docs/decisions/2026-07-18-visual-design-reference.md` and
 - `forms.md` - THE FORM CATALOGUE. Structural candidates indexed by what you are trying to
   understand, not by data shape. Read this before choosing a template: it answers the
   question that comes before "what colour" and "what skeleton".
-- `slop-test.md` - the 58 gates and the pre-emit six-axis critique. Moved here from the
+- `slop-test.md` - the 59 gates and the pre-emit six-axis critique. Moved here from the
   hallmark package so the floor sits with the scripts that enforce it.
 - `anti-patterns.md` - the named tells, in four tiers (critical, major, microinteraction,
   minor). Same reason.

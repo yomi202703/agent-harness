@@ -15,11 +15,15 @@ instead of ~60 and needs no hue-rotation terms.
 
 Roles, and why they exist: a naive all-pairs sweep produces false positives on
 tokens that cannot co-occur. The house `--card` and `--paper` sit 0.024 apart,
-which looks like a collision until you notice `--paper` is print-only and the two
-never appear on the same surface. So tokens carry a role and only same-context
-pairs are compared. This mirrors a real design linter that exempts a border-radius
-equal to the element height, because a pill is intentional rather than an
-off-scale value. Value alone says violation; value plus role says fine.
+which looks like a collision under a print-only premise for `--paper`. That premise
+is correct for a print ground and wrong the moment a build uses the same token
+(or `#fff`) as a screen fill on a card. A static file cannot know which, so role
+holes are reported rather than silently passed: the pair still does not count as a
+hard collision (exit stays driven by same-role pairs only), but the output names
+the hole and the dual-use risk. This mirrors a real design linter that exempts a
+border-radius equal to the element height, because a pill is intentional rather
+than an off-scale value. Value alone says violation; value plus role says "maybe,
+check the premise".
 
 Usage:
     python3 hyab.py design/registers.css
@@ -43,10 +47,17 @@ DEFAULT_FLOOR = 0.03
 
 # Tokens that never share a surface with the rest, so they are compared only
 # within their own group. Extend deliberately; every entry here is a hole in the
-# gate and needs a stated reason.
+# gate and needs a stated reason. Role-skipped pairs below the floor are reported
+# as HOLE (not silent exempt): the static premise may be false for a given build.
 ROLES = {
     "print": ({"--paper"},
-              "print ground, @media print only - never co-occurs with screen grounds"),
+              "print ground, @media print only - never co-occurs with screen grounds; "
+              "if this token is used as a screen fill the collision is real and this "
+              "gate cannot tell which"),
+    "ink": ({"--accent-ink"},
+            "text colour on --accent-fill only - never a fill or page ground, so never "
+            "adjacent to a surface as one surface beside another; if a build paints this "
+            "token as a fill the collision is real and this gate cannot tell which"),
     "state": ({"--ok", "--warn", "--danger"},
               "state colours: compared among themselves, and against grounds, but a "
               "state colour sitting near an accent is acceptable since they are read "
@@ -134,7 +145,7 @@ def main():
         ap.error("give a file, or --pair HEX HEX")
 
     text = open(args.file, encoding="utf-8").read()
-    collisions = exempted = 0
+    collisions = holes = 0
 
     for label, toks in blocks(text):
         rows = []
@@ -154,10 +165,14 @@ def main():
             if d >= args.floor and shown >= 2:
                 continue
             if d < args.floor and skip:
-                exempted += 1
+                # Role skip is a stated hole, not a silent pass. Print it so a
+                # build that violates the premise (e.g. --paper as a screen fill)
+                # still surfaces the near-collision. Does not count as COLLIDE:
+                # exit stays driven by same-role pairs only.
+                holes += 1
                 reason = ROLES[role_of(n1) if role_of(n1) != "surface" else role_of(n2)][1]
-                print(f"  [exempt ] {d:.4f}  {n1} {h1} vs {n2} {h2}")
-                print(f"            roles differ: {reason}")
+                print(f"  [HOLE   ] {d:.4f}  {n1} {h1} vs {n2} {h2}")
+                print(f"            roles differ (premise may be false for this build): {reason}")
             elif d < args.floor:
                 collisions += 1
                 print(f"  [COLLIDE] {d:.4f}  {n1} {h1} vs {n2} {h2}")
@@ -170,8 +185,10 @@ def main():
     if abs(self_test - 1.0) > 1e-6:
         print("  -> the port is wrong; do not trust any number above")
         sys.exit(2)
-    print(f"collisions below {args.floor}: {collisions}"
-          + (f" ({exempted} exempted by role)" if exempted else ""))
+    summary = f"collisions below {args.floor}: {collisions}"
+    if holes:
+        summary += f" ({holes} role-hole(s) reported, not counted as collisions)"
+    print(summary)
     sys.exit(1 if collisions else 0)
 
 

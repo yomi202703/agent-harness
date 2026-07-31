@@ -13,9 +13,9 @@
 <style>
 :root{
   --ink:#1a1c23; --muted:#596270; --faint:#8a919c;
-  --bg:#e9ebee; --card:#f8f9fb; --line:#ccd2da; --paper:#fff;
+  --bg:#e9ebee; --card:#f8f9fb; --line:#ccd2da; --edge:#7a828c; --paper:#fff;
   --panel:rgba(96,110,130,.08);
-  --accent:#4c6ef5; --accent-fill:#3b5bde; --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
+  --accent:#4c6ef5; --accent-fill:#3b5bde; --accent-ink:#fff; --ok:#16a34a; --warn:#d97706; --danger:#dc2626;
   --mono:ui-monospace,"SF Mono",Menlo,monospace;
 }
 *{box-sizing:border-box}
@@ -24,7 +24,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","N
   color:var(--ink);background:var(--bg);font-size:15px;line-height:1.5;margin:0;-webkit-font-smoothing:antialiased}
 .kicker{font-size:12px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
 .kpis{display:flex;flex-wrap:wrap;gap:18px;margin:12px 0}
-.kpi{flex:1;min-width:160px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px 28px}
+.kpi{flex:1;min-width:160px;background:var(--card);border:1px solid var(--edge);border-radius:12px;padding:24px 28px}
 .kpi .v{font-size:clamp(34px,3.6vw,48px);font-weight:800;line-height:1.1}.kpi .l{font-size:14px;color:var(--muted);margin-top:6px}
 /* page-specific: the slide frame and large type only */
 .slide{min-height:100vh;display:flex;flex-direction:column;justify-content:center;

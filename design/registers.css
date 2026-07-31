@@ -22,11 +22,30 @@
   register. The set only shrinks on evidence; it does not grow on speculation.
 */
 
+/*
+  2026-07-31: --line split into grouping and identification.
+
+  An earlier pass darkened --line in all three registers so raised surfaces and
+  field edges cleared 3:1. That fixed identification and over-applied the same
+  weight to every hairline: table rules, hr, and dividers inside one sheet also
+  went dark and began to compete with content. Low salience is enough for
+  grouping and not enough for identification (visual-design.md 2026-07-31).
+
+  --line is the quiet hairline again (original values restored). It separates
+  inside one surface and is not required to clear 3:1.
+  --edge is the strong boundary: outer border of a surface on a different
+  ground, and the border of any operable control. It must clear 3:1 against
+  both --card and --bg of its register, and stay perceptually clear of the
+  register's --muted and --faint (same grey family). House and logic keep the
+  cool greys from the earlier pass; editorial is warm grey, stepped one step
+  darker than that pass so --edge does not land on --faint.
+*/
+
 /* ------------------------------------------------------------------
    house - the default. Any surface with no stated genre lands here.
    General reading, reports, status pages, dashboards (see the density
    note at the bottom of this file for the dense case).
-   Identical to tokens.css.
+   Identical to tokens.css in every shared token.
    ------------------------------------------------------------------ */
 :root,
 [data-register="house"] {
@@ -36,12 +55,14 @@
 
   --bg:    #e9ebee;
   --card:  #f8f9fb;
-  --line:  #ccd2da;
+  --line:  #ccd2da; /* quiet hairline: grouping inside one surface */
+  --edge:  #7a828c; /* strong boundary: 3:1 on card+bg; cool grey */
   --paper: #fff;
   --panel: rgba(96,110,130,.08);
 
   --accent:      #4c6ef5;
   --accent-fill: #3b5bde;
+  --accent-ink:  #fff;    /* text on --accent-fill: 5.62:1 (AA) */
   --ok:     #16a34a;
   --warn:   #d97706;
   --danger: #dc2626;
@@ -68,12 +89,14 @@
 
   --bg:    #e4e8ec;
   --card:  #f5f7f9;
-  --line:  #c6ccd4;
+  --line:  #c6ccd4; /* quiet hairline: grouping inside one surface */
+  --edge:  #7a818b; /* strong boundary: 3:1 on card+bg; cool grey */
   --paper: #fff;
   --panel: rgba(90,105,120,.09);
 
   --accent:      #0f766e; /* 4.44:1 on --bg */
   --accent-fill: #0d635c; /* white label 7.10:1 (AA) */
+  --accent-ink:  #fff;    /* text on --accent-fill: 7.10:1 (AA) */
   --ok:     #16a34a;
   --warn:   #d97706;
   --danger: #dc2626;
@@ -100,12 +123,16 @@
 
   --bg:    #eae8e4;
   --card:  #f7f6f3;
-  --line:  #d2cec7;
+  --line:  #d2cec7; /* quiet hairline: grouping inside one surface */
+  --edge:  #807a70; /* strong boundary: 3:1 on card+bg; warm grey.
+                        Earlier-pass #857f75 cleared 3:1 but sat within
+                        ~0.03 HyAB of --faint; stepped darker, same temp. */
   --paper: #fff;
   --panel: rgba(110,100,85,.08);
 
   --accent:      #2f6b4f; /* 5.14:1 on --bg */
   --accent-fill: #1f5f4b; /* white label 7.51:1 (AA) */
+  --accent-ink:  #fff;    /* text on --accent-fill: 7.51:1 (AA) */
   --ok:     #16a34a;
   --warn:   #b45309;
   --danger: #b91c1c;
@@ -121,9 +148,10 @@
   should pull the eye. That is already the house rule (one accent per view;
   state colours mean state) enforced harder, not a different look.
 
-  Concretely, on a dense surface: borders, header rows and rules use --line
-  and --muted only; --accent appears once; state colours appear only where
-  there is real state.
+  Concretely, on a dense surface: internal rules and dividers use --line;
+  outer surface and control borders use --edge; secondary labels use
+  --muted; --accent appears once; state colours appear only where there
+  is real state.
 
   This replaced a proposed `dashboard` register (2026-07-19) once its
   content turned out to be this rule rather than a distinct palette.
