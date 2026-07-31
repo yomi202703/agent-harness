@@ -35,7 +35,10 @@ JUMP_FACTOR = 3
 MIN_RISER_HOURS = 1
 KEEP_DAYS = 60
 
-AI_DOMAIN_ARMS = [
+# Retired keyword arms (pre-dictionary acquire). Kept only so old fixtures and
+# historical feed.json still round-trip. Dictionary mode sets arms=[] and puts
+# handles under payload["dictionary"]. See _dev/decisions.md 2026-07-31.
+LEGACY_KEYWORD_ARMS = [
     "LLM",
     "Claude Code",
     "MCP",
@@ -43,6 +46,7 @@ AI_DOMAIN_ARMS = [
     "Codex",
     "AI agent",
 ]
+AI_DOMAIN_ARMS = LEGACY_KEYWORD_ARMS  # alias; do not use for new acquires
 
 STATE_HOME = Path(os.environ.get("X_PULSE_HOME", "~/research/x-pulse")).expanduser()
 STATE_PATH = STATE_HOME / "state.json"
@@ -245,7 +249,16 @@ def run_from_posts(payload, floor=DISCOVERY_FLOOR_LIKES,
         "generated_at": payload.get("generated_at") or now,
         "window": window,
         "domain": payload.get("domain") or "ai",
-        "arms": payload.get("arms") or list(AI_DOMAIN_ARMS),
+        # empty list is valid (dictionary mode); only default when key absent
+        "arms": (
+            list(payload["arms"])
+            if "arms" in payload
+            else list(LEGACY_KEYWORD_ARMS)
+        ),
+        "mode": payload.get("mode") or (
+            "dictionary" if payload.get("dictionary") else "legacy_keyword"
+        ),
+        "dictionary": payload.get("dictionary"),
         "floor": {"metric": "likes", "value": floor},
         "acquisition": {
             "runtime": "grok",

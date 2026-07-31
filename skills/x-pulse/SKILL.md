@@ -1,28 +1,31 @@
 ---
 name: x-pulse
 description: >-
-  A themed digest of what is moving on X right now for AI/agent discourse -- a
-  discovery feed for a question you have not asked yet, not a search for one you
-  have. A grok worker acquires posts under a fixed protocol (no X API, ever);
-  fetch.py applies a likes floor and watermark so a post already shown is only
+  A themed digest of what is moving on X right now for AI/agent discourse,
+  acquired from a fixed handle dictionary (roster), not keyword arms. A grok
+  worker pulls `from:<handle>` over a time ladder (no X API, ever); fetch.py
+  applies a likes floor and watermark so a post already shown is only
   re-surfaced when engagement jumps; the reading agent clusters the pool into
   themes with why-now lines and merges into ~/research/x-pulse/YYYY-MM-DD.md.
-  State is capped at watermark + post snapshots -- no preference learning, no
-  click or read tracking. Triggers: "最近 X で何が", "x-pulse", a scheduled
-  acquire+classify. Not for claim origin tracing (x-seek), not for a specific
-  question (WebSearch), not for repos/HN/papers (gh-pulse/hn-pulse/arxiv).
-  Acquire requires grok X search; a Claude session must launch a grok worker for
-  that half rather than faking coverage.
+  Dictionary lives at ~/research/x-pulse/roster/ (accept.json / handles.txt +
+  reject.json). State is capped at watermark + post snapshots -- no preference
+  learning, no click or read tracking. Triggers: "最近 X で何が", "x-pulse", a
+  scheduled acquire+classify. Not for claim origin tracing (x-seek), not for a
+  specific question (WebSearch), not for repos/HN/papers
+  (gh-pulse/hn-pulse/arxiv). Acquire requires grok X search; a Claude session
+  must launch a grok worker for that half rather than faking coverage.
 ---
 
 # x-pulse
 
-Hand the owner one dated markdown file of what is new or rising on X in the AI/agent lane. Acquisition is a grok worker bound by `scripts/acquire_prompt.md` (X search only, never the X API). Classification and merge are `fetch.py` / `render.py`. Themes, why-now lines and per-post notes are yours.
+Hand the owner one dated markdown file of what is new or rising on X in the AI/agent lane among a curated account dictionary. Acquisition is a grok worker bound by `scripts/acquire_prompt.md` (X search only, never the X API; **dictionary / `from:handle` only**). Classification and merge are `fetch.py` / `render.py`. Themes, why-now lines and per-post notes are yours.
 
 ## Division of labor
 
-- Acquire (grok): walk AI-domain arms over a disjoint time ladder; emit one
-  posts JSON payload. No theming. No WebSearch. No write actions on X.
+- Acquire (grok): load handles from `~/research/x-pulse/roster/handles.txt`
+  (or `accept.json`); walk each handle with `from:H` over a disjoint time
+  ladder; emit one posts JSON payload. No keyword arms. No theming. No
+  WebSearch. No write actions on X.
 - Classify (script): `fetch.py run --posts <payload.json>` validates rows,
   drops URL-less and below-floor posts, classifies new/riser/quiet against
   state, writes `feed.json`. Do not re-derive that by hand.
@@ -35,13 +38,27 @@ Hand the owner one dated markdown file of what is new or rising on X in the AI/a
   hard count conservation. Report chrome (headers, kind labels) is Japanese by
   default in `render.py`.
 
+## Roster dictionary
+
+| path | role |
+|------|------|
+| `~/research/x-pulse/roster/handles.txt` | flat handle list for acquire |
+| `~/research/x-pulse/roster/accept.json` | adopted accounts + axes + status |
+| `~/research/x-pulse/roster/reject.json` | rejected accounts + reason codes |
+| `~/research/x-pulse/roster/RUNBOOK.md` | how to grow accept/reject |
+
+Roster maintenance (expand, judge, axis coverage) is **not** part of a normal
+x-pulse run. Do not snowball new handles during acquire. Owner or a dedicated
+roster pass updates the dictionary.
+
 ## Run steps
 
 1. Acquire. If this session has no X search, launch a grok worker and pass
    `scripts/acquire_prompt.md` in prose (do not open with a slash skill name in
-   headless mode). Save the worker's JSON to a path, e.g.
-   `~/research/x-pulse/acquired.json`. Window default is 1 day, domain=ai arms
-   as listed in the prompt.
+   headless mode). Confirm `~/research/x-pulse/roster/handles.txt` exists.
+   Save the worker's JSON to a path, e.g.
+   `~/research/x-pulse/acquired.json`. Window default is 1 day; every dictionary
+   handle is queried with `from:H`.
 2. Classify.
 
    ```bash
@@ -79,9 +96,11 @@ Hand the owner one dated markdown file of what is new or rising on X in the AI/a
 
 Allowed state is watermark + post snapshots. Never preference learning, click tracking, or read tracking. Feed order is never personalized. Enforced in `fetch.load_state`: any top-level key outside `{watermark, posts}` refuses to load.
 
+The roster dictionary is **outside** pulse `state.json`. Accept/reject are not preference learning; they are an explicit curated input list.
+
 ## What a feed row is and is not
 
-A row is a public X post that cleared the likes floor and was transcribed with a URL. Nothing beyond grok X search is fetched. Engagement numbers are as the acquire worker reported them; they are not independently verified. This is a digest, not an origin investigation -- use x-seek when the question is who said something first.
+A row is a public X post from a dictionary handle that cleared the likes floor and was transcribed with a URL. Nothing beyond grok X search is fetched. Engagement numbers are as the acquire worker reported them; they are not independently verified. This is a digest, not an origin investigation -- use x-seek when the question is who said something first.
 
 ## Scheduling
 
@@ -93,3 +112,4 @@ Optional: run acquire+classify on a daily cadence (script half only). Judgment h
 - Claim origin / what is circulating about a claim on X -> x-seek
 - Repo trending -> gh-pulse; HN discourse -> hn-pulse; papers -> arxiv
 - Anything that requires leaving X during acquire -> not this skill
+- Growing the handle dictionary mid-run -> roster RUNBOOK, not acquire
