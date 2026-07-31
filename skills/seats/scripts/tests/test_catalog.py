@@ -102,3 +102,80 @@ def test_shipped_catalogue_parses_and_covers_every_group():
     assert {s.group for s in seats} == set(catalog.GROUPS)
     assert sum(1 for s in seats if s.runtime == "opus") == 1
     assert sum(1 for s in seats if s.permission == "write") == 1
+    assert all(s.withhold for s in seats)
+    assert all(s.tools for s in seats)
+    assert len({s.id for s in seats}) == len(seats)
+
+
+def test_withhold_of_only_commas_and_whitespace_is_rejected():
+    text = GOOD.replace("withhold: grok 席の推論過程", "withhold: , , ,")
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "refuter" in str(exc.value)
+    assert "withhold" in str(exc.value)
+
+
+def test_tools_of_only_commas_is_rejected():
+    text = GOOD.replace("tools: read, grep\nwithhold: grok 席の推論過程",
+                        "tools: ,,,\nwithhold: grok 席の推論過程")
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "refuter" in str(exc.value)
+    assert "tools" in str(exc.value)
+
+
+def test_unclosed_fence_is_rejected():
+    text = GOOD + "\n```seat\nid: orphan\ngroup: breadth\nruntime: grok\n"
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    msg = str(exc.value).lower()
+    assert "unclosed" in msg or "fence" in msg
+
+
+def test_seat_opener_used_as_closer_is_rejected():
+    text = """```seat
+id: a
+group: breadth
+runtime: grok
+permission: read
+tools: read
+withhold: w1
+```seat
+id: b
+group: breadth
+runtime: grok
+permission: read
+tools: read
+withhold: w2
+```
+"""
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    msg = str(exc.value).lower()
+    assert "unclosed" in msg or "fence" in msg
+
+
+def test_crlf_parses_like_lf():
+    crlf = GOOD.replace("\n", "\r\n")
+    assert [s.id for s in catalog.parse(crlf)] == [s.id for s in catalog.parse(GOOD)]
+
+
+def test_leading_bom_does_not_prevent_parsing():
+    seats = catalog.parse("\ufeff" + GOOD)
+    assert [s.id for s in seats] == ["enumerate", "refuter"]
+
+
+def test_repeated_key_in_one_fence_is_rejected():
+    text = GOOD.replace(
+        "withhold: grok 席の推論過程",
+        "withhold: first-scope\nwithhold: second-scope",
+    )
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(text)
+    assert "withhold" in str(exc.value)
+
+
+def test_check_exits_1_when_catalogue_has_no_seats(tmp_path):
+    path = tmp_path / "empty.md"
+    path.write_text("just prose, no fences\n", encoding="utf-8")
+    assert catalog.main(["check", "--path", str(path)]) == 1

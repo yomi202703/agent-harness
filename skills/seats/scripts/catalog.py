@@ -29,6 +29,7 @@ DEFAULT_PATH = os.path.join(
 )
 
 _FENCE = re.compile(r"^```seat[ \t]*\n(.*?)^```", re.M | re.S)
+_OPENER = re.compile(r"^```seat[ \t]*$", re.M)
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,13 @@ class Seat:
     withhold: tuple
 
 
+def _normalize(text):
+    """Drop a leading BOM and treat CRLF/CR as LF so the fence regex is stable."""
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def _fields(block):
     """Return the key/value pairs in one seat fence, values unsplit."""
     out = {}
@@ -51,7 +59,10 @@ def _fields(block):
         if ":" not in line:
             raise ValueError(f"seat fence line is not key: value -- {line!r}")
         key, _, value = line.partition(":")
-        out[key.strip()] = value.strip()
+        key = key.strip()
+        if key in out:
+            raise ValueError(f"seat fence has repeated key {key!r}")
+        out[key] = value.strip()
     return out
 
 
@@ -81,26 +92,44 @@ def _seat_from_fields(rec, index):
             f"seat {where}: unknown permission {rec['permission']!r} "
             f"(one of {', '.join(PERMISSIONS)})"
         )
+    tools = _split(rec["tools"])
+    withhold = _split(rec["withhold"])
+    for key, tokens in (("tools", tools), ("withhold", withhold)):
+        if not tokens:
+            raise ValueError(
+                f"seat {where}: key {key!r} produced no tokens after splitting"
+            )
     return Seat(
         id=rec["id"],
         group=rec["group"],
         runtime=rec["runtime"],
         permission=rec["permission"],
-        tools=_split(rec["tools"]),
-        withhold=_split(rec["withhold"]),
+        tools=tools,
+        withhold=withhold,
     )
 
 
 def parse(text):
     """Return the seats in catalogue text, in file order.
 
-    Raises ValueError naming the offending seat. Never returns a partial list:
-    a catalogue that half-parses would silently drop a seat the caller asked
-    for, which reads as "that seat found nothing".
+    Normalises a leading UTF-8 BOM and CRLF/CR line endings before matching.
+    Raises ValueError naming the offending seat, or describing a fence
+    problem (unclosed fence, or a ```seat line consumed as a closer). Never
+    returns a partial list: a catalogue that half-parses would silently drop
+    a seat the caller asked for, which reads as "that seat found nothing".
+    An empty or prose-only text returns an empty list; a minimum seat count
+    is enforced by the check CLI, not here.
     """
+    text = _normalize(text)
+    blocks = _FENCE.findall(text)
+    openers = _OPENER.findall(text)
+    if len(openers) != len(blocks):
+        raise ValueError(
+            "catalogue has an unclosed seat fence or a ```seat line used as a closer"
+        )
     seats = []
     seen = {}
-    for index, block in enumerate(_FENCE.findall(text)):
+    for index, block in enumerate(blocks):
         seat = _seat_from_fields(_fields(block), index)
         if seat.id in seen:
             raise ValueError(
@@ -132,6 +161,9 @@ def main(argv=None):
     if args.cmd == "list":
         print(json.dumps([s.__dict__ for s in seats], ensure_ascii=False, indent=1))
     else:
+        if not seats:
+            print("catalogue error: no seats found", file=sys.stderr)
+            return 1
         print(f"ok: {len(seats)} seats")
     return 0
 
