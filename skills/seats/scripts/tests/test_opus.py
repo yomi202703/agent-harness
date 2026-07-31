@@ -1,11 +1,18 @@
 import json
 
+import pytest
+
 import opus
+
+VALID_SCHEMA = {
+    "type": "object",
+    "properties": {"a": {"type": "string"}},
+    "required": ["a"],
+}
 
 
 def test_command_pins_opus_and_carries_the_schema():
-    schema = {"type": "object", "properties": {"a": {"type": "string"}},
-              "required": ["a"]}
+    schema = VALID_SCHEMA
     cmd = opus.build_command("do it", schema)
     assert cmd[0] == "claude"
     assert "--model" in cmd and cmd[cmd.index("--model") + 1] == "opus"
@@ -13,27 +20,52 @@ def test_command_pins_opus_and_carries_the_schema():
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == schema
 
 
+def test_command_carries_output_format_json():
+    """--output-format json is required or the schema object never appears."""
+    cmd = opus.build_command("do it", VALID_SCHEMA)
+    assert "--output-format" in cmd
+    assert cmd[cmd.index("--output-format") + 1] == "json"
+
+
 def test_command_grants_no_write_permission():
     """refuter is read-only; the command must not open write paths."""
-    schema = {"type": "object", "properties": {"a": {"type": "string"}},
-              "required": ["a"]}
+    schema = VALID_SCHEMA
     cmd = opus.build_command("do it", schema)
     assert "--permission-mode" not in cmd
     assert "--dangerously-skip-permissions" not in cmd
+    assert "--allow-dangerously-skip-permissions" not in cmd
+    assert "--tools" in cmd
+    tools_avail = cmd[cmd.index("--tools") + 1]
+    assert tools_avail != "default"
+    # Availability bound to catalogue: Read and Grep only (no Glob).
+    avail_set = {t.strip() for t in tools_avail.replace(",", " ").split() if t.strip()}
+    assert avail_set == {"Read", "Grep"}
     assert "--allowedTools" in cmd
     tools = cmd[cmd.index("--allowedTools") + 1]
-    allowed = set(tools.split())
-    assert allowed == {"Read", "Grep", "Glob"}
+    allowed = {t.strip() for t in tools.replace(",", " ").split() if t.strip()}
+    assert allowed == {"Read", "Grep"}
     write_side = {
         "Edit", "Write", "NotebookEdit", "Bash", "MultiEdit",
-        "TodoWrite", "WebFetch", "WebSearch",
+        "TodoWrite", "WebFetch", "WebSearch", "Glob",
     }
     assert allowed.isdisjoint(write_side)
+    assert avail_set.isdisjoint(write_side)
+
+
+def test_command_tools_bound_availability_to_read_and_grep():
+    """--tools bounds what exists; --allowedTools bounds approval. Both match catalogue."""
+    cmd = opus.build_command("do it", VALID_SCHEMA)
+    assert "--tools" in cmd
+    tools_arg = cmd[cmd.index("--tools") + 1]
+    avail = {t.strip() for t in tools_arg.replace(",", " ").split() if t.strip()}
+    assert avail == {"Read", "Grep"}
+    allowed_arg = cmd[cmd.index("--allowedTools") + 1]
+    allowed = {t.strip() for t in allowed_arg.replace(",", " ").split() if t.strip()}
+    assert allowed == {"Read", "Grep"}
 
 
 def test_success_returns_the_payload():
-    schema = {"type": "object", "properties": {"a": {"type": "string"}},
-              "required": ["a"]}
+    schema = VALID_SCHEMA
     envelope = {opus.PAYLOAD_KEY: {"a": "yes"}, opus.SESSION_KEY: "s-1",
                 "is_error": False}
 
@@ -50,16 +82,14 @@ def test_non_zero_exit_is_a_failure_not_an_empty_finding():
     def runner(cmd, timeout):
         return 1, "", "boom"
 
-    res = opus.run_opus_worker("p", {"type": "object", "required": []},
-                               "refuter", runner=runner)
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
     assert res.ok is False
     assert res.payload is None
     assert "boom" in res.error
 
 
 def test_missing_required_key_is_a_failure():
-    schema = {"type": "object", "properties": {"a": {"type": "string"}},
-              "required": ["a"]}
+    schema = VALID_SCHEMA
     envelope = {opus.PAYLOAD_KEY: {"b": 1}, opus.SESSION_KEY: "s-1"}
 
     def runner(cmd, timeout):
@@ -74,8 +104,7 @@ def test_unparseable_stdout_is_a_failure():
     def runner(cmd, timeout):
         return 0, "not json at all", ""
 
-    res = opus.run_opus_worker("p", {"type": "object", "required": []},
-                               "refuter", runner=runner)
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
     assert res.ok is False
 
 
@@ -83,11 +112,161 @@ def test_runner_exception_becomes_a_failure_result():
     def runner(cmd, timeout):
         raise TimeoutError("too slow")
 
-    res = opus.run_opus_worker("p", {"type": "object", "required": []},
-                               "refuter", runner=runner)
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
     assert res.ok is False
     assert "TimeoutError" in res.error
 
 
 def test_no_resume_path_exists():
-    assert not hasattr(opus, "build_resume_command")
+    """No resume/continue in built argv; no public attribute names resume."""
+    cmd = opus.build_command("do it", VALID_SCHEMA)
+    joined = " ".join(str(part) for part in cmd).lower()
+    assert "resume" not in joined
+    assert "continue" not in joined
+    public = [name for name in dir(opus) if not name.startswith("_")]
+    for name in public:
+        assert "resume" not in name.lower(), f"public attribute {name!r} mentions resume"
+
+
+# --- D1: schema floor ---
+
+
+def test_schema_without_required_raises_before_runner():
+    called = []
+
+    def runner(cmd, timeout):
+        called.append(True)
+        return 0, "{}", ""
+
+    with pytest.raises(ValueError, match="required"):
+        opus.run_opus_worker(
+            "p", {"type": "object"}, "refuter", runner=runner,
+        )
+    assert called == [], "runner must not be invoked for a malformed schema"
+
+
+def test_schema_with_empty_required_raises():
+    with pytest.raises(ValueError, match="required"):
+        opus.run_opus_worker(
+            "p", {"type": "object", "required": []}, "refuter",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+def test_schema_none_raises_value_error_not_attribute_error():
+    with pytest.raises(ValueError):
+        opus.run_opus_worker(
+            "p", None, "refuter",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+def test_schema_list_raises_value_error_not_attribute_error():
+    with pytest.raises(ValueError):
+        opus.run_opus_worker(
+            "p", ["not", "a", "schema"], "refuter",
+            runner=lambda c, t: (0, "{}", ""),
+        )
+
+
+# --- D2: null value on required key ---
+
+
+def test_required_key_present_with_null_is_a_failure():
+    schema = VALID_SCHEMA
+    envelope = {opus.PAYLOAD_KEY: {"a": None}, opus.SESSION_KEY: "s-1",
+                "is_error": False}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is False
+    assert res.payload is None
+    assert "a" in res.error
+
+
+# --- D3: is_error surfaces stop_reason, not payload ---
+
+
+def test_is_error_envelope_names_stop_reason_not_payload():
+    schema = VALID_SCHEMA
+    payload = {"a": "should-not-appear-in-error"}
+    envelope = {
+        "is_error": True,
+        opus.PAYLOAD_KEY: payload,
+        "stop_reason": "cancelled",
+        "subtype": "error",
+        opus.SESSION_KEY: "s-err",
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is False
+    assert res.payload is None
+    assert "stop_reason" in res.error
+    assert "cancelled" in res.error
+    assert "should-not-appear-in-error" not in res.error
+    assert str(payload) not in res.error
+
+
+# --- D4: bool is not a cost ---
+
+
+def test_boolean_total_cost_usd_yields_none():
+    schema = VALID_SCHEMA
+    envelope = {
+        opus.PAYLOAD_KEY: {"a": "yes"},
+        opus.SESSION_KEY: "s-1",
+        "is_error": False,
+        "total_cost_usd": True,
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is True
+    assert res.cost_usd is None
+
+
+# --- D5: non-dict payload is not "missing keys" ---
+
+
+def test_null_structured_output_says_payload_is_not_an_object():
+    schema = {"type": "object", "required": ["a", "b"]}
+    envelope = {opus.PAYLOAD_KEY: None, "is_error": False}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is False
+    assert "not an object" in res.error
+    assert "missing required keys: a, b" not in res.error
+
+
+def test_list_structured_output_says_payload_is_not_an_object():
+    schema = {"type": "object", "required": ["a", "b"]}
+    envelope = {opus.PAYLOAD_KEY: [1, 2], "is_error": False}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is False
+    assert "not an object" in res.error
+
+
+def test_absent_structured_output_says_payload_is_not_an_object():
+    schema = {"type": "object", "required": ["a", "b"]}
+    envelope = {"is_error": False, opus.SESSION_KEY: "s-1"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", schema, "refuter", runner=runner)
+    assert res.ok is False
+    assert "not an object" in res.error
