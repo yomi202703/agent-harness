@@ -71,7 +71,7 @@ runscan "$ROOT/e_a" --staged; report "E-A repo の語は exempt で外せない"
 # --- denyexempt が実際に global の語を外せるか。
 # E-A は「repo の語は外せない」という隣の不変条件で代用していて、denyexempt が存在する理由
 # そのもの(global の語を1つの repo だけ外す)には 2026-07-30 までセルが無かった。その空白を
-# 通って、宣言の membership だけ case を畳まない欠陥が出荷された(d-ah-20260730-049)。
+# 通って、宣言の membership だけ case を畳まない欠陥が出荷された(d-ah-20260730-057)。
 # global 側は skill 直下の .leak-denylist なので、scanner を写して合成の global を隣に置く。
 gtest() { # $1 名前 / $2 global に置く語 / $3 repo が exempt に書く語
   g="$ROOT/$1"; mkdir -p "$g/skill" "$g/repo"

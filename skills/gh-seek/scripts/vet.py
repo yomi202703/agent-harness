@@ -57,16 +57,13 @@ Subcommands:
          GitHub's own /search/repositories response uses). Writes
          vetted.json: a list of
          {"full_name", "verdict": "pass"|"drop", "reasons": [...],
-          "tripped": [...], "scorable_clauses": N, "gate_clauses": N,
+          "tripped": [...], "scorable_clauses": int, "gate_clauses": int,
           "unscorable": bool, "signals": {...}} -- nothing is ever dropped
          from the output list itself; a "drop" verdict always carries its
          reasons, never a silent removal. "tripped" is the machine-stable
          list of signal names that fired (e.g. ["stars"], [] on a pass) --
          for a histogram-by-signal consumer, use this, not "reasons"
-         (free text meant for a human/log, not for parsing). "unscorable"
-         is true when no clause could be scored at all: the verdict is
-         still "pass", but nothing judged the row, and a consumer counting
-         passes must not read those two as the same fact.
+         (free text meant for a human/log, not for parsing).
   one    <owner/name>
          Live single-repo lookup via vet_ab.extract_repo (full deep
          signal set, cached under _dev/vet-cache/ -- separate from
@@ -79,6 +76,18 @@ signal the gate names) is NOT a third verdict state: it verdicts "pass"
 (fail open -- a gate that can prove nothing about a row does not drop
 it) with an empty reasons list. This is a deliberate, documented default,
 not an accidental fallthrough.
+
+What was NOT documented, and cost a real misreading on 2026-07-30, is that
+such a row was indistinguishable in the output from a row the gate actually
+cleared. A five-arm code-search sweep produced 2048 rows and the run printed
+"0 drop, 2048 pass", which reads as a clean population; every one of those
+rows was unscorable, because /search/code items carry no stargazers_count,
+created_at, pushed_at or topics and so no clause could fire. The verdict
+semantics are unchanged (fail open stays), but every row now carries
+`scorable_clauses`, `gate_clauses` and `unscorable`, the batch summary says
+how many rows the gate could not read, and report.py surfaces the count
+rather than folding them into the passed list unremarked. A gate that can
+prove nothing must still say that it proved nothing.
 """
 import argparse
 import datetime as dt
@@ -231,13 +240,12 @@ def build_verdict(full_name, row, gate=None, advisory_only=None, advisory_reason
         "verdict": verdict,
         "reasons": reasons,
         "tripped": tripped_signals,
-        # A pass the gate could not read is not a cleared row. When every
-        # clause comes back unscorable the verdict is still "pass" (fail-open
-        # is the documented default and does not change here), but the row was
-        # never actually judged, and a consumer counting passes cannot tell the
-        # two apart from the verdict alone. Code-search items are the standing
-        # case: they carry no stars, no dates and no topics, so a whole code
-        # arm reads as a cleared population when nothing scored it.
+        # How much of the gate could actually run on this row. A pass with
+        # scorable_clauses == 0 is fail-open (see the module docstring), and
+        # counting it as a pass alongside a row the gate really cleared is the
+        # error this pair of fields exists to make impossible. Measured
+        # 2026-07-30: a code-search sweep produced 2048 rows with every signal
+        # null and reported "0 drop", which read as a clean population.
         "scorable_clauses": scorable,
         "gate_clauses": len(gate),
         "unscorable": scorable == 0,
@@ -329,8 +337,17 @@ def main():
         results = batch(args.repos_json, out_path=args.out, deep=args.deep,
                          popular_path=args.popular)
         n_drop = sum(1 for r in results if r["verdict"] == "drop")
+        n_unscorable = sum(1 for r in results if r.get("unscorable"))
         print(f"[vet] {len(results)} items -> {n_drop} drop, "
               f"{len(results) - n_drop} pass -> {args.out}")
+        # The pass count alone is what got misread on 2026-07-30. Say it here,
+        # at the moment the operator sees the number, not only in the report.
+        if n_unscorable:
+            print(f"[vet] {n_unscorable} of those rows were UNSCORABLE: the gate "
+                  f"had no data to read, so they passed fail-open and are not a "
+                  f"cleared population. /search/code items carry no stars, dates "
+                  f"or topics; re-run those rows with hydrated /repos metadata "
+                  f"before treating the pass as evidence.")
         return
 
     if args.cmd == "one":

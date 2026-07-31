@@ -126,41 +126,49 @@ class RenderHarnessTest(unittest.TestCase):
             self.assertIn(str(render_harness.ROOT / "harness" / "hooks"), claude)
             self.assertEqual(json.loads(codex), {"hooks": {}})
 
-    def test_external_hook_keeps_home_form_and_carries_its_matcher(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            claude, codex = render_hooks_declaring(
-                Path(temporary),
-                EXTERNAL_HOOK,
-                events=["Notification", "Stop", "UserPromptSubmit"],
-            )
-        stop = claude["hooks"]["Stop"]
-        self.assertEqual(len(stop), 1)
-        command = stop[0]["hooks"][0]["command"]
-        # $HOME must survive rendering: probe only inspects tokens that name
-        # $HOME or carry a script suffix, and this script has no suffix, so a
-        # resolved absolute path would escape the missing-dependency check.
-        self.assertIn('"$HOME/.local/bin/demo-hook" attention', command)
-        self.assertIn("AGENT_HARNESS_HOOK=demo-external", command)
-        self.assertEqual(
-            claude["hooks"]["Notification"][0]["matcher"], "permission_prompt"
-        )
-        # codex_events is empty, so nothing of this hook reaches that surface.
-        self.assertEqual(codex["hooks"], {})
+    def test_a_matcher_reaches_the_rendered_group_and_no_tabby_survives(self):
+        # This replaces two tests that asserted the Tabby attention indicator
+        # renders on Stop, Notification and UserPromptSubmit. That registration
+        # was dropped on 2026-07-30 (d-ah-20260730-018) because Tabby is not
+        # installed and herdr carries semantic per-agent state instead. The
+        # ruling landed and its tests did not, so the suite went red and stayed
+        # red. Rewritten to assert the ruling rather than contradict it.
+        #
+        # The one property the old test held that nothing else did is that a
+        # spec's matcher reaches the rendered group. exec-guard carries one, so
+        # it is checked here. That $HOME survives rendering is held by
+        # test_external_script_absence_is_left_for_probe below.
+        context = render_harness.machine_context("mac-main")
+        claude, codex = render_harness.render_hooks(context)
+        guard = [
+            group
+            for group in claude["hooks"]["PreToolUse"]
+            if any("exec-guard" in hook["command"] for hook in group["hooks"])
+        ]
+        self.assertEqual(len(guard), 1)
+        self.assertEqual(guard[0]["matcher"], "Bash")
+        self.assertNotIn("tabby", str(claude["hooks"]))
+        self.assertNotIn("tabby", str(codex["hooks"]))
 
     def test_event_args_pick_the_mode_per_event(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            claude, _ = render_hooks_declaring(
-                Path(temporary),
-                EXTERNAL_HOOK,
-                events=["Notification", "Stop", "UserPromptSubmit"],
-            )
-        modes = {
-            event: hook["command"].rsplit(" ", 1)[-1]
-            for event in ("Stop", "UserPromptSubmit")
-            for group in claude["hooks"][event]
-            for hook in group["hooks"]
+        # Held against a synthetic spec rather than a registered hook. The only
+        # multi-event hook this repo declared was the retired Tabby indicator,
+        # and a behaviour should not stop being covered because the one hook
+        # that happened to exercise it went away.
+        spec = {
+            "id": "demo",
+            "claude_events": ["Stop", "UserPromptSubmit"],
+            "args": ["shared"],
+            "event_args": {"Stop": ["attention"], "UserPromptSubmit": ["clear"]},
         }
-        self.assertEqual(modes, {"Stop": "attention", "UserPromptSubmit": "clear"})
+        modes = {
+            event: render_harness.hook_event_args(spec, event)
+            for event in ("Stop", "UserPromptSubmit")
+        }
+        self.assertEqual(modes, {"Stop": ["attention"], "UserPromptSubmit": ["clear"]})
+        # No event_args at all: every event falls back to the shared args.
+        shared = {"id": "demo", "claude_events": ["Stop"], "args": ["shared"]}
+        self.assertEqual(render_harness.hook_event_args(shared, "Stop"), ["shared"])
 
     def test_event_args_must_cover_every_declared_event(self):
         spec = {

@@ -246,6 +246,61 @@ confirmed by the next, so both are mechanism.
   why; re-expressing the cap in px silences the gate without changing the artifact, which is
   the wrong reason to choose a unit.
 
+### From gating a two-bar comparison (2026-07-30)
+Three blind passes on `docs/views/gh-seek-two-instruments.html`, whose whole claim is that
+two search instruments overlapped by 18 out of 2048. Two lines were fixed between passes and
+confirmed by the next. The third survived two revisions, so by this unit's own rule it stops
+being a fix and becomes mechanism.
+
+- Equal frames on every section flatten the page after the header. All three sections carried
+  the same card and the same hairline, and the reviewer reported "a wall of peer rectangles"
+  with the hierarchy stalling after the title, ranking the section that carried the entire
+  claim outside its top three. -> Frame only the section carrying the claim; ground the rest
+  by fill and spacing. This is the existing ONE BORDER LEVEL checklist line, and it failed in
+  practice because it is easy to read as being about nesting depth rather than about siblings.
+  Read it as siblings too. The next pass cleared the repulsion.
+- A data mark must not be confusable with a decorative rule. The 0.88 % shared segment was a
+  3px accent-filled bar at the left edge of each track, and the callout below it had a 3px
+  accent-filled left border. At a glance the two are the same object, so the quantity read as
+  chrome. -> Either the rule goes or the mark changes. Kill decorative left rules on any page
+  where a thin saturated mark carries data.
+- Mechanism, not a fix: two bars inside one framed section, under a full-width title band, are
+  read as a hierarchy (an announcement, then its expansion), not as a comparison. Both later
+  passes named the title mass as the entry and ranked the bars below it; the third answered
+  the topic question with "hierarchy" after the repulsion had been cleared. Two marks are not
+  enough to assert comparison at blur resolution, and a title band that spans the full measure
+  outweighs whatever single panel follows it. -> When the comparison IS the page, do not put
+  it inside one panel under a full-width head. Give the comparison the page's dominant mass,
+  or accept that the reader will be told the finding in prose rather than seeing it. Do not
+  spend another revision trying to out-weight the title from inside the panel; that was the
+  revision that did not work here.
+
+### From gating a sequence view with a stop in it (2026-07-31)
+Three blind passes on `docs/views/hallmark-flow.html`, a serial process with one hard stop in
+the middle. Entry, priority and shape passed by the third pass. Two repulsion findings did
+not, and both are the same class, so they become mechanism rather than a fourth revision.
+
+- A block whose only job is to be loud must still be differentiated inside. The stop band was
+  the page's one inverted full-bleed mass, and the third reviewer named it the entry and then
+  said "loud container, flat contents": its own lines were all one weight, so the eye arrived
+  with high expectation and found a wall. -> Weight promises differentiation. Any region built
+  to win the glance must carry an internal hierarchy of its own, or it converts attention into
+  disappointment at exactly the moment it has the reader.
+- A vocabulary band placed before the content reads as a wall however light you make it. The
+  band existed because REAL TERMS GLOSSED requires a term to be glossed before use, and the
+  revision that removed its fill, its box and a point of type size did not move the finding:
+  both reviewers that saw it called it preamble to chew through, and the second said outright
+  it would skip it and be wrong to. Uniform small type at the top of a page is a wall at blur
+  resolution no matter what it says, because the blur removes the only thing distinguishing a
+  glossary from a paragraph. -> Do not open with a definition list. Gloss each term in the
+  node that first uses it, which is what the checklist line actually asks for, and keep a band
+  only when the same term is used by three or more nodes. Do not spend a revision making the
+  band quieter; that was the revision that did not work here.
+- Accepted as a true reading, not a defect: every reviewer said row weight is flat and that
+  you cannot tell which step matters without reading. The content is a flat sequence in which
+  no stage outranks another, so a hierarchy would be a lie. Scoring a repulsion finding
+  against intent is the rule that makes this an accept rather than a fix.
+
 ### Interactive and operable views (2026-07-19)
 Added before building any operable view, from the named failure modes of interfaces. The
 first two are the ones that make a view lie.

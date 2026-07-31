@@ -124,11 +124,11 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 ## 対照試験(gate が生きているかを確かめる)
 
-`tests/ab_prepush.sh`・`tests/ab_scan.sh`・`tests/ab_detectors.sh`。どれも引数なしで走り、最終行に `OK n / MISS m` を印字する。セル数はここに書かない ── 2026-07-30 に一度訂正した数を、同じ日にセルを足すたび3回 stale にした。数が要るときは走らせて最終行を読む(d-ah-20260730-049)。hook か scanner を触ったら3本とも走らせる。3本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの。前2本は検出器を1セルも見ていないので、pass を「検出器が生きている」と読んではいけない(2026-07-30 に実測、d-ah-20260730-033)。
+`tests/ab_prepush.sh`・`tests/ab_scan.sh`・`tests/ab_detectors.sh`。どれも引数なしで走り、最終行に `OK n / MISS m` を印字する。セル数はここに書かない ── 2026-07-30 に一度訂正した数を、同じ日にセルを足すたび3回 stale にした。数が要るときは走らせて最終行を読む(d-ah-20260730-057)。hook か scanner を触ったら3本とも走らせる。3本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの。前2本は検出器を1セルも見ていないので、pass を「検出器が生きている」と読んではいけない(2026-07-30 に実測、d-ah-20260730-033)。
 
 対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── この skill が繰り返し踏んだのはその形で、`[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
 
-覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(2026-07-30 まで、差分経路はこの3つをどれも見ていなかった。d-ah-20260730-046)、削除済み file の blob、新規 branch、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
+覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(2026-07-30 まで、差分経路はこの3つをどれも見ていなかった。d-ah-20260730-056)、削除済み file の blob、新規 branch、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
 
 ## 既知の穴(実証済み・未修正)
 

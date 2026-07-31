@@ -6,10 +6,10 @@ A SKILL.md is a forward instruction to the model instance that will execute it: 
 
 ## Scope
 - Shapes one skill: its description, its body, its reference/*.md files, its directory. A reference/*.md is also read by the executor at runtime, so the same forward-voice rules below apply to it.
-- The forward-voice discipline (below) is the standard for every model-facing instruction doc. CLAUDE.md is such a doc too; rika-chan's claude-md pass shapes it to this same standard (no history, no dates, no emphasis, forward voice), so route CLAUDE.md there rather than here.
-- Does not decide whether the skill should exist. Invoke `superpowers:brainstorming` alongside for that.
+- Owns shape, voice, and structure. Not the domain content of the skill being built, and not whether its logic is correct. Not whether the skill should exist: invoke `superpowers:brainstorming` alongside for that.
+- The forward-voice discipline below is the standard for every model-facing instruction doc. CLAUDE.md is one, and rika-chan's claude-md pass shapes it to the same standard, so route CLAUDE.md there rather than here.
 - Present the result as a diff; the author ratifies. Do not silently overwrite.
-- Self-authored edits are in scope, and they are the highest-risk case. When the run itself edited an instruction doc (a doc-sync fix, a claude-md touch, a one-line currency update), that doc is a skill-shape target: do not self-skip on "no skill changed": one edited line of an instruction doc triggers the pass on those lines. Same-process bias peaks here: the writer trusts its own just-written text, so apply the Ship gate by re-reading it against the changed lines, not from memory. This is mechanical detector-application, not the load-bearing judgment that stays in main, so it may run as an independent fresh-context lint under wrap-up or budget pressure, where the shortcut is most likely.
+- Self-authored edits are in scope and are the highest-risk case. One edited line of an instruction doc triggers the pass on those lines; do not self-skip on "no skill changed". Same-process bias peaks here, so apply the Ship gate by re-reading the changed lines rather than from memory. This is mechanical detector-application rather than the load-bearing judgment that stays in main, so run it as an independent fresh-context lint when the writer is the author.
 
 ## Skill or ambient: decide before you shape
 The audiences below place a line inside a skill. First catch the lines that do not belong in a skill at all. A skill is on-demand: its description reaches the router only on budget, its body only on a matching intent. A line needed every session does not fit: it waits for a trigger an always-true need never fires, and it spends the always-visible trigger surface, a scarce resource, on knowledge that will not auto-fire. Route such a line out before you write the skill:
@@ -20,20 +20,20 @@ Hand both ambient cases to rika-chan's claude-md pass; it owns their placement, 
 ## Write the body for the executor (the core)
 The body is read only by the future instance running the skill. Write to it: imperative, forward, only what it acts on. Cut everything else:
 - No README-voice. Not a sentence describing the skill from outside: tell the runner what to do.
-- No emphasis markers: by any mechanism. `**` bold, italics, all-caps on ordinary words, and decorative 必須/重要 flags are the same thing: salience for a skimming human. The reader does not skim, so nothing needs to "stand out"; emphasis adds no instruction. State the rule once, plainly. Keep caps that name things (acronyms, terms the doc defines) and structure that segments (headings, lists, code fences): those aid parsing; drop typography that only ranks attention.
-- No manual hard-wrapping. One paragraph is one line; mid-paragraph line breaks are column-fitting for a human reading raw text in an editor: noise to the model. Let it soft-wrap. (Blank lines between blocks, and breaks between list items, are structure: keep those.)
+- No emphasis markers, by any mechanism. `**` bold, italics, all-caps on ordinary words, and decorative 必須/重要 flags are all salience for a skimming human, and the reader does not skim. State the rule once, plainly. Keep caps that name things and structure that segments (headings, lists, code fences); drop typography that only ranks attention.
+- No manual hard-wrapping. One paragraph is one line; mid-paragraph line breaks are column-fitting for a human reading raw text in an editor, and noise to the model. Let it soft-wrap. Blank lines between blocks, and breaks between list items, are structure: keep those.
 - No history, no dates. No "previously…", "changed from…", no "(2026-… 決定)" stamps, no past versions or superseded behavior. The executor needs the current rule, not when it was decided or how it changed. That is maintenance material, never the body.
-- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it actually appears. The hedging and show-dont-tell detectors in reference/detectors.md catch the recurring forms (try to / where appropriate / as needed / ideally; a guideline-titled section that is all bullets with no example).
-- WHY is two kinds. Provenance WHY ── why we chose it, when, from what source, with what measured numbers ── is zero: it lives in decisions/architecture, never in a runtime doc. Load-bearing WHY, the one clause that fixes a rule's scope or stops the executor overriding it, stays at one clause: the executor acts differently with it. The section test below sorts them: provenance changes nothing the executor does, a boundary clause does.
-- No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a skill's natural-language body; a given rule earns a line only if it changes what the executor does. The framework-by-framework mapping is maintenance, not body.
-- One default path, not a menu. Name one tool / one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
-- Shared preconditions live in one invariants block near the top; later rules and examples reference it and never restate it (the multi-rule form of "state the rule once").
-- A WRONG → CORRECT minimal pair is allowed only where the wrong form is the executor's actual default mistake: one pair, one correction. Never a per-rule catalog of wrong forms ── every WRONG line is tokens the executor must read.
+- No defensive hedging. Do not enumerate irrelevant conflicts, collisions, or edge cases that will not occur. State the real path; let a rare case be handled when it appears. The hedging and show-dont-tell detectors in reference/detectors.md catch the recurring forms (try to / where appropriate / as needed / ideally; a guideline-titled section that is all bullets with no example).
+- WHY is two kinds. Provenance WHY, why we chose it and when and from what source and with what measured numbers, is zero: it lives in decisions/architecture, never in a runtime doc. Load-bearing WHY, the one clause that fixes a rule's scope or stops the executor overriding it, stays at one clause.
+- No imported output-design rules. Patterns for shaping CLI output or another tool's UX target a different medium than a natural-language body, and the framework-by-framework mapping is maintenance.
+- One default path, not a menu. Name one tool or one way plus an escape hatch; enumerating alternatives makes the executor rank options it will not take.
+- Shared preconditions live in one invariants block near the top; later rules and examples reference it and never restate it.
+- A WRONG → CORRECT minimal pair is allowed only where the wrong form is the executor's actual default mistake: one pair, one correction. Never a per-rule catalog of wrong forms, because every WRONG line is tokens the executor must read.
 Test each line: does the executor do something different because of it? If not, cut it.
 
 ## Three audiences (decides where a line goes)
-- description → the router deciding whether to load the skill, from this string alone. Discriminative: what it is, what it is not, concrete triggers. No history or changelog voice: not "旧 X を吸収", "previously", "now unified", "統合した": the description states what the skill currently is and does, never how it came to be. Parenthetical origin notes are the tell; strip them. The highest-leverage text in the skill; write it last.
-- body → the executor: thin, imperative, forward (above).
+- description → the router deciding whether to load the skill, from this string alone. Discriminative: what it is, what it is not, concrete triggers. No history or changelog voice: not "旧 X を吸収", "previously", "now unified", "統合した". Parenthetical origin notes are the tell; strip them. The highest-leverage text in the skill; write it last.
+- body → the executor, under the rules above.
 - supporting files (scripts/ reference/ templates/) → loaded on demand: code, lookup knowledge, emitted skeletons. Referenced from the body, never inlined. When you reference one, name what it holds and when to open it, so the executor can decide without loading it.
 - maintenance material → never loaded at runtime: design notes, decisions, tests, history. Where WHY and the past go to live.
 
@@ -48,10 +48,8 @@ SKILL.md is the only guaranteed-loaded file. Everything else is optional, added 
 - Forward instruction, not README; no history, no dates; no defensive conflict-hedging; no emphasis markers; no manual hard-wrapping; WHY ≤ one clause and provenance WHY = zero. Run the canonical detector table (reference/detectors.md) over the changed doc to catch these mechanically.
 - Shared preconditions sit in one invariants block, not restated per rule; WRONG → CORRECT pairs appear only at default-mistake traps.
 - Description is discriminative: names what the skill is not, plus triggers; a stranger instance could route from it alone. Fits the 1024-char platform cap.
-- Body within ~500 lines, aiming far lower; past that the overflow is reference material: split it out.
+- Body under ~30 KB, aiming far lower. Measure bytes, not lines: a line is a paragraph or a list item, so the no-hard-wrapping rule above cuts line count without cutting one token the executor reads, and two bodies of identical cost sit hundreds of lines apart on wrapping style alone. Past the marker the overflow is reference material: split it out.
+- A vendored body, adopted wholesale from upstream and kept on re-sync, is measured with everything else and judged apart from it. Splitting it forks the donor, and the fork is paid at every re-sync while the size is paid at every fire, so which wins is a decision recorded in decisions, never a lint verdict: record the size as a standing cost and re-open it at the next re-sync. House additions inside a vendored skill are yours and are in scope unconditionally.
 - Only necessary directories; generated data kept out of version control.
 - Frontmatter is exactly name + description; name = the kebab-case directory name.
 - No misplaced lines: nothing that must affect every session is buried in this skill: live state went to a hook, standing rules to CLAUDE.md.
-
-## Boundaries
-- Owns a skill's shape, voice, and structure: not the domain content of the skill being built (its scripts/templates), and not whether that skill's logic is correct.

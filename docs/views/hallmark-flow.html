@@ -1,0 +1,330 @@
+<meta charset="utf-8">
+<title>hallmark の実行フロー</title>
+<!-- hallmark-flow - the order of operations once hallmark fires, and where it stops.
+     Reading surface. Comprehension task: an ordered process with one hard stop in it, plus
+     which sub-path each of three variants takes. design/forms.md entry 10 (sequence: serial
+     as a chain, and label which is which) crossed with entry 5 (paths - how flow moves
+     through).
+     Declared intent, for the perception gate: the page is about the order of operations, and
+     the thing that must land at a glance is that the line is CUT in the middle - the run does
+     not pass that point on its own. So the stop is the only full-width bar in the spine and
+     the only element that breaks the two-column node rhythm; every stage is a node and the
+     stop is not.
+     Vertical is order and nothing else; the lane marks carry membership so the spine never
+     has to fork three ways. Branches that leave and terminate go sideways, one line each.
+     State colour is used only for states (blocked, refused), never for a stage.
+     Every coined term is glossed: five structural words in the band above the spine, the
+     domain words in the node that first uses them. Internal names are kept rather than
+     softened, per the REAL TERMS checklist line.
+     Register: logic. Values copied inline.
+
+     RENDER LEDGER - closed 2026-07-31. Three blind passes, each by an agent that never saw
+     this file. Mechanical 3/3 each time.
+       pass 1  entry MISMATCH (landed on the stop, not the top of the spine) - the intent was
+               wrong, not the page: the stop was built to win the glance and did. Entry
+               redeclared as the stop. PRIORITY inversion: the stop read as one heavy item
+               inside the list, because it was inset and filled exactly like the two side
+               nodes. FIXED - the stop is now full-bleed with the rail visibly cut above and
+               resumed below, so it shares no shape with a node. REPULSION: the trailing prose
+               was three unheaded grey paragraphs, read as fine print to skip. FIXED - each
+               got a name and the unresolved one got its own ground.
+       pass 2  entry, priority and shape all match. REPULSION: the vocabulary band reads as a
+               wall. Revised (fill, box and a point of type size removed).
+       pass 3  entry, priority and shape match. The vocabulary-band finding SURVIVED that
+               revision, and a second of the same class appeared: the stop band is loud
+               outside and flat inside. By this unit's rule a finding that survives a revision
+               stops being a fix and becomes mechanism, so both are generalised into the
+               forbidden ledger in harness/global/reference/visual-design.md rather than
+               patched here again.
+       accepted as a true reading, not a defect: every pass said row weight is flat and you
+               cannot tell which step matters without reading. The content is a flat sequence
+               and no stage outranks another, so a hierarchy would be a lie. -->
+<style>
+  :root {
+    --ink:#14181d; --muted:#545c66; --faint:#868d97;
+    --bg:#e4e8ec; --card:#f5f7f9; --line:#c6ccd4;
+    --panel:rgba(90,105,120,.09);
+    --accent:#0f766e; --accent-fill:#0d635c;
+    --danger:#dc2626;
+    --mono:ui-monospace,"SF Mono",Menlo,monospace;
+    --rail:#b3bcc6;
+  }
+  * { box-sizing:border-box; }
+  html, body { overflow-x:clip; }
+  body { margin:0; background:var(--bg); color:var(--ink); padding:40px 26px 64px;
+         font:15px/1.62 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; }
+
+  h1 { font-size:19px; font-weight:650; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin:0 0 22px; }
+
+  /* ---- vocabulary band: read once, then the spine uses it. No fill and no box: a fresh
+         reviewer read the filled version as a wall sitting in front of the content, asking
+         to be read rather than scanned. It is an aside, so it now weighs like one. ---- */
+  .vocab { margin:0 0 14px; padding:0 0 0 2px; }
+  .vocab h2 { font:650 12px/1.4 var(--mono); color:var(--faint); margin:0 0 7px;
+              letter-spacing:.03em; }
+  .vocab dl { margin:0; display:grid; grid-template-columns:minmax(0,110px) minmax(0,1fr);
+              gap:2px 14px; }
+  .vocab dt { font:650 12px/1.5 var(--mono); color:var(--accent); white-space:nowrap; }
+  .vocab dd { margin:0; font-size:12.5px; line-height:1.5; color:var(--muted); }
+
+  .legend { display:flex; flex-wrap:wrap; gap:6px 16px; font:12.5px/1.5 var(--mono);
+            color:var(--muted); margin:0 0 22px; }
+  .legend b { color:var(--ink); font-weight:650; }
+
+  /* ---- the spine: the page's dominant mass, and the only bordered region ---- */
+  .spine { background:var(--card); border:1px solid var(--line); border-radius:4px;
+           padding:6px 0 10px; }
+
+  .node { display:grid; grid-template-columns:minmax(0,166px) minmax(0,1fr) minmax(0,74px);
+          gap:0 16px; padding:14px 22px; position:relative; align-items:start; }
+  .node::before { content:""; position:absolute; left:11px; top:0; bottom:0; width:2px;
+                  background:var(--rail); }
+  .node:first-of-type::before { top:23px; }
+  .node.last::before { bottom:auto; height:23px; }
+  .node::after { content:""; position:absolute; left:7px; top:20px; width:10px; height:10px;
+                 border-radius:50%; background:var(--accent-fill); }
+
+  .nm { font:650 13.5px/1.45 var(--mono); white-space:nowrap; }
+  .nm .f { display:block; font-weight:400; font-size:12px; color:var(--muted); }
+  .nb { font-size:13.5px; min-width:0; }
+  .nb ul { margin:5px 0 0; padding-left:16px; }
+  .nb li { font-size:13px; color:var(--muted); margin:2px 0; }
+  .nb .settles { color:var(--ink); }
+  .nb .g { color:var(--faint); }
+
+  .lanes { display:flex; gap:4px; justify-content:flex-end; padding-top:2px; }
+  .lanes i { font:650 10.5px/16px var(--mono); font-style:normal; width:17px; height:17px;
+             text-align:center; border-radius:2px; background:var(--panel); color:var(--faint); }
+  .lanes i.on { background:var(--accent-fill); color:#fff; }
+
+  /* ---- the stop: the one full-bleed band. It must read as the rail being CUT, not as a
+         heavier row. Side nodes are inset and filled; the stop is neither, so the two do
+         not share a shape. A fresh reviewer read the inset version as one item inside the
+         list rather than as a break across it. ---- */
+  .stop { background:var(--accent-fill); color:#fff; margin:0; border-radius:0;
+          padding:15px 22px 16px; position:relative;
+          border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
+  .cut { height:16px; position:relative; }
+  .cut::before { content:""; position:absolute; left:11px; top:0; height:6px; width:2px;
+                 background:var(--rail); }
+  .cut.resume::before { top:10px; }
+  .stop h2 { font:650 14px/1.4 var(--mono); margin:0 0 6px; letter-spacing:.02em; }
+  .stop p { margin:0; font-size:13.5px; color:#e6efee; max-width:76ch; }
+  .stop ul { margin:8px 0 0; padding-left:17px; }
+  .stop li { font-size:13px; color:#cfe0de; margin:2px 0; }
+  .stop li b { color:#fff; font-weight:650; }
+
+  .exit { grid-column:2 / span 2; margin-top:8px; font:12.5px/1.5 var(--mono);
+          color:var(--danger); }
+  .exit::before { content:"└──▶ "; color:var(--rail); }
+
+  .node.side { background:var(--panel); margin:6px 12px; border-radius:3px; padding-left:34px; }
+  .node.side::after { left:19px; background:var(--rail); }
+  .node.side::before { left:23px; }
+
+  /* ---- the tail. Three unheaded grey paragraphs read as fine print a reviewer skips
+         entirely, so each one gets a name and the last gets its own ground. ---- */
+  .tail { margin:24px 0 0; display:grid; gap:16px; }
+  .tail section { display:grid; grid-template-columns:minmax(0,166px) minmax(0,1fr);
+                  gap:0 16px; align-items:start; }
+  .tail h2 { font:650 12px/1.62 var(--mono); color:var(--accent); margin:0;
+             letter-spacing:.02em; }
+  .after { font-size:13.5px; color:var(--muted); margin:0; max-width:78ch; }
+  .after b { color:var(--ink); font-weight:650; }
+  .tail section.open { background:var(--panel); border-radius:3px; padding:14px 18px; }
+  .tail section.open h2 { color:var(--danger); }
+  code { font:12.5px/1.5 var(--mono); }
+
+  @media (max-width:700px) {
+    .node { grid-template-columns:minmax(0,1fr); gap:6px; }
+    .lanes { justify-content:flex-start; }
+    .vocab dl { grid-template-columns:minmax(0,1fr); gap:1px 0; }
+    .vocab dd { margin-bottom:7px; }
+  }
+</style>
+
+<div class="wrap">
+  <h1>hallmark の実行フロー</h1>
+  <p class="sub">縦が順序。横に出て終わる線は停止条件。右の印はその段を通る経路。<br>
+    出典は <code>hallmark-settle-sheet</code> ブランチの SKILL.md と stage ファイル。2026-07-31 時点。</p>
+
+  <div class="vocab">
+    <h2>先に6語</h2>
+    <dl>
+      <dt>router</dt><dd>SKILL.md 本体。発火すると必ず読まれる 11.8 KB。craft の規則は一切書かず、何を訊き、どの手順書をいつ開くかだけを持つ。</dd>
+      <dt>settle</dt><dd>作る前に3問訊いて、依頼を1文に落とす工程。合意できるまで進まない。</dd>
+      <dt>sheet</dt><dd>その走行で開くつもりの資料と、開かないことにした資料を、理由付きで全部並べた一覧。落とした資料も1行として載る。</dd>
+      <dt>stage</dt><dd>経路上の一段。1段が1ファイルで、sheet に載ったときだけ開く。</dd>
+      <dt>bind</dt><dd>そのプロジェクトに既にある見た目の決まり。<code>design.md</code>、<code>tokens.css</code>、自前の design system のどれか。あれば従うのが正解になる。</dd>
+      <dt>gate</dt><dd>出荷前の検査。58個の二択と、実際に描画して他人に見せる工程。通らないと「できた」と言えない。</dd>
+    </dl>
+  </div>
+
+  <p class="legend">
+    <span><b>D</b> 既定 (面を1枚作る)</span><span><b>C</b> 部品1個</span><span><b>V</b> verb (audit / redesign)</span>
+    <span>塗り = その段を通る / 抜き = 開かない</span>
+  </p>
+
+  <div class="spine">
+
+    <div class="node">
+      <div class="nm">1 · FIRE<span class="f">frontmatter だけ</span></div>
+      <div class="nb"><span class="settles">そもそも hallmark の出番か。この判定に本体は読まない。</span>
+        <ul>
+          <li>基準は1つ ── 人がそれを開いて見るか</li>
+          <li>依頼に見た目とそれ以外が混ざっていたら、見た目の側だけ取り、取った側を先に言う</li>
+        </ul>
+        <div class="exit">出番でない ── chat 内の文章 / 画面のないコード / 見た目を変えない修正</div>
+      </div>
+      <div class="lanes"><i class="on">D</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">2 · SETTLE<span class="f">router 内</span></div>
+      <div class="nb"><span class="settles">依頼を1文にする。3問だけ、1問ずつ。</span>
+        <ul>
+          <li>何を作るのか、1行で</li>
+          <li>誰が読み、読み終えたとき何を知っているか ── これが形を決める。答えが「理解すること」を名指せるなら、形は読者の課題から決まる (<code>design/forms.md</code> が索引)</li>
+          <li>形の参考に外の例を見るか。既定は「見ない」。題材そのものを調べる話なら hallmark の仕事ではないので <code>right-research</code> へ渡す</li>
+          <li class="g">既存の見た目があるかは訊かない ── 4 の pre-flight が検出し、その結果を sheet に載せて否定できるようにする。ディスク上にある物を人に訊くのは摩擦</li>
+        </ul>
+        <div class="exit">答えが返らない ── 止める。合意していない依頼から sheet を組まない</div>
+      </div>
+      <div class="lanes"><i class="on">D</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+    <div class="node side">
+      <div class="nm">escalate<span class="f">escalate.md</span></div>
+      <div class="nb"><span class="settles">2問目に答えが無いとき ── 成果物そのものが提案物のとき。sheet より先。</span>
+        <ul>
+          <li class="g">読ませる面 (説明図・レポート) は読者の理解課題が形を決めるので、選ぶ余地が無い。提案物 (モック・製品画面・LP) は決める物が無いので owner が選ぶ</li>
+          <li>まだ決まっていない要素を挙げる ── 書体の組み / 配色 / 配置の骨格</li>
+          <li>1要素につき1案。1案足しても要素が増えないなら止める。案の数は結果であって目標ではない</li>
+          <li>案ごとに別の実行体に書かせ、互いの出力を見せない ── 1体が全案を書くと同じ癖の3枚になる</li>
+          <li>選ばれた案を <code>design.md</code> に書き出す。それが以降の bind になる</li>
+        </ul>
+        <div class="exit">owner が答えない ── 止める。案を足さない。どの面が止まっているか言って終わり</div>
+      </div>
+      <div class="lanes"><i class="on">D</i><i>C</i><i>V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">3 · SHEET<span class="f">router 内</span></div>
+      <div class="nb"><span class="settles">1文から、開く資料と開かない資料の一覧を組んで、全文を出す。</span>
+        <ul>
+          <li>pre-flight が検出した物 ── owner が否定できるように</li>
+          <li>開くつもりの資料と、それが何を持っているか</li>
+          <li>検討して外した資料と、外した理由</li>
+          <li>両方の合計を KB で</li>
+          <li class="g">外した資料は「省略」ではなく1行。「hero enrichment は無し、この面に hero が無いので」と書いてあるから owner は「いや hero はある」と言える。黙って落とすと言えない</li>
+        </ul>
+      </div>
+      <div class="lanes"><i class="on">D</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+    <div class="cut"></div>
+    <div class="stop">
+      <h2>■ STOP ── ここは自走で越えない</h2>
+      <p>この停止が、何を開くかについての owner の裁定そのもの。sheet に載っていない資料は開かない。
+        進んだ先で載っていない資料が要ると分かったら、黙って開かずに sheet まで戻る。
+        承認されていない読み込みは成果物に痕跡が残らず、この設計はまさにそれを見えるようにするためにある。</p>
+      <ul>
+        <li><b>そのまま承認</b> ── 4 へ進む</li>
+        <li><b>行の追加・削除を指定</b> ── sheet を組み直して、また止まる</li>
+        <li><b>依頼の文が違う</b> ── 2 に戻る</li>
+        <li>承認されたら <code>.hallmark/sheet-&lt;日付&gt;.md</code> に書き出す。session の作業領域は session が終われば消え、owner は二度と開けない</li>
+        <li>実際に開いた資料を走行記録に残す。sheet と一致しない差分が、この設計が可視化しようとしている違反そのもの</li>
+      </ul>
+    </div>
+    <div class="cut resume"></div>
+
+    <div class="node side">
+      <div class="nm">component-scope<span class="f">component-scope.md</span></div>
+      <div class="nb"><span class="settles">部品1個の依頼。本線の 4 · 5 を丸ごと置き換え、6 の gate には合流する。</span>
+        <ul>
+          <li>8つの状態を全部出す ── 通常 / hover / focus / 押下 / 無効 / 読込中 / エラー / 成功</li>
+          <li class="g">形の指名もヘッダもフッタも履歴も無い。部品にはページが無いので</li>
+        </ul>
+      </div>
+      <div class="lanes"><i>D</i><i class="on">C</i><i>V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">4 · scan<span class="f">flow-scan.md</span></div>
+      <div class="nb"><span class="settles">既にある物を検出する。sheet に載っていれば開く。</span>
+        <ul>
+          <li>書体・配色・動きの有無・余白の刻み・使用フレームワーク</li>
+          <li class="g">既にある配色を踏み潰さないための工程。見つけた物は踏襲すると宣言してから進む</li>
+          <li><code>design.md</code> があればそれが最上位。以降の選択は全部それに従い、同じ製品のページ同士は似ているのが正解</li>
+        </ul>
+      </div>
+      <div class="lanes"><i class="on">D</i><i>C</i><i>V</i></div>
+    </div>
+
+    <div class="node">
+      <div class="nm">5 · build<span class="f">flow-build.md</span></div>
+      <div class="nb"><span class="settles">読む・見せる・書く。</span>
+        <ul>
+          <li>承認された規則書だけ開く。house の作法書を毎回いちばん先に ── 順位は hallmark 自身より上</li>
+          <li>コードの前に、これから作る物の要約を文字で出す。読者がまだ引き返せるうちに</li>
+          <li>実装。成果物の先頭に <code>form</code> (2問目から決まった形の名前) と <code>register</code> (色と書体の既定セット。house / logic / editorial の3種、出典は <code>design/registers.css</code>) を刻み、<code>.hallmark/log.json</code> に1行足す</li>
+          <li class="g">その記録は「次回は変えろ」の材料ではない。何も読んで差分を強制しない。同じ製品に何を渡したかを後から見るためだけにある</li>
+        </ul>
+      </div>
+      <div class="lanes"><i class="on">D</i><i>C</i><i>V</i></div>
+    </div>
+
+    <div class="node last">
+      <div class="nm">6 · gate<span class="f">flow-gate.md</span></div>
+      <div class="nb"><span class="settles">sheet に載らない。どの経路でも走り、承認では外せない。</span>
+        <ul>
+          <li>既知の失敗58個に全部「該当なし」。6観点の自己採点を成果物に刻む</li>
+          <li>ここまでは全部、書いた本人が、描いてもいない物について答えている。だから3層を足す</li>
+          <li class="g">機械 ── 配色のコントラスト等を計測。落ちたら欠陥、何より先に直す</li>
+          <li class="g">目視 ── 計測できない項目。内容の意味を知らないと判定できないので機械化しない</li>
+          <li class="g">知覚 ── 実際に描画し、文字が読めなくなるまでぼかし、ソースを見ていない別の実行体に「何の話に見えるか / どこに目が行くか」を訊く。何が主役かは撮る前に宣言しておき、宣言と答えの差が所見になる</li>
+          <li>所見を1行ずつ台帳に。直して撮り直す。空になるか全部「直した」になったら閉じ、文章の推敲 (<code>ai-tone</code>) へ</li>
+        </ul>
+        <div class="exit">描画できない環境 ── 出荷を止め、どの面が撮れなかったか言う。黙って通すのは禁止</div>
+      </div>
+      <div class="lanes"><i class="on">D</i><i class="on">C</i><i class="on">V</i></div>
+    </div>
+
+  </div>
+
+  <div class="tail">
+    <section>
+      <h2>verb の抜け方</h2>
+      <p class="after">
+        SETTLE の直後に専用ファイルへ抜け、sheet も本線も歩かない。<code>audit</code> は既存の面を
+        採点して直し所の一覧を返すだけで、編集しない。<code>redesign</code> は内容と意図を保ったまま
+        視覚の層だけ差し替える。
+      </p>
+    </section>
+
+    <section>
+      <h2>段の再開と順位</h2>
+      <p class="after">
+        各 stage ファイルの頭に「何を受け取り・何を確定させ・次はどこか」の3行がある。だから router は
+        どの段にいるかだけ持てばよく、失敗しても先頭ではなく段から再開できる。優先順位は全段に等しく
+        かかる ── 依頼者の言葉 → そのプロジェクトの既存 design system → house の作法書 → hallmark
+        自身。衝突したら hallmark が折れる。
+      </p>
+    </section>
+
+    <section class="open">
+      <h2>未解決</h2>
+      <p class="after">
+        <b>gate 行の V。</b>塗ってあるのは router が「gate は sheet に載らず、どの経路でも走る」と
+        書いているため。ただし <code>audit</code> は成果物を出さないので描画証拠を当てる対象が無く、
+        その場合に何が走るのかは stage ファイルに書かれていない。<br>
+        <b>この図が検出できないこと。</b>sheet に載っていない資料を開いても成果物には痕跡が残らない
+        ので、走行記録に「実際に開いた資料」を書かせて sheet と突き合わせる以外に見る方法が無い。
+        そして読まれずに承認された sheet は、決定の形をした自動化と同じになる。どちらもここには検査が
+        無い。
+      </p>
+    </section>
+  </div>
+</div>

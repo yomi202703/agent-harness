@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<!--
+  gh-seek-two-instruments.html - what two discovery instruments actually caught.
+
+  Built from the primary artifacts of one gh-seek run, not from a summary:
+  ~/research/gh/claude-code-design-skills/{recs.json, recs-code.json,
+  vetted.json, manifest.json, manifest-code.json, calib/calib.json}.
+  Every number below was read off those files. Regenerate by re-reading them.
+
+  Form: entry 9 in design/forms.md (part-to-whole, stacked length on a shared
+  scale), with the shared segment placed at the aligned edge because it is the
+  quantity that must read accurately and it is the small one. Register: house.
+
+  Bind: design/tokens.css + design/registers.css. Values copied inline so the
+  file stays self-contained; rotation suppressed per hallmark Step 2 bind check.
+-->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二つの器が捕らえた母集団</title>
+<style>
+  :root {
+    --ink:   #1a1c23;
+    --muted: #596270;
+    --faint: #8a919c;
+    --bg:    #e9ebee;
+    --card:  #f8f9fb;
+    --line:  #ccd2da;
+    --panel: rgba(96,110,130,.08);
+    --accent:      #4c6ef5;
+    --accent-fill: #3b5bde;
+    --warn:   #d97706;
+    --mono: ui-monospace,"SF Mono",Menlo,monospace;
+    --sans: -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { overflow-x: clip; }
+  body {
+    margin: 0;
+    padding: 32px 20px 64px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.7 var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+
+  header { margin-bottom: 28px; }
+  h1 {
+    font-size: 25px; line-height: 1.35; font-weight: 650; margin: 0 0 10px;
+    letter-spacing: .01em; overflow-wrap: anywhere;
+  }
+  .claim { margin: 0; color: var(--muted); font-size: 15px; max-width: 62ch; }
+
+  /* One border level, and it is this one: the section carrying the claim.
+     Everything after it is grounded by fill and spacing so it recedes. A frame
+     at every level carries zero grouping information (design/predelivery.py
+     checklist, ONE BORDER LEVEL). */
+  section.primary {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    padding: 26px 24px 22px;
+    margin-bottom: 34px;
+  }
+  section.support {
+    padding: 0 24px;
+    margin-bottom: 26px;
+  }
+  h2 {
+    font-size: 13px; font-weight: 650; margin: 0 0 16px;
+    letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+  }
+  section.support h2 { color: var(--faint); }
+
+  /* ---- part-to-whole bars ---------------------------------------- */
+  .bars { display: grid; gap: 34px; }
+  .row { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
+  .rowhead {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline;
+    justify-content: space-between;
+  }
+  .name { font-weight: 620; font-size: 14px; }
+  .arms { color: var(--muted); font-size: 13px; font-family: var(--mono); }
+  .track {
+    display: flex; height: 52px; background: var(--panel);
+    border: 1px solid var(--line); position: relative;
+  }
+  /* The shared segment is 0.88% of the scale. Length cannot encode that, so the
+     mark carries its own number on a leader instead of being read off the axis
+     (design/forms.md entry 9: below the resolution of the channel, annotate). */
+  .shared-tag {
+    position: absolute; left: 0; top: 100%; margin-top: 3px;
+    font-family: var(--mono); font-size: 12.5px; color: var(--accent-fill);
+    font-weight: 650; white-space: nowrap;
+  }
+  .shared-tag::before {
+    content: ""; position: absolute; left: 1px; top: -6px;
+    width: 3px; height: 6px; background: var(--accent-fill);
+  }
+  .seg { display: flex; align-items: center; height: 100%; min-width: 0; }
+  .seg-shared { background: var(--accent-fill); }
+  .seg-unique { background: rgba(96,110,130,.22); }
+  .seg-empty  { background: transparent; }
+  .seg span {
+    padding: 0 10px; font-family: var(--mono); font-size: 14px; font-weight: 600;
+    white-space: nowrap; overflow: hidden;
+  }
+  .seg-unique span { color: var(--ink); }
+
+  .scale {
+    margin-top: 10px; display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 12.5px; color: var(--muted);
+    border-top: 1px solid var(--line); padding-top: 5px; margin-top: 2px;
+  }
+
+  .callout {
+    margin-top: 20px; padding: 13px 15px;
+    background: var(--panel);
+  }
+  .callout p { margin: 0; font-size: 14px; }
+  .big { font-family: var(--mono); font-size: 17px; font-weight: 650; }
+
+  /* ---- the recall fact -------------------------------------------- */
+  .recall { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,230px), 1fr)); gap: 14px; }
+  .cell { background: var(--panel); padding: 13px 15px; }
+  .cell .k { font-size: 12.5px; color: var(--muted); font-family: var(--mono); margin-bottom: 6px; }
+  .cell .v { font-size: 15px; font-weight: 620; }
+  .miss .v { color: var(--warn); }
+  .hit  .v { color: var(--accent-fill); }
+  .cell .why { font-size: 13.5px; color: var(--muted); margin-top: 6px; line-height: 1.6; }
+
+  /* ---- bounds ------------------------------------------------------ */
+  ul.bounds { margin: 0; padding-left: 1.15em; }
+  ul.bounds li { margin-bottom: 9px; font-size: 14px; }
+  ul.bounds li:last-child { margin-bottom: 0; }
+  code { font-family: var(--mono); font-size: 13px; background: var(--panel); padding: 1px 4px; }
+
+  .note { margin-top: 14px; }
+  .note p { margin: 0; font-size: 13.5px; color: var(--muted); }
+  footer { color: var(--faint); font-size: 12.5px; margin-top: 22px; padding: 0 24px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>二つの器は、ほぼ交わらない母集団を見ていた</h1>
+    <p class="claim">
+      同じ問い（Claude Code 向けの design 系 repo）に対して、topic 検索の器と
+      code 検索の器を別々に exhaustion まで walk した。両者が同時に捕らえたのは 18 件しかない。
+    </p>
+  </header>
+
+  <section class="primary">
+    <h2>捕捉と重なり</h2>
+    <div class="bars">
+      <div class="row">
+        <div class="rowhead">
+          <span class="name">topic arm</span>
+          <span class="arms">7 arms · union 1228</span>
+        </div>
+        <div class="track" role="img"
+             aria-label="topic arm: 両器に共通 18 件、topic arm のみ 1210 件、全体尺度 2048">
+          <div class="seg seg-shared" style="width:.88%"></div>
+          <div class="seg seg-unique" style="width:59.08%"><span>1210 この器だけ</span></div>
+          <div class="seg seg-empty"  style="width:40.04%"></div>
+          <span class="shared-tag">18 共通</span>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="rowhead">
+          <span class="name">code arm</span>
+          <span class="arms">5 arms · union 2048</span>
+        </div>
+        <div class="track" role="img"
+             aria-label="code arm: 両器に共通 18 件、code arm のみ 2030 件、全体尺度 2048">
+          <div class="seg seg-shared" style="width:.88%"></div>
+          <div class="seg seg-unique" style="width:99.12%"><span>2030 この器だけ</span></div>
+          <span class="shared-tag">18 共通</span>
+        </div>
+      </div>
+
+      <div class="scale"><span>0</span><span>2048 repo</span></div>
+    </div>
+
+    <div class="callout">
+      <p>
+        左端の濃い帯が両器に共通する <span class="big">18</span> 件。
+        尺度の <span class="big">0.88 %</span> で、線としてしか見えない。
+        器を一つしか回していなければ、もう一方の母集団は丸ごと視野の外にある。
+      </p>
+    </div>
+  </section>
+
+  <section class="support">
+    <h2>既知の正解で測った recall</h2>
+    <div class="recall">
+      <div class="cell miss">
+        <div class="k">topic arm</div>
+        <div class="v">引けない</div>
+        <div class="why">
+          Nutlope/hallmark の topics は空。topic を何本並べても構造上ヒットしない。
+        </div>
+      </div>
+      <div class="cell hit">
+        <div class="k">code arm</div>
+        <div class="v">引けた</div>
+        <div class="why">
+          <code>filename:</code> 軸はファイル名と本文を見るので、tag を付けない repo に届く。
+        </div>
+      </div>
+    </div>
+    <div class="note">
+      <p>
+        arm は結果を見る前に <code>code-arms-declared.md</code> に固定した。
+        当てるための後付け調整はしていないので、この recall は測定であって設計ではない。
+      </p>
+    </div>
+  </section>
+
+  <section class="support">
+    <h2>この図が主張しないこと</h2>
+    <ul class="bounds">
+      <li>
+        topic arm は <code>pushed:&gt;=2026-05-01</code> の 3 ヶ月境界付き。
+        code 検索は <code>pushed:</code> を取れないため code arm は無境界。両者の母数は同条件ではない。
+      </li>
+      <li>
+        code arm 5 本のうち 3 本が 1000 件で saturate した。code 検索は日付分割できないので、
+        その 3 本の網羅は arm 単位でも証明されていない。
+      </li>
+      <li>
+        code 検索の record には star も pushed も topics も含まれない。
+        metadata gate は全項目 null で 2048 件を素通りさせた。0 drop は健全さではなく、読む値が無かったということ。
+      </li>
+      <li>
+        repo 検索は既定で fork を除外する。fork 辺のない複製派生はどちらの器にも見えていない。
+      </li>
+    </ul>
+  </section>
+
+  <footer>
+    一次資料: ~/research/gh/claude-code-design-skills/ の recs.json · recs-code.json ·
+    vetted.json · manifest-code.json · calib/calib.json
+  </footer>
+</div>

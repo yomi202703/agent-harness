@@ -94,14 +94,22 @@ class HarnessE2ETest(unittest.TestCase):
             self.assertEqual(installed["permissions"], {"allow": ["Read"]})
             projection = harnessctl.managed_hook_projection(installed)
             # The seeded stale personal-ops hook must be gone: managed legacy is
-            # stripped on install (decisions/2026-07-25-deregister-stream-hook).
-            # Asserted against the whole projection rather than against whatever
-            # Stop hook the repo currently declares. The earlier form named the
-            # replacement, which was tabby's external script, then broke twice
-            # in one day: once when Tabby was removed and no Stop hook was left,
-            # and again minutes later when a new one was registered. What this
-            # test is about is the strip, not the successor.
+            # stripped on install. Asserted against the whole projection rather
+            # than against whichever Stop hook the repo currently declares. The
+            # form that named the successor has now broken three times: once when
+            # Tabby was removed and no Stop hook was left, again minutes later
+            # when a new one was registered, and again at the merge that brought
+            # the session-cut watcher back onto Stop. What this test is about is
+            # the strip, not the successor.
             self.assertNotIn("hook_collect.py", json.dumps(projection))
+            # exec-guard reaching PreToolUse is a separate property and does not
+            # depend on what else is declared.
+            guard = [
+                group
+                for group in projection["hooks"]["PreToolUse"]
+                if any("exec_guard.py" in hook["command"] for hook in group["hooks"])
+            ]
+            self.assertEqual(len(guard), 1)
             manager.rollback(transaction)
             restored = json.loads(settings.read_text(encoding="utf-8"))
             self.assertIn("/old/personal-ops-skill/", restored["hooks"]["Stop"][0]["hooks"][0]["command"])

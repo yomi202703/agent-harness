@@ -15,7 +15,9 @@ reference/screen.md for screen verdicts, sweep.py for recs/manifest):
    surfaced this row -- a row surfaced by two arms carries both, never
    duplicated as two rows).
  - vetted.json: vet.py's verdict list, {full_name, verdict: pass|drop, reasons,
-   tripped, signals}. A drop stays IN the list with verdict "drop" -- never an
+   tripped, scorable_clauses, gate_clauses, unscorable, signals}. A pass with
+   unscorable=true is fail-open, not a cleared row, and the header says how many
+   there are rather than letting the passed count absorb them. A drop stays IN the list with verdict "drop" -- never an
    omission, which `check_conservation` below enforces rather than assumes.
    The committed gate is
    advisory_only, so every drop's reasons carries a trailing
@@ -143,18 +145,17 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
         for arm in r.get("_arms", []):
             arm_membership.setdefault(arm, []).append(r["full_name"])
 
-    passed, dropped, unvetted, unscorable = set(), set(), set(), set()
+    passed, dropped, unvetted = set(), set(), set()
+    unscorable = set()
     for r in recs:
         v = vet_by_name.get(r["full_name"])
         if v is None:
             unvetted.add(r["full_name"])
         elif v["verdict"] == "pass":
             passed.add(r["full_name"])
-            # A pass the gate could not read is counted apart from a pass it
-            # cleared. Both are "pass" and both belong in the arm sections;
-            # what must not happen is a header reporting one number for two
-            # different facts, which is how a code arm's whole population once
-            # read as vetted when no clause could fire on it.
+            # A pass the gate could not score is fail-open, not a cleared row
+            # (vet.py module docstring). Counted separately so the header can
+            # never present it as vetting that happened.
             if v.get("unscorable"):
                 unscorable.add(r["full_name"])
         else:
@@ -308,11 +309,13 @@ def write_md(built):
     out.append("")
     if built.get("unscorable"):
         out.append(
-            f"UNSCORABLE: {built['unscorable']} of the {built['passed']} "
-            "passed rows were never judged -- no gate clause could be scored "
-            "against them, so their pass is fail-open and says nothing. Code "
-            "arms produce this: /search/code items carry no stars, no dates "
-            "and no topics. Read those rows as unvetted, not as cleared.")
+            f"NOTE: {built['unscorable']} of the {built['passed']} passed rows were "
+            f"UNSCORABLE -- the gate had no data to read on any clause, so they passed "
+            f"fail-open. That is not a cleared population. Code-search arms produce this "
+            f"by construction (/search/code items carry no stars, dates or topics); "
+            f"hydrate /repos metadata for those rows and re-vet before reading the pass "
+            f"as evidence."
+        )
         out.append("")
     if built["manifest_notes"]:
         for note in built["manifest_notes"]:
