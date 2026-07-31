@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from typing import Any
 
 import db
@@ -31,6 +32,61 @@ def campaign_root(run_id: str) -> str:
 
 def wave_dir(run_id: str, wave: int) -> str:
     return os.path.join(campaign_root(run_id), f"wave-{wave:03d}")
+
+
+def write_json(path: str, obj: Any) -> None:
+    """Atomically write JSON to path (temp file + os.replace)."""
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=directory, suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        os.replace(tmp_path, path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+def read_json(path: str) -> Any:
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def init_run_dir(run_id: str, constants: dict | None = None) -> str:
+    """Create campaign run directory and write constants.json. Returns root path."""
+    root = campaign_root(run_id)
+    os.makedirs(root, exist_ok=True)
+    c = dict(DEFAULTS if constants is None else constants)
+    write_json(os.path.join(root, "constants.json"), c)
+    return root
+
+
+def load_constants(run_id: str) -> dict:
+    return read_json(os.path.join(campaign_root(run_id), "constants.json"))
+
+
+def write_wave_stats(run_id: str, wave: int, stats: dict) -> str:
+    """Write wave stats.json; returns the path written."""
+    wdir = wave_dir(run_id, wave)
+    os.makedirs(wdir, exist_ok=True)
+    path = os.path.join(wdir, "stats.json")
+    write_json(path, stats)
+    return path
+
+
+def append_run_event(run_id: str, event: dict) -> None:
+    """Append one JSON object as a line to events.jsonl (append-only)."""
+    root = campaign_root(run_id)
+    os.makedirs(root, exist_ok=True)
+    path = os.path.join(root, "events.jsonl")
+    line = json.dumps(event, ensure_ascii=False)
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(line + "\n")
 
 
 def chunked(items: list, size: int) -> list[list]:

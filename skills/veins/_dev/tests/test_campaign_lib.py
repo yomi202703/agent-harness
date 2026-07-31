@@ -71,3 +71,16 @@ def test_chunked_and_merge(tmp_path):
     merged = merge_verdict_files([str(p1), str(p2)])
     assert len(merged) == 2
     assert {m["channel_id"] for m in merged} == {"UCa", "UCb"}
+
+
+def test_init_run_dir_and_constants(tmp_path, monkeypatch):
+    import campaign_lib as cl
+    monkeypatch.setattr(cl, "CAMPAIGN_BASE", str(tmp_path))
+    root = cl.init_run_dir("run-test")
+    assert (tmp_path / "run-test" / "constants.json").is_file()
+    c = cl.load_constants("run-test")
+    assert c["BATCH_SIZE"] == 12
+    path = cl.write_wave_stats("run-test", 1, {"judged_count": 3, "new_roster_count": 1, "net_new_enqueued": 0})
+    assert path.endswith("wave-001/stats.json")
+    cl.append_run_event("run-test", {"type": "wave_done", "wave": 1})
+    assert (tmp_path / "run-test" / "events.jsonl").read_text(encoding="utf-8").strip()
