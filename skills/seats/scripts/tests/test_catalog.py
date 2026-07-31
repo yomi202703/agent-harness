@@ -293,3 +293,56 @@ def test_doubled_leading_bom_still_parses():
     )
     seats = catalog.parse("\ufeff\ufeff" + one)
     assert [s.id for s in seats] == ["enumerate"]
+
+
+# --- fix pass 1: D9 seat id must be a safe filename / CLI token ------------
+
+
+def _one_seat(seat_id):
+    return f"""```seat
+id: {seat_id}
+group: breadth
+runtime: grok
+permission: read
+tools: read
+withhold: scope
+```
+"""
+
+
+def test_unsafe_seat_id_with_slash_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(_one_seat("foo/bar"))
+    assert "foo/bar" in str(exc.value)
+
+
+def test_unsafe_seat_id_hidden_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(_one_seat(".hidden"))
+    assert ".hidden" in str(exc.value)
+
+
+def test_unsafe_seat_id_with_space_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(_one_seat("has space"))
+    assert "has space" in str(exc.value)
+
+
+def test_unsafe_seat_id_with_null_byte_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(_one_seat("bad\x00id"))
+    msg = str(exc.value)
+    assert "bad" in msg or "\\x00" in msg or "\x00" in msg
+
+
+def test_seat_id_starting_with_hyphen_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        catalog.parse(_one_seat("-leading"))
+    assert "-leading" in str(exc.value)
+
+
+def test_safe_seat_ids_still_parse():
+    text = _one_seat("enumerate") + "\n" + _one_seat("cold-read")
+    # cold-read may not be in shipped catalogue but is a safe form
+    seats = catalog.parse(text)
+    assert [s.id for s in seats] == ["enumerate", "cold-read"]

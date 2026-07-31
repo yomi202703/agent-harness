@@ -1,6 +1,8 @@
 import json
 import os
 
+import pytest
+
 import catalog
 import dispatch
 
@@ -160,3 +162,429 @@ def test_main_distinguishes_catalogue_and_plan_errors(tmp_path, monkeypatch, cap
     assert code == 1
     assert err.startswith("plan error:")
     assert "catalogue error:" not in err
+
+
+# --- fix pass 1: D1 write failure must not destroy a live payload ----------
+
+
+def test_write_failure_keeps_payload_in_returned_row(tmp_path):
+    """A live answer survives json.dumps / write failure (D1)."""
+
+    class Bad:
+        pass
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True,
+            {"findings": [{"claim": "KEEP_ME", "evidence": "e",
+                           "confidence": 1, "kind": "k"}],
+             "bad": Bad()},
+            None,
+            label,
+        )
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert rows[0]["payload"] is not None
+    assert rows[0]["payload"]["findings"][0]["claim"] == "KEEP_ME"
+    assert rows[0]["written"] is False
+    assert rows[0]["error"]
+    assert "write" in rows[0]["error"].lower() or "serializ" in rows[0]["error"].lower()
+    assert not os.path.isfile(rows[0]["path"])
+
+
+def test_write_failure_when_dest_path_is_a_directory(tmp_path):
+    """Path already a directory: keep payload, mark not written (D1)."""
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": [{"claim": "KEEP_ME", "evidence": "e",
+                                 "confidence": 1, "kind": "k"}]},
+            None, label,
+        )
+
+    dest = tmp_path / "out"
+    dest.mkdir()
+    block = dest / "00-enumerate.json"
+    block.mkdir()
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(dest), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is True
+    assert rows[0]["payload"]["findings"][0]["claim"] == "KEEP_ME"
+    assert rows[0]["written"] is False
+    assert rows[0]["error"]
+
+
+# --- fix pass 1: D2 progress print must not escape isolation ---------------
+
+
+def test_raising_print_does_not_lose_other_seats(tmp_path, monkeypatch):
+    """A print that raises stays inside the seat; panel still returns (D2)."""
+    real_print = print
+    calls = {"n": 0}
+
+    def flaky_print(*args, **kwargs):
+        text = " ".join(str(a) for a in args)
+        if text.startswith("[seats]"):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise OSError("broken pipe")
+        return real_print(*args, **kwargs)
+
+    monkeypatch.setattr("builtins.print", flaky_print)
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
+        str(tmp_path), runner_for=runner_for,
+    )
+    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert all(r["ok"] is True for r in rows)
+    assert all(os.path.exists(r["path"]) for r in rows)
+
+
+# --- fix pass 1: D3 SystemExit is a hole; KeyboardInterrupt propagates -----
+
+
+def test_systemexit_inside_launcher_is_one_hole(tmp_path):
+    def runner_for(seat):
+        if seat.id == "enumerate":
+            def boom(prompt, schema, label, **kw):
+                raise SystemExit(3)
+            return boom
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
+        str(tmp_path), runner_for=runner_for,
+    )
+    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert "SystemExit" in rows[0]["error"]
+    assert rows[1]["ok"] is True
+    assert rows[1]["payload"] == {"findings": []}
+
+
+def test_keyboardinterrupt_inside_launcher_propagates(tmp_path):
+    def runner_for(seat):
+        def boom(prompt, schema, label, **kw):
+            raise KeyboardInterrupt
+        return boom
+
+    try:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+        )
+        raised = False
+    except KeyboardInterrupt:
+        raised = True
+    except Exception:
+        raised = False
+    assert raised is True
+
+
+# --- fix pass 1: D4 destination and SEATS_PARALLEL -------------------------
+
+
+def test_dest_dir_that_is_a_file_is_clear_error(tmp_path):
+    dest = tmp_path / "file_not_dir"
+    dest.write_text("x", encoding="utf-8")
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    try:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(dest), runner_for=runner_for,
+        )
+        assert False, "expected a clear error"
+    except Exception as exc:
+        assert type(exc).__name__ != "FileExistsError" or "destination" in str(exc).lower()
+        msg = str(exc).lower()
+        assert "destination" in msg or "dest" in msg or not isinstance(exc, FileExistsError)
+        # Prefer ValueError (or OSError with clear text) over bare FileExistsError.
+        assert isinstance(exc, ValueError) or (
+            isinstance(exc, OSError) and ("destination" in msg or "dest" in msg)
+        )
+
+
+def test_seats_parallel_zero_raises_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEATS_PARALLEL", "0")
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    with pytest.raises(ValueError) as exc:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+        )
+    assert "SEATS_PARALLEL" in str(exc.value)
+    assert "0" in str(exc.value)
+
+
+def test_seats_parallel_negative_raises_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEATS_PARALLEL", "-1")
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    with pytest.raises(ValueError) as exc:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+        )
+    assert "SEATS_PARALLEL" in str(exc.value)
+
+
+def test_seats_parallel_abc_raises_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEATS_PARALLEL", "abc")
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    with pytest.raises(ValueError) as exc:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+        )
+    assert "SEATS_PARALLEL" in str(exc.value)
+    assert "abc" in str(exc.value)
+
+
+def test_seats_parallel_empty_raises_clear_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("SEATS_PARALLEL", "")
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    with pytest.raises(ValueError) as exc:
+        dispatch.run(
+            [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+        )
+    assert "SEATS_PARALLEL" in str(exc.value)
+
+
+def test_bad_seats_parallel_does_not_break_import(monkeypatch):
+    """SEATS_PARALLEL=abc must not make the module unimportable (D4)."""
+    import subprocess
+    import sys
+
+    scripts_dir = os.path.dirname(os.path.abspath(dispatch.__file__))
+    code = (
+        "import os, sys\n"
+        "os.environ['SEATS_PARALLEL'] = 'abc'\n"
+        f"sys.path.insert(0, {scripts_dir!r})\n"
+        "import dispatch\n"
+        "print('imported', dispatch.DEFAULT_PARALLEL)\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True, text=True,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert "imported" in proc.stdout
+
+
+# --- fix pass 1: D5 success without findings is a hole ---------------------
+
+
+def test_ok_true_with_payload_none_is_a_hole(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, None, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert rows[0]["error"]
+    assert "findings" in rows[0]["error"].lower() or "payload" in rows[0]["error"].lower()
+
+
+def test_ok_true_with_payload_lacking_findings_is_a_hole(tmp_path):
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"looked_at": []}, None, label)
+
+    rows = dispatch.run(
+        [(SEATS["enumerate"], "brief")], str(tmp_path), runner_for=runner_for,
+    )
+    assert rows[0]["ok"] is False
+    assert rows[0]["payload"] is None
+    assert "findings" in rows[0]["error"].lower()
+
+
+# --- fix pass 1: D6 unknown runtime raises ---------------------------------
+
+
+def test_unknown_runtime_raises():
+    seat = catalog.Seat(
+        id="mystery",
+        group="breadth",
+        runtime="claude",
+        permission="read",
+        tools=("read",),
+        withhold=("x",),
+    )
+    with pytest.raises(ValueError) as exc:
+        dispatch.default_runner_for(seat)
+    assert "claude" in str(exc.value)
+    assert "mystery" in str(exc.value)
+
+
+def test_empty_runtime_raises():
+    seat = catalog.Seat(
+        id="blank",
+        group="breadth",
+        runtime="",
+        permission="read",
+        tools=("read",),
+        withhold=("x",),
+    )
+    with pytest.raises(ValueError) as exc:
+        dispatch.default_runner_for(seat)
+    assert "blank" in str(exc.value)
+
+
+def test_uppercase_opus_does_not_silently_route_to_grok():
+    seat = catalog.Seat(
+        id="loud",
+        group="breadth",
+        runtime="OPUS",
+        permission="read",
+        tools=("read",),
+        withhold=("x",),
+    )
+    with pytest.raises(ValueError) as exc:
+        dispatch.default_runner_for(seat)
+    assert "OPUS" in str(exc.value)
+
+
+# --- fix pass 1: D7 malformed briefs ---------------------------------------
+
+
+def test_main_briefs_object_exits_1_with_prefix(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text(
+        json.dumps({"seat": "enumerate", "brief": "b"}), encoding="utf-8",
+    )
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+
+
+def test_main_briefs_null_exits_1_with_prefix(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text("null", encoding="utf-8")
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+
+
+def test_main_briefs_missing_seat_exits_1_with_prefix(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text(json.dumps([{"brief": "b"}]), encoding="utf-8")
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+    assert "seat" in err
+
+
+def test_main_briefs_missing_brief_exits_1_with_prefix(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text(json.dumps([{"seat": "enumerate"}]), encoding="utf-8")
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+    assert "brief" in err
+
+
+def test_main_briefs_non_string_brief_exits_1_with_prefix(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text(
+        json.dumps([{"seat": "enumerate", "brief": 1}]), encoding="utf-8",
+    )
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert err.startswith("briefs error:")
+
+
+# --- fix pass 1: D8 main exits non-zero when a seat died -------------------
+
+
+def test_main_exits_nonzero_when_a_seat_died(tmp_path, monkeypatch, capsys):
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    briefs.write_text(
+        json.dumps([{"seat": "enumerate", "brief": "b"}]), encoding="utf-8",
+    )
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        return [{
+            "seat": "enumerate",
+            "runtime": "grok",
+            "permission": "read",
+            "ok": False,
+            "error": "exit 1: boom",
+            "payload": None,
+            "path": str(dest / "00-enumerate.json"),
+            "written": True,
+        }]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+    err = capsys.readouterr().err
+    assert code != 0
+    assert "holes" in err
+
+
+# --- fix pass 1: D10 default runner_for path is actually exercised ---------
+
+
+def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
+    """run(..., runner_for=None) must call the real default router (D10)."""
+    seen = []
+
+    def fake_opus(prompt, schema, label, **kw):
+        seen.append(("opus", label))
+        return FakeResult(True, {"findings": []}, None, label)
+
+    def fake_grok(prompt, schema, label, **kw):
+        seen.append(("grok", label))
+        return FakeResult(True, {"findings": []}, None, label)
+
+    monkeypatch.setattr(dispatch.opus, "run_opus_worker", fake_opus)
+    monkeypatch.setattr(dispatch, "run_worker", fake_grok)
+
+    rows = dispatch.run(
+        [(SEATS["refuter"], "b1"), (SEATS["enumerate"], "b2")],
+        str(tmp_path),
+        runner_for=None,
+    )
+    assert [r["seat"] for r in rows] == ["refuter", "enumerate"]
+    assert all(r["ok"] for r in rows)
+    assert ("opus", "seats:refuter") in seen
+    assert ("grok", "seats:enumerate") in seen
+    assert len(seen) == 2

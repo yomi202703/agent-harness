@@ -24,6 +24,12 @@ RUNTIMES = ("grok", "opus")
 PERMISSIONS = ("read", "write")
 REQUIRED = ("id", "group", "runtime", "permission", "tools", "withhold")
 
+# Seat ids are filenames, CLI tokens, and JSON keys. Conservative safe set:
+# lowercase ASCII letters, digits, and hyphen; not starting with a hyphen;
+# length 1..64. Sanitising at one write site would leave the other uses open.
+_SEAT_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_SEAT_ID_MAX = 64
+
 DEFAULT_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "reference", "seats.md",
@@ -112,6 +118,16 @@ def _split(value):
     return tuple(parts)
 
 
+def _check_seat_id(seat_id, where):
+    """Raise if seat_id is not safe as a filename / CLI token / JSON key."""
+    if not isinstance(seat_id, str) or not _SEAT_ID.fullmatch(seat_id):
+        raise ValueError(
+            f"seat {where}: id {seat_id!r} is not a safe seat id "
+            f"(lowercase ASCII letters, digits, hyphen; not starting with "
+            f"hyphen; length 1..{_SEAT_ID_MAX})"
+        )
+
+
 def _seat_from_fields(rec, index):
     where = rec.get("id") or f"fence #{index + 1}"
     for key in REQUIRED:
@@ -119,6 +135,7 @@ def _seat_from_fields(rec, index):
             raise ValueError(f"seat {where}: missing required key {key!r}")
         if _is_empty_chars(rec[key]):
             raise ValueError(f"seat {where}: key {key!r} is empty")
+    _check_seat_id(rec["id"], where)
     if rec["group"] not in GROUPS:
         raise ValueError(
             f"seat {where}: unknown group {rec['group']!r} "
