@@ -4,6 +4,17 @@
 各席は id / group / runtime / permission / tools / withhold を必ず持ち、
 withhold が空の席はカタログに入らない(`catalog.py` が弾く)。
 
+tools は「この席に許す能力」。語彙は read / grep / list / shell / edit / web の
+6 つに固定で、それ以外は `catalog.py` が弾く。各 launcher がこの語彙を自分の CLI の
+tool 名に写して `--tools` で渡すので、ここに書いた以外の道具は席の手元に存在しない。
+grok と Claude Code は tool 名を共有していない(実測: grok は `read_file`、
+Claude Code は `Read`)ので、語彙は抽象のままにして写像は launcher が持つ。
+grok の `spawn_subagent` はどの席にも写さない。これが深さ 0(席が席を立てない)を、
+文章ではなく機構で止めている唯一の場所。
+
+material は「この席に渡す材料」。任意で、無い席は行ごと書かない。launcher は
+これを強制しない ── brief を書くときに何を渡すかの指定であって、能力ではない。
+
 withhold は「この席に見せないもの」。全席に共通の既定として、他席の存在と結果、
 および main の当たり(どこが怪しいと思っているか)は見せない。席ごとの追加分だけを
 各 fence に書く。共通分の言い直しも「なし」も追加分ではない。そこに書けない席は
@@ -19,7 +30,7 @@ id: refuter
 group: independence
 runtime: opus
 permission: read
-tools: read, grep
+tools: read, grep, list
 withhold: grok 席の推論過程
 ```
 
@@ -34,7 +45,7 @@ id: enumerate
 group: breadth
 runtime: grok
 permission: read
-tools: read, grep
+tools: read, grep, list
 withhold: 経路の優先度づけ, 是非の判断
 ```
 
@@ -79,7 +90,8 @@ id: analogy
 group: breadth
 runtime: grok
 permission: read
-tools: scar-dict, git
+tools: read, shell
+material: scar-dict
 withhold: 対象コードの新規性
 ```
 
@@ -109,7 +121,8 @@ id: domain
 group: breadth
 runtime: grok
 permission: read
-tools: domain
+tools: read
+material: domain-pack
 withhold: 領域外の文脈
 ```
 
@@ -125,11 +138,12 @@ group: evidence
 runtime: grok
 permission: read
 tools: read
-withhold: 主張の是非, grep
+withhold: 主張の是非
 ```
 
-主張が一次の文に支えられるかを、grep 禁止・read のみで確かめる席。
-是非の判断や全文検索を渡すと引用照合が査読にすり替わる。
+主張が一次の文に支えられるかを、read だけで確かめる席。grep を tools に入れないのは
+scope そのもので、全文検索を許すと引用照合が査読にすり替わる。
+是非の判断も渡さない。
 引用箇所(または支えが無いことの明示)を返せば仕事をしたことになる。
 
 ### 再現 (repro)
@@ -139,7 +153,8 @@ id: repro
 group: evidence
 runtime: grok
 permission: read
-tools: test, scratchpad
+tools: read, shell
+material: scratchpad
 withhold: 他席の再現手順
 ```
 
@@ -154,7 +169,7 @@ id: execute
 group: evidence
 runtime: grok
 permission: read
-tools: bash
+tools: read, shell
 withhold: 期待される結果
 ```
 
@@ -169,7 +184,7 @@ id: reach
 group: evidence
 runtime: grok
 permission: read
-tools: read, grep
+tools: read, grep, list
 withhold: 削除の可否判断
 ```
 
@@ -184,7 +199,8 @@ id: completeness
 group: gap
 runtime: grok
 permission: read
-tools: findings
+tools: read
+material: findings
 withhold: 各 finding の出所席
 ```
 
@@ -244,7 +260,7 @@ id: implement
 group: build
 runtime: grok
 permission: write
-tools: edit, bash, test
+tools: read, edit, shell
 withhold: 他の実装席の成果
 ```
 

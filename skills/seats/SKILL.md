@@ -33,10 +33,12 @@ Do not dispatch before the yes. Do not ask a second time to confirm the ranking.
 ## Hard rules
 
 - A seat is a scope, not a title. If you cannot say what a seat is NOT shown,
-  it is not a seat. `reference/seats.md` refuses an entry whose `withhold` is
-  empty for exactly this reason, and `catalog.py` enforces it.
+  it is not a seat. `catalog.py` refuses an entry whose `withhold` is empty for
+  exactly this reason.
 - Depth 0. A seat never opens seats. A failure inside a nested spawn cannot be
   attributed to a seat, and a panel you cannot attribute is not a measurement.
+  This one is enforced mechanically: the launchers pass an allow list of tools
+  and no seat's list maps to grok's `spawn_subagent`.
 - A dead seat is a hole. Never retried, never softened into an empty findings
   list. Both make a seat that never ran read as a seat that looked and found
   nothing, which is the misreading this whole skill exists to prevent.
@@ -44,7 +46,9 @@ Do not dispatch before the yes. Do not ask a second time to confirm the ranking.
   cannot say "nothing here" invents something instead.
 - Copying a readonly seat is refused. It redraws the same distribution and sells
   correlation as independence. Copying a writing seat is allowed: that is a
-  bake-off, and you pick the winner. `plan.py` holds this and will tell you.
+  bake-off, and you pick the winner. One exception: a seat in the
+  `independence` group may form a panel, of 1 or 3 and nothing else, so a
+  majority exists and cannot tie. `plan.py` holds all of this and will tell you.
 - Merging is yours. Seats never co-edit one file, and no seat merges another's
   work.
 
@@ -71,11 +75,20 @@ run commands (`execute`, `repro`) and both are limited to commands that do not
 mutate the target tree; `repro` writes its tests to the scratchpad.
 
 A write run is opt-in and needs a git repository. Cut one worktree per writing
-seat before dispatching, and merge in the main tree yourself:
+seat before dispatching, name it in that seat's briefs entry, and merge in the
+main tree yourself:
 
 ```bash
 git worktree add ../seat-implement-1 -b seat/implement-1
 ```
+
+```json
+[{"seat": "implement", "brief": "...", "cwd": "../seat-implement-1"}]
+```
+
+The seat runs inside that directory. `plan.py` refuses a writing seat with no
+`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, and a
+`cwd` on an inspection seat.
 
 Inspection seats stay readonly even in a write run. The refuter especially: a
 seat that can change the thing it is judging is no longer judging it.
@@ -84,9 +97,30 @@ seat that can change the thing it is judging is no longer judging it.
 
 Each brief has a common part and a seat-specific part.
 
-Common: the question, the paths in scope, what counts as done, and the shape to
-return. Seat-specific: the reasoning mode, the tools it may use, and what it is
-not shown.
+Common: the question, the paths in scope, and what counts as done. Keep it
+short and keep it neutral. Anything in the common part is shown to every seat
+identically, so a framing you put there is the one thing all of them share ──
+a long common part is how a panel becomes one mind in several costumes. If you
+find yourself writing which part is suspicious, or which answer you expect, or
+which file to start with, that belongs in no brief at all.
+
+Seat-specific: the reasoning mode, the material it is given, and what it is not
+shown. This is where the seats stop being copies of each other, so it should be
+the part you spend time on.
+
+Every seat returns the same shape, and the launcher enforces it:
+
+```json
+{"findings": [{"claim": "...", "evidence": "...", "confidence": 3, "kind": "..."}],
+ "looked_at": ["path", "..."]}
+```
+
+`claim`, `evidence` and `kind` must be non-empty strings and `confidence` an
+integer, or the seat is recorded as a hole. `looked_at` is optional.
+`{"findings": []}` is a complete, valid answer. Say all of that in the common
+part, and say what counts as evidence for this question: without that, seats
+put their reasoning in the evidence field and the ranking step has nothing to
+cut on.
 
 Every seat is withheld two things by default, and you never write them into a
 brief: the other seats' existence and results, and your own hunch about where
@@ -94,8 +128,27 @@ the problem is. The hunch is the important one. Handing it over turns a panel
 into an echo, and you can look at your own suspicion yourself once the seats are
 out.
 
-`completeness` is the one exception and runs last, after everything else has
-returned, because it is the only seat that reads the other seats' findings.
+The catalogue's `tools` line is enforced at launch: a seat has the capabilities
+its entry names and no others. Its `material` line is not enforced by anything
+and is your instruction to yourself about what to put in that seat's brief.
+
+## The second wave: completeness
+
+`completeness` reads the other seats' findings, so it cannot run in the same
+wave as the seats it reads. It is a second dispatch, not a second stop point ──
+you do not go back to the owner for it.
+
+```bash
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"          # wave 1
+# then build wave 2's brief from what landed in $DEST
+python3 $S/dispatch.py --briefs briefs-2.json --dest "$DEST"        # wave 2
+```
+
+Strip the provenance before you hand the findings over: `completeness` withholds
+which seat produced which finding, so it judges coverage rather than weighting
+by source. Concatenate the `findings` arrays, drop the seat names, and say how
+many seats produced them and how many were holes. A hole is a gap in the
+material it is judging, and it needs to know.
 
 ## Running it
 
@@ -103,6 +156,7 @@ returned, because it is the only seat that reads the other seats' findings.
 S=~/harness/agent-harness/skills/seats/scripts
 DEST=<scratchpad>/seats-<topic>
 
+python3 $S/catalog.py check                      # the catalogue is well formed
 python3 $S/catalog.py list                       # the sixteen seats
 python3 $S/plan.py enumerate citation attacker   # check the set against the limits
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
@@ -110,8 +164,16 @@ python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"
 
 `briefs.json` is `[{"seat": "<id>", "brief": "<text>"}, ...]`, one entry per
 seat, in the order you want them numbered. Repeat a seat id only for a writing
-bake-off. `dispatch.py` writes one JSON file per seat into `--dest` and prints a
-row per seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency.
+bake-off. A writing seat also carries `"cwd": "<its worktree>"`, and `plan.py`
+refuses a writing seat without one rather than let it run in the main tree.
+
+`dispatch.py` writes one JSON file per seat into `--dest` and prints a row per
+seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency. It exits
+non-zero if any seat is a hole, so a run with holes is not green.
+
+Each seat's file carries its `cost_usd` and `session_id` alongside the payload.
+That is what makes a run auditable afterwards: `runtime: opus` on the refuter's
+row is only the catalogue's word, and the session id is the run's.
 
 ## Ranking what comes back
 
