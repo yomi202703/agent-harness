@@ -18,7 +18,7 @@ Set these once and use them in every command below. Never `cd` into the vault: t
 
 On PowerShell the same two settings are `$SEEK = "<repo>/skills/gh-seek"`, `$VAULT = "$HOME/research/gh/<topic>"`, `New-Item -ItemType Directory -Force $VAULT`, and `python3` reads as `py`.
 
-Every artifact lives in `$VAULT`, never in a session scratchpad: `query.txt`, `mined.json`, `approval.md`, `arms.json`, `recs.json`, `manifest.json`, `vetted.json`, `screen.json`, `labels.json`, `parents.json`, `report.md`. A recorded screen verdict or adoption label is exactly as durable as `vetted.json`; scratchpad is gone when the session ends, the owner can never open it, and no future run can re-derive a verdict a prior reading agent already decided.
+Every artifact lives in `$VAULT`, never in a session scratchpad: `query.txt`, `mined.json`, `approval.md`, `arms.json`, `budget.json`, `recs.json`, `manifest.json`, `vetted.json`, `screen.json`, `labels.json`, `parents.json`, `report.md`. A recorded screen verdict or adoption label is exactly as durable as `vetted.json`; scratchpad is gone when the session ends, the owner can never open it, and no future run can re-derive a verdict a prior reading agent already decided.
 
 The lines below hold at every step, at every verdict:
 
@@ -42,6 +42,10 @@ Ask a few questions, one at a time, until the want is one sentence the owner agr
 
 State the recency bound while settling and let the owner override it, recording any override in the vault alongside `query.txt`. AI-domain sweeps run with `--active-months 3` (repos pushed within ~3 months). The bound is on pushed, deliberately not created: a superseded repo stops being pushed, while a surviving old repo is the derivative war's winner, so a created floor cuts the winners and a pushed floor cuts only the stale.
 
+Ask the reading budget here too, as its own question: how many candidates can actually be read deeply this run. It is the binding constraint on a sweep, not the fetch cost, and a run that fetches thousands and reads twenty has spent everything on rows nobody opens. Record the answer in the vault beside `query.txt`. Ask for a count, never for a star floor: the owner knows their reading capacity and cannot know what floor produces it, because that depends on a population nobody has measured yet. The floor is derived at the approval step below.
+
+Two measured facts belong in that conversation, because they set the price. First, the floor buys depth and pays in discovery yield, steeply: on the two past sweeps that carry repos whose mechanisms were later adopted, cutting the pool to roughly 30 candidates needed a floor of 3419 stars on one (which keeps 0 of its 13 adopted repos) and 774 on the other (2 of 7). Second, no cheaper signal was found to substitute: at equal pool sizes, topic-rarity ranking kept 2 of 13 and 1 of 7, no better than the star floor and no better than chance at that pool size. Both candidates read self-declared metadata, while what decided those adoptions lived in the trees, so the shortfall is not a tuning problem. When the yield matters more than the depth, narrow the arms instead of raising the floor: that is the same ruling as the precision-first line below.
+
 ## Mine the vocabulary, do not pool it
 
     python3 "$SEEK/scripts/mine.py" harvest --query-file "$VAULT/query.txt" --want 500 --out "$VAULT/mined.json"
@@ -51,12 +55,23 @@ State the recency bound while settling and let the owner override it, recording 
 
 Post `approval.md` in full and stop. That stop is the owner's ruling on which arms to walk; an agent does not choose the arms and does not proceed past this point unattended. Write the approved arms to `$VAULT/arms.json` yourself: a JSON list of `{"kind": "topic"|"query"|"code", "value": "..."}` objects, exactly what was approved.
 
+Then turn the settled budget into a floor, and post that with the arms:
+
+    python3 "$SEEK/scripts/sweep.py" budget --arms "$VAULT/arms.json" \
+        --target <candidates> --active-months 3 --out "$VAULT/budget.json"
+
+`total_count` is exact and carries no 1000-result ceiling, so the whole ladder is priced before any walk is paid for; the cost is one search call per arm per rung. It recommends the LEAST aggressive floor that fits, since raising a floor never adds rows and a higher one discards more of the want for no gain. Two refusals are deliberate: a rung yielding zero is never recommended (it satisfies the arithmetic and sweeps nothing), and when no rung fits, the answer is that the arms are too broad for this budget. Narrow the arms then; do not invent a higher floor, which keeps only the few most-starred repos in the field and discards the rest of the want.
+
+Counts on that ladder are gross, summed per arm without dedup, so the union runs lower (7353 to 6369, about 13 per cent, on the one run measured). Code arms take no `stars:` qualifier and are listed separately rather than folded into a total the bound never touched.
+
 ## Sweep the approved arms to exhaustion
 
     python3 "$SEEK/scripts/sweep.py" run --arms "$VAULT/arms.json" --out "$VAULT/recs.json" \
-        --manifest "$VAULT/manifest.json" --active-months 3
+        --manifest "$VAULT/manifest.json" --active-months 3 [--min-stars N]
 
-Walks every arm with `sort=stars&order=desc`, recursively date-splitting any arm whose `total_count` exceeds 1000. `--active-months 3` is the recency bound from the settle step (`pushed:>=` on every repo-search arm; `--pushed-since YYYY-MM-DD` is the absolute-date spelling; omit both only when the owner explicitly asked for an unbounded sweep). The bound is recorded in the manifest and surfaced in the report header, and code arms (which take no `pushed:` qualifier) are flagged `UNBOUNDED(code-arm)` rather than silently pretending the bound applied.
+Walks every arm with `sort=stars&order=desc`, recursively date-splitting any arm whose `total_count` exceeds 1000. `--active-months 3` is the recency bound from the settle step (`pushed:>=` on every repo-search arm; `--pushed-since YYYY-MM-DD` is the absolute-date spelling; omit both only when the owner explicitly asked for an unbounded sweep). `--min-stars N` is the budget bound from the same step (`stars:>=N`, and it composes with `pushed:` without interference). Both bounds are recorded in the manifest and surfaced in the report header, and code arms (which take neither qualifier) are flagged `UNBOUNDED(code-arm)` rather than silently pretending a bound applied.
+
+A row under either bound is never fetched, so it cannot appear in the report even as a drop. That is why the header states the bound: the population is bounded, not incomplete, and the two must never read alike. Keep the budget bound out of `vet.py`: its `stars < 2` clause is a measured constant parsed from `reference/api-facts.md`, gh-pulse imports the same module, and "I can only read N" is a different fact from "this looks like a scam".
 
 `manifest.json` carries, per arm, whether it was `split`, its `oversized_windows`, and its `count_drift` (a mid-walk total_count mismatch: a possible skip, not proof of one). Both markers qualify that arm's completeness and are never dropped from the report. An arm with `total_count` 0 stops the run before any fetch: an empty vocabulary is a fact worth reporting, not a mistake to paper over. A walk that dies partway still writes every record already fetched, marks the manifest `partial`, and exits non-zero; never bake a partial manifest as if it were a finished sweep.
 

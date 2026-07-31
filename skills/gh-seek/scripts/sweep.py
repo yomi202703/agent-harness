@@ -396,7 +396,7 @@ def walk_code_arm(value, fetch=None, sleep=None):
 # Per-arm dispatch + the sweep
 # =========================================================================
 
-def sweep_arm(arm, fetch=None, sleep=None, pushed_since=None):
+def sweep_arm(arm, fetch=None, sleep=None, pushed_since=None, min_stars=None):
     kind, value = arm["kind"], arm["value"]
     tag = f"{kind}:{value}"
     if kind == "code":
@@ -409,18 +409,46 @@ def sweep_arm(arm, fetch=None, sleep=None, pushed_since=None):
         return items, {"split": False,
                         "oversized_windows": [(None, None, total)] if oversized else [],
                         "count_drift": count_drift,
-                        # code search has no pushed: qualifier -- a bounded
-                        # sweep's code arms are walked UNbounded, and the
-                        # manifest says so rather than implying otherwise.
-                        "pushed_since_applied": False}
+                        # code search takes neither pushed: nor stars: -- a
+                        # bounded sweep's code arms are walked UNbounded on both
+                        # counts, and the manifest says so rather than implying
+                        # otherwise.
+                        "pushed_since_applied": False,
+                        "min_stars_applied": False}
     base_q = base_query_for_arm(arm)
     if pushed_since:
         base_q = f"{base_q} pushed:>={pushed_since}"
+    # A READING-BUDGET bound, not a quality claim and not a scam signal. It sits
+    # here rather than in vet.py for three reasons: vet's `stars < 2` clause is
+    # a MEASURED constant parsed from api-facts.md's measured-gate block, so a
+    # budget number written there would corrupt a measured artifact; gh-pulse
+    # imports vet.py and would inherit a bound it never asked for; and a drop
+    # for "I can only read N" is a different fact from a drop for "this looks
+    # like a scam", which the report must not conflate. Applied at sweep time
+    # like pushed:>=, so it also cuts the fetch cost.
+    #
+    # Measured cost, recorded so nobody re-derives it: on the two vaults that
+    # carry known-adopted repos, cutting the pool to ~30 candidates needs a
+    # floor of 3419 stars on agent-debate (keeping 0 of the 13 repos whose
+    # mechanisms were actually taken) and 774 on ascii-logic-view (keeping 2 of
+    # 7). At equal pool sizes no other available signal did better -- topic
+    # rarity kept 2 of 13 and 1 of 7 -- because every candidate reads
+    # self-declared metadata while what decided those adoptions lived in the
+    # trees (a BOUNCE-PROTOCOL.md, an atomic_write_text). So this bound buys
+    # depth per candidate and pays for it in discovery yield, at a rate the
+    # owner set deliberately (docs/decisions).
+    if min_stars:
+        base_q = f"{base_q} stars:>={min_stars}"
     total0 = _search_total_count(base_q, fetch=fetch)
     if total0 == 0:
-        hint = (f" (query carried pushed:>={pushed_since}; an arm alive but "
-                "unmaintained since then also reads as empty here)"
-                if pushed_since else "")
+        bounds = []
+        if pushed_since:
+            bounds.append(f"pushed:>={pushed_since}")
+        if min_stars:
+            bounds.append(f"stars:>={min_stars}")
+        hint = (f" (query carried {' '.join(bounds)}; an arm that is alive but "
+                "outside those bounds also reads as empty here)"
+                if bounds else "")
         raise EmptyArm(
             f"arm {tag!r} matched nothing (total_count=0) -- a typo'd topic "
             "or query returns HTTP 200 with an empty result, which reads as "
@@ -429,15 +457,78 @@ def sweep_arm(arm, fetch=None, sleep=None, pushed_since=None):
         base_q, fetch=fetch, sleep=sleep)
     return items, {"split": split_occurred, "oversized_windows": oversized_windows,
                     "count_drift": count_drift,
-                    "pushed_since_applied": bool(pushed_since)}
+                    "pushed_since_applied": bool(pushed_since),
+                    "min_stars_applied": bool(min_stars)}
 
 
-def _manifest(arm_reports, gross, records, partial=None, pushed_since=None):
+# =========================================================================
+# Budget probe: turn "how many candidates can I read" into a star floor
+# =========================================================================
+
+# Rungs the probe walks. Coarse on purpose: the owner is choosing a reading
+# budget, not calibrating an instrument, and each extra rung costs one search
+# call per arm against a 30/min bucket.
+FLOOR_LADDER = (0, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000)
+
+
+def probe_budget(arms, target, fetch=None, sleep=None, pushed_since=None,
+                 ladder=FLOOR_LADDER):
+    """For each rung, how many rows would the sweep fetch?
+
+    `total_count` is exact and carries no 1000-result ceiling (only ITEM
+    retrieval is capped -- reference/api-facts.md, "search saturation"), so a
+    floor can be chosen before paying for a walk.
+
+    The returned counts are GROSS, summed across arms without dedup: GitHub
+    cannot OR several `topic:` qualifiers into one query, so each arm is its own
+    call and a repo carrying two approved topics is counted twice. On the one
+    run measured, gross 7353 deduped to a union of 6369, about 13 per cent
+    lower, so a floor picked off this table lands slightly under its target
+    rather than over. Code arms take no `stars:` qualifier and are reported
+    separately rather than folded into a total the bound never touched.
+
+    Cost: len(ladder) * (repo-search arms) calls, paced at SEARCH_PAGE_SLEEP_S
+    like every other search walk here. Six arms over the default ladder is 78
+    calls against a 30/min bucket.
+    """
+    fetch = fetch or ghapi.get
+    sleep = sleep or time.sleep
+    repo_arms = [a for a in arms if a["kind"] != "code"]
+    code_arms = [a for a in arms if a["kind"] == "code"]
+    rungs = []
+    for floor in ladder:
+        per_arm = {}
+        for arm in repo_arms:
+            q = base_query_for_arm(arm)
+            if pushed_since:
+                q = f"{q} pushed:>={pushed_since}"
+            if floor:
+                q = f"{q} stars:>={floor}"
+            per_arm[f"{arm['kind']}:{arm['value']}"] = _search_total_count(q, fetch=fetch)
+            sleep(SEARCH_PAGE_SLEEP_S)
+        rungs.append({"min_stars": floor, "gross": sum(per_arm.values()),
+                      "per_arm": per_arm})
+    # The least aggressive rung that fits. Raising a floor never adds rows, so
+    # the ladder is monotonically non-increasing and the first fitting rung is
+    # the one that discards least. A rung yielding ZERO is not a fit: it
+    # satisfies the arithmetic and answers the wrong question, and recommending
+    # it would hand back a floor that sweeps nothing. When only such rungs fit,
+    # the arms are wrong for the budget and the caller is told so instead.
+    chosen = next((r for r in rungs if 0 < r["gross"] <= target), None)
+    return {"target": target, "rungs": rungs,
+            "recommended_min_stars": chosen["min_stars"] if chosen else None,
+            "recommended_gross": chosen["gross"] if chosen else None,
+            "unbounded_code_arms": [f"code:{a['value']}" for a in code_arms]}
+
+
+def _manifest(arm_reports, gross, records, partial=None, pushed_since=None,
+              min_stars=None):
     manifest = {
         "arms": arm_reports,
         "gross": gross,
         "union": len(records),
         "pushed_since": pushed_since,
+        "min_stars": min_stars,
     }
     if partial:
         tag, reason = partial
@@ -447,7 +538,7 @@ def _manifest(arm_reports, gross, records, partial=None, pushed_since=None):
     return manifest
 
 
-def sweep(arms, fetch=None, sleep=None, pushed_since=None):
+def sweep(arms, fetch=None, sleep=None, pushed_since=None, min_stars=None):
     """Walk every arm. Returns (records, manifest). Raises EmptyArm before
     any request when arms is empty, and lets an individual arm's EmptyArm
     propagate as a hard stop (no partial manifest -- there is nothing
@@ -469,13 +560,13 @@ def sweep(arms, fetch=None, sleep=None, pushed_since=None):
         tag = f"{arm['kind']}:{arm['value']}"
         try:
             items, info = sweep_arm(arm, fetch=fetch, sleep=sleep,
-                                    pushed_since=pushed_since)
+                                    pushed_since=pushed_since, min_stars=min_stars)
         except EmptyArm:
             raise
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}"
             manifest = _manifest(arm_reports, gross, records, partial=(tag, reason),
-                                 pushed_since=pushed_since)
+                                 pushed_since=pushed_since, min_stars=min_stars)
             raise SweepFailed(tag, reason, records, manifest)
 
         before = set(records)
@@ -494,9 +585,11 @@ def sweep(arms, fetch=None, sleep=None, pushed_since=None):
             "oversized_windows": info["oversized_windows"],
             "count_drift": info["count_drift"],
             "pushed_since_applied": info["pushed_since_applied"],
+            "min_stars_applied": info["min_stars_applied"],
         })
 
-    return records, _manifest(arm_reports, gross, records, pushed_since=pushed_since)
+    return records, _manifest(arm_reports, gross, records,
+                              pushed_since=pushed_since, min_stars=min_stars)
 
 
 # =========================================================================
@@ -530,6 +623,41 @@ def resolve_pushed_since(pushed_since, active_months, today=None):
     return None
 
 
+def cmd_budget(args):
+    arms = json.loads(open(args.arms, encoding="utf-8").read())
+    try:
+        pushed_since = resolve_pushed_since(args.pushed_since, args.active_months)
+    except ValueError as exc:
+        print(f"REFUSED: {exc}", file=sys.stderr)
+        return 2
+    if args.target < 1:
+        print("REFUSED: --target must be >= 1", file=sys.stderr)
+        return 2
+    res = probe_budget(arms, args.target, pushed_since=pushed_since)
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as fh:
+            json.dump(res, fh, ensure_ascii=False, indent=1)
+    print(f"target {res['target']} candidates"
+          + (f", pushed:>={pushed_since}" if pushed_since else ""))
+    print(" min-stars |    gross | (summed across arms, NOT deduped)")
+    for r in res["rungs"]:
+        mark = "  <- recommended" if r["min_stars"] == res["recommended_min_stars"] else ""
+        print(f"  {r['min_stars']:8d} | {r['gross']:8d} |{mark}")
+    if res["recommended_min_stars"] is None:
+        print("\nno rung reaches the target. The arms are too broad for this "
+              "budget: narrow them rather than inventing a higher floor, since "
+              "a floor past the top rung keeps only the few most-starred repos "
+              "in the field and discards the rest of the want.", file=sys.stderr)
+        return 1
+    print(f"\n--min-stars {res['recommended_min_stars']} "
+          f"(gross {res['recommended_gross']}; the deduped union lands lower, "
+          "about 13 per cent on the one run measured)")
+    if res["unbounded_code_arms"]:
+        print("code arms take no stars: qualifier and stay unbounded: "
+              + ", ".join(res["unbounded_code_arms"]))
+    return 0
+
+
 def cmd_run(args):
     arms = json.loads(open(args.arms, encoding="utf-8").read())
     try:
@@ -537,8 +665,12 @@ def cmd_run(args):
     except ValueError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
+    if args.min_stars is not None and args.min_stars < 0:
+        print("REFUSED: --min-stars must be >= 0", file=sys.stderr)
+        return 2
     try:
-        records, manifest = sweep(arms, pushed_since=pushed_since)
+        records, manifest = sweep(arms, pushed_since=pushed_since,
+                                  min_stars=args.min_stars)
     except EmptyArm as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
@@ -553,13 +685,17 @@ def cmd_run(args):
     _write_sweep(args.out, args.manifest, records, manifest)
     if pushed_since:
         print(f"recency bound: pushed:>={pushed_since} on every repo-search arm")
+    if args.min_stars:
+        print(f"budget bound: stars:>={args.min_stars} on every repo-search arm "
+              "-- a reading-budget cut, not a quality or scam judgment")
     for a in manifest["arms"]:
         flags = ""
         if a["oversized_windows"]:
             flags += " OVERSIZED"
         if a["count_drift"]:
             flags += " COUNT_DRIFT"
-        if pushed_since and not a.get("pushed_since_applied"):
+        if ((pushed_since and not a.get("pushed_since_applied"))
+                or (args.min_stars and not a.get("min_stars_applied"))):
             flags += " UNBOUNDED(code-arm)"
         print(f"{a['tag']:<32} total={a['total']:<6} unique={a['unique']:<6} "
               f"split={a['split']} watermark={a['watermark'][:10]}{flags}")
@@ -574,12 +710,29 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     r = sub.add_parser("run", help="walk approved arms to exhaustion")
+    b = sub.add_parser("budget", help="pick --min-stars from a reading budget")
+    b.set_defaults(fn=cmd_budget)
+    b.add_argument("--arms", required=True)
+    b.add_argument("--target", type=int, required=True,
+                   help="how many candidates can actually be read deeply")
+    b.add_argument("--out", default=None)
+    b.add_argument("--pushed-since", default=None, dest="pushed_since")
+    b.add_argument("--active-months", type=int, default=None, dest="active_months")
+
     r.add_argument("--arms", required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--manifest", required=True)
     r.add_argument("--pushed-since", default=None, dest="pushed_since",
                    help="recency bound: add pushed:>=DATE (ISO) to every "
                         "repo-search arm; code arms are unaffected and flagged")
+    r.add_argument("--min-stars", type=int, default=None, dest="min_stars",
+                   help="stars:>=N on every repo-search arm. A READING-BUDGET "
+                        "bound: it says how many candidates can be judged "
+                        "deeply, never that a repo below it is bad. No default "
+                        "-- a silent one would bake a guess into every run. "
+                        "Recorded in the manifest and surfaced in the report "
+                        "header, like the recency bound. Code arms cannot take "
+                        "it and are flagged UNBOUNDED(code-arm).")
     r.add_argument("--active-months", type=int, default=None, dest="active_months",
                    help="same bound, spelled as a rolling window: today minus "
                         "N*30 days (mutually exclusive with --pushed-since)")

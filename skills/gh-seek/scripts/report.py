@@ -200,6 +200,18 @@ def build_report(query, recs, vetted, manifest=None, parents=None, screen=None,
             "repos not pushed since that date are out of scope by owner "
             "ruling, never fetched, so their absence is a bound, not a "
             "completeness failure (code arms, if any, ran unbounded)")
+    ms = (manifest or {}).get("min_stars")
+    if ms:
+        manifest_notes.append(
+            f"budget bound: every repo-search arm carried stars:>={ms} -- this "
+            "is a statement about how many candidates can be read deeply, NOT "
+            "a claim that a repo below it is worse. Repos under the floor were "
+            "never fetched and do not appear below, not even as drops, so this "
+            "report's population is bounded rather than incomplete. Measured "
+            "cost of the bound: on the two past sweeps carrying known-adopted "
+            "repos, cutting to roughly 30 candidates kept 0 of 13 and 2 of 7 "
+            "of the repos whose mechanisms were actually taken (code arms, if "
+            "any, ran unbounded)")
     for entry in (manifest or {}).get("arms", []):
         flags = []
         if entry.get("count_drift"):
