@@ -1,4 +1,0 @@
-interface:
-  display_name: "Teardown"
-  short_description: "Capture and audit cross-project failure patterns"
-  default_prompt: "Use $teardown to analyze this code against my failure-pattern dictionary."

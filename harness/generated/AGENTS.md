@@ -68,7 +68,7 @@ All under agent-harness `harness/global/reference/`:
 - Visual/UI design across surfaces (Artifacts, pages, dashboards): `visual-design.md`.
 - ASCII structure blocks at the head of design, plan, and logic docs: `ascii-structure.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
-- Maintenance-skill dispatch (rika-chan, teardown): `maintenance-dispatch.md`.
+- Maintenance-skill dispatch (rika-chan): `maintenance-dispatch.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.
 - Parallel sessions editing `~/.claude` as one shared tree: `parallel-claude-sessions.md`.
 

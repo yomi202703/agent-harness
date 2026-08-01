@@ -90,10 +90,6 @@ targets = ["claude", "codex"]
 source = "packages/personal-ops-skill/skills/self-model"
 targets = ["claude", "codex"]
 
-[skills.teardown]
-source = "skills/teardown"
-targets = ["claude", "codex"]
-
 [skills.veins]
 source = "skills/veins"
 targets = ["claude", "codex"]
