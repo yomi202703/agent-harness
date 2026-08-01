@@ -420,7 +420,7 @@ are different tasks.
   Measured on the house register: `--bg` #e9ebee against `--card` #f8f9fb is 1.13:1, and
   `--line` #ccd2da against `--card` is 1.44:1. In the explainer template, `.node` and `.sheet`
   both paint `background: var(--card)`, so fill separation is 1.00:1 and the edge is carried by
-  `--line` alone. `skills/hallmark/references/color.md` already requires 3:1 for UI component
+  `--line` alone. `design/slop-test.md` gate 59 carries the 3:1 requirement for UI component
   boundaries, and the slop-test list covered text-against-background exhaustively without ever
   asking whether a surface can be told from the surface under it. -> Replace with a fill or a
   hairline that clears 3:1 against the surface beneath (either channel is enough when both are

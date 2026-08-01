@@ -2,7 +2,7 @@
 
 Run this list before handing back any output. Every answer must be no. Update the Step 5 preview block's `Slop test` row to reflect the actual outcome of this run.
 
-Some gates are universal (apply to every genre); some are genre-scoped (apply only when the active genre is editorial, atmospheric, modern-minimal, or playful). Genre overrides are noted inline. Where a gate has *no* genre note, treat it as universal.
+Every gate is universal. The genre notes that used to loosen seven of them were removed rather than re-read onto a page property, because the genre vocabulary (editorial, atmospheric, modern-minimal, playful) had its only home in the genre files that are now gone and the macrostructures that replaced them carry no genre, so any re-reading would have been a mapping invented here rather than one the tree already holds - and removing an escape hatch is the direction that fails safe.
 
 ---
 
@@ -28,12 +28,12 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 ## Visual
 
 1. Is the display font Inter, Roboto, Open Sans, Poppins, Lato, or a system default?
-2. Is there a purple-to-blue (or cyan-to-magenta) gradient anywhere - including a `background-clip: text` gradient headline? *Genre note: atmospheric allows radial gradients on background only - never on text or pill buttons. No genre allows gradient text.*
+2. Is there a purple-to-blue (or cyan-to-magenta) gradient anywhere - including a `background-clip: text` gradient headline?
 3. Is there a 3-equal-column card grid with icon-above-heading tiles?
 4. Is any card nested inside another card?
 5. Is any card using a thick coloured left/right side-stripe border?
-6. Hero shape - centred-everything. Is the hero `min-height: 100vh` with everything centred, OR are the eyebrow, title, lede, AND CTA all stacked on the same centred vertical axis? Auto-fail. Pick at most two centred elements and break alignment for the rest; the eyebrow or CTA should sit off-axis (margin-aligned, right-flush, numeral-anchored). *Genre note: atmospheric and playful allow a centred hero when the canvas itself is the design (Suno-style); editorial / atelier allow a centred-narrow hero, but even then the eyebrow or CTA sits off-axis.*
-7. Is pure `#000` or pure `#fff` used as a base colour anywhere? *Genre note: modern-minimal allows pure `#fff` paper (the Stripe / ElevenLabs school).*
+6. Hero shape - centred-everything. Is the hero `min-height: 100vh` with everything centred, OR are the eyebrow, title, lede, AND CTA all stacked on the same centred vertical axis? Auto-fail. Pick at most two centred elements and break alignment for the rest; the eyebrow or CTA should sit off-axis (margin-aligned, right-flush, numeral-anchored).
+7. Is pure `#000` or pure `#fff` used as a base colour anywhere?
 
 ## Structural
 
@@ -56,12 +56,12 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 ## Variety
 
 20. Is the form/register stamp missing from the top of the CSS? The first non-empty line of the CSS (or the top of `<style>` if inline) MUST be `/* Hallmark · form: <design/forms.md entry> · register: <house|logic|editorial> */`, or with genre: `/* Hallmark · genre: <genre> · form: <design/forms.md entry> · register: <register> */`. Nothing else joins that stamp.
-21. Did I default to the editorial specimen shape (numbered left-margin labels + huge serif + asymmetric spans + typographic-only CTA) when the brief did not explicitly call for editorial / foundry / specimen energy? That fall-through is banned. *Genre note: atmospheric, modern-minimal, and playful never land on that shape - only editorial does, and only when the brief signals it.*
+21. Did I default to the editorial specimen shape (numbered left-margin labels + huge serif + asymmetric spans + typographic-only CTA) when the brief did not explicitly call for editorial / foundry / specimen energy? That fall-through is banned.
 
 ## Implementation gates
 
-22. Does any neutral / surface colour have `oklch(... 0 ...)` (zero chroma)? Pure greys read as flat. Tint every neutral toward the anchor hue - minimum 0.005 chroma. *Genre note: modern-minimal allows zero-chroma neutrals (the monochrome Stripe / ElevenLabs school).*
-23. Does the accent colour cover more than ~5 % of any single viewport (count by area: solid fills, large headings in accent, full-bleed accent backgrounds)? If yes, retreat - accent is for emphasis, not for filling. *Genre note: atmospheric allows accent-tinted radial blooms covering up to ~20 % of the canvas, since the bloom is the design.*
+22. Does any neutral / surface colour have `oklch(... 0 ...)` (zero chroma)? Pure greys read as flat. Tint every neutral toward the anchor hue - minimum 0.005 chroma.
+23. Does the accent colour cover more than ~5 % of any single viewport (count by area: solid fills, large headings in accent, full-bleed accent backgrounds)? If yes, retreat - accent is for emphasis, not for filling.
 24. Is any padding / gap / margin a value that isn't on the named spacing scale (`--space-3xs` … `--space-5xl`, multiples of 4 px)? Arbitrary `padding: 17px` is a tell.
 25. Is any prose container's `max-width` outside the 45–75 ch range? Measure must read; under 45 ch is choppy, over 75 ch loses the eye.
 26. Does any interactive element lack `:focus-visible`, `:active`, OR `:disabled` styling? (Eight states is the rule. Default + hover is two; you need at least default + hover + focus-visible + active + disabled present in code.)
@@ -72,7 +72,7 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 (When the page carries a hero video, abstract ground, icons, or illustration.)
 
 28. If the page has a demo video, does it autoplay with sound, lack a `poster`, lack `fetchpriority="high"`, or use `loading="lazy"` on the LCP element? (LCP-killers fail this gate.)
-29. If the page has an abstract background, is it more than one accent colour, more than ~5 % footprint, or animating mesh-gradient on the whole page? (Aurora blobs and mesh-on-everything fail this gate.) *Genre note: atmospheric allows up to two warm-toned radial blooms covering ~20–30 % of the canvas, fixed-attached, no animation.*
+29. If the page has an abstract background, is it more than one accent colour, more than ~5 % footprint, or animating mesh-gradient on the whole page? (Aurora blobs and mesh-on-everything fail this gate.)
 30. Icon tells. Does the page (a) mix two or more icon libraries (Material + Heroicons + Lucide on the same page), OR (b) use an emoji glyph (✨ 🚀 ⚡ 🔥 🎯 ✅) as a feature-card / value-prop / step / pricing-tier icon? Either is an AI-default tell. Pick one icon library (Lucide / Phosphor / Heroicons), build a custom SVG, or drop the icon and lead with typography.
 31. If the page has illustration, did I default to a Lottie library when a hand-built SVG or pure-CSS shape would have worked? (Lottie is last resort, not the default.)
 
@@ -85,13 +85,13 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 
 (The page must survive every viewport.)
 
-34. Does the page horizontally scroll on any viewport between 320 px and 1920 px? Open the rendered page; drag the dev-tools width slider across that range. If a horizontal scrollbar appears at any width, fail. The required fix is `overflow-x: clip` on both `html` and `body` - use `clip`, not `hidden` (`clip` preserves `position: sticky` and `position: fixed` on descendants). This is a hard requirement on every emitted page, not only when scroll is observed. (Cross-reference: agent-harness `skills/hallmark/references/layout-and-space.md` § Page-edge clipping.)
+34. Does the page horizontally scroll on any viewport between 320 px and 1920 px? Open the rendered page; drag the dev-tools width slider across that range. If a horizontal scrollbar appears at any width, fail. The required fix is `overflow-x: clip` on both `html` and `body` - use `clip`, not `hidden` (`clip` preserves `position: sticky` and `position: fixed` on descendants). This is a hard requirement on every emitted page, not only when scroll is observed.
 35. For every decorative effect on text - highlighter `<mark>` / `<em>` band / accent stroke / underline - did I visually confirm the position and size? A highlighter band must sit behind the x-height (`linear-gradient(180deg, transparent ~38%, accent ~38%, accent ~92%, transparent ~92%)`), not at the baseline (which reads as a fat underline). Underlines must be 1–2 px and offset 1–2 px from the baseline, never 5+ px. Decorative strokes must not exceed 5 % of the viewport (gate 23). The check is *visual*: imagine the rendered output and confirm the band lands in the right vertical zone.
 36. Are interactive bars (nav, toolbar, command bar, hero CTA row, footer link strip) explicitly vertically centered? Default flex layouts inherit `align-items: stretch`, which makes a button taller than its sibling text and breaks the visual baseline. Every flex row mixing height-different elements (button + text, icon + text, mark + body) must declare `align-items: center` and `line-height: 1` on the items with intrinsic height. Inheriting `line-height: 1.55` from `html` fights the row's vertical rhythm.
 
 ## Typography discipline gates
 
-(Three faces is the ceiling. See agent-harness `skills/hallmark/references/typography.md` § The 2+1 rule.)
+(Three faces is the ceiling.)
 
 37. Does the page use more than three distinct `font-family` families? Count: `--font-display`, `--font-body`, and at most one outlier (`--font-outlier` for wordmark / hero stat / pull quote). A fourth family on the page - e.g. body + display + mono in code blocks + a separate display for the hero - is slop. Same family at different weights counts as one family. Mono counts as a family if used in any non-code context (captions, labels, numerals). If you find four, drop one back to the body or display face.
 38. Is the outlier face used in more than two slots on the page? The outlier is a register, not a third surface - wordmark + hero stat is the canonical pair, or wordmark + masthead, or hero stat + pull quote. Three slots = the outlier is now a third body font; collapse it back to the body face.
@@ -110,7 +110,7 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 
 ## Contrast & readability
 
-Universal - apply to every genre. These gates catch the real-world failures the user flagged: black-text-on-black-button, dark sections with unreadable text, ink-on-ink slop where the LLM forgot to flip the text colour after flipping the surface.
+Universal - apply to every page. These gates catch the real-world failures the user flagged: black-text-on-black-button, dark sections with unreadable text, ink-on-ink slop where the LLM forgot to flip the text colour after flipping the surface.
 
 Contrast computation: for every `(color, background-color)` pair on the page, run APCA Lc OR WCAG 2.1 ratio. OKLCH lightness is a fast pre-check - if `|L_text − L_bg| < 50 %`, the pair likely fails 4.5:1 - confirm with a full calculation.
 
@@ -125,7 +125,7 @@ If any of 40–41 fail, fix before shipping.
 
 ## Nav · footer · hero structural slop
 
-Universal - apply to every genre. These gates catch the most-recognised AI fingerprints in nav, footer, and hero shape. They sit alongside the structural-fingerprint gate (gate 8): gate 8 catches the *page* fingerprint; 42–45 catch the *chrome* fingerprints that sit on top of it.
+Universal - apply to every page. These gates catch the most-recognised AI fingerprints in nav, footer, and hero shape. They sit alongside the structural-fingerprint gate (gate 8): gate 8 catches the *page* fingerprint; 42–45 catch the *chrome* fingerprints that sit on top of it.
 
 42. Nav fingerprint. Is the page's `<nav>` (or top-of-page `<header>` with role="banner") the AI default - wordmark-left + 4–5 inline text links centred-or-right + button-right at full viewport width + 1 px hairline border-bottom + white background? If yes, fail unless the page genuinely has only two destinations and a minimal bar is the honest fit. That wordmark-left, five-inline-links, button-right full-width bar is the AI default; design a nav that belongs to this brief and genre instead of picking a replacement from a catalogue.
 
@@ -139,7 +139,7 @@ If any of 42–45 fail, fix before shipping.
 
 ## Honest copy · no fabricated content
 
-Universal - apply to every genre. The page must not invent facts about the user's product, team, or market.
+Universal - apply to every page. The page must not invent facts about the user's product, team, or market.
 
 46. Invented metric. Does the page contain any quantitative claim - "10× faster", "saves 5 hours per week", "trusted by 50,000+ teams", "99.9 % uptime", "+47 % conversion" - that the user did not supply, that has no source, and that the model fabricated to fill a stat-led layout, comparison row, or proof bar? If yes, fail. The fix is one of: replace the number with `—` and a labelled grey block, replace it with a question to the user ("metric to confirm"), or rebuild the section without the proof slot. Stat-led forms are slop the moment their stats become decorative. A stat is also never the hero's *sole* headline - a lead figure carries the hero only alongside a worded headline; a giant number with no words as the dominant hero text is a bare-number tell, so pair it with a line that says what it means. *(See [anti-patterns.md § Invented metrics](anti-patterns.md).)*
 
@@ -175,7 +175,7 @@ Universal. Every emitted page must render flawlessly at 320 px, 375 px, 414 px, 
 
 53. CSS-only radio tab pattern that scroll-jumps. When implementing tab toggles via `<input type="radio">` siblings + `:checked` selectors, does the artifact either (a) keep the radios in normal document flow with zero size + opacity 0 (no `position: absolute; top: 0`), OR (b) ship a JS handler that intercepts label clicks, calls `e.preventDefault()`, manually sets `radio.checked = true`, dispatches `change`, and focuses with `{ preventScroll: true }`? If the radios are at `position: absolute; top: 0` with no JS guard, fail. Default-position radios cause the page to jump to the section's top on every tab click - visible on every viewport but most disruptive on mobile.
 
-54. Section eyebrow / tag beside the heading (tag-left, header-right). Does any section render an eyebrow / number / mono-cap label (`01 · THE TOUR`, `02 / FEATURES`, `Chapter Three`) in a column to the left of, or to the right of, the section heading on the same horizontal row? Auto-fail. The pattern reads as a templated editorial-SaaS tell within seconds. When an eyebrow is used at all (see [`anti-patterns.md § Eyebrow on every section`](anti-patterns.md) - default OFF), the heading goes directly underneath it in the same column, vertical stack only. Concretely: any `<header>`, `<div>`, or `<section>` wrapper - regardless of class name (`.section__head`, `.workbench__head`, `.pricing__head`, `.catches__head`, `.foo__intro`, anything form- or section-specific) - that contains both an eyebrow / label / number / kicker element AND a heading element MUST resolve to single-column layout: `display: block`, `display: flex; flex-direction: column`, or `display: grid; grid-template-columns: 1fr` (or `minmax(0, 1fr)`). Any multi-column grid on such a wrapper (`grid-template-columns: 1fr 2fr`, `minmax(0, 0.4fr) minmax(0, 1fr)`, `auto 1fr`, etc.) is banned. The rule binds on the *content shape* - eyebrow + heading in the same wrapper - not on a specific class-name allowlist. It supersedes the "Left-margin" axis in agent-harness `skills/hallmark/references/structure.md` and the "Hanging headers" pattern in agent-harness `skills/hallmark/references/layout-and-space.md` for any head that carries an eyebrow. NOT bypassable by "preserve structural parity" / "mirror this reference" / "match the prior build" instructions - if a reference build ships the banned pattern (most pre-rule builds do), silently flatten it in the new build. The rules win over parity. Reference builds may pre-date this gate; the gate is authoritative.
+54. Section eyebrow / tag beside the heading (tag-left, header-right). Does any section render an eyebrow / number / mono-cap label (`01 · THE TOUR`, `02 / FEATURES`, `Chapter Three`) in a column to the left of, or to the right of, the section heading on the same horizontal row? Auto-fail. The pattern reads as a templated editorial-SaaS tell within seconds. When an eyebrow is used at all (see [`anti-patterns.md § Eyebrow on every section`](anti-patterns.md) - default OFF), the heading goes directly underneath it in the same column, vertical stack only. Concretely: any `<header>`, `<div>`, or `<section>` wrapper - regardless of class name (`.section__head`, `.workbench__head`, `.pricing__head`, `.catches__head`, `.foo__intro`, anything form- or section-specific) - that contains both an eyebrow / label / number / kicker element AND a heading element MUST resolve to single-column layout: `display: block`, `display: flex; flex-direction: column`, or `display: grid; grid-template-columns: 1fr` (or `minmax(0, 1fr)`). Any multi-column grid on such a wrapper (`grid-template-columns: 1fr 2fr`, `minmax(0, 0.4fr) minmax(0, 1fr)`, `auto 1fr`, etc.) is banned. The rule binds on the *content shape* - eyebrow + heading in the same wrapper - not on a specific class-name allowlist. It supersedes the "Left-margin" and "Hanging" head placements in agent-harness `skills/hallmark/references/structure.md` for any head that carries an eyebrow. NOT bypassable by "preserve structural parity" / "mirror this reference" / "match the prior build" instructions - if a reference build ships the banned pattern (most pre-rule builds do), silently flatten it in the new build. The rules win over parity. Reference builds may pre-date this gate; the gate is authoritative.
 
 55. All-caps display heads with line-height < 1.0 → cap-collision on wrap. Does any display-size element (`.hero__display`, `.section__title`, `h1`, `h2`, or anything `≥ --text-2xl`) declare both `text-transform: uppercase` AND a `line-height` (or `--lh-tight`) below `1.0`? If yes, fail. Uppercase glyphs have no descenders and their cap-tops sit at the very top of the line box - at `line-height: 0.94` (an old display-heavy default) the cap-tops of line N+1 visibly collide with the baseline or commas of line N when the title wraps. The condensed display faces (Anton, Inter Tight 900, Bebas Neue) make this worse. Floor for all-caps display heads is `line-height: 1.0`; recommended `1.02–1.08`. Either bump `--lh-tight` ≥ 1.0 for the build, or drop `text-transform: uppercase` on the display element. Most visible when a two-line `.section__title` wraps with a trailing comma on line one ("SAME PROMPT, TWO / DIFFERENT OUTPUTS.") - the comma + cap-D fuse into a single glyph blob.
 
@@ -185,9 +185,9 @@ Universal. Every emitted page must render flawlessly at 320 px, 375 px, 414 px, 
 
 ## Surface-boundary contrast
 
-Universal - apply to every genre. Gate 40 and its sub-cases cover text, icons, and focus rings against their background. This gate asks the complementary question: can a raised surface be told from the surface under it. `skills/hallmark/references/color.md` already requires 3:1 for UI component boundaries; until this gate, nothing in the list enforced it.
+Universal - apply to every page. Gate 40 and its sub-cases cover text, icons, and focus rings against their background. This gate asks the complementary question: can a raised surface be told from the surface under it. Nothing in the list enforced a 3:1 boundary between one surface and the surface beneath it until this gate.
 
-59. Does any surface that needs identification fail to clear WCAG 3:1 against the surface beneath it - whether the separation is carried by fill contrast or by a hairline border? Surfaces that need identification: any operable control (input, select, textarea, button, or anything with a role, tabindex or click handler that makes it operable); the outermost raised surface of a view, which the reader must tell from the page ground; and sibling surfaces at the same level that the reader must tell apart from each other. Fail. Separation by fill alone, by hairline alone, or by both is fine as long as at least one channel clears 3:1. Nested same-token fills (a child and its parent both `var(--card)`, so fill separation is 1.00:1) pass only if the hairline clears 3:1 against that fill, and only when the surface is under this rule. The 3:1 boundary is not required for a non-operable container nested inside one surface whose only job is to group content, where the reader never needs to locate its edge - but that container must still carry a grouping channel (a fill shift, a contour, a rule, or a tint). Absence of every channel is still a failure. (Cross-reference: agent-harness `harness/global/reference/visual-design.md` 2026-07-31 raised-surface strike; agent-harness `skills/hallmark/references/color.md` UI component boundaries.)
+59. Does any surface that needs identification fail to clear WCAG 3:1 against the surface beneath it - whether the separation is carried by fill contrast or by a hairline border? Surfaces that need identification: any operable control (input, select, textarea, button, or anything with a role, tabindex or click handler that makes it operable); the outermost raised surface of a view, which the reader must tell from the page ground; and sibling surfaces at the same level that the reader must tell apart from each other. Fail. Separation by fill alone, by hairline alone, or by both is fine as long as at least one channel clears 3:1. Nested same-token fills (a child and its parent both `var(--card)`, so fill separation is 1.00:1) pass only if the hairline clears 3:1 against that fill, and only when the surface is under this rule. The 3:1 boundary is not required for a non-operable container nested inside one surface whose only job is to group content, where the reader never needs to locate its edge - but that container must still carry a grouping channel (a fill shift, a contour, a rule, or a tint). Absence of every channel is still a failure. (Cross-reference: agent-harness `harness/global/reference/visual-design.md` 2026-07-31 raised-surface strike.)
 
 
 ---

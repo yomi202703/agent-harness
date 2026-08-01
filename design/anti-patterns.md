@@ -18,7 +18,7 @@ Fix. Pick a single anchor hue. One accent. No gradient backgrounds on heroes. If
 
 Inter (or Roboto, or Open Sans) used as both display and body, with no pairing face. A one-font page is a template page.
 
-Fix. Pair a distinctive display face with a refined body face. See agent-harness `skills/hallmark/references/typography.md`.
+Fix. Pair a distinctive display face with a refined body face.
 
 ### The 3-column feature grid
 
@@ -54,7 +54,7 @@ Fix. Let the hero be the height of its content. Bias left or right. Put more tha
 
 `#000000` background or `#ffffff` surface. Both read as flat and synthetic.
 
-Fix. Tint toward your anchor hue. See agent-harness `skills/hallmark/references/color.md`.
+Fix. Tint toward your anchor hue.
 
 ### Default-attractor sameness
 
@@ -128,7 +128,7 @@ Fix. `fetchpriority="high"` and `preload="metadata"` on the LCP element. Lazy-lo
 
 Buttons that bounce in, icons that wobble on hover. These easings were trendy a decade ago.
 
-Fix. Exponential ease-out. See agent-harness `skills/hallmark/references/motion.md`.
+Fix. Exponential ease-out.
 
 ### Centred everything
 
@@ -284,7 +284,7 @@ Fix. Pick one signal per element. A 1px translate, or a colour shift, or an unde
 
 `cubic-bezier(0.34, 1.56, 0.64, 1)` and friends on buttons, modals, tooltips. Tasteless throwback.
 
-Fix. Reserve overshoots for genuine physical interactions (drag-and-drop release). For UI state, use `--ease-out` from `motion.md`.
+Fix. Reserve overshoots for genuine physical interactions (drag-and-drop release). For UI state, use `--ease-out`.
 
 ### Animated hover gradients
 
@@ -384,7 +384,7 @@ Fix. Name the thing concretely. If it's a demo, use a domain-specific placeholde
 
 Arbitrary large z-values.
 
-Fix. Use the six-level named scale. See agent-harness `skills/hallmark/references/layout-and-space.md`.
+Fix. Use the six-level named scale.
 
 ### Every section padded the same
 
