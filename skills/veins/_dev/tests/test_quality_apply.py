@@ -15,6 +15,29 @@ def test_normalize_sets_tier():
     })
     assert out["tier"] == "core"
 
+
+def test_normalize_lowercases_origin_and_density():
+    """Capitalized judge output must not trip SQLite CHECK on channel_quality."""
+    out = qa.normalize_verdict({
+        "channel_id": "UC1",
+        "origin": "Primary",
+        "mechanism_density": "High",
+        "has_transcript": True,
+    })
+    assert out["origin"] == "primary"
+    assert out["mechanism_density"] == "high"
+    assert out["tier"] == "core"
+
+    out2 = qa.normalize_verdict({
+        "channel_id": "UC2",
+        "origin": "  CURATION  ",
+        "mechanism_density": " Mid ",
+        "has_transcript": True,
+    })
+    assert out2["origin"] == "curation"
+    assert out2["mechanism_density"] == "mid"
+    assert out2["tier"] == "noise"
+
 def test_apply_writes_quality_not_status(tmp_path):
     db_path = tmp_path / "v.db"
     # point db module at temp by monkeypatching DB_PATH if needed:

@@ -135,6 +135,28 @@ def list_roster_targets(conn) -> list[dict]:
     return out
 
 
+def list_roster_no_rep_video(conn) -> list[dict]:
+    """Roster channels missing representative_video_id.
+
+    Each item: {channel_id, name, handle, video_id: None}.
+    """
+    out: list[dict] = []
+    for cid, row in db.channels_with_status(conn, "roster").items():
+        d = dict(row)
+        vid = d.get("representative_video_id")
+        if vid:
+            continue
+        out.append(
+            {
+                "channel_id": cid,
+                "name": d.get("name"),
+                "handle": d.get("handle"),
+                "video_id": None,
+            }
+        )
+    return out
+
+
 def build_batches(
     targets: list[dict], *, batch_size: int = DEFAULT_BATCH_SIZE
 ) -> list[list[dict]]:
@@ -216,6 +238,7 @@ def prepare_quality_run(
         db.init_db(conn)
     try:
         targets = list_roster_targets(conn)
+        no_rep = list_roster_no_rep_video(conn)
     finally:
         if own_conn:
             conn.close()
@@ -243,7 +266,7 @@ def prepare_quality_run(
             item["has_transcript"] = False
             no_tx.append(item)
 
-    # auto stub verdicts for apply without LLM
+    # auto stub verdicts for apply without LLM (no-transcript channels)
     stubs = [
         {
             "channel_id": t["channel_id"],
@@ -258,6 +281,24 @@ def prepare_quality_run(
     auto_path = out / "auto-no-tx.json"
     auto_path.write_text(
         json.dumps(stubs, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # apply-ready stubs for roster rows with no representative_video_id
+    no_rep_stubs = [
+        {
+            "channel_id": t["channel_id"],
+            "origin": "unclear",
+            "origin_why": "no representative_video_id at quality prep",
+            "mechanism_density": "low",
+            "evidence_video_id": None,
+            "has_transcript": False,
+        }
+        for t in no_rep
+    ]
+    skipped_path = out / "skipped-no-rep-video.json"
+    skipped_path.write_text(
+        json.dumps(no_rep_stubs, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
 
@@ -282,6 +323,7 @@ def prepare_quality_run(
         "targets": len(targets),
         "with_transcript": len(with_tx),
         "no_transcript": len(no_tx),
+        "no_rep_video": len(no_rep),
         "batches": len(batches),
         "out_dir": str(out),
     }
@@ -295,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--out-dir",
         required=True,
-        help="output directory (batches/, auto-no-tx.json, verdicts/)",
+        help="output directory (batches/, auto-no-tx.json, skipped-no-rep-video.json, verdicts/)",
     )
     ap.add_argument(
         "--run-id",

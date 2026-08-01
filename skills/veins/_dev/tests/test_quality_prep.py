@@ -130,9 +130,13 @@ def test_list_roster_targets(tmp_path):
     )
     conn.commit()
     targets = qp.list_roster_targets(conn)
+    no_rep = qp.list_roster_no_rep_video(conn)
     conn.close()
     assert targets == [
         {"channel_id": "UC1", "name": "One", "handle": "@one", "video_id": "v1"}
+    ]
+    assert no_rep == [
+        {"channel_id": "UC3", "name": "Three", "handle": None, "video_id": None}
     ]
 
 
@@ -214,3 +218,57 @@ def test_cli_writes_batches_and_auto_no_tx(tmp_path):
     assert stubs[0]["mechanism_density"] == "low"
     assert stubs[0]["has_transcript"] is False
     assert stubs[0]["evidence_video_id"] == "vid2"
+
+
+def test_prepare_writes_skipped_no_rep_video_stubs(tmp_path):
+    """Roster rows without representative_video_id get apply-ready stubs."""
+    db_path = tmp_path / "v.db"
+    conn = db.connect(str(db_path))
+    db.init_db(conn)
+    conn.execute(
+        "INSERT INTO channels(channel_id,name,handle,status,representative_video_id) "
+        "VALUES ('UC1','One','@one','roster','vid1')"
+    )
+    conn.execute(
+        "INSERT INTO channels(channel_id,name,handle,status,representative_video_id) "
+        "VALUES ('UC_norep','NoRep',NULL,'roster',NULL)"
+    )
+    conn.execute(
+        "INSERT INTO channels(channel_id,name,handle,status,representative_video_id) "
+        "VALUES ('UC_cand','Cand',NULL,'candidate',NULL)"
+    )
+    conn.commit()
+    conn.close()
+
+    lib = tmp_path / "veins-lib"
+    camp = lib / "campaign" / "runA" / "wave-001" / "transcripts"
+    camp.mkdir(parents=True)
+    (camp / "tx-UC1.txt").write_text("ok", encoding="utf-8")
+
+    out = tmp_path / "out"
+    stats = qp.prepare_quality_run(
+        out,
+        db_path=str(db_path),
+        lib_root=lib,
+        run_id="runA",
+    )
+    assert stats["no_rep_video"] == 1
+    assert stats["with_transcript"] == 1
+    assert stats["targets"] == 1
+
+    skipped = out / "skipped-no-rep-video.json"
+    assert skipped.is_file()
+    stubs = json.loads(skipped.read_text(encoding="utf-8"))
+    assert len(stubs) == 1
+    assert stubs[0]["channel_id"] == "UC_norep"
+    assert stubs[0]["origin"] == "unclear"
+    assert stubs[0]["mechanism_density"] == "low"
+    assert stubs[0]["has_transcript"] is False
+    assert stubs[0]["evidence_video_id"] is None
+
+    # apply-ready: normalize + apply should land as watch without error
+    stats_apply = __import__("quality_apply").apply_quality_verdicts(
+        skipped, judge_model="prep-stub", db_path=str(db_path)
+    )
+    assert stats_apply["watch"] == 1
+    assert stats_apply["errors"] == 0

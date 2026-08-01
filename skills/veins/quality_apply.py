@@ -13,10 +13,14 @@ from quality_lib import map_tier
 
 
 def normalize_verdict(item: dict) -> dict:
-    """Fill defaults and compute tier from origin/density/has_transcript."""
+    """Fill defaults and compute tier from origin/density/has_transcript.
+
+    origin and mechanism_density are strip()+lower() so SQLite CHECK never
+    fails on capitalized judge output (e.g. "Primary").
+    """
     has_tx = bool(item.get("has_transcript", True))
-    origin = item.get("origin") or "unclear"
-    dens = item.get("mechanism_density") or "low"
+    origin = str(item.get("origin") or "unclear").strip().lower() or "unclear"
+    dens = str(item.get("mechanism_density") or "low").strip().lower() or "low"
     tier = map_tier(origin, dens, has_transcript=has_tx)
     return {
         **item,

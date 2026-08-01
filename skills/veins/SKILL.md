@@ -105,12 +105,16 @@ Separate from audition status and from the roster campaign. Quality never writes
 `channels.status` (no reject from this path). Rubric: `_dev/quality-rubric.md`.
 Operator runbook for a full roster pass: `_dev/quality-runbook.md`.
 
-- Quality tier pipeline: `quality_prep` → external judge batches → `quality_apply`
+- Quality tier pipeline: `quality_prep` → apply stubs (`auto-no-tx.json` +
+  `skipped-no-rep-video.json`) → external judge batches → `quality_apply`
   → `channel_quality.tier` in {core, watch, noise}. Status stays unchanged.
 - Prep is LLM-zero: resolves representative-video transcripts, writes
-  `batches/batch-*.json` + matching `batch-*.prompt.md`, and stubs no-transcript
-  rows. Judge is external (grok batches per prompt); apply is the single writer
-  into `channel_quality`.
+  `batches/batch-*.json` + matching `batch-*.prompt.md`, stubs no-transcript
+  rows into `auto-no-tx.json`, and stubs no-rep-video roster rows into
+  `skipped-no-rep-video.json`. Apply those stubs before or with judged verdicts
+  so every no-tx / no-rep channel gets a quality row (stubs do not overlap
+  judged channel_ids). Judge is external (grok batches per prompt); apply is
+  the single writer into `channel_quality`.
 - Daily pick: `python3 daily_pick.py [--n 3]` ranks uningested / unshown videos
   from core-tier channels and writes `~/.claude/veins-lib/daily/YYYY-MM-DD.md`
   (plus `.json` and a watermark). Not part of the weekly heartbeat; run on demand
@@ -120,9 +124,12 @@ Quick path (full steps in the runbook):
 
 ```
 cd skills/veins
-python3 quality_prep.py --out-dir ~/.claude/veins-lib/quality/run-YYYYMMDD
+DIR=~/.claude/veins-lib/quality/run-YYYYMMDD
+python3 quality_prep.py --out-dir "$DIR"
+python3 quality_apply.py "$DIR/auto-no-tx.json" --judge-model prep-stub
+python3 quality_apply.py "$DIR/skipped-no-rep-video.json" --judge-model prep-stub
 # judge batches → verdicts/*.json
-# merge + quality_apply.py
+# merge + quality_apply.py "$DIR/merged.json" --judge-model grok-4.5
 python3 daily_pick.py --n 3
 ```
 
