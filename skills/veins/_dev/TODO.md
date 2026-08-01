@@ -6,10 +6,6 @@ discovery run -- needs re-cutting before its remaining stages are executed).
 
 ## Active
 
-- P1: run roster exhaustive bootstrap campaign end-to-end (`campaign_roster.py run` + sonnet
-  verdict batches + apply-wave until REPORT.md). Design/plan: `_dev/plan/roster-campaign.md`
-  and `docs/superpowers/plans/2026-07-31-veins-roster-campaign.md`. Remove this line when the
-  real campaign completes and a decisions entry is appended.
 - P1: re-cut query-lane against what now exists. Its entry mechanism (YouTube search enumeration)
   landed as the radar's discovery lane, but its video-level judging, queries / query_videos
   tables, query-rubric and topic dossier did not. Decide which stages survive. Plan: query-lane.md.
@@ -38,6 +34,10 @@ discovery run -- needs re-cutting before its remaining stages are executed).
 - P2: `curation.py:47 count_sources()` is defined and never called.
 
 ## Deferred
+
+- Second roster bootstrap on remaining candidates/holds, only if caps are raised
+  deliberately. [trigger: owner raises MAX_AUDITIONS_P2 / MAX_ROSTER or asks for
+  another campaign run]
 
 - Multi-day new-channel emergence rate, to set the heartbeat cadence. [trigger: the heartbeat has
   run for several weeks]
