@@ -208,20 +208,24 @@ def call_park(channel_ids: list[str], reason: str = "no_captions_campaign") -> i
     return audition.park(channel_ids, reason)
 
 
-def call_fetch_transcripts(transcripts_dir: str, status: str = "candidate") -> int:
-    """Sequential fetch via fetch_transcripts.py. Returns process exit code."""
+def call_fetch_transcripts(
+    transcripts_dir: str,
+    status: str = "candidate",
+    workers: int = 1,
+) -> int:
+    """Fetch via fetch_transcripts.py. workers>1 enables bounded parallel yt-dlp."""
     os.makedirs(transcripts_dir, exist_ok=True)
-    r = subprocess.run(
-        [
-            sys.executable,
-            FETCH_TRANSCRIPTS_PY,
-            "--status",
-            status,
-            "--out",
-            transcripts_dir,
-        ],
-        cwd=HERE,
-    )
+    cmd = [
+        sys.executable,
+        FETCH_TRANSCRIPTS_PY,
+        "--status",
+        status,
+        "--out",
+        transcripts_dir,
+        "--workers",
+        str(max(1, int(workers))),
+    ]
+    r = subprocess.run(cmd, cwd=HERE)
     return int(r.returncode or 0)
 
 
@@ -739,8 +743,14 @@ def cmd_phase1_prep(args) -> int:
 
     # 4. fetch transcripts
     if not getattr(args, "skip_fetch", False):
-        print(f"fetch: --status candidate --out {transcripts_dir}")
-        fetch_rc = call_fetch_transcripts(transcripts_dir, status="candidate")
+        fetch_workers = int(getattr(args, "fetch_workers", None) or 1)
+        print(
+            f"fetch: --status candidate --out {transcripts_dir} "
+            f"--workers {fetch_workers}"
+        )
+        fetch_rc = call_fetch_transcripts(
+            transcripts_dir, status="candidate", workers=fetch_workers
+        )
         if fetch_rc != 0:
             print(f"warn: fetch_transcripts exit {fetch_rc}", file=sys.stderr)
     else:
@@ -1158,7 +1168,8 @@ def cmd_inject(args) -> int:
     finally:
         conn.close()
 
-    # S3: x-pulse handles → YT candidates (--out required)
+    # S3: x-pulse handles → YT candidates (--out required). Parallel by default.
+    s3_workers = int(getattr(args, "xpulse_workers", None) or 8)
     s3_cmd = [
         sys.executable,
         RESOLVE_XPULSE_PY,
@@ -1167,6 +1178,8 @@ def cmd_inject(args) -> int:
         "--out",
         xpulse_out,
         "--apply",
+        "--workers",
+        str(max(1, s3_workers)),
     ]
     if getattr(args, "xpulse_limit", None) is not None:
         s3_cmd.extend(["--limit", str(int(args.xpulse_limit))])
@@ -1333,7 +1346,8 @@ def cmd_expand(args) -> int:
     for chunk in campaign_lib.chunked(seeds, SEED_CHUNK):
         cmd = [sys.executable, VEINS_PY]
         for vid in chunk:
-            cmd.extend(["--seed", vid])
+            # Use --seed= so ids starting with '-' are not parsed as flags.
+            cmd.append(f"--seed={vid}")
         cmd.extend(["--max-hop", "1", "--repeat", str(repeat)])
         print(f"expand: {' '.join(cmd)}")
         r = run_script(cmd, dry_run=dry_run)
@@ -1658,6 +1672,12 @@ def main() -> int:
         help="do not run fetch_transcripts.py (tests / offline)",
     )
     prep_ap.add_argument(
+        "--fetch-workers",
+        type=int,
+        default=1,
+        help="parallel yt-dlp workers for transcript fetch (default 1; try 4)",
+    )
+    prep_ap.add_argument(
         "--skip-requeue",
         action="store_true",
         help="do not requeue hold channels",
@@ -1735,6 +1755,12 @@ def main() -> int:
         type=int,
         default=None,
         help="pass --limit N to resolve_xpulse_yt.py",
+    )
+    inj_ap.add_argument(
+        "--xpulse-workers",
+        type=int,
+        default=8,
+        help="parallel workers for S3 resolve_xpulse_yt (default 8)",
     )
 
     exp_ap = sub.add_parser(

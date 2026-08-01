@@ -6,20 +6,25 @@ When each sonnet judge fetched its own batch, concurrency was set by the number
 of agents in flight (19 at one point), which walks straight into YouTube's
 subtitle rate budget: HTTP 429 / "Sign in to confirm you're not a bot".
 
-Here the fetch is sequential and throttled, so the rate is a property of the
-pipeline rather than of how wide main happened to fan out. Judges then read
-local files and never touch the network. Measured: ~3.3s/video, zero 429.
+Default remains sequential. --workers N (campaign may pass 3-4) fans out
+bounded parallelism; on first 429 the pool stops and remaining untried
+targets are left for a later resume (cached files are kept).
 
   python3 fetch_transcripts.py --status candidate --out <dir>
+  python3 fetch_transcripts.py --status candidate --out <dir> --workers 4
   python3 fetch_transcripts.py --video <id>... --out <dir>
 
 Already-fetched non-empty files are skipped, so a re-run resumes.
 """
+from __future__ import annotations
+
 import argparse
 import json
 import os
 import subprocess
 import sys
+import threading
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 import db
 
@@ -83,6 +88,11 @@ def main():
     ap.add_argument("--from-screen", metavar="PATH",
                     help="screen-input.json from screen.py; uses each video's "
                          "real spoken language instead of the --lang guess")
+    ap.add_argument(
+        "--workers", type=int, default=1,
+        help="parallel yt-dlp workers (default 1; campaign may use 3-4). "
+             "On first 429 the run stops; re-run resumes from cache.",
+    )
     args = ap.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
@@ -95,23 +105,90 @@ def main():
     per_video = langs_from_screen(args.from_screen)
     if per_video:
         print(f"per-video languages from screen: {len(per_video)}")
+
+    workers = max(1, int(args.workers or 1))
+    print(f"workers={workers} targets={len(targets)}", flush=True)
+
     tally = {"ok": 0, "nosub": 0, "blocked": 0, "cached": 0}
-    for i, (key, vid) in enumerate(targets, 1):
+    lock = threading.Lock()
+    stop = threading.Event()
+    done = 0
+    total = len(targets)
+
+    # Pre-scan cache so progress numbers stay honest under parallelism
+    work = []
+    for key, vid in targets:
         out_path = os.path.join(args.out, f"tx-{key}.txt")
         if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
             tally["cached"] += 1
-            continue
+            done += 1
+            print(f"[{done}/{total}] cached  {vid}", flush=True)
+        else:
+            work.append((key, vid, out_path))
+
+    def _job(item):
+        if stop.is_set():
+            return None
+        key, vid, out_path = item
         lang = per_video.get(vid, args.lang)
         res = fetch_one(vid, out_path, lang)
-        tally[res] += 1
-        print(f"[{i}/{len(targets)}] {res:7s} {vid} [{lang}]", flush=True)
-        if res == "blocked":
-            # The budget is shared across the whole run, so one 429 means the
-            # next call is likely to hit it too. Stop rather than burn the
-            # remaining targets into false 'no captions' results.
-            print("rate limited -- stopping. re-run later to resume "
-                  "(fetched files are kept).")
-            break
+        return key, vid, lang, res
+
+    if workers == 1:
+        for key, vid, out_path in work:
+            if stop.is_set():
+                break
+            lang = per_video.get(vid, args.lang)
+            res = fetch_one(vid, out_path, lang)
+            tally[res] += 1
+            done += 1
+            print(f"[{done}/{total}] {res:7s} {vid} [{lang}]", flush=True)
+            if res == "blocked":
+                print("rate limited -- stopping. re-run later to resume "
+                      "(fetched files are kept).")
+                stop.set()
+                break
+    else:
+        # Feed the pool gradually so a mid-run 429 does not leave a huge
+        # in-flight storm of doomed yt-dlp processes.
+        work_iter = iter(work)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = set()
+            for _ in range(min(workers, len(work))):
+                try:
+                    item = next(work_iter)
+                except StopIteration:
+                    break
+                futs.add(pool.submit(_job, item))
+            while futs:
+                finished, futs = wait(futs, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    result = fut.result()
+                    if result is None:
+                        continue
+                    key, vid, lang, res = result
+                    with lock:
+                        tally[res] += 1
+                        done += 1
+                        n = done
+                        print(
+                            f"[{n}/{total}] {res:7s} {vid} [{lang}]",
+                            flush=True,
+                        )
+                        if res == "blocked" and not stop.is_set():
+                            print(
+                                "rate limited -- stopping. re-run later to "
+                                "resume (fetched files are kept).",
+                                flush=True,
+                            )
+                            stop.set()
+                    if not stop.is_set():
+                        try:
+                            item = next(work_iter)
+                        except StopIteration:
+                            item = None
+                        if item is not None:
+                            futs.add(pool.submit(_job, item))
 
     print(f"\nok={tally['ok']} nosub={tally['nosub']} "
           f"blocked={tally['blocked']} cached={tally['cached']}")

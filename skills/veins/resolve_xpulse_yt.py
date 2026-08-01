@@ -23,6 +23,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import db  # local: skills/veins/db.py
@@ -294,6 +295,10 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", type=int, default=None,
         help="resolve only the first N handles (smoke / partial runs)",
     )
+    ap.add_argument(
+        "--workers", type=int, default=1,
+        help="parallel resolve workers (default 1; try 6-12 for large lists)",
+    )
     args = ap.parse_args(argv)
 
     handles_path = os.path.expanduser(args.handles)
@@ -304,32 +309,75 @@ def main(argv: list[str] | None = None) -> int:
         print(f"no handles in {handles_path}", flush=True)
         return 1
 
+    workers = max(1, int(args.workers or 1))
+    print(
+        f"resolving {len(handles)} handles with workers={workers} "
+        f"delay={FETCH_DELAY_SEC}s/query",
+        flush=True,
+    )
+
+    def _one(index_handle: tuple[int, str]) -> tuple[int, str, list[dict]]:
+        i, h = index_handle
+        rows = resolve_handle(h)
+        # per-handle delay so a worker does not hammer back-to-back
+        time.sleep(FETCH_DELAY_SEC)
+        return i, h, rows
+
+    results: list[tuple[int, str, list[dict]]] = []
+    indexed = list(enumerate(handles, 1))
+    if workers == 1:
+        for pair in indexed:
+            results.append(_one(pair))
+            i, h, rows = results[-1]
+            if not rows:
+                print(f"[{i}/{len(handles)}] UNRESOLVED  @{h}", flush=True)
+            else:
+                exact_n = sum(
+                    1 for r in rows if _norm_handle(r.get("handle")) == _norm_handle(h)
+                )
+                print(
+                    f"[{i}/{len(handles)}] {len(rows):2d} channels"
+                    f" (exact={exact_n})  @{h}",
+                    flush=True,
+                )
+    else:
+        done = 0
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futs = [pool.submit(_one, pair) for pair in indexed]
+            for fut in as_completed(futs):
+                i, h, rows = fut.result()
+                results.append((i, h, rows))
+                done += 1
+                if not rows:
+                    print(f"[{done}/{len(handles)}] UNRESOLVED  @{h}", flush=True)
+                else:
+                    exact_n = sum(
+                        1 for r in rows
+                        if _norm_handle(r.get("handle")) == _norm_handle(h)
+                    )
+                    print(
+                        f"[{done}/{len(handles)}] {len(rows):2d} channels"
+                        f" (exact={exact_n})  @{h}",
+                        flush=True,
+                    )
+
+    # stable order by original handle index
+    results.sort(key=lambda t: t[0])
+
     all_candidates: list[dict] = []
     unresolved: list[str] = []
     # channel_id -> first record (global dedupe across handles)
     by_cid: dict[str, dict] = {}
 
-    for i, h in enumerate(handles, 1):
-        rows = resolve_handle(h)
+    for i, h, rows in results:
         if not rows:
             unresolved.append(h)
-            print(f"[{i}/{len(handles)}] UNRESOLVED  @{h}", flush=True)
-        else:
-            exact_n = sum(
-                1 for r in rows if _norm_handle(r.get("handle")) == _norm_handle(h)
-            )
-            print(
-                f"[{i}/{len(handles)}] {len(rows):2d} channels"
-                f" (exact={exact_n})  @{h}",
-                flush=True,
-            )
-            for r in rows:
-                cid = r["channel_id"]
-                if cid not in by_cid:
-                    by_cid[cid] = r
-                    all_candidates.append(r)
-        if i < len(handles):
-            time.sleep(FETCH_DELAY_SEC)
+            continue
+        for r in rows:
+            cid = r["channel_id"]
+            if cid not in by_cid:
+                by_cid[cid] = r
+                all_candidates.append(r)
 
     out_path = os.path.expanduser(args.out)
     out_dir = os.path.dirname(os.path.abspath(out_path)) or "."
