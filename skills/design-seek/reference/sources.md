@@ -4,7 +4,9 @@ Every row carries what a probe returned, not what the site claims. `python3 "$RO
 
 Ask a site's own machine-readable surfaces before concluding anything about reachability: `/robots.txt`, `/sitemap.xml`, `/feed`, `/rss.xml`. A gallery whose HTML index refuses every fetcher usually publishes a feed that refuses none, and its robots.txt states what it wants read. Judging a source by its front page is how three of the best sources here were written off as walled.
 
-Reachability is also measured per fetcher, and the fetchers disagree. Three are in play and a source can answer one while refusing another: `scripts/sources.py` (a plain urllib GET with a browser user-agent), `WebFetch`, and a driven Chrome. `land-book.com` returns its real page to the first and 403 to the second while serving the third a Cloudflare Turnstile checkbox, so "unreachable" is never a property of the site alone.
+Reachability is also measured per fetcher, and the fetchers disagree. Four are in play and a source can answer one while refusing another: `scripts/sources.py` (a plain urllib GET with a browser user-agent), `WebFetch`, a driven Chrome, and Firecrawl. `land-book.com` returns its real page to the first and 403 to the second while serving the third a Cloudflare Turnstile checkbox, so "unreachable" is never a property of the site alone.
+
+Firecrawl (`https://api.firecrawl.dev/v2/scrape`, key in `FIRECRAWL_API_KEY`, 1 credit per page) is the fetcher that executes JavaScript and can act on the page before capturing. It is the reason tier C is now two rows rather than six: most of what this table recorded as a "shell" was a page whose script had not run, and one of the rest was a modal nobody had dismissed. It costs credits and needs a key, so it never sits in tier A and no run blocks on it; when the key is absent, the tier-C rows below stay unreachable and that is a normal result.
 
 ## Tier A - machine-readable, no key
 
@@ -38,20 +40,32 @@ UX axis: `goodui.org` (patterns with A/B evidence), `lawsofux.com` (principles),
 
 `io3000.com/feed` alternated between a feed and an empty body across two probes minutes apart. It sits here rather than in tier A until it proves stable.
 
+## Tier B2 - reachable only with a rendering fetcher
+
+These answer urllib with a shell or a wrong status, and answer Firecrawl with the real page. The `probe` column below is what a plain urllib GET still sees, so those rows are not stale; what was wrong was the verdict drawn from them.
+
+| Source | urllib sees | Firecrawl returns | What it gives |
+| --- | --- | --- | --- |
+| siteinspire.com | 404 on `websites.rss` | `/websites` → 40,062 md bytes | the gallery itself: entries with studio credit and date, plus category counts (Agencies & Consultancies 2,351) |
+| screensdesign.com | 200, 9 KB shell | 38,099 md bytes after dismissing one modal | 2,600+ iOS apps with onboarding flows, paywalls, store screens, revenue figures, and a page per app |
+| uisources.com | 200, 9 KB shell | byte-identical to screensdesign | nothing of its own; one product under two names, so search only one |
+
+siteinspire was written off on the strength of a dead RSS path alone, without the site itself ever being opened. screensdesign was written off as a shell when the shell was a modal: dismissing it takes one action.
+
+    {"type": "executeJavascript",
+     "script": "[...document.querySelectorAll('button,a,[role=button]')].find(b => /continue|enter|got it/i.test(b.textContent||''))?.click()"}
+
 ## Tier C - content still does not arrive
 
-| Source | What the probe returns | Why it is unusable, and what is reachable instead |
+| Source | What is closed | What is reachable instead |
 | --- | --- | --- |
-| mobbin.com | 200 html | the browsing app is behind a login; `sitemap.xml` (460 KB) enumerates its pages, and its robots.txt disallows GPTBot by name while allowing everything else |
-| refero.design | 200 shell | 4.5 KB JS shell; sitemap, feed and rss all return the same shell |
-| screensdesign.com | 200 html | 9 KB shell |
-| uisources.com | 200 html | serves the same 9 KB ScreensDesign page; one product, two names |
-| uxarchive.com | 403 | refuses every path tried, including robots.txt |
-| siteinspire.com | 404 | its RSS path is gone |
+| mobbin.com | the browsing app is behind a login, to Firecrawl as much as to anything else | `sitemap.xml` (460 KB) enumerates its pages; its robots.txt disallows GPTBot by name while allowing everything else; the corpus itself is sold through a paid MCP (below) |
+| refero.design | the gallery is behind a login; Firecrawl renders only the marketing page | the corpus is sold through a paid MCP (below) |
+| uxarchive.com | 403 to every fetcher tried, Firecrawl included, on every path including robots.txt | nothing found |
 
-A 200 here means the request succeeded, not that the content arrived. That is why `probe` classifies the body rather than trusting the status: a challenge page and a login shell both answer 200, and reading either as reachable is the mistake this table exists to prevent.
+A 200 anywhere here means the request succeeded, not that the content arrived. That is why `probe` classifies the body rather than trusting the status: a challenge page, a login shell and an unrendered SPA all answer 200.
 
-The UX axis no longer stands on principles alone: pageflows publishes its flow pages as a feed, which is the screen-by-screen layer this skill once recorded as entirely out of reach. mobbin and uxarchive remain closed, so a specific product's screens may still be unavailable; principles, annotated case studies, Are.na's app-UI channels and the owner's hand-offs cover the rest.
+The UX axis no longer stands on principles alone. pageflows publishes its flow pages as a feed, and screensdesign's per-app pages carry onboarding and paywall sequences. mobbin and uxarchive remain closed, so a specific product's screens may still be unavailable; principles, annotated case studies, Are.na's app-UI channels and the owner's hand-offs cover the rest.
 
 ## No API at all
 
@@ -63,9 +77,30 @@ Checked so the question is not re-opened every run:
 - Awwwards: no API endpoints in its own markup.
 - uiland.design: fronted by Supabase, which answers 401 without a key. The anon key sits in the page bundle. Do not use it; it is someone else's backend, and web search reaches the same content.
 
-## Paid alternatives, and why they are not used
+## Paid corpora, and what is actually behind them
 
-The other tools in this space (a design-inspiration MCP server, the `design-mirror` skill) buy their way past these walls with Serper or Bright Data's Web Unlocker. This skill has `WebSearch` built in for the search half, and its own fetch covers two of the sites those tools pay to reach. No key is required to run anything here.
+An earlier version of this file concluded that no design-discovery API or MCP existed. That was wrong on existence and right on price. Two of the closed corpora sell exactly that:
+
+- Refero: `https://api.refero.design/mcp`, OAuth or Bearer, three tool families (Styles, Screens, Flows) over 135,000 screens and 10,000 flows. Pro plan, 8,000 tool calls a month, no free tier documented. An MIT skill wrapper is published at `referodesign/refero_skill`, and a third party serves DESIGN.md specs from `styles.refero.design` as a separate MCP.
+- Mobbin: `https://api.mobbin.com/mcp`, OAuth, paid plan. 600,000+ shipped screens, and as of 2026-07 the same library is embedded inside Replit Design rather than opened as an API.
+
+The pattern is consistent: a screenshot corpus is other people's copyrighted work, so it is sold as a subscription or bundled into a build tool, never opened. Do not re-open the question of a free equivalent; open the question of whether a subscription is worth it for a given job.
+
+The other tools in this space (a design-inspiration MCP server, the `design-mirror` skill) buy their way past the walls with Serper or Bright Data's Web Unlocker. This skill reaches the same sites with Firecrawl's free tier when a key is present, and with `WebSearch` and its own fetch when it is not.
+
+## DESIGN.md catalogues - a source layer, not a gallery
+
+Community collections of brand design systems in Google's DESIGN.md format (`google-labs-code/design.md`, Apache-2.0, spec at `docs/spec.md`). Raw files over `raw.githubusercontent.com`, no key, MIT.
+
+| Catalogue | Size | Notes |
+| --- | --- | --- |
+| `VoltAgent/awesome-design-md` | 74 brands | spec-conformant: YAML front matter, canonical section order, plus `Responsive Behavior` / `Iteration Guide` / `Known Gaps` |
+| `kzhrknt/awesome-design-md-jp` | 423 JP brands | extends the format for CJK: font-family fallback order, `word-break`, `font-feature-settings` (palt), measured per brand. No front matter, so `lint` warns |
+| `VoltAgent/official-design-md` | first-party | files published by the companies themselves |
+
+These describe marketing surfaces, not application shells. The linear.app entry says so in its own `Known Gaps`: light mode is undocumented because the marketing site does not ship one, and the product's richer colour-tag palette lives in surfaces the analysis never opened. That is the same gap this skill has, so a catalogue entry never substitutes for opening the real screen at step 5.
+
+Validate any file, borrowed or written, with `npx -y -p @google/design.md designmd lint <file>`: eleven rules including `broken-ref` (error), `contrast-ratio` against WCAG AA, and `orphaned-tokens`.
 
 ## Optional dependency
 

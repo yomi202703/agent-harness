@@ -69,7 +69,16 @@ Tier B, web search scoped to the galleries listed in `reference/sources.md`:
 
 Some galleries refuse WebFetch while answering the script; land-book is one. Reach those through `feed`, and never claim to have read one through a tool that was refused.
 
-Tier C holds sources whose content does not arrive whatever the status says. Do not search them. They join a run only when the owner opens one and pastes a URL, which enters at step 5.
+Tier B2 needs a rendering fetcher. These sites answer a plain GET with a shell and answer Firecrawl with the real page, so they cost one credit each and are skipped without a key:
+
+    python3 "$ROOT/scripts/sources.py" fetch "<url>" --shot            # render an SPA gallery
+    python3 "$ROOT/scripts/sources.py" fetch "<url>" --dismiss --shot  # ... behind a modal
+
+This is also the hop the feeds cannot make. A feed carries the gallery's entry page, not the site it is about; `fetch` opens that page and returns a hosted screenshot URL you can hand to the owner directly rather than a local file they have to open.
+
+Tier C holds sources whose content does not arrive to any fetcher, Firecrawl included. Do not search them. They join a run only when the owner opens one and pastes a URL, which enters at step 5.
+
+`reference/sources.md` also lists the DESIGN.md catalogues: 74 brands in English, 423 Japanese ones, MIT, no key. When the brief needs a visual direction rather than a specific site, read a catalogue entry before searching galleries. It is a starting point to adapt, never a final look; the house style forbids shipping a borrowed palette as-is.
 
 Three exclusions, applied while collecting rather than after:
 

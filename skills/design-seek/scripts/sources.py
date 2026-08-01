@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
-"""Pull candidates from the tier-A sources in reference/sources.md.
+"""Pull candidates from the sources in reference/sources.md.
 
-Three subcommands:
+Four subcommands:
 
     arena <query>     search Are.na channels, then read their contents for live site URLs
     feed <name|all>   pull a tier-A RSS feed and print its items
     probe             re-check every recorded source and print status beside the recorded one
+    fetch <url>       render a page that urllib only sees as a shell, via Firecrawl
 
-Stdlib only, no key, no install. Every command prints one record per line as JSON so the
-caller can filter without parsing prose. A source that fails prints a record with "error"
-rather than dying, because a run that loses one feed should still return the others.
+The first three are stdlib only, no key, no install. `fetch` is the one exception: it needs
+`FIRECRAWL_API_KEY` and spends one credit per page, so it is never on the default path and
+prints an error record rather than dying when the key is absent.
+
+Every command prints one record per line as JSON so the caller can filter without parsing
+prose. A source that fails prints a record with "error" rather than dying, because a run
+that loses one feed should still return the others.
 """
 import argparse
 import html
 import json
+import os
 import re
 import sys
 import time
@@ -230,8 +236,84 @@ def cmd_probe(_args):
     return rc
 
 
+FIRECRAWL = "https://api.firecrawl.dev/v2/scrape"
+
+# One action, reused: several galleries put their whole page behind a single dismiss button
+# and answer a plain GET with what looks like an empty shell. screensdesign is the case that
+# proved it; the button's label varies, so match on text rather than on a selector.
+DISMISS = (
+    "[...document.querySelectorAll('button,a,[role=button]')]"
+    ".find(b => /continue|enter|got it|accept|close/i.test(b.textContent||''))?.click()"
+)
+
+
+def cmd_fetch(args):
+    """Render one page through Firecrawl and print its markdown length plus a screenshot URL.
+
+    This is the hop the feeds cannot make. A gallery feed carries the entry page, not the
+    site it is about, and several entry pages are SPAs that urllib sees as a shell.
+    """
+    key = os.environ.get("FIRECRAWL_API_KEY")
+    if not key:
+        emit({"url": args.url, "error": "FIRECRAWL_API_KEY is not set",
+              "hint": "this command is optional; the rest of the script needs no key"})
+        return 1
+
+    payload = {
+        "url": args.url,
+        "formats": ["markdown"],
+        "onlyMainContent": args.main_only,
+        "timeout": args.timeout * 1000,
+    }
+    if args.shot:
+        payload["formats"].append({"type": "screenshot", "fullPage": args.full_page})
+    if args.dismiss:
+        payload["actions"] = [
+            {"type": "wait", "milliseconds": 3500},
+            {"type": "executeJavascript", "script": DISMISS},
+            {"type": "wait", "milliseconds": 3000},
+        ]
+
+    req = urllib.request.Request(
+        FIRECRAWL, data=json.dumps(payload).encode(),
+        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=args.timeout + 60) as r:
+            body = json.loads(r.read())
+    except urllib.error.HTTPError as exc:
+        emit({"url": args.url, "error": f"http {exc.code}",
+              "detail": exc.read()[:200].decode("utf-8", "replace")})
+        return 1
+    except Exception as exc:  # noqa: BLE001
+        emit({"url": args.url, "error": f"{type(exc).__name__}: {exc}"})
+        return 1
+
+    doc = body.get("data", body)
+    if not isinstance(doc, dict):
+        emit({"url": args.url, "error": "unexpected response shape"})
+        return 1
+    md = doc.get("markdown") or ""
+    meta = doc.get("metadata") or {}
+    record = {
+        "url": args.url,
+        "status": meta.get("statusCode"),
+        "title": meta.get("title"),
+        "md_bytes": len(md),
+        # A rendered page that still carries almost no text is a wall, not a page. Say so
+        # rather than letting the caller read a 200 as success.
+        "verdict": "content" if len(md) > 4000 else "thin - still gated?",
+    }
+    if doc.get("screenshot"):
+        record["screenshot"] = doc["screenshot"]
+    emit(record)
+    if args.print_markdown:
+        sys.stdout.write(md)
+    return 0
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Pull candidates from the tier-A design sources.")
+    p = argparse.ArgumentParser(description="Pull candidates from the design sources.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     a = sub.add_parser("arena", help="search Are.na channels and read their contents")
@@ -251,6 +333,17 @@ def main(argv=None):
 
     pr = sub.add_parser("probe", help="re-check every recorded source")
     pr.set_defaults(func=cmd_probe)
+
+    fc = sub.add_parser("fetch", help="render a shell page via Firecrawl (needs FIRECRAWL_API_KEY)")
+    fc.add_argument("url")
+    fc.add_argument("--dismiss", action="store_true",
+                    help="click a continue/enter/accept button before capturing")
+    fc.add_argument("--shot", action="store_true", help="also return a hosted screenshot URL")
+    fc.add_argument("--full-page", action="store_true", help="full-page screenshot instead of viewport")
+    fc.add_argument("--main-only", action="store_true", help="strip nav and chrome")
+    fc.add_argument("--print-markdown", action="store_true", help="write the markdown to stdout")
+    fc.add_argument("--timeout", type=int, default=60, help="page timeout in seconds (default 60)")
+    fc.set_defaults(func=cmd_fetch)
 
     args = p.parse_args(argv)
     return args.func(args)
