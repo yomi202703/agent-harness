@@ -76,3 +76,19 @@ external_script = "lavish-axi"
 claude_events = []
 codex_events = ["SessionStart"]
 default_timeout = 10
+
+# The house style is 459 measured lines that only load when hallmark fires. A
+# session on 2026-08-01 discussed design all day, never fired hallmark, and
+# shipped a revision that broke several of those lines, most of them arithmetic.
+# This runs the arithmetic whether or not anyone remembered to read the file.
+# Warning only: exit 2 on PostToolUse surfaces the message without undoing the
+# write. Claude only; codex was not verified to carry PostToolUse.
+[[hooks]]
+id = "visual-guard"
+script = "harness/hooks/visual_guard.py"
+claude_events = ["PostToolUse"]
+codex_events = []
+default_timeout = 10
+
+[hooks.matchers]
+PostToolUse = "Edit|Write"

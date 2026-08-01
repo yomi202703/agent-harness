@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""PostToolUse Edit|Write guard ── surface house-style violations on a visual file.
+
+stdlib only, and it never blocks. Exit 2 is used because on PostToolUse that is
+what puts the message in front of the model; the write has already happened, so
+nothing is undone. The severity is a warning by design: the false-positive rate
+of these checks is unmeasured, and a guard promoted to blocking before that is
+known is a guard the owner learns to route around.
+
+Promote to blocking only with a decisions entry recording a week of clean runs.
+"""
+import json
+import pathlib
+import sys
+
+REPO = pathlib.Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPO / "design"))
+
+
+def main() -> int:
+    try:
+        payload = json.load(sys.stdin)
+    except Exception:
+        return 0
+
+    tool_input = payload.get("tool_input") or {}
+    path = tool_input.get("file_path") or ""
+    if not path:
+        return 0
+
+    try:
+        source = pathlib.Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return 0
+
+    try:
+        from visual_guard import scan
+    except Exception:
+        # A guard that cannot load must not pretend the file is clean, but it
+        # also must not break the session. Say so and pass.
+        print("visual_guard could not be loaded; the house-style check did not run",
+              file=sys.stderr)
+        return 2
+
+    try:
+        problems = scan(source, path)
+    except Exception as exc:
+        print(f"visual_guard raised on {pathlib.Path(path).name}: "
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+
+    if not problems:
+        return 0
+
+    print(f"house style: {len(problems)} violations in {pathlib.Path(path).name}",
+          file=sys.stderr)
+    for p in problems:
+        print(f"  {p}", file=sys.stderr)
+    print("Full ledger: harness/global/reference/visual-design.md", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
