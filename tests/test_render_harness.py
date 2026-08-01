@@ -110,21 +110,35 @@ class RenderHarnessTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "unknown or missing agent model"):
                 render_harness.render_agent(source)
 
-    def test_runtime_render_resolves_repo_root_and_leaves_codex_hookless(self):
+    def test_runtime_render_resolves_repo_root_and_codex_carries_only_lavish(self):
         # The personal-ops (stream) hook was the only codex-side hook and the
         # only consumer of the machine device/home values; it is retired
-        # (decisions/2026-07-25-deregister-stream-hook). What remains: the
-        # claude exec-guard hook, resolved under the repo ROOT by the machine
-        # overlay, and an empty codex hook set.
+        # (decisions/2026-07-25-deregister-stream-hook), and this test asserted
+        # an empty codex hook set from then until 2026-08-02.
+        #
+        # It is one hook again, and not by a new registration: lavish-axi's
+        # SessionStart hook had been live in ~/.codex/hooks.json since the
+        # 2026-07-25 render while being declared nowhere in this repo. An
+        # unmanaged file at a managed path stops every install, so the choice
+        # was to adopt it or to delete it, and the owner kept the behaviour.
+        # What this test holds is that adoption stayed scoped: codex carries
+        # that one external hook and nothing this repo owns, and the claude
+        # side still resolves under the repo ROOT by the machine overlay.
         with tempfile.TemporaryDirectory() as temporary:
             home = Path(temporary) / "home"
             out = Path(temporary) / "out"
             context = render_harness.machine_context("mac-main", home=home)
             values = render_harness.runtime_expected(out, context)
             claude = values[out / "claude-hooks.json"]
-            codex = values[out / "codex-hooks.json"]
+            codex = json.loads(values[out / "codex-hooks.json"])
             self.assertIn(str(render_harness.ROOT / "harness" / "hooks"), claude)
-            self.assertEqual(json.loads(codex), {"hooks": {}})
+            self.assertEqual(list(codex["hooks"]), ["SessionStart"])
+            groups = codex["hooks"]["SessionStart"]
+            self.assertEqual(len(groups), 1)
+            commands = [entry["command"] for entry in groups[0]["hooks"]]
+            self.assertEqual(len(commands), 1)
+            self.assertIn("lavish-axi", commands[0])
+            self.assertNotIn(str(render_harness.ROOT / "harness" / "hooks"), commands[0])
 
     def test_a_matcher_reaches_the_rendered_group_and_no_tabby_survives(self):
         # This replaces two tests that asserted the Tabby attention indicator
