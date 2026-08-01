@@ -199,6 +199,11 @@ def prepare_quality_run(
 
     Returns stats dict.
     """
+    # Without an explicit campaign_root, always resolve via lib so CLI with
+    # neither --run-id nor --campaign-root still scans campaign/* runs.
+    if campaign_root is None and lib_root is None:
+        lib_root = DEFAULT_LIB_ROOT
+
     out = Path(out_dir)
     batches_dir = out / "batches"
     verdicts_dir = out / "verdicts"
