@@ -19,6 +19,13 @@ sentence.
 entirely. No launcher enforces it. It tells whoever writes the brief what to put
 in front of this seat, and it is not a capability.
 
+`domain-pack` names no fixed file. It is whatever states the domain's own
+conventions ── a specification, an official guide, the norms the field wrote
+down for itself ── and which one is chosen has to follow from something the
+material already shows, never from where the problem is suspected to be. A
+paraphrase of a field is not that field's words, and this seat is done only when
+it returns something the domain states.
+
 `withhold` is what this seat is not shown. Two things are withheld from every
 seat by default and are never written in a fence: the other seats' existence and
 results, and the main session's hunch about where the problem is. Each fence

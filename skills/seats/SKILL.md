@@ -132,6 +132,26 @@ The catalogue's `tools` line is enforced at launch: a seat has the capabilities
 its entry names and no others. Its `material` line is not enforced by anything
 and is your instruction to yourself about what to put in that seat's brief.
 
+A pack is chosen from the common part or not at all. If naming it takes
+knowledge that is not already in the question, the paths in scope and what
+counts as done, then naming it states where you think the problem is, and the
+seat hands that back wearing the domain's authority. A pack the material itself
+implies ── the language, the format, the standard the tree already declares ──
+leaks nothing, because every seat is looking at that same thing. A pack chosen
+for the problem you suspect is the hunch under another name, and stays out.
+Picking one problem-level pack and calling it neutral does not survive the test,
+and neither does running several to avoid picking: `plan.py` refuses to
+duplicate a readonly seat, so there is no panel of domains to hide the choice
+in.
+
+Hand a pack as text in the brief when it is short, or as one exact path when it
+is long. `domain` and `analogy` carry `read` without `grep` or `list`, so a path
+they cannot open is a path they cannot go looking for: check it exists before
+you dispatch, or the seat returns nothing and nothing is indistinguishable from
+having looked. Keep a pack to vocabulary, conventions and known traps.
+Templates, procedures and checklists turn the seat into a reader of its pack,
+and a recital has the shape of an answer without being one.
+
 ## The second wave: completeness
 
 `completeness` reads the other seats' findings, so it cannot run in the same
