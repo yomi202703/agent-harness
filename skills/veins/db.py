@@ -74,6 +74,19 @@ CREATE INDEX IF NOT EXISTS idx_ingests_channel_id ON ingests(channel_id);
 CREATE TABLE IF NOT EXISTS visited (
     video_id TEXT PRIMARY KEY
 );
+
+CREATE TABLE IF NOT EXISTS channel_quality (
+    channel_id          TEXT PRIMARY KEY,
+    tier                TEXT NOT NULL CHECK (tier IN ('core','watch','noise')),
+    origin              TEXT NOT NULL CHECK (origin IN ('primary','derivative','curation','unclear')),
+    origin_why          TEXT,
+    mechanism_density   TEXT NOT NULL CHECK (mechanism_density IN ('high','mid','low')),
+    evidence_video_id   TEXT,
+    judged_at           TEXT,
+    judge_model         TEXT,
+    raw_json            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_channel_quality_tier ON channel_quality(tier);
 """
 
 
@@ -468,6 +481,58 @@ def roster_uningested_latest(conn: sqlite3.Connection) -> list:
         ORDER BY latest_upload_date IS NULL, latest_upload_date DESC, name
         """
     ).fetchall()
+
+
+def upsert_channel_quality(
+    conn: sqlite3.Connection,
+    channel_id: str,
+    *,
+    tier,
+    origin,
+    origin_why,
+    mechanism_density,
+    evidence_video_id,
+    judged_at,
+    judge_model,
+    raw_json=None,
+) -> None:
+    """Insert or full-replace a channel_quality row. Does not touch channels.status."""
+    conn.execute(
+        """INSERT INTO channel_quality(
+             channel_id, tier, origin, origin_why, mechanism_density,
+             evidence_video_id, judged_at, judge_model, raw_json)
+           VALUES (?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(channel_id) DO UPDATE SET
+             tier=excluded.tier,
+             origin=excluded.origin,
+             origin_why=excluded.origin_why,
+             mechanism_density=excluded.mechanism_density,
+             evidence_video_id=excluded.evidence_video_id,
+             judged_at=excluded.judged_at,
+             judge_model=excluded.judge_model,
+             raw_json=excluded.raw_json
+        """,
+        (channel_id, tier, origin, origin_why, mechanism_density,
+         evidence_video_id, judged_at, judge_model, raw_json),
+    )
+
+
+def get_channel_quality(conn: sqlite3.Connection, channel_id: str):
+    """Return the channel_quality row for channel_id, or None."""
+    return conn.execute(
+        "SELECT * FROM channel_quality WHERE channel_id=?", (channel_id,)
+    ).fetchone()
+
+
+def channel_ids_with_tier(conn: sqlite3.Connection, tier: str) -> list[str]:
+    """Return channel_ids with the given quality tier, ordered by channel_id."""
+    return [
+        r["channel_id"]
+        for r in conn.execute(
+            "SELECT channel_id FROM channel_quality WHERE tier=? ORDER BY channel_id",
+            (tier,),
+        )
+    ]
 
 
 def append_re_observed(
