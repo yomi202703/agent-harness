@@ -18,15 +18,15 @@ Design searching fails by collecting pretty things nobody can use, because "good
 
 Resolve the skill root before any command, because the session's working directory is the owner's project, not this directory:
 
-    ROOT=$(python3 -c "import os;print(os.path.dirname(os.path.realpath(os.path.expanduser('~/.claude/skills/design-seek/SKILL.md'))))")
+    ROOT=$(python3 -c "import os,pathlib;print(pathlib.Path(os.path.realpath(os.path.expanduser('~/.claude/skills/design-seek/SKILL.md'))).parents[2])")
 
-Every path below is written against `$ROOT`. Shell state does not survive between calls, so re-derive it in each command that needs it.
+Every path below is written against `$ROOT`, the agent-harness checkout this skill is linked out of. Shell state does not survive between calls, so re-derive it in each command that needs it.
 
 Say what you actually read. A source you did not open is not a source you searched, and a measurement you did not take is not a measurement. Write 見えず for anything that did not load, was refused, or was too heavy to render: a guessed number feeds a brief that looks equally confident either way.
 
 Before calling any source unreachable, ask its own machine-readable surfaces: `/robots.txt`, `/sitemap.xml`, `/feed`, `/rss.xml`. A front page that refuses every fetcher usually sits beside a feed that refuses none, and robots.txt states what the site wants read. Reachability is a property of the pairing, not of the site.
 
-[`reference/sources.md`](reference/sources.md) holds the source table, the tiers, and what each fetcher can and cannot reach. Open it at step 3, and update it whenever `probe` disagrees with it.
+The source table, the tiers, and what each fetcher can and cannot reach live in agent-harness `skills/hallmark/references/sources.md`. Open it at step 3, and update it whenever `probe` disagrees with it.
 
 ## Step 1 - settle the job before searching
 
@@ -52,10 +52,10 @@ Hits join the candidate sheet labelled `ledger`. Zero hits, or no such directory
 
 Tier A, machine-readable, stdlib only, no key:
 
-    python3 "$ROOT/scripts/sources.py" arena "landing page"     # Are.na channels -> live site URLs
-    python3 "$ROOT/scripts/sources.py" feed landbook --limit 20 # the strongest filtering here
-    python3 "$ROOT/scripts/sources.py" feed pageflows           # UX: real flows, screen by screen
-    python3 "$ROOT/scripts/sources.py" feed all --limit 10      # every tier-A feed at once
+    python3 "$ROOT/design/sources.py" arena "landing page"     # Are.na channels -> live site URLs
+    python3 "$ROOT/design/sources.py" feed landbook --limit 20 # the strongest filtering here
+    python3 "$ROOT/design/sources.py" feed pageflows           # UX: real flows, screen by screen
+    python3 "$ROOT/design/sources.py" feed all --limit 10      # every tier-A feed at once
 
 Query Are.na with a broad noun (`landing page`, `onboarding`, `editorial`, `portfolio`), not the whole brief: it matches channel titles, so `saas landing page` finds nothing while `landing page` finds a 254-block channel. Records carry `kind`: `site` can be opened at step 5, `image` cannot, and an image is still a real reference on the UX axis as long as you say which it is.
 
@@ -63,7 +63,7 @@ For Japanese work, `feed muuuuu` is the highest-yield single call here: its item
 
 Tier A covers sites and landing pages. When the surface is an app, a tool, or an editor, run one Are.na query to check, then go to tier B and to live web apps that can be opened and measured, which are worth more than any gallery because step 5 can run on them.
 
-Tier B, web search scoped to the galleries listed in `reference/sources.md`:
+Tier B, web search scoped to the galleries listed in `agent-harness skills/hallmark/references/sources.md`:
 
     WebSearch: <terms> site:goodui.org OR site:lawsofux.com OR site:baymard.com
 
@@ -71,14 +71,14 @@ Some galleries refuse WebFetch while answering the script; land-book is one. Rea
 
 Tier B2 needs a rendering fetcher. These sites answer a plain GET with a shell and answer Firecrawl with the real page, so they cost one credit each and are skipped without a key:
 
-    python3 "$ROOT/scripts/sources.py" fetch "<url>" --shot            # render an SPA gallery
-    python3 "$ROOT/scripts/sources.py" fetch "<url>" --dismiss --shot  # ... behind a modal
+    python3 "$ROOT/design/sources.py" fetch "<url>" --shot            # render an SPA gallery
+    python3 "$ROOT/design/sources.py" fetch "<url>" --dismiss --shot  # ... behind a modal
 
 This is also the hop the feeds cannot make. A feed carries the gallery's entry page, not the site it is about; `fetch` opens that page and returns a hosted screenshot URL you can hand to the owner directly rather than a local file they have to open.
 
 Tier C holds sources whose content does not arrive to any fetcher, Firecrawl included. Do not search them. They join a run only when the owner opens one and pastes a URL, which enters at step 5.
 
-`reference/sources.md` also lists the DESIGN.md catalogues: 74 brands in English, 423 Japanese ones, MIT, no key. When the brief needs a visual direction rather than a specific site, read a catalogue entry before searching galleries. It is a starting point to adapt, never a final look; the house style forbids shipping a borrowed palette as-is.
+`agent-harness skills/hallmark/references/sources.md` also lists the DESIGN.md catalogues: 74 brands in English, 423 Japanese ones, MIT, no key. When the brief needs a visual direction rather than a specific site, read a catalogue entry before searching galleries. It is a starting point to adapt, never a final look; the house style forbids shipping a borrowed palette as-is.
 
 Three exclusions, applied while collecting rather than after:
 
@@ -139,6 +139,6 @@ The ledger lives outside any repo: it is cross-project and the screenshots are h
 
 ## Keeping the sources honest
 
-    python3 "$ROOT/scripts/sources.py" probe
+    python3 "$ROOT/design/sources.py" probe
 
-It re-checks all 18 recorded rows and classifies each body, because a status code cannot see a wall: a challenge page and a login shell both answer 200. Run it when a source behaves unexpectedly or the table looks old, and update `reference/sources.md` from what it returns. The table is worth reading only while someone re-measures it.
+It re-checks all 18 recorded rows and classifies each body, because a status code cannot see a wall: a challenge page and a login shell both answer 200. Run it when a source behaves unexpectedly or the table looks old, and update `agent-harness skills/hallmark/references/sources.md` from what it returns. The table is worth reading only while someone re-measures it.

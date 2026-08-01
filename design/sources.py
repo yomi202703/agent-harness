@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pull candidates from the sources in reference/sources.md.
+"""Pull candidates from the sources in skills/hallmark/references/sources.md.
 
 Four subcommands:
 
