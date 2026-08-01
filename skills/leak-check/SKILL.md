@@ -1,7 +1,7 @@
 ---
 name: leak-check
 description: >-
-  commit や push に PII・secret・実業務データを巻き込まないための決定論ゲート。`leak_scan.sh` で staged 差分(--staged)または追跡下の全公開面(--tracked)を平文照合し、hit を fingerprint だけで報告する。commit 直前・公開直前・公開 repo の全数監査で使い、恒久化には pre-commit と pre-push の2枚の git hook を入れる。rika-chan の走行からも呼ばれるが、単独で走らせてよい。履歴に既に入った漏洩の除去は history-rewrite の担当。
+  commit や push に PII・secret・実業務データを巻き込まないための決定論ゲート。`leak_scan.sh` で staged 差分(--staged)または追跡下の全公開面(--tracked)を平文照合し、hit を fingerprint だけで報告する。commit 直前・公開直前・公開 repo の全数監査で使い、恒久化には pre-commit と pre-push の2枚の git hook を入れる。rika-chan の走行からも呼ばれるが、単独で走らせてよい。履歴に既に入った漏洩の除去はこの skill の担当外で、owner が手で処置する。
 ---
 
 # leak-check
@@ -64,7 +64,7 @@ stale 監査: `leak-ok` を含む行を suppress 無効で再検査し、どの�
 
 ## hit が出たときの処置
 
-SECRET fail が既に commit / push 済みの内容に当たった時は、下の処置の前に history-rewrite skill へ。provider で rotate してから履歴を scrub する ── 攻撃側から不可逆なのは rotation だけ。
+SECRET fail が既に commit / push 済みの内容に当たった時は、下の処置に入る前に止めて owner へ上げる。この skill は追跡下と staged しか扱わない ── HEAD から消しても過去 commit は clone で読めるので、履歴からの根絶は別作業(owner が手で `git-filter-repo` をかけて force-push する)。ただし先に provider 側で rotate すること。private 化も履歴書き換えも、その間ずっと secret は生きている ── 攻撃側から不可逆なのは rotation だけで、これは agent が待たずに owner へ即上げる。
 
 1. redact / placeholder 化: email→noreply、絶対パス→`~`、実名/会社→placeholder(実値は追跡しないローカル config へ)。
 2. gitignore: 実データ・秘密は「ローカル退避先」を作って gitignore する(例 `_dev/corpus-private/`・`local_defaults.json`)。ファイルは disk に残し追跡だけ外す(`git rm --cached`)。
@@ -117,7 +117,7 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 - `hooks/pre-commit`: staged(index の blob)を検査。日々の commit の一次ゲート。
 - `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 呼ばずに exit 0 すると GATE 行が1行も出ず、走ったかどうかが読めない。
 - pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
-- remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── history-rewrite は必ず force-push で終わるので、ここを止めたままにすると両者は毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
+- remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── 履歴からの漏洩除去は必ず force-push で終わるので、ここを止めたままにすると、最も検査が要る場面で毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
 - commit message と author/committer 行も読むのは、実際の漏洩がそこにあったため。PII を除去した時の commit が、除去した物の一覧として顧客名を message に書いていた。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
 導入は `git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。`.git/hooks/` へ cp + chmod +x してもよいが、更新が届かなくなるので hooksPath を既定にする。git hook は git の仕組みなので、どの容器に置いても自動では入らない。

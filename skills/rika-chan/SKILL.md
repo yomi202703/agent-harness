@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init・history-rewrite)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:writing-plans / superpowers:subagent-driven-development / superpowers:executing-plans)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:writing-plans / superpowers:subagent-driven-development / superpowers:executing-plans)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
 ---
 
 # rika-chan
@@ -36,7 +36,8 @@ description: >-
 - leak-check: step 0 の全数監査と、step 1・10 の commit 前。
 - windows-share: step 7。
 - git-init: step 0 で解決できた対象に `.git` が無い時だけ、step 1 の前に。
-- history-rewrite: leak-check が commit 済みの漏洩に当たった時だけ。
+
+leak-check が commit 済みの漏洩に当たった時は、走行を止めて owner へ上げる。履歴からの除去は skill 化していない(secret なら rotate が先)。
 
 ## 返り
 

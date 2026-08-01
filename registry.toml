@@ -106,10 +106,6 @@ targets = ["claude", "codex"]
 source = "skills/git-init"
 targets = ["claude", "codex"]
 
-[skills.history-rewrite]
-source = "skills/history-rewrite"
-targets = ["claude", "codex"]
-
 [skills.leak-check]
 source = "skills/leak-check"
 targets = ["claude", "codex"]

@@ -1,5 +1,6 @@
 #!/bin/sh
-# history-rewrite SKILL.md step 7 の検証手順そのものを A/B にかける。
+# object dump を grep で検査する手順そのものを A/B にかける。pre-push の全数走査
+# (remote の tip が手元に無い時)が同じ形を踏む。
 # dump には tree object の生バイトが混ざる。grep がこれをバイナリと見なすと、
 # 語が在っても「一致なし」を返す ── 在る検体を見つけられない検証手順は無検査と同じ。
 # grep の実装ごとに外れ方が違うので、実装 x flag の全組合せで測る。

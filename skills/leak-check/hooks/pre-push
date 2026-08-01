@@ -46,8 +46,8 @@ is_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }   # sha1/sha
 # remote の tip が手元に無い時の全数列挙。差分の基準が取れないので、push される ref から
 # 到達する全部を対象にする ── 「基準が無いから検査できない」を「基準が無いから広く見る」へ倒す。
 # 起きるのは2通り。fetch していない machine と、履歴書き換えの force-push。後者では remote の
-# tip はもうどこにも存在せず fetch しても解決しない。history-rewrite は必ず force-push で終わる
-# ので、この経路を止めたままにすると両者は毎回衝突し、--no-verify が常用になって検査が消える。
+# tip はもうどこにも存在せず fetch しても解決しない。履歴からの漏洩除去は必ず force-push で終わる
+# ので、この経路を止めたままにすると、最も検査が要る場面で衝突し、--no-verify が常用になって検査が消える。
 #
 # commit object も読む。実際の漏洩が commit message の中にあり(PII を除去した時の commit が、
 # 除去した物の一覧として顧客名を書いていた)、blob だけを見る検査では原理的に見つからなかった。
