@@ -79,7 +79,16 @@ Do not run opus on every stage. The value split is sharp, and the pyramid keeps 
 
 ## Scheduling
 
-- Heartbeat (implemented, LLM-zero): a weekly crontab runs `veins-cron.sh` = `veins.py --from-roster` + `fetch_channel_meta.py --status roster` + `sync_ingests.py` + `digest.py`. It refreshes the candidate queue from roster channels' new uploads, refreshes roster metadata (latest_video_id, so the follow-loop stays current), syncs the ingests table, and snapshots the digest to `veins-lib/latest-digest.md`. The candidate queue accumulates across heartbeats in the db, so nothing found between processing sessions is lost. Discovery is free, so the cadence can be raised; the expensive tiers stay on demand.
+- Heartbeat (implemented, LLM-zero): a weekly crontab runs `veins-cron.sh` =
+  search + `veins.py --from-roster` + optional `screen.py` +
+  `fetch_channel_meta.py --status roster` + `sync_ingests.py` + `digest.py` +
+  optional Discord notify via `report_discord.py --send`. It refreshes the
+  candidate queue, roster metadata, ingests, and snapshots
+  `veins-lib/latest-digest.md`. Discord is opt-in: copy
+  `discord-target.env.example` to `~/.claude/veins-lib/discord-target.env` and
+  set `DISCORD_WEBHOOK_URL` (same pattern as x-pulse notify). Missing config
+  soft-skips. Judgment stays interactive. Quality prep/apply and daily pick are
+  not in the heartbeat; they stay operator-driven (see Quality tier + runbook).
 - Processing (on demand): run the sonnet-audition -> main-select -> opus-ingest loop when the queue is worth it (the digest shows the pending count). New uploads from roster channels become the next seeds (roster update = exploration update).
 
 ## Roster campaign (exhaustive channel bootstrap)
@@ -89,6 +98,33 @@ Runner: `campaign_roster.py` + `campaign_lib.py`. Ends at roster/rejected only
 (no report/deep/curation). Human gates are not part of the loop; resume via
 `state.json` after external sonnet verdict batches. Do not conflate with daily
 `/veins` processing.
+
+## Quality tier (v1) + daily pick
+
+Separate from audition status and from the roster campaign. Quality never writes
+`channels.status` (no reject from this path). Rubric: `_dev/quality-rubric.md`.
+Operator runbook for a full roster pass: `_dev/quality-runbook.md`.
+
+- Quality tier pipeline: `quality_prep` → external judge batches → `quality_apply`
+  → `channel_quality.tier` in {core, watch, noise}. Status stays unchanged.
+- Prep is LLM-zero: resolves representative-video transcripts, writes
+  `batches/batch-*.json` + matching `batch-*.prompt.md`, and stubs no-transcript
+  rows. Judge is external (grok batches per prompt); apply is the single writer
+  into `channel_quality`.
+- Daily pick: `python3 daily_pick.py [--n 3]` ranks uningested / unshown videos
+  from core-tier channels and writes `~/.claude/veins-lib/daily/YYYY-MM-DD.md`
+  (plus `.json` and a watermark). Not part of the weekly heartbeat; run on demand
+  after quality is applied (or when the owner wants today's shortlist).
+
+Quick path (full steps in the runbook):
+
+```
+cd skills/veins
+python3 quality_prep.py --out-dir ~/.claude/veins-lib/quality/run-YYYYMMDD
+# judge batches → verdicts/*.json
+# merge + quality_apply.py
+python3 daily_pick.py --n 3
+```
 
 ## Files
 
@@ -100,13 +136,23 @@ Runner: `campaign_roster.py` + `campaign_lib.py`. Ends at roster/rejected only
 - audition.py: ledger writer (apply/status/unreject/park/requeue). `unreject <channel_id>...` returns named rejected channels to candidate: the door for when the rubric itself changed, since `apply` never lets a verdict overturn a standing rejection. `park <channel_id>...` moves channels with no judgment material (caption-less) to the terminal `parked` status, out of every loop. `requeue <channel_id>...` returns hold channels to candidate for the next normal audition.
 - _dev/audition-rubric.md: judgment criteria.
 - digest.py: terminal digest.
+- report_discord.py: compact Japanese Discord heartbeat (`--send` webhook;
+  config `~/.claude/veins-lib/discord-target.env`).
 - curation.py: served curation page generator (diff-first, LLM-zero; writes veins-lib/curation.html).
 - db.py: SQLite access layer (schema + accessors for channels/ingests/visited). All state reads/writes go through here.
 - migrate_to_db.py: one-shot JSON-to-db migration (guarded against re-run once the db is live).
 - fetch_channel_meta.py: channel metadata capture (non-popularity into columns; popularity isolated to popularity_display, never read into a judge path).
 - sync_ingests.py: refresh the ingests table from wiki summary headers, including the pyramid depth (run after report/ingest batches).
-- veins-cron.sh: LLM-zero weekly heartbeat (crawl --from-roster + metadata refresh + ingests sync + digest).
+- veins-cron.sh: LLM-zero weekly heartbeat (search + roster re-sample +
+  metadata + ingests sync + digest + optional Discord).
+- discord-target.env.example: template for webhook notify (runtime copy only).
 - campaign_roster.py / campaign_lib.py: roster exhaustive bootstrap campaign (init, phase1-prep, inject, expand, apply-wave, run, report). Runtime under `~/.claude/veins-lib/campaign/<run_id>/`.
 - resolve_xpulse_yt.py: S3 inject helper (x-pulse handles → YouTube candidates; enumerate only).
+- quality_prep.py: LLM-zero prep for quality-tier judging (roster targets, transcript resolve, batch + prompt files under `--out-dir`).
+- quality_apply.py: single writer for quality judge verdicts → `channel_quality` (never `channels.status`).
+- quality_lib.py: shared tier mapping, daily rank/render helpers (used by prep/apply/daily_pick).
+- daily_pick.py: pick ≤N uningested videos from core-tier channels → `veins-lib/daily/YYYY-MM-DD.{md,json}` + watermark.
+- _dev/quality-rubric.md: origin + mechanism_density criteria for the quality judge (tier derived by apply).
+- _dev/quality-runbook.md: operator steps for a full roster quality pass + acceptance checks.
 - veins-lib/wiki/: vault (CLAUDE.md schema, wiki.py, sources/, wiki/summaries|entities|concepts).
-- state = veins-lib/veins.db (channels with status candidate|roster|rejected|hold|parked|screened-out, ingests with depth report|deep, visited). Any roster/rejected/hold/visited/candidates.json beside it is a frozen backup; never read or write it.
+- state = veins-lib/veins.db (channels with status candidate|roster|rejected|hold|parked|screened-out, channel_quality with tier core|watch|noise, ingests with depth report|deep, visited). Any roster/rejected/hold/visited/candidates.json beside it is a frozen backup; never read or write it.

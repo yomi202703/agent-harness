@@ -6,6 +6,8 @@ discovery run -- needs re-cutting before its remaining stages are executed).
 
 ## Active
 
+- P1: run quality pass on full roster (prep → external judge → apply → daily_pick).
+  Runbook: `_dev/quality-runbook.md`.
 - P1: re-cut query-lane against what now exists. Its entry mechanism (YouTube search enumeration)
   landed as the radar's discovery lane, but its video-level judging, queries / query_videos
   tables, query-rubric and topic dossier did not. Decide which stages survive. Plan: query-lane.md.
