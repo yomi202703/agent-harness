@@ -12,3 +12,4 @@ __pycache__/
 /skills/*/local_defaults.json
 packages/tabby-claude-status/**/node_modules/
 packages/tabby-claude-status/**/dist/
+/graphify-out/
