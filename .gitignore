@@ -5,8 +5,10 @@ __pycache__/
 /.worktrees/
 /scratchpad/
 /docs/views/*.perception/
+/docs/archive/**/*.perception/
 /design/**/*.perception/
 /design/**/*.perception-mobile/
+/.hallmark/perception-*/
 /skills/*/_dev/
 /skills/*/scripts/.venv/
 /skills/*/reference/.leak-denylist
