@@ -277,8 +277,11 @@ being a fix and becomes mechanism.
   revision that did not work here. <!-- rule:house-mechanism-not-a-fix-two-bars -->
 
 ### From gating a sequence view with a stop in it (2026-07-31)
-Three blind passes on `docs/views/hallmark-flow.html`, a serial process with one hard stop in
-the middle. Entry, priority and shape passed by the third pass. Two repulsion findings did
+Three blind passes on `hallmark-flow.html`, a serial process with one hard stop in the middle.
+That view was retired on 2026-08-03 when the stop it is built on was removed from the skill;
+its bytes are unchanged and it now sits at
+`docs/archive/hallmark-flow-2026-07-31/hallmark-flow.html`, so the renders behind the two
+lines below are still the renders these lines were written from. Entry, priority and shape passed by the third pass. Two repulsion findings did
 not, and both are the same class, so they become mechanism rather than a fourth revision.
 
 - A block whose only job is to be loud must still be differentiated inside. The stop band was
@@ -484,3 +487,37 @@ verdict did not, and did not move under revision, so it is mechanism rather than
   line from "read the verdict as a verdict on the entry screen" to "declare the intent
   about the entry screen too", because a declaration about the whole page reads back as a
   design defect and buys a revision that cannot succeed. <!-- rule:house-do-not-declare-the-shape-of -->
+
+### From gating a magnitude set annotated with prose (2026-08-03)
+Two blind passes on `docs/views/hallmark-skill.html`, six measured bands whose only claim is
+the ratio between them. The first pass never mentioned a magnitude at all and read the page
+as "a list of like-shaped entries"; the second, after one revision, read the disparity
+correctly and led with it. Three lines come out of the pair.
+
+- A magnitude set exists only as a comparison, so anything that separates its members
+  destroys it, and prose between them is the usual separator. The first build put each band
+  next to the paragraph explaining that stage, which is the obvious reading order and which
+  pushed the full-measure band past the fold: the reviewer saw two empty tracks, part of a
+  third, and no basis for a ratio. Moving every band into one frame at the head and every
+  paragraph below it, unchanged in wording, moved the verdict in one revision. -> Put the
+  whole set in one region and put its annotations somewhere else. Interleaving is not a
+  layout preference on a magnitude encoding; it is deleting the encoding.
+  <!-- rule:house-a-magnitude-set-exists-only-as -->
+- An empty track reads as data that failed to load, not as zero. This survived one revision
+  in two different forms: drawn as a bare 3px tick with no track, the reviewer called it an
+  orphaned mark adding noise without weight; drawn as a full-length empty track, the reviewer
+  called a third of the chart "empty track that reads as broken or as data that failed to
+  load rather than as near zero". Both readings are the same failure - the reader cannot tell
+  a measured zero from an absent measurement - and the numeric label in a right-hand column
+  did not carry it, because at blur the label column is not legible. -> Mark a measured zero
+  at the mark, not in a column beside it, or accept in the run record that zero reads as
+  missing. Do not spend a third revision on the track's styling; that is the revision that
+  did not work here. <!-- rule:house-an-empty-track-reads-as-data -->
+- On a page whose visual language is "horizontal length means quantity", every horizontal run
+  of accent is read as a quantity, including the ones that are not. The first build drew the
+  flow's one hard stop as a full-width 3px accent rule under a stage heading, and the reviewer
+  ranked it the second most important element on the page - a stop, marked with the strongest
+  bar on the entry screen, sitting on the one stage whose measurement is zero. -> Once an axis
+  is spent on a quantity, nothing else may use it. Draw non-quantities on the other axis: the
+  stop became a leading-edge rule and the inversion went away in one revision.
+  <!-- rule:house-on-a-page-whose-visual-language -->
