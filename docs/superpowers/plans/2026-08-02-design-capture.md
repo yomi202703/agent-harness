@@ -716,7 +716,11 @@ def differing(img_a, img_b, threshold):
         y1, i1, q1 = yiq(env["r1"], env["g1"], env["b1"])
         y2, i2, q2 = yiq(env["r2"], env["g2"], env["b2"])
         dy, di, dq = y1 - y2, i1 - i2, q1 - q2
-        return (0.5053 * dy * dy + 0.299 * di * di + 0.1957 * dq * dq) > limit
+        # Scale by 255 so convert("L") yields a paste-ready mask (0 or 255).
+        # Unscaled, the comparison returns 0.0/1.0 on Pillow 12 and the L
+        # convert keeps 1, which paste treats as nearly transparent. The scale
+        # stays inside the expression so the settle path is one C pass.
+        return ((0.5053 * dy * dy + 0.299 * di * di + 0.1957 * dq * dq) > limit) * 255
 
     out = ImageMath.lambda_eval(expression, r1=r1, g1=g1, b1=b1, r2=r2, g2=g2, b2=b2)
     return out.convert("L")
