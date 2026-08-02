@@ -133,11 +133,17 @@ def check(manifest: dict, ledger: dict, known: dict) -> list:
             continue
         fkept = frow["disposition"] in RETAINING
         rkept = rrow["disposition"] in RETAINING
-        if fkept != rkept:
+        # One direction only. A file nobody retained cannot have yielded a rule,
+        # so a retained rule out of a rejected file is a contradiction. The
+        # reverse is ordinary: a file is read whole and parts of it are declined
+        # on their own merits, which is what the 59 statements under cli/ do
+        # (d-ah-20260803-001). Requiring agreement in both directions forced a
+        # rejection to be recorded as a deferral, which is the wrong record.
+        if rkept and not fkept:
             problems.append(
                 f"file {source} is {frow['disposition']} but its rule {slug} is "
-                f"{rrow['disposition']}. A file and the rules taken out of it cannot "
-                f"disagree about whether they were taken"
+                f"{rrow['disposition']}. Nothing can be taken out of a file that "
+                f"was not retained"
             )
 
     for path, f in files.items():

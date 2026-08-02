@@ -27,7 +27,7 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 
 ## Visual
 
-1. Is the display font Inter, Roboto, Open Sans, Poppins, Lato, or a system default?
+1. Is the display font Inter, Roboto, Open Sans, Poppins, Lato, Fraunces, Geist, Plus Jakarta Sans, Space Grotesk, or a system default? (The last four are impeccable's additions to this list; each wave of generated UIs converges on a new handful of faces, so the list is append-only and dated rather than fixed.)
 2. Is there a purple-to-blue (or cyan-to-magenta) gradient anywhere - including a `background-clip: text` gradient headline?
 3. Is there a 3-equal-column card grid with icon-above-heading tiles?
 4. Is any card nested inside another card?
@@ -153,7 +153,7 @@ Universal. Hallmark must reuse the user's existing chrome (browser, OS, IDE) ins
 
 Universal. The register (agent-harness `design/registers.css`, reference-first per agent-harness `design/README.md`) supplies the palette and font stack at the top of the run; the rest of the run consumes tokens, never invents them.
 
-48. Mid-render token improvisation. Did Hallmark introduce any colour value (`#hex`, `oklch(...)`, `rgb(...)`, `hsl(...)`) or `font-family` declaration *outside* the design tokens defined in `:root` / `[data-theme="..."]`? If yes, fail. Every colour and every font in the artifact must reference a named token (`var(--color-accent)`, `font-family: var(--font-display)`). Inline OKLCH or one-off hexes are mid-render improvisation - the model set the tokens, then forgot them and freestyled. The fix: lift the value into the token block as a new named variable, or replace it with an existing token. *(See agent-harness `skills/hallmark/SKILL.md` § Locked tokens and [anti-patterns.md § Mid-render token improvisation](anti-patterns.md).)*
+48. Mid-render token improvisation. Did Hallmark introduce any colour value (`#hex`, `oklch(...)`, `rgb(...)`, `hsl(...)`), `font-family`, `font-size`, or `border-radius` declaration *outside* the design tokens defined in `:root` / `[data-theme="..."]`? If yes, fail. Every colour, font, size step and radius in the artifact must reference a named token (`var(--color-accent)`, `font-family: var(--font-display)`, `font-size: var(--text-lg)`, `border-radius: var(--radius-md)`). Inline OKLCH or one-off hexes are mid-render improvisation - the model set the tokens, then forgot them and freestyled. Size and radius are here because the package contract declares `--text-xs`…`--text-4xl` and `--radius-sm`…`--radius-pill` and this gate previously reached neither, so a literal `font-size: 13px` or `border-radius: 14px` laundered straight past it (impeccable's `design-system-font-size` and `design-system-radius`). Adding the value to the ramp is not the fix when the value is the problem: a size added to the ramp is still too small to read. The fix: lift the value into the token block as a new named variable, or replace it with an existing token. *(See agent-harness `skills/hallmark/SKILL.md` § Locked tokens and [anti-patterns.md § Mid-render token improvisation](anti-patterns.md).)*
 
 ## Responsive - clickable affordances
 

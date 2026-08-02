@@ -21,6 +21,10 @@ import subprocess
 import sys
 
 MARKER = re.compile(r"<!--\s*rule:([a-z0-9-]+)\s*-->")
+REGISTRY_ENTRY = re.compile(
+    r"\{[^{}]*?\bid:\s*'([a-z0-9-]+)'[^{}]*?\bcategory:\s*'(?:slop|quality)'[^{}]*?\}",
+    re.S,
+)
 HERE = pathlib.Path(__file__).resolve().parent
 MANIFEST = HERE / "upstream.json"
 REPO = "https://github.com/pbakaus/impeccable"
@@ -28,10 +32,21 @@ RETAINING = {"absorbed", "present", "deferred"}
 
 
 def rule_slugs(text: str) -> list:
-    """Only the HTML-comment markers. Prose that happens to say 'rule:' is not
-    a rule: 'Server restart rule: start ...' in live.md put three wrong
-    numbers into the spec before this was pinned down."""
-    return MARKER.findall(text)
+    """Two written forms, never a guess at a third.
+
+    The HTML-comment marker is how upstream's prose names a rule. Prose that
+    happens to say 'rule:' is not one: 'Server restart rule: start ...' in
+    live.md put three wrong numbers into the spec before this was pinned down.
+
+    The second form is upstream's detector registry, where a rule is an object
+    literal carrying both an `id` and a `category` drawn from upstream's own
+    two-word vocabulary (`slop`, `quality`). Requiring the category is what
+    keeps the form from reading every `id:` in a JavaScript file as a rule.
+    Before this form existed, the 59 statements under `cli/` produced no rows
+    at all and were accounted for only by their module's single deferred row,
+    which is a population hidden behind a boundary rather than recorded at it
+    (d-ah-20260803-001)."""
+    return MARKER.findall(text) + REGISTRY_ENTRY.findall(text)
 
 
 def git(clone: pathlib.Path, *args) -> str:
