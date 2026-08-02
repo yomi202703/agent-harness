@@ -23,12 +23,30 @@ opus. A panel drawn from one provider buys breadth and not independence, and the
 seat whose job is to kill the other seats' claims is where that distinction
 costs the most.
 
-## The one stop point
+## No stop point
 
-You propose the seats in one line and wait for a yes. That is the only pause.
-After it, you dispatch, rank, and report without asking again.
+You choose the seats, dispatch, rank and report in one pass. Nothing here waits
+for a yes, and there is no escalation to raise: the owner asked for the run, and
+the seat set is the part of it you are the one qualified to decide.
 
-Do not dispatch before the yes. Do not ask a second time to confirm the ranking.
+State the set before you dispatch anyway ── one line naming the seats, the
+count, and what each is not shown ── then dispatch in the same turn. That line
+is a record, not a request. It is what makes a run readable afterwards while it
+is still cheap to interrupt, and writing down why these seats and not others is
+what stops a reflexive default four.
+
+The choice is now checked by you alone, before the line is written. Three things
+the owner used to be able to catch and no longer can:
+
+- the set answers THIS question rather than the starting-point list below
+- no brief carries your hunch, which comes back wearing a seat's name and is the
+  one leak nobody can find after the fact
+- `plan.py` accepts the set ── run it and read the answer instead of assuming
+  the caps are clear
+
+A write run has no stop point either. Writing seats work in worktrees you cut
+and the merge stays yours, so the pause that belongs to changing a tree belongs
+to the merge and to the rules the session already follows there, not to seats.
 
 ## Hard rules
 
@@ -66,7 +84,9 @@ Starting points by what the work is:
 - taking stock of a tree ── `enumerate`, `reach`, `domain`, `completeness`
 
 These are starting points, not templates. Pick for the question in front of you
-and say in one line why those seats and not others.
+and say in one line why those seats and not others. That line is the one you
+write immediately before dispatching, and it is the only account of the choice
+anyone will get.
 
 ## Readonly or write
 
@@ -155,8 +175,8 @@ and a recital has the shape of an answer without being one.
 ## The second wave: completeness
 
 `completeness` reads the other seats' findings, so it cannot run in the same
-wave as the seats it reads. It is a second dispatch, not a second stop point ──
-you do not go back to the owner for it.
+wave as the seats it reads. It is a second dispatch and it waits for nothing
+either: build its brief from what wave 1 returned and send it.
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST"          # wave 1
@@ -214,5 +234,6 @@ You are the ranker. Nothing downstream does this for you.
 - A debate with several agendas, cross-examination, and a sealed final pass.
   That is `arena`, and it is a different shape: many agendas, few seats.
 - One question with one right answer. There is nothing to seat.
-- An unattended loop. Seats run once per dispatch; you read the results.
+- An unattended loop. Dispatching without asking is not running without
+  watching: seats run once per dispatch, and you read every result yourself.
 - Finding material. That is `right-research`.
