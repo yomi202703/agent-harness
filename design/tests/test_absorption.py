@@ -194,5 +194,33 @@ class TestCheck(unittest.TestCase):
         self.assertTrue(any("skill/a.md" in p and "skill-one" in p for p in problems))
 
 
+from check_absorption import report, notice  # noqa: E402
+
+
+class TestReport(unittest.TestCase):
+    def test_it_names_the_rejected_modules(self):
+        text = report(MANIFEST, ledger())
+        self.assertIn("site", text)
+
+    def test_it_breaks_rejections_down_by_reason(self):
+        self.assertIn("outside-skill-boundary", report(MANIFEST, ledger()))
+
+    def test_it_shows_the_audited_count(self):
+        self.assertRegex(report(MANIFEST, ledger()), r"audited \d+ / \d+")
+
+    def test_it_shows_the_age_of_the_extraction(self):
+        self.assertIn("days ago", report(MANIFEST, ledger()))
+
+
+class TestNotice(unittest.TestCase):
+    def test_it_lists_the_absorbed_rows(self):
+        text = notice(MANIFEST, ledger())
+        self.assertIn("skill-one", text)
+        self.assertIn("Apache", text)
+
+    def test_it_omits_the_rejected_rows(self):
+        self.assertNotIn("site", notice(MANIFEST, ledger()))
+
+
 if __name__ == "__main__":
     unittest.main()

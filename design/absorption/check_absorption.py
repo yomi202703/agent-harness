@@ -142,6 +142,143 @@ def load():
     return manifest, ledger, all_ids()
 
 
+def _counts(rows):
+    c = collections.Counter(r["disposition"] for r in rows)
+    return " · ".join(f"{d} {c[d]}" for d in DISPOSITIONS if c[d])
+
+
+def report(manifest: dict, ledger: dict) -> str:
+    age = (datetime.date.today() - datetime.date.fromisoformat(manifest["extracted"])).days
+    # Task-11 fixtures use a bare "r"; real manifests use owner/name or a URL.
+    repo_parts = manifest["repo"].rstrip("/").rsplit("/", 2)
+    repo_label = (
+        f"{repo_parts[-2]}/{repo_parts[-1]}" if len(repo_parts) >= 2 else repo_parts[-1]
+    )
+    out = [f"upstream {repo_label}"
+           f" @ {manifest['commit'][:12]}  (extracted {manifest['extracted']}, {age} days ago)",
+           ""]
+    for kind, key in (("modules", "module"), ("rules", "rule"), ("files", "file")):
+        rows = ledger.get(key, [])
+        out.append(f"{kind:8} {len(rows):4}   {_counts(rows)}")
+        if key == "module":
+            for d in ("rejected", "deferred"):
+                named = [r["path"] for r in rows if r["disposition"] == d]
+                if named:
+                    out.append(f"{'':13}{d}: {', '.join(named)}")
+    out.append("")
+
+    reasons = collections.Counter(
+        r["reason_code"] for k in ("module", "rule", "file")
+        for r in ledger.get(k, []) if r["disposition"] == "rejected"
+    )
+    out.append("rejected by reason (modules + rules + files):")
+    for code, n in reasons.most_common():
+        out.append(f"  {code:34}{n}")
+    out.append("")
+
+    claimed = [r for r in ledger.get("rule", []) if r["disposition"] in ("absorbed", "present")]
+    audited = [r for r in claimed if str(r.get("audit", "")).strip()]
+    nos = [r for r in audited if r["audit"] == "no"]
+    out.append(f"audited {len(audited)} / {len(claimed)}  (absorbed + present, rules)")
+    if nos:
+        out.append(f"  audit said no on {len(nos)}: {', '.join(r['id'] for r in nos)}")
+    absorbed_ok = len(claimed) and len(audited) * 2 > len(claimed) and not nos
+    out.append("")
+    out.append(
+        "This ledger may be described as absorbed." if absorbed_ok else
+        "This ledger may be described as accounted for, NOT as absorbed: the claim needs "
+        "more than half of absorbed+present audited with no 'no' verdicts."
+    )
+    return "\n".join(out)
+
+
+def audit_pairs(manifest: dict, ledger: dict, clone: pathlib.Path, sample: int = 0) -> list:
+    """(upstream text, claimed hallmark text, disposition). The note is left
+    out on purpose: a reader shown the author's reasoning judges the reasoning."""
+    by_rule = {r: f["path"] for f in manifest["files"] for r in f["rules"]}
+    pairs = []
+    for row in ledger.get("rule", []):
+        if row["disposition"] not in ("absorbed", "present"):
+            continue
+        src = clone / by_rule.get(row["id"], "")
+        upstream = ""
+        if src.is_file():
+            for line in src.read_text(encoding="utf-8", errors="replace").split("\n"):
+                if f"rule:{row['id']}" in line:
+                    upstream = line.strip()
+                    break
+        pairs.append({
+            "rule": row["id"],
+            "disposition": row["disposition"],
+            "upstream": upstream,
+            "hallmark_target": row.get("target", ""),
+        })
+    if sample:
+        # present is where a false row is cheapest to write, so it gets read twice
+        # as often as absorbed rather than being sampled uniformly.
+        weighted = sorted(pairs, key=lambda p: (p["disposition"] != "present", p["rule"]))
+        pairs = weighted[:sample]
+    return pairs
+
+
+def notice(manifest: dict, ledger: dict) -> str:
+    lines = [
+        "This product includes material from Impeccable.",
+        "",
+        f"  Source:  {manifest['repo']}",
+        f"  Commit:  {manifest['commit']}",
+        "  License: Apache License 2.0",
+        "",
+        "The material below was taken into this skill and modified: wording, file",
+        "layout and rule ids differ from the originals. Everything else in this",
+        "repository is the owner's own work.",
+        "",
+    ]
+    for row in ledger.get("rule", []):
+        if row["disposition"] == "absorbed":
+            lines.append(f"  {row['id']}  ->  {row.get('target', '')}")
+    for row in ledger.get("file", []):
+        if row["disposition"] == "absorbed":
+            lines.append(f"  {row['path']}  ->  {row.get('target', '')}")
+    return "\n".join(lines) + "\n"
+
+
+def _diff_upstream(manifest: dict, clone: pathlib.Path) -> list:
+    """Re-extract from clone and list how the population drifted from the record."""
+    from extract_upstream import extract
+    modules = {m["path"]: m["disposition"] for m in manifest["modules"]}
+    fresh = extract(clone, modules)
+    problems = []
+    if fresh["commit"] != manifest["commit"]:
+        problems.append(
+            f"commit moved: record {manifest['commit'][:12]} vs clone {fresh['commit'][:12]}"
+        )
+    rec_mods = {m["path"]: m["disposition"] for m in manifest["modules"]}
+    new_mods = {m["path"]: m["disposition"] for m in fresh["modules"]}
+    for name in sorted(set(rec_mods) | set(new_mods)):
+        if name not in rec_mods:
+            problems.append(f"module {name} appeared in re-extract")
+        elif name not in new_mods:
+            problems.append(f"module {name} disappeared from re-extract")
+        elif rec_mods[name] != new_mods[name]:
+            problems.append(
+                f"module {name} disposition {rec_mods[name]!r} vs re-extract {new_mods[name]!r}"
+            )
+    rec_files = {f["path"]: f for f in manifest["files"]}
+    new_files = {f["path"]: f for f in fresh["files"]}
+    for path in sorted(set(rec_files) | set(new_files)):
+        if path not in rec_files:
+            problems.append(f"file {path} appeared in re-extract")
+        elif path not in new_files:
+            problems.append(f"file {path} disappeared from re-extract")
+        else:
+            if rec_files[path]["sha256"] != new_files[path]["sha256"]:
+                problems.append(f"file {path} sha256 changed")
+            if rec_files[path]["rules"] != new_files[path]["rules"]:
+                problems.append(f"file {path} rule set changed")
+    return problems
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--report", action="store_true")
@@ -162,6 +299,27 @@ def main(argv=None):
         counts = {k: len(ledger.get(k, [])) for k in ("module", "rule", "file")}
         print(f"[OK] ledger closed: {counts['module']} modules, "
               f"{counts['rule']} rules, {counts['file']} files")
+        return 0
+
+    if args.report:
+        print(report(manifest, ledger))
+    if args.notice:
+        NOTICE.write_text(notice(manifest, ledger), encoding="utf-8")
+        print(f"[OK] wrote {NOTICE.relative_to(ROOT)}")
+    if args.audit_pairs:
+        clone = pathlib.Path(args.upstream).expanduser() if args.upstream else (
+            pathlib.Path.home() / ".cache" / "agent-harness" / "impeccable"
+        )
+        for pair in audit_pairs(manifest, ledger, clone, sample=args.sample):
+            print(json.dumps(pair, ensure_ascii=False))
+    if args.upstream:
+        drift = _diff_upstream(manifest, pathlib.Path(args.upstream).expanduser())
+        if drift:
+            print(f"[FAIL] {len(drift)} upstream drift", file=sys.stderr)
+            for p in drift:
+                print(f"  {p}", file=sys.stderr)
+            return 1
+        print(f"[OK] upstream matches record @ {manifest['commit'][:12]}")
     return 0
 
 

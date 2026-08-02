@@ -693,6 +693,9 @@ source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-eyebrow-on-every-section"
 note = "Quote: \"Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered.\""
+audit = "partial"
+audit_by = "grok-4.5"
+audit_date = "2026-08-02"
 
 [[rule]]
 id = "skill-ban-glassmorphism-default"
