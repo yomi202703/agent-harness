@@ -1,5 +1,7 @@
 # Active
 
+- P2: Correct, in a follow-up unit rather than in place, d-ah-20260802-011's confirmation claim that acceptance conditions 1-17 "are green under those suite counts". Condition 17 is the thirteen-state field run against a page that is not in this repository, not the 178-test suite; a later reader on a machine without that page could read a green suite as proving it. The unit form is append-only, so this is a new unit plus a `supersedes` relation, not an edit. Raised as M3 by the whole-branch review (d-ah-20260802-011).
+
 - P2: Give `design/capture/examples/` a recipe for a non-sibling layout of `x-webdesign-lab`, or state that only the sibling path is supported. `examples/README.md` records the sibling assumption and nothing else; Task 9 needed a scratch absolute page path from the worktree (d-ah-20260802-011).
 
 - P1: Raise the absorption audit rate above half. `check_absorption.py --report` says the
