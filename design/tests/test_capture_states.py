@@ -77,6 +77,14 @@ class LoadTest(unittest.TestCase):
         self.assertEqual(probe["name"], "text-boxes")
         self.assertTrue(probe["path"].is_file())
 
+    def test_resolved_states_do_not_share_default_objects(self):
+        doc = {"page": "page.html", "states": [{"name": "a"}, {"name": "b"}]}
+        path, probes = _tree(doc)
+        states = load(path, probes)["states"]
+        self.assertIsNot(states[0]["compare"], states[1]["compare"])
+        states[0]["viewport"][0] = 1
+        self.assertEqual(DEFAULTS["viewport"], [1440, 900])
+
 
 class RejectionTest(unittest.TestCase):
     def _rejects(self, doc, fragment, **tree):
@@ -131,6 +139,18 @@ class RejectionTest(unittest.TestCase):
         path.write_text("{not json", encoding="utf-8")
         with self.assertRaises(StateError):
             load(path, tmp)
+
+    def test_a_boolean_settle_timeout_is_rejected(self):
+        self._rejects(
+            {"page": "page.html",
+             "states": [{"name": "a", "settle": {"timeout": True, "quiet_frames": 3}}]},
+            "settle.timeout")
+
+    def test_a_boolean_settle_quiet_frames_is_rejected(self):
+        self._rejects(
+            {"page": "page.html",
+             "states": [{"name": "a", "settle": {"timeout": 6000, "quiet_frames": True}}]},
+            "settle.quiet_frames")
 
 
 if __name__ == "__main__":

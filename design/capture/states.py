@@ -7,6 +7,7 @@ costs nothing. runner.py consumes what load() returns and never re-reads the
 file, which is what keeps the browser layer free of parsing.
 """
 
+import copy
 import json
 import pathlib
 import re
@@ -80,9 +81,11 @@ def _check_settle(value, where):
              f"{where}: settle must be an object with timeout and quiet_frames")
     unknown = set(value) - {"timeout", "quiet_frames"}
     _require(not unknown, f"{where}: settle has unknown keys {sorted(unknown)}")
-    _require(isinstance(value.get("timeout"), int) and value["timeout"] > 0,
+    timeout = value.get("timeout")
+    quiet = value.get("quiet_frames")
+    _require(isinstance(timeout, int) and not isinstance(timeout, bool) and timeout > 0,
              f"{where}: settle.timeout must be a positive integer of milliseconds")
-    _require(isinstance(value.get("quiet_frames"), int) and value["quiet_frames"] >= 1,
+    _require(isinstance(quiet, int) and not isinstance(quiet, bool) and quiet >= 1,
              f"{where}: settle.quiet_frames must be an integer of at least 1")
 
 
@@ -179,6 +182,7 @@ def load(states_path, probes_dir=None):
 
         mask = entry.get("mask", [])
         _require(isinstance(mask, list), f"{where}: mask must be an array of selectors")
+        mask = list(mask)
         for selector in mask:
             _require(isinstance(selector, str) and selector.strip(),
                      f"{where}: mask entries must be non-empty selectors, got {selector!r}")
@@ -196,9 +200,10 @@ def load(states_path, probes_dir=None):
 
         resolved.append({
             "name": name, "page": page, "scroll": scroll, "offset": offset,
-            "viewport": merged["viewport"], "dpr": merged["dpr"],
-            "wait": merged["wait"], "settle": merged["settle"],
-            "compare": merged["compare"], "query": query,
+            "viewport": copy.deepcopy(merged["viewport"]), "dpr": merged["dpr"],
+            "wait": copy.deepcopy(merged["wait"]),
+            "settle": copy.deepcopy(merged["settle"]),
+            "compare": copy.deepcopy(merged["compare"]), "query": query,
             "mask": mask, "probes": probes,
         })
 
