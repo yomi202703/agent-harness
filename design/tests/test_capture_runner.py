@@ -53,7 +53,14 @@ class RunnerTest(unittest.TestCase):
     # different only past roughly 53 RGB units of step. This state tightens
     # it so the settle loop is genuinely driven by observing the motion
     # rather than by the screenshot cadence happening to outlast it.
-    LAGGED = {"name": "lag", "compare": {"threshold": 0.02, "max_diff_ratio": 0.0005}}
+    # wait is ["fonts"] rather than the default ["fonts", "networkidle"]:
+    # networkidle holds for roughly 500ms of silence after load, and this
+    # fixture starts easing at load, so networkidle would consume most of
+    # the move before either arm began and the comparison would no longer
+    # be about waiting. Both arms below wait for fonts only; they differ
+    # solely in fixed 400ms versus observation.
+    LAGGED = {"name": "lag", "wait": ["fonts"],
+              "compare": {"threshold": 0.02, "max_diff_ratio": 0.0005}}
 
     def test_a_lagging_colour_is_captured_after_it_converges(self):
         from PIL import Image
@@ -63,9 +70,9 @@ class RunnerTest(unittest.TestCase):
         self.assertGreater(img.getpixel((10, 10))[0], 240)
 
     def test_a_fixed_four_hundred_millisecond_wait_would_have_caught_it_midway(self):
-        # Not a product setting. This exists only to show the difference
-        # between waiting a fixed time and observing that motion stopped.
-        # At 60fps, 400ms is about 24 frames, which reaches roughly 190 of 255.
+        # Not a product setting. Both arms hold wait=["fonts"] constant and
+        # vary only fixed 400ms versus observation. At 60fps, 400ms is about
+        # 24 frames, which reaches roughly 190 of 255.
         from PIL import Image
         import runner
         model = _model(self._doc("lagged.html", dict(self.LAGGED)), self.tmp)

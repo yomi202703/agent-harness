@@ -281,20 +281,25 @@ def capture_after_fixed_wait(state, out_png, wait_ms):
     async def go():
         from playwright.async_api import async_playwright
         async with async_playwright() as driver:
-            browser = await driver.chromium.launch()
-            context = await browser.new_context(
-                viewport={"width": state["viewport"][0], "height": state["viewport"][1]},
-                device_scale_factor=state["dpr"])
-            page = await context.new_page()
-            await page.goto(_page_url(state), wait_until="load")
-            # Skip networkidle here: Playwright holds it for ~500ms of silence,
-            # which would already push the lag fixture past the midway pixel
-            # this helper exists to capture. Production capture still waits it.
-            await _wait_for(page, [k for k in state["wait"] if k != "networkidle"])
-            await page.wait_for_timeout(wait_ms)
-            out = pathlib.Path(out_png)
-            out.parent.mkdir(parents=True, exist_ok=True)
-            out.write_bytes(await page.screenshot())
-            await browser.close()
-            return out
+            try:
+                browser = await driver.chromium.launch()
+            except Exception as exc:
+                raise LaunchError(
+                    f"could not launch chromium: {exc}. Run "
+                    f"design/capture/.venv/bin/playwright install chromium") from exc
+            try:
+                context = await browser.new_context(
+                    viewport={"width": state["viewport"][0],
+                              "height": state["viewport"][1]},
+                    device_scale_factor=state["dpr"])
+                page = await context.new_page()
+                await page.goto(_page_url(state), wait_until="load")
+                await _wait_for(page, state["wait"])
+                await page.wait_for_timeout(wait_ms)
+                out = pathlib.Path(out_png)
+                out.parent.mkdir(parents=True, exist_ok=True)
+                out.write_bytes(await page.screenshot())
+                return out
+            finally:
+                await browser.close()
     return asyncio.run(go())

@@ -91,8 +91,9 @@ def write_diff(img_new, mask, out_path):
 def compare_files(baseline_path, actual_path, threshold, max_diff_ratio,
                   rects=(), diff_path=None):
     """Compare two PNGs on disk. Never raises on a mismatch: it reports one."""
-    a = Image.open(baseline_path).convert("RGB")
-    b = Image.open(actual_path).convert("RGB")
+    with Image.open(baseline_path) as raw_a, Image.open(actual_path) as raw_b:
+        a = raw_a.convert("RGB")
+        b = raw_b.convert("RGB")
     if a.size != b.size:
         return {"verdict": "fail", "reason": f"size {a.size} vs {b.size}",
                 "diff_pixels": b.size[0] * b.size[1], "diff_ratio": 1.0, "diff": None}
