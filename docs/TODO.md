@@ -6,6 +6,15 @@
 - P2: Rule on `cli/engine/detect-antipatterns.mjs`. Its 59 detector rules are the closest
   upstream analogue to `design/slop-test.md` plus `design/visual_guard.py`, and its module
   row records the two halves separately [owner rules].
+- P2: Rule fix/leave on the two `ai-tone` flags from the audit-station build, `T001`
+  ではなく、 and `T004` と言われている, recorded in
+  `~/research/ai-tone/audit-station-2026-08-02/check-1.flags.json`. The skill's own failure
+  condition turns on whether any flag ever draws a "fix", and it has none from this run
+  [owner rules].
+- P2: Add the `form-key` stamp form to slop-test gate 20. `flow-build.md` requires
+  `/* Hallmark · form: … · register: … · form-key: … */` since the die shipped; gate 20
+  lists two forms, neither carries the field, and says nothing else joins the stamp, so
+  every stamped build now fails the gate as written (d-ah-20260802-012).
 
 - P2: Re-run arena so n stops being 1. Both of its measurements rest on the single run of 2026-07-30, and the two figures a second run would either confirm or kill are the 10 per cent concession rate (290 objections, 28 concessions, 249 refusals) and the 3-0 blind win of one chair over the staged cascade. Until then every arena report quoting either number is quoting a sample of one.
 
