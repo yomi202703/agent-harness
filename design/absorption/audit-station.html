@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>吸収監査 · impeccable から hallmark へ渡ったと言われている13行</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
+<style>
+/* Hallmark · form: design/forms.md entry 12 (comparison across many instances) · register: house · form-key: bef165dc */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R5 V4 */
+
+:root {
+  /* identity - carried verbatim from design/tokens.css, the palette this
+     repository had already settled. The values are hex rather than OKLCH
+     because the project's own design system outranks this skill. */
+  --ink:   #1a1c23;
+  --muted: #596270;
+  --bg:    #e9ebee;
+  --card:  #f8f9fb;
+  --line:  #ccd2da;
+  --edge:  #7a828c;
+  --accent: #4c6ef5;
+  /* --warn is a boundary colour here and never a text colour: measured
+     3.02:1 on --card, which clears the 3:1 UI floor and fails the 4.5:1
+     body floor. What is wrong is said in words; the rule only points. */
+  --warn:  #d97706;
+
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "Hiragino Sans", "Yu Gothic Medium", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --text-xs:   .8125rem;
+  --text-sm:   .9375rem;
+  --text-base: 1rem;
+  --text-lg:   1.125rem;
+  --text-xl:   1.375rem;
+  --text-2xl:  1.75rem;
+  --text-3xl:  2.25rem;
+
+  --space-3xs: 4px;
+  --space-2xs: 8px;
+  --space-xs:  12px;
+  --space-s:   16px;
+  --space-m:   24px;
+  --space-l:   32px;
+  --space-xl:  48px;
+  --space-2xl: 64px;
+  --space-3xl: 80px;
+  --space-4xl: 96px;
+  --space-5xl: 128px;
+
+  --radius-sm: 2px;
+  --dur-fast: 120ms;
+  --ease-standard: cubic-bezier(.2, 0, 0, 1);
+  --z-sticky: 200;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: 1.75;
+  word-break: auto-phrase;
+  padding-block-end: var(--space-4xl);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, h4 { font-style: normal; margin: 0; overflow-wrap: anywhere; min-width: 0; }
+p, ul { margin: 0; }
+code { font-family: var(--font-mono); font-size: .95em; color: inherit; }
+
+.wrap { max-width: 76rem; margin-inline: auto; padding-inline: clamp(1rem, 4vw, 3rem); }
+
+/* nav - N9 edge-aligned minimal. Two destinations only, so the space is the design. */
+.nav {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: var(--space-s); padding-block: var(--space-m) var(--space-s);
+  border-block-end: 1px solid var(--line);
+}
+.nav__mark { font-family: var(--font-display); font-weight: 700; font-size: var(--text-base); letter-spacing: .01em; line-height: 1; white-space: nowrap; }
+.nav__count { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--muted); font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; }
+
+/* restore notice - a restored state is never silent */
+.notice {
+  display: none; align-items: center; justify-content: space-between; gap: var(--space-s);
+  margin-block-start: var(--space-s); padding: var(--space-2xs) var(--space-s);
+  border: 1px solid var(--warn); background: var(--card); color: var(--ink);
+  font-size: var(--text-sm);
+}
+.notice[data-on="1"] { display: flex; }
+
+/* lede - H2 split diptych, typography only */
+/* The lede is held short on purpose. The comparison IS this page, so a tall
+   announcement above it makes the entry screen read as an announcement and its
+   expansion rather than as a comparison - measured, first perception pass. */
+.lede {
+  display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: var(--space-l); align-items: start;
+  padding-block: var(--space-m) var(--space-l);
+}
+.lede__display {
+  font-family: var(--font-display); font-weight: 700;
+  font-size: clamp(1.75rem, 2.6vw + .8rem, var(--text-3xl));
+  line-height: 1.18; letter-spacing: -.01em;
+}
+.lede__body { margin-block-start: var(--space-s); max-width: 58ch; color: var(--ink); }
+.gloss {
+  border-block-start: 1px solid var(--line); padding-block-start: var(--space-2xs);
+  margin-block-end: var(--space-s); max-width: 74ch;
+  font-size: var(--text-sm); color: var(--muted);
+}
+
+/* Two columns, so the count block does not set the lede's height on its own. */
+.facts {
+  margin: 0; font-variant-numeric: tabular-nums;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-m); border-block-start: 2px solid var(--edge);
+}
+.facts__row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2xs);
+  padding-block: var(--space-3xs); border-block-end: 1px solid var(--line);
+}
+.facts__k { font-size: var(--text-xs); color: var(--muted); }
+.facts__v { font-family: var(--font-mono); font-size: var(--text-base); font-weight: 700; line-height: 1.4; }
+
+/* the thirteen. No frame on any row: they are peers, and an identical frame
+   on every peer carries zero grouping information. A hairline divides them. */
+.rows { padding-block-end: var(--space-2xl); }
+.row { padding-block: var(--space-xl); }
+.row:first-child { padding-block-start: var(--space-s); }
+.row + .row { border-block-start: 1px solid var(--line); }
+.row__head { display: block; margin-block-end: var(--space-m); }
+.row__id {
+  font-family: var(--font-mono); font-size: var(--text-lg); font-weight: 700;
+  line-height: 1.35; letter-spacing: -.01em; color: var(--ink);
+}
+.row__meta { margin-block-start: var(--space-3xs); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.row__flag { margin-block-start: var(--space-2xs); font-size: var(--text-sm); color: var(--muted); max-width: 74ch; }
+.row__state { margin-block-start: var(--space-2xs); font-size: var(--text-sm); color: var(--muted); }
+.row[data-ruled="1"] .row__state { color: var(--ink); font-weight: 700; }
+
+/* the pair - equal spans on purpose. Weighting one half would pre-load the
+   verdict the reader is here to give. */
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-m) var(--space-xl); }
+.half { min-width: 0; }
+.half__label {
+  border-block-start: 2px solid var(--edge); padding-block-start: var(--space-2xs);
+  font-family: var(--font-mono); font-size: var(--text-xs); font-weight: 500; color: var(--muted);
+  line-height: 1.5; margin-block-end: var(--space-2xs);
+}
+.half__title { font-size: var(--text-base); font-weight: 700; margin-block-end: var(--space-2xs); }
+.half__body { font-size: var(--text-sm); line-height: 1.8; max-width: 60ch; }
+.half__body > * + * { margin-block-start: var(--space-2xs); }
+.half__body ul { padding-inline-start: 1.2em; }
+
+/* verdict - a native radio group. The radios stay in normal flow at zero size
+   so a label click cannot scroll-jump the page. */
+.verdict { border: 0; padding: 0; margin: var(--space-m) 0 0; min-width: 0; }
+.verdict__legend { padding: 0; font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs); margin-block-start: var(--space-2xs); }
+.chips input { position: static; width: 0; height: 0; opacity: 0; margin: 0; padding: 0; border: 0; appearance: none; }
+.chip {
+  display: inline-flex; align-items: center; min-height: 36px;
+  padding-inline: var(--space-s); line-height: 1;
+  border: 1px solid var(--edge); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--ink);
+  font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
+  outline: 2px solid transparent; outline-offset: 2px;
+  transition: background-color var(--dur-fast) var(--ease-standard),
+              color var(--dur-fast) var(--ease-standard),
+              border-color var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) { .chip:hover { background: var(--bg); } }
+@media (pointer: coarse) { .chip { min-height: 48px; } }
+.chip:active { background: var(--line); }
+.chips input:focus-visible + .chip { outline-color: var(--accent); }
+.chips input:checked + .chip { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.chips input:disabled + .chip { opacity: .55; cursor: not-allowed; }
+
+/* emit - the one drawn surface on the page, and the one that must be found */
+.emit {
+  border: 1px solid var(--edge); background: var(--card); color: var(--ink);
+  padding: var(--space-l); margin-block-end: var(--space-2xl);
+}
+.emit__head { font-family: var(--font-display); font-weight: 700; font-size: var(--text-xl); line-height: 1.3; }
+.emit__note { margin-block-start: var(--space-2xs); font-size: var(--text-sm); color: var(--muted); max-width: 68ch; }
+.field { margin-block-start: var(--space-m); max-width: 30rem; }
+.field__label { display: block; font-size: var(--text-sm); margin-block-end: var(--space-3xs); }
+.field__input {
+  display: block; width: 100%; height: 44px; padding-inline: var(--space-xs);
+  border: 1px solid var(--edge); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--ink);
+  font-family: var(--font-body); font-size: var(--text-sm); line-height: 1;
+  outline: 2px solid transparent; outline-offset: 1px;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) { .field__input:hover { background: var(--bg); } }
+.field__input:focus-visible { outline-color: var(--accent); }
+.field__input:disabled { opacity: .55; cursor: not-allowed; }
+.field__help { display: block; min-height: 1lh; margin-block-start: var(--space-3xs); font-size: var(--text-sm); color: var(--muted); }
+.field__help[data-warn="1"] { color: var(--ink); }
+.field__input[aria-invalid="true"] { border-color: var(--warn); }
+
+.patch__label {
+  margin-block-start: var(--space-m); border-block-start: 2px solid var(--edge);
+  padding-block-start: var(--space-2xs);
+  font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted);
+}
+.patch {
+  margin: var(--space-2xs) 0 0; padding: 0 0 var(--space-s);
+  border-block-end: 1px solid var(--line);
+  overflow-x: auto; font-family: var(--font-mono); font-size: var(--text-xs);
+  line-height: 1.7; white-space: pre; color: var(--ink);
+}
+
+.btn {
+  display: inline-flex; align-items: center; min-height: 44px;
+  padding-inline: var(--space-s); line-height: 1;
+  border: 1px solid var(--edge); border-radius: var(--radius-sm);
+  background: var(--card); color: var(--ink);
+  font-family: var(--font-body); font-size: var(--text-sm); white-space: nowrap; cursor: pointer;
+  outline: 2px solid transparent; outline-offset: 2px;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) { .btn:hover { background: var(--bg); } }
+.btn:active { background: var(--line); }
+.btn:focus-visible { outline-color: var(--accent); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn--quiet { border-color: var(--line); min-height: 36px; }
+
+/* persistent bar - the count and the action stay reachable across 13 rows */
+.bar {
+  position: fixed; inset-inline: 0; inset-block-end: 0; z-index: var(--z-sticky);
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-s);
+  padding: var(--space-2xs) clamp(1rem, 4vw, 3rem);
+  background: var(--card); border-block-start: 1px solid var(--edge);
+}
+.bar__count { font-family: var(--font-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1; }
+
+.foot { border-block-start: 1px solid var(--line); padding-block: var(--space-m) var(--space-l); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--muted); line-height: 1.9; }
+
+@media (max-width: 56rem) {
+  .lede { grid-template-columns: minmax(0, 1fr); gap: var(--space-m); }
+  .pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 30rem) {
+  .facts { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 1ms !important; }
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="nav">
+    <span class="nav__mark">吸収監査</span>
+    <span class="nav__count" data-count>0 / 13</span>
+  </header>
+
+  <div class="notice" id="notice" data-on="0">
+    <span id="notice-text"></span>
+    <button type="button" class="btn btn--quiet" id="discard">破棄して最初から</button>
+  </div>
+
+  <section class="lede">
+    <div>
+      <h1 class="lede__display">id は一致した。意味はまだ誰も見ていない。</h1>
+      <p class="lede__body">id が実在することは <code>check_absorption.py</code> が確かめます。指された一節が
+      本当にその規則を言っているかは、誰も確かめていません ── 同じ検査は、人が読んで初めて誤りと
+      分かった9行にも緑を返しました。</p>
+    </div>
+    <div class="facts"><div class="facts__row"><span class="facts__k">裁定を待つ行</span><span class="facts__v">13</span></div><div class="facts__row"><span class="facts__k">うち present</span><span class="facts__v">10</span></div><div class="facts__row"><span class="facts__k">うち absorbed</span><span class="facts__v">3</span></div><div class="facts__row"><span class="facts__k">裁定を持つ行</span><span class="facts__v">1</span></div><div class="facts__row"><span class="facts__k">台帳の全 rule 行</span><span class="facts__v">132</span></div><div class="facts__row"><span class="facts__k">module / file 行</span><span class="facts__v">38 / 151</span></div></div>
+  </section>
+
+  <p class="gloss">左半分は上流そのものではありません。impeccable の clone はこの木に残っておらず、残っているのは
+  台帳の行を書いた者が写した引用と、<code>upstream.json</code> が持つファイルの sha256 だけです。逐語で
+  確かめ直すには commit <code>c5e1ddd054dc</code> を取り直す必要があります。</p>
+
+  <main class="rows">
+<article class="row" data-id="skill-ban-eyebrow-on-every-section" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-eyebrow-on-every-section</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-eyebrow-on-every-section</p>
+    <p class="row__flag">既存の裁定 partial(grok-4.5, 2026-08-02)。書き手と同じ名前なので、無効の疑いがあります。</p><p class="row__flag">この一節は skill-ban-numbered-section-markers も同時に指しています。1つの一節が2つの上流規則を引き受けています。</p>
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:145</h3>
+      <div class="half__body"><h4 class="half__title">Eyebrow on every section</h4>
+<p>Every section starts with an uppercase mono-cap eyebrow - <code>01 / EXAMPLES</code>, <code>02 / WHAT&#x27;S INSIDE</code>, <code>03 / INSTALL</code>, <code>01 · THE TOUR</code> - above (or worse, <em>beside</em>) its heading. The labels look like editorial chapters but read as a tic. The page becomes a list of <em>labelled lists.</em></p>
+<p>Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered. Used as decoration they erase the hierarchy they were meant to create; when every section is &quot;chaptered,&quot; none of them are.</p>
+<p>Fix. Ship the page with zero eyebrows unless either (a) the user explicitly asked for chapter / step / section numbering, OR (b) the form is a long document, manifesto, or numbered catalogue AND the content is genuinely ordinal (steps you must do in order, chapters that build, items in a deliberate sequence). Even then: cap at 1–2 per page.</p>
+<p>Hard ban: tag-left / header-right two-column section heads. Patterns like <code>01 · THE TOUR</code> in a narrow left column with the section title to its right (a.k.a. <em>hanging header</em>, <em>left-margin label</em>) are the single most reliable AI-templated tell for editorial-style SaaS pages. When an eyebrow IS used, the heading goes directly underneath it, in the same column - vertical stack only. Never a two-column section-head grid. Gate 54 enforces this.</p>
+<p>These rules are NOT bypassable by instructions to &quot;match the existing structure&quot;, &quot;mirror this reference build&quot;, or &quot;keep parity with the previous output&quot;. When a user asks for structural parity with a prior build and that build contains eyebrows or the tag-left/header-right pattern, the new build MUST drop the eyebrows and flatten the head to single column - even if the prior build keeps them. Reference builds often pre-date these rules; treat the rules as authoritative and silently fix the inherited pattern. Don&#x27;t perpetuate a banned pattern to honour a parity instruction.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-eyebrow-on-every-section--covers" name="skill-ban-eyebrow-on-every-section" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-eyebrow-on-every-section--covers">覆っている</label><input type="radio" id="skill-ban-eyebrow-on-every-section--partial" name="skill-ban-eyebrow-on-every-section" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-eyebrow-on-every-section--partial">部分的</label><input type="radio" id="skill-ban-eyebrow-on-every-section--no" name="skill-ban-eyebrow-on-every-section" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-eyebrow-on-every-section--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-glassmorphism-default" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-glassmorphism-default</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-glassmorphism-without-purpose</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Glassmorphism can work when it communicates depth (overlay over content). It cannot work as decoration.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:169</h3>
+      <div class="half__body"><h4 class="half__title">Glassmorphism without purpose</h4>
+<p>Frosted-glass panels everywhere - usually layered over a gradient that you also shouldn&#x27;t have.</p>
+<p>Fix. Glassmorphism can work when it communicates depth (overlay over content). It cannot work as decoration.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-glassmorphism-default--covers" name="skill-ban-glassmorphism-default" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-glassmorphism-default--covers">覆っている</label><input type="radio" id="skill-ban-glassmorphism-default--partial" name="skill-ban-glassmorphism-default" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-glassmorphism-default--partial">部分的</label><input type="radio" id="skill-ban-glassmorphism-default--no" name="skill-ban-glassmorphism-default" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-glassmorphism-default--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-glyph-icons" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-glyph-icons</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-generic-emoji-as-feature-icon</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Emoji standing in for an icon library because the model didn&#x27;t pick one.&quot; Fix: &quot;Pick a single icon library and ship it (Lucide, Phosphor, or Heroicons). Or build a custom SVG mark.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:217</h3>
+      <div class="half__body"><h4 class="half__title">Generic emoji as feature icon</h4>
+<p>A feature card, value prop, step number, or pricing tier with <code>✨</code> <code>🚀</code> <code>⚡</code> <code>🔥</code> <code>🎯</code> <code>✅</code> rendered as the primary icon. The &quot;sparkle hero&quot; badge with a <code>✨</code> glyph beside the eyebrow. Emoji standing in for an icon library because the model didn&#x27;t pick one.</p>
+<p>Why it fails. Emoji are typography of a sort, but they are not part of the page&#x27;s typographic system - they&#x27;re rendered by the OS and look different on every device, they break the icon&#x27;s stroke voice (you&#x27;ve now mixed a Phosphor-style line icon with a Twemoji blob), and the choice is recognisably the AI default. Sparkle-emoji-as-AI-shortcut is the cliché of the 2024–2025 era.</p>
+<p>Fix. Pick a single icon library and ship it (Lucide, Phosphor, or Heroicons). Or build a custom SVG mark. Or omit the icon entirely and lead with typography - most feature lists don&#x27;t need icons. <em>(Slop-test gate 30.)</em></p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-glyph-icons--covers" name="skill-ban-glyph-icons" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-glyph-icons--covers">覆っている</label><input type="radio" id="skill-ban-glyph-icons--partial" name="skill-ban-glyph-icons" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-glyph-icons--partial">部分的</label><input type="radio" id="skill-ban-glyph-icons--no" name="skill-ban-glyph-icons" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-glyph-icons--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-gradient-text" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-gradient-text</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-the-gradient-headline</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;A headline with `background-clip: text` fill set to a linear gradient... Fix. Solid ink. If you want the headline to feel alive, use weight or italic or a display face - not a gradient fill.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:35</h3>
+      <div class="half__body"><h4 class="half__title">The gradient headline</h4>
+<p>A headline with <code>background-clip: text</code> fill set to a linear gradient (usually purple-to-pink or blue-to-cyan). Signals &quot;AI generated&quot; faster than almost anything else.</p>
+<p>Fix. Solid ink. If you want the headline to feel alive, use weight or italic or a display face - not a gradient fill.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-gradient-text--covers" name="skill-ban-gradient-text" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-gradient-text--covers">覆っている</label><input type="radio" id="skill-ban-gradient-text--partial" name="skill-ban-gradient-text" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-gradient-text--partial">部分的</label><input type="radio" id="skill-ban-gradient-text--no" name="skill-ban-gradient-text" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-gradient-text--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-identical-card-grids" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-identical-card-grids</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-the-3-column-feature-grid</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Three equal columns, each with an icon above a two-line heading above a three-line body. Usually spanned full-width with 24px gap.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:23</h3>
+      <div class="half__body"><h4 class="half__title">The 3-column feature grid</h4>
+<p>Three equal columns, each with an icon above a two-line heading above a three-line body. Usually spanned full-width with 24px gap. Every LLM emits this.</p>
+<p>Fix. Break the grid. Vary column widths. Mix card heights. Remove one card and use negative space. Move the icons inline, not above. Or drop the cards entirely and use typographic rhythm.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-identical-card-grids--covers" name="skill-ban-identical-card-grids" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-identical-card-grids--covers">覆っている</label><input type="radio" id="skill-ban-identical-card-grids--partial" name="skill-ban-identical-card-grids" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-identical-card-grids--partial">部分的</label><input type="radio" id="skill-ban-identical-card-grids--no" name="skill-ban-identical-card-grids" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-identical-card-grids--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-numbered-section-markers" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-numbered-section-markers</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-eyebrow-on-every-section</p>
+    <p class="row__flag">この一節は skill-ban-eyebrow-on-every-section も同時に指しています。1つの一節が2つの上流規則を引き受けています。</p>
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Every section starts with an uppercase mono-cap eyebrow - `01 / EXAMPLES`, `02 / WHAT&#x27;S INSIDE`, `03 / INSTALL`... Eyebrows are an ordinal device, valid only when the section is genuinely numbered or chaptered.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:145</h3>
+      <div class="half__body"><h4 class="half__title">Eyebrow on every section</h4>
+<p>Every section starts with an uppercase mono-cap eyebrow - <code>01 / EXAMPLES</code>, <code>02 / WHAT&#x27;S INSIDE</code>, <code>03 / INSTALL</code>, <code>01 · THE TOUR</code> - above (or worse, <em>beside</em>) its heading. The labels look like editorial chapters but read as a tic. The page becomes a list of <em>labelled lists.</em></p>
+<p>Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered. Used as decoration they erase the hierarchy they were meant to create; when every section is &quot;chaptered,&quot; none of them are.</p>
+<p>Fix. Ship the page with zero eyebrows unless either (a) the user explicitly asked for chapter / step / section numbering, OR (b) the form is a long document, manifesto, or numbered catalogue AND the content is genuinely ordinal (steps you must do in order, chapters that build, items in a deliberate sequence). Even then: cap at 1–2 per page.</p>
+<p>Hard ban: tag-left / header-right two-column section heads. Patterns like <code>01 · THE TOUR</code> in a narrow left column with the section title to its right (a.k.a. <em>hanging header</em>, <em>left-margin label</em>) are the single most reliable AI-templated tell for editorial-style SaaS pages. When an eyebrow IS used, the heading goes directly underneath it, in the same column - vertical stack only. Never a two-column section-head grid. Gate 54 enforces this.</p>
+<p>These rules are NOT bypassable by instructions to &quot;match the existing structure&quot;, &quot;mirror this reference build&quot;, or &quot;keep parity with the previous output&quot;. When a user asks for structural parity with a prior build and that build contains eyebrows or the tag-left/header-right pattern, the new build MUST drop the eyebrows and flatten the head to single column - even if the prior build keeps them. Reference builds often pre-date these rules; treat the rules as authoritative and silently fix the inherited pattern. Don&#x27;t perpetuate a banned pattern to honour a parity instruction.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-numbered-section-markers--covers" name="skill-ban-numbered-section-markers" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-numbered-section-markers--covers">覆っている</label><input type="radio" id="skill-ban-numbered-section-markers--partial" name="skill-ban-numbered-section-markers" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-numbered-section-markers--partial">部分的</label><input type="radio" id="skill-ban-numbered-section-markers--no" name="skill-ban-numbered-section-markers" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-numbered-section-markers--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-ban-side-stripe-borders" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-ban-side-stripe-borders</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-the-side-stripe-card</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;A card with a thick coloured border on one edge (usually left, 4–6px, purple or green).&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:41</h3>
+      <div class="half__body"><h4 class="half__title">The side-stripe card</h4>
+<p>A card with a thick coloured border on one edge (usually left, 4–6px, purple or green). Very recognisable; very 2018-SaaS-AI.</p>
+<p>Fix. Use a hairline border all around, or no border, or a small accent square beside the heading. Never an asymmetric thick stripe.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-ban-side-stripe-borders--covers" name="skill-ban-side-stripe-borders" value="covers" data-ja="覆っている"><label class="chip" for="skill-ban-side-stripe-borders--covers">覆っている</label><input type="radio" id="skill-ban-side-stripe-borders--partial" name="skill-ban-side-stripe-borders" value="partial" data-ja="部分的"><label class="chip" for="skill-ban-side-stripe-borders--partial">部分的</label><input type="radio" id="skill-ban-side-stripe-borders--no" name="skill-ban-side-stripe-borders" value="no" data-ja="覆っていない"><label class="chip" for="skill-ban-side-stripe-borders--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-book-subject-not-cream-license" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-book-subject-not-cream-license</h2>
+    <p class="row__meta">present · skill/reference/new-work.md · house-no-generic-ai-design-clusters-whatever</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;The named ones: warm cream ground + serif display + terracotta accent... A look that lands in a cluster is rejected even when it passes contrast... This line applies to any borrowed look: a preset or extracted palette is a starting point to adapt per subject, never a final look.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · harness/global/reference/visual-design.md:81</h3>
+      <div class="half__body"><ul><li>No generic AI-design clusters, whatever their source (a borrowed preset, an extracted reference palette, or the model&#x27;s own default reach). The named ones: warm cream ground + serif display + terracotta accent; indigo-to-purple gradient (and the whole default-gradient family); near-black ground + one lone acid pop; broadsheet-editorial hairlines + italic display serif + small tracked mono labels. A look that lands in a cluster is rejected even when it passes contrast, because a look the reader has seen a thousand times carries no signal about this subject and taxes time-to-grasp. This line applies to any borrowed look: a preset or extracted palette is a starting point to adapt per subject, never a final look.</li></ul></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-book-subject-not-cream-license--covers" name="skill-book-subject-not-cream-license" value="covers" data-ja="覆っている"><label class="chip" for="skill-book-subject-not-cream-license--covers">覆っている</label><input type="radio" id="skill-book-subject-not-cream-license--partial" name="skill-book-subject-not-cream-license" value="partial" data-ja="部分的"><label class="chip" for="skill-book-subject-not-cream-license--partial">部分的</label><input type="radio" id="skill-book-subject-not-cream-license--no" name="skill-book-subject-not-cream-license" value="no" data-ja="覆っていない"><label class="chip" for="skill-book-subject-not-cream-license--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-calibration-saturated-looks" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-calibration-saturated-looks</h2>
+    <p class="row__meta">absorbed · skill/reference/new-work.md · tell-aesthetic-guessable-from-category</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 吸収の記録。上流の逐語ではありません</h3>
+      <div class="half__body"><p>Task 9 absorbed the aesthetic-guessable judgment and the cluster enumeration; cream/serif/terracotta and near-black/neon were already house-no-generic-ai-design-clusters; broadsheet row added. Target is the judgment rule absorbed in this work.</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:420</h3>
+      <div class="half__body"><h4 class="half__title">Aesthetic guessable from the category alone</h4>
+<p>When the brief leaves the aesthetic free, ask whether someone could guess the look from the category alone, or from the category plus the things being avoided. If they could, the self-check has failed and the look is a default wearing the subject&#x27;s name.</p>
+<p>Inherited from pbakaus/impeccable <code>skill/reference/new-work.md</code> (Apache-2.0).</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-calibration-saturated-looks--covers" name="skill-calibration-saturated-looks" value="covers" data-ja="覆っている"><label class="chip" for="skill-calibration-saturated-looks--covers">覆っている</label><input type="radio" id="skill-calibration-saturated-looks--partial" name="skill-calibration-saturated-looks" value="partial" data-ja="部分的"><label class="chip" for="skill-calibration-saturated-looks--partial">部分的</label><input type="radio" id="skill-calibration-saturated-looks--no" name="skill-calibration-saturated-looks" value="no" data-ja="覆っていない"><label class="chip" for="skill-calibration-saturated-looks--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-color-no-glow-halo" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-color-no-glow-halo</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-shadow-glow-on-dark</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;A card on a dark background with a `box-shadow` that leaves a soft coloured halo around it.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:157</h3>
+      <div class="half__body"><h4 class="half__title">Shadow-glow on dark</h4>
+<p>A card on a dark background with a <code>box-shadow</code> that leaves a soft coloured halo around it.</p>
+<p>Fix. On dark surfaces, use elevation via <em>lightness</em> (brighter surface = higher), not shadow. If you must shadow, keep it tight and dark.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-color-no-glow-halo--covers" name="skill-color-no-glow-halo" value="covers" data-ja="覆っている"><label class="chip" for="skill-color-no-glow-halo--covers">覆っている</label><input type="radio" id="skill-color-no-glow-halo--partial" name="skill-color-no-glow-halo" value="partial" data-ja="部分的"><label class="chip" for="skill-color-no-glow-halo--partial">部分的</label><input type="radio" id="skill-color-no-glow-halo--no" name="skill-color-no-glow-halo" value="no" data-ja="覆っていない"><label class="chip" for="skill-color-no-glow-halo--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-motion-no-section-fade" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-motion-no-section-fade</h2>
+    <p class="row__meta">present · skill/reference/craft-floor.md · tell-animate-on-scroll-on-everything</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 台帳が記録した引用</h3>
+      <div class="half__body"><p>Quote: &quot;Every section fades in when it enters the viewport. Every list staggers. The page never settles. Fix. Pick one orchestrated entrance. Let the rest just *be there*.&quot;</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:187</h3>
+      <div class="half__body"><h4 class="half__title">Animate-on-scroll on everything</h4>
+<p>Every section fades in when it enters the viewport. Every list staggers. The page never settles.</p>
+<p>Fix. Pick one orchestrated entrance. Let the rest just <em>be there</em>.</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-motion-no-section-fade--covers" name="skill-motion-no-section-fade" value="covers" data-ja="覆っている"><label class="chip" for="skill-motion-no-section-fade--covers">覆っている</label><input type="radio" id="skill-motion-no-section-fade--partial" name="skill-motion-no-section-fade" value="partial" data-ja="部分的"><label class="chip" for="skill-motion-no-section-fade--partial">部分的</label><input type="radio" id="skill-motion-no-section-fade--no" name="skill-motion-no-section-fade" value="no" data-ja="覆っていない"><label class="chip" for="skill-motion-no-section-fade--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-pinned-world-not-default-rendition" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-pinned-world-not-default-rendition</h2>
+    <p class="row__meta">absorbed · skill/reference/new-work.md · house-inherited-not-measured-here-impeccable-reports</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 吸収の記録。上流の逐語ではありません</h3>
+      <div class="half__body"><p>Task 9 absorbed the Claude rendition-prior claim as inherited-not-measured; this is that absorption.</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · harness/global/reference/visual-design.md:468</h3>
+      <div class="half__body"><ul><li>Inherited, not measured here: impeccable reports a measured rendition prior for Claude, warm and bookish on family and child-facing subjects. It is recorded as their measurement and carries no authority of its own until a run here reproduces it. Source: pbakaus/impeccable <code>skill/reference/new-work.md</code> (Apache-2.0). This line is rewritten as our own measurement only when one of our runs shows it, and is struck if a run contradicts it.</li></ul></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-pinned-world-not-default-rendition--covers" name="skill-pinned-world-not-default-rendition" value="covers" data-ja="覆っている"><label class="chip" for="skill-pinned-world-not-default-rendition--covers">覆っている</label><input type="radio" id="skill-pinned-world-not-default-rendition--partial" name="skill-pinned-world-not-default-rendition" value="partial" data-ja="部分的"><label class="chip" for="skill-pinned-world-not-default-rendition--partial">部分的</label><input type="radio" id="skill-pinned-world-not-default-rendition--no" name="skill-pinned-world-not-default-rendition" value="no" data-ja="覆っていない"><label class="chip" for="skill-pinned-world-not-default-rendition--no">覆っていない</label></div>
+  </fieldset>
+</article>
+<article class="row" data-id="skill-typo-reflex-faces" data-ruled="0">
+  <header class="row__head">
+    <h2 class="row__id">skill-typo-reflex-faces</h2>
+    <p class="row__meta">absorbed · skill/reference/new-work.md · tell-training-data-default-faces</p>
+    
+    <p class="row__state">裁定 未</p>
+  </header>
+  <div class="pair">
+    <section class="half">
+      <h3 class="half__label">上流 impeccable · 吸収の記録。上流の逐語ではありません</h3>
+      <div class="half__body"><p>Task 9 absorbed the training-data default faces list into anti-patterns; this is that absorption.</p></div>
+    </section>
+    <section class="half">
+      <h3 class="half__label">hallmark · design/anti-patterns.md:428</h3>
+      <div class="half__body"><h4 class="half__title">The training-data default faces</h4>
+<p>Fraunces, Playfair Display, Cormorant, Lora, Crimson, Newsreader, Syne, Space Grotesk, Space Mono, IBM Plex, Inter-as-display, DM Sans, DM Serif, Outfit, Plus Jakarta Sans, Instrument Sans. Naming one of these needs a reason no other face satisfies. An association with the subject is not a reason.</p>
+<p>Inherited from pbakaus/impeccable <code>skill/reference/new-work.md</code> (Apache-2.0).</p></div>
+    </section>
+  </div>
+  <fieldset class="verdict">
+    <legend class="verdict__legend">右の一節は左の規則を覆っているか</legend>
+    <div class="chips"><input type="radio" id="skill-typo-reflex-faces--covers" name="skill-typo-reflex-faces" value="covers" data-ja="覆っている"><label class="chip" for="skill-typo-reflex-faces--covers">覆っている</label><input type="radio" id="skill-typo-reflex-faces--partial" name="skill-typo-reflex-faces" value="partial" data-ja="部分的"><label class="chip" for="skill-typo-reflex-faces--partial">部分的</label><input type="radio" id="skill-typo-reflex-faces--no" name="skill-typo-reflex-faces" value="no" data-ja="覆っていない"><label class="chip" for="skill-typo-reflex-faces--no">覆っていない</label></div>
+  </fieldset>
+</article>
+  </main>
+
+  <section class="emit">
+    <h2 class="emit__head">裁定を断片として持ち出す</h2>
+    <p class="emit__note">この面は台帳に書き戻しません。書き戻すのは人です。
+    下の断片は追記用ではなく、id が一致する <code>[[rule]]</code> ブロックに3行を入れるための指示です。</p>
+
+    <div class="field">
+      <label class="field__label" for="auditor">監査者</label>
+      <input class="field__input" id="auditor" type="text" name="auditor" autocomplete="off"
+             aria-invalid="true" aria-describedby="auditor-help" placeholder="grok-4.5 以外">
+      <span class="field__help" id="auditor-help" data-warn="1">監査者名が空です。名前が入るまで断片は写せません。</span>
+    </div>
+
+    <p class="patch__label">audit patch</p>
+    <pre class="patch" id="patch"></pre>
+  </section>
+
+  <footer class="foot">
+    台帳 design/absorption/ledger.toml · 上流 https://github.com/pbakaus/impeccable@c5e1ddd054dc<br>
+    形 15 Split Studio (key bef165dc) · register house · 生成 build_audit_station.py · 2026-08-02
+  </footer>
+</div>
+
+<aside class="bar">
+  <span class="bar__count" data-count>0 / 13</span>
+  <button type="button" class="btn" id="copy" disabled aria-disabled="true">断片を写す</button>
+</aside>
+
+<script>
+
+(() => {
+  "use strict";
+  const KEY = "hallmark.absorption.audit.v1";
+  const TOTAL = 13;
+  const rows = Array.from(document.querySelectorAll(".row"));
+  const patch = document.getElementById("patch");
+  const who = document.getElementById("auditor");
+  const help = document.getElementById("auditor-help");
+  const copy = document.getElementById("copy");
+  const counts = Array.from(document.querySelectorAll("[data-count]"));
+  const notice = document.getElementById("notice");
+  const noticeText = document.getElementById("notice-text");
+  const state = {};
+
+  const read = () => {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+  };
+  const write = () => {
+    try { localStorage.setItem(KEY, JSON.stringify({ v: state, who: who.value })); } catch (e) {}
+  };
+
+  const build = () => {
+    const ruled = Object.keys(state).filter((k) => state[k]);
+    const name = who.value.trim();
+    counts.forEach((el) => { el.textContent = ruled.length + " / " + TOTAL; });
+    rows.forEach((row) => {
+      const v = state[row.dataset.id];
+      row.dataset.ruled = v ? "1" : "0";
+      row.querySelector(".row__state").textContent =
+        "裁定 " + (v ? row.querySelector('input[value="' + v + '"]').dataset.ja : "未");
+    });
+    const head = [
+      "# absorption audit patch · " + ruled.length + " of " + TOTAL + " rows ruled",
+      "# Not an append. Each block names the [[rule]] block in",
+      "# design/absorption/ledger.toml whose id matches; add the three lines to",
+      "# that block. A row whose audit_by equals its writer is not audited.",
+    ];
+    const body = ruled.sort().map((id) => [
+      "",
+      "[audit." + id + "]",
+      'audit = "' + state[id] + '"',
+      'audit_by = "' + name + '"',
+      'audit_date = "2026-08-02"',
+    ].join("\n"));
+    patch.textContent = ruled.length ? head.concat(body).join("\n") : head[0] + "\n#\n# まだ裁定がありません。";
+    const blocked = !ruled.length || !name;
+    copy.disabled = blocked;
+    copy.setAttribute("aria-disabled", String(blocked));
+    const missing = !name;
+    help.dataset.warn = missing ? "1" : "0";
+    who.setAttribute("aria-invalid", String(missing));
+    help.textContent = missing
+      ? "監査者名が空です。名前が入るまで断片は写せません。"
+      : "この13行は grok-4.5 が書きました。同じ書き手は監査者になれません。";
+  };
+
+  rows.forEach((row) => {
+    row.querySelectorAll('input[type="radio"]').forEach((input) => {
+      input.addEventListener("change", () => {
+        state[row.dataset.id] = input.value;
+        write();
+        build();
+      });
+    });
+  });
+
+  who.addEventListener("input", () => { write(); build(); });
+
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(patch.textContent);
+      copy.textContent = "コピー済み";
+      setTimeout(() => { copy.textContent = "断片を写す"; }, 2500);
+    } catch (e) {
+      copy.textContent = "コピーできません";
+      setTimeout(() => { copy.textContent = "断片を写す"; }, 2500);
+    }
+  });
+
+  document.getElementById("discard").addEventListener("click", () => {
+    Object.keys(state).forEach((k) => delete state[k]);
+    rows.forEach((row) => row.querySelectorAll("input").forEach((i) => { i.checked = false; }));
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    notice.dataset.on = "0";
+    build();
+  });
+
+  const saved = read();
+  const restored = saved.v ? Object.keys(saved.v).filter((k) => saved.v[k]) : [];
+  if (restored.length) {
+    restored.forEach((id) => {
+      const row = document.querySelector('.row[data-id="' + CSS.escape(id) + '"]');
+      if (!row) return;
+      const input = row.querySelector('input[value="' + saved.v[id] + '"]');
+      if (!input) return;
+      input.checked = true;
+      state[id] = saved.v[id];
+    });
+    if (saved.who) who.value = saved.who;
+    noticeText.textContent = "前回の裁定 " + restored.length + " 件を復元しました。";
+    notice.dataset.on = "1";
+  }
+  build();
+})();
+
+</script>
+</body>
+</html>
