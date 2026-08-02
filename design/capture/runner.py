@@ -18,8 +18,11 @@ that ease toward a target every frame at coefficients 0.055 to 0.065; 0.055
 needs roughly 83 frames, about 1.4s at 60fps, to come within one per cent. A
 fixed 400ms reliably captures the middle of the move. So the runner takes
 successive masked screenshots and stops when two in a row agree inside the
-comparison threshold, quiet_frames times. This is the mechanism Playwright
-documents for toHaveScreenshot, with a mask added.
+comparison threshold, quiet_frames times. settle.timeout bounds how many
+frames that loop can take; when the budget cannot hold quiet_frames + 1
+screenshots, settled stays False for lack of comparisons, not because the
+page was measured moving. This is the mechanism Playwright documents for
+toHaveScreenshot, with a mask added.
 
 Parallelism is off unless asked for. The page under test measures its own
 first ninety frame intervals and permanently lowers its render resolution if
@@ -125,13 +128,19 @@ async def _mask_rects(page, selectors, dpr, size):
 
 
 async def _settle(page, state):
-    """Shoot until two successive masked frames agree, quiet_frames times."""
+    """Shoot until two successive masked frames agree, quiet_frames times.
+
+    Returns (raw, elapsed_ms, settled, warning, comparisons). warning is None
+    when settled; on timeout it names either a short budget (fewer comparisons
+    than quiet_frames) or a page that kept differing (not settled).
+    """
     timeout = state["settle"]["timeout"]
     needed = state["settle"]["quiet_frames"]
     threshold = state["compare"]["threshold"]
     max_ratio = state["compare"]["max_diff_ratio"]
     started = time.monotonic()
     previous, quiet, raw = None, 0, None
+    comparisons = 0
     while True:
         raw = await page.screenshot()
         shot = Image.open(io.BytesIO(raw)).convert("RGB")
@@ -139,19 +148,29 @@ async def _settle(page, state):
         if previous is not None and previous.size == shot.size:
             _, share = await asyncio.to_thread(
                 compare.ratio, previous, shot, threshold, rects)
+            comparisons += 1
             quiet = quiet + 1 if share <= max_ratio else 0
             if quiet >= needed:
-                return raw, int((time.monotonic() - started) * 1000), True
+                return (raw, int((time.monotonic() - started) * 1000), True,
+                        None, comparisons)
         previous = shot
         if (time.monotonic() - started) * 1000 >= timeout:
-            return raw, int((time.monotonic() - started) * 1000), False
+            elapsed = int((time.monotonic() - started) * 1000)
+            if comparisons < needed:
+                warning = (
+                    f"settle budget too short: {comparisons} frames compared "
+                    f"in {elapsed}ms, quiet_frames {needed} needs {needed}")
+            else:
+                warning = "not settled"
+            return raw, elapsed, False, warning, comparisons
 
 
 async def _capture_one(browser, state, out_dir, assets):
     entry = {"name": state["name"], "file": None, "sha256": None,
              "dpr": state["dpr"], "viewport": state["viewport"],
              "scroll_target": None, "scroll_actual": None,
-             "settle_ms": None, "settled": False, "mask_rects": [],
+             "settle_ms": None, "settle_frames": 0, "settled": False,
+             "mask_rects": [],
              "probes": {}, "console": [], "warnings": [], "error": None}
     context = await browser.new_context(
         viewport={"width": state["viewport"][0], "height": state["viewport"][1]},
@@ -176,11 +195,13 @@ async def _capture_one(browser, state, out_dir, assets):
         if not moved["converged"]:
             entry["warnings"].append("scroll not converged")
 
-        raw, elapsed, settled = await _settle(page, state)
+        raw, elapsed, settled, settle_warning, settle_frames = await _settle(
+            page, state)
         entry["settle_ms"] = elapsed
+        entry["settle_frames"] = settle_frames
         entry["settled"] = settled
-        if not settled:
-            entry["warnings"].append("not settled")
+        if settle_warning is not None:
+            entry["warnings"].append(settle_warning)
 
         out_dir.mkdir(parents=True, exist_ok=True)
         png = out_dir / f"{state['name']}.png"
