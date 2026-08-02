@@ -147,6 +147,12 @@ class TextBoxesProbeTest(unittest.TestCase):
         self.assertGreater(box["rect"][2], 0)
         self.assertTrue(box["color"].startswith("rgb"))
         self.assertGreater(box["font_size"], 0)
+        # weight and text are asserted here because contrast_pixels.py reads
+        # both: floor_for takes the weight, and the text is what a failing
+        # verdict names. Without this, dropping either key would surface as a
+        # KeyError inside the consumer rather than as a failure of the probe.
+        self.assertTrue(box["weight"])
+        self.assertIn("still document", box["text"])
 
     def test_a_hidden_element_is_not_returned(self):
         self.assertFalse(any("secret" in b["path"] for b in self._boxes()))
