@@ -27,7 +27,11 @@ def sha256_file(path):
 
 
 def _stamp(when=None):
-    when = when or datetime.datetime.now(datetime.timezone.utc)
+    if when is None:
+        when = datetime.datetime.now(datetime.timezone.utc)
+    elif when.tzinfo is not None:
+        when = when.astimezone(datetime.timezone.utc)
+    # Naive when is treated as already UTC; only aware values are converted.
     return when.strftime("%Y%m%dT%H%M%SZ")
 
 
@@ -42,10 +46,11 @@ def new_run_id(when=None, salt=None):
 def write(run_dir, data):
     run_dir = pathlib.Path(run_dir)
     run_dir.mkdir(parents=True, exist_ok=True)
-    record = {"schema": SCHEMA,
-              "created": datetime.datetime.now(datetime.timezone.utc)
-                                  .strftime("%Y-%m-%dT%H:%M:%SZ")}
-    record.update(data)
+    record = dict(data)
+    # Stamp after the merge so schema and created are always this module's.
+    record["schema"] = SCHEMA
+    record["created"] = (datetime.datetime.now(datetime.timezone.utc)
+                         .strftime("%Y-%m-%dT%H:%M:%SZ"))
     path = run_dir / "manifest.json"
     path.write_text(json.dumps(record, indent=2, ensure_ascii=False, default=str),
                     encoding="utf-8")

@@ -27,6 +27,13 @@ class RunIdTest(unittest.TestCase):
         self.assertNotEqual(manifest.new_run_id(when, salt="x"),
                             manifest.new_run_id(when, salt="y"))
 
+    def test_an_aware_non_utc_when_is_converted_to_utc(self):
+        # 2026-08-02 13:45:12+09:00 is 2026-08-02 04:45:12Z.
+        jst = datetime.timezone(datetime.timedelta(hours=9))
+        when = datetime.datetime(2026, 8, 2, 13, 45, 12, tzinfo=jst)
+        self.assertTrue(re.fullmatch(r"20260802T044512Z-[0-9a-f]{4}",
+                                     manifest.new_run_id(when, salt="x")))
+
 
 class RoundTripTest(unittest.TestCase):
     def setUp(self):
@@ -45,6 +52,13 @@ class RoundTripTest(unittest.TestCase):
         self.assertEqual(back["schema"], manifest.SCHEMA)
         self.assertTrue(back["created"].endswith("Z"))
 
+    def test_write_keeps_its_own_schema_when_caller_passes_one(self):
+        path = manifest.write(self.tmp, {"schema": "bogus", "run_id": "r"})
+        # Module stamps win: the file must still read through the schema gate.
+        back = manifest.read(path)
+        self.assertEqual(back["schema"], manifest.SCHEMA)
+        self.assertEqual(back["run_id"], "r")
+
     def test_reading_a_missing_file_is_a_named_error(self):
         with self.assertRaises(manifest.ManifestError):
             manifest.read(self.tmp / "nope.json")
@@ -54,6 +68,13 @@ class RoundTripTest(unittest.TestCase):
         path.write_text(json.dumps({"schema": 99}), encoding="utf-8")
         with self.assertRaises(manifest.ManifestError):
             manifest.read(path)
+
+    def test_reading_invalid_json_is_a_named_error(self):
+        path = self.tmp / "manifest.json"
+        path.write_text("{", encoding="utf-8")
+        with self.assertRaises(manifest.ManifestError) as ctx:
+            manifest.read(path)
+        self.assertIn("not valid JSON", str(ctx.exception))
 
 
 class HashTest(unittest.TestCase):
