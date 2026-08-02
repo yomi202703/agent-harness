@@ -32,6 +32,15 @@ run_hook() { # repo local_sha remote_sha -> sets RC GATE SCANSET
 
 verdict() { [ "$RC" = 0 ] && echo pass || echo fail; }
 
+# 走査範囲そのものを直接見るための計器。gate の pass/fail だけでは「範囲が正しく縮んだ」と
+# 「検出器が見落とした」が同じ pass に見える ── 列挙件数を期待値と突き合わせて範囲を固定する。
+count_report() { # name expected_count
+  actual="$(printf '%s\n' "$SCANSET" | sed -n 's/.*列挙 \([0-9][0-9]*\) 件.*/\1/p')"
+  [ -z "$actual" ] && actual=なし
+  if [ "$2" = "$actual" ]; then pass=$((pass+1)); mark="OK  "; else fail=$((fail+1)); mark="MISS"; fi
+  printf '%s  %-34s 期待=%-4s 実際=%-4s | %s | %s\n' "$mark" "$1" "列挙$2" "列挙$actual" "$GATE" "$SCANSET"
+}
+
 # 検体を1つ作る。$1=名前 $2=語(空なら B 検体) $3=形
 build() {
   name="$1"; word="$2"; shape="$3"
@@ -68,6 +77,30 @@ build() {
       printf 'x\n' >> base.md
       git add base.md
       git commit -qm "PII を除去した(対象: $body)"
+      ;;
+    newbranch-published|newbranch-own|newbranch-nobase)
+      # 新規 branch 経路(remote sha が全 0)。「既に公開済みの履歴」と「branch 自身の commit」を
+      # 分けて置く。この3形では語の置き場所を shape が決めるので $word は使わない ── 呼び出し側は
+      # 常に語ありで呼び、検体の自己確認(語が object graph に本当に入っているか)はそのまま効く。
+      printf '# doc\n' > base.md
+      git add base.md .gitignore; git commit -qm base
+      pub=取引先; own=取引先
+      case "$shape" in
+        newbranch-own) own="$TERM_A" ;;
+        *)             pub="$TERM_A" ;;
+      esac
+      printf '顧客: %s との契約について\n' "$pub" > published.md
+      git add published.md; git commit -qm 'published'
+      BASE="$(git rev-parse HEAD)"
+      if [ "$shape" != newbranch-nobase ]; then
+        # 実際の公開点。ここより手前を引くと、既に remote にある commit を検査して誤 block する。
+        git update-ref refs/remotes/origin/main "$BASE"
+        # refname 順で先頭に来る、公開点より手前を指す無関係な tracking ref(削除した remote の残骸)。
+        # 旧実装の `for-each-ref refs/remotes | head -1` が掴んでいたのはこれ。
+        git update-ref refs/remotes/aaa-removed/old "$(git rev-parse HEAD^)"
+      fi
+      printf '顧客: %s との打合せ\n' "$own" > work.md
+      git add work.md; git commit -qm 'branch work'
       ;;
     author)        # author 行にだけ入る
       printf '# doc\n' > base.md
@@ -141,6 +174,40 @@ build k5a "$TERM_A" blob-tip
 run_hook "$ROOT/k5a" "$TIP" "0000000000000000000000000000000000000000"; report "5A 新規branch・語あり" fail "$(verdict)" "$GATE" "$SCANSET"
 build k5b "" blob-tip
 run_hook "$ROOT/k5b" "$TIP" "0000000000000000000000000000000000000000"; report "5B 新規branch・語なし" pass "$(verdict)" "$GATE" "$SCANSET"
+
+# --- 形6: 新規 branch の基準の取り方(refname 順の先頭を掴んでいた欠陥を固定する)
+# tracking ref が複数あり、refname 順の先頭が公開点より手前の無関係な ref である形。旧実装は
+# それを基準にし、merge-base が公開点のはるか手前へ落ちて、既に remote にある commit まで
+# 走査していた(firstmate repo で実測 68 commit・公開済みの author 行で新規 branch の push が全滅)。
+ZERO=0000000000000000000000000000000000000000
+build k6a "$TERM_A" newbranch-published
+run_hook "$ROOT/k6a" "$TIP" "$ZERO"; report "6A 新規branch・語は公開済み側だけ" pass "$(verdict)" "$GATE" "$SCANSET"
+# 範囲そのものを固定する。branch 自身の commit の blob 1つ + commit message ファイル 1つ = 2。
+# 旧実装の範囲だと公開済みの published.md が混ざって 3 になる。
+count_report "6A 範囲は branch 自身の commit だけ" 2
+
+# 語が branch 自身の commit にあれば、範囲を縮めても当てる ── 縮めた範囲が検査を盲にしていない。
+build k6b "$TERM_A" newbranch-own
+run_hook "$ROOT/k6b" "$TIP" "$ZERO"; report "6B 新規branch・語は自分の commit" fail "$(verdict)" "$GATE" "$SCANSET"
+count_report "6B 範囲は branch 自身の commit だけ" 2
+
+# tracking ref が1本も無い = 基準が取れない。全数へ落ちる(語は公開済み側にあるが全数なので当たる)。
+build k6c "$TERM_A" newbranch-nobase
+run_hook "$ROOT/k6c" "$TIP" "$ZERO"; report "6C 新規branch・基準なしは全数" fail "$(verdict)" "$GATE" "$SCANSET"
+count_report "6C 全数(base.md/.gitignore/published.md/work.md + message)" 5
+
+# tracking ref の1本が壊れている(削除した remote の残骸を手で書いた形)。--not --remotes は 128 で
+# 落ちるので、絞った範囲を捨てて全数へ落ちる ── 失敗時に広く引くことは絶対にしない、を固定する。
+# 語は公開済み側にだけ在るので、範囲が絞れていれば pass する。fail するのは全数へ落ちた時だけ。
+build k6d "$TERM_A" newbranch-published
+mkdir -p "$ROOT/k6d/.git/refs/remotes/broken"
+printf '%s\n' "$BOGUS" > "$ROOT/k6d/.git/refs/remotes/broken/ref"
+run_hook "$ROOT/k6d" "$TIP" "$ZERO"; report "6D 壊れた tracking ref は全数へ落ちる" fail "$(verdict)" "$GATE" "$SCANSET"
+count_report "6D 全数(公開済みの blob も含む)" 5
+# 劣化を黙って飲まないことも固定する。全数へ落ちたことは件数で見えるが、原因が operator に届くかは
+# 別 ── 壊れた ref が1本あるだけで絞り込みは恒久的に効かなくなり、遅さと誤 block しか見えなくなる。
+if printf '%s\n' "$LAST_OUT" | grep -q 'remote-tracking ref を含む列挙に失敗'; then NOTE=有; else NOTE=無; fi
+report "6D 劣化を stderr で告げる" 有 "$NOTE" "$GATE" "$SCANSET"
 
 echo ""
 echo "OK $pass / MISS $fail"
