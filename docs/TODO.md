@@ -11,11 +11,6 @@
   `~/research/ai-tone/audit-station-2026-08-02/check-1.flags.json`. The skill's own failure
   condition turns on whether any flag ever draws a "fix", and it has none from this run
   [owner rules].
-- P2: Add the `form-key` stamp form to slop-test gate 20. `flow-build.md` requires
-  `/* Hallmark · form: … · register: … · form-key: … */` since the die shipped; gate 20
-  lists two forms, neither carries the field, and says nothing else joins the stamp, so
-  every stamped build now fails the gate as written (d-ah-20260802-012).
-
 - P2: Re-run arena so n stops being 1. Both of its measurements rest on the single run of 2026-07-30, and the two figures a second run would either confirm or kill are the 10 per cent concession rate (290 objections, 28 concessions, 249 refusals) and the 3-0 blind win of one chair over the staged cascade. Until then every arena report quoting either number is quoting a sample of one.
 
 - P2: Decide whether `ravidsrk/slop-detect` may be run at all, which is the only part of the fingerprint question the 2026-07-30 measurement could not settle. Running it means executing code that entered this fleet as a gh-seek candidate, and gh-seek's standing line is that a CLEAR verdict licenses reading a tree and never running it. The in-house leg was measured instead and the result is in d-ah-20260730-028: the mechanical level discriminates (0 of 4 owner views flagged, 3 of 4 blind-authored slop pages caught) and is already the Step 7b floor, so no third leg is wired on that evidence [owner rules whether a screened candidate may ever be executed, and under what containment].
