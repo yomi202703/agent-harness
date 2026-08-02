@@ -1,9 +1,5 @@
 # Active
 
-- P2: Rule on the x-webdesign-lab shader accent mismatch, or accept it in writing. `report/assets/shader.js:119` is `vec3(0.890, 0.360, 0.228)` (`#e35c3a`) and `report/assets/style.css:23` is `--accent: #ea6d4c`. Fixing it brightens the shader and invalidates the thirteen-frame contrast sweep (d-ah-20260802-011) [owner rules].
-
-- P2: Rule on whether `design/capture`'s default `settle.timeout` of 9000 ms may move for software-renderer machines, or leave it and require per-declaration overrides. Measured too short for four screenshots at 1440x900 dpr 2 under SwiftShader; left unchanged so a green settle sheet would not measure the default (d-ah-20260802-011) [owner rules, or a GPU-backed Chromium re-measure of the same page].
-
 - P2: Give `design/capture/examples/` a recipe for a non-sibling layout of `x-webdesign-lab`, or state that only the sibling path is supported. `examples/README.md` records the sibling assumption and nothing else; Task 9 needed a scratch absolute page path from the worktree (d-ah-20260802-011).
 
 - P1: Raise the absorption audit rate above half. `check_absorption.py --report` says the
@@ -89,6 +85,10 @@
 
 
 # Deferred
+
+- P2: Rule on the x-webdesign-lab shader accent mismatch, or accept it in writing. `report/assets/shader.js:119` is `vec3(0.890, 0.360, 0.228)` (`#e35c3a`) and `report/assets/style.css:23` is `--accent: #ea6d4c`. Fixing it brightens the shader and invalidates the thirteen-frame contrast sweep (d-ah-20260802-011) [owner rules].
+
+- P2: Rule on whether `design/capture`'s default `settle.timeout` of 9000 ms may move for software-renderer machines, or leave it and require per-declaration overrides. Measured too short for four screenshots at 1440x900 dpr 2 under SwiftShader; left unchanged so a green settle sheet would not measure the default (d-ah-20260802-011) [owner rules, or a GPU-backed Chromium re-measure of the same page].
 
 - P2: Retune `design/capture` compare defaults and `--text-distance` against accumulated real runs, not fixtures. `threshold` 0.2 is Playwright's; `max_diff_ratio` 0.002 and `--text-distance` 0.10 are this unit's own untuned choices. Whoever tunes must not hold the test set (d-ah-20260802-011) [real runs have accumulated enough to retune].
 
