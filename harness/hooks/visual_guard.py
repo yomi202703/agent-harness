@@ -34,7 +34,7 @@ def main() -> int:
         return 0
 
     try:
-        from visual_guard import scan
+        from visual_guard import scan, load_suppressions, apply_suppressions
     except Exception:
         # A guard that cannot load must not pretend the file is clean, but it
         # also must not break the session. Say so and pass.
@@ -43,7 +43,12 @@ def main() -> int:
         return 2
 
     try:
-        problems = scan(source, path)
+        found = scan(source, path)
+        try:
+            kept, dropped = apply_suppressions(found, path, load_suppressions())
+        except ValueError:
+            kept, dropped = found, []
+        problems = [f"[{rule}] {message}" for rule, message in kept]
     except Exception as exc:
         print(f"visual_guard raised on {pathlib.Path(path).name}: "
               f"{type(exc).__name__}: {exc}", file=sys.stderr)

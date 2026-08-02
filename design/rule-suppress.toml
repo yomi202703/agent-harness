@@ -1,0 +1,13 @@
+# Suppression records for visual_guard.py.
+#
+# A record needs all four fields. An empty reason is refused at load: a
+# suppression with no reason removes a rule for those paths and leaves no
+# record of the removal, which is a deletion nobody can find later. A rule id
+# that does not appear in rule_index.all_ids() is refused for the same reason
+# in reverse: it suppresses nothing and reads as though it did.
+#
+# [[suppress]]
+# rule = "house-japanese-auto-phrase"
+# paths = ["design/templates/explainer.html"]
+# created = "2026-08-02"
+# reason = "The template carries no Japanese; whatever fills it does. Firing here is a hit on the container."

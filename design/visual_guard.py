@@ -7,16 +7,17 @@ broke its lines. Most of those breaks were arithmetic. A rule nobody remembers
 to read is not enforced by writing it down again.
 
 Two checks, and the omission is deliberate. Equal sibling frames and
-numbering-that-is-not-a-sequence need a built DOM to judge; guessing at them
+10→numbering-that-is-not-a-sequence need a built DOM to judge; guessing at them
 from source produces false positives, and a guard that cries wolf gets ignored,
 which costs more than the checks are worth.
 
     from visual_guard import scan
-    scan(source_text, "page.html") -> ["...", ...]
+    scan(source_text, "page.html") -> [("rule-id", "..."), ...]
 """
 import pathlib
 import re
 import sys
+import tomllib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from check_contrast import ratio  # noqa: E402
@@ -47,6 +48,12 @@ ROLES = {
 GATE_59_FLOOR = 3.0
 BODY_TEXT_FLOOR = 4.5
 
+SUPPRESS_FILE = pathlib.Path(__file__).resolve().parent / "rule-suppress.toml"
+
+# The Japanese line-breaking strike is a house-ledger line, so its id comes
+# from that file rather than from the gate numbering.
+CJK_RULE = "house-do-not-ship-a-japanese-reading"
+
 
 def is_visual_surface(path: str, source: str) -> bool:
     if pathlib.Path(path).suffix.lower() in VISUAL_SUFFIXES:
@@ -67,7 +74,7 @@ def resolve(colours: dict, role: str):
 
 
 def scan(source: str, path: str) -> list:
-    """Return one message per violation. An empty list means nothing was found."""
+    """Return one (rule_id, message) per violation. An empty list means nothing was found."""
     if not is_visual_surface(path, source):
         return []
 
@@ -86,38 +93,76 @@ def scan(source: str, path: str) -> list:
         edge = ratio(surface, ident) if ident else None
         if fill < GATE_59_FLOOR and (edge is None or edge < GATE_59_FLOOR):
             if edge is None:
-                problems.append(
+                problems.append((
+                    "gate-59",
                     f"gate 59: {surface_name} {surface} sits on {ground_name} {ground} "
                     f"at {fill:.2f}:1, below the {GATE_59_FLOOR}:1 floor, and no "
                     f"identification colour is declared under any of "
                     f"{', '.join(ROLES['identification'])}. Neither channel carries "
-                    f"the edge, so the reader cannot find where the surface begins"
-                )
+                    f"the edge, so the reader cannot find where the surface begins",
+                ))
             else:
-                problems.append(
+                problems.append((
+                    "gate-59",
                     f"gate 59: {surface_name} {surface} on {ground_name} {ground} is "
                     f"{fill:.2f}:1 by fill and {edge:.2f}:1 by {ident_name} {ident}. "
                     f"Both are below the {GATE_59_FLOOR}:1 floor, and either channel "
-                    f"alone would have been enough"
-                )
+                    f"alone would have been enough",
+                ))
 
     if muted and surface:
         text = ratio(muted, surface)
         if text < BODY_TEXT_FLOOR:
-            problems.append(
+            problems.append((
+                "gate-59",
                 f"{muted_name} {muted} on {surface_name} {surface} is {text:.2f}:1, "
-                f"below the {BODY_TEXT_FLOOR}:1 floor for body text"
-            )
+                f"below the {BODY_TEXT_FLOOR}:1 floor for body text",
+            ))
 
     if CJK.search(source) and "auto-phrase" not in source:
-        problems.append(
+        problems.append((
+            CJK_RULE,
             "a Japanese reading surface ships on default line breaking. "
             "Set word-break: auto-phrase on the body: measured on one real view "
             "it took mid-word breaks from 20 of 73 to 3 of 73, and it costs "
-            "nothing where it is unsupported"
-        )
+            "nothing where it is unsupported",
+        ))
 
     return problems
+
+
+def load_suppressions(path: pathlib.Path = SUPPRESS_FILE) -> list:
+    """Read the suppression records. Refuse the two shapes that make a
+    suppression indistinguishable from an undocumented deletion: no reason,
+    and a rule id that does not exist."""
+    if not path.exists():
+        return []
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    entries = data.get("suppress", [])
+    known = None
+    for entry in entries:
+        rule = entry.get("rule", "")
+        if not entry.get("reason", "").strip():
+            raise ValueError(
+                f"suppression of {rule!r} has an empty reason. A suppression with no "
+                f"reason removes a rule and leaves no record of the removal"
+            )
+        if known is None:
+            from rule_index import all_ids
+            known = all_ids()
+        if rule not in known:
+            raise ValueError(f"suppression names {rule!r}, which is not a rule id")
+    return entries
+
+
+def apply_suppressions(problems: list, path: str, entries: list):
+    """(kept, dropped). A record matches when both its rule and one of its
+    paths match; a rule alone is not enough."""
+    kept, dropped = [], []
+    for rule, message in problems:
+        hit = any(e["rule"] == rule and path in e.get("paths", []) for e in entries)
+        (dropped if hit else kept).append((rule, message))
+    return kept, dropped
 
 
 def main(argv):
@@ -125,14 +170,23 @@ def main(argv):
         print("usage: visual_guard.py <file>", file=sys.stderr)
         return 2
     path = pathlib.Path(argv[1])
-    problems = scan(path.read_text(encoding="utf-8", errors="replace"), str(path))
-    if not problems:
+    found = scan(path.read_text(encoding="utf-8", errors="replace"), str(path))
+    try:
+        entries = load_suppressions()
+    except ValueError as exc:
+        print(f"[FAIL] rule-suppress.toml: {exc}", file=sys.stderr)
+        return 2
+    kept, dropped = apply_suppressions(found, str(path), entries)
+    if kept:
+        print(f"[FAIL] {path.name}: {len(kept)} house-style violations")
+        for rule, message in kept:
+            print(f"  [{rule}] {message}")
+    else:
         print(f"[PASS] {path.name}")
-        return 0
-    print(f"[FAIL] {path.name}: {len(problems)} house-style violations")
-    for p in problems:
-        print(f"  {p}")
-    return 1
+    if dropped:
+        ids = ", ".join(sorted({rule for rule, _ in dropped}))
+        print(f"suppressed {len(dropped)}: {ids}", file=sys.stderr)
+    return 1 if kept else 0
 
 
 if __name__ == "__main__":
