@@ -53,5 +53,57 @@ class TestTellIds(unittest.TestCase):
         self.assertEqual(len(tell_ids(text)), len(headings))
 
 
+from rule_index import house_ids, VISUAL_DESIGN, all_ids  # noqa: E402
+
+SKIP_SECTIONS = ("## Precedence", "## Principles")
+
+
+def ledger_bullets(text):
+    """Line numbers of the last line of each ledger bullet, Precedence and
+    Principles excluded: those two sections are framing, not strikes."""
+    lines = text.split("\n")
+    section, spans, start = None, [], None
+    for i, line in enumerate(lines, 1):
+        if line.startswith("## "):
+            if start:
+                spans.append(start)
+                start = None
+            section = line.strip()
+        elif line.startswith("- ") and section not in SKIP_SECTIONS:
+            if start:
+                spans.append(start)
+            start = i
+        elif start and line.startswith("  ") and line.strip():
+            start = i
+        elif start and not line.strip():
+            spans.append(start)
+            start = None
+    if start:
+        spans.append(start)
+    return spans
+
+
+class TestHouseIds(unittest.TestCase):
+    def test_every_ledger_bullet_carries_a_marker(self):
+        text = VISUAL_DESIGN.read_text(encoding="utf-8")
+        self.assertEqual(len(house_ids(text)), len(ledger_bullets(text)))
+
+    def test_marker_sits_on_the_last_line_of_a_multiline_bullet(self):
+        text = VISUAL_DESIGN.read_text(encoding="utf-8")
+        lines = text.split("\n")
+        for lineno in house_ids(text).values():
+            nxt = lines[lineno] if lineno < len(lines) else ""
+            self.assertFalse(
+                nxt.startswith("  ") and nxt.strip(),
+                f"marker at line {lineno} has a continuation line after it",
+            )
+
+
+class TestAllIds(unittest.TestCase):
+    def test_no_duplicates_across_the_three_files(self):
+        ids = all_ids()
+        self.assertEqual(len(ids), 183)
+
+
 if __name__ == "__main__":
     unittest.main()
