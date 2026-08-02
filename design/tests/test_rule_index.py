@@ -34,5 +34,24 @@ class TestGateIds(unittest.TestCase):
         self.assertEqual(gate_ids(SLOP)["gate-1"], 3)
 
 
+from rule_index import tell_ids, ANTI_PATTERNS  # noqa: E402
+
+
+class TestTellIds(unittest.TestCase):
+    def test_marker_on_a_heading_is_read(self):
+        text = "### The purple-gradient hero <!-- rule:tell-purple-gradient-hero -->\n"
+        self.assertEqual(list(tell_ids(text)), ["tell-purple-gradient-hero"])
+
+    def test_every_heading_in_the_real_file_carries_one(self):
+        text = ANTI_PATTERNS.read_text(encoding="utf-8")
+        headings = [l for l in text.split("\n") if l.startswith("### ")]
+        self.assertEqual(len(tell_ids(text)), len(headings))
+
+    def test_the_real_file_has_no_duplicate_slugs(self):
+        text = ANTI_PATTERNS.read_text(encoding="utf-8")
+        headings = [l for l in text.split("\n") if l.startswith("### ")]
+        self.assertEqual(len(tell_ids(text)), len(headings))
+
+
 if __name__ == "__main__":
     unittest.main()
