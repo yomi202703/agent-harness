@@ -148,7 +148,7 @@ One relation per file. If a decision both supersedes one prior decision and is c
 
 The 5th role, narrative, is repo-local (a durable, append-only frozen flow of settled decisions), which is why this list numbers bugs 6th and sources 7th.
 
-- bugs (任意・第6の役) = 症状台帳。1件1md、修正しても消さない(teardown の scar 燃料)。機構(コード)を更新したら、その機構を説明する doc も同じ commit で更新する。「機構更新=関連ドキュメント同時更新」を1つの単位にし、号令を待たない。
+- bugs (任意・第6の役) = 症状台帳。1件1md、修正しても消さない ── 直った症状の並びが、次に同じ形を踏むかどうかの唯一の証拠だから。以前はここに teardown の scar 辞書という消費者がいたが、その線は 2026-08-01 に消えている(d-ah-20260801-001)。機構(コード)を更新したら、その機構を説明する doc も同じ commit で更新する。「機構更新=関連ドキュメント同時更新」を1つの単位にし、号令を待たない。
 - sources (optional, 7th role) = origin index for material that came from outside. One line per item: what it is and where it came from (project, license), and whether it was borrowed or deliberately passed over. Passed-over items earn a line too: the evidence of a sweep is usually a clone directory that will not survive, and the index is what remains of it. Do NOT record what was changed locally: git already holds the diff, and a "what we changed" field rots on the next edit and starts lying. A source line is write-once and stays true.
 
 ## the "won't do" lookup

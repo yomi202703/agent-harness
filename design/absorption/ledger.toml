@@ -176,7 +176,7 @@ note = "Upstream package/tooling manifest (bun.lock). Not design content."
 [[module]]
 path = "cli"
 disposition = "deferred"
-trigger = "Owner decides whether any cli/engine mechanism is ported. The first of the two arguments is closed: the 59 detector rule statements each carry a rule row as of 2026-08-02 (d-ah-20260803-001), 38 of them present, 4 absorbed, 3 rejected, 24 deferred. The module stays deferred on the port alone."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The first of the two arguments is closed: the 59 detector rule statements each carry a rule row as of 2026-08-02 (d-ah-20260803-001), 28 of them present, 4 absorbed, 3 rejected, 24 deferred. (Corrected 2026-08-03: this note said 38 present, which is the present count across all 192 rows of the ledger rather than across the 59 cli/ rows, and its four figures summed to 69.) The module stays deferred on the port alone."
 
 [[module]]
 path = "demos"

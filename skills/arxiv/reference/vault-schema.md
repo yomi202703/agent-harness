@@ -147,7 +147,7 @@ The page opens with the reduction trail and the effective window, both read off 
 - `unique` = `manifest["unique"]`, falling back to `len(recs.json)`.
 - `in` = the count of `verdicts.json` entries with `verdict == "in"`.
 - `読んだ` = the number of cards read (the length of `--ids`, or of the `cards/` glob with no `--ids`).
-- The window shown is `manifest["since"]..manifest["effective_until"]`, never the declared `until` -- the same reason `report.py`'s header does this (report.py:277-280): arxiv announces on a delay, so the declared window's trailing days were not yet indexed at sweep time.
+- The window shown is `manifest["since"]..manifest["effective_until"]`, never the declared `until` -- the same reason `report.py`'s header does this (report.py:368-372): arxiv announces on a delay, so the declared window's trailing days were not yet indexed at sweep time.
 
 Below the trail: one interpretation section per `synth/*.md` file (`_top.md` first, general to specific, the same order `answers.py --synthesis-dir` renders them in), then every read card, tier-sorted (`answers` -> `partial` -> `off`), with markup identical to `answers.py`'s own cards -- mechanism, verified quotes, refutation, fit reasoning, machine-extracted numbers, transplant note, and links to the localized md/pdf so checking any claim costs one click. The chain shape measured for this closed line is `parallel` (decisions 2026-07-22): one independent card per paper plus one post-hoc synthesis, never a per-aspect nesting of cards under their own synthesis.
 
