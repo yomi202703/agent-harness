@@ -1,5 +1,6 @@
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,7 @@ class TestRuleSlugs(unittest.TestCase):
 class TestExtract(unittest.TestCase):
     def make_repo(self, shallow=False, dirty=False):
         d = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
         subprocess.run(["git", "init", "-q", str(d)], check=True)
         (d / "skill").mkdir()
         (d / "skill" / "a.md").write_text("one <!-- rule:skill-one -->\n", encoding="utf-8")
@@ -35,6 +37,25 @@ class TestExtract(unittest.TestCase):
         subprocess.run(
             ["git", "-C", str(d), "-c", "user.email=t@t", "-c", "user.name=t",
              "commit", "-qm", "init"], check=True)
+        if shallow:
+            # A second commit makes depth-1 a real shrink, not a one-commit full history.
+            (d / "skill" / "a.md").write_text(
+                "two <!-- rule:skill-one -->\n", encoding="utf-8"
+            )
+            subprocess.run(["git", "-C", str(d), "add", "-A"], check=True)
+            subprocess.run(
+                ["git", "-C", str(d), "-c", "user.email=t@t", "-c", "user.name=t",
+                 "commit", "-qm", "second"], check=True)
+            dest = pathlib.Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, dest, True)
+            clone = dest / "repo"
+            subprocess.run(
+                ["git", "clone", "-q", "--depth", "1", f"file://{d}", str(clone)],
+                check=True,
+            )
+            if dirty:
+                (clone / "skill" / "b.md").write_text("untracked\n", encoding="utf-8")
+            return clone
         if dirty:
             (d / "skill" / "b.md").write_text("untracked\n", encoding="utf-8")
         return d
@@ -54,6 +75,17 @@ class TestExtract(unittest.TestCase):
         with self.assertRaises(ValueError) as ctx:
             extract(d, {"skill": "absorbed", "site": "rejected"})
         self.assertIn("clean", str(ctx.exception))
+
+    def test_a_shallow_clone_is_refused(self):
+        d = self.make_repo(shallow=True)
+        shallow = subprocess.run(
+            ["git", "-C", str(d), "rev-parse", "--is-shallow-repository"],
+            capture_output=True, text=True, check=True,
+        ).stdout.strip()
+        self.assertEqual(shallow, "true")
+        with self.assertRaises(ValueError) as ctx:
+            extract(d, {"skill": "absorbed", "site": "rejected"})
+        self.assertIn("shallow", str(ctx.exception))
 
     def test_an_undispositioned_module_is_refused(self):
         d = self.make_repo()
