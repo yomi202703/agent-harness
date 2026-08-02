@@ -33,6 +33,13 @@ def baseline_dir(root, environment):
     return pathlib.Path(root) / f"{platform.system().lower()}-{major}"
 
 
+def _missing_file_row(name, path):
+    """One comparison row when a side's PNG is not on disk."""
+    return {"name": name, "verdict": "fail",
+            "reason": f"missing file: {path}", "diff_pixels": None,
+            "diff_ratio": None, "diff": None, "baseline": None}
+
+
 def _do_compare(record, run_dir, model, base_root):
     """Compare every captured state against the per-platform baseline."""
     base = baseline_dir(base_root, record["environment"])
@@ -48,6 +55,9 @@ def _do_compare(record, run_dir, model, base_root):
         state = by_name[entry["name"]]
         actual = run_dir / entry["file"]
         golden = base / f"{entry['name']}.png"
+        if not actual.is_file():
+            out.append(_missing_file_row(entry["name"], actual))
+            continue
         if not golden.is_file():
             golden.write_bytes(actual.read_bytes())
             out.append({"name": entry["name"], "verdict": "new", "reason": None,
@@ -78,8 +88,15 @@ def _do_replay(record, run_dir, model, previous_dir):
             continue
         settings = by_name[entry["name"]]["compare"]
         golden = previous_dir / was["file"]
+        actual = run_dir / entry["file"]
+        if not golden.is_file():
+            out.append(_missing_file_row(entry["name"], golden))
+            continue
+        if not actual.is_file():
+            out.append(_missing_file_row(entry["name"], actual))
+            continue
         result = compare.compare_files(
-            golden, run_dir / entry["file"],
+            golden, actual,
             settings["threshold"], settings["max_diff_ratio"],
             rects=[tuple(r) for r in entry.get("mask_rects") or []],
             diff_path=run_dir / "diff" / f"{entry['name']}.png")
@@ -168,11 +185,19 @@ def main(argv=None):
             print(exc, file=sys.stderr)
             return 2
         previous_dir = pathlib.Path(args.replay).resolve().parent
-        states_path = previous["inputs"]["states"]["path"]
-        parallel = previous["environment"].get("parallel", 1)
+        # manifest.read only checks schema; a hand-edited record may lack the
+        # keys --replay needs. That is exit 2: the input did not validate.
+        try:
+            states_path = previous["inputs"]["states"]["path"]
+            parallel = previous["environment"].get("parallel", 1)
+            replay_of = {"run_id": previous["run_id"],
+                         "captured": previous["captured"]}
+        except KeyError as exc:
+            print(f"{args.replay}: missing key {exc.args[0]!r}",
+                  file=sys.stderr)
+            return 2
         out_root = previous_dir.parent
         compare_root = None
-        replay_of = {"run_id": previous["run_id"], "captured": previous["captured"]}
     else:
         states_path = args.states
         parallel = args.parallel

@@ -1,6 +1,8 @@
 import importlib.util
+import io
 import json
 import pathlib
+import platform
 import sys
 import tempfile
 import unittest
@@ -59,11 +61,101 @@ class ValidationExitTest(unittest.TestCase):
         self.assertEqual(code, 2)
         fake.run.assert_not_called()
 
+    def test_a_manifest_missing_replay_keys_exits_two_without_launching(self):
+        # schema-valid enough for manifest.read, missing the keys --replay reads.
+        path = self.tmp / "manifest.json"
+        path.write_text(json.dumps({"schema": 1}), encoding="utf-8")
+        err = io.StringIO()
+        with mock.patch.object(cli, "runner") as fake, \
+                mock.patch.object(sys, "stderr", err):
+            code = cli.main(["--replay", str(path)])
+        self.assertEqual(code, 2)
+        fake.run.assert_not_called()
+        msg = err.getvalue()
+        self.assertIn(str(path), msg)
+        self.assertIn("inputs", msg)
+
 
 class BaselineDirTest(unittest.TestCase):
     def test_the_directory_carries_the_platform_and_the_chromium_major(self):
         got = cli.baseline_dir(pathlib.Path("/b"), {"chromium": "141.0.7390.37"})
-        self.assertIn("141", got.name)
+        expected = f"{platform.system().lower()}-141"
+        self.assertEqual(got.name, expected)
+        self.assertEqual(got, pathlib.Path("/b") / expected)
+
+
+class MissingFileCompareTest(unittest.TestCase):
+    """A missing PNG is a per-state fail, not a raised exception that aborts."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.model = {
+            "states": [
+                {"name": "a", "compare": {"threshold": 0.2, "max_diff_ratio": 0.002}},
+                {"name": "b", "compare": {"threshold": 0.2, "max_diff_ratio": 0.002}},
+            ],
+        }
+
+    def test_do_compare_records_fail_when_actual_png_is_missing(self):
+        run_dir = self.tmp / "run"
+        run_dir.mkdir()
+        base_root = self.tmp / "baseline"
+        env = {"chromium": "141.0.0.0"}
+        golden_dir = cli.baseline_dir(base_root, env)
+        golden_dir.mkdir(parents=True)
+        # A real PNG so a missing actual is FileNotFoundError, not a bad image.
+        from PIL import Image
+        Image.new("RGB", (2, 2), (255, 0, 0)).save(golden_dir / "a.png")
+        record = {
+            "environment": env,
+            "captured": [
+                {"name": "a", "file": "a.png", "error": None,
+                 "warnings": [], "mask_rects": []},
+            ],
+        }
+        out = cli._do_compare(record, run_dir, self.model, base_root)
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]["verdict"], "fail")
+        self.assertIn(str(run_dir / "a.png"), out[0]["reason"])
+
+    def test_do_replay_records_fail_when_previous_png_is_missing_and_continues(self):
+        run_dir = self.tmp / "run"
+        prev_dir = self.tmp / "prev"
+        run_dir.mkdir()
+        prev_dir.mkdir()
+        # Current run has both images; previous run is missing a.png only.
+        (run_dir / "a.png").write_bytes(b"actual-a")
+        (run_dir / "b.png").write_bytes(b"actual-b")
+        (prev_dir / "b.png").write_bytes(b"golden-b")
+        record = {
+            "replay_of": {
+                "run_id": "prev",
+                "captured": [
+                    {"name": "a", "file": "a.png"},
+                    {"name": "b", "file": "b.png"},
+                ],
+            },
+            "captured": [
+                {"name": "a", "file": "a.png", "error": None,
+                 "warnings": [], "mask_rects": []},
+                {"name": "b", "file": "b.png", "error": None,
+                 "warnings": [], "mask_rects": []},
+            ],
+        }
+
+        def _pass(*_args, **_kwargs):
+            return {"verdict": "pass", "reason": None, "diff_pixels": 0,
+                    "diff_ratio": 0.0, "diff": None}
+
+        with mock.patch.object(cli.compare, "compare_files",
+                               side_effect=_pass) as fake_cmp:
+            out = cli._do_replay(record, run_dir, self.model, prev_dir)
+        self.assertEqual(len(out), 2)
+        by_name = {row["name"]: row for row in out}
+        self.assertEqual(by_name["a"]["verdict"], "fail")
+        self.assertIn(str(prev_dir / "a.png"), by_name["a"]["reason"])
+        self.assertEqual(by_name["b"]["verdict"], "pass")
+        fake_cmp.assert_called_once()
 
 
 @unittest.skipUnless(HAS_PLAYWRIGHT, WHY)
@@ -141,12 +233,15 @@ class RunTest(unittest.TestCase):
     def test_replay_runs_at_the_recorded_parallel_count(self):
         path = self._states({"page": str(FIXTURES / "static.html"),
                              "states": [{"name": "hero", "scroll": 0.0}]})
-        cli.main(["--states", str(path), "--out", str(self.runs)])
-        run, _ = self._latest()
+        cli.main(["--states", str(path), "--out", str(self.runs),
+                  "--parallel", "2"])
+        run, first = self._latest()
+        self.assertEqual(first["environment"]["parallel"], 2)
         code = cli.main(["--replay", str(run / "manifest.json")])
         self.assertEqual(code, 0)
         _, record = self._latest()
-        self.assertEqual(record["environment"]["parallel"], 1)
+        self.assertEqual(record["environment"]["parallel"], 2)
+        self.assertTrue(record["compared"])
 
 
 if __name__ == "__main__":
