@@ -672,9 +672,8 @@ trigger = "Codex over-round ban; second-reader maps to house radius guidance if 
 [[rule]]
 id = "skill-ban-codex-sketchy-svg"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-ai-illustration-look"
-note = "Sketch-style SVG scenes and doodle class names match tell-ai-illustration-look."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor sketch-style SVG / loose-sketch|doodle class / feTurbulence ban (and its geometry-SVG exception) with tell-ai-illustration-look (mesh-blob, Midjourney, corporate-doodle humans); decide present on the doodle overlap only, absorb a distinct sketch-SVG line, or keep deferred."
 
 [[rule]]
 id = "skill-ban-codex-stripes"
@@ -693,28 +692,28 @@ id = "skill-ban-eyebrow-on-every-section"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-eyebrow-on-every-section"
-note = "Same ban as design/anti-patterns.md tell-eyebrow-on-every-section; hallmark had the ban before this absorption."
+note = "Quote: \"Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered.\""
 
 [[rule]]
 id = "skill-ban-glassmorphism-default"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-glassmorphism-without-purpose"
-note = "Same ban as tell-glassmorphism-without-purpose; frosted glass as decoration was already named."
+note = "Quote: \"Glassmorphism can work when it communicates depth (overlay over content). It cannot work as decoration.\""
 
 [[rule]]
 id = "skill-ban-glyph-icons"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-generic-emoji-as-feature-icon"
-note = "Unicode glyphs/emoji as icons match tell-generic-emoji-as-feature-icon."
+note = "Quote: \"Emoji standing in for an icon library because the model didn't pick one.\" Fix: \"Pick a single icon library and ship it (Lucide, Phosphor, or Heroicons). Or build a custom SVG mark.\""
 
 [[rule]]
 id = "skill-ban-gradient-text"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-the-gradient-headline"
-note = "Same ban as tell-the-gradient-headline; gradient fill on type was already named."
+note = "Quote: \"A headline with `background-clip: text` fill set to a linear gradient... Fix. Solid ink. If you want the headline to feel alive, use weight or italic or a display face - not a gradient fill.\""
 
 [[rule]]
 id = "skill-ban-hard-offset-shadow"
@@ -725,37 +724,35 @@ trigger = "Second-reader decides whether neobrutalist hard-offset ban needs its 
 [[rule]]
 id = "skill-ban-hero-metric"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-invented-metrics"
-note = "Hero-metric template (big number, small label, supporting stats) is covered by tell-invented-metrics and the stat-slot tell family; hallmark already bans the pattern."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor hero-metric template (big number, small label, supporting stats, accent) with tell-invented-metrics (fabricated numbers the user never supplied) and macrostructures/04-stat-led; decide whether hallmark needs a layout-template ban, or owner decides that the template stays allowed when numbers are real."
 
 [[rule]]
 id = "skill-ban-identical-card-grids"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-the-3-column-feature-grid"
-note = "Same-size icon+heading+text cards as page structure matches tell-the-3-column-feature-grid."
+note = "Quote: \"Three equal columns, each with an icon above a two-line heading above a three-line body. Usually spanned full-width with 24px gap.\""
 
 [[rule]]
 id = "skill-ban-numbered-section-markers"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-eyebrow-on-every-section"
-note = "Section numbers 01/02/03 as decoration are the same ordinal-tic family as the eyebrow ban already in hallmark."
+note = "Quote: \"Every section starts with an uppercase mono-cap eyebrow - `01 / EXAMPLES`, `02 / WHAT'S INSIDE`, `03 / INSTALL`... Eyebrows are an ordinal device, valid only when the section is genuinely numbered or chaptered.\""
 
 [[rule]]
 id = "skill-ban-side-stripe-borders"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-the-side-stripe-card"
-note = "Same ban as tell-the-side-stripe-card; thick single-edge border on cards was already named."
+note = "Quote: \"A card with a thick coloured border on one edge (usually left, 4–6px, purple or green).\""
 
 [[rule]]
 id = "skill-ban-system-display-face"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-inter-everywhere"
-note = "System display face as the page voice is the same attractor as tell-inter-everywhere (template type, not chosen type)."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor ban on system display faces (Impact, Arial Black, platform sans as display voice; self-host a matching face) with tell-inter-everywhere (Inter/Roboto/Open Sans as one-font template); decide present only if a target states the system-face claim, else absorb a house line or keep deferred."
 
 [[rule]]
 id = "skill-ban-text-overflow"
@@ -768,7 +765,7 @@ id = "skill-book-subject-not-cream-license"
 source = "skill/reference/new-work.md"
 disposition = "present"
 target = "house-no-generic-ai-design-clusters-whatever"
-note = "Book-the-subject-not-cream-license is the positive of the pre-existing house cluster ban."
+note = "Quote: \"The named ones: warm cream ground + serif display + terracotta accent... A look that lands in a cluster is rejected even when it passes contrast... This line applies to any borrowed look: a preset or extracted palette is a starting point to adapt per subject, never a final look.\""
 
 [[rule]]
 id = "skill-brief-wins"
@@ -807,7 +804,7 @@ id = "skill-color-no-glow-halo"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-shadow-glow-on-dark"
-note = "Zero-offset coloured halo is the same tell as tell-shadow-glow-on-dark."
+note = "Quote: \"A card on a dark background with a `box-shadow` that leaves a soft coloured halo around it.\""
 
 [[rule]]
 id = "skill-color-strategy"
@@ -836,9 +833,8 @@ trigger = "Owner decides whether concept-seed tournament procedure enters hallma
 [[rule]]
 id = "skill-constraints-rule-out-devices-not-energy"
 source = "skill/reference/new-work.md"
-disposition = "present"
-target = "house-no-generic-ai-design-clusters-whatever"
-note = "Constraints rule out devices not energy is the same house line that already named the AI design clusters before this work."
+disposition = "deferred"
+trigger = "Second reader compares new-work claim that brief negative constraints (no gamification, no hype) rule out devices not exuberance, and product-behavior adjectives do not dictate surface energy, with any house energy/commitment line; no current target states that claim - decide absorb a house line, or owner decides the claim stays out of hallmark."
 
 [[rule]]
 id = "skill-copy-design-material"
@@ -950,23 +946,20 @@ trigger = "Gemini-specific hover ban; second-reader maps to microinteraction tel
 [[rule]]
 id = "skill-layout-cards-lazy"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-card-in-card"
-note = "Cards as lazy container and nested cards match tell-card-in-card and the card-grid family."
+disposition = "deferred"
+trigger = "Second reader splits craft-floor \"Cards are the lazy container; nested cards are always wrong\": nested half vs tell-card-in-card (match), lazy-container half vs tell-the-3-column-feature-grid / tell-icon-tile-feature-card (no statement that cards are the lazy default); decide present on nested only, absorb a lazy-container line, or keep deferred."
 
 [[rule]]
 id = "skill-layout-spacing-rhythm"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-every-section-padded-the-same"
-note = "Tight groups, generous separation, more space above a heading than below is the positive of tell-every-section-padded-the-same."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor positive rhythm (tight groups, generous separation, more space above a heading than below) with tell-every-section-padded-the-same (ban on uniform section padding); decide whether any house line already states the heading-asymmetry claim, absorb it, or keep deferred."
 
 [[rule]]
 id = "skill-motion-floor"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-bounce-and-elastic-easing"
-note = "One authored moment, exponential ease-out is already the hallmark motion floor against bounce/elastic and scatter."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor motion floor (one authored moment, exponential ease-out from an already-visible default, not scattered effects) with tell-bounce-and-elastic-easing (anti-bounce fix: exponential ease-out) and tell-animate-on-scroll-on-everything; decide which clauses are already stated, which need absorb, or keep deferred. Co-marked materials palette stays under skill-motion-materials-palette."
 
 [[rule]]
 id = "skill-motion-materials-palette"
@@ -979,7 +972,7 @@ id = "skill-motion-no-section-fade"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
 target = "tell-animate-on-scroll-on-everything"
-note = "Identical entrance on every section matches tell-animate-on-scroll-on-everything / universal scroll fade."
+note = "Quote: \"Every section fades in when it enters the viewport. Every list staggers. The page never settles. Fix. Pick one orchestrated entrance. Let the rest just *be there*.\""
 
 [[rule]]
 id = "skill-new-work-gate"
@@ -1011,9 +1004,8 @@ note = "Impeccable skill procedure (setup, routing, doctor, mode registers as pr
 [[rule]]
 id = "skill-reflex-decorative-chrome"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "tell-re-drawn-ui-chrome"
-note = "Sparklines, progress rings, soft-shadowed rectangles standing in for content sit next to tell-re-drawn-ui-chrome's ban on fake chrome filling space."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor sparklines / progress rings / soft-shadowed rounded rectangles standing in for content with tell-re-drawn-ui-chrome (fake browser bar, phone frame, code-window, IDE chrome); decide absorb a decorative-content-substitute tell, map to a different existing target if one states it, or keep deferred."
 
 [[rule]]
 id = "skill-reflex-modal-by-reflex"
@@ -1024,9 +1016,8 @@ trigger = "Second-reader maps modal-by-reflex to product-ban-modal and tell-conf
 [[rule]]
 id = "skill-reflex-mono-as-technical"
 source = "skill/reference/craft-floor.md"
-disposition = "present"
-target = "house-do-not-let-inline-monospace-sit"
-note = "Monospace as a technical costume matches house guidance against misused mono."
+disposition = "deferred"
+trigger = "Second reader compares craft-floor ban on monospace as a costume for \"technical\" (rather than code, data, or measurement) with house-do-not-let-inline-monospace-sit (mono ink darker than surrounding prose); no current target states the costume claim - decide absorb a house line or keep deferred."
 
 [[rule]]
 id = "skill-reflex-theme-by-habit"
