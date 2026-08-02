@@ -56,6 +56,22 @@ class BackgroundTest(unittest.TestCase):
         crop = self._crop((237, 237, 231), (237, 237, 232), 700)
         self.assertIsNone(cp.background_of(crop, "edede8", 0.10))
 
+    def test_a_distant_ground_under_a_fifth_of_the_crop_is_indeterminate(self):
+        # 40x20 = 800 pixels. 700 text, 100 ground: share 0.125, well under
+        # MIN_BACKGROUND_SHARE 0.20. The ground is #0b0b0c, far from edede8, so
+        # survivors exist and the distance filter is not what decides this.
+        crop = self._crop((11, 11, 12), (237, 237, 232), 700)
+        self.assertIsNone(cp.background_of(crop, "edede8", 0.10))
+
+    def test_a_distant_ground_above_a_fifth_of_the_crop_is_kept(self):
+        # Companion to the under-a-fifth case: 600 text, 200 ground, share
+        # 0.25, well above 0.20. Same colours. The pair pins the constant.
+        crop = self._crop((11, 11, 12), (237, 237, 232), 600)
+        found = cp.background_of(crop, "edede8", 0.10)
+        self.assertIsNotNone(found)
+        self.assertGreater(found["share"], 0.20)
+        self.assertEqual(found["dominant"], (11, 11, 12))
+
 
 class JudgeTest(unittest.TestCase):
     def setUp(self):
@@ -92,6 +108,21 @@ class JudgeTest(unittest.TestCase):
         record = {"captured": [{"name": "s", "file": "s.png", "dpr": 1,
                                 "error": None, "probes": {}}]}
         self.assertEqual(cp.judge(record, self.tmp), [])
+
+    def test_an_undecidable_box_is_indeterminate(self):
+        # Ground one step from the text colour so every pixel fails the HyAB
+        # distance filter and background_of returns None. judge must name that
+        # as indeterminate and still carry path and floor.
+        record = self._record((237, 237, 231), (237, 237, 232),
+                              "rgb(237, 237, 232)")
+        results = cp.judge(record, self.tmp)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["verdict"], "indeterminate")
+        self.assertIsNone(results[0]["ratio"])
+        self.assertIsNone(results[0]["worst"])
+        self.assertEqual(results[0]["state"], "s")
+        self.assertEqual(results[0]["path"], "p#quiet")
+        self.assertEqual(results[0]["floor"], 4.5)
 
 
 if __name__ == "__main__":
