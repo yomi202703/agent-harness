@@ -9,8 +9,9 @@
 - The Claude Code lifecycle hooks and the 03:00 LaunchAgent that fed `00-inbox/` were removed
   from `~/.claude/settings.json` and `~/Library/LaunchAgents`. Backups of both sit in
   `~/.claude` with a `.bak` suffix.
-- The package is integrated into `~/Projects/agent-harness`; the parent registry owns Claude
-  and Codex installation.
+- The package is integrated into `~/harness/agent-harness`; the parent registry owns Claude
+  and Codex installation. Codex reads the shared `~/.agents/skills` surface rather than
+  `~/.codex/skills`, so both skills are linked from `~/.agents/skills` and `~/.claude/skills`.
 - Codex and Claude Code trajectory collection, daily self-model compilation, ChatGPT prompt
   collection, and daily harness evaluation have macOS installers. The stream review installer
   went with the skill.
@@ -25,5 +26,13 @@
 - Raw evidence stays machine-local; bounded derived state uses the personal-ops data root.
 - Known broken, and unrelated to the retirement: `self_model_automation.py daily` fails at its
   `claude` CLI call, and the three self-model LaunchAgents are not loaded. Its last written
-  observation is dated 2026-07-20.
-- The parent repository has no configured remote.
+  observation is dated 2026-07-20. The not-loaded half now has a measured cause: all three
+  plists in `~/Library/LaunchAgents` carry `/Users/<user>/Projects/agent-harness/...` in their
+  `ProgramArguments`, a path that no longer exists, because they were written before the
+  checkout moved. `com.ivymee.personal-ops-self-harness.daily` was reinstalled after the move,
+  points at `~/.agents/skills/self-harness/scripts/self_harness.py`, and is loaded.
+- The parent repository has a configured `origin` remote. SETUP.md's first-machine section
+  still describes adding one, because it addresses a machine that does not have one yet.
+- The retired skill's residue was swept out of `SETUP.md` and `AGENTS.md` on 2026-08-03; the
+  dormant stream-routing code inside `self_harness.py` is deliberately untouched and stays in
+  `docs/TODO.md` behind its own trigger.

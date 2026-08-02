@@ -35,3 +35,11 @@ Classify self-harness proposals with durable evidence identity and ask whenever 
 Run every accepted mutation through a durable transaction with target-scoped serialization, bound backup and manifest, validation, atomic rollback, conflict isolation, and a private report. Prefer retaining ambiguous temporary content over deleting a mutable pathname. Never turn observed ideas into tasks or projects.
 
 Give Codex a single idempotent `deliver-next` boundary after nightly processing. Show applied reports and pending judgment questions once, remain quiet on no-op, and ask the independent monthly correction question even when no proposal exists.
+
+## ADR-008: Stream owns nothing; ADR-001, ADR-002 and ADR-006 are history
+
+`stream` and its `personal-ops` alias were retired on 2026-07-23 (`2026-07-23-retire-stream.md`), and this file was not updated with them, so for eleven days the standing architecture record named a deleted skill as the canonical owner of three roles. ADR-001 and ADR-006 are superseded outright: nothing owns idea seeds, walling, commitments, reviews, or the scheduled 03:00 daily review, and no LaunchAgent runs one. ADR-002 survives with its middle clause removed: `self-model` still infers falsifiable tendencies and `self-harness` still evaluates trajectories, but nothing proposes behavioral experiments, which `skills/self-harness/references/ownership.md` states as "No skill owns the investigation route" rather than leaving a dangling name.
+
+The other three of these ADRs are untouched by the retirement and still hold: raw evidence stays machine-local (ADR-003), behavior changes require approval through the transaction machinery (ADR-004), and recommender integration stays deferred (ADR-005).
+
+What this entry is really recording is that a retirement decision and the architecture record it invalidates were written on the same day into the same directory, and only one of them was written. The dated file said the skill was gone; the topic file kept saying it was canonical, and a reader following the README's own instruction to consult the topic file would have got the wrong answer. Whichever form a future retirement takes, it lands in both.

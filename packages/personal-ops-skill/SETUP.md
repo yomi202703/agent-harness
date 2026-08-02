@@ -1,12 +1,11 @@
 # personal-ops package setup
 
-This package lives inside the canonical agent-harness checkout and supplies three canonical skills to Codex and Claude Code:
+This package lives inside the canonical agent-harness checkout and supplies two canonical skills to Codex and Claude Code:
 
-- `stream`: idea seeds, daily session-log reviews, attention feed, and investigations;
 - `self-model`: evidence-gated recurring user tendencies;
-- `self-harness`: trajectory evaluation and reversible skill-improvement proposals.
+- `self-harness`: trajectory evidence base, and the replay and mutation machinery that acts on a proposal once one exists.
 
-`personal-ops` is a compatibility alias for `stream`. Keep the data root named `~/personal-ops` until a separate storage migration is approved.
+A third skill, `stream`, and its `personal-ops` compatibility alias were retired on 2026-07-23 (`docs/decisions/2026-07-23-retire-stream.md`). Its skill directory, its 03:00 LaunchAgent, its Claude Code lifecycle collection hooks, and its ActivityWatch importer all went with it, so none of them appear below. The `~/personal-ops` data root keeps the name and is frozen rather than deleted; `FROZEN.md` inside it names the two paths that still have a writer.
 
 ## First machine
 
@@ -22,20 +21,19 @@ Install links through the parent repository's transactional manager:
 
 ```sh
 cd ~/harness/agent-harness
-python3 scripts/harnessctl.py install --replace --retire-legacy
+python3 scripts/harnessctl.py --machine <this-machine> install --replace --retire-legacy
 ```
 
 Install the scheduled collectors on macOS:
 
 ```sh
-python3 ~/.agents/skills/stream/scripts/install_automation.py install
 python3 ~/.agents/skills/self-model/scripts/install_automation.py install
 python3 ~/.agents/skills/self-harness/scripts/self_harness.py install
 ```
 
-The stream job runs at 03:00 with `RunAtLoad`, before self-model at 03:10 and self-harness at 03:25. It reviews pending ingress through yesterday, writes only daily-review and reviewed-ingress state, and keeps logs under `~/.local/share/personal-ops-stream/logs`.
+That writes four LaunchAgents. `com.ivymee.personal-ops-self-model.chatgpt` runs the loopback ChatGPT collector, `.self-model.daily` at 03:10 with `RunAtLoad`, `.self-model.weekly` on Tuesdays at 03:40, and `com.ivymee.personal-ops-self-harness.daily` at 03:25 with `RunAtLoad`. Logs stay machine-local under `~/.local/share/personal-ops-self-model/logs` and `~/.local/share/personal-ops-harness/logs`.
 
-Follow the "Lifecycle collection" section below to install Claude Code lifecycle hooks. Substitute the local absolute user path and a stable device name.
+Each installer writes the absolute path of its own script into the plist. Moving or renaming the checkout therefore leaves every plist pointing at a path that no longer exists, and `launchctl` reports nothing about it. Re-run both installers after any move.
 
 ## Additional machine
 
@@ -49,71 +47,35 @@ cd ~/harness/agent-harness
 
 Run the same link and installation commands from the first-machine section. Use a different stable device name. Each device writes its own shard; sync `~/personal-ops` through the chosen private transport, but keep `~/.local/share/personal-ops-*` machine-local.
 
-## Lifecycle collection
+## Trajectory collection
 
-`hook_collect.py` is deterministic collection infrastructure. Keep it free of LLM calls and project-repository writes, and let collection failures exit successfully. It writes lifecycle metadata before transcript ingestion and never stores prompt text in telemetry.
-
-Use absolute paths in Claude settings. Point `--home` at a synced personal-ops root, `--telemetry-home` at machine-local storage, and set a stable device name per computer. Abbreviating `<hook>` for the command below:
-
-```text
-python3 ~/.agents/skills/stream/scripts/hook_collect.py
-  --event <EVENT> --home ~/personal-ops
-  --telemetry-home ~/.local/share/personal-ops-telemetry --device mac-main
-```
-
-```json
-{
-  "hooks": {
-    "SessionStart": [{"hooks": [{"type": "command", "command": "<hook> --event SessionStart", "timeout": 5}]}],
-    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "<hook> --event UserPromptSubmit", "timeout": 5}]}],
-    "Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "command": "<hook> --event Notification", "timeout": 5}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "<hook> --event Stop", "timeout": 10}]}],
-    "SessionEnd": [{"hooks": [{"type": "command", "command": "<hook> --event SessionEnd", "timeout": 10}]}]
-  }
-}
-```
-
-Expand `<hook>` to the full absolute command; Claude settings do not interpolate. Do not install this snippet by overwriting an existing `settings.json`: merge the event arrays with existing hooks after concurrent configuration work has settled. On a second PC, change only `--device` and the absolute script path; each pending shard stays device-specific.
-
-The lifecycle hook never runs the model. Install the stream-owned 03:00 LaunchAgent separately:
+Collection is owned by `self-harness` and reads the agents' own on-disk transcripts directly. There is no lifecycle hook to install: the Claude Code hook collector belonged to `stream` and was removed from `~/.claude/settings.json` when the skill was retired, with a backup at `~/.claude/settings.json.bak-pre-stream-retire`.
 
 ```sh
-python3 ~/.agents/skills/stream/scripts/install_automation.py install
-python3 ~/.agents/skills/stream/scripts/install_automation.py status
+python3 ~/.agents/skills/self-harness/scripts/self_harness.py run \
+  --local-root ~/.local/share/personal-ops-harness \
+  --ops-home ~/personal-ops
 ```
 
-Its label is `com.ivymee.personal-ops-stream.daily`; logs stay machine-local under `~/.local/share/personal-ops-stream/logs`. Ready and pending notices intentionally inspect yesterday only, keeping hooks bounded and avoiding a second automation surface. Older backlog reviews remain available at their manifest paths but are not announced. When the automatic self-model compiler writes a new weekly summary, the next `SessionStart` prints it once and records a digest marker; it asks for no approval and creates no task.
+`collect` walks `~/.claude/projects/**/*.jsonl` and `~/.codex/sessions/**/rollout-*.jsonl` incrementally, keeping a per-file cursor, so the two surfaces stay distinguishable by the `surface` field on every turn. Raw and normalized trajectories stay under `--local-root`; only bounded derived events are written under `--ops-home`, into `90-system/harness/events/`. `run` then derives events and calls `review`, which returns a disabled marker: `review` and `verify` need missed-trigger evidence that stopped being collected with `stream`, and `MEASURE_STREAM_AUTOROUTE` in `scripts/self_harness.py` is false. That is documented in the skill rather than hidden, and the dormant path is tracked in `docs/TODO.md`.
 
-Codex supports the shared `SessionStart`, `UserPromptSubmit`, `Stop`, `SubagentStart`, and `SubagentStop` events. Pass `--surface codex` so Codex and Claude trajectories stay distinguishable. Do not merge the hooks into `config.toml`, because Codex warns when both hook representations exist in one layer. Installing them is not a manual copy: `scripts/render_harness.py` writes `codex-hooks.json` into the versioned render directory and `scripts/harnessctl.py install` links it to `~/.codex/hooks.json`, so run those rather than placing a file by hand.
+`self-model` collects separately. It reads `~/.claude/history.jsonl` through `scripts/collect_claude_sessions.py` and ChatGPT prompts through a loopback collector plus an unpacked browser extension that must be loaded once by hand; see `skills/self-model/SKILL.md`. Assistant messages are out of scope, and no prompt text is stored in telemetry.
 
-Claude Desktop does not emit Claude Code lifecycle hooks. Feed its export or adapter output through `personal_ops.py scan-jsonl` with a separate `--surface` and device cursor. Do not make the daily review scan Desktop databases wholesale.
-
-### ActivityWatch bridge
-
-ActivityWatch is optional. Export JSON and import it without full URL paths:
-
-```bash
-python3 ~/.agents/skills/stream/scripts/attention_events.py \
-  --ops-home ~/personal-ops \
-  --telemetry-home ~/.local/share/personal-ops-telemetry \
-  --device mac-main \
-  import-activitywatch /path/to/activitywatch-export.json
-```
-
-The importer accepts ActivityWatch bucket exports, keeps active-window and AFK events, reduces URLs to hostnames, and deduplicates repeated imports.
+Claude Desktop emits none of this. Feeding its export in is not wired up, and the daily collectors must not scan Desktop databases wholesale.
 
 ## Verify
 
 ```sh
-readlink ~/.agents/skills/stream
-readlink ~/.claude/skills/stream
-python3 -m unittest discover -s ~/harness/agent-harness/packages/personal-ops-skill/tests
-launchctl print gui/$(id -u)/com.ivymee.personal-ops-stream.daily
+readlink ~/.agents/skills/self-model
+readlink ~/.agents/skills/self-harness
+readlink ~/.claude/skills/self-model
+readlink ~/.claude/skills/self-harness
+/usr/bin/python3 -m unittest discover -s ~/harness/agent-harness/packages/personal-ops-skill/tests
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-model.daily
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-harness.daily
 ```
 
-Start new Codex and Claude Code sessions after changing skill links so their skill catalogs refresh.
+Codex reads the shared `~/.agents/skills` surface, not `~/.codex/skills`, so the two `readlink` calls above cover both runtimes. Start new Codex and Claude Code sessions after changing skill links so their skill catalogs refresh.
 
 ## Update
 
