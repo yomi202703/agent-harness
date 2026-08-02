@@ -1,0 +1,26 @@
+{
+  "page": "../../../../x-webdesign-lab/report/index.html",
+  "defaults": {
+    "viewport": [1440, 900],
+    "dpr": 2,
+    "wait": ["fonts", "networkidle"],
+    "settle": {"timeout": 9000, "quiet_frames": 3},
+    "compare": {"threshold": 0.2, "max_diff_ratio": 0.002}
+  },
+  "states": [
+    {"name": "hero",          "scroll": 0.00, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "hero-late",     "scroll": 0.06, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "findings-top",  "scroll": 0.14, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "findings-mid",  "scroll": 0.22, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "stack-enter",   "scroll": 0.30, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "stack-mid",     "scroll": 0.38, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "stack-exit",    "scroll": 0.46, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "method-1",      "scroll": 0.54, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "method-3",      "scroll": 0.62, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "signal",        "scroll": 0.72, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "sources",       "scroll": 0.86, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "footer",        "scroll": 1.00, "mask": ["#stage"], "probes": ["text-boxes"]},
+    {"name": "hero-mobile",   "scroll": 0.00, "viewport": [390, 844], "mask": ["#stage"],
+     "probes": ["text-boxes"]}
+  ]
+}
