@@ -466,3 +466,21 @@ it is whether the reader has to find the surface's edge.
   pbakaus/impeccable `skill/reference/new-work.md` (Apache-2.0). This line is rewritten as
   our own measurement only when one of our runs shows it, and is struck if a run contradicts
   it. <!-- rule:house-inherited-not-measured-here-impeccable-reports -->
+
+### From gating a page of repeated pairs (2026-08-02)
+Two blind passes on `design/absorption/audit-station.html`, a comparison built from 13
+identical diptychs. Entry and priority matched the declared intent both times. The shape
+verdict did not, and did not move under revision, so it is mechanism rather than a fix.
+
+- Do not declare the shape of a long page to the perception gate; declare the shape of its
+  ENTRY SCREEN. The gate renders one viewport, so on a page built from N repeated units it
+  sees a lede plus part of one unit, and one unit is not enough marks to assert a
+  comparison: the reviewer reads an announcement and its expansion and answers "hierarchy"
+  however flat the body below it is. Cutting the lede from four paragraphs to one and
+  folding the count block into two columns raised the first pair's share of the 1280x800
+  fold from 36px to 178px and did not move the verdict. -> Replace the declaration rather
+  than the page: write the shape the entry screen actually carries, and check the repeated
+  body against a capture that starts inside it. This narrows the 2026-07-20 one-viewport
+  line from "read the verdict as a verdict on the entry screen" to "declare the intent
+  about the entry screen too", because a declaration about the whole page reads back as a
+  design defect and buys a revision that cannot succeed. <!-- rule:house-do-not-declare-the-shape-of -->
