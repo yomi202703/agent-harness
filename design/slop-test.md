@@ -1,6 +1,10 @@
-# Slop test - 59 gates + pre-emit self-critique
+# Slop test - 57 live gates + pre-emit self-critique
 
 Run this list before handing back any output. Every answer must be no. Update the Step 5 preview block's `Slop test` row to reflect the actual outcome of this run.
+
+The live count and the id space are two different numbers and both are load-bearing. There are 57 live gates. The ids run to 59 because an id is never reused and never renumbered - a decision record citing "gate 59" has to stay true - so 32 and 57 are retired in place as tombstones, 58 was never issued at all, and 38a is a sub-id under 38. That is 59 numbered lines carrying 57 questions.
+
+Cite a gate by its id. Count gates with `python3 design/rule_index.py`, whose `gate_ids()` already drops the retired lines; it prints the live total. Any document that writes the total as a literal goes stale the next time a gate retires, which is how this file came to be titled "59 gates" while asking 57 questions, and how `preview-examples.md` came to ship a `59 / 59` denominator no run could reach (2026-08-03).
 
 Every gate is universal. The genre notes that used to loosen seven of them were removed rather than re-read onto a page property, because the genre vocabulary (editorial, atmospheric, modern-minimal, playful) had its only home in the genre files that are now gone and the macrostructures that replaced them carry no genre, so any re-reading would have been a mapping invented here rather than one the tree already holds - and removing an escape hatch is the direction that fails safe.
 
@@ -8,7 +12,7 @@ Every gate is universal. The genre notes that used to loosen seven of them were 
 
 ## Pre-emit self-critique (six axes)
 
-Run this before the gate list, not after. Score the planned output 1–5 on each axis. Anything < 3 on any axis triggers a revision pass before the gate sweep - don't bring known weakness into a fifty-nine-gate review.
+Run this before the gate list, not after. Score the planned output 1–5 on each axis. Anything < 3 on any axis triggers a revision pass before the gate sweep - don't bring known weakness into a fifty-seven-gate review.
 
 Two passes is normal. Three is a sign the brief is wrong, not the design - re-read the brief.
 
@@ -27,7 +31,7 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 
 ## Visual
 
-1. Is the display font Inter, Roboto, Open Sans, Poppins, Lato, Fraunces, Geist, Plus Jakarta Sans, Space Grotesk, or a system default? (The last four are impeccable's additions to this list; each wave of generated UIs converges on a new handful of faces, so the list is append-only and dated rather than fixed.)
+1. Is the display font Inter, Roboto, Open Sans, Poppins, Lato, Fraunces, Geist, Plus Jakarta Sans, Space Grotesk, or an *unchosen* system default? (The last four are impeccable's additions to this list; each wave of generated UIs converges on a new handful of faces, so the list is append-only and dated rather than fixed. "Unchosen" narrows the last limb, 2026-08-03: it means display type that inherits whatever the browser supplies because no `font-family` was ever set for it, or a system stack reached for as the path of least resistance. A system stack that was *chosen* - named in the token block and carrying a one-line comment saying why this surface cannot or should not fetch a face - is not a failure here. A self-contained page with no network has two options, and a Japanese surface has the same two, since the alternative is inlining a CJK face of several megabytes; refusing both would make this gate unpassable for every view under `docs/views/`, none of which has ever been recorded as failing it. An unpassable gate is an ignored gate, which costs more than a narrow one. What still fails: a system stack with no such note, on a surface that could have loaded a face.)
 2. Is there a purple-to-blue (or cyan-to-magenta) gradient anywhere - including a `background-clip: text` gradient headline?
 3. Is there a 3-equal-column card grid with icon-above-heading tiles?
 4. Is any card nested inside another card?

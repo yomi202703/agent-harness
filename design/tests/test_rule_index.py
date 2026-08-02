@@ -4,7 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from rule_index import gate_ids, MARKER
+from rule_index import (ANTI_PATTERNS, MARKER, SLOP_TEST, VISUAL_DESIGN, all_ids,
+                        gate_ids, house_ids, tell_ids)
 
 SLOP = """# Slop test - 59 gates + pre-emit self-critique
 
@@ -136,12 +137,27 @@ class TestHouseIds(unittest.TestCase):
 
 class TestAllIds(unittest.TestCase):
     def test_no_duplicates_across_the_three_files(self):
-        ids = all_ids()
-        # Task 9: three inherited impeccable claims (+2 tell, +1 house) raise 183 to 186.
-        # d-ah-20260802-012: house-do-not-declare-the-shape-of raises it to 187.
-        # d-ah-20260803-001: tell-em-dash-saturation, taken from impeccable's
-        # em-dash-overuse, raises it to 188.
-        self.assertEqual(len(ids), 188)
+        """The invariant is that no id is claimed twice, not that there are N of them.
+
+        This asserted a literal total until 2026-08-03, and its own body had become a
+        four-line changelog of the increments. A literal total fails on every rule added,
+        which teaches the next author to bump the number rather than to read what broke -
+        and it never once caught a duplicate, which is what the test is named for.
+        `all_ids()` returns a dict, so a collision is silently collapsed; the only way to
+        see one is to count the three sources separately and compare. Same rule as
+        design/slop-test.md's head: cite by id, count with the command, never write a total
+        as a literal (d-ah-20260803-006).
+        """
+        per_file = (
+            len(gate_ids(SLOP_TEST.read_text(encoding="utf-8"))),
+            len(tell_ids(ANTI_PATTERNS.read_text(encoding="utf-8"))),
+            len(house_ids(VISUAL_DESIGN.read_text(encoding="utf-8"))),
+        )
+        self.assertEqual(len(all_ids()), sum(per_file),
+                         f"an id is claimed twice: {per_file} sources vs "
+                         f"{len(all_ids())} distinct ids")
+        for n in per_file:
+            self.assertGreater(n, 0)
 
 
 if __name__ == "__main__":
