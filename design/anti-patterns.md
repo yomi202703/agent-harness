@@ -416,3 +416,20 @@ Then:
 Summary — N critical · M major · K minor
 Verdict — [ships as slop | reads as AI-generated | close, fix the minors]
 ```
+
+### Aesthetic guessable from the category alone <!-- rule:tell-aesthetic-guessable-from-category -->
+
+When the brief leaves the aesthetic free, ask whether someone could guess the look from the
+category alone, or from the category plus the things being avoided. If they could, the
+self-check has failed and the look is a default wearing the subject's name.
+
+Inherited from pbakaus/impeccable `skill/reference/new-work.md` (Apache-2.0).
+
+### The training-data default faces <!-- rule:tell-training-data-default-faces -->
+
+Fraunces, Playfair Display, Cormorant, Lora, Crimson, Newsreader, Syne, Space Grotesk,
+Space Mono, IBM Plex, Inter-as-display, DM Sans, DM Serif, Outfit, Plus Jakarta Sans,
+Instrument Sans. Naming one of these needs a reason no other face satisfies. An association
+with the subject is not a reason.
+
+Inherited from pbakaus/impeccable `skill/reference/new-work.md` (Apache-2.0).

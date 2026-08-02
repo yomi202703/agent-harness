@@ -137,7 +137,8 @@ class TestHouseIds(unittest.TestCase):
 class TestAllIds(unittest.TestCase):
     def test_no_duplicates_across_the_three_files(self):
         ids = all_ids()
-        self.assertEqual(len(ids), 183)
+        # Task 9: three inherited impeccable claims (+2 tell, +1 house) raise 183 to 186.
+        self.assertEqual(len(ids), 186)
 
 
 if __name__ == "__main__":

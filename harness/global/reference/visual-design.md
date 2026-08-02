@@ -74,7 +74,8 @@ partly spending its entries on public knowledge:
 - No generic AI-design clusters, whatever their source (a borrowed preset, an extracted
   reference palette, or the model's own default reach). The named ones: warm cream ground +
   serif display + terracotta accent; indigo-to-purple gradient (and the whole default-gradient
-  family); near-black ground + one lone acid pop. A look that lands in a cluster is rejected
+  family); near-black ground + one lone acid pop; broadsheet-editorial hairlines + italic
+  display serif + small tracked mono labels. A look that lands in a cluster is rejected
   even when it passes contrast, because a look the reader has seen a thousand times carries no
   signal about this subject and taxes time-to-grasp. This line applies to any borrowed look:
   a preset or extracted palette is a starting point to adapt per subject, never a final look. <!-- rule:house-no-generic-ai-design-clusters-whatever -->
@@ -456,3 +457,12 @@ it is whether the reader has to find the surface's edge.
   non-operable nested grouping container keeps a grouping channel (fill shift, contour, rule,
   or tint) and fails only when every channel is absent. Enforced as the narrowed slop-test
   gate 59. <!-- rule:house-do-not-require-a-3-1 -->
+
+### Inherited from impeccable (2026-08-02)
+
+- Inherited, not measured here: impeccable reports a measured rendition prior for Claude,
+  warm and bookish on family and child-facing subjects. It is recorded as their measurement
+  and carries no authority of its own until a run here reproduces it. Source:
+  pbakaus/impeccable `skill/reference/new-work.md` (Apache-2.0). This line is rewritten as
+  our own measurement only when one of our runs shows it, and is struck if a run contradicts
+  it. <!-- rule:house-inherited-not-measured-here-impeccable-reports -->
