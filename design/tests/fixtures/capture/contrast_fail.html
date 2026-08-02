@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>contrast fail</title>
+<style>
+  html, body { margin: 0; background: #0b0b0c; }
+  /* #4a4a4e on #0b0b0c: contrast 2.23:1, well under the 4.5 floor, and
+     0.265 away from the ground in OKLab HyAB, well clear of the 0.10
+     cutoff that decides what counts as the text itself. Both margins are
+     wide on purpose: a fixture that sits near a threshold tests the
+     threshold rather than the thing. */
+  p { margin: 0; padding: 40px; color: #4a4a4e;
+      font: 16px/1.5 system-ui, sans-serif; }
+</style>
+<p id="quiet">Text that does not clear AA.</p>

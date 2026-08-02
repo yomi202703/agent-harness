@@ -1,0 +1,98 @@
+import pathlib
+import sys
+import tempfile
+import unittest
+
+from PIL import Image
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+CAPTURE = ROOT / "design" / "capture"
+sys.path.insert(0, str(CAPTURE))
+import contrast_pixels as cp  # noqa: E402
+
+
+class ParseTest(unittest.TestCase):
+    def test_an_rgb_string_parses(self):
+        self.assertEqual(cp.parse_css_color("rgb(237, 237, 232)"), (237, 237, 232))
+
+    def test_an_rgba_string_parses_and_drops_the_alpha(self):
+        self.assertEqual(cp.parse_css_color("rgba(11, 11, 12, 0.5)"), (11, 11, 12))
+
+    def test_a_hex_string_parses(self):
+        self.assertEqual(cp.parse_css_color("#0b0b0c"), (11, 11, 12))
+
+    def test_a_colour_it_cannot_read_raises(self):
+        with self.assertRaises(ValueError):
+            cp.parse_css_color("papayawhip-ish")
+
+
+class FloorTest(unittest.TestCase):
+    def test_body_text_takes_the_four_point_five_floor(self):
+        self.assertEqual(cp.floor_for(16.0, "400"), 4.5)
+
+    def test_large_text_takes_the_three_floor(self):
+        self.assertEqual(cp.floor_for(24.0, "400"), 3.0)
+
+    def test_bold_text_takes_the_three_floor_from_eighteen_point_six_six(self):
+        self.assertEqual(cp.floor_for(19.0, "700"), 3.0)
+
+    def test_bold_body_text_still_takes_four_point_five(self):
+        self.assertEqual(cp.floor_for(16.0, "700"), 4.5)
+
+
+class BackgroundTest(unittest.TestCase):
+    def _crop(self, bg, text, text_pixels):
+        img = Image.new("RGB", (40, 20), bg)
+        for i in range(text_pixels):
+            img.putpixel((i % 40, i // 40), text)
+        return img
+
+    def test_the_dominant_background_is_the_ground_not_the_glyphs(self):
+        crop = self._crop((11, 11, 12), (237, 237, 232), 80)
+        found = cp.background_of(crop, "edede8", 0.10)
+        self.assertEqual(found["dominant"], (11, 11, 12))
+
+    def test_a_crop_that_is_nearly_all_text_is_indeterminate(self):
+        crop = self._crop((237, 237, 231), (237, 237, 232), 700)
+        self.assertIsNone(cp.background_of(crop, "edede8", 0.10))
+
+
+class JudgeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+
+    def _record(self, bg, text_colour, text_hex):
+        img = Image.new("RGB", (200, 100), bg)
+        for x in range(20, 60):
+            img.putpixel((x, 50), text_colour)
+        img.save(self.tmp / "s.png")
+        return {"captured": [{"name": "s", "file": "s.png", "dpr": 1, "error": None,
+                              "probes": {"text-boxes": [
+                                  {"rect": [0, 0, 200, 100], "color": text_hex,
+                                   "font_size": 16.0, "weight": "400",
+                                   "path": "p#quiet", "text": "x"}]}}]}
+
+    def test_readable_text_passes(self):
+        record = self._record((11, 11, 12), (237, 237, 232), "rgb(237, 237, 232)")
+        results = cp.judge(record, self.tmp)
+        self.assertEqual(results[0]["verdict"], "pass")
+        self.assertGreater(results[0]["ratio"], 4.5)
+
+    def test_unreadable_text_fails_and_names_the_element(self):
+        # #4a4a4e on #0b0b0c: 2.23:1, and 0.265 apart in HyAB so the ground
+        # is not mistaken for the text.
+        record = self._record((11, 11, 12), (74, 74, 78), "rgb(74, 74, 78)")
+        results = cp.judge(record, self.tmp)
+        self.assertEqual(results[0]["verdict"], "fail")
+        self.assertLess(results[0]["ratio"], 4.5)
+        self.assertEqual(results[0]["path"], "p#quiet")
+        self.assertEqual(results[0]["floor"], 4.5)
+
+    def test_a_state_with_no_text_boxes_probe_yields_nothing(self):
+        record = {"captured": [{"name": "s", "file": "s.png", "dpr": 1,
+                                "error": None, "probes": {}}]}
+        self.assertEqual(cp.judge(record, self.tmp), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
