@@ -23,6 +23,22 @@ class TestRuleSlugs(unittest.TestCase):
     def test_prose_saying_rule_colon_is_not_a_rule(self):
         self.assertEqual(rule_slugs("Server restart rule: start live-server.mjs again"), [])
 
+    def test_a_registry_entry_is_a_rule(self):
+        self.assertEqual(
+            rule_slugs("{\n  id: 'side-tab',\n  category: 'slop',\n  name: 'x',\n}"),
+            ["side-tab"],
+        )
+
+    def test_a_registry_entry_needs_the_category_vocabulary(self):
+        """An `id` alone is every object literal in a JavaScript file. The
+        category is what makes the object one of upstream's detector rules."""
+        self.assertEqual(rule_slugs("{ id: 'download-provider', kind: 'net' }"), [])
+        self.assertEqual(rule_slugs("{ id: 'x', category: 'internal' }"), [])
+
+    def test_both_forms_are_read_from_one_file(self):
+        text = "<!-- rule:skill-a --> then { id: 'quality-b', category: 'quality' }"
+        self.assertEqual(rule_slugs(text), ["skill-a", "quality-b"])
+
 
 class TestExtract(unittest.TestCase):
     def make_repo(self, shallow=False, dirty=False):
@@ -192,6 +208,15 @@ class TestCheck(unittest.TestCase):
                   "reason_code": "outside-skill-boundary", "note": "an empty stub"}]
         problems = check(MANIFEST, ledger(files=files), KNOWN)
         self.assertTrue(any("skill/a.md" in p and "skill-one" in p for p in problems))
+
+    def test_a_retained_file_may_decline_one_of_its_own_rules(self):
+        """One direction only. A file is read whole and parts of it are declined
+        on their own merits; that is not a disagreement about whether the file
+        was retained. The reverse still fails, and the test above pins it."""
+        rules = [{"id": "skill-one", "source": "skill/a.md", "disposition": "rejected",
+                  "reason_code": "contradicts-house-rule", "note": "collides with house voice"}]
+        problems = check(MANIFEST, ledger(rules=rules), KNOWN)
+        self.assertFalse([p for p in problems if "skill-one" in p], problems)
 
 
 from check_absorption import report, notice  # noqa: E402

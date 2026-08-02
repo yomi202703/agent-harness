@@ -10,7 +10,7 @@ FORMS = (
 SURFACES = {"persuade", "operate", "read", "experience"}
 REQUIRES = {
     "multiple-ideas", "no-single-cta", "self-evident-value", "real-metric",
-    "existing-ui", "secondary-slot", "non-transactional", "real-photography",
+    "existing-ui", "real-questions", "non-transactional", "real-photography",
     "real-testimonials", "explicit-request", "flat-inventory", "browse-intent",
     "real-sequence", "splittable-attention", "desktop-primary",
     "custom-typeface", "service-business", "spatial-content",

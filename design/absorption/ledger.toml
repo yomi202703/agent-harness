@@ -176,7 +176,7 @@ note = "Upstream package/tooling manifest (bun.lock). Not design content."
 [[module]]
 path = "cli"
 disposition = "deferred"
-trigger = "Owner writes the two separate arguments: (1) whether any of the 59 detector rule statements enter the rule layer without the JS engine, (2) whether any cli/engine mechanism is ported. Until both are decided, module stays deferred (design D / task 10)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The first of the two arguments is closed: the 59 detector rule statements each carry a rule row as of 2026-08-02 (d-ah-20260803-001), 38 of them present, 4 absorbed, 3 rejected, 24 deferred. The module stays deferred on the port alone."
 
 [[module]]
 path = "demos"
@@ -691,6 +691,7 @@ trigger = "Codex x-theater ban; second-reader maps to claim/truth rules."
 id = "skill-ban-eyebrow-on-every-section"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-eyebrow-on-every-section"
 note = "Quote: \"Eyebrows are default OFF. They are not a stylistic flourish you reach for to look editorial - they are an ordinal device, valid only when the section is genuinely numbered or chaptered.\""
 audit = "partial"
@@ -701,6 +702,7 @@ audit_date = "2026-08-02"
 id = "skill-ban-glassmorphism-default"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-glassmorphism-without-purpose"
 note = "Quote: \"Glassmorphism can work when it communicates depth (overlay over content). It cannot work as decoration.\""
 
@@ -708,6 +710,7 @@ note = "Quote: \"Glassmorphism can work when it communicates depth (overlay over
 id = "skill-ban-glyph-icons"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-generic-emoji-as-feature-icon"
 note = "Quote: \"Emoji standing in for an icon library because the model didn't pick one.\" Fix: \"Pick a single icon library and ship it (Lucide, Phosphor, or Heroicons). Or build a custom SVG mark.\""
 
@@ -715,6 +718,7 @@ note = "Quote: \"Emoji standing in for an icon library because the model didn't 
 id = "skill-ban-gradient-text"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-the-gradient-headline"
 note = "Quote: \"A headline with `background-clip: text` fill set to a linear gradient... Fix. Solid ink. If you want the headline to feel alive, use weight or italic or a display face - not a gradient fill.\""
 
@@ -734,6 +738,7 @@ trigger = "Second reader compares craft-floor hero-metric template (big number, 
 id = "skill-ban-identical-card-grids"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-the-3-column-feature-grid"
 note = "Quote: \"Three equal columns, each with an icon above a two-line heading above a three-line body. Usually spanned full-width with 24px gap.\""
 
@@ -741,6 +746,7 @@ note = "Quote: \"Three equal columns, each with an icon above a two-line heading
 id = "skill-ban-numbered-section-markers"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-eyebrow-on-every-section"
 note = "Quote: \"Every section starts with an uppercase mono-cap eyebrow - `01 / EXAMPLES`, `02 / WHAT'S INSIDE`, `03 / INSTALL`... Eyebrows are an ordinal device, valid only when the section is genuinely numbered or chaptered.\""
 
@@ -748,6 +754,7 @@ note = "Quote: \"Every section starts with an uppercase mono-cap eyebrow - `01 /
 id = "skill-ban-side-stripe-borders"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-the-side-stripe-card"
 note = "Quote: \"A card with a thick coloured border on one edge (usually left, 4–6px, purple or green).\""
 
@@ -767,6 +774,7 @@ trigger = "Second-reader maps overflow ban to tell-wrap-to-two-lines-clickable-t
 id = "skill-book-subject-not-cream-license"
 source = "skill/reference/new-work.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "house-no-generic-ai-design-clusters-whatever"
 note = "Quote: \"The named ones: warm cream ground + serif display + terracotta accent... A look that lands in a cluster is rejected even when it passes contrast... This line applies to any borrowed look: a preset or extracted palette is a starting point to adapt per subject, never a final look.\""
 
@@ -781,6 +789,7 @@ note = "Impeccable skill procedure (setup, routing, doctor, mode registers as pr
 id = "skill-calibration-saturated-looks"
 source = "skill/reference/new-work.md"
 disposition = "absorbed"
+written_by = "grok-4.5"
 target = "tell-aesthetic-guessable-from-category"
 note = "Task 9 absorbed the aesthetic-guessable judgment and the cluster enumeration; cream/serif/terracotta and near-black/neon were already house-no-generic-ai-design-clusters; broadsheet row added. Target is the judgment rule absorbed in this work."
 
@@ -806,6 +815,7 @@ trigger = "Codex material honesty; second-reader maps to tell-invented-metrics /
 id = "skill-color-no-glow-halo"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-shadow-glow-on-dark"
 note = "Quote: \"A card on a dark background with a `box-shadow` that leaves a soft coloured halo around it.\""
 
@@ -974,6 +984,7 @@ trigger = "Owner decides whether house motion palette (skills/hallmark/reference
 id = "skill-motion-no-section-fade"
 source = "skill/reference/craft-floor.md"
 disposition = "present"
+written_by = "grok-4.5"
 target = "tell-animate-on-scroll-on-everything"
 note = "Quote: \"Every section fades in when it enters the viewport. Every list staggers. The page never settles. Fix. Pick one orchestrated entrance. Let the rest just *be there*.\""
 
@@ -994,6 +1005,7 @@ trigger = "Second-reader maps persuade conversion-in-form to hallmark form catal
 id = "skill-pinned-world-not-default-rendition"
 source = "skill/reference/new-work.md"
 disposition = "absorbed"
+written_by = "grok-4.5"
 target = "house-inherited-not-measured-here-impeccable-reports"
 note = "Task 9 absorbed the Claude rendition-prior claim as inherited-not-measured; this is that absorption."
 
@@ -1078,6 +1090,7 @@ trigger = "Second-reader maps body measure, display max, tracking floor to house
 id = "skill-typo-reflex-faces"
 source = "skill/reference/new-work.md"
 disposition = "absorbed"
+written_by = "grok-4.5"
 target = "tell-training-data-default-faces"
 note = "Task 9 absorbed the training-data default faces list into anti-patterns; this is that absorption."
 
@@ -1113,155 +1126,603 @@ disposition = "rejected"
 reason_code = "outside-skill-boundary"
 note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
 
+# The 59 detector rule statements under cli/. Their module row stays
+# deferred on the port question; these rows settle the statements only.
+
+[[rule]]
+id = "side-tab"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-5"
+note = "Thick coloured border down one side of a card, which upstream calls the most recognisable tell of a generated UI. Gate 5 fails a card using a thick coloured left/right side-stripe border."
+
+[[rule]]
+id = "border-accent-on-rounded"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a rounded card carrying a thick accent border on every side, which is the evidence this rule layer requires before it carries a line."
+note = "A thick accent border on a rounded card, on the claim that the border and the radius clash. Gate 5 reaches side stripes only, so a four-side accent border on a rounded card passes it, and no other rule states the clash."
+
+[[rule]]
+id = "overused-font"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "absorbed"
+written_by = "claude-opus-5"
+target = "gate-1"
+note = "Faces used on so many sites they stopped being distinctive. Gate 1 already asked the question and named five faces; upstream names four this house had not written down (Fraunces, Geist, Plus Jakarta Sans, Space Grotesk), and those four are added to gate 1."
+
+[[rule]]
+id = "flat-type-hierarchy"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a type ramp it authored rather than copied, which is the first place a step ratio can be violated, which is the evidence this rule layer requires before it carries a line."
+note = "Type sizes too close together to build a hierarchy, with a 1.25 step ratio as the floor. The 56-token contract requires --text-xs through --text-4xl to be declared but pins no value, so nothing here can fail a flat ramp."
+
+[[rule]]
+id = "gradient-text"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-2"
+note = "Gradient fill on text as decoration. Gate 2 names a background-clip: text gradient headline in its own words."
+
+[[rule]]
+id = "ai-color-palette"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-2"
+note = "Purple/violet gradients and cyan-on-dark as the recognisable generated palette. Gate 2 fails a purple-to-blue or cyan-to-magenta gradient anywhere."
+
+[[rule]]
+id = "cream-palette"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "house-no-generic-ai-design-clusters-whatever"
+note = "Warm cream or beige as the reflex tasteful surface. The house rule says a preset or extracted palette is a starting point to adapt per subject and never a final look, which is the same refusal of a default ground. Same target as the skill-side row skill-book-subject-not-cream-license."
+
+[[rule]]
+id = "nested-cards"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-4"
+note = "Cards inside cards. Gate 4 fails any card nested inside another card."
+
+[[rule]]
+id = "monotonous-spacing"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-every-section-padded-the-same"
+note = "One spacing value everywhere, so nothing groups and nothing separates. The tell names the same shape; gate 9 fails sections separated only by equal whitespace."
+
+[[rule]]
+id = "bounce-easing"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-bounce-and-elastic-easing"
+note = "Bounce and elastic easing on UI. The tell carries the same name and gate 12 fails overshoot easings on UI state changes."
+
+[[rule]]
+id = "pulsing-dot"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a pulsing status indicator, which is the evidence this rule layer requires before it carries a line."
+note = "A pulsing status dot simulating liveness where the data is not live. Gate 45 fails a decorative element with no semantic anchor, but a status dot has an anchor; the claim here is that the pulse must be tied to changing data, which nothing states."
+
+[[rule]]
+id = "blinking-cursor"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-45"
+note = "A blinking caret animated into a hero where no input exists. Gate 45 names a cursor first in its list of decorative elements with no semantic anchor in the content."
+
+[[rule]]
+id = "shape-assembled-illustration"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-ai-illustration-look"
+note = "A hero-sized inline SVG assembled from primitive shapes, which reads as clip art rather than illustration."
+
+[[rule]]
+id = "dark-glow"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-shadow-glow-on-dark"
+note = "Zero-offset chromatic halo as box- or text-shadow, the default cool look. Same target as the skill-side row skill-color-no-glow-halo."
+
+[[rule]]
+id = "radial-halo"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-aurora-blob-background"
+note = "A saturated radial-gradient wash used as a background glow. Gate 29 fails an abstract background carrying more than one accent colour or more than about 5 per cent footprint."
+
+[[rule]]
+id = "radial-spotlight-glow"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-aurora-blob-background"
+note = "The low-opacity cousin of the radial halo, dropped behind a hero as a spotlight. Same target, same gate 29 arithmetic."
+
+[[rule]]
+id = "marquee"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "rejected"
+reason_code = "contradicts-house-rule"
+note = "Upstream bans continuously auto-scrolling content outright. hallmark ships it as two named archetypes, h1-marquee and ft8-marquee-scroll, and regulates it instead: gate 18 fails auto-rotating content that lacks pause-on-hover-and-focus, per WCAG 2.2.2. Taking the ban would delete two archetypes the form catalogue assigns."
+
+[[rule]]
+id = "icon-tile-stack"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-icon-tile-feature-card"
+note = "A rounded-square icon container stacked above a heading, the universal generated feature card. Gate 3 fails the 3-column version of the same shape."
+
+[[rule]]
+id = "italic-serif-display"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-38a"
+note = "Oversized italic serif as the hero headline. Gate 38a fails italic on any heading or display type, including a hero title, and is the stricter form."
+
+[[rule]]
+id = "hero-eyebrow-chip"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-eyebrow-on-every-section"
+note = "A tiny tracked uppercase label or pill chip above an oversized hero headline. Gate 54 covers the beside-the-heading variant."
+
+[[rule]]
+id = "kicker-above-heading"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-eyebrow-on-every-section"
+note = "The same label as its own block above any heading, banned outright upstream whether repeated or not."
+
+[[rule]]
+id = "numbered-section-labels"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-eyebrow-on-every-section"
+note = "Small numeric index labels riding beside section headings, section after section. Same target as the skill-side row skill-ban-numbered-section-markers; gate 21 names numbered left-margin labels as the specimen default."
+
+[[rule]]
+id = "em-dash-overuse"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "absorbed"
+written_by = "claude-opus-5"
+target = "tell-em-dash-saturation"
+note = "Em-dash saturation as a cadence tell, advisory, firing at eight or more at a density near one per 500 characters of body text. copy.md endorsed the em dash for interruption and carried no saturation line, so the claim was absent; it enters the tell layer as tell-em-dash-saturation with the threshold intact, and copy.md points at it. The owner's own ban on the em dash in harness/global/CLAUDE.md governs the owner's writing, not page copy, so it does not cover this."
+
+[[rule]]
+id = "marketing-buzzword"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-startup-clich-product-names"
+note = "Generic SaaS verbs as instant tells. The tell names Unleash, Seamless and Supercharge outright, and copy.md's microcopy bans add Transform, Elevate, Empower and Delight and ban copy that promises a feeling without naming a feature."
+
+[[rule]]
+id = "aphoristic-cadence"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "rejected"
+reason_code = "contradicts-house-rule"
+note = "Upstream reads three or more manufactured-contrast aphorisms (\"Not a feature. A platform.\") as generated cadence. copy.md's Brutalist and Editorial voice samples are built on exactly that shape ── \"WE ARE A STUDIO. WE ARE NOT A PLATFORM.\", \"We design products that last twelve years. We do not design products that need replacing every two.\", \"This page is soft because the surface should be soft. The rules underneath are not.\" ── so the rule would fail the house voice it is meant to protect."
+
+[[rule]]
+id = "oversized-h1"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a hero whose headline runs to a full sentence at display size, which is the evidence this rule layer requires before it carries a line."
+note = "A full-sentence headline set at display size, leaving nothing else above the fold. Gate 44 measures hero padding and fold fit but says nothing about headline length at display size."
+
+[[rule]]
+id = "extreme-negative-tracking"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships display type tracked tighter than its characters can carry, which is the evidence this rule layer requires before it carries a line."
+note = "Letter-spacing pulled past the point where characters keep their shapes. --tracking-display is a declared token with no pinned floor, and gate 55 covers all-caps display heads with tight leading rather than tracking."
+
+[[rule]]
+id = "gpt-thin-border-wide-shadow"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a surface carrying both a hairline border and a wide diffuse shadow, which is the evidence this rule layer requires before it carries a line."
+note = "A hairline border paired with a wide diffuse shadow, named upstream as a generated-UI signature. Nothing here states it; --elev-ring and --elev-raised are separate tokens with no rule against using both."
+
+[[rule]]
+id = "repeating-stripes-gradient"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a repeating-gradient stripe field as surface decoration, which is the evidence this rule layer requires before it carries a line."
+note = "Repeating-gradient stripes as surface decoration. Gate 29 reaches abstract backgrounds by accent count and footprint, which a neutral stripe field passes."
+
+[[rule]]
+id = "codex-grid-background"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a decorative grid-line background outside a canvas, map, blueprint or measurement surface, which is the evidence this rule layer requires before it carries a line."
+note = "A decorative grid or line-field background drawn with hairline gradients on a fixed pixel cell. Gate 29 does not reach it for the same reason as the stripes."
+
+[[rule]]
+id = "theater-slop-phrase"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "rejected"
+reason_code = "contradicts-house-rule"
+note = "A single-word copy tic (\"theater\") measured in upstream's own generated corpus. ai-tone's standing rule is that no outside word list is imported, because a rule that never fires here makes \"no finding\" and \"not looking\" indistinguishable, and this house has no measurement of the word at all."
+
+[[rule]]
+id = "image-hover-transform"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "tell-universal-hover-scale-105"
+note = "Scaling or rotating an image on hover. The tell names uniform hover-scale applied across unrelated elements and gate 11 fails it."
+
+[[rule]]
+id = "broken-image"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "Step 7b's capture path reports failed resource loads, which is the first time this is checkable here rather than by eye."
+note = "An <img> with an empty, missing or placeholder src shipping as a broken-image box. hallmark has no rendered-page check that resolves image requests."
+
+[[rule]]
+id = "script-error"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "Step 7b's capture path exposes the browser console, which is what would make this a gate rather than a hope."
+note = "An uncaught exception during load, which silently kills reveals and can leave most of a page invisible. Nothing here reads the console."
+
+[[rule]]
+id = "content-hidden-at-rest"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "Step 7b's capture path can read computed styles at rest, which is what separates this from the tell that precedes it."
+note = "A large share of page text still at opacity 0 or visibility hidden after every reveal handler ran, the failed-reveal signature. tell-animate-on-scroll-on-everything refuses the pattern that causes it but does not check the outcome."
+
+[[rule]]
+id = "edge-flush-cards"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a horizontal scroller whose cards sit flush against one edge at rest, which is the evidence this rule layer requires before it carries a line."
+note = "Cards in a horizontal scroller sitting flush against the clip box at rest, so their corners are cut. Nothing here states it."
+
+[[rule]]
+id = "text-occlusion"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships text overlapped by an opaque element, which is the evidence this rule layer requires before it carries a line."
+note = "Text painted under an opaque layer so part of it cannot be read. Gate 35 asks for visual confirmation of decorative effects on text, which is the neighbouring case rather than this one."
+
+[[rule]]
+id = "first-viewport-column-overflow"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a multi-column opening section whose columns differ by more than a viewport, which is the evidence this rule layer requires before it carries a line."
+note = "One column of an opening section running far past the fold while its sibling fits, so the fold lands inside one section. Gate 44 measures the hero, not a multi-column opening."
+
+[[rule]]
+id = "gray-on-color"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-40"
+note = "Grey text washing out on a coloured background. Gate 40 requires every colour declaration to be paired with its computed background and names muted text on a tinted surface as one of the most-missed cases."
+
+[[rule]]
+id = "low-contrast"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-40"
+note = "Text below the WCAG AA thresholds. Gate 40 carries the same thresholds (4.5:1 body, 3:1 large text, icons and focus rings) and adds the APCA pair."
+
+[[rule]]
+id = "layout-transition"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-14"
+note = "Animating width, height, padding or margin. Gate 14 fails animation of width, height, top, left, margin or padding anywhere."
+
+[[rule]]
+id = "line-length"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-25"
+note = "Measure past about 80 characters. Gate 25 fails a prose container outside 45 to 75 ch, which is the stricter band."
+
+[[rule]]
+id = "cramped-padding"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships text flush against the boundary of a bordered or filled container, which is the evidence this rule layer requires before it carries a line."
+note = "Text landing flush against a visible boundary, with 8px as the floor and 12 to 16px as the target. Gate 24 fails a padding value off the named spacing scale, which says nothing about whether the value is sufficient."
+
+[[rule]]
+id = "body-text-viewport-edge"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "The declared-versus-consumed gap in check_design_package.py is closed, at which point the gutter tokens can be checked where they are spent."
+note = "Body paragraphs flush against the viewport edge with no gutter. The 56-token contract requires the three --container-gutter tokens to be declared, and check_design_package validates declaration rather than consumption, so a page can pass with the gutter unused."
+
+[[rule]]
+id = "tight-leading"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships body text set under 1.3 line height, which is the evidence this rule layer requires before it carries a line."
+note = "Line height under 1.3, with 1.5 to 1.7 as the body target. --leading-body is a declared token with no pinned value."
+
+[[rule]]
+id = "skipped-heading"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a heading level skipped in the rendered outline, which is the evidence this rule layer requires before it carries a line."
+note = "A heading level skipped, which breaks the document outline screen readers navigate by. Gate 33 covers accessible names for decorative SVG and is the only structural accessibility gate here."
+
+[[rule]]
+id = "heading-rhythm"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a heading whose space above does not exceed the space below it, which is the evidence this rule layer requires before it carries a line."
+note = "A heading sitting as close to the block above it as to its own content, so every section reads as a caption for the previous one. Nothing here measures the space on both sides of a heading."
+
+[[rule]]
+id = "justified-text"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships justified body text, which is the evidence this rule layer requires before it carries a line."
+note = "Justified body text without hyphenation, and the rivers of white it produces. Nothing here states it."
+
+[[rule]]
+id = "tiny-text"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "house-do-not-put-information-on-tiny"
+note = "Body text under 12px. The house rule forbids information on tiny text at all and tokens.css pins the floors harder: body 15, secondary 13, code and path 12.5, hard floor 12."
+
+[[rule]]
+id = "undersized-ui-text"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "house-do-not-put-information-on-tiny"
+note = "Functional text (links, buttons, labels, table cells) under 11px, with the point that being on the size ramp does not exempt a value. The house rule reaches it through the same floor, which does not care whether the value came from a token."
+
+[[rule]]
+id = "all-caps-body"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a body passage set in uppercase, which is the evidence this rule layer requires before it carries a line."
+note = "Long passages in uppercase, which removes the word shapes reading depends on. Gate 55 covers all-caps display heads with line-height under 1.0, a different failure."
+
+[[rule]]
+id = "wide-tracking"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships body text tracked wider than its own word spacing, which is the evidence this rule layer requires before it carries a line."
+note = "Letter spacing above 0.05em on body text. --tracking-display is scoped to display type and no rule reaches body tracking."
+
+[[rule]]
+id = "text-overflow"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-34"
+note = "Content rendering wider than its container and forcing a horizontal scrollbar. Gate 34 fails horizontal scroll on any viewport between 320 and 1920 px, which is where this surfaces."
+
+[[rule]]
+id = "repeated-container-text"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships one container repeating the same literal text three times, which is the evidence this rule layer requires before it carries a line."
+note = "The same literal text rendered three or more times in one card, usually a status wired into every slot of a template. Nothing here states it."
+
+[[rule]]
+id = "clipped-overflow-container"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "A hallmark build ships a positioned layer clipped by an overflow container, which is the evidence this rule layer requires before it carries a line."
+note = "A clipping container cutting off an absolutely-positioned tooltip, menu or popover. Nothing here states it; gate 56 covers sticky bleed, which is the neighbouring layering failure."
+
+[[rule]]
+id = "design-system-font"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-48"
+note = "A font family outside the project design system. Gate 48 fails any font-family declaration outside the tokens defined in :root."
+
+[[rule]]
+id = "design-system-color"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "present"
+written_by = "claude-opus-5"
+target = "gate-48"
+note = "A literal colour outside the project palette. Gate 48 fails any hex, oklch, rgb or hsl value outside the token block."
+
+[[rule]]
+id = "design-system-radius"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "absorbed"
+written_by = "claude-opus-5"
+target = "gate-48"
+note = "A border-radius off the documented rounded scale. The 56-token contract declares --radius-sm, -md, -lg and -pill, and gate 48 named only colour and font-family, so a literal radius laundered past it. Radius is added to gate 48."
+
+[[rule]]
+id = "design-system-font-size"
+source = "cli/engine/registry/antipatterns.mjs"
+disposition = "absorbed"
+written_by = "claude-opus-5"
+target = "gate-48"
+note = "A font-size off the documented type ramp. The contract declares --text-xs through --text-4xl and gate 48 did not reach a literal size; font-size is added to gate 48 with it."
+
 # --- files (P2) ---
 [[file]]
 path = "cli/bin/cli.js"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/bin/cli.js"
 
 [[file]]
 path = "cli/bin/commands/ignores.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/bin/commands/ignores.mjs"
 
 [[file]]
 path = "cli/bin/commands/skills.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/bin/commands/skills.mjs"
 
 [[file]]
 path = "cli/engine/browser/injected/index.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/browser/injected/index.mjs"
 
 [[file]]
 path = "cli/engine/cli/main.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/cli/main.mjs"
 
 [[file]]
 path = "cli/engine/design-system.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/design-system.mjs"
 
 [[file]]
 path = "cli/engine/detect-antipatterns-browser.js"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/detect-antipatterns-browser.js"
 
 [[file]]
 path = "cli/engine/detect-antipatterns.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/detect-antipatterns.mjs"
 
 [[file]]
 path = "cli/engine/engines/browser/detect-url.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/browser/detect-url.mjs"
 
 [[file]]
 path = "cli/engine/engines/regex/detect-text.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/regex/detect-text.mjs"
 
 [[file]]
 path = "cli/engine/engines/static-html/css-cascade.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/static-html/css-cascade.mjs"
 
 [[file]]
 path = "cli/engine/engines/static-html/detect-html.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/static-html/detect-html.mjs"
 
 [[file]]
 path = "cli/engine/engines/visual/screenshot-contrast.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/visual/screenshot-contrast.mjs"
 
 [[file]]
 path = "cli/engine/findings.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/findings.mjs"
 
 [[file]]
 path = "cli/engine/node/file-system.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/node/file-system.mjs"
 
 [[file]]
 path = "cli/engine/profile/profiler.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/profile/profiler.mjs"
 
 [[file]]
 path = "cli/engine/registry/antipatterns.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/registry/antipatterns.mjs"
 
 [[file]]
 path = "cli/engine/rules/checks.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/rules/checks.mjs"
 
 [[file]]
 path = "cli/engine/shared/color.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/color.mjs"
 
 [[file]]
 path = "cli/engine/shared/constants.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/constants.mjs"
 
 [[file]]
 path = "cli/engine/shared/fonts.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/fonts.mjs"
 
 [[file]]
 path = "cli/engine/shared/inline-ignores.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/inline-ignores.mjs"
 
 [[file]]
 path = "cli/engine/shared/page.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/page.mjs"
 
 [[file]]
 path = "cli/lib/download-providers.js"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/lib/download-providers.js"
 
 [[file]]
 path = "cli/lib/impeccable-config.mjs"
 disposition = "deferred"
-trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+trigger = "Owner decides whether any cli/engine mechanism is ported. The statements are settled: the owner ruled on 2026-08-02 that all 59 enter the ledger as their own rule rows (d-ah-20260803-001), so what stays open is the machinery ── the browser detector, the CSS cascade reader, the screenshot contrast pass ── which this repository has no executor for."
 note = "CLI tree file under deferred module cli; no rule markers. cli/lib/impeccable-config.mjs"
 
 [[file]]

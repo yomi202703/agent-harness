@@ -138,7 +138,10 @@ class TestAllIds(unittest.TestCase):
     def test_no_duplicates_across_the_three_files(self):
         ids = all_ids()
         # Task 9: three inherited impeccable claims (+2 tell, +1 house) raise 183 to 186.
-        self.assertEqual(len(ids), 186)
+        # d-ah-20260802-012: house-do-not-declare-the-shape-of raises it to 187.
+        # d-ah-20260803-001: tell-em-dash-saturation, taken from impeccable's
+        # em-dash-overuse, raises it to 188.
+        self.assertEqual(len(ids), 188)
 
 
 if __name__ == "__main__":

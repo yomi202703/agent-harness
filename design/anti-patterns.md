@@ -362,6 +362,12 @@ Fix. Curly quotes: `"Hello"`, `'word'`.
 
 Fix. `—` (U+2014).
 
+### Em-dash saturation <!-- rule:tell-em-dash-saturation -->
+
+Eight or more em-dashes in body copy, at a density near one per 500 characters. The count is the whole rule: people use the em-dash legitimately, so a long article carrying a few is not a tell and a short page carrying eight is. Advisory rather than a fail, which is why it sets a threshold instead of a ban.
+
+Fix. Commas, colons, full stops, parentheses. (Inherited from impeccable `em-dash-overuse`, threshold and all. Do not read the owner's own ban on the em-dash in `harness/global/CLAUDE.md` as the same rule: that one governs chat, commits and issue text, not page copy, and it is absolute.)
+
 ### Three periods instead of ellipsis <!-- rule:tell-three-periods-instead-of-ellipsis -->
 
 `...` in body copy.

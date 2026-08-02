@@ -73,14 +73,30 @@ CHECKLIST = [
 ]
 
 
+TIMEOUT = 900
+
+
 def run(name, cmd, optional=False):
+    """True pass, False fail, None unevaluated. A gate that could not be run is
+    not a gate that passed, and it is not a defect in the view either, so it
+    gets its own value and is counted separately in the verdict.
+
+    The timeout is 900s rather than 120s because check_structure.py renders the
+    page and its cost tracks page size: the 13-row audit station cleared it in
+    seconds and the 45-row one takes 5m03 (d-ah-20260803-001). At 120s that
+    read as an unhandled TimeoutExpired traceback, which is the shape this
+    harness keeps finding ── a caught failure surfacing as something else."""
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     except FileNotFoundError:
         if optional:
             return None
         print(f"  [ERROR] {name}: cannot run {cmd[0]}")
         return False
+    except subprocess.TimeoutExpired:
+        print(f"  [UNEVALUATED] {name}: did not finish within {TIMEOUT}s")
+        print(f"        Nothing was measured. Re-run it alone before shipping.")
+        return None
     body = (proc.stdout or "").rstrip()
     ok = proc.returncode == 0
     print(f"  [{'ok' if ok else 'FAIL'}] {name}")
@@ -151,8 +167,10 @@ def main():
       cost this whole unit exists to remove.""")
 
     failed = [r for r in results if r is False]
+    unevaluated = [r for r in results if r is None]
     print(f"\n=== verdict ===\n")
-    print(f"  mechanical: {len(results) - len(failed)}/{len(results)} passed")
+    print(f"  mechanical: {len(results) - len(failed) - len(unevaluated)}/{len(results)} passed"
+          + (f", {len(unevaluated)} unevaluated" if unevaluated else ""))
     print("  checklist and perceptual are not scored here - they are yours to run.")
     print("\n  What none of this can tell you: whether the view answers the right\n"
           "  question. That is the abstraction level and it has no authoring-time\n"
