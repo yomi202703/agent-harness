@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>static</title>
+<style>
+  html, body { margin: 0; background: #0b0b0c; color: #edede8;
+               font: 16px/1.5 system-ui, sans-serif; }
+  main { height: 3000px; padding: 40px; }
+  #findings { margin-top: 1200px; }
+  .hidden { visibility: hidden; }
+  .zero { width: 0; height: 0; overflow: hidden; }
+  .dim { color: #6a6a68; }
+</style>
+<main>
+  <h1 id="title">A still document</h1>
+  <p id="body">Nothing on this page moves.</p>
+  <p class="hidden" id="secret">This text is hidden.</p>
+  <p class="zero" id="collapsed">Zero sized.</p>
+  <section id="findings"><h2 id="findings-head">Findings</h2>
+    <p class="dim" id="dim">Quiet text.</p></section>
+</main>

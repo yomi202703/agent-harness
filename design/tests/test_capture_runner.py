@@ -1,0 +1,121 @@
+import importlib.util
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+CAPTURE = ROOT / "design" / "capture"
+FIXTURES = ROOT / "design" / "tests" / "fixtures" / "capture"
+sys.path.insert(0, str(CAPTURE))
+
+HAS_PLAYWRIGHT = importlib.util.find_spec("playwright") is not None
+WHY = "playwright is not on this interpreter; run through design/capture/.venv"
+
+
+def _model(states, tmp):
+    """Write a states.json pointing at the fixtures and load it."""
+    import states as state_model
+    path = pathlib.Path(tmp) / "states.json"
+    path.write_text(json.dumps(states), encoding="utf-8")
+    return state_model.load(path, CAPTURE / "probes")
+
+
+@unittest.skipUnless(HAS_PLAYWRIGHT, WHY)
+class RunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.out = self.tmp / "out"
+
+    def _run(self, states, parallel=1):
+        import runner
+        return runner.run(_model(states, self.tmp), self.out, parallel=parallel)
+
+    def _doc(self, page, extra):
+        return {"page": str(FIXTURES / page), "states": [dict(extra)]}
+
+    def test_a_still_page_captures_a_png(self):
+        result = self._run(self._doc("static.html", {"name": "hero"}))
+        entry = result["captured"][0]
+        self.assertIsNone(entry["error"])
+        self.assertTrue((self.out / entry["file"]).is_file())
+        self.assertTrue(entry["settled"])
+
+    def test_the_environment_carries_the_gl_renderer_and_the_parallel_count(self):
+        result = self._run(self._doc("static.html", {"name": "hero"}))
+        env = result["environment"]
+        self.assertEqual(env["parallel"], 1)
+        self.assertIn("chromium", env)
+        self.assertIn("gl_renderer", env)
+
+    # The default threshold 0.2 is very lax on greyscale: a pixel counts as
+    # different only past roughly 53 RGB units of step. This state tightens
+    # it so the settle loop is genuinely driven by observing the motion
+    # rather than by the screenshot cadence happening to outlast it.
+    LAGGED = {"name": "lag", "compare": {"threshold": 0.02, "max_diff_ratio": 0.0005}}
+
+    def test_a_lagging_colour_is_captured_after_it_converges(self):
+        from PIL import Image
+        result = self._run(self._doc("lagged.html", dict(self.LAGGED)))
+        entry = result["captured"][0]
+        img = Image.open(self.out / entry["file"]).convert("RGB")
+        self.assertGreater(img.getpixel((10, 10))[0], 240)
+
+    def test_a_fixed_four_hundred_millisecond_wait_would_have_caught_it_midway(self):
+        # Not a product setting. This exists only to show the difference
+        # between waiting a fixed time and observing that motion stopped.
+        # At 60fps, 400ms is about 24 frames, which reaches roughly 190 of 255.
+        from PIL import Image
+        import runner
+        model = _model(self._doc("lagged.html", dict(self.LAGGED)), self.tmp)
+        png = runner.capture_after_fixed_wait(model["states"][0], self.out / "fixed.png", 400)
+        img = Image.open(png).convert("RGB")
+        self.assertLess(img.getpixel((10, 10))[0], 230)
+
+    def test_a_masked_ticking_canvas_settles(self):
+        result = self._run(self._doc("ticking.html", {"name": "tick", "mask": ["#stage"]}))
+        entry = result["captured"][0]
+        self.assertTrue(entry["settled"])
+        self.assertEqual(entry["warnings"], [])
+
+    def test_an_unmasked_ticking_canvas_warns_and_still_writes_its_png(self):
+        result = self._run({"page": str(FIXTURES / "ticking.html"),
+                            "states": [{"name": "tick",
+                                        "settle": {"timeout": 2500, "quiet_frames": 3}}]})
+        entry = result["captured"][0]
+        self.assertFalse(entry["settled"])
+        self.assertIn("not settled", entry["warnings"])
+        self.assertTrue((self.out / entry["file"]).is_file())
+        self.assertIsNone(entry["error"])
+
+    def test_a_smooth_scroll_page_converges_on_the_target(self):
+        result = self._run(self._doc("scrolled.html", {"name": "mark", "scroll": "#marker"}))
+        entry = result["captured"][0]
+        self.assertLessEqual(abs(entry["scroll_actual"] - entry["scroll_target"]), 2)
+        self.assertEqual(entry["warnings"], [])
+
+    def test_a_page_that_refuses_to_scroll_warns_and_records_what_it_got(self):
+        result = self._run(self._doc("stuck.html", {"name": "stuck", "scroll": 0.9}))
+        entry = result["captured"][0]
+        self.assertIn("scroll not converged", entry["warnings"])
+        self.assertLess(entry["scroll_actual"], entry["scroll_target"])
+        self.assertIsNotNone(entry["scroll_actual"])
+
+    def test_a_missing_selector_is_an_error_on_that_state_only(self):
+        result = self._run({"page": str(FIXTURES / "missing.html"),
+                            "states": [{"name": "gone", "scroll": "#absent"},
+                                       {"name": "fine", "scroll": 0.0}]})
+        by_name = {e["name"]: e for e in result["captured"]}
+        self.assertIn("#absent", by_name["gone"]["error"])
+        self.assertIsNone(by_name["gone"]["file"])
+        self.assertIsNone(by_name["fine"]["error"])
+        self.assertTrue((self.out / by_name["fine"]["file"]).is_file())
+
+    def test_local_assets_are_hashed_into_the_inputs(self):
+        result = self._run(self._doc("static.html", {"name": "hero"}))
+        self.assertTrue(any(a["sha256"] for a in result["assets"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
