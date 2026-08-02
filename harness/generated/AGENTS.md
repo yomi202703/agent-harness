@@ -17,6 +17,7 @@ When an external system conflicts with a practice written here, the default ques
 
 - No `**` bold emphasis. Structure with `#` headings and `-` bullets only.
 - No em-dash (—) in output (chat, commit messages, PR/issue text): it is an AI-writing tell the owner does not type. Use a plain hyphen (-), a colon, or a new bullet instead. The box-drawing dash (──) is fine as a clause separator (house style).
+- A deliverable the owner is meant to open is handed over by its absolute path, in the message that hands it over. Not a relative path, not "the file under `.lavish/`", not a served URL on its own: each of those makes the owner reconstruct where they are before they can look, and a relative path is silently wrong the moment they are in a different directory. A URL may accompany the path and never replace it, because a served page dies with its server while the path stays valid. Own evidence: one session handed the same artifact over three ways, and the localhost URL among them stopped resolving inside the hour when the serving CLI left PATH (d-ah-20260803-004).
 
 ## Language policy
 
