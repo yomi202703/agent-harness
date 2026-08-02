@@ -1,9 +1,10 @@
 import pathlib
+import re
 import sys
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from rule_index import gate_ids
+from rule_index import gate_ids, MARKER
 
 SLOP = """# Slop test - 59 gates + pre-emit self-critique
 
@@ -37,6 +38,21 @@ class TestGateIds(unittest.TestCase):
 from rule_index import tell_ids, ANTI_PATTERNS  # noqa: E402
 
 
+def raw_marker_ids(text, prefix):
+    """All <!-- rule:<prefix>-... --> markers as a list; duplicates preserved.
+
+    marker_ids / tell_ids / house_ids return a dict and therefore collapse
+    identical slugs to one key. Duplicate-slug checks need the raw list.
+    """
+    out = []
+    for line in text.split("\n"):
+        for m in MARKER.finditer(line):
+            rule = m.group(1)
+            if rule.startswith(prefix + "-"):
+                out.append(rule)
+    return out
+
+
 class TestTellIds(unittest.TestCase):
     def test_marker_on_a_heading_is_read(self):
         text = "### The purple-gradient hero <!-- rule:tell-purple-gradient-hero -->\n"
@@ -44,13 +60,25 @@ class TestTellIds(unittest.TestCase):
 
     def test_every_heading_in_the_real_file_carries_one(self):
         text = ANTI_PATTERNS.read_text(encoding="utf-8")
-        headings = [l for l in text.split("\n") if l.startswith("### ")]
-        self.assertEqual(len(tell_ids(text)), len(headings))
+        tell_on_line = re.compile(r"<!--\s*rule:tell-[a-z0-9-]+\s*-->")
+        for lineno, line in enumerate(text.split("\n"), 1):
+            if not line.startswith("### "):
+                continue
+            found = tell_on_line.findall(line)
+            self.assertEqual(
+                len(found),
+                1,
+                f"heading at line {lineno} must carry exactly one tell marker: {line!r}",
+            )
 
     def test_the_real_file_has_no_duplicate_slugs(self):
         text = ANTI_PATTERNS.read_text(encoding="utf-8")
-        headings = [l for l in text.split("\n") if l.startswith("### ")]
-        self.assertEqual(len(tell_ids(text)), len(headings))
+        markers = raw_marker_ids(text, "tell")
+        self.assertEqual(
+            len(markers),
+            len(set(markers)),
+            f"duplicate tell slugs among {markers}",
+        )
 
 
 from rule_index import house_ids, VISUAL_DESIGN, all_ids  # noqa: E402
@@ -86,7 +114,14 @@ def ledger_bullets(text):
 class TestHouseIds(unittest.TestCase):
     def test_every_ledger_bullet_carries_a_marker(self):
         text = VISUAL_DESIGN.read_text(encoding="utf-8")
-        self.assertEqual(len(house_ids(text)), len(ledger_bullets(text)))
+        lines = text.split("\n")
+        house_on_line = re.compile(r"<!--\s*rule:house-[a-z0-9-]+\s*-->")
+        for lineno in ledger_bullets(text):
+            line = lines[lineno - 1]
+            self.assertTrue(
+                house_on_line.search(line),
+                f"ledger bullet ending at line {lineno} has no house marker: {line!r}",
+            )
 
     def test_marker_sits_on_the_last_line_of_a_multiline_bullet(self):
         text = VISUAL_DESIGN.read_text(encoding="utf-8")
