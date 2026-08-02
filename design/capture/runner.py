@@ -157,9 +157,13 @@ async def _settle(page, state):
         if (time.monotonic() - started) * 1000 >= timeout:
             elapsed = int((time.monotonic() - started) * 1000)
             if comparisons < needed:
+                # quiet_frames K needs K comparisons, which needs K+1 shots.
+                # Naming the shots rather than repeating K says what the budget
+                # has to fit; "needs 3" beside "quiet_frames 3" says nothing.
                 warning = (
-                    f"settle budget too short: {comparisons} frames compared "
-                    f"in {elapsed}ms, quiet_frames {needed} needs {needed}")
+                    f"settle budget too short: {comparisons} comparisons in "
+                    f"{elapsed}ms, quiet_frames {needed} needs "
+                    f"{needed + 1} screenshots")
             else:
                 warning = "not settled"
             return raw, elapsed, False, warning, comparisons

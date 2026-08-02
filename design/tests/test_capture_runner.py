@@ -88,10 +88,18 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(entry["warnings"], [])
 
     def test_an_unmasked_ticking_canvas_warns_and_still_writes_its_png(self):
-        # Timeout must admit at least quiet_frames comparisons so the warning
-        # is about a page that kept differing, not about a budget that never
-        # got that far. Screenshot cost varies by renderer; 60s is room for
-        # several shots even under a software path.
+        # ticking.html repaints the canvas every frame with a new hue, so
+        # successive unmasked screenshots differ above the default threshold.
+        # stuck.html only caps scrollY and is still as pixels once it sits on
+        # its cap, so it is not the moving fixture for settle.
+        #
+        # The timeout must admit at least quiet_frames comparisons, so that the
+        # warning is about a page that kept differing rather than about a
+        # budget that never got that far. Screenshot cost varies by renderer;
+        # 60s is room for several shots even under a software path. This case
+        # never settles, so it always spends the whole budget: one such test is
+        # the price of pinning this branch, and a second would be another 60s
+        # for the same evidence.
         result = self._run({"page": str(FIXTURES / "ticking.html"),
                             "states": [{"name": "tick",
                                         "settle": {"timeout": 60000,
@@ -99,27 +107,12 @@ class RunnerTest(unittest.TestCase):
         entry = result["captured"][0]
         self.assertFalse(entry["settled"])
         self.assertIn("not settled", entry["warnings"])
+        # The budget branch must not be what fired here; without this the test
+        # would pass on either warning and would not pin the distinction.
+        self.assertNotIn("settle budget too short", " ".join(entry["warnings"]))
         self.assertGreaterEqual(entry["settle_frames"], 3)
         self.assertTrue((self.out / entry["file"]).is_file())
         self.assertIsNone(entry["error"])
-
-    def test_a_moving_page_with_room_to_compare_warns_not_settled(self):
-        # ticking.html repaints the canvas every frame with a new hue, so
-        # successive unmasked screenshots differ above the default threshold.
-        # stuck.html only caps scrollY and is still as pixels once settled on
-        # its cap, so it is not the moving fixture for settle.
-        result = self._run({"page": str(FIXTURES / "ticking.html"),
-                            "states": [{"name": "tick",
-                                        "settle": {"timeout": 60000,
-                                                   "quiet_frames": 3}}]})
-        entry = result["captured"][0]
-        self.assertIsNone(entry["error"])
-        self.assertFalse(entry["settled"])
-        self.assertIn("not settled", entry["warnings"])
-        self.assertNotIn(
-            "settle budget too short",
-            " ".join(entry["warnings"]))
-        self.assertGreaterEqual(entry["settle_frames"], 3)
 
     def test_a_still_page_with_a_short_budget_warns_about_the_budget(self):
         result = self._run({"page": str(FIXTURES / "static.html"),
@@ -134,9 +127,9 @@ class RunnerTest(unittest.TestCase):
         warning = entry["warnings"][0]
         self.assertRegex(
             warning,
-            r"^settle budget too short: \d+ frames compared in \d+ms, "
-            r"quiet_frames 3 needs 3$")
-        compared = int(re.search(r"(\d+) frames compared", warning).group(1))
+            r"^settle budget too short: \d+ comparisons in \d+ms, "
+            r"quiet_frames 3 needs 4 screenshots$")
+        compared = int(re.search(r"(\d+) comparisons", warning).group(1))
         self.assertEqual(compared, entry["settle_frames"])
 
     def test_a_still_page_with_a_generous_budget_still_settles(self):
