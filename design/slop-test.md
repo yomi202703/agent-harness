@@ -55,7 +55,7 @@ Record the six scores in a one-line stamp comment at the top of the file: `/* Ha
 
 ## Variety
 
-20. Is the form/register stamp missing from the top of the CSS? The first non-empty line of the CSS (or the top of `<style>` if inline) MUST be `/* Hallmark · form: <design/forms.md entry> · register: <house|logic|editorial> */`, or with genre: `/* Hallmark · genre: <genre> · form: <design/forms.md entry> · register: <register> */`. Nothing else joins that stamp.
+20. Is the form/register stamp missing from the top of the CSS? The first non-empty line of the CSS (or the top of `<style>` if inline) MUST be `/* Hallmark · form: <design/forms.md entry> · register: <house|logic|editorial> · form-key: <key> */`. One form only, and nothing else joins that stamp. The key is the one `design/assign_form.py` printed for this run; it is the only durable record that the shape was assigned rather than picked, since the key file is state and not the artifact. A page whose CSS this run did not rewrite may carry an older stamp - no `form-key`, sometimes a `genre:` field - and that is not a failure here; once the CSS is rewritten the current form is required and the `genre:` field is dropped.
 21. Did I default to the editorial specimen shape (numbered left-margin labels + huge serif + asymmetric spans + typographic-only CTA) when the brief did not explicitly call for editorial / foundry / specimen energy? That fall-through is banned.
 
 ## Implementation gates
