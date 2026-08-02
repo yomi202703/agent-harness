@@ -35,25 +35,55 @@ class SheetTest(unittest.TestCase):
 
     def test_the_grid_is_four_wide(self):
         out = sheet.build(self._tiles(4), self.tmp)
-        img = Image.open(out[0])
-        self.assertEqual(img.width, sheet.COLS * (sheet.TILE_W + sheet.PAD) + sheet.PAD)
+        with Image.open(out[0]) as img:
+            self.assertEqual(
+                img.width,
+                sheet.COLS * (sheet.TILE_W + sheet.PAD) + sheet.PAD,
+            )
 
     def test_a_dead_state_is_drawn_red(self):
         # Sampled clear of the wrapped reason text and clear of the label bar.
         out = sheet.build(self._tiles(1, error_at=(0,)), self.tmp)
-        img = Image.open(out[0]).convert("RGB")
-        r, g, b = img.getpixel((sheet.PAD + 400, sheet.PAD + 200))
+        with Image.open(out[0]) as img:
+            r, g, b = img.convert("RGB").getpixel(
+                (sheet.PAD + 400, sheet.PAD + 200)
+            )
         self.assertGreater(r, g + 40)
         self.assertGreater(r, b + 40)
 
     def test_a_live_state_is_not_drawn_red(self):
         out = sheet.build(self._tiles(1), self.tmp)
-        img = Image.open(out[0]).convert("RGB")
-        r, g, b = img.getpixel((sheet.PAD + 400, sheet.PAD + 200))
+        with Image.open(out[0]) as img:
+            r, g, b = img.convert("RGB").getpixel(
+                (sheet.PAD + 400, sheet.PAD + 200)
+            )
         self.assertLess(r, 120)
+
+    def test_a_warned_live_tile_draws_a_distinct_label(self):
+        # Two live tiles side by side: clean then warned. Sample ink inside
+        # each label bar; warning path uses WARN_FG, clean uses LABEL_FG.
+        out = sheet.build(self._tiles(2, warn_at=(1,)), self.tmp)
+        with Image.open(out[0]) as img:
+            rgb = img.convert("RGB")
+
+            def label_ink(col):
+                x0 = sheet.PAD + col * (sheet.TILE_W + sheet.PAD)
+                y0 = sheet.PAD + sheet.TILE_H - sheet.LABEL_H
+                for dy in range(sheet.LABEL_H):
+                    for dx in range(6, 100):
+                        px = rgb.getpixel((x0 + dx, y0 + dy))
+                        # Skip the black bar and near-black antialias fringe.
+                        if min(px) > 40:
+                            return px
+                self.fail(f"no ink found in label bar for column {col}")
+
+            clean = label_ink(0)
+            warn = label_ink(1)
+        self.assertNotEqual(clean, warn)
 
     def test_an_empty_tile_list_writes_nothing(self):
         self.assertEqual(sheet.build([], self.tmp), [])
+        self.assertEqual(list(self.tmp.glob("contact-sheet-*.png")), [])
 
 
 if __name__ == "__main__":

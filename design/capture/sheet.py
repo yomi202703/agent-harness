@@ -47,7 +47,8 @@ def _draw_tile(canvas, draw, tile, origin, font):
         for i, line in enumerate(_wrap(reason, 52)[:6]):
             draw.text((x0 + 10, y0 + 10 + i * 16), line, fill=LABEL_FG, font=font)
     else:
-        shot = _fit(Image.open(tile["png"]).convert("RGB"), TILE_W, TILE_H - LABEL_H)
+        with Image.open(tile["png"]) as opened:
+            shot = _fit(opened.convert("RGB"), TILE_W, TILE_H - LABEL_H)
         canvas.paste(shot, (x0 + (TILE_W - shot.width) // 2, y0))
     warned = bool(tile.get("warnings"))
     label = ("! " if warned else "") + tile["name"]
