@@ -94,7 +94,10 @@
   --paper: #fff;
   --panel: rgba(90,105,120,.09);
 
-  --accent:      #0f766e; /* 4.44:1 on --bg */
+  --accent:      #0f766e; /* 4.44:1 on --bg: clears the 3:1 UI floor, NOT the 4.5:1 body-text
+                             floor. As ink on --bg it fails gate 40; use --accent-fill there
+                             (5.77:1 on --bg, 6.61:1 on --card). Measured 2026-08-03 while
+                             building docs/views/hallmark-skill.html, which took the failure. */
   --accent-fill: #0d635c; /* white label 7.10:1 (AA) */
   --accent-ink:  #fff;    /* text on --accent-fill: 7.10:1 (AA) */
   --ok:     #16a34a;
