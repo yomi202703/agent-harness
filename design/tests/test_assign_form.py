@@ -29,7 +29,7 @@ RICH_FACTS = {
     "self-evident-value": True,
     "real-metric": True,
     "existing-ui": True,
-    "secondary-slot": True,
+    "real-questions": True,
     "non-transactional": True,
     "real-photography": True,
     "real-testimonials": True,
@@ -113,7 +113,7 @@ class TestCli(unittest.TestCase):
     def test_an_empty_eligible_set_exits_non_zero_and_names_the_excluders(self):
         path = self.facts({k: False for k in (
             "multiple-ideas", "no-single-cta", "self-evident-value", "real-metric",
-            "existing-ui", "secondary-slot", "non-transactional", "real-photography",
+            "existing-ui", "real-questions", "non-transactional", "real-photography",
             "real-testimonials", "explicit-request", "flat-inventory", "browse-intent",
             "real-sequence", "splittable-attention", "desktop-primary",
             "custom-typeface", "service-business", "spatial-content",
@@ -138,7 +138,7 @@ class TestCli(unittest.TestCase):
         self.assertEqual(len(forms), 21)
         facts = {k: True for k in (
             "multiple-ideas", "no-single-cta", "self-evident-value", "real-metric",
-            "existing-ui", "secondary-slot", "non-transactional", "real-photography",
+            "existing-ui", "real-questions", "non-transactional", "real-photography",
             "real-testimonials", "explicit-request", "flat-inventory", "browse-intent",
             "real-sequence", "splittable-attention", "desktop-primary",
             "custom-typeface", "service-business", "spatial-content",
