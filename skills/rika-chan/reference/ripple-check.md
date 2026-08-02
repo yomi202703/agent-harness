@@ -53,3 +53,9 @@ Collect as `R<n> → file:line / what is redundant / proposal (delete, merge, si
 ## Phase 4: Verify and report
 
 If tests / typecheck exist, run them after fixing. Report every fix per R5, plus the intent-vs-diff mismatches from Phase 1.
+
+Report the pass's 未観測 count with its breakdown, zero included. What it counts here:
+- Intent that could not be traced, so Phase 0 proceeded on the handed change surface alone. R4 already says a zero finding is not an absence; this is the countable part of it.
+- A delta whose dependents could not be enumerated because the reference direction could not be read (dynamic or convention-based loading, a cross-repo consumer, a string-literal call site with no resolvable target).
+- A doc-code pair from `drift_scan.sh` that could not be paired: the mechanism changed and a referencing doc did not, but which doc explains which mechanism stayed undecided.
+A divergence carried with a `{stale_a | stale_b | uncertain}` hedge is surfaced, not unobserved. `uncertain` there means both sides were read and neither oracle decided; unobserved means the pass could not read one of them at all.

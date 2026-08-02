@@ -53,3 +53,9 @@ SKILL.md is the only guaranteed-loaded file. Everything else is optional, added 
 - Only necessary directories; generated data kept out of version control.
 - Frontmatter is exactly name + description; name = the kebab-case directory name.
 - No misplaced lines: nothing that must affect every session is buried in this skill: live state went to a hook, standing rules to CLAUDE.md.
+
+## Unobserved (the pass's 未観測 count)
+Report a count with its breakdown, zero included. What it counts here:
+- A detector hit whose verdict was held: the use-vs-mention call could not be made from the line and its section alone.
+- A gate item that could not be checked mechanically on this skill, so the ship gate rests on reading alone.
+- A vendored body whose size was measured but whose split-versus-resync decision is not this pass's to make.

@@ -43,23 +43,33 @@ leak-check が commit 済みの漏洩に当たった時は、走行を止めて 
 
 総合走行の DONE は blind-sweep が verdict / owner skip / bootstrap blocked のいずれかでない限り名乗れない。非 verdict かつ非 skip は blocked ── blocker を headline に返し、C0・mutation へ進まず止まる。
 
+各パスは status を1つ名乗る。
+
+- RAN 走って処置した / CLEAN 走って処置不要 / SKIPPED 条件が成立せず飛ばした / DISABLED owner が省略を指示した / UNKNOWN 走ろうとしたが走れなかった(道具が無い・対象が解決しない・途中で落ちた)。
+- SKIPPED・DISABLED・UNKNOWN を1つに畳まない。上流の条件で飛んだのか、指示で外したのか、走れなかったのかは別の事実で、畳むと走れなかったパスが飛ばしたパスと同じ字面になる。
+- UNKNOWN は走行を止めない。残りのパスは続け、件数を DONE 行に出す。
+
+status の後ろに、そのパスが見ようとして見られなかったものを `未観測 N` で出す。N=0 でも書く ── 省略は無記録と区別がつかない。各パスの N が何を数えるかは、そのパスの reference が定義する。
+
 ```
-DONE rika-chan(<総合 or パス名>)
-- blind-sweep: <coverage と verdict / blocked:<reason>(非 verdict の閉じ方・must-fix) / blocked(bootstrap):<blocker>・次走行で verdict / 総合走行で owner が省略を明示した場合のみ「省略(owner 指示)」/ 特定パス走行で名指しが無ければ「対象外(名指しなし)」>
+DONE rika-chan(<総合 or パス名>) ── UNKNOWN <N>件
+- blind-sweep: <coverage と verdict / blocked:<reason>(非 verdict の閉じ方・must-fix) / blocked(bootstrap):<blocker>・次走行で verdict / DISABLED(owner 指示) / SKIPPED(特定パス走行で名指しなし)>
 - checkpoint: C0 <sha>(clean なら「clean・種=直近commit」)
-- leak-check: <全数監査 clean or hit N件の処置 or 対象外>
-- doc-sync(四役+plan): <処置一行 or clean or 対象外>
+- leak-check: <status> ── <全数監査 clean(既知種のみ) or hit N件の処置>
+- doc-sync(四役+plan): <status> ── <処置一行> ── 未観測 <N>(<内訳>)
 - 準拠判定(global CLAUDE.md): <準拠 or 違反N件(file:line・直した/surfaceした)>
-- 掃除(整合/残骸/到達): <処置一行 or clean or 対象外>
-- repo-shape: <目標提示/移動 or tree clean or 対象外>(走ったら claude-md 内包済み)
-- claude-md: <処置一行 or repo-shape 内包で済 or 対象外>
-- skill-shape: <整えた SKILL.md 一行 or 対象外>
-- windows-share: <監査結果 or 対象外>
-- 検証: <command と結果 or 削除/移動なしのため対象外>
+- 掃除 3a 整合追従: <status> ── <処置一行> ── 未観測 <N>(<内訳>)
+- 掃除 3b 残骸: <status> ── <処置一行> ── 未観測 <N>(<内訳>)
+- 掃除 3c 到達性: <status> ── <処置一行> ── 未観測 <N>(<内訳>)
+- repo-shape: <status> ── <目標提示/移動 or tree clean> ── 未観測 <N>(<内訳>)(走ったら claude-md 内包済み)
+- claude-md: <status> ── <処置一行 or repo-shape 内包で済> ── 未観測 <N>(<内訳>)
+- skill-shape: <status> ── <整えた SKILL.md 一行> ── 未観測 <N>(<内訳>)
+- windows-share: <status> ── <監査結果>
+- 検証: <status> ── <command と結果>
 - MEMORY: <足した規則 or 既存規則へ再発を追記 or 追記なし>
 - 締め commit: <sha or 変更なし>
 ```
 
-`clean` は「見える範囲で clean」で網羅ではない。構造的な盲点を持つパスだけ、その clean に一句添える(例: leak-check は既知種の平文照合なので `clean(既知種のみ)`)。`対象外`(自己スキップ)とは別物。
+`CLEAN` は「見える範囲で clean」で網羅ではない。数えられる盲点は `未観測 N` へ入れ、数えられない構造的な盲点だけ一句添える(例: leak-check は既知種の平文照合なので `CLEAN(既知種のみ)`)。
 
 詰まったら BLOCKED として、どのパスで何に詰まったか、選択肢、自分の見立てを返す。

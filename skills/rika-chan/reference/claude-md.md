@@ -40,5 +40,12 @@ Memory rots by accretion. Run five read-only drift sweeps, each producing a cand
 5. README duplication: `sh detect.sh --jaccard CLAUDE.md README.md` (in reference/); a word-Jaccard over ~0.40 is a candidate for the keep-out rule below (restating the README).
 Then the accretion sweep: fold duplicates, move history into decisions/archive, cut lines that no longer change behavior, and surface contradicting pairs (the model silently picks one side of a contradiction). Shorter and current beats long and comprehensive. The ~200-line aim stays a signal-density judgment, advice not a mechanical cap.
 
+## Unobserved (the pass's 未観測 count)
+Report a count with its breakdown, zero included, alongside the five drift sweeps. What it counts here:
+- A sweep that could not run to a reading: no manifest to check a command against, no README to compare, a history query that returned nothing usable.
+- A named path that resolved neither to the tree nor to a rename in history, so it was classified into none of the three buckets.
+- A contradicting pair that was found but whose current side could not be established.
+The sweeps above already produce candidate lists; this count is for what the sweeps could not look at, not for what they found and surfaced.
+
 ## Composition
 - repo-shape owns the tree shape and is the main entrance for foundation work; it composes this skill to author content into the slots it reserves. This skill owns the memory-layer content only. When the tree is already sound, run standalone; when it needs moving, enter via repo-shape first (it calls back here). Do not duplicate the tree-shape schema.

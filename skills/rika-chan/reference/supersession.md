@@ -30,3 +30,8 @@ Truth-oracle gate (decide which side is current; runs parallel to the reachabili
 - Invariant: never remove anything an oracle proves is currently load-bearing, however old it looks. An oracle conflict (code does B, the latest decision says A) is itself a finding: surface it with an explicit direction hedge {stale_a | stale_b | uncertain}: resolve to a side only when an evidence oracle decides it, stay uncertain (present, do not act) otherwise. Every candidate carries the named evidence (which oracle, what it showed), never a bare "looks superseded".
 
 Live use is wider than AST references: string literals, prompt and markdown mentions, glob or convention-based loading, shell / CI / manifest paths, and cross-repo use all count. Failing to prove use is not proof of residue.
+
+Report the pass's 未観測 count with its breakdown, zero included. What it counts here:
+- A candidate left in place because no concrete new side could be named. The gate above already turns this into a non-action; the count is what makes the non-action visible instead of silent.
+- A candidate on the cold path whose oracles neither confirmed nor contradicted, so it was presented rather than acted on.
+- A residue class the pass cannot reach at all: cross-repo consumers, and use expressed only in a surface this run did not read.

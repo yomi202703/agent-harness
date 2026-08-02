@@ -47,3 +47,10 @@ Applies to the scope's AI-authored surface: the scope's commit messages and the 
 
 ## Boundary
 - Memory-layer content (CLAUDE.md, orientation map) is claude-md's pass. Code, file, and git-metadata residue is supersession's. This pass owns only the four-role ledger currency.
+
+## Unobserved (the pass's 未観測 count)
+Report a count with its breakdown, zero included. What it counts here:
+- A ledger whose staleness oracle returned empty rather than fresh: a gitignored `_dev/` STATUS has no git history, and the silence above is not a reading. One per ledger read that way.
+- Material work in the scope that could not be routed into a role, because the repo's ledger form could not be read off it or no ledger holds that role.
+- A reverse orphan whose enactment could not be settled in either direction: neither an enacting change nor its absence was established.
+A finding that was surfaced rather than fixed is not unobserved: it was seen and routed. Unobserved is what the pass tried to look at and could not.

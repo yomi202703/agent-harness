@@ -73,6 +73,12 @@ The discipline (firewall, early-fix / defer-settle, safe-move steps) is repo-ind
 
 So the numbers demote and admit; they do not promote. Run the minimal cycle on a real repo (classify → propose → ratify → migrate one category → ripple-check pass → test pass) before treating any of it as fixed, and re-measure rather than trusting a count written here months ago.
 
+## Unobserved (the pass's 未観測 count)
+Report a count with its breakdown, zero included. What it counts here:
+- A file or directory the classification could not place: it belongs to no proposed slot and no reason to leave it flat was established.
+- A slot whose deciding question could not be answered, in particular question 4: whether the mechanism that fills the slot still exists, which adoption count cannot answer.
+- A canonical name whose adoption count was carried from this doc rather than re-measured on the current fleet.
+
 ## Composition
 - claude-md: owns memory-layer content (CLAUDE.md, four-role governance, orientation map) and secret discipline. repo-shape owns the tree-shape schema and calls claude-md for that content. Do not duplicate either single source.
 - the ripple-check pass (ripple-check.md): owns reference-following after each move; never reimplement it.
