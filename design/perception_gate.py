@@ -80,6 +80,29 @@ except ImportError:
 BLUR_FRACTION = 0.006
 SQUINT_WIDTH = 240  # thumbnail width for the "across the room" pass
 
+# Chrome refuses to make a window narrower than this, headless included, and it does
+# so SILENTLY: --window-size=375,812 lays the page out at 500 CSS px and then writes a
+# 375-wide screenshot, so the file is a crop of a wider layout. Measured 2026-08-03 on
+# Chrome/macOS with a probe page that paints its own innerWidth: the request was 375
+# and the page read 500.
+#
+# That is a lie the gate cannot survive. Every mobile run below this floor produced a
+# render whose right-hand content was cut off, and a blind reviewer correctly reported
+# "the title is clipped, content overflows the viewport" about a page that has no
+# overflow at 320, 375, 414 or 768 - a false defect indistinguishable from a real one.
+#
+# So below the floor we do not screenshot the page directly. We put it in an iframe of
+# exactly the requested width inside a wider window and crop to that width. The iframe
+# gets a true narrow viewport, so media queries, wrapping and any real overflow are the
+# ones the page would show on a device.
+MIN_WINDOW_WIDTH = 500
+
+FRAME_WRAPPER = """<!doctype html><meta charset="utf-8">
+<style>html,body{{margin:0;padding:0;background:#fff;overflow:hidden}}
+iframe{{border:0;display:block;width:{w}px;height:{h}px}}</style>
+<iframe src="{uri}"></iframe>
+"""
+
 
 def _works(path):
     """A path on PATH is not proof of a working browser.
@@ -110,21 +133,31 @@ def find_browser(explicit=None):
 
 
 def render(html_path, out_png, browser, width, height, timeout=45):
-    """Screenshot the page.
+    """Screenshot the page at a TRUE viewport width of `width`.
 
     Headless Chrome does not reliably exit after --screenshot: it writes the file
     and then keeps running. Waiting for a clean exit therefore hangs even though the
     render succeeded. So poll for the artifact and kill the process once it has
     stopped growing, and treat "file exists" rather than "exit code 0" as success.
+
+    Below MIN_WINDOW_WIDTH the page is wrapped in an iframe of the requested width and
+    the shot is cropped back down; see that constant for why a direct shot is wrong.
     """
     out = Path(out_png)
     if out.exists():
         out.unlink()
     url = Path(html_path).resolve().as_uri()
+    narrow = width < MIN_WINDOW_WIDTH
+    window_w = max(width, MIN_WINDOW_WIDTH)
     with tempfile.TemporaryDirectory() as profile:
+        if narrow:
+            wrapper = Path(profile) / "_viewport.html"
+            wrapper.write_text(FRAME_WRAPPER.format(w=width, h=height, uri=url),
+                               encoding="utf-8")
+            url = wrapper.as_uri()
         cmd = [browser, "--headless=new", "--disable-gpu", "--hide-scrollbars",
                "--no-first-run", "--no-default-browser-check", f"--user-data-dir={profile}",
-               f"--screenshot={out_png}", f"--window-size={width},{height}", url]
+               f"--screenshot={out_png}", f"--window-size={window_w},{height}", url]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         stable, last = 0, -1
         for _ in range(timeout * 4):
@@ -147,6 +180,11 @@ def render(html_path, out_png, browser, width, height, timeout=45):
     if not out.exists() or out.stat().st_size == 0:
         print(err[-1500:] or "browser produced no screenshot", file=sys.stderr)
         return False
+    if narrow:
+        img = Image.open(out).convert("RGB")
+        img.crop((0, 0, min(width, img.width), min(height, img.height))).save(out)
+        print(f"  narrow render: page framed at {width}px inside a {window_w}px window, "
+              f"then cropped. Chrome will not open a window under {MIN_WINDOW_WIDTH}px.")
     return True
 
 
