@@ -1,5 +1,6 @@
 import json
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -9,9 +10,10 @@ sys.path.insert(0, str(ROOT / "design" / "capture"))
 from states import DEFAULTS, StateError, load, probe_path  # noqa: E402
 
 
-def _tree(states, page_names=("page.html",), probes=("text_boxes.js",)):
+def _tree(case, states, page_names=("page.html",), probes=("text_boxes.js",)):
     """Write a throwaway states.json next to real page and probe files."""
     tmp = pathlib.Path(tempfile.mkdtemp())
+    case.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
     for name in page_names:
         (tmp / name).write_text("<!doctype html><title>t</title>", encoding="utf-8")
     probes_dir = tmp / "probes"
@@ -36,7 +38,7 @@ class ProbeNameTest(unittest.TestCase):
 
 class LoadTest(unittest.TestCase):
     def test_a_minimal_file_resolves_every_default(self):
-        path, probes = _tree(MINIMAL)
+        path, probes = _tree(self, MINIMAL)
         model = load(path, probes)
         state = model["states"][0]
         self.assertEqual(state["name"], "hero")
@@ -51,7 +53,7 @@ class LoadTest(unittest.TestCase):
     def test_a_state_overrides_one_default_and_inherits_the_rest(self):
         doc = {"page": "page.html", "defaults": {"dpr": 1},
                "states": [{"name": "a", "viewport": [390, 844]}]}
-        path, probes = _tree(doc)
+        path, probes = _tree(self, doc)
         state = load(path, probes)["states"][0]
         self.assertEqual(state["viewport"], [390, 844])
         self.assertEqual(state["dpr"], 1)
@@ -60,26 +62,26 @@ class LoadTest(unittest.TestCase):
     def test_a_state_may_override_the_page(self):
         doc = {"page": "page.html",
                "states": [{"name": "a"}, {"name": "b", "page": "lab.html"}]}
-        path, probes = _tree(doc, page_names=("page.html", "lab.html"))
+        path, probes = _tree(self, doc, page_names=("page.html", "lab.html"))
         states = load(path, probes)["states"]
         self.assertEqual(states[0]["page"].name, "page.html")
         self.assertEqual(states[1]["page"].name, "lab.html")
 
     def test_a_leading_question_mark_is_stripped_from_query(self):
         doc = {"page": "page.html", "states": [{"name": "a", "query": "?ch=0.4"}]}
-        path, probes = _tree(doc)
+        path, probes = _tree(self, doc)
         self.assertEqual(load(path, probes)["states"][0]["query"], "ch=0.4")
 
     def test_a_declared_probe_resolves_to_its_file(self):
         doc = {"page": "page.html", "states": [{"name": "a", "probes": ["text-boxes"]}]}
-        path, probes = _tree(doc)
+        path, probes = _tree(self, doc)
         probe = load(path, probes)["states"][0]["probes"][0]
         self.assertEqual(probe["name"], "text-boxes")
         self.assertTrue(probe["path"].is_file())
 
     def test_resolved_states_do_not_share_default_objects(self):
         doc = {"page": "page.html", "states": [{"name": "a"}, {"name": "b"}]}
-        path, probes = _tree(doc)
+        path, probes = _tree(self, doc)
         states = load(path, probes)["states"]
         self.assertIsNot(states[0]["compare"], states[1]["compare"])
         states[0]["viewport"][0] = 1
@@ -88,7 +90,7 @@ class LoadTest(unittest.TestCase):
 
 class RejectionTest(unittest.TestCase):
     def _rejects(self, doc, fragment, **tree):
-        path, probes = _tree(doc, **tree)
+        path, probes = _tree(self, doc, **tree)
         with self.assertRaises(StateError) as caught:
             load(path, probes)
         self.assertIn(fragment, str(caught.exception))
@@ -135,6 +137,7 @@ class RejectionTest(unittest.TestCase):
 
     def test_broken_json_is_rejected(self):
         tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         path = tmp / "states.json"
         path.write_text("{not json", encoding="utf-8")
         with self.assertRaises(StateError):

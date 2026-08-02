@@ -3,6 +3,7 @@ import io
 import json
 import pathlib
 import platform
+import shutil
 import sys
 import tempfile
 import unittest
@@ -29,6 +30,7 @@ class ValidationExitTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def test_an_unknown_probe_name_exits_two_without_launching(self):
         path = _write(self.tmp, {"page": str(FIXTURES / "static.html"),
@@ -89,6 +91,7 @@ class MissingFileCompareTest(unittest.TestCase):
 
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.model = {
             "states": [
                 {"name": "a", "compare": {"threshold": 0.2, "max_diff_ratio": 0.002}},
@@ -162,6 +165,7 @@ class MissingFileCompareTest(unittest.TestCase):
 class RunTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.runs = self.tmp / "runs"
 
     def _states(self, doc):

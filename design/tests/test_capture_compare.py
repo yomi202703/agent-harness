@@ -1,4 +1,5 @@
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -72,6 +73,7 @@ class RatioTest(unittest.TestCase):
 class CompareFilesTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def _save(self, img, name):
         path = self.tmp / name

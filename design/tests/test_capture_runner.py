@@ -2,6 +2,7 @@ import importlib.util
 import json
 import pathlib
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,7 @@ def _model(states, tmp):
 class RunnerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.out = self.tmp / "out"
 
     def _run(self, states, parallel=1):
@@ -175,6 +177,7 @@ class RunnerTest(unittest.TestCase):
 class TextBoxesProbeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.out = self.tmp / "out"
 
     def _boxes(self):

@@ -1,4 +1,5 @@
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -76,6 +77,7 @@ class BackgroundTest(unittest.TestCase):
 class JudgeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def _record(self, bg, text_colour, text_hex):
         img = Image.new("RGB", (200, 100), bg)

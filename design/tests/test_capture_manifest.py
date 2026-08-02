@@ -2,6 +2,7 @@ import datetime
 import json
 import pathlib
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,7 @@ class RunIdTest(unittest.TestCase):
 class RoundTripTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
 
     def test_write_then_read_returns_the_same_record(self):
         record = {"run_id": "r", "captured": [{"name": "hero"}]}
@@ -80,12 +82,14 @@ class RoundTripTest(unittest.TestCase):
 class HashTest(unittest.TestCase):
     def test_the_same_bytes_hash_the_same(self):
         tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         (tmp / "a").write_bytes(b"abc")
         (tmp / "b").write_bytes(b"abc")
         self.assertEqual(manifest.sha256_file(tmp / "a"), manifest.sha256_file(tmp / "b"))
 
     def test_different_bytes_hash_differently(self):
         tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         (tmp / "a").write_bytes(b"abc")
         (tmp / "b").write_bytes(b"abd")
         self.assertNotEqual(manifest.sha256_file(tmp / "a"), manifest.sha256_file(tmp / "b"))

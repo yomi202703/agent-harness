@@ -1,4 +1,5 @@
 import pathlib
+import shutil
 import sys
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ import sheet  # noqa: E402
 class SheetTest(unittest.TestCase):
     def setUp(self):
         self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
         self.png = self.tmp / "shot.png"
         Image.new("RGB", (960, 600), (30, 40, 60)).save(self.png)
 
