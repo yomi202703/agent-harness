@@ -98,12 +98,30 @@ def background_of(crop, text_hex, distance):
 
 
 def judge(record, run_dir, distance=DEFAULT_TEXT_DISTANCE):
-    """One verdict per text box, over every state that carries the probe."""
+    """Verdicts for every measured box, plus every state that was not looked at.
+
+    Returns {"results": [...], "skipped": [{"state", "reason"}, ...]}. A skip
+    is not a failure: the exit code stays about boxes that fail, not about
+    states the instrument never opened.
+    """
     run_dir = pathlib.Path(run_dir)
     results = []
+    skipped = []
     for entry in record["captured"]:
         boxes = (entry.get("probes") or {}).get("text-boxes")
-        if not boxes or not entry.get("file") or isinstance(boxes, dict):
+        if boxes is None:
+            skipped.append({"state": entry["name"], "reason": "no probe declared"})
+            continue
+        if isinstance(boxes, dict):
+            detail = boxes.get("error") or str(boxes)
+            skipped.append({"state": entry["name"],
+                            "reason": f"probe error: {detail}"})
+            continue
+        if not entry.get("file"):
+            skipped.append({"state": entry["name"], "reason": "no image"})
+            continue
+        if not boxes:
+            # Probe ran and found nothing to measure; that is not a skip.
             continue
         with Image.open(run_dir / entry["file"]) as raw:
             image = raw.convert("RGB")
@@ -130,7 +148,7 @@ def judge(record, run_dir, distance=DEFAULT_TEXT_DISTANCE):
                             "floor": floor,
                             "verdict": "pass" if measured >= floor else "fail",
                             "text": box.get("text", "")})
-    return results
+    return {"results": results, "skipped": skipped}
 
 
 def main(argv=None):
@@ -150,7 +168,9 @@ def main(argv=None):
         print(exc, file=sys.stderr)
         return 2
 
-    results = judge(record, path.parent, args.text_distance)
+    out = judge(record, path.parent, args.text_distance)
+    results = out["results"]
+    skipped = out["skipped"]
     failed = [r for r in results if r["verdict"] == "fail"]
     unclear = [r for r in results if r["verdict"] == "indeterminate"]
     for row in failed:
@@ -159,8 +179,12 @@ def main(argv=None):
     for row in unclear:
         print(f"[????] {row['state']} {row['path']}: "
               f"no readable ground under this box  {row['text']!r}")
+    for row in skipped:
+        print(f"[SKIP] {row['state']}: {row['reason']}")
+    total = len(record.get("captured") or [])
+    measured = total - len(skipped)
     print(f"{len(results)} boxes, {len(failed)} failed, "
-          f"{len(unclear)} indeterminate")
+          f"{len(unclear)} indeterminate, measured {measured} of {total}")
     return 1 if failed else 0
 
 

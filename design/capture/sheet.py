@@ -37,6 +37,24 @@ def _fit(img, box_w, box_h):
     return img.resize(size, Image.Resampling.LANCZOS)
 
 
+def _tile_label(tile):
+    """Label text and whether it uses the warn colour.
+
+    An entry can carry both a PNG and an error (capture writes the image
+    before probes). The image is still drawn; the label must still mark the
+    error, reusing the warn treatment rather than inventing a third state.
+    """
+    notes = []
+    if tile.get("error"):
+        notes.append(tile["error"])
+    notes.extend(tile.get("warnings") or [])
+    marked = bool(notes)
+    label = ("! " if marked else "") + tile["name"]
+    if notes:
+        label += "  " + ", ".join(notes)
+    return label, marked
+
+
 def _draw_tile(canvas, draw, tile, origin, font):
     x0, y0 = origin
     dead = tile.get("png") is None
@@ -50,14 +68,11 @@ def _draw_tile(canvas, draw, tile, origin, font):
         with Image.open(tile["png"]) as opened:
             shot = _fit(opened.convert("RGB"), TILE_W, TILE_H - LABEL_H)
         canvas.paste(shot, (x0 + (TILE_W - shot.width) // 2, y0))
-    warned = bool(tile.get("warnings"))
-    label = ("! " if warned else "") + tile["name"]
-    if warned:
-        label += "  " + ", ".join(tile["warnings"])
+    label, marked = _tile_label(tile)
     draw.rectangle([x0, y0 + TILE_H - LABEL_H, x0 + TILE_W - 1, y0 + TILE_H - 1],
                    fill=(0, 0, 0))
     draw.text((x0 + 6, y0 + TILE_H - LABEL_H + 3), label[:70],
-              fill=WARN_FG if warned else LABEL_FG, font=font)
+              fill=WARN_FG if marked else LABEL_FG, font=font)
 
 
 def _wrap(text, width):

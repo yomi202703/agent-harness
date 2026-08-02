@@ -51,6 +51,48 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(env["parallel"], 1)
         self.assertIn("chromium", env)
         self.assertIn("gl_renderer", env)
+        self.assertIn("os", env)
+
+    def test_a_context_failure_on_one_state_leaves_the_other_intact(self):
+        # new_context raising used to escape _capture_one, abort gather, and
+        # kill the process before a manifest could be written. One bad context
+        # must become one red entry; its sibling still captures.
+        import runner
+        import manifest
+
+        real = runner._capture_one
+
+        async def flaky(browser, state, out_dir, assets):
+            if state["name"] == "bad":
+                class BadBrowser:
+                    async def new_context(self, **kwargs):
+                        raise RuntimeError("context refused")
+                return await real(BadBrowser(), state, out_dir, assets)
+            return await real(browser, state, out_dir, assets)
+
+        model = _model({"page": str(FIXTURES / "static.html"),
+                        "states": [{"name": "bad", "scroll": 0.0},
+                                   {"name": "good", "scroll": 0.0}]}, self.tmp)
+        runner._capture_one = flaky
+        try:
+            result = runner.run(model, self.out)
+        finally:
+            runner._capture_one = real
+
+        by_name = {e["name"]: e for e in result["captured"]}
+        self.assertIn("context refused", by_name["bad"]["error"])
+        self.assertIsNone(by_name["bad"]["file"])
+        self.assertIsNone(by_name["good"]["error"])
+        self.assertTrue((self.out / by_name["good"]["file"]).is_file())
+        path = manifest.write(self.out, {
+            "run_id": "context-fail",
+            "inputs": {},
+            "environment": result["environment"],
+            "captured": result["captured"],
+            "compared": [],
+            "sheets": [],
+        })
+        self.assertTrue(path.is_file())
 
     # The default threshold 0.2 is very lax on greyscale: a pixel counts as
     # different only past roughly 53 RGB units of step. This state tightens

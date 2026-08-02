@@ -169,17 +169,26 @@ async def _settle(page, state):
             return raw, elapsed, False, warning, comparisons
 
 
+def _blank_entry(state, error=None):
+    """A captured-state skeleton. Used for per-state failures that never reach
+    a finished entry, so the rest of the run still has a uniform shape."""
+    return {"name": state["name"], "file": None, "sha256": None,
+            "dpr": state["dpr"], "viewport": state["viewport"],
+            "scroll_target": None, "scroll_actual": None,
+            "settle_ms": None, "settle_frames": 0, "settled": False,
+            "mask_rects": [],
+            "probes": {}, "console": [], "warnings": [],
+            "error": (str(error)[:400] if error is not None else None)}
+
+
 async def _capture_one(browser, state, out_dir, assets):
-    entry = {"name": state["name"], "file": None, "sha256": None,
-             "dpr": state["dpr"], "viewport": state["viewport"],
-             "scroll_target": None, "scroll_actual": None,
-             "settle_ms": None, "settle_frames": 0, "settled": False,
-             "mask_rects": [],
-             "probes": {}, "console": [], "warnings": [], "error": None}
-    context = await browser.new_context(
-        viewport={"width": state["viewport"][0], "height": state["viewport"][1]},
-        device_scale_factor=state["dpr"])
+    entry = _blank_entry(state)
+    context = None
     try:
+        context = await browser.new_context(
+            viewport={"width": state["viewport"][0],
+                      "height": state["viewport"][1]},
+            device_scale_factor=state["dpr"])
         page = await context.new_page()
         page.on("console", lambda msg: entry["console"].append(msg.text)
                 if msg.type == "error" else None)
@@ -229,7 +238,8 @@ async def _capture_one(browser, state, out_dir, assets):
     except Exception as exc:
         entry["error"] = str(exc)[:400]
     finally:
-        await context.close()
+        if context is not None:
+            await context.close()
     return entry
 
 
@@ -284,7 +294,17 @@ async def _run(model, out_dir, parallel):
                 async with gate:
                     return await _capture_one(browser, state, out_dir, assets)
 
-            captured = await asyncio.gather(*(one(s) for s in model["states"]))
+            # return_exceptions is defence in depth: _capture_one already
+            # records per-state failures, but anything that still escapes must
+            # degrade to one red entry rather than discard every sibling.
+            raw = await asyncio.gather(*(one(s) for s in model["states"]),
+                                       return_exceptions=True)
+            captured = []
+            for state, result in zip(model["states"], raw):
+                if isinstance(result, Exception):
+                    captured.append(_blank_entry(state, result))
+                else:
+                    captured.append(result)
         finally:
             await browser.close()
     return {"environment": environment, "captured": list(captured),

@@ -87,6 +87,23 @@ class SheetTest(unittest.TestCase):
         self.assertEqual(sheet.build([], self.tmp), [])
         self.assertEqual(list(self.tmp.glob("contact-sheet-*.png")), [])
 
+    def test_a_tile_with_png_and_error_is_marked_on_the_label(self):
+        # Capture writes the PNG before probes; a late raise leaves both file
+        # and error set. The sheet must still mark the error on the label.
+        tile = {"name": "half", "png": self.png,
+                "error": "probe blew up", "warnings": []}
+        label, warned = sheet._tile_label(tile)
+        self.assertTrue(warned)
+        self.assertIn("probe blew up", label)
+        self.assertTrue(label.startswith("! "))
+        # Image is still drawn (not a dead red tile): sample the body.
+        out = sheet.build([tile], self.tmp)
+        with Image.open(out[0]) as img:
+            r, g, b = img.convert("RGB").getpixel(
+                (sheet.PAD + 400, sheet.PAD + 200)
+            )
+        self.assertLess(r, 120)
+
 
 if __name__ == "__main__":
     unittest.main()

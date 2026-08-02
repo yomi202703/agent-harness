@@ -92,7 +92,7 @@ class JudgeTest(unittest.TestCase):
 
     def test_readable_text_passes(self):
         record = self._record((11, 11, 12), (237, 237, 232), "rgb(237, 237, 232)")
-        results = cp.judge(record, self.tmp)
+        results = cp.judge(record, self.tmp)["results"]
         self.assertEqual(results[0]["verdict"], "pass")
         self.assertGreater(results[0]["ratio"], 4.5)
 
@@ -100,7 +100,7 @@ class JudgeTest(unittest.TestCase):
         # #4a4a4e on #0b0b0c: 2.23:1, and 0.265 apart in HyAB so the ground
         # is not mistaken for the text.
         record = self._record((11, 11, 12), (74, 74, 78), "rgb(74, 74, 78)")
-        results = cp.judge(record, self.tmp)
+        results = cp.judge(record, self.tmp)["results"]
         self.assertEqual(results[0]["verdict"], "fail")
         self.assertLess(results[0]["ratio"], 4.5)
         self.assertEqual(results[0]["path"], "p#quiet")
@@ -109,7 +109,8 @@ class JudgeTest(unittest.TestCase):
     def test_a_state_with_no_text_boxes_probe_yields_nothing(self):
         record = {"captured": [{"name": "s", "file": "s.png", "dpr": 1,
                                 "error": None, "probes": {}}]}
-        self.assertEqual(cp.judge(record, self.tmp), [])
+        out = cp.judge(record, self.tmp)
+        self.assertEqual(out["results"], [])
 
     def test_an_undecidable_box_is_indeterminate(self):
         # Ground one step from the text colour so every pixel fails the HyAB
@@ -117,7 +118,7 @@ class JudgeTest(unittest.TestCase):
         # as indeterminate and still carry path and floor.
         record = self._record((237, 237, 231), (237, 237, 232),
                               "rgb(237, 237, 232)")
-        results = cp.judge(record, self.tmp)
+        results = cp.judge(record, self.tmp)["results"]
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["verdict"], "indeterminate")
         self.assertIsNone(results[0]["ratio"])
@@ -125,6 +126,50 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(results[0]["state"], "s")
         self.assertEqual(results[0]["path"], "p#quiet")
         self.assertEqual(results[0]["floor"], 4.5)
+
+    def test_a_probe_error_is_reported_as_skipped_not_as_clean(self):
+        # A crashed probe used to disappear: the summary looked like a clean
+        # sweep even when most states were never measured. Skipped states must
+        # name their reason, and the measured-out-of-total figure must show it.
+        img = Image.new("RGB", (200, 100), (11, 11, 12))
+        for x in range(20, 60):
+            img.putpixel((x, 50), (237, 237, 232))
+        img.save(self.tmp / "ok.png")
+        record = {"captured": [
+            {"name": "broken", "file": "ok.png", "dpr": 1, "error": None,
+             "probes": {"text-boxes": {"error": "evaluate failed"}}},
+            {"name": "ok", "file": "ok.png", "dpr": 1, "error": None,
+             "probes": {"text-boxes": [
+                 {"rect": [0, 0, 200, 100], "color": "rgb(237, 237, 232)",
+                  "font_size": 16.0, "weight": "400",
+                  "path": "p#quiet", "text": "x"}]}}],
+        }
+        out = cp.judge(record, self.tmp)
+        skipped = {row["state"]: row["reason"] for row in out["skipped"]}
+        self.assertIn("broken", skipped)
+        self.assertIn("probe error:", skipped["broken"])
+        self.assertIn("evaluate failed", skipped["broken"])
+        self.assertNotIn("ok", skipped)
+        self.assertEqual(len(out["results"]), 1)
+        self.assertEqual(out["results"][0]["state"], "ok")
+        total = len(record["captured"])
+        measured = total - len(out["skipped"])
+        self.assertEqual((measured, total), (1, 2))
+
+        import io
+        from contextlib import redirect_stdout
+        import manifest
+        path = manifest.write(self.tmp, {
+            "run_id": "skip-demo", "inputs": {}, "environment": {},
+            "captured": record["captured"], "compared": [], "sheets": [],
+        })
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = cp.main([str(path)])
+        text = buf.getvalue()
+        self.assertEqual(code, 0)
+        self.assertIn("broken", text)
+        self.assertRegex(text, r"measured 1 of 2")
 
 
 if __name__ == "__main__":
