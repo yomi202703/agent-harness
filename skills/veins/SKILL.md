@@ -79,16 +79,20 @@ Do not run opus on every stage. The value split is sharp, and the pyramid keeps 
 
 ## Scheduling
 
-- Heartbeat (implemented, LLM-zero): a weekly crontab runs `veins-cron.sh` =
+- Heartbeat (implemented, LLM-zero): daily LaunchAgent `com.ivymee.veins.daily`
+  at 07:15 (same wall-clock as x-pulse) runs `veins-cron.sh` =
   search + `veins.py --from-roster` + optional `screen.py` +
   `fetch_channel_meta.py --status roster` + `sync_ingests.py` + `digest.py` +
   optional Discord notify via `report_discord.py --send`. It refreshes the
   candidate queue, roster metadata, ingests, and snapshots
-  `veins-lib/latest-digest.md`. Discord is opt-in: copy
-  `discord-target.env.example` to `~/.claude/veins-lib/discord-target.env` and
-  set `DISCORD_WEBHOOK_URL` (same pattern as x-pulse notify). Missing config
-  soft-skips. Judgment stays interactive. Quality prep/apply and daily pick are
-  not in the heartbeat; they stay operator-driven (see Quality tier + runbook).
+  `veins-lib/latest-digest.md`. Plist:
+  `~/Library/LaunchAgents/com.ivymee.veins.daily.plist`. Logs:
+  `veins-lib/cron.log` (script) and `veins-lib/launchd.{log,err.log}`.
+  Discord is opt-in: copy `discord-target.env.example` to
+  `~/.claude/veins-lib/discord-target.env` and set `DISCORD_WEBHOOK_URL`
+  (same pattern as x-pulse notify). Missing config soft-skips. Judgment stays
+  interactive. Quality prep/apply and daily pick are not in the heartbeat;
+  they stay operator-driven (see Quality tier + runbook).
 - Processing (on demand): run the sonnet-audition -> main-select -> opus-ingest loop when the queue is worth it (the digest shows the pending count). New uploads from roster channels become the next seeds (roster update = exploration update).
 
 ## Roster campaign (exhaustive channel bootstrap)
@@ -117,7 +121,7 @@ Operator runbook for a full roster pass: `_dev/quality-runbook.md`.
   the single writer into `channel_quality`.
 - Daily pick: `python3 daily_pick.py [--n 3]` ranks uningested / unshown videos
   from core-tier channels and writes `~/.claude/veins-lib/daily/YYYY-MM-DD.md`
-  (plus `.json` and a watermark). Not part of the weekly heartbeat; run on demand
+  (plus `.json` and a watermark). Not part of the daily heartbeat; run on demand
   after quality is applied (or when the owner wants today's shortlist).
 
 Quick path (full steps in the runbook):
@@ -150,8 +154,8 @@ python3 daily_pick.py --n 3
 - migrate_to_db.py: one-shot JSON-to-db migration (guarded against re-run once the db is live).
 - fetch_channel_meta.py: channel metadata capture (non-popularity into columns; popularity isolated to popularity_display, never read into a judge path).
 - sync_ingests.py: refresh the ingests table from wiki summary headers, including the pyramid depth (run after report/ingest batches).
-- veins-cron.sh: LLM-zero weekly heartbeat (search + roster re-sample +
-  metadata + ingests sync + digest + optional Discord).
+- veins-cron.sh: LLM-zero daily heartbeat (search + roster re-sample +
+  metadata + ingests sync + digest + optional Discord); LaunchAgent 07:15.
 - discord-target.env.example: template for webhook notify (runtime copy only).
 - campaign_roster.py / campaign_lib.py: roster exhaustive bootstrap campaign (init, phase1-prep, inject, expand, apply-wave, run, report). Runtime under `~/.claude/veins-lib/campaign/<run_id>/`.
 - resolve_xpulse_yt.py: S3 inject helper (x-pulse handles → YouTube candidates; enumerate only).

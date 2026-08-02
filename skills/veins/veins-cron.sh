@@ -1,5 +1,6 @@
 #!/bin/sh
-# veins cheap heartbeat (Phase 5). Pure scripts, no LLM tokens.
+# veins cheap heartbeat (LLM-zero). Pure scripts, no LLM tokens.
+# Schedule: LaunchAgent com.ivymee.veins.daily at 07:15 (same as x-pulse).
 # Refreshes candidates from roster channels' new uploads and snapshots the digest.
 # The expensive audition + ingest (opus) is NOT run here -- run the `veins` skill
 # interactively to process the pending queue.
@@ -7,8 +8,8 @@ cd "$HOME/.claude/skills/veins" || exit 1
 LOG="$HOME/.claude/veins-lib/cron.log"
 echo "=== veins heartbeat $(date) ===" >> "$LOG"
 
-# cron runs a non-interactive shell, which does NOT read ~/.zshrc, so an API
-# key exported there is invisible here. Source the key file if present; the
+# launchd/cron runs a non-interactive shell, which does NOT read ~/.zshrc, so an
+# API key exported there is invisible here. Source the key file if present; the
 # metadata screen is skipped rather than failing when it is absent.
 [ -f "$HOME/.claude/veins-lib/.env" ] && . "$HOME/.claude/veins-lib/.env"
 if [ -z "$YOUTUBE_API_KEY" ] && [ -f "$HOME/.zshrc" ]; then
@@ -33,3 +34,11 @@ python3 fetch_channel_meta.py --status roster >> "$LOG" 2>&1   # refresh latest_
 python3 sync_ingests.py >> "$LOG" 2>&1                         # keep ingests table current for the follow-loop diff
 python3 digest.py > "$HOME/.claude/veins-lib/latest-digest.md" 2>> "$LOG"
 echo "candidates refreshed; metadata + ingests synced; digest -> veins-lib/latest-digest.md" >> "$LOG"
+# Discord notify (opt-in): needs ~/.claude/veins-lib/discord-target.env
+# with DISCORD_WEBHOOK_URL. Missing config soft-skips (exit 0). Network
+# failure must not fail the heartbeat.
+if python3 report_discord.py --send >> "$LOG" 2>&1; then
+  echo "discord notify ok (or soft-skip)" >> "$LOG"
+else
+  echo "WARN: discord notify failed (heartbeat still ok)" >> "$LOG"
+fi
