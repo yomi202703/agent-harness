@@ -6,14 +6,7 @@
 - P2: Rule on `cli/engine/detect-antipatterns.mjs`. Its 59 detector rules are the closest
   upstream analogue to `design/slop-test.md` plus `design/visual_guard.py`, and its module
   row records the two halves separately [owner rules].
-- P2: Rule fix/leave on the two `ai-tone` flags from the audit-station build, `T001`
-  ではなく、 and `T004` と言われている, recorded in
-  `~/research/ai-tone/audit-station-2026-08-02/check-1.flags.json`. The skill's own failure
-  condition turns on whether any flag ever draws a "fix", and it has none from this run
-  [owner rules].
 - P2: Re-run arena so n stops being 1. Both of its measurements rest on the single run of 2026-07-30, and the two figures a second run would either confirm or kill are the 10 per cent concession rate (290 objections, 28 concessions, 249 refusals) and the 3-0 blind win of one chair over the staged cascade. Until then every arena report quoting either number is quoting a sample of one.
-
-- P2: Decide whether `ravidsrk/slop-detect` may be run at all, which is the only part of the fingerprint question the 2026-07-30 measurement could not settle. Running it means executing code that entered this fleet as a gh-seek candidate, and gh-seek's standing line is that a CLEAR verdict licenses reading a tree and never running it. The in-house leg was measured instead and the result is in d-ah-20260730-028: the mechanical level discriminates (0 of 4 owner views flagged, 3 of 4 blind-authored slop pages caught) and is already the Step 7b floor, so no third leg is wired on that evidence [owner rules whether a screened candidate may ever be executed, and under what containment].
 
 - P2: Re-run the fingerprint measurement's perceptual leg against per-view authored intents, or accept in writing that Step 7b's perceptual level is specified as an intent delta and validated as something else. The 2026-07-30 run scored whether the reviewer's repulsion answer opened with a negation and whether its topic answer was "cannot tell", and never read the declared intent at all, so the mechanism the skill specifies is untested by the measurement that is cited for it (d-ah-20260730-046). The cost is the intents, not the run: eight fixtures each need a focus, an entry and a shape written by someone who will not score them, and the four owner views currently carry a focus that no reading can contradict plus a uniform `shape: comparison` that would have produced spurious mismatches on every view whose real shape is a sequence or a hierarchy. Whoever authors the intents must not hold the scoring.
 
