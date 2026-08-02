@@ -117,5 +117,40 @@ class RunnerTest(unittest.TestCase):
         self.assertTrue(any(a["sha256"] for a in result["assets"]))
 
 
+@unittest.skipUnless(HAS_PLAYWRIGHT, WHY)
+class TextBoxesProbeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.out = self.tmp / "out"
+
+    def _boxes(self):
+        import runner
+        model = _model({"page": str(FIXTURES / "static.html"),
+                        "states": [{"name": "hero", "probes": ["text-boxes"]}]}, self.tmp)
+        result = runner.run(model, self.out)
+        return result["captured"][0]["probes"]["text-boxes"]
+
+    def test_visible_text_is_returned_with_a_rect_and_a_colour(self):
+        boxes = self._boxes()
+        self.assertTrue(boxes)
+        titles = [b for b in boxes if "title" in b["path"]]
+        self.assertEqual(len(titles), 1)
+        box = titles[0]
+        self.assertEqual(len(box["rect"]), 4)
+        self.assertGreater(box["rect"][2], 0)
+        self.assertTrue(box["color"].startswith("rgb"))
+        self.assertGreater(box["font_size"], 0)
+
+    def test_a_hidden_element_is_not_returned(self):
+        self.assertFalse(any("secret" in b["path"] for b in self._boxes()))
+
+    def test_a_zero_sized_element_is_not_returned(self):
+        self.assertFalse(any("collapsed" in b["path"] for b in self._boxes()))
+
+    def test_an_offscreen_element_is_not_returned(self):
+        # #findings sits 1200px down; the default viewport is 900 tall.
+        self.assertFalse(any("findings-head" in b["path"] for b in self._boxes()))
+
+
 if __name__ == "__main__":
     unittest.main()
