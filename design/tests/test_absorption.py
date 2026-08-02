@@ -69,5 +69,98 @@ class TestExtract(unittest.TestCase):
         self.assertEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
 
 
+sys.path.insert(0, str(ROOT / "design" / "absorption"))
+from check_absorption import check  # noqa: E402
+
+MANIFEST = {
+    "repo": "r", "commit": "c" * 40, "clone_is_complete": True, "extracted": "2026-08-02",
+    "modules": [{"path": "skill", "disposition": "absorbed"},
+                {"path": "site", "disposition": "rejected"}],
+    "files": [{"path": "skill/a.md", "sha256": "d", "rules": ["skill-one"]},
+              {"path": "skill/b.md", "sha256": "e", "rules": []}],
+}
+KNOWN = {"tell-purple-gradient-hero": "design/anti-patterns.md:11"}
+
+
+def ledger(rules=None, files=None, modules=None):
+    return {
+        "module": modules if modules is not None else [
+            {"path": "skill", "disposition": "absorbed", "target": "tell-purple-gradient-hero"},
+            {"path": "site", "disposition": "rejected",
+             "reason_code": "outside-skill-boundary", "note": "the marketing site"},
+        ],
+        "rule": rules if rules is not None else [
+            {"id": "skill-one", "source": "skill/a.md", "disposition": "absorbed",
+             "target": "tell-purple-gradient-hero"},
+        ],
+        "file": files if files is not None else [
+            {"path": "skill/a.md", "disposition": "absorbed",
+             "target": "tell-purple-gradient-hero"},
+            {"path": "skill/b.md", "disposition": "rejected",
+             "reason_code": "outside-skill-boundary", "note": "an empty stub"},
+        ],
+    }
+
+
+class TestCheck(unittest.TestCase):
+    def test_a_closed_ledger_passes(self):
+        self.assertEqual(check(MANIFEST, ledger(), KNOWN), [])
+
+    def test_a_missing_rule_row_is_named(self):
+        problems = check(MANIFEST, ledger(rules=[]), KNOWN)
+        self.assertTrue(any("skill-one" in p for p in problems))
+
+    def test_a_rule_row_not_in_the_manifest_is_refused(self):
+        rows = ledger()["rule"] + [
+            {"id": "invented", "source": "skill/a.md", "disposition": "rejected",
+             "reason_code": "platform-out-of-scope", "note": "x"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("invented" in p for p in problems))
+
+    def test_a_duplicate_row_is_refused(self):
+        rows = ledger()["rule"] * 2
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("twice" in p or "duplicate" in p for p in problems))
+
+    def test_an_unresolvable_target_is_refused(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "absorbed",
+                 "target": "tell-does-not-exist"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("tell-does-not-exist" in p for p in problems))
+
+    def test_an_empty_required_field_is_refused(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "rejected",
+                 "reason_code": "platform-out-of-scope", "note": ""}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("note" in p for p in problems))
+
+    def test_an_unknown_reason_code_is_refused(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "rejected",
+                 "reason_code": "because-i-said-so", "note": "x"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("because-i-said-so" in p for p in problems))
+
+    def test_a_deferred_row_with_no_trigger_is_refused(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "deferred"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("trigger" in p for p in problems))
+
+    def test_an_id_less_file_row_needs_a_note(self):
+        files = [{"path": "skill/a.md", "disposition": "absorbed",
+                  "target": "tell-purple-gradient-hero"},
+                 {"path": "skill/b.md", "disposition": "absorbed",
+                  "target": "tell-purple-gradient-hero"}]
+        problems = check(MANIFEST, ledger(files=files), KNOWN)
+        self.assertTrue(any("skill/b.md" in p and "note" in p for p in problems))
+
+    def test_a_file_and_its_rules_may_not_disagree(self):
+        files = [{"path": "skill/a.md", "disposition": "rejected",
+                  "reason_code": "outside-skill-boundary", "note": "dropped"},
+                 {"path": "skill/b.md", "disposition": "rejected",
+                  "reason_code": "outside-skill-boundary", "note": "an empty stub"}]
+        problems = check(MANIFEST, ledger(files=files), KNOWN)
+        self.assertTrue(any("skill/a.md" in p and "skill-one" in p for p in problems))
+
+
 if __name__ == "__main__":
     unittest.main()

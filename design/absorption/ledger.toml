@@ -1,0 +1,2028 @@
+# Absorption ledger for pbakaus/impeccable
+# commit c5e1ddd054dc093ef2546c36b82eddf2c4e84bb9
+# One disposition per extracted module, file, and rule id.
+# Accounting only: a target that resolves exists; it is not proved to mean the same thing.
+schema = 1
+
+# --- modules (P0) ---
+[[module]]
+path = ".agents"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.agents). Not hallmark design content."
+
+[[module]]
+path = ".claude"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.claude). Not hallmark design content."
+
+[[module]]
+path = ".claude-plugin"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.claude-plugin). Not hallmark design content."
+
+[[module]]
+path = ".codex"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.codex). Not hallmark design content."
+
+[[module]]
+path = ".cursor"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.cursor). Not hallmark design content."
+
+[[module]]
+path = ".gemini"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.gemini). Not hallmark design content."
+
+[[module]]
+path = ".github"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.github). Not hallmark design content."
+
+[[module]]
+path = ".gitignore"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream gitignore. Packaging, not design content."
+
+[[module]]
+path = ".grok"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.grok). Not hallmark design content."
+
+[[module]]
+path = ".impeccable"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.impeccable). Not hallmark design content."
+
+[[module]]
+path = ".kiro"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.kiro). Not hallmark design content."
+
+[[module]]
+path = ".opencode"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.opencode). Not hallmark design content."
+
+[[module]]
+path = ".pi"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.pi). Not hallmark design content."
+
+[[module]]
+path = ".qoder"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.qoder). Not hallmark design content."
+
+[[module]]
+path = ".rovodev"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.rovodev). Not hallmark design content."
+
+[[module]]
+path = ".trae"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.trae). Not hallmark design content."
+
+[[module]]
+path = ".trae-cn"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.trae-cn). Not hallmark design content."
+
+[[module]]
+path = ".vibe"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Agent/editor harness config tree (.vibe). Not hallmark design content."
+
+[[module]]
+path = "AGENTS.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream product/agent truth file (AGENTS.md). hallmark has its own doctrine surfaces; product-truth layer is outside skill boundary."
+
+[[module]]
+path = "CLAUDE.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream product/agent truth file (CLAUDE.md). hallmark has its own doctrine surfaces; product-truth layer is outside skill boundary."
+
+[[module]]
+path = "DESIGN.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream product/agent truth file (DESIGN.md). hallmark has its own doctrine surfaces; product-truth layer is outside skill boundary."
+
+[[module]]
+path = "LICENSE"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream license/notice (LICENSE). Attribution is handled via hallmark NOTICE when absorbing, not by taking the file as a module."
+
+[[module]]
+path = "NOTICE.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream license/notice (NOTICE.md). Attribution is handled via hallmark NOTICE when absorbing, not by taking the file as a module."
+
+[[module]]
+path = "PRODUCT.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream product/agent truth file (PRODUCT.md). hallmark has its own doctrine surfaces; product-truth layer is outside skill boundary."
+
+[[module]]
+path = "README.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream readme (README.md). Marketing/install docs, not rule content."
+
+[[module]]
+path = "README.npm.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream readme (README.npm.md). Marketing/install docs, not rule content."
+
+[[module]]
+path = "biome.json"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream package/tooling manifest (biome.json). Not design content."
+
+[[module]]
+path = "bun.lock"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream package/tooling manifest (bun.lock). Not design content."
+
+[[module]]
+path = "cli"
+disposition = "deferred"
+trigger = "Owner writes the two separate arguments: (1) whether any of the 59 detector rule statements enter the rule layer without the JS engine, (2) whether any cli/engine mechanism is ported. Until both are decided, module stays deferred (design D / task 10)."
+
+[[module]]
+path = "demos"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (demos). Outside the skill absorption boundary (design D)."
+
+[[module]]
+path = "docs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (docs). Outside the skill absorption boundary (design D)."
+
+[[module]]
+path = "extension"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (extension). Outside the skill absorption boundary (design D)."
+
+[[module]]
+path = "package.json"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream package/tooling manifest (package.json). Not design content."
+
+[[module]]
+path = "plugin"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (plugin). Outside the skill absorption boundary (design D)."
+
+[[module]]
+path = "scripts"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (scripts). Outside the skill absorption boundary (design D)."
+
+[[module]]
+path = "skill"
+disposition = "absorbed"
+target = "skills/hallmark/SKILL.md#"
+note = "skill/ is the retained absorption surface into hallmark."
+
+[[module]]
+path = "skills-lock.json"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream package/tooling manifest (skills-lock.json). Not design content."
+
+[[module]]
+path = "tests"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Upstream monorepo module (tests). Outside the skill absorption boundary (design D)."
+
+# --- rules (P1) ---
+[[rule]]
+id = "android-color-dark-theme"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-color-dynamic-color"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-color-role-tokens"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-color-tonal-elevation"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-components-material"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-components-single-fab"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-components-snackbar"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-layout-adaptive-nav"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-layout-system-back"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-layout-top-app-bar"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-layout-window-insets"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-motion-material-and-reduce"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-touch-target-48dp"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-typo-scalable-sp"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-typo-system-font"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "android-typo-type-scale"
+source = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "brand-register-core"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "ios-color-dark-mode"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-color-semantic-system"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-color-single-tint"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-color-system-materials"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-components-grouped-lists"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-components-modality"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-components-native-controls"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-components-sf-symbols"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-layout-edge-swipe-back"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-layout-large-titles"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-layout-safe-area"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-layout-standard-navigation"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-motion-reduce-motion"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-motion-system-transitions"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-touch-target-44pt"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-typo-dynamic-type"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-typo-minimum-size"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "ios-typo-system-font"
+source = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform guidance. hallmark ships web/HTML design surfaces; no native demand is in scope for this absorption."
+
+[[rule]]
+id = "product-ban-decorative-motion"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-ban-display-fonts-ui"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-ban-heavy-inactive-color"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-ban-inconsistent-components"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-ban-modal-first-thought"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-ban-reinvented-affordances"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-color-accent-only"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-color-restrained-default"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-color-second-neutral"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-color-state-vocab"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-components-all-states"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-components-consistent-affordances"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-components-empty-states"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-components-skeleton-loading"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-layout-responsive-structural"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-motion-no-page-load-sequence"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-motion-quick-transitions"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-motion-state-not-decoration"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-register-core"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "product-typo-fixed-rem-scale"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-typo-line-length"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-typo-one-family"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "product-typo-tighter-ratio"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "skill-assigned-plus-reroll"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether assigned-plus-reroll dice procedure enters hallmark."
+
+[[rule]]
+id = "skill-author-assets-not-chrome"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps author-assets-not-chrome to tell-re-drawn-ui-chrome and asset guidance; confirm present or absorb."
+
+[[rule]]
+id = "skill-ban-codex-ghost-card"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex ghost-card ban; second-reader maps to tell-card-in-card / shadow family."
+
+[[rule]]
+id = "skill-ban-codex-grid-backgrounds"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex grid-background ban; second-reader maps to background-decoration tells."
+
+[[rule]]
+id = "skill-ban-codex-over-round"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex over-round ban; second-reader maps to house radius guidance if any."
+
+[[rule]]
+id = "skill-ban-codex-sketchy-svg"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-ai-illustration-look"
+note = "Sketch-style SVG scenes and doodle class names match tell-ai-illustration-look."
+
+[[rule]]
+id = "skill-ban-codex-stripes"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex stripes ban; second-reader maps to background-decoration tells."
+
+[[rule]]
+id = "skill-ban-codex-x-theater"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex x-theater ban; second-reader maps to claim/truth rules."
+
+[[rule]]
+id = "skill-ban-eyebrow-on-every-section"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-eyebrow-on-every-section"
+note = "Same ban as design/anti-patterns.md tell-eyebrow-on-every-section; hallmark had the ban before this absorption."
+
+[[rule]]
+id = "skill-ban-glassmorphism-default"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-glassmorphism-without-purpose"
+note = "Same ban as tell-glassmorphism-without-purpose; frosted glass as decoration was already named."
+
+[[rule]]
+id = "skill-ban-glyph-icons"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-generic-emoji-as-feature-icon"
+note = "Unicode glyphs/emoji as icons match tell-generic-emoji-as-feature-icon."
+
+[[rule]]
+id = "skill-ban-gradient-text"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-the-gradient-headline"
+note = "Same ban as tell-the-gradient-headline; gradient fill on type was already named."
+
+[[rule]]
+id = "skill-ban-hard-offset-shadow"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader decides whether neobrutalist hard-offset ban needs its own tell or sits under existing shadow tells."
+
+[[rule]]
+id = "skill-ban-hero-metric"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-invented-metrics"
+note = "Hero-metric template (big number, small label, supporting stats) is covered by tell-invented-metrics and the stat-slot tell family; hallmark already bans the pattern."
+
+[[rule]]
+id = "skill-ban-identical-card-grids"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-the-3-column-feature-grid"
+note = "Same-size icon+heading+text cards as page structure matches tell-the-3-column-feature-grid."
+
+[[rule]]
+id = "skill-ban-numbered-section-markers"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-eyebrow-on-every-section"
+note = "Section numbers 01/02/03 as decoration are the same ordinal-tic family as the eyebrow ban already in hallmark."
+
+[[rule]]
+id = "skill-ban-side-stripe-borders"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-the-side-stripe-card"
+note = "Same ban as tell-the-side-stripe-card; thick single-edge border on cards was already named."
+
+[[rule]]
+id = "skill-ban-system-display-face"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-inter-everywhere"
+note = "System display face as the page voice is the same attractor as tell-inter-everywhere (template type, not chosen type)."
+
+[[rule]]
+id = "skill-ban-text-overflow"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps overflow ban to tell-wrap-to-two-lines-clickable-text and responsive.md; confirm present or absorb."
+
+[[rule]]
+id = "skill-book-subject-not-cream-license"
+source = "skill/reference/new-work.md"
+disposition = "present"
+target = "house-no-generic-ai-design-clusters-whatever"
+note = "Book-the-subject-not-cream-license is the positive of the pre-existing house cluster ban."
+
+[[rule]]
+id = "skill-brief-wins"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-calibration-saturated-looks"
+source = "skill/reference/new-work.md"
+disposition = "absorbed"
+target = "tell-aesthetic-guessable-from-category"
+note = "Task 9 absorbed the aesthetic-guessable judgment and the cluster enumeration; cream/serif/terracotta and near-black/neon were already house-no-generic-ai-design-clusters; broadsheet row added. Target is the judgment rule absorbed in this work."
+
+[[rule]]
+id = "skill-canon-standing-exit"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether the category-standard standing exit enters hallmark direction rounds."
+
+[[rule]]
+id = "skill-codex-elevation-radius"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex elevation/radius tip; second-reader decides target among house elevation lines or deferred verb scope."
+
+[[rule]]
+id = "skill-codex-material-honesty"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex material honesty; second-reader maps to tell-invented-metrics / truth-binds claims."
+
+[[rule]]
+id = "skill-color-no-glow-halo"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-shadow-glow-on-dark"
+note = "Zero-offset coloured halo is the same tell as tell-shadow-glow-on-dark."
+
+[[rule]]
+id = "skill-color-strategy"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps Restrained/Committed colour strategy to house colour rules; confirm present or absorb."
+
+[[rule]]
+id = "skill-color-verify-contrast"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps body/placeholder contrast floors to design/check_contrast.py and gate contrast rows; confirm present target or absorb a house line."
+
+[[rule]]
+id = "skill-commit-every-atom"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps commit-every-atom to flow-build commitment language; confirm present or absorb."
+
+[[rule]]
+id = "skill-concept-procedure"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether concept-seed tournament procedure enters hallmark flow or stays impeccable-only."
+
+[[rule]]
+id = "skill-constraints-rule-out-devices-not-energy"
+source = "skill/reference/new-work.md"
+disposition = "present"
+target = "house-no-generic-ai-design-clusters-whatever"
+note = "Constraints rule out devices not energy is the same house line that already named the AI design clusters before this work."
+
+[[rule]]
+id = "skill-copy-design-material"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps product-language copy rule to skills/hallmark/references/copy.md; confirm present or absorb."
+
+[[rule]]
+id = "skill-craft-floor"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader decides whether hallmark's craft floor (slop-test + anti-patterns + flow-build) already covers this load-order claim or needs a named house line."
+
+[[rule]]
+id = "skill-craft-floor-load"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-decide-then-build"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps direction-contract-before-code to flow-build / contract.md; confirm present or absorb."
+
+[[rule]]
+id = "skill-decision-sketches-uniform"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether uniform decision sketches under .impeccable enter hallmark."
+
+[[rule]]
+id = "skill-design-md-from-the-build"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether DESIGN.md-from-build documenter flow enters hallmark."
+
+[[rule]]
+id = "skill-doctor-route"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-documenter-records-the-world"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether documenter agent enters hallmark; hallmark has no shipped documenter today."
+
+[[rule]]
+id = "skill-drift-not-a-side-quest"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-experience-register"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-finish-separate-reviewer"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps separate finish reviewer to flow-gate 'reviewer must not be the builder'; confirm present."
+
+[[rule]]
+id = "skill-floor-brief-coverage"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps brief-coverage check to existing form/brief gates; confirm present or absorb."
+
+[[rule]]
+id = "skill-floor-not-ceiling"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Floor-not-ceiling framing; second-reader decides whether flow-gate already states this."
+
+[[rule]]
+id = "skill-floor-shipping"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader decides whether states/content/responsive/focus floor is already in flow-gate CHECKLIST or needs a rule id."
+
+[[rule]]
+id = "skill-hero-checkpoint"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps hero checkpoint to skills/hallmark/references/hero-enrichment.md; confirm present or absorb."
+
+[[rule]]
+id = "skill-interaction-dropdown-clipping"
+source = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth. hallmark's centre is build/persuade anti-slop for pages and views, not product-app component systems; re-open if hallmark gains an operate register."
+
+[[rule]]
+id = "skill-interaction-gemini-no-image-hover"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Gemini-specific hover ban; second-reader maps to microinteraction tells or keeps deferred."
+
+[[rule]]
+id = "skill-layout-cards-lazy"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-card-in-card"
+note = "Cards as lazy container and nested cards match tell-card-in-card and the card-grid family."
+
+[[rule]]
+id = "skill-layout-spacing-rhythm"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-every-section-padded-the-same"
+note = "Tight groups, generous separation, more space above a heading than below is the positive of tell-every-section-padded-the-same."
+
+[[rule]]
+id = "skill-motion-floor"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-bounce-and-elastic-easing"
+note = "One authored moment, exponential ease-out is already the hallmark motion floor against bounce/elastic and scatter."
+
+[[rule]]
+id = "skill-motion-materials-palette"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Owner decides whether house motion palette (skills/hallmark/references/flow-build.md:102, transform and opacity only) widens to include blur/backdrop-filter/clip-path/mask/shadow, or this upstream claim stays out. Cannot be rejected while sibling craft-floor rules stay retained: file and rules must agree on retaining."
+
+[[rule]]
+id = "skill-motion-no-section-fade"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-animate-on-scroll-on-everything"
+note = "Identical entrance on every section matches tell-animate-on-scroll-on-everything / universal scroll fade."
+
+[[rule]]
+id = "skill-new-work-gate"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-persuade-conversion-in-form"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps persuade conversion-in-form to hallmark form catalogue; confirm present or absorb."
+
+[[rule]]
+id = "skill-pinned-world-not-default-rendition"
+source = "skill/reference/new-work.md"
+disposition = "absorbed"
+target = "house-inherited-not-measured-here-impeccable-reports"
+note = "Task 9 absorbed the Claude rendition-prior claim as inherited-not-measured; this is that absorption."
+
+[[rule]]
+id = "skill-read-register"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-reflex-decorative-chrome"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "tell-re-drawn-ui-chrome"
+note = "Sparklines, progress rings, soft-shadowed rectangles standing in for content sit next to tell-re-drawn-ui-chrome's ban on fake chrome filling space."
+
+[[rule]]
+id = "skill-reflex-modal-by-reflex"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps modal-by-reflex to product-ban-modal and tell-confirmation-dialogs; confirm present target."
+
+[[rule]]
+id = "skill-reflex-mono-as-technical"
+source = "skill/reference/craft-floor.md"
+disposition = "present"
+target = "house-do-not-let-inline-monospace-sit"
+note = "Monospace as a technical costume matches house guidance against misused mono."
+
+[[rule]]
+id = "skill-reflex-theme-by-habit"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps light/dark-by-category ban to house colour strategy; confirm present or absorb."
+
+[[rule]]
+id = "skill-routing"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-setup-command-ref"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-setup-context"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-setup-read-project"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-truth-binds-claims"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Second-reader maps claim-viability rule to tell-invented-metrics and house truth lines; confirm present or absorb."
+
+[[rule]]
+id = "skill-typo-codex-tracking-repeat"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Codex-specific tracking tip; second-reader decides house type tracking target or outside-skill-boundary via file-level policy change."
+
+[[rule]]
+id = "skill-typo-floor"
+source = "skill/reference/craft-floor.md"
+disposition = "deferred"
+trigger = "Second-reader maps body measure, display max, tracking floor to house type rules; confirm present targets."
+
+[[rule]]
+id = "skill-typo-reflex-faces"
+source = "skill/reference/new-work.md"
+disposition = "absorbed"
+target = "tell-training-data-default-faces"
+note = "Task 9 absorbed the training-data default faces list into anti-patterns; this is that absorption."
+
+[[rule]]
+id = "skill-verdict-bounds-the-finish"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether two-round finish ceiling (already partly in flow-gate from task 8) needs this rule id as present."
+
+[[rule]]
+id = "skill-visitor-mode"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+[[rule]]
+id = "skill-visual-decision-page"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether visual decision page artifact enters hallmark."
+
+[[rule]]
+id = "skill-visualize-before-build"
+source = "skill/reference/new-work.md"
+disposition = "deferred"
+trigger = "Owner decides whether visualize-before-build (three comps) enters hallmark; needs image generation path."
+
+[[rule]]
+id = "skill-world-change-semantics"
+source = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill procedure (setup, routing, doctor, mode registers as product commands). hallmark has its own SKILL.md and verb set; this is their product shell, not our rule layer."
+
+# --- files (P2) ---
+[[file]]
+path = "cli/bin/cli.js"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/bin/cli.js"
+
+[[file]]
+path = "cli/bin/commands/ignores.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/bin/commands/ignores.mjs"
+
+[[file]]
+path = "cli/bin/commands/skills.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/bin/commands/skills.mjs"
+
+[[file]]
+path = "cli/engine/browser/injected/index.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/browser/injected/index.mjs"
+
+[[file]]
+path = "cli/engine/cli/main.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/cli/main.mjs"
+
+[[file]]
+path = "cli/engine/design-system.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/design-system.mjs"
+
+[[file]]
+path = "cli/engine/detect-antipatterns-browser.js"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/detect-antipatterns-browser.js"
+
+[[file]]
+path = "cli/engine/detect-antipatterns.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/detect-antipatterns.mjs"
+
+[[file]]
+path = "cli/engine/engines/browser/detect-url.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/browser/detect-url.mjs"
+
+[[file]]
+path = "cli/engine/engines/regex/detect-text.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/regex/detect-text.mjs"
+
+[[file]]
+path = "cli/engine/engines/static-html/css-cascade.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/static-html/css-cascade.mjs"
+
+[[file]]
+path = "cli/engine/engines/static-html/detect-html.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/static-html/detect-html.mjs"
+
+[[file]]
+path = "cli/engine/engines/visual/screenshot-contrast.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/engines/visual/screenshot-contrast.mjs"
+
+[[file]]
+path = "cli/engine/findings.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/findings.mjs"
+
+[[file]]
+path = "cli/engine/node/file-system.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/node/file-system.mjs"
+
+[[file]]
+path = "cli/engine/profile/profiler.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/profile/profiler.mjs"
+
+[[file]]
+path = "cli/engine/registry/antipatterns.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/registry/antipatterns.mjs"
+
+[[file]]
+path = "cli/engine/rules/checks.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/rules/checks.mjs"
+
+[[file]]
+path = "cli/engine/shared/color.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/color.mjs"
+
+[[file]]
+path = "cli/engine/shared/constants.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/constants.mjs"
+
+[[file]]
+path = "cli/engine/shared/fonts.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/fonts.mjs"
+
+[[file]]
+path = "cli/engine/shared/inline-ignores.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/inline-ignores.mjs"
+
+[[file]]
+path = "cli/engine/shared/page.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/engine/shared/page.mjs"
+
+[[file]]
+path = "cli/lib/download-providers.js"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/lib/download-providers.js"
+
+[[file]]
+path = "cli/lib/impeccable-config.mjs"
+disposition = "deferred"
+trigger = "Owner decides (a) whether any of the 59 detector rule statements enter the rule layer separately from the JS implementation, and (b) whether any cli/engine mechanism is ported; module cli is deferred for that argument (task 10 / design D)."
+note = "CLI tree file under deferred module cli; no rule markers. cli/lib/impeccable-config.mjs"
+
+[[file]]
+path = "skill/SKILL.src.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill entrypoint and command routing. hallmark has its own SKILL.md; this product shell is not absorbed."
+
+[[file]]
+path = "skill/agents/impeccable-asset-producer.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable shipped agent definition (skill/agents/impeccable-asset-producer.md). hallmark does not ship these agent names; agent layer is out of skill boundary for this absorption."
+
+[[file]]
+path = "skill/agents/impeccable-documenter.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable shipped agent definition (skill/agents/impeccable-documenter.md). hallmark does not ship these agent names; agent layer is out of skill boundary for this absorption."
+
+[[file]]
+path = "skill/agents/impeccable-finish-reviewer.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable shipped agent definition (skill/agents/impeccable-finish-reviewer.md). hallmark does not ship these agent names; agent layer is out of skill boundary for this absorption."
+
+[[file]]
+path = "skill/agents/impeccable-manual-edit-applier.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable shipped agent definition (skill/agents/impeccable-manual-edit-applier.md). hallmark does not ship these agent names; agent layer is out of skill boundary for this absorption."
+
+[[file]]
+path = "skill/reference/adapt.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (adapt.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/adapt.native.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (adapt.native.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/android.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform reference. Entire file rejected with its rules; no web surface demand."
+
+[[file]]
+path = "skill/reference/animate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (animate.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/audit.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (audit.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/audit.native.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (audit.native.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/bolder.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (bolder.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/clarify.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (clarify.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/colorize.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (colorize.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/craft-floor.md"
+disposition = "absorbed"
+target = "design/anti-patterns.md#"
+note = "Craft floor bans and floors are the primary absorption surface into anti-patterns, gates, and flow-build; row-level dispositions on its rules."
+
+[[file]]
+path = "skill/reference/craft.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (craft.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/critique.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (critique.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/delight.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (delight.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/distill.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (distill.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/doctor.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (doctor.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/document.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (document.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/extract.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (extract.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/harden.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (harden.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/hooks.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (hooks.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/init.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (init.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/ios.md"
+disposition = "rejected"
+reason_code = "platform-out-of-scope"
+note = "Native platform reference. Entire file rejected with its rules; no web surface demand."
+
+[[file]]
+path = "skill/reference/layout.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (layout.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/live-setup.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (live-setup.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/live.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (live.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/new-work.md"
+disposition = "absorbed"
+target = "design/anti-patterns.md#"
+note = "New-work calibration and procedure rules; three claims absorbed in task 9, remainder deferred per rule rows."
+
+[[file]]
+path = "skill/reference/onboard.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (onboard.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/operate.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Operate-mode product-UI depth reference. Entire file rejected with its rules under hallmark's current build/persuade centre."
+
+[[file]]
+path = "skill/reference/optimize.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (optimize.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/overdrive.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (overdrive.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/polish.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (polish.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/quieter.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (quieter.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/routing.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (routing.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/shape.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (shape.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/typeset.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (typeset.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/reference/visualize.md"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable reference/verb prose without rule markers (visualize.md). hallmark is build-side with its own flow; refinement verb layer is outside skill boundary (design D / P2)."
+
+[[file]]
+path = "skill/scripts/command-metadata.json"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/command-metadata.json). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/concept-seed.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/concept-seed.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/context-signals.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/context-signals.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/context.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/context.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/critique-storage.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/critique-storage.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/detect-csp.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/detect-csp.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/detect.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/detect.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/doctor.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/doctor.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/embed-prompt.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/embed-prompt.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/generate-image.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/generate-image.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/hook-admin.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/hook-admin.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/hook-before-edit.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/hook-before-edit.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/hook-lib.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/hook-lib.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/hook.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/hook.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/artifact-schema.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/artifact-schema.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/composition-catalog.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/composition-catalog.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/concept-catalog.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/concept-catalog.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/design-parser.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/design-parser.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/impeccable-paths.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/impeccable-paths.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/is-generated.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/is-generated.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/provider.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/lib/provider.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/lib/roll-selection.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/roll-selection.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/staleness-deep.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/staleness-deep.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/staleness-notice.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/staleness-notice.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/staleness.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/staleness.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/surface-briefs.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/surface-briefs.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/target-args.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/target-args.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/target-slug.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/target-slug.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/lib/template-extensions.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/lib/template-extensions.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/live-accept.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-accept.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-browser-dom.js"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-browser-dom.js). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-browser-session.js"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-browser-session.js). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-browser.js"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-browser.js). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-commit-manual-edits.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-commit-manual-edits.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-complete.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-complete.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-copy-edit-agent.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-copy-edit-agent.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-discard-manual-edits.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-discard-manual-edits.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-inject.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-inject.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-insert.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-insert.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-manual-edit-evidence.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-manual-edit-evidence.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-poll.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-poll.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-resume.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-resume.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-server.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-server.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-status.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-status.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-target.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-target.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live-wrap.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live-wrap.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/accept-css.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/accept-css.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/accept-verify.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/accept-verify.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/browser-script-parts.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/browser-script-parts.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/completion.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/completion.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/event-validation.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/event-validation.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/astro.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/astro.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/detect-utils.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/detect-utils.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/index.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/index.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/journal.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/journal.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/nextjs.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/nextjs.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/nuxt.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/nuxt.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/script-src.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/script-src.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/static-html.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/static-html.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/sveltekit.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/sveltekit.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/tag-strategy.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/tag-strategy.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/tanstack-start.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/tanstack-start.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/frameworks/vite-generic.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/frameworks/vite-generic.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/generation-preflight.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/generation-preflight.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/insert-ui.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/insert-ui.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/instructions.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/instructions.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/manual-apply.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/manual-apply.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/manual-edit-routes.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/manual-edit-routes.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/manual-edits-buffer.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/manual-edits-buffer.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/poll-lanes.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/poll-lanes.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/roots.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/roots.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/session-store.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/session-store.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/source-lock.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/source-lock.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/source-search.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/source-search.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/svelte-ast.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/svelte-ast.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/svelte-component.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/svelte-component.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/sveltekit-adapter.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/sveltekit-adapter.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/tanstack-adapter.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/tanstack-adapter.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/ui-core.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/ui-core.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/live/vocabulary.mjs"
+disposition = "rejected"
+reason_code = "requires-hosted-service"
+note = "Script depends on impeccable live/hosted paths or image providers (skill/scripts/live/vocabulary.mjs). hallmark has no hosted service contract in this absorption."
+
+[[file]]
+path = "skill/scripts/modern-screenshot.umd.js"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/modern-screenshot.umd.js). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/palette.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/palette.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/pin.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/pin.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/serve-question.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/serve-question.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
+[[file]]
+path = "skill/scripts/surface-brief.mjs"
+disposition = "rejected"
+reason_code = "outside-skill-boundary"
+note = "Impeccable skill script (skill/scripts/surface-brief.mjs). Runtime scripts are their product machinery; not absorbed into hallmark's design unit."
+
