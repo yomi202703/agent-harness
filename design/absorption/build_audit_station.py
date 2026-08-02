@@ -361,7 +361,7 @@ code {{ font-family: var(--font-mono); font-size: .95em; color: inherit; }}
 .btn:disabled {{ opacity: .55; cursor: not-allowed; }}
 .btn--quiet {{ border-color: var(--line); min-height: 36px; }}
 
-/* persistent bar - the count and the action stay reachable across 13 rows */
+/* persistent bar - the count and the action stay reachable across every row */
 .bar {{
   position: fixed; inset-inline: 0; inset-block-end: 0; z-index: var(--z-sticky);
   display: flex; align-items: center; justify-content: space-between; gap: var(--space-s);
@@ -439,7 +439,7 @@ JS = """
     who.setAttribute("aria-invalid", String(missing));
     help.textContent = missing
       ? "監査者名が空です。名前が入るまで断片は写せません。"
-      : "この13行は grok-4.5 が書きました。同じ書き手は監査者になれません。";
+      : "各行の書き手は行に書いてあります。自分が書いた行は監査できません。";
   };
 
   rows.forEach((row) => {
@@ -528,6 +528,7 @@ def build_row(row: dict, shared: dict) -> str:
   <header class="row__head">
     <h2 class="row__id">{rid}</h2>
     <p class="row__meta">{html.escape(row['disposition'])} · {html.escape(row['source'])} · {target}</p>
+    <p class="row__meta">この行を書いたのは {html.escape(row.get('written_by', '不明'))}</p>
     {flag_html}
     <p class="row__state">裁定 未</p>
   </header>
@@ -586,7 +587,7 @@ def main() -> int:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>吸収監査 · impeccable から hallmark へ渡ったと言われている13行</title>
+<title>吸収監査 · impeccable から hallmark へ渡ったと言われている{total}行</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700&display=swap">
