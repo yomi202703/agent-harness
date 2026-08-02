@@ -54,7 +54,7 @@ T8 contrast_pixels.py > manifest + text-boxes + PNG -> per-box WCAG verdicts
 │
 T9 the real page ────> 13 states against x-webdesign-lab. Acceptance 17
 │
-T10 decisions record > d-ah-20260802-011, STATUS and TODO
+T10 decisions record > d-ah-20260803-005, STATUS and TODO
 ```
 
 ## File Structure
@@ -3048,7 +3048,7 @@ keeping."
 ### Task 10: the decisions record
 
 Files:
-- Create: `docs/decisions/units/d-ah-20260802-011.md`
+- Create: `docs/decisions/units/d-ah-20260803-005.md`
 - Modify (separate commit, after the record lands): `docs/STATUS.md` and `docs/TODO.md`
 
 The additions-only constraint in the Global Constraints section covers `design/` only. Governance records are updated normally: the completed work moves out of TODO and into the decisions ledger, and STATUS is rewritten to the current snapshot.
@@ -3060,12 +3060,12 @@ Expected: the highest existing id for today. Use the next number.
 
 - [ ] Step 2: Write the record
 
-Create `docs/decisions/units/d-ah-20260802-011.md`, filling every field from what Task 9 actually measured. Any field that cannot be filled honestly is written as UNKNOWN, never guessed.
+Create `docs/decisions/units/d-ah-20260803-005.md`, filling every field from what Task 9 actually measured. Any field that cannot be filled honestly is written as UNKNOWN, never guessed.
 
 ```markdown
-# d-ah-20260802-011
+# d-ah-20260803-005
 
-- id: d-ah-20260802-011
+- id: d-ah-20260803-005
 - question: <fill: what design/capture is for and what it deliberately does not do>
 - choice: <fill: the layers, the two observations that replaced two detections, the exit codes, and the numbers Task 9 measured>
 - rejected:
@@ -3089,7 +3089,7 @@ Expected: exit 0
 - [ ] Step 4: Commit, on its own
 
 ```bash
-git add docs/decisions/units/d-ah-20260802-011.md
+git add docs/decisions/units/d-ah-20260803-005.md
 git commit -m "Record the design/capture decision"
 ```
 
