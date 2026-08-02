@@ -74,6 +74,8 @@
 - path token を repo root に解決して stale と読む誤り。2026-07-30(lab_akatsuki)、`_data/direction_tags.json` と `_data/checklist_final.json` を root の `_data/` に当てて不在と判定し catalog へ2件載せたが、実体はモジュール相対の `kiseishuuji/_data/` で両方実在した。コードは `HERE / "_data" / ...` と書いており、doc コメントの綴りだけが root 相対に見えていた。検出器が拾った path は、その行のコードがどの基準で解決するかまで読む。
 - 再現できたと思った時ほど、検体が主張と同じ scope に居るか確かめる。2026-07-30、denyexempt の欠陥を「再現した」と報告したが語を repo スコープに置いていた ── repo の語は設計上 exempt できないので、見えた fail は正しい挙動で何も証明していない。global スコープで組み直して初めて本物になった。scope・層・経路が分かれている機構では、対照を同じ層で作る。
 - 自分が直した所ほど同じ日のうちに腐らせる。2026-07-30、SKILL.md のセル数を朝に訂正し、その後セルを足すたび3回 stale にした。訂正を繰り返す場所は「間違い」ではなく「持ち主が違う」── 数を doc に持たせるのをやめ、印字する側を指す形へ倒す。
+- 読んだことと探したことは違う。2026-08-02(xlsx-jsf)、fork の出発点である要件を実演する fixture を新規に書いたが、同じ要件の fixture は既に `tests/excel/` に在って spec 2本が読んでいた。しかも session 冒頭で読んだ STATUS がその fixture の出力を逐語で引用していた ── 対象について書かれた文書を読むことは、対象そのものを探すことの代わりにならない。新しい検体・fixture・script を作る前に、名前でなく「その性質」で1回 grep する(この件なら `colOff` と `same-anchor`)。作った物を誰も test しない形は、それ自体が重複の徴候。
+- path 検出器を書くなら右境界を必ず置く。同日、`[\w-]+\.(?:ts|js|sh|…)` に右境界が無く `wb.sheets` の中の `wb.sh` を path として拾い、69件中ほとんどが偽陽性だった。OOXML の content type(`application/…`)も path 形に見える。この repo 群では「`/` を含むトークンだけを候補にする」が実用的な足切りで、裸の `X.ext` はほぼ出力ファイル名か property access。
 
 ## blind-sweep lane の契約
 
@@ -231,6 +233,14 @@ scope に入っている repo の節だけを読む。
 - `照合ビューアUI/server.py` の `infodeliver_extracted()` は入力不在も例外も等しく `{}` に潰す(327-329行)。一致率を出す repo で「データ源が無い」を「読めた結果が空」に潰す形。owner は同日 APPMAP 側で「不在時は stderr に warn」を採用済み(decisions 2026-07-23)なので、同じ原則の未適用箇所。
 - `OCRエンジン/README.md:23` が「生きている11本のみ」と書くが `scripts/*.py` は13本。
 - run-id は使い捨て。2026-07-23 の総合走行は blind-sweep 中に別 session の commit(`ed5e3d1`)で target が動き verdict を失った ── 次回は `msprimary-20260723b` 以降を取る。
+
+## xlsx-jsf(別 repo `~/harness/xlsx-jsf`)
+
+- `@borgar/xlsx-convert` 5.6.2 の fork(upstream remote あり)。fork が足したのは `artifact` コマンド1本で、業務 xlsx を agent が原本を開かずに答えられる成果物へ変換する。四役は `_dev/`(tracked・`.gitignore` の `_*` を `!_dev/` で戻している)。入口は AGENTS.md、CLAUDE.md はその symlink。
+- 観測の中心は `git diff --name-only upstream/master HEAD` で出る98ファイルだけ。inventory は node_modules と dist で13162件に膨れるので、plan では prefix skip を当て、残り502件は「upstream 同一」で skip する。この分け方が blind-sweep の plan をそのまま作る。
+- 計測コーパスは repo 外の生きた業務ディレクトリに散っていて一覧が無い。2026-08-02 は 2026-07-29 の記録(98シート/484図形/127コメント/79media)を再現できず、今日の集合は 95/519/151/93 だった。数字を突き合わせる前に、どの集合かを必ず疑う。一覧を残すのは TODO の P1。
+- gate は `_dev/scripts/gate.sh` 一本(unit / fixture / lint / typecheck / 記録済み期待値)。fixture を足したら `tests/index.ts` の配列にも1行足さないと走らない ── ファイルを置くだけでは 100/100 の分母が動かない。
+- TODO は冒頭で「Rationale never lives here」と宣言しながら Active 全項目が3-5行の理由を抱えている。global CLAUDE.md との乖離が decisions に記録されていないので、次走行でも同じ finding が立つ。畳むか divergence を記録するかは owner 枠。
 
 ## paper-log(別 repo `~/paper-log`)
 
