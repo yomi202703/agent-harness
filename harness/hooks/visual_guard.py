@@ -44,15 +44,34 @@ def main() -> int:
 
     try:
         found = scan(source, path)
+        suppress_error = None
         try:
             kept, dropped = apply_suppressions(found, path, load_suppressions())
-        except ValueError:
+        except ValueError as exc:
+            # Malformed suppress file: report every finding (right degradation)
+            # and say so below. Must not stop a session mid-write.
             kept, dropped = found, []
+            suppress_error = exc
         problems = [f"[{rule}] {message}" for rule, message in kept]
     except Exception as exc:
         print(f"visual_guard raised on {pathlib.Path(path).name}: "
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
+
+    # Name drops and degradation even when kept is empty. Never change exit
+    # code for these lines, and never let a print failure stop the session.
+    try:
+        if suppress_error is not None:
+            print(
+                "suppression file could not be read; nothing was suppressed "
+                f"as a result: {suppress_error}",
+                file=sys.stderr,
+            )
+        if dropped:
+            ids = ", ".join(sorted({rule for rule, _ in dropped}))
+            print(f"suppressed {len(dropped)}: {ids}", file=sys.stderr)
+    except Exception:
+        pass
 
     if not problems:
         return 0
