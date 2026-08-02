@@ -211,6 +211,40 @@ class TestReport(unittest.TestCase):
     def test_it_shows_the_age_of_the_extraction(self):
         self.assertIn("days ago", report(MANIFEST, ledger()))
 
+    def test_a_majority_of_partials_is_not_absorbed(self):
+        # Three claimed rules, two audited as partial, none as no. A threshold
+        # that counts any non-empty audit would call this absorbed; only covers
+        # may credit the bar.
+        rules = [
+            {"id": "skill-one", "source": "skill/a.md", "disposition": "absorbed",
+             "target": "tell-purple-gradient-hero",
+             "audit": "partial", "audit_by": "reader-a", "audit_date": "2026-08-02"},
+            {"id": "skill-two", "source": "skill/a.md", "disposition": "present",
+             "target": "tell-purple-gradient-hero",
+             "audit": "partial", "audit_by": "reader-b", "audit_date": "2026-08-02"},
+            {"id": "skill-three", "source": "skill/a.md", "disposition": "present",
+             "target": "tell-purple-gradient-hero"},
+        ]
+        text = report(MANIFEST, ledger(rules=rules))
+        self.assertIn("accounted for", text)
+        self.assertNotIn("described as absorbed.", text)
+
+
+class TestAuditVocabulary(unittest.TestCase):
+    def test_a_junk_audit_token_is_a_checker_failure(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "absorbed",
+                 "target": "tell-purple-gradient-hero",
+                 "audit": "x", "audit_by": "reader", "audit_date": "2026-08-02"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("skill-one" in p for p in problems))
+
+    def test_an_audit_without_audit_by_is_a_checker_failure(self):
+        rows = [{"id": "skill-one", "source": "skill/a.md", "disposition": "absorbed",
+                 "target": "tell-purple-gradient-hero",
+                 "audit": "covers", "audit_date": "2026-08-02"}]
+        problems = check(MANIFEST, ledger(rules=rows), KNOWN)
+        self.assertTrue(any("skill-one" in p for p in problems))
+
 
 class TestNotice(unittest.TestCase):
     def test_it_lists_the_absorbed_rows(self):

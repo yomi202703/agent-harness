@@ -40,6 +40,7 @@ REASON_CODES = (
     "contradicts-house-rule",
     "outside-skill-boundary",
 )
+AUDIT_VALUES = ("covers", "partial", "no")
 REQUIRED = {
     "absorbed": ("target",),
     "present": ("target",),
@@ -108,6 +109,21 @@ def check(manifest: dict, ledger: dict, known: dict) -> list:
                 target = row.get("target", "")
                 if target and not resolves(target, known):
                     problems.append(f"{kind} {name} targets {target}, which does not resolve")
+            audit = str(row.get("audit", "")).strip()
+            if audit:
+                if audit not in AUDIT_VALUES:
+                    problems.append(
+                        f"{kind} {name} has audit {audit!r}, "
+                        f"which is not in the closed vocabulary"
+                    )
+                if not str(row.get("audit_by", "")).strip():
+                    problems.append(
+                        f"{kind} {name} carries audit and needs a non-empty audit_by"
+                    )
+                if not str(row.get("audit_date", "")).strip():
+                    problems.append(
+                        f"{kind} {name} carries audit and needs a non-empty audit_date"
+                    )
 
     file_rows = {r.get("path"): r for r in ledger.get("file", [])}
     rule_rows = {r.get("id"): r for r in ledger.get("rule", [])}
@@ -178,16 +194,22 @@ def report(manifest: dict, ledger: dict) -> str:
 
     claimed = [r for r in ledger.get("rule", []) if r["disposition"] in ("absorbed", "present")]
     audited = [r for r in claimed if str(r.get("audit", "")).strip()]
+    covers = [r for r in audited if r["audit"] == "covers"]
+    partials = [r for r in audited if r["audit"] == "partial"]
     nos = [r for r in audited if r["audit"] == "no"]
     out.append(f"audited {len(audited)} / {len(claimed)}  (absorbed + present, rules)")
+    out.append(f"  covers {len(covers)} · partial {len(partials)} · no {len(nos)}")
     if nos:
         out.append(f"  audit said no on {len(nos)}: {', '.join(r['id'] for r in nos)}")
-    absorbed_ok = len(claimed) and len(audited) * 2 > len(claimed) and not nos
+    # Threshold counts only covers (stricter than the design-spec wording of
+    # "more than half audited with no 'no' verdicts"). partial is visible but
+    # does not credit the absorbed claim.
+    absorbed_ok = len(claimed) and len(covers) * 2 > len(claimed) and not nos
     out.append("")
     out.append(
         "This ledger may be described as absorbed." if absorbed_ok else
         "This ledger may be described as accounted for, NOT as absorbed: the claim needs "
-        "more than half of absorbed+present audited with no 'no' verdicts."
+        "more than half of absorbed+present audited as covers with no 'no' verdicts."
     )
     return "\n".join(out)
 
