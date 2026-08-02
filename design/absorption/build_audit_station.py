@@ -609,16 +609,12 @@ def main() -> int:
   <section class="lede">
     <div>
       <h1 class="lede__display">id は一致した。意味はまだ誰も見ていない。</h1>
-      <p class="lede__body">id が実在することは <code>check_absorption.py</code> が確かめます。指された一節が
-      本当にその規則を言っているかは、誰も確かめていません ── 同じ検査は、人が読んで初めて誤りと
-      分かった9行にも緑を返しました。</p>
+      <p class="lede__body">id が実在することは <code>check_absorption.py</code> が確かめます。指された一節が本当にその規則を言っているかは、誰も確かめていません ── 同じ検査は、人が読んで初めて誤りと分かった9行にも緑を返しました。</p>
     </div>
     <div class="facts">{facts_html}</div>
   </section>
 
-  <p class="gloss">左半分は上流そのものではありません。impeccable の clone はこの木に残っておらず、残っているのは
-  台帳の行を書いた者が写した引用と、<code>upstream.json</code> が持つファイルの sha256 だけです。逐語で
-  確かめ直すには commit <code>{html.escape(upstream['commit'][:12])}</code> を取り直す必要があります。</p>
+  <p class="gloss">左半分は上流そのものではありません。impeccable の clone はこの木に残っておらず、残っているのは台帳の行を書いた者が写した引用と、<code>upstream.json</code> が持つファイルの sha256 だけです。逐語で確かめ直すには commit <code>{html.escape(upstream['commit'][:12])}</code> を取り直す必要があります。</p>
 
   <main class="rows">
 {rows_html}
@@ -626,8 +622,7 @@ def main() -> int:
 
   <section class="emit">
     <h2 class="emit__head">裁定を断片として持ち出す</h2>
-    <p class="emit__note">この面は台帳に書き戻しません。書き戻すのは人です。
-    下の断片は追記用ではなく、id が一致する <code>[[rule]]</code> ブロックに3行を入れるための指示です。</p>
+    <p class="emit__note">この面は台帳に書き戻しません。書き戻すのは人です。下の断片は追記用ではなく、id が一致する <code>[[rule]]</code> ブロックに3行を入れるための指示です。</p>
 
     <div class="field">
       <label class="field__label" for="auditor">監査者</label>
