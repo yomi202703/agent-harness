@@ -67,6 +67,7 @@ case, correct only when the doc is short.
 All under agent-harness `harness/global/reference/`:
 
 - Visual/UI design across surfaces (Artifacts, pages, dashboards): `visual-design.md`.
+- A surface whose job is to act on a viewer rather than inform one (a piece, an environment, a title surface): `works.md`. The comprehension objective in `visual-design.md` does not fit that class and applying it flattens the work.
 - ASCII structure blocks at the head of design, plan, and logic docs: `ascii-structure.md`.
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
 - Maintenance-skill dispatch (rika-chan): `maintenance-dispatch.md`.
