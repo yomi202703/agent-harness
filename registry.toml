@@ -28,6 +28,12 @@ targets = ["claude", "codex"]
 source = "skills/arxiv"
 targets = []  # context-integrated behind right-research (2026-07-23)
 
+[skills.atelier]
+source = "skills/atelier"
+# claude only, same reason as seats: the skill exists so a claude session can
+# orchestrate grok sweep workers, and a grok session is not that shape.
+targets = ["claude"]
+
 [skills.chatgpt-web]
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
