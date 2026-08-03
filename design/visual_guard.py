@@ -23,7 +23,32 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from check_contrast import ratio  # noqa: E402
 
 VISUAL_SUFFIXES = {".html", ".htm", ".css"}
-CJK = re.compile(r"[぀-ヿ一-鿿]")
+
+# Kana, not Han. The rule is about Japanese line breaking, and `word-break:
+# auto-phrase` is a Japanese phrase segmenter; a Chinese page has Han without
+# kana and used to trip this line for a defect it cannot have. A Japanese page
+# with no kana at all is caught by the lang attribute instead.
+KANA = re.compile(r"[぀-ヿ]")
+LANG_JA = re.compile(r"""lang\s*=\s*["']?ja\b""", re.IGNORECASE)
+
+# The declaration, not the string. `"auto-phrase" not in source` passed a page
+# whose only mention of it was an HTML comment, which is the exact shape of a
+# gate that reads as satisfied while the defect ships.
+AUTO_PHRASE = re.compile(r"word-break\s*:\s*[^;}]*auto-phrase", re.IGNORECASE)
+COMMENT = re.compile(r"<!--.*?-->|/\*.*?\*/", re.DOTALL)
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.DOTALL | re.IGNORECASE)
+STYLE_ATTR = re.compile(r"""style\s*=\s*["']([^"']*)["']""", re.IGNORECASE)
+
+
+def style_text(source: str, path: str) -> str:
+    """The parts of a document that can carry a CSS declaration. A .css file is
+    all of it; a page is its style blocks and style attributes, and nothing
+    else. Searching the whole page instead let body prose that merely names a
+    property stand in for setting it."""
+    if path.lower().endswith(".css"):
+        return COMMENT.sub("", source)
+    body = COMMENT.sub("", source)
+    return "\n".join(STYLE_BLOCK.findall(body) + STYLE_ATTR.findall(body))
 
 # Six digits only. check_contrast raises on anything else, and a three-digit or
 # eight-digit value is better skipped than crashed on: the guard runs after
@@ -119,7 +144,8 @@ def scan(source: str, path: str) -> list:
                 f"below the {BODY_TEXT_FLOOR}:1 floor for body text",
             ))
 
-    if CJK.search(source) and "auto-phrase" not in source:
+    japanese = KANA.search(source) or LANG_JA.search(source)
+    if japanese and not AUTO_PHRASE.search(style_text(source, path)):
         problems.append((
             CJK_RULE,
             "a Japanese reading surface ships on default line breaking. "

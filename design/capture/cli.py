@@ -12,6 +12,7 @@ never changes the exit code.
 """
 
 import argparse
+import json
 import pathlib
 import platform
 import sys
@@ -159,10 +160,52 @@ def _execute(model, run_dir, parallel, compare_root, replay_of=None,
     return 1 if failed else 0
 
 
+# A single self-contained page is the common case and it used to be the one the
+# CLI would not take: without a states.json it exited 2, so every session that
+# had one file to capture wrote its own Playwright script instead. This is the
+# smallest declaration that is still a declaration - top, middle, foot, and one
+# phone width - and it is written to disk rather than held in memory, because
+# the point of the state model is that the next run can be edited into shape.
+DEFAULT_STATES = [
+    {"name": "top", "scroll": 0.0},
+    {"name": "middle", "scroll": 0.5},
+    {"name": "foot", "scroll": 1.0},
+    {"name": "top-phone", "scroll": 0.0, "viewport": [390, 844]},
+]
+
+
+def default_states(page, out_root):
+    """Write a starting declaration for `page` and return its path. An existing
+    file is never overwritten: once it is edited, it is the declaration."""
+    page_path = pathlib.Path(page).resolve()
+    if not page_path.exists():
+        raise OSError("no such file")
+    out_root.mkdir(parents=True, exist_ok=True)
+    target = out_root / f"{page_path.stem}.states.json"
+    if target.exists():
+        return target
+    target.write_text(json.dumps({
+        "page": str(page_path),
+        "defaults": {
+            "viewport": [1440, 900],
+            "dpr": 2,
+            "wait": ["fonts", "networkidle"],
+            "settle": {"timeout": 9000, "quiet_frames": 3},
+            "compare": {"threshold": 0.2, "max_diff_ratio": 0.002},
+        },
+        "states": DEFAULT_STATES,
+    }, indent=2) + "\n", encoding="utf-8")
+    return target
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description="Capture a page at declared states, measure it, compare it.")
     parser.add_argument("--states", help="path to states.json")
+    parser.add_argument("--page",
+                        help="an HTML file to capture with a default declaration. "
+                             "Writes the states.json it used next to the run so "
+                             "the second capture starts from a file you can edit")
     parser.add_argument("--replay", help="path to a manifest.json to re-run")
     parser.add_argument("--out", default="runs", help="where runs are written")
     parser.add_argument("--parallel", type=int, default=1,
@@ -175,8 +218,16 @@ def main(argv=None):
                         help="baseline root")
     args = parser.parse_args(argv)
 
-    if bool(args.states) == bool(args.replay):
-        parser.error("give exactly one of --states or --replay")
+    given = [bool(args.states), bool(args.replay), bool(args.page)]
+    if sum(given) != 1:
+        parser.error("give exactly one of --states, --page or --replay")
+
+    if args.page:
+        try:
+            args.states = str(default_states(args.page, pathlib.Path(args.out)))
+        except OSError as exc:
+            print(f"{args.page}: {exc}", file=sys.stderr)
+            return 2
 
     if args.replay:
         try:

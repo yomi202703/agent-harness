@@ -75,17 +75,25 @@ CHECKLIST = [
 
 TIMEOUT = 900
 
+# A gate that could not run says so with this code, so a missing browser is
+# never counted as a page that passed.
+UNEVALUATED = 3
+
 
 def run(name, cmd, optional=False):
     """True pass, False fail, None unevaluated. A gate that could not be run is
     not a gate that passed, and it is not a defect in the view either, so it
     gets its own value and is counted separately in the verdict.
 
-    The timeout is 900s rather than 120s because check_structure.py renders the
-    page and its cost tracks page size: the 13-row audit station cleared it in
-    seconds and the 45-row one takes 5m03 (d-ah-20260803-001). At 120s that
-    read as an unhandled TimeoutExpired traceback, which is the shape this
-    harness keeps finding ── a caught failure surfacing as something else."""
+    The timeout is 900s rather than 120s because the slowest gates scale with
+    page size: the 13-row audit station cleared it in seconds and the 45-row
+    one takes 5m03 (d-ah-20260803-001), and check_browser.py drives a real
+    browser across thirteen viewports. At 120s that read as an unhandled
+    TimeoutExpired traceback, which is the shape this harness keeps finding
+    ── a caught failure surfacing as something else.
+
+    check_structure.py itself parses; it does not render. The earlier version
+    of this docstring said it did, which contradicted that file's own header."""
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT)
     except FileNotFoundError:
@@ -98,6 +106,12 @@ def run(name, cmd, optional=False):
         print(f"        Nothing was measured. Re-run it alone before shipping.")
         return None
     body = (proc.stdout or "").rstrip()
+    if proc.returncode == UNEVALUATED:
+        print(f"  [UNEVALUATED] {name}")
+        for line in (proc.stderr or "").splitlines():
+            if line.strip():
+                print(f"        {line}")
+        return None
     ok = proc.returncode == 0
     print(f"  [{'ok' if ok else 'FAIL'}] {name}")
     for line in body.splitlines():
@@ -134,6 +148,8 @@ def main():
                        [py, str(HERE / "hyab.py"), str(view)]))
     results.append(run("svg well-formedness",
                        [py, str(HERE / "validate_svg.py"), str(view)]))
+    results.append(run("browser (overflow, two-line controls, reduce, page errors)",
+                       [py, str(HERE / "check_browser.py"), str(view)]))
     if args.palette:
         results.append(run("contrast (text/bg, label/fill)",
                            [py, str(HERE / "check_contrast.py"), "--palette", *args.palette]))

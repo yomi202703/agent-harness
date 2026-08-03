@@ -48,9 +48,21 @@ extraction from ivy: `docs/decisions/2026-07-18-visual-design-reference.md` and
 - `predelivery.py` - ONE COMMAND to run before handing a view back. Runs the mechanical
   gates, prints the ledger lines that no script can decide, and tells you how to run the
   perceptual gate. Start here.
+- `check_browser.py` - the gates that need a real layout: horizontal overflow across ten
+  widths, clickable text that takes two lines, ambient motion that ignores
+  prefers-reduced-motion, JS errors on load. The house floor demanded all four and no script
+  implemented any of them, so every session wrote a throwaway Playwright file and re-derived
+  the same two mistakes. Both are fixed in here; the docstring names them. Runs inside
+  `predelivery.py`, and prints the capture path a ship needs.
+- `capture/` - the multi-state capture and record unit. `--page view.html` captures a single
+  self-contained file with no authoring and writes the declaration it used; `--states` runs a
+  declared set; `--compare` asks whether something changed against a baseline, `--replay`
+  asks whether the same run reproduces. Its own README covers install and exit codes.
 - `check_linebreaks.js` - 和文が語の途中で折れていないかをブラウザ上で数える。目視では気づけない
   種類の欠陥なので、読ませる面を出す前に数で見る(既定の行分割は仮名漢字のどこでも折る)。
-- `validate_svg.py` - SVG well-formedness gate.
+- `validate_svg.py` - SVG well-formedness gate, on `.svg` files and on the `<svg>` elements
+  written inside an `.html` page. SVG built by JS at run time is out of its reach by
+  construction: it reads source.
 
 ## How to use
 

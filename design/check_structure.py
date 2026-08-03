@@ -26,6 +26,13 @@ from html.parser import HTMLParser
 
 # Thresholds. Sources in the rule docstrings; change deliberately.
 MAX_HEADING_WORDS = 20        # IBM equal-access heading_markup_misuse
+# Japanese and Chinese put no spaces between words, so `text.split()` returns 1
+# for a heading of any length and the word cap never fires. 40 characters is the
+# same signpost-versus-sentence line drawn in the script that has one: at 20
+# words of ordinary English prose (~5 chars a word plus a space) the cap lands
+# near 120 characters, and CJK carries roughly three times the meaning per
+# character. Chosen, not measured, like MEASURE and HIDDEN-COUNT.
+MAX_HEADING_CJK_CHARS = 40
 MIN_VIEWPORT_SCALE = 2.0      # axe-core meta-viewport scaleMinimum
 MEASURE_MIN_CH = 45           # original: no engine implements measure at all
 MEASURE_MAX_CH = 85
@@ -132,14 +139,28 @@ def check_heading_order(p):
     return out
 
 
+CJK_CHAR = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
+
+
 def check_heading_length(p):
     """Rule: a heading over 20 words has stopped being a signpost.
 
     Source: IBM equal-access heading_markup_misuse.ts, headingLengthThresh = 20.
     Headings are the skim layer; a heading that is a sentence defeats the scan pass.
+
+    A heading written in CJK is measured in characters instead. Word counting is
+    whitespace counting, and a Japanese heading has no whitespace: a
+    sentence-length h1 came back as 1 word and passed.
     """
     out = []
     for lvl, text, line in p.headings:
+        cjk = len(CJK_CHAR.findall(text))
+        if cjk >= max(1, len(text.replace(" ", "")) // 2):
+            if cjk > MAX_HEADING_CJK_CHARS:
+                out.append(Finding("HEADING-LENGTH", "fail",
+                                   f"h{lvl} is {cjk} CJK characters "
+                                   f"(max {MAX_HEADING_CJK_CHARS}): {text[:40]!r}", line))
+            continue
         n = len(text.split())
         if n > MAX_HEADING_WORDS:
             out.append(Finding("HEADING-LENGTH", "fail",

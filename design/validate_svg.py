@@ -9,6 +9,12 @@ which several browsers render as a broken image instead of ignoring. This is
 invisible unless the file is parsed or rendered: catching it here is cheaper than
 catching it in a screenshot review.
 
+Inline SVG counts. A chart drawn straight into a page is the same XML with
+the same failure mode, and passing an .html file used to print "No .svg files
+found" and exit 0 - a clean verdict on a document the gate had not looked at.
+Every <svg> element inside an .html/.htm file is now pulled out and parsed on
+its own.
+
 Usage:
     python3 validate_svg.py <file_or_directory> [...]
 
@@ -21,15 +27,31 @@ import re
 import xml.etree.ElementTree as ET
 
 
+MARKUP = (".html", ".htm")
+SVG_BLOCK = re.compile(r"<svg\b.*?</svg\s*>", re.DOTALL | re.IGNORECASE)
+SCRIPT_BLOCK = re.compile(r"<script\b.*?</script\s*>", re.DOTALL | re.IGNORECASE)
+
+
 def find_svgs(paths):
     for path in paths:
         if os.path.isdir(path):
             for root, _, files in os.walk(path):
                 for f in files:
-                    if f.lower().endswith(".svg"):
+                    if f.lower().endswith((".svg",) + MARKUP):
                         yield os.path.join(root, f)
-        elif path.lower().endswith(".svg"):
+        elif path.lower().endswith((".svg",) + MARKUP):
             yield path
+
+
+def inline_svgs(text):
+    """The <svg> elements written into a page. A page that builds its SVG in JS
+    at run time is not visible here and never will be: this reads source.
+
+    Script bodies are cut out first. A generator that concatenates
+    `'<svg viewBox="0 0 ' + W + ...` looks exactly like markup to a regex, and
+    parsing that half-written string reported a defect in a page that had
+    none."""
+    return SVG_BLOCK.findall(SCRIPT_BLOCK.sub("", text))
 
 
 def check_double_hyphen_in_comments(text):
@@ -41,19 +63,31 @@ def check_double_hyphen_in_comments(text):
     return False
 
 
+def validate_text(text, label):
+    if check_double_hyphen_in_comments(text):
+        return False, f"{label}double-hyphen ('--') inside an XML comment: illegal, breaks strict SVG rendering"
+    try:
+        ET.fromstring(text)
+    except ET.ParseError as e:
+        return False, f"{label}XML parse error: {e}"
+    return True, "ok"
+
+
 def validate(path):
     with open(path, "r", encoding="utf-8") as f:
         text = f.read()
 
-    if check_double_hyphen_in_comments(text):
-        return False, "double-hyphen ('--') inside an XML comment: illegal, breaks strict SVG rendering"
+    if path.lower().endswith(MARKUP):
+        blocks = inline_svgs(text)
+        if not blocks:
+            return True, "no inline svg"
+        for i, block in enumerate(blocks, 1):
+            ok, msg = validate_text(block, f"inline svg {i}/{len(blocks)}: ")
+            if not ok:
+                return False, msg
+        return True, f"ok ({len(blocks)} inline svg)"
 
-    try:
-        ET.fromstring(text)
-    except ET.ParseError as e:
-        return False, f"XML parse error: {e}"
-
-    return True, "ok"
+    return validate_text(text, "")
 
 
 def main():
@@ -63,7 +97,7 @@ def main():
 
     files = list(find_svgs(sys.argv[1:]))
     if not files:
-        print("No .svg files found under given paths.")
+        print("No .svg or .html files found under given paths.")
         sys.exit(0)
 
     any_failed = False
