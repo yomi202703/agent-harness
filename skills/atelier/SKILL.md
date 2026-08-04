@@ -142,6 +142,14 @@ When the boundary gate opens (every exemplar imitated ── literalness per the
 
 When the run's subject is knowledge rather than a copyable artifact, Phase 3's operation tags degenerate and the gate shrinks to selection; Phase 4's "copy" reads as adoption into a design. Everything else ── sweep breadth, the floor, evidence rules, verifier separation wherever an artifact exists ── stands.
 
+## Self-edits (loop B) and what ships
+
+- The only edit path for this skill: run observation → run dir `notes.md` → `d-hp-` unit in harness-polish → edit here citing the unit. One run's observations become one edit. Guardrails and evals are fixed by a non-agent; proposal and credit are separate subsystems; the agent's self-report weighs zero ── deterministic checks, eval trajectories, and revert history rank above it (M1/M2/M3, `d-hp-20260804-006`).
+- Every edit is accompanied by one deterministic check or eval, and rule promotion into this file passes human approval. Harness benefit is measured separately from harness updating: the fact of an edit counts for nothing. With M10 dropped, quality is measured at the terminal verdict only (`d-hp-20260805-012`).
+- Full stop and rollback authority is human-only. Novel issues rebound after a zero cycle, so a mechanical zero-stop is insufficient and the human stop stays in the gate (M1).
+- Edits land at run boundaries only: a running run keeps the skill file it opened with; open ladder rungs and calibrated bounds are not invalidated by an edit unless its unit says so explicitly (`d-hp-20260805-015`). Landing is a targeted single-file commit here; the reasoning stays in harness-polish.
+- What ships: the rising-quality agent is a package ── agent definition (prompt + rules) + domain knowledge files + validated recipes. A rung pass stamps a package version; shipping means a fresh session can load the package and act. Ladder state (position, completed exemplars, open walls, deferred hypotheses) persists in a structured fixed-field file in the run dir, distinct from `notes.md`; resumption reads that file (`d-hp-20260805-015`).
+
 ## Dials (edit between runs)
 
 The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, record what you observed and what should change in the run directory's `notes.md`, and fold what survives into the rules above at the next edit; this file carries rules, not history.
