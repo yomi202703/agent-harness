@@ -132,6 +132,16 @@ When the boundary gate opens (every exemplar imitated ── literalness per the
 - Unknowns ── how to obtain the professional's artifact, the full brief, rights questions ── are not preconditions and never block the half from opening. The standing default: when in doubt, re-search, X first (`d-hp-20260805-014`). Persistent failure is caught by the falsifier that the terminal comparison never becomes possible, not by a gate in front.
 - Terminal: hand the human a rendered, eye-judgeable comparison ── the professional's artifact and the agent's ── and the human rules which is superior. That verdict ends the arc. Submissions asking for judgment are never text or code (`d-hp-20260805-013`, `d-hp-20260805-001`).
 
+## Knowledge layers and handoffs
+
+- This file carries rules only. Know-how accumulated in runs settles in per-domain knowledge files under the run tree (they ship as part of the agent package, see Self-edits below), reached index-first: a table of contents names each file's claim so a session loads only what it needs (M6). What graduates to a rule passes through a decisions unit into this file.
+- Permanence tiers, declared at write time: this file's Run notes holding pen (moves and vanishes at the next edit) / the run dir's `notes.md` (the run's observation record, kept) / domain knowledge (reinforced by use, decays unused) / decisions units (permanent). These are four different objects; crossing tiers is an edit and is recorded. Loop C's corpus ── tendencies and owner corrections ── goes to the standing file and the units, never to a vanishing tier (`d-hp-20260805-006`).
+- Handoffs carry evidence, failed paths, scope, and provenance ── not conclusions (M6). Plans and state are written outside the context window, in the run dir; compaction is canonical, never rolling truncation (M7). Known failure modes (M7): poisoning, distraction, tool-confusion, stale-doc clash ── the inventory defends against the last two.
+
+## Knowledge-sweep mode
+
+When the run's subject is knowledge rather than a copyable artifact, Phase 3's operation tags degenerate and the gate shrinks to selection; Phase 4's "copy" reads as adoption into a design. Everything else ── sweep breadth, the floor, evidence rules, verifier separation wherever an artifact exists ── stands.
+
 ## Dials (edit between runs)
 
 The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, record what you observed and what should change in the run directory's `notes.md`, and fold what survives into the rules above at the next edit; this file carries rules, not history.
