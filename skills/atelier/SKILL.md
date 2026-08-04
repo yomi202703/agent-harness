@@ -6,16 +6,15 @@ description: >-
   (including reverse-engineering output-only posts into hypotheses),
   reproduce one artifact per methodology as a faithful local copy with a
   separate verifier, and distill validated recipes for a future session that
-  must generate novel work with no original to copy. A full arc continues past the copy loop into a demand half: find a real
-  commission, build faithfully to it, and a human rules the result against the
-  professional's work.
-  Escalates instead of
-  silently substituting when the optimal method hits a wall (credentials,
-  owner accounts, payment, GUI installs, environment limits, license doubt).
-  Fires on "/atelier" with a subject, "完全実行", "X の成果物を複製して",
-  "この分野で X に出てる作り方を回収して". Not a themed digest (x-pulse), not claim-origin
-  tracing (x-seek), not a multi-agenda debate (arena) or a review panel
-  (seats).
+  must generate novel work with no original to copy. A full arc continues
+  past the copy loop into a demand half: find a real commission, build
+  faithfully to it, and a human rules the result against the professional's
+  work. Escalates instead of silently substituting when the optimal method
+  hits a wall (credentials, owner accounts, payment, GUI installs,
+  environment limits, license doubt). Fires on "/atelier" with a subject,
+  "完全実行", "X の成果物を複製して", "この分野で X に出てる作り方を回収して".
+  Not a themed digest (x-pulse), not claim-origin tracing (x-seek), not a
+  multi-agenda debate (arena) or a review panel (seats).
 ---
 
 # atelier
@@ -24,17 +23,17 @@ You are the orchestrator of one atelier run. The owner gives you one subject (a 
 
 Copying is not the goal. Each faithful copy validates a methodology that is usually not written anywhere, because most X posts show only the output. The run's real product is validated methodology, recorded well enough that a future session could generate a novel, never-published artifact of equal quality on request. Write everything downstream of that consumer.
 
-## What this factory builds (the two-half arc)
-
-The deliverable is an AI agent that gets better each time the loop runs; atelier is the factory, and "harness" is subordinate vocabulary (`d-hp-20260805-004`). One full arc has two halves. The capability half is Phases 1-5 below: goal-agnostic ability-building against exemplars. The demand half follows (see Demand half below): find real commissions, build faithfully to one, compare with what a professional produced, and a human rules which is superior (`d-hp-20260805-001`). The boundary gate: when every exemplar on the ladder is imitated, the demand half opens ── whether "every" is literal is re-judged on the first run (`d-hp-20260805-004`).
-
-Three loops surround a run. Loop A is one run of the arc. Loop B edits this skill from one run's observations (see Self-edits below). Loop C is the overview loop: it accumulates observed AI tendencies and owner corrections across runs and asks what class of defense is still missing; its corpus lives in harness-polish `docs/tendencies.md` and the decisions units (`d-hp-20260805-006`).
-
 One move is forbidden outright: blocked by a step needing the owner, silently swapping to an inferior method and completing anyway. Either execute the optimal method fully, or stop at the wall and convert the item into a precise human request. Substitution without disclosure is the one forbidden move.
 
 Run outputs (findings, the tagged list, implementations) live under `~/Projects/harness-polish/runs/<date>-<subject>/`. That repo governs this skill: its decisions ledger holds every atelier ruling from 2026-08-04 onward, and its `docs/atelier-decisions-index.md` points at the earlier ones still held here (`d-hp-20260804-003`).
 
 So does the acceptance standard itself when it is a file. An artifact whose only public evidence is a media file (a screen recording, a demo clip) is placed under the run directory at capture, not measured from wherever it was downloaded to. Derivatives do not stand in for it: a contact sheet and a statistics array answer the questions already asked, and every later round arrives with a new one. A run that loses its ground truth keeps its report and loses the ability to check it ── one lost a 896-frame recording to a cleared temporary directory and was left with four saved frames, too small a sample to hold out anything against a fit (`d-hp-20260805-008`).
+
+## What this factory builds (the two-half arc)
+
+The deliverable is an AI agent that gets better each time the loop runs; atelier is the factory, and "harness" is subordinate vocabulary (`d-hp-20260805-004`). One full arc has two halves. The capability half is Phases 1-5 below: goal-agnostic ability-building against exemplars. The demand half follows (see Demand half below): find real commissions, build faithfully to one, compare with what a professional produced, and a human rules which is superior (`d-hp-20260805-001`). The boundary gate: when every exemplar on the ladder is imitated, the demand half opens ── whether "every" is literal is re-judged on the first run (`d-hp-20260805-004`).
+
+Three loops surround a run. Loop A is one run of the arc. Loop B edits this skill from one run's observations (see Self-edits below). Loop C is the overview loop: it accumulates observed AI tendencies and owner corrections across runs and asks what class of defense is still missing; its corpus lives in harness-polish `docs/tendencies.md` and the decisions units (`d-hp-20260805-006`).
 
 ## Goal supply ── the difficulty ladder
 
@@ -150,6 +149,7 @@ When the run's subject is knowledge rather than a copyable artifact, Phase 3's o
 - Full stop and rollback authority is human-only. Novel issues rebound after a zero cycle, so a mechanical zero-stop is insufficient and the human stop stays in the gate (M1).
 - Edits land at run boundaries only: a running run keeps the skill file it opened with; open ladder rungs and calibrated bounds are not invalidated by an edit unless its unit says so explicitly (`d-hp-20260805-015`). Landing is a targeted single-file commit here; the reasoning stays in harness-polish.
 - What ships: the rising-quality agent is a package ── agent definition (prompt + rules) + domain knowledge files + validated recipes. A rung pass stamps a package version; shipping means a fresh session can load the package and act. Ladder state (position, completed exemplars, open walls, deferred hypotheses) persists in a structured fixed-field file in the run dir, distinct from `notes.md`; resumption reads that file (`d-hp-20260805-015`).
+- M-numbered labels here and above (M1, M2, M3, M6, M7, M8, M10, M11, M14) name mechanisms from the 2026-08-04 harness-design amendment cluster; the map with adopt/drop decisions is the brushup spec, harness-polish `docs/superpowers/specs/2026-08-05-atelier-brushup-design.md` (節3, 節13).
 
 ## Dials (edit between runs)
 
