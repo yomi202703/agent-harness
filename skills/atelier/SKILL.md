@@ -32,13 +32,14 @@ Run outputs (findings, the tagged list, implementations) live under `~/Projects/
 - No fixed vein count. Start around 12-15 and keep adding veins until two consecutive new veins return mostly material you already have. A run that stops at a round number is not a sweep.
 - Search X through grok's native X search.
 - Window: last 7 days; widen to 30 if the subject is sparse. Note the window actually used in the report.
-- Each worker returns verbatim evidence per finding: post URL, author handle, date, what the output demonstrably shows, any method the author states, outbound links (repo, article, thread). Never invent a post, URL, handle, or timestamp: if the worker did not see it in a search result, it does not exist. "Nothing found on this vein" is a valid and useful return.
+- Each worker returns verbatim evidence per finding: post URL, author handle, author follower count, date, what the output demonstrably shows, any method the author states, outbound links (repo, article, thread). Never invent a post, URL, handle, or timestamp: if the worker did not see it in a search result, it does not exist. "Nothing found on this vein" is a valid and useful return.
 - Output-only posts (demo video or screenshot, no method) are first-class evidence, not noise. Flag every finding's method as `stated` or `to-infer`.
 - One upstream hop: if a post links a repo or article, fetch that one hop; never more.
 - A dead worker is a hole in coverage: relaunch the vein under a fresh label; if it dies again, report the hole. Never silently shrink the sweep.
 
 ## Phase 2 ── method reconstruction
 
+- Follower floor: before clustering, drop findings whose author has fewer than 3000 followers. Below the floor, genuinely unknown but real practitioners are rare and upstream-copying accounts dominate; real work re-enters through the door that stays open, an above-floor post referencing the same artifact (that is what the upstream hop is for). Workers never pre-filter ── they record the count, the orchestrator drops at this step. The report carries one audit line per run: how many findings the floor dropped and their handles, so the height stays tunable.
 - Cluster the findings into methodologies (a repeatable way of producing this class of artifact), not into topics.
 - For `stated` methods, keep the author's claim separate from what the evidence shows.
 - For `to-infer` findings, reverse-engineer a method hypothesis from the output and mark it HYPOTHESIS. A hypothesis that later survives Phase 4 becomes know-how that exists nowhere in public.
@@ -91,8 +92,68 @@ The report contains:
 
 ## Dials (edit between runs)
 
-The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, append to Run notes what you observed and what should change.
+The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, append to Run notes what you observed and what should change.
 
 ## Run notes
 
 (append per run: date, subject, window, vein count at dry-out, what worked, what to change)
+
+### 2026-08-04 ── AI-assisted web design ── retrofit run
+
+Window 2026-07-27 → 2026-08-03. Ten veins, NOT dried out: the run stopped at a
+round number and the dry-out test was never applied, so every count it reports
+is a floor. The sweep and three copies were produced before this skill existed;
+the owner ruled that the material be brought into conformance rather than
+re-swept, so Phases 1-3 were reconstructed from what already existed and Phases
+4-5 were run properly. Full departure list in the run's `deviations.md`.
+
+What worked, and should become rules:
+
+- Probing the artifact's shipped bytes BEFORE tagging changed a disposition.
+  A bundle probe found `GLTFLoader` in the Lacoste game, which nothing in the
+  corpus reported, and split one list row into an executable runtime half and an
+  escalating asset half. Phase 3 should say: when the artifact is a live page,
+  read its shipped assets before assigning tags. Attribution from a reaction post
+  is not evidence about a stack; the bytes are.
+- Implementer ≠ verifier earned its cost immediately. The first verifier returned
+  21 observable diffs on a build its implementer considered finished, and the
+  second run on a different artifact returned 16 more. Neither list was
+  reachable by self-review, and the failure mode is not carelessness ── an
+  implementer measures what it chose to measure.
+- Telling the verifier to measure rather than assert. Both verifiers returned
+  paired numbers (original vs copy, with the sampling method stated) instead of
+  adjectives, which made every finding directly actionable and made two of them
+  refutable. Put this in the verifier brief as a requirement, and require a
+  "checked and found correct" section: a report that only lists defects cannot
+  be distinguished from one that stopped looking.
+
+What to change:
+
+- The vein prompt must ask for the post date, and must ask each worker to flag
+  its own finding `stated` or `to-infer`. Both were missing, so dates were
+  recoverable only by decoding status IDs, and the flags were assigned
+  retroactively by a pass with less context than the capture had.
+- The vein prompt must never hand workers a fill-in phrase. Ten workers sharing
+  one prompt returned the same verbatim string and it was read as ten
+  researchers converging. A recurring phrase across workers who shared a prompt
+  is evidence about the prompt, never about the world.
+- Phase 3's tag vocabulary is missing `asset-rights`: the reproduction would have
+  to redistribute the original author's own creative work (illustrations,
+  photographs, brand marks) to reach zero diff, though every tool is free and
+  local. `license-conditional` covers a tool's terms, not an artifact's content.
+  This run hit it twice ── a gacha item's illustrations, and the album covers and
+  photographic turntable in the vinyl copy, which the verifier ranked as the
+  single largest visible difference. It also names, retroactively, why the
+  Lacoste copy dropped the crocodile and the wordmark, a decision made by
+  instinct and recorded nowhere. Proposed disposition GRAY: the honest options
+  (placeholder assets with a declared diff, or the owner supplying rights) are
+  the owner's call. Awaiting an owner ruling; fold it in when it lands.
+- Verifying an animated or WebGL artifact needs the capture cost measured first.
+  Under software WebGL a screenshot took ~2.4s to compose, so timed captures
+  landed on the wrong screen entirely. Both verifier briefs had to warn about it.
+- The target-confirmation gate fired for the first time. Its verdict, and the
+  fact that one of its three questions went unanswered, is recorded as selection
+  precedent 1 of the 2-3 that the retirement trigger counts
+  (`d-ah-20260804-006`). Worth noting for whoever retires this gate: three
+  confirmations and zero swaps would retire it without ever having tested the
+  taste model.
