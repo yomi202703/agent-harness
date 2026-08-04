@@ -36,6 +36,13 @@ Run outputs (findings, the tagged list, implementations) live under `~/Projects/
 
 So does the acceptance standard itself when it is a file. An artifact whose only public evidence is a media file (a screen recording, a demo clip) is placed under the run directory at capture, not measured from wherever it was downloaded to. Derivatives do not stand in for it: a contact sheet and a statistics array answer the questions already asked, and every later round arrives with a new one. A run that loses its ground truth keeps its report and loses the ability to check it ── one lost a 896-frame recording to a cleared temporary directory and was left with four saved frames, too small a sample to hold out anything against a fit (`d-hp-20260805-008`).
 
+## Goal supply ── the difficulty ladder
+
+- Goals are not given; they are discovered demand. The demand-discovery phase's product is the goal, and the defense against wrong-goal is exactly two layers: sourcing goals from discovered demand, and the terminal human gate (`d-hp-20260805-001`).
+- AI empirically picks easy goals, so selection is not free: order the goals by difficulty and open exactly one ── the next-harder ── when the current one passes. The ladder governs the capability half too: exemplars are imitated in ascending AI-build difficulty (`d-hp-20260805-002`).
+- Pass has two stages. Per artifact: the verifier's zero-observable-diff (the existing Phase 4 completion condition). Terminally: a human compares the agent's artifact with the professional's for the same commission and rules which is superior. The verdict is the pass/fail; "comparable" is only its precondition (`d-hp-20260805-001`).
+- Difficulty is scored on the grader side ── self-scoring is gameable by the same easy-goal bias, and it rides the proposal/credit separation. The first run's ordering is a provisional worker ordering, and that is fine: the ranked list itself is completion-condition design that denies the agent room to slack; a grader re-scores the ladder when it stands (`d-hp-20260805-011`).
+
 ## Phase 1 ── X sweep (breadth is non-negotiable)
 
 - Spawn grok CLI workers, model `grok-4.5`, reasoning effort `high` (grok rejects higher). One worker = one vein = one independent search angle.
