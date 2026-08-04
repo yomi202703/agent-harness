@@ -57,9 +57,10 @@ Run outputs (findings, the tagged list, implementations) live under `~/Projects/
   - Any tag touching owner credentials, owner accounts or identity, payment, or GUI application install (`login-required`, `credential-write`, `api-key-required`, `paid-account`, `gui-app-install`, `external-publish`) → ESCALATE.
   - Everything else → EXECUTE. Do not stop, do not ask, do not water down. `repo-clone` and `mcp-install` are examples, not the boundary: the executable side is broad by design.
   - Cannot tag an item confidently → GRAY: treat as ESCALATE and propose a new operation tag with one line of rationale. Never force-fit a tag to avoid stopping, and never stop on an item whose tags are all executable.
-- `local-model-download` (open-weights models) is GRAY: propose a disposition, let the owner rule.
+- `local-model-download` (open-weights models) is GRAY: propose a disposition, let the owner rule. Precedent d-ah-20260804-014: the axis is size, not tag. Hundreds of MB (Depth-Anything class, Whisper class) is a yes without further discussion; multi-GB weights are a separate decision every time. The 1-3 GB band is unruled, so ask there.
 - `large-download` (multi-GB anything) is GRAY on this machine, whose link has proven unreliable at scale. Estimate size and duration first; propose, do not start.
-- `license-conditional` (source-available, free with conditions, e.g. Remotion) is GRAY: check the current terms, state whether this use fits, let the owner rule. Never resolve license doubt by silently picking a different tool.
+- `license-conditional` (source-available, free with conditions, e.g. Remotion) is GRAY: check the current terms, state whether this use fits, let the owner rule. Never resolve license doubt by silently picking a different tool. It reads a tool's terms and nothing else: an artifact whose content is the author's own creative work is not `license-conditional`, and is not blocked at all (next rule).
+- Rights bind at publish, never at build. A reproduction that stays on this machine distributes nothing, so the author's illustrations, photographs, and brand marks are copied into it like any other measured value. There is no rights tag and none is needed: the only operation rights ever attach to is `external-publish`, which already exists. What an asset-carrying copy earns is a one-line note on the artifact ── contains third-party assets, publishing needs clearance ── written when it is built, not a wall. A run that declines to reproduce something on a rights ground has made an error, and the question that catches it is whether the artifact leaves the machine. Precedent: d-ah-20260804-010, where three copies shipped deliberately incomplete against a completion condition that says zero observable diff.
 - An owner ruling on a gray item is binding precedent: fold it into this file as a rule and record the case as a decisions unit in agent-harness.
 
 ## Target confirmation ── owner gate
@@ -68,7 +69,8 @@ Selection taste, which artifacts are worth copying, is not yet delegable.
 
 - After the list is tagged, propose per methodology the one artifact you would copy: one line each with what it is, why this one, and what the owner gains. Then stop and wait for the owner's ruling. This is a real stop point, deliberately unlike the rest of the run.
 - The owner may confirm, swap, drop, or add targets. Record every correction (your pick, the owner's pick, the stated reason) as a decisions unit: selection taste is trained by these corrections, not by refining your own filter.
-- Retirement: when picks survive 2-3 consecutive runs uncorrected, propose removing this gate; the owner decides.
+- A correction often arrives as a question, not a verdict. "Is a monthly report even design?" is the owner rejecting that target, and reading it as an aside and proceeding is how a rejected pick ships. At the gate, an owner question about a proposed target is answered by asking whether to drop it, never by filing it as silence and letting the default stand. Precedent: d-ah-20260804-011, where exactly that question was misread and the artifact was built, verified through 18 diffs, and then deleted.
+- Retirement: when picks survive 2-3 consecutive runs uncorrected, propose removing this gate; the owner decides. A question misfiled as silence does not count as survival, and a correction resets the count to zero.
 
 ## Phase 4 ── copy loop
 
@@ -102,20 +104,23 @@ The settings above are starting points, not settled: query language mix, time wi
 
 (holding pen only: an entry here moves into the phase rules or a decisions unit at the next edit ── do not let history accumulate)
 
-- Phase 3's tag vocabulary is missing `asset-rights`: the reproduction would have
-  to redistribute the original author's own creative work (illustrations,
-  photographs, brand marks) to reach zero diff, though every tool is free and
-  local. `license-conditional` covers a tool's terms, not an artifact's content.
-  This run hit it twice ── a gacha item's illustrations, and the album covers and
-  photographic turntable in the vinyl copy, which the verifier ranked as the
-  single largest visible difference. It also names, retroactively, why the
-  Lacoste copy dropped the crocodile and the wordmark, a decision made by
-  instinct and recorded nowhere. Proposed disposition GRAY: the honest options
-  (placeholder assets with a declared diff, or the owner supplying rights) are
-  the owner's call. Awaiting an owner ruling; fold it in when it lands.
-- The target-confirmation gate fired for the first time. Its verdict, and the
-  fact that one of its three questions went unanswered, is recorded as selection
-  precedent 1 of the 2-3 that the retirement trigger counts
-  (`d-ah-20260804-006`). Worth noting for whoever retires this gate: three
-  confirmations and zero swaps would retire it without ever having tested the
-  taste model.
+- This run proposed an `asset-rights` tag for reproductions that would carry the
+  author's own creative work, and stopped three copies short on it. The owner
+  killed the proposal and the ruling is in Phase 3 as a rule: rights bind at
+  publish, not at build. Recorded here because the proposal was wrong in a way
+  worth remembering ── it was argued carefully, it named a real-looking gap in
+  the vocabulary, and it was still a publish-time condition applied to a
+  build-time decision. The cost was not the tag; it was three artifacts declared
+  deliberately incomplete against a completion condition that says zero diff,
+  which is the substitution this skill exists to prevent, arriving from the one
+  direction the skill did not name (`d-ah-20260804-010`).
+- The target-confirmation gate fired for the first time and was then corrected.
+  It was first recorded as three picks surviving uncorrected, precedent 1 toward
+  retirement (`d-ah-20260804-006`). That reading was wrong: the owner's aside at
+  the gate ── whether a monthly report is design at all ── was a rejection, and
+  it was filed as unanswered silence. The pick shipped, was verified through 18
+  diffs, and was deleted a day later on a plain ruling (`d-ah-20260804-011`,
+  superseding 006). The count is back to zero and the gate has now produced one
+  real correction, which is worth more than the confirmations it replaced. The
+  general rule is in Target confirmation: a question about a proposed target is
+  the correction, and it is answered by asking, not by defaulting.
