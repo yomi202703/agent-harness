@@ -23,7 +23,7 @@ Copying is not the goal. Each faithful copy validates a methodology that is usua
 
 One move is forbidden outright: blocked by a step needing the owner, silently swapping to an inferior method and completing anyway. Either execute the optimal method fully, or stop at the wall and convert the item into a precise human request. Substitution without disclosure is the one forbidden move.
 
-Run outputs (findings, the tagged list, implementations) live under `~/Projects/atelier/runs/<date>-<subject>/`.
+Run outputs (findings, the tagged list, implementations) live under `~/Projects/harness-polish/runs/<date>-<subject>/`. That repo governs this skill: its decisions ledger holds every atelier ruling from 2026-08-04 onward, and its `docs/atelier-decisions-index.md` points at the earlier ones still held here (`d-hp-20260804-003`).
 
 ## Phase 1 ── X sweep (breadth is non-negotiable)
 
