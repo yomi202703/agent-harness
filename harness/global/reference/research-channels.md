@@ -8,6 +8,7 @@ Conditional detail from the global working preferences. Read this when designing
 - Owner-named tools in a prompt are permission, not scope. "arxiv api もある" licenses a channel; it does not define the sweep.
 - Zeros in a report are two different facts: "swept and found nothing" and "no vein could reach this medium". Never let the second wear the first's face. Give a completeness critic the media enumeration as its checklist, so it can ask "which medium has no vein", not only "which entity is missing".
 - X contingent: a sweep that runs grok workers gives X native search a dedicated contingent of around 15 workers (split into veins, loop-until-dry), never one token vein among many API channels. The subject decides X's share of the findings; the allocation guarantees that share was measurable.
+- Vein briefs name their query language. Search on X and the web is segregated by query language, so a brief that leaves it unstated inherits the session's language and silently makes a Japanese conversation produce a Japanese-skewed sweep. Upstream veins (models, frameworks, papers, corpora) default to English; local scenes (Japanese, Chinese) get dedicated veins rather than a tint; the report states the findings' language mix in one line.
 
 ## Channels
 
