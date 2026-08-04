@@ -11,15 +11,15 @@ Conditional detail from the global working preferences. Read this when designing
 
 ## Channels
 
-Per channel: how to reach it, auth, and where the working code lives. The script layers stay inside their skills; a shared global API layer is frozen until atelier proves out (d-ah-20260804-001).
+Per channel: how to reach it and what auth it needs.
 
-- X: grok CLI workers (`grok-4.5`, reasoning effort `high`; grok rejects higher) using grok's native X search. Orchestration precedents: `skills/atelier` (X-only sweep shape), `skills/x-pulse` and `skills/x-seek` (grok-facing surfaces).
-- arXiv: `http://export.arxiv.org/api/query` (Atom XML), plain curl, no auth. Deep layer in `skills/arxiv`: triage plus attention annotation (Semantic Scholar batch citations, `S2_API_KEY` from the owner's `~/.zshenv`; Hugging Face daily_papers; OpenReview venue metadata by exact title, metadata only by owner ruling). OpenAlex is rejected by owner ruling and is never the fallback.
-- GitHub: `api.github.com` REST (`/search/repositories`, `/repos/.../releases`, `/repos/.../commits?since=`), GraphQL for fork lineage; the `gh` CLI is authenticated on this machine. Measured limits, the 1000-result saturation of broad queries, and the advisory metadata gate live in `skills/gh-seek/reference/api-facts.md`. Before adopting or cloning a discovered repo, run gh-seek's three-tier screen (`skills/gh-seek/reference/screen.md`). Discovery skills: gh-seek (capability search), gh-pulse (trending feed).
-- Hacker News: shared client `skills/hn-pulse/scripts/hnapi.py` (gh-pulse imports it for badges); sweep, floor, and watermark logic in `hnfetch.py` beside it.
-- Hugging Face Hub: model discovery instruments in `skills/hf/scripts`; measured facts in `skills/hf/reference/api-facts.md`.
-- Web at large: WebSearch/WebFetch on the claude side; grok workers also web-search when their brief says so. Japanese sources (Qiita, Zenn, note, hatena, company tech blogs) have no dedicated layer: reach them by web search or a dedicated grok vein.
-- Reddit: no dedicated layer; a grok or web vein.
+- X: grok CLI workers (`grok-4.5`, reasoning effort `high`; grok rejects higher) using grok's native X search.
+- arXiv: `http://export.arxiv.org/api/query` (Atom XML), plain curl, no auth. Semantic Scholar citation lookups take `S2_API_KEY` from the owner's `~/.zshenv` as the x-api-key header.
+- GitHub: `api.github.com` REST (`/search/repositories`, `/repos/.../releases`, `/repos/.../commits?since=`) and GraphQL; the `gh` CLI is authenticated on this machine. Broad search queries saturate at 1000 results, so partition by date when coverage matters.
+- Hacker News: `hn.algolia.com/api/v1/search` for search, `hacker-news.firebaseio.com` for items; no auth.
+- Hugging Face Hub: `huggingface.co/api/models` and related Hub endpoints; no auth for public models.
+- Web at large: WebSearch/WebFetch on the claude side; grok workers also web-search when their brief says so. Japanese sources (Qiita, Zenn, note, hatena, company tech blogs): web search or a dedicated grok vein.
+- Reddit: a grok or web vein.
 
 ## Media with no channel
 
