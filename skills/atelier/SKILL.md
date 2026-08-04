@@ -154,27 +154,12 @@ When the run's subject is knowledge rather than a copyable artifact, Phase 3's o
 
 The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, record what you observed and what should change in the run directory's `notes.md`, and fold what survives into the rules above at the next edit; this file carries rules, not history.
 
+Standing Dials entries:
+
+- Re-search rounds bound: 2 per failed item (placeholder ── calibrate on the first run; `d-hp-20260805-001`).
+- Prune on model upgrade: at every model update, re-test each scaffolding rule in this file for whether it still earns its keep; only security and blast-radius controls stay unconditionally. The prune runs through the self-edit path ── it is an edit like any other (M8).
+- JP vein floor observation: v10 dropped 16 of 21 JP findings ── before moving the follower floor for JP veins, one dedicated look; do not move it yet.
+
 ## Run notes
 
 (holding pen only: an entry here moves into the phase rules or a decisions unit at the next edit ── do not let history accumulate)
-
-- This run proposed an `asset-rights` tag for reproductions that would carry the
-  author's own creative work, and stopped three copies short on it. The owner
-  killed the proposal and the ruling is in Phase 3 as a rule: rights bind at
-  publish, not at build. Recorded here because the proposal was wrong in a way
-  worth remembering ── it was argued carefully, it named a real-looking gap in
-  the vocabulary, and it was still a publish-time condition applied to a
-  build-time decision. The cost was not the tag; it was three artifacts declared
-  deliberately incomplete against a completion condition that says zero diff,
-  which is the substitution this skill exists to prevent, arriving from the one
-  direction the skill did not name (`d-ah-20260804-010`).
-- The target-confirmation gate fired for the first time and was then corrected.
-  It was first recorded as three picks surviving uncorrected, precedent 1 toward
-  retirement (`d-ah-20260804-006`). That reading was wrong: the owner's aside at
-  the gate ── whether a monthly report is design at all ── was a rejection, and
-  it was filed as unanswered silence. The pick shipped, was verified through 18
-  diffs, and was deleted a day later on a plain ruling (`d-ah-20260804-011`,
-  superseding 006). The count is back to zero and the gate has now produced one
-  real correction, which is worth more than the confirmations it replaced. The
-  general rule is in Target confirmation: a question about a proposed target is
-  the correction, and it is answered by asking, not by defaulting.
