@@ -70,4 +70,5 @@ All under agent-harness `harness/global/reference/`:
 - Handoff pickup, when handed a bare path to a dir containing `foundation.md`: `handoff-pickup.md`.
 - Maintenance-skill dispatch (rika-chan): `maintenance-dispatch.md`.
 - Writing prompts for LLM executors (judge, extract, classify): `llm-executor-prompts.md`.
+- Designing a research sweep (media and vein selection, worker allocation, what the fleet can reach): `research-channels.md`.
 - Parallel sessions editing `~/.claude` as one shared tree: `parallel-claude-sessions.md`.
