@@ -116,6 +116,15 @@ The report contains:
 - Recipes, one per validated methodology, written for the future generation session that will have no original to copy: preconditions as operation tags, steps, what done looks like, failure notes from the loop, and which parts were HYPOTHESIS before this run validated them.
 - Run observations: written to the run directory's `notes.md` (what worked, what to change), never appended to this file.
 
+## Demand half (after the boundary gate)
+
+When the boundary gate opens (every exemplar imitated ── literalness per the first run), the arc continues:
+
+- Commission search: find real commissions and professional deliverables (for web design: real 案件, large-agency work) with grok, and set one as the target.
+- Faithful build: build to the commission as found ── the brief discovered, not a paraphrase preferred. The Phase 4 rules (implementer/verifier separation, zero-observable-diff against what the brief fixes, walls escalate) carry over.
+- Unknowns ── how to obtain the professional's artifact, the full brief, rights questions ── are not preconditions and never block the half from opening. The standing default: when in doubt, re-search, X first (`d-hp-20260805-014`). Persistent failure is caught by the falsifier that the terminal comparison never becomes possible, not by a gate in front.
+- Terminal: hand the human a rendered, eye-judgeable comparison ── the professional's artifact and the agent's ── and the human rules which is superior. That verdict ends the arc. Submissions asking for judgment are never text or code (`d-hp-20260805-013`, `d-hp-20260805-001`).
+
 ## Dials (edit between runs)
 
 The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, record what you observed and what should change in the run directory's `notes.md`, and fold what survives into the rules above at the next edit; this file carries rules, not history.
