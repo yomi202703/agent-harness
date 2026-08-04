@@ -33,8 +33,9 @@ Run outputs (findings, the tagged list, implementations) live under `~/Projects/
 - No fixed vein count. Start around 12-15 and keep adding veins until two consecutive new veins return mostly material you already have. A run that stops at a round number is not a sweep.
 - Search X through grok's native X search.
 - Window: last 7 days; widen to 30 if the subject is sparse. Note the window actually used in the report.
-- Each worker returns verbatim evidence per finding: post URL, author handle, author follower count, date, what the output demonstrably shows, any method the author states, outbound links (repo, article, thread). Never invent a post, URL, handle, or timestamp: if the worker did not see it in a search result, it does not exist. "Nothing found on this vein" is a valid and useful return.
-- Output-only posts (demo video or screenshot, no method) are first-class evidence, not noise. Flag every finding's method as `stated` or `to-infer`.
+- Each worker returns verbatim evidence per finding: post URL, author handle, author follower count, date, what the output demonstrably shows, any method the author states, outbound links (repo, article, thread). Never invent a post, URL, handle, or timestamp: if the worker did not see it in a search result, it does not exist. "Nothing found on this vein" is a valid and useful return. The vein prompt asks for every field by name: a field not asked for comes back missing, and is unrecoverable after the sweep.
+- Output-only posts (demo video or screenshot, no method) are first-class evidence, not noise. Flag every finding's method as `stated` or `to-infer`; the worker assigns the flag itself at capture, because any later pass has less context than the sweep had.
+- Never hand workers a shared fill-in phrase; each worker states its findings in its own words. A phrase recurring across workers who shared a prompt is evidence about the prompt, never about the world.
 - One upstream hop: if a post links a repo or article, fetch that one hop; never more.
 - A dead worker is a hole in coverage: relaunch the vein under a fresh label; if it dies again, report the hole. Never silently shrink the sweep.
 
@@ -51,6 +52,7 @@ Run outputs (findings, the tagged list, implementations) live under `~/Projects/
 
 - One list item = one concrete X-published artifact + the methodology behind it (validated or HYPOTHESIS) + the evidence links.
 - Tag each item with the operations its reproduction would require, never its subject matter. Subjects are infinite; operations are a small vocabulary. Working vocabulary, extended when reality demands: `repo-clone`, `cli-install`, `mcp-install`, `package-install`, `local-build`, `local-server`, `dataset-download`, `local-model-download`, `large-download`, `license-conditional`, `login-required`, `credential-write`, `api-key-required`, `paid-account`, `gui-app-install`, `external-publish`.
+- When the artifact is a live page, read its shipped assets before assigning tags ── a bundle probe, not a reaction post's attribution, is evidence about the stack.
 - Decide each item's disposition from its tags, mechanically:
   - Any tag touching owner credentials, owner accounts or identity, payment, or GUI application install (`login-required`, `credential-write`, `api-key-required`, `paid-account`, `gui-app-install`, `external-publish`) → ESCALATE.
   - Everything else → EXECUTE. Do not stop, do not ask, do not water down. `repo-clone` and `mcp-install` are examples, not the boundary: the executable side is broad by design.
@@ -74,6 +76,7 @@ Selection taste, which artifacts are worth copying, is not yet delegable.
 - Completion condition, frozen before implementation starts and never moved by the implementer: the local artifact reproduces every observable aspect of the original (function, appearance, behavior) with zero diff a reviewer can point at from the public evidence.
 - The original is the acceptance standard only. Cloning its repo to read as reference is allowed; shipping its code as your implementation is not. Build with the Phase 2/3 methodology, or nothing gets validated.
 - Implementer and verifier are different agents. The verifier sees the public evidence and the local artifact, not the implementer's reasoning. Loop implement → verify → diff list → fix until the verifier returns zero observable diff, or a wall is hit.
+- The verifier brief demands paired measurements (original vs copy, sampling method stated) rather than adjectives, and a "checked and found correct" section: a report that only lists defects cannot be told from one that stopped looking. For animated or WebGL artifacts, measure the capture cost first ── a slow screenshot path lands timed captures on the wrong frame.
 - A wall is any of: an operation surfacing mid-implementation that maps to an ESCALATE tag, an environment limit (RAM, disk, network), a toolchain that fails to stand up, license doubt. At a wall, do not substitute. The item escalates with your proposed workaround attached as an option, and the owner chooses between fixing the environment and accepting the workaround. Building the workaround first and reporting it as the result is the exact failure this skill exists to kill, however good the workaround turns out.
 - Stack deviations are decided at list time, never discovered in the report. Executable-side tools in the original's stack (an npm package, a CLI) are installed and used, not avoided for convenience; avoiding one is a substitution under the wall rule. Escalate-side tools in the stack (GUI apps, logged-in SaaS) become named, precise install or setup requests to the owner, never a post-hoc list of tools whose absence narrowed the work.
 - ESCALATE and GRAY items: prepare up to the wall using only executable operations (clone what is public, read docs, write the exact resume procedure), then stop. The handover must make the owner's remaining share as small as it truly is.
@@ -89,55 +92,16 @@ The report contains:
 - Implemented artifacts: absolute paths, how to run them, the verifier's final judgment.
 - Non-implemented items: the blocking tag, prepared state, and a precise human request with resume steps.
 - Recipes, one per validated methodology, written for the future generation session that will have no original to copy: preconditions as operation tags, steps, what done looks like, failure notes from the loop, and which parts were HYPOTHESIS before this run validated them.
-- Run notes appended below.
+- Run observations: written to the run directory's `notes.md` (what worked, what to change), never appended to this file.
 
 ## Dials (edit between runs)
 
-The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, append to Run notes what you observed and what should change.
+The settings above are starting points, not settled: query language mix, time window, vein design and the dry-out rule, the follower floor's height, upstream hop depth, which finding fields earn their keep, how to avoid re-harvesting known posts across runs (judgment for now; add machinery only when repetition proves the need), and the operation-tag vocabulary. After every run, record what you observed and what should change in the run directory's `notes.md`, and fold what survives into the rules above at the next edit; this file carries rules, not history.
 
 ## Run notes
 
-(append per run: date, subject, window, vein count at dry-out, what worked, what to change)
+(holding pen only: an entry here moves into the phase rules or a decisions unit at the next edit ── do not let history accumulate)
 
-### 2026-08-04 ── AI-assisted web design ── retrofit run
-
-Window 2026-07-27 → 2026-08-03. Ten veins, NOT dried out: the run stopped at a
-round number and the dry-out test was never applied, so every count it reports
-is a floor. The sweep and three copies were produced before this skill existed;
-the owner ruled that the material be brought into conformance rather than
-re-swept, so Phases 1-3 were reconstructed from what already existed and Phases
-4-5 were run properly. Full departure list in the run's `deviations.md`.
-
-What worked, and should become rules:
-
-- Probing the artifact's shipped bytes BEFORE tagging changed a disposition.
-  A bundle probe found `GLTFLoader` in the Lacoste game, which nothing in the
-  corpus reported, and split one list row into an executable runtime half and an
-  escalating asset half. Phase 3 should say: when the artifact is a live page,
-  read its shipped assets before assigning tags. Attribution from a reaction post
-  is not evidence about a stack; the bytes are.
-- Implementer ≠ verifier earned its cost immediately. The first verifier returned
-  21 observable diffs on a build its implementer considered finished, and the
-  second run on a different artifact returned 16 more. Neither list was
-  reachable by self-review, and the failure mode is not carelessness ── an
-  implementer measures what it chose to measure.
-- Telling the verifier to measure rather than assert. Both verifiers returned
-  paired numbers (original vs copy, with the sampling method stated) instead of
-  adjectives, which made every finding directly actionable and made two of them
-  refutable. Put this in the verifier brief as a requirement, and require a
-  "checked and found correct" section: a report that only lists defects cannot
-  be distinguished from one that stopped looking.
-
-What to change:
-
-- The vein prompt must ask for the post date, and must ask each worker to flag
-  its own finding `stated` or `to-infer`. Both were missing, so dates were
-  recoverable only by decoding status IDs, and the flags were assigned
-  retroactively by a pass with less context than the capture had.
-- The vein prompt must never hand workers a fill-in phrase. Ten workers sharing
-  one prompt returned the same verbatim string and it was read as ten
-  researchers converging. A recurring phrase across workers who shared a prompt
-  is evidence about the prompt, never about the world.
 - Phase 3's tag vocabulary is missing `asset-rights`: the reproduction would have
   to redistribute the original author's own creative work (illustrations,
   photographs, brand marks) to reach zero diff, though every tool is free and
@@ -149,9 +113,6 @@ What to change:
   instinct and recorded nowhere. Proposed disposition GRAY: the honest options
   (placeholder assets with a declared diff, or the owner supplying rights) are
   the owner's call. Awaiting an owner ruling; fold it in when it lands.
-- Verifying an animated or WebGL artifact needs the capture cost measured first.
-  Under software WebGL a screenshot took ~2.4s to compose, so timed captures
-  landed on the wrong screen entirely. Both verifier briefs had to warn about it.
 - The target-confirmation gate fired for the first time. Its verdict, and the
   fact that one of its three questions went unanswered, is recorded as selection
   precedent 1 of the 2-3 that the retirement trigger counts
