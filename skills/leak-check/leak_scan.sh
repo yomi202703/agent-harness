@@ -699,9 +699,87 @@ def home_hits(line):
                 allow_homes[m.group(0)] += 1
                 continue
             yield m, name
-# 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える
-PLACEHOLDER_VAL = re.compile(r'(?i)(example|dummy|placeholder|changeme|redacted|sample|do-not-leak|POC|<[a-z_]|\{\{|xxxx|your[-_])')
+# 明らかに秘密でない placeholder 値(example/dummy/POC 等)は SECRET から除外し FP を抑える。
+# 2026-08-05 追加(key 側の widening で実際に当たった tracked 行と、held-out corpus の
+# 誤検出2件から。どちらも「key 名が引っ掛かった test fixture」で、正しく死ぬべき場所は
+# key の pattern ではなく placeholder 側だった):
+#   `replaced?[-_]` = `REPLACED_BY_INSTALLER` `replace-me` ── `changeme` と同じ class。
+#   `\$\{` `\{<語>:` = `${VAR}` `{env:VAR}` の補間参照。literal ではなく参照なので secret ではない。
+#   同じ字の連続 = `aaaaaaaa` `00000000`。既存の `xxxx` は `x` だけを見ていたので、
+#     文字を固定しない形へ一般化する。ただし「値全体が1文字の繰り返し」に限る:
+#     区切りから始まり区切りで終わることを要求する。最初の実装は値の内部の連なりも
+#     見ていて、`github_pat_11AAAAAAA0123...` の `AAAAAAA` を placeholder と誤読し、
+#     ab_detectors の fine-grained PAT cell を pass にしてしまった(実測して直した)。
+#     vendor prefix 付きの本物の token は内部に何連があっても撃たねばならない。
+#   `fake` `bogus` `not a real` `no such` = 値が「本物ではない」と語で自称している形。
+#     `test` は入れない ── 本物の資格情報が test アカウントに実在するため(`sk_test_` は撃つ)。
+# 注: 外側の group は非捕獲へ変えた。捕獲のままだと後から足す `\1` が外側を指してしまう。
+PLACEHOLDER_VAL = re.compile(
+    r'(?i)(?:example|dummy|placeholder|changeme|replaced?[-_]|redacted|sample|do-not-leak|POC'
+    r'|fake|bogus|not[-_ ]?a?[-_ ]?real|no[-_ ]?such'
+    r'|<[a-z_]|\{\{|\$\{|\{[a-z]+:|xxxx|your[-_]'
+    r'|(?:^|[\s"\'=:])([A-Za-z0-9])\1{5,}(?=["\'\s]|$))')
 SUPPRESS = 'leak-ok'   # この文字列を含む行は全カテゴリで除外(既知 FP の明示的抑制)
+
+# --- 代入の key 側(2026-08-05 に widen)---------------------------------------
+# `\b` だけでは `db_password` `SECRET_KEY` が取れない ── `_` は word 文字なので `_` と
+# 英字の間に `\b` が立たない。実測(6行の再現): JSON の credentials 相当4行と
+# `db_password=...` が素通りし、6件中1件しか捕まらなかった。
+# かといって前後に任意の英数字を許すと `tokenizer` `max_tokens` `subtoken` まで当たる。
+# 採ったのは境界つきの widening ── affix と認めるのは区切りが `_` `.` `-` の時だけ:
+#   当たる:     db_password / my_api_key / user-token / self.password / AUTH_TOKEN / SECRET_KEY
+#   当たらない: tokenizer / tokens / max_tokens / subtoken / token_count / secret_santa
+# suffix 側は prefix より危ない(`token_count` `password_hint` `tokens_used` は fleet の
+# code と AI 論文の abstract に大量にある)。だから suffix は資格情報を表す語の閉じた集合
+# だけに限る。prefix 側は任意の segment を許す ── `<なにか>_password` はどう名づけても
+# password だが、`token_<なにか>` は token の属性であることのほうが多い、という非対称。
+# 量化子は上限つき(segment 6 個・各 40 字)。上限の無い `(?:X+[_.-])*` は病的な行で
+# backtrack が伸びる形で、gate は全 commit の経路上にあるので刻んでおく。
+_KEY_TRIGGER = r'(?:api[_.-]?key|secret|token|password|passwd|authorization|bearer)'
+# suffix の閉じた集合。widening の根拠は「vendor が doc に書いている実在の変数名で、
+# trigger 語の後ろに来る語」だけ ── 一般に開かず、実例のある語だけを1つずつ足す。
+#   access    AWS_SECRET_ACCESS_KEY / aws_secret_access_key(AWS CLI・SDK reference)
+#   base      SECRET_KEY_BASE(Rails::Application#secret_key_base)
+#   fallbacks SECRET_KEY_FALLBACKS(Django settings reference)
+#   hash      MARIADB_ROOT_PASSWORD_HASH(mariadb image ── hash も秘匿対象)
+# この検出器は「全 suffix segment が集合に入っていること」を要求する(右境界が
+# 集合外の segment を許さない)。だから `access` `base` のような一般語を足しても
+# `TOKEN_ACCESS_LOG` `API_KEY_BASE_URL` は `log` `url` で落ちたままになる。
+# `_FILE` は入れない ── `POSTGRES_PASSWORD_FILE` 等は path であって秘密ではない
+# (postgres/mysql/mariadb/mongo の image doc がいずれも明記)。
+_KEY_SUFFIX = (r'(?:[_.-](?:key|secret|token|password|passwd|pass|pwd'
+               r'|access|base|fallbacks|hash)){0,4}')
+# camelCase の key(`clientSecret` `accessToken` `apiKey`)。JSON/JS/TS の設定はこの綴りで
+# 書くので、snake だけ通すと JS 側の credentials が丸ごと落ちる。区切りが `_` ではなく
+# 大文字なので、camel hump そのものを境界として認める。`Key` だけは単独で許すと
+# `primaryKey` `sortKey` を巻き込むため、資格情報を表す語が直前に来る時に限る。
+# 右境界は snake と共通なので `maxTokens` `accessTokenExpiry` はそこで落ちる。
+# 先頭は小文字始まりに限る(`(?-i:` で大小を固定)── PascalCase `MySecret` は取らない。
+# PascalCase は「trigger 語が最後の segment である時だけ」受ける。除外していた
+# `accessTokenExpiry` の class は trigger の後ろに非資格情報語が続く形なので、右境界が
+# それを落とす ── つまり大文字始まりを許してもあの class は戻ってこない。
+#   当たる:     ClientSecret / AccessToken / AccessTokenSecret / MySecret
+#   当たらない: AccessTokenExpiry / PasswordHash / TokenCount
+_KEY_CAMEL = (
+    r'(?-i:[a-z][a-z0-9]{0,38}(?:Secret|Token|Password|Passwd|Authorization|Bearer))'
+    r'|(?-i:(?:[A-Z][a-z0-9]{1,20}){1,4}(?:Secret|Token|Password|Passwd|Authorization|Bearer))'
+    r'|(?-i:[a-z0-9]{0,24}(?i:api|secret|private|access|auth|client|app)Key)'
+)
+_KEY = (
+    r'(?<![A-Za-z0-9_.])'                 # 左境界。`-` は許す(`--token=` `access-token`)
+    r'(?:[A-Za-z0-9]{1,40}[_.-]){0,6}'    # prefix segment(db_ / my_api_ / self.)
+    r'(?:' + _KEY_TRIGGER + r'|' + _KEY_CAMEL + r')' + _KEY_SUFFIX +
+    r'(?![A-Za-z0-9_.-])'                 # 右境界。`tokenizer` `token_count` はここで落ちる
+)
+# key と separator の間の閉じ引用符。JSON/TOML/quoted-YAML は `"key": value` と書くので、
+# ここを許さないと credentials.json が丸ごと素通りする。backtick は入れない ──
+# 散文の `` `token`: 説明 `` が当たるようになるだけで、backtick で括る記法は設定に無い。
+_KEY_SEP = r'\s*["\']?\s*[:=]\s*'
+# HTTP 認証ヘッダの資格情報。scheme 語のあとに空白で区切って credential が来る形は
+# 代入ではないので、代入検出器の widening では届かない(値 charset が scheme 語の
+# 6 文字で止まる)。別項として立てる。
+_CRED = r'[A-Za-z0-9._~+/=-]'
+
 SECRET = [
     # `\b` が要る: hyphen を許した瞬間 `risk-management-...` の `sk-` が当たる。
     ('sk- key', re.compile(r'\bsk-[A-Za-z0-9][A-Za-z0-9_-]{15,}')),
@@ -709,12 +787,198 @@ SECRET = [
     # fine-grained PAT は gh[pousr]_ の形ではない(`github_pat_`)ので別項が要る。
     ('gh fine-grained PAT', re.compile(r'\bgithub_pat_[A-Za-z0-9_]{20,}')),
     ('AWS key', re.compile(r'AKIA[0-9A-Z]{16}')),
-    ('PEM 秘密鍵', re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----')),
-    ('secret 代入', re.compile(r'(?i)\b(?:api[_-]?key|secret|token|password|passwd|authorization|bearer)\b\s*[:=]\s*["\'][^"\']{12,}["\']')),
+
+    # --- vendor prefix(2026-08-05 追加)---------------------------------------
+    # 方針: vendor が自分の doc で公開している prefix だけを固定し、長さは緩く取る。
+    # 長さを固定した検出器は vendor が伸ばした日に黙って死ぬ ── Slack は
+    # 「token 長はこれまで文書化してこなかった。255 文字まで想定せよ」と自分で書いている。
+    # 下の各項は tracked 2051 file / 719k 行で FP 0 件を実測してから入れた。
+    #
+    # Slack: prefix のみ文書化。長さ・alphabet は非公開(上記の通り vendor が明言)。
+    #   xoxa/xoxr/xoxo/xoxs は archive でしか読めない旧 token。xoxe. は rotation 系。
+    ('Slack token', re.compile(r'\b(?:xoxe\.)?(?:xox[abeoprs]|xapp|xwfp)-[A-Za-z0-9-]{10,}')),
+    # Stripe: prefix のみ文書化(sk_/pk_/rk_ の live/test、および sk_org_)。
+    #   alphabet も長さも Stripe は書いていないので、tail は緩い形でしか張れない。
+    ('Stripe key', re.compile(r'\b(?:sk|pk|rk)_(?:live|test|org)_[A-Za-z0-9]{16,}')),
+    # Google API key: 出典が弱い項。Google は形式を規定しておらず、根拠は doc に載る
+    #   example key 2 本(いずれも `AIza` 始まりの 39 字)だけ。規範ではないと承知で張る。
+    ('Google API key', re.compile(r'\bAIza[A-Za-z0-9_-]{30,}')),
+    # Twilio: Account SID / API Key SID。`^AC[0-9a-fA-F]{32}$` は Twilio 自身が
+    #   API schema で公開している regex。auth token 側は形式が非公開なので張れない
+    #   (schema 上も制約なしの string)── SID だけでは資格情報の片側しか見ていない。
+    ('Twilio SID', re.compile(r'\b(?:AC|SK)[0-9a-fA-F]{32}\b')),
+    # SendGrid: `SG.<api_key_id>.<secret>` の 3 segment だけが公開されている。
+    #   各 segment の alphabet と長さは非公開(出回っている「69 文字」は裏が取れない)。
+    ('SendGrid key', re.compile(r'\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}')),
+    # npm: prefix `npm_` と Base62 は公開。全長は非公開(178 bit + CRC32 6 字からの
+    #   逆算で 40 字になるが、それは算術であって文書ではない)ので下限だけ張る。
+    ('npm token', re.compile(r'\bnpm_[A-Za-z0-9]{30,}')),
+    # .npmrc の auth 行。`//<host>[/<path>]/:_authToken=<値>` が文書化された形で、
+    #   `_auth`(base64 の user:pass)と `_password` も同じ scope 記法を取る。
+    #   先頭が `_` なので上の代入 key(英数字始まり)では届かない。`__author__` を
+    #   巻き込まないよう語の右境界を張る。
+    ('npmrc auth 行', re.compile(
+        r'(?i)(?<![A-Za-z0-9_])_(?:authtoken|auth|password)(?![A-Za-z0-9_])\s*=\s*\S{8,}')),
+    # 接続文字列の userinfo。scheme は各 vendor の doc に載っている綴りだけ:
+    #   postgresql/postgres(PostgreSQL が両方明記)・mysql/mysqlx(+srv は mysqlx のみ)
+    #   redis/rediss・mongodb/mongodb+srv・amqp/amqps。
+    #   userinfo の文法は RFC 3986 の `user[:password]@`。`${VAR}` 展開は PLACEHOLDER_VAL 側で落ちる。
+    ('接続文字列の password', re.compile(
+        r'(?i)\b(?:postgresql|postgres|mysqlx?|rediss?|mongodb|amqps?)(?:\+srv)?'
+        r'://[^\s:@/]{0,64}:[^\s:@/]{1,128}@')),
+    # .netrc の password 行。netrc の token は改行でも区切れるので、実ファイルでは
+    #   `password <値>` が単独行で立つ。行頭から `password` で始まる行だけを取る ──
+    #   前に何か置ける緩い形は散文の "shell without password prompt" 等に当たり、
+    #   実測で tracked 4 行を撃った(だからその形は採らなかった)。
+    ('netrc password 行', re.compile(r'(?i)^\s*password\s+\S{6,}\s*$')),
+    # Set-Cookie の session token。cookie 名は問わず、値が 16 字以上の credential 形の時だけ。
+    ('Set-Cookie session', re.compile(
+        r'(?i)\bset-cookie\s*:\s*[A-Za-z0-9_.-]{1,40}=[A-Za-z0-9._~+/-]{16,}')),
+    # command line の資格情報 flag。curl は `-u/--user <user:password>`、
+    #   docker は `login ... -p/--password`。値が `$VAR` 参照で始まる形は除く(literal でない)。
+    ('curl -u 資格情報', re.compile(
+        r'(?i)\bcurl\b[^\n]{0,200}?\s-{1,2}(?:user|u)[=\s]+["\']?'
+        r'[^\s:"\']{1,64}:[^\s"\'$][^\s"\']{2,127}')),
+    ('docker login -p', re.compile(
+        r'(?i)\bdocker\b[^\n]{0,120}?\blogin\b[^\n]{0,200}?\s-{1,2}(?:password|p)[=\s]+'
+        r'["\']?[^\s"\'$]\S{2,}')),
+    # PEM/armor の header。旧実装 `(?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----` は
+    # PGP の分岐が構造的に死んでいた ── OpenPGP の armor header は語が2つ多い
+    # (`BEGIN PGP PRIVATE KEY BLOCK`)ので、`PRIVATE KEY` の直後が dash にならない。
+    # ここに header をそのまま書くと自分の検出器に当たるため dash は省いて記す。
+    # label を列挙し直すのではなく RFC 7468 の label 文法(§3 の labelchar は大文字語を
+    # 空白/hyphen で繋いだ形)で受ける: 列挙は「誰も思いつかなかった label の分だけ黙って
+    # 狭くなる」形だった。これで規範の 2 label(PRIVATE KEY / ENCRYPTED PRIVATE KEY)に
+    # 加え、RFC の外で実在する RSA / EC / DSA(OpenSSL) と OPENSSH(sshkey.c) と
+    # PGP ... BLOCK(RFC 9580 §6.2.1)が同時に入る。CERTIFICATE と PUBLIC KEY は入らない。
+    ('PEM 秘密鍵', re.compile(r'-----BEGIN (?:[A-Z0-9][A-Z0-9 .-]{0,40} )?PRIVATE KEY(?: BLOCK)?-----')),
+    ('secret 代入', re.compile(r'(?i)' + _KEY + _KEY_SEP + r'["\'][^"\']{12,}["\']')),
     # 引用符なしの値(.env 形)。値側は空白と行内コメント記号で切る。PLACEHOLDER_VAL が
     # `<your-token>` `changeme` 等を落とすのは引用符つきと同じ経路。
-    ('secret 代入(引用符なし)', re.compile(r'(?i)\b(?:api[_-]?key|secret|token|password|passwd|authorization|bearer)\b\s*[:=]\s*[A-Za-z0-9_+-]{12,}(?![A-Za-z0-9_+.(\[-])')),
+    ('secret 代入(引用符なし)', re.compile(r'(?i)' + _KEY + _KEY_SEP + r'[A-Za-z0-9_+-]{12,}(?![A-Za-z0-9_+.(\[-])')),
+    # HTTP 認証ヘッダ。bare の scheme 語は `Bearer` だけを受ける ── `Basic` `Digest` は
+    # 散文の頭に立ちうる語で、`Basic authentication_layer` のような行が当たってしまう。
+    # 他の scheme は `Authorization:` header を伴う時だけ。credential 側は 16 字以上かつ
+    # 数字か `.` `/` `+` `=` を1つ以上含むこと ── これが無いと散文の
+    # `bearer responsibility-shifting` を拾う(語だけの run は credential ではない)。
+    ('HTTP 認証ヘッダ', re.compile(
+        r'(?i)(?:\b(?:proxy-)?authorization\s*["\']?\s*[:=]\s*["\']?\s*'
+        r'(?:bearer|basic|digest|negotiate|token|apikey)|\bbearer)'
+        r'\s+(?=' + _CRED + r'{16,})' + _CRED + r'*[0-9./+=]' + _CRED + r'*')),
 ]
+
+# --- 散文の中の見出しコロンを SECRET から外す post-match classifier ------------
+# 実測した誤検出(2026-08-05): 論文題名
+#   "Capability Gates Are Not Authorization: Confused-Deputy Failures in LLM Agent Frameworks"
+# が引用符なし代入に当たる。`Authorization` の直後が `: ` で、続く `Confused-Deputy` が
+# 値の charset [A-Za-z0-9_+-] でちょうど 15 文字あるため。JSON へ入れる限り逃げ道が無い
+# ── indent/separators/ensure_ascii を変えても4通りとも当たり、行内 `leak-ok` は JSON の
+# 中では使えない(header 36-40: 読んだ人がその印までそのまま写す)。
+#
+# entropy 床は採らなかった。この検体で反証されている(Shannon・実測値):
+#   "Confused-Deputy"          3.640 bit/char(散文・撃ってはならない側)
+#   "hunter2hunter2hunter2"    2.807 bit/char(撃たねばならない側)
+#   "deadbeefdeadbeefdeadbeef" 2.156 bit/char(撃たねばならない側)
+# 散文のほうが entropy が高い。反復のある secret ほど低く出るので、床をどこに置いても
+# 順序が逆で、短い文字列の char entropy は secret 性をまったく測っていない。
+#
+# 代わりに3条件の AND で、しかも既定は撃つ側(fail closed)に倒して外す。3つとも真の時だけ黙る:
+#   1. separator が `:` である。`=` は代入の形そのものなので一切触らない
+#      (`export PASSWORD=...` `API_KEY=...` は無条件で撃ち続ける)。
+#   2. key が「散文位置」にある = 直前が空白1つ以上で、その手前の whitespace 区切りの語が
+#      丸ごと英字(CJK も可)である。行頭・indent だけ・`"` `{` `,` `|` `#` `-` に接している
+#      key は代入位置なので撃つ ── YAML の `token: ...` と .env は行頭なので影響を受けない。
+#   3. 値が「語の形」である = 英字と単一 hyphen だけ、各 run が全小文字か Capitalized で
+#      2文字以上。数字・`_`・`+`・run 内の大小混在・全大文字が1つでもあれば撃つ。
+#
+# この fix が cover しないもの(意図的に残す):
+#   - 行頭に trigger 語が立つ散文(`Secret: Uninterpretable` / `bearer: responsibility-shifting`)。 leak-ok: 撃たない残余を示す実例であって秘密ではない(この行が撃つと本文書が commit できない)
+#     YAML/env の `secret: <値>` と局所には同一の形で、分ける手掛かりが行内に無い。
+#   - 見出し記号や箇条書きに続く散文(`# Password: Recovery-Procedures` / `-- Password: ...`)。 leak-ok: 撃たない残余を示す実例であって秘密ではない(この行が撃つと本文書が commit できない)
+#     `#` を散文の導入とみなすと、コメントアウトされた config の secret が丸ごと素通りする。
+#   - 逆側の残差: 散文位置に置かれた本物の secret で、値が全小文字の英字だけのもの
+#     (`the password: correcthorsebattery`)は撃たなくなる。行頭・`=`・数字/`_`/大小混在の leak-ok: 撃たない残余を示す実例であって秘密ではない(この行が撃つと本文書が commit できない)
+#     いずれか1つでもあれば撃つので、実際の secret 記法はここに落ちない。
+#   - CJK は空白の有無どちらも散文とみなす(`認証 Authorization:` `認証Authorization:`)。
+#     日本語は分かち書きしないので、空白の有無を代入と散文の別に使えない。
+# run の最小長は 1。2 にしていたのは「1 字の run は語ではない」という思い込みで、
+# 英語の散文は `a` `I` を単語として含む ── `Password: How-To-Reset-A-Password` の `A` で
+# 値が「語の形」から外れ、行頭 slug の規則に届かないまま撃っていた(held-out corpus に
+# 最後まで残っていた誤検出がこれ)。全大文字の run(2 字以上)は今までどおり語とみなさない。
+_PROSE_RUN = re.compile(r'^(?:[a-z]+|[A-Z][a-z]*)$')
+# 代入を導く語。散文の語と同じ「英字1語 + 空白」の形なので、語で名指しして代入側へ戻す。
+_ASSIGN_LEAD = frozenset({
+    'export', 'set', 'setenv', 'env', 'declare', 'local', 'readonly',
+    'const', 'let', 'var', 'define', 'sudo', 'echo', 'printf',
+})
+
+
+def _secret_value_is_word_shaped(val):
+    """True when val is only dictionary-shaped alphabetic runs joined by single hyphens."""
+    if not val or val.startswith('-') or val.endswith('-') or '--' in val:
+        return False
+    return all(_PROSE_RUN.match(r) for r in val.split('-'))
+
+
+def _secret_key_in_prose(line, start):
+    """True when the key at `start` is preceded by a whole word + space (mid-sentence).
+
+    Line start, indent only, and any non-word neighbour (quote, brace, comma,
+    pipe, '#', '-', '.', '=') all classify as ASSIGNMENT position and keep firing:
+    that is where YAML, .env, JSON and HTTP header dumps put the key.
+    """
+    j = start - 1
+    if j < 0:
+        return False                      # 行頭 = 代入位置
+    # CJK が直結する形は散文。日本語は分かち書きしないので空白を手掛かりにできない。
+    # ASCII の字が直結する形はここへ来ない(key 側の左境界が先に落としている)。
+    if line[j].isalpha() and not line[j].isascii():
+        return True
+    if line[j] not in ' \t':
+        return False                      # 記号に接している = 代入位置
+    while j >= 0 and line[j] in ' \t':
+        j -= 1
+    if j < 0:
+        return False                      # indent だけ = 代入位置
+    k = j
+    while k >= 0 and (line[k].isalpha() or line[k] == "'"):
+        k -= 1
+    if k == j:
+        return False                      # 直前の語が英字で終わっていない(`#` `-` `,` 等)
+    if k >= 0 and line[k] not in ' \t':
+        return False                      # 語の丸ごとではない(`-e` `--header` `obj.token`)
+    word = line[k + 1:j + 1]
+    if not any(c.isalpha() for c in word):
+        return False
+    return word.lower() not in _ASSIGN_LEAD
+
+
+def secret_is_prose(line, m):
+    """Post-match classifier: True = 散文の見出しコロンなので SECRET として報告しない。
+
+    Shape が `<key> : <value>` ちょうどに割れない match(sk-/ghp_/AKIA/PEM・引用符つき
+    代入)は常に False ── 判定できない形は撃つ側へ落とす。
+    """
+    key, sep, val = m.group(0).partition(':')
+    if not sep:
+        return False                      # `=` 代入・key/value の形でない match
+    if '"' in key or "'" in key:
+        # key が引用符で閉じられている = JSON/TOML/quoted-YAML の代入。散文は key を
+        # 引用符で閉じない。key が quote できるようになった以上ここは明示的に断つ。
+        return False
+    val = val.strip()
+    if not _secret_value_is_word_shaped(val):
+        return False
+    if _secret_key_in_prose(line, m.start()):
+        return True                       # 文中位置: 語の形であれば散文
+    # 行頭位置。ここは YAML/env の代入と局所的に同型なので、語の形だけでは足りない。
+    # 分けるのは run の数 ── 英単語 3 つ以上を単一 hyphen で繋いだ slug は題名・見出し・
+    # UI 文言の形で、資格情報はこの形をほとんど取らない(下の実測を参照)。
+    # 2 run 以下(`Secret: Uninterpretable` `bearer: responsibility-shifting`)は leak-ok: 撃たない残余を示す実例であって秘密ではない(この行が撃つと本文書が commit できない)
+    # 依然として撃つ ── そこは分けられない。
+    return val.count('-') >= 2
+
+
 # 名前で中身を読まないと決める側。csv/tsv はここから外した ── 実質テキストなので、
 # 中の secret/email/home path/denylist 語が名前 warn だけで素通りしていた(2026-07-30)。
 DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|zip|db|sqlite3?)$', re.I)
@@ -725,12 +989,15 @@ TEXT_EXT = re.compile(r'\.(md|py|ts|js|tsx|jsx|sh|json|yml|yaml|txt|html|css|tom
 
 hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': []}
 stale = []
+# 散文と判定して撃たなかった箇所。抑制は必ず数と場所で見えるようにする ── 検出器が
+# 黙って狭まったのを pass と読み違えない([SCAN-SET] と同じ役目)。
+prose_skips = []
 QUOTED_SUPPRESS = re.compile(r"['\"`]" + SUPPRESS + r"['\"`]")
 
 def matches_any(line):
     for _, rx in SECRET:
         m = rx.search(line)
-        if m and not PLACEHOLDER_VAL.search(m.group(0)):
+        if m and not PLACEHOLDER_VAL.search(m.group(0)) and not secret_is_prose(line, m):
             return True
     for m in EMAIL.finditer(line):
         if _email_is_ssh_remote(line, m):
@@ -820,6 +1087,9 @@ for f, fmode, oid in records:
         for label, rx in SECRET:
             m = rx.search(line)
             if m and not PLACEHOLDER_VAL.search(m.group(0)):
+                if secret_is_prose(line, m):
+                    prose_skips.append(f'{f}:{i}')
+                    continue
                 g = m.group(0)
                 hits['SECRET'].append(f'{f}:{i}  [{label}]  len={len(g)} head={g[:4]}...')
         for m in EMAIL.finditer(line):
@@ -924,6 +1194,13 @@ if n_obj_fallback:
         print(f'    … 他 {len(obj_fallback_paths) - 10} 件')
 if n_suppressed:
     print(f'  `leak-ok` で全検出器を通さなかった行: {n_suppressed}')
+if prose_skips:
+    # 検出器を狭めた分は必ず面に出す。ここが黙って増えるのが「散文と読み違えて通した」。
+    print(f'  散文の見出しコロンと判定して SECRET を撃たなかった箇所: {len(prose_skips)}')
+    for p in prose_skips[:10]:
+        print(f'    [SECRET-PROSE] {p}')
+    if len(prose_skips) > 10:
+        print(f'    … 他 {len(prose_skips) - 10} 件')
 
 # DENY は denylist が空だと「検査して 0 件」ではなく「検出器が動いていない」。
 # 差が出力に見えないと、不活性な gate の pass を clean と読み違える。
