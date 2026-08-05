@@ -219,6 +219,12 @@ transcript が読めない → 通る。
 違反 demo: 同一 path を owned に持つ契約 2 枚で lane 2 本 → (a) halt。
 dirty を残して lane 開設 → (b) halt。
 
+決定: `d-ah-20260805-012`。実装時に 2 点ずれた。edge test と clean fork は
+skill の手順文ではなく機械の門になった (spawn tool を PreToolUse で捕まえられる
+ことを binary と headless 実行で確認した上で)。(d) は上の書き方だと (a) の部分集合に
+なって発火しないので、(a) を宣言 glob の交差、(d) を sibling が実際に変更した
+具体 file、と材料を割った。
+
 ## 5. 段 5 [族F] 再現機構
 
 対象は段 3-4 で作った lane 状態機械 (開設 → 作業 → receipt → 統合)。
