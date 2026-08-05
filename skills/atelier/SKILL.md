@@ -144,6 +144,7 @@ When the boundary gate opens (every exemplar imitated ── literalness per the
 
 - Commission search: find real commissions and professional deliverables (for web design: real 案件, large-agency work) with grok, and set one as the target.
 - Faithful build: build to the commission as found ── the brief discovered, not a paraphrase preferred. The Phase 4 rules (implementer/verifier separation, zero-observable-diff against what the brief fixes, walls escalate) carry over.
+- A brief reconstructed from a case study is split at the point where the agency starts reasoning: what the client said goes to the implementer; what the agency concluded is answer-key material and goes only to the verifier or a second arm. A comparison built on a contaminated brief is reported as an implementation comparison, with the contaminating sentence quoted (`d-hp-20260805-061`).
 - Unknowns ── how to obtain the professional's artifact, the full brief, rights questions ── are not preconditions and never block the half from opening. The standing default: when in doubt, re-search, X first (`d-hp-20260805-014`). Persistent failure is caught by the falsifier that the terminal comparison never becomes possible, not by a gate in front.
 - Terminal: hand the human a rendered, eye-judgeable comparison ── the professional's artifact and the agent's ── and the human rules which is superior. That verdict ends the arc. Submissions asking for judgment are never text or code (`d-hp-20260805-013`, `d-hp-20260805-001`).
 
