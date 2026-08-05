@@ -83,3 +83,68 @@ class HeldoutRunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class IngestTest(unittest.TestCase):
+    """drop dir から vault への取り込み。名前は呼び出し側が握るので、経路の検査が本体。"""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        root = Path(self.tmp.name)
+        self.vault = root / "v"
+        self.vault.mkdir()
+        self.drop = root / "d"
+        self.drop.mkdir()
+        self.mod = load()
+
+    def write_drop(self, name: str, rows: list[dict]) -> None:
+        with (self.drop / name).open("w", encoding="utf-8") as fh:
+            for row in rows:
+                fh.write(json.dumps(row) + "\n")
+
+    def test_ingest_adds_rows_and_removes_the_drop_file(self):
+        self.write_drop("q.jsonl", [{"qid": "a", "question": "ask", "answer": "yes"}])
+        result = self.mod.ingest(self.vault, self.drop, "q.jsonl")
+        self.assertEqual(result["added"], 1)
+        self.assertFalse((self.drop / "q.jsonl").exists())
+        items = self.mod._read_questions(self.vault)
+        self.assertEqual([i["qid"] for i in items], ["a"])
+
+    def test_ingest_skips_qids_already_in_the_vault(self):
+        self.write_drop("one.jsonl", [{"qid": "a", "question": "ask", "answer": "yes"}])
+        self.mod.ingest(self.vault, self.drop, "one.jsonl")
+        self.write_drop("two.jsonl", [
+            {"qid": "a", "question": "ask again", "answer": "no"},
+            {"qid": "b", "question": "other", "answer": "maybe"},
+        ])
+        result = self.mod.ingest(self.vault, self.drop, "two.jsonl")
+        self.assertEqual((result["added"], result["skipped_existing"]), (1, 1))
+        truth = {i["qid"]: i["answer"] for i in self.mod._read_questions(self.vault)}
+        self.assertEqual(truth["a"], "yes")
+
+    def test_ingest_refuses_a_path_instead_of_a_name(self):
+        with self.assertRaises(self.mod.DropError):
+            self.mod.ingest(self.vault, self.drop, "../secret.jsonl")
+
+    def test_ingest_refuses_a_symlink(self):
+        target = Path(self.tmp.name) / "elsewhere.jsonl"
+        target.write_text(json.dumps({"qid": "x", "question": "q", "answer": "a"}) + "\n")
+        (self.drop / "link.jsonl").symlink_to(target)
+        with self.assertRaises(self.mod.DropError):
+            self.mod.ingest(self.vault, self.drop, "link.jsonl")
+
+    def test_ingest_refuses_a_row_without_an_answer(self):
+        self.write_drop("bad.jsonl", [{"qid": "a", "question": "ask"}])
+        with self.assertRaises(self.mod.DropError):
+            self.mod.ingest(self.vault, self.drop, "bad.jsonl")
+
+    def test_ingest_is_logged(self):
+        self.write_drop("q.jsonl", [{"qid": "a", "question": "ask", "answer": "yes"}])
+        self.mod.ingest(self.vault, self.drop, "q.jsonl")
+        entries = self.mod._read_runs(self.vault)
+        self.assertEqual([e["phase"] for e in entries], ["ingest"])
+
+    def test_cli_ingest_without_file_exits_2(self):
+        rc = self.mod.main(["ingest", "--project", "p", "--vault", str(self.vault.parent)])
+        self.assertEqual(rc, 2)
