@@ -13,10 +13,23 @@ Contract source (in force over any restatement):
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import re
+import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+_GATE = Path(__file__).resolve().parents[1] / "harness" / "metrics" / "gate_metrics.py"
+
+
+def _load_gate():
+    spec = importlib.util.spec_from_file_location("gate_metrics", _GATE)
+    if not spec or not spec.loader:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 UNIT_FIELDS = (
     "id",
@@ -82,6 +95,53 @@ class Issue:
         if self.line is None:
             return f"{self.path}: {self.message}"
         return f"{self.path}:{self.line}: {self.message}"
+
+
+def _check_metric_claims(path: Path) -> list[Issue]:
+    """Unqualified numeric claims in one unit file (paragraph-level gate)."""
+    gate = _load_gate()
+    if gate is None:
+        return []
+    issues: list[Issue] = []
+    for line_no, span, reason in gate.find_unqualified_claims(
+        path.read_text(encoding="utf-8")
+    ):
+        issues.append(
+            Issue(
+                path=path,
+                message=f"numeric claim without freeze/n: {span} ({reason})",
+                line=line_no,
+            )
+        )
+    return issues
+
+
+def _staged_unit_names() -> set[str]:
+    """Basenames of decision unit files currently staged in git.
+
+    Empty when not in a git tree or when the index has no unit paths. The
+    numeric gate is forward-only: it never sweeps the whole existing tree.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return set()
+    if proc.returncode != 0:
+        return set()
+    names: set[str] = set()
+    for line in proc.stdout.splitlines():
+        rel = line.strip().replace("\\", "/")
+        if not rel.endswith(".md"):
+            continue
+        parts = rel.split("/")
+        if len(parts) >= 2 and parts[-2] == "units":
+            names.add(parts[-1])
+    return names
 
 
 @dataclass
@@ -299,8 +359,19 @@ def _check_nested_relation(record: ParsedRecord) -> list[Issue]:
     ]
 
 
-def validate_tree(units_dir: Path, relations_dir: Path) -> list[Issue]:
-    """Validate every unit and relation file under the two directories."""
+def validate_tree(
+    units_dir: Path,
+    relations_dir: Path,
+    *,
+    staged_only: bool = True,
+) -> list[Issue]:
+    """Validate every unit and relation file under the two directories.
+
+    The numeric-claim gate runs only on unit files staged in git when
+    staged_only is true (the default). It never sweeps the whole existing
+    tree: existing units are forward-only and are not retro-fixed. Pass
+    staged_only=False to skip the numeric gate (form checks still run).
+    """
     issues: list[Issue] = []
     units: list[ParsedRecord] = []
     relations: list[ParsedRecord] = []
@@ -404,6 +475,13 @@ def validate_tree(units_dir: Path, relations_dir: Path) -> list[Issue]:
                     )
                 )
 
+    # Numeric claims: only staged unit files, never a retro-sweep of the tree.
+    if staged_only:
+        staged_names = _staged_unit_names()
+        for path in unit_files:
+            if path.name in staged_names:
+                issues.extend(_check_metric_claims(path))
+
     return issues
 
 
@@ -443,6 +521,19 @@ def main(argv: list[str] | None = None) -> int:
         help="decisions root containing units/ and relations/ "
         "(ignored when --units/--relations are set)",
     )
+    parser.add_argument(
+        "--staged-only",
+        action="store_true",
+        default=True,
+        help="apply the numeric-claim gate only to staged unit files "
+        "(default: on; never retro-sweeps the existing tree)",
+    )
+    parser.add_argument(
+        "--no-staged-only",
+        action="store_false",
+        dest="staged_only",
+        help="skip the numeric-claim gate (form checks still run)",
+    )
     args = parser.parse_args(argv)
 
     if args.units is not None or args.relations is not None:
@@ -456,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         units, relations = default_dirs(args.root)
 
     failed = False
-    for issue in validate_tree(units, relations):
+    for issue in validate_tree(units, relations, staged_only=args.staged_only):
         print(issue.format(), file=sys.stderr)
         failed = True
     return 1 if failed else 0
