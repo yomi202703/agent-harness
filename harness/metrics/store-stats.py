@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import statistics
 import sys
 from pathlib import Path
 
@@ -18,6 +19,8 @@ USAGE_FIELDS = (
     "cache_read_input_tokens",
     "cache_creation_input_tokens",
 )
+
+DEFAULT_DIMS = ("model", "cwd", "effort", "sidechain")
 
 
 def load_rows(store: Path, before: str) -> list[dict]:
@@ -86,11 +89,47 @@ def fold_by_message_id(rows: list[dict]) -> list[dict]:
     return list(folded.values()) + loose
 
 
+def stratify(responses: list[dict], dims: list[str], min_n: int) -> dict:
+    """Cells below the floor keep their n and lose their statistics.
+
+    Dropping a thin cell silently reads afterwards as if it had never existed,
+    which is the same failure as reporting its median: both hide that the
+    stratum was measured and thin. So the cell stays, marked.
+    """
+    buckets: dict[tuple, list[dict]] = {}
+    for item in responses:
+        key = tuple(str(item.get(d)) for d in dims)
+        buckets.setdefault(key, []).append(item)
+    cells = []
+    suppressed_cells = 0
+    suppressed_responses = 0
+    for key, members in sorted(buckets.items()):
+        n = len(members)
+        thin = n < min_n
+        if thin:
+            suppressed_cells += 1
+            suppressed_responses += n
+        outputs = [m["usage"]["output_tokens"] for m in members]
+        cells.append({
+            "key": dict(zip(dims, key)),
+            "n": n,
+            "suppressed": thin,
+            "median_output_tokens": None if thin else statistics.median(outputs),
+        })
+    return {
+        "cells": cells,
+        "suppressed_cells": suppressed_cells,
+        "suppressed_responses": suppressed_responses,
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", required=True,
                         help="freeze point, ISO8601 (e.g. 2026-08-05T00:00:00Z)")
     parser.add_argument("--store", default=str(Path.home() / ".claude" / "projects"))
+    parser.add_argument("--by", default=",".join(DEFAULT_DIMS))
+    parser.add_argument("--min", type=int, default=50, dest="min_n")
     return parser
 
 
@@ -104,11 +143,17 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     rows = load_rows(Path(args.store).expanduser(), args.before)
     responses = fold_by_message_id(rows)
+    dims = [d.strip() for d in args.by.split(",") if d.strip()]
+    strata = stratify(responses, dims, args.min_n)
     print(json.dumps({
         "frozen_at": args.before,
+        "store": str(Path(args.store).expanduser()),
         "rows_scanned": len(rows),
         "responses": len(responses),
-    }, indent=1))
+        "dims": dims,
+        "min_n": args.min_n,
+        **strata,
+    }, indent=1, sort_keys=True))
     return 0
 
 

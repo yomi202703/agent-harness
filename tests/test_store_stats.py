@@ -122,3 +122,70 @@ def test_rows_without_message_id_are_kept_separate():
          "sidechain": False, "usage": {k: 1 for k in mod.USAGE_FIELDS}},
     ]
     assert len(mod.fold_by_message_id(rows)) == 2
+
+def test_small_cells_are_suppressed_but_still_counted():
+    mod = load()
+    responses = [
+        {"id": f"a{i}", "model": "m1", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {"output_tokens": 10, "input_tokens": 1,
+                                       "cache_read_input_tokens": 0,
+                                       "cache_creation_input_tokens": 0}}
+        for i in range(3)
+    ]
+    out = mod.stratify(responses, ["model"], min_n=50)
+    assert len(out["cells"]) == 1
+    cell = out["cells"][0]
+    assert cell["n"] == 3
+    assert cell["suppressed"] is True
+    assert cell["median_output_tokens"] is None
+    assert out["suppressed_cells"] == 1
+    assert out["suppressed_responses"] == 3
+
+
+def test_large_cell_reports_median():
+    mod = load()
+    responses = [
+        {"id": f"a{i}", "model": "m1", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {"output_tokens": i, "input_tokens": 1,
+                                       "cache_read_input_tokens": 0,
+                                       "cache_creation_input_tokens": 0}}
+        for i in range(51)
+    ]
+    out = mod.stratify(responses, ["model"], min_n=50)
+    cell = out["cells"][0]
+    assert cell["n"] == 51
+    assert cell["suppressed"] is False
+    assert cell["median_output_tokens"] == 25
+    assert out["suppressed_cells"] == 0
+
+
+def test_dims_split_cells():
+    mod = load()
+    base = {"usage": {"output_tokens": 1, "input_tokens": 1,
+                      "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}}
+    responses = [
+        {"id": "a", "model": "m1", "cwd": "/w", "effort": "high",
+         "sidechain": False, **base},
+        {"id": "b", "model": "m2", "cwd": "/w", "effort": "high",
+         "sidechain": False, **base},
+    ]
+    out = mod.stratify(responses, ["model", "effort"], min_n=1)
+    keys = sorted(json.dumps(c["key"], sort_keys=True) for c in out["cells"])
+    assert keys == ['{"effort": "high", "model": "m1"}',
+                    '{"effort": "high", "model": "m2"}']
+
+
+def test_output_carries_freeze_and_per_cell_n(tmp_path):
+    mod = load()
+    store = write_store(tmp_path, [row(f"u{i}", f"m-{i}", "2026-08-01T00:00:00Z")
+                                   for i in range(3)])
+    import io
+    import contextlib
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        code = mod.main(["--before", "2026-08-05T00:00:00Z",
+                         "--store", str(store), "--by", "model", "--min", "2"])
+    assert code == 0
+    payload = json.loads(buf.getvalue())
+    assert payload["frozen_at"] == "2026-08-05T00:00:00Z"
+    assert payload["cells"][0]["n"] == 3
