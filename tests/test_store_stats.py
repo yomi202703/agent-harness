@@ -83,3 +83,42 @@ def test_same_uuid_in_two_files_counted_once(tmp_path):
         fh.write(json.dumps(row("u6", "m-6", "2026-08-01T00:00:00Z")) + "\n")
     rows = mod.load_rows(store, "2026-08-05T00:00:00Z")
     assert len(rows) == 1
+
+def test_fold_takes_per_field_max_over_one_message_id():
+    mod = load()
+    a = {"uuid": "u1", "id": "m-1", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False,
+         "usage": {"input_tokens": 10, "output_tokens": 5,
+                   "cache_read_input_tokens": 100, "cache_creation_input_tokens": 0}}
+    b = {"uuid": "u2", "id": "m-1", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False,
+         "usage": {"input_tokens": 10, "output_tokens": 7,
+                   "cache_read_input_tokens": 90, "cache_creation_input_tokens": 3}}
+    folded = mod.fold_by_message_id([a, b])
+    assert len(folded) == 1
+    assert folded[0]["usage"] == {"input_tokens": 10, "output_tokens": 7,
+                                 "cache_read_input_tokens": 100,
+                                 "cache_creation_input_tokens": 3}
+    assert folded[0]["rows_folded"] == 2
+
+
+def test_fold_keeps_distinct_ids_apart():
+    mod = load()
+    rows = [
+        {"uuid": "u1", "id": "m-1", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {k: 1 for k in mod.USAGE_FIELDS}},
+        {"uuid": "u2", "id": "m-2", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {k: 2 for k in mod.USAGE_FIELDS}},
+    ]
+    assert len(mod.fold_by_message_id(rows)) == 2
+
+
+def test_rows_without_message_id_are_kept_separate():
+    mod = load()
+    rows = [
+        {"uuid": "u1", "id": "", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {k: 1 for k in mod.USAGE_FIELDS}},
+        {"uuid": "u2", "id": "", "model": "m", "cwd": "/w", "effort": "high",
+         "sidechain": False, "usage": {k: 1 for k in mod.USAGE_FIELDS}},
+    ]
+    assert len(mod.fold_by_message_id(rows)) == 2

@@ -60,6 +60,32 @@ def load_rows(store: Path, before: str) -> list[dict]:
     return out
 
 
+def fold_by_message_id(rows: list[dict]) -> list[dict]:
+    """One API response is one row here, whatever the transcript did.
+
+    A transcript writes one row per content block, each carrying the same
+    `message.id` and the same usage, so counting rows double-counts. Folding by
+    id and taking the max of each usage field is the arithmetic that survives
+    both the duplicated-usage case and the split-usage case. Rows with no id are
+    not folded together: an empty id is not evidence of sameness.
+    """
+    folded: dict[str, dict] = {}
+    loose: list[dict] = []
+    for row in rows:
+        mid = row.get("id") or ""
+        if not mid:
+            loose.append({**row, "rows_folded": 1})
+            continue
+        prior = folded.get(mid)
+        if prior is None:
+            folded[mid] = {**row, "usage": dict(row["usage"]), "rows_folded": 1}
+            continue
+        for field in USAGE_FIELDS:
+            prior["usage"][field] = max(prior["usage"][field], row["usage"][field])
+        prior["rows_folded"] += 1
+    return list(folded.values()) + loose
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", required=True,
@@ -77,7 +103,12 @@ def main(argv: list[str] | None = None) -> int:
               "freeze point cannot be rechecked.", file=sys.stderr)
         return 2
     rows = load_rows(Path(args.store).expanduser(), args.before)
-    print(json.dumps({"frozen_at": args.before, "rows": len(rows)}, indent=1))
+    responses = fold_by_message_id(rows)
+    print(json.dumps({
+        "frozen_at": args.before,
+        "rows_scanned": len(rows),
+        "responses": len(responses),
+    }, indent=1))
     return 0
 
 
