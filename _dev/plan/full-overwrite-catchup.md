@@ -136,8 +136,10 @@ pilot は農場 + agent-harness 自身。理由は 3 つ。
   (e) 統合対象は branch 名ではなく commit object ID。
   1 つでも欠けたら exit 1 で止まり、欠けたものを 1 行ずつ出す
   (tetsuoai の committed_clean 判定と同じ形)。
-- fix 門: commit message が fix 系の時、同一 commit にテスト file の変更が無ければ
-  integrate 段で落とす (Tebasaki_lab の「bugfix は再現テスト同梱」)。
+- fix 門: commit subject が `^fix` (conventional-commit の fix / fix(scope)) に一致する時、
+  同一 commit にテスト file の変更が無ければ integrate 段で落とす
+  (Tebasaki_lab の「bugfix は再現テスト同梱」)。判定は subject の正規表現のみで、
+  本文からの推測はしない。
 
 enforcement: integrate.sh は「使うことになっている script」にしない。
 exec_guard に「farm worktree 内での素の `git merge` / `git rebase` を deny、
@@ -193,7 +195,8 @@ dirty を残して lane 開設 → (b) halt。
   正負 jsonl。ラベル規準は文書化する (3nG1n33R_IT が省いた部分)。
 - 撤退線: キュレート後の正負合計が 500 件未満なら訓練を見送り、
   eval と jsonl を成果として decisions に記録して終了。
-- 手順 4-5 (GPU): Qwen 級の小型 open model に QLoRA (Vast / Together、$100 以下)。
+- 手順 4-5 (GPU): 小型 open model に QLoRA (Vast / Together、$100 以下)。
+  具体 model は撤退線を越えた時点の実装 plan で確定する (件数と文脈長で決まるため)。
   golden で動かない限り held-out を回さない。運用規約ではなく、eval runner が
   golden の合格記録なしに held-out を読もうとしたら拒否する形の門にする。
 
