@@ -78,6 +78,32 @@ class StoreStatsTest(unittest.TestCase):
             rows = mod.load_rows(store, "2026-08-05T00:00:00Z")
             self.assertEqual([r["id"] for r in rows], ["m-5"])
 
+    def test_subagent_rows_in_nested_files_are_found_and_flagged(self):
+        # Subagent turns land in <session>/subagents/**/*.jsonl, not beside the
+        # top-level session file. A one-level glob misses them entirely, which
+        # is how the sidechain dimension went constant in the real store.
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            store = write_store(Path(tmp), [row("u1", "m-1", "2026-08-01T00:00:00Z",
+                                                 sidechain=False)])
+            nested = store / "-p" / "sess-1" / "subagents"
+            nested.mkdir(parents=True)
+            with (nested / "agent-1.jsonl").open("w") as fh:
+                fh.write(json.dumps(row("u2", "m-2", "2026-08-01T00:00:00Z",
+                                         sidechain=True)) + "\n")
+            deeper = nested / "workflows" / "wf-1"
+            deeper.mkdir(parents=True)
+            with (deeper / "agent-2.jsonl").open("w") as fh:
+                fh.write(json.dumps(row("u3", "m-3", "2026-08-01T00:00:00Z",
+                                         sidechain=True)) + "\n")
+            rows = mod.load_rows(store, "2026-08-05T00:00:00Z")
+            self.assertEqual(sorted(r["id"] for r in rows), ["m-1", "m-2", "m-3"])
+            by_id = {r["id"]: r["sidechain"] for r in rows}
+            self.assertEqual(by_id, {"m-1": False, "m-2": True, "m-3": True})
+            strata = mod.stratify(rows, ["sidechain"], min_n=1)
+            keys = sorted(json.dumps(c["key"], sort_keys=True) for c in strata["cells"])
+            self.assertEqual(keys, ['{"sidechain": "False"}', '{"sidechain": "True"}'])
+
     def test_same_uuid_in_two_files_counted_once(self):
         mod = load()
         with tempfile.TemporaryDirectory() as tmp:

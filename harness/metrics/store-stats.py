@@ -31,7 +31,13 @@ def load_rows(store: Path, before: str) -> list[dict]:
     """
     seen: set[str] = set()
     out: list[dict] = []
-    for path in sorted(store.glob("*/*.jsonl")):
+    # `*/*.jsonl` only reaches top-level session files. Subagent turns are
+    # written to nested files under `<project>/<session>/subagents/**/*.jsonl`
+    # (and further nested under `subagents/workflows/*/` for a subagent that
+    # itself spawns subagents), so a one-level glob silently excludes every
+    # row where isSidechain is true and flattens the sidechain dimension to
+    # a constant. Recurse to reach them.
+    for path in sorted(store.rglob("*.jsonl")):
         with path.open(errors="ignore") as fh:
             for line in fh:
                 try:
