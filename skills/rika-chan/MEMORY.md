@@ -168,6 +168,13 @@
 
 scope に入っている repo の節だけを読む。
 
+## harness-polish(別 repo `~/Projects/harness-polish`)
+
+- atelier 専任の統治 repo。runs/ が run root で、数時間単位の live run(batch.mjs が grok worker を回し `runs/*/impl/` 配下へ書き続ける)を抱えがち。並走 session も decisions units を数分おきに commit する。blind-sweep は tree が静かな時以外 verdict を構造的に失うので、走行前に `ps -Ao pid,etime,command | grep batch.mjs` と直近 commit 間隔を見て、動いていれば owner に skip を諮る(2026-08-05 は owner 明示 skip で走った)。
+- C0 は「自分の未 commit path が無ければ種=直近 commit」の形。dirty の大半は live run の WIP で、掴むと相手の round を壊す ── git add -A 相当は禁止(共通側の並走 session 節と同じ)。
+- 四役は `docs/`(STATUS/TODO/decisions/units・unit form)。commit 前の leak gate は repo の CLAUDE.md が規定。leak-ok marker は理由同行が規約で、既知は video/findings と paper-scout findings-m に散在 ── 件数は覚えず毎回数える。
+- spec/plan(`docs/superpowers/`)は日付付き設計文書の史実なので、後の裁定で前提が変わっても preserve(直すのは procedure.md と report の側)。
+
 ## Ivy(別 repo `~/Projects/ivy`)
 
 - ivy は self-contained な別 repo(2026-07-17 subtree split・履歴つき)。viewer + serve/save/scan。一次は ivy 自身の docs が持つ: 不変条件と四役配置=`~/Projects/ivy/CLAUDE.md`、API 契約=`templates/ivy-serve.py` 冒頭、設計=`_dev/architecture.md`。app 内部はこの memory に持ち込まない。四役は `~/Projects/ivy/_dev/`(gitignore)+ tracked bugs/・narrative/。
