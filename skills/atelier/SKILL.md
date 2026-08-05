@@ -150,6 +150,7 @@ The report contains:
 - Non-implemented items: the blocking tag, prepared state, and a precise human request with resume steps.
 - Recipes, one per validated methodology, written for the future generation session that will have no original to copy: preconditions as operation tags, steps, what done looks like, failure notes from the loop, and which parts were HYPOTHESIS before this run validated them.
 - Run observations: written to the run directory's `notes.md` (what worked, what to change), never appended to this file.
+- A number written into the run's `notes.md` or a decisions unit confirmation field is re-derived by a separate agent from the named artifact before the note stands; recalled figures never enter (`d-hp-20260805-074`).
 
 ## Demand half (after the boundary gate)
 
