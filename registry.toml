@@ -67,13 +67,6 @@ targets = []  # context-integrated behind right-research (2026-07-23)
 source = "skills/hn-pulse"
 targets = []  # context-integrated behind right-research (2026-07-23)
 
-[skills.parallel-ideation]
-source = "skills/parallel-ideation"
-# moved here from firstmate/skills/ on 2026-08-03: it was reachable only through a
-# hand-made symlink, which is the one thing this registry exists to prevent. the
-# firstmate-internal counterpart stays in firstmate and is not installed from here.
-targets = ["claude", "codex"]
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
