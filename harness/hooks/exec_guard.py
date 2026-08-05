@@ -14,6 +14,10 @@ carry near-zero legitimate use in this environment, so the guard can block
 rather than prompt without becoming friction the owner learns to route around.
 It is NOT a destructive-command classifier: `rm -rf` and friends stay with the
 existing `permissions.ask` rules, which already cover them.
+The farm rule is the one exception to the concealed-execution scope: it is
+there because integration without the gate is the failure this harness is
+being rebuilt to prevent, and because this hook sees only Claude Bash calls,
+it is the weaker of the two layers that enforce it.
 
 Grounded in a real donor: the 2026-07-21 agents-council harvest found an
 installer that ran `powershell -ExecutionPolicy Bypass -WindowStyle Hidden
@@ -67,6 +71,13 @@ RULES: list[tuple[str, re.Pattern[str], str]] = [
         "invoke-expression",
         re.compile(r"\binvoke-expression\b|\|\s*iex\b", re.I),
         "evaluates a fetched string as code (the PowerShell download-cradle shape)",
+    ),
+    (
+        "farm-bare-merge",
+        re.compile(r"\bgit\s+(?:-[^\s]+\s+)*(?:merge|rebase)\b(?!-)", re.I),
+        "integrates without the contract gate; lane work goes through "
+        "harness/farm/integrate.sh, which checks the contract hash, the diff "
+        "scope and the receipts before anything moves",
     ),
 ]
 
