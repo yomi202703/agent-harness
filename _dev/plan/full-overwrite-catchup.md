@@ -264,6 +264,10 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
   埋める先は PreToolUse matcher の追加 + Read payload の path 判定、および
   grok を含む全 executor に効く層 (vault の POSIX 権限 / 別 uid / 暗号化) のどちらか。
   → 解決: uid 分離 (§2 form A)。hook は第 2 層として残すが境界ではない。
+  → 実装済 (2026-08-05)。vault は uid 450 (`_hvault`) 所有の `/opt/heldout` 0700、
+  検査は `harness/verify/vault_check.py` (6dce4e5)。4 経路 (bash cat / Read tool /
+  python open / grok worker) すべて EACCES で落ちるのを `_dev/demo/stage2-violation.log`
+  に記録。うち 3 経路は hook が構造的に見られない経路で、止めたのは kernel だけ。
 - R2 VERIFIER_SEAT の授受経路が無い。seats の launcher (`skills/seats/scripts/opus.py`,
   `grok.py`) は env を注入せず、`VERIFIER_SEAT` を設定・検査する箇所は harness 内に存在しない。
   加えて env 前置き 1 個 (`VERIFIER_SEAT=1 cat ...`) で literal check は満たせるので、
@@ -271,9 +275,16 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
   形を明文化しないと打てない。
   → 解決: 境界を uid にしたので `VERIFIER_SEAT` は label に降格し、
   試行は通常 uid、記録は wrapper という分担で衝突が消えた (§2 末尾)。
+  → 実装済 (2026-08-05)。`harness/verify/heldout_run.py` の 3 相 (ingest / emit-questions
+  / score、6dce4e5 と 49073b3)。emit は問題文だけを返し、score は集計だけを返す。
+  投入は drop dir 0730 経由で、名前は呼び出し側が握るため path 区切り・親参照・symlink を
+  拒否する (drop dir が任意 file の読取原始になるのを防ぐ)。
 - R3 receipt が木に縛られていない。段 2 の receipt 欄は argv / exit / 時刻だけで commit も
   tree hash も持たないため、緑の commit で採った receipt を壊れた commit の統合に再利用できる。
   receipt に tree hash (または統合対象 commit ID) を含め、integrate 側で一致を見る。
+  → 実装済 (2026-08-05)。`harness/verify/run.sh` (b266c58) が argv / exit / 開始終了時刻 /
+  cwd に加えて `git rev-parse 'HEAD^{tree}'` を receipt に書く。integrate 側の照合は未実装で、
+  段 4 (worktree farm) の統合口に置く。
 - R4 契約 sha256 の錨が無い。「末尾に sha256」だけでは lane 側が owned_paths を広げて
   hash を打ち直せば (b) は自分自身と比較して通り、(c) は広げた契約で評価される。
   開始時 hash を契約 file の外 (lane registry / 開設時の commit) に置く。
@@ -286,6 +297,10 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
 - R7 手順内 gate は落ちない。gate_metrics.py (段 1) と edge test / fan-out 上限 4 /
   clean fork (段 4) は skill の手順文にしか無く、呼ばなければ何も起きない。
   受入基準 (:14) が排除している形そのものなので、各々に落ちる機械側の足を 1 本ずつ与える。
+  → 半分実装済 (2026-08-05)。段 1 側は解消: gate_metrics.py は
+  `scripts/check_decision_records.py` から staged unit に対して呼ばれるので、
+  手順文を読まなくても commit 前に落ちる (fc88c3f)。段 4 側 (edge test / fan-out 上限 4 /
+  clean fork) は skill の手順文のまま。段 4 着手時に足を付ける。
 - R8 段 6 は撤退線を踏むと門が 1 つも落ちない。撤退時の成果は eval と jsonl だけで、
   唯一の門 (golden 未合格で held-out 拒否) は GPU 側にある。撤退経路にも落ちる門
   (例: eval runner が rubric / judge family / noise 下限の記録なしに採点を拒否) を置く。
