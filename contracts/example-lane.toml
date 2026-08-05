@@ -1,0 +1,14 @@
+# A worked example. Copy it when opening a lane; the registry records the hash
+# of the copy at open time, so edits after that are visible at the gate.
+lane = "example-lane"
+owned_paths = ["harness/farm/**", "tests/test_farm_*.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "tests"]
+
+[[acceptance]]
+name = "decision-records"
+command = ["python3", "scripts/check_decision_records.py"]
