@@ -1,25 +1,49 @@
 #!/usr/bin/env python3
-"""Open a lane: make the worktree and anchor its contract in the registry.
+"""Open a lane: refuse it if it collides, then anchor its contract and cut the
+worktree.
 
 Anchoring is the whole reason this is a command rather than a note in a doc.
 The hash has to be taken and recorded at the moment the lane starts, by
 something other than the lane, or there is nothing to compare the contract
 against later.
 
-Stage 4 adds the collision check here, before the worktree is created. Until
-then this refuses only what it can see on its own: a lane name already in the
-registry, and a contract that does not parse.
+Stage 4 puts the collision gate in front of that. Three things follow from
+where the gate sits:
+
+  the set of open lanes is read from the ref store, `git for-each-ref
+  refs/heads/lane/`, through `hookcheck.lane_refs`. Never from
+  `harness/farm/lanes.jsonl`. The registry is a work-tree file that
+  `git reset --hard` rewinds, and open-lane does not commit what it appends, so
+  a gate counting lanes there reads "no lanes" after a reset and opens
+  (d-ah-20260805-008). The registry is still read, but only so a corrupt one
+  refuses, and as a hint for where a lane's contract file lives.
+
+  every check runs and every failing one is printed. A gate that stops at the
+  first problem makes the caller run it once per defect.
+
+  nothing is written until every check has passed. The registry is append-only,
+  so an entry written before a refusal has to be removed by hand.
+
+`--independent-of` is the inversion the stage is for: the caller does not
+assert "these look parallelisable", it names every lane it has checked against.
+A lane it failed to name is a lane it did not check.
 """
 from __future__ import annotations
 
 import argparse
 import importlib.util
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+
+# One task fans out to at most four lanes. The number is the spec's, and it
+# bounds lanes open at once rather than worktrees in the repository.
+MAX_OPEN_LANES = 4
+LANE_REF_PREFIX = "refs/heads/lane/"
 
 
 def _load(name: str):
@@ -32,6 +56,112 @@ def _load(name: str):
     return mod
 
 
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(("git", "-C", str(repo)) + args, capture_output=True,
+                          text=True)
+
+
+def _lines(result: subprocess.CompletedProcess[str]) -> list[str]:
+    if result.returncode != 0:
+        return []
+    return [line for line in result.stdout.splitlines() if line.strip()]
+
+
+def live_cwds() -> list[str] | None:
+    """Working directories of every process this user can see, or None.
+
+    None means the question could not be asked, not that nobody is running.
+    The caller turns that into a warning rather than silence: an environment
+    without `lsof` is allowed to open a lane, but it is not allowed to look
+    like one where the sibling worktrees were checked and found empty.
+    """
+    if shutil.which("lsof") is None:
+        return None
+    try:
+        result = subprocess.run(("lsof", "-a", "-d", "cwd", "-F", "n"),
+                                capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    # -F n prints one field per line: `p<pid>`, `fcwd`, `n<path>`. Only the
+    # n lines are paths. lsof exits non-zero when some process was unreadable,
+    # which is normal for another user's, so its output is used regardless.
+    found = [line[1:] for line in result.stdout.splitlines()
+             if line.startswith("n") and line[1:2] == "/"]
+    if not found and result.returncode != 0:
+        return None
+    return found
+
+
+def _worktree_paths(repo: Path) -> dict[str, str]:
+    """branch refname -> worktree path, from git rather than from the registry."""
+    out: dict[str, str] = {}
+    result = _git(repo, "worktree", "list", "--porcelain")
+    if result.returncode != 0:
+        return out
+    current = None
+    for line in result.stdout.splitlines():
+        if line.startswith("worktree "):
+            current = line[len("worktree "):].strip()
+        elif line.startswith("branch ") and current:
+            out[line[len("branch "):].strip()] = current
+    return out
+
+
+def _touched(repo: Path, ref: str, worktree: str | None) -> list[str]:
+    """Concrete files this lane has already changed.
+
+    Committed on its branch since it diverged, plus anything uncommitted in its
+    worktree. Both count as work in flight: a file a sibling is holding
+    uncommitted is exactly the one a new lane must not be handed.
+    """
+    found: list[str] = []
+    merge_base = _git(repo, "merge-base", "HEAD", ref)
+    if merge_base.returncode == 0 and merge_base.stdout.strip():
+        found.extend(_lines(_git(repo, "diff", "--name-only",
+                                 f"{merge_base.stdout.strip()}..{ref}")))
+    if worktree and Path(worktree).is_dir():
+        for line in _lines(_git(Path(worktree), "status", "--porcelain",
+                                "--untracked-files=all")):
+            found.append(line[3:].strip().strip('"'))
+    return sorted(set(found))
+
+
+def gather(repo: Path, contract_mod, registry_mod, self_lane: str,
+           registry_path: Path) -> tuple[list, list[str], str | None]:
+    """(open lanes, dirty files, registry error). Lanes come from the refs."""
+    collision = _load("collision_check")
+    hookcheck = _load("hookcheck")
+
+    registry_error = None
+    anchored: dict[str, str] = {}
+    try:
+        for entry in registry_mod.read(registry_path):
+            anchored[entry.lane] = entry.contract
+    except registry_mod.RegistryError as exc:
+        if registry_path.is_file():
+            registry_error = str(exc)
+
+    worktrees = _worktree_paths(repo)
+    lanes = []
+    for ref in hookcheck.lane_refs(repo):
+        name = ref[len(LANE_REF_PREFIX):]
+        if name == self_lane:
+            continue
+        contract_rel = anchored.get(name, f"contracts/{name}.toml")
+        try:
+            owned = list(contract_mod.load(repo / contract_rel).owned_paths)
+        except contract_mod.ContractError:
+            owned = None
+        worktree = worktrees.get(ref)
+        lanes.append(collision.Lane(
+            lane=name, owned_paths=owned, worktree=worktree,
+            touched=_touched(repo, ref, worktree)))
+
+    dirty = [line[3:].strip().strip('"') for line in _lines(
+        _git(repo, "status", "--porcelain", "--untracked-files=all"))]
+    return lanes, dirty, registry_error
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lane")
@@ -39,12 +169,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--contract", help="default: contracts/<lane>.toml")
     parser.add_argument("--repo", default=".")
     parser.add_argument("--now", help="ISO8601, for tests")
+    parser.add_argument(
+        "--independent-of", nargs="*", required=True, metavar="LANE",
+        help="every lane currently open that this one has been checked "
+             "against; pass it with no names when none are open")
     args = parser.parse_args(argv)
 
     repo = Path(args.repo).resolve()
     contract_rel = args.contract or f"contracts/{args.lane}.toml"
     contract_path = repo / contract_rel
 
+    collision = _load("collision_check")
     contract_mod = _load("contract")
     registry_mod = _load("registry")
     try:
@@ -58,14 +193,46 @@ def main(argv: list[str] | None = None) -> int:
               f"not {args.lane!r}", file=sys.stderr)
         return 1
 
-    base = subprocess.run(("git", "-C", str(repo), "rev-parse", "HEAD"),
-                          capture_output=True, text=True)
+    base = _git(repo, "rev-parse", "HEAD")
     if base.returncode != 0:
         print(f"open-lane: {base.stderr.strip()}", file=sys.stderr)
         return 1
     base_commit = base.stdout.strip()
 
     registry_path = repo / "harness" / "farm" / "lanes.jsonl"
+    lanes, dirty, registry_error = gather(repo, contract_mod, registry_mod,
+                                          args.lane, registry_path)
+
+    findings = collision.check(
+        collision.Lane(lane=args.lane, owned_paths=list(contract.owned_paths)),
+        lanes, dirty, live_cwds())
+    halts = [f"({f.check}) {f.detail}" for f in findings if f.severity == "halt"]
+    warns = [f"({f.check}) {f.detail}" for f in findings if f.severity == "warn"]
+
+    if registry_error:
+        halts.append(f"(registry) {registry_error}")
+    if len(lanes) >= MAX_OPEN_LANES:
+        halts.append(
+            f"(fan-out) {len(lanes)} lanes are already open and the ceiling is "
+            f"{MAX_OPEN_LANES}: {', '.join(sorted(l.lane for l in lanes))}")
+    unnamed = sorted({l.lane for l in lanes} - set(args.independent_of))
+    if unnamed:
+        halts.append(
+            f"(independent-of) open but not named: {', '.join(unnamed)} ── name "
+            "every open lane to state it was checked against, or do this "
+            "sequentially")
+
+    for line in warns:
+        print(f"open-lane: warn: {line}", file=sys.stderr)
+    if halts:
+        print(f"open-lane: refusing {args.lane} ── {len(halts)} check(s) failed:",
+              file=sys.stderr)
+        for line in halts:
+            print(f"  {line}", file=sys.stderr)
+        print("open-lane: nothing was written: no registry entry, no worktree, "
+              "no branch", file=sys.stderr)
+        return 1
+
     entry = registry_mod.LaneEntry(
         lane=args.lane, worktree=str(Path(args.worktree).resolve()),
         contract=contract_rel, contract_sha256=digest, base_commit=base_commit,
@@ -89,6 +256,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"open-lane: {args.lane} at {entry.worktree}")
     print(f"  contract {contract_rel} anchored at {digest[:12]}")
     print(f"  base {base_commit[:12]}")
+    print(f"  checked against {len(lanes)} open lane(s)")
     return 0
 
 
