@@ -74,7 +74,15 @@ RULES: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "farm-bare-merge",
-        re.compile(r"\bgit\s+(?:-[^\s]+\s+)*(?:merge|rebase)\b(?!-)", re.I),
+        # The negative lookahead after the verb keeps the maintenance forms out:
+        # `--abort`, `--continue`, `--quit` and `--skip` end or resume a merge
+        # that is already underway and integrate nothing. Blocking them strands
+        # the caller mid-merge with the only way out refused, which is how a
+        # guard turns into something people disable. Measured: this rule fired
+        # on the command that was fixing the message telling people to abort.
+        re.compile(
+            r"\bgit\s+(?:-[^\s]+\s+)*(?:merge|rebase)\b(?!-)"
+            r"(?!\s+--(?:abort|continue|quit|skip))", re.I),
         "integrates without the contract gate; lane work goes through "
         "harness/farm/integrate.sh, which checks the contract hash, the diff "
         "scope and the receipts before anything moves",

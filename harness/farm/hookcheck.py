@@ -9,12 +9,14 @@ a merge whose second parent is not a registered lane is not a lane integration.
 from __future__ import annotations
 
 import importlib.util
+import re
 import subprocess
 import sys
 import time
 from pathlib import Path
 
 LANE_REF = "refs/heads/lane/{lane}"
+_SHA = re.compile(r"\A[0-9a-f]{40}\Z")
 
 
 def _load(path: Path, name: str):
@@ -53,12 +55,31 @@ def _is_lane_work(root: Path, commit: str, lanes: list[str]) -> bool:
     return False
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("hookcheck: usage: hookcheck.py <repo-root> <commit>",
-              file=sys.stderr)
-        return 1
-    root, commit = Path(argv[1]), argv[2]
+def second_parents(root: Path, lines: list[str], branch: str) -> list[str]:
+    """The merge parents a reference-transaction batch would bring into branch.
+
+    The shell hook used to walk these lines itself. It is here instead because
+    a batch carries ORIG_HEAD and AUTO_MERGE alongside the branch update, the
+    ordering varies between a first merge and a repeat, and a `continue` in the
+    wrong place silently skips the one line that matters ── which is exactly
+    what happened, and what a shell loop cannot be tested for.
+    """
+    out = []
+    for line in lines:
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        _old, new, ref = parts
+        if ref != branch or not _SHA.match(new):
+            continue
+        result = _git(root, "rev-parse", "--verify", "--quiet", f"{new}^2")
+        second = result.stdout.strip()
+        if result.returncode == 0 and second:
+            out.append(second)
+    return out
+
+
+def check_commit(root: Path, commit: str) -> int:
     farm = root / "harness" / "farm"
     registry_path = farm / "lanes.jsonl"
     if not registry_path.is_file():
@@ -79,6 +100,21 @@ def main(argv: list[str]) -> int:
     if reason is None:
         return 0
     print(f"hookcheck: {reason}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) == 3 and argv[1] == "--transaction":
+        root = Path(argv[2])
+        lines = sys.stdin.read().splitlines()
+        for commit in second_parents(root, lines, "refs/heads/main"):
+            if check_commit(root, commit) != 0:
+                return 1
+        return 0
+    if len(argv) == 3:
+        return check_commit(Path(argv[1]), argv[2])
+    print("hookcheck: usage: hookcheck.py [--transaction] <repo-root> [<commit>]",
+          file=sys.stderr)
     return 1
 
 

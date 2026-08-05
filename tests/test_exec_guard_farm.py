@@ -44,5 +44,15 @@ class FarmRuleTest(unittest.TestCase):
         self.assertEqual(hit[0], "fetch-piped-to-shell")
 
 
+    def test_the_maintenance_forms_are_not_blocked(self):
+        """abort と continue は統合ではなく後始末。止めると出口を塞ぐ。"""
+        verb, rebase = "git " + "merge", "git " + "rebase"
+        for command in (f"{verb} --abort", f"{verb} --continue",
+                        f"{rebase} --abort", f"{rebase} --continue",
+                        f"{rebase} --skip"):
+            with self.subTest(command=command):
+                self.assertIsNone(self.mod.find_violation(command))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -121,5 +121,64 @@ class HookCheckTest(unittest.TestCase):
         self.assertEqual(self.mod.main(["x", str(self.root), head]), 1)
 
 
+class TransactionBatchTest(HookCheckTest):
+    """ref batch の解析。sh の loop では test できなかった部分。"""
+
+    def batch(self, merge_commit: str) -> list[str]:
+        """本物の git が出す形。main の行だけが判断対象。"""
+        zero = "0" * 40
+        return [
+            f"{zero} {zero} AUTO_MERGE",
+            f"{self.base} {merge_commit} ORIG_HEAD",
+            f"{self.base} {merge_commit} refs/heads/main",
+        ]
+
+    def make_merge(self, lane_head: str) -> str:
+        git(self.root, "merge", "--no-ff", "--no-verify", "-q", "-m", "m",
+            lane_head)
+        head = git(self.root, "rev-parse", "HEAD").strip()
+        git(self.root, "reset", "-q", "--hard", self.base)
+        return head
+
+    def test_the_branch_line_is_found_after_other_lines(self):
+        """ORIG_HEAD と AUTO_MERGE が先に来ても main の行を取りこぼさない。"""
+        lane_head = self.branch_with_commit("lane/demo", "b.txt")
+        merge = self.make_merge(lane_head)
+        found = self.mod.second_parents(self.root, self.batch(merge),
+                                        "refs/heads/main")
+        self.assertEqual(found, [lane_head])
+
+    def test_lines_for_other_refs_are_ignored(self):
+        lane_head = self.branch_with_commit("lane/demo", "b.txt")
+        merge = self.make_merge(lane_head)
+        lines = [f"{self.base} {merge} refs/heads/other"]
+        self.assertEqual(
+            self.mod.second_parents(self.root, lines, "refs/heads/main"), [])
+
+    def test_a_non_merge_update_yields_nothing(self):
+        head = self.branch_with_commit("feature/x", "b.txt")
+        lines = [f"{self.base} {head} refs/heads/main"]
+        self.assertEqual(
+            self.mod.second_parents(self.root, lines, "refs/heads/main"), [])
+
+    def test_a_malformed_line_is_skipped_not_fatal(self):
+        self.assertEqual(
+            self.mod.second_parents(self.root, ["garbage", ""],
+                                    "refs/heads/main"), [])
+
+    def test_transaction_mode_refuses_an_unattested_lane_merge(self):
+        lane_head = self.branch_with_commit("lane/demo", "b.txt")
+        merge = self.make_merge(lane_head)
+        self.register("demo")
+        import io
+        stdin = sys.stdin
+        sys.stdin = io.StringIO("\n".join(self.batch(merge)) + "\n")
+        try:
+            code = self.mod.main(["x", "--transaction", str(self.root)])
+        finally:
+            sys.stdin = stdin
+        self.assertEqual(code, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
