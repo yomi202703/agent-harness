@@ -27,6 +27,12 @@ macOS の `dscl` / `sudoers` / POSIX mode、`unittest`。
 - vault は home 配下に置かない。`/opt/heldout` に置く (leak-check の home 判定と衝突する)。
 - script 変更後: `python3 -m unittest discover -s tests`。skill / path 変更後:
   `python3 scripts/skillctl.py validate --all`。
+- test は `unittest.TestCase` の class で書く。pytest 形式の自由関数 (`tmp_path`
+  fixture) は既定コマンドが 0 件収集で黙って飛ばす。実測: 既存 22 file のうち 3 file
+  (`test_cut_sense.py` / `test_cut_watch.py` / `test_exec_guard.py`) がこの状態にあり、
+  そのうち 1 つは exec_guard の test。この plan 中の test code は読みやすさのため
+  自由関数で書いてあるが、実装時は TestCase へ移して両コマンドで数を確認する
+  (この誤りは 4 lane が独立に報告した)。
 - fence 内の行は 100 表示桁以内 (CJK は 2 桁)。`python3 scripts/check_ascii_width.py` がある。
 - owner の password が要る step は agent が実行しない。`! sudo ...` の形で owner に渡す。
 
@@ -1224,12 +1230,12 @@ wrapper the tuning uid can rewrite as a violation."
 dscl . -list /Users UniqueID | awk '$2>400 && $2<500 {print $2}' | sort -n
 ```
 
-442 が空いていれば以下 (空いていなければ空き番号に読み替える):
+450-499 (role account が要求する範囲) の空き番号を採る。以下は 450 の場合:
 
 ```bash
 sudo dscl . -create /Groups/_hvault
-sudo dscl . -create /Groups/_hvault PrimaryGroupID 442
-sudo sysadminctl -addUser _hvault -UID 442 -GID 442 \
+sudo dscl . -create /Groups/_hvault PrimaryGroupID 450
+sudo sysadminctl -addUser _hvault -UID 450 -GID 450 \
   -shell /usr/bin/false -home /var/empty -roleAccount
 sudo mkdir -p /opt/heldout /opt/heldout-drop /opt/heldout-bin
 sudo chown _hvault:_hvault /opt/heldout /opt/heldout-drop
@@ -1239,10 +1245,15 @@ sudo chown root:wheel /opt/heldout-bin
 sudo chmod 0755 /opt/heldout-bin
 ```
 
-flag は `sysadminctl -h` の出力で全部確認済み。`-roleAccount` と明示 `-UID` が
-競合して拒否された場合は `-roleAccount` を外して明示 UID を残す
-(名前が `_` 始まりなら service account として扱われる)。作成後に
-`id _hvault` で uid 442 と gid 442 を確認する。
+実測で分かった 2 点 (どちらも最初の実行で踏んだ):
+
+- `-roleAccount` は UID が 450-499 の範囲にあることを要求する。範囲外だと
+  `Role account requires specified UID in 450-499 range` を出して作成しない。
+- その時 `sysadminctl` は exit 0 を返す。返り値で成否を判定すると、account が
+  無いまま次の chown まで進んで `illegal user name` で止まる。
+  作成の成否は必ず `id _hvault` の結果で判定する。
+
+作成後に `id _hvault` で uid 450 と gid 450 を確認する。
 
 drop dir の group を staff にして、通常 uid から書込だけ通す:
 
@@ -1255,7 +1266,7 @@ sudo chgrp staff /opt/heldout-drop && sudo chmod 0730 /opt/heldout-drop
 
 - [ ] Step 7: 配備後に検査を走らせる
 
-Run: `python3 harness/verify/vault_check.py --uid 442`
+Run: `python3 harness/verify/vault_check.py --uid 450`
 Expected: `vault_check: ok`。落ちた項目があれば Step 6 のどれが未了かが行で出る。
 
 ---
@@ -1276,7 +1287,10 @@ Files:
 - Test: `tests/test_heldout_run.py`
 
 Interfaces:
-- Consumes: `vault_check.check` (Task 6) を起動時に呼ぶ。
+- Consumes: なし。vault_check は呼ばない。呼べない: wrapper は vault uid で走り、
+  vault_check は vault の所有者として走った検査を違反として扱うため
+  (自分が所有する物を自分で検査しても意味が無い)。境界の検査は通常 uid 側の
+  別工程 (Task 6 Step 7、および段 4 の lane 開設前) に置く。
 - Produces:
   `emit_questions(vault: Path, run_id: str) -> list[str]` ── 質問文のみ。
   `score(vault: Path, run_id: str, answers: list[dict]) -> dict` ──
@@ -1686,7 +1700,7 @@ Interfaces:
 
 - [ ] Step 1: 前提を確認する
 
-Run: `python3 harness/verify/vault_check.py --uid 442; echo "exit=$?"`
+Run: `python3 harness/verify/vault_check.py --uid 450; echo "exit=$?"`
 Expected: `vault_check: ok` と `exit=0`。1 が返るなら owner step が未了。
 demo に進まず、出た行をそのまま owner に渡す。
 
