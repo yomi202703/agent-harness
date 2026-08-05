@@ -29,10 +29,11 @@ owner の決定事項は以下。設計中の対話で確定した。
 │    ├ store-stats.py (凍結必須、per-field max 畳み、層別 + cell n)
 │    └ 門: --before 無しで exit 2。n 無し計測報告を gate_metrics.py が exit 1
 │
-├─ 2 [族B] 判定者の分離 ── 1-2日
-│    ├ ~/heldout-vault/ + exec_guard 規則 (VERIFIER_SEAT=1 のみ読取可)
+├─ 2 [族B] 判定者の分離 ── 1-2日 (owner の password が要る step を含む)
+│    ├ vault は専用 uid _hvault の 0700 (project ごと subdir、横断 index なし)
+│    ├ 検収は sudoers NOPASSWD を wrapper 1 本に絞る。出力は score と receipt だけ
 │    ├ 決定的 verifier: harness/verify/run.sh (receipt JSON を書く wrapper)
-│    └ 門: 調律 seat の vault 読取を exec_guard が block
+│    └ 門: 通常 uid からの 4 経路 (cat / Read tool / python open / grok worker) が EACCES
 │
 ├─ 3 [族A] 受入契約 + receipt ── 3-5日
 │    ├ contracts/<lane>.toml (owned/forbidden/acceptance/on_deviation + sha256)
@@ -105,12 +106,26 @@ pilot は農場 + agent-harness 自身。理由は 3 つ。
 
 ## 2. 段 2 [族B] 判定者の分離
 
-- held-out slice: `~/heldout-vault/` を新設し、farm と全 skill の path 規約の外に置く。
-  enforcement は既存 `exec_guard.py` への 1 規則追加: 環境変数 `VERIFIER_SEAT=1` を
-  持たない process からの vault 読取 (cat / open / cp / rsync / Read) を deny。
-  調律 (skill 編集、prompt 調整) を行うセッションはこの変数を持たない。
-  持つのは検収専用 seat だけ。owner の「調律者は test set を持たない」を
-  変数 1 個の機械規則に落としたもの。
+- held-out slice の境界は kernel に置く。理由: 実測で claude session も grok worker も
+  同一の uid=501(ivymee) で走っており (`id`)、owner が読める file は owner の agent が
+  必ず読める。hook は claude surface の Bash だけ、env 変数は 1 語前置き
+  (`VERIFIER_SEAT=1 cat ...`) で満たせるので、どちらも同一 uid の内側では境界にならない。
+  uid を分けることだけが executor に依存しない唯一の境界。
+- 実装形 (form A): 専用 service account `_hvault` を作り、vault を
+  `/opt/heldout/<project>/` に置いて `_hvault:_hvault` の 0700。
+  home 配下には置かない (home path 判定と衝突し続けるため。leak-check が実際に掴んだ)。
+  project ごとの subdir で、横断 index は作らない (aggregation screen)。
+  検収は sudoers の NOPASSWD entry 1 行を wrapper script 1 本だけに絞り、
+  wrapper の出力は score と receipt JSON だけ。held-out の中身は
+  agent が読める path へ一度も出さない。`VERIFIER_SEAT` は残すが表示用の label で、
+  境界ではない。account 作成と sudoers 追加は owner の password が要るので
+  実装 plan の中で owner 実行の step (`! sudo ...`) として明示する。
+- 退避形 (form B): 暗号化 sparsebundle を `hdiutil` で作り、検証時だけ owner が mount。
+  設定コストは 0 だが検証ごとに owner の同席が要るので、headless worker が回る面には向かない。
+  form A の account 作成を避けたい場合のみこちらを採る。
+- これで段 2 の内部衝突も解ける: 違反の試行は通常 uid (=501) が行い、結果の記録は
+  wrapper 側が行う。検収者が非特権の試行を起こす形になるので、
+  「検収は VERIFIER_SEAT を持つ seat のみ」と demo は両立する。
 - 決定的 verifier: `harness/verify/run.sh` を 1 本。テスト実行 + exit code + 実行時刻 +
   argv を JSON receipt に書く wrapper (solomonneas の receipt 形式)。
   receipt schema は段 3 と共通にして二度作らない。
@@ -118,7 +133,10 @@ pilot は農場 + agent-harness 自身。理由は 3 つ。
   receipt を持つ決定的 verifier の出力だけ、と統治文書ではなく門の側 (receipt schema と
   integrate.sh の検査) に書く。prose の教義を機械の門へ移す族 A の原理をここで先取りする。
 
-違反 demo: `VERIFIER_SEAT` 無しセッションの vault 読取 → exec_guard が block。
+違反 demo: 通常セッションから vault を読む 4 経路すべてが EACCES で落ちること。
+(a) Bash の `cat`、(b) Claude の Read tool、(c) python の `open()`、
+(d) `nohup grok` で起こした worker からの読取。hook を通らない (b)(c)(d) が
+落ちることが、この段の主張の本体。
 
 ## 3. 段 3 [族A] 受入契約 + receipt
 
@@ -235,7 +253,8 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
 
 ## 検収で落ちた前提 (2026-08-05、seats 6 席)
 
-実装 plan に入る前に潰す。R1 / R2 / R5 は設計の変更を伴うので owner の判断が要る。
+実装 plan に入る前に潰す。R1 と R2 は §2 で解決済み (uid 分離。判断の預かりとして決定、
+覆す場合は §2 の form B か別案へ差し替え)。R5 は段 5 の着手時に判断が要る。
 
 - R1 既存 hook では届かない。`~/.claude/settings.json` の PreToolUse は matcher `Bash`
   のみで、`harness/hooks/exec_guard.py:93` は tool_name != "Bash" で 0 を返す。
@@ -244,11 +263,14 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
   (`nohup grok ...`) はどの hook も通らない。段 2 の「規則 1 個追加で済む」は成り立たない。
   埋める先は PreToolUse matcher の追加 + Read payload の path 判定、および
   grok を含む全 executor に効く層 (vault の POSIX 権限 / 別 uid / 暗号化) のどちらか。
+  → 解決: uid 分離 (§2 form A)。hook は第 2 層として残すが境界ではない。
 - R2 VERIFIER_SEAT の授受経路が無い。seats の launcher (`skills/seats/scripts/opus.py`,
   `grok.py`) は env を注入せず、`VERIFIER_SEAT` を設定・検査する箇所は harness 内に存在しない。
   加えて env 前置き 1 個 (`VERIFIER_SEAT=1 cat ...`) で literal check は満たせるので、
   env 変数単独では機械規則にならない。段 2 の検収は「検収 seat が非特権の子を起こして落とす」
-  形を明文化しないと打てない (現行 :122 と :227 が正面衝突する)。
+  形を明文化しないと打てない。
+  → 解決: 境界を uid にしたので `VERIFIER_SEAT` は label に降格し、
+  試行は通常 uid、記録は wrapper という分担で衝突が消えた (§2 末尾)。
 - R3 receipt が木に縛られていない。段 2 の receipt 欄は argv / exit / 時刻だけで commit も
   tree hash も持たないため、緑の commit で採った receipt を壊れた commit の統合に再利用できる。
   receipt に tree hash (または統合対象 commit ID) を含め、integrate 側で一致を見る。
@@ -271,6 +293,8 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
 未被覆で、実装 plan で先に決めるもの:
 
 - vault を誰がどこから満たすか (読取拒否は設計済み、投入経路と rotation が未定義)。
+  投入は書込専用の経路になる: 通常 uid から write は要るが read は要らないので、
+  drop dir を 0730 (`_hvault` 所有、staff に x のみ) で置く形を実装 plan で詰める。
 - 段 6 の corpus は `~/.claude/projects/**/*.jsonl` であり repo 内には無い。
   field は実測で `uuid` / `cwd` / `effort` / `isSidechain` / `message.id` / `message.model`
   が存在する (611 行の 1 file で id 保持 212 行を確認) ので段 1 は建てられる。
