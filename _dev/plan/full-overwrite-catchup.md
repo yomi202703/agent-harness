@@ -78,12 +78,11 @@ owner の決定事項は以下。設計中の対話で確定した。
 
 pilot は農場 + agent-harness 自身。理由は 3 つ。
 
-- 門の実装先と適用先が同じ repo になり、thdxr の「product を product で dogfood する」が
-  そのまま成立する。
+- 門の実装先と適用先が同じ repo になる (門を自分で踏む)。
 - 統治 (docs/TODO、decisions unit form、STATUS) が最も整っている repo なので、
   横串の「完了 = demo 記録 + decisions unit」が最初から回る。
-- hook 実体 (exec_guard / visual_guard / cut_watch) がここにあり、
-  段 2 以降の enforcement は既存 hook への規則追加で済む。
+- hook 実体 (exec_guard / visual_guard / cut_watch) がここにある。
+  ただし既存 hook の被覆は Bash / claude surface に限られる (§検収で落ちた前提 R1)。
 
 ## 1. 段 1 [族C] 計測基盤
 
@@ -162,7 +161,9 @@ receipt を消して integrate → (d) で落ちる。素の `git merge` → exe
   (b) dirty file ∩ owned_paths が非空 → halt、
   (c) 生きた process の cwd が sibling worktree → halt、
   (d) idle な sibling branch の同一 file は WARN で通す
-  (Johnnysuede の実物 suede-ship.js :330-334, :641 と同じ配分。halt を広げすぎない)。
+  (Johnnysuede の配分は blocking かつ secret / live-worktree の時だけ halt、
+  遊んでいる sibling は WARN。(c)(d) はその形を踏むが、(a)(b) は彼の配分には無い
+  owner 側の追加であり、halt を広げた分は自前の判断として引き受ける)。
   lane 開設 script に組み込み、素通しの経路を残さない。
 
 違反 demo: 同一 path を owned に持つ契約 2 枚で lane 2 本 → (a) halt。
@@ -192,7 +193,8 @@ dirty を残して lane 開設 → (b) halt。
   正負ラベルづけの規準が文書化しやすい。
 - 手順 1-3 (GPU 不要): eval を先に書く (100 問級、rubric 固定、judge は被験系と別 family、
   再採点で noise 下限を先に測る。KSimback の形)。次に corpus (121,670 応答) から
-  正負 jsonl。ラベル規準は文書化する (3nG1n33R_IT が省いた部分)。
+  正負 jsonl。ラベル規準は文書化する (3nG1n33R_IT は指標も n も出さず、
+  golden batch を訓練にも使っている。ここが真似してはいけない側)。
 - 撤退線: キュレート後の正負合計が 500 件未満なら訓練を見送り、
   eval と jsonl を成果として decisions に記録して終了。
 - 手順 4-5 (GPU): 小型 open model に QLoRA (Vast / Together、$100 以下)。
@@ -209,13 +211,17 @@ dirty を残して lane 開設 → (b) halt。
 - 制御面: per-project に閉じた headless 経路を 1 本 (lane 開設 / 状態照会 / 統合を
   script 経由で叩ける形)。全プロジェクト共通の queue は作らない。handoff inbox も
   repo ごと。aggregation screen はここで守られる。
-- prompt は宣言型を既定にする (rahulgs)。手順書き prompt を skill から段階的に外す。
+- prompt は宣言型を既定にする。手順書き prompt を skill から段階的に外す
+  (これは 20 人の誰の実装物でもなく owner 側の選択。族 H の一次資料に宣言型 prompt の記述は無い)。
 
 違反 demo: env-parity.md が無い repo で lane 開設 → 拒否。
 
 ## 8. 段 8 全域展開
 
-pilot で落ちることが確認された門一式を、残りの repo と 36 skill に複製する。
+pilot で落ちることが確認された門一式を、残りの repo と skill に複製する。
+展開先の skill 数は 2026-08-05 時点で canonical 28 個 (registry.toml の entry 29、
+`~/.claude/skills` の実体 35 は plugin / system 込み)。ただし門の大半は lane 機構なので、
+lane を開かない skill には同じ demo が当たらない (§検収で落ちた前提 R5)。
 展開先ごとに同じ違反 demo を 1 回落として記録する。展開順は直近の活動量順。
 demo が落ちない展開先は導入済みと数えない。checklist 化を防ぐ唯一の方法がこれ。
 
@@ -226,6 +232,53 @@ demo が落ちない展開先は導入済みと数えない。checklist 化を�
   unknown-then 欄は上書き元が無いため現状維持 (削除しない。理由は decisions へ)。
 - 検収の実行者: VERIFIER_SEAT を持つ seat のみ。調律した seat は demo を打てない。
 - 概算工期: pilot (段 1-7) 3 週間弱。段 8 は展開先の数に比例。
+
+## 検収で落ちた前提 (2026-08-05、seats 6 席)
+
+実装 plan に入る前に潰す。R1 / R2 / R5 は設計の変更を伴うので owner の判断が要る。
+
+- R1 既存 hook では届かない。`~/.claude/settings.json` の PreToolUse は matcher `Bash`
+  のみで、`harness/hooks/exec_guard.py:93` は tool_name != "Bash" で 0 を返す。
+  よって Read / Grep / Glob 経由の vault 読取は現行の門をそのまま通る。
+  さらに exec_guard は claude surface だけで、delegation 既定である grok worker
+  (`nohup grok ...`) はどの hook も通らない。段 2 の「規則 1 個追加で済む」は成り立たない。
+  埋める先は PreToolUse matcher の追加 + Read payload の path 判定、および
+  grok を含む全 executor に効く層 (vault の POSIX 権限 / 別 uid / 暗号化) のどちらか。
+- R2 VERIFIER_SEAT の授受経路が無い。seats の launcher (`skills/seats/scripts/opus.py`,
+  `grok.py`) は env を注入せず、`VERIFIER_SEAT` を設定・検査する箇所は harness 内に存在しない。
+  加えて env 前置き 1 個 (`VERIFIER_SEAT=1 cat ...`) で literal check は満たせるので、
+  env 変数単独では機械規則にならない。段 2 の検収は「検収 seat が非特権の子を起こして落とす」
+  形を明文化しないと打てない (現行 :122 と :227 が正面衝突する)。
+- R3 receipt が木に縛られていない。段 2 の receipt 欄は argv / exit / 時刻だけで commit も
+  tree hash も持たないため、緑の commit で採った receipt を壊れた commit の統合に再利用できる。
+  receipt に tree hash (または統合対象 commit ID) を含め、integrate 側で一致を見る。
+- R4 契約 sha256 の錨が無い。「末尾に sha256」だけでは lane 側が owned_paths を広げて
+  hash を打ち直せば (b) は自分自身と比較して通り、(c) は広げた契約で評価される。
+  開始時 hash を契約 file の外 (lane registry / 開設時の commit) に置く。
+- R5 段 5 の CI が無い。agent-harness に `.github` は存在せず、docs/STATUS.md も
+  「no CI」と書いている。固定 seed + 乱数 seed の定期実行と issue 自動起票は、
+  段 5 の前に CI 面そのものを建てる作業を含む。3 週間の見積りに入っていない。
+- R6 sim と本番の結合が無い。不変条件は `harness/farm/sim/` の純関数側にしか無いので、
+  integrate.sh 側の検査を消しても全 seed が緑のまま通る。sim の遷移関数と
+  integrate.sh を同一の述語から呼ぶか、sim 由来の述語を integrate に埋める。
+- R7 手順内 gate は落ちない。gate_metrics.py (段 1) と edge test / fan-out 上限 4 /
+  clean fork (段 4) は skill の手順文にしか無く、呼ばなければ何も起きない。
+  受入基準 (:14) が排除している形そのものなので、各々に落ちる機械側の足を 1 本ずつ与える。
+- R8 段 6 は撤退線を踏むと門が 1 つも落ちない。撤退時の成果は eval と jsonl だけで、
+  唯一の門 (golden 未合格で held-out 拒否) は GPU 側にある。撤退経路にも落ちる門
+  (例: eval runner が rubric / judge family / noise 下限の記録なしに採点を拒否) を置く。
+
+未被覆で、実装 plan で先に決めるもの:
+
+- vault を誰がどこから満たすか (読取拒否は設計済み、投入経路と rotation が未定義)。
+- 段 6 の corpus は `~/.claude/projects/**/*.jsonl` であり repo 内には無い。
+  field は実測で `uuid` / `cwd` / `effort` / `isSidechain` / `message.id` / `message.model`
+  が存在する (611 行の 1 file で id 保持 212 行を確認) ので段 1 は建てられる。
+  jsonl 化して賃借 GPU へ出す時に何が外へ出るか (path / token / 個人情報) の遮断は未設計。
+- `on_deviation = "stop_and_report"` を lane 作業中に誰が観測して止めるか。
+- 段 3 の acceptance 4 門を agent-harness の実 stack で何のコマンドにするか
+  (警告 0 の lint / 循環 import 検査 / 行数上限が現状あるのか未確認)。
+- 段 7 の headless 制御面の API 形と、既存 seats/dispatch との関係。
 
 ## 一次資料
 
