@@ -1070,7 +1070,14 @@ for f, fmode, oid in records:
         continue
     if off_subject:
         n_unscanned += 1
-    lines = data.decode('utf-8', errors='replace').splitlines()
+    # split('\n') であって splitlines() ではない。splitlines() は \v \f \x1c-\x1e \x85
+    # U+2028 U+2029 でも行を切るが、それらを行区切りと数える外部ツールは無い ── git も sed も
+    # エディタも \n だけを見る。実測 2026-08-05: 論文プールの JSON に U+2028 が 2 つ入っていて、
+    # 以降の報告行が全部 +2 ずれた。抑制報告が指した行は隣のレコードの無害なフィールドで、
+    # 監査は本来見るべきタイトル行を見ないまま通っていた。検出の可否ではなく検出の指し先が
+    # 壊れる欠陥なので、本物を撃ったときに「その行は無害だった」で棄却される (d-ah-20260805-006)。
+    # 末尾 \n で空要素が 1 つ増えるが、行番号の一致の方が重要で、空行はどの検出器も撃たない。
+    lines = data.decode('utf-8', errors='replace').split('\n')
     n_scanned += 1
     if origin == 'object':
         n_from_object += 1
