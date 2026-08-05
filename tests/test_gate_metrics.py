@@ -61,6 +61,12 @@ class GateMetricsTest(unittest.TestCase):
             len(mod.find_unqualified_claims("corpus は 121,670 ある。")), 1
         )
 
+    def test_overlapping_measured_and_big_separated_is_one_hit(self):
+        mod = load()
+        hits = mod.find_unqualified_claims("budget is 200,000 tokens total.")
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0][1], "200,000 tokens")
+
     def test_metrics_ok_suppresses_a_line(self):
         mod = load()
         text = "uid=501 で走っている。 metrics-ok"

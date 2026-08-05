@@ -43,6 +43,23 @@ def _scrub(text: str) -> str:
     return text
 
 
+def _spans_once(scrubbed: str) -> list[str]:
+    """Report each character span once; on overlap keep the longer match."""
+    candidates: list[tuple[int, int, str]] = []
+    for pattern in (MEASURED, BIG_SEPARATED):
+        for m in pattern.finditer(scrubbed):
+            candidates.append((m.start(), m.end(), m.group(0)))
+    # Longer first so an overlapping shorter match is dropped.
+    candidates.sort(key=lambda t: (-(t[1] - t[0]), t[0]))
+    kept: list[tuple[int, int, str]] = []
+    for start, end, text in candidates:
+        if any(not (end <= ks or start >= ke) for ks, ke, _ in kept):
+            continue
+        kept.append((start, end, text))
+    kept.sort(key=lambda t: t[0])
+    return [text for _, _, text in kept]
+
+
 def find_unqualified_claims(text: str) -> list[tuple[int, str, str]]:
     hits: list[tuple[int, str, str]] = []
     line_no = 1
@@ -51,9 +68,7 @@ def find_unqualified_claims(text: str) -> list[tuple[int, str, str]]:
         for offset, raw in enumerate(para.split("\n")):
             if not SUPPRESS.search(raw) and not qualified:
                 scrubbed = _scrub(raw)
-                spans = [m.group(0) for m in MEASURED.finditer(scrubbed)]
-                spans += [m.group(0) for m in BIG_SEPARATED.finditer(scrubbed)]
-                for span in spans:
+                for span in _spans_once(scrubbed):
                     reason = ("no freeze point in this paragraph"
                               if not FREEZE.search(para) else "no n in this paragraph")
                     hits.append((line_no + offset, span.strip(), reason))
