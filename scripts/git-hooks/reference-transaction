@@ -1,0 +1,30 @@
+#!/bin/sh
+# Refuse a lane integration that did not go through the gate.
+#
+# reference-transaction fires on every ref update, for every executor, and
+# `git commit --no-verify` does not skip it ── which is why the gate lives here
+# and not only in a PreToolUse hook that sees one CLI's Bash calls.
+#
+# Scope is deliberately narrow, because a hook that misfires here breaks every
+# git operation in the repository: only an update to refs/heads/main, only when
+# the new object is a merge commit, and only when its second parent is a lane
+# head recorded in the registry. Everything else returns 0 immediately.
+#
+# Emergency bypass: git -c core.hooksPath=/dev/null <command>
+[ "$1" = "prepared" ] || exit 0
+
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -n "$ROOT" ] || exit 0
+[ -f "$ROOT/harness/farm/attest.py" ] || exit 0
+
+while read -r old new ref; do
+  [ "$ref" = "refs/heads/main" ] || continue
+  case "$new" in *[!0-9a-f]* | "") continue ;; esac
+  second="$(git rev-parse --verify --quiet "${new}^2" 2>/dev/null)" || continue
+  [ -n "$second" ] || continue
+  if ! python3 "$ROOT/harness/farm/hookcheck.py" "$ROOT" "$second"; then
+    printf 'reference-transaction: refusing to move main (old %s)\n' "$old" >&2
+    exit 1
+  fi
+done
+exit 0
