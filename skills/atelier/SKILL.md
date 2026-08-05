@@ -31,6 +31,8 @@ So does the acceptance standard itself when it is a file. An artifact whose only
 
 Dimensions read off a screen recording become measurements only after the recording passes an anti-resample check ── e.g. a single-column edge transition that non-integer resampling cannot preserve ── run before any length is recorded; a failing or unchecked capture yields estimates only, and the report states the capture-class result before dimensions enter layout (`d-hp-20260805-051`). When DPR cannot be recovered from the recording, the author's fixed CSS pixel values are not guessed: layout is expressed as ratios to the viewport, scaled by a unit that preserves both axes when measured fractions depend on both (`d-hp-20260805-052`).
 
+A tool under `runs/` that needs a contact address, key, or token reads it from the environment with an empty default that degrades visibly, never as an embedded literal; and widening the tracked allow-list requires a leak scan, because newly trackable files may have been invisible to the gate (`d-hp-20260805-068`).
+
 ## What this factory builds (the two-half arc)
 
 The deliverable is an AI agent that gets better each time the loop runs; atelier is the factory, and "harness" is subordinate vocabulary (`d-hp-20260805-004`). One full arc has two halves. The capability half is Phases 1-5 below: goal-agnostic ability-building against exemplars. The demand half follows (see Demand half below): find real commissions, build faithfully to one, compare with what a professional produced, and a human rules which is superior (`d-hp-20260805-001`). The boundary gate: when every exemplar on the ladder is imitated, the demand half opens ── whether "every" is literal is re-judged on the first run (`d-hp-20260805-004`).
