@@ -115,6 +115,16 @@ class HookCheckTest(unittest.TestCase):
         self.register("gone")
         self.assertEqual(self.mod.main(["x", str(self.root), head]), 0)
 
+    def test_a_lane_branch_missing_from_the_registry_is_still_lane_work(self):
+        """registry が空でも lane ref があれば lane work。
+
+        open-lane が追記する entry は commit されないので、`git reset --hard` が
+        registry を commit 済みの空の姿へ戻す。lane の判定を registry に頼ると、
+        その reset だけで門が開く。
+        """
+        head = self.branch_with_commit("lane/demo", "b.txt")
+        self.assertEqual(self.mod.main(["x", str(self.root), head]), 1)
+
     def test_a_corrupt_registry_refuses(self):
         head = self.branch_with_commit("lane/demo", "b.txt")
         self.registry_path.write_text("{not json\n", encoding="utf-8")
@@ -178,6 +188,60 @@ class TransactionBatchTest(HookCheckTest):
         finally:
             sys.stdin = stdin
         self.assertEqual(code, 1)
+
+
+class ReplayTest(HookCheckTest):
+    """attestation は 1 度きり ── 本物の hook を入れた repo で replay を試す。
+
+    hooksPath には `reference-transaction` だけを置く。`scripts/git-hooks` を
+    そのまま指すと pre-commit 系まで付いてきて、他所の repo では refuse する。
+    """
+
+    def setUp(self):
+        super().setUp()
+        hooks = Path(self.tmp.name) / "hooks"
+        hooks.mkdir()
+        hook = hooks / "reference-transaction"
+        hook.write_text(
+            (REPO / "scripts" / "git-hooks" / "reference-transaction").read_text(
+                encoding="utf-8"), encoding="utf-8")
+        hook.chmod(0o755)
+        git(self.root, "config", "core.hooksPath", str(hooks))
+
+    def merge(self, ref: str, message: str) -> subprocess.CompletedProcess:
+        env = dict(os.environ)
+        env["GIT_CONFIG_GLOBAL"] = str(self.root / ".absent")
+        env["GIT_CONFIG_SYSTEM"] = str(self.root / ".absent")
+        return subprocess.run(
+            ("git", "-C", str(self.root), "merge", "--no-ff", "-m", message, ref),
+            capture_output=True, text=True, env=env)
+
+    def test_a_consumed_attestation_cannot_be_replayed(self):
+        """mint → merge → reset → 同じ lane を merge。2 度目は拒否。
+
+        reset は registry も戻す ── open-lane が書く entry は commit されないので
+        HEAD~1 の tree にある空の lanes.jsonl が上書きしてくる。lane の判定が
+        registry ではなく ref store に載っていることを、この経路で確かめる。
+        """
+        lane_head = self.branch_with_commit("lane/demo", "b.txt")
+        self.register("demo")
+        attest = self.mod._load(
+            self.root / "harness" / "farm" / "attest.py", "farm_attest")
+        attest.mint(self.root / "_dev" / "farm" / "attest", lane_head,
+                    now=time.time())
+
+        first = self.merge(lane_head, "Merge lane demo")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertEqual(git(self.root, "rev-parse", "HEAD^2").strip(), lane_head)
+
+        git(self.root, "reset", "-q", "--hard", "HEAD~1")
+        self.assertEqual(self.registry_path.read_text(encoding="utf-8"), "",
+                         "reset が registry を空へ戻していること自体が前提")
+
+        second = self.merge(lane_head, "second attempt")
+        self.assertNotEqual(second.returncode, 0)
+        self.assertIn("no attestation", second.stderr)
+        self.assertEqual(git(self.root, "rev-parse", "HEAD").strip(), self.base)
 
 
 if __name__ == "__main__":

@@ -4,7 +4,10 @@
 Kept out of the shell hook so the decision is testable and so a syntax error
 in a judgement lands in one place. In scope this fails closed: a lane head we
 recognise with no valid attestation is refused. Out of scope it allows, since
-a merge whose second parent is not a registered lane is not a lane integration.
+a merge whose second parent sits on no lane branch is not a lane integration.
+
+What counts as a lane is read from the ref store, not from the registry file:
+see lane_refs.
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-LANE_REF = "refs/heads/lane/{lane}"
+LANE_REF_PREFIX = "refs/heads/lane/"
 _SHA = re.compile(r"\A[0-9a-f]{40}\Z")
 
 
@@ -34,7 +37,31 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
                           text=True)
 
 
-def _is_lane_work(root: Path, commit: str, lanes: list[str]) -> bool:
+def lane_refs(root: Path) -> list[str]:
+    """Every live branch in the lane namespace, read from the ref store.
+
+    Deliberately not read from `harness/farm/lanes.jsonl`. The registry is a
+    file in the work tree, so `git reset --hard`, `git checkout` and `git stash`
+    all revert it, and open-lane never commits the entry it appends ── which
+    means a reset past the point where the lane was registered leaves an empty
+    registry and the gate reads "this repository has no lanes" and allows the
+    merge. That is exactly how a consumed attestation could be replayed: reset
+    main, merge the same lane head again, pass. The ref store is not work-tree
+    state and no ordinary reset touches it, so the question "is this a lane
+    head" is asked of git rather than of a file the replay has already undone.
+
+    The set this returns is a superset of the registry's: every registered lane
+    lives at refs/heads/lane/<lane>, and an unregistered branch in the same
+    namespace is farm work too, so gating it fails closed in the right
+    direction.
+    """
+    result = _git(root, "for-each-ref", "--format=%(refname)", LANE_REF_PREFIX)
+    if result.returncode != 0:
+        return []
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+def _is_lane_work(root: Path, commit: str) -> bool:
     """Is this commit lane work that has not already reached main?
 
     Both halves matter. Without the first, opening one lane would make every
@@ -46,10 +73,7 @@ def _is_lane_work(root: Path, commit: str, lanes: list[str]) -> bool:
     """
     if _git(root, "merge-base", "--is-ancestor", commit, "HEAD").returncode == 0:
         return False
-    for lane in lanes:
-        ref = LANE_REF.format(lane=lane)
-        if _git(root, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
-            continue
+    for ref in lane_refs(root):
         if _git(root, "merge-base", "--is-ancestor", commit, ref).returncode == 0:
             return True
     return False
@@ -86,14 +110,16 @@ def check_commit(root: Path, commit: str) -> int:
         return 0
     registry = _load(farm / "registry.py", "farm_registry")
     attest = _load(farm / "attest.py", "farm_attest")
+    # Read only to refuse a registry nobody can parse. The lane set itself comes
+    # from the ref store, not from here: an empty registry is not evidence that
+    # the repository has no lanes, because a reset restores the committed empty
+    # file over the entry open-lane appended.
     try:
-        entries = registry.read(registry_path)
+        registry.read(registry_path)
     except registry.RegistryError as exc:
         print(f"hookcheck: registry unreadable: {exc}", file=sys.stderr)
         return 1
-    if not entries:
-        return 0
-    if not _is_lane_work(root, commit, [e.lane for e in entries]):
+    if not _is_lane_work(root, commit):
         return 0
     reason = attest.consume(root / "_dev" / "farm" / "attest", commit,
                             now=time.time())
