@@ -1,0 +1,233 @@
+# 完全上書き ── 20 人の 8 族を owner 環境へ (2026-08-05)
+
+## 前提
+
+上位 20 operator の全数蒸留 (`~/harness/distill-all20-2026-08-05.md`) が
+出した 8 機構族と実行順 (§11) を、owner 環境に実装として入れる program。
+owner の決定事項は以下。設計中の対話で確定した。
+
+- 上書き範囲: 文字通りの完全上書き。衝突したら外部の作法を採る。
+- 例外は族 H のみ: aggregation screen と正面衝突するため、per-project 分離を保つ形
+  (H') に変形して入れる。firstmate の自前失敗記録 (d-ah-20260730-008, -009) が根拠。
+- unknown-then 欄は 20 人の誰も持たず上書き元が存在しないため現状維持。削除しない。
+- 受入基準: 各段に「わざと違反を作ると実際に落ちる門」が 1 つ存在し、
+  導入時に 1 回落として見せること。checklist (同形 artifact の存在確認) は完了と数えない。
+- 族 G は賃借 GPU で完走 ($100 以下)。ただし撤退線: キュレート後の正負合計が
+  500 件未満なら訓練を見送り、eval と jsonl を成果として残す。
+- 経路: pilot 縦切り。pilot = worktree farm + agent-harness 自身。
+  x-* 系 repo は段 8 の展開先に回す。
+
+## 骨格
+
+```structure
+│ program: 完全上書き。経路: pilot 縦切り
+│ 受入基準: 各段に「わざと違反 → 実際に落ちる」門
+│
+├─ 0 pilot 面: worktree farm + agent-harness 自身
+│
+├─ 1 [族C] 計測基盤 ── 半日
+│    ├ store-stats.py (凍結必須、per-field max 畳み、層別 + cell n)
+│    └ 門: --before 無しで exit 2。n 無し計測報告を gate_metrics.py が exit 1
+│
+├─ 2 [族B] 判定者の分離 ── 1-2日
+│    ├ ~/heldout-vault/ + exec_guard 規則 (VERIFIER_SEAT=1 のみ読取可)
+│    ├ 決定的 verifier: harness/verify/run.sh (receipt JSON を書く wrapper)
+│    └ 門: 調律 seat の vault 読取を exec_guard が block
+│
+├─ 3 [族A] 受入契約 + receipt ── 3-5日
+│    ├ contracts/<lane>.toml (owned/forbidden/acceptance/on_deviation + sha256)
+│    ├ integrate.sh: clean / sha256 / diff⊆owned / receipt 全緑 / commit ID のみ
+│    ├ fix 門: fix 系 commit にテスト変更が無ければ落とす
+│    └ 門: 素の git merge を exec_guard が deny。integrate.sh のみ許可
+│
+├─ 4 [族E] 並列の構造 ── 段 3 の門が入ってから
+│    ├ 逐次既定 + edge test 必須。1 task の fan-out 上限 4
+│    ├ clean fork 既定 (task 文 + 契約 path のみ。親履歴は理由 1 行の opt-in)
+│    └ 門: collision_check.py (owned 交差 / dirty 交差 / 生きた sibling → halt、
+│         idle sibling の同一 file は WARN)
+│
+├─ 5 [族F] 再現機構 ── 1週間、対象は farm の lane 生涯
+│    ├ harness/farm/sim/: 純関数の状態遷移 + seed 注入 (crash / 書きかけ / 時計ずれ)
+│    ├ 不変条件 3-10 個の純述語
+│    └ 門: 固定 seed 群 + 乱数 seed 1 つを CI で回し、落ちたら seed 付き issue 自動起票
+│
+├─ 6 [族G] 重みを動かす ── 賃借 GPU $100 以下
+│    ├ 判断型: fan-out するか逐次にするか (段 4 で正解基準が機械可読になっている)
+│    ├ 手順 1-3 (GPU 不要): eval 先行 (rubric / 別 family judge / noise 下限) → 正負 jsonl
+│    ├ 撤退線: 正負合計 500 件未満なら訓練見送り、eval と jsonl を decisions に残す
+│    ├ 手順 4-5: 小型 open model に QLoRA → golden → held-out の 2 段検収
+│    └ 門: golden の合格記録なしに held-out を読もうとした runner が exit 1
+│
+├─ 7 [族H'] 形を変えた H ── 段 4-6 と並行
+│    ├ env-parity.md (repo ごと。人が持ち agent が持たない道具の表)
+│    ├ per-project に閉じた headless 経路 (lane 開設 / 照会 / 統合)。共通 queue は作らない
+│    ├ prompt は宣言型を既定に
+│    └ 門: env-parity.md が無い / 空欄ありの repo では lane 開設を拒否
+│
+├─ 8 全域展開 ── pilot の形を残り全部へ
+│    ├ 展開先: 残りの repo + 36 skill。展開順は直近の活動量順
+│    └ 門: 展開先ごとに同じ違反 demo を 1 回落とす。落ちない展開先は導入済みと数えない
+│
+└─ 横串
+     ├ 各段の完了 = 違反 demo が落ちた記録 + decisions unit 1 件 (1 unit 1 commit)
+     ├ 検収は VERIFIER_SEAT を持つ seat のみ。調律した seat は demo を打てない
+     └ 概算工期: pilot (段 1-7) 3 週間弱。段 8 は展開先の数に比例
+```
+
+## 0. pilot 面の選定
+
+pilot は農場 + agent-harness 自身。理由は 3 つ。
+
+- 門の実装先と適用先が同じ repo になり、thdxr の「product を product で dogfood する」が
+  そのまま成立する。
+- 統治 (docs/TODO、decisions unit form、STATUS) が最も整っている repo なので、
+  横串の「完了 = demo 記録 + decisions unit」が最初から回る。
+- hook 実体 (exec_guard / visual_guard / cut_watch) がここにあり、
+  段 2 以降の enforcement は既存 hook への規則追加で済む。
+
+## 1. 段 1 [族C] 計測基盤
+
+作るものは 2 つ。
+
+- `harness/metrics/store-stats.py`: kludgelog の script
+  (note nfc93706106c2 §7) を owner の store に合わせて移植する。
+  `--before <ISO8601>` を必須引数にし、無しで起動したら usage を出して exit 2 (これが門)。
+  重複排除は uuid 単位に加えて、同一 `message.id` の複数 content-block 行を
+  per-field max で畳む。これは kludgelog に無い処理で、42.1B 事故
+  (`distill-cache-first-2026-08-05.md` §9 NE-001) の再発防止として owner 側から持ち込む差分。
+  層別は model / cwd / effort / sidechain、cell の最小 n は 50。
+  出力に凍結時刻と cell ごとの n を必ず含める。
+- `harness/metrics/gate_metrics.py`: 数字を含む報告 (decisions unit、STATUS への計測値記載)
+  を検査し、凍結時刻と n の無い数値主張を検出したら exit 1。
+  適用点は報告を書く手順の中 (skill の手順に組み込む)。hook にはしない:
+  数字はどこにでも書かれるため、hook で網を張ると誤検出が主になる。
+
+違反 demo: `--before` 無し起動 → exit 2。n 無しの計測報告を gate に食わせる → exit 1。
+
+## 2. 段 2 [族B] 判定者の分離
+
+- held-out slice: `~/heldout-vault/` を新設し、farm と全 skill の path 規約の外に置く。
+  enforcement は既存 `exec_guard.py` への 1 規則追加: 環境変数 `VERIFIER_SEAT=1` を
+  持たない process からの vault 読取 (cat / open / cp / rsync / Read) を deny。
+  調律 (skill 編集、prompt 調整) を行うセッションはこの変数を持たない。
+  持つのは検収専用 seat だけ。owner の「調律者は test set を持たない」を
+  変数 1 個の機械規則に落としたもの。
+- 決定的 verifier: `harness/verify/run.sh` を 1 本。テスト実行 + exit code + 実行時刻 +
+  argv を JSON receipt に書く wrapper (solomonneas の receipt 形式)。
+  receipt schema は段 3 と共通にして二度作らない。
+- 採点経路の変更: arena/seats の LLM 合議は screening まで。「済み判定」に使えるのは
+  receipt を持つ決定的 verifier の出力だけ、と統治文書ではなく門の側 (receipt schema と
+  integrate.sh の検査) に書く。prose の教義を機械の門へ移す族 A の原理をここで先取りする。
+
+違反 demo: `VERIFIER_SEAT` 無しセッションの vault 読取 → exec_guard が block。
+
+## 3. 段 3 [族A] 受入契約 + receipt
+
+作るものは 3 つ。
+
+- 契約 file: `contracts/<lane>.toml` を worktree ごとに 1 枚。欄は 4 つ:
+  `owned_paths` (glob) / `forbidden_paths` / `acceptance` (lint 警告 0、行数上限、
+  循環 import 0、テスト必須、の 4 門を repo の stack に合わせて具体化した
+  コマンド列) / `on_deviation = "stop_and_report"`。
+  doodlestein に倣い sha256 を末尾に置き、lane 開始後の契約書換えを検出可能にする。
+- 統合門: `harness/farm/integrate.sh` を統合の唯一の経路にする。検査は順に
+  (a) tree が clean、(b) 契約 sha256 が開始時と一致、(c) diff が owned_paths の内側で
+  forbidden に触れていない、(d) acceptance 全コマンドの receipt が揃って全 exit 0、
+  (e) 統合対象は branch 名ではなく commit object ID。
+  1 つでも欠けたら exit 1 で止まり、欠けたものを 1 行ずつ出す
+  (tetsuoai の committed_clean 判定と同じ形)。
+- fix 門: commit message が fix 系の時、同一 commit にテスト file の変更が無ければ
+  integrate 段で落とす (Tebasaki_lab の「bugfix は再現テスト同梱」)。
+
+enforcement: integrate.sh は「使うことになっている script」にしない。
+exec_guard に「farm worktree 内での素の `git merge` / `git rebase` を deny、
+integrate.sh 経由のみ許可」の規則を足して機械側で守らせる。
+
+違反 demo: forbidden path へ 1 行書いて integrate → (c) で落ちる。
+receipt を消して integrate → (d) で落ちる。素の `git merge` → exec_guard が block。
+
+## 4. 段 4 [族E] 並列の構造
+
+- 逐次既定: fan-out 判断を「並列にできそうか」から「独立性の証拠があるか」に反転する。
+  spawn する側の skill (seats / parallel-ideation / farm 起動) の冒頭に edge test を
+  必須手順として入れる: 提案した各辺について「B は A の出力を読むか」に答え、
+  読まない辺は消す。答えられない辺が残るなら逐次。1 task の fan-out 上限 4
+  (farm の総 worktree 数とは別で、同時に開く lane 数の方)。
+- clean fork 既定: 子への prompt は task 文 + 契約 file の path のみ。
+  親履歴の同梱は理由 1 行を書いた時だけの opt-in。
+- 衝突門: `harness/farm/collision_check.py`。lane を開く前に純関数で判定:
+  (a) 新 lane の owned_paths が既存 lane と交差 → halt、
+  (b) dirty file ∩ owned_paths が非空 → halt、
+  (c) 生きた process の cwd が sibling worktree → halt、
+  (d) idle な sibling branch の同一 file は WARN で通す
+  (Johnnysuede の実物 suede-ship.js :330-334, :641 と同じ配分。halt を広げすぎない)。
+  lane 開設 script に組み込み、素通しの経路を残さない。
+
+違反 demo: 同一 path を owned に持つ契約 2 枚で lane 2 本 → (a) halt。
+dirty を残して lane 開設 → (b) halt。
+
+## 5. 段 5 [族F] 再現機構
+
+対象は段 3-4 で作った lane 状態機械 (開設 → 作業 → receipt → 統合)。
+作った直後の機構に再現器を当てるのが最も安く、DominikTornow の
+「設計反復は simulator の中で」をそのまま踏める。
+
+- `harness/farm/sim/`: lane 生涯を純関数の状態遷移として再実装し、非決定性
+  (process 死、receipt の書きかけ、契約 file の途中書換え、統合中 crash、時計ずれ) を
+  すべて seed から注入する。実 I/O は持たない。
+- 不変条件は 3-10 個の純述語から始める: 契約なしの lane は存在しない /
+  receipt の揃わない統合は存在しない / journal 追記の前に親へ通知しない /
+  crash 後の再起動で lane 状態が復元される、など。
+- CI job: 固定 seed 一覧 + 毎回 1 つの乱数 seed。落ちたら seed と再現コマンドを本文に
+  入れて issue を自動起票 (Resonate の DST issue の形)。
+
+違反 demo: 不変条件を 1 つわざと破る変更を入れて sim を回す → seed 付き issue。
+
+## 6. 段 6 [族G] 重みを動かす
+
+- 判断型の選定: fan-out するか逐次にするか。段 4 で edge test を形式化した直後なので、
+  正解基準が機械可読 (契約と衝突門の判定) になっており、transcript からの
+  正負ラベルづけの規準が文書化しやすい。
+- 手順 1-3 (GPU 不要): eval を先に書く (100 問級、rubric 固定、judge は被験系と別 family、
+  再採点で noise 下限を先に測る。KSimback の形)。次に corpus (121,670 応答) から
+  正負 jsonl。ラベル規準は文書化する (3nG1n33R_IT が省いた部分)。
+- 撤退線: キュレート後の正負合計が 500 件未満なら訓練を見送り、
+  eval と jsonl を成果として decisions に記録して終了。
+- 手順 4-5 (GPU): Qwen 級の小型 open model に QLoRA (Vast / Together、$100 以下)。
+  golden で動かない限り held-out を回さない。運用規約ではなく、eval runner が
+  golden の合格記録なしに held-out を読もうとしたら拒否する形の門にする。
+
+違反 demo: golden 未合格のまま held-out 実行 → runner が exit 1。
+
+## 7. 段 7 [族H'] 形を変えた H
+
+- 環境等価の棚卸し: repo ごとに `env-parity.md` (人間が持ち agent が持たない
+  依存 / lint / test / browser / MCP の表)。
+- 制御面: per-project に閉じた headless 経路を 1 本 (lane 開設 / 状態照会 / 統合を
+  script 経由で叩ける形)。全プロジェクト共通の queue は作らない。handoff inbox も
+  repo ごと。aggregation screen はここで守られる。
+- prompt は宣言型を既定にする (rahulgs)。手順書き prompt を skill から段階的に外す。
+
+違反 demo: env-parity.md が無い repo で lane 開設 → 拒否。
+
+## 8. 段 8 全域展開
+
+pilot で落ちることが確認された門一式を、残りの repo と 36 skill に複製する。
+展開先ごとに同じ違反 demo を 1 回落として記録する。展開順は直近の活動量順。
+demo が落ちない展開先は導入済みと数えない。checklist 化を防ぐ唯一の方法がこれ。
+
+## 横串
+
+- 各段の完了 = 違反 demo が落ちた記録 + decisions unit 1 件。1 unit 1 commit。
+- 上書き規則: 衝突は外部の作法を採る。H のみ per-project 分離に変形。
+  unknown-then 欄は上書き元が無いため現状維持 (削除しない。理由は decisions へ)。
+- 検収の実行者: VERIFIER_SEAT を持つ seat のみ。調律した seat は demo を打てない。
+- 概算工期: pilot (段 1-7) 3 週間弱。段 8 は展開先の数に比例。
+
+## 一次資料
+
+- 全数蒸留: `~/harness/distill-all20-2026-08-05.md` (§10 誰も持っていない軸、
+  §11 実行順、§12 本調査自身の負例)
+- cache-first 蒸留: `~/harness/distill-cache-first-2026-08-05.md`
+- doodlestein 蒸留: `~/harness/distill-doodlestein-2026-08-05.md`
+- ranking: `~/harness/top-ai-operators-ranking-2026-08-05.md`
