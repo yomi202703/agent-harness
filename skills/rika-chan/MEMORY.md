@@ -25,7 +25,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。
+2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。12回目(2026-08-05 atelier、11回目の翌日・規則5本を足した直後)は実測値(0.741 ほか)と provenance 節(検証件数の要約・「the literature cited against this rule」)── 書いた直後の照合を em-dash の grep 1本で済ませ、値と経緯を見ていなかった。部分 grep で済ませず detect.sh と値 grep を丸ごと当てる。同日の rika 走行の skill-shape が回収。
 
 - 症状: SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「N に退役した」。動機は毎回「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -170,7 +170,7 @@ scope に入っている repo の節だけを読む。
 
 ## harness-polish(別 repo `~/Projects/harness-polish`)
 
-- atelier 専任の統治 repo。runs/ が run root で、数時間単位の live run(batch.mjs が grok worker を回し `runs/*/impl/` 配下へ書き続ける)を抱えがち。並走 session も decisions units を数分おきに commit する。blind-sweep は tree が静かな時以外 verdict を構造的に失うので、走行前に `ps -Ao pid,etime,command | grep batch.mjs` と直近 commit 間隔を見て、動いていれば owner に skip を諮る(2026-08-05 は owner 明示 skip で走った)。
+- atelier 専任の統治 repo。runs/ が run root で、数時間単位の live run(batch.mjs が grok worker を回し `runs/*/impl/` 配下へ書き続ける)を抱えがち。並走 session も decisions units を数分おきに commit する。blind-sweep は tree が静かな時以外 verdict を構造的に失うので、走行前に `ps -Ao pid,etime,command | grep -E 'batch\.mjs|grok'` と直近 commit 間隔を見て、動いていれば owner に skip を諮る(2026-08-05 に2回、いずれも owner 明示 skip ── 2回目は batch.mjs 不在でも design-mastery judge と MV judge の grok 直叩きが計7体稼働中だった。batch.mjs だけを見ると live run を見逃す)。
 - C0 は「自分の未 commit path が無ければ種=直近 commit」の形。dirty の大半は live run の WIP で、掴むと相手の round を壊す ── git add -A 相当は禁止(共通側の並走 session 節と同じ)。
 - 四役は `docs/`(STATUS/TODO/decisions/units・unit form)。commit 前の leak gate は repo の CLAUDE.md が規定。leak-ok marker は理由同行が規約で、既知は video/findings と paper-scout findings-m に散在 ── 件数は覚えず毎回数える。
 - spec/plan(`docs/superpowers/`)は日付付き設計文書の史実なので、後の裁定で前提が変わっても preserve(直すのは procedure.md と report の側)。
