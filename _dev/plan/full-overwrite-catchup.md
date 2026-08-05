@@ -165,6 +165,38 @@ integrate.sh 経由のみ許可」の規則を足して機械側で守らせる�
 違反 demo: forbidden path へ 1 行書いて integrate → (c) で落ちる。
 receipt を消して integrate → (d) で落ちる。素の `git merge` → exec_guard が block。
 
+## 3.5 段 D [族D] context 経済 (後から足した段)
+
+この段は最初の骨格に無かった。族 D だけ番号付きの段を持たないまま段 3 まで来て、
+そこで owner が token 最小化を最優先に指定した。番号を 3.5 にしてあるのは、
+段 4 以降を振り直すと既存の決定 unit が指す段番号がずれるためで、
+順序上の格ではない。順序は「計測が先に来て段を要求した」であり、
+他の段が「設計が先にあって実装した」のと出自が違う。それは隠さない。
+
+作るものは 1 つ。
+
+- 観測予算門: `harness/hooks/obs_budget.py` を PreToolUse に置き、matcher は
+  `Bash|Read`。現在 context が 300,000 token 未満なら無条件通過。以上なら、
+  bound を持たない `Bash` と `limit` の無い `Read` を exit 2 で拒否する。
+  bound の語彙は `head` / `tail` / `wc` / `grep -c` / `-n <数>` / stdout redirect。
+  現在 context は payload の `transcript_path` から読み、`cut_watch.py` の
+  tail 機構を再利用する (2 個目の実装を持たない)。
+
+fail 方向: transcript が読めない時は通す。同じ hooks file に居る `exec_guard` と
+逆方向で、これは意図的。`exec_guard` はそれ自体が危険な行為を止めるので迷ったら
+拒否が正しいが、この門が止めるのは「高いだけ」の行為で、読めない transcript は
+回避より harness 変更の可能性がずっと高い。path が動いた瞬間に全 Bash が
+壊れる門は、外される門になる。
+
+ceiling の錨: 300,000 は `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE = "30"` から導いてあり、
+`CEILING == int(...) * 10_000` を test が主張する。2 つの数が黙って離れないため。
+
+違反 demo: ceiling 超で bound 無しの `cat` → exit 2。同じ命令に `| head -50` を
+足す → 通る。`limit` 無しの `Read` → exit 2。ceiling 下で同じ `cat` → 通る。
+transcript が読めない → 通る。
+
+決定: `d-ah-20260805-009`。
+
 ## 4. 段 4 [族E] 並列の構造
 
 - 逐次既定: fan-out 判断を「並列にできそうか」から「独立性の証拠があるか」に反転する。
