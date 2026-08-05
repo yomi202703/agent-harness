@@ -109,6 +109,24 @@ def ingest(vault: Path, drop: Path, name: str) -> dict:
     return result
 
 
+def read_answers(stream) -> list[dict]:
+    """Answers arrive on stdin, never as a path this process opens.
+
+    This process runs as the vault uid. If it opened a path the caller named,
+    the caller would be handing work to a more privileged process and choosing
+    the target ── the wrapper becomes a read primitive for anything the vault
+    uid can reach, including the vault. Taking an already-open descriptor
+    instead means the caller's own uid did the opening, which is the check we
+    want and get for free.
+    """
+    out = []
+    for line in stream:
+        line = line.strip()
+        if line:
+            out.append(json.loads(line))
+    return out
+
+
 def emit_questions(vault: Path, run_id: str) -> list[str]:
     items = _read_questions(vault)
     append_run_log(vault, {"run_id": run_id, "phase": "emit", "n": len(items)})
@@ -145,7 +163,6 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--project", required=True)
     parser.add_argument("--run-id", help="required for emit-questions and score")
     parser.add_argument("--file", help="plain file name inside the drop dir, ingest only")
-    parser.add_argument("--answers", help="jsonl of {qid, answer}, score phase only")
     args = parser.parse_args(argv)
     vault = Path(args.vault) / args.project
     if args.phase == "ingest":
@@ -166,15 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         for question in emit_questions(vault, args.run_id):
             print(question)
         return 0
-    if not args.answers:
-        print("heldout-run: score needs --answers", file=sys.stderr)
+    if sys.stdin.isatty():
+        print("heldout-run: score reads answers as jsonl on stdin", file=sys.stderr)
         return 2
-    answers = []
-    with Path(args.answers).open(encoding="utf-8") as fh:
-        for line in fh:
-            line = line.strip()
-            if line:
-                answers.append(json.loads(line))
+    answers = read_answers(sys.stdin)
     try:
         result = score(vault, args.run_id, answers)
     except RunOrderError as exc:

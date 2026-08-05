@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import tempfile
 import unittest
@@ -148,3 +149,23 @@ class IngestTest(unittest.TestCase):
     def test_cli_ingest_without_file_exits_2(self):
         rc = self.mod.main(["ingest", "--project", "p", "--vault", str(self.vault.parent)])
         self.assertEqual(rc, 2)
+
+
+class AnswerChannelTest(unittest.TestCase):
+    """答案は path ではなく stdin で渡す。特権側に呼び出し側の名前を開かせないため。"""
+
+    def setUp(self):
+        self.mod = load()
+
+    def test_read_answers_takes_an_open_stream(self):
+        stream = io.StringIO(
+            json.dumps({"qid": "a", "answer": "yes"}) + "\n\n"
+            + json.dumps({"qid": "b", "answer": "no"}) + "\n")
+        self.assertEqual(self.mod.read_answers(stream),
+                         [{"qid": "a", "answer": "yes"}, {"qid": "b", "answer": "no"}])
+
+    def test_score_has_no_answers_path_option(self):
+        """--answers <path> が残っていると特権 wrapper が任意 path を開ける。"""
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn('"--answers"', source)
+        self.assertNotIn("Path(args.answers)", source)
