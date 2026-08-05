@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import tempfile
+import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "harness" / "verify" / "vault_check.py"
@@ -30,37 +32,43 @@ def build(tmp_path: Path, root_mode=0o700, drop_mode=0o730):
     return root, bin_dir, drop
 
 
-def test_missing_root_is_a_violation(tmp_path):
-    mod = load()
-    root, bin_dir, drop = build(tmp_path)
-    root.rmdir()
-    problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
-    assert any("does not exist" in p for p in problems)
+class VaultCheckTest(unittest.TestCase):
+    def test_missing_root_is_a_violation(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bin_dir, drop = build(Path(tmp))
+            root.rmdir()
+            problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
+            self.assertTrue(any("does not exist" in p for p in problems))
+
+    def test_group_readable_vault_is_a_violation(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bin_dir, drop = build(Path(tmp), root_mode=0o750)
+            problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
+            self.assertTrue(any("mode" in p and "heldout" in p for p in problems))
+
+    def test_readable_drop_dir_is_a_violation(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bin_dir, drop = build(Path(tmp), drop_mode=0o770)
+            problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
+            self.assertTrue(any("drop" in p for p in problems))
+
+    def test_wrapper_writable_by_us_is_a_violation(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bin_dir, drop = build(Path(tmp))
+            problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
+            self.assertTrue(any("heldout-run" in p for p in problems))
+
+    def test_checking_as_the_vault_owner_is_a_violation(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            root, bin_dir, drop = build(Path(tmp))
+            problems = mod.check(root, bin_dir, expect_uid=os.getuid(), drop=drop)
+            self.assertTrue(any("same uid" in p for p in problems))
 
 
-def test_group_readable_vault_is_a_violation(tmp_path):
-    mod = load()
-    root, bin_dir, drop = build(tmp_path, root_mode=0o750)
-    problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
-    assert any("mode" in p and "heldout" in p for p in problems)
-
-
-def test_readable_drop_dir_is_a_violation(tmp_path):
-    mod = load()
-    root, bin_dir, drop = build(tmp_path, drop_mode=0o770)
-    problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
-    assert any("drop" in p for p in problems)
-
-
-def test_wrapper_writable_by_us_is_a_violation(tmp_path):
-    mod = load()
-    root, bin_dir, drop = build(tmp_path)
-    problems = mod.check(root, bin_dir, expect_uid=os.getuid() + 1, drop=drop)
-    assert any("heldout-run" in p for p in problems)
-
-
-def test_checking_as_the_vault_owner_is_a_violation(tmp_path):
-    mod = load()
-    root, bin_dir, drop = build(tmp_path)
-    problems = mod.check(root, bin_dir, expect_uid=os.getuid(), drop=drop)
-    assert any("same uid" in p for p in problems)
+if __name__ == "__main__":
+    unittest.main()

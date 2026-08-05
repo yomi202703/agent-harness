@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import tempfile
+import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "harness" / "verify" / "heldout_run.py"
@@ -26,55 +28,58 @@ def build_vault(tmp_path: Path) -> Path:
     return vault
 
 
-def test_emit_questions_hides_answers(tmp_path):
-    mod = load()
-    vault = build_vault(tmp_path)
-    out = mod.emit_questions(vault, "r1")
-    assert out == ["ask 0", "ask 1", "ask 2"]
-    assert not any("ans" in q for q in out)
+class HeldoutRunTest(unittest.TestCase):
+    def test_emit_questions_hides_answers(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = build_vault(Path(tmp))
+            out = mod.emit_questions(vault, "r1")
+            self.assertEqual(out, ["ask 0", "ask 1", "ask 2"])
+            self.assertTrue(not any("ans" in q for q in out))
+
+    def test_emit_questions_is_logged(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = build_vault(Path(tmp))
+            mod.emit_questions(vault, "r1")
+            lines = (vault / "runs.jsonl").read_text(encoding="utf-8").strip().split("\n")
+            entry = json.loads(lines[0])
+            self.assertEqual(entry["run_id"], "r1")
+            self.assertEqual(entry["phase"], "emit")
+
+    def test_score_returns_aggregate_only(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = build_vault(Path(tmp))
+            mod.emit_questions(vault, "r1")
+            answers = [{"qid": "q0", "answer": "ans 0"},
+                       {"qid": "q1", "answer": "wrong"},
+                       {"qid": "q2", "answer": "ans 2"}]
+            result = mod.score(vault, "r1", answers)
+            self.assertEqual(result["n"], 3)
+            self.assertEqual(result["correct"], 2)
+            self.assertAlmostEqual(result["accuracy"], 2 / 3)
+            self.assertNotIn("per_item", result)
+            self.assertTrue(not any("q1" in str(v) for v in result.values()))
+
+    def test_score_counts_previous_runs(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = build_vault(Path(tmp))
+            for run in ("r1", "r2"):
+                mod.emit_questions(vault, run)
+                mod.score(vault, run, [{"qid": "q0", "answer": "ans 0"}])
+            mod.emit_questions(vault, "r3")
+            result = mod.score(vault, "r3", [{"qid": "q0", "answer": "ans 0"}])
+            self.assertEqual(result["runs_so_far"], 3)
+
+    def test_score_without_emit_is_refused(self):
+        mod = load()
+        with tempfile.TemporaryDirectory() as tmp:
+            vault = build_vault(Path(tmp))
+            with self.assertRaises(mod.RunOrderError):
+                mod.score(vault, "never-emitted", [{"qid": "q0", "answer": "ans 0"}])
 
 
-def test_emit_questions_is_logged(tmp_path):
-    mod = load()
-    vault = build_vault(tmp_path)
-    mod.emit_questions(vault, "r1")
-    lines = (vault / "runs.jsonl").read_text(encoding="utf-8").strip().split("\n")
-    entry = json.loads(lines[0])
-    assert entry["run_id"] == "r1"
-    assert entry["phase"] == "emit"
-
-
-def test_score_returns_aggregate_only(tmp_path):
-    mod = load()
-    vault = build_vault(tmp_path)
-    mod.emit_questions(vault, "r1")
-    answers = [{"qid": "q0", "answer": "ans 0"},
-               {"qid": "q1", "answer": "wrong"},
-               {"qid": "q2", "answer": "ans 2"}]
-    result = mod.score(vault, "r1", answers)
-    assert result["n"] == 3
-    assert result["correct"] == 2
-    assert abs(result["accuracy"] - 2 / 3) < 1e-9
-    assert "per_item" not in result
-    assert not any("q1" in str(v) for v in result.values())
-
-
-def test_score_counts_previous_runs(tmp_path):
-    mod = load()
-    vault = build_vault(tmp_path)
-    for run in ("r1", "r2"):
-        mod.emit_questions(vault, run)
-        mod.score(vault, run, [{"qid": "q0", "answer": "ans 0"}])
-    mod.emit_questions(vault, "r3")
-    result = mod.score(vault, "r3", [{"qid": "q0", "answer": "ans 0"}])
-    assert result["runs_so_far"] == 3
-
-
-def test_score_without_emit_is_refused(tmp_path):
-    mod = load()
-    vault = build_vault(tmp_path)
-    try:
-        mod.score(vault, "never-emitted", [{"qid": "q0", "answer": "ans 0"}])
-    except mod.RunOrderError:
-        return
-    raise AssertionError("scoring a run that was never emitted must be refused")
+if __name__ == "__main__":
+    unittest.main()
