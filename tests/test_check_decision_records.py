@@ -397,5 +397,18 @@ class MainExitCodeTest(TreeFixture):
         self.assertEqual(buffer.getvalue(), "")
 
 
+class MetricClaimGateTest(unittest.TestCase):
+    def test_metric_claim_without_freeze_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            unit = Path(tmp) / "d-ah-20260805-001.md"
+            unit.write_text(
+                "# d\n\n- id: d-ah-20260805-001\n\n出力は 2 倍になった。\n",
+                encoding="utf-8",
+            )
+            issues = check_decision_records._check_metric_claims(unit)
+            self.assertTrue(issues)
+            self.assertIn("2 倍", issues[0].message)
+
+
 if __name__ == "__main__":
     unittest.main()
