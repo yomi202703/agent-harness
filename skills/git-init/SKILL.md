@@ -22,6 +22,15 @@ description: >-
 5. 初回 commit の前に全数監査: `sh <leak-check>/leak_scan.sh --tracked`。fail なら redact / gitignore してから。
 6. `git add -A && git commit`(hook が最終ゲート)。remote を付けるなら private を既定にし、public 化は `--tracked` が pass してから。
 
+## 手順を忘れた時に何が起きるか(2026-08-06 以降)
+
+この skill は読まれた時にしか効かない。読まれなかった場合に手順 2 と 4 を代わりに言う層が入っている ── どれもこの skill を置き換えない(allow-list の中身と denylist の語は、repo を読んで書くしかない)。
+
+- 手順 4 を飛ばした commit / push: `git-gate` hook(Claude の PreToolUse)が止める。hook が無い、実行ビットが無い(git は黙って飛ばす)、別 tool の pre-commit が名前を取っている、のどれでも止まる。gate 無しで走らせる repo は `touch $(git rev-parse --absolute-git-dir)/leak-check-optout`。
+- `--no-verify`: 同じ hook が agent に対してだけ止める。owner の端末には hook が無いので escape は残る。
+- 手順 2 を飛ばした identity: leak-check の pre-commit が noreply 以外の author email で commit を止める(全 repo・全端末に効く)。業務用の実 email が正しい repo は `git config leak-check.allowEmail true` を一度。
+- 手順 3 を飛ばした .gitignore: root commit の時だけ warn。止めはしない(既存 repo の多数が deny-list 形で、止めると gate ごと外される)。
+
 ## allow-list .gitignore テンプレ(全部無視 → 意図した物だけ復活)
 
 ```gitignore

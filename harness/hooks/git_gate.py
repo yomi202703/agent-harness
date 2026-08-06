@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""PreToolUse Bash gate ── refuse a commit or push that no leak gate is watching.
+
+The leak gate is a pair of git hooks (leak-check `hooks/pre-commit` and
+`hooks/pre-push`). They are the layer that actually reads content, and they
+fire for anyone, agent or owner, in any terminal. This script does not
+duplicate that work. It closes the one window those hooks cannot cover
+themselves: the window in which they are not installed yet.
+
+On this machine that window is currently shut by machine config rather than by
+anything in the repository: a global `core.hooksPath` points at
+`scripts/git-hooks-global`, whose pre-commit and pre-push are leak-check hooks,
+so a fresh `git init` inherits the gate without anyone doing step 4. Measured
+2026-08-06. So this is an assertion, not a repair, and it should be read that
+way — it earns its place in the cases where that machine-level setting is not
+what is in force:
+
+  - a machine, clone or CI checkout that has not had the global setting made;
+  - a repository that sets its own core.hooksPath, which silently replaces the
+    global one (4 local repositories do: agent-harness plus three that point at
+    leak-check directly, all of them gated today, none of them guaranteed to
+    stay gated by anything but habit);
+  - hooks present but not executable, which git skips in silence;
+  - a `pre-commit` belonging to some other tool holding the name.
+
+None of those announce themselves. An assertion that costs one subprocess per
+commit is the cheap way to hear about them.
+
+Two rules, both about the gate rather than about content:
+
+  hooks-absent    commit/push in a work tree whose pre-commit or pre-push is
+                  missing, not executable, or not a leak-check hook.
+  verify-bypassed commit/push carrying --no-verify, which turns the installed
+                  hooks off for that call.
+
+`--no-verify` is documented in the leak-check hooks as the emergency escape.
+It is an escape for the owner, at the owner's keyboard, having looked at the
+hit. An agent reaching for it is an agent routing around the only gate that
+reads content, so it is refused here and stays available to a human, whose
+terminal no hook watches.
+
+Not gated: `git add`. Staging publishes nothing and commit is the narrower
+choke point, so gating both only widens the false-positive surface.
+
+Not detected by the commit/push patterns: a commit issued from inside a script
+(`sh setup.sh`) or from a shell function. Accepted. The rules are matched on
+repository state rather than on command spelling wherever possible for the same
+reason: state survives rewording, patterns do not.
+
+Fail direction: OPEN when this script cannot tell whether a git command was
+issued at all (unparseable payload, no cwd, git unavailable) and CLOSED once it
+has positively identified a commit or push inside a work tree. A parse failure
+is already a deny at exec-guard, which shares this event and this matcher, so
+repeating it here would only make one condition report as two. Keep it
+stdlib-only: Claude Code treats only exit 2 as blocking, so a script that dies
+on an import lets the call through.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+
+# git's own options may sit between `git` and the verb, and some of them take a
+# value (`-C dir`, `-c k=v`). Matching the value explicitly is what lets
+# `git -C /some/repo commit` be recognised as a commit; a bare `(?:-\S+\s+)*`
+# stops at the path and misses it.
+_GIT_OPT = r"(?:-[cC]\s+\S+|--(?:git-dir|work-tree|namespace|exec-path)[= ]\S+|--\S+|-\w)"
+COMMIT_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*commit\b", re.I)
+PUSH_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*push\b", re.I)
+
+# `--no-verify` disables the hooks for both verbs. The short form does not:
+# `-n` is --no-verify for commit and --dry-run for push, and a dry run publishes
+# nothing, so the short form is only refused on the commit side.
+NO_VERIFY_RE = re.compile(r"(?<![\w-])--no-verify(?![\w-])")
+COMMIT_SHORT_N_RE = re.compile(r"(?<![\w-])-n(?![\w-])")
+
+# Both flags are looked for only inside the git invocation's own argument list,
+# which ends at the next shell separator. Searching the whole command line
+# instead is wrong in a way that shows up immediately: `-n` is `head -n`,
+# `sort -n`, `grep -n`, `sh -n`, and a line that syntax-checks a file and then
+# commits carries a bare `-n` that belongs to neither the commit nor the
+# bypass. The first command written against this hook after it went live was
+# exactly that shape and it was refused. The same scoping keeps a command that
+# merely mentions `--no-verify` (grepping for it, writing documentation that
+# quotes it) out of the rule.
+SEPARATOR_RE = re.compile(r"&&|\|\||[;\n|]")
+
+
+def invocation_args(command: str, match: re.Match[str]) -> str:
+    """The argument list belonging to this git call, verb excluded."""
+    tail = command[match.end():]
+    separator = SEPARATOR_RE.search(tail)
+    return tail[: separator.start()] if separator else tail
+
+# Where the command says to run, when it says. Only a `cd` at the very front is
+# read: a `cd` in the middle of a chain may be conditional on what ran before
+# it, and guessing there would name the wrong repository.
+QUOTED = r"'[^']*'|\"[^\"]*\"|\S+"
+GIT_C_RE = re.compile(rf"\bgit\s+(?:{_GIT_OPT}\s+)*?-C\s+(?P<dir>{QUOTED})")
+LEADING_CD_RE = re.compile(rf"^\s*cd\s+(?P<dir>{QUOTED})\s*(?:&&|;)")
+
+REQUIRED_HOOKS = ("pre-commit", "pre-push")
+
+# A hook file that does not mention leak-check is somebody else's hook (husky, a
+# formatter) occupying the same name. It may be perfectly good at its own job
+# and it is not this gate, so it does not satisfy the check.
+HOOK_MARK = b"leak"
+
+# Deliberate, per-clone, and untrackable because it lives inside .git. A gate
+# with no way out is a gate that gets uninstalled; this leaves the way out where
+# it takes a human act in the repository itself rather than a reworded command.
+OPTOUT = "leak-check-optout"
+
+
+def _unquote(value: str) -> str:
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+        return value[1:-1]
+    return value
+
+
+def _git(args: list[str], cwd: str) -> str | None:
+    try:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return done.stdout.strip()
+
+
+def candidate_dirs(command: str, cwd: str) -> list[str]:
+    """Directories the command might run git in, most specific first."""
+    out: list[str] = []
+    for match in (GIT_C_RE.search(command), LEADING_CD_RE.match(command)):
+        if match is None:
+            continue
+        raw = os.path.expanduser(_unquote(match.group("dir")))
+        out.append(raw if os.path.isabs(raw) else os.path.join(cwd, raw))
+    out.append(cwd)
+    return [d for d in out if os.path.isdir(d)]
+
+
+def work_tree(command: str, cwd: str) -> str | None:
+    for candidate in candidate_dirs(command, cwd):
+        top = _git(["rev-parse", "--show-toplevel"], candidate)
+        if top:
+            return top
+    return None
+
+
+def hooks_dir(repo: str) -> str | None:
+    """Where git would actually look for this repository's hooks.
+
+    `rev-parse --git-path hooks` is the whole answer: it already honours
+    core.hooksPath at every level, already expands a leading `~`, and already
+    resolves a `.git` file (worktree, submodule) to the real git dir. Reading
+    `config --get core.hooksPath` instead returns the raw config text, so a
+    global `~/…/git-hooks-global` comes back with the tilde unexpanded and gets
+    joined onto the repository path, producing `<repo>/~/…` — a directory that
+    does not exist, which then reads as "no hooks installed" and blocks a
+    repository that is in fact fully gated. That is how this was first written
+    and what the test repositories caught.
+    """
+    resolved = _git(["rev-parse", "--git-path", "hooks"], repo)
+    if not resolved:
+        return None
+    resolved = os.path.expanduser(resolved)
+    return resolved if os.path.isabs(resolved) else os.path.join(repo, resolved)
+
+
+def missing_gate(repo: str) -> list[str]:
+    """Which required hooks are absent, unexecutable, or not the leak gate.
+
+    The executable bit is checked because git skips a hook without it in
+    silence: the file is sitting right there, the commit sails through, and
+    nothing distinguishes that from a repository with no hook at all. It is the
+    reason the install step carries a chmod.
+    """
+    directory = hooks_dir(repo)
+    if directory is None:
+        return list(REQUIRED_HOOKS)
+    faults: list[str] = []
+    for name in REQUIRED_HOOKS:
+        path = os.path.join(directory, name)
+        if not os.path.isfile(path):
+            faults.append(f"{name} (missing)")
+            continue
+        if not os.access(path, os.X_OK):
+            faults.append(f"{name} (not executable, so git skips it)")
+            continue
+        try:
+            with open(path, "rb") as handle:
+                body = handle.read()
+        except OSError:
+            faults.append(f"{name} (unreadable)")
+            continue
+        if HOOK_MARK not in body:
+            faults.append(f"{name} (present but not a leak-check hook)")
+    return faults
+
+
+def opted_out(repo: str) -> bool:
+    git_dir = _git(["rev-parse", "--absolute-git-dir"], repo)
+    return bool(git_dir) and os.path.exists(os.path.join(git_dir, OPTOUT))
+
+
+def main() -> int:
+    try:
+        payload = json.loads(sys.stdin.read())
+    except ValueError:
+        return 0
+    if payload.get("tool_name") != "Bash":
+        return 0
+
+    tool_input = payload.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str):
+        return 0
+
+    commit_match = COMMIT_RE.search(command)
+    push_match = PUSH_RE.search(command)
+    is_commit = commit_match is not None
+    is_push = push_match is not None
+    if not (is_commit or is_push):
+        return 0
+
+    bypassed = False
+    if commit_match is not None:
+        args = invocation_args(command, commit_match)
+        bypassed = bool(NO_VERIFY_RE.search(args) or COMMIT_SHORT_N_RE.search(args))
+    if not bypassed and push_match is not None:
+        bypassed = bool(NO_VERIFY_RE.search(invocation_args(command, push_match)))
+
+    if bypassed:
+        print(
+            "git-gate: blocked [verify-bypassed] ── this command turns the "
+            "leak-check git hooks off for the call, which removes the only "
+            "layer that reads the content being committed or pushed. Fix the "
+            "hit the hooks reported instead: redact it, relativise the path, "
+            "add real data to .gitignore, or mark a known false positive with "
+            "a trailing `leak-ok`. If the bypass is genuinely right, the owner "
+            "runs it in their own terminal after looking at the hit; do not "
+            "reword this to get past the check, and tell the owner why you "
+            "wanted it.",
+            file=sys.stderr,
+        )
+        return 2
+
+    cwd = payload.get("cwd")
+    if not isinstance(cwd, str) or not os.path.isdir(cwd):
+        return 0
+
+    repo = work_tree(command, cwd)
+    if repo is None:
+        return 0
+    if opted_out(repo):
+        return 0
+
+    faults = missing_gate(repo)
+    if not faults:
+        return 0
+
+    verb = "commit" if is_commit else "push"
+    print(
+        f"git-gate: blocked [hooks-absent] ── {repo} would {verb} with no leak "
+        f"gate watching it: {', '.join(faults)}. Nothing would read this "
+        "content for secrets, PII or real data before it lands. Install the "
+        "gate first (git-init skill, step 4):\n"
+        "  git config core.hooksPath ~/.claude/skills/leak-check/hooks\n"
+        "or copy both hooks in and chmod +x them. Then audit what is already "
+        "tracked before the first commit:\n"
+        "  sh ~/.claude/skills/leak-check/leak_scan.sh --tracked\n"
+        "A repository that must genuinely run without the gate opts out with "
+        f"`touch $(git rev-parse --absolute-git-dir)/{OPTOUT}`, which is the "
+        "owner's call to make, not yours.",
+        file=sys.stderr,
+    )
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
