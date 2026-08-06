@@ -1,7 +1,7 @@
 ---
 name: rika-chan
 description: >-
-  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・windows-share・git-init)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:writing-plans / superpowers:subagent-driven-development / superpowers:executing-plans)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
+  既存 repo と skill を保守する main 専用走行のオーケストレータ。自前で持つのは固定順の掃除3パス(整合追従・残骸・到達性)と doc-sync・repo-shape・claude-md・skill-shape で、単独でも立つ工程は別 skill を呼ぶ(leak-check・git-init)。「掃除して」「保守して」「rika-chan」「この repo 整えて」、または skill・四役 doc を触った後の締めで使う。新規実装・調査・設計判断には使わない(それは superpowers:brainstorming / superpowers:writing-plans / superpowers:subagent-driven-development / superpowers:executing-plans)。単独の漏洩検査だけなら leak-check を直接呼ぶ。
 ---
 
 # rika-chan
@@ -16,9 +16,9 @@ description: >-
 
 0. 対象の解決 → 共有探索。CWD は対象ではない。
    - 対象の解決: 引数に path が来たら `python3 -c "import os,sys;print(os.path.realpath(os.path.expanduser(sys.argv[1])))" <path>` で `~` 展開と symlink 解決をまとめて済ませ、実体 path を得る(runtime の skill path は canonical への symlink なので、解決前に所有 repo を探すと別 repo に着く)。実体 path から `git -C <実体path> rev-parse --show-toplevel` で所有 repo を決め、以後 git は `-C <所有repo>` を付ける。
-   - 範囲: 実体 path が repo root なら従来どおり repo 全体。repo の一部なら観測の中心をその subtree に、検索半径を所有 repo 全体に置く。中心=掃除3パスと doc-sync が読む対象、検索半径=参照追従の grep と四役台帳の照合が見る範囲。C0・leak-check・step 8 のテストは所有 repo 単位のまま。
+   - 範囲: 実体 path が repo root なら従来どおり repo 全体。repo の一部なら観測の中心をその subtree に、検索半径を所有 repo 全体に置く。中心=掃除3パスと doc-sync が読む対象、検索半径=参照追従の grep と四役台帳の照合が見る範囲。C0・leak-check・step 7 のテストは所有 repo 単位のまま。
    - `rev-parse` が失敗する path(ホーム直下・`~/Library` 等)は対象にしない。git-init へ落とさず、対象が定まらない旨を返して止まる。引数が無ければ CWD の repo、CWD が repo の外なら対象を owner に訊いて止まる。path が複数なら repo ごとに順に走る(並列化しない)。
-   - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存、Windows 渡しなら共有セット。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git -C <所有repo> log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
+   - 共有探索: 中心を1回読む ── git の staged+working diff・直近 commit・tree・CLAUDE.md と四役 doc・build/依存。MEMORY.md は `## 共通` 毎回・`## repo 別` は scope の repo だけ。総合走行は `leak_scan.sh --tracked` の全数監査も(既存漏洩の backstop)。並走判定: `git -C <所有repo> log -3 --format='%h %ad %s' --date=format:'%H:%M:%S'`、commit が数十秒間隔なら別 rika-chan が生存 ── 二重走行の可否を owner に訊く(後発 doc-sync が先発の台帳を上書きして項目を落とす)。
 0.5. blind-sweep パス(reference/blind-sweep.md): 総合走行では既定。全 cycle(catalog→lanes→synthesize→finalize)を C0・全 mutation の前に verdict まで通し、その間 target を触らない(触れば snapshot が動き verdict を失う)。lane は read-only、証拠は primitive 経由のみ、拒否は迂回せず finding。finalize に届かない閉じ方は走行を blocked(owner 明示 skip のみ免除)。target 編集で直す blocker だけ bootstrap 例外 ── 直して次走行で verdict。4分類と例外の詳細は reference。
 1. checkpoint commit C0: 入る前に 0.5 の去就を確かめる ── 総合走行なら verdict 到達 / owner skip 明示 / bootstrap blocked のいずれか。でないまま C0 を打つのは順序違反(観測が「在るがまま」でなく直した後になり、後から 0.5 を足しても回復しない)ので、部分証拠でなく順序違反として返し次走行でやり直す。未 commit があれば現 branch に commit、clean なら種=直近 commit。commit 前に leak-check(`leak_scan.sh --staged`)、hit は片づけてから。C0 は以後の変異パスの safety commit を兼ねる。step 0 で所有 repo として解決できた対象に `.git` が無い時だけ先に git-init を呼ぶ。
 2. doc-sync パス(reference/doc-sync.md): 四役台帳と _dev/plan/ を現況へ + global CLAUDE.md 準拠判定(四役構造と出力体裁)。
@@ -26,15 +26,13 @@ description: >-
 4. repo-shape パス(reference/repo-shape.md): 目標 tree 提示 → owner 批准 → 1カテゴリずつ git mv → ripple-check.md で参照追従 → テスト。
 5. claude-md パス(reference/claude-md.md): CLAUDE.md・四役 doc・orientation map を整備する。
 6. skill-shape パス(reference/skill-shape.md): step 0 の scope に作成・実質変更された SKILL.md または reference/*.md がある時だけ。この走行自身が書いた指示 doc も対象で、書いた直後こそ照合する。
-7. windows-share パス: windows-share skill を呼ぶ。Windows 受け渡しでない走行では飛ばす。
-8. 検証: この走行が削除・移動・改名を1件でもしたなら、締める前に repo のテストを走らせる。3a と 3b は evidence oracle だけで削るので、検算はここが唯一。テストが無ければ typecheck か build、それも無ければ削除した識別子の残参照ゼロを grep で確かめる。赤なら締めず、原因の変更を戻して BLOCKED で返す。
-9. MEMORY 追記: 次回を速くする発見だけ。同じ傷なら新節を足さず既存規則に再発回数と最新局面を足す。走行記録・その場限りの事実は decisions へ。repo 固有は `## repo 別`、どの repo でも効く規則だけ `## 共通` へ。
-10. 締めの commit: パイプラインが生んだ変更を、leak-check を通してから commit する。
+7. 検証: この走行が削除・移動・改名を1件でもしたなら、締める前に repo のテストを走らせる。3a と 3b は evidence oracle だけで削るので、検算はここが唯一。テストが無ければ typecheck か build、それも無ければ削除した識別子の残参照ゼロを grep で確かめる。赤なら締めず、原因の変更を戻して BLOCKED で返す。
+8. MEMORY 追記: 次回を速くする発見だけ。同じ傷なら新節を足さず既存規則に再発回数と最新局面を足す。走行記録・その場限りの事実は decisions へ。repo 固有は `## repo 別`、どの repo でも効く規則だけ `## 共通` へ。
+9. 締めの commit: パイプラインが生んだ変更を、leak-check を通してから commit する。
 
 ## 呼び出す別 skill(単独でも立つ・手順の真実は各 skill 側)
 
-- leak-check: step 0 の全数監査と、step 1・10 の commit 前。
-- windows-share: step 7。
+- leak-check: step 0 の全数監査と、step 1・9 の commit 前。
 - git-init: step 0 で解決できた対象に `.git` が無い時だけ、step 1 の前に。
 
 leak-check が commit 済みの漏洩に当たった時は、走行を止めて owner へ上げる。履歴からの除去は skill 化していない(secret なら rotate が先)。
@@ -64,7 +62,6 @@ DONE rika-chan(<総合 or パス名>) ── UNKNOWN <N>件
 - repo-shape: <status> ── <目標提示/移動 or tree clean> ── 未観測 <N>(<内訳>)(走ったら claude-md 内包済み)
 - claude-md: <status> ── <処置一行 or repo-shape 内包で済> ── 未観測 <N>(<内訳>)
 - skill-shape: <status> ── <整えた SKILL.md 一行> ── 未観測 <N>(<内訳>)
-- windows-share: <status> ── <監査結果>
 - 検証: <status> ── <command と結果>
 - MEMORY: <足した規則 or 既存規則へ再発を追記 or 追記なし>
 - 締め commit: <sha or 変更なし>

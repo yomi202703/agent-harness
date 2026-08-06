@@ -97,7 +97,7 @@
 - blind-sweep(0.5)は C0 の前でなければ意味が無い。観測対象が「在るがまま」でなく「自分が直した後」になり、その走行の是正が観測に映らない。後から足しても回復しないので、飛ばしたと気づいたら部分証拠でなく順序違反として返し、次走行の頭からやり直す(2026-07-21 に踏んだ)。
 - 観測パスが出した finding は、その走行の台帳に必ず route する。2026-07-21 は stale catalog が2件返したのに primitive の欠陥だけ起票し2件とも素通りさせた。
 - 同じ走行内で自分が一度 dismiss したものが観測パスから上がってきたら、新規として扱わず突き合わせる(2026-07-21、範囲外と落とした traces.md の stale 参照を新規2件として報告した)。
-- step 8 が赤になったら、自分の変更を戻す前に帰属を測る。`git worktree add -q --detach <scratch> <C0>^` で親 commit を隔離チェックアウトし、同じスイートを回して差分を取る ── これで「元から赤」と「自分が赤くした」が1回で分かれる。2026-08-02 は live tree が failures=1 errors=5、親 commit が errors=5 で、errors 5件は元からと確定した。残る failures 1件は罠で、`tests/test_skill_links.py` が `rglob("*.md")` で skill ディレクトリを舐めるため gitignore 済みの `_dev/` 配下まで拾う。新しい worktree には ignored file が checkout されないので、そこでは緑になり live tree だけ赤い ── 「fresh clone では緑」は無実の証明にならない。帰属が自分でないと分かっても skill の規定どおり締めず、赤のまま BLOCKED で返して owner の指示を待つ(戻しても緑にならないので「原因の変更を戻す」は空振りになる)。
+- 検証 step(2026-08-06 の windows-share パス削除で 8 から 7 へ繰り上がった)が赤になったら、自分の変更を戻す前に帰属を測る。`git worktree add -q --detach <scratch> <C0>^` で親 commit を隔離チェックアウトし、同じスイートを回して差分を取る ── これで「元から赤」と「自分が赤くした」が1回で分かれる。2026-08-02 は live tree が failures=1 errors=5、親 commit が errors=5 で、errors 5件は元からと確定した。残る failures 1件は罠で、`tests/test_skill_links.py` が `rglob("*.md")` で skill ディレクトリを舐めるため gitignore 済みの `_dev/` 配下まで拾う。新しい worktree には ignored file が checkout されないので、そこでは緑になり live tree だけ赤い ── 「fresh clone では緑」は無実の証明にならない。帰属が自分でないと分かっても skill の規定どおり締めず、赤のまま BLOCKED で返して owner の指示を待つ(戻しても緑にならないので「原因の変更を戻す」は空振りになる)。
 
 ## 撤去した識別子を語で掃かない
 

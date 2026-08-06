@@ -184,7 +184,7 @@ if [ -n "$top" ] && [ -f "$top/.leak-allowhome" ]; then
   allow_repo="$top/.leak-allowhome"
 fi
 
-# python は python3 優先・無ければ python(Windows は python3 が無いことがある ── windows-share A3)
+# python は python3 優先・無ければ python(Windows は python3 が無いことがある)
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 

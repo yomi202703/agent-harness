@@ -75,7 +75,3 @@ targets = ["claude", "codex"]
 [skills.leak-check]
 source = "skills/leak-check"
 targets = ["claude", "codex"]
-
-[skills.windows-share]
-source = "skills/windows-share"
-targets = ["claude", "codex"]
