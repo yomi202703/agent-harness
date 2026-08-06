@@ -1,15 +1,9 @@
----
-name: ai-tone
-description: >-
-  Flag the Japanese prose of a deliverable with the house dictionary and record, per flag,
-  whether the owner will fix it or leave it, so the dictionary is pruned by the owner's own
-  verdicts. Runs at hand-off on anything a person will open and read: hallmark hands the
-  prose layer over at its Step 7, and markdown reports and work-report output arrive
-  directly. It flags and records verdicts; it never rewrites the artifact itself. Not for
-  chat answers.
----
-
 # ai-tone
+
+2026-08-06 に skill をやめて hook にした(d-ah-20260806-006)。指摘を出す層は
+`harness/hooks/ai_tone.py` が PostToolUse Edit|Write で自動に走る。可否を取る層は
+手で呼ぶ ── owner との会話でしか成立しないので hook には入らない。本文は skill
+だった時のまま持っている。変わったのは「誰が起動するか」だけで、教義は変えていない。
 
 人に見せる成果物の日本語に house 辞書を当て、指摘 1 件ごとに owner の「直す / 直さない」を控える。辞書はその可否で剪定される。
 
@@ -19,7 +13,29 @@ description: >-
 
 ## いつ走るか
 
-人が開いて読む物を渡す時。hallmark が視覚成果物の Step 7 から文章の層を渡してくる。hallmark を経由しない成果物(markdown の報告書、work-report の本文)は直接ここに来る。会話の出力は対象外。
+人が開いて読む物を渡す時。会話の出力は対象外。
+
+hook が自動で発火する条件は 4 つの積で、hook は意図を読めないので置き場で代用している。
+
+- 拡張子が `.md` / `.markdown` / `.txt` / `.html` / `.htm`
+- 仮名 + 漢字が 100 文字以上
+- git 作業ツリーの外にある(祖先に `.git` を持たない)
+- 同じ内容(path + 本文の sha256)をまだ指摘していない。台帳は
+  `~/.local/state/agent-harness/ai-tone/seen.json`、TTL 720 時間で腐る
+
+git の外に置いたのは、ai-tone が見るのが「人が開いて読む成果物」であって harness
+自身の文書ではないため。2026-08-06 までの 30 日の Edit/Write 21,038 回で測り直すと、
+git の外の日本語 prose は 370 回 / 95 ファイル。git の内も含めると 3,491 回 / 642
+ファイルになり、その大半は SKILL.md・decisions・plan doc で、対象ではない。どちらも
+下限であって実数ではない: prose 拡張子の 13,013 回のうち 7,379 回は既に消えた path を
+指していて判定できず、Edit の payload は断片なので、条件は disk 上の本文に当てている。
+
+代償は隠さずに書く: repo の中で作った成果物では発火しない。hallmark の Step 7 の
+受け渡し(`skills/hallmark/references/flow-build.md`)がこれに当たるので、そこは手で
+`run.py check` を走らせる。
+
+hook は指摘を出して終わる。成果物は書き換えないし、可否も勝手に付けない。指摘の実体は
+下の `<vault>` に `check-N.flags.json` として落ちるので、手順3 はそのまま続けられる。
 
 ## 置き場と実行位置
 
@@ -31,10 +47,9 @@ description: >-
 
 中間物にも成果物の実文が入る。辞書と同じ扱いにする ── git 追跡下に置かず、外に出さない。
 
-コマンドはこの skill のパッケージ直下から実行する。`scripts/` は相対なので、repo 直下から走らせると別の `scripts/` を指す。
+コマンドはこのパッケージ直下から実行する。`scripts/` は相対なので、repo 直下から走らせると別の `scripts/` を指す。skill だった頃と違い導入先の copy は無い ── 実体はここ 1 つだけである。
 
-    cd ~/.claude/skills/ai-tone        # 導入済みの場合
-    cd <agent-harness>/skills/ai-tone  # repo で作業している場合
+    cd ~/harness/agent-harness/harness/ai-tone
 
 ## 手順
 
@@ -42,7 +57,7 @@ description: >-
 
     python3 scripts/run.py start <artifact>
 
-この skill は「使いながら気に入らない所を見つける」形で育てると決めた。走らせるのに
+ai-tone は「使いながら気に入らない所を見つける」形で育てると決めた。走らせるのに
 コマンド 4 本とパス 3 本の組み立てが要ると、規則の良し悪しではなく摩擦の方が先に
 loop を止める。`run.py` は `extract` と `rules` をそのまま呼ぶだけで、規則も閾値も
 持たない ── 手で走らせた時と結果が変わらないことが、この層を置いてよい条件である。
@@ -157,7 +172,7 @@ owner が確認して初めて `status` を `confirmed` か `rejected` にする
 
 ## 問題を残す
 
-owner がこの skill 自体の問題・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。使っていて私が見つけた問題も同じ台帳に入れるが、`--raised-by claude` で欄を分ける ── 自分の言葉を owner の言葉として置くと、`quote` の意味が壊れる。
+owner がai-tone 自体の問題・疑い・設計への異議を出したら、その場で控える。走行中とは限らない。使っていて私が見つけた問題も同じ台帳に入れるが、`--raised-by claude` で欄を分ける ── 自分の言葉を owner の言葉として置くと、`quote` の意味が壊れる。
 
     python3 scripts/problem.py add --context <どこで出たか> --quote <言い出した側の言葉そのまま> \
         --expected <どうなれば閉じられるか> --unknown <その時点で分からなかったこと> \
@@ -207,7 +222,7 @@ owner がこの skill 自体の問題・疑い・設計への異議を出した�
 - owner に理由を聞かない。可否だけを取る。
 - `origin="owner"` の規則を推測で足さない。owner の手直しから根拠が出た時だけ足し、根拠を `_dev/decisions.md` に書く。外部由来を足す時も出所(`source`)を必ず持たせる ── 出所を指せない規則は、false_positive が出ても上流に返せない。
 
-一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると可否を取る相手が居なくなり、この skill の正解データが消える。
+一番踏みやすいのは1本目。成果物を直すのが親切に見えるが、そうすると可否を取る相手が居なくなり、ai-tone の正解データが消える。
 
     NG: flags.json を見て `~/Downloads/報告書.md` の該当箇所を書き換え、直った版を渡す。
     OK: flags.json の該当行を owner に見せ、「直す / 直さない」だけを受けて控える。

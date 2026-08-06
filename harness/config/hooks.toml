@@ -134,3 +134,36 @@ default_timeout = 10
 
 [hooks.matchers]
 PostToolUse = "Edit|Write"
+
+# ai-tone, a skill until 2026-08-06 and a hook at the owner's ruling. As a skill
+# it fired four times in the nine days it existed (2 Skill invocations 07-29 and
+# 08-05, 2 slash dispatches 07-31): the house dictionary is worth nothing unless
+# it meets prose on the way out, and a skill only meets prose when somebody
+# remembers it, which is the argument visual-guard was already built on.
+#
+# The predicate is location, because a hook cannot read intent: a prose file
+# carrying Japanese, outside every git working tree. Replayed over the 21,038
+# Edit/Write calls in the 30 days to 2026-08-06, 13,013 name a prose suffix;
+# 7,379 of those name a path that no longer exists and cannot be tested, and of
+# the 5,634 that survive, 3,491 across 642 files clear the kana floor and 370
+# across 95 files also sit outside every git tree. So the git test is what does
+# the work: it drops roughly nine in ten, nearly all of them SKILL.md, decisions
+# units and plan docs, which is not what ai-tone judges. Content-hash dedupe then
+# cuts the repeats to about one firing per draft. The figure is a floor, since
+# the deleted 7,379 were replayed against disk rather than against their own
+# payload. The cost is stated rather than hidden: a deliverable built inside a
+# repository does not fire, so hallmark's Step 7 handoff is run by hand.
+#
+# Warning only, like visual-guard, and for a stronger reason: the false-positive
+# rate of the 62 rules is the thing being measured, so a blocking gate would
+# suppress its own evidence. Claude only; codex was not verified to carry
+# PostToolUse.
+[[hooks]]
+id = "ai-tone"
+script = "harness/hooks/ai_tone.py"
+claude_events = ["PostToolUse"]
+codex_events = []
+default_timeout = 10
+
+[hooks.matchers]
+PostToolUse = "Edit|Write"

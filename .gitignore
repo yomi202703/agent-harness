@@ -10,6 +10,7 @@ __pycache__/
 /design/**/*.perception-mobile/
 /.hallmark/perception-*/
 /skills/*/_dev/
+/harness/ai-tone/_dev/
 /skills/*/scripts/.venv/
 /skills/*/reference/.leak-denylist
 /skills/leak-check/.leak-denylist

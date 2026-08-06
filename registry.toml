@@ -12,10 +12,6 @@ claude = "~/.claude/skills"
 codex = "~/.agents/skills"
 codex_legacy = "~/.codex/skills"
 
-[skills.ai-tone]
-source = "skills/ai-tone"
-targets = ["claude", "codex"]
-
 [skills.ai-wiki]
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
