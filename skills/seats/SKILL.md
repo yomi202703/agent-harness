@@ -236,4 +236,5 @@ You are the ranker. Nothing downstream does this for you.
 - One question with one right answer. There is nothing to seat.
 - An unattended loop. Dispatching without asking is not running without
   watching: seats run once per dispatch, and you read every result yourself.
-- Finding material. That is `right-research`.
+- Finding material. Seats argue over material you already hold; the harness
+  carries no search skill to fetch it.

@@ -122,7 +122,8 @@ material. When it says "nothing", that is a finding and not a failure.
 
 ## Anti-triggers
 
-- Finding material (use `right-research`).
+- Finding material. Arena argues over material you already hold; the harness
+  carries no search skill to fetch it.
 - Summarising a corpus. Arena is expensive and adversarial by construction; a
   digest is neither.
 - One question with one right answer. There is nothing to seat.

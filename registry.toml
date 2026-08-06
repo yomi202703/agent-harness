@@ -24,10 +24,6 @@ targets = ["claude", "codex"]
 source = "skills/arena"
 targets = ["claude", "codex"]
 
-[skills.arxiv]
-source = "skills/arxiv"
-targets = []  # context-integrated behind right-research (2026-07-23)
-
 [skills.atelier]
 source = "skills/atelier"
 # claude only, same reason as seats: the skill exists so a claude session can
@@ -38,18 +34,6 @@ targets = ["claude"]
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
 
-[skills.logic]
-source = "skills/logic"
-targets = ["claude", "codex"]
-
-[skills.gh-pulse]
-source = "skills/gh-pulse"
-targets = []  # context-integrated behind right-research (2026-07-23)
-
-[skills.gh-seek]
-source = "skills/gh-seek"
-targets = []  # context-integrated behind right-research (2026-07-23)
-
 [skills.hallmark]
 source = "skills/hallmark"
 targets = ["claude", "codex"]
@@ -59,24 +43,12 @@ source = "skills/harness-graph"
 # claude only, same reason as seats: stage 4 leans on seats, which is claude only.
 targets = ["claude"]
 
-[skills.hf]
-source = "skills/hf"
-targets = []  # context-integrated behind right-research (2026-07-23)
-
-[skills.hn-pulse]
-source = "skills/hn-pulse"
-targets = []  # context-integrated behind right-research (2026-07-23)
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
 
 [skills.recall]
 source = "skills/recall"
-targets = ["claude", "codex"]
-
-[skills.right-research]
-source = "skills/right-research"
 targets = ["claude", "codex"]
 
 [skills.rika-chan]
@@ -95,10 +67,6 @@ targets = ["claude", "codex"]
 
 [skills.self-model]
 source = "packages/personal-ops-skill/skills/self-model"
-targets = ["claude", "codex"]
-
-[skills.veins]
-source = "skills/veins"
 targets = ["claude", "codex"]
 
 [skills.work-report]
@@ -120,14 +88,3 @@ targets = ["claude", "codex"]
 [skills.windows-share]
 source = "skills/windows-share"
 targets = ["claude", "codex"]
-
-[skills.x-seek]
-source = "skills/x-seek"
-targets = ["codex"]  # grok-facing root only; claude has no X search (2026-07-25)
-
-[skills.x-pulse]
-source = "skills/x-pulse"
-# codex: grok discovers /x-pulse for acquire+judgment (X search).
-# claude: not installed; right-research still finds it via repo tree inventory.
-# (same split spirit as x-seek: X work lives on the grok-facing surface.)
-targets = ["codex"]

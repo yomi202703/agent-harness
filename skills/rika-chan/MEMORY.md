@@ -192,26 +192,15 @@ scope に入っている repo の節だけを読む。
 - 退役の経緯を追う必要が出たら `docs/archive/tabby-retirement-2026-07/` を見る。この節に手順は残さない ── 動く機構がもう無い。
 - `tabby-scroll-fix` は `~/Projects/tabby-scroll-fix` にあり、この repo の管轄外。
 
-## gh-seek / gh-pulse
+## search line(2026-08-06 に repo から退役)
 
-- measured-gate block(gh-seek `reference/api-facts.md`)を動かしたら、それを語る prose を必ず grep で追従させる ── api-facts 自身の narrative(NEAR_TARGET 節)、gh-seek SKILL.md の advisory 記述、gh-pulse SKILL.md の「What a feed listing is not」。2026-07-23 の owner 採用で block だけ更新され prose 3箇所が stale になった。数値は doc に埋めず block/台帳への pointer にしたので再発面は減っているが、gate の形が変わる編集では同じ grep を回す。
-- 実測値の置き場は3役に分かれる(裁定は d-ah-20260731-007)。runtime doc(SKILL.md・reference)は前向きの指示だけ持つので数値は台帳への pointer、script の comment/docstring は保守材料なので理由の置き場として正しい、program が render する文字列は出力が自分の bound の値段を述べているので残す。「3箇所ある」を欠陥と読まない ── 欠陥は「真を保つ物が無い所に在る」こと。
-- この skill の test は pure function を直接呼ぶ形に寄っており、argparse を1度も組まない。2026-07-31 に `sweep.py budget` を `set_defaults(fn=...)` と書いて ship し、SKILL.md が settle 段の手順として載せた command が起動即 AttributeError だった ── unit test 62本も自分の smoke test も `probe_budget` を直接呼んでいて CLI を1度も通していない。`_dev/tests/test_mine_sweep.py` 末尾の dispatch test 2本がこの穴を塞いだ。CLI を持つ script を触ったら、その subcommand を1回実際に起動する。
-- gh-pulse は gh-seek の `scripts/vet.py` を import する。verdict の dict に key を足すのは additive で安全だが、gh-pulse `fetch.py` の docstring が key を逐語で列挙していて stale になった(2026-07-31)── 列挙をやめて `vet.batch` の docstring を指す形へ倒した。vet.py の返り shape を変えたら gh-pulse 側の記述を必ず grep する。
-
-## arxiv
-
-- runtime surface は SKILL.md + reference 1本 + scripts 3本(triage/report/answers)。canary・terms・yield は道具箱(コードに在るが doctrine 外)。無人ループと台帳層は `_dev/archive/` へ退避。`_dev/` は gitignore なので `git mv` で追跡下へ入れず、tracked 側は削除・実体はディスク残置が正しい形(1 session で2回踏んだ)。wrap は1段落1行。
-- vault の `dictionary.md` は定義層(grounded floor-closed な term 定義・verdict なし)。保守走行は governance/definition doc として扱う ── wiki node でも掃除対象の content でもない。
-- この repo は「自分が書いた指示 doc」の再発が9回中5回起きた場所。SKILL.md か vault-schema.md を触ったら共通側の機械照合を必ず回す。効いた検出は行長分布で、突出は比率で出る(07-21: 違反行 953 文字 / 次点 571 = 1.67倍)。数値の grep より先に awk を回すほうが速い。
-
-## veins
-
-- 四役は `skills/veins/_dev/`(gitignore)。decisions は Language policy 境界をまたいでいる ── 117行目までが日本語(policy 前・不可侵)、それ以降が英語。次に足す時は英語で、既存の日本語を英訳し直さない。
-- judge が読む doc は SKILL.md と `_dev/audition-rubric.md` の2枚。rubric は runtime に読まれる reference なので skill-shape の規律が同じく効く。SKILL.md は audition の指示元なので、ここに書いた事前確率が judge の prompt へ漏れる(「候補の大半は明白な棄却」がその実例で、rubric から削っても SKILL.md 側に残っていた)── judge への doc は2枚を対で見る。SKILL.md:36 の caps 強調は自分が足した行ではないので surface に留めてある。
-- `_dev/plan/gate-width.md` は段階1-3/6 完了・4-5 未走で冒頭に決着印つき。オラクルは db(`pragma_table_info` で observed_format の有無 / `re_observed is not null` の件数)と rubric の gate 見出し。
-- db.py:100 の `if not existing: return []` は init_db 経由では到達不能だが直接呼び出しの guard として review が妥当と判定済み ── 到達性で毎回引っかかるので再検討しない。
-- `migrate_to_db.py:262` は `db.DB_PATH` をラベルに print するが接続は `db.connect()` 経由で、既定は import 時に束縛される ── `db.DB_PATH` を差し替えるとラベルだけ動く(本番では一致するのでテスト時だけの罠)。veins.py:487 も同型。
+- `skills/` から11本が削除済み: `right-research` とその配下/隣接8本(`arxiv` `gh-seek` `gh-pulse` `hn-pulse` `hf` `x-seek` `x-pulse` `design-seek` の残骸)、`veins`、`logic`。registry からも10 block 消えており、動く機構はもう無い。この節に手順は残さない。
+- 退役の経緯と、各 skill が gitignore 下に持っていた四役台帳(`_dev/decisions.md` 8本を含む md 74本)は `~/harness/_retired/search-line-2026-08-06/` にある。git 外なので leak scan の射程外に置いてある。
+- `_dev/plan/` と `docs/superpowers/plans/` には退役した line の plan doc が残置してある(`gh-seek-gh-pulse-*`、`right-research-*`、`x-pulse-*`、`x-seek-*`、`2026-07-31-veins-roster-campaign.md` ほか)。search-methods 退役(2026-07-31)と同じ扱いで、plan doc は日付付きの過去記録として置いたまま、台帳だけ退避する。これを「削れ残し」と読まない。
+- 消える前に取り出した、他所でも効く教訓を3つだけここに残す。
+  - 実測値の置き場は3役に分かれる(裁定は d-ah-20260731-007)。runtime doc(SKILL.md・reference)は前向きの指示だけ持つので数値は台帳への pointer、script の comment/docstring は保守材料なので理由の置き場として正しい、program が render する文字列は出力が自分の bound の値段を述べているので残す。「3箇所ある」を欠陥と読まない ── 欠陥は「真を保つ物が無い所に在る」こと。
+  - CLI を持つ script を触ったら、その subcommand を1回実際に起動する。gh-seek は `sweep.py budget` を `set_defaults(fn=...)` と書いて ship し、SKILL.md が手順として載せた command が起動即 AttributeError だった。unit test 62本も smoke test も pure function を直接呼んでいて CLI を1度も通していなかった。
+  - `_dev/` が gitignore の skill を消す時は、消す前に `_dev/` の中身を数える。tracked 側しか見ていないと、どこにも複製の無い append-only 台帳を `git rm` が黙って道連れにする。今回それで8本の decisions が消える寸前だった。
 
 ## lab_akatsuki_pipeline
 
