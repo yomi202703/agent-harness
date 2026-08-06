@@ -1038,6 +1038,7 @@ def load_dataok(path):
     return entries, bad
 
 dataok, bad_dataok = load_dataok(dataok_path)
+dataok_seen = set()   # 走査集合に現れた csv/tsv path(NFC)。stale 判定の分母
 if bad_dataok:
     print('GATE: error (.leak-dataok の項目が不正 ── 検出器を無効化しかねない)')
     for entry, why in bad_dataok:
@@ -1108,6 +1109,7 @@ for f, fmode, oid in records:
     # binary(DATAFILE)とは別カテゴリで報告する ── 「binary データ」の名で走査済みの
     # テキストを名指しすると、warn の意味(中身は見ていない/見た)が読めなくなる。
     if DATA_EXT_TEXT.search(f):
+        dataok_seen.add(unicodedata.normalize('NFC', f))
         acks = dataok.get(unicodedata.normalize('NFC', f))
         matched = None
         if acks and oid:
@@ -1211,7 +1213,13 @@ dump('DATAFILE_TEXT', 'テキストデータ csv/tsv(中身は走査済み)─�
 
 if dataok:
     used = [(p, a[0], a[1]) for p, acks in sorted(dataok.items()) for a in acks if a[1]]
-    unused = [(p, a[0]) for p, acks in sorted(dataok.items()) for a in acks if not a[1]]
+    # stale は「走査集合に現れたのに一致しなかった」宣言だけ。staged のような部分集合の
+    # 走査で「今回その file を触っていない」だけの宣言を stale と呼ぶと、無関係な commit
+    # 全部に警告が出て、警告を読む習慣のほうが先に死ぬ(hr-agent で実測 2026-08-07)。
+    # 全数走査(worktree 起点 = --tracked / --auto の fallback)では「集合に居ない」も
+    # stale に含める ── file が消えた/改名された宣言はそこでだけ見える。
+    unused = [(p, a[0]) for p, acks in sorted(dataok.items()) for a in acks
+              if not a[1] and (p in dataok_seen or src_pref == 'worktree')]
     if used:
         print(f'\n[DATAOK] .leak-dataok が確認済みとして抑制した csv/tsv  ({sum(u[2] for u in used)})')
         for p, pfx, n in used:

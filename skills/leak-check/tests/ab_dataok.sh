@@ -78,13 +78,19 @@ printf 'data.csv\n' > "$ROOT/d_f/.leak-dataok"
 runscan "$ROOT/d_f" --staged
 report "D-F oid 無し宣言は GATE: error" "err" "$V" "$GATE"
 
-# --- 何も抑制しない宣言は STALE-DATAOK で報告(fail にしない)
+# --- 走査集合に居ない宣言は staged では黙る(触っていない file の宣言を毎 commit
+#     stale と呼ぶと警告を読む習慣が死ぬ ── hr-agent で実測 2026-08-07)。
+#     全数走査(--tracked)でだけ「集合に居ない」stale を報告する。
 newrepo d_g; printf 'q,a\n質問1,回答1\n' > data.csv; git add data.csv .gitignore
 printf 'gone.csv 0123456789ab\n' > "$ROOT/d_g/.leak-dataok"
 runscan "$ROOT/d_g" --staged
 S="$(printf '%s\n' "$out" | grep -c 'STALE-DATAOK')"
-report "D-G stale 宣言は報告のみ" "pass" "$V" "$GATE"
-report "D-G' [STALE-DATAOK] が出る" "1" "$( [ "$S" -ge 1 ] && echo 1 || echo 0 )" "stale行=$S"
+report "D-G staged では stale 沈黙" "pass" "$V" "$GATE"
+report "D-G' staged に STALE 行なし" "0" "$S" "stale行=$S"
+git -C "$ROOT/d_g" -c core.hooksPath=/dev/null commit -qm x >/dev/null 2>&1
+runscan "$ROOT/d_g" --tracked
+S="$(printf '%s\n' "$out" | grep -c 'STALE-DATAOK')"
+report "D-G'' tracked で stale 報告" "1" "$( [ "$S" -ge 1 ] && echo 1 || echo 0 )" "stale行=$S / $GATE"
 
 # --- xlsx の warn は従来どおり(binary 側は dataok の対象外のまま warn)
 newrepo d_h; printf 'PK\003\004dummy' > data.xlsx; git add data.xlsx .gitignore
