@@ -21,14 +21,15 @@ description: >-
 - EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
 - HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(2026-07-30 に閉じた。d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
-- DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/csv 等)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
+- DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/zip/db 等・中身は未走査)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
+- DATAFILE_TEXT(warn): 追跡下の csv/tsv。実質テキストなので中身は全検出器に通した上で、ファイルそのものが実/顧客データでないかは人が確認する。確認済みの中身は `<repo root>/.leak-dataok` に `<path> <blob oid 先頭12桁以上>` の1行で宣言すると warn が消える(warn 行が現在の oid をそのまま提示する)。oid 固定なので中身が変われば warn が再点灯し、再確認して1行を書き直すのが再 ack。path だけの宣言・binary 側の宣言は受けない(GATE: error)── 前者は「いつの中身を確認したか」が消え、後者は走査しない class の変更を黙って通す穴になる。抑制は [DATAOK] の数で見え、何も抑制しない宣言は [STALE-DATAOK] で報告される。.leak-dataok は path と oid だけなので追跡してよい。
 
 ## 何を走査したか(走査集合の可視化)
 
 hit の一覧だけでは「検査して 0 件」と「そもそも検査していない」が同じ pass に見える。この gate の最大の故障は検出器が緩いことではなく、検査対象が黙って消えることなので、走査集合の大きさを毎回出す。
 
 - `[SCAN-SET] 列挙 N 件 / 本文走査 S (読んだ中身: object x, 作業ツリー y)` を fail・warn・pass のどの結末でも必ず印字する。対象 0 件でも印字する ── 無言の結末を作らない。
-- 未走査は理由別に別勘定で出す: `binary データ`(拡張子で判定・中身は読まず DATAFILE で報告)/ `binary skip`(未知拡張子で NUL 混じり)/ `submodule`(gitlink・親からは中身が見えない)/ `内容取得不能` / `対象ずれ`(公開される blob を読めず作業ツリーで代替した)。
+- 未走査は理由別に別勘定で出す: `binary データ`(拡張子で判定・中身は読まず DATAFILE で報告)/ `binary skip`(未知拡張子で NUL 混じり)/ `submodule`(gitlink・親からは中身が見えない)/ `内容取得不能` / `対象ずれ`(公開される blob を読めず作業ツリーで代替した)。csv/tsv は走査済みなので未走査には入らない(DATAFILE_TEXT は名指しのみ)。.leak-dataok による抑制件数も SCAN-SET の下に出る。
 - 見出しの `未走査/対象ずれ N 件(record 実数)` は record を重複なく数えた実数で、列挙件数を超えない。続く `理由別:` の内訳は1 record が2つの理由に該当しうる(blob を読めず作業ツリーへ落ちた binary など)ので、内訳の合計が実数と一致しないことがある。判定に使うのは実数のほう。
 - 中身を1バイトも読めなかった path と submodule は `[UNSCANNED]` / `[UNSCANNED submodule]`、対象ずれは `[SUBJECT-MISMATCH]` として名指しする(件数だけではどれか分からない)。
 - 未走査/対象ずれが1件でもあれば結末は `GATE: warn` であって `pass` ではない。走査集合が縮んだまま clean と読まれないため。別の中身を読んだ走行も「対象を見ていない」に数える。
