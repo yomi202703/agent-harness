@@ -13,7 +13,7 @@ own work.
         <!-- rule:house-inherited-not-measured-here-impeccable-reports -->
 
 This file was `skills/hallmark/NOTICE` and listed nine rows. hallmark and the
-`design/` unit were retired on 2026-08-06 (d-ah-20260806-007), and eight of the
+`design/` unit were retired on 2026-08-06 (d-ah-20260806-009), and eight of the
 nine rows named a target inside one of them: three ids in `design/anti-patterns.md`,
 two in `design/slop-test.md`, one in `skills/hallmark/references/copy.md`, and two
 file-level rows against `design/anti-patterns.md`. Those targets no longer exist in

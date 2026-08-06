@@ -6,7 +6,7 @@
 # that does not appear in visual_guard.house_ids() is refused for the same
 # reason in reverse: it suppresses nothing and reads as though it did. Those
 # ids are read out of harness/global/reference/visual-design.md, which since
-# the retirement of `design/` (d-ah-20260806-007) is where they are declared.
+# the retirement of `design/` (d-ah-20260806-009) is where they are declared.
 #
 # [[suppress]]
 # rule = "house-japanese-auto-phrase"

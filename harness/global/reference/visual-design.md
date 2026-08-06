@@ -10,7 +10,7 @@ Resolve visual conflicts in this order: the user's words in the current request,
 - dataviz owns chart internals, palettes, and stat tiles. Apply this document to the surrounding page.
 - The ivy app at `~/Projects/ivy` is the owner's viewer: it opens and annotates HTML. Its old bake/lint loop (`rebake.py`, `view-style.css`, `view-rules.json`) is unused.
 - `~/.claude/DESIGN-OPINIONS.md` holds broader durable beliefs. This document is the narrower enactable layer beneath it.
-- This doc is the prose (the "why") and, since 2026-08-06, it is also the whole of the layer. The `design/` unit at the repo root and the `hallmark` skill were retired together that day at the owner's ruling (d-ah-20260806-007): the tokens, the registers, the templates, `predelivery.py`, `perception_gate.py`, `capture/`, the slop test and the anti-pattern catalogue are all gone from the repo and sit outside it at `~/harness/_retired/hallmark-2026-08-06/`, to be read as material rather than run. Two things survive because they run without being remembered: this ledger, and `harness/design-guard/` (`visual_guard.py`, `check_contrast.py`, `rule-suppress.toml`), which the `visual-guard` PostToolUse hook fires on every write to a visual surface. Every rule this document states still binds. What no longer exists is the machinery that generated a surface for you, so a new surface starts from the rules below rather than from a template, and its colours are computed with `harness/design-guard/check_contrast.py`. A replacement for the build layer is the owner's open question, not a gap this document fills.
+- This doc is the prose (the "why") and, since 2026-08-06, it is also the whole of the layer. The `design/` unit at the repo root and the `hallmark` skill were retired together that day at the owner's ruling (d-ah-20260806-009): the tokens, the registers, the templates, `predelivery.py`, `perception_gate.py`, `capture/`, the slop test and the anti-pattern catalogue are all gone from the repo and sit outside it at `~/harness/_retired/hallmark-2026-08-06/`, to be read as material rather than run. Two things survive because they run without being remembered: this ledger, and `harness/design-guard/` (`visual_guard.py`, `check_contrast.py`, `rule-suppress.toml`), which the `visual-guard` PostToolUse hook fires on every write to a visual surface. Every rule this document states still binds. What no longer exists is the machinery that generated a surface for you, so a new surface starts from the rules below rather than from a template, and its colours are computed with `harness/design-guard/check_contrast.py`. A replacement for the build layer is the owner's open question, not a gap this document fills.
 
 ## Principles
 
@@ -431,7 +431,7 @@ are different tasks.
   present). For operable controls (input, select, textarea, button) the edge is what identifies
   the control, so the stricter reading applies: a low-salience fill that only groups is not
   enough. This line is now where the requirement lives: the slop test was retired with the rest
-  of `design/` on 2026-08-06 (d-ah-20260806-007), and `harness/design-guard/visual_guard.py`
+  of `design/` on 2026-08-06 (d-ah-20260806-009), and `harness/design-guard/visual_guard.py`
   computes it on every write, reporting it under the id below while still saying "gate 59" in
   the message so an older record citing that number stays followable.
   <!-- rule:house-do-not-put-a-raised-surface -->

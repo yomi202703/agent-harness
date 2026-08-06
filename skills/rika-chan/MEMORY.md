@@ -135,7 +135,7 @@
 
 ## design / house style
 
-- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md` 一本。2026-08-06 に hallmark と repo root の `design/` unit を退役させた(d-ah-20260806-007)ので、tokens.css・registers.css・templates・capture・slop-test・anti-patterns は repo に無く `~/harness/_retired/hallmark-2026-08-06/` に material として置いてある。repo に残る実行資産は `harness/design-guard/` の 3 つだけ(`visual_guard.py` = visual-guard PostToolUse hook の実体、`check_contrast.py`、`rule-suppress.toml`)。build 層(surface を生成する側)の後継は owner の open question。
+- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md` 一本。2026-08-06 に hallmark と repo root の `design/` unit を退役させた(d-ah-20260806-009)ので、tokens.css・registers.css・templates・capture・slop-test・anti-patterns は repo に無く `~/harness/_retired/hallmark-2026-08-06/` に material として置いてある。repo に残る実行資産は `harness/design-guard/` の 3 つだけ(`visual_guard.py` = visual-guard PostToolUse hook の実体、`check_contrast.py`、`rule-suppress.toml`)。build 層(surface を生成する側)の後継は owner の open question。
 - ivy 方法論 skill(design.md 含む)は 2026-07-19 退役、ivy の旧 rebake/view-rules enactment は未使用。
 
 ## permission classifier
