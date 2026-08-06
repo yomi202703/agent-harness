@@ -34,11 +34,6 @@ targets = ["claude", "codex"]
 source = "skills/hallmark"
 targets = ["claude", "codex"]
 
-[skills.harness-graph]
-source = "skills/harness-graph"
-# claude only, same reason as seats: stage 4 leans on seats, which is claude only.
-targets = ["claude"]
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
