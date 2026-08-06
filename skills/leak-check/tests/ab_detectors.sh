@@ -106,9 +106,11 @@ pair "EMAIL 実アドレス"        "$MAIL_A"   "$MAIL_B"   doc.md
 
 # --- DATAFILE: 名前で拾う側。拡張子だけを替えた同じ中身
 #     DATAFILE は warn(exit 0)なので gate ではなく検出行の有無で見る
+# csv は 2026-08-07 から DATAFILE_TEXT(走査済みテキスト)として名指しされる ──
+# binary の名で報告しない。名指し自体の有無をここで固定する。
 newrepo datafile_a; printf 'a,b\n1,2\n' > sheet.csv; git add -A >/dev/null 2>&1
 runscan "$ROOT/datafile_a" --staged
-d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE\]')"
+d_hit="$(printf '%s\n' "$out" | grep -c '^\[DATAFILE_TEXT\]')"
 report "DATAFILE 拡張子あり (検出行)" 1 "$d_hit" "$GATE"
 newrepo datafile_b; printf 'a,b\n1,2\n' > sheet.txt; git add -A >/dev/null 2>&1
 runscan "$ROOT/datafile_b" --staged
