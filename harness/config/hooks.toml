@@ -152,7 +152,9 @@ PostToolUse = "Edit|Write"
 # cuts the repeats to about one firing per draft. The figure is a floor, since
 # the deleted 7,379 were replayed against disk rather than against their own
 # payload. The cost is stated rather than hidden: a deliverable built inside a
-# repository does not fire, so hallmark's Step 7 handoff is run by hand.
+# repository does not fire, so it is checked by hand. The worked example of that
+# gap was hallmark's Step 7 handoff, which retired the next day along with the
+# rest of the skill (d-ah-20260806-007); the gap it illustrated did not.
 #
 # Warning only, like visual-guard, and for a stronger reason: the false-positive
 # rate of the 62 rules is the thing being measured, so a blocking gate would

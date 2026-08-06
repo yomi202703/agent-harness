@@ -1,11 +1,14 @@
-"""Every relative link inside a skill package, or inside design/, must resolve.
+"""Every relative link inside a skill package must resolve.
 
 A dangling link is invisible at runtime: the executor is told to open a file,
 finds nothing, and continues without it. This test is the only thing that sees it.
 
-design/ is scanned for the same reason the skill packages are: it holds prose an
-executor is told to open (the 58 gates, the named tells, the form catalogue). A
-scan limited to skills/ missed eleven breaks the moment two files moved into it.
+`design/` was scanned alongside the skill packages for the same reason: it held
+prose an executor was told to open (the gates, the named tells, the form
+catalogue), and a scan limited to skills/ missed eleven breaks the moment two
+files moved into it. That unit was retired with hallmark on 2026-08-06
+(d-ah-20260806-007). The root is still tested for rather than assumed, so a
+comparable prose unit added later is picked up without editing this file.
 """
 import re
 import unittest

@@ -26,10 +26,6 @@ targets = ["claude"]
 source = "skills/chatgpt-web"
 targets = ["claude", "codex"]
 
-[skills.hallmark]
-source = "skills/hallmark"
-targets = ["claude", "codex"]
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]

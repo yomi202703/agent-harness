@@ -1,0 +1,28 @@
+This product includes material from Impeccable.
+
+  Source:  https://github.com/pbakaus/impeccable
+  Commit:  c5e1ddd054dc093ef2546c36b82eddf2c4e84bb9
+  License: Apache License 2.0
+
+The material below was taken and modified: wording, file layout and rule ids
+differ from the originals. Everything else in this repository is the owner's
+own work.
+
+  skill-pinned-world-not-default-rendition
+    ->  harness/global/reference/visual-design.md
+        <!-- rule:house-inherited-not-measured-here-impeccable-reports -->
+
+This file was `skills/hallmark/NOTICE` and listed nine rows. hallmark and the
+`design/` unit were retired on 2026-08-06 (d-ah-20260806-007), and eight of the
+nine rows named a target inside one of them: three ids in `design/anti-patterns.md`,
+two in `design/slop-test.md`, one in `skills/hallmark/references/copy.md`, and two
+file-level rows against `design/anti-patterns.md`. Those targets no longer exist in
+this repository, so the obligation they carried does not attach to anything here.
+The row above is the one that survives, and it is why this file moved to the root
+rather than being deleted with the skill: the attribution follows the material,
+not the package it used to live in.
+
+The nine-row original is kept verbatim at
+`docs/archive/hallmark-retirement-2026-08/NOTICE`, and the retired trees
+themselves are at `~/harness/_retired/hallmark-2026-08-06/`, outside any git
+working tree. Anything reinstated from there brings its row back with it.

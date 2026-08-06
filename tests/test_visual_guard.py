@@ -1,9 +1,23 @@
+"""The house-style guard, which outlived the design/ unit it was written inside.
+
+Moved here from design/tests/ on 2026-08-06 when hallmark and design/ were
+retired (d-ah-20260806-007). Two things changed with the move and both are
+pinned below: the guard reads its rule ids from the one surviving ledger,
+harness/global/reference/visual-design.md, and the raised-surface finding is
+named by its house id rather than by the retired slop test's `gate-59`, while
+still saying "gate 59" in the message so an older record stays followable.
+"""
 import pathlib
 import sys
 import unittest
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from visual_guard import scan
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "harness" / "design-guard"))
+from visual_guard import scan, house_ids  # noqa: E402
+from visual_guard import (  # noqa: E402
+    RAISED_SURFACE_RULE as RAISED,
+    BODY_TEXT_RULE as BODY,
+    CJK_RULE as CJK,
+)
 
 # fill は 1.25 で床を割るが、identification が 3.15 で通る。gate 59 は満たす。
 # muted は 6.00。auto-phrase あり。したがって違反ゼロ。
@@ -70,7 +84,29 @@ class TestRuleIds(unittest.TestCase):
     def test_each_problem_carries_its_rule_id(self):
         found = scan(KARTE, "karte.html")
         self.assertTrue(all(isinstance(f, tuple) and len(f) == 2 for f in found))
-        self.assertIn("gate-59", [rule for rule, _ in found])
+        self.assertIn(RAISED, [rule for rule, _ in found])
+
+    def test_the_two_contrast_findings_are_told_apart(self):
+        # They were both `gate-59` under the slop test, which meant one
+        # suppression silenced the raised-surface check and the body-text floor
+        # together. They are separate house lines now.
+        ids = [rule for rule, _ in scan(KARTE, "karte.html")]
+        self.assertIn(RAISED, ids)
+        self.assertIn(BODY, ids)
+        self.assertNotEqual(RAISED, BODY)
+
+    def test_every_id_the_guard_emits_resolves_in_the_house_ledger(self):
+        # The retirement's one real hazard: the guard used to name ids in files
+        # that are now gone, and a finding whose id resolves to nothing reads as
+        # a rule while pointing at nothing.
+        known = house_ids()
+        self.assertTrue(known, "no house markers were read at all")
+        for rule in (RAISED, BODY, CJK):
+            self.assertIn(rule, known)
+
+    def test_the_raised_surface_message_still_names_gate_59(self):
+        joined = "\n".join(m for rule, m in scan(KARTE, "karte.html") if rule == RAISED)
+        self.assertIn("gate 59", joined)
 
 
 class TestSuppression(unittest.TestCase):
@@ -83,22 +119,23 @@ class TestSuppression(unittest.TestCase):
     def test_a_matching_entry_drops_the_finding(self):
         path = self.write(
             '[[suppress]]\n'
-            'rule = "gate-59"\n'
+            f'rule = "{RAISED}"\n'
             'paths = ["karte.html"]\n'
             'created = "2026-08-02"\n'
             'reason = "the container has no colours of its own"\n'
         )
         found = scan(KARTE, "karte.html")
         kept, dropped = apply_suppressions(found, "karte.html", load_suppressions(path))
-        # KARTE fires gate-59 twice (identification channel + body-text floor);
-        # step 7 of the brief expects suppressed 2: gate-59 for the same reason.
-        self.assertEqual([r for r, _ in dropped], ["gate-59", "gate-59"])
-        self.assertNotIn("gate-59", [r for r, _ in kept])
+        # One id, one finding. Suppressing the raised-surface line must leave the
+        # body-text floor standing: they were the same id until 2026-08-06 and
+        # this record would have silenced both.
+        self.assertEqual([r for r, _ in dropped], [RAISED])
+        self.assertIn(BODY, [r for r, _ in kept])
 
     def test_a_non_matching_path_keeps_the_finding(self):
         path = self.write(
             '[[suppress]]\n'
-            'rule = "gate-59"\n'
+            f'rule = "{RAISED}"\n'
             'paths = ["other.html"]\n'
             'created = "2026-08-02"\n'
             'reason = "elsewhere"\n'
@@ -109,7 +146,8 @@ class TestSuppression(unittest.TestCase):
 
     def test_an_empty_reason_is_refused(self):
         path = self.write(
-            '[[suppress]]\nrule = "gate-59"\npaths = ["x"]\ncreated = "2026-08-02"\nreason = ""\n'
+            f'[[suppress]]\nrule = "{RAISED}"\npaths = ["x"]\n'
+            'created = "2026-08-02"\nreason = ""\n'
         )
         with self.assertRaises(ValueError) as ctx:
             load_suppressions(path)
@@ -117,12 +155,12 @@ class TestSuppression(unittest.TestCase):
 
     def test_an_unknown_rule_id_is_refused(self):
         path = self.write(
-            '[[suppress]]\nrule = "gate-9999"\npaths = ["x"]\n'
+            '[[suppress]]\nrule = "house-no-such-rule"\npaths = ["x"]\n'
             'created = "2026-08-02"\nreason = "no such gate"\n'
         )
         with self.assertRaises(ValueError) as ctx:
             load_suppressions(path)
-        self.assertIn("gate-9999", str(ctx.exception))
+        self.assertIn("house-no-such-rule", str(ctx.exception))
 
 
 if __name__ == "__main__":

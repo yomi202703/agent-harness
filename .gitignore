@@ -6,9 +6,6 @@ __pycache__/
 /scratchpad/
 /docs/views/*.perception/
 /docs/archive/**/*.perception/
-/design/**/*.perception/
-/design/**/*.perception-mobile/
-/.hallmark/perception-*/
 /skills/*/_dev/
 /harness/ai-tone/_dev/
 /skills/*/scripts/.venv/

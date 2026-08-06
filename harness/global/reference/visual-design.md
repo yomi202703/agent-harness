@@ -8,9 +8,9 @@ Resolve visual conflicts in this order: the user's words in the current request,
 
 - artifact-design provides the craft process for Artifacts. Use its process while allowing the project's design system and this house style to decide appearance.
 - dataviz owns chart internals, palettes, and stat tiles. Apply this document to the surrounding page.
-- The ivy app at `~/Projects/ivy` is the owner's viewer: it opens and annotates HTML. Its old bake/lint loop (`rebake.py`, `view-style.css`, `view-rules.json`) is unused; the concrete design assets now live in the `design/` unit below, not inside ivy.
+- The ivy app at `~/Projects/ivy` is the owner's viewer: it opens and annotates HTML. Its old bake/lint loop (`rebake.py`, `view-style.css`, `view-rules.json`) is unused.
 - `~/.claude/DESIGN-OPINIONS.md` holds broader durable beliefs. This document is the narrower enactable layer beneath it.
-- This doc is the prose (the "why"). The concrete assets live in the `design/` unit at the repo root: `design/tokens.css` (canonical palette), `design/registers.css` (the house/logic/editorial cold-start registers), `design/templates/` (editorial, deck, explainer), and `design/extract_palette.py` / `check_contrast.py` / `validate_svg.py`. Start a new surface from there, following that README's reference-first colour flow: an external reference outranks the registers, the registers are the cold-start fallback, and a reference palette never becomes the house default. The `design/` unit is a place to draw from, not a triggered skill.
+- This doc is the prose (the "why") and, since 2026-08-06, it is also the whole of the layer. The `design/` unit at the repo root and the `hallmark` skill were retired together that day at the owner's ruling (d-ah-20260806-007): the tokens, the registers, the templates, `predelivery.py`, `perception_gate.py`, `capture/`, the slop test and the anti-pattern catalogue are all gone from the repo and sit outside it at `~/harness/_retired/hallmark-2026-08-06/`, to be read as material rather than run. Two things survive because they run without being remembered: this ledger, and `harness/design-guard/` (`visual_guard.py`, `check_contrast.py`, `rule-suppress.toml`), which the `visual-guard` PostToolUse hook fires on every write to a visual surface. Every rule this document states still binds. What no longer exists is the machinery that generated a surface for you, so a new surface starts from the rules below rather than from a template, and its colours are computed with `harness/design-guard/check_contrast.py`. A replacement for the build layer is the owner's open question, not a gap this document fills.
 
 ## Principles
 
@@ -24,12 +24,12 @@ The objective function, above every rule below: a view is an instrument for unde
 - When content does not fit, omit or split it while preserving the type-size floor.
 - Use plain, recognisable language on human-facing surfaces. Name the real thing without internal jargon, coined terms, or metaphor. (Exception for dense technical explainers: see that section below.)
 - Show the thing rather than describe it. On at-a-glance surfaces (dashboards, decks, explainers) replace an explanatory paragraph with the visual it describes: a chart for a speed claim, a labelled flow for a process, a big number for a stat. Text earns its place as heading, caption, or where a visual genuinely cannot carry the meaning. This is not a call for sparseness: carry the full detail, but through structure rather than prose.
-- Verify contrast by computing it, not by eye. Check body-text against background and label against fill with `design/check_contrast.py`; a colour that reads fine as a swatch can fail as a button-label fill.
+- Verify contrast by computing it, not by eye. Check body-text against background and label against fill with `harness/design-guard/check_contrast.py`; a colour that reads fine as a swatch can fail as a button-label fill. Body text has a 4.5:1 floor, and `visual_guard.py` computes that pair on every write. <!-- rule:house-verify-contrast-by-computing-it -->
 
 ## Forbidden ledger (append-only - generalised owner strikes)
 When the owner strikes a visual choice on any surface, generalise the correction into one
 line here so it never has to be made twice. Append only; do not delete past lines. If the
-strike is mechanisable, add a check under `design/` (for example a contrast rule) - but the
+strike is mechanisable, add a check under `harness/design-guard/` (for example a contrast rule) - but the
 durable prose record lives here. Before handing back any generated visual surface, run this
 ledger as a pre-delivery checklist.
 
@@ -424,13 +424,17 @@ are different tasks.
   Measured on the house register: `--bg` #e9ebee against `--card` #f8f9fb is 1.13:1, and
   `--line` #ccd2da against `--card` is 1.44:1. In the explainer template, `.node` and `.sheet`
   both paint `background: var(--card)`, so fill separation is 1.00:1 and the edge is carried by
-  `--line` alone. `design/slop-test.md` gate 59 carries the 3:1 requirement for UI component
-  boundaries, and the slop-test list covered text-against-background exhaustively without ever
-  asking whether a surface can be told from the surface under it. -> Replace with a fill or a
+  `--line` alone. The 3:1 requirement for UI component boundaries came from the slop test's
+  gate 59, and that list covered text-against-background exhaustively without ever asking
+  whether a surface can be told from the surface under it. -> Replace with a fill or a
   hairline that clears 3:1 against the surface beneath (either channel is enough when both are
   present). For operable controls (input, select, textarea, button) the edge is what identifies
   the control, so the stricter reading applies: a low-salience fill that only groups is not
-  enough. Enforced as slop-test gate 59. <!-- rule:house-do-not-put-a-raised-surface -->
+  enough. This line is now where the requirement lives: the slop test was retired with the rest
+  of `design/` on 2026-08-06 (d-ah-20260806-007), and `harness/design-guard/visual_guard.py`
+  computes it on every write, reporting it under the id below while still saying "gate 59" in
+  the message so an older record citing that number stays followable.
+  <!-- rule:house-do-not-put-a-raised-surface -->
 - The 2026-07-19 correction that faint structural cues are a virtue does not extend to
   identifying a control or a raised surface. That line was derived from grouping content
   regions: a dashed contour, an illusory contour, or a slight background lightness shift all

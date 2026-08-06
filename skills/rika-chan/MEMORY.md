@@ -135,7 +135,7 @@
 
 ## design / house style
 
-- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md`(散文のみ・reference doc)。具体資産(canonical palette `tokens.css`・templates・contrast/svg check)は repo root の `design/` unit。visual-design.md が散文、design/ が値。
+- 視覚 house style の一次ソースは `harness/global/reference/visual-design.md` 一本。2026-08-06 に hallmark と repo root の `design/` unit を退役させた(d-ah-20260806-007)ので、tokens.css・registers.css・templates・capture・slop-test・anti-patterns は repo に無く `~/harness/_retired/hallmark-2026-08-06/` に material として置いてある。repo に残る実行資産は `harness/design-guard/` の 3 つだけ(`visual_guard.py` = visual-guard PostToolUse hook の実体、`check_contrast.py`、`rule-suppress.toml`)。build 層(surface を生成する側)の後継は owner の open question。
 - ivy 方法論 skill(design.md 含む)は 2026-07-19 退役、ivy の旧 rebake/view-rules enactment は未使用。
 
 ## permission classifier
@@ -178,7 +178,7 @@ scope に入っている repo の節だけを読む。
 ## Ivy(別 repo `~/Projects/ivy`)
 
 - ivy は self-contained な別 repo(2026-07-17 subtree split・履歴つき)。viewer + serve/save/scan。一次は ivy 自身の docs が持つ: 不変条件と四役配置=`~/Projects/ivy/CLAUDE.md`、API 契約=`templates/ivy-serve.py` 冒頭、設計=`_dev/architecture.md`。app 内部はこの memory に持ち込まない。四役は `~/Projects/ivy/_dev/`(gitignore)+ tracked bugs/・narrative/。
-- ivy 方法論 skill は 2026-07-19 退役、焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / 各 baker + gate 5段)も同日退役(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)で、視覚 design の canonical は agent-harness の `design/` + visual-design.md 一本。残す viewer 資産= ivy-serve.py / workbench.html / strike-layer.js / monaco-loader.js / app/shell/main.swift、token_report.py は独立で存続。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
+- ivy 方法論 skill は 2026-07-19 退役、焼き機構(rebake.py / view-style.css / view-editorial・deck.html / view-rules.json / 各 baker + gate 5段)も同日退役(ivy commit e2bb697)。ivy は純 viewer(serve + 配信時 strike 注入)で、視覚 design の canonical は agent-harness の `harness/global/reference/visual-design.md` 一本(`design/` は 2026-08-06 退役)。残す viewer 資産= ivy-serve.py / workbench.html / strike-layer.js / monaco-loader.js / app/shell/main.swift、token_report.py は独立で存続。過去 doc の `skills/ivy/…` 表記は史実で live path でない。
 - Ivy.app は 2026-07-22 から Swift + WKWebView の自前殻。build 正 = `sh app/build.sh`、`chrome` 引数で旧 Chrome 殻へ差し戻し。ブックマーク台帳 `~/.ivybookmarks` は favorites と同作法。
 - ivy の leak-check hook は 2026-07-25 に実走で確認済み(2026-07-22 の silent fail-open は解消)。DENY 検出器は 2026-07-30 時点で active ── ただし語数は少ないので pass は「既知種のみ」の意味。
 - `.ivy/*.html` は2種類ある。追跡下の view(`git ls-files .ivy` が正)は人の面なので現況へ直す。追跡外の stream/selfmodel/attention/foundation は退役した baker の凍結出力なので触らない。直すのは見出しコメントだけでは足りず本文まで読む ── logic-ivy.html は本文の流れ図が 2026-07-15 に退役した層を説明したままで、07-25 の走行は header だけ見て素通りした。

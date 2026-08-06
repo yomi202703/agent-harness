@@ -11,6 +11,15 @@ Two checks, and the omission is deliberate. Equal sibling frames and
 from source produces false positives, and a guard that cries wolf gets ignored,
 which costs more than the checks are worth.
 
+This unit is what outlived hallmark. The skill and the `design/` unit it drew
+from were retired on 2026-08-06 (d-ah-20260806-007); the guard stayed because it
+is the only part of that layer that ran without anyone remembering it. Its rule
+ids now come from one surviving file, `harness/global/reference/visual-design.md`.
+The raised-surface finding used to be named `gate-59` after `design/slop-test.md`;
+that file is gone and the same statement lives on as a house-ledger line, so the
+finding carries the house id and says "gate 59" in its message, which is how a
+decision record citing the old number stays followable.
+
     from visual_guard import scan
     scan(source_text, "page.html") -> [("rule-id", "..."), ...]
 """
@@ -75,8 +84,17 @@ BODY_TEXT_FLOOR = 4.5
 
 SUPPRESS_FILE = pathlib.Path(__file__).resolve().parent / "rule-suppress.toml"
 
-# The Japanese line-breaking strike is a house-ledger line, so its id comes
-# from that file rather than from the gate numbering.
+REPO = pathlib.Path(__file__).resolve().parents[2]
+VISUAL_DESIGN = REPO / "harness" / "global" / "reference" / "visual-design.md"
+MARKER = re.compile(r"<!--\s*rule:(house-[a-z0-9-]+)\s*-->")
+
+# Every id this guard emits is a house-ledger line, read from a written marker
+# rather than derived from a heading, so rewording the line does not silently
+# rename the rule. The raised-surface id was `gate-59` until 2026-08-06; the
+# slop test that numbered it is retired and the same statement is now the
+# house line these markers name.
+RAISED_SURFACE_RULE = "house-do-not-put-a-raised-surface"
+BODY_TEXT_RULE = "house-verify-contrast-by-computing-it"
 CJK_RULE = "house-do-not-ship-a-japanese-reading"
 
 
@@ -119,7 +137,7 @@ def scan(source: str, path: str) -> list:
         if fill < GATE_59_FLOOR and (edge is None or edge < GATE_59_FLOOR):
             if edge is None:
                 problems.append((
-                    "gate-59",
+                    RAISED_SURFACE_RULE,
                     f"gate 59: {surface_name} {surface} sits on {ground_name} {ground} "
                     f"at {fill:.2f}:1, below the {GATE_59_FLOOR}:1 floor, and no "
                     f"identification colour is declared under any of "
@@ -128,7 +146,7 @@ def scan(source: str, path: str) -> list:
                 ))
             else:
                 problems.append((
-                    "gate-59",
+                    RAISED_SURFACE_RULE,
                     f"gate 59: {surface_name} {surface} on {ground_name} {ground} is "
                     f"{fill:.2f}:1 by fill and {edge:.2f}:1 by {ident_name} {ident}. "
                     f"Both are below the {GATE_59_FLOOR}:1 floor, and either channel "
@@ -139,7 +157,7 @@ def scan(source: str, path: str) -> list:
         text = ratio(muted, surface)
         if text < BODY_TEXT_FLOOR:
             problems.append((
-                "gate-59",
+                BODY_TEXT_RULE,
                 f"{muted_name} {muted} on {surface_name} {surface} is {text:.2f}:1, "
                 f"below the {BODY_TEXT_FLOOR}:1 floor for body text",
             ))
@@ -155,6 +173,19 @@ def scan(source: str, path: str) -> list:
         ))
 
     return problems
+
+
+def house_ids(path: pathlib.Path = VISUAL_DESIGN) -> dict:
+    """`house-...` id -> "<file>:<line>", read from the written markers in the
+    house ledger. Markers rather than derived slugs, so rewording a ledger line
+    does not rename its rule and orphan every record pointing at it."""
+    out = {}
+    if not path.exists():
+        return out
+    for lineno, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
+        for m in MARKER.finditer(line):
+            out[m.group(1)] = f"{path.name}:{lineno}"
+    return out
 
 
 def load_suppressions(path: pathlib.Path = SUPPRESS_FILE) -> list:
@@ -174,8 +205,7 @@ def load_suppressions(path: pathlib.Path = SUPPRESS_FILE) -> list:
                 f"reason removes a rule and leaves no record of the removal"
             )
         if known is None:
-            from rule_index import all_ids
-            known = all_ids()
+            known = house_ids()
         if rule not in known:
             raise ValueError(f"suppression names {rule!r}, which is not a rule id")
     return entries
