@@ -1,3 +1,4 @@
+import dataclasses
 import json
 import os
 
@@ -822,3 +823,83 @@ def test_main_reads_cwd_from_briefs_and_rejects_non_string(tmp_path, monkeypatch
     assert code == 1
     assert err.startswith("plan error:")
 
+
+
+# Runtime substitution. Added 2026-08-06 while grok is suspended
+# (d-ah-20260805-014): the catalogue pins fifteen of sixteen seats to grok, and
+# the standing rule is that a grok-pinned asset is rerun elsewhere rather than
+# obeyed. The substitution is an explicit flag, never a default, so a run that
+# used it says so in its own command line.
+
+
+def test_codex_routes_to_its_own_launcher():
+    import codex
+    seat = dataclasses.replace(SEATS["enumerate"], runtime="codex")
+    assert dispatch.default_runner_for(seat) is codex.run_codex_worker
+
+
+def test_an_unknown_runtime_still_raises_naming_the_three():
+    seat = dataclasses.replace(SEATS["enumerate"], runtime="gemini")
+    with pytest.raises(ValueError) as exc:
+        dispatch.default_runner_for(seat)
+    assert "codex" in str(exc.value)
+
+
+def test_a_substituted_seat_records_the_runtime_that_actually_ran(tmp_path):
+    """Not the runtime the catalogue names.
+
+    The panel's independence is read off these rows: the refuter is pinned
+    off-vendor precisely so a reader can see two vendors in the directory. A
+    row saying `grok` for work codex did is worse than no row at all.
+    """
+    seats, moved = dispatch.apply_substitutions(
+        [SEATS["enumerate"], SEATS["refuter"]], {"grok": "codex"},
+    )
+    assert [s.runtime for s in seats] == ["codex", "opus"]
+    assert moved == [("enumerate", "grok", "codex")]
+
+    def runner_for(seat):
+        assert seat.runtime == "codex"
+        return lambda prompt, schema, label, **kw: FakeResult(
+            True, {"findings": []}, None, label)
+
+    rows = dispatch.run([(seats[0], "b")], str(tmp_path), runner_for=runner_for)
+    assert rows[0]["runtime"] == "codex"
+    assert json.load(open(rows[0]["path"], encoding="utf-8"))["runtime"] == "codex"
+
+
+def test_no_substitution_leaves_every_seat_alone():
+    seats, moved = dispatch.apply_substitutions([SEATS["enumerate"]], {})
+    assert moved == []
+    assert seats[0] is SEATS["enumerate"]
+
+
+def test_a_substitution_must_name_two_known_runtimes():
+    assert dispatch.parse_substitutions(["grok=codex"]) == {"grok": "codex"}
+    for bad in ("grok", "grok=", "=codex", "grok=gemini", "gemini=codex",
+                "grok=codex=opus", "grok=grok"):
+        with pytest.raises(ValueError):
+            dispatch.parse_substitutions([bad])
+
+
+def test_a_chained_substitution_is_refused():
+    """grok=codex,codex=opus would resolve differently by iteration order."""
+    with pytest.raises(ValueError) as exc:
+        dispatch.parse_substitutions(["grok=codex", "codex=opus"])
+    assert "chain" in str(exc.value)
+    with pytest.raises(ValueError):
+        dispatch.parse_substitutions(["grok=codex", "grok=opus"])
+
+
+def test_main_reports_a_bad_substitution_before_running_anything(tmp_path, capsys):
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([{"seat": "enumerate", "brief": "b"}]),
+                      encoding="utf-8")
+    dest = tmp_path / "out"
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest),
+        "--substitute-runtime", "grok=gemini",
+    ])
+    assert code == 1
+    assert capsys.readouterr().err.startswith("substitution error:")
+    assert not dest.exists()

@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Launch one codex worker and return its schema-constrained payload.
+
+Written on 2026-08-06 because grok is suspended (d-ah-20260805-014) and the
+catalogue pins fifteen of sixteen seats to it. The standing rule while the
+suspension holds is that a harness asset pinning grok is not obeyed: the brief
+is rerun on codex and the result is marked a fallback run. This module is what
+makes that possible without editing every seat's runtime line.
+
+Two honest limits, both of which make a codex seat differ from a grok or opus
+seat and neither of which is hidden from the caller:
+
+- No per-tool allow list. `claude -p` takes --tools and grok takes a permission
+  mode; `codex exec` takes neither. The only capability boundary it offers is
+  the sandbox, so the catalogue's `tools` line is enforced here only in the one
+  dimension the sandbox can express: a seat carrying `edit` runs
+  workspace-write, every other seat runs read-only. A read-only codex seat can
+  still run shell commands and open files its catalogue line did not name. It
+  is over-granted relative to its entry, and `granted` on the returned result
+  says so rather than letting the catalogue's word stand.
+- No dollar cost. `turn.completed` reports tokens, not money, so `cost_usd` is
+  None on every codex result. None means the instrument is absent, not that the
+  run was free (worker.WorkerResult says the same); a run mixing codex and opus
+  seats therefore has a partial cost total, and that is the true shape of it.
+
+Depth 0 still holds, and holds harder here than on the other two runtimes:
+`codex exec` has no subagent primitive at all, so there is nothing to withhold.
+
+There is no resume path, for the reason opus.py gives: a resume asks a live
+session to re-emit work it already did, and the interruption it recovers from
+was measured on grok. A dead codex seat is a hole.
+
+Measured envelope, `codex exec --json` (2026-08-06, codex CLI on darwin):
+
+    {"type": "thread.started", "thread_id": "019fd4fa-..."}
+    {"type": "turn.started"}
+    {"type": "item.completed", "item": {"id": "item_0",
+     "type": "agent_message", "text": "{\\"answer\\":\\"ok\\"}"}}
+    {"type": "turn.completed", "usage": {"input_tokens": 19354, ...}}
+
+The schema-constrained object is written to the `-o` file, so the payload is
+read from there rather than scraped out of the stream. `thread_id` is the
+session id. stdin is closed at launch: without it codex waits on stdin and
+prints "Reading additional input from stdin..." before proceeding.
+"""
+
+import copy
+import inspect
+import json
+import os
+import subprocess
+import tempfile
+
+# Same import discipline as opus.py: WorkerResult and the schema gate come from
+# worker.py, this skill's shared launcher, and are never re-copied. The lesson
+# inside _validate_schema (a schema that demands nothing disables the payload
+# floor) must not be able to drift between three launchers.
+from worker import WorkerResult, _validate_schema
+
+TIMEOUT = 900
+SANDBOX_READONLY = "read-only"
+SANDBOX_WRITE = "workspace-write"
+
+# Pinned, never left to the host. d-ah-20260806-007: a bare `codex exec` inherits
+# ~/.codex/config.toml, which on this machine is sol at effort medium, and the
+# resulting transcript reads exactly as though the intended setting had been
+# used. grok.py and opus.py both carry their model as a constant for the same
+# reason; this file did not, and the first fallback panel (2026-08-06, four
+# codex seats) went out bare because of it.
+MODEL = "gpt-5.6-sol"
+EFFORT = "high"
+
+# Every event line codex emits is a JSON object with a "type". Only these are
+# read; an unknown type is ignored rather than treated as an error, because the
+# CLI adds event types and a launcher that failed on one would break on upgrade.
+EVENT_THREAD = "thread.started"
+EVENT_TURN_FAILED = "turn.failed"
+
+
+def strict_schema(schema):
+    """Return a copy of schema in the strict form codex will accept.
+
+    Measured, not guessed: `codex exec --output-schema` with the schema this
+    skill hands every launcher returns
+
+        invalid_json_schema: In context=(), 'additionalProperties' is required
+        to be supplied and to be false
+
+    and the same demand applies at every nested object. Strict form also
+    requires `required` to name every declared property, so a seat running on
+    codex is asked for `looked_at` as well as `findings`.
+
+    That is a stricter ask than the other two runtimes make, and it is
+    deliberately confined to the wire. The payload floor still checks the
+    caller's own schema, so `looked_at` remains optional in what this launcher
+    accepts back: a codex seat that answers without it is a success, not a
+    hole. Never mutate the caller's schema in place -- one schema object is
+    shared across every seat in a run.
+    """
+    node = copy.deepcopy(schema)
+
+    def harden(obj):
+        if not isinstance(obj, dict):
+            return
+        props = obj.get("properties")
+        if isinstance(props, dict):
+            obj["additionalProperties"] = False
+            obj["required"] = list(props)
+            for child in props.values():
+                harden(child)
+        items = obj.get("items")
+        if isinstance(items, dict):
+            harden(items)
+        elif isinstance(items, list):
+            for child in items:
+                harden(child)
+
+    harden(node)
+    return node
+
+
+def sandbox_for(tools):
+    """Return the sandbox mode a seat's abstract tool tokens require.
+
+    The only tool distinction codex can enforce. `edit` means the seat changes
+    a tree and needs workspace-write; everything else runs read-only. tools of
+    None (no binding declared) is read-only, never the permissive default.
+    """
+    if tools and "edit" in tools:
+        return SANDBOX_WRITE
+    return SANDBOX_READONLY
+
+
+def granted_note(tools):
+    """One line naming what codex grants beyond the seat's catalogue tools.
+
+    Returned on the result so a reader of a run directory sees the over-grant
+    without having to know this module. Empty string when nothing exceeds.
+    """
+    named = set(tools or ())
+    always = {"read", "list", "grep", "shell"}
+    extra = sorted(always - named)
+    if not extra:
+        return ""
+    return (
+        "codex has no per-tool allow list; this seat could also use "
+        + ", ".join(extra)
+    )
+
+
+def build_command(prompt, schema_path, last_message_path, tools=None,
+                  model=MODEL, effort=EFFORT, cwd=None):
+    """Build a `codex exec` command.
+
+    schema_path and last_message_path are files this module owns: the caller
+    never supplies them, so no seat can be made to read or write an arbitrary
+    path through this function.
+
+    Both `-m` and `-c model_reasoning_effort` are always emitted, and neither
+    may be dropped by passing None: an omitted flag is not a neutral default,
+    it is the host's config silently answering for the dispatch, which is the
+    one failure d-ah-20260806-007 exists to stop. A caller wanting the deeper
+    read passes the other sanctioned pair (gpt-5.6-luna, max) explicitly.
+    """
+    if not model or not effort:
+        raise ValueError(
+            "codex model and reasoning effort are pinned at the dispatch site "
+            "and cannot be empty (d-ah-20260806-007)"
+        )
+    cmd = [
+        "codex", "exec",
+        "--sandbox", sandbox_for(tools),
+        "--skip-git-repo-check",
+        "--json",
+        "--output-schema", str(schema_path),
+        "-o", str(last_message_path),
+        "-m", model,
+        "-c", f"model_reasoning_effort={effort}",
+    ]
+    if cwd:
+        cmd.extend(["-C", str(cwd)])
+    cmd.append(prompt)
+    return cmd
+
+
+def _subprocess_runner(cmd, timeout, cwd=None):
+    # stdin closed: codex otherwise blocks reading additional prompt text.
+    proc = subprocess.run(
+        cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
+        stdin=subprocess.DEVNULL,
+    )
+    return proc.returncode, proc.stdout, proc.stderr
+
+
+def _call_runner(runner, cmd, timeout, cwd=None):
+    """Invoke runner; pass cwd only when the runner accepts it.
+
+    Same contract and same reason as opus.py: injected test runners are
+    (cmd, timeout), the real one also takes cwd. Signature inspection rather
+    than try/except, so a TypeError raised inside a runner is not swallowed.
+    """
+    try:
+        sig = inspect.signature(runner)
+    except (TypeError, ValueError):
+        return runner(cmd, timeout)
+    params = sig.parameters
+    if "cwd" in params or any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    ):
+        return runner(cmd, timeout, cwd=cwd)
+    return runner(cmd, timeout)
+
+
+def parse_events(stdout):
+    """Return (thread_id, failure) from the JSONL event stream.
+
+    A line that is not JSON is skipped: the stream is the CLI's, not the
+    worker's, and a stray non-JSON line must not turn a good run into a hole.
+    failure is a string when a turn.failed event carried one, else None.
+    """
+    thread_id = None
+    failure = None
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        if kind == EVENT_THREAD:
+            tid = event.get("thread_id")
+            if isinstance(tid, str) and tid.strip():
+                thread_id = tid
+        elif kind == EVENT_TURN_FAILED:
+            err = event.get("error")
+            if isinstance(err, dict):
+                err = err.get("message") or json.dumps(err)
+            failure = str(err) if err else "turn.failed"
+    return thread_id, failure
+
+
+def _missing_required(payload, schema):
+    """Return missing required key names, or a not-an-object marker.
+
+    Presence-and-not-null floor only, the same one opus.py applies: a required
+    key whose value is None counts as missing, wrong types still pass. There is
+    no JSON Schema validator in the standard library and a partial one would be
+    worse than this stated limit.
+    """
+    if not isinstance(payload, dict):
+        return ["(payload is not an object)"]
+    return [
+        name for name in schema["required"]
+        if name not in payload or payload[name] is None
+    ]
+
+
+def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
+                     runner=None, cwd=None, model=MODEL, effort=EFFORT):
+    """Run one seat on codex and return a WorkerResult.
+
+    cost_usd is always None: see the module docstring. session_id is the
+    thread_id from the event stream when codex emitted one. model and effort
+    are pinned by default and always reach the command line.
+    """
+    # Validate before anything is written or launched: a malformed schema is a
+    # caller bug (ValueError), not one dead seat.
+    _validate_schema(schema)
+    runner = runner or _subprocess_runner
+    tmpdir = tempfile.mkdtemp(prefix="seats-codex-")
+    schema_path = os.path.join(tmpdir, "schema.json")
+    last_path = os.path.join(tmpdir, "last-message.json")
+    try:
+        with open(schema_path, "w", encoding="utf-8") as handle:
+            json.dump(strict_schema(schema), handle)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            f"schema must be JSON serialisable (argument 'schema'): {exc}"
+        ) from exc
+
+    cmd = build_command(prompt, schema_path, last_path, tools=tools,
+                        model=model, effort=effort, cwd=cwd)
+    try:
+        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
+    except Exception as exc:
+        return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
+
+    thread_id, failure = parse_events(stdout)
+    if code != 0:
+        detail = failure or (stderr or "").strip()[:400]
+        return WorkerResult(False, None, f"exit {code}: {detail}", label,
+                            invocations=1, session_id=thread_id)
+    if failure:
+        return WorkerResult(False, None, f"turn.failed: {failure}", label,
+                            invocations=1, session_id=thread_id)
+    try:
+        with open(last_path, encoding="utf-8") as handle:
+            raw = handle.read()
+    except OSError as exc:
+        return WorkerResult(
+            False, None, f"no last message written: {exc}", label,
+            invocations=1, session_id=thread_id,
+        )
+    try:
+        payload = json.loads(raw)
+    except (TypeError, ValueError):
+        return WorkerResult(
+            False, None, f"payload is not JSON: {raw.strip()[:400]}", label,
+            invocations=1, session_id=thread_id,
+        )
+    missing = _missing_required(payload, schema)
+    if missing:
+        return WorkerResult(
+            False, None, f"missing required keys: {', '.join(missing)}", label,
+            invocations=1, session_id=thread_id,
+        )
+    return WorkerResult(True, payload, None, label, cost_usd=None,
+                        invocations=1, session_id=thread_id)

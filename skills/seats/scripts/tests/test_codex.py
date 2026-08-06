@@ -1,0 +1,315 @@
+"""The codex launcher, added while grok is suspended (d-ah-20260805-014).
+
+codex differs from the other two runtimes in two ways that these tests pin,
+because both are places a reader could be misled: the payload arrives in a
+file rather than in stdout, and there is no dollar cost to report. A codex
+result whose cost_usd came back 0.0 would read as a free run rather than as an
+absent instrument, which is the failure shape this harness has been bitten by
+before.
+"""
+import json
+
+import pytest
+
+import codex
+
+VALID_SCHEMA = {
+    "type": "object",
+    "properties": {"findings": {"type": "array"}},
+    "required": ["findings"],
+}
+
+THREAD = "019fd4fa-3db0-7601-846e-cd90c17b574a"
+
+
+def _stream(*events):
+    return "\n".join(json.dumps(e) for e in events) + "\n"
+
+
+OK_STREAM = _stream(
+    {"type": "thread.started", "thread_id": THREAD},
+    {"type": "turn.started"},
+    {"type": "turn.completed", "usage": {"input_tokens": 19354}},
+)
+
+
+def _out_path(cmd):
+    return cmd[cmd.index("-o") + 1]
+
+
+def runner_writing(payload, stream=OK_STREAM, code=0, stderr=""):
+    """A fake runner that writes the last-message file the way codex does."""
+    def run(cmd, timeout, cwd=None):
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return code, stream, stderr
+    return run
+
+
+def test_command_runs_read_only_and_carries_the_schema_file():
+    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                              tools=["read", "grep"])
+    assert cmd[:2] == ["codex", "exec"]
+    assert cmd[cmd.index("--sandbox") + 1] == "read-only"
+    assert cmd[cmd.index("--output-schema") + 1] == "/tmp/s.json"
+    assert cmd[cmd.index("-o") + 1] == "/tmp/o.json"
+    assert "--json" in cmd
+    assert cmd[-1] == "do it"
+
+
+def test_an_editing_seat_gets_workspace_write_and_nothing_else_does():
+    """The one tool distinction codex can actually enforce."""
+    assert codex.sandbox_for(["edit", "read"]) == "workspace-write"
+    assert codex.sandbox_for(["read", "grep", "shell"]) == "read-only"
+    # No declared binding is read-only, never the permissive default.
+    assert codex.sandbox_for(None) == "read-only"
+    assert codex.sandbox_for([]) == "read-only"
+
+
+def test_the_over_grant_is_stated_rather_than_hidden():
+    """A read-only codex seat can still shell out; the result must say so."""
+    note = codex.granted_note(["read"])
+    assert "grep" in note and "list" in note and "shell" in note
+    # A seat already carrying everything codex grants has nothing extra.
+    assert codex.granted_note(["read", "grep", "list", "shell"]) == ""
+
+
+def test_a_good_run_returns_the_payload_and_the_thread_id():
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", tools=["read"],
+        runner=runner_writing({"findings": []}),
+    )
+    assert res.ok
+    assert res.payload == {"findings": []}
+    assert res.session_id == THREAD
+    assert res.invocations == 1
+
+
+def test_cost_is_absent_rather_than_zero():
+    """codex reports tokens, not money. None means unmeasured, 0.0 means free."""
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", runner=runner_writing({"findings": []}),
+    )
+    assert res.cost_usd is None
+
+
+def test_an_empty_findings_list_is_a_success():
+    """`findings: []` is a first-class answer and must stay cheap to give."""
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", runner=runner_writing({"findings": []}),
+    )
+    assert res.ok and res.error is None
+
+
+def test_a_missing_required_key_is_a_hole_not_an_empty_answer():
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", runner=runner_writing({"other": 1}),
+    )
+    assert not res.ok
+    assert "findings" in res.error
+    assert res.payload is None
+
+
+def test_a_null_required_value_is_a_hole():
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", runner=runner_writing({"findings": None}),
+    )
+    assert not res.ok
+
+
+def test_unparseable_last_message_is_a_hole():
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x", runner=runner_writing("not json at all"),
+    )
+    assert not res.ok
+    assert "not JSON" in res.error
+
+
+def test_a_non_zero_exit_is_a_hole_carrying_the_thread_id():
+    def run(cmd, timeout, cwd=None):
+        return 1, OK_STREAM, "boom"
+    res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
+    assert not res.ok
+    assert "exit 1" in res.error
+    assert res.session_id == THREAD
+
+
+def test_a_failed_turn_is_a_hole_even_on_a_zero_exit():
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "turn.failed", "error": {"message": "context length"}},
+    )
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert not res.ok
+    assert "context length" in res.error
+
+
+def test_a_missing_last_message_file_is_a_hole():
+    def run(cmd, timeout, cwd=None):
+        return 0, OK_STREAM, ""
+    res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
+    assert not res.ok
+    assert "last message" in res.error
+
+
+def test_an_unknown_event_type_does_not_fail_the_run():
+    """The CLI adds event types; a launcher that broke on one breaks on upgrade."""
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "item.started", "item": {"type": "reasoning"}},
+    ) + "not json at all\n"
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert res.ok
+
+
+def test_a_malformed_schema_raises_rather_than_becoming_one_dead_seat():
+    """A schema bug would otherwise kill every seat one hole at a time."""
+    with pytest.raises(ValueError):
+        codex.run_codex_worker("b", {"type": "object"}, "seats:x",
+                               runner=runner_writing({"findings": []}))
+    with pytest.raises(ValueError):
+        codex.run_codex_worker("b", {"required": []}, "seats:x",
+                               runner=runner_writing({"findings": []}))
+
+
+def test_a_runner_that_raises_becomes_a_hole_not_an_exception():
+    def run(cmd, timeout, cwd=None):
+        raise TimeoutError("timed out")
+    res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
+    assert not res.ok
+    assert "TimeoutError" in res.error
+
+
+def test_the_working_directory_reaches_the_command():
+    seen = {}
+
+    def run(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        seen["cwd"] = cwd
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            handle.write('{"findings": []}')
+        return 0, OK_STREAM, ""
+
+    res = codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run,
+                                 cwd="/tmp")
+    assert res.ok
+    assert seen["cwd"] == "/tmp"
+    assert seen["cmd"][seen["cmd"].index("-C") + 1] == "/tmp"
+
+
+def test_the_schema_file_the_cli_reads_is_the_strict_form_of_the_one_given():
+    seen = {}
+
+    def run(cmd, timeout, cwd=None):
+        path = cmd[cmd.index("--output-schema") + 1]
+        with open(path, encoding="utf-8") as handle:
+            seen["schema"] = json.load(handle)
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            handle.write('{"findings": []}')
+        return 0, OK_STREAM, ""
+
+    codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run)
+    assert seen["schema"] == codex.strict_schema(VALID_SCHEMA)
+    assert seen["schema"]["properties"] == VALID_SCHEMA["properties"]
+
+
+def test_a_two_argument_runner_still_works():
+    """Same injected-runner contract the other launchers keep."""
+    def run(cmd, timeout):
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            handle.write('{"findings": []}')
+        return 0, OK_STREAM, ""
+
+    assert codex.run_codex_worker("b", VALID_SCHEMA, "seats:x", runner=run).ok
+
+
+def test_the_schema_on_the_wire_is_hardened_for_codex():
+    """Measured requirement: codex rejects a schema without strict form.
+
+    `additionalProperties` must be present and false at every object, and
+    `required` must name every property.
+    """
+    src = {
+        "type": "object",
+        "properties": {
+            "findings": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"claim": {"type": "string"}},
+                    "required": ["claim"],
+                },
+            },
+            "looked_at": {"type": "array", "items": {"type": "string"}},
+        },
+        "required": ["findings"],
+    }
+    out = codex.strict_schema(src)
+    assert out["additionalProperties"] is False
+    assert set(out["required"]) == {"findings", "looked_at"}
+    item = out["properties"]["findings"]["items"]
+    assert item["additionalProperties"] is False
+    assert item["required"] == ["claim"]
+    # The caller's schema is shared across every seat in a run and must not move.
+    assert src["required"] == ["findings"]
+    assert "additionalProperties" not in src
+
+
+def test_looked_at_stays_optional_in_what_the_launcher_accepts_back():
+    """The strict form is a wire demand, not a change to the payload floor."""
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}),
+    )
+    assert res.ok
+
+
+def test_the_model_and_effort_are_pinned_on_every_command():
+    """d-ah-20260806-007: a bare `codex exec` inherits ~/.codex/config.toml,
+    and the transcript then reads as though the intended setting was used.
+    grok.py and opus.py carry their model as a constant; this one must too."""
+    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                              tools=["read"])
+    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-sol"
+    assert "model_reasoning_effort=high" in cmd
+    assert cmd[cmd.index("model_reasoning_effort=high") - 1] == "-c"
+
+
+def test_the_deeper_read_pair_reaches_the_command_line():
+    """The other sanctioned combination, passed explicitly by the caller."""
+    cmd = codex.build_command("do it", "/tmp/s.json", "/tmp/o.json",
+                              model="gpt-5.6-luna", effort="max")
+    assert cmd[cmd.index("-m") + 1] == "gpt-5.6-luna"
+    assert "model_reasoning_effort=max" in cmd
+
+
+def test_an_empty_model_or_effort_is_refused_rather_than_omitted():
+    """An omitted flag is not a neutral default: it hands the dispatch to the
+    host's config, which is the failure the pin exists to stop."""
+    for kwargs in ({"model": None}, {"model": ""}, {"effort": None},
+                   {"effort": ""}):
+        with pytest.raises(ValueError):
+            codex.build_command("do it", "/tmp/s.json", "/tmp/o.json", **kwargs)
+
+
+def test_the_pin_survives_the_whole_run_path():
+    """Not just build_command: what run_codex_worker actually launches."""
+    seen = {}
+
+    def spy(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        with open(_out_path(cmd), "w", encoding="utf-8") as handle:
+            json.dump({"findings": []}, handle)
+        return 0, OK_STREAM, ""
+
+    res = codex.run_codex_worker("q", VALID_SCHEMA, "reach", runner=spy)
+    assert res.ok
+    assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-5.6-sol"
+    assert "model_reasoning_effort=high" in seen["cmd"]

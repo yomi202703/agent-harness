@@ -20,7 +20,12 @@ import unicodedata
 from dataclasses import dataclass
 
 GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build")
-RUNTIMES = ("grok", "opus")
+# A seat's runtime is what its catalogue entry names. `codex` was added on
+# 2026-08-06 as the runtime a grok-pinned seat is substituted onto while grok
+# is suspended (d-ah-20260805-014); no entry names it, and the substitution is
+# an explicit dispatch flag rather than a default, so a run that used it says
+# so in its own command line.
+RUNTIMES = ("grok", "opus", "codex")
 PERMISSIONS = ("read", "write")
 # Abstract capability vocabulary. Each launcher maps these to its own CLI
 # tool names; the catalogue never names a CLI's tools directly. Deliberately

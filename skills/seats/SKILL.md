@@ -23,6 +23,28 @@ opus. A panel drawn from one provider buys breadth and not independence, and the
 seat whose job is to kill the other seats' claims is where that distinction
 costs the most.
 
+While grok is suspended (d-ah-20260805-014) that catalogue is not runnable as
+written, so every grok seat moves to codex for the run:
+
+```bash
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
+  --substitute-runtime grok=codex
+```
+
+The substitution is a flag rather than a default, so a run that used it says so
+in its own command line, and each seat's file records `codex` because that is
+what ran ── a row reading `grok` for work another vendor did would break the
+one thing the rows are read for. It costs one thing and the cost is stated:
+`codex exec` has no per-tool allow list, only a sandbox, so a read-only codex
+seat is over-granted relative to its catalogue entry. Depth 0 survives intact,
+because `codex exec` has no subagent primitive at all. Report a substituted run
+as a fallback run.
+
+A codex seat launches at `gpt-5.6-sol` effort `high`, pinned in `codex.py` the
+way grok's model is pinned in `grok.py`, and the launcher refuses to build a
+command missing either flag (d-ah-20260806-007). Measured envelope and error
+shapes: `reference/codex-json.md`.
+
 ## No stop point
 
 You choose the seats, dispatch, rank and report in one pass. Nothing here waits

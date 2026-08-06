@@ -20,11 +20,13 @@ reading as a clean result.
 
 import argparse
 import concurrent.futures as cf
+import dataclasses
 import json
 import os
 import sys
 
 import catalog
+import codex
 import grok
 import opus
 import plan
@@ -68,10 +70,68 @@ def default_runner_for(seat):
         return opus.run_opus_worker
     if seat.runtime == "grok":
         return grok.run_grok_worker
+    if seat.runtime == "codex":
+        return codex.run_codex_worker
     raise ValueError(
         f"seat {seat.id}: unknown runtime {seat.runtime!r} "
-        f"(one of grok, opus)"
+        f"(one of grok, opus, codex)"
     )
+
+
+def parse_substitutions(pairs):
+    """Parse ["grok=codex", ...] into {"grok": "codex"}.
+
+    Both sides must be known runtimes, and a runtime may be substituted only
+    once: a chain (grok=codex, codex=opus) would depend on iteration order,
+    which is not a thing a run should silently pick.
+    """
+    out = {}
+    for raw in pairs or ():
+        if raw.count("=") != 1:
+            raise ValueError(f"substitution must be FROM=TO, got {raw!r}")
+        src, dst = (part.strip() for part in raw.split("="))
+        for side in (src, dst):
+            if side not in catalog.RUNTIMES:
+                raise ValueError(
+                    f"substitution {raw!r}: unknown runtime {side!r} "
+                    f"(one of {', '.join(catalog.RUNTIMES)})"
+                )
+        if src == dst:
+            raise ValueError(f"substitution {raw!r} does nothing")
+        if src in out:
+            raise ValueError(f"runtime {src!r} substituted more than once")
+        if src in out.values() or dst in out:
+            raise ValueError(
+                f"substitution {raw!r} chains onto another; "
+                f"chained substitutions depend on order"
+            )
+        out[src] = dst
+    return out
+
+
+def apply_substitutions(seats, subs):
+    """Return (seats, moved) with each seat's runtime replaced where mapped.
+
+    The seat's own runtime field is rewritten rather than the routing being
+    changed underneath it, so the per-seat file records the runtime that
+    actually ran. A row saying `runtime: grok` for work a different vendor did
+    is worse than no record: the whole reason the refuter is pinned off-vendor
+    is that the panel's independence is read off these rows.
+
+    moved is [(seat id, from, to), ...] for the caller to print. A silent
+    substitution is the same failure as a silent retry.
+    """
+    if not subs:
+        return list(seats), []
+    out, moved = [], []
+    for seat in seats:
+        dst = subs.get(seat.runtime)
+        if dst is None:
+            out.append(seat)
+            continue
+        moved.append((seat.id, seat.runtime, dst))
+        out.append(dataclasses.replace(seat, runtime=dst))
+    return out, moved
 
 
 def _resolve_max_parallel():
@@ -396,7 +456,20 @@ def main(argv=None):
                     help="JSON file: [{\"seat\": id, \"brief\": text}, ...]")
     ap.add_argument("--dest", required=True, help="directory for per-seat JSON")
     ap.add_argument("--cwd", default=".", help="path tested for a git worktree")
+    ap.add_argument(
+        "--substitute-runtime", action="append", metavar="FROM=TO",
+        help=(
+            "run every seat pinned to FROM on TO instead (e.g. grok=codex "
+            "while grok is suspended). Repeatable. Each moved seat is printed "
+            "and its file records the runtime that actually ran."
+        ),
+    )
     args = ap.parse_args(argv)
+    try:
+        subs = parse_substitutions(args.substitute_runtime)
+    except ValueError as exc:
+        print(f"substitution error: {exc}", file=sys.stderr)
+        return 1
     try:
         spec = _load_briefs(args.briefs)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
@@ -409,6 +482,7 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
+    seats, moved = apply_substitutions(seats, subs)
     try:
         chosen = plan.validate(
             picks, seats, plan.is_git_repo(args.cwd), cwds=cwds,
@@ -416,6 +490,13 @@ def main(argv=None):
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
+    # Reported after the picks are known, and only for seats that will run:
+    # the substitution is applied to the whole catalogue, so announcing every
+    # moved entry would bury the handful this run actually uses.
+    running = {seat.id for seat in chosen}
+    for seat_id, src, dst in moved:
+        if seat_id in running:
+            print(f"[seats] substituted {seat_id}: {src} -> {dst}", flush=True)
     seat_briefs = []
     for seat, row, cwd in zip(chosen, spec, cwds):
         if cwd is not None:
