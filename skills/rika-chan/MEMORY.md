@@ -15,7 +15,7 @@
 
 ## governance
 
-- `packages/personal-ops-skill` は自前の四役を持つ(`docs/STATUS.md`・`docs/TODO.md`・`docs/decisions/`)。self-harness/self-model を触った doc-sync はこの package 台帳に書く ── 判定基準は「自前の canonical state を持たない役は skill ではない」。harness 自身の四役は `docs/`、設計と計画の doc は root 直下 `_dev/plan/`(`<topic>-design.md` と `<topic>-impl.md` の対)。
+- `packages/personal-ops-skill` は自前の四役を持つ(`docs/STATUS.md`・`docs/TODO.md`・`docs/decisions/`)。self-harness を触った doc-sync はこの package 台帳に書く ── 判定基準は「自前の canonical state を持たない役は skill ではない」。self-model は 2026-08-07 に退役済み(同 package の `docs/decisions/2026-08-07-retire-self-model.md`)。harness 自身の四役は `docs/`、設計と計画の doc は root 直下 `_dev/plan/`(`<topic>-design.md` と `<topic>-impl.md` の対)。
 - STATUS を current truth として、TODO の完了項目・削除済み test 参照・撤去済み UI の説明コメントを追従させる。
 - 台帳が「出荷した」と書いている変更は HEAD を grep して実在を確かめる。2026-07-30 の ivy 走行で、decisions が「browser タブは 07-27 に子窓化した」と記録し依存する 07-28 の修正も commit 済みなのに、本体だけ3日間 working tree に居た。台帳と依存 commit が両方先行していても木が追いついた証拠にならない ── 主張が導入した識別子を1本 grep すれば秒で出る。C0 前の working tree は「消し忘れ」だけでなく「commit 忘れ」の目でも見る。
 - Deferred 項目は解除条件だけでなく症状の読みも腐る。「flaky」「稀に」「間に合わない」は追えなかった時の仮説が居座った跡なので、doc-sync でオラクルに一度疑わせる。

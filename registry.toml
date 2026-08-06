@@ -48,10 +48,6 @@ targets = ["claude"]
 source = "packages/personal-ops-skill/skills/self-harness"
 targets = ["claude", "codex"]
 
-[skills.self-model]
-source = "packages/personal-ops-skill/skills/self-model"
-targets = ["claude", "codex"]
-
 [skills.work-report]
 source = "skills/work-report"
 targets = ["claude", "codex"]
