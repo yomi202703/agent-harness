@@ -43,3 +43,13 @@ Give Codex a single idempotent `deliver-next` boundary after nightly processing.
 The other three of these ADRs are untouched by the retirement and still hold: raw evidence stays machine-local (ADR-003), behavior changes require approval through the transaction machinery (ADR-004), and recommender integration stays deferred (ADR-005).
 
 What this entry is really recording is that a retirement decision and the architecture record it invalidates were written on the same day into the same directory, and only one of them was written. The dated file said the skill was gone; the topic file kept saying it was canonical, and a reader following the README's own instruction to consult the topic file would have got the wrong answer. Whichever form a future retirement takes, it lands in both.
+
+## ADR-009: Self-model owns nothing; ADR-002 is history
+
+`self-model` was retired on 2026-08-07 (`2026-08-07-retire-self-model.md`). ADR-002 is now superseded outright. Of the three roles it separated, `stream` went on 2026-07-23 and `self-model` has gone now, so only the third survives: `self-harness` evaluates agent and skill trajectories. Nothing infers falsifiable recurring tendencies, and `skills/self-harness/references/ownership.md` states that gap by name rather than leaving a role pointing at a deleted skill, which is the treatment ADR-008 established.
+
+ADR-007's first paragraph reads on its own terms and is untouched, but note that the `review` and `verify` steps it describes have returned a disabled marker since 2026-07-19, so no proposal has existed for the classifier to act on. That is recorded in the parent's autoroute-retirement entry and in `skills/self-harness/SKILL.md`, not here.
+
+ADR-003, ADR-004 and ADR-005 hold unchanged. ADR-003 now governs one root rather than two: `~/.local/share/personal-ops-self-model` was deleted with the skill and only `personal-ops-harness` remains.
+
+ADR-008 recorded that a retirement and the architecture record it invalidates must land in the same change. This entry is the first test of that rule and it held: the dated file and this section were written together. What it did not cover, and what this retirement exposes, is the layer below the documents. The three LaunchAgents this skill installed had been stranded by a checkout move since 2026-07-21, were recorded as found-and-not-fixed on 2026-08-03 with a retrigger naming the repair, and still ran nothing fifteen days later. No document was wrong; the machine was simply not doing what every document said it did. Nothing in this package checks that a job named in `SETUP.md` is loaded.

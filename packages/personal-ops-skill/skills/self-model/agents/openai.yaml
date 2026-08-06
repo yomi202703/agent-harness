@@ -1,4 +1,0 @@
-interface:
-  display_name: "Self Model"
-  short_description: "ClaudeとChatGPTから反証可能な人物モデルを自動更新"
-  default_prompt: "Use $self-model to compile recent Claude Code and ChatGPT prompts into a falsifiable weekly self-model."

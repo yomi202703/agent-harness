@@ -1,11 +1,10 @@
 # personal-ops package setup
 
-This package lives inside the canonical agent-harness checkout and supplies two canonical skills to Codex and Claude Code:
+This package lives inside the canonical agent-harness checkout and supplies one canonical skill to Codex and Claude Code:
 
-- `self-model`: evidence-gated recurring user tendencies;
 - `self-harness`: trajectory evidence base, and the replay and mutation machinery that acts on a proposal once one exists.
 
-A third skill, `stream`, and its `personal-ops` compatibility alias were retired on 2026-07-23 (`docs/decisions/2026-07-23-retire-stream.md`). Its skill directory, its 03:00 LaunchAgent, its Claude Code lifecycle collection hooks, and its ActivityWatch importer all went with it, so none of them appear below. The `~/personal-ops` data root keeps the name and is frozen rather than deleted; `FROZEN.md` inside it names the two paths that still have a writer.
+Two skills were retired. `stream` and its `personal-ops` compatibility alias went on 2026-07-23 (`docs/decisions/2026-07-23-retire-stream.md`), taking their skill directory, 03:00 LaunchAgent, Claude Code lifecycle collection hooks, and ActivityWatch importer. `self-model` went on 2026-08-07 (`docs/decisions/2026-08-07-retire-self-model.md`), taking its three LaunchAgents, its device-local store, and its `30-reviews/self-model/` output tree. Neither appears below. The `~/personal-ops` data root keeps the name and is frozen; `FROZEN.md` inside it names the one path that still has a writer.
 
 ## First machine
 
@@ -27,13 +26,12 @@ python3 scripts/harnessctl.py --machine <this-machine> install --replace --retir
 Install the scheduled collectors on macOS:
 
 ```sh
-python3 ~/.agents/skills/self-model/scripts/install_automation.py install
 python3 ~/.agents/skills/self-harness/scripts/self_harness.py install
 ```
 
-That writes four LaunchAgents. `com.ivymee.personal-ops-self-model.chatgpt` runs the loopback ChatGPT collector, `.self-model.daily` at 03:10 with `RunAtLoad`, `.self-model.weekly` on Tuesdays at 03:40, and `com.ivymee.personal-ops-self-harness.daily` at 03:25 with `RunAtLoad`. Logs stay machine-local under `~/.local/share/personal-ops-self-model/logs` and `~/.local/share/personal-ops-harness/logs`.
+That writes one LaunchAgent, `com.ivymee.personal-ops-self-harness.daily`, at 03:25 with `RunAtLoad`. Logs stay machine-local under `~/.local/share/personal-ops-harness/logs`.
 
-Each installer writes the absolute path of its own script into the plist. Moving or renaming the checkout therefore leaves every plist pointing at a path that no longer exists, and `launchctl` reports nothing about it. Re-run both installers after any move.
+The installer writes into the plist the path by which its own script was resolved. Point it at the stable `~/.agents/skills/self-harness` link rather than at an absolute checkout path, so that moving or renaming the checkout does not strand the job. This is not hypothetical: the three retired `self-model` plists were written against `~/Projects/agent-harness`, stopped running when the checkout moved on 2026-07-21, and `launchctl` reported nothing about it for the fifteen days until the skill was retired.
 
 ## Additional machine
 
@@ -59,19 +57,16 @@ python3 ~/.agents/skills/self-harness/scripts/self_harness.py run \
 
 `collect` walks `~/.claude/projects/**/*.jsonl` and `~/.codex/sessions/**/rollout-*.jsonl` incrementally, keeping a per-file cursor, so the two surfaces stay distinguishable by the `surface` field on every turn. Raw and normalized trajectories stay under `--local-root`; only bounded derived events are written under `--ops-home`, into `90-system/harness/events/`. `run` then derives events and calls `review`, which returns a disabled marker: `review` and `verify` need missed-trigger evidence that stopped being collected with `stream`, and `MEASURE_STREAM_AUTOROUTE` in `scripts/self_harness.py` is false. That is documented in the skill rather than hidden, and the dormant path is tracked in `docs/TODO.md`.
 
-`self-model` collects separately. It reads `~/.claude/history.jsonl` through `scripts/collect_claude_sessions.py` and ChatGPT prompts through a loopback collector plus an unpacked browser extension that must be loaded once by hand; see `skills/self-model/SKILL.md`. Assistant messages are out of scope, and no prompt text is stored in telemetry.
+`self-harness` is the only collector. The separate `self-model` line, which read `~/.claude/history.jsonl` and ChatGPT prompts through a loopback collector plus a hand-loaded browser extension, was retired on 2026-08-07 along with its store and its unpacked extension. Nothing reads `~/.claude/history.jsonl` on a schedule any more.
 
 Claude Desktop emits none of this. Feeding its export in is not wired up, and the daily collectors must not scan Desktop databases wholesale.
 
 ## Verify
 
 ```sh
-readlink ~/.agents/skills/self-model
 readlink ~/.agents/skills/self-harness
-readlink ~/.claude/skills/self-model
 readlink ~/.claude/skills/self-harness
 /usr/bin/python3 -m unittest discover -s ~/harness/agent-harness/packages/personal-ops-skill/tests
-launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-model.daily
 launchctl print gui/$(id -u)/com.ivymee.personal-ops-self-harness.daily
 ```
 

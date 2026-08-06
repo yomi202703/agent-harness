@@ -61,4 +61,4 @@ Both are easy to get wrong in the same direction: a detector that counts mention
 
 ## Ownership
 
-This skill owns the trajectory evidence base. `self-model` owns user-tendency inference. Nothing owns behavioural recommendations. A future recommender may consume the same evidence contract, but it does not share mutation ownership.
+This skill owns the trajectory evidence base. Nothing owns user-tendency inference: `self-model` held it and was retired on 2026-08-07 (`docs/decisions/2026-08-07-retire-self-model.md`). Nothing owns behavioural recommendations. A future recommender may consume the same evidence contract, but it does not share mutation ownership.
