@@ -12,7 +12,8 @@
 #   [SECRET]   API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・api_key= 形       → fail(exit 1)
 #   [EMAIL]    個人 email(noreply/example/invalid は除外)                → fail
 #   [HOMEPATH] 絶対ホームパス /Users/<名> ・/home/<名> ・C:\Users\<名>      → fail(placeholder 名は除外)
-#   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx/csv 等)               → warn(実/顧客データでないか確認)
+#   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
+#   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)
 #   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
 #
 # denylist: 2スコープを合成する(どちらも1行1語・# コメント可・gitignore 必須=それ自体が PII)。
@@ -40,6 +41,12 @@
 #     3. 抑制は必ず数で見える([ALLOWHOME])。何も抑制していない宣言は stale として報告する。
 #   EMAIL のホスト許可リストを退けた判断とは別物である。あちらは「誰も思いつかなかったホストの分だけ
 #   静かに狭くなる」グローバルな網の穴だった。こちらは repo が自分の設計対象を1つずつ名指しする。
+# dataok: <repo root>/.leak-dataok(1行 = `<path> <blob oid 先頭12桁以上>`・# コメント可・追跡してよい)。
+#   csv/tsv の DATAFILE_TEXT warn を「この中身は人が確認済み」と宣言して抑制する。path だけでは
+#   宣言できない ── 確認したのは常に「その時の中身」なので blob oid で固定し、中身が変われば
+#   warn が再点灯する(warn 行が現在の oid を提示するので、再確認後の更新は1行の書き換え)。
+#   binary 側(xlsx/pdf 等)は宣言できない: 中身を走査しない class の ack は次の変更を黙って通す
+#   穴になる。抑制は必ず数で見える([DATAOK])。何も抑制しない宣言は stale として報告する。
 # 出力: カテゴリ別 file:line の fingerprint(len/head/伏せ字)のみ ── マッチした生の値は印字しない
 #   (scan 出力は scrollback/transcript に落ちるため、印字自体が再漏洩になる)。処置は file:line から開く。
 #   exit 1 = 巻き込み危険あり。
@@ -96,7 +103,7 @@ case "$mode" in
     # commit されるのは作業ツリーではなく index の中身なので index blob を読む。
     # R/T も拾う ── ACM だけだと rename だけの commit が空集合になり、無検査の pass になる。
     src=object
-    gitq diff --cached --raw -z --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--staged)" ;;
+    gitq diff --cached --raw -z --no-abbrev --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--staged)" ;;
   --records-from)
     # pre-push hook 用: mode/oid 付きレコードを受け、push される blob を読む
     src=object
@@ -108,7 +115,7 @@ case "$mode" in
   --auto)
     # staged が空なのは正常(そのまま tracked 全体へ落ちる)。空でも status が非 0 なら故障。
     src=object
-    gitq diff --cached --raw -z --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--auto)"
+    gitq diff --cached --raw -z --no-abbrev --diff-filter=ACMRT > "$flist" || enum_err="git diff --cached (--auto)"
     if [ -z "$enum_err" ] && [ ! -s "$flist" ]; then
       src=worktree
       gitq ls-files -s -z > "$flist" || enum_err="git ls-files -s (--auto)"
@@ -184,12 +191,20 @@ if [ -n "$top" ] && [ -f "$top/.leak-allowhome" ]; then
   allow_repo="$top/.leak-allowhome"
 fi
 
+# repo スコープの dataok ── <repo root>/.leak-dataok。csv/tsv の DATAFILE warn を
+# 「この中身は人が確認済み」と blob oid 固定で宣言する。path と oid だけの列挙で PII を
+# 含まないので追跡してよい(allowhome と同じ公開可能な宣言)。
+dataok_repo=""
+if [ -n "$top" ] && [ -f "$top/.leak-dataok" ]; then
+  dataok_repo="$top/.leak-dataok"
+fi
+
 # python は python3 優先・無ければ python(Windows は python3 が無いことがある)
 PY="$(command -v python3 || command -v python)"
 [ -z "$PY" ] && { echo "GATE: error (python3/python 不在 ── leak_scan を動かせない)"; exit 2; }
 
 "$PY" - "$deny" "$flist" "$deny_repo" "$fmt" "$src" "$allow_repo" "$deny_exempt" \
-  "$deny_common" "$exempt_common" "$linked_wt" <<'PY'
+  "$deny_common" "$exempt_common" "$linked_wt" "$dataok_repo" <<'PY'
 import re, sys, os, subprocess, unicodedata
 
 # path は disk 上の実バイトを surrogateescape で保持するので、印字が UnicodeEncodeError で
@@ -209,6 +224,7 @@ deny_exempt_path = sys.argv[7] if len(sys.argv) > 7 else ''
 deny_common_path = sys.argv[8] if len(sys.argv) > 8 else ''
 exempt_common_path = sys.argv[9] if len(sys.argv) > 9 else ''
 linked_worktree = (sys.argv[10] if len(sys.argv) > 10 else '0') == '1'
+dataok_path = sys.argv[11] if len(sys.argv) > 11 else ''
 
 # --- 走査対象レコードの読み取り ---
 # 1レコード = (path, mode, blob oid)。NUL 区切りで受ける(改行/タブを含む path で割れないため)。
@@ -987,7 +1003,48 @@ DATA_EXT = re.compile(r'\.(xlsx|xls|pdf|docx|doc|pptx|ppt|zip|db|sqlite3?)$', re
 DATA_EXT_TEXT = re.compile(r'\.(csv|tsv)$', re.I)
 TEXT_EXT = re.compile(r'\.(md|py|ts|js|tsx|jsx|sh|json|yml|yaml|txt|html|css|toml|cfg|ini|env|example)$', re.I)
 
-hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': []}
+# --- dataok(repo スコープ) ---------------------------------------------------
+# csv/tsv の DATAFILE warn を「この中身は人が確認して実/顧客データではない」と宣言して
+# 黙らせる。path だけの宣言は受けない ── ファイルは変わるので、確認したのは常に
+# 「その時の中身」であって path ではない。項目は `<repo-root 相対 path> <blob oid 先頭12桁以上>`
+# (oid は scan の warn 行がそのまま提示する)。中身が変われば oid が外れて warn が再点灯し、
+# 再確認して oid を書き直すのが正しい再 ack になる。
+# binary 側(xlsx/pdf/zip 等)は宣言できない ── 中身を走査しない class の ack は、
+# 次の変更を黙って通す穴そのものになる。抑制は [DATAOK] の数で必ず見え、
+# 何も抑制しなかった宣言は stale として報告する(allowhome と同じ作法)。
+DATAOK_OID = re.compile(r'^[0-9a-f]{12,64}$')
+
+def load_dataok(path):
+    """Return ({NFC path: [[oid_prefix, hits], ...]}, [(entry, why), ...])."""
+    entries, bad = {}, []
+    if not path or not os.path.exists(path):
+        return entries, bad
+    for raw in open(path, encoding='utf-8', errors='replace'):
+        t = raw.split('#', 1)[0].strip()
+        if not t:
+            continue
+        parts = t.rsplit(None, 1)
+        if len(parts) != 2 or not DATAOK_OID.match(parts[1]):
+            bad.append((t, 'path + blob oid(先頭12桁以上・16進) の形でない'))
+            continue
+        p, oid_pfx = parts
+        if DATA_EXT.search(p):
+            bad.append((t, 'binary データは宣言できない(中身を走査しない class の ack は次の変更を黙って通す)'))
+            continue
+        if not DATA_EXT_TEXT.search(p):
+            bad.append((t, 'csv/tsv 以外は DATAFILE warn の対象外なので宣言も対象外'))
+            continue
+        entries.setdefault(unicodedata.normalize('NFC', p), []).append([oid_pfx, 0])
+    return entries, bad
+
+dataok, bad_dataok = load_dataok(dataok_path)
+if bad_dataok:
+    print('GATE: error (.leak-dataok の項目が不正 ── 検出器を無効化しかねない)')
+    for entry, why in bad_dataok:
+        print(f'  {entry}  ── {why}')
+    sys.exit(2)
+
+hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': [], 'DATAFILE_TEXT': []}
 stale = []
 # 散文と判定して撃たなかった箇所。抑制は必ず数と場所で見えるようにする ── 検出器が
 # 黙って狭まったのを pass と読み違えない([SCAN-SET] と同じ役目)。
@@ -1023,6 +1080,7 @@ n_binary = 0        # 未知拡張子で NUL 混じり = binary としてスキ�
 n_submodule = 0     # gitlink ── 親 repo から中身が見えない
 n_unread = 0        # 中身を1バイトも取れなかった
 n_suppressed = 0    # `leak-ok` で全検出器を通さなかった行
+n_dataok = 0        # .leak-dataok で warn を抑制した csv/tsv(中身の走査は行う)
 # 「対象を見ていない record」の実数。理由別カウンタは1 record で2つ立ちうる(blob を読めず
 # 作業ツリーへ落ちた binary 等)ので、合算ではなくループ内で record ごとに1だけ上げる。
 # 計器の総数が列挙数を超えたら、その時点で数え方のほうが壊れている。
@@ -1047,8 +1105,27 @@ for f, fmode, oid in records:
         continue
     # csv/tsv は名指ししたうえで中身も読む。名前 warn だけで通すと、実質テキストの中の
     # secret/email/home path/denylist 語が検出器に一度も当たらない。
+    # binary(DATAFILE)とは別カテゴリで報告する ── 「binary データ」の名で走査済みの
+    # テキストを名指しすると、warn の意味(中身は見ていない/見た)が読めなくなる。
     if DATA_EXT_TEXT.search(f):
-        hits['DATAFILE'].append(f)
+        acks = dataok.get(unicodedata.normalize('NFC', f))
+        matched = None
+        if acks and oid:
+            for a in acks:
+                if oid.startswith(a[0]):
+                    matched = a
+                    break
+        if matched:
+            matched[1] += 1
+            n_dataok += 1
+        elif acks and oid:
+            hits['DATAFILE_TEXT'].append(
+                f'{f}  (宣言の oid と不一致 ── 中身が変わった。再確認して更新: {f} {oid[:12]})')
+        elif oid:
+            hits['DATAFILE_TEXT'].append(
+                f'{f}  (確認済みなら .leak-dataok へ1行: {f} {oid[:12]})')
+        else:
+            hits['DATAFILE_TEXT'].append(f'{f}  (oid 不明の走査 ── dataok は照合できない)')
     # 未知拡張子は先頭だけ嗅いで判定する(NUL 混じりは binary 扱いでスキップ・本文は読まない)
     sniff = not TEXT_EXT.search(f)
     data, origin, note = get_content(f, oid, src_pref, sniff)
@@ -1115,7 +1192,7 @@ for f, fmode, oid in records:
 blobs.close()
 
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
-warn = len(hits['DATAFILE'])
+warn = len(hits['DATAFILE']) + len(hits['DATAFILE_TEXT'])
 
 def dump(k, title, cap=25):
     if hits[k]:
@@ -1129,7 +1206,20 @@ dump('SECRET', 'API key/token/秘密鍵 ── commit 厳禁')
 dump('EMAIL', '個人 email ── placeholder/noreply へ')
 dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
-dump('DATAFILE', 'binary データ ── 実/顧客データでないか確認(問題なら .gitignore へ)')
+dump('DATAFILE', 'binary データ(中身は未走査)── 実/顧客データでないか確認(問題なら .gitignore へ)')
+dump('DATAFILE_TEXT', 'テキストデータ csv/tsv(中身は走査済み)── 実/顧客データでないか人が確認')
+
+if dataok:
+    used = [(p, a[0], a[1]) for p, acks in sorted(dataok.items()) for a in acks if a[1]]
+    unused = [(p, a[0]) for p, acks in sorted(dataok.items()) for a in acks if not a[1]]
+    if used:
+        print(f'\n[DATAOK] .leak-dataok が確認済みとして抑制した csv/tsv  ({sum(u[2] for u in used)})')
+        for p, pfx, n in used:
+            print(f'  {p}  {pfx[:12]}  {n} 件')
+    if unused:
+        print(f'\n[STALE-DATAOK] 何も抑制していない宣言(候補・情報のみ・fail にしない)  ({len(unused)})')
+        for p, pfx in unused:
+            print(f'  {p}  {pfx[:12]}  ── 中身が変わったか、path が走査集合に居ない')
 
 if allow_homes:
     used = {e: n for e, n in allow_homes.items() if n}
@@ -1201,6 +1291,8 @@ if n_obj_fallback:
         print(f'    … 他 {len(obj_fallback_paths) - 10} 件')
 if n_suppressed:
     print(f'  `leak-ok` で全検出器を通さなかった行: {n_suppressed}')
+if n_dataok:
+    print(f'  .leak-dataok で DATAFILE warn を抑制した csv/tsv: {n_dataok}(中身の走査は実施)')
 if prose_skips:
     # 検出器を狭めた分は必ず面に出す。ここが黙って増えるのが「散文と読み違えて通した」。
     print(f'  散文の見出しコロンと判定して SECRET を撃たなかった箇所: {len(prose_skips)}')
@@ -1242,10 +1334,10 @@ if exempt_terms:
             print(f'  ***({len(t)})  global denylist に該当語なし ── 語が変わったか、宣言が要らなくなった')
 if hard:
     print(f'GATE: fail (巻き込み危険 {hard} 件 ── 上を redact / placeholder / .gitignore で処置してから commit)')
-    if hits['DATAFILE']:
+    if hits['DATAFILE'] or hits['DATAFILE_TEXT']:
         print('  ※ DATAFILE(warn)も併せて確認')
     print('  .gitignore 追記案(実データ/秘密はローカル退避先を gitignore):')
-    for f in hits['DATAFILE'][:10]:
+    for f in (hits['DATAFILE'] + [h.split('  (', 1)[0] for h in hits['DATAFILE_TEXT']])[:10]:
         print(f'    {f}')
     sys.exit(1)
 # 列挙はあるのに1件も読めず、かつ理由が方針上のスキップ(binary/submodule)でない ── 全盲の走行。
@@ -1256,8 +1348,10 @@ if n_scanned == 0 and n_unread > 0:
     sys.exit(2)
 if warn or n_unscanned:
     bits = []
-    if warn:
-        bits.append(f'binary データ {warn} 件')
+    if hits['DATAFILE']:
+        bits.append(f'binary データ {len(hits["DATAFILE"])} 件(中身は未走査)')
+    if hits['DATAFILE_TEXT']:
+        bits.append(f'テキストデータ {len(hits["DATAFILE_TEXT"])} 件(走査済み・確認済みなら .leak-dataok)')
     if n_unscanned - n_datafile > 0:
         bits.append(f'未走査/対象ずれ {n_unscanned - n_datafile} 件')
     print(f'GATE: warn ({" / ".join(bits)} ── 実/顧客データでなく、未走査が想定どおりなら通してよい)')
