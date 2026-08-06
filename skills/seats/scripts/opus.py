@@ -5,10 +5,9 @@ seats runs every seat on grok except the refuter, which must sit on a
 different vendor: an all-grok panel buys breadth but not independence, and a
 seat meant to kill the other seats' claims is exactly where that matters.
 
-arena/scripts/worker.py hardcodes the grok binary. It is not generalised
-here. arena is its only caller, and pushing a runtime axis into a shared
-module hands arena a branch it never asked for -- the same reason gh-seek's
-reading budget was kept out of vet.py.
+worker.py hardcodes the grok binary. It is not generalised here: pushing a
+runtime axis into the shared launcher would hand every grok seat a branch it
+never asked for, and a second CLI is better as a second module than as a flag.
 
 There is no resume path. A resume asks a live session to emit work it already
 did; the failure it recovers from was measured on grok, not here. Until the
@@ -32,21 +31,13 @@ command that measured it.
 import inspect
 import json
 import subprocess
-import sys
-import os
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))),
-    "arena", "scripts",
-))
-
-# Import WorkerResult and the schema gate from arena's worker. _validate_schema
-# is a private name; importing it is still right. The lesson (a schema that
-# demands nothing disables the payload floor) lives there, and a second copy
-# would let the two drift apart. Do not "clean up" this import by re-copying
-# the function into this module.
-from worker import WorkerResult, _validate_schema  # noqa: E402
+# Import WorkerResult and the schema gate from worker.py, this skill's shared
+# launcher. _validate_schema is a private name; importing it is still right.
+# The lesson (a schema that demands nothing disables the payload floor) lives
+# there, and a second copy would let the two drift apart. Do not "clean up"
+# this import by re-copying the function into this module.
+from worker import WorkerResult, _validate_schema
 
 MODEL = "opus"
 TIMEOUT = 900

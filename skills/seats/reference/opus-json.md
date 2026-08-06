@@ -2,7 +2,7 @@
 
 Measured on mac-main, 2026-07-31, against `--model opus` (the envelope reported
 `claude-opus-5`). Re-measure before trusting any of it against a newer Claude
-Code build. This file exists for the same reason as arena's `grok-json.md`: the
+Code build. This file exists for the same reason as `grok-json.md` beside it: the
 seat launcher must not guess key names, and when the envelope changes this is
 the baseline that shows what changed.
 

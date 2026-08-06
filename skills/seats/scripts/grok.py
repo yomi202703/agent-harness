@@ -2,22 +2,21 @@
 """Launch one grok worker and return its schema-constrained payload.
 
 seats drives grok for every seat except the refuter. This module exists so
-seats can launch grok without the --permission-mode flag that
-arena/scripts/worker.py hardcodes. That flag was measured harmful: under
---permission-mode auto the CLI silently cancels shell commands while still
-exiting 0; under acceptEdits it silently cancels file creation the same way.
-grok's own config already carries permission_mode = "always-approve", and the
-flag was overriding it. Passing no permission-mode flag is correct
-(d-ah-20260731-015).
+seats can launch grok without the --permission-mode flag that worker.py
+hardcodes. That flag was measured harmful: under --permission-mode auto the
+CLI silently cancels shell commands while still exiting 0; under acceptEdits
+it silently cancels file creation the same way. grok's own config already
+carries permission_mode = "always-approve", and the flag was overriding it.
+Passing no permission-mode flag is correct (d-ah-20260731-015).
 
-arena is unaffected: its seats only read. seats is not: execute, repro and
-implement run commands or write files.
+worker.py's own callers were unaffected: their workers only read. seats is
+not: execute, repro and implement run commands or write files.
 
 There is no resume path. Two reasons:
 1. opus.py has none because resume recovers an interruption measured on grok,
    not on every CLI, and a dead seat is a hole until that interruption is
    measured here as something other than a hole.
-2. arena's resume injects a fixed finish instruction written in
+2. worker.py's resume injects a fixed finish instruction written in
    search-methods vocabulary (queries, hit counts, capped searches) that
    would fight this skill's findings schema. Separately, all 17 grok workers
    driven during the seats build finished in their opening dispatch with zero
@@ -33,30 +32,23 @@ schema["required"] must be a key of a dict payload whose value is not None.
 Wrong types still pass. There is no JSON Schema validator in the standard
 library.
 
-Envelope parsing reuses arena's measured extract_payload and the
+Envelope parsing reuses worker.py's measured extract_payload and the
 structuredOutputError gate: a cancelled run can leave structuredOutput null
 while a schema-shaped placeholder sits in text and would otherwise read as a
-worker that searched and found nothing (skills/arena/reference/grok-json.md).
+worker that searched and found nothing (reference/grok-json.md).
 """
 
 import inspect
 import json
 import subprocess
-import sys
-import os
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))),
-    "arena", "scripts",
-))
-
-# Import WorkerResult, schema gate, and measured envelope parsing from arena.
-# _validate_schema and _structured_output_error_message are private names;
-# importing them is still right. Those encode failures arena already paid for
-# (a schema that demands nothing; a cancelled run with a text placeholder).
-# Do not "clean up" these imports by re-copying the functions into this module.
-from worker import (  # noqa: E402
+# Import WorkerResult, schema gate, and measured envelope parsing from
+# worker.py, this skill's shared launcher. _validate_schema and
+# _structured_output_error_message are private names; importing them is still
+# right. Those encode failures already paid for elsewhere (a schema that
+# demands nothing; a cancelled run with a text placeholder). Do not "clean up"
+# these imports by re-copying the functions into this module.
+from worker import (
     WorkerResult,
     _validate_schema,
     extract_payload,

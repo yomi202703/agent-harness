@@ -24,16 +24,10 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__)))),
-    "arena", "scripts",
-))
-
-import catalog  # noqa: E402
-import grok  # noqa: E402
-import opus  # noqa: E402
-import plan  # noqa: E402
+import catalog
+import grok
+import opus
+import plan
 
 # Default concurrency. SEATS_PARALLEL is resolved at run time (not import
 # time) so a bad value cannot make the module unimportable.

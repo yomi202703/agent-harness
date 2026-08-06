@@ -20,10 +20,6 @@ targets = ["claude", "codex"]
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
-[skills.arena]
-source = "skills/arena"
-targets = ["claude", "codex"]
-
 [skills.atelier]
 source = "skills/atelier"
 # claude only, same reason as seats: the skill exists so a claude session can

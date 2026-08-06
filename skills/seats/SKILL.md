@@ -7,8 +7,8 @@ description: >-
   agent を", "反証と検証の agent も立てて", "1 だが grok agent を使って", "複数の
   grok に並列で見させて", or any ask for a panel of verifying, refuting,
   corroborating or reviewing workers over one question. Not for a debate with
-  several agendas and a sealed final pass (that is arena), not for one question
-  with one right answer, not for a long unattended search loop.
+  several agendas, cross-examination and a sealed final pass, not for one
+  question with one right answer, not for a long unattended search loop.
 ---
 
 # seats
@@ -232,7 +232,9 @@ You are the ranker. Nothing downstream does this for you.
 ## What this is not for
 
 - A debate with several agendas, cross-examination, and a sealed final pass.
-  That is `arena`, and it is a different shape: many agendas, few seats.
+  That is a different shape ── many agendas, few seats ── and the harness no
+  longer carries it: `arena` held it and was retired on 2026-08-06
+  (d-ah-20260806-002). Do not reach for seats by bending the agenda count.
 - One question with one right answer. There is nothing to seat.
 - An unattended loop. Dispatching without asking is not running without
   watching: seats run once per dispatch, and you read every result yourself.

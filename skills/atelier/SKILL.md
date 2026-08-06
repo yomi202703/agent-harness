@@ -13,8 +13,8 @@ description: >-
   hits a wall (credentials, owner accounts, payment, GUI installs,
   environment limits, license doubt). Fires on "/atelier" with a subject,
   "完全実行", "X の成果物を複製して", "この分野で X に出てる作り方を回収して".
-  Not a themed digest (x-pulse), not claim-origin tracing (x-seek), not a
-  multi-agenda debate (arena) or a review panel (seats).
+  Not a themed digest, not claim-origin tracing, not a multi-agenda debate,
+  not a review panel over material you already hold (that is seats).
 ---
 
 # atelier
