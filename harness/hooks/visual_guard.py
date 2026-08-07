@@ -80,7 +80,7 @@ def main() -> int:
           file=sys.stderr)
     for p in problems:
         print(f"  {p}", file=sys.stderr)
-    print("Full ledger: harness/global/reference/visual-design.md", file=sys.stderr)
+    print("Rule ids: harness/design-guard/house-rules.md", file=sys.stderr)
     return 2
 
 

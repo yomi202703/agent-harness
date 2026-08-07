@@ -2,7 +2,7 @@
 """Run the mechanically-checkable lines of the house style over a visual surface.
 
 Written after a session that discussed design all day, never opened
-harness/global/reference/visual-design.md, and handed the owner a revision that
+the house style at all, and handed the owner a revision that
 broke its lines. Most of those breaks were arithmetic. A rule nobody remembers
 to read is not enforced by writing it down again.
 
@@ -14,7 +14,8 @@ which costs more than the checks are worth.
 This unit is what outlived hallmark. The skill and the `design/` unit it drew
 from were retired on 2026-08-06 (d-ah-20260806-009); the guard stayed because it
 is the only part of that layer that ran without anyone remembering it. Its rule
-ids now come from one surviving file, `harness/global/reference/visual-design.md`.
+ids now come from `harness/design-guard/house-rules.md`, which sits beside this
+guard because the guard is the only thing that reads them.
 The raised-surface finding used to be named `gate-59` after `design/slop-test.md`;
 that file is gone and the same statement lives on as a house-ledger line, so the
 finding carries the house id and says "gate 59" in its message, which is how a
@@ -85,7 +86,7 @@ BODY_TEXT_FLOOR = 4.5
 SUPPRESS_FILE = pathlib.Path(__file__).resolve().parent / "rule-suppress.toml"
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
-VISUAL_DESIGN = REPO / "harness" / "global" / "reference" / "visual-design.md"
+VISUAL_DESIGN = REPO / "harness" / "design-guard" / "house-rules.md"
 MARKER = re.compile(r"<!--\s*rule:(house-[a-z0-9-]+)\s*-->")
 
 # Every id this guard emits is a house-ledger line, read from a written marker

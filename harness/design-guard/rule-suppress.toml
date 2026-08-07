@@ -5,8 +5,8 @@
 # record of the removal, which is a deletion nobody can find later. A rule id
 # that does not appear in visual_guard.house_ids() is refused for the same
 # reason in reverse: it suppresses nothing and reads as though it did. Those
-# ids are read out of harness/global/reference/visual-design.md, which since
-# the retirement of `design/` (d-ah-20260806-009) is where they are declared.
+# ids are read out of harness/design-guard/house-rules.md, which is where they
+# are declared.
 #
 # [[suppress]]
 # rule = "house-japanese-auto-phrase"
@@ -14,3 +14,12 @@
 # created = "2026-08-02"
 # reason = "The template carries no Japanese; whatever fills it does. Firing here is a hit on the container."
 
+[[suppress]]
+rule = "house-do-not-ship-a-japanese-reading"
+paths = [
+  "~/Projects/TDF/structured/scripts/build_lp.py",  # leak-ok
+  "~/Projects/TDF/structured/karte_server.py",  # leak-ok
+  "~/Projects/TDF/structured/scripts/build_single.py",  # leak-ok
+]
+created = "2026-08-04"
+reason = "Paths are absolute because the hook matches on the absolute file_path it is handed. Both files emit their page as ui.BASE_CSS + their own block, and the body rule that carries word-break:auto-phrase lives in structured/scripts/ui.py (which passes). The rule is satisfied in the shipped HTML; the check is per-file and cannot see the concatenation."
