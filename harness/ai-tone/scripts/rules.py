@@ -6,7 +6,9 @@
 規則は 3 系統ある。どれも同じ 3 列(hit / false_positive / miss)で採点される
 が、由来が混ざると「辞書が育っているか」が読めなくなるので `origin` で分ける。
 
-- origin="owner"    owner の CLAUDE.md に既にある規則。R001 / R002 の 2 件。
+- origin="owner"    owner 自身の house 規則。R001 / R002 の 2 件。宣言していた
+                    global CLAUDE.md の `## Output style` は 2026-08-07 に退役し、
+                    以後この file が唯一の在処。
 - origin="external" 他人の判断をそのまま流用したもの。`source` に出所を書く。
 - origin="type"     他人が英語で書いた型を、日本語の表層形に起こしたもの。訳では
                     ない ── 英語の語に付いている証拠は訳した語には移らないので、
@@ -39,19 +41,21 @@ OWNER_RULES = [
     {
         "id": "R001",
         "origin": "owner",
-        "source": "CLAUDE.md",
+        "source": "owner house rule (was global CLAUDE.md ## Output style, retired 2026-08-07)",
         "kinds": ["md"],
         "pattern": r"\*\*[^*\n]+\*\*",
-        "note": "`**` の太字強調。house 規則(CLAUDE.md)。"
+        "note": "`**` の太字強調。owner の house 規則で、宣言していた global "
+                "CLAUDE.md の節は 2026-08-07 に退役し、この hook が唯一の在処。"
                 "markdown の記法なので HTML では出現しない。",
     },
     {
         "id": "R002",
         "origin": "owner",
-        "source": "CLAUDE.md",
+        "source": "owner house rule (was global CLAUDE.md ## Output style, retired 2026-08-07)",
         "kinds": ALL_KINDS,
         "pattern": "—",
-        "note": "em dash。house 規則(CLAUDE.md)。"
+        "note": "em dash。owner の house 規則で、宣言していた global CLAUDE.md の節は "
+                "2026-08-07 に退役し、この hook が唯一の在処。"
                 "記法ではなく文字なので、どの形式でも出る。",
     },
 ]

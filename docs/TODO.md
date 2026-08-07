@@ -27,7 +27,7 @@
 - P1: Give `rika-chan`'s deleting passes a transition brake and an ownership brake (`skills/rika-chan/SKILL.md:25`; donor at `src/commands/doctor-config-analysis.ts:76-124` in `~/Projects/openclaw`).
 - P1: Put a non-empty floor under `seams.tracked_files` (`scripts/seams.py:12-18`), and decide whether a write-path ownership test is wanted.
 - P2: Name which instruction sources the review subagent honours, given that the reviewed repository currently supplies its `CLAUDE.md` and `AGENTS.md`.
-- P2: Make refusals name their cap (`scripts/check_ascii_width.py:66`), and make at least one refusal test assert the guarded primitive was never invoked.
+- P2: Make refusals name their cap, and make at least one refusal test assert the guarded primitive was never invoked (the example that named this, `check_ascii_width.py:66`, is deleted; `scripts/seams.py` and `skillctl.py` validate paths carry the same shape).
 - P2: Close the skill frontmatter key set (`scripts/skillctl.py:155-157` checks only `name`).
 - P2: Restyle the four fingerprint side-A views onto `--edge` (`docs/views/install-pipeline.html`, `scar-run.html`, `search-methods-catalog.html`, `search-methods-journey.html`) (d-ah-20260806-011).
 
