@@ -27,7 +27,7 @@ description: >-
 5. claude-md パス(reference/claude-md.md): CLAUDE.md・四役 doc・orientation map を整備する。
 6. skill-shape パス(reference/skill-shape.md): step 0 の scope に作成・実質変更された SKILL.md または reference/*.md がある時だけ。この走行自身が書いた指示 doc も対象で、書いた直後こそ照合する。
 7. 検証: この走行が削除・移動・改名を1件でもしたなら、締める前に repo のテストを走らせる。3a と 3b は evidence oracle だけで削るので、検算はここが唯一。テストが無ければ typecheck か build、それも無ければ削除した識別子の残参照ゼロを grep で確かめる。赤なら締めず、原因の変更を戻して BLOCKED で返す。
-8. MEMORY 追記: 次回を速くする発見だけ。同じ傷なら新節を足さず既存規則に再発回数と最新局面を足す。走行記録・その場限りの事実は decisions へ。repo 固有は `## repo 別`、どの repo でも効く規則だけ `## 共通` へ。
+8. MEMORY 追記: 次回を速くする発見だけ。同じ傷なら新節を足さず既存規則に再発回数と最新局面を足す。走行記録・その場限りの事実は decisions へ。既定は `## 共通` に抽象化した規則1本+局面1つ ── `## repo 別` に置くのは repo を読んでも出てこない物だけ(owner の裁定、承認済み例外、回収待ちの実体)で、四役の場所・依存の版・構成の説明は書かない(その repo の入口 doc が持つ)。
 9. 締めの commit: パイプラインが生んだ変更を、leak-check を通してから commit する。
 
 ## 呼び出す別 skill(単独でも立つ・手順の真実は各 skill 側)
