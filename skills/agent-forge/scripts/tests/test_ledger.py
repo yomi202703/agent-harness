@@ -131,11 +131,49 @@ def test_a_date_cell_that_reads_like_the_header_still_round_trips(tmp_path):
     assert [b.date for b in ledger.read(path)] == ["date"]
 
 
-def test_read_stops_at_the_blank_line_after_the_table(tmp_path):
+def test_a_blank_line_inside_the_table_does_not_end_it(tmp_path):
+    path = tmp_path / "builds.md"
+    for index in range(6):
+        ledger.append(path, a_build(artifact=f"a{index}", dict_used=0))
+    lines = path.read_text().splitlines()
+    lines.insert(11, "")
+    path.write_text("\n".join(lines) + "\n")
+    assert len(ledger.read(path)) == 6
+    assert ledger.falsified(ledger.read(path)) is True
+
+
+def test_content_below_the_table_is_an_error_not_a_stopping_point(tmp_path):
     path = tmp_path / "builds.md"
     ledger.append(path, a_build())
-    path.write_text(path.read_text() + "\n| legend | meaning |\n|---|---|\n| pass | finished |\n")
+    path.write_text(path.read_text() + "\n| legend | meaning |\n")
+    with pytest.raises(ValueError, match="expected 6 cells, found 2"):
+        ledger.read(path)
+
+
+def test_read_raises_when_the_separator_row_is_missing(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    lines = [line for line in path.read_text().splitlines() if not set(line) <= set("|- ")]
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="no separator row"):
+        ledger.read(path)
+
+
+def test_a_markdown_alignment_separator_is_still_a_separator(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text().replace("|---|---|---|---|---|---|",
+                                             "|:---|:---|:---|:---|:---|---:|"))
     assert len(ledger.read(path)) == 1
+
+
+def test_a_row_of_empty_cells_is_not_mistaken_for_the_separator(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text().replace("|---|---|---|---|---|---|",
+                                             "|   |   |   |   |   |   |"))
+    with pytest.raises(ValueError, match="no separator row"):
+        ledger.read(path)
 
 
 def test_a_row_whose_cell_count_is_wrong_is_never_silently_dropped(tmp_path):

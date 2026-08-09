@@ -45,7 +45,11 @@ class Build:
 
 
 def _is_separator(line: str) -> bool:
-    return line.startswith("|") and set(line) <= set("|- ")
+    """The `|---|---|` row, including markdown's `:` alignment marks.
+
+    A dash is required, so a row of empty cells is not mistaken for it.
+    """
+    return line.startswith("|") and set(line) <= set("|-: ") and "-" in line
 
 
 def _parse_row(line: str, where: str) -> Build:
@@ -65,9 +69,11 @@ def read(path: Path) -> list[Build]:
     The header is found structurally -- everything up to and including the
     separator row -- rather than by matching the first cell against `date`,
     so a build whose date column happens to read `date` still round-trips.
-    The table ends at the first blank line, which is where markdown ends it,
-    so prose or a second table below the ledger is out of scope rather than
-    an error.
+
+    Below the separator every non-blank line must be a build row. A blank line
+    does not end the table: this file is a denominator before it is a
+    document, and a reader that stops early answers `falsified` on a count it
+    quietly made up. Notes belong above the table, where they are skipped.
     """
     if not path.is_file():
         return []
@@ -79,8 +85,10 @@ def read(path: Path) -> list[Build]:
             in_table = _is_separator(line)
             continue
         if not line:
-            break
+            continue
         builds.append(_parse_row(line, f"{path}:{number}"))
+    if not in_table:
+        raise ValueError(f"{path}: no separator row, so the ledger has no table")
     return builds
 
 
