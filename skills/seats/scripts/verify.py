@@ -424,6 +424,33 @@ GIT_READONLY = frozenset({
 })
 GIT_READONLY_PAIRS = frozenset({("worktree", "list")})
 
+# Flags a seat may pass. Positive per program, because a deny-list of the
+# dangerous ones is a list of the ones we thought of: `rg --pre` runs an
+# arbitrary program per file and `git diff --output` writes a file, and both
+# sat inside an allow-list built to keep exactly those two things out.
+# Fail closed. A legitimate flag that is missing here is refused, and a run
+# that needs it adds it explicitly -- the same stance DEFAULT_ALLOWLIST
+# already takes toward python3 and node.
+COMMAND_FLAGS = {
+    "rg": frozenset({
+        "--", "-i", "--ignore-case", "-s", "--case-sensitive",
+        "-S", "--smart-case", "-w", "--word-regexp",
+        "-F", "--fixed-strings", "-c", "--count", "--count-matches",
+        "-l", "--files-with-matches", "-n", "--line-number",
+        "-N", "--no-line-number", "--no-heading", "--heading",
+        "-a", "--text", "--color", "-v", "--invert-match",
+        "-e", "--regexp", "-m", "--max-count", "--hidden",
+    }),
+    "git": frozenset({
+        "--", "--porcelain", "--short", "--oneline", "--stat", "--numstat",
+        "--shortstat", "--name-only", "--name-status", "--cached", "--staged",
+        "-p", "--patch", "--no-patch", "--abbrev-ref", "--verify",
+        "--pretty", "--format", "--max-count", "-n",
+    }),
+    "ls": frozenset({"--", "-a", "-l", "-1", "-R", "-t", "-r", "-h", "-la", "-al"}),
+    "cat": frozenset({"--", "-n", "-b", "-s", "-e", "-t"}),
+}
+
 # Only execute and repro may run anything (catalogue: both carry `shell`).
 COMMAND_SEATS = frozenset({"execute", "repro"})
 
@@ -446,18 +473,34 @@ def command_permitted(argv, allowlist):
         return "malformed:missing_field_for_type"
     if not all(isinstance(part, str) for part in argv):
         return "malformed:missing_field_for_type"
+    # An argv part with an embedded NUL raises ValueError inside Popen; refuse
+    # it here so the row is malformed rather than an escaping exception.
+    if any("\x00" in part for part in argv):
+        return "malformed:missing_field_for_type"
     program = os.path.basename(argv[0])
     if program != argv[0] or program not in allowlist:
         return "malformed:command_not_allowed"
-    if program != "git":
-        return None
-    if len(argv) < 2:
-        return "malformed:command_not_allowed"
-    if argv[1] in GIT_READONLY:
-        return None
-    if len(argv) >= 3 and (argv[1], argv[2]) in GIT_READONLY_PAIRS:
-        return None
-    return "malformed:command_not_allowed"
+    if program == "git":
+        if len(argv) < 2:
+            return "malformed:command_not_allowed"
+        if argv[1] in GIT_READONLY:
+            pass
+        elif len(argv) >= 3 and (argv[1], argv[2]) in GIT_READONLY_PAIRS:
+            pass
+        else:
+            return "malformed:command_not_allowed"
+    # Every flag (arg starting with '-') must be in COMMAND_FLAGS[program].
+    # Name is the text before the first '=' so --max-count=1 matches
+    # --max-count while --output=pwned does not slip past a bare --output
+    # check that never existed. Operands (no leading '-') are left alone.
+    flags = COMMAND_FLAGS.get(program)
+    if flags is not None:
+        for part in argv[1:]:
+            if part.startswith("-"):
+                name = part.split("=", 1)[0]
+                if name not in flags:
+                    return "malformed:command_not_allowed"
+    return None
 
 
 def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
@@ -513,13 +556,17 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
 
     try:
         proc = subprocess.run(
-            argv, capture_output=True, text=True, timeout=PER_COMMAND_S,
-            cwd=root, env=FIXED_ENV,
+            argv, capture_output=True, text=True, errors="replace",
+            timeout=PER_COMMAND_S, cwd=root, env=FIXED_ENV,
         )
     except subprocess.TimeoutExpired:
         return "unverifiable:command_timeout", {"argv": argv}
     except OSError as exc:
         return "unverifiable:command_error", {"error": str(exc)}
+    except ValueError:
+        # Future spelling that still reaches Popen with a bad argv shape
+        # (e.g. embedded NUL) stays a row, not a crash of the whole run.
+        return "malformed:missing_field_for_type", {"argv": argv}
 
     if stream == "stdout":
         text = proc.stdout

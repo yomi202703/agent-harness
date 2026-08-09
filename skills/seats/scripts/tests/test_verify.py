@@ -813,14 +813,31 @@ def test_empty_or_non_list_argv_is_malformed(tmp_path):
         assert v.verdict.startswith("malformed:"), argv
 
 
-def test_no_shell_metacharacters_are_interpreted(tmp_path):
-    # argv is a list, so this is one argument, not a pipeline. It should fail
-    # to find a file by that name rather than run anything.
+def test_no_shell_metacharacters_are_interpreted(tmp_path, monkeypatch):
+    # B6: pin the shape, not the outcome. A shell=True join would also produce
+    # a non-zero status on an empty tree, so the old verdict-only assert did
+    # not hold the guard it named. Patch subprocess.run and assert argv is a
+    # list and shell is not truthy.
+    write(tmp_path, "hello.txt", "hi\n")
+    verify.git_rev(str(tmp_path))
+    captured = {}
+    real_run = verify.subprocess.run
+
+    def wrapper(*args, **kwargs):
+        captured["args"] = args
+        captured["kwargs"] = kwargs
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(verify.subprocess, "run", wrapper)
     v = verify.verify_one(
         a(type="command_result", argv=["cat", "a.txt; rm -rf /"],
           expect_exit=0),
         str(tmp_path), seat_id="execute")
-    assert v.verdict == "refuted"
+    assert "args" in captured
+    argv_passed = captured["args"][0] if captured["args"] else None
+    assert isinstance(argv_passed, list), argv_passed
+    assert argv_passed == ["cat", "a.txt; rm -rf /"]
+    assert not captured["kwargs"].get("shell")
 
 
 def test_command_result_without_a_sandbox_is_unverifiable(tmp_path):
@@ -1079,3 +1096,140 @@ def test_command_passes_timeout_to_subprocess_run(tmp_path, monkeypatch):
         str(tmp_path), seat_id="execute")
     assert v.verdict == "held"
     assert captured.get("timeout") == verify.PER_COMMAND_S
+
+
+# --- Task 7 fix2: full-argv flag allow-list, NUL, undecodable output --------
+
+
+def test_rg_pre_is_refused_and_does_not_change_the_tree(tmp_path):
+    # B1/B2: rg --pre is a program launcher. Refuse before run; tree intact.
+    write(tmp_path, "hit.txt", "x\n")
+    write(tmp_path, "victim.txt", "do not delete\n")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["rg", "--pre", "rm", "x", "."], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    after = sorted(p.name for p in tmp_path.iterdir())
+    assert v.verdict == "malformed:command_not_allowed"
+    assert after == before
+
+
+def test_git_diff_output_is_refused_and_does_not_change_the_tree(tmp_path):
+    # B1/B2: git diff --output writes a file. Refuse before run; tree intact.
+    write(tmp_path, "hit.txt", "x\n")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["git", "diff", "--output=pwned"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    after = sorted(p.name for p in tmp_path.iterdir())
+    assert v.verdict == "malformed:command_not_allowed"
+    assert after == before
+    assert not (tmp_path / "pwned").exists()
+
+
+def test_git_output_flag_forms_are_refused_but_max_count_value_is_ok(tmp_path):
+    # B3: flag name is text before first '=', so --output=pwned and -O/tmp/x
+    # both refuse, while a listed --flag=value form is still permitted.
+    assert verify.command_permitted(
+        ["git", "diff", "--output=pwned"], verify.DEFAULT_ALLOWLIST
+    ) == "malformed:command_not_allowed"
+    assert verify.command_permitted(
+        ["git", "diff", "-O/tmp/x"], verify.DEFAULT_ALLOWLIST
+    ) == "malformed:command_not_allowed"
+    assert verify.command_permitted(
+        ["git", "log", "--max-count=1"], verify.DEFAULT_ALLOWLIST
+    ) is None
+
+
+def test_argv_with_embedded_nul_is_malformed_not_raised(tmp_path, monkeypatch):
+    # B4: NUL in an argv part must be refused in command_permitted (a row, not
+    # an escaping ValueError). Pin refusal *before* subprocess so the backup
+    # except ValueError alone cannot keep the suite green without the guard.
+    assert verify.command_permitted(
+        ["cat", "a\x00b"], verify.DEFAULT_ALLOWLIST
+    ) == "malformed:missing_field_for_type"
+    calls = []
+    real_run = verify.subprocess.run
+
+    def wrapper(*args, **kwargs):
+        calls.append(1)
+        return real_run(*args, **kwargs)
+
+    verify.git_rev(str(tmp_path))
+    monkeypatch.setattr(verify.subprocess, "run", wrapper)
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "a\x00b"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "malformed:missing_field_for_type"
+    assert calls == []
+
+
+def test_undecodable_command_output_is_replaced_not_raised(tmp_path):
+    # B5: invalid UTF-8 is a measurement with errors=replace, not a crash.
+    # Text present in the decodable part still holds under expect_contains.
+    bin_path = tmp_path / "bin.dat"
+    bin_path.write_bytes(b"hello\xffworld\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "bin.dat"], expect_exit=0,
+          expect_stream="stdout", expect_contains="hello"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_rg_listed_flag_still_runs(tmp_path):
+    write(tmp_path, "hit.txt", "needle here\n")
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["rg", "-i", "NEEDLE", "."], expect_exit=0,
+          expect_stream="stdout", expect_contains="needle"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_git_listed_flag_still_runs(tmp_path):
+    # git log --oneline needs a repo; init one under tmp_path.
+    import subprocess
+    subprocess.run(
+        ["git", "init"], cwd=str(tmp_path), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "t@example.com"],
+        cwd=str(tmp_path), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.name", "t"],
+        cwd=str(tmp_path), check=True, capture_output=True)
+    write(tmp_path, "f.txt", "x\n")
+    subprocess.run(
+        ["git", "add", "f.txt"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "init"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["git", "log", "--oneline", "-n", "1"], expect_exit=0,
+          expect_stream="stdout", expect_contains="init"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_ls_listed_flag_still_runs(tmp_path):
+    write(tmp_path, "visible.txt", "x\n")
+    write(tmp_path, ".hidden", "y\n")
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["ls", "-a"], expect_exit=0,
+          expect_stream="stdout", expect_contains=".hidden"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_cat_listed_flag_still_runs(tmp_path):
+    write(tmp_path, "hello.txt", "line one\n")
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["cat", "-n", "hello.txt"], expect_exit=0,
+          expect_stream="stdout", expect_contains="line one"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
