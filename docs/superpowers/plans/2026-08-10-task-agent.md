@@ -190,8 +190,21 @@ literal and no test touches `$HOME`.
 
 - [ ] **Step 1: Write the failing tests**
 
-Use the real example lines captured in Task 1's `README.md`. Do not invent
-syntax here — if a case below has no real example, go back to Task 1.
+**Resolved on 2026-08-10.** The date-shaped literals below were written before
+the format was known, because it is not published and only an install reveals
+it. Task 1 has since read it off a live install, so the real syntax now lives
+in `harness/openclaw/task-agent/README.md` and the concrete case list in
+`.superpowers/sdd/task-2-brief.md`. **Those two are the requirements; the
+placeholders below are history.**
+
+Two corrections they carry that this task was originally written without:
+
+- three sources, not two — `waiting.md#Chase on` joins `tasks.md#Due` and
+  `recurring.md#Next show`, all three being tables;
+- recurrence never needs a natural-language date parser, because
+  `recurring.md` stores the rule *and* the already-resolved `Next show` date.
+
+Use the real example lines from `README.md`. Do not invent syntax.
 
 ```python
 import datetime
