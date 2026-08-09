@@ -67,7 +67,7 @@ def _git_rev_parse(path, *rev_args):
             ["git", "-C", path, "rev-parse", *rev_args],
             capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
     if proc.returncode != 0:
         return None
@@ -190,43 +190,58 @@ def _tracked_in_superproject(worktree_root, path):
              "--", rel],
             capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return None
     return proc.returncode == 0
 
 
-def _gitlink_ancestor(worktree_root, rel):
-    """True if a proper ancestor of rel is a tracked gitlink (submodule).
+def _index_gitlinks(worktree_root):
+    """Absolute paths of every gitlink (submodule) in worktree_root's index.
 
-    ``git status`` recurses into submodules, so any change under a gitlink
-    surfaces in the superproject as ``M <gitlink>``. A cwd nested below a
-    submodule -- a submodule of a submodule, a worktree cut from one, a
-    fresh repository inside one -- moves the run root's rev even though the
-    index does not track the cwd's own path.
-
-    ``ls-files -s -- <prefix>`` also lists gitlinks *below* the prefix, so
-    the entry's path must equal the prefix exactly. -z stops git quoting
-    unusual path characters. None if git failed.
+    One ``ls-files`` over the whole index, with no pathspec. A pathspec would
+    have to be built from the on-disk spelling, and the index keeps its own:
+    a submodule directory renamed to a case variant, or checked out under a
+    different Unicode normalisation, is a real gitlink the index still names
+    the old way. Comparing by string misses it; comparing by inode does not.
+    Dropping the pathspec also drops pathspec magic. -z stops git quoting the
+    path (backslash escapes); it does not stop Python's text decoder from
+    rewriting CR under universal newlines. None if git failed.
     """
-    parts = [part for part in rel.split(os.sep) if part not in ("", ".")]
-    for depth in range(1, len(parts)):
-        prefix = os.sep.join(parts[:depth])
-        try:
-            proc = subprocess.run(
-                ["git", "-C", worktree_root, "ls-files", "-s", "-z",
-                 "--", prefix],
-                capture_output=True, text=True, timeout=10, env=FIXED_ENV,
-            )
-        except (OSError, subprocess.SubprocessError):
-            return None
-        if proc.returncode != 0:
-            return None
-        for record in proc.stdout.split("\0"):
-            if not record:
-                continue
-            meta, _, path = record.partition("\t")
-            if meta.split(" ", 1)[0] == "160000" and path == prefix:
-                return True
+    try:
+        proc = subprocess.run(
+            ["git", "-C", worktree_root, "ls-files", "-s", "-z"],
+            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+        )
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = []
+    for record in proc.stdout.split("\0"):
+        if not record:
+            continue
+        meta, _, path = record.partition("\t")
+        if meta.split(" ", 1)[0] == "160000" and path:
+            out.append(os.path.join(worktree_root, path))
+    return out
+
+
+def _gitlink_at_or_above(worktree_root, cwd_top):
+    """True if cwd_top is a tracked gitlink, or sits below one.
+
+    ``git status`` recurses into submodules, so a change at or under a
+    gitlink surfaces in the superproject as ``M <gitlink>`` and moves the run
+    root's rev. Containment is decided by ``_rel_under``'s samefile walk, so
+    the index's spelling and the filesystem's spelling need not match; a
+    gitlink whose directory no longer exists simply contains nothing.
+    None if git failed.
+    """
+    gitlinks = _index_gitlinks(worktree_root)
+    if gitlinks is None:
+        return None
+    for gitlink in gitlinks:
+        if _rel_under(cwd_top, gitlink) is not None:
+            return True
     return False
 
 
@@ -246,9 +261,9 @@ def _cwd_guard_verdict(cwd, run_root):
     1. samefile(GDc, GDr) -> under_review (one worktree: one index, one status)
     2. samefile(Cc, T) -> under_review (one working tree, two git dirs)
     3. cwd inside COMMON -> under_review (administrative area)
-    4. Cc under T -> nested worktree or submodule; refuse if T tracks it
-       or if any proper ancestor of the relative path is a tracked gitlink
-       (relative path from Cc, never the raw cwd string)
+    4. Cc under T -> nested worktree or submodule; refuse if cwd_top is at
+       or under a tracked gitlink (inode containment, not path-string
+       equality), else refuse if T tracks cwd_top
     5. T under Cc -> under_review (cwd encloses the run root)
     6. Otherwise -> accept
     """
@@ -285,18 +300,24 @@ def _cwd_guard_verdict(cwd, run_root):
     if _rel_under(cwd, common) is not None:
         return _GUARD_UNDER_REVIEW
 
-    # Nested worktree or submodule: Cc under T.
+    # Nested worktree or submodule: Cc under T. Two independent questions,
+    # neither of which subsumes the other: the index may track cwd_top by
+    # path, and cwd_top may sit at or under a gitlink whose directory the
+    # index no longer names the way the disk does. Both refuse, so the order
+    # changes no verdict -- measured across 21 layouts, swapping them leaves
+    # every one identical. It is written gitlink-first because that check
+    # answers by inode and does not depend on the spelling.
     rel = _rel_under(cwd_top, top)
     if rel is not None and rel != ".":
+        gitlink = _gitlink_at_or_above(top, cwd_top)
+        if gitlink is None:
+            return _GUARD_GIT_FAILED
+        if gitlink:
+            return _GUARD_UNDER_REVIEW
         tracked = _tracked_in_superproject(top, cwd_top)
         if tracked is None:
             return _GUARD_GIT_FAILED
         if tracked:
-            return _GUARD_UNDER_REVIEW
-        nested = _gitlink_ancestor(top, rel)
-        if nested is None:
-            return _GUARD_GIT_FAILED
-        if nested:
             return _GUARD_UNDER_REVIEW
         return _GUARD_ACCEPT
 

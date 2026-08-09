@@ -1184,7 +1184,7 @@ def test_writing_seat_cwd_git_init_under_tracked_dir_is_accepted(tmp_path):
         check=True, capture_output=True, env=env,
     )
     # Helper must not treat ordinary tracked dir `sub` as a gitlink.
-    assert plan._gitlink_ancestor(root, "sub/nested") is False
+    assert plan._gitlink_at_or_above(root, str(nested)) is False
     assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
@@ -1220,5 +1220,185 @@ def test_writing_seat_cwd_worktree_under_tracked_dir_is_accepted(tmp_path):
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
         cwds=[str(wt2)], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def _rename_on_disk(src, dst):
+    """Rename src to dst on disk without updating the git index."""
+    Path(src).rename(dst)
+    return str(dst)
+
+
+def test_writing_seat_cwd_case_renamed_submodule_dir_is_refused(tmp_path):
+    """Index spells smod; disk is SMOD — refuse at SMOD and SMOD/inner.
+
+    String equality against the filesystem-derived prefix misses the gitlink;
+    inode containment against the whole index must catch both depths.
+    """
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib")
+    _add_submodule(root, lib, "smod")
+    smod = Path(root) / "smod"
+    # Probe case-insensitivity the same way as _case_variant.
+    probe = Path(root) / "_CaseProbe_Seats_"
+    try:
+        probe.mkdir(exist_ok=True)
+        alt_probe = Path(root) / "_cASEpROBE_sEATS_"
+        case_insensitive = alt_probe.exists() and probe.samefile(alt_probe)
+    finally:
+        try:
+            probe.rmdir()
+        except OSError:
+            pass
+    if not case_insensitive:
+        pytest.skip("filesystem is case-sensitive; case-renamed dir N/A")
+    renamed = Path(root) / "SMOD"
+    _rename_on_disk(smod, renamed)
+    # Index still has smod; pathspec on SMOD finds nothing.
+    env = _git_identity_env()
+    empty = subprocess.run(
+        ["git", "-C", root, "ls-files", "-s", "--", "SMOD"],
+        capture_output=True, text=True, env=env,
+    )
+    assert empty.stdout == ""
+    present = subprocess.run(
+        ["git", "-C", root, "ls-files", "-s", "--", "smod"],
+        capture_output=True, text=True, env=env,
+    )
+    assert "160000" in present.stdout
+
+    assert plan._cwd_guard_verdict(str(renamed), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(renamed)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+    assert "git failed" not in str(exc.value)
+
+    inner = renamed / "inner"
+    inner.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(inner), check=True, capture_output=True,
+    )
+    (inner / "x.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(inner), "-c", "core.hooksPath=/dev/null",
+         "add", "x.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(inner), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "inner"],
+        check=True, capture_output=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(inner), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc2:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(inner)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc2.value)
+
+
+def test_writing_seat_cwd_nfd_submodule_dir_is_refused(tmp_path):
+    """Index holds NFC gitlink; disk path is NFD — refuse at depth.
+
+    git's pathspec may match via core.precomposeunicode and print the NFC
+    index spelling; string equality against the NFD prefix then rejects the
+    hit. Inode containment must still refuse.
+    """
+    import unicodedata
+    nfc = unicodedata.normalize("NFC", "がぞう")
+    nfd = unicodedata.normalize("NFD", "がぞう")
+    if nfc == nfd:
+        pytest.skip("NFC and NFD forms are identical")
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib")
+    _add_submodule(root, lib, nfc)
+    # Force on-disk NFD spelling. On APFS both forms resolve, but listdir
+    # and realpath basenames follow the last rename's form — which is what
+    # breaks path-string equality against the NFC index entry.
+    nfc_path = Path(root) / nfc
+    nfd_path = Path(root) / nfd
+    try:
+        nfc_path.rename(nfd_path)
+    except OSError:
+        pass
+    if not nfd_path.exists():
+        pytest.skip("filesystem did not preserve NFD spelling")
+    if not (Path(root) / nfc).exists():
+        pytest.skip("index NFC spelling does not resolve on this FS")
+    if not Path(root, nfc).samefile(Path(root, nfd)):
+        pytest.skip("NFC and NFD are different inodes on this FS")
+    env = _git_identity_env()
+    # Submodule directory itself is refused (tracked or gitlink).
+    assert plan._cwd_guard_verdict(str(Path(root) / nfd), root) == plan._GUARD_UNDER_REVIEW
+
+    inner = Path(root) / nfd / "inner"
+    inner.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(inner), check=True, capture_output=True,
+    )
+    (inner / "x.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(inner), "-c", "core.hooksPath=/dev/null",
+         "add", "x.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(inner), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "inner"],
+        check=True, capture_output=True, env=env,
+    )
+    # Prove the path-string trap: _rel_under basenames are NFD, index is NFC.
+    cwd_top = plan.git_toplevel(str(inner))
+    rel = plan._rel_under(cwd_top, root)
+    assert rel is not None and rel != "."
+    prefix = Path(rel).parts[0]
+    assert unicodedata.normalize("NFD", prefix) == nfd
+    assert prefix != nfc  # string equality against index spelling would miss
+    assert plan._cwd_guard_verdict(str(inner), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(inner)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+    assert "git failed" not in str(exc.value)
+
+
+def test_writing_seat_cwd_pathspec_magic_dirname_is_accepted(tmp_path):
+    """A directory literally named :(x) must not make the guard git_failed.
+
+    Per-component pathspecs treat ':(x)' as pathspec magic. Listing the whole
+    index with no pathspec avoids that; nested under :(x) is untracked and
+    accepted.
+    """
+    root = _repo_with_file(tmp_path, "main")
+    magic = Path(root) / ":(x)"
+    magic.mkdir()
+    nested = magic / "nested"
+    nested.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(nested), check=True, capture_output=True,
+    )
+    (nested / "x.txt").write_text("x\n", encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "add", "x.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "nested"],
+        check=True, capture_output=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(nested)], run_root=root,
     )
     assert [s.id for s in got] == ["implement"]
