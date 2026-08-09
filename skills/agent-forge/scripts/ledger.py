@@ -18,6 +18,8 @@ from pathlib import Path
 
 COLUMNS = ("date", "artifact", "form", "trigger", "completion", "dict_used")
 
+COLUMN_ROW = "| " + " | ".join(COLUMNS) + " |"
+
 HEADER = (
     "# Build ledger\n"
     "\n"
@@ -66,23 +68,30 @@ def _parse_row(line: str, where: str) -> Build:
 def read(path: Path) -> list[Build]:
     """Every row of the table, or ValueError naming the line that is wrong.
 
-    The header is found structurally -- everything up to and including the
-    separator row -- rather than by matching the first cell against `date`,
-    so a build whose date column happens to read `date` still round-trips.
-
-    Below the separator every non-blank line must be a build row. A blank line
-    does not end the table: this file is a denominator before it is a
-    document, and a reader that stops early answers `falsified` on a count it
-    quietly made up. Notes belong above the table, where they are skipped.
+    The table is the canonical column row followed immediately by a separator.
+    Above it nothing may look like a table row, and below it every non-blank
+    line must be a build row. Both halves of that exist for one reason: this
+    file is the denominator of `falsified`, and a reader that quietly skips a
+    line answers on a count it made up. A blank line does not end the table.
+    Notes belong above it, where they are skipped.
     """
     if not path.is_file():
         return []
     builds: list[Build] = []
     in_table = False
+    previous = ""
     for number, raw in enumerate(path.read_text().splitlines(), start=1):
         line = raw.strip()
         if not in_table:
-            in_table = _is_separator(line)
+            if _is_separator(line):
+                if previous != COLUMN_ROW:
+                    raise ValueError(
+                        f"{path}:{number}: the separator must follow {COLUMN_ROW!r}"
+                    )
+                in_table = True
+            elif line.startswith("|") and line != COLUMN_ROW:
+                raise ValueError(f"{path}:{number}: table row above the separator")
+            previous = line
             continue
         if not line:
             continue

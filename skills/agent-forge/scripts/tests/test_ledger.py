@@ -153,9 +153,30 @@ def test_content_below_the_table_is_an_error_not_a_stopping_point(tmp_path):
 def test_read_raises_when_the_separator_row_is_missing(tmp_path):
     path = tmp_path / "builds.md"
     ledger.append(path, a_build())
-    lines = [line for line in path.read_text().splitlines() if not set(line) <= set("|- ")]
+    lines = [line for line in path.read_text().splitlines()
+             if not (set(line) <= set("|- ") and "-" in line) and not line.startswith("| 2026")]
     path.write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="no separator row"):
+        ledger.read(path)
+
+
+def test_a_build_row_above_the_separator_is_an_error(tmp_path):
+    path = tmp_path / "builds.md"
+    for index in range(6):
+        ledger.append(path, a_build(artifact=f"a{index}", dict_used=0))
+    lines = path.read_text().splitlines()
+    lines.insert(4, lines.pop(11))
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="table row above the separator"):
+        ledger.read(path)
+
+
+def test_the_separator_must_follow_the_column_row(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text().replace(
+        "| date | artifact | form | trigger | completion | dict_used |\n", ""))
+    with pytest.raises(ValueError, match="the separator must follow"):
         ledger.read(path)
 
 
@@ -172,7 +193,7 @@ def test_a_row_of_empty_cells_is_not_mistaken_for_the_separator(tmp_path):
     ledger.append(path, a_build())
     path.write_text(path.read_text().replace("|---|---|---|---|---|---|",
                                              "|   |   |   |   |   |   |"))
-    with pytest.raises(ValueError, match="no separator row"):
+    with pytest.raises(ValueError, match="table row above the separator"):
         ledger.read(path)
 
 
