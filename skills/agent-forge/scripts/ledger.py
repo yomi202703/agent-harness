@@ -37,10 +37,6 @@ HEADER = (
 
 MIN_BUILDS_BEFORE_FALSIFIED = 5
 
-# Characters a markdown table row cannot carry: a pipe ends the cell and a
-# newline ends the row, so either one silently rewrites the ledger's shape.
-UNWRITABLE = {"|": "pipe", "\n": "newline", "\r": "carriage return"}
-
 
 @dataclass(frozen=True)
 class Build:
@@ -135,6 +131,11 @@ def _check(build: Build) -> None:
     round-trip: a non-integer there writes a row that no later `read` can
     parse, so a write that reported success leaves the ledger unreadable.
     `bool` is excluded on purpose -- it is an `int`, and it writes `True`.
+
+    A line break is whatever `str.splitlines` breaks on, asked rather than
+    listed. Listing them is how the first version of this check named `\n` and
+    `\r` and missed the six others, each of which `append` accepted and no
+    later `read` could parse.
     """
     for spec in fields(Build):
         value = getattr(build, spec.name)
@@ -144,27 +145,33 @@ def _check(build: Build) -> None:
             continue
         if not isinstance(value, str):
             raise ValueError(f"{spec.name} is not text: {value!r}")
-        for char, name in UNWRITABLE.items():
-            if char in value:
-                raise ValueError(f"{spec.name} contains a {name}: {value!r}")
+        if "|" in value:
+            raise ValueError(f"{spec.name} contains a pipe: {value!r}")
+        if value and value.splitlines() != [value]:
+            raise ValueError(f"{spec.name} contains a line break: {value!r}")
         if value != value.strip():
             raise ValueError(f"{spec.name} has surrounding whitespace: {value!r}")
 
 
-def append(path: Path, build: Build) -> None:
+def append(path: Path, build: Build, allow_repeat: bool = False) -> None:
     """Record one build, or ValueError saying why it cannot be recorded.
 
-    A build already in the ledger is refused. Six columns cannot distinguish a
-    genuine repeat from a recording step that ran twice, and the difference is
-    not decorative: duplicating three zero-use builds is enough to carry the
-    ledger past `MIN_BUILDS_BEFORE_FALSIFIED` and fold the dictionary on
-    evidence that was counted twice. Refusing puts that call on the caller,
-    who can say what actually differed.
+    A build already in the ledger is refused unless `allow_repeat` says it
+    genuinely happened twice. Six columns cannot distinguish a real repeat from
+    a recording step that ran twice, and the difference is not decorative:
+    duplicating three zero-use builds is enough to carry the ledger past
+    `MIN_BUILDS_BEFORE_FALSIFIED` and fold the dictionary on evidence counted
+    twice. The flag puts that judgement on the caller, who is the only one who
+    knows -- de-duplicating silently would drop a row that was asked for, which
+    is the same sin as a reader that silently skips one.
     """
     _check(build)
     if path.is_file():
-        if build in read(path):
-            raise ValueError(f"already recorded, and a repeat is indistinguishable: {build}")
+        if not allow_repeat and build in read(path):
+            raise ValueError(
+                f"already recorded, and a repeat is indistinguishable: {build}. "
+                "Pass allow_repeat=True if this build genuinely happened twice."
+            )
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(HEADER)

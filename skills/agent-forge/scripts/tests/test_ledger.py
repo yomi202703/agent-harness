@@ -86,8 +86,14 @@ def test_a_row_with_a_pipe_in_the_artifact_name_is_rejected(tmp_path):
 
 
 def test_append_rejects_a_newline_in_a_field(tmp_path):
-    with pytest.raises(ValueError, match="newline"):
+    with pytest.raises(ValueError, match="line break"):
         ledger.append(tmp_path / "builds.md", a_build(artifact="pdf\nrouter"))
+
+
+def test_append_rejects_the_line_breaks_that_are_not_newlines(tmp_path):
+    for char in ("\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"):
+        with pytest.raises(ValueError, match="line break"):
+            ledger.append(tmp_path / "builds.md", a_build(artifact=f"pdf{char}router"))
 
 
 def test_append_rejects_a_pipe_in_a_field_that_is_not_the_artifact(tmp_path):
@@ -263,6 +269,14 @@ def test_append_refuses_a_build_that_is_already_recorded(tmp_path):
     assert ledger.falsified(ledger.read(path)) is False
 
 
+def test_allow_repeat_records_the_second_one(tmp_path):
+    path = tmp_path / "builds.md"
+    build = a_build(dict_used=0)
+    ledger.append(path, build)
+    ledger.append(path, build, allow_repeat=True)
+    assert ledger.read(path) == [build, build]
+
+
 def test_append_rejects_a_dict_used_that_is_not_a_whole_number(tmp_path):
     path = tmp_path / "builds.md"
     ledger.append(path, a_build(artifact="first"))
@@ -279,3 +293,37 @@ def test_append_rejects_a_boolean_dict_used(tmp_path):
 def test_append_rejects_a_field_that_is_not_text(tmp_path):
     with pytest.raises(ValueError, match="date is not text"):
         ledger.append(tmp_path / "builds.md", a_build(date=20260810))
+
+
+# One entry per way a cell has been able to lie about its own shape: the
+# characters that end a cell or a row, the ones `str.strip` eats, and the text
+# that reads like part of the table's own scaffolding.
+SUSPECT = (
+    "", " ", "\t", "\u00a0", "\u2003",
+    "|", "\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029",
+    "-", ":", "---", "|---|", "#", "`", "*", "\\", "0", "-1",
+    "date", "dict_used", "a b",
+)
+
+
+def test_every_build_that_append_accepts_survives_read(tmp_path):
+    """The property the five example rounds were each approximating.
+
+    Whatever `append` accepts, `read` must give back unchanged. Every defect
+    those rounds found was a violation of exactly this, and each was found by
+    naming one more case; this names the rule instead. It caught `\v` and seven
+    other line breaks that the hand-listed character table had missed.
+    """
+    written = 0
+    for index, piece in enumerate(SUSPECT):
+        for shape in (piece, f"a{piece}b", f"{piece}z", f"z{piece}"):
+            for column in ("date", "artifact", "form", "trigger", "completion"):
+                written += 1
+                path = tmp_path / f"builds{written}.md"
+                build = a_build(**{column: shape})
+                try:
+                    ledger.append(path, build)
+                except ValueError:
+                    continue
+                assert ledger.read(path) == [build], (column, repr(shape))
+    assert written == len(SUSPECT) * 4 * 5
