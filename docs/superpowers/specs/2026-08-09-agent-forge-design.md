@@ -1,20 +1,27 @@
 # agent-forge 設計 ── agent を作る agent
 
 `skills/agent-forge` を新設する。owner と設計会話を行い、spec を1枚出し、その spec 通りに
-成果物(skill / agent / hook)を構築し、e2e を k 回回して合格を記録するところまでを1つの
-skill が担う。
+成果物(skill / agent / hook)を構築し、発火と完了を測って記録するところまでを1つの skill が
+担う。発火の測定機構は Anthropic の `skill-creator` を無変更で同梱して使う。
 
 ## 中央の主張
 
 この文書が立つか倒れるかは、次の1文にかかる。
 
 > agent 構築の再現性を落としているのは、書く手間ではなく、毎回ゼロから調べ直している
-> runtime の事実と、動くことを確かめる手段の欠如である。会話の型と辞書と pass^k を
-> 1つの skill に同居させれば、作るほど次が安くなる。
+> runtime の事実と、動くことを確かめる手段の欠如である。確かめる手段は既に公開されている
+> ので、それを持ち込み、辞書と会話の型をその周りに置けば、作るほど次が安くなる。
 
-反証条件を先に書く。build を5体越えても `reference/patterns/` のエントリが `observed`
-(n=1〜2)から1つも `established` に上がらないなら、経験の棚は蓄積しておらず、filing back
-は純粋な間接費である。その場合 v2 は棚A(外の事実)と pass^k だけを残して棚Bを畳む。
+反証条件を先に書く。**build を5体越えても `reference/builds.md` の `dict_used` 欄が全ての
+行で 0 なら、辞書は一度も設計判断を変えておらず、棚A・棚B ともに純粋な間接費である。**
+その場合 v2 は辞書を畳み、会話の型と同梱した検証機構だけを残す。
+
+この条件は**辞書が使われた回数**を数える。初稿は「pattern が `established` に昇格したか」を
+数えていたが、昇格は同じ失敗が3回再発したときにだけ起きるため、辞書が機能した場合に畳み、
+機能しなかった場合に残す向きになっていた(§11-1)。
+
+分母も監査可能でなければならない。`reference/builds.md` は1 build 1行のコミットされる台帳と
+する。transcript は含めない。
 
 ## 何がこれを要求したか
 
@@ -27,52 +34,59 @@ owner は agent を作るたびに似たプロンプトを手で書き直して�
 3. 作った後に動くことを確かめていない。呼べば動くことは確かめられるが、呼ばずに動くか、
    呼ばれるべきでない時に黙っているかは確かめていない。
 
-この3つは同じ穴である。会話が spec を出さないと、下流に検査対象が存在しない。
+3 は自作する必要がなかった。`skill-creator` が既に解いている(§10)。
 
 ## 0. 用語
-
-会話中に3つの意味が混ざるため、この文書では次の語で固定する。
 
 | 語 | 指すもの |
 |---|---|
 | 構築 skill | 本設計が作る `skills/agent-forge` そのもの |
 | 成果物 | それが作り出すもの。skill / agent / hook のいずれか |
 | 依存 skill | 成果物が `skills:` frontmatter で preload する skill |
+| 同梱物 | `vendor/skill-creator/` に無変更で置く Anthropic の実装 |
 
-## 1. 形 ── skill 1つ、その中に scripts と reference
+## 1. 形
 
 ```
 skills/agent-forge/
 ├─ SKILL.md
+├─ vendor/
+│  └─ skill-creator/       Anthropic 実装 18 ファイルを無変更で同梱
+│     └─ LICENSE.txt       Apache-2.0(同梱物に元から入っている)
+├─ NOTICE.md               同梱物の出所・取得コミット・改変の有無
 ├─ reference/
 │  ├─ INDEX.md
-│  ├─ runtimes/          棚A: 外から取ってきた事実
-│  ├─ patterns/          棚B: 自分の build から出た観測
-│  └─ raw/               不変。蒸留元
+│  ├─ builds.md            1 build 1行。反証条件の分母
+│  ├─ runtimes/            棚A: 外から取ってきた事実
+│  ├─ patterns/            棚B: 自分の build から出た観測
+│  └─ raw/                 不変。蒸留元
 ├─ scripts/
-│  ├─ e2e.py             k 回の実行と記録
-│  ├─ judge.py           grok への構造化判定
-│  ├─ lint.py            辞書の健診
-│  └─ refresh.py         棚A の再取得
+│  ├─ agent_probe.py       agent 用の発火プローブ(§5.2)
+│  ├─ hook_probe.py        hook 用の発火プローブ(§5.3)
+│  ├─ judge.py             完了・判定段の別ベンダ採点(§5.4)
+│  ├─ lint.py              辞書の健診
+│  └─ refresh.py           棚A の再取得
 └─ _dev/builds/<date>-<name>/
-   └─ runs.md            protected runtime state。コミットしない
+   └─ runs.md              protected runtime state。コミットしない
 ```
 
 spec は `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md` に置く。brainstorming の既定
-経路であり、skill の中に複製しない。run 記録は `_dev/` に置く
-(`registry.toml:2` の `protected_runtime_paths`)。skill パッケージは install 面へ
-symlink で配られるため、ここに run 記録を置くと `~/.claude/skills/` に runtime state が
-流れ込む。
+経路であり、skill の中に複製しない。実行ごとの記録は `_dev/` に置く
+(`registry.toml:2` の `protected_runtime_paths`)。skill パッケージは install 面へ symlink
+で配られるため、ここに実行記録を置くと `~/.claude/skills/` に runtime state が流れ込む。
 
-別リポジトリを立てない。独立した driver を書かない。理由は、driver に期待していた仕事の
-大半を Claude Code 本体が 2026-07 に取り込んだためである ── 並列 subagent 既定 20
-(2.1.217, 2026-07-21)、深さ既定 3(2.1.219, 2026-07-24)、per-agent の `tools` 解決と
-ゼロ件時の起動拒否(2.1.208+)。残る自前実装の必要は pass^k の決定的反復とその記録だけで、
-これは skill 内の `scripts/` に収まる。
+`reference/builds.md` は実行記録ではなく台帳であり、`docs/decisions/` と同じ性格のものとして
+コミットする。1行の内容は日付・成果物名・形・発火合否・完了合否・`dict_used` の6欄のみとし、
+発話も transcript も入れない。
+
+別リポジトリを立てない。独立した driver を書かない。driver に期待していた仕事の大半を
+Claude Code 本体が 2026-07 に取り込んだためである ── 並列 subagent 既定 20(2.1.217,
+2026-07-21)、深さ既定 3(2.1.219, 2026-07-24)、per-agent の `tools` 解決とゼロ件時の
+起動拒否(2.1.208+)。残りは同梱物が埋める。
 
 同型の前例が repo 内に2つある。`skills/seats`(`scripts/dispatch.py` で N ワーカーを起動)と
-`skills/ai-wiki`(SKILL.md + 25 モジュールの `scripts/` + `scripts/prompts/` 13枚 +
-`reference/` 7枚 + テスト15ファイル)。後者は本設計と同じ形をすでに一度作り切った実例である。
+`skills/ai-wiki`(SKILL.md + 25 モジュールの `scripts/` + `reference/` 7枚 + テスト15
+ファイル)。
 
 ### 1.1 対象面
 
@@ -80,9 +94,24 @@ v1 の対象面は Claude Code と grok に限る。codex と opencode は対象
 
 skill は追加費用がない。grok は `.claude/skills/` を既定で走査する
 (`~/.grok/docs/user-guide/08-skills.md:35`)。agent は費用がある。grok の agent 定義は
-`.grok/agents/` と `~/.grok/agents/` のみを見る(`16-subagents.md:17`)ため、frontmatter を
-翻訳して複製する必要があり、さらに `--agent <path>` が解決に失敗しても exit 0 で既定 agent が
-応答するため、翻訳後の読み込み確認を検査として持つ必要がある。
+`.grok/agents/` と `~/.grok/agents/` のみを見る(`16-subagents.md:17`)ため frontmatter の
+翻訳が要り、さらに `--agent <path>` が解決に失敗しても exit 0 で既定 agent が応答するため、
+翻訳後の読み込み確認を検査として持つ必要がある。
+
+### 1.2 同梱と Apache-2.0
+
+同梱物は `anthropics/skills` の `skills/skill-creator/`(取得コミット
+`f17010c9bb483898c1d9c9f42dde2b3a98889434`, 2026-08-07)。ライセンスは Apache-2.0 で、
+`LICENSE.txt` が当該ディレクトリに同梱されている。リポジトリ本体には license 指定がないため、
+拠り所はこのファイルとする。
+
+Apache-2.0 §4 の義務は3つ ── LICENSE の同梱、著作権表示の保持、**変更点の明示**。v1 は
+**同梱物のファイルを1つも改変しない**方針を採る。これにより変更点の記載は「追加のみ、上流は
+無変更」で閉じる。改変が必要になったら、上流ファイルを書き換えず `scripts/` 側に置いた薄い
+呼び出しで吸収し、それでも足りない場合に限り改変し `NOTICE.md` に記録する。
+
+`NOTICE.md` は取得元 URL・コミット・取得日・改変の有無を持つ。同梱物は `leak-check` の
+対象に入る。
 
 ## 2. 辞書 ── reference/
 
@@ -98,32 +127,40 @@ frontmatter:
 
 ```yaml
 last_verified: 2026-08-09
-stale_after: 2026-09-09      # 相対 TTL ではなく絶対日付
+stale_after: 2026-08-23      # 絶対日付。lint は「今日 > stale_after」だけを見る
 status: current              # current | stale | superseded
 provenance: local-primary    # local-primary | vendor-doc | third-party
+verify_locally: true         # この面はこの機械で直接確かめられる
 sources:
   - path: reference/raw/lanes/t2.md
     lines: "88-104"
 ```
 
+`stale_after` は絶対日付であり、lint は今日と比較するだけとする。初稿は同じフィールドを
+「絶対日付」と書きながら lint 側で `last_verified + stale_after` と加算しており、実装者が
+どちらかを選ばないと書けない状態だった(§11-4)。
+
 `provenance` が `third-party` のエントリは判断に使えない。背景として読むだけとする。
-`local-primary`(この機械上の実ファイルを実見)と `vendor-doc`(一次ドキュメント)の2つが
-判断可能である。
+`local-primary` と `vendor-doc` の2つが判断可能である。
 
-蒸留エントリは必ず `reference/raw/` への行番号つき backlink を持つ。主張が疑われたときに
-戻る先を保つため。
+蒸留エントリは必ず `reference/raw/` への行番号つき backlink を持つ。
 
-使わない runtime も薄く置く。置かないと「使わない」と日付つきで言えないためである。
-初期エントリ:
+**`verify_locally: true` の面は、TTL 内でも読んだその場で確かめる。** Claude Code と grok は
+この機械に実体があり、CHANGELOG と docs ディレクトリを数秒で読める。棚Aの記述が現物と食い違って
+いれば、その場で棚Aを直す。TTL を 30 日に置くと、3週間で2回変わる事実に対して「`current` かつ
+TTL 内かつ偽」という最悪の状態を作るためである(§11-5)。
 
-| 使う | claude-code, grok |
+棚Aの値は、確かめるのが高い面でこそ高い。使わない runtime はこの機械に存在せず、調べ直しに
+web 検索が要る。そこに蓄積が効く。
+
+| 使う(`verify_locally: true`) | claude-code, grok |
 |---|---|
-| 使わない(薄く) | pi, maf-harness, nooa, openhands, claude-agent-sdk, langgraph, adk, openai-agents-sdk, crewai, mastra |
+| 使わない(薄く、`verify_locally: false`) | pi, maf-harness, nooa, openhands, claude-agent-sdk, langgraph, adk, openai-agents-sdk, crewai, mastra |
 
 ### 2.2 棚B `patterns/` ── 自分の観測
 
-日付では腐らない。腐らせるのは runtime 側の変化であるため、frontmatter に
-`invalidated_by:` を持ち、棚Aの事実を名指しする。
+日付では腐らない。腐らせるのは runtime 側の変化であるため、`invalidated_by:` で棚Aの事実を
+名指しする。
 
 ```yaml
 status: observed             # observed (n=1..2) | established (n>=3)
@@ -136,54 +173,74 @@ invalidated_by:
 `established` は断定してよい。この閾値は `CLAUDE.md` の「Do not report a number you
 measured once」を辞書側で機械化したものである。
 
+**この規則は本文書自身にも適用する。** 初稿は §5 で「同族 judge の甘さを回避できる」と
+断定していたが、その根拠は n=1 の third-party 観測であった(§11-3)。
+
 初期エントリは今日の作業から実際に出たものだけを入れる。すべて `observed` から始まる。
 
-| pattern | n |
-|---|---|
-| description 衝突による誤発火 | 1 |
-| judge の同族バイアス(同族は 10〜25% 甘い) | 1 |
-| N件完了指定の Goodhart(水増し回答が 91.3% で選ばれる) | 1 |
-| `--agent <path>` の silent fallback | 1 |
-| 面をまたぐ翻訳で frontmatter が1つ落ちる | 2 |
-| 委譲レポートの水増し(t5 の Pi 記述) | 1 |
-| grok plain 出力の NEL 行終端 | 1 |
+| pattern | n | provenance |
+|---|---|---|
+| description 衝突による誤発火 | 1 | local |
+| judge の同族バイアス(同族が 10〜25% 甘いという third-party の主張) | 1 | third-party |
+| N件完了指定の Goodhart(水増し回答が 91.3% で選ばれるという third-party の主張) | 1 | third-party |
+| `--agent <path>` の silent fallback | 1 | local-primary |
+| 面をまたぐ翻訳で frontmatter が1つ落ちる | 2 | local-primary |
+| 委譲レポートの水増し | 1 | local-primary |
+| grok plain 出力の NEL 行終端 | 1 | local-primary |
 
 ### 2.3 raw/
 
 今日のレーン出力(約250KB)を `reference/raw/lanes/t1.md … t6.md` として固定する。clone した
-Pi と NOOA は commit hash と実見したファイルパスを `reference/raw/sources.md` に記録する。
-raw は不変とし、LLM は読むが書き換えない。
+Pi と NOOA は commit hash と実見したファイルパスを `reference/raw/sources.md` に記録し、
+リポジトリ URL も併記する。raw は不変とし、LLM は読むが書き換えない。
 
 raw はコミットされる source であるため `leak-check` を通す。内容は公開された X 投稿と
-GitHub リポジトリの調査結果であり、transcript や private dataset には当たらない。約250KB を
-skill パッケージに同梱することになるが、install 面へは symlink で配られるため複製費用は
-生じない。
+GitHub リポジトリの調査結果であり、transcript や private dataset には当たらない。install 面
+へは symlink で配られるため複製費用は生じない。
+
+**raw は既定では読まない。** 蒸留エントリの backlink をたどるときだけ開く。約250KB を毎回
+文脈に載せると、辞書が節約するはずのコストを辞書自身が食う。
 
 ### 2.4 filing back
 
-発火点は build の終わり、pass^k を回し切った直後の1箇所のみ。そこで最大2つ書く。
+発火点は build の終わり、検証を終えた直後の1箇所のみ。そこで最大2つ書く。
 
 - 外の事実を知った、または覆したなら棚A
 - 詰まって直したなら棚Bに instance を1行 append し、`n` を加算
 
-他の場所からは書かない。常時書き込みは organized, persistent mistakes の入口である。
+3つ以上学んだ場合は、**次の build の判断を変える可能性が高いものから2つ**を採り、採らなかった
+ものは `_dev/builds/<date>-<name>/runs.md` に残す。他の場所からは書かない。
 
-### 2.5 lint.py が見るもの
+### 2.5 read-before-select と `dict_used`
 
-1. `last_verified + stale_after` の超過
+形を提案する直前に `INDEX.md` を読み、該当エントリに当たる。読まずに形を提案しない。
+該当が無いときは黙って進まず、「この点は辞書に無い、未検証」と会話中に明示する。辞書が
+空でも壊れないことを v1 の保証範囲とする。
+
+**読んだ結果として提案が変わったら、spec に `dict_used:` 行を1つ残し、`builds.md` の
+`dict_used` 欄を加算する。** これが反証条件の分子である。読んだだけでは数えない。
+
+### 2.6 lint.py が見るもの
+
+1. `今日 > stale_after`
 2. 同じ runtime の同じ項目に食い違う値(矛盾)
 3. backlink 切れ
 4. どの蒸留エントリからも引かれていない raw
 5. `invalidated_by` の指す事実が変わった pattern
+6. `verify_locally: true` かつ `last_verified` が7日より古いエントリ
 
-Karpathy の LLM Wiki(gist, 2026-04-04)の Lint との差は 2・3・5 である。選定を誤らせる
-種類だけを見る。
+### 2.7 refresh.py
 
-### 2.6 read-before-select
+棚Aの再取得。対象は `verify_locally: false` のエントリに限る(`true` の面は §2.1 の
+その場確認で足りる)。手順は3段:
 
-形を提案する直前に `INDEX.md` を読み、該当エントリに当たる。読まずに形を提案しない。
-該当が無いときは黙って進まず、「この点は辞書に無い、未検証」と会話中に明示する。
-辞書が空でも壊れないことを v1 の保証範囲とする。
+1. `reference/lanes/*.txt` の調査ブリーフを grok に投げる(今日 t1〜t6 で使ったものを
+   チェックインする)
+2. 返った出力を `reference/raw/lanes/` に日付つきで追加する。既存の raw は上書きしない
+3. 蒸留エントリの `last_verified` と `stale_after` を更新し、値が変わった項目は
+   `status: superseded` の旧行を残したうえで新行を書く
+
+`refresh.py` は自動実行しない。`lint.py` が期限切れを報告し、owner が走らせる。
 
 ## 3. 会話
 
@@ -191,17 +248,24 @@ Karpathy の LLM Wiki(gist, 2026-04-04)の Lint との差は 2・3・5 である
 本設計が必要とする受け渡しとちょうど一致する。
 
 ```
-brainstorming → spec → writing-plans → plan → build → e2e → pass^k
+brainstorming → spec → writing-plans → plan → build → 検証
                                         ↑
                             ここまでは superpowers の既存経路
 ```
 
-構築 skill が足すのは2つ。会話に入れる中身(§3.1〜3.5)と、plan の後ろ(§4〜5)。
+構築 skill が足すのは2つ。会話に入れる中身(§3.1〜3.7)と、plan の後ろ(§4〜5)。
 
-### 3.1 文脈探索を repo まで広げる
+agent-forge は brainstorming を置き換えない。brainstorming セッションの中で発火し、
+スロットと辞書参照と形の提案を注入する。
 
-既存の skill と agent の description を全て読んでから、新しい description を書く。
-description 衝突を e2e の陰性試験まで持ち越さず、設計時に潰すため。
+### 3.1 文脈探索
+
+既存の skill と agent の description を読んでから、新しい description を書く。description
+衝突を検証段まで持ち越さず、設計時に潰すため。
+
+**この読み込み量は成果物が増えるほど伸びる。** 現在 11 skill + 4 agent。数十を越えたら
+description だけを集めた索引を `reference/` に置き、本文は開かない形に切り替える。切り替えの
+閾値は、読み込みが会話1回の体感を変えた時点とし、そのとき棚Bに instance を1つ書く。
 
 ### 3.2 分解の判定を詳細質問の前に置く
 
@@ -223,32 +287,27 @@ description 衝突を e2e の陰性試験まで持ち越さず、設計時に潰
 | 7 | 何を伏せるか | レーン境界 | 束ねる場合のみ |
 | 8 | いつ腐るか | `stale_after` | 外部知識を持つ場合のみ |
 
-7 と 8 は条件付きである。該当しないものを訊かないこと自体が設計に含まれる。埋めさせる
-ための質問は嘘の答えを生む。
+7 と 8 は条件付きである。該当しないものを訊かないこと自体が設計に含まれる。
 
 4a と 4b を分けるのは効き方が逆であるため。`tools` は解決結果ゼロで起動拒否となり
 fail-closed であるのに対し、`skills` は落ちても起動するため fail-open である。
-`~/.claude/agents/pdf-to-md.md` は `skills: pdf-to-md` を前提に手順を意図的に持たず、
-本体1行目に「このファイルは skill を複写しない」と書いている。このフィールドが落ちると、
-agent は起動し応答し、手順だけを失う。
+`~/.claude/agents/pdf-to-md.md` は `skills: pdf-to-md` を前提に手順を持たず、本体1行目に
+「このファイルは skill を複写しない」と書いている。このフィールドが落ちると、agent は起動し
+応答し、手順だけを失う。
 
 grok 側で依存 skill を固定できるかは未確認である。`16-subagents.md:18` は agent が制御する
-ものとして skills を挙げるが、`skills:` という frontmatter キーは
-`~/.grok/docs/user-guide/` と `~/.grok/bundled/agents/` のどちらにも実在しない(検索0件)。
-v1 は移送を試みて検査し、通らなければ「grok 面では依存 skill を持てない」と spec に書いて
-落とす。移送成功として黙って扱わない。
+ものとして skills を挙げるが、`skills:` という frontmatter キーは `~/.grok/docs/user-guide/`
+と `~/.grok/bundled/agents/` のどちらにも実在しない(検索0件)。v1 は移送を試みて検査し、
+通らなければ「grok 面では依存 skill を持てない」と spec に書いて落とす。
 
 ### 3.4 house rules は訊かない
 
-四役 doc、ai-tone、leak-check、単一 installer、日本語。これらは repo の規則であり、repo を
-読めば分かるため自動適用する。訊くのは repo から読めないものだけとする。
+四役 doc、ai-tone、leak-check、単一 installer、日本語。repo の規則であり、repo を読めば
+分かるため自動適用する。
 
 ### 3.5 形は2〜3案で出す
 
-判定表を返さない。表は trade-off を隠す。「skill は頼まなくても起きる」は利点であり同時に
-誤発火の面でもあり、どちらを取るかは案件ごとに違う。
-
-第一の軸は誰が引くかである。
+判定表を返さない。表は trade-off を隠す。第一の軸は誰が引くかである。
 
 | 引き方 | 形 |
 |---|---|
@@ -256,13 +315,12 @@ v1 は移送を試みて検査し、通らなければ「grok 面では依存 sk
 | 名指しした時だけ起きてほしい | agent(main が配る。明示のみ) |
 | 事象で起きてほしい | hook(`harness/config/surfaces.toml` の event と突き合わせる) |
 
-能力の軸(grok でも動かすか / 隔離文脈が要るか / 常時か)は後段の絞り込みに回す。能力が
-合っていても引かれなければ動かないため、順序をこの向きに固定する。
+能力の軸(grok でも動かすか / 隔離文脈が要るか / 常時か)は後段の絞り込みに回す。
 
 ### 3.6 未分類の発言
 
 どのスロットにも入らない発言は `unslotted:` として spec に逐語で残す。同種が3回出たら
-スロット追加を提案する。閾値は棚Bの `established` と揃える。
+スロット追加を提案する。
 
 ### 3.7 件数指定の訊き返し
 
@@ -270,8 +328,7 @@ v1 は移送を試みて検査し、通らなければ「grok 面では依存 sk
 
 ## 4. spec と自己レビュー
 
-会話の出力は spec 1枚である。下流(build・e2e・judge)がこれを読む。judge には spec の成功
-条件だけを渡すため、spec の曖昧さはそのまま採点の甘さに変換される。
+会話の出力は spec 1枚である。下流がこれを読む。
 
 brainstorming の自己レビュー4項目(空欄・矛盾・範囲・多義)に、agent 特有の検査を重ねる。
 
@@ -279,92 +336,112 @@ brainstorming の自己レビュー4項目(空欄・矛盾・範囲・多義)に
 2. description に否定条件が書かれているか
 3. `tools` が解決してゼロにならないか
 4. `skills:` を宣言したなら、それが効いていることの検証手段があるか
+5. 成功条件が §5.4 の判定用 hold-out と分離されているか
 
-## 5. e2e と pass^k
+## 5. 検証
 
-1回の定義は、素の1セッションに人間が自然に打つ1発話を投げ、成果物が起動し、目標に到達する
-まで、とする。
+検証は3段に分ける。**発火段は同梱物が測る。完了段と判定段はこちらが測る。**
 
-### 5.1 3段
-
-| 段 | 見るもの | 落ちたら直す場所 |
+| 段 | 何を見るか | 誰が測るか |
 |---|---|---|
-| 発火 | その発話で起動したか | description(スロット2) |
-| 完了 | 目標に到達したか | 本体・停止条件(スロット3) |
-| 判定 | 到達したと第三者が認めるか | 成功条件(スロット6) |
+| 発火 | その発話で起動したか、起動すべきでない発話で黙ったか | `vendor/skill-creator/`(skill)、`agent_probe.py`(agent)、`hook_probe.py`(hook) |
+| 完了 | 目標に到達したか | `judge.py` |
+| 判定 | 到達したと第三者が認めるか | `judge.py`(別ベンダ) |
 
-### 5.2 陽性と陰性
+### 5.1 発火段 ── skill 形
 
-形によって重心が違う。
+同梱物の Description Optimization をそのまま使う。
 
-成果物が agent の場合、owner が名指しし main が配る運用であるため、陽性(名指し)は通って
-当たり前である。情報量は陰性側にある ── 隣接するが該当しない依頼を m 本投げ、配られない
-ことを確認する。この repo の agent 定義4つはすべて description に自発選択の禁止を書いて
-おり(`pdf-to-md` / `work-report` / `xlsx-router` / `researcher`)、陰性条件はそのために
-存在する。
+- 20 本の trigger eval(should-trigger 8〜10、should-not-trigger 8〜10)
+- 陰性は near-miss を要求する。同梱物の SKILL.md が「明らかに無関係な陰性を作るな」と
+  明示している
+- `run_eval.py` は `.claude/commands/` に UUID 付きの一時ファイルを置き、
+  `claude -p --output-format stream-json --include-partial-messages` を投げ、
+  `content_block_start` の時点で `Skill` / `Read` の tool_use を捕まえる。ツール実行の完了を
+  待たない。他のツールが先に立てば `False`
+- `run_loop.py` が eval セットを should_trigger で層化して train / hold-out に分け、
+  description を提案・再評価し、**hold-out スコアで最良を選ぶ**
+- `claude -p` を subprocess で呼ぶため、認証はセッションの Claude Code 認証をそのまま使う。
+  `ANTHROPIC_API_KEY` は不要(`improve_description.py:5-6`)
+- `CLAUDECODE` 環境変数を落として nest する処理が同梱物側に入っている
 
-成果物が skill の場合、陽性は自動発火の試験になる。呼べば動くことを e2e と呼ばない。
+hold-out 分割は、初稿にあった「採点基準そのものを修復ループで編集できる」穴を塞ぐ
+(§11-2)。
 
-陰性の誤発火は「動かない」より高くつくため、どちらの形でも陰性は必須とする。m = 3 を既定と
-し、隣接するが該当しない依頼を3本用意する。3本とも配られない、または発火しないことを要求
-する。1本でも発火したら不合格とし、description の否定条件へ戻す。
+### 5.2 発火段 ── agent 形
 
-### 5.2.1 build 時の到達確認
+同梱物の発火プローブは skill 用であるため、agent 用のプローブを `scripts/agent_probe.py`
+として**追加**する。同梱物のファイルは改変しない。
 
-e2e の前に、成果物が実際に読み込まれていることを1回確認する。
+差分は1点のみ ── 一時定義を `.claude/agents/` に置き、`Agent` tool の `subagent_type` が
+一致するかを見る。`run_loop.py` の分割・反復・hold-out 選択は発火判定の実装に依存しないため、
+無改造で流用する。
+
+agent は owner が名指しし main が配る運用であるため、陽性は通って当たり前である。情報量は
+陰性側にある。この repo の agent 定義4つはすべて description に自発選択の禁止を書いている
+(`pdf-to-md` / `work-report` / `xlsx-router` / `researcher`)。陰性は隣接するが該当しない
+依頼で構成する。
+
+### 5.3 発火段 ── hook 形
+
+先行実装が見つからなかったため、`scripts/hook_probe.py` を自作する。v1 の範囲は、
+`harness/config/surfaces.toml` が当該面で宣言している event を実際に発生させ、hook が
+起動したことと、宣言していない event では起動しないことを1回ずつ確かめるところまでとする。
+hold-out つきの description 最適化は hook には適用しない(hook は description で発火しない)。
+
+### 5.4 完了段と判定段
+
+同梱物は発火率を測るが、目標に到達したかは測らない。ここは自作する。
+
+`judge.py` は grok を使う。生成が Anthropic、判定が xAI で族が違う。**同族 judge が甘いと
+いう主張は third-party の n=1 観測であり(§2.2)、断定はしない。** 別ベンダを選ぶ費用が
+実質ゼロである(両方 subscription 認証)ため、根拠が弱くても採る、という判断である。
+
+判定は `--output-format json --json-schema` で構造化して受ける。契約は:
+
+- 入力は spec の成功条件と transcript のみ。成果物の本体は渡さない
+- 出力は `{"reached": bool, "reason": str, "unmet": [str]}`
+- JSON として解釈できない、拒否した、時間切れになった場合は hole として記録する。
+  成功にも失敗にも数えない
+- 成功条件のうち **1/3 を判定用 hold-out として分離**し、修復ループはこれを見ない。
+  hold-out に触れる修復は禁止する
+
+k は spec に書く値とし、既定 3 とする。**3/3 は「複数観測した」以上のことを証明しない。**
+真の成功率 0.7 の成果物でも 3/3 は約 34% の確率で出る。記録には「k=3 で通った、真の成功率は
+不明」と書く。
+
+### 5.5 build 時の到達確認
+
+検証の前に、成果物が実際に読み込まれていることを1回確認する。
 
 | 面 | 確認 | 失敗の見え方 |
 |---|---|---|
 | Claude Code / `tools` | 起動すること | 解決ゼロなら起動拒否。気づける |
-| Claude Code / `skills:` | 依存 skill の中にしか無い語が transcript に出ること | 落ちても起動する |
+| Claude Code / `skills:` | 依存 skill を読まないと出せない**副作用**が出ること | 落ちても起動する |
 | grok / `--agent <path>` | 成果物にしか無い語が応答に出ること | exit 0 で既定 agent が答える |
 
-いずれも fail-open 側は出力に現れないため、語の出現を明示的に見る。
+`skills:` の確認を語の一致で行わない。初稿は「依存 skill の中にしか無い語」を見るとしていたが、
+根拠に挙げた `pdf-to-md` は agent 本体に `prepare.py` などの語を含むため、`skills:` が落ちても
+その語が出る(§11-6)。skill 側の scripts を実行しないと得られない出力を確認対象とする。
 
-### 5.3 k と judge
+### 5.6 記録と修復
 
-k = 3 を既定とする。棚Bの `established` と同じ閾値を使う。pass^k であるため 3/3 を要求し、
-2/3 は不合格とする。
+`_dev/builds/<date>-<name>/runs.md` に発話・段・判定理由・合否を残す。transcript 本体は
+scratchpad に置き、`runs.md` は判定理由と所在パスのみを持つ。scratchpad の位置は build 開始時に
+決めて `runs.md` の先頭に書く。
 
-k 回は同じ発話の反復にしない。同じ目標の異なる自然な言い回しを3本とする。同一文字列の
-反復は description の頑健性を測らない。
+`reference/builds.md` に1行追加する。日付・成果物名・形・発火合否・完了合否・`dict_used`。
 
-judge は grok とする。生成が Anthropic、判定が xAI で族が違うため、同族 judge の甘さを
-追加費用なしで回避できる(両方 subscription 認証)。判定は
-`--output-format json --json-schema` で構造化して受ける。
-
-judge に渡すのは spec の成功条件と transcript のみとする。成果物の本体は渡さない。本体を
-見せると「よく書けているから通す」が混ざる。
-
-### 5.4 記録
-
-`_dev/builds/<date>-<name>/runs.md` に、1回ごとに発話・段・判定理由・pass/fail・k を残す。
-`_dev/` は protected かつ ignored であるため、記録はコミットされずディスク上に残る。
-transcript 本体はここにも置かず scratchpad に置き、`runs.md` は判定理由と所在パスのみを
-持つ(`CLAUDE.md`: transcripts とランタイム状態をコミットしない)。
-
-蒸留された pattern は `reference/patterns/` に入りコミットされる。記録は状態、pattern は
-source である、という分割をこの2箇所の差で表す。
-
-### 5.5 修復
-
-3/3 に届かなければ、落ちた段からスロットを引き、spec を直す。成果物の本体を直接いじる経路は
-作らない。修復は3周まで。3周して届かなければ止め、落ちた段と回数を添えて owner に返す。
-
-### 5.6 k=3 が証明しないこと
-
-3/3 は「複数観測した」以上のことを証明しない。真の成功率 0.7 の成果物でも 3/3 は約 34% の
-確率で出る。k は spec に書く値とし、既定 3、重要なものは上げる。記録には「3回通った」ではなく
-「k=3 で通った、真の成功率は不明」と書く。
+修復は落ちた段からスロットを引き、spec を直す。成果物の本体を直接いじる経路は作らない。
+修復は3周まで。3周して届かなければ止め、落ちた段と回数を添えて owner に返す。判定用
+hold-out は修復ループの外に置く。
 
 ## 6. 言語
 
-spec と `builds/` は日本語。`SKILL.md`、`reference/`、`scripts/` 内のプロンプトは英語
-(global 規則: model-facing docs は英語)。
+spec と `_dev/builds/` は日本語。`SKILL.md`、`reference/`、`scripts/` 内のプロンプトは英語
+(global 規則: model-facing docs は英語)。同梱物は英語のまま無変更。
 
 ## 7. 宣言
-
-`registry.toml` に1ブロック追加する。
 
 ```toml
 [skills.agent-forge]
@@ -379,13 +456,46 @@ targets = ["claude"]
 ## 8. v1 に入れないもの
 
 - codex 面と opencode 面
-- 棚Bの自動的な `established` 昇格(n の加算は filing back でのみ行う)
-- ベクタ検索。`INDEX.md` と grep で足りる規模(runtime 10〜15件)
-- Obsidian、graph view、Marp、画像。読み手が agent であるため不要
+- 同梱物の改変(§1.2)
+- 棚Bの自動的な `established` 昇格
+- ベクタ検索。`INDEX.md` と grep で足りる規模
 - 成果物を別 harness へ移して動かす機構。対象5系にその実装は存在しない
+- hook への description 最適化(hook は description で発火しない)
 
 ## 9. 名前
 
-`agent-forge` を仮とする。既存 skill(`ai-wiki` / `atelier` / `seats` / `rika-chan` /
-`recall` / `leak-check` / `git-init` / `chatgpt-web` / `pdf-to-md` / `work-report` /
-`xlsx-router`)と description が衝突しないことを、§3.1 の全読で確認してから確定する。
+`agent-forge` を仮とする。既存 skill と description が衝突しないことを §3.1 の読み込みで
+確認してから確定する。
+
+## 10. 先行実装との関係
+
+| | 実装 | この設計での扱い |
+|---|---|---|
+| 設計会話 | `obra/superpowers` 269,388★ | brainstorming をそのまま使う。複製しない |
+| skill 生成と発火評価 | `anthropics/skills` skill-creator 167,089★ | 無変更で同梱する |
+| 生きたドキュメント取得 | `upstash/context7` 60,453★ | 採らない。この repo の対象面は手元にあり、web 取得より現物確認が速い |
+| skill 生成の第三者実装 | `FrancyJGLisboa/agent-skill-creator` 2,179★ | 採らない。一次実装が同じ範囲を埋めている |
+| k 回反復 + 別モデル judge | `SolaceLabs/solace-agent-mesh` 4,955★ | 考え方のみ参照。実装は持ち込まない |
+| agent 生成 | 該当なし | 最大 7★。ベンダは `/agents` ウィザードを一度作って撤去した(CHANGELOG:749) |
+
+**agent 側に相当物が無いのは、agent の実体が frontmatter 6キーと短い本文であり、書く手間が
+無いためである。** 難所は description を効かせることであり、それは skill と同一の機構なので、
+同梱物の最適化ループが発火判定の差し替えだけで流用できる(§5.2)。
+
+## 11. 初稿から直したもの
+
+`/seats` の5席パネル(refuter=opus、assumption / external / backward / coldread=grok、
+2026-08-09、117 findings、hole 0)が指摘し、一次で確認できたもの。
+
+1. **反証条件の向きが逆だった。** 昇格は同じ失敗の3回再発でのみ起きるため、辞書が機能した
+   場合に畳む条件になっていた。使われた回数(`dict_used`)を数える形に変更
+2. **修復ループが採点基準そのものを編集できた。** 判定用 hold-out を分離(§5.4)。発火段は
+   同梱物の train / hold-out 分割が同じ穴を塞ぐ
+3. **本文書が自分の規則を破っていた。** n=1 の third-party 観測を断定形で書いていた(§5.4)
+4. **`stale_after` の定義が矛盾していた。** 絶対日付と書きながら lint で加算していた(§2.1)
+5. **TTL が事実の変化より遅かった。** `verify_locally` を導入し、手元で確かめられる面は
+   TTL 内でもその場で確認する(§2.1)
+6. **`skills:` の到達確認が判別しなかった。** 語の一致から副作用の観測へ変更(§5.5)
+7. **反証条件の分母が監査不能だった。** build 回数がコミットされない `_dev/` にしか無かった。
+   `reference/builds.md` を追加(§1)
+8. **発火評価を自作しようとしていた。** 同梱に置き換え(§5.1)
