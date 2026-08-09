@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 import ledger
 
 HEADER = """# Build ledger
@@ -81,3 +83,67 @@ def test_a_row_with_a_pipe_in_the_artifact_name_is_rejected(tmp_path):
         assert "pipe" in str(error)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_append_rejects_a_newline_in_a_field(tmp_path):
+    with pytest.raises(ValueError, match="newline"):
+        ledger.append(tmp_path / "builds.md", a_build(artifact="pdf\nrouter"))
+
+
+def test_append_rejects_a_pipe_in_a_field_that_is_not_the_artifact(tmp_path):
+    with pytest.raises(ValueError, match="pipe"):
+        ledger.append(tmp_path / "builds.md", a_build(form="agent|skill"))
+
+
+def test_append_rejects_surrounding_whitespace(tmp_path):
+    with pytest.raises(ValueError, match="whitespace"):
+        ledger.append(tmp_path / "builds.md", a_build(artifact="  padded  "))
+
+
+def test_append_creates_missing_parent_directories(tmp_path):
+    path = tmp_path / "nested" / "deeper" / "builds.md"
+    ledger.append(path, a_build())
+    assert len(ledger.read(path)) == 1
+
+
+def test_read_raises_naming_the_line_of_a_row_with_the_wrong_cell_count(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text().replace(" | agent | pass | pass | 1 |",
+                                             " | agent | pass | 1 |"))
+    with pytest.raises(ValueError, match=r"builds\.md:7: expected 6 cells, found 5"):
+        ledger.read(path)
+
+
+def test_read_raises_naming_the_line_of_a_non_integer_dict_used(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build(artifact="first"))
+    ledger.append(path, a_build(artifact="second"))
+    path.write_text(path.read_text().replace("| second | agent | pass | pass | 1 |",
+                                             "| second | agent | pass | pass | yes |"))
+    with pytest.raises(ValueError, match=r"builds\.md:8: dict_used is not a whole number"):
+        ledger.read(path)
+
+
+def test_a_date_cell_that_reads_like_the_header_still_round_trips(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build(date="date"))
+    assert [b.date for b in ledger.read(path)] == ["date"]
+
+
+def test_read_stops_at_the_blank_line_after_the_table(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text() + "\n| legend | meaning |\n|---|---|\n| pass | finished |\n")
+    assert len(ledger.read(path)) == 1
+
+
+def test_a_row_whose_cell_count_is_wrong_is_never_silently_dropped(tmp_path):
+    path = tmp_path / "builds.md"
+    for index in range(6):
+        ledger.append(path, a_build(artifact=f"a{index}", dict_used=0))
+    assert ledger.falsified(ledger.read(path)) is True
+    path.write_text(path.read_text().replace("| a5 | agent | pass | pass | 0 |",
+                                             "| a5 | agent | pass | 0 |"))
+    with pytest.raises(ValueError):
+        ledger.read(path)

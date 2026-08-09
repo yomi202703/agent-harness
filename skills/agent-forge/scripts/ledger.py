@@ -4,6 +4,11 @@ Six columns, one row per build, no utterances and no transcripts — per-run
 records belong in the protected `_dev/` tree. This file exists so the design's
 falsification condition has an auditable denominator: `falsified` is that
 condition, in code, so it cannot be quietly forgotten.
+
+Because that denominator decides whether the dictionary survives, this module
+refuses to guess. `append` rejects any value the table cannot carry, and `read`
+raises on a row it cannot parse rather than skipping it -- a silently dropped
+row changes the count, and the count is the whole point.
 """
 
 from __future__ import annotations
@@ -24,6 +29,10 @@ HEADER = (
 
 MIN_BUILDS_BEFORE_FALSIFIED = 5
 
+# Characters a markdown table row cannot carry: a pipe ends the cell and a
+# newline ends the row, so either one silently rewrites the ledger's shape.
+UNWRITABLE = {"|": "pipe", "\n": "newline", "\r": "carriage return"}
+
 
 @dataclass(frozen=True)
 class Build:
@@ -35,28 +44,56 @@ class Build:
     dict_used: int
 
 
+def _is_separator(line: str) -> bool:
+    return line.startswith("|") and set(line) <= set("|- ")
+
+
+def _parse_row(line: str, where: str) -> Build:
+    cells = [cell.strip() for cell in line.strip("|").split("|")]
+    if len(cells) != len(COLUMNS):
+        raise ValueError(f"{where}: expected {len(COLUMNS)} cells, found {len(cells)}")
+    try:
+        dict_used = int(cells[-1])
+    except ValueError:
+        raise ValueError(f"{where}: dict_used is not a whole number: {cells[-1]!r}") from None
+    return Build(*cells[:-1], dict_used=dict_used)
+
+
 def read(path: Path) -> list[Build]:
+    """Every row of the table, or ValueError naming the line that is wrong.
+
+    The header is found structurally -- everything up to and including the
+    separator row -- rather than by matching the first cell against `date`,
+    so a build whose date column happens to read `date` still round-trips.
+    The table ends at the first blank line, which is where markdown ends it,
+    so prose or a second table below the ledger is out of scope rather than
+    an error.
+    """
     if not path.is_file():
         return []
     builds: list[Build] = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if not line.startswith("|") or set(line) <= set("|- "):
+    in_table = False
+    for number, raw in enumerate(path.read_text().splitlines(), start=1):
+        line = raw.strip()
+        if not in_table:
+            in_table = _is_separator(line)
             continue
-        cells = [cell.strip() for cell in line.strip("|").split("|")]
-        if len(cells) != len(COLUMNS) or cells[0] == COLUMNS[0]:
-            continue
-        builds.append(
-            Build(*cells[:-1], dict_used=int(cells[-1]))
-        )
+        if not line:
+            break
+        builds.append(_parse_row(line, f"{path}:{number}"))
     return builds
 
 
 def append(path: Path, build: Build) -> None:
     for spec in fields(Build):
         value = getattr(build, spec.name)
-        if isinstance(value, str) and "|" in value:
-            raise ValueError(f"{spec.name} contains a pipe: {value!r}")
+        if not isinstance(value, str):
+            continue
+        for char, name in UNWRITABLE.items():
+            if char in value:
+                raise ValueError(f"{spec.name} contains a {name}: {value!r}")
+        if value != value.strip():
+            raise ValueError(f"{spec.name} has surrounding whitespace: {value!r}")
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(HEADER)
@@ -70,6 +107,8 @@ def falsified(builds: list[Build]) -> bool:
 
     Past five builds, if the dictionary never changed a decision, it is
     overhead and the design says to fold it.
+    An empty ledger is not falsification: with no builds there is no evidence
+    either way.
     """
     return len(builds) > MIN_BUILDS_BEFORE_FALSIFIED and all(
         b.dict_used == 0 for b in builds
