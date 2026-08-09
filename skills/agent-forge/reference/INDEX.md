@@ -19,7 +19,7 @@ Oldest verification first. Read the entry before proposing a form.
 | [langgraph.md](runtimes/langgraph.md) | runtimes | 2026-08-09 | current | third-party |
 | [maf-harness.md](runtimes/maf-harness.md) | runtimes | 2026-08-09 | current | third-party |
 | [mastra.md](runtimes/mastra.md) | runtimes | 2026-08-09 | current | third-party |
-| [nooa.md](runtimes/nooa.md) | runtimes | 2026-08-09 | current | local-primary |
+| [nooa.md](runtimes/nooa.md) | runtimes | 2026-08-09 | current | third-party |
 | [openai-agents-sdk.md](runtimes/openai-agents-sdk.md) | runtimes | 2026-08-09 | current | third-party |
 | [openhands.md](runtimes/openhands.md) | runtimes | 2026-08-09 | current | third-party |
-| [pi.md](runtimes/pi.md) | runtimes | 2026-08-09 | current | local-primary |
+| [pi.md](runtimes/pi.md) | runtimes | 2026-08-09 | current | third-party |

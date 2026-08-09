@@ -6,11 +6,11 @@ provenance: third-party
 verify_locally: false
 sources:
   - path: reference/raw/lanes/t5.md
-    lines: "120-200"
+    lines: "42-60"
 ---
 
 ## position
-value: Microsoft's harness layer inside MAF; stable since roughly 2026-07-22
+value: batteries-included single agent; one of MAF's three pillars with Agents and Workflows; stable announced around 2026-07-22
 since: 2026-07-22
-source: raw/lanes/t5.md#L55-L55
+source: raw/lanes/t5.md#L55-L60
 status: current

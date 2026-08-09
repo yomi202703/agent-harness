@@ -10,7 +10,7 @@ sources:
   - path: reference/raw/lanes/t2.md
     lines: "1-347"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-60"
+    lines: "1-72"
 ---
 
 ## skill-scan-paths

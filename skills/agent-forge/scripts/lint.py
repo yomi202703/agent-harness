@@ -1,9 +1,11 @@
 """Health checks over the dictionary.
 
-Six checks, numbered as in the design spec section 2.6. Each one exists to
-catch a way the dictionary can mislead a form decision; none of them judge
-whether an entry is useful. `today` is always a parameter, never `date.today()`
-read inside a check, so a run is reproducible.
+The checks are `schema`, `expired`, `contradiction`, `backlink`, `wide-range`,
+`shared-range`, `source-window`, `orphan-raw`, `stale-exemption`, `invalidated`,
+and `unverified-local`. Each one exists to catch a way the dictionary can
+mislead a form decision; none of them judge whether an entry is useful. `today`
+is always a parameter, never `date.today()` read inside a check, so a run is
+reproducible.
 """
 
 from __future__ import annotations
@@ -23,12 +25,19 @@ SOURCES_REGISTER = "sources.md"
 EXEMPTION_HEADING = "read, nothing distilled"
 
 # A backlink proves its range exists, never that the range says what the fact
-# says. Nothing here reads the text either -- these two are the shapes that
-# unsupported citations took when the dictionary was seeded, and both are
-# cheap. A range wide enough to hold a whole section is a range nobody
-# checked line by line; one range standing behind two different claims is a
-# range that was picked for its file, not its content.
-MAX_RANGE_LINES = 40
+# says. Nothing here reads the text either -- these are the shapes that
+# unsupported citations took when the dictionary was seeded, and all are cheap.
+# A range wide enough to hold a whole section is a range nobody checked line by
+# line; one range standing behind two different claims is a range that was
+# picked for its file, not its content.
+#
+# The cap is twenty because that is roughly the largest range a reader can
+# still check line by line in one screenful. It is a judgement, not a
+# measurement. It was 40 first, which is worth recording: 40 passed every test
+# because the eight seeded defects ran 41 to 81 lines, so the number was only
+# ever loose enough not to fail, and everything from 10 to 40 went by in
+# silence.
+MAX_RANGE_LINES = 20
 SHARED_RANGE_LINES = 5
 
 
@@ -134,24 +143,109 @@ def _check_shared_range(runtimes) -> list[Finding]:
     popups" is the source of three. What is left is the tell: a range too wide
     to have been read, standing behind claims that differ.
     """
-    claims: dict[str, dict[str, str]] = {}
+    claims = []
     for entry in runtimes:
         for fact in entry.facts:
-            claims.setdefault(fact.source, {})[f"{entry.path.name}#{fact.anchor}"] = fact.value
+            match = SOURCE_RE.match(fact.source)
+            if not match:
+                continue
+            claims.append(
+                (
+                    match.group("path"),
+                    int(match.group("start")),
+                    int(match.group("end")),
+                    f"{entry.path.name}#{fact.anchor}",
+                    fact.value,
+                    fact.source,
+                )
+            )
+    claims.sort()
     findings = []
-    for source, by_where in sorted(claims.items()):
-        match = SOURCE_RE.match(source)
-        if not match:
-            continue
-        span = int(match.group("end")) - int(match.group("start")) + 1
-        if span > SHARED_RANGE_LINES and len(set(by_where.values())) > 1:
+    for index, left in enumerate(claims):
+        left_path, left_start, left_end, left_where, left_value, left_source = left
+        for right in claims[index + 1 :]:
+            right_path, right_start, right_end, right_where, right_value, right_source = right
+            if right_path != left_path:
+                break
+            left_span = left_end - left_start + 1
+            right_span = right_end - right_start + 1
+            if left_value == right_value:
+                continue
+            if left_span <= SHARED_RANGE_LINES and right_span <= SHARED_RANGE_LINES:
+                continue
+            if max(left_start, right_start) > min(left_end, right_end):
+                continue
             findings.append(
                 Finding(
                     "shared-range",
-                    source,
-                    "cited for differing values: " + ", ".join(sorted(by_where)),
+                    f"{left_where} <> {right_where}",
+                    f"{left_where} cites {left_source}; "
+                    f"{right_where} cites {right_source}; values differ",
                 )
             )
+    return findings
+
+
+def _check_source_window(runtimes) -> list[Finding]:
+    """An entry's declared window must contain the ranges its facts cite.
+
+    The frontmatter `sources:` window is the widest range in an entry and the
+    only one no other check reads, so it is the one that drifts. It drifted
+    here: narrowing a fact's `source:` line left three entries declaring a
+    window that provably excluded their own only fact, one of them pointing a
+    reader at a repository-metadata table 115 lines from the claim.
+
+    Containment is all this proves. An entry that declares the whole lane
+    passes trivially, which is the honest limit of a check that does not read
+    text.
+    """
+    findings = []
+    for entry in runtimes:
+        declared = entry.meta.get("sources") or []
+        for fact in entry.facts:
+            match = SOURCE_RE.match(fact.source)
+            if not match:
+                continue
+            where = f"{entry.path}#{fact.anchor}"
+            fact_path = match.group("path")
+            start, end = int(match.group("start")), int(match.group("end"))
+            matching = []
+            for source in declared:
+                if not isinstance(source, dict):
+                    continue
+                declared_path = str(source.get("path", ""))
+                if declared_path.startswith("reference/"):
+                    declared_path = declared_path[len("reference/") :]
+                if declared_path == fact_path:
+                    matching.append(str(source.get("lines", "")))
+            if not matching:
+                findings.append(
+                    Finding(
+                        "source-window",
+                        where,
+                        f"cites {fact.source}; path {fact_path} is not declared in sources",
+                    )
+                )
+                continue
+            inside = False
+            for window in matching:
+                window_match = re.fullmatch(r"(?P<start>\d+)-(?P<end>\d+)", window)
+                if not window_match:
+                    continue
+                window_start = int(window_match.group("start"))
+                window_end = int(window_match.group("end"))
+                if window_start <= start and end <= window_end:
+                    inside = True
+                    break
+            if not inside:
+                findings.append(
+                    Finding(
+                        "source-window",
+                        where,
+                        f"cites {fact_path} lines {start}-{end}; outside declared window(s) "
+                        + ", ".join(matching),
+                    )
+                )
     return findings
 
 
@@ -284,6 +378,7 @@ def run(reference_root: Path, today: dt.date) -> list[Finding]:
     findings.extend(_check_contradiction(runtimes))
     findings.extend(_check_backlinks(runtimes, reference_root))
     findings.extend(_check_shared_range(runtimes))
+    findings.extend(_check_source_window(runtimes))
     findings.extend(_check_orphan_raw(known, reference_root))
     findings.extend(_check_invalidated(patterns, known))
     findings.extend(_check_unverified_local(runtimes, today))

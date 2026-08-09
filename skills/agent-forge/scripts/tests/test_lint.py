@@ -59,6 +59,24 @@ def test_a_healthy_dictionary_reports_nothing(tmp_path):
     assert lint.run(build(tmp_path), TODAY) == []
 
 
+def test_lint_docstring_lists_every_check():
+    for check in (
+        "schema",
+        "expired",
+        "contradiction",
+        "backlink",
+        "wide-range",
+        "shared-range",
+        "source-window",
+        "orphan-raw",
+        "stale-exemption",
+        "invalidated",
+        "unverified-local",
+    ):
+        assert f"`{check}`" in lint.__doc__
+    assert "Six checks" not in lint.__doc__
+
+
 def test_check1_flags_an_expired_entry(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("stale_after: 2026-08-23",
                                                    "stale_after: 2026-08-01"))
@@ -290,27 +308,27 @@ def _fact(anchor: str, value: str, source: str) -> str:
     return f"## {anchor}\nvalue: {value}\nsince: 2026-08-07\nsource: {source}\nstatus: current\n"
 
 
-def test_check6_flags_a_range_too_wide_to_have_been_read(tmp_path):
+def test_wide_range_flags_a_range_too_wide_to_have_been_read(tmp_path):
     root = build(
         tmp_path,
-        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L41")),
+        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L21")),
         raw=WIDE_RAW,
     )
     findings = [f for f in lint.run(root, TODAY) if f.check == "wide-range"]
     assert len(findings) == 1
-    assert "41 lines" in findings[0].detail
+    assert "21 lines" in findings[0].detail
 
 
-def test_check6_leaves_a_range_at_the_cap_alone(tmp_path):
+def test_wide_range_leaves_a_range_at_the_cap_alone(tmp_path):
     root = build(
         tmp_path,
-        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L40")),
+        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L20")),
         raw=WIDE_RAW,
     )
     assert [f for f in lint.run(root, TODAY) if f.check == "wide-range"] == []
 
 
-def test_check7_flags_one_wide_range_standing_behind_differing_values(tmp_path):
+def test_shared_range_flags_one_wide_range_standing_behind_differing_values(tmp_path):
     root = build(
         tmp_path,
         runtime=_runtime(
@@ -324,7 +342,7 @@ def test_check7_flags_one_wide_range_standing_behind_differing_values(tmp_path):
     assert "spawn-cap" in findings[0].detail and "depth" in findings[0].detail
 
 
-def test_check7_allows_a_wide_range_shared_by_facts_that_agree(tmp_path):
+def test_shared_range_allows_a_wide_range_shared_by_facts_that_agree(tmp_path):
     root = build(
         tmp_path,
         runtime=_runtime(
@@ -336,7 +354,7 @@ def test_check7_allows_a_wide_range_shared_by_facts_that_agree(tmp_path):
     assert [f for f in lint.run(root, TODAY) if f.check == "shared-range"] == []
 
 
-def test_check7_allows_a_narrow_range_carrying_two_different_facts(tmp_path):
+def test_shared_range_allows_a_narrow_range_carrying_two_different_facts(tmp_path):
     root = build(
         tmp_path,
         runtime=_runtime(
@@ -346,3 +364,75 @@ def test_check7_allows_a_narrow_range_carrying_two_different_facts(tmp_path):
         raw=WIDE_RAW,
     )
     assert [f for f in lint.run(root, TODAY) if f.check == "shared-range"] == []
+
+
+def test_shared_range_flags_overlapping_non_identical_wide_ranges_with_differing_values(
+    tmp_path,
+):
+    first = "raw/lanes/t2.md#L1-L20"
+    second = "raw/lanes/t2.md#L2-L21"
+    root = build(
+        tmp_path,
+        runtime=_runtime(
+            _fact("depth", "3", second),
+            _fact("spawn-cap", "removed", first),
+        ),
+        raw=WIDE_RAW,
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "shared-range"]
+    assert len(findings) == 1
+    assert first in findings[0].detail and second in findings[0].detail
+    assert findings[0].detail.index(first) < findings[0].detail.index(second)
+
+
+def test_source_window_flags_a_fact_outside_its_declared_window(tmp_path):
+    runtime = RUNTIME.replace('lines: "1-4"', 'lines: "2-4"')
+    root = build(tmp_path, runtime=runtime)
+    findings = [
+        f for f in lint.run(root, TODAY)
+        if f.check == "source-window"
+    ]
+    assert len(findings) == 1
+    assert findings[0].where == f"{root / 'runtimes' / 'claude-code.md'}#spawn-cap"
+    assert "1-4" in findings[0].detail and "2-4" in findings[0].detail
+
+
+def test_source_window_allows_a_fact_inside_its_declared_window(tmp_path):
+    assert [
+        f for f in lint.run(build(tmp_path), TODAY)
+        if f.check == "source-window"
+    ] == []
+
+
+def test_source_window_flags_a_fact_whose_path_is_not_declared(tmp_path):
+    runtime = RUNTIME.replace(
+        "source: raw/lanes/t2.md#L1-L4",
+        "source: raw/lanes/other.md#L1-L4",
+    )
+    findings = [
+        f for f in lint.run(build(tmp_path, runtime=runtime), TODAY)
+        if f.check == "source-window"
+    ]
+    assert len(findings) == 1
+    assert "raw/lanes/other.md" in findings[0].detail
+    assert "not declared" in findings[0].detail
+
+
+def test_source_window_allows_a_fact_inside_some_declared_window(tmp_path):
+    runtime = RUNTIME.replace(
+        '    lines: "1-4"',
+        '    lines: "10-20"\n'
+        '  - path: reference/raw/lanes/t2.md\n'
+        '    lines: "1-4"',
+    )
+    assert [
+        f for f in lint.run(build(tmp_path, runtime=runtime), TODAY)
+        if f.check == "source-window"
+    ] == []
+
+
+def test_source_window_ignores_an_unparsable_fact_source(tmp_path):
+    runtime = RUNTIME.replace("raw/lanes/t2.md#L1-L4", "not-a-citation")
+    findings = lint.run(build(tmp_path, runtime=runtime), TODAY)
+    assert [f for f in findings if f.check == "source-window"] == []
+    assert len([f for f in findings if f.check == "backlink"]) == 1

@@ -1,6 +1,6 @@
 ---
 last_verified: 2026-08-09
-stale_after: 2026-11-09
+stale_after: 2026-08-23
 status: current
 provenance: third-party
 verify_locally: false

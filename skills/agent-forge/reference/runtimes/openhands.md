@@ -6,7 +6,7 @@ provenance: third-party
 verify_locally: false
 sources:
   - path: reference/raw/lanes/t5.md
-    lines: "200-260"
+    lines: "83-88"
 ---
 
 ## position

@@ -8,7 +8,7 @@ sources:
   - path: reference/raw/lanes/t2.md
     lines: "1-347"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-60"
+    lines: "1-72"
 ---
 
 ## version
@@ -36,8 +36,8 @@ source: raw/lanes/t2.md#L154-L154
 status: current
 
 ## tools-resolution
-value: fail-closed, refuses to start when the list resolves to zero
-since: 2026-07-01
+value: fail-closed in 2.1.208+, refuses to start when the list resolves to zero
+since: 2026-08-09
 source: raw/lanes/t2.md#L179-L179
 status: current
 
@@ -54,7 +54,7 @@ source: raw/local/2026-08-09-verified.md#L16-L19
 status: current
 
 ## agents-wizard
-value: removed; agents are created by editing files or in natural language
-since: 2026-06-01
+value: removed in 2.1.198; agents are created by editing files or in natural language
+since: 2026-08-09
 source: raw/lanes/t2.md#L192-L192
 status: current

@@ -20,7 +20,7 @@ Briefs are checked in at `reference/lanes/t1.txt` … `t6.txt`.
 
 | file | what |
 |---|---|
-| `local/2026-08-09-verified.md` | primary observations made on this machine, cited by facts whose face is `verify_locally: true` and which no lane carries |
+| `local/2026-08-09-verified.md` | primary observations made on 2026-08-09, on this machine or in a clone read here, cited by facts that no lane carries or that a lane gets wrong |
 
 ## Cloned repositories
 
