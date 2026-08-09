@@ -423,11 +423,14 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     """Return the screen for one run.
 
     The refuted section is fixed-size relative to the panel: every refuted
-    finding prints as a row, and everything else is a count. That is what
-    makes "refuted 3" checkable against the three rows below it -- an earlier
-    draft of this screen printed "refuted 3" above one row, and a summary that
-    miscounts its own body is worse than no summary. The seat table grows one
-    line per seat; the rest of the screen does not.
+    finding prints as a row, and everything else is a count. The header's
+    refuted number and the number of rows below it are the same number by
+    construction -- the body rows are built first and the header uses
+    len(rows). That is what makes "refuted 3" checkable against the three
+    rows below it -- an earlier draft of this screen printed "refuted 3"
+    above one row, and a summary that miscounts its own body is worse than
+    no summary. The seat table grows one line per seat; the rest of the
+    screen does not.
 
     Accuracy is printed in verifiable mode only. In judgment mode there is no
     key, so a precision figure would be a number with nothing behind it, and
@@ -441,8 +444,28 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
         # render is the last thing Task 13 prints; a KeyError here loses a whole
         # paid run after every seat has already returned.
         name = verdict.verdict.split(":", 1)[0]
-        if name in counts:
+        if name in counts and name != "refuted":
             counts[name] += 1
+
+    # Build the refuted body first so the header count is structural: it cannot
+    # disagree with what prints, even if a dead row carries a refuted verdict.
+    refuted_rows = []
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        seat_id = row.get("seat")
+        for index, finding in enumerate(_findings_of(row)):
+            verdict = verdicts.get((seat_id, index))
+            if verdict is None or verdict.verdict != "refuted":
+                continue
+            assertion = (finding or {}).get("assertion") or {}
+            subject = subject_of(assertion) or "?"
+            reason = _refuted_reason(verdict.detail)
+            refuted_rows.append(
+                f"  {seat_id:<12} {assertion.get('type', '?'):<14} "
+                f"{subject:<28} → {reason}")
+    counts["refuted"] = len(refuted_rows)
+
     subjects = set()
     for data in metrics.values():
         subjects |= data["subjects"]
@@ -473,22 +496,10 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
 
     lines.append("")
     lines.append("─ refuted ── 席が偽を主張した。最初にここを読む ──────────")
-    for row in seat_rows:
-        if not row.get("ok"):
-            continue
-        seat_id = row.get("seat")
-        for index, finding in enumerate(_findings_of(row)):
-            verdict = verdicts.get((seat_id, index))
-            if verdict is None or verdict.verdict != "refuted":
-                continue
-            assertion = (finding or {}).get("assertion") or {}
-            subject = subject_of(assertion) or "?"
-            reason = _refuted_reason(verdict.detail)
-            lines.append(
-                f"  {seat_id:<12} {assertion.get('type', '?'):<14} "
-                f"{subject:<28} → {reason}")
-    if counts["refuted"] == 0:
+    if not refuted_rows:
         lines.append("  (none)")
+    else:
+        lines.extend(refuted_rows)
 
     lines.append("")
     lines.append("─ seats ───────────────────────────────────────────────")

@@ -959,3 +959,151 @@ def test_screen_tolerates_unknown_verdict_prefix_like_seat_metrics():
     # Still produces a screen; unknown prefix is not counted as refuted.
     assert "refuted 0" in text
     assert _refuted_rows(text) == ["  (none)"]
+
+
+# --- Task 12 fix round 1: structural refuted count + eight untested guards ---
+
+
+def test_screen_header_refuted_agrees_with_body_when_dead_row_has_verdict():
+    """Header refuted and body rows are the same number by construction.
+
+    A dead row that still carries a refuted verdict must not inflate the header
+    while the body skips it (leaving an empty block under 'refuted 1').
+    """
+    dead = {
+        "seat": "refuter#0",
+        "ok": False,
+        "permission": "read",
+        "payload": {
+            "findings": [
+                {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
+                 "significance": "s", "confidence": 3, "kind": "k"},
+            ]
+        },
+    }
+    live = row("primary#0", [A(type="text_at", path="b.py", line=1, text="y")])
+    verdicts = {
+        ("refuter#0", 0): V("refuted"),
+        ("primary#0", 0): V("held"),
+    }
+    text = _screen([dead, live], verdicts)
+    header = [ln for ln in text.splitlines() if ln.startswith("subjects")][0]
+    assert "refuted 0" in header
+    assert _refuted_rows(text) == ["  (none)"]
+
+
+def test_screen_landed_count_excludes_dead_seats():
+    """A hole is never counted as a seat that ran: seats landed/total."""
+    dead = {
+        "seat": "refuter#0",
+        "ok": False,
+        "permission": "read",
+        "payload": {
+            "findings": [
+                {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
+                 "significance": "s", "confidence": 3, "kind": "k"},
+            ]
+        },
+    }
+    live = row("primary#0", [A(type="text_at", path="b.py", line=1, text="y")])
+    text = _screen([dead, live], {("primary#0", 0): V("held")})
+    header = text.splitlines()[0]
+    assert "seats 1/2" in header
+    assert "seats 2/2" not in header
+
+
+def test_screen_refuted_reason_only_detail_prints_the_reason():
+    """command_result contains-mismatch carries reason, no actual."""
+    rows = [row("execute#0", [
+        A(type="command_result", argv=["pytest", "-q"], expect_exit=0,
+          expect_contains="ok"),
+    ])]
+    verdicts = {("execute#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"exit": 0, "stream": "stdout", "bytes": 12,
+                "reason": "expected text not in stream"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    body = "\n".join(_refuted_rows(text))
+    assert "expected text not in stream" in body
+
+
+def test_screen_empty_string_actual_falls_back_to_reason():
+    """actual == '' must not swallow a real reason (blank source line)."""
+    rows = [row("repro#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("repro#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"actual": "", "reason": "text not on line"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    rows_out = _refuted_rows(text)
+    assert len(rows_out) == 1
+    assert "text not on line" in rows_out[0]
+    # Not an empty arrow: the reason side must hold something.
+    assert not rows_out[0].rstrip().endswith("→")
+
+
+def test_screen_refuted_row_collapses_cr_with_leading_spaces_on_continuation():
+    """Lone \\r plus two-space continuation must not become a second body row."""
+    rows = [row("repro#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("repro#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"reason": "text not on line",
+                "actual": "progress 10%\r  progress 90%"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    rows_out = _refuted_rows(text)
+    assert len(rows_out) == 1
+    assert "\r" not in rows_out[0]
+
+
+def test_screen_cost_says_no_seat_was_instrumented_when_absent():
+    """Absent cost is not a measured zero."""
+    rows = [row("refuter#0", []), row("primary#0", [])]
+    text = _screen(rows, {})
+    cost_line = [ln for ln in text.splitlines() if "cost" in ln][0]
+    assert "cost: no seat was instrumented" in cost_line
+    assert "$0.00" not in cost_line
+
+
+def test_screen_input_tokens_says_not_instrumented_when_absent():
+    """Absent tokens is not a measurement of 0k with cliff no."""
+    rows = [row("refuter#0", []), row("primary#0", [])]
+    text = _screen(rows, {})
+    assert "input_tokens: not instrumented" in text
+    assert "0k" not in text
+    assert "cliff no" not in text
+
+
+def test_screen_bool_cost_is_treated_as_absent():
+    """True is an int subclass; must not sum as cost 1.0."""
+    rows = [row("refuter#0", [])]
+    rows[0]["cost_usd"] = True
+    text = _screen(rows, {})
+    cost_line = [ln for ln in text.splitlines() if "cost" in ln][0]
+    assert "cost: no seat was instrumented" in cost_line
+    assert "$1.00" not in cost_line
+    assert "$1" not in cost_line
+
+
+def test_screen_bool_input_tokens_is_treated_as_absent():
+    """True is an int subclass; must not read as 1 input token."""
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": True, "cached_input_tokens": None,
+                         "output_tokens": 10}
+    text = _screen(rows, {})
+    assert "input_tokens: not instrumented" in text
+    assert "0k" not in text  # and not 0k from True→1 either as "0k"
+    # Must not print a measured cliff line from a bool.
+    assert "cliff no" not in text
+    assert "cliff unknown" not in text
+
+
+def test_screen_cliff_at_exact_threshold_is_unknown():
+    """Exactly CLIFF_TOKENS is not proven under the cliff."""
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": ledger.CLIFF_TOKENS,
+                         "cached_input_tokens": None, "output_tokens": 10}
+    text = _screen(rows, {})
+    assert "cliff unknown" in text
+    assert "cliff no" not in text
