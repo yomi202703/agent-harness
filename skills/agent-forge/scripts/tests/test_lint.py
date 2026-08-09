@@ -146,6 +146,13 @@ def test_a_malformed_entry_is_reported_and_does_not_crash_the_run(tmp_path):
     assert len(findings) == 1
 
 
+def test_a_malformed_entry_is_kept_from_the_checks_that_cannot_read_it(tmp_path):
+    root = build(tmp_path, runtime=RUNTIME.replace("stale_after: 2026-08-23\n", ""))
+    findings = lint.run(root, TODAY)
+    assert checks(findings) == ["schema"]
+    assert len(findings) == 1
+
+
 def test_main_returns_one_when_there_are_findings(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("stale_after: 2026-08-23",
                                                    "stale_after: 2026-08-01"))
