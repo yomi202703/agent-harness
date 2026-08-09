@@ -94,9 +94,18 @@ def test_check3_flags_a_line_range_past_the_end_of_the_file(tmp_path):
     assert "backlink" in checks(lint.run(root, TODAY))
 
 
-def test_check3_flags_a_start_line_past_the_end_of_the_file(tmp_path):
+def test_check3_flags_a_backwards_line_range(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("#L1-L4", "#L99-L4"))
-    assert "backlink" in checks(lint.run(root, TODAY))
+    findings = lint.run(root, TODAY)
+    assert "backlink" in checks(findings)
+    assert any("runs backwards" in f.detail for f in findings)
+
+
+def test_check3_flags_a_line_number_below_one(tmp_path):
+    root = build(tmp_path, runtime=RUNTIME.replace("#L1-L4", "#L0-L4"))
+    findings = lint.run(root, TODAY)
+    assert "backlink" in checks(findings)
+    assert any("before the file" in f.detail for f in findings)
 
 
 def test_check4_flags_raw_nothing_cites(tmp_path):
