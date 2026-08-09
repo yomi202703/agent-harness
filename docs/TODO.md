@@ -1,5 +1,7 @@
 # Active
 
+- P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-001).
+- P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-001).
 - P1: Record the model on each seat's result file, not just the runtime (`skills/seats/scripts/dispatch.py` writes `runtime`, `cost_usd` and `session_id` and no model) (d-ah-20260806-010).
 - P2: Strip the provenance out of `skills/leak-check/SKILL.md`'s body: 13 date literals, and lines 121 and 142 carrying changed-from narratives of the shape `skills/rika-chan/reference/skill-shape.md` forbids in a runtime doc.
 - P2: Decide whether a measured zero can be drawn so it does not read as missing data, or record that it cannot (d-ah-20260803-010; ledger line `house-an-empty-track-reads-as-data` at `harness/global/reference/visual-design.md:542-551`).
