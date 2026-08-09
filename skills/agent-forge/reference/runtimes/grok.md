@@ -6,9 +6,13 @@ provenance: local-primary
 verify_locally: true
 sources:
   - path: reference/raw/lanes/t1.md
-    lines: "240-300"
+    lines: "243-245"
+  - path: reference/raw/lanes/t1.md
+    lines: "295-300"
   - path: reference/raw/lanes/t2.md
-    lines: "10-50"
+    lines: "10-14"
+  - path: reference/raw/lanes/t2.md
+    lines: "44-50"
   - path: reference/raw/local/2026-08-09-verified.md
     lines: "27-61"
 ---

@@ -253,21 +253,27 @@ def _check_source_window(runtimes, reference_root: Path) -> list[Finding]:
 
 
 def _check_window_width(runtimes, reference_root: Path) -> list[Finding]:
-    """A declared window that spans a whole long file says nothing about the entry.
+    """The windows declared for a path must be narrow enough to be a pointer.
 
-    "Whole" means it leaves out less than a screenful, not that it matches the
-    file exactly -- a window of 2-551 over 552 lines names everything a window
-    of 1-552 does, and testing for the exact form would make shaving a line off
-    each end the cheapest way to pass.
+    Containment alone is vacuous, and so is any test for the whole file: a
+    window of 1-531 over 552 lines omits 21 and names everything 1-552 names,
+    and two windows of 1-276 and 277-552 each look modest while covering the
+    file between them. So the measure is the union of an entry's windows for a
+    path, and the allowance is MAX_RANGE_LINES for each fact that actually
+    cites that path -- one screenful of context per fact. No new constant, and
+    it scales with the entry instead of with the file.
 
-    The exemption is for short files. A raw file of four lines is entirely
-    described by "1-4", and calling that vacuous would be a rule fitted to the
-    lanes rather than a rule about windows. Both bounds are MAX_RANGE_LINES,
-    already justified above, rather than new numbers chosen to make this tree
-    pass.
+    A path declared and never cited gets an allowance of zero, which is the
+    right answer: an entry should not name a source it does not use.
     """
     findings = []
     for entry in runtimes:
+        cited: dict[str, int] = {}
+        for fact in entry.facts:
+            match = SOURCE_RE.match(fact.source)
+            if match:
+                cited[match.group("path")] = cited.get(match.group("path"), 0) + 1
+        spans: dict[str, list[tuple[int, int]]] = {}
         for source in entry.meta.get("sources") or []:
             if not isinstance(source, dict):
                 continue
@@ -275,26 +281,38 @@ def _check_window_width(runtimes, reference_root: Path) -> list[Finding]:
             if declared_path.startswith("reference/"):
                 declared_path = declared_path[len("reference/") :]
             window = re.fullmatch(r"(?P<start>\d+)-(?P<end>\d+)", str(source.get("lines", "")))
+            if not window:
+                continue
+            spans.setdefault(declared_path, []).append(
+                (int(window.group("start")), int(window.group("end")))
+            )
+        for declared_path, windows in sorted(spans.items()):
             target = reference_root / declared_path
-            if not window or not target.is_file():
+            if not target.is_file():
                 continue
             length = len(target.read_text(encoding="utf-8").splitlines())
-            start, end = int(window.group("start")), int(window.group("end"))
-            if end > length:
+            over = [w for w in windows if w[1] > length]
+            if over:
                 findings.append(
                     Finding(
                         "source-window",
                         str(entry.path),
-                        f"declares {declared_path} {start}-{end}; the file has {length} lines",
+                        f"declares {declared_path} "
+                        + ", ".join(f"{a}-{b}" for a, b in sorted(over))
+                        + f"; the file has {length} lines",
                     )
                 )
-            elif (start - 1) + (length - end) <= MAX_RANGE_LINES < length:
+                continue
+            covered = len({line for a, b in windows for line in range(a, b + 1)})
+            allowance = MAX_RANGE_LINES * cited.get(declared_path, 0)
+            if covered > allowance:
                 findings.append(
                     Finding(
                         "source-window",
                         str(entry.path),
-                        f"declares {declared_path} {start}-{end} of {length} lines, "
-                        f"leaving out fewer than {MAX_RANGE_LINES}; that narrows nothing",
+                        f"declares {covered} lines of {declared_path} for "
+                        f"{cited.get(declared_path, 0)} fact(s); the allowance is "
+                        f"{allowance}",
                     )
                 )
     return findings

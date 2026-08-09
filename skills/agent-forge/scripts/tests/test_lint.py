@@ -407,11 +407,12 @@ def test_source_window_flags_a_fact_whose_path_is_not_declared(tmp_path):
     )
     findings = [
         f for f in lint.run(build(tmp_path, runtime=runtime), TODAY)
-        if f.check == "source-window"
+        if f.check == "source-window" and "not declared" in f.detail
     ]
     assert len(findings) == 1
     assert "raw/lanes/other.md" in findings[0].detail
-    assert "not declared" in findings[0].detail
+    # The redirected fact also leaves t2.md declared and uncited, which the
+    # allowance rule reports separately; this test is about containment only.
 
 
 def test_source_window_allows_a_fact_inside_some_declared_window(tmp_path):
@@ -436,20 +437,14 @@ def test_source_window_allows_a_fact_inside_some_declared_window(tmp_path):
 def test_source_window_ignores_an_unparsable_fact_source(tmp_path):
     runtime = RUNTIME.replace("raw/lanes/t2.md#L1-L4", "not-a-citation")
     findings = lint.run(build(tmp_path, runtime=runtime), TODAY)
-    assert [f for f in findings if f.check == "source-window"] == []
+    # Containment says nothing about a source it cannot parse; backlink does.
+    # The allowance rule still speaks, because an unparsable source leaves the
+    # declared path with no fact citing it.
+    assert [
+        f for f in findings
+        if f.check == "source-window" and "allowance" not in f.detail
+    ] == []
     assert len([f for f in findings if f.check == "backlink"]) == 1
-
-
-def test_source_window_flags_a_window_that_covers_a_whole_long_file(tmp_path):
-    root = build(
-        tmp_path,
-        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-60"),
-        raw=WIDE_RAW,
-    )
-    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
-    assert len(findings) == 1
-    assert "narrows nothing" in findings[0].detail
-
 
 
 def test_source_window_flags_a_declared_window_past_the_end_of_the_file(tmp_path):
@@ -467,43 +462,67 @@ def _raw(n: int) -> str:
     return "".join(f"line {i}\n" for i in range(1, n + 1))
 
 
-def test_source_window_leaves_a_whole_file_of_exactly_the_cap_alone(tmp_path):
-    """The short-file exemption, pinned at MAX_RANGE_LINES rather than near it."""
+def _raw(n: int) -> str:
+    return "".join(f"line {i}\n" for i in range(1, n + 1))
+
+
+def test_window_allowance_permits_exactly_one_screenful_per_fact(tmp_path):
     root = build(
         tmp_path,
         runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-20"),
-        raw=_raw(20),
+        raw=_raw(60),
     )
     assert [f for f in lint.run(root, TODAY) if f.check == "source-window"] == []
 
 
-def test_source_window_flags_a_whole_file_one_line_over_the_cap(tmp_path):
+def test_window_allowance_flags_one_line_over(tmp_path):
     root = build(
         tmp_path,
         runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-21"),
-        raw=_raw(21),
-    )
-    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
-    assert len(findings) == 1
-    assert "narrows nothing" in findings[0].detail
-
-
-def test_source_window_flags_a_window_that_shaves_a_line_off_each_end(tmp_path):
-    """1-552 and 2-551 name the same thing; only testing the exact form invites the shave."""
-    root = build(
-        tmp_path,
-        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L5-L9"), lines="2-59"),
         raw=_raw(60),
     )
     findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
     assert len(findings) == 1
-    assert "narrows nothing" in findings[0].detail
+    assert "the allowance is 20" in findings[0].detail
 
 
-def test_source_window_allows_a_window_that_leaves_out_more_than_a_screenful(tmp_path):
+def test_window_allowance_scales_with_the_facts_citing_the_path(tmp_path):
+    """Two facts buy two screenfuls, so a 40-line window that failed at one fact passes."""
     root = build(
         tmp_path,
-        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L5-L9"), lines="2-38"),
+        runtime=_runtime(
+            _fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"),
+            _fact("depth", "3", "raw/lanes/t2.md#L30-L34"),
+            lines="1-40",
+        ),
         raw=_raw(60),
     )
     assert [f for f in lint.run(root, TODAY) if f.check == "source-window"] == []
+
+
+def test_window_allowance_measures_the_union_not_each_window(tmp_path):
+    """Splitting one wide window into two modest ones must not buy extra room."""
+    runtime = _runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-15")
+    runtime = runtime.replace(
+        '    lines: "1-15"',
+        '    lines: "1-15"\n  - path: reference/raw/lanes/t2.md\n    lines: "20-30"',
+    )
+    root = build(tmp_path, runtime=runtime, raw=_raw(60))
+    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
+    assert len(findings) == 1
+    assert "declares 26 lines" in findings[0].detail
+
+
+def test_window_allowance_flags_a_path_declared_and_never_cited(tmp_path):
+    runtime = RUNTIME.replace(
+        '    lines: "1-4"',
+        '    lines: "1-4"\n  - path: reference/raw/lanes/unused.md\n    lines: "1-4"',
+    )
+    root = build(tmp_path, runtime=runtime)
+    (root / "raw" / "lanes" / "unused.md").write_text("a\nb\nc\nd\n", encoding="utf-8")
+    findings = [
+        f for f in lint.run(root, TODAY)
+        if f.check == "source-window" and "unused.md" in f.detail
+    ]
+    assert len(findings) == 1
+    assert "the allowance is 0" in findings[0].detail

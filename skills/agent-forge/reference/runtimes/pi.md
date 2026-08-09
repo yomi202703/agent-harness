@@ -17,6 +17,12 @@ since: 2026-08-09
 source: raw/local/2026-08-09-verified.md#L64-L68
 status: current
 
+## built-in-tools-scope
+value: t5:18 lists grep, find and ls as also built in; unchecked, not refuted
+since: 2026-08-09
+source: raw/local/2026-08-09-verified.md#L83-L89
+status: current
+
 ## subagents
 value: none; the philosophy lists sub-agents as deliberately omitted
 since: 2026-08-09
