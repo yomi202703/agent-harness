@@ -34,9 +34,17 @@ after install and expect every target `ok-link` with no surface drift.
 
 Keep each installed skill as a flat directory package with one root
 `SKILL.md`. Do not symlink an individual `SKILL.md`, and do not add nested
-`SKILL.md` files inside an installed package. Keep system, plugin-cache, and
-third-party skills outside this repository unless ownership is explicitly
-adopted.
+`SKILL.md` files inside an installed package. One exception, and only one: a
+package's own top-level `vendor/` may hold third-party trees copied in
+unmodified, each keeping its own `SKILL.md`. The Claude runtime discovers
+`skills/*/SKILL.md` one level deep and not recursively, so a vendored tree
+never becomes an undeclared installed skill there (d-ah-20260809-001); the
+`~/.agents` surface has not been measured, so a skill carrying `vendor/` is
+declared `targets = ["claude"]` until it is. A vendored tree is redistributed,
+not adopted: it stays byte-identical to its upstream commit, and its source,
+commit and licence go in the package's `NOTICE.md`. Keep system,
+plugin-cache, and other third-party skills outside this repository unless
+ownership is explicitly adopted.
 
 Run `python3 -m unittest discover -s tests` after changing `skillctl`, the
 registry, or `skills/leak-check/leak_scan.sh`. Run
