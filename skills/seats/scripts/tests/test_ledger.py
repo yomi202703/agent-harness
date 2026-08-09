@@ -399,3 +399,110 @@ def test_pair_metrics_panel_instances_are_a_legitimate_pair():
     assert p["shared"] == 2
     assert p["co_failure"] == 0.5
     assert p["jaccard"] == 1.0
+
+
+# --- Task 10 fix: partial overlap and only-refuted co-failure ---
+
+
+def test_co_failure_partial_overlap_uses_shared_not_union_denominator():
+    """A. Partial overlap separates shared-denominator from all-subjects.
+
+    refuter#0 looks at a,b,c (refuted on c); primary#0 looks at c,d,e
+    (refuted on c). shared=1, union=5. Correct co_failure is 1.0; an
+    all-subjects denominator would print 0.2 and invert the reading.
+    """
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter#0", [
+            A(type="text_at", path="a.py", line=1, text="x"),
+            A(type="text_at", path="b.py", line=1, text="x"),
+            A(type="text_at", path="c.py", line=1, text="x"),
+        ]),
+        row("primary#0", [
+            A(type="text_at", path="c.py", line=1, text="y"),
+            A(type="text_at", path="d.py", line=1, text="y"),
+            A(type="text_at", path="e.py", line=1, text="y"),
+        ]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#0", 1): V("held"),
+        ("refuter#0", 2): V("refuted"),
+        ("primary#0", 0): V("refuted"),
+        ("primary#0", 1): V("held"),
+        ("primary#0", 2): V("held"),
+    }
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    p = ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
+    # Intersection is {c.py} only — not the five-subject union.
+    assert p["shared"] == 1
+    assert p["shared"] != 5
+    assert p["co_failure"] == 1.0
+
+
+def test_only_refuted_counts_as_co_failure():
+    """B. interpretive / malformed / unverifiable are not co-failures.
+
+    Two seats share one subject. When one side is not refuted, co_failure
+    is 0.0 (they did not fail together). Both refuted is 1.0 for contrast.
+    held is already covered elsewhere; this pins the other three families.
+    """
+    seats = {s.id: s for s in catalog.load()}
+
+    def pair_for(other_verdict):
+        rows = [
+            row("refuter#0", [
+                A(type="text_at", path="shared.py", line=1, text="x"),
+            ]),
+            row("primary#0", [
+                A(type="text_at", path="shared.py", line=1, text="y"),
+            ]),
+        ]
+        verdicts = {
+            ("refuter#0", 0): V("refuted"),
+            ("primary#0", 0): V(other_verdict),
+        }
+        m = ledger.seat_metrics(rows, verdicts, seats)
+        return ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
+
+    for non_refuted in ("interpretive", "malformed:bad_type",
+                        "unverifiable:verifier_error"):
+        p = pair_for(non_refuted)
+        assert p["shared"] == 1
+        assert p["co_failure"] == 0.0, non_refuted
+
+    p = pair_for("refuted")
+    assert p["shared"] == 1
+    assert p["co_failure"] == 1.0
+
+
+def test_jaccard_of_partially_overlapping_seat_pair():
+    """C. Jaccard on the real subject sets of the partial-overlap pair in A.
+
+    Closes the gap between 'jaccard works on sets' and 'jaccard works on seats'.
+    """
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter#0", [
+            A(type="text_at", path="a.py", line=1, text="x"),
+            A(type="text_at", path="b.py", line=1, text="x"),
+            A(type="text_at", path="c.py", line=1, text="x"),
+        ]),
+        row("primary#0", [
+            A(type="text_at", path="c.py", line=1, text="y"),
+            A(type="text_at", path="d.py", line=1, text="y"),
+            A(type="text_at", path="e.py", line=1, text="y"),
+        ]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#0", 1): V("held"),
+        ("refuter#0", 2): V("refuted"),
+        ("primary#0", 0): V("refuted"),
+        ("primary#0", 1): V("held"),
+        ("primary#0", 2): V("held"),
+    }
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    p = ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
+    # |{c}| / |{a,b,c,d,e}| = 1/5
+    assert p["jaccard"] == 1 / 5
