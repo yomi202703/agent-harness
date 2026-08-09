@@ -10,7 +10,7 @@ sources:
 ---
 
 ## position
-value: code-as-action lineage; not evaluated here
+value: CodeAct lineage; the default agent implements code-as-action
 since: 2024-02-01
-source: raw/lanes/t5.md#L200-L260
+source: raw/lanes/t5.md#L85-L86
 status: current

@@ -272,3 +272,77 @@ def test_lint_reads_its_dictionary_where_the_locale_is_not_utf8(tmp_path):
     )
     assert elsewhere.returncode == 0, elsewhere.stderr
     assert elsewhere.stdout.strip() == "0", elsewhere.stdout
+
+
+WIDE_RAW = "".join(f"l{i}\n" for i in range(1, 61))
+
+
+def _runtime(*facts: str, lines: str = "1-60") -> str:
+    head = (
+        "---\nlast_verified: 2026-08-09\nstale_after: 2026-08-23\nstatus: current\n"
+        "provenance: local-primary\nverify_locally: true\nsources:\n"
+        f"  - path: reference/raw/lanes/t2.md\n    lines: \"{lines}\"\n---\n\n"
+    )
+    return head + "\n".join(facts)
+
+
+def _fact(anchor: str, value: str, source: str) -> str:
+    return f"## {anchor}\nvalue: {value}\nsince: 2026-08-07\nsource: {source}\nstatus: current\n"
+
+
+def test_check6_flags_a_range_too_wide_to_have_been_read(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L41")),
+        raw=WIDE_RAW,
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "wide-range"]
+    assert len(findings) == 1
+    assert "41 lines" in findings[0].detail
+
+
+def test_check6_leaves_a_range_at_the_cap_alone(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L40")),
+        raw=WIDE_RAW,
+    )
+    assert [f for f in lint.run(root, TODAY) if f.check == "wide-range"] == []
+
+
+def test_check7_flags_one_wide_range_standing_behind_differing_values(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(
+            _fact("spawn-cap", "removed", "raw/lanes/t2.md#L1-L20"),
+            _fact("depth", "3", "raw/lanes/t2.md#L1-L20"),
+        ),
+        raw=WIDE_RAW,
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "shared-range"]
+    assert len(findings) == 1
+    assert "spawn-cap" in findings[0].detail and "depth" in findings[0].detail
+
+
+def test_check7_allows_a_wide_range_shared_by_facts_that_agree(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(
+            _fact("spawn-cap", "not investigated", "raw/lanes/t2.md#L1-L20"),
+            _fact("depth", "not investigated", "raw/lanes/t2.md#L1-L20"),
+        ),
+        raw=WIDE_RAW,
+    )
+    assert [f for f in lint.run(root, TODAY) if f.check == "shared-range"] == []
+
+
+def test_check7_allows_a_narrow_range_carrying_two_different_facts(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(
+            _fact("subagents", "none", "raw/lanes/t2.md#L1-L5"),
+            _fact("permissions", "no popups", "raw/lanes/t2.md#L1-L5"),
+        ),
+        raw=WIDE_RAW,
+    )
+    assert [f for f in lint.run(root, TODAY) if f.check == "shared-range"] == []

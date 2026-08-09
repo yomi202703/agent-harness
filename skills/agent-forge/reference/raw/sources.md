@@ -29,7 +29,7 @@ Read first-hand on 2026-08-09, outside this repository.
 | repository | commit or state | what was read |
 |---|---|---|
 | `earendil-works/pi` | pushed 2026-08-08, MIT | `packages/agent/src/harness/tools/index.ts` exports exactly four tool factories |
-| `NVIDIA-NeMo/labs-OO-Agents` | pushed 2026-08-07, NOASSERTION | package layout only |
+| `NVIDIA-NeMo/labs-OO-Agents` | pushed 2026-08-07, Apache 2.0 by LICENSE body (API reports NOASSERTION) | package layout only |
 | `anthropics/skills` | `f17010c9bb483898c1d9c9f42dde2b3a98889434` | `skills/skill-creator/` in full |
 
 ## Fetched documents

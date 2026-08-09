@@ -10,7 +10,7 @@ sources:
 ---
 
 ## position
-value: multi-agent convenience layer, metered API
+value: not investigated; t5 excluded orchestration frameworks
 since: 2026-08-09
-source: raw/lanes/t5.md#L1-L20
+source: raw/lanes/t5.md#L3-L3
 status: current

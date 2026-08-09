@@ -12,5 +12,5 @@ sources:
 ## billing
 value: OAuth path is subscription; the announced separation is still paused
 since: 2026-06-15
-source: raw/lanes/t2.md#L20-L60
+source: raw/lanes/t2.md#L121-L121
 status: current

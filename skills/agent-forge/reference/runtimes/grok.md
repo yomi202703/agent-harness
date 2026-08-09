@@ -7,8 +7,10 @@ verify_locally: true
 sources:
   - path: reference/raw/lanes/t1.md
     lines: "1-559"
+  - path: reference/raw/lanes/t2.md
+    lines: "1-347"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-56"
+    lines: "1-60"
 ---
 
 ## skill-scan-paths
@@ -26,13 +28,13 @@ status: current
 ## claude-agents-compat
 value: none; the compat.claude agents cell gates CLAUDE*.md, not .claude/agents/
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L37-L45
+source: raw/local/2026-08-09-verified.md#L41-L49
 status: current
 
 ## agent-flag-failure
 value: --agent <path> exits 0 and the default agent answers when the path misses
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L31-L33
+source: raw/local/2026-08-09-verified.md#L35-L37
 status: current
 
 ## subagent-depth
@@ -44,13 +46,13 @@ status: current
 ## skills-frontmatter
 value: documented but absent
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L53-L56
+source: raw/local/2026-08-09-verified.md#L57-L60
 status: current
 
 ## output-formats
 value: plain, json, streaming-json, streaming-messages-json
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L28-L29
+source: raw/local/2026-08-09-verified.md#L32-L33
 status: current
 
 ## parallel-cap

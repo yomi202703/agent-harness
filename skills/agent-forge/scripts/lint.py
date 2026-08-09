@@ -22,6 +22,15 @@ LOCAL_MAX_AGE = dt.timedelta(days=7)
 SOURCES_REGISTER = "sources.md"
 EXEMPTION_HEADING = "read, nothing distilled"
 
+# A backlink proves its range exists, never that the range says what the fact
+# says. Nothing here reads the text either -- these two are the shapes that
+# unsupported citations took when the dictionary was seeded, and both are
+# cheap. A range wide enough to hold a whole section is a range nobody
+# checked line by line; one range standing behind two different claims is a
+# range that was picked for its file, not its content.
+MAX_RANGE_LINES = 40
+SHARED_RANGE_LINES = 5
+
 
 @dataclass(frozen=True)
 class Finding:
@@ -104,6 +113,45 @@ def _check_backlinks(runtimes, reference_root: Path) -> list[Finding]:
                 findings.append(
                     Finding("backlink", where, f"line {end} past end of file ({length} lines)")
                 )
+            elif end - start + 1 > MAX_RANGE_LINES:
+                findings.append(
+                    Finding(
+                        "wide-range",
+                        where,
+                        f"cites {end - start + 1} lines; over {MAX_RANGE_LINES} nobody checked it",
+                    )
+                )
+    return findings
+
+
+def _check_shared_range(runtimes) -> list[Finding]:
+    """One range standing behind two different values supports neither.
+
+    Two exemptions, both earned. Entries may share a range when they say the
+    same thing: several runtimes citing one scope-exclusion line is a real
+    shared fact. And a range short enough to read at a glance can honestly
+    carry two facts -- one line listing "No MCP / No sub-agents / No permission
+    popups" is the source of three. What is left is the tell: a range too wide
+    to have been read, standing behind claims that differ.
+    """
+    claims: dict[str, dict[str, str]] = {}
+    for entry in runtimes:
+        for fact in entry.facts:
+            claims.setdefault(fact.source, {})[f"{entry.path.name}#{fact.anchor}"] = fact.value
+    findings = []
+    for source, by_where in sorted(claims.items()):
+        match = SOURCE_RE.match(source)
+        if not match:
+            continue
+        span = int(match.group("end")) - int(match.group("start")) + 1
+        if span > SHARED_RANGE_LINES and len(set(by_where.values())) > 1:
+            findings.append(
+                Finding(
+                    "shared-range",
+                    source,
+                    "cited for differing values: " + ", ".join(sorted(by_where)),
+                )
+            )
     return findings
 
 
@@ -235,6 +283,7 @@ def run(reference_root: Path, today: dt.date) -> list[Finding]:
     findings.extend(_check_expired(runtimes, today))
     findings.extend(_check_contradiction(runtimes))
     findings.extend(_check_backlinks(runtimes, reference_root))
+    findings.extend(_check_shared_range(runtimes))
     findings.extend(_check_orphan_raw(known, reference_root))
     findings.extend(_check_invalidated(patterns, known))
     findings.extend(_check_unverified_local(runtimes, today))

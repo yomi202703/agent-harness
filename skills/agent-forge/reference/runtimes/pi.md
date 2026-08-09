@@ -10,19 +10,19 @@ sources:
 ---
 
 ## built-in-tools
-value: four - bash, edit, read, write
+value: four - read, write, edit, bash
 since: 2026-08-08
-source: raw/lanes/t5.md#L1-L60
+source: raw/lanes/t5.md#L17-L17
 status: current
 
 ## subagents
-value: none in the harness; one example extension outside it
+value: none; the philosophy lists sub-agents as deliberately omitted
 since: 2026-08-08
-source: raw/lanes/t5.md#L1-L60
+source: raw/lanes/t5.md#L30-L30
 status: current
 
 ## permissions
-value: none; runs with the permissions of the launching user
+value: no permission popups; the philosophy lists them as deliberately omitted
 since: 2026-08-08
-source: raw/lanes/t5.md#L1-L60
+source: raw/lanes/t5.md#L30-L30
 status: current

@@ -10,13 +10,13 @@ sources:
 ---
 
 ## license
-value: NOASSERTION; not a license this repository can depend on
+value: Apache 2.0 by LICENSE body; the GitHub API reports NOASSERTION
 since: 2026-08-07
-source: raw/lanes/t5.md#L60-L120
+source: raw/lanes/t5.md#L260-L260
 status: current
 
 ## maturity
-value: research software; the README carries an OS-level sandbox warning
+value: research software; the README says the containment boundary is OS-level isolation
 since: 2026-07-24
-source: raw/lanes/t5.md#L60-L120
+source: raw/lanes/t5.md#L77-L77
 status: current

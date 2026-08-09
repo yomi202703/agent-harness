@@ -12,5 +12,5 @@ sources:
 ## position
 value: Microsoft's harness layer inside MAF; stable since roughly 2026-07-22
 since: 2026-07-22
-source: raw/lanes/t5.md#L120-L200
+source: raw/lanes/t5.md#L55-L55
 status: current

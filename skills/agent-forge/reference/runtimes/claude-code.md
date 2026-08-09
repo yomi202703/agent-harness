@@ -8,7 +8,7 @@ sources:
   - path: reference/raw/lanes/t2.md
     lines: "1-347"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-56"
+    lines: "1-60"
 ---
 
 ## version
@@ -44,13 +44,13 @@ status: current
 ## skills-preload
 value: fail-open, starts without the skill when the field does not resolve
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L19-L21
+source: raw/local/2026-08-09-verified.md#L21-L25
 status: current
 
 ## agent-dispatch-tool
 value: Agent, input keys description/prompt/subagent_type
 since: 2026-08-09
-source: raw/local/2026-08-09-verified.md#L16-L17
+source: raw/local/2026-08-09-verified.md#L16-L19
 status: current
 
 ## agents-wizard
