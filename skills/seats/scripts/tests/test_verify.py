@@ -2265,3 +2265,68 @@ def test_rg_path_operands_attached_and_empty_spellings():
     ]:
         ops = verify._rg_path_operands(argv)
         assert ops == expected, (argv, ops, expected)
+
+
+# --- Wave 14: git_rev raw bytes (non-UTF-8 dirty content) -------------------
+
+
+def _write_bytes(root, name, data):
+    path = os.path.join(str(root), name)
+    os.makedirs(os.path.dirname(path) or str(root), exist_ok=True)
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return path
+
+
+def test_git_rev_dirty_non_utf8_text_returns_dirty_not_raise(tmp_path):
+    # Ordinary filename, latin-1 content: git does not treat it as binary
+    # (no NUL in first 8000 bytes), so `git diff HEAD` emits raw worktree
+    # bytes. text=True used to raise UnicodeDecodeError here.
+    _init_repo(tmp_path)
+    _commit_file(tmp_path, "a.txt", "hello\n", "a")
+    _write_bytes(tmp_path, "a.txt", b"caf\xe9 latin1\n")
+    verify.git_rev.cache_clear()
+    rev = verify.git_rev(str(tmp_path))
+    assert rev.startswith("dirty:")
+    parts = rev.split(":")
+    assert len(parts) == 3
+    assert len(parts[2]) == 12
+
+
+def test_run_verification_survives_dirty_non_utf8_worktree(tmp_path):
+    # git_rev is called outside the per-assertion try; a decode crash would
+    # take the whole panel. Pin that rows come back instead.
+    _init_repo(tmp_path)
+    _commit_file(tmp_path, "a.txt", "hello\n", "a")
+    _write_bytes(tmp_path, "a.txt", b"caf\xe9 latin1\n")
+    verify.git_rev.cache_clear()
+    rev = verify.git_rev(str(tmp_path))
+    rows = [_row("refuter", [
+        a(type="text_at", path="a.txt", line=1, text="hello")])]
+    out = verify.run_verification(
+        rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev=rev))
+    assert ("refuter", 0) in out
+    assert out[("refuter", 0)].verdict  # any verdict; panel survived
+
+
+def test_git_rev_distinguishes_bytes_that_replace_would_flatten(tmp_path):
+    # Fidelity half: b"caf\xe9\n" and b"caf\xff\n" both become the same
+    # replacement under encode/decode with errors="replace", so the old
+    # text=True + .encode("utf-8", "replace") path hashed them equal.
+    # Raw-byte hashing must keep them distinct.
+    a_root = tmp_path / "a"
+    b_root = tmp_path / "b"
+    a_root.mkdir()
+    b_root.mkdir()
+    _init_repo(a_root)
+    _init_repo(b_root)
+    _commit_file(a_root, "a.txt", "hello\n", "a")
+    _commit_file(b_root, "a.txt", "hello\n", "a")
+    _write_bytes(a_root, "a.txt", b"caf\xe9\n")
+    _write_bytes(b_root, "a.txt", b"caf\xff\n")
+    verify.git_rev.cache_clear()
+    fa = verify.git_rev(str(a_root))
+    fb = verify.git_rev(str(b_root))
+    assert fa.startswith("dirty:")
+    assert fb.startswith("dirty:")
+    assert fa != fb

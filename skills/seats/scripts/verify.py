@@ -111,6 +111,13 @@ def git_rev(root):
     kill would never fire between two dirty states. 'unknown' when root is not
     a repository at all -- a perfectly ordinary case for a scratch tree.
 
+    The fingerprint is over raw subprocess bytes, not decoded text. Decoding
+    would raise UnicodeDecodeError on ordinary non-UTF-8 file content (git
+    emits worktree bytes from `diff HEAD` without treating latin-1 text as
+    binary), and a lossy re-encode with errors='replace' would let two
+    different trees fingerprint the same. Only the short HEAD token is
+    decoded (ascii), because the return string needs it for display.
+
     The fingerprint does not catch an edit to the contents of a file that was
     already untracked. Such a file appears as `??` in porcelain before and
     after and never appears in `git diff HEAD`, so its content change is
@@ -127,31 +134,32 @@ def git_rev(root):
     try:
         head = subprocess.run(
             ["git", "-C", root, "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
         if head.returncode != 0:
             return "unknown"
         status = subprocess.run(
             ["git", "-C", root, "status", "--porcelain"],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
         if status.returncode != 0:
             return "unknown"
+        short = head.stdout.strip().decode("ascii", "replace")
         if status.stdout.strip():
             diff = subprocess.run(
                 ["git", "-C", root, "diff", "HEAD"],
-                capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+                capture_output=True, timeout=10, env=FIXED_ENV,
             )
             if diff.returncode != 0:
                 return "unknown"
             h = hashlib.sha256()
-            h.update(head.stdout.encode("utf-8", "replace"))
+            h.update(head.stdout)
             h.update(b"\0")
-            h.update(status.stdout.encode("utf-8", "replace"))
+            h.update(status.stdout)
             h.update(b"\0")
-            h.update(diff.stdout.encode("utf-8", "replace"))
-            return f"dirty:{head.stdout.strip()}:{h.hexdigest()[:12]}"
-        return head.stdout.strip()
+            h.update(diff.stdout)
+            return f"dirty:{short}:{h.hexdigest()[:12]}"
+        return short
     except (OSError, subprocess.SubprocessError):
         return "unknown"
 
