@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+import worker
 from worker import (WorkerResult, build_command, extract_payload, run_worker,
                     validate_object_list)
 
@@ -685,4 +686,58 @@ def test_r9_failure_error_names_the_resume_count():
     assert "2" in result.error
     assert "model did not produce structured output" in result.error
     assert "Cancelled" in result.error
+
+
+def test_usage_from_envelope_reads_the_measured_grok_shape():
+    # reference/grok-json.md, first measurement, verbatim key names.
+    env = {"usage": {"input_tokens": 14434, "cache_read_input_tokens": 5248,
+                     "output_tokens": 47, "reasoning_tokens": 37,
+                     "total_tokens": 19729}}
+    assert worker._usage_from_envelope(env) == {
+        "input_tokens": 14434, "cached_input_tokens": 5248, "output_tokens": 47,
+    }
+
+
+def test_usage_from_envelope_reads_the_measured_opus_shape():
+    # reference/opus-json.md: cache_creation_input_tokens has no grok twin and
+    # is deliberately not summed into cached_input_tokens.
+    env = {"usage": {"input_tokens": 900, "cache_creation_input_tokens": 12,
+                     "cache_read_input_tokens": 400, "output_tokens": 30}}
+    assert worker._usage_from_envelope(env) == {
+        "input_tokens": 900, "cached_input_tokens": 400, "output_tokens": 30,
+    }
+
+
+def test_usage_from_envelope_absent_is_none_not_zero():
+    assert worker._usage_from_envelope({}) is None
+    assert worker._usage_from_envelope(None) is None
+    assert worker._usage_from_envelope({"usage": {}}) is None
+
+
+def test_usage_from_envelope_rejects_bool_and_non_int():
+    env = {"usage": {"input_tokens": True, "output_tokens": "47"}}
+    assert worker._usage_from_envelope(env) is None
+
+
+def test_usage_from_envelope_keeps_partial_counts():
+    env = {"usage": {"input_tokens": 100}}
+    assert worker._usage_from_envelope(env) == {
+        "input_tokens": 100, "cached_input_tokens": None, "output_tokens": None,
+    }
+
+
+def test_add_tokens_sums_across_invocations_treating_none_as_unknown():
+    a = {"input_tokens": 10, "cached_input_tokens": None, "output_tokens": 1}
+    b = {"input_tokens": 5, "cached_input_tokens": 2, "output_tokens": None}
+    assert worker._add_tokens(a, b) == {
+        "input_tokens": 15, "cached_input_tokens": 2, "output_tokens": 1,
+    }
+    assert worker._add_tokens(None, b) == b
+    assert worker._add_tokens(a, None) == a
+    assert worker._add_tokens(None, None) is None
+
+
+def test_worker_result_carries_tokens_default_none():
+    res = worker.WorkerResult(True, {"findings": []}, None, "seats:x")
+    assert res.tokens is None
 

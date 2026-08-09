@@ -62,6 +62,13 @@ class WorkerResult:
     # otherwise has no record of which session it would resume after the
     # process exits.
     session_id: "str | None" = None
+    # Normalised token counts, summed over every invocation this call made,
+    # under the same rule cost_usd already follows: None is an absent
+    # instrument, not zero. Three keys, not the envelope verbatim, because the
+    # three CLIs spell usage differently and nothing downstream should learn
+    # three spellings. Cumulative across turns, which is why it cannot answer
+    # "did one request cross 200k" -- see _usage_from_envelope.
+    tokens: "dict | None" = None
 
 
 def _validate_schema(schema):
@@ -299,6 +306,71 @@ def _cost_from_envelope(envelope):
     return None
 
 
+# The three usage spellings measured in reference/{grok,opus,codex}-json.md,
+# mapped onto one vocabulary. cache_creation_input_tokens (opus only) has no
+# twin in the other two and is deliberately dropped rather than folded into
+# cached_input_tokens: summing unlike things to make a column line up is how a
+# ledger starts lying.
+_USAGE_KEYS = {
+    "input_tokens": ("input_tokens",),
+    "cached_input_tokens": ("cache_read_input_tokens", "cached_input_tokens"),
+    "output_tokens": ("output_tokens",),
+}
+
+
+def _int_or_none(value):
+    """Return value as int, or None. bool is not an int here (True is not 1)."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value
+
+
+def _usage_from_envelope(envelope):
+    """Return normalised token counts for one invocation, or None.
+
+    None means the envelope carried no usable usage block at all -- the same
+    distinction _cost_from_envelope draws, for the same reason: rendering an
+    absent instrument as a real value is a failure this harness has already
+    been bitten by.
+
+    These counts are CUMULATIVE ACROSS TURNS, measured: reference/grok-json.md
+    records total_tokens 199797 for a seven-turn run and states it is a sum,
+    not a single request. The grok-4.5 price cliff is per request, so this
+    number cannot say which request crossed it. It supports only the one-sided
+    test: every turn's prompt is at most the cumulative input, so cumulative
+    input under 200k proves no request crossed. Above it, the honest answer is
+    unknown. Do not add a cliff:yes path here later.
+    """
+    if not isinstance(envelope, dict):
+        return None
+    usage = envelope.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    out = {}
+    for name, sources in _USAGE_KEYS.items():
+        value = None
+        for key in sources:
+            value = _int_or_none(usage.get(key))
+            if value is not None:
+                break
+        out[name] = value
+    if all(v is None for v in out.values()):
+        return None
+    return out
+
+
+def _add_tokens(running, one):
+    """Sum two token dicts where None means unknown rather than zero."""
+    if one is None:
+        return running
+    if running is None:
+        return dict(one)
+    return {
+        name: _add_cost(running.get(name), one.get(name))
+        for name in _USAGE_KEYS
+    }
+
+
 def _add_cost(running, one):
     """Sum two costs where None means unknown rather than zero."""
     if one is None:
@@ -412,14 +484,16 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
     # Cost is read from the same stdout _evaluate_run classifies, rather than
     # threaded through its return, so its contract stays four values. A failed
     # invocation still cost money, so it is summed whatever the verdict.
-    cost = _cost_from_envelope(_parse_envelope(stdout))
+    envelope = _parse_envelope(stdout)
+    cost = _cost_from_envelope(envelope)
+    tokens = _usage_from_envelope(envelope)
     invocations = 1
 
     ok, payload, error, session_id = _evaluate_run(code, stdout, stderr, schema)
     if ok:
         return WorkerResult(True, payload, None, label, resumes=0,
                             cost_usd=cost, invocations=invocations,
-                            session_id=session_id)
+                            session_id=session_id, tokens=tokens)
 
     # Resume continues the same session; it is not a silent retry of the work.
     resumes = 0
@@ -434,9 +508,11 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
             return WorkerResult(
                 False, None, f"{type(exc).__name__}: {exc}", label,
                 resumes=resumes, cost_usd=cost, invocations=invocations,
-                session_id=session_id,
+                session_id=session_id, tokens=tokens,
             )
-        cost = _add_cost(cost, _cost_from_envelope(_parse_envelope(stdout)))
+        resumed_env = _parse_envelope(stdout)
+        cost = _add_cost(cost, _cost_from_envelope(resumed_env))
+        tokens = _add_tokens(tokens, _usage_from_envelope(resumed_env))
         invocations += 1
         ok, payload, error, session_id = _evaluate_run(
             code, stdout, stderr, schema,
@@ -444,10 +520,10 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
         if ok:
             return WorkerResult(True, payload, None, label, resumes=resumes,
                                 cost_usd=cost, invocations=invocations,
-                                session_id=session_id)
+                                session_id=session_id, tokens=tokens)
 
     if resumes > 0 and error:
         error = f"{error} (resumes={resumes})"
     return WorkerResult(False, payload, error, label, resumes=resumes,
                         cost_usd=cost, invocations=invocations,
-                        session_id=session_id)
+                        session_id=session_id, tokens=tokens)
