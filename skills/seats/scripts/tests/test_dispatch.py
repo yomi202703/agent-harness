@@ -1,11 +1,14 @@
 import dataclasses
+import hashlib
 import json
 import os
+import subprocess
 
 import pytest
 
 import catalog
 import dispatch
+import verify
 import worker
 
 SEATS = {s.id: s for s in catalog.load(catalog.DEFAULT_PATH)}
@@ -1039,18 +1042,6 @@ def test_baseline_entry_does_not_consult_the_catalogue():
     assert entry.withhold == ()
 
 
-def test_baseline_is_excluded_from_seat_metrics_and_caps():
-    # Context §5: baseline row id is baseline#0 after dispatch.run, not
-    # the bare catalogue spelling "baseline".
-    rows = [{"seat": "refuter#0", "ok": True, "runtime": "opus",
-             "payload": {"findings": []}},
-            {"seat": "baseline#0", "ok": True, "runtime": "grok",
-             "payload": {"findings": []}}]
-    seat_rows, baseline_row = dispatch.split_baseline(rows)
-    assert [r["seat"] for r in seat_rows] == ["refuter#0"]
-    assert baseline_row["seat"] == "baseline#0"
-
-
 def test_split_baseline_returns_none_when_there_was_no_baseline():
     rows = [{"seat": "refuter#0", "ok": True, "payload": {"findings": []}}]
     seat_rows, baseline_row = dispatch.split_baseline(rows)
@@ -1059,13 +1050,14 @@ def test_split_baseline_returns_none_when_there_was_no_baseline():
 
 def test_ledger_file_records_the_answer_key_hash(tmp_path):
     key = tmp_path / "key.json"
-    key.write_text(json.dumps(
-        [{"type": "text_at", "path": "a.py", "line": 1, "text": "target"}]),
-        encoding="utf-8")
+    raw = json.dumps(
+        [{"type": "text_at", "path": "a.py", "line": 1, "text": "target"}])
+    key.write_text(raw, encoding="utf-8")
+    expected = hashlib.sha256(raw.encode("utf-8")).hexdigest()
     out = dispatch.build_ledger(
         run_id="r1", mode="verifiable", seat_rows=[], verdicts={},
         seats={}, holes=(), answer_key=str(key), baseline_row=None)
-    assert len(out["answer_key_sha256"]) == 64
+    assert out["answer_key_sha256"] == expected
     assert out["mode"] == "verifiable"
 
 
@@ -1143,3 +1135,549 @@ def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
     assert "target.py" in row
     assert "MAX_INSPECT = 12" in row
     assert "(none)" not in row
+
+
+# --- Task 13 fix round: main composition coverage -------------------------
+
+
+def _git_tree(path):
+    """Make path a bare git worktree (for writing-seat cwd / --cwd)."""
+    path.mkdir(parents=True, exist_ok=True)
+    subprocess.run(
+        ["git", "init"], cwd=str(path), check=True, capture_output=True,
+    )
+    return path
+
+
+def _ok_row(seat_id, runtime="grok", permission="read", findings=None,
+            path="x.json"):
+    return {
+        "seat": seat_id,
+        "runtime": runtime,
+        "permission": permission,
+        "ok": True,
+        "error": None,
+        "payload": {"findings": findings if findings is not None else []},
+        "path": path,
+        "written": True,
+    }
+
+
+def _dead_row(seat_id, runtime="grok", permission="read", path="x.json"):
+    return {
+        "seat": seat_id,
+        "runtime": runtime,
+        "permission": permission,
+        "ok": False,
+        "error": "exit 1: boom",
+        "payload": None,
+        "path": path,
+        "written": True,
+    }
+
+
+def _parse_subjects_header(screen):
+    """Parse the four header integers; not a substring match (Task 12)."""
+    header = next(ln for ln in screen.splitlines() if ln.startswith("subjects"))
+    # "subjects N distinct | refuted A  interpretive B  malformed C  unverifiable D"
+    after = header.split("|", 1)[1]
+    parts = after.split()
+    # parts: refuted, A, interpretive, B, malformed, C, unverifiable, D
+    return {
+        "refuted": int(parts[1]),
+        "interpretive": int(parts[3]),
+        "malformed": int(parts[5]),
+        "unverifiable": int(parts[7]),
+    }
+
+
+def _parse_seats_nm(screen):
+    """Parse seats N/M from the run header as two integers."""
+    line = next(ln for ln in screen.splitlines() if ln.startswith("run "))
+    token = line.split("seats ", 1)[1].split()[0]
+    n_s, m_s = token.split("/")
+    return int(n_s), int(m_s)
+
+
+def test_main_keys_cwd_by_seat_by_instance_id(tmp_path, monkeypatch):
+    """main builds cwd_by_seat with instance ids, not catalogue ids.
+
+    Kills: keying by seat.id (bake-off collapses) and f\"{seat.id}#{index+1}\"
+    (off-by-one).
+    """
+    tree = _git_tree(tmp_path / "tree")
+    wt0 = _git_tree(tmp_path / "wt-implement-0")
+    wt1 = _git_tree(tmp_path / "wt-implement-1")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "implement", "brief": "b0", "cwd": str(wt0)},
+        {"seat": "implement", "brief": "b1", "cwd": str(wt1)},
+        {"seat": "refuter", "brief": "inspect"},
+    ]), encoding="utf-8")
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        return [
+            _ok_row("implement#0", permission="write",
+                    path=str(dest / "00-implement.json")),
+            _ok_row("implement#1", permission="write",
+                    path=str(dest / "01-implement.json")),
+            _ok_row("refuter#2", runtime="opus",
+                    path=str(dest / "02-refuter.json")),
+        ]
+
+    captured = {}
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        captured["root_for"] = root_for
+        captured["sandboxed"] = sandboxed
+        return {}
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 0
+    root_for = captured["root_for"]
+    assert root_for("implement#0") == str(wt0)
+    assert root_for("implement#1") == str(wt1)
+    assert root_for("implement#0") != root_for("implement#1")
+
+
+def test_main_inspection_seat_falls_back_to_run_root(tmp_path, monkeypatch):
+    """Inspection seats have no cwd entry; root_for returns the run root."""
+    tree = _git_tree(tmp_path / "tree")
+    wt0 = _git_tree(tmp_path / "wt-implement-0")
+    wt1 = _git_tree(tmp_path / "wt-implement-1")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "implement", "brief": "b0", "cwd": str(wt0)},
+        {"seat": "implement", "brief": "b1", "cwd": str(wt1)},
+        {"seat": "refuter", "brief": "inspect"},
+    ]), encoding="utf-8")
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        return [
+            _ok_row("implement#0", permission="write"),
+            _ok_row("implement#1", permission="write"),
+            _ok_row("refuter#2", runtime="opus"),
+        ]
+
+    captured = {}
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        captured["root_for"] = root_for
+        return {}
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 0
+    run_root = os.path.abspath(str(tree))
+    assert captured["root_for"]("refuter#2") == run_root
+    # Catalogue-id lookup must not accidentally resolve a writing seat's cwd.
+    assert captured["root_for"]("refuter") == run_root
+
+
+def test_main_header_counts_panel_verdicts_only(tmp_path, monkeypatch, capsys):
+    """Header integers come from the panel, not the baseline.
+
+    Kills: return dict(verdicts); filter by catalogue id; hand render
+    all_verdicts while metrics keep panel_verdicts.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row(
+                "refuter#0", runtime="opus",
+                findings=[
+                    {"assertion": None, "significance": "s0",
+                     "confidence": 3, "kind": "k"},
+                    {"assertion": None, "significance": "s1",
+                     "confidence": 3, "kind": "k"},
+                ],
+            )]
+        return [_ok_row(
+            "baseline#0",
+            findings=[
+                {"assertion": None, "significance": "b0",
+                 "confidence": 3, "kind": "k"},
+                {"assertion": None, "significance": "b1",
+                 "confidence": 3, "kind": "k"},
+                {"assertion": None, "significance": "b2",
+                 "confidence": 3, "kind": "k"},
+            ],
+        )]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("refuter#0", 1): verify.Verdict(
+                verdict="interpretive", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 0): verify.Verdict(
+                verdict="interpretive", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 1): verify.Verdict(
+                verdict="malformed:x", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 2): verify.Verdict(
+                verdict="unverifiable:y", root="/r", checked_at_rev="abc"),
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline),
+    ])
+    assert code == 0
+    screen = capsys.readouterr().out
+    counts = _parse_subjects_header(screen)
+    assert counts["refuted"] == 0
+    assert counts["interpretive"] == 1
+    assert counts["malformed"] == 0
+    assert counts["unverifiable"] == 0
+
+
+def test_main_dead_baseline_is_a_hole_and_run_not_green(
+        tmp_path, monkeypatch, capsys):
+    """A dead baseline is a hole; main returns 1; seats N/M is panel-only.
+
+    Kills: computing dead over seat_rows (baseline hole disappears, exit 0).
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row("refuter#0", runtime="opus")]
+        return [_dead_row("baseline#0")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification",
+        lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline),
+    ])
+    assert code == 1
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert "baseline#0" in record["holes"]
+    screen = capsys.readouterr().out
+    n, m = _parse_seats_nm(screen)
+    assert m == 1  # panel only; baseline is not a panel seat
+    assert n == 1  # the one panel seat landed
+
+
+def test_main_ledger_records_baseline_instance_id(tmp_path, monkeypatch):
+    """record['baseline'] is the instance id, or None when no --baseline.
+
+    Kills: \"baseline\": None always.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row("refuter#0", runtime="opus")]
+        return [_ok_row("baseline#0")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification",
+        lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert record["baseline"] == "baseline#0"
+
+    dest2 = tmp_path / "dest2"
+    calls["n"] = 0
+
+    def fake_run_panel_only(seat_briefs, dest_dir, runner_for=None):
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run_panel_only)
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest2), "--cwd", str(tree),
+    ])
+    assert code == 0
+    record2 = json.loads((dest2 / "ledger.json").read_text(encoding="utf-8"))
+    assert record2["baseline"] is None
+
+
+def test_main_baseline_verdicts_hold_only_baseline_keys(
+        tmp_path, monkeypatch):
+    """baseline_verdicts keys are the baseline's; none appear in verdicts.
+
+    Kills: if sid != baseline_id (inverted filter).
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row(
+                "refuter#0", runtime="opus",
+                findings=[{
+                    "assertion": None, "significance": "s",
+                    "confidence": 3, "kind": "k",
+                }],
+            )]
+        return [_ok_row(
+            "baseline#0",
+            findings=[{
+                "assertion": None, "significance": "b",
+                "confidence": 3, "kind": "k",
+            }],
+        )]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 0): verify.Verdict(
+                verdict="interpretive", root="/r", checked_at_rev="abc"),
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert set(record["baseline_verdicts"]) == {"baseline#0|0"}
+    assert "baseline#0|0" not in record["verdicts"]
+    assert "refuter#0|0" in record["verdicts"]
+    assert "refuter#0|0" not in record["baseline_verdicts"]
+
+
+def test_split_baseline_matches_base_id_not_prefix():
+    """A seat id like baseline_check#0 stays in seat_rows.
+
+    Kills: startswith(\"baseline\").
+    """
+    rows = [
+        _ok_row("baseline_check#0", runtime="opus"),
+        _ok_row("baseline#0"),
+        _ok_row("refuter#0", runtime="opus"),
+    ]
+    seat_rows, baseline_row = dispatch.split_baseline(rows)
+    assert [r["seat"] for r in seat_rows] == [
+        "baseline_check#0", "refuter#0",
+    ]
+    assert baseline_row["seat"] == "baseline#0"
+
+
+def test_main_no_sandbox_flag_is_not_inverted(tmp_path, monkeypatch):
+    """Without --no-sandbox, sandboxed=True; with it, False.
+
+    Kills: sandboxed=args.no_sandbox (fails open).
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    captured = []
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        captured.append(sandboxed)
+        return {}
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 0
+    assert captured == [True]
+
+    dest2 = tmp_path / "dest2"
+    captured.clear()
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest2), "--cwd", str(tree),
+        "--no-sandbox",
+    ])
+    assert code == 0
+    assert captured == [False]
+
+
+def test_baseline_entry_refuses_a_non_string_brief():
+    """baseline_entry type-checks the brief at construction.
+
+    Kills: if False: (the TypeError guard disabled).
+    """
+    with pytest.raises(TypeError):
+        dispatch.baseline_entry(123)
+    with pytest.raises(TypeError):
+        dispatch.baseline_entry(None)
+    with pytest.raises(TypeError):
+        dispatch.baseline_entry(["not", "a", "string"])
+
+
+def test_main_answer_key_digest_is_taken_before_run(tmp_path, monkeypatch):
+    """Digest is frozen before workers return; a rewrite mid-run is ignored.
+
+    The attack the digest exists for: rewrite the key after results are
+    visible. main must still record the original digest.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    key = tmp_path / "key.json"
+    original = json.dumps([
+        {"type": "text_at", "path": "a.py", "line": 1, "text": "original"},
+    ])
+    key.write_text(original, encoding="utf-8")
+    expected = hashlib.sha256(original.encode("utf-8")).hexdigest()
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        # Attack: rewrite the key once "workers" have finished.
+        key.write_text(json.dumps([
+            {"type": "text_at", "path": "b.py", "line": 1, "text": "rewritten"},
+        ]), encoding="utf-8")
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification",
+        lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--answer-key", str(key),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert record["answer_key_sha256"] == expected
+    # And not the rewritten file's digest.
+    rewritten = key.read_bytes()
+    assert record["answer_key_sha256"] != hashlib.sha256(rewritten).hexdigest()
+
+
+def test_split_baseline_excludes_baseline_from_seat_rows():
+    """split_baseline returns panel rows and the baseline row separately.
+
+    Renamed from test_baseline_is_excluded_from_seat_metrics_and_caps: that
+    name claimed seat_metrics/caps coverage this unit test never had.
+    """
+    # Context §5: baseline row id is baseline#0 after dispatch.run, not
+    # the bare catalogue spelling "baseline".
+    rows = [{"seat": "refuter#0", "ok": True, "runtime": "opus",
+             "payload": {"findings": []}},
+            {"seat": "baseline#0", "ok": True, "runtime": "grok",
+             "payload": {"findings": []}}]
+    seat_rows, baseline_row = dispatch.split_baseline(rows)
+    assert [r["seat"] for r in seat_rows] == ["refuter#0"]
+    assert baseline_row["seat"] == "baseline#0"
+
+
+def test_main_answer_key_sets_verifiable_mode_and_accuracy(
+        tmp_path, monkeypatch):
+    """main with --answer-key: mode verifiable and accuracy is a number map."""
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps([
+        {"type": "text_at", "path": "a.py", "line": 1, "text": "target"},
+    ]), encoding="utf-8")
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification",
+        lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--answer-key", str(key),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert record["mode"] == "verifiable"
+    # accuracy is present (not the judgment-mode None). Nested rates may be
+    # 0.0 or None when a denominator is zero -- that is still a measured
+    # instrument, not an absent one.
+    assert record["accuracy"] is not None
+    assert isinstance(record["accuracy"], dict)
+    assert isinstance(record["accuracy"]["carried"], int)
+    assert isinstance(record["accuracy"]["key_total"], int)
+    assert record["accuracy"]["key_total"] == 1
+    assert "recall" in record["accuracy"]
+    assert "precision" in record["accuracy"]
+    # recall has a non-zero denominator (key_total); it is a number.
+    assert record["accuracy"]["recall"] is not None
+    assert isinstance(record["accuracy"]["recall"], float)

@@ -608,21 +608,29 @@ def _panel_verdicts(verdicts, seat_rows):
 
 
 def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
-                 answer_key, baseline_row, pairs=None, metrics=None):
+                 answer_key, baseline_row, pairs=None, metrics=None,
+                 key_subjects=None, answer_key_sha256=None):
     """Assemble the full ledger record. Every value here is arithmetic.
 
     The answer key's digest is recorded because a key that can be edited after
-    the results are read is not a key. It is taken at dispatch time, not here,
-    when this is called on a real run.
+    the results are read is not a key. On a real run the digest is taken at
+    dispatch time -- before any worker returns -- and handed in via
+    ``key_subjects`` and ``answer_key_sha256``. Passing ``answer_key`` alone
+    still loads the file here so unit tests of this function stay simple;
+    ``main`` must not use that path.
     """
     metrics = metrics if metrics is not None else ledger.seat_metrics(
         seat_rows, verdicts, seats)
     pairs = pairs if pairs is not None else ledger.pair_metrics(
         seat_rows, verdicts, metrics)
-    key_subjects, digest = (set(), None)
-    if answer_key:
-        key_subjects, digest = ledger.load_answer_key(answer_key)
-    acc = (ledger.accuracy(seat_rows, verdicts, key_subjects)
+    if key_subjects is not None or answer_key_sha256 is not None:
+        subjects = set() if key_subjects is None else key_subjects
+        digest = answer_key_sha256
+    elif answer_key:
+        subjects, digest = ledger.load_answer_key(answer_key)
+    else:
+        subjects, digest = set(), None
+    acc = (ledger.accuracy(seat_rows, verdicts, subjects)
            if mode == "verifiable" else None)
     return {
         "run": run_id,
@@ -728,6 +736,17 @@ def main(argv=None):
             seat_briefs.append((seat, row["brief"], cwd))
         else:
             seat_briefs.append((seat, row["brief"]))
+    # Digest the answer key before any worker returns. A key that can be
+    # edited once results are visible attests to nothing for the whole run.
+    if args.answer_key:
+        try:
+            key_subjects, answer_key_digest = ledger.load_answer_key(
+                args.answer_key)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"answer-key error: {exc}", file=sys.stderr)
+            return 1
+    else:
+        key_subjects, answer_key_digest = set(), None
     rows = run(seat_briefs, args.dest)
 
     if args.baseline:
@@ -767,11 +786,14 @@ def main(argv=None):
     mode = mode_for(args.answer_key)
     metrics = ledger.seat_metrics(seat_rows, panel_verdicts, seats_by_id)
     pairs = ledger.pair_metrics(seat_rows, panel_verdicts, metrics)
+    # Pass the pre-run digest; do not hand answer_key so build_ledger cannot
+    # reload a file that may have been rewritten after workers returned.
     record = build_ledger(
         run_id=os.path.basename(os.path.normpath(args.dest)), mode=mode,
         seat_rows=seat_rows, verdicts=panel_verdicts, seats=seats_by_id,
-        holes=dead, answer_key=args.answer_key, baseline_row=baseline_row,
+        holes=dead, answer_key=None, baseline_row=baseline_row,
         pairs=pairs, metrics=metrics,
+        key_subjects=key_subjects, answer_key_sha256=answer_key_digest,
     )
     # Keep the baseline's verdicts in the ledger under a separate key so the
     # comparison is auditable without polluting the panel's verdict map.
