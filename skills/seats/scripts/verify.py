@@ -122,13 +122,20 @@ def resolve_in_root(root, rel):
 
     realpath on both sides, so a symlink pointing out of the tree is caught
     too. A seat that names ../../.ssh/id_rsa is not a seat with a typo.
+    Paths that realpath cannot even consider (embedded NUL, and any other
+    ValueError it raises) return None the same way an escaping path does:
+    the caller turns that into unverifiable:out_of_scope. A crash here would
+    take the whole verification pass with one hostile assertion.
     """
     if not isinstance(rel, str) or not rel:
         return None
     if os.path.isabs(rel):
         return None
-    root_real = os.path.realpath(root)
-    target = os.path.realpath(os.path.join(root_real, rel))
+    try:
+        root_real = os.path.realpath(root)
+        target = os.path.realpath(os.path.join(root_real, rel))
+    except ValueError:
+        return None
     if target == root_real:
         return target
     if not target.startswith(root_real + os.sep):
@@ -154,8 +161,15 @@ def _verify_text_at(assertion, root):
     if _nonspace_len(text) < TEXT_MIN_NONSPACE:
         return "malformed:text_too_short", {"nonspace": _nonspace_len(text)}
     start = assertion["line"]
-    end = assertion.get("line_end") or start
-    if not isinstance(start, int) or not isinstance(end, int):
+    # Absent or null line_end falls back to start. A present 0 (or False)
+    # must not: `or start` would collapse them and silently verify one line.
+    end = assertion.get("line_end")
+    if end is None:
+        end = start
+    # bool is a subclass of int; reject it so True is not line 1 (same
+    # discipline Task 4 applies to confidence).
+    if (not isinstance(start, int) or isinstance(start, bool)
+            or not isinstance(end, int) or isinstance(end, bool)):
         return "malformed:missing_field_for_type", {}
     if start < 1 or end < start:
         return "malformed:bad_line_range", {"line": start, "line_end": end}
@@ -173,6 +187,12 @@ def _verify_text_at(assertion, root):
                            "path": assertion["path"]}
     if size > MAX_FILE_BYTES:
         return "unverifiable:file_too_large", {"bytes": size}
+    # A directory is not an unreadable file: the seat named something that
+    # cannot hold a line of text. Check isdir explicitly so the verdict does
+    # not depend on which errno open raises for a directory.
+    if os.path.isdir(target):
+        return "refuted", {"reason": "path is a directory",
+                           "path": assertion["path"]}
     try:
         with open(target, encoding="utf-8", errors="replace") as handle:
             lines = handle.read().split("\n")
@@ -223,7 +243,12 @@ def verify_one(assertion, root, allowlist=None):
     if not isinstance(assertion, dict):
         return done("malformed:not_an_object", {})
     kind = assertion.get("type")
-    handler = _HANDLERS.get(kind)
+    # type may be any JSON value. A list or dict is unhashable and would
+    # crash .get; treat every unrecognised (or unusable) type the same way.
+    try:
+        handler = _HANDLERS.get(kind)
+    except TypeError:
+        handler = None
     if handler is None:
         return done("malformed:unknown_type", {"type": kind})
     # Task 8 will special-case command_result here; until then every handler

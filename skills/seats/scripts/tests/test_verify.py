@@ -148,3 +148,131 @@ def test_verdict_carries_root_rev_and_timing(tmp_path):
     assert v.root == str(tmp_path)
     assert isinstance(v.checked_at_rev, str) and v.checked_at_rev
     assert isinstance(v.ms, int) and v.ms >= 0
+
+
+# --- Task 5 fix: Part A acceptance locks ------------------------------------
+
+
+def test_path_with_embedded_nul_is_out_of_scope_not_a_crash(tmp_path):
+    write(tmp_path, "f.py", "something long enough\n")
+    v = verify.verify_one(
+        a(type="text_at", path="a\x00b", line=1, text="something long enough"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:out_of_scope"
+    assert v.detail["path"] == "a\x00b"
+
+
+def test_non_string_type_is_malformed_unknown_type_not_a_crash(tmp_path):
+    v = verify.verify_one(a(type=["text_at"]), str(tmp_path))
+    assert v.verdict == "malformed:unknown_type"
+    assert v.detail["type"] == ["text_at"]
+
+
+def test_line_end_zero_is_bad_line_range_not_silent_fallback(tmp_path):
+    write(tmp_path, "plan.py", "x = 1\nMAX_INSPECT = 12\ny = 2\n")
+    v = verify.verify_one(
+        a(type="text_at", path="plan.py", line=2, line_end=0,
+          text="MAX_INSPECT = 12"),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_line_range"
+    assert v.detail["line"] == 2
+    assert v.detail["line_end"] == 0
+
+
+def test_absent_line_end_still_falls_back_to_start(tmp_path):
+    write(tmp_path, "plan.py", "x = 1\nMAX_INSPECT = 12\ny = 2\n")
+    v = verify.verify_one(
+        a(type="text_at", path="plan.py", line=2, text="MAX_INSPECT = 12"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_null_line_end_still_falls_back_to_start(tmp_path):
+    write(tmp_path, "plan.py", "x = 1\nMAX_INSPECT = 12\ny = 2\n")
+    v = verify.verify_one(
+        a(type="text_at", path="plan.py", line=2, line_end=None,
+          text="MAX_INSPECT = 12"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_bool_line_is_malformed_missing_field(tmp_path):
+    write(tmp_path, "f.py", "x = 1\n")
+    for bad in (True, False):
+        v = verify.verify_one(
+            a(type="text_at", path="f.py", line=bad, text="something long"),
+            str(tmp_path))
+        assert v.verdict == "malformed:missing_field_for_type", bad
+
+
+def test_bool_line_end_is_malformed_missing_field(tmp_path):
+    write(tmp_path, "f.py", "x = 1\n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=1, line_end=True,
+          text="something long"),
+        str(tmp_path))
+    assert v.verdict == "malformed:missing_field_for_type"
+
+
+def test_path_naming_a_directory_is_refuted(tmp_path):
+    (tmp_path / "adir").mkdir()
+    v = verify.verify_one(
+        a(type="text_at", path="adir", line=1, text="something long"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+    assert "directory" in v.detail["reason"]
+    assert v.detail["path"] == "adir"
+
+
+# --- Task 5 fix: Part B guard locks -----------------------------------------
+
+
+def test_text_padded_with_spaces_is_still_too_short(tmp_path):
+    # Total length 8, non-space count 3. A plain len() check would pass this.
+    write(tmp_path, "f.py", "abc     \n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=1, text="abc     "),
+        str(tmp_path))
+    assert v.verdict == "malformed:text_too_short"
+    assert v.detail["nonspace"] == 3
+
+
+def test_absolute_path_inside_root_is_still_out_of_scope(tmp_path):
+    write(tmp_path, "plan.py", "MAX_INSPECT = 12\n")
+    inside = str(tmp_path / "plan.py")
+    assert os.path.isabs(inside)
+    v = verify.verify_one(
+        a(type="text_at", path=inside, line=1, text="MAX_INSPECT = 12"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:out_of_scope"
+
+
+def test_non_object_assertion_is_malformed_not_an_object(tmp_path):
+    for bad in (["not", "an", "object"], "a string", 42):
+        v = verify.verify_one(bad, str(tmp_path))
+        assert v.verdict == "malformed:not_an_object", bad
+
+
+def test_needle_trailing_whitespace_is_stripped_for_match(tmp_path):
+    write(tmp_path, "f.py", "NEEDLE HERE ok\n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=1, text="NEEDLE HERE ok   "),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_file_line_trailing_whitespace_is_stripped_for_match(tmp_path):
+    write(tmp_path, "f.py", "NEEDLE HERE ok   \n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=1, text="NEEDLE HERE ok"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_line_zero_is_bad_line_range(tmp_path):
+    write(tmp_path, "f.py", "something long enough\n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=0, text="something long enough"),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_line_range"
+    assert v.detail["line"] == 0
