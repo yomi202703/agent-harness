@@ -36,12 +36,46 @@ import plan
 DEFAULT_PARALLEL = 6
 PARALLEL_CAP = 64
 
-# Every seat returns this shape. `findings: []` is a first-class answer and
-# must stay cheap to give: a seat that cannot say "nothing here" invents
-# something instead. The success floor in _payload_findings_error checks the
-# narrow shape this module needs (list of items with non-empty claim,
-# evidence, kind strings and an integer confidence). That is not general
-# JSON Schema validation; the standard library has none.
+# Every assertion field, flat. Not a five-way union: codex's strict_schema
+# walks only `properties` and `items`, never oneOf/anyOf, and strict form makes
+# every declared property required -- so a heterogeneous union does not reach
+# the wire at all (measured, scripts/probe_v2.py probe a). Flattening moves the
+# per-type field requirements to the verifier, where a wrong field costs one
+# malformed row instead of taking the seat's other twenty-four findings down
+# with it.
+ASSERTION_FIELDS = (
+    "type", "path", "line", "line_end", "text", "scope", "symbol", "pattern",
+    "match", "relation", "value", "unit", "argv",
+    "expect_exit", "expect_stream", "expect_contains",
+)
+
+_ASSERTION = {
+    "type": ["object", "null"],
+    "properties": {
+        "type": {"type": "string"},
+        "path": {"type": ["string", "null"]},
+        "line": {"type": ["integer", "null"]},
+        "line_end": {"type": ["integer", "null"]},
+        "text": {"type": ["string", "null"]},
+        "scope": {"type": ["string", "null"]},
+        "symbol": {"type": ["string", "null"]},
+        "pattern": {"type": ["string", "null"]},
+        "match": {"type": ["string", "null"]},
+        "relation": {"type": ["string", "null"]},
+        "value": {"type": ["integer", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "argv": {"type": ["array", "null"], "items": {"type": "string"}},
+        "expect_exit": {"type": ["integer", "null"]},
+        "expect_stream": {"type": ["string", "null"]},
+        "expect_contains": {"type": ["string", "null"]},
+    },
+}
+
+# v2. `assertion` is required and nullable: omission is not allowed, so a seat
+# decides every time whether it is stating a decidable fact or an
+# interpretation. `claim` and `evidence` are gone -- asking whether evidence
+# supports a claim is the undecidable question v2 exists to stop asking.
+# `findings: []` is still a first-class answer and must stay cheap to give.
 FINDINGS_SCHEMA = {
     "type": "object",
     "properties": {
@@ -50,18 +84,22 @@ FINDINGS_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "claim": {"type": "string"},
-                    "evidence": {"type": "string"},
+                    "assertion": _ASSERTION,
+                    "significance": {"type": "string"},
                     "confidence": {"type": "integer"},
                     "kind": {"type": "string"},
                 },
-                "required": ["claim", "evidence", "confidence", "kind"],
+                "required": ["assertion", "significance", "confidence", "kind"],
             },
         },
         "looked_at": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["findings"],
 }
+
+CONFIDENCE_MIN = 1
+CONFIDENCE_MAX = 5
+
 
 
 def default_runner_for(seat):
@@ -199,13 +237,23 @@ def _write_row(path, row):
 
 
 def _payload_findings_error(payload):
-    """Return an error string if payload is not a findings object, else None.
+    """Return an error string if payload is not a v2 findings object, else None.
 
-    The check is deliberately narrow: findings must be a list; each item must
-    carry claim, evidence and kind as non-empty strings and confidence as an
-    integer (bool is not an integer). This is the shape FINDINGS_SCHEMA
-    declares and this module actually requires - not general JSON Schema
-    validation. An empty list is a first-class success.
+    Deliberately narrow, and narrower than it looks. This checks that the
+    payload is READABLE: findings is a list of objects, significance and kind
+    are non-empty strings, confidence is an integer in 1..5, and assertion is
+    present and is either null or an object with no keys outside
+    ASSERTION_FIELDS.
+
+    It does not check that an assertion is well formed for its own type. A
+    wrong `type` value or a text_at with no `path` is a malformed verdict --
+    one row in the ledger, charged to the seat, kill withheld -- and not a
+    hole. A schema violation kills the seat and loses every finding it made;
+    charging that to one mistyped field would be the wrong grain entirely.
+
+    The unknown-key check is not pedantry: additionalProperties is false on
+    the wire, so a key outside the vocabulary means the payload did not come
+    through the schema this module handed out.
     """
     if payload is None:
         return "success payload is None (required key 'findings' missing)"
@@ -218,16 +266,14 @@ def _payload_findings_error(payload):
         return "success payload lacks required key 'findings'"
     findings = payload["findings"]
     if not isinstance(findings, list):
-        return (
-            f"findings is {type(findings).__name__}, not a list"
-        )
+        return f"findings is {type(findings).__name__}, not a list"
     for index, item in enumerate(findings):
         if not isinstance(item, dict):
             return (
                 f"findings[{index}]: expected object, "
                 f"got {type(item).__name__}"
             )
-        for field in ("claim", "evidence", "kind"):
+        for field in ("significance", "kind"):
             if field not in item:
                 return f"findings[{index}]: missing field {field!r}"
             value = item[field]
@@ -245,7 +291,29 @@ def _payload_findings_error(payload):
                 f"findings[{index}]: field 'confidence' must be an "
                 f"integer, got {type(conf).__name__}"
             )
+        if not CONFIDENCE_MIN <= conf <= CONFIDENCE_MAX:
+            return (
+                f"findings[{index}]: field 'confidence' must be "
+                f"{CONFIDENCE_MIN}..{CONFIDENCE_MAX}, got {conf}"
+            )
+        if "assertion" not in item:
+            return f"findings[{index}]: missing field 'assertion'"
+        assertion = item["assertion"]
+        if assertion is None:
+            continue
+        if not isinstance(assertion, dict):
+            return (
+                f"findings[{index}]: field 'assertion' must be an object "
+                f"or null, got {type(assertion).__name__}"
+            )
+        unknown = sorted(set(assertion) - set(ASSERTION_FIELDS))
+        if unknown:
+            return (
+                f"findings[{index}]: assertion has unknown key(s) "
+                f"{', '.join(repr(k) for k in unknown)}"
+            )
     return None
+
 
 
 def _try_persist(path, row):

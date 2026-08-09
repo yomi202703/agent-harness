@@ -104,7 +104,9 @@ def test_findings_schema_allows_an_empty_result():
     assert schema["required"] == ["findings"]
     assert schema["properties"]["findings"]["type"] == "array"
     item = schema["properties"]["findings"]["items"]
-    assert set(item["required"]) == {"claim", "evidence", "confidence", "kind"}
+    assert set(item["required"]) == {
+        "assertion", "significance", "confidence", "kind",
+    }
 
 
 def test_launcher_exception_is_a_hole_not_a_panel_loss(tmp_path):
@@ -181,7 +183,7 @@ def test_write_failure_keeps_payload_in_returned_row(tmp_path):
     def runner_for(seat):
         return lambda prompt, schema, label, **kw: FakeResult(
             True,
-            {"findings": [{"claim": "KEEP_ME", "evidence": "e",
+            {"findings": [{"assertion": None, "significance": "KEEP_ME",
                            "confidence": 1, "kind": "k"}],
              "bad": Bad()},
             None,
@@ -193,7 +195,7 @@ def test_write_failure_keeps_payload_in_returned_row(tmp_path):
     )
     assert rows[0]["ok"] is True
     assert rows[0]["payload"] is not None
-    assert rows[0]["payload"]["findings"][0]["claim"] == "KEEP_ME"
+    assert rows[0]["payload"]["findings"][0]["significance"] == "KEEP_ME"
     assert rows[0]["written"] is False
     assert rows[0]["error"]
     assert "write" in rows[0]["error"].lower() or "serializ" in rows[0]["error"].lower()
@@ -205,7 +207,7 @@ def test_write_failure_when_dest_path_is_a_directory(tmp_path):
 
     def runner_for(seat):
         return lambda prompt, schema, label, **kw: FakeResult(
-            True, {"findings": [{"claim": "KEEP_ME", "evidence": "e",
+            True, {"findings": [{"assertion": None, "significance": "KEEP_ME",
                                  "confidence": 1, "kind": "k"}]},
             None, label,
         )
@@ -218,7 +220,7 @@ def test_write_failure_when_dest_path_is_a_directory(tmp_path):
         [(SEATS["enumerate"], "brief")], str(dest), runner_for=runner_for,
     )
     assert rows[0]["ok"] is True
-    assert rows[0]["payload"]["findings"][0]["claim"] == "KEEP_ME"
+    assert rows[0]["payload"]["findings"][0]["significance"] == "KEEP_ME"
     assert rows[0]["written"] is False
     assert rows[0]["error"]
 
@@ -602,8 +604,8 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
 
 def _good_finding(**overrides):
     base = {
-        "claim": "c",
-        "evidence": "e",
+        "assertion": None,
+        "significance": "s",
         "confidence": 1,
         "kind": "k",
     }
@@ -649,14 +651,17 @@ def test_findings_item_missing_required_keys_is_a_hole(tmp_path):
     assert rows[0]["payload"] is None
     err = rows[0]["error"].lower()
     assert "0" in rows[0]["error"]  # first item index
-    assert any(f in err for f in ("claim", "evidence", "kind", "confidence"))
+    assert any(
+        f in err
+        for f in ("assertion", "significance", "kind", "confidence")
+    )
 
 
-def test_findings_item_empty_evidence_is_a_hole(tmp_path):
+def test_findings_item_empty_significance_is_a_hole(tmp_path):
     def runner_for(seat):
         return lambda prompt, schema, label, **kw: FakeResult(
             True,
-            {"findings": [_good_finding(evidence="")]},
+            {"findings": [_good_finding(significance="")]},
             None,
             label,
         )
@@ -667,7 +672,8 @@ def test_findings_item_empty_evidence_is_a_hole(tmp_path):
     assert rows[0]["ok"] is False
     assert rows[0]["payload"] is None
     assert "0" in rows[0]["error"]
-    assert "evidence" in rows[0]["error"].lower()
+    assert "significance" in rows[0]["error"].lower()
+
 
 
 def test_findings_empty_list_is_still_success(tmp_path):
@@ -921,3 +927,68 @@ def test_audit_fields_tokens_default_none_when_launcher_omits_them():
     class Old:
         pass
     assert dispatch._audit_fields(Old())["tokens"] is None
+
+
+# --- Task 4: v2 finding shape floor ----------------------------------------
+
+
+def _finding(**over):
+    base = {"assertion": None, "significance": "why it matters",
+            "confidence": 3, "kind": "gap"}
+    base.update(over)
+    return base
+
+
+def test_v2_floor_accepts_a_null_assertion():
+    assert dispatch._payload_findings_error({"findings": [_finding()]}) is None
+
+
+def test_v2_floor_accepts_a_flat_assertion_object():
+    a = {"type": "text_at", "path": "p.py", "line": 1, "text": "hello there"}
+    assert dispatch._payload_findings_error(
+        {"findings": [_finding(assertion=a)]}) is None
+
+
+def test_v2_floor_requires_the_assertion_key_even_when_null():
+    bad = {"significance": "s", "confidence": 3, "kind": "k"}
+    err = dispatch._payload_findings_error({"findings": [bad]})
+    assert err is not None and "assertion" in err
+
+
+def test_v2_floor_rejects_a_non_object_non_null_assertion():
+    err = dispatch._payload_findings_error(
+        {"findings": [_finding(assertion="text_at p.py:1")]})
+    assert err is not None and "assertion" in err
+
+
+def test_v2_floor_rejects_confidence_outside_one_to_five():
+    for bad in (0, 6, -1, 88):
+        err = dispatch._payload_findings_error(
+            {"findings": [_finding(confidence=bad)]})
+        assert err is not None, f"confidence {bad} should be refused"
+    assert dispatch._payload_findings_error(
+        {"findings": [_finding(confidence=True)]}) is not None
+
+
+def test_v2_floor_does_not_judge_assertion_contents():
+    # A wrong type value and a missing per-type field are the verifier's
+    # business (malformed, one ledger row) -- not a hole for the whole seat.
+    a = {"type": "no_such_type", "value": 3}
+    assert dispatch._payload_findings_error(
+        {"findings": [_finding(assertion=a)]}) is None
+
+
+def test_v2_floor_rejects_unknown_assertion_keys():
+    a = {"type": "text_at", "path": "p.py", "shell_command": "rm -rf /"}
+    err = dispatch._payload_findings_error(
+        {"findings": [_finding(assertion=a)]})
+    assert err is not None and "shell_command" in err
+
+
+def test_v2_floor_still_accepts_the_empty_findings_list():
+    assert dispatch._payload_findings_error({"findings": []}) is None
+
+
+def test_v1_finding_is_refused_by_the_v2_floor():
+    v1 = {"claim": "c", "evidence": "e", "confidence": 3, "kind": "k"}
+    assert dispatch._payload_findings_error({"findings": [v1]}) is not None
