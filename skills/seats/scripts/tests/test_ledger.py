@@ -1280,8 +1280,8 @@ def test_screen_cliff_at_exact_threshold_is_unknown():
     assert "cliff no" not in text
 
 
-def test_panel_subjects_assertion_capable_only():
-    """Uniqueness excludes non-capable seats; full union keeps them (finding 4)."""
+def test_panel_subjects_is_full_union_including_non_capable():
+    """One rule: panel_subjects is the full union (findings 3+4)."""
     metrics = {
         "refuter#0": {
             "subjects": {"text_at:a.py", "text_at:b.py"},
@@ -1292,7 +1292,6 @@ def test_panel_subjects_assertion_capable_only():
             "assertion_capable": False,
         },
     }
-    full = ledger.panel_subjects(metrics, assertion_capable_only=False)
-    assert full == {"text_at:a.py", "text_at:b.py", "text_at:web.py"}
-    capable = ledger.panel_subjects(metrics, assertion_capable_only=True)
-    assert capable == {"text_at:a.py", "text_at:b.py"}
+    assert ledger.panel_subjects(metrics) == {
+        "text_at:a.py", "text_at:b.py", "text_at:web.py",
+    }

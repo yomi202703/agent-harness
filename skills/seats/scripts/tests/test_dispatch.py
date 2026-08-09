@@ -2207,3 +2207,81 @@ def test_ledger_records_baseline_metrics_section(tmp_path, monkeypatch, capsys):
     bm = record["baseline_metrics"]["baseline#0"]
     assert "unique_subject_rate" in bm
     assert "refuted_rate" in bm
+
+
+def test_main_baseline_unique_subj_counts_non_capable_panel_subjects(
+        tmp_path, monkeypatch, capsys):
+    """dispatch.main baseline unique_subj uses full panel union (findings 3+4).
+
+    Panel = refuter (capable, a.py) + external (non-capable, shared.py);
+    baseline asserts shared.py. Against the full union unique_subj is 0.00;
+    the old assertion_capable_only=True path printed 1.00. Also the screen
+    distinct-subject count must include the non-capable seat's subject.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "refuter", "brief": "b"},
+        {"seat": "external", "brief": "b"},
+    ]), encoding="utf-8")
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+
+    ref_findings = [
+        {"assertion": {
+            "type": "text_at", "path": "a.py", "line": 1, "text": "x",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+    ]
+    ext_findings = [
+        {"assertion": {
+            "type": "text_at", "path": "shared.py", "line": 1, "text": "y",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+    ]
+    base_findings = list(ext_findings)
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [
+                _ok_row("refuter#0", runtime="opus", findings=ref_findings),
+                _ok_row("external#1", runtime="grok", findings=ext_findings),
+            ]
+        return [_ok_row("baseline#0", findings=base_findings)]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("external#1", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    bm = record["baseline_metrics"]["baseline#0"]
+    # Call-site value: shared.py is also on external#1 → 0.0 not 1.0.
+    assert bm["unique_subject_rate"] == 0.0
+    screen = capsys.readouterr().out
+    # subjects N distinct includes non-capable external's shared.py → 2.
+    subj_line = next(ln for ln in screen.splitlines() if ln.startswith("subjects"))
+    assert subj_line.startswith("subjects 2 distinct")
+    seat_section = screen.split("─ seats", 1)[1]
+    base_line = next(
+        ln for ln in seat_section.splitlines()
+        if ln.startswith("  baseline")
+    )
+    cols = base_line.split()
+    assert cols[0] == "baseline"
+    assert cols[4] == "0.00", base_line
+

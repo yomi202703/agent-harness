@@ -857,11 +857,10 @@ def main(argv=None):
             # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
             baseline_seat = baseline_entry(
                 "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
-            # Uniqueness against assertion-capable panel subjects only.
-            # Non-capable seats keep subjects for coverage but blank their
-            # rates; counting them here would bias the baseline as less unique.
-            panel_subjects = ledger.panel_subjects(
-                metrics, assertion_capable_only=True)
+            # Uniqueness against the full panel subject union (capable or
+            # not). Spec §3.11: one measurement for every row in the seats
+            # table; panel seats already use the full union via seat_metrics.
+            panel_subjects = ledger.panel_subjects(metrics)
             baseline_metrics = ledger.seat_metrics(
                 [baseline_row], baseline_verdict_map,
                 {"baseline": baseline_seat},

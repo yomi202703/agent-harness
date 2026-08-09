@@ -171,19 +171,16 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     return out
 
 
-def panel_subjects(metrics, *, assertion_capable_only=False):
+def panel_subjects(metrics):
     """Union of subjects across seat metrics rows.
 
-    The single spelling of "the panel's subjects". Callers that score
-    uniqueness against the panel (baseline unique_subject_rate) pass
-    ``assertion_capable_only=True`` so seats whose rates print n/a do not
-    dilute the comparison. The screen's subject count keeps the full union
-    (capable and not): it describes coverage of the run, not a rate.
+    The single spelling of "the panel's subjects". One rule for the whole
+    seats table (spec §3.11): uniqueness and the screen's distinct-subject
+    count both measure against the full union, capable seats or not. Called
+    from dispatch (baseline unique_subject_rate) and render (header count).
     """
     subjects = set()
     for data in metrics.values():
-        if assertion_capable_only and not data.get("assertion_capable", True):
-            continue
         subjects |= data.get("subjects") or set()
     return subjects
 
@@ -528,7 +525,7 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     counts["refuted"] = len(refuted_rows)
 
     # Full union: coverage of the run, including non-capable seats.
-    subjects = panel_subjects(metrics, assertion_capable_only=False)
+    subjects = panel_subjects(metrics)
 
     # Spend is the run's spend: panel seats plus the baseline worker.
     cost_rows = list(seat_rows)
