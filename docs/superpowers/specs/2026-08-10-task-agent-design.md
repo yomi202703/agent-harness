@@ -212,10 +212,32 @@ any line it cannot parse**. A format change upstream then produces a loud
 failure rather than a quiet omission. Silence must only ever mean "nothing is
 due".
 
-**Unverified.** `~/task-list/` reads as a fixed path in the home directory,
-not a per-agent workspace path. If so, agents do not get separate stores and
-"the agent is the only writer" (§5.6) needs re-checking against the installed
-skill. Check before writing the plan.
+**Checked, and it came back the unhelpful way.** The skill states: *"Memory
+lives in `~/task-list/`. If the user wants continuity and `~/task-list/` does
+not exist, run `setup.md`."* The path is **hardcoded in the home directory**
+with no per-agent or per-workspace scoping. `~/task-list/` does not exist on
+this machine yet.
+
+Two consequences:
+
+1. **The store is machine-wide, not per-agent.** Any agent that can see the
+   `task-list` skill writes the same eight files — including the default agent
+   `main`, which the security audit reports as a permissive tool-policy
+   context. "The agent is the only writer" (§5.6) is therefore a **convention,
+   not an isolation guarantee**, and the spec must not lean on it. Scoping the
+   install with `--agent` (§11.2) keeps the *instructions* out of `main`; it
+   does not fence the directory.
+2. It lives in `$HOME`, outside this repository. It is personal data and is
+   never committed.
+
+**Still unknown: the date syntax.** The public page documents neither a field
+format nor a machine-readable schema; it defers to a `recurrence-and-waiting.md`
+inside the skill. **The strict parser of §5.6 cannot be specified until that
+file is read.** The plan's first task is therefore discovery — install, read
+the format, write the parser against what is actually there — and not
+implementation. A parser written against a guessed format is the silent-miss
+failure this build exists to prevent, arriving through the door marked
+"reasonable assumption".
 
 ## 5. Design
 
