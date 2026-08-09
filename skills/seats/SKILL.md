@@ -153,16 +153,20 @@ the part you spend time on.
 Every seat returns the same shape, and the launcher enforces it:
 
 ```json
-{"findings": [{"claim": "...", "evidence": "...", "confidence": 3, "kind": "..."}],
+{"findings": [{"assertion": {"type": "text_at", "path": "...", "line": 26,
+                             "text": "..."},
+               "significance": "...", "confidence": 3, "kind": "..."}],
  "looked_at": ["path", "..."]}
 ```
 
-`claim`, `evidence` and `kind` must be non-empty strings and `confidence` an
-integer, or the seat is recorded as a hole. `looked_at` is optional.
+`assertion` is required and may be `null`; `significance` and `kind` must be
+non-empty strings and `confidence` an integer 1..5, or the seat is a hole. An
+assertion that is wrong for its own type is not a hole -- it is one
+`malformed` row in the ledger. `looked_at` is optional.
 `{"findings": []}` is a complete, valid answer. Say all of that in the common
 part, and say what counts as evidence for this question: without that, seats
-put their reasoning in the evidence field and the ranking step has nothing to
-cut on.
+put their reasoning in the significance field and the ranking step has nothing
+to cut on.
 
 Every seat is withheld two things by default, and you never write them into a
 brief: the other seats' existence and results, and your own hunch about where
@@ -241,10 +245,10 @@ row is only the catalogue's word, and the session id is the run's.
 
 You are the ranker. Nothing downstream does this for you.
 
-- Drop any finding whose evidence field is empty. A claim with no evidence is a
-  guess wearing a seat's name.
-- Show what you dropped, one line each. A silent drop is indistinguishable from
-  a seat that found nothing.
+- The verifier has already dropped nothing. Read the `refuted` section first:
+  those are seats that asserted a decidable fact and were wrong.
+- `significance` is never verified. A true but trivial assertion carrying an
+  oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.
 - If every seat agrees at high confidence, say so as a suspicion rather than as
   a result. Then answer this before counting the agreement: was disagreement

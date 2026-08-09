@@ -28,8 +28,10 @@ import sys
 import catalog
 import codex
 import grok
+import ledger
 import opus
 import plan
+import verify
 
 # Default concurrency. SEATS_PARALLEL is resolved at run time (not import
 # time) so a bad value cannot make the module unimportable.
@@ -526,6 +528,120 @@ def _load_briefs(path):
     return spec
 
 
+def mode_for(answer_key):
+    """verifiable iff an answer key was named. Mechanical, by design.
+
+    Not "is this a task with a right answer" -- that is a judgment, and a
+    judgment made after the results are in is not a mode, it is a preference.
+    """
+    return "verifiable" if answer_key else "judgment"
+
+
+def make_root_for(run_root, cwd_by_seat):
+    """Return seat_id -> the tree that seat's assertions are about.
+
+    A writing seat works in its own worktree and plan.py already enforces
+    that. Verifying its claims against the main tree would check a tree it
+    never touched. cwd_by_seat is keyed by instance id (Task 8 wire format:
+    ``implement#0``), so a bake-off of two implement seats resolves each to
+    its own worktree rather than collapsing on the catalogue id.
+    """
+    def root_for(seat_id):
+        return cwd_by_seat.get(seat_id) or run_root
+    return root_for
+
+
+def baseline_entry(brief, runtime="grok"):
+    """A one-off pseudo-seat for the --baseline comparison.
+
+    Not in the catalogue, and it cannot be: it has no withhold, and
+    catalog.py refuses an empty withhold precisely so a title with no scope
+    cannot become a seat. That refusal is right and stays; the baseline
+    instead gets its own construction here, is excluded from plan.py's caps,
+    and reports on its own line so nobody reads it as the panel's sixth seat.
+
+    ``brief`` is accepted so the call site reads as baseline_entry(text), but
+    it is not stored on the Seat: run() receives the same text as the second
+    element of the (seat, brief) pair. Type-checked here so a non-string is
+    refused at construction rather than later inside the launcher.
+    """
+    if not isinstance(brief, str):
+        raise TypeError(
+            f"baseline brief must be a string, got {type(brief).__name__}"
+        )
+    return catalog.Seat(
+        id="baseline", group="breadth", runtime=runtime, permission="read",
+        tools=("read", "grep", "list"), withhold=(), material=(),
+    )
+
+
+def split_baseline(rows):
+    """Return (seat rows, baseline row or None).
+
+    Rows carry instance ids (``baseline#0``), so the match is on the catalogue
+    id behind the instance id via verify.base_seat_id -- not a literal
+    equality with the bare string ``baseline``, which would leave the baseline
+    inside seat_rows and invent a panel seat that was never chosen.
+    """
+    seat_rows = [
+        r for r in rows
+        if verify.base_seat_id(r.get("seat") or "") != "baseline"
+    ]
+    baseline = next(
+        (r for r in rows
+         if verify.base_seat_id(r.get("seat") or "") == "baseline"),
+        None,
+    )
+    return seat_rows, baseline
+
+
+def _panel_verdicts(verdicts, seat_rows):
+    """Verdicts belonging to the panel only -- not the baseline.
+
+    The baseline is verified (an unwithheld worker's hit rate is the
+    comparison it exists for) but its verdicts must not enter the screen
+    header counts, seat metrics, or accuracy. Those are built from seat_rows;
+    a header that counts rows the body does not show is a lie.
+    """
+    seat_ids = {r.get("seat") for r in seat_rows}
+    return {k: v for k, v in verdicts.items() if k[0] in seat_ids}
+
+
+def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
+                 answer_key, baseline_row, pairs=None, metrics=None):
+    """Assemble the full ledger record. Every value here is arithmetic.
+
+    The answer key's digest is recorded because a key that can be edited after
+    the results are read is not a key. It is taken at dispatch time, not here,
+    when this is called on a real run.
+    """
+    metrics = metrics if metrics is not None else ledger.seat_metrics(
+        seat_rows, verdicts, seats)
+    pairs = pairs if pairs is not None else ledger.pair_metrics(
+        seat_rows, verdicts, metrics)
+    key_subjects, digest = (set(), None)
+    if answer_key:
+        key_subjects, digest = ledger.load_answer_key(answer_key)
+    acc = (ledger.accuracy(seat_rows, verdicts, key_subjects)
+           if mode == "verifiable" else None)
+    return {
+        "run": run_id,
+        "mode": mode,
+        "answer_key_sha256": digest,
+        "holes": list(holes),
+        "seats": {sid: {k: (sorted(v) if isinstance(v, set) else v)
+                        for k, v in data.items()}
+                  for sid, data in metrics.items()},
+        "pairs": {f"{a}|{b}": v for (a, b), v in pairs.items()},
+        "accuracy": acc,
+        "verdicts": {f"{sid}|{i}": {"verdict": v.verdict, "root": v.root,
+                                    "rev": v.checked_at_rev,
+                                    "detail": v.detail, "ms": v.ms}
+                     for (sid, i), v in verdicts.items()},
+        "baseline": baseline_row.get("seat") if baseline_row else None,
+    }
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description=(
@@ -542,6 +658,35 @@ def main(argv=None):
             "run every seat pinned to FROM on TO instead (e.g. grok=codex "
             "while grok is suspended). Repeatable. Each moved seat is printed "
             "and its file records the runtime that actually ran."
+        ),
+    )
+    ap.add_argument(
+        "--answer-key", metavar="PATH",
+        help=(
+            "JSON list of assertions the panel should find. Its presence is "
+            "what selects verifiable mode; absence selects judgment mode. Its "
+            "sha256 is written into the ledger so it cannot be edited after "
+            "the results are read."
+        ),
+    )
+    ap.add_argument(
+        "--baseline", metavar="PATH",
+        help=(
+            "file holding the run's common part alone. Runs one extra worker "
+            "with no withhold and no seat-specific brief, outside the "
+            "catalogue and outside plan.py's caps, reported on its own line."
+        ),
+    )
+    ap.add_argument(
+        "--baseline-runtime", default="grok",
+        help="runtime for the --baseline worker (default: grok)",
+    )
+    ap.add_argument(
+        "--no-sandbox", action="store_true",
+        help=(
+            "acknowledge that command_result cannot be sandboxed on this "
+            "host. Every command_result then verifies as "
+            "unverifiable:no_sandbox rather than running unsandboxed."
         ),
     )
     args = ap.parse_args(argv)
@@ -584,7 +729,74 @@ def main(argv=None):
         else:
             seat_briefs.append((seat, row["brief"]))
     rows = run(seat_briefs, args.dest)
+
+    if args.baseline:
+        try:
+            baseline_brief = open(args.baseline, encoding="utf-8").read()
+        except OSError as exc:
+            print(f"baseline error: {exc}", file=sys.stderr)
+            return 1
+        rows += run([(baseline_entry(baseline_brief, args.baseline_runtime),
+                      baseline_brief)], args.dest)
+
+    seat_rows, baseline_row = split_baseline(rows)
+    # Holes cover every dead row including a dead baseline (it is a hole in
+    # the comparison). seats N/M is built from seat_rows alone, so a dead
+    # baseline is named in holes without being counted as a panel seat.
     dead = [r["seat"] for r in rows if not r["ok"]]
+
+    run_root = os.path.abspath(args.cwd)
+    # Instance-id keys: a bake-off of two implement seats must not collapse
+    # onto one worktree (context §4).
+    cwd_by_seat = {
+        f"{seat.id}#{index}": cwd
+        for index, (seat, cwd) in enumerate(zip(chosen, cwds))
+        if cwd is not None
+    }
+    dispatch_rev = verify.git_rev(run_root)
+    # Verify every row, including the baseline: its hit rate is the comparison
+    # the baseline exists for. Panel-only verdicts then feed metrics/render so
+    # the header cannot count findings the body does not show (context §6).
+    all_verdicts = verify.run_verification(
+        rows, make_root_for(run_root, cwd_by_seat), dispatch_rev,
+        sandboxed=not args.no_sandbox,
+    )
+    panel_verdicts = _panel_verdicts(all_verdicts, seat_rows)
+
+    seats_by_id = {seat.id: seat for seat in chosen}
+    mode = mode_for(args.answer_key)
+    metrics = ledger.seat_metrics(seat_rows, panel_verdicts, seats_by_id)
+    pairs = ledger.pair_metrics(seat_rows, panel_verdicts, metrics)
+    record = build_ledger(
+        run_id=os.path.basename(os.path.normpath(args.dest)), mode=mode,
+        seat_rows=seat_rows, verdicts=panel_verdicts, seats=seats_by_id,
+        holes=dead, answer_key=args.answer_key, baseline_row=baseline_row,
+        pairs=pairs, metrics=metrics,
+    )
+    # Keep the baseline's verdicts in the ledger under a separate key so the
+    # comparison is auditable without polluting the panel's verdict map.
+    if baseline_row is not None:
+        baseline_id = baseline_row.get("seat")
+        record["baseline_verdicts"] = {
+            f"{sid}|{i}": {"verdict": v.verdict, "root": v.root,
+                           "rev": v.checked_at_rev,
+                           "detail": v.detail, "ms": v.ms}
+            for (sid, i), v in all_verdicts.items()
+            if sid == baseline_id
+        }
+    # run() creates dest; a test that stubs run does not. Ensure it before the
+    # ledger write so a hole still leaves a ledger behind.
+    _ensure_dest_dir(args.dest)
+    _atomic_write(os.path.join(args.dest, "ledger.json"),
+                  json.dumps(record, ensure_ascii=False, indent=1,
+                             default=str))
+    print()
+    print(ledger.render(
+        record["run"], mode, seat_rows, panel_verdicts, metrics, pairs, dead,
+        baseline=baseline_row.get("seat") if baseline_row else None,
+        accuracy=record["accuracy"],
+    ))
+
     if dead:
         print(f"[seats] holes: {', '.join(dead)}", file=sys.stderr)
         return 1

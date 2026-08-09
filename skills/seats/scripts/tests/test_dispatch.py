@@ -6,6 +6,7 @@ import pytest
 
 import catalog
 import dispatch
+import worker
 
 SEATS = {s.id: s for s in catalog.load(catalog.DEFAULT_PATH)}
 
@@ -1009,3 +1010,136 @@ def test_v2_floor_still_accepts_the_empty_findings_list():
 def test_v1_finding_is_refused_by_the_v2_floor():
     v1 = {"claim": "c", "evidence": "e", "confidence": 3, "kind": "k"}
     assert dispatch._payload_findings_error({"findings": [v1]}) is not None
+
+
+def test_mode_is_verifiable_only_when_an_answer_key_is_given():
+    assert dispatch.mode_for(None) == "judgment"
+    assert dispatch.mode_for("/some/key.json") == "verifiable"
+
+
+def test_root_for_gives_a_writing_seat_its_own_cwd():
+    # Context §4: rows carry instance ids (Task 8). Key and look up by
+    # instance id, including the bake-off case of two implement seats.
+    root_for = dispatch.make_root_for(
+        run_root="/main",
+        cwd_by_seat={
+            "implement#0": "/wt/implement-1",
+            "implement#1": "/wt/implement-2",
+        })
+    assert root_for("implement#0") == "/wt/implement-1"
+    assert root_for("implement#1") == "/wt/implement-2"
+    assert root_for("refuter#0") == "/main"
+
+
+def test_baseline_entry_does_not_consult_the_catalogue():
+    entry = dispatch.baseline_entry("the common part only", runtime="grok")
+    assert entry.id == "baseline"
+    assert entry.permission == "read"
+    # It has no withhold, which is exactly why it cannot be a catalogue seat.
+    assert entry.withhold == ()
+
+
+def test_baseline_is_excluded_from_seat_metrics_and_caps():
+    # Context §5: baseline row id is baseline#0 after dispatch.run, not
+    # the bare catalogue spelling "baseline".
+    rows = [{"seat": "refuter#0", "ok": True, "runtime": "opus",
+             "payload": {"findings": []}},
+            {"seat": "baseline#0", "ok": True, "runtime": "grok",
+             "payload": {"findings": []}}]
+    seat_rows, baseline_row = dispatch.split_baseline(rows)
+    assert [r["seat"] for r in seat_rows] == ["refuter#0"]
+    assert baseline_row["seat"] == "baseline#0"
+
+
+def test_split_baseline_returns_none_when_there_was_no_baseline():
+    rows = [{"seat": "refuter#0", "ok": True, "payload": {"findings": []}}]
+    seat_rows, baseline_row = dispatch.split_baseline(rows)
+    assert len(seat_rows) == 1 and baseline_row is None
+
+
+def test_ledger_file_records_the_answer_key_hash(tmp_path):
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps(
+        [{"type": "text_at", "path": "a.py", "line": 1, "text": "target"}]),
+        encoding="utf-8")
+    out = dispatch.build_ledger(
+        run_id="r1", mode="verifiable", seat_rows=[], verdicts={},
+        seats={}, holes=(), answer_key=str(key), baseline_row=None)
+    assert len(out["answer_key_sha256"]) == 64
+    assert out["mode"] == "verifiable"
+
+
+def test_ledger_file_has_no_key_hash_in_judgment_mode():
+    out = dispatch.build_ledger(
+        run_id="r1", mode="judgment", seat_rows=[], verdicts={},
+        seats={}, holes=(), answer_key=None, baseline_row=None)
+    assert out["answer_key_sha256"] is None
+    assert "accuracy" not in out or out["accuracy"] is None
+
+
+def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
+                                                       capsys):
+    tree = tmp_path / "tree"
+    tree.mkdir()
+    (tree / "target.py").write_text("MAX_INSPECT = 12\n", encoding="utf-8")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([{"seat": "refuter", "brief": "b"}]),
+                      encoding="utf-8")
+
+    def fake_runner_for(seat):
+        def launcher(brief, schema, label, tools=None, cwd=None):
+            return worker.WorkerResult(
+                True,
+                {"findings": [
+                    {"assertion": {"type": "text_at", "path": "target.py",
+                                   "line": 1, "text": "MAX_INSPECT = 12"},
+                     "significance": "the cap is what the doc says",
+                     "confidence": 4, "kind": "attribution"},
+                    {"assertion": {"type": "text_at", "path": "target.py",
+                                   "line": 1, "text": "MAX_INSPECT = 99"},
+                     "significance": "a claim that is simply false",
+                     "confidence": 4, "kind": "attribution"},
+                ]},
+                None, label, cost_usd=1.25,
+                tokens={"input_tokens": 1000, "cached_input_tokens": 0,
+                        "output_tokens": 10},
+            )
+        return launcher
+
+    real_run = dispatch.run
+    monkeypatch.setattr(
+        dispatch, "run",
+        lambda sb, d, runner_for=None: real_run(sb, d, fake_runner_for))
+    code = dispatch.main(["--briefs", str(briefs), "--dest", str(dest),
+                          "--cwd", str(tree)])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text())
+    assert record["mode"] == "judgment"
+    # Instance-id wire spelling (Task 8): the row is refuter#0, not refuter.
+    assert record["seats"]["refuter#0"]["held"] == 1
+    assert record["seats"]["refuter#0"]["refuted"] == 1
+    assert record["seats"]["refuter#0"]["refuted_rate"] == 0.5
+    screen = capsys.readouterr().out
+    # Context §9: parse the integer; do not match a fragment of "refuted 10".
+    header = next(ln for ln in screen.splitlines() if ln.startswith("subjects"))
+    refuted_count = int(header.split("refuted ", 1)[1].split()[0])
+    assert refuted_count == 1
+    # Body rows of the refuted section (not the banner, not a free substring).
+    # render prints the *actual* line that disproved the claim, not the claim
+    # text itself (ledger._refuted_reason → detail["actual"]), so the false
+    # claim "MAX_INSPECT = 99" never appears on the screen. Pin the row that
+    # is there: one indented body line for refuter#0 / text_at / target.py,
+    # carrying the actual "MAX_INSPECT = 12", and require header count ==
+    # body count so a "refuted 1" over "(none)" cannot pass.
+    lines = screen.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    refuted_rows = [ln for ln in lines[start + 1:end] if ln.startswith("  ")]
+    assert len(refuted_rows) == refuted_count == 1
+    row = refuted_rows[0]
+    assert "refuter#0" in row
+    assert "text_at" in row
+    assert "target.py" in row
+    assert "MAX_INSPECT = 12" in row
+    assert "(none)" not in row
