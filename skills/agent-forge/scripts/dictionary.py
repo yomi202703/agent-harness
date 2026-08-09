@@ -94,7 +94,7 @@ def parse_facts(body: str) -> list[Fact]:
 
 
 def load_entry(path: Path, shelf: str) -> Entry:
-    meta, body = split_frontmatter(path.read_text())
+    meta, body = split_frontmatter(path.read_text(encoding="utf-8"))
     facts = parse_facts(body) if shelf == "runtimes" else []
     return Entry(path=path, shelf=shelf, meta=meta, body=body, facts=facts)
 

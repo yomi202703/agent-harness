@@ -1,4 +1,7 @@
 import datetime as dt
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import lint
@@ -42,9 +45,9 @@ def build(tmp_path: Path, runtime: str = RUNTIME, pattern: str = PATTERN,
     (root / "runtimes").mkdir(parents=True)
     (root / "patterns").mkdir(parents=True)
     (root / "raw" / "lanes").mkdir(parents=True)
-    (root / "runtimes" / "claude-code.md").write_text(runtime)
-    (root / "patterns" / "p.md").write_text(pattern)
-    (root / "raw" / "lanes" / "t2.md").write_text(raw)
+    (root / "runtimes" / "claude-code.md").write_text(runtime, encoding="utf-8")
+    (root / "patterns" / "p.md").write_text(pattern, encoding="utf-8")
+    (root / "raw" / "lanes" / "t2.md").write_text(raw, encoding="utf-8")
     return root
 
 
@@ -110,7 +113,7 @@ def test_check3_flags_a_line_number_below_one(tmp_path):
 
 def test_check4_flags_raw_nothing_cites(tmp_path):
     root = build(tmp_path)
-    (root / "raw" / "lanes" / "orphan.md").write_text("nobody cites me\n")
+    (root / "raw" / "lanes" / "orphan.md").write_text("nobody cites me\n", encoding="utf-8")
     assert "orphan-raw" in checks(lint.run(root, TODAY))
 
 
@@ -161,3 +164,111 @@ def test_main_returns_one_when_there_are_findings(tmp_path):
 
 def test_main_returns_zero_on_a_healthy_dictionary(tmp_path):
     assert lint.main([str(build(tmp_path)), "--today", "2026-08-09"]) == 0
+
+
+# --- check 4: the exemption the register declares -------------------------
+
+JAPANESE = "会議録"  # raw research is not ASCII, and neither is this
+
+
+def _register(root: Path, body: str) -> None:
+    (root / "raw" / SOURCES_REGISTER_NAME).write_text(body, encoding="utf-8")
+
+
+SOURCES_REGISTER_NAME = "sources.md"
+
+EXEMPTING = """# Raw sources
+
+## Read, nothing distilled
+
+| file | why no entry |
+|---|---|
+| `lanes/orphan.md` | read while shaping the design; no runtime fact came out |
+"""
+
+
+def _with_an_orphan(tmp_path: Path) -> Path:
+    root = build(tmp_path)
+    (root / "raw" / "lanes" / "orphan.md").write_text("nobody cites me\n", encoding="utf-8")
+    return root
+
+
+def test_the_register_is_never_an_orphan_against_itself(tmp_path):
+    """`sources.md` is the record of raw, not something distilled from."""
+    root = build(tmp_path)
+    _register(root, "# Raw sources\n\nNothing declared.\n")
+    assert "orphan-raw" not in checks(lint.run(root, TODAY))
+
+
+def test_a_declared_raw_file_is_not_an_orphan(tmp_path):
+    root = _with_an_orphan(tmp_path)
+    _register(root, EXEMPTING)
+    assert lint.run(root, TODAY) == []
+
+
+def test_an_undeclared_raw_file_is_still_an_orphan(tmp_path):
+    root = _with_an_orphan(tmp_path)
+    _register(root, "# Raw sources\n\n## Read, nothing distilled\n\n| file | why |\n|---|---|\n")
+    assert "orphan-raw" in checks(lint.run(root, TODAY))
+
+
+def test_a_mention_outside_the_exemption_section_does_not_exempt(tmp_path):
+    """The register names every lane it checked in, in its own inventory table.
+
+    A rule that exempted any file the register mentions would exempt the whole
+    shelf, and this check would report nothing while still looking like it ran.
+    """
+    root = _with_an_orphan(tmp_path)
+    _register(
+        root,
+        "# Raw sources\n\n## Research lanes\n\n| file | lines |\n|---|---|\n"
+        "| `lanes/orphan.md` | 1 |\n",
+    )
+    assert "orphan-raw" in checks(lint.run(root, TODAY))
+
+
+def test_the_column_row_is_not_read_as_a_declaration(tmp_path):
+    """Only rows below the separator are data, so `file` is never a filename."""
+    root = _with_an_orphan(tmp_path)
+    _register(root, "# Raw sources\n\n## Read, nothing distilled\n\n| file | why |\n|---|---|\n")
+    assert "stale-exemption" not in checks(lint.run(root, TODAY))
+
+
+def test_a_declaration_naming_a_file_that_is_not_there_is_a_finding(tmp_path):
+    """An exemption list that may rot in silence is the hole it closed."""
+    root = build(tmp_path)
+    _register(root, EXEMPTING)
+    assert "stale-exemption" in checks(lint.run(root, TODAY))
+
+
+def test_lint_reads_its_dictionary_where_the_locale_is_not_utf8(tmp_path):
+    """The lanes are Japanese and box-drawing; the gate must survive reading them.
+
+    `read_text` and `open` take the locale's preferred encoding unless told
+    otherwise, and every file here is committed, so the machine that lints is
+    rarely the machine that wrote them. Before the two reads were pinned this
+    raised UnicodeDecodeError on the first entry, so the gate could not run at
+    all where the locale is not UTF-8.
+    """
+    root = build(
+        tmp_path,
+        runtime=RUNTIME.replace("value: removed", f"value: {JAPANESE}"),
+        pattern=PATTERN.replace("value_was: removed", f"value_was: {JAPANESE}"),
+        raw=f"{JAPANESE}\nl2\nl3\nl4\n",
+    )
+    code = (
+        "import sys; sys.path.insert(0, %s)\n"
+        "import datetime, lint, pathlib\n"
+        "print(len(lint.run(pathlib.Path(%s), datetime.date(2026, 8, 9))))\n"
+        % (ascii(str(Path(lint.__file__).parent)), ascii(str(root)))
+    )
+    assert code.isascii(), code
+    elsewhere = subprocess.run(
+        [sys.executable, "-X", "utf8=0", "-c", code],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "LC_ALL": "C", "LANG": "C",
+             "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"},
+    )
+    assert elsewhere.returncode == 0, elsewhere.stderr
+    assert elsewhere.stdout.strip() == "0", elsewhere.stdout

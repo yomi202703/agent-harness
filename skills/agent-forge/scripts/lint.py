@@ -19,6 +19,8 @@ import dictionary
 
 SOURCE_RE = re.compile(r"^(?P<path>[^#]+)#L(?P<start>\d+)-L(?P<end>\d+)$")
 LOCAL_MAX_AGE = dt.timedelta(days=7)
+SOURCES_REGISTER = "sources.md"
+EXEMPTION_HEADING = "read, nothing distilled"
 
 
 @dataclass(frozen=True)
@@ -92,7 +94,7 @@ def _check_backlinks(runtimes, reference_root: Path) -> list[Finding]:
             if not target.is_file():
                 findings.append(Finding("backlink", where, f"missing {match.group('path')}"))
                 continue
-            length = len(target.read_text().splitlines())
+            length = len(target.read_text(encoding="utf-8").splitlines())
             start, end = int(match.group("start")), int(match.group("end"))
             if start < 1:
                 findings.append(Finding("backlink", where, f"line {start} is before the file"))
@@ -115,16 +117,79 @@ def _cited_raw(known, reference_root: Path) -> set[Path]:
     return cited
 
 
+def _is_separator(line: str) -> bool:
+    """The `|---|---|` row of a markdown table, alignment marks included."""
+    return line.startswith("|") and set(line) <= set("|-: ") and "-" in line
+
+
+def _declared_exempt(reference_root: Path) -> tuple[set[Path], list[Finding]]:
+    """The raw files `sources.md` declares as read but not distilled.
+
+    An uncited raw file is either an oversight or a decision, and nothing in
+    the file itself distinguishes them. Declaring it in the register makes it
+    a decision somebody wrote down and signed; anything undeclared stays a
+    finding. Silence is authored here rather than inherited.
+
+    Only rows below the separator of the table under the exemption heading
+    count. The register's other tables name every lane it checked in, so a
+    rule that read any mention would exempt the whole shelf and leave this
+    check reporting nothing while appearing to work.
+
+    A declaration naming a file that is not there is its own finding: an
+    exemption list that may rot in silence is the hole it was added to close.
+    """
+    register = reference_root / "raw" / SOURCES_REGISTER
+    if not register.is_file():
+        return set(), []
+    declared: set[Path] = set()
+    findings: list[Finding] = []
+    in_section = False
+    in_table = False
+    for raw_line in register.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if line.startswith("#"):
+            in_section = line.lstrip("#").strip().lower() == EXEMPTION_HEADING
+            in_table = False
+            continue
+        if not in_section or not line.startswith("|"):
+            continue
+        if _is_separator(line):
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        named = line.strip("|").split("|")[0].strip().strip("`").strip()
+        if not named:
+            continue
+        target = reference_root / "raw" / named
+        if not target.is_file():
+            findings.append(
+                Finding("stale-exemption", str(register), f"declares {named}, which is not there")
+            )
+            continue
+        declared.add(target.resolve())
+    return declared, findings
+
+
 def _check_orphan_raw(known, reference_root: Path) -> list[Finding]:
     raw_root = reference_root / "raw"
     if not raw_root.is_dir():
         return []
     cited = _cited_raw(known, reference_root)
-    return [
-        Finding("orphan-raw", str(path), "no distilled entry cites this file")
+    declared, findings = _declared_exempt(reference_root)
+    register = (raw_root / SOURCES_REGISTER).resolve()
+    findings.extend(
+        Finding(
+            "orphan-raw",
+            str(path),
+            "no distilled entry cites this file and sources.md does not declare it",
+        )
         for path in sorted(raw_root.rglob("*.md"))
         if path.resolve() not in cited
-    ]
+        and path.resolve() not in declared
+        and path.resolve() != register
+    )
+    return findings
 
 
 def _fact_index(known) -> dict[str, str]:
