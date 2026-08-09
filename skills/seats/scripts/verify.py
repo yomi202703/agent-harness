@@ -572,8 +572,14 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
     except OSError as exc:
         return "unverifiable:command_error", {"error": str(exc)}
     except ValueError:
-        # Future spelling that still reaches Popen with a bad argv shape
-        # (e.g. embedded NUL) stays a row, not a crash of the whole run.
+        # Shared reason string with the pre-run missing_field_for_type
+        # refusals (bad expect_exit / expect_contains). It sits in
+        # _COMMAND_NOT_SPENT, so this post-run spelling is not charged for a
+        # command that did start. That is a known inaccuracy, accepted because
+        # command_permitted already refuses the argv shapes that raise
+        # ValueError inside Popen (embedded NUL, non-string parts), so this
+        # branch is effectively unreachable; inventing a new reason string
+        # would spend a Task-9 ledger group on a path nobody can reach.
         return "malformed:missing_field_for_type", {"argv": argv}
 
     if stream == "stdout":
@@ -584,7 +590,11 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
         text = (proc.stdout or "") + (proc.stderr or "")
     text = strip_ansi(text).replace("\r\n", "\n")
 
-    nbytes = len(text)
+    # text=True made this a str; measure UTF-8 bytes so the cap and the
+    # detail field named "bytes" agree with on-disk size. errors=replace
+    # because the decode already replaced undecodable bytes; a lone
+    # surrogate must not raise and turn a size check into an escape.
+    nbytes = len(text.encode("utf-8", "replace"))
     if nbytes > MAX_OUTPUT_BYTES:
         # Refuse rather than hold/refute with a multi-megabyte detail payload.
         # Bounded reason; size lives in detail, not the verdict string.

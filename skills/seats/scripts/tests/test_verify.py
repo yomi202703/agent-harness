@@ -1447,3 +1447,41 @@ def test_command_output_over_the_size_budget_is_unverifiable(tmp_path, monkeypat
         str(tmp_path), seat_id="execute")
     assert v.verdict == "unverifiable:output_too_large"
     assert v.detail["bytes"] > 64
+
+
+def test_command_output_size_cap_counts_utf8_bytes_not_characters(
+        tmp_path, monkeypatch):
+    # MAX_OUTPUT_BYTES names bytes. A multi-byte character string whose
+    # character count is under the patched cap but whose UTF-8 byte count is
+    # over it must be refused. len(text) alone would admit this and report
+    # a character count under the field name "bytes".
+    monkeypatch.setattr(verify, "MAX_OUTPUT_BYTES", 20)
+    # U+1F600 is 4 UTF-8 bytes; 10 of them are 10 code points, 40 bytes.
+    content = "\U0001F600" * 10
+    assert len(content) < 20
+    assert len(content.encode("utf-8")) > 20
+    write(tmp_path, "emoji.txt", content)
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "emoji.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "unverifiable:output_too_large"
+    assert v.detail["bytes"] == len(content.encode("utf-8"))
+    assert v.detail["bytes"] > 20
+
+
+def test_command_not_spent_set_pins_pre_run_refusals_across_the_budget(
+        tmp_path):
+    # Pins _COMMAND_NOT_SPENT. More than MAX_COMMANDS_PER_RUN pre-run refusals
+    # then one valid command_result: the real command must still run, and no
+    # budget_exceeded row may appear. A verdict-only assertion would still
+    # pass if the budget had been spent and the row happened to be produced.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    refused = a(type="command_result", argv=["cat", "hello.txt"])
+    real = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    n_refused = verify.MAX_COMMANDS_PER_RUN + 5
+    rows = [_row("execute",
+                 [dict(refused) for _ in range(n_refused)] + [dict(real)])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert out[("execute", n_refused)].verdict == "held"
+    assert not any(
+        v.verdict == "unverifiable:budget_exceeded" for v in out.values())
