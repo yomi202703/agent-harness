@@ -345,3 +345,167 @@ def accuracy(seat_rows, verdicts, key_subjects):
         "recall": _rate(len(carried), len(key_subjects)),
         "precision": _rate(len(carried), held_total),
     }
+
+
+CLIFF_TOKENS = 200_000
+
+
+def _fmt(value, width=5):
+    """Format a rate, or n/a. None is n/a: an absent number, never 0.00."""
+    if value is None:
+        return "n/a".rjust(width)
+    return f"{value:.2f}".rjust(width)
+
+
+def _cost_line(seat_rows):
+    costs = [r.get("cost_usd") for r in seat_rows]
+    known = [c for c in costs if isinstance(c, (int, float))
+             and not isinstance(c, bool)]
+    if not known:
+        return "cost: no seat was instrumented"
+    total = sum(known)
+    if len(known) == len(costs):
+        return f"cost: ${total:.2f}"
+    return (f"cost partial: {len(known)}/{len(costs)} instrumented "
+            f"${total:.2f}")
+
+
+def _cliff_line(seat_rows):
+    """Report the one-sided token test. cliff yes is never reachable.
+
+    The envelope's usage is summed across turns (reference/grok-json.md), and
+    the grok-4.5 price cliff is per request. Cumulative under the threshold
+    proves no request crossed it; cumulative over it proves nothing at all.
+    Anything stronger would need the per-turn prompt sizes in the CLI's own
+    log, which is out of scope here.
+    """
+    biggest, who = None, None
+    for row in seat_rows:
+        tokens = row.get("tokens") or {}
+        value = tokens.get("input_tokens")
+        if not isinstance(value, int) or isinstance(value, bool):
+            continue
+        if biggest is None or value > biggest:
+            biggest, who = value, row.get("seat")
+    if biggest is None:
+        return "input_tokens: not instrumented"
+    state = "no" if biggest < CLIFF_TOKENS else "unknown"
+    return (f"input_tokens max {biggest / 1000:.0f}k ({who}) cliff {state}")
+
+
+def _refuted_reason(detail):
+    """One printable line explaining a refuted finding.
+
+    Prefer actual, then reason. When both are absent (command_result exit
+    mismatch carries only exit/stream/bytes), fall back to the fields the
+    verdict does hold. Always collapse to a single line: text_at's actual is a
+    source line that may contain a lone \\r, and str.splitlines() would then
+    turn one row into two.
+    """
+    detail = detail or {}
+    actual = detail.get("actual")
+    if actual is None or actual == "":
+        actual = detail.get("reason")
+    if actual is None or actual == "":
+        if "exit" in detail:
+            actual = f"exit {detail['exit']}"
+        else:
+            actual = ""
+    text = str(actual)
+    # Collapse every line break (\\n, \\r, \\r\\n, and Unicode separators that
+    # str.splitlines recognises) into a single space so one row stays one line.
+    text = " ".join(text.splitlines())
+    return text[:60]
+
+
+def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
+           baseline=None, accuracy=None):
+    """Return the screen for one run.
+
+    The refuted section is fixed-size relative to the panel: every refuted
+    finding prints as a row, and everything else is a count. That is what
+    makes "refuted 3" checkable against the three rows below it -- an earlier
+    draft of this screen printed "refuted 3" above one row, and a summary that
+    miscounts its own body is worse than no summary. The seat table grows one
+    line per seat; the rest of the screen does not.
+
+    Accuracy is printed in verifiable mode only. In judgment mode there is no
+    key, so a precision figure would be a number with nothing behind it, and
+    REFUSING to print it is the feature.
+    """
+    landed = [r for r in seat_rows if r.get("ok")]
+    counts = {"held": 0, "refuted": 0, "interpretive": 0, "malformed": 0,
+              "unverifiable": 0}
+    for verdict in verdicts.values():
+        # Guard matches seat_metrics: unknown prefixes are ignored, not a crash.
+        # render is the last thing Task 13 prints; a KeyError here loses a whole
+        # paid run after every seat has already returned.
+        name = verdict.verdict.split(":", 1)[0]
+        if name in counts:
+            counts[name] += 1
+    subjects = set()
+    for data in metrics.values():
+        subjects |= data["subjects"]
+
+    hole_text = ", ".join(holes) if holes else "none"
+    lines = [
+        f"run {run_id}   mode {mode}   seats {len(landed)}/{len(seat_rows)}"
+        f"   holes {hole_text}",
+        f"subjects {len(subjects)} distinct | refuted {counts['refuted']}  "
+        f"interpretive {counts['interpretive']}  "
+        f"malformed {counts['malformed']}  "
+        f"unverifiable {counts['unverifiable']}",
+        f"{_cost_line(seat_rows)} | {_cliff_line(seat_rows)}",
+    ]
+
+    na_pairs = sum(1 for p in pairs.values() if p["co_failure"] is None)
+    if pairs:
+        lines.append(
+            f"pairs {len(pairs)} | co-failure n/a on {na_pairs} "
+            f"(no shared subject)")
+
+    if mode == "verifiable" and accuracy is not None:
+        lines.append(
+            f"key {accuracy['key_total']} items | "
+            f"recall {_fmt(accuracy['recall'])} "
+            f"precision {_fmt(accuracy['precision'])} "
+            f"(carried {accuracy['carried']}, subject match only)")
+
+    lines.append("")
+    lines.append("─ refuted ── 席が偽を主張した。最初にここを読む ──────────")
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        seat_id = row.get("seat")
+        for index, finding in enumerate(_findings_of(row)):
+            verdict = verdicts.get((seat_id, index))
+            if verdict is None or verdict.verdict != "refuted":
+                continue
+            assertion = (finding or {}).get("assertion") or {}
+            subject = subject_of(assertion) or "?"
+            reason = _refuted_reason(verdict.detail)
+            lines.append(
+                f"  {seat_id:<12} {assertion.get('type', '?'):<14} "
+                f"{subject:<28} → {reason}")
+    if counts["refuted"] == 0:
+        lines.append("  (none)")
+
+    lines.append("")
+    lines.append("─ seats ───────────────────────────────────────────────")
+    lines.append("  seat         findings  decid  refut  uniq   "
+                 "types(t/s/c/x)  runtime")
+    by_seat = {r.get("seat"): r for r in seat_rows}
+    for seat_id in sorted(metrics):
+        data = metrics[seat_id]
+        types = data["types"]
+        lines.append(
+            f"  {seat_id:<12} {data['findings']:>8}  "
+            f"{_fmt(data['decidable_rate'])}  {_fmt(data['refuted_rate'])}  "
+            f"{_fmt(data['unique_subject_rate'])}  "
+            f"{types['text_at']}/{types['symbol']}/"
+            f"{types['count_relation']}/{types['command_result']:<8}  "
+            f"{by_seat.get(seat_id, {}).get('runtime', '?')}")
+    if baseline is not None:
+        lines.append(f"  {'baseline':<12} {baseline}")
+
+    return "\n".join(lines)

@@ -739,3 +739,223 @@ def test_accuracy_multi_seat_same_subject_is_set_not_assertion_count():
     assert acc["held_total"] == 2
     assert acc["recall"] == 1.0
     assert acc["precision"] == 0.5
+
+
+# --- Task 12: the one screen ---
+
+
+def _screen(rows, verdicts, mode="judgment", holes=(), **kw):
+    seats = {s.id: s for s in catalog.load()}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    p = ledger.pair_metrics(rows, verdicts, m)
+    return ledger.render("run1", mode, rows, verdicts, m, p, holes, **kw)
+
+
+def _refuted_rows(text):
+    """The rows between the refuted banner and the seats banner.
+
+    Rows are the lines indented by two spaces; the banners themselves start
+    with a box-drawing dash. Splitting on a substring of the banner would
+    leave the banner's own tail in the block and count it as a row.
+    """
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    return [ln for ln in lines[start + 1:end] if ln.startswith("  ")]
+
+
+def test_screen_header_refuted_count_equals_the_refuted_rows():
+    # Instance-id wire format; panel of two refuters so bare-id tests cannot
+    # represent the path (Task 8 / context §6).
+    rows = [
+        row("refuter#0", [
+            A(type="text_at", path="f0.py", line=1, text="x"),
+            A(type="text_at", path="f1.py", line=1, text="x"),
+        ]),
+        row("refuter#1", [
+            A(type="text_at", path="g0.py", line=1, text="x"),
+            A(type="text_at", path="g1.py", line=1, text="x"),
+        ]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("refuted"),
+        ("refuter#0", 1): V("held"),
+        ("refuter#1", 0): V("refuted"),
+        ("refuter#1", 1): V("interpretive"),
+    }
+    text = _screen(rows, verdicts)
+    header = [ln for ln in text.splitlines() if ln.startswith("subjects")][0]
+    assert "refuted 2" in header
+    assert len(_refuted_rows(text)) == 2
+    # Both panel entrants appear as distinct instance ids.
+    body = "\n".join(_refuted_rows(text))
+    assert "refuter#0" in body and "refuter#1" in body
+
+
+def test_screen_prints_none_when_nothing_was_refuted():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    text = _screen(rows, {("refuter#0", 0): V("held")})
+    assert _refuted_rows(text) == ["  (none)"]
+
+
+def test_screen_prints_every_refuted_finding_with_its_subject():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=41,
+                                text="the claimed line")])]
+    verdicts = {("refuter#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"reason": "text not on line", "actual": "something else"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    assert "refuter#0" in text and "a.py" in text and "something else" in text
+
+
+def test_screen_prints_refuted_command_result_with_exit_detail():
+    """command_result exit mismatch carries exit/stream/bytes, not actual/reason.
+
+    verify.py:640 returns detail = {"exit", "stream", "bytes"} with no reason
+    and no actual. The row must still print something a reader can act on.
+    """
+    rows = [row("execute#0", [
+        A(type="command_result", argv=["pytest", "-q"], expect_exit=0),
+    ])]
+    verdicts = {("execute#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"exit": 1, "stream": "stdout", "bytes": 12},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    rows_out = _refuted_rows(text)
+    assert len(rows_out) == 1
+    line = rows_out[0]
+    assert "execute#0" in line
+    assert "command_result" in line
+    assert "exit" in line and "1" in line
+    # Not an empty arrow: the reason side must hold something.
+    assert not line.rstrip().endswith("→")
+
+
+def test_screen_refuted_row_is_exactly_one_line_even_with_control_chars():
+    """actual may hold a lone \\r (text_at source line). Must not split the row."""
+    rows = [row("repro#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("repro#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"reason": "text not on line",
+                "actual": "progress 10%\rprogress 90%"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    rows_out = _refuted_rows(text)
+    assert len(rows_out) == 1
+    # The printed reason must not introduce a second logical line.
+    assert "\r" not in rows_out[0]
+    assert rows_out[0].count("\n") == 0
+
+
+def test_screen_does_not_grow_with_panel_size_when_nothing_is_refuted():
+    def build(n):
+        rows = [row(f"seat{i}", [A(type="text_at", path="a.py", line=1,
+                                   text="x")]) for i in range(n)]
+        verdicts = {(f"seat{i}", 0): V("held") for i in range(n)}
+        seats = {f"seat{i}": catalog.Seat(
+            id=f"seat{i}", group="breadth", runtime="grok", permission="read",
+            tools=("read",), withhold=("x",)) for i in range(n)}
+        m = ledger.seat_metrics(rows, verdicts, seats)
+        p = ledger.pair_metrics(rows, verdicts, m)
+        return ledger.render("run1", "judgment", rows, verdicts, m, p, ())
+    # The seat table grows by one line per seat and nothing else does.
+    assert (len(build(8).splitlines()) - len(build(4).splitlines())) == 4
+
+
+def test_screen_seat_table_uses_instance_ids():
+    """Seat table rows are keyed by catalogue_id#dispatch_ordinal, not bare id."""
+    rows = [
+        row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
+        row("refuter#1", [A(type="text_at", path="b.py", line=1, text="y")]),
+    ]
+    for r in rows:
+        r["runtime"] = "grok"
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#1", 0): V("held"),
+    }
+    text = _screen(rows, verdicts)
+    seat_lines = [ln for ln in text.splitlines()
+                  if ln.startswith("  refuter#")]
+    assert len(seat_lines) == 2
+    assert any("refuter#0" in ln for ln in seat_lines)
+    assert any("refuter#1" in ln for ln in seat_lines)
+
+
+def test_screen_names_holes_rather_than_counting_them():
+    text = _screen([], {}, holes=("primary", "coldread"))
+    assert "primary" in text and "coldread" in text
+
+
+def test_screen_refuses_to_print_accuracy_in_judgment_mode():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    text = _screen(rows, verdicts, mode="judgment",
+                   accuracy={"recall": 0.9, "precision": 0.9, "carried": 9,
+                             "key_total": 10, "held_total": 10})
+    assert "recall" not in text.lower()
+
+
+def test_screen_prints_accuracy_in_verifiable_mode():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    text = _screen(rows, verdicts, mode="verifiable",
+                   accuracy={"recall": 0.9, "precision": 0.9, "carried": 9,
+                             "key_total": 10, "held_total": 10})
+    assert "recall" in text.lower()
+
+
+def test_screen_marks_an_incapable_seat_na_rather_than_zero():
+    rows = [row("external#0", [None])]
+    verdicts = {("external#0", 0): V("interpretive")}
+    line = [ln for ln in _screen(rows, verdicts).splitlines()
+            if "external#0" in ln][0]
+    assert "n/a" in line and " 0.00" not in line
+
+
+def test_screen_never_prints_cliff_yes():
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 900_000, "cached_input_tokens": None,
+                         "output_tokens": 10}
+    text = _screen(rows, {})
+    assert "cliff unknown" in text
+    assert "cliff yes" not in text
+
+
+def test_screen_says_cliff_no_when_every_seat_is_under_the_threshold():
+    rows = [row("refuter#0", [])]
+    rows[0]["tokens"] = {"input_tokens": 1000, "cached_input_tokens": None,
+                         "output_tokens": 10}
+    assert "cliff no" in _screen(rows, {})
+
+
+def test_screen_reports_partial_cost_without_pretending_to_a_total():
+    rows = [row("refuter#0", []), row("primary#0", [])]
+    rows[0]["cost_usd"] = 1.5
+    rows[1]["cost_usd"] = None
+    text = _screen(rows, {})
+    assert "1/2 instrumented" in text and "$1.50" in text
+    assert "cost partial:" in text
+
+
+def test_screen_reports_full_cost_without_labelling_it_partial():
+    """Every seat instrumented is a total, not a partial (context §7)."""
+    rows = [row("refuter#0", []), row("primary#0", [])]
+    rows[0]["cost_usd"] = 1.0
+    rows[1]["cost_usd"] = 2.5
+    text = _screen(rows, {})
+    cost_line = [ln for ln in text.splitlines() if ln.startswith("cost")][0]
+    assert "cost partial:" not in cost_line
+    assert cost_line.startswith("cost: $3.50")
+
+
+def test_screen_tolerates_unknown_verdict_prefix_like_seat_metrics():
+    """seat_metrics guards unknown prefixes; render must not KeyError (context §5)."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("alien:something")}
+    text = _screen(rows, verdicts)
+    # Still produces a screen; unknown prefix is not counted as refuted.
+    assert "refuted 0" in text
+    assert _refuted_rows(text) == ["  (none)"]
