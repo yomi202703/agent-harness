@@ -60,24 +60,25 @@ def is_git_repo(path="."):
     return proc.stdout.strip() == "true"
 
 
-def git_toplevel(path):
-    """Return the realpath of ``git rev-parse --show-toplevel``, or None.
-
-    Used by the writing-seat run-root guard: a cwd is its own worktree root
-    only when this equals realpath(cwd). None means git failed or the path
-    is not in a work tree.
-    """
+def _git_rev_parse(path, *rev_args):
+    """Run ``git -C path rev-parse …``; return stripped stdout or None."""
     try:
         proc = subprocess.run(
-            ["git", "-C", path, "rev-parse", "--show-toplevel"],
+            ["git", "-C", path, "rev-parse", *rev_args],
             capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
-    top = proc.stdout.strip()
-    if not top:
+    out = proc.stdout.strip()
+    return out or None
+
+
+def git_toplevel(path):
+    """Return the realpath of ``git rev-parse --show-toplevel``, or None."""
+    top = _git_rev_parse(path, "--show-toplevel")
+    if top is None:
         return None
     try:
         return os.path.realpath(top)
@@ -85,64 +86,97 @@ def git_toplevel(path):
         return None
 
 
-def _path_is_under(inner, outer):
-    """True if realpath(inner) is outer or a descendant. None if unresolvable.
+def git_absolute_git_dir(path):
+    """Return the realpath of ``git rev-parse --absolute-git-dir``, or None.
 
-    Walks ancestors with os.path.samefile (device+inode), so case-insensitive
-    filesystems do not report a real child as outside the run root.
+    Identifies the per-worktree git dir (``.git`` for a main worktree,
+    ``.git/worktrees/<name>`` for a linked one, ``.git/modules/<name>``
+    for a submodule). Same directory means same index and status.
     """
+    git_dir = _git_rev_parse(path, "--absolute-git-dir")
+    if git_dir is None:
+        return None
     try:
-        a = os.path.realpath(inner)
-        b = os.path.realpath(outer)
+        return os.path.realpath(git_dir)
     except OSError:
         return None
-    current = a
+
+
+def git_common_dir(path):
+    """Return the realpath of the repository's common git dir, or None.
+
+    Administrative area (objects, worktree metadata). A writing-seat cwd
+    must never sit inside it.
+    """
+    common = _git_rev_parse(
+        path, "--path-format=absolute", "--git-common-dir",
+    )
+    if common is None:
+        return None
+    try:
+        return os.path.realpath(common)
+    except OSError:
+        return None
+
+
+def _rel_under(inner, outer):
+    """Relative path of inner within outer, or None if it is not under it.
+
+    One walk answers both questions -- containment, and the path to hand to
+    git -- using os.path.samefile (device+inode), so a case-only difference
+    in spelling cannot make a real child look like a sibling. Returns "."
+    when the two name the same directory.
+    """
+    try:
+        current = os.path.realpath(inner)
+        base = os.path.realpath(outer)
+    except OSError:
+        return None
+    parts = []
     while True:
         try:
-            if os.path.samefile(current, b):
-                return True
+            same = os.path.samefile(current, base)
         except OSError:
             return None
+        if same:
+            return os.path.join(*reversed(parts)) if parts else "."
         parent = os.path.dirname(current)
         if parent == current:
-            return False
+            return None
+        parts.append(os.path.basename(current))
         current = parent
 
 
-def _paths_are_same(a, b):
-    """True if both paths name the same file. None if unresolvable."""
+def _path_resolves(path):
+    """True if path can be realpath'd; False if not."""
     try:
-        return os.path.samefile(os.path.realpath(a), os.path.realpath(b))
+        os.path.realpath(path)
+        return True
     except OSError:
-        return None
+        return False
 
 
-def _is_own_worktree_root(cwd):
-    """True when cwd is the toplevel of its worktree. None if git/path failed."""
-    top = git_toplevel(cwd)
-    if top is None:
-        return None
-    return _paths_are_same(top, cwd)
-
-
-def _tracked_in_superproject(run_root, path):
-    """True if run_root tracks path; False if not; None if git/path failed.
+def _tracked_in_superproject(worktree_root, path):
+    """True if worktree_root tracks path; False if not; None if git/path failed.
 
     ``ls-files --error-unmatch`` exits non-zero when the path is untracked
     (including a linked worktree directory). That intentional failure is
     False, not an error. Timeout/OSError is None.
+
+    Relative path is computed with ``_rel_under`` (samefile walk) so a
+    case-only spelling difference cannot make a real child look external.
     """
-    try:
-        root = os.path.realpath(run_root)
-        target = os.path.realpath(path)
-        rel = os.path.relpath(target, root)
-    except OSError:
+    if not _path_resolves(path) or not _path_resolves(worktree_root):
         return None
-    if rel == "." or rel.startswith("..") or os.path.isabs(rel):
+    rel = _rel_under(path, worktree_root)
+    if rel is None:
+        return False
+    if rel == ".":
         return None
     try:
         proc = subprocess.run(
-            ["git", "-C", root, "ls-files", "--error-unmatch", "--", rel],
+            ["git", "-C", worktree_root, "ls-files", "--error-unmatch",
+             "--", rel],
             capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
@@ -159,40 +193,49 @@ _GUARD_GIT_FAILED = "git_failed"
 def _cwd_guard_verdict(cwd, run_root):
     """Classify cwd relative to the tree under review.
 
-    Rule (does not inspect directory contents):
+    Anchored on the worktree (per-worktree absolute-git-dir), not the run
+    root directory. Writes anywhere in the same worktree move git_rev.
 
-    1. Not under run_root -> accept (sibling worktree layout).
-    2. Is run_root itself -> under_review.
-    3. Under run_root -> accept only if cwd is its own worktree root AND
-       the superproject does not track that path (linked worktree). A
-       submodule is a tracked gitlink and is refused; a plain subdirectory
-       is not its own toplevel and is refused.
-    4. Unresolvable path or git failure -> git_failed (fail closed).
+    1. absolute-git-dir(cwd) same as absolute-git-dir(R) -> under_review.
+    2. cwd inside R's git-common-dir -> under_review.
+    3. cwd under R's worktree toplevel and tracked there -> under_review.
+    4. Otherwise -> accept.
+    5. Any git failure or unresolvable path -> git_failed.
     """
-    under = _path_is_under(cwd, run_root)
-    if under is None:
+    if not _path_resolves(cwd) or not _path_resolves(run_root):
         return _GUARD_GIT_FAILED
-    if not under:
-        return _GUARD_ACCEPT
-    same = _paths_are_same(cwd, run_root)
-    if same is None:
+
+    cwd_git = git_absolute_git_dir(cwd)
+    root_git = git_absolute_git_dir(run_root)
+    if cwd_git is None or root_git is None:
         return _GUARD_GIT_FAILED
-    if same:
+    try:
+        same_git = os.path.samefile(cwd_git, root_git)
+    except OSError:
+        return _GUARD_GIT_FAILED
+    if same_git:
         return _GUARD_UNDER_REVIEW
-    own = _is_own_worktree_root(cwd)
-    if own is None:
-        return _GUARD_GIT_FAILED
-    tracked = _tracked_in_superproject(run_root, cwd)
-    if tracked is None:
-        return _GUARD_GIT_FAILED
-    if own and not tracked:
-        return _GUARD_ACCEPT
-    return _GUARD_UNDER_REVIEW
 
+    common = git_common_dir(run_root)
+    if common is None:
+        return _GUARD_GIT_FAILED
+    if not _path_resolves(common):
+        return _GUARD_GIT_FAILED
+    if _rel_under(cwd, common) is not None:
+        return _GUARD_UNDER_REVIEW
 
-def _cwd_is_tree_under_review(cwd, run_root):
-    """True when the writing-seat cwd must be refused (compat helper)."""
-    return _cwd_guard_verdict(cwd, run_root) != _GUARD_ACCEPT
+    top = git_toplevel(run_root)
+    if top is None:
+        return _GUARD_GIT_FAILED
+    rel = _rel_under(cwd, top)
+    if rel is not None and rel != ".":
+        tracked = _tracked_in_superproject(top, cwd)
+        if tracked is None:
+            return _GUARD_GIT_FAILED
+        if tracked:
+            return _GUARD_UNDER_REVIEW
+
+    return _GUARD_ACCEPT
 
 
 def _panel_sizes_text(sizes):
@@ -213,10 +256,11 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     must not carry one.
 
     run_root is the tree under review (dispatch --cwd). A writing seat whose
-    cwd is the run root, or a directory inside it that is not an untracked
-    linked worktree root, is refused. A sibling worktree outside run_root
-    stays accepted. Unresolvable paths and git failures are refused with an
-    explicit git-failed message: the guard fails closed.
+    cwd shares the run root's worktree (same absolute-git-dir), sits inside
+    the repository common dir, or is a tracked path under the worktree
+    toplevel, is refused. A separate linked worktree is accepted.
+    Unresolvable paths and git failures are refused with an explicit
+    git-failed message: the guard fails closed.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -372,8 +416,15 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
+    in_git = is_git_repo(args.cwd)
+    if in_git is None:
+        print(
+            f"plan error: git failed while checking cwd {args.cwd!r}; refusing",
+            file=sys.stderr,
+        )
+        return 1
     try:
-        chosen = validate(args.picks, seats, is_git_repo(args.cwd) is True)
+        chosen = validate(args.picks, seats, in_git)
     except PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1

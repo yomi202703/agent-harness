@@ -353,8 +353,9 @@ def test_cwds_none_keeps_existing_readonly_cases_working():
 
 
 def test_writing_seat_cwd_equal_run_root_is_refused(tmp_path):
-    """cwd is R itself -> refused."""
+    """cwd is R itself -> refused (table row 1)."""
     root = _git_worktree(tmp_path, "main")
+    assert plan._cwd_guard_verdict(root, root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
@@ -362,26 +363,30 @@ def test_writing_seat_cwd_equal_run_root_is_refused(tmp_path):
         )
     msg = str(exc.value)
     assert "implement" in msg
-    assert "tree under review" in msg
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
 
 
 def test_writing_seat_cwd_same_via_realpath_is_refused(tmp_path):
-    """Symlinked spelling of the run root is the same tree."""
+    """Symlinked spelling of the run root is the same worktree."""
     root = _git_worktree(tmp_path, "main")
     link = tmp_path / "alias"
     link.symlink_to(root)
+    assert plan._cwd_guard_verdict(str(link), root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
             cwds=[str(link)], run_root=root,
         )
     assert "implement" in str(exc.value)
-    assert "tree under review" in str(exc.value)
+    assert "cut a worktree" in str(exc.value)
+    assert "git failed" not in str(exc.value)
 
 
 def test_writing_seat_distinct_worktree_still_accepted(tmp_path):
     root = _git_worktree(tmp_path, "main")
     wt = _git_worktree(tmp_path, "seat-wt")
+    assert plan._cwd_guard_verdict(wt, root) == plan._GUARD_ACCEPT
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
         cwds=[wt], run_root=root,
@@ -414,11 +419,7 @@ def _commit_empty(root, message="init"):
 
 
 def _tracked_subdir_with_ignored(root):
-    """Create root/sub with a tracked file and an ignored build artifact.
-
-    This is the ordinary repository state that the content-based status
-    rule accepted; the prescribed rule must refuse it.
-    """
+    """Create root/sub with a tracked file and an ignored build artifact."""
     env = _git_identity_env()
     sub = Path(root) / "sub"
     sub.mkdir()
@@ -439,10 +440,30 @@ def _tracked_subdir_with_ignored(root):
     return str(sub)
 
 
+def _case_variant(path):
+    """Return a case-swapped spelling of path that still exists on disk."""
+    alt = "".join(c.swapcase() if c.isalpha() else c for c in path)
+    assert Path(alt).exists(), f"case variant missing: {alt}"
+    assert Path(path).samefile(alt)
+    return alt
+
+
+def _linked_worktree(root, rel_or_abs, branch):
+    """git worktree add; return path string."""
+    dest = Path(rel_or_abs) if Path(rel_or_abs).is_absolute() else Path(root) / rel_or_abs
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "worktree", "add", str(dest), "-b", branch],
+        check=True, capture_output=True, env=_git_identity_env(),
+    )
+    return str(dest)
+
+
 def test_writing_seat_cwd_tracked_subdir_with_ignored_is_refused(tmp_path):
-    """R/sub tracked with ignored entry inside -> refused (finding 1)."""
+    """R/sub tracked with ignored entry inside -> refuse (table row 2)."""
     root = _git_worktree(tmp_path, "main")
     sub = _tracked_subdir_with_ignored(root)
+    assert plan._cwd_guard_verdict(sub, root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
@@ -450,14 +471,16 @@ def test_writing_seat_cwd_tracked_subdir_with_ignored_is_refused(tmp_path):
         )
     msg = str(exc.value)
     assert "implement" in msg
-    assert "tree under review" in msg
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
 
 
 def test_writing_seat_cwd_empty_subdirectory_of_run_root_is_refused(tmp_path):
-    """R/sub empty -> refused (still under R, not own worktree root)."""
+    """R/empty -> refuse (table row 3)."""
     root = _git_worktree(tmp_path, "main")
-    sub = Path(root) / "sub"
+    sub = Path(root) / "empty"
     sub.mkdir()
+    assert plan._cwd_guard_verdict(str(sub), root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
@@ -465,45 +488,30 @@ def test_writing_seat_cwd_empty_subdirectory_of_run_root_is_refused(tmp_path):
         )
     msg = str(exc.value)
     assert "implement" in msg
-    assert "tree under review" in msg
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
 
 
-def test_writing_seat_cwd_case_variant_run_root_still_refused(tmp_path):
-    """Containment uses samefile; case-only spelling of R still refuses (finding 2)."""
+def test_writing_seat_cwd_gitdir_file_sharing_superproject_is_refused(tmp_path):
+    """R/alt with .git file gitdir: ../.git -> refuse (table row 4 / finding 2)."""
     root = _git_worktree(tmp_path, "main")
-    sub = _tracked_subdir_with_ignored(root)
-    alt = "".join(c.swapcase() if c.isalpha() else c for c in root)
-    assert Path(alt).exists()
-    assert Path(root).samefile(alt)
-    # String containment would miss this; samefile walk must not.
-    assert plan._path_is_under(sub, alt) is True
+    _commit_empty(root)
+    alt = Path(root) / "alt"
+    alt.mkdir()
+    (alt / ".git").write_text("gitdir: ../.git\n", encoding="utf-8")
+    assert plan._cwd_guard_verdict(str(alt), root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
-            cwds=[sub], run_root=alt,
+            cwds=[str(alt)], run_root=root,
         )
-    assert "tree under review" in str(exc.value)
-
-
-def test_writing_seat_nested_linked_worktree_still_accepted(tmp_path):
-    """git worktree add ./wt under run_root -> accepted (finding 1 table)."""
-    root = _git_worktree(tmp_path, "main")
-    _commit_empty(root)
-    wt = Path(root) / "wt"
-    subprocess.run(
-        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
-         "worktree", "add", str(wt), "-b", "seat-wt"],
-        check=True, capture_output=True, env=_git_identity_env(),
-    )
-    got = plan.validate(
-        ["implement"], SEATS, in_git_worktree=True,
-        cwds=[str(wt)], run_root=root,
-    )
-    assert [s.id for s in got] == ["implement"]
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
 
 
 def test_writing_seat_cwd_submodule_of_run_root_is_refused(tmp_path):
-    """Registered submodule is tracked gitlink -> refused."""
+    """Registered submodule is tracked gitlink -> refuse (table row 5)."""
     root = _git_worktree(tmp_path, "main")
     lib = _git_worktree(tmp_path, "lib")
     env = _git_identity_env()
@@ -531,8 +539,8 @@ def test_writing_seat_cwd_submodule_of_run_root_is_refused(tmp_path):
         check=True, capture_output=True, env=env,
     )
     smod = str(Path(root) / "smod")
-    # Own toplevel (submodule) — toplevel equality alone would accept.
     assert plan.git_toplevel(smod) != plan.git_toplevel(root)
+    assert plan._cwd_guard_verdict(smod, root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
@@ -540,19 +548,52 @@ def test_writing_seat_cwd_submodule_of_run_root_is_refused(tmp_path):
         )
     msg = str(exc.value)
     assert "implement" in msg
-    assert "tree under review" in msg
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_cwd_worktree_inside_git_dir_is_refused(tmp_path):
+    """R/.git/wtx/w linked worktree -> refuse (table row 6 / finding 7)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wtx = Path(root) / ".git" / "wtx" / "w"
+    wtx.parent.mkdir(parents=True)
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "worktree", "add", str(wtx), "-b", "inside-git"],
+        check=True, capture_output=True, env=_git_identity_env(),
+    )
+    assert plan._cwd_guard_verdict(str(wtx), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(wtx)], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_nested_linked_worktree_still_accepted(tmp_path):
+    """git worktree add ./wt under run_root -> accept (table row 7)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wt = _linked_worktree(root, "wt", "seat-wt")
+    assert plan._cwd_guard_verdict(wt, root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[wt], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
 
 
 def test_writing_seat_sibling_worktree_outside_run_root_is_accepted(tmp_path):
-    """Documented layout: git worktree add ../sibling -> accepted."""
+    """git worktree add ../sibling -> accept (table row 8)."""
     root = _git_worktree(tmp_path, "main")
     _commit_empty(root)
     sibling = tmp_path / "sibling"
-    subprocess.run(
-        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
-         "worktree", "add", str(sibling), "-b", "seat-sib"],
-        check=True, capture_output=True, env=_git_identity_env(),
-    )
+    _linked_worktree(root, str(sibling), "seat-sib")
+    assert plan._cwd_guard_verdict(str(sibling), root) == plan._GUARD_ACCEPT
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
         cwds=[str(sibling)], run_root=root,
@@ -560,8 +601,102 @@ def test_writing_seat_sibling_worktree_outside_run_root_is_accepted(tmp_path):
     assert [s.id for s in got] == ["implement"]
 
 
+def test_writing_seat_cwd_repo_root_when_run_root_is_subdir_is_refused(tmp_path):
+    """cwd=R, run_root=R/sub -> refuse (table row 9 / finding 1)."""
+    root = _git_worktree(tmp_path, "main")
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    assert plan._cwd_guard_verdict(root, str(sub)) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[root], run_root=str(sub),
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_cwd_sibling_of_run_root_subdir_is_refused(tmp_path):
+    """cwd=R/other, run_root=R/sub -> refuse (table row 10 / finding 1)."""
+    root = _git_worktree(tmp_path, "main")
+    sub = Path(root) / "sub"
+    other = Path(root) / "other"
+    sub.mkdir()
+    other.mkdir()
+    assert plan._cwd_guard_verdict(str(other), str(sub)) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(other)], run_root=str(sub),
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_linked_worktree_when_run_root_is_subdir_is_accepted(tmp_path):
+    """cwd=R/wt, run_root=R/sub -> accept (table row 11)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    wt = _linked_worktree(root, "wt", "seat-wt-sub")
+    assert plan._cwd_guard_verdict(wt, str(sub)) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[wt], run_root=str(sub),
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_cwd_case_variant_run_root_still_refused(tmp_path):
+    """R/sub with case-variant run_root spelling -> refuse (table row 12 / finding 3)."""
+    root = _git_worktree(tmp_path, "main")
+    sub = _tracked_subdir_with_ignored(root)
+    alt = _case_variant(root)
+    assert plan._rel_under(sub, alt) is not None
+    assert plan._cwd_guard_verdict(sub, alt) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[sub], run_root=alt,
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_linked_worktree_case_variant_run_root_accepted(tmp_path):
+    """R/wt with case-variant run_root -> accept (table row 13 / finding 3)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wt = _linked_worktree(root, "wt", "seat-wt-case")
+    alt = _case_variant(root)
+    assert plan._cwd_guard_verdict(wt, alt) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[wt], run_root=alt,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_case_variant_linked_worktree_accepted(tmp_path):
+    """case-variant R/wt with run_root R -> accept (table row 14 / finding 3)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wt = _linked_worktree(root, "wt", "seat-wt-case2")
+    alt_wt = _case_variant(wt)
+    assert plan._cwd_guard_verdict(alt_wt, root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[alt_wt], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
 def test_writing_seat_run_root_guard_pins_env_against_git_dir(tmp_path, monkeypatch):
-    """Foreign GIT_DIR must not make a tracked sub accept (finding 3).
+    """Foreign GIT_DIR must not make a same-worktree cwd accept.
 
     Fixture is a non-empty tracked subdirectory. With FIXED_ENV the guard
     refuses; with the pin removed and GIT_DIR pointing at an unrelated
@@ -582,25 +717,29 @@ def test_writing_seat_run_root_guard_pins_env_against_git_dir(tmp_path, monkeypa
         check=True, capture_output=True, env=env,
     )
     monkeypatch.setenv("GIT_DIR", str(Path(foreign) / ".git"))
+    assert plan._cwd_guard_verdict(sub, root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
             cwds=[sub], run_root=root,
         )
-    assert "tree under review" in str(exc.value)
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
 
 
 def test_plan_fixed_env_is_verify_fixed_env():
-    """One definition of the pinned environment (finding 4)."""
+    """One definition of the pinned environment."""
     import verify
     assert plan.FIXED_ENV is verify.FIXED_ENV
 
 
 def test_cwd_guard_git_failed_message_names_git(tmp_path, monkeypatch):
-    """When the guard cannot resolve containment, refuse naming git (finding 4)."""
+    """When git cannot classify the worktree, refuse naming git."""
     root = _git_worktree(tmp_path, "main")
     wt = _git_worktree(tmp_path, "seat-wt")
-    monkeypatch.setattr(plan, "_path_is_under", lambda *a, **k: None)
+    monkeypatch.setattr(plan, "git_absolute_git_dir", lambda *a, **k: None)
+    assert plan._cwd_guard_verdict(wt, root) == plan._GUARD_GIT_FAILED
     with pytest.raises(plan.PlanError) as exc:
         plan.validate(
             ["implement"], SEATS, in_git_worktree=True,
@@ -609,11 +748,56 @@ def test_cwd_guard_git_failed_message_names_git(tmp_path, monkeypatch):
     msg = str(exc.value)
     assert "implement" in msg
     assert "git failed" in msg
+    assert "cut a worktree" not in msg
 
 
-def test_cwd_is_tree_under_review_fails_closed_on_unresolvable(tmp_path, monkeypatch):
-    """Compat helper still refuses when containment is unresolvable."""
+def test_cwd_guard_fails_closed_on_unresolvable(tmp_path, monkeypatch):
+    """Shipped guard refuses when a path will not resolve (finding 6)."""
     root = _git_worktree(tmp_path, "main")
     wt = _git_worktree(tmp_path, "seat-wt")
-    monkeypatch.setattr(plan, "_path_is_under", lambda *a, **k: None)
-    assert plan._cwd_is_tree_under_review(wt, root) is True
+    monkeypatch.setattr(plan, "_path_resolves", lambda p: False)
+    assert plan._cwd_guard_verdict(wt, root) == plan._GUARD_GIT_FAILED
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[wt], run_root=root,
+        )
+    assert "git failed" in str(exc.value)
+
+
+def test_main_git_failure_on_run_root_names_git(monkeypatch, capsys, tmp_path):
+    """plan.main must not collapse is_git_repo None into 'not a git repo' (finding 5)."""
+    monkeypatch.setattr(plan, "is_git_repo", lambda path=".": None)
+    monkeypatch.setattr(plan.catalog, "load", lambda: SEATS)
+    code = plan.main(["implement"])
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "git failed" in err
+    assert "Writing seats may only be chosen in a git repo" not in err
+
+
+def test_dispatch_git_failure_on_run_root_names_git(monkeypatch, capsys, tmp_path):
+    """dispatch.main must not collapse is_git_repo None into layout message (finding 5)."""
+    import dispatch
+    import json
+
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{
+            "seat": "implement",
+            "brief": "b",
+            "cwd": str(tmp_path / "wt"),
+        }]),
+        encoding="utf-8",
+    )
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    monkeypatch.setattr(plan, "is_git_repo", lambda path=".": None)
+    monkeypatch.setattr(dispatch.catalog, "load", lambda: SEATS)
+    code = dispatch.main(
+        ["--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tmp_path)]
+    )
+    err = capsys.readouterr().err
+    assert code == 1
+    assert "git failed" in err
+    assert "Writing seats may only be chosen in a git repo" not in err

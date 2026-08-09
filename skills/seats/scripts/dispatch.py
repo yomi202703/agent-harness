@@ -736,10 +736,16 @@ def main(argv=None):
         return 1
     seats, moved = apply_substitutions(seats, subs)
     run_root = os.path.abspath(args.cwd)
+    in_git = plan.is_git_repo(args.cwd)
+    if in_git is None:
+        print(
+            f"plan error: git failed while checking cwd {args.cwd!r}; refusing",
+            file=sys.stderr,
+        )
+        return 1
     try:
         chosen = plan.validate(
-            picks, seats, plan.is_git_repo(args.cwd) is True, cwds=cwds,
-            run_root=run_root,
+            picks, seats, in_git, cwds=cwds, run_root=run_root,
         )
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
