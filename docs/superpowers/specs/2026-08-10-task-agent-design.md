@@ -512,10 +512,34 @@ Two entries at most, written once, after verification.
 
 ## 11. Prerequisites — owner actions
 
+0. **The Discord plugin does not load.** Found on 2026-08-10, and it outranks
+   everything below it. The installed plugin is built for `2026.7.1`
+   (`builtWithOpenClawVersion`) while the core here is `2026.7.2-beta.5`; it
+   dies on a missing `privateFileStore` export from
+   `openclaw/plugin-sdk/security-runtime`. `plugins inspect discord --runtime`
+   reports `status: "error"` and `toolNames: []`, so it was already providing
+   nothing.
+
+   The failure is not contained: **mutating CLI commands abort entirely**
+   while it is enabled — `openclaw agents add` refused reproducibly until the
+   plugin was disabled. It is now disabled by owner decision.
+
+   ClawHub publishes `@openclaw/discord` at `v2026.7.1`, the same broken
+   build, and `@openclaw/slack` is also `v2026.7.1`, so switching channels
+   does not avoid it. The root cause is one thing: **the core is a beta ahead
+   of the official plugin line.** The remedies are to wait for a matching
+   plugin or to move the core back to the stable line, and both are the
+   owner's call because both affect everything else OpenClaw runs here.
+
+   This is worth stating plainly: **in its current state this machine would
+   have run the daily job every morning, delivered nothing, and — without the
+   §6 rule against `--best-effort-deliver` — recorded success.** The spec
+   predicted that failure shape before the environment produced it.
+
 1. **Configure the Discord channel** (`openclaw channels add`). Needs a bot
    token. Not done on the owner's behalf, and no credential file is read to
-   find one. **Until this exists, no criterion in §8 can be observed** — the
-   build can be written but not verified.
+   find one. **Until item 0 and this one are both resolved, no criterion in §8
+   can be observed** — the build can be written but not verified.
 
 2. **Install `@ivangdavila/task-list`**, scoped with `--agent <this agent>`.
    The default target is the *default* agent, which the security audit reports
