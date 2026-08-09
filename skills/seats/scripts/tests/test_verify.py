@@ -1440,7 +1440,8 @@ def test_run_verification_clears_git_rev_cache_between_passes(tmp_path):
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
     first = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
     rev1 = first[("refuter", 0)].checked_at_rev
-    assert rev1 not in ("unknown", "dirty")
+    assert rev1 != "unknown"
+    assert not rev1.startswith("dirty")
     write(tmp_path, "g.py", "another file\n")
     subprocess.run(
         ["git", "add", "g.py"], cwd=str(tmp_path), check=True,
@@ -1450,7 +1451,8 @@ def test_run_verification_clears_git_rev_cache_between_passes(tmp_path):
         capture_output=True)
     second = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
     rev2 = second[("refuter", 0)].checked_at_rev
-    assert rev2 not in ("unknown", "dirty")
+    assert rev2 != "unknown"
+    assert not rev2.startswith("dirty")
     assert rev1 != rev2
 
 
@@ -1574,10 +1576,11 @@ def test_command_not_spent_set_pins_pre_run_refusals_across_the_budget(
 def test_base_seat_id_recovers_catalogue_id():
     # Uniform instance spelling: 'refuter#1' -> 'refuter'. An id with no '#'
     # is already the catalogue id. Catalogue names themselves contain no '#'.
-    assert dispatch.base_seat_id("refuter#1") == "refuter"
-    assert dispatch.base_seat_id("refuter") == "refuter"
-    assert dispatch.base_seat_id("execute#0") == "execute"
-    assert dispatch.base_seat_id("implement#12") == "implement"
+    # Lives in verify (leaf); dispatch no longer owns it.
+    assert verify.base_seat_id("refuter#1") == "refuter"
+    assert verify.base_seat_id("refuter") == "refuter"
+    assert verify.base_seat_id("execute#0") == "execute"
+    assert verify.base_seat_id("implement#12") == "implement"
 
 
 def test_panel_of_three_refuters_keeps_six_distinct_verdict_keys(tmp_path):
@@ -1687,3 +1690,137 @@ def test_mixed_finding_counts_do_not_cross_attribute_across_instances(
     assert out[("refuter#0", 0)].verdict == "held"
     assert out[("refuter#0", 1)].verdict == "held"
     assert out[("refuter#1", 0)].verdict == "refuted"
+
+
+# --- Task 8 fix round 3: containment, import edge, dirty fingerprint -------
+
+
+def test_verify_one_exception_is_contained_to_that_assertion_row(
+        tmp_path, monkeypatch):
+    # A fault in one assertion must not discard the rest of the run's
+    # already-computed verdicts. The failing row is unverifiable:verifier_error;
+    # neighbours keep their real verdicts; the mapping has one row per finding.
+    write(tmp_path, "f.py", "the needle line\n")
+    held_a = a(type="text_at", path="f.py", line=1, text="the needle line")
+    boom = a(type="text_at", path="f.py", line=1, text="the needle line")
+    held_b = a(type="text_at", path="f.py", line=1, text="the needle line")
+    rows = [_row("refuter", [held_a, boom, held_b])]
+
+    real_verify_one = verify.verify_one
+    calls = {"n": 0}
+
+    def flaky(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("handler blew up mid-pass")
+        return real_verify_one(
+            assertion, root, allowlist=allowlist, seat_id=seat_id,
+            sandboxed=sandboxed)
+
+    monkeypatch.setattr(verify, "verify_one", flaky)
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert set(out) == {("refuter", 0), ("refuter", 1), ("refuter", 2)}
+    assert out[("refuter", 0)].verdict == "held"
+    assert out[("refuter", 1)].verdict == "unverifiable:verifier_error"
+    assert "RuntimeError" in out[("refuter", 1)].detail.get("error", "")
+    assert out[("refuter", 2)].verdict == "held"
+
+
+def _init_repo(root):
+    import subprocess
+    subprocess.run(
+        ["git", "init"], cwd=str(root), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "t@example.com"],
+        cwd=str(root), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.name", "t"],
+        cwd=str(root), check=True, capture_output=True)
+
+
+def _commit_file(root, name, text, message):
+    import subprocess
+    write(root, name, text)
+    subprocess.run(
+        ["git", "add", name], cwd=str(root), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", message], cwd=str(root), check=True,
+        capture_output=True)
+
+
+def test_dirty_fingerprint_stable_and_refuted_survives_untouched_dirty(
+        tmp_path):
+    # A dirty tree fingerprinted twice with no change between (cache_clear
+    # between calls) gives the same string, and a real refuted still comes
+    # back refuted through run_verification on an untouched dirty tree.
+    _init_repo(tmp_path)
+    _commit_file(tmp_path, "f.py", "the needle line\n", "one")
+    write(tmp_path, "f.py", "some other content\n")  # dirty tracked edit
+    verify.git_rev.cache_clear()
+    fp1 = verify.git_rev(str(tmp_path))
+    verify.git_rev.cache_clear()
+    fp2 = verify.git_rev(str(tmp_path))
+    assert fp1 == fp2
+    assert fp1.startswith("dirty:")
+    assert len(fp1) == len("dirty:") + 12
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), fp1)
+    assert out[("refuter", 0)].verdict == "refuted"
+
+
+def test_dirty_tree_rewrite_between_dispatch_and_verify_is_tree_moved(
+        tmp_path):
+    # Dirty at dispatch, tracked file rewritten before verification: the
+    # fingerprint changes, so a would-be refuted becomes tree_moved.
+    _init_repo(tmp_path)
+    _commit_file(tmp_path, "f.py", "the needle line\n", "one")
+    write(tmp_path, "f.py", "some other content\n")
+    verify.git_rev.cache_clear()
+    dispatch_rev = verify.git_rev(str(tmp_path))
+    assert dispatch_rev.startswith("dirty:")
+    write(tmp_path, "f.py", "rewritten again\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    out = verify.run_verification(
+        rows, lambda _s: str(tmp_path), dispatch_rev)
+    v = out[("refuter", 0)]
+    assert v.verdict == "unverifiable:tree_moved"
+    assert v.detail.get("would_have_been") == "refuted"
+
+
+def test_two_different_dirty_trees_have_different_fingerprints(tmp_path):
+    a_root = tmp_path / "a"
+    b_root = tmp_path / "b"
+    a_root.mkdir()
+    b_root.mkdir()
+    _init_repo(a_root)
+    _init_repo(b_root)
+    _commit_file(a_root, "f.py", "shared base\n", "one")
+    _commit_file(b_root, "f.py", "shared base\n", "one")
+    write(a_root, "f.py", "dirty in a\n")
+    write(b_root, "f.py", "dirty in b\n")
+    verify.git_rev.cache_clear()
+    fa = verify.git_rev(str(a_root))
+    fb = verify.git_rev(str(b_root))
+    assert fa.startswith("dirty:")
+    assert fb.startswith("dirty:")
+    assert fa != fb
+
+
+def test_clean_tree_returns_bare_short_rev_and_non_repo_is_unknown(tmp_path):
+    # Clean tree: bare short rev, no dirty prefix. Non-repository: "unknown".
+    repo = tmp_path / "repo"
+    scratch = tmp_path / "scratch"
+    repo.mkdir()
+    scratch.mkdir()
+    write(scratch, "f.py", "not a repo\n")
+    _init_repo(repo)
+    _commit_file(repo, "f.py", "the needle line\n", "one")
+    verify.git_rev.cache_clear()
+    rev = verify.git_rev(str(repo))
+    assert rev not in ("unknown", "dirty")
+    assert not rev.startswith("dirty")
+    assert rev  # non-empty short rev
+    unknown = verify.git_rev(str(scratch))
+    assert unknown == "unknown"

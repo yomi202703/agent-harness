@@ -195,11 +195,6 @@ def _dest(dest_dir, seat_id, ordinal):
     return os.path.join(dest_dir, name)
 
 
-def base_seat_id(instance_id):
-    """The catalogue id behind an instance id: 'refuter#1' -> 'refuter'."""
-    return instance_id.split("#", 1)[0]
-
-
 def _atomic_write(path, text):
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:

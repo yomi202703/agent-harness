@@ -30,6 +30,7 @@ the tree changed under it.
 """
 
 import errno
+import hashlib
 import os
 import re
 import subprocess
@@ -37,14 +38,13 @@ import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-# Deliberately does NOT import dispatch as a module. dispatch will import this
-# module (task 13), so a full import back would be a cycle. The one helper we
-# need for catalogue lookup under instance ids is imported by name below after
-# the helper lands; task 13 must keep base_seat_id importable without a cycle
-# (e.g. by moving it to a leaf module if the cycle closes).
-# verify.py does not need the field list: it reads named fields off the
-# assertion and refuses what it does not recognise. The wire vocabulary lives
-# in dispatch.ASSERTION_FIELDS because that is where the schema is handed out.
+# Deliberately does NOT import dispatch. dispatch will import this module
+# (task 13), so an import back would be a cycle. base_seat_id lives here for
+# that reason: verify is the leaf, and catalogue lookup under instance ids is
+# a verification concern. verify.py does not need the field list: it reads
+# named fields off the assertion and refuses what it does not recognise. The
+# wire vocabulary lives in dispatch.ASSERTION_FIELDS because that is where the
+# schema is handed out.
 
 # Budgets, spec section 2.6.
 PER_ASSERTION_S = 5
@@ -92,20 +92,32 @@ class Verdict:
     ms: int | None = None
 
 
+def base_seat_id(instance_id):
+    """The catalogue id behind an instance id: 'refuter#1' -> 'refuter'."""
+    return instance_id.split("#", 1)[0]
+
+
 @lru_cache(maxsize=32)
 def git_rev(root):
-    """Return a short rev for root, or 'dirty', or 'unknown'.
+    """Return a short rev for root, or 'dirty:<12 hex>', or 'unknown'.
 
-    'dirty' rather than the rev when the tree has uncommitted changes: the rev
-    would name a tree that is not the one being verified, which is worse than
-    admitting the tree is unnamed. 'unknown' when root is not a repository at
-    all -- a perfectly ordinary case for a scratch tree.
+    A dirty tree is fingerprinted from `status --porcelain` plus `git diff
+    HEAD`, not collapsed to the bare sentinel 'dirty': every dirty tree would
+    otherwise compare equal, and the tree-moved guard that protects the only
+    kill would never fire between two dirty states. 'unknown' when root is not
+    a repository at all -- a perfectly ordinary case for a scratch tree.
+
+    The fingerprint does not catch an edit to the contents of a file that was
+    already untracked. Such a file appears as `??` in porcelain before and
+    after and never appears in `git diff HEAD`, so its content change is
+    invisible here. Hashing untracked file contents is unbounded work on a
+    tree we do not control, so that case stays invisible by design.
 
     Cached because a verification pass asks for this once per assertion and it
-    costs two subprocesses each time -- a thirty-assertion seat would pay for
-    sixty git invocations to learn the same fact. Caching is also the more
-    correct answer: one pass should record one rev, not a rev that drifts
-    part-way down a seat's findings. A process that outlives a pass must call
+    costs subprocesses each time -- a thirty-assertion seat would pay for many
+    git invocations to learn the same fact. Caching is also the more correct
+    answer: one pass should record one rev, not a rev that drifts part-way
+    down a seat's findings. A process that outlives a pass must call
     git_rev.cache_clear() before the next one.
     """
     try:
@@ -122,7 +134,17 @@ def git_rev(root):
         if status.returncode != 0:
             return "unknown"
         if status.stdout.strip():
-            return "dirty"
+            diff = subprocess.run(
+                ["git", "-C", root, "diff", "HEAD"],
+                capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            )
+            if diff.returncode != 0:
+                return "unknown"
+            h = hashlib.sha256()
+            h.update(status.stdout.encode("utf-8", "replace"))
+            h.update(b"\0")
+            h.update(diff.stdout.encode("utf-8", "replace"))
+            return f"dirty:{h.hexdigest()[:12]}"
         return head.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
@@ -520,7 +542,6 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
     # id (`execute#0`), or an unhashable. An unhashable one must not take the
     # pass down with TypeError out of the frozenset membership test. Catalogue
     # membership is on the base id.
-    from dispatch import base_seat_id
     try:
         catalogue_id = (
             base_seat_id(seat_id) if isinstance(seat_id, str) else seat_id
@@ -780,8 +801,16 @@ def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
                 )
                 continue
 
-            verdict = verify_one(assertion, root, allowlist=allowlist,
-                                 seat_id=seat_id, sandboxed=sandboxed)
+            try:
+                verdict = verify_one(assertion, root, allowlist=allowlist,
+                                     seat_id=seat_id, sandboxed=sandboxed)
+            except Exception as exc:  # noqa: BLE001 -- containment boundary
+                verdict = Verdict(
+                    verdict="unverifiable:verifier_error",
+                    root=root,
+                    checked_at_rev=rev,
+                    detail={"error": f"{type(exc).__name__}: {str(exc)[:200]}"},
+                )
             if is_command and verdict.verdict not in _COMMAND_NOT_SPENT:
                 commands_used += 1
             out[key] = _downgrade_for_moved_tree(verdict) if moved else verdict
