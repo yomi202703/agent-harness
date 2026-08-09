@@ -2180,3 +2180,88 @@ def test_rg_dotdot_pattern_is_decidable_path_still_confined(tmp_path):
         str(root), seat_id="execute")
     assert v.verdict != "unverifiable:out_of_scope", v
     assert v.verdict in ("held", "refuted"), v.verdict
+
+
+# --- Fix wave 4: rg pattern spellings (findings 1, 2, 7) ---
+
+
+def _rg_outside_pair(tmp_path, argv_inside, argv_outside, outside_path):
+    """Decidable inside root + out_of_scope for outside path, one spelling."""
+    root = tmp_path / "sub"
+    root.mkdir()
+    write(root, "skills.py", "needle_token_xyz\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=argv_inside, expect_exit=0),
+        str(root), seat_id="execute")
+    assert v.verdict != "unverifiable:out_of_scope", v
+    assert v.verdict in ("held", "refuted"), v.verdict
+
+    v2 = verify.verify_one(
+        a(type="command_result", argv=argv_outside, expect_exit=0),
+        str(root), seat_id="execute")
+    assert v2.verdict == "unverifiable:out_of_scope", v2
+    assert v2.detail.get("path") == str(outside_path)
+
+
+def test_rg_attached_regexp_outside_path_is_out_of_scope(tmp_path):
+    """--regexp=PAT must not drop the path operand (finding 1)."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("needle_token_xyz\n", encoding="utf-8")
+    _rg_outside_pair(
+        tmp_path,
+        ["rg", "-c", "--regexp=needle_token_xyz", "skills.py"],
+        ["rg", "-c", "--regexp=needle_token_xyz", str(outside)],
+        outside,
+    )
+
+
+def test_rg_attached_e_outside_path_is_out_of_scope(tmp_path):
+    """-e=PAT must not drop the path operand (finding 1)."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("needle_token_xyz\n", encoding="utf-8")
+    _rg_outside_pair(
+        tmp_path,
+        ["rg", "-c", "-e=needle_token_xyz", "skills.py"],
+        ["rg", "-c", "-e=needle_token_xyz", str(outside)],
+        outside,
+    )
+
+
+def test_rg_empty_pattern_outside_path_is_out_of_scope(tmp_path):
+    """Empty-string pattern occupies the pattern slot (finding 2)."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("anything\n", encoding="utf-8")
+    _rg_outside_pair(
+        tmp_path,
+        ["rg", "-c", "", "skills.py"],
+        ["rg", "-c", "", str(outside)],
+        outside,
+    )
+
+
+def test_rg_attached_regexp_ddash_outside_path_is_out_of_scope(tmp_path):
+    """--regexp=PAT -- PATH still confines PATH (finding 1)."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("needle_token_xyz\n", encoding="utf-8")
+    _rg_outside_pair(
+        tmp_path,
+        ["rg", "-c", "--regexp=needle_token_xyz", "--", "skills.py"],
+        ["rg", "-c", "--regexp=needle_token_xyz", "--", str(outside)],
+        outside,
+    )
+
+
+def test_rg_path_operands_attached_and_empty_spellings():
+    """Helper-level: spellings that used to exempt /etc/passwd now confine it."""
+    for argv, expected in [
+        (["rg", "-c", "--regexp=root", "/etc/passwd"], ["/etc/passwd"]),
+        (["rg", "-c", "-e=root", "/etc/passwd"], ["/etc/passwd"]),
+        (["rg", "-c", "--regexp=x", "--", "/etc/passwd"], ["/etc/passwd"]),
+        (["rg", "-c", "", "/etc/passwd"], ["/etc/passwd"]),
+        (["rg", "-c", "--", "root", "/etc/passwd"], ["/etc/passwd"]),
+        (["rg", "-c", "--", "/usr/bin/env", "skills.py"], ["skills.py"]),
+        (["rg", "-e", "pat", "skills.py"], ["skills.py"]),
+        (["rg", "-c", "pat", "skills.py"], ["skills.py"]),
+    ]:
+        ops = verify._rg_path_operands(argv)
+        assert ops == expected, (argv, ops, expected)

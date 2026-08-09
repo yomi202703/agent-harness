@@ -545,50 +545,62 @@ _RG_PATTERN_FLAGS = frozenset({"-e", "--regexp"})
 def _rg_path_operands(argv):
     """Return the path operands of an rg argv (everything except the pattern).
 
-    Handles ``rg [flags] -- PATTERN PATH...``, ``rg [flags] PATTERN PATH...``,
-    and ``rg -e/--regexp PATTERN [PATH...]``. Flag values for -m/--max-count/
-    --color are not operands. When the pattern cannot be located reliably for
-    a spelling, that spelling is confined rather than exempted.
+    Walks argv once and classifies every token as flag, flag-value, or
+    operand. The pattern is taken from the first ``-e``/``--regexp`` that
+    supplies one (separate value or ``=``-attached), or from the first
+    operand position -- including empty-string operands. Flag values for
+    ``-m``/``--max-count``/``--color`` are not operands.
+
+    When the pattern position cannot be determined, every collected operand
+    is treated as a path (confined, never exempted). Confining a pattern is
+    a usability gap; exempting a path is the failure this guard exists to
+    prevent.
     """
     i = 1
     pattern_from_flag = False
     operands = []
     while i < len(argv):
         part = argv[i]
-        if not isinstance(part, str) or not part:
+        if not isinstance(part, str):
+            # Unknown token shape: keep it as an operand so a path cannot hide.
+            operands.append(part)
             i += 1
             continue
         if part == "--":
             i += 1
             while i < len(argv):
-                rest = argv[i]
-                if isinstance(rest, str) and rest:
-                    operands.append(rest)
+                # Keep empty strings: they occupy the pattern slot positionally.
+                operands.append(argv[i])
                 i += 1
             break
         if part.startswith("-"):
             name = part.split("=", 1)[0]
-            if name in _RG_PATTERN_FLAGS and "=" not in part:
+            has_attached = "=" in part
+            if name in _RG_PATTERN_FLAGS:
+                # Pattern supplied by flag: separate value or --regexp=PAT / -e=PAT.
                 pattern_from_flag = True
                 i += 1
-                if i < len(argv):
-                    i += 1  # consume pattern value
+                if not has_attached and i < len(argv):
+                    i += 1  # consume pattern value (including "")
                 continue
-            if name in _RG_VALUE_FLAGS and "=" not in part:
+            if name in _RG_VALUE_FLAGS:
                 i += 1
-                if i < len(argv):
-                    i += 1  # consume flag value
+                if not has_attached and i < len(argv):
+                    i += 1  # consume flag value (including "")
                 continue
+            # Plain flag (no value slot).
             i += 1
             continue
+        # Operand -- including empty string, which occupies a pattern slot.
         operands.append(part)
         i += 1
     if pattern_from_flag:
-        return operands
+        # Every operand is a PATH; the pattern came from a flag.
+        return [o for o in operands if isinstance(o, str)]
     if not operands:
         return []
-    # First non-flag operand is PATTERN; the rest are PATHs.
-    return operands[1:]
+    # First operand is PATTERN (including ""); the rest are PATHs.
+    return [o for o in operands[1:] if isinstance(o, str)]
 
 
 def _command_path_escape(argv, root):
