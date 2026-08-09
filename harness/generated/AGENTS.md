@@ -13,7 +13,7 @@
 
 ## Do it yourself
 
-- Delegation default: grok, not claude. Wherever a spawn chooses its own harness — a shell-launched worker, any dispatch that names a CLI — default to grok, pin `grok-4.5`, and cap reasoning effort at `high` because grok rejects xhigh and max. Pick another runtime only for a named reason: the task needs something grok lacks, or it is the second reader and must sit on a different vendor than the first. Dispatching codex instead means pinning model and effort at the dispatch site, never leaving them to the host — a bare `codex exec` inherits `~/.codex/config.toml` and the transcript then reads as though the pin had been used (d-ah-20260806-007).
+- Delegation default: grok, not claude. Wherever a spawn chooses its own harness — a shell-launched worker, any dispatch that names a CLI — default to grok, pin `grok-4.5`, and cap reasoning effort at `high` because grok rejects xhigh and max. Pick another runtime only for a named reason: the task needs something grok lacks, or it is the second reader and must sit on a different vendor than the first. Dispatching codex instead means pinning model and effort at the dispatch site, never leaving them to the host — a bare `codex exec` inherits `~/.codex/config.toml` and the transcript then reads as though the pin had been used.
 - Agent model policy: never use Fable models for agents.
 - Delegate for breadth (fan-out search), not for judgments that should be grounded in primary sources. Do not conclude from a line snippet alone.
 - Do not report a number you measured once. Re-derive it by a second route before it becomes evidence.
