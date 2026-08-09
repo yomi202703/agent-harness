@@ -8,5 +8,137 @@ description: Design and build a new skill, agent, or hook through a structured c
 Build an agent by holding the design conversation, emitting one spec, and
 verifying the result fires and completes.
 
-Read `reference/INDEX.md` before proposing a form. Record the decision in
-`reference/builds.md`.
+This does not replace `superpowers:brainstorming`. It runs inside that
+conversation and supplies what a general design conversation does not know
+about agents: which questions to ask, what the runtimes currently do, and what
+counts as a form.
+
+## Before proposing a form
+
+Read `reference/INDEX.md`, then the entries it points at. Do not propose a form
+without doing this.
+
+An entry whose `provenance` is `third-party` is background reading. Only
+`local-primary` and `vendor-doc` may ground a decision.
+
+An entry with `verify_locally: true` names a surface that exists on this
+machine. Confirm the fact against the machine even when the entry is inside its
+`stale_after`, and correct the entry on the spot when it disagrees. The two
+surfaces that change fastest are the two that are cheapest to check.
+
+When the dictionary has nothing on the point, say so in the conversation: "this
+is not in the dictionary, unverified". Do not fill the gap silently.
+
+When reading the dictionary changes what you were about to propose, write one
+`dict_used:` line into the spec naming the entry and what it changed, and
+increment the `dict_used` column of that build's row in `reference/builds.md`.
+Reading alone does not count.
+
+A pattern at `status: observed` is never stated as fact. Present it with the
+count: "observed twice, not established".
+
+## Order of questions
+
+Ask one at a time.
+
+First, decomposition: is this one agent or several? Fixing this after the slots
+are filled means every answer rests on an untested assumption.
+
+Then the slots.
+
+| # | Question | What it fixes |
+|---|---|---|
+| 0 | What should end? | purpose |
+| 1 | Who invokes it? | form |
+| 2 | When does it fire, and when does it stay silent? | description |
+| 3 | What ends the loop? | stopping condition |
+| 4a | What may it act on? | `tools` |
+| 4b | What does it lean on? | `skills` |
+| 5 | What survives across turns? | memory and context |
+| 6 | Who judges success, and how? | success criteria |
+| 7 | What is withheld? | lane boundaries, only when fanning out |
+| 8 | When does it go stale? | `stale_after`, only when it holds external facts |
+
+Slots 7 and 8 are conditional. Asking a question that does not apply produces
+an answer that is not true.
+
+Slots 4a and 4b are separate because they fail in opposite directions. `tools`
+is fail-closed: a list resolving to zero refuses to start. `skills` is
+fail-open: the agent starts, answers, and is missing only its procedure.
+
+## Reading the existing surface
+
+Read the descriptions of the installed skills and agents before writing a new
+one. A collision found here is cheap; the same collision found during trigger
+evaluation is not.
+
+When this reading starts to cost real time, build a description-only index
+under `reference/` and stop opening the bodies — then record that as a pattern
+instance.
+
+## Choosing a form
+
+Offer two or three forms with their trade-offs. Do not return a lookup table:
+a table hides that "fires without being asked" is both the benefit and the
+failure mode.
+
+The first axis is who invokes it.
+
+| Invocation | Form |
+|---|---|
+| It should happen without being asked | skill (fires on description; `/name` also works) |
+| Only when named | agent (main dispatches it; naming is the only route) |
+| On an event | hook (check the event against `harness/config/surfaces.toml`) |
+
+Capability questions — does it need to run on grok, does it need an isolated
+context, is it always on — narrow the choice afterwards. A form that fits the
+capability but is never invoked does nothing.
+
+## House rules are not questions
+
+Four-role docs, ai-tone, leak-check, the single-installer invariant, and
+Japanese for owner-facing documents are this repository's rules. Read them from
+the repository and apply them. Ask only about what the repository cannot answer.
+
+## Two habits to interrupt
+
+An answer of the form "N of them" gets one follow-up. A count is a stopping
+condition; it is not a completion condition.
+
+An utterance that fits no slot is recorded verbatim in the spec as
+`unslotted:`. Three of the same kind is grounds for proposing a new slot.
+
+## Reviewing the spec before anything is built
+
+The spec is the only thing downstream reads, and the judge sees only its
+success criteria. Ambiguity there becomes leniency in scoring. Check five
+things and fix them in place.
+
+1. Can the success criteria be judged without looking at the artifact's body?
+2. Does the description say when the artifact stays silent, not only when it fires?
+3. Does `tools` resolve to something? A list resolving to zero refuses to start.
+4. If `skills:` is declared, is there a way to observe that it loaded?
+5. Is one third of the success criteria held out, where the repair loop cannot reach it?
+
+## Filing back
+
+Write to the dictionary once, at the end of a build, after verification. Two
+entries at most.
+
+- A fact about a runtime that was learned or overturned goes to `runtimes/`.
+- A problem that was hit and fixed goes to `patterns/`: append one instance and
+  increment `n`.
+
+When more than two things were learned, take the two most likely to change the
+next build's decisions and leave the rest in that build's `_dev/` record.
+Nowhere else writes to the dictionary. Continuous writing is how a knowledge
+base fills with mistakes that are organised and permanent.
+
+Promotion from `observed` to `established` is never automatic. `n` moves only
+here.
+
+## Health
+
+Run `python3 scripts/lint.py reference --today <ISO date>` before seeding a new
+entry and after filing back. A finding is a defect in the dictionary; fix the
+entry, not the check.
