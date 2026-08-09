@@ -25,6 +25,8 @@ through the guard and vanish from the count.
 
 from __future__ import annotations
 
+import argparse
+import sys
 from dataclasses import dataclass, fields
 from pathlib import Path
 
@@ -206,3 +208,49 @@ def falsified(builds: list[Build]) -> bool:
     return len(builds) > MIN_BUILDS_BEFORE_FALSIFIED and all(
         b.dict_used == 0 for b in builds
     )
+
+
+def main(argv: list[str] | None = None) -> int:
+    """A CLI, because none of the above was reachable from the shipped skill.
+
+    `SKILL.md` told a session to append a row and named the markdown file, so
+    every function here -- including the falsification condition the whole
+    package is a bet on -- could only be used by importing the module, which
+    nothing does. A predicate nobody can run is not a predicate.
+    """
+    parser = argparse.ArgumentParser(description="Read and extend the build ledger.")
+    parser.add_argument("action", choices=("read", "append", "falsified"))
+    parser.add_argument("path", type=Path, nargs="?", default=Path("reference/builds.md"))
+    for column in COLUMNS:
+        parser.add_argument(f"--{column.replace('_', '-')}", default=None)
+    parser.add_argument("--allow-repeat", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.action == "append":
+        missing = [c for c in COLUMNS if getattr(args, c) is None]
+        if missing:
+            parser.error("append needs " + ", ".join(f"--{c.replace('_', '-')}" for c in missing))
+        build = Build(*(getattr(args, c) for c in COLUMNS[:-1]), dict_used=int(args.dict_used))
+        try:
+            append(args.path, build, allow_repeat=args.allow_repeat)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        return 0
+
+    builds = read(args.path)
+    if args.action == "read":
+        for build in builds:
+            print(" | ".join(str(getattr(build, c)) for c in COLUMNS))
+        return 0
+
+    verdict = falsified(builds)
+    used = sum(1 for b in builds if b.dict_used)
+    print(
+        f"falsified: {verdict} ({len(builds)} build(s), {used} that the dictionary changed)"
+    )
+    return 1 if verdict else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -233,6 +233,16 @@ GitHub リポジトリの調査結果であり、transcript や private dataset 
 5. `invalidated_by` の指す事実が変わった pattern
 6. `verify_locally: true` かつ `last_verified` が7日より古いエントリ
 
+実装中に、backlink が「範囲が存在すること」しか示さず「範囲がその事実を言っていること」は
+示さないと分かったため、以下を追加した。どれも本文を読まない ── 読めるものは無い(§11-11)。
+
+7. schema ── frontmatter を欠く/閉じないファイルを含む。1件で run 全体を落とさない
+8. `wide-range` ── 1つの事実が `MAX_RANGE_LINES` 行を超えて引いている
+9. `shared-range` ── 重なる範囲が異なる値の裏に立っている
+10. `source-window` ── 事実の範囲が frontmatter の `sources:` 窓の外にある。および窓が
+    その path を引く事実1件あたり `MAX_RANGE_LINES` 行より広い
+11. `stale-exemption` ── 台帳が宣言する免除の対象が存在しない
+
 ### 2.7 refresh.py
 
 棚Aの再取得。対象は `verify_locally: false` のエントリに限る(`true` の面は §2.1 の
@@ -518,3 +528,7 @@ targets = ["claude"]
 10. **`SKILL.md` 本文の相対パスに基準が無かった。** `scripts/lint.py reference` は package
     root からしか解決せず、`harness/config/surfaces.toml` はリポジトリ root にしか無いため、
     どのディレクトリに居ても片方が失敗する。基準を §3 冒頭に明記(Task 7 review)
+11. **§2.6 が6件のままだった。** 実装は11件を出す。backlink が範囲の存在しか示さないと
+    分かって5件足したのに、仕様側を直していなかった。§2.6 に追記(最終 review)
+12. **`ledger.py` に到達経路が無かった。** `SKILL.md` は `builds.md` を名指すだけで
+    `ledger.py` に触れず、反証条件を誰も実行できなかった。CLI を追加(最終 review)

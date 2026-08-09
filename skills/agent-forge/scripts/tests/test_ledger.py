@@ -479,3 +479,48 @@ def test_every_build_that_append_accepts_survives_read(tmp_path):
                 assert ledger.read(path) == [build], (column, repr(shape))
     assert tried == 600, tried
     assert accepted > 0
+
+
+def test_cli_append_then_read_round_trips(tmp_path, capsys):
+    path = tmp_path / "builds.md"
+    path.write_text(ledger.HEADER, encoding="utf-8")
+    assert ledger.main(["append", str(path), "--date", "2026-08-09", "--artifact", "x",
+                        "--form", "skill", "--trigger", "pass", "--completion", "pass",
+                        "--dict-used", "1"]) == 0
+    capsys.readouterr()
+    assert ledger.main(["read", str(path)]) == 0
+    assert "2026-08-09 | x | skill | pass | pass | 1" in capsys.readouterr().out
+
+
+def test_cli_append_refuses_a_duplicate_and_says_so(tmp_path, capsys):
+    path = tmp_path / "builds.md"
+    path.write_text(ledger.HEADER, encoding="utf-8")
+    args = ["append", str(path), "--date", "2026-08-09", "--artifact", "x", "--form",
+            "skill", "--trigger", "pass", "--completion", "pass", "--dict-used", "0"]
+    assert ledger.main(args) == 0
+    assert ledger.main(args) == 1
+    assert capsys.readouterr().err.strip() != ""
+
+
+def test_cli_falsified_exits_nonzero_when_the_dictionary_is_not_earning_its_keep(tmp_path, capsys):
+    """The predicate has to be runnable, or it is decoration."""
+    path = tmp_path / "builds.md"
+    path.write_text(ledger.HEADER, encoding="utf-8")
+    for n in range(6):
+        ledger.main(["append", str(path), "--date", f"2026-08-0{n + 1}", "--artifact", f"a{n}",
+                     "--form", "skill", "--trigger", "pass", "--completion", "pass",
+                     "--dict-used", "0"])
+    capsys.readouterr()
+    assert ledger.main(["falsified", str(path)]) == 1
+    assert "falsified: True" in capsys.readouterr().out
+
+
+def test_cli_falsified_is_false_once_the_dictionary_changed_a_decision(tmp_path, capsys):
+    path = tmp_path / "builds.md"
+    path.write_text(ledger.HEADER, encoding="utf-8")
+    for n in range(6):
+        ledger.main(["append", str(path), "--date", f"2026-08-0{n + 1}", "--artifact", f"a{n}",
+                     "--form", "skill", "--trigger", "pass", "--completion", "pass",
+                     "--dict-used", "1" if n == 0 else "0"])
+    capsys.readouterr()
+    assert ledger.main(["falsified", str(path)]) == 0

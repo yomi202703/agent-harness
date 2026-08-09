@@ -122,9 +122,14 @@ things and fix them in place.
 
 ## Filing back
 
-Append this build's row to `reference/builds.md` when the spec is agreed,
-before anything is built. `dict_used` starts at 0 and is incremented in place
-as the dictionary changes a proposal.
+Append this build's row with `python3 scripts/ledger.py append` when the spec
+is agreed, before anything is built. `dict_used` starts at 0 and is incremented
+in place as the dictionary changes a proposal.
+
+Then run `python3 scripts/ledger.py falsified`. It answers the question this
+whole package is a bet on: if builds keep happening and `dict_used` stays at
+zero, the dictionary is not earning its keep and should be folded rather than
+grown. Read the answer; do not skip it because it is inconvenient.
 
 Write to the dictionary once, at the end of a build, after verification. Two
 entries at most.

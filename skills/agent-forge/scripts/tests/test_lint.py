@@ -462,10 +462,6 @@ def _raw(n: int) -> str:
     return "".join(f"line {i}\n" for i in range(1, n + 1))
 
 
-def _raw(n: int) -> str:
-    return "".join(f"line {i}\n" for i in range(1, n + 1))
-
-
 def test_window_allowance_permits_exactly_one_screenful_per_fact(tmp_path):
     root = build(
         tmp_path,
@@ -526,3 +522,22 @@ def test_window_allowance_flags_a_path_declared_and_never_cited(tmp_path):
     ]
     assert len(findings) == 1
     assert "the allowance is 0" in findings[0].detail
+
+
+def test_a_file_with_no_frontmatter_is_a_finding_not_a_traceback(tmp_path):
+    root = build(tmp_path)
+    (root / "runtimes" / "broken.md").write_text("no frontmatter at all\n", encoding="utf-8")
+    findings = lint.run(root, TODAY)
+    assert [f.check for f in findings] == ["schema"]
+    assert "frontmatter" in findings[0].detail
+
+
+def test_an_unterminated_frontmatter_is_a_finding_and_the_others_still_run(tmp_path):
+    """One bad file must not blind the gate to the entries beside it."""
+    root = build(tmp_path, runtime=RUNTIME.replace("stale_after: 2026-08-23",
+                                                   "stale_after: 2026-08-01"))
+    (root / "runtimes" / "broken.md").write_text("---\nlast_verified: 2026-08-09\n",
+                                                 encoding="utf-8")
+    checks_seen = checks(lint.run(root, TODAY))
+    assert "schema" in checks_seen
+    assert "expired" in checks_seen

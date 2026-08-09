@@ -59,7 +59,19 @@ def _entries(reference_root: Path) -> tuple[list, list, list, list[Finding]]:
     """
     runtimes, patterns, malformed, findings = [], [], [], []
     for shelf, bucket in (("runtimes", runtimes), ("patterns", patterns)):
-        for entry in dictionary.load_shelf(reference_root, shelf):
+        # A file whose frontmatter is missing or unterminated raises out of the
+        # parser. Letting that escape kills the whole gate over one bad file,
+        # so the run reports nothing about the other eleven entries -- the
+        # opposite of what a health check is for. It is a schema finding like
+        # any other, and load_shelf reads a directory at a time, so the
+        # recovery has to be per file.
+        directory = reference_root / shelf
+        for path in sorted(directory.glob("*.md")) if directory.is_dir() else []:
+            try:
+                entry = dictionary.load_entry(path, shelf)
+            except ValueError as exc:
+                findings.append(Finding("schema", str(path), str(exc)))
+                continue
             errors = dictionary.validate_entry(entry)
             if errors:
                 findings.extend(
