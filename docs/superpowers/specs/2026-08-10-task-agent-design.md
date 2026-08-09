@@ -272,9 +272,16 @@ variance.
 ### 5.2 Capture
 
 An inbound message addressed to the agent creates an item **immediately**.
-Capture is never blocked on a missing field (§4.7): an item with no date lands
-in Inbox and is a captured item already. The agent may then ask for a due
-date, and **`none` is a valid answer**.
+Capture is never blocked on a missing field (§4.7). The agent may then ask for
+a due date, and **`none` is a valid answer**.
+
+**Observed, and not what this spec first said.** An undated item does not go
+to `inbox.md`. On a live capture (2026-08-10) it went to `tasks.md` with
+`Bucket = Anytime`, and `inbox.md` was left empty with a prose note saying
+both captures were clear enough to clarify immediately. `inbox.md` holds only
+what is still *unclear*. The undated backlog is therefore
+`Bucket ∈ {Anytime, Someday}` **plus** whatever is genuinely in `inbox.md`,
+and anything that looks in only one place misses most of it.
 
 The distinction is not pedantic. "Ask, and accept none" still puts a question
 between the owner and the thought. "Capture, then ask" does not, and the
@@ -322,7 +329,8 @@ the next day. The design fails toward repetition, never toward dropping.
 
 ### 5.4 Weekly review
 
-Weekly, the agent lists items with `due == null` and invites a date or a drop.
+Weekly, the agent lists the undated backlog — `Bucket ∈ {Anytime, Someday}` in
+`tasks.md`, plus anything in `inbox.md` (§5.2) — and invites a date or a drop.
 Undated items never appear in the daily digest.
 
 Without this path the backlog is write-only, which reproduces the original
@@ -349,9 +357,26 @@ layer added by this build is **read-only against these files** — it computes
 what is due and says so; it never edits. One writer is preserved by the nudge
 layer having no reason to write.
 
-**Reader contract.** The cron command reads `tasks.md` and `recurring.md` and
-extracts date fields only. It parses strictly and fails the job on any line it
-cannot parse (§4.7). It does not ask a model what is due.
+**Reader contract.** The cron command reads three files **by name** and takes
+one date column from each:
+
+| file | column |
+|---|---|
+| `tasks.md` | `Due` |
+| `recurring.md` | `Next show` |
+| `waiting.md` | `Chase on` |
+
+All three are markdown tables, so one parser covers them. `projects.md` also
+carries a deadline, as a `- Deadline: <date>` bullet rather than a table; it
+is deliberately out of scope, because a second syntax buys one more source at
+the cost of a second parser. Recorded rather than dropped.
+
+Reading **by name** is the contract, not a detail: `log.md` sits in the same
+directory and is almost entirely date-shaped lines that are not tasks, so a
+directory scan would recite the change log every morning.
+
+The parser is strict and fails the job on any line it cannot parse (§4.7). It
+does not ask a model what is due.
 
 ## 6. Configuration
 

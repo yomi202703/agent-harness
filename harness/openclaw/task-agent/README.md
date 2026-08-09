@@ -109,15 +109,19 @@ already clear. **The undated backlog is `Bucket` in (`Anytime`, `Someday`),
 plus whatever is genuinely in `inbox.md`** — the weekly review must look at
 both or it will miss most of it.
 
-## Scope: two date fields deliberately unresolved
+## Scope, decided by the owner on 2026-08-10
 
-`waiting.md#Chase on` and `projects.md#Deadline` both carry dates that can pass
-unnoticed, which is the exact failure this build exists to prevent. They are
-**not** in the nudge yet because that is the owner's call, not a default:
-including them changes how often the agent speaks, and the digest's value is
-that it is rare.
+The nudge reads **three** files: `tasks.md#Due`, `recurring.md#Next show`,
+`waiting.md#Chase on`. All three are tables, so one parser covers them.
 
-Recorded here rather than silently dropped.
+`waiting.md#Chase on` is in scope because a chase date is the one kind of
+deadline the owner cannot advance alone — missing it means the other party
+stays silent and the time passes anyway.
+
+`projects.md#Deadline` is **out of scope**. It is a `- Deadline: <date>`
+bullet, not a table row, so including it means a second parser for one more
+source. It can be added later; it is recorded here so that "not implemented"
+never reads as "no deadlines live there".
 
 ## ClawHub install, as it actually happened
 
