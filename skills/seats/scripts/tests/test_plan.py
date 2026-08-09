@@ -277,6 +277,21 @@ def test_is_git_repo_true_for_repo_and_subdir_false_outside(tmp_path):
     assert plan.is_git_repo(str(tmp_path)) is False
 
 
+def test_is_git_repo_surrogate_path_does_not_raise():
+    """A lone surrogate in the path must not raise UnicodeDecodeError.
+
+    text=True decodes stderr strictly; git echoes the path in
+    ``fatal: cannot change to '…'``. Bytes mode returns False/None instead
+    of taking the whole validate/dispatch run down.
+    """
+    path = "/tmp/nope\udcff"
+    try:
+        result = plan.is_git_repo(path)
+    except UnicodeDecodeError:
+        pytest.fail("is_git_repo raised UnicodeDecodeError on surrogate path")
+    assert result in (False, None)
+
+
 # --- per-seat cwd rules ---
 
 
@@ -1419,6 +1434,148 @@ def test_writing_seat_cwd_pathspec_magic_dirname_is_accepted(tmp_path):
     assert [s.id for s in got] == ["implement"]
 
 
+def _tracked_magic_nested_worktree(tmp_path, dirname):
+    """Run root with dirname/f.txt tracked, then git init inside dirname.
+
+    Writing into the nested worktree moves the superproject rev (porcelain
+    `` M dirname/f.txt``). Without ``--literal-pathspecs`` the tracked check
+    misreads the pathspec and the guard accepts.
+    """
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    magic = Path(root) / dirname
+    magic.mkdir()
+    (magic / "f.txt").write_text("f\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", root, "--literal-pathspecs", "-c", "core.hooksPath=/dev/null",
+         "add", f"{dirname}/f.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "track magic"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "init"], cwd=str(magic), check=True, capture_output=True,
+    )
+    (magic / "seat.txt").write_text("s\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(magic), "-c", "core.hooksPath=/dev/null",
+         "add", "seat.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(magic), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "seat"],
+        check=True, capture_output=True, env=env,
+    )
+    return root, str(magic)
+
+
+def test_writing_seat_cwd_tracked_pathspec_magic_invalid_is_refused(tmp_path):
+    """Tracked dir literally named :(x) (loud: plain ls-files rc 128) -> under_review.
+
+    Plain pathspecs exit 128 ("Invalid pathspec magic"); without
+    --literal-pathspecs the helper treats that as untracked and the guard
+    accepts while a write still moves the run root's rev.
+    """
+    root, cwd = _tracked_magic_nested_worktree(tmp_path, ":(x)")
+    assert plan._tracked_in_superproject(root, cwd) is True
+    assert plan._cwd_guard_verdict(cwd, root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[cwd], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+
+
+def test_writing_seat_cwd_tracked_pathspec_magic_valid_is_refused(tmp_path):
+    """Tracked dir literally named :(icase)q (quiet: plain ls-files rc 1) -> under_review.
+
+    Valid pathspec magic exits 1 — the same code as a genuine miss — so an
+    rc-only fix that only special-cases 128 still accepts. --literal-pathspecs
+    makes the lookup answer tracked (0).
+    """
+    root, cwd = _tracked_magic_nested_worktree(tmp_path, ":(icase)q")
+    assert plan._tracked_in_superproject(root, cwd) is True
+    assert plan._cwd_guard_verdict(cwd, root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[cwd], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+
+
+def test_tracked_in_superproject_rc_128_is_none_not_false(monkeypatch, tmp_path):
+    """ls-files rc 128 must yield None so the guard is git_failed, not accept.
+
+    Pins the three-outcome discipline without depending on a magic name:
+    --literal-pathspecs can make the two magic-name tests pass even if a
+    future edit collapses rc 128 back into False.
+    """
+    root = _repo_with_file(tmp_path, "main")
+    nested = Path(root) / "nested"
+    nested.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(nested), check=True, capture_output=True,
+    )
+    real_run = subprocess.run
+
+    def fake_run(argv, *args, **kwargs):
+        argv = list(argv)
+        if "ls-files" in argv and "--error-unmatch" in argv:
+            class P:
+                returncode = 128
+                stdout = b""
+                stderr = b"fatal: simulated\n"
+            return P()
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert plan._tracked_in_superproject(root, str(nested)) is None
+    assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_GIT_FAILED
+
+
+def test_tracked_in_superproject_non_utf8_pathspec_is_false_not_none(
+    monkeypatch, tmp_path,
+):
+    """Non-UTF-8 pathspec must be False (untracked), not None (over-refuse).
+
+    On Linux a nested writing-seat worktree can have a non-UTF-8 name; git
+    echoes it on stderr. text=True raises UnicodeDecodeError (caught -> None
+    -> git_failed for a legitimate untracked nested tree). Bytes mode returns
+    rc 1. On-disk non-UTF-8 names are unreachable on this host (APFS errno
+    92 on both volumes), so the failure mode is simulated by monkeypatch.
+    """
+    root = _repo_with_file(tmp_path, "main")
+    nested = Path(root) / "nested"
+    nested.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(nested), check=True, capture_output=True,
+    )
+    real_run = subprocess.run
+
+    def fake_run(argv, *args, **kwargs):
+        if kwargs.get("text"):
+            # Simulate the strict decode text=True would hit on non-UTF-8 stderr.
+            raise UnicodeDecodeError("utf-8", b"\xff", 0, 1, "simulated")
+        argv = list(argv)
+        if "ls-files" in argv and "--error-unmatch" in argv:
+            class P:
+                returncode = 1
+                stdout = b""
+                stderr = b"error: pathspec 'nested\xff' did not match any file(s)\n"
+            return P()
+        return real_run(argv, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert plan._tracked_in_superproject(root, str(nested)) is False
+    assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
+
+
 def test_writing_seat_cwd_non_utf8_index_path_does_not_block_accept(tmp_path):
     """One non-UTF-8 path anywhere in the index must not refuse a distant nested cwd.
 
@@ -1530,13 +1687,11 @@ def test_index_gitlinks_preserves_cr_in_submodule_path(tmp_path):
     assert "cut a worktree" in str(exc.value)
 
 
-def test_writing_seat_cwd_trailing_space_gitlink_not_sibling(tmp_path):
-    """Trailing space in cwd must not resolve git_toplevel to a stripped sibling.
+def test_git_toplevel_trailing_space_without_sibling_is_own_path(tmp_path):
+    """Trailing-space cwd: git_toplevel is the cwd itself when no sibling exists.
 
-    .strip() on rev-parse stdout drops a trailing space from the path component.
-    When a sibling repo exists under the stripped name, the guard answers about
-    that sibling and returns accept — fail-open. Bytes + only trailing newline
-    removed keeps the cwd's own toplevel.
+    Separates the no-sibling path-bytes pin from the fail-open-with-sibling
+    layout so a failure in one does not mask the other.
     """
     import os
     env = _git_identity_env()
@@ -1561,16 +1716,51 @@ def test_writing_seat_cwd_trailing_space_gitlink_not_sibling(tmp_path):
         ["git", "-C", str(smod_space), "rev-parse", "HEAD"],
         capture_output=True, check=True, env=env,
     ).stdout.strip()
-    # Index entry path is bytes with a trailing space before NUL.
     index_info = b"160000 " + sha + b" 0\tsmod \0"
     subprocess.run(
         ["git", "-C", root, "update-index", "-z", "--index-info"],
         input=index_info, capture_output=True, check=True, env=env,
     )
-    # Precondition pin: without the stripped-name sibling, broken code would
-    # git_failed (mangled path does not resolve); fix yields under_review.
     assert plan.git_toplevel(str(smod_space)) == os.path.realpath(str(smod_space))
-    assert plan._cwd_guard_verdict(str(smod_space), root) == plan._GUARD_UNDER_REVIEW
+
+
+def test_writing_seat_cwd_trailing_space_rev_parse_not_stripped_sibling(tmp_path):
+    """Trailing space: _git_rev_parse must not strip into a sibling and accept.
+
+    .strip() on rev-parse stdout drops a trailing space from the path. When a
+    sibling repo exists under the stripped name, the guard answers about that
+    sibling and returns accept — fail-open. Bytes + only trailing newline
+    removed keeps the cwd's own toplevel. Sibling is built first so the
+    assertions exercise the layout the docstring names.
+    """
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    smod_space = Path(root) / "smod "
+    smod_space.mkdir()
+    (smod_space / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(smod_space), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(smod_space), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(smod_space), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(smod_space), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    index_info = b"160000 " + sha + b" 0\tsmod \0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
 
     sibling = Path(root) / "smod"
     sibling.mkdir()
@@ -1600,12 +1790,46 @@ def test_writing_seat_cwd_trailing_space_gitlink_not_sibling(tmp_path):
     assert "cut a worktree" in str(exc.value)
 
 
-def test_writing_seat_cwd_cr_in_name_gitlink_not_sibling(tmp_path):
-    """CR in cwd must not resolve git_toplevel to an LF sibling via text mode.
+def test_git_toplevel_cr_in_name_without_sibling_is_own_path(tmp_path):
+    """CR in cwd name: git_toplevel is the cwd itself when no LF sibling exists."""
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    sm_cr = Path(root) / "sm\rod"
+    sm_cr.mkdir()
+    (sm_cr / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(sm_cr), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_cr), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_cr), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(sm_cr), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    index_info = b"160000 " + sha + b" 0\tsm\rod\0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    assert plan.git_toplevel(str(sm_cr)) == os.path.realpath(str(sm_cr))
+
+
+def test_writing_seat_cwd_cr_in_name_rev_parse_not_lf_sibling(tmp_path):
+    """CR in name: _git_rev_parse must not rewrite to an LF sibling and accept.
 
     text=True universal newlines rewrite CR inside the path to LF. When a
     sibling repo exists under the LF spelling, the guard answers about that
     sibling and returns accept — fail-open. Bytes decode keeps the CR path.
+    Sibling is built first so the assertions exercise that layout.
     """
     import os
     env = _git_identity_env()
@@ -1635,9 +1859,6 @@ def test_writing_seat_cwd_cr_in_name_gitlink_not_sibling(tmp_path):
         ["git", "-C", root, "update-index", "-z", "--index-info"],
         input=index_info, capture_output=True, check=True, env=env,
     )
-    # Precondition pin: sibling absent — under_review under the fix.
-    assert plan.git_toplevel(str(sm_cr)) == os.path.realpath(str(sm_cr))
-    assert plan._cwd_guard_verdict(str(sm_cr), root) == plan._GUARD_UNDER_REVIEW
 
     sm_lf = Path(root) / "sm\nod"
     sm_lf.mkdir()

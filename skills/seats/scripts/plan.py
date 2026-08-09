@@ -47,17 +47,22 @@ class PlanError(ValueError):
 
 
 def is_git_repo(path="."):
-    """True if path is inside a work tree. False if not. None if git failed."""
+    """True if path is inside a work tree. False if not. None if git failed.
+
+    Read as bytes: ``text=True`` decodes stderr strictly, and git echoes the
+    path it was handed (``fatal: cannot change to '…'``). A briefs JSON can
+    carry a lone surrogate, so that decode raises before the guard runs.
+    """
     try:
         proc = subprocess.run(
             ["git", "-C", path, "rev-parse", "--is-inside-work-tree"],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return False
-    return proc.stdout.strip() == "true"
+    return proc.stdout.strip() == b"true"
 
 
 def _git_rev_parse(path, *rev_args):
@@ -178,9 +183,19 @@ def _path_resolves(path):
 def _tracked_in_superproject(worktree_root, path):
     """True if worktree_root tracks path; False if not; None if git/path failed.
 
-    ``ls-files --error-unmatch`` exits non-zero when the path is untracked
-    (including a linked worktree directory). That intentional failure is
-    False, not an error. Timeout/OSError is None.
+    ``ls-files --error-unmatch`` has three outcomes, not two: tracked (0),
+    genuinely not matched (1), and could-not-answer (other, typically 128).
+    Only 0 and 1 are answers; any other return code is None so the guard
+    fails closed.
+
+    ``--literal-pathspecs`` (a git-global option, before the subcommand) turns
+    pathspec magic off as a language. Without it a directory literally named
+    ``:(x)`` exits 128 ("Invalid pathspec magic") and a valid-magic name like
+    ``:(icase)q`` exits 1 — the same code as a genuine miss — so a tracked
+    nested tree is read as untracked and the guard accepts.
+
+    Read as bytes: ``text=True`` would decode stderr, which echoes the
+    pathspec, and raise on a non-UTF-8 name that is simply untracked.
 
     Relative path is computed with ``_rel_under`` (samefile walk) so a
     case-only spelling difference cannot make a real child look external.
@@ -197,13 +212,17 @@ def _tracked_in_superproject(worktree_root, path):
         return None
     try:
         proc = subprocess.run(
-            ["git", "-C", worktree_root, "ls-files", "--error-unmatch",
-             "--", rel],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            ["git", "-C", worktree_root, "--literal-pathspecs",
+             "ls-files", "--error-unmatch", "--", rel],
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+    except (OSError, subprocess.SubprocessError):
         return None
-    return proc.returncode == 0
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:
+        return False
+    return None
 
 
 def _index_gitlinks(worktree_root):
