@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import shlex
 import sys
 from pathlib import Path
 
@@ -55,9 +56,43 @@ def command_for(brief: Path, out: Path) -> list[str]:
     return [
         "grok",
         "--output-format", "plain",
-        "--prompt-file", str(brief),
-        ">", str(out),
+        "--prompt-file", shlex.quote(str(brief)),
+        ">", shlex.quote(str(out)),
     ]
+
+
+def lanes_for(reference_root: Path, names: list[str]) -> tuple[list[str], list[str]]:
+    """The lane briefs that actually feed the named entries, and what they miss.
+
+    Printing every brief on disk asks an owner to re-run six research lanes,
+    at six lanes of time and metered spend, when one entry went stale -- and
+    lands five raw files superseding evidence nobody asked to replace. Each
+    entry already names the raw lane files it rests on, so the mapping is in
+    the data.
+
+    An entry resting only on local observation has no lane and is returned in
+    the second list rather than silently dropped: it still needs refreshing,
+    just not this way.
+    """
+    stems: set[str] = set()
+    unmapped = []
+    wanted = set(names)
+    for entry in dictionary.load_shelf(reference_root, "runtimes"):
+        if entry.path.name not in wanted:
+            continue
+        found = set()
+        for source in entry.meta.get("sources") or []:
+            if not isinstance(source, dict):
+                continue
+            path = Path(str(source.get("path", "")))
+            if path.parent.name == "lanes" and path.parent.parent.name == "raw":
+                if (reference_root / "lanes" / f"{path.stem}.txt").is_file():
+                    found.add(path.stem)
+        if found:
+            stems |= found
+        else:
+            unmapped.append(entry.path.name)
+    return sorted(stems), sorted(unmapped)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -75,8 +110,15 @@ def main(argv: list[str] | None = None) -> int:
     print("expired remote entries: " + ", ".join(names), file=sys.stderr)
     print("run each lane, then update last_verified and stale_after by hand:", file=sys.stderr)
     stamp = today.isoformat()
-    for brief in sorted((args.reference_root / "lanes").glob("*.txt")):
-        out = args.reference_root / "raw" / "lanes" / f"{brief.stem}-{stamp}.md"
+    stems, unmapped = lanes_for(args.reference_root, names)
+    if unmapped:
+        print(
+            "no lane brief covers: " + ", ".join(unmapped) + " -- refresh by hand",
+            file=sys.stderr,
+        )
+    for stem in stems:
+        brief = args.reference_root / "lanes" / f"{stem}.txt"
+        out = args.reference_root / "raw" / "lanes" / f"{stem}-{stamp}.md"
         print(" ".join(command_for(brief, out)))
     print(
         "keep the existing raw files; add the new ones beside them, "
