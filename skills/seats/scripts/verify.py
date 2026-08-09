@@ -264,18 +264,25 @@ def rg_argv(pattern, scope, word, unit):
 
 
 def _run_rg(pattern, scope_abs, word, unit, timeout=PER_ASSERTION_S):
-    """Return (exit_code, total_count) or (None, error string)."""
+    """Return (exit_code, total_count, None) or (None, reason, detail).
+
+    reason is one of search_timeout / search_error only -- the bounded
+    vocabulary Task 9's ledger groups by. Stderr and exception text live in
+    detail, never in the verdict string.
+    """
     try:
         proc = subprocess.run(
             rg_argv(pattern, scope_abs, word, unit),
             capture_output=True, text=True, timeout=timeout, env=FIXED_ENV,
         )
     except subprocess.TimeoutExpired:
-        return None, "search_timeout"
+        return None, "search_timeout", {}
     except OSError as exc:
-        return None, f"search_error: {exc}"
+        return None, "search_error", {"error": str(exc)[:200]}
     if proc.returncode >= 2:
-        return None, f"search_error: {(proc.stderr or '').strip()[:200]}"
+        text = (proc.stderr or "").strip()[:200]
+        detail = {"error": text} if text else {}
+        return None, "search_error", detail
     total = 0
     for line in (proc.stdout or "").splitlines():
         if unit == "matching_files":
@@ -287,7 +294,7 @@ def _run_rg(pattern, scope_abs, word, unit, timeout=PER_ASSERTION_S):
             total += int(tail.strip())
         except ValueError:
             continue
-    return proc.returncode, total
+    return proc.returncode, total, None
 
 
 def _scope_ok(assertion, root, key):
@@ -298,6 +305,23 @@ def _scope_ok(assertion, root, key):
     target = resolve_in_root(root, value)
     if target is None:
         return None, ("unverifiable:out_of_scope", {key: value})
+    # resolve_in_root allows a name that is not on disk (text_at depends on
+    # that so it can charge the seat). A missing scope is the same charge:
+    # the seat named a path that is not there. Do not hand that to rg -- an
+    # exit-2 from a missing path was being billed to the environment.
+    if not os.path.exists(target):
+        return None, ("refuted",
+                      {"reason": f"{key} not found", key: value})
+    # A single regular file over the budget is unverifiable, same as text_at.
+    # The walk below only covers directories; without this check a 10 MiB
+    # file scope goes straight to rg and can return held.
+    if os.path.isfile(target):
+        try:
+            size = os.path.getsize(target)
+        except OSError as exc:
+            return None, ("unverifiable:unreadable", {"error": str(exc)})
+        if size > MAX_FILE_BYTES:
+            return None, ("unverifiable:file_too_large", {"bytes": size})
     if os.path.isdir(target):
         count = 0
         for _dirpath, _dirnames, filenames in os.walk(target):
@@ -317,9 +341,11 @@ def _verify_symbol(assertion, root):
     if refusal is not None:
         return refusal
     word = assertion.get("match") != "literal"
-    code, result = _run_rg(symbol, target, word, "matches")
+    code, result, err_detail = _run_rg(symbol, target, word, "matches")
+    # None is not 0. A search that could not run is not "zero hits"; reading
+    # it as absent would hold every symbol_absent whose environment failed.
     if code is None:
-        return f"unverifiable:{result}", {}
+        return f"unverifiable:{result}", err_detail or {}
     present = code == 0
     want_present = assertion["type"] == "symbol_present"
     detail = {"match_count": result, "symbol": symbol}
@@ -336,20 +362,24 @@ def _verify_count_relation(assertion, root):
     value = assertion.get("value")
     if isinstance(value, bool) or not isinstance(value, int):
         return "malformed:missing_field_for_type", {}
-    unit = assertion.get("unit") or DEFAULT_UNIT
+    # Absent or null unit falls back to the default. A present empty string
+    # (or any non-key) must not: `or DEFAULT_UNIT` would collapse them and
+    # silently accept a seat that sent a unit and got it wrong.
+    unit = assertion.get("unit")
+    if unit is None:
+        unit = DEFAULT_UNIT
     if unit not in COUNT_FLAG:
         return "malformed:bad_unit", {"unit": unit}
     target, refusal = _scope_ok(assertion, root, "scope")
     if refusal is not None:
         return refusal
     word = assertion.get("match") != "literal"
-    code, result = _run_rg(pattern, target, word, unit)
+    code, result, err_detail = _run_rg(pattern, target, word, unit)
     if code is None:
-        return f"unverifiable:{result}", {}
-    # exit 1 is "no match", which is the count 0 -- a real answer, not an
-    # error. A seat asserting "this appears zero times" is doing exactly the
-    # job, and folding that into unverifiable would delete the useful half of
-    # count_relation.
+        return f"unverifiable:{result}", err_detail or {}
+    # exit 1 is "no match". _run_rg already totals empty output to zero; this
+    # keeps the exit-1 path explicit so a future change to the total cannot
+    # re-brand "no match" as an error.
     count = 0 if code == 1 else result
     detail = {"count": count, "relation": relation, "value": value,
               "unit": unit}

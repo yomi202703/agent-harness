@@ -450,3 +450,201 @@ def test_scope_escaping_the_root_is_out_of_scope(tmp_path):
         a(type="symbol_present", scope="../", symbol="compute_total"),
         str(tmp_path))
     assert v.verdict == "unverifiable:out_of_scope"
+
+
+# --- Task 6 fix: Part A acceptance locks ------------------------------------
+
+
+def test_missing_scope_is_refuted_for_all_three_rg_types(tmp_path):
+    # A scope the seat named that is not on disk is the seat's error, same
+    # charge text_at already makes for a missing path. symbol_absent must not
+    # get held for inventing a filename that does not exist.
+    write(tmp_path, "a.py", "compute_total()\n")
+    for kind in ("symbol_present", "symbol_absent", "count_relation"):
+        fields = dict(type=kind, scope="nope", symbol="compute_total")
+        if kind == "count_relation":
+            fields = dict(type=kind, scope="nope", pattern="compute_total",
+                          match="literal", relation="==", value=0,
+                          unit="matching_lines")
+        v = verify.verify_one(a(**fields), str(tmp_path))
+        assert v.verdict == "refuted", kind
+        assert "scope" in v.detail.get("reason", "") or v.detail.get("scope") == "nope", kind
+
+
+def test_oversized_single_file_scope_is_file_too_large(tmp_path, monkeypatch):
+    # _scope_ok only walked directories; a single large file went straight to
+    # rg and could return held. Cap the budget for the test instead of writing
+    # 8 MiB.
+    monkeypatch.setattr(verify, "MAX_FILE_BYTES", 64)
+    write(tmp_path, "big.py", "x" * 200 + "\ncompute_total()\n")
+    for kind, fields in (
+        ("symbol_present",
+         dict(type="symbol_present", scope="big.py", symbol="compute_total")),
+        ("count_relation",
+         dict(type="count_relation", scope="big.py", pattern="compute_total",
+              match="literal", relation="==", value=1,
+              unit="matching_lines")),
+    ):
+        v = verify.verify_one(a(**fields), str(tmp_path))
+        assert v.verdict == "unverifiable:file_too_large", kind
+        assert v.detail["bytes"] > 64, kind
+
+
+def test_search_error_verdict_is_bounded_not_raw_stderr(tmp_path, monkeypatch):
+    # The verdict vocabulary must stay groupable: unverifiable:search_error
+    # only. Raw stderr (paths, colons, newlines) belongs in detail.
+    write(tmp_path, "a.py", "compute_total()\n")
+    # Warm the rev cache so monkeypatching subprocess.run cannot break git_rev.
+    verify.git_rev(str(tmp_path))
+
+    def boom(*_args, **_kwargs):
+        raise OSError(
+            "rg: /private/var/tmp/noperm: Permission denied (os error 13)")
+
+    monkeypatch.setattr(verify.subprocess, "run", boom)
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_error"
+    assert "Permission denied" in str(v.detail.get("error", ""))
+
+
+def test_search_timeout_verdict_is_bounded(tmp_path, monkeypatch):
+    write(tmp_path, "a.py", "compute_total()\n")
+    verify.git_rev(str(tmp_path))
+
+    def hang(*_args, **_kwargs):
+        raise verify.subprocess.TimeoutExpired(cmd=["rg"], timeout=1)
+
+    monkeypatch.setattr(verify.subprocess, "run", hang)
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_timeout"
+
+
+def test_empty_unit_is_bad_unit_not_silent_default(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=1, unit=""),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_unit"
+    assert v.detail["unit"] == ""
+
+
+def test_non_string_unit_is_bad_unit(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=1, unit=1),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_unit"
+    assert v.detail["unit"] == 1
+
+
+def test_absent_unit_still_falls_back_to_default(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=1),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["unit"] == verify.DEFAULT_UNIT
+
+
+def test_null_unit_still_falls_back_to_default(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=1, unit=None),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["unit"] == verify.DEFAULT_UNIT
+
+
+# --- Task 6 fix: Part B guard locks -----------------------------------------
+
+
+def _force_search_failure(monkeypatch):
+    """Make _run_rg report that the search could not run.
+
+    Returns the post-A3 shape (None, reason, detail). Call sites that still
+    unpack two values will raise; that is itself a signal the A3 change is
+    incomplete. After A3, a missing code-is-None guard is what these tests pin.
+    """
+    def fail(*_args, **_kwargs):
+        return None, "search_error", {"error": "forced failure"}
+
+    monkeypatch.setattr(verify, "_run_rg", fail)
+
+
+def test_search_failure_is_unverifiable_for_symbol_present(tmp_path, monkeypatch):
+    write(tmp_path, "a.py", "compute_total()\n")
+    _force_search_failure(monkeypatch)
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_error"
+
+
+def test_search_failure_is_unverifiable_for_symbol_absent(tmp_path, monkeypatch):
+    # None is not 0. Without the code-is-None guard, present = (None == 0) is
+    # False and symbol_absent returns held -- a false confidence row.
+    write(tmp_path, "a.py", "value = 1\n")
+    _force_search_failure(monkeypatch)
+    v = verify.verify_one(
+        a(type="symbol_absent", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_error"
+    assert v.verdict != "held"
+
+
+def test_search_failure_is_unverifiable_for_count_relation(tmp_path, monkeypatch):
+    write(tmp_path, "f.md", "aaa\n")
+    _force_search_failure(monkeypatch)
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=0, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_error"
+    assert v.verdict != "held"
+
+
+def test_rg_exit_status_two_is_search_error(tmp_path, monkeypatch):
+    write(tmp_path, "a.py", "compute_total()\n")
+    verify.git_rev(str(tmp_path))
+
+    class FakeProc:
+        returncode = 2
+        stdout = ""
+        stderr = "rg: something went wrong: exit 2\n"
+
+    monkeypatch.setattr(
+        verify.subprocess, "run",
+        lambda *args, **kwargs: FakeProc())
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:search_error"
+
+
+def test_directory_scope_over_file_cap_is_scope_too_large(tmp_path, monkeypatch):
+    monkeypatch.setattr(verify, "MAX_SCOPE_FILES", 2)
+    write(tmp_path, "d/a.py", "compute_total()\n")
+    write(tmp_path, "d/b.py", "compute_total()\n")
+    write(tmp_path, "d/c.py", "compute_total()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="d", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:scope_too_large"
+    assert v.detail["files"] > 2
+
+
+def test_bool_value_is_malformed_missing_field(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=True, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "malformed:missing_field_for_type"
