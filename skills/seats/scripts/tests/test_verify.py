@@ -5,11 +5,12 @@ import pytest
 import verify
 
 
-def write(tmp_path, name, text):
-    path = tmp_path / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return str(path)
+def write(root, name, text):
+    path = os.path.join(str(root), name)
+    os.makedirs(os.path.dirname(path) or str(root), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    return path
 
 
 def a(**fields):
@@ -1256,3 +1257,193 @@ def test_allowlisted_program_without_command_flags_refuses_flags_and_keeps_tree(
     assert v.verdict == "malformed:command_not_allowed"
     assert after == before
     assert not (tmp_path / "pwned").exists()
+
+
+# --- Task 8: run_verification, budgets, tree-moved guard --------------------
+
+
+def _row(seat, assertions, permission="read"):
+    return {"seat": seat, "permission": permission, "ok": True,
+            "payload": {"findings": [
+                {"assertion": x, "significance": "s", "confidence": 3,
+                 "kind": "k"} for x in assertions]}}
+
+
+def test_run_verification_returns_one_verdict_per_finding(tmp_path):
+    write(tmp_path, "f.py", "the needle line\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line"),
+        None,
+    ])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "abc123")
+    assert out[("refuter", 0)].verdict == "held"
+    assert out[("refuter", 1)].verdict == "interpretive"
+
+
+def test_run_verification_skips_holes(tmp_path):
+    rows = [{"seat": "dead", "permission": "read", "ok": False,
+             "payload": None}]
+    assert verify.run_verification(rows, lambda _s: str(tmp_path), "abc") == {}
+
+
+def test_refuted_becomes_tree_moved_when_the_rev_changed(tmp_path):
+    write(tmp_path, "f.py", "some other content\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    same = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert same[("refuter", 0)].verdict == "refuted"
+    moved = verify.run_verification(rows, lambda _s: str(tmp_path), "deadbee")
+    assert moved[("refuter", 0)].verdict == "unverifiable:tree_moved"
+
+
+def test_held_survives_a_moved_tree(tmp_path):
+    write(tmp_path, "f.py", "the needle line\n")
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "deadbee")
+    assert out[("refuter", 0)].verdict == "held"
+
+
+def test_command_budget_is_per_run_and_the_overflow_is_named(tmp_path):
+    write(tmp_path, "hello.txt", "the expected content\n")
+    one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    rows = [_row("execute", [dict(one) for _ in
+                             range(verify.MAX_COMMANDS_PER_RUN + 3)])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    verdicts = [out[("execute", i)].verdict for i in range(len(out))]
+    assert verdicts.count("held") == verify.MAX_COMMANDS_PER_RUN
+    assert verdicts.count("unverifiable:budget_exceeded") == 3
+
+
+def test_budget_overflow_follows_findings_order_not_arrival(tmp_path):
+    write(tmp_path, "hello.txt", "the expected content\n")
+    one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    rows = [_row("execute", [dict(one) for _ in
+                             range(verify.MAX_COMMANDS_PER_RUN + 2)])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    # The LAST two, deterministically -- never a random two.
+    n = verify.MAX_COMMANDS_PER_RUN
+    assert out[("execute", n)].verdict == "unverifiable:budget_exceeded"
+    assert out[("execute", n + 1)].verdict == "unverifiable:budget_exceeded"
+    assert out[("execute", n - 1)].verdict == "held"
+
+
+def test_writing_seats_are_verified_in_their_own_root(tmp_path):
+    main = tmp_path / "main"
+    tree = tmp_path / "wt"
+    write(main, "f.py", "main tree content\n")
+    write(tree, "f.py", "worktree content ok\n")
+    rows = [_row("implement",
+                 [a(type="text_at", path="f.py", line=1,
+                    text="worktree content ok")],
+                 permission="write")]
+    roots = {"implement": str(tree)}
+    out = verify.run_verification(rows, lambda s: roots[s], "unknown")
+    assert out[("implement", 0)].verdict == "held"
+    assert out[("implement", 0)].root == str(tree)
+
+
+def test_root_for_fault_is_one_row_per_finding_not_a_run_crash(tmp_path):
+    # A root_for that raises must not take the whole pass down. Each finding
+    # of that seat becomes unverifiable:root_unresolved; other seats continue.
+    write(tmp_path, "f.py", "the needle line\n")
+    rows = [
+        _row("broken", [
+            a(type="text_at", path="f.py", line=1, text="the needle line"),
+            None,
+        ]),
+        _row("refuter", [
+            a(type="text_at", path="f.py", line=1, text="the needle line"),
+        ]),
+    ]
+
+    def root_for(seat_id):
+        if seat_id == "broken":
+            raise RuntimeError("no worktree for broken")
+        return str(tmp_path)
+
+    out = verify.run_verification(rows, root_for, "unknown")
+    assert out[("broken", 0)].verdict == "unverifiable:root_unresolved"
+    assert out[("broken", 1)].verdict == "unverifiable:root_unresolved"
+    assert out[("refuter", 0)].verdict == "held"
+
+
+def test_budget_exceeded_row_has_ms_none_not_zero(tmp_path):
+    # A row that never ran must not look like a row that ran in 0 ms.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    rows = [_row("execute", [dict(one) for _ in
+                             range(verify.MAX_COMMANDS_PER_RUN + 1)])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    n = verify.MAX_COMMANDS_PER_RUN
+    overflow = out[("execute", n)]
+    assert overflow.verdict == "unverifiable:budget_exceeded"
+    assert overflow.ms is None
+    held = out[("execute", 0)]
+    assert held.verdict == "held"
+    assert isinstance(held.ms, int)
+
+
+def test_pre_run_command_refusals_do_not_spend_the_command_budget(tmp_path):
+    # malformed:no_expectation is returned before subprocess.run. Charging it
+    # would let a seat exhaust the budget without ever running a command.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    refused = a(type="command_result", argv=["cat", "hello.txt"])
+    real = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    # MAX_COMMANDS_PER_RUN refused rows, then one real command.
+    rows = [_row("execute",
+                 [dict(refused) for _ in range(verify.MAX_COMMANDS_PER_RUN)]
+                 + [dict(real)])]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    for i in range(verify.MAX_COMMANDS_PER_RUN):
+        assert out[("execute", i)].verdict == "malformed:no_expectation"
+    assert out[("execute", verify.MAX_COMMANDS_PER_RUN)].verdict == "held"
+
+
+def test_run_verification_clears_git_rev_cache_between_passes(tmp_path):
+    # Two passes over the same root across a real rev change must not share
+    # the lru_cache entry from the first pass.
+    import subprocess
+    subprocess.run(
+        ["git", "init"], cwd=str(tmp_path), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.email", "t@example.com"],
+        cwd=str(tmp_path), check=True, capture_output=True)
+    subprocess.run(
+        ["git", "config", "user.name", "t"],
+        cwd=str(tmp_path), check=True, capture_output=True)
+    write(tmp_path, "f.py", "the needle line\n")
+    subprocess.run(
+        ["git", "add", "f.py"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "one"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    first = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    rev1 = first[("refuter", 0)].checked_at_rev
+    assert rev1 not in ("unknown", "dirty")
+    write(tmp_path, "g.py", "another file\n")
+    subprocess.run(
+        ["git", "add", "g.py"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    subprocess.run(
+        ["git", "commit", "-m", "two"], cwd=str(tmp_path), check=True,
+        capture_output=True)
+    second = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    rev2 = second[("refuter", 0)].checked_at_rev
+    assert rev2 not in ("unknown", "dirty")
+    assert rev1 != rev2
+
+
+def test_command_output_over_the_size_budget_is_unverifiable(tmp_path, monkeypatch):
+    # cat is allow-listed and can dump a huge file into memory. Cap captured
+    # output the same way MAX_FILE_BYTES caps a read.
+    monkeypatch.setattr(verify, "MAX_OUTPUT_BYTES", 64)
+    write(tmp_path, "big.txt", "x" * 200 + "\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "big.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "unverifiable:output_too_large"
+    assert v.detail["bytes"] > 64

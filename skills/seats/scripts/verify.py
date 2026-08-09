@@ -51,6 +51,10 @@ PER_RUN_S = 600
 MAX_COMMANDS_PER_RUN = 30
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_SCOPE_FILES = 20_000
+# Captured command stdout/stderr (combined after stream select). Same ceiling
+# as MAX_FILE_BYTES so cat of a file text_at can still read is not refused on
+# size alone; the result is refused rather than held with a huge detail body.
+MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 
 # A `text` shorter than this matches too much to mean anything: "def" is on
 # every second line of a Python file, so holding it is not evidence of
@@ -80,7 +84,9 @@ class Verdict:
     root: str
     checked_at_rev: str
     detail: dict = field(default_factory=dict)
-    ms: int = 0
+    # None means not measured (budget / root-unresolved rows that never ran).
+    # 0 means ran in under 1 ms. None is not 0.
+    ms: int | None = None
 
 
 @lru_cache(maxsize=32)
@@ -578,8 +584,16 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
         text = (proc.stdout or "") + (proc.stderr or "")
     text = strip_ansi(text).replace("\r\n", "\n")
 
+    nbytes = len(text)
+    if nbytes > MAX_OUTPUT_BYTES:
+        # Refuse rather than hold/refute with a multi-megabyte detail payload.
+        # Bounded reason; size lives in detail, not the verdict string.
+        return "unverifiable:output_too_large", {
+            "bytes": nbytes, "stream": stream, "exit": proc.returncode,
+        }
+
     detail = {"exit": proc.returncode, "stream": stream,
-              "bytes": len(text)}
+              "bytes": nbytes}
     if expect_exit is not None and proc.returncode != expect_exit:
         return "refuted", detail
     if contains is not None and contains not in text:
@@ -633,3 +647,123 @@ def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
     else:
         name, detail = handler(assertion, root)
     return done(name, detail)
+
+
+# Verdicts from _verify_command_result that are returned before subprocess.run
+# is reached. They must not spend MAX_COMMANDS_PER_RUN: a seat that only emits
+# refusals would otherwise exhaust the budget without running anything.
+_COMMAND_NOT_SPENT = frozenset({
+    "malformed:command_not_allowed",
+    "malformed:command_not_permitted_for_seat",
+    "malformed:no_expectation",
+    "malformed:missing_field_for_type",
+    "malformed:bad_stream",
+    "unverifiable:no_sandbox",
+})
+
+
+def _downgrade_for_moved_tree(verdict):
+    """refuted -> unverifiable:tree_moved. Everything else is untouched.
+
+    One-sided on purpose. refuted is the only kill, and a file that moved
+    between the seat's read and this pass makes text_at's file-not-found and
+    line-past-end branches fire for something the seat did not do. Section 2.5
+    exists to keep the seat's fault and the environment's fault in different
+    buckets, and this path is where they would mix. Losing a real kill is the
+    cheaper error.
+    """
+    if verdict.verdict != "refuted":
+        return verdict
+    detail = dict(verdict.detail)
+    detail["would_have_been"] = "refuted"
+    return Verdict(verdict="unverifiable:tree_moved", root=verdict.root,
+                   checked_at_rev=verdict.checked_at_rev, detail=detail,
+                   ms=verdict.ms)
+
+
+def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
+                     sandboxed=True):
+    """Verify every finding of every landed seat. Returns {(seat, i): Verdict}.
+
+    root_for maps a seat id to the tree its assertions are about. Inspection
+    seats get the run root; a writing seat gets its own worktree, because
+    plan.py already required one and verifying its claims against the main
+    tree would check the wrong tree entirely.
+
+    A hole contributes nothing: it has no payload, and inventing empty
+    verdicts for it would make a seat that never ran look like a seat that
+    asserted nothing.
+
+    Budgets are charged in findings order so the set that gets dropped is a
+    function of the run, not of which thread finished first. What was dropped
+    is never silent -- every dropped assertion gets its own
+    unverifiable:budget_exceeded row.
+    """
+    # One pass, one rev. A process that outlives a pass must not reuse the
+    # previous pass's cached revs (see git_rev docstring).
+    git_rev.cache_clear()
+
+    out = {}
+    commands_used = 0
+    run_started = time.monotonic()
+
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        payload = row.get("payload") or {}
+        findings = payload.get("findings")
+        if not isinstance(findings, list):
+            continue
+        seat_id = row.get("seat")
+
+        # Contain a root_for fault to this seat's findings. Raising here would
+        # take the whole run down for one bad seat mapping.
+        root_error = None
+        try:
+            root = root_for(seat_id)
+        except Exception as exc:  # noqa: BLE001 -- containment boundary
+            root = None
+            root_error = str(exc)[:200]
+        if root_error is not None or not isinstance(root, str) or not root:
+            detail = {"error": root_error} if root_error else {
+                "root": root if not isinstance(root, str) else repr(root),
+            }
+            for index, _finding in enumerate(findings):
+                out[(seat_id, index)] = Verdict(
+                    verdict="unverifiable:root_unresolved",
+                    root=root if isinstance(root, str) else "",
+                    checked_at_rev="unknown",
+                    detail=detail,
+                )
+            continue
+
+        # Capture once per seat: moved and budget rows share the same rev.
+        rev = git_rev(root)
+        moved = dispatch_rev != rev
+        seat_started = time.monotonic()
+
+        for index, finding in enumerate(findings):
+            key = (seat_id, index)
+            assertion = (finding or {}).get("assertion")
+            is_command = (isinstance(assertion, dict)
+                          and assertion.get("type") == "command_result")
+
+            over_run = time.monotonic() - run_started > PER_RUN_S
+            over_seat = time.monotonic() - seat_started > PER_SEAT_S
+            over_commands = is_command and commands_used >= MAX_COMMANDS_PER_RUN
+            if over_run or over_seat or over_commands:
+                out[key] = Verdict(
+                    verdict="unverifiable:budget_exceeded", root=root,
+                    checked_at_rev=rev,
+                    detail={"commands_used": commands_used,
+                            "over": ("run" if over_run else
+                                     "seat" if over_seat else "commands")},
+                )
+                continue
+
+            verdict = verify_one(assertion, root, allowlist=allowlist,
+                                 seat_id=seat_id, sandboxed=sandboxed)
+            if is_command and verdict.verdict not in _COMMAND_NOT_SPENT:
+                commands_used += 1
+            out[key] = _downgrade_for_moved_tree(verdict) if moved else verdict
+    return out
