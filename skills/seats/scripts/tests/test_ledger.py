@@ -1,6 +1,8 @@
 import hashlib
 import json
 
+import pytest
+
 import catalog
 import ledger
 import verify
@@ -536,6 +538,21 @@ def test_wilson_interval_narrows_as_n_grows():
     assert (large[1] - large[0]) < (small[1] - small[0])
 
 
+def test_wilson_interval_width_matches_published_95_percent_values():
+    """Pin the interval WIDTH, not only open ends / ordering / narrowing.
+
+    Property tests alone let a 25% inflated margin survive: extremes stay open
+    and low < p < high still holds. These golden values kill a too-wide
+    interval on purpose.
+    """
+    low, high = ledger.wilson_interval(70, 100)
+    assert low == pytest.approx(0.604151, abs=1e-6)
+    assert high == pytest.approx(0.781051, abs=1e-6)
+    low, high = ledger.wilson_interval(7, 10)
+    assert low == pytest.approx(0.396778, abs=1e-6)
+    assert high == pytest.approx(0.892209, abs=1e-6)
+
+
 def test_wilson_verdict_pending_when_the_intervals_overlap():
     assert ledger.wilson_verdict((0.4, 0.8), (0.5, 0.9)) == "pending"
     # Touching at a point is still overlap: the conservative side is honest.
@@ -561,7 +578,9 @@ def test_load_answer_key_returns_subjects_and_a_hash(tmp_path):
     path.write_text(raw, encoding="utf-8")
     subjects, digest = ledger.load_answer_key(str(path))
     assert subjects == {"text_at:a.py", "symbol:src/:compute"}
-    assert digest == hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    # Hash the file's bytes, not the in-memory string we just wrote. Hashing
+    # `raw` would pass for an implementation that digests before writing.
+    assert digest == hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_load_answer_key_digest_is_of_the_file_bytes(tmp_path):
@@ -642,6 +661,28 @@ def test_accuracy_of_an_empty_key_is_none_not_zero():
     verdicts = {("refuter#0", 0): V("held")}
     acc = ledger.accuracy(rows, verdicts, set())
     assert acc["recall"] is None
+
+
+def test_accuracy_precision_is_none_when_nothing_was_held():
+    """Zero held assertions → precision is None, never 0.0.
+
+    A seat that asserted against a non-empty key but verified only refuted /
+    interpretive has held_total == 0. Reporting precision 0.0 would say "we
+    were wrong about everything" when the truth is there was nothing held to
+    be right or wrong about.
+    """
+    rows = [row("refuter#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", line=1, text="y"),
+    ])]
+    verdicts = {
+        ("refuter#0", 0): V("refuted"),
+        ("refuter#0", 1): V("interpretive"),
+    }
+    key = {"text_at:a.py", "text_at:b.py"}
+    acc = ledger.accuracy(rows, verdicts, key)
+    assert acc["held_total"] == 0
+    assert acc["precision"] is None
 
 
 def test_accuracy_dead_row_contributes_nothing_even_with_findings():
