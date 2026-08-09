@@ -112,11 +112,13 @@ def git_rev(root):
     a repository at all -- a perfectly ordinary case for a scratch tree.
 
     The fingerprint is over raw subprocess bytes, not decoded text. Decoding
-    would raise UnicodeDecodeError on ordinary non-UTF-8 file content (git
-    emits worktree bytes from `diff HEAD` without treating latin-1 text as
-    binary), and a lossy re-encode with errors='replace' would let two
-    different trees fingerprint the same. Only the short HEAD token is
-    decoded (ascii), because the return string needs it for display.
+    would raise UnicodeDecodeError on ordinary non-UTF-8 file content: git
+    emits worktree bytes from `diff HEAD` and calls a file binary only if it
+    finds a NUL in the first 8000 bytes, which latin-1 text does not have.
+    Text mode also folds CR and CRLF to LF, so the bytes hashed would not be
+    the bytes on disk; that folding is masked today by the blob hashes in the
+    diff header, which differ anyway, but it is not a property to rely on.
+    Only the short HEAD token is decoded (ascii), for the return string.
 
     The fingerprint does not catch an edit to the contents of a file that was
     already untracked. Such a file appears as `??` in porcelain before and

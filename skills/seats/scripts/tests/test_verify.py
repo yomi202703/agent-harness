@@ -2309,11 +2309,17 @@ def test_run_verification_survives_dirty_non_utf8_worktree(tmp_path):
     assert out[("refuter", 0)].verdict  # any verdict; panel survived
 
 
-def test_git_rev_distinguishes_bytes_that_replace_would_flatten(tmp_path):
-    # Fidelity half: b"caf\xe9\n" and b"caf\xff\n" both become the same
-    # replacement under encode/decode with errors="replace", so the old
-    # text=True + .encode("utf-8", "replace") path hashed them equal.
-    # Raw-byte hashing must keep them distinct.
+def test_git_rev_distinguishes_two_non_utf8_dirty_trees(tmp_path):
+    # Two dirty trees whose modified content differs only in one non-UTF-8
+    # byte must fingerprint differently.
+    #
+    # This does NOT demonstrate a collision in the old code, and an earlier
+    # version of this comment claimed it did. errors="replace" on the encode
+    # could never fire: a str obtained from a strict UTF-8 decode always
+    # re-encodes to the original bytes (measured over 200k random inputs, 0
+    # differ). The old path raised before it could hash anything, so under
+    # the revert this test fails for the same reason as the other two.
+    # What it pins is that raw-byte hashing keeps distinct trees distinct.
     a_root = tmp_path / "a"
     b_root = tmp_path / "b"
     a_root.mkdir()
