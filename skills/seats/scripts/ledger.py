@@ -15,6 +15,7 @@ coverage, and that is why `types` sits in the same row. One number read alone
 is a number read wrong.
 """
 
+import itertools
 from statistics import NormalDist
 
 import verify
@@ -156,4 +157,74 @@ def seat_metrics(seat_rows, verdicts, seats):
                         "unique_subject_rate"):
                 metrics[key] = None
         out[seat_id] = metrics
+    return out
+
+
+def jaccard(left, right):
+    """Overlap of two subject sets, or None when both are empty.
+
+    None rather than 1.0 for two empty sets: two seats that asserted nothing
+    are not identical, they are unmeasured, and 1.0 would go in the ledger as
+    a finding about the panel.
+
+    Stated limit, which belongs beside the number: this is agreement about
+    WHERE the seats looked, not about WHAT they concluded. A high Jaccard with
+    opposite verdicts is a panel working exactly as intended.
+    """
+    if not left and not right:
+        return None
+    union = left | right
+    if not union:
+        return None
+    return len(left & right) / len(union)
+
+
+def _refuted_subjects(seat_rows, verdicts):
+    """{seat_id: {subject}} where at least one finding on it was refuted.
+
+    "At least one" and not "all": held does not rescue. A seat that says one
+    false and one true thing about the same file did say the false thing, and
+    a rule that cancelled it would let any seat lower its own co-failure by
+    adding a safe claim about the same subject.
+    """
+    out = {}
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        seat_id = row.get("seat")
+        failed = set()
+        for index, finding in enumerate(_findings_of(row)):
+            verdict = verdicts.get((seat_id, index))
+            if verdict is None or verdict.verdict != "refuted":
+                continue
+            subject = subject_of((finding or {}).get("assertion"))
+            if subject:
+                failed.add(subject)
+        out[seat_id] = failed
+    return out
+
+
+def pair_metrics(seat_rows, verdicts, metrics):
+    """Return {(a, b): {jaccard, co_failure, shared}} with a < b.
+
+    co_failure's denominator is the SHARED subject set, not every subject.
+    With every subject as the denominator, two seats that never once looked at
+    the same thing divide by a large number, score near zero, and read as
+    beautifully independent -- which inverts the finding. An empty shared set
+    is reported as None, and the count of None pairs goes on the screen so an
+    unmeasurable panel cannot pass as a measured one.
+    """
+    failed = _refuted_subjects(seat_rows, verdicts)
+    out = {}
+    for left, right in itertools.combinations(sorted(metrics), 2):
+        subjects_l = metrics[left]["subjects"]
+        subjects_r = metrics[right]["subjects"]
+        shared = subjects_l & subjects_r
+        both_failed = failed.get(left, set()) & failed.get(right, set())
+        out[(left, right)] = {
+            "jaccard": jaccard(subjects_l, subjects_r),
+            "shared": len(shared),
+            "co_failure": (len(both_failed & shared) / len(shared)
+                           if shared else None),
+        }
     return out

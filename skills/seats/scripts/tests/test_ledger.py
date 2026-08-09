@@ -285,3 +285,117 @@ def test_seat_metrics_verdicts_keyed_by_instance_id():
     assert m["refuted_rate"] == 0.5
     assert m["decidable_rate"] == 0.5
     assert m["malformed_rate"] == 0.25
+
+
+# --- Task 10: Jaccard and co-failure ---
+
+
+def test_jaccard_of_identical_sets_is_one():
+    assert ledger.jaccard({"a", "b"}, {"a", "b"}) == 1.0
+
+
+def test_jaccard_of_disjoint_sets_is_zero():
+    assert ledger.jaccard({"a"}, {"b"}) == 0.0
+
+
+def test_jaccard_of_two_empty_sets_is_none_not_one():
+    # Two seats that asserted nothing are not maximally similar; there is no
+    # evidence either way, and 1.0 would read as "these seats are the same".
+    assert ledger.jaccard(set(), set()) is None
+
+
+def test_jaccard_is_symmetric_and_partial():
+    assert ledger.jaccard({"a", "b"}, {"b", "c"}) == 1 / 3
+    assert ledger.jaccard({"b", "c"}, {"a", "b"}) == 1 / 3
+
+
+def test_co_failure_uses_the_shared_subject_denominator():
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter", [A(type="text_at", path="a.py", line=1, text="x"),
+                        A(type="text_at", path="b.py", line=1, text="x")]),
+        row("primary", [A(type="text_at", path="a.py", line=1, text="y"),
+                        A(type="text_at", path="b.py", line=1, text="y")]),
+    ]
+    verdicts = {("refuter", 0): V("refuted"), ("refuter", 1): V("held"),
+                ("primary", 0): V("refuted"), ("primary", 1): V("held")}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    pairs = ledger.pair_metrics(rows, verdicts, m)
+    p = pairs[("primary", "refuter")]
+    assert p["shared"] == 2
+    assert p["co_failure"] == 0.5      # a.py failed for both, b.py for neither
+
+
+def test_co_failure_is_na_when_nothing_is_shared():
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter", [A(type="text_at", path="only-a.py", line=1, text="x")]),
+        row("primary", [A(type="text_at", path="only-b.py", line=1, text="y")]),
+    ]
+    verdicts = {("refuter", 0): V("refuted"), ("primary", 0): V("refuted")}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    p = ledger.pair_metrics(rows, verdicts, m)[("primary", "refuter")]
+    assert p["shared"] == 0
+    # 0.0 here would say "these two never fail together", which is exactly the
+    # reading a non-overlapping pair must not get.
+    assert p["co_failure"] is None
+
+
+def test_one_refuted_finding_makes_the_subject_refuted_for_that_seat():
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter", [A(type="text_at", path="a.py", line=1, text="x"),
+                        A(type="text_at", path="a.py", line=9, text="x2")]),
+        row("primary", [A(type="text_at", path="a.py", line=3, text="y")]),
+    ]
+    # refuter says two things about a.py: one false, one true. held must not
+    # rescue -- otherwise a seat lowers its own co-failure by adding a truth.
+    verdicts = {("refuter", 0): V("refuted"), ("refuter", 1): V("held"),
+                ("primary", 0): V("refuted")}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    p = ledger.pair_metrics(rows, verdicts, m)[("primary", "refuter")]
+    assert p["shared"] == 1
+    assert p["co_failure"] == 1.0
+
+
+def test_pair_keys_are_sorted_so_each_pair_appears_once():
+    seats = {s.id: s for s in catalog.load()}
+    rows = [row("refuter", [A(type="text_at", path="a.py", line=1, text="x")]),
+            row("primary", [A(type="text_at", path="a.py", line=1, text="y")])]
+    verdicts = {("refuter", 0): V("held"), ("primary", 0): V("held")}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    pairs = ledger.pair_metrics(rows, verdicts, m)
+    assert list(pairs) == [("primary", "refuter")]
+
+
+def test_pair_metrics_panel_instances_are_a_legitimate_pair():
+    """Instance-id wire format: refuter#0 and refuter#1 are one pair, not collapsed.
+
+    Rows and verdicts carry catalogue_id#dispatch_ordinal. pair_metrics must
+    key on those instance ids end-to-end; bare-id tests alone leave this path
+    unexercised.
+    """
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("refuter#0", [
+            A(type="text_at", path="a.py", line=1, text="x"),
+            A(type="text_at", path="b.py", line=1, text="x"),
+        ]),
+        row("refuter#1", [
+            A(type="text_at", path="a.py", line=1, text="y"),
+            A(type="text_at", path="b.py", line=1, text="y"),
+        ]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("refuted"),
+        ("refuter#0", 1): V("held"),
+        ("refuter#1", 0): V("refuted"),
+        ("refuter#1", 1): V("held"),
+    }
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    pairs = ledger.pair_metrics(rows, verdicts, m)
+    assert list(pairs) == [("refuter#0", "refuter#1")]
+    p = pairs[("refuter#0", "refuter#1")]
+    assert p["shared"] == 2
+    assert p["co_failure"] == 0.5
+    assert p["jaccard"] == 1.0
