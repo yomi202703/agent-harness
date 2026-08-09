@@ -724,8 +724,11 @@ refuter と coldread が独立に検出した。
 - **`assertion_capable: false` の判定（§3.5）が `external` を、そして `external` だけを拾うこと**
 
 §3.4 の Wilson score 区間と CI 重なり判定は、`gossipcat`（外部 npm パッケージ）の
-`packages/orchestrator/src/wilson-score.ts` にある実装 ── Acklam の Φ⁻¹ 有理近似 +
-`wilsonScoreInterval` + `wilsonVerdict` ── を **Python に移植する**。seats は Python なので
-そのまま呼べない。移植元を spec に書き残すのは、`total === 0` で `[0,1]` を返す、
-`correct ∈ {0, total}` で区間が潰れない、という2つの縁の扱いが要点であり、書き直すと落とし
-やすいからである。それ以外の gossipcat との統合はこの spec の範囲外。
+`packages/orchestrator/src/wilson-score.ts` にある `wilsonScoreInterval` + `wilsonVerdict` を
+**Python に移植する**。seats は Python なのでそのまま呼べない。移植元を spec に書き残すのは、
+`total === 0` で `[0,1]` を返す、`correct ∈ {0, total}` で区間が潰れない、という2つの縁の扱いが
+要点であり、書き直すと落としやすいからである。
+
+**Φ⁻¹ は移植しない。** 移植元は Acklam の有理近似を自前で持つが、Python は標準ライブラリに
+`statistics.NormalDist().inv_cdf()` を持つ（3.8以降。この機械は 3.14.6）。近似を写経するのは
+精度でも保守でも劣る。それ以外の gossipcat との統合はこの spec の範囲外。
