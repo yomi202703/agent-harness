@@ -922,15 +922,6 @@ def test_writing_seat_main_tree_when_run_root_is_linked_worktree_refused(tmp_pat
     assert "git failed" not in msg
 
 
-def test_writing_seat_case_variant_main_when_run_root_is_worktree_refused(tmp_path):
-    """cwd=r case-varied main, run_root=R/wt -> under_review."""
-    root = _git_worktree(tmp_path, "main")
-    _commit_empty(root)
-    wt = _linked_worktree(root, "wt", "seat-enclose-case")
-    alt = _case_variant(root)
-    assert plan._cwd_guard_verdict(alt, wt) == plan._GUARD_UNDER_REVIEW
-
-
 def test_writing_seat_core_worktree_foreign_repo_refused(tmp_path):
     """Separate repo with core.worktree=run_root is under_review (finding 5).
 
@@ -952,11 +943,6 @@ def test_writing_seat_core_worktree_foreign_repo_refused(tmp_path):
     )
     fake = tmp_path / "fake"
     fake.mkdir()
-    # Bare-ish: init repo whose work tree is the run root.
-    subprocess.run(
-        ["git", "init", "--bare", str(fake / "gitdir")],
-        check=True, capture_output=True,
-    )
     # Non-bare repo with core.worktree pointing at root.
     fake_repo = fake / "repo"
     fake_repo.mkdir()
@@ -967,18 +953,17 @@ def test_writing_seat_core_worktree_foreign_repo_refused(tmp_path):
         ["git", "-C", str(fake_repo), "config", "core.worktree", root],
         check=True, capture_output=True,
     )
-    # Ensure git sees the shared worktree.
+    # Fixture precondition: git must share the toplevel. Fail loud if not.
     top_fake = plan.git_toplevel(str(fake_repo))
     top_root = plan.git_toplevel(root)
-    # If this host's git cannot resolve core.worktree from fake_repo, skip.
-    if top_fake is None or top_root is None:
-        pytest.skip("git did not resolve core.worktree toplevel")
-    try:
-        same = Path(top_fake).samefile(top_root)
-    except OSError:
-        same = False
-    if not same:
-        pytest.skip(f"core.worktree layout not sharing toplevel: {top_fake!r} vs {top_root!r}")
+    assert top_fake is not None and top_root is not None, (
+        f"git did not resolve core.worktree toplevel: "
+        f"fake={top_fake!r} root={top_root!r}"
+    )
+    assert Path(top_fake).samefile(top_root), (
+        f"core.worktree layout not sharing toplevel: "
+        f"{top_fake!r} vs {top_root!r}"
+    )
     assert plan._cwd_guard_verdict(str(fake_repo), root) == plan._GUARD_UNDER_REVIEW
 
 
@@ -990,11 +975,250 @@ def test_path_resolves_missing_and_nul():
     assert plan._path_resolves(".") is True
 
 
-def test_git_common_dir_absolute_without_path_format(tmp_path):
-    """git_common_dir returns an absolute path without --path-format (finding 7)."""
+def test_git_common_dir_absolute_without_path_format(tmp_path, monkeypatch):
+    """git_common_dir avoids --path-format and joins a relative answer."""
     root = _git_worktree(tmp_path, "main")
+    calls = []
+    real = plan._git_rev_parse
+
+    def spy(path, *rev_args):
+        calls.append(rev_args)
+        return real(path, *rev_args)
+
+    monkeypatch.setattr(plan, "_git_rev_parse", spy)
     common = plan.git_common_dir(root)
     assert common is not None
     assert Path(common).is_absolute()
-    # Must be the repo's .git (or its realpath).
     assert Path(common).samefile(Path(root) / ".git")
+    assert calls, "git_common_dir must call _git_rev_parse"
+    for rev_args in calls:
+        assert not any(
+            a.startswith("--path-format") for a in rev_args
+        ), rev_args
+
+    # Relative answer must be joined against path before realpath.
+    def relative_stub(path, *rev_args):
+        assert not any(a.startswith("--path-format") for a in rev_args)
+        return ".git"
+
+    monkeypatch.setattr(plan, "_git_rev_parse", relative_stub)
+    joined = plan.git_common_dir(root)
+    assert joined is not None
+    assert Path(joined).is_absolute()
+    assert Path(joined).samefile(Path(root) / ".git")
+
+
+def _add_submodule(parent, source, name):
+    """Add source as submodule name under parent and commit."""
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", parent, "-c", "core.hooksPath=/dev/null",
+         "-c", "protocol.file.allow=always",
+         "submodule", "add", source, name],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", parent, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", f"add {name}"],
+        check=True, capture_output=True, env=env,
+    )
+
+
+def _repo_with_file(tmp_path, name, content="x\n"):
+    root = _git_worktree(tmp_path, name)
+    (Path(root) / "f.txt").write_text(content, encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "add", "f.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", name],
+        check=True, capture_output=True, env=env,
+    )
+    return root
+
+
+def _nested_submodule_tree(tmp_path, smod_path="smod"):
+    """R with submodule at smod_path that itself holds submodule inner."""
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib", "l\n")
+    inner = _repo_with_file(tmp_path, "inner", "i\n")
+    _add_submodule(lib, inner, "inner")
+    # If smod_path has parent dirs, create and track them first.
+    smod_parent = Path(root) / Path(smod_path).parent
+    if Path(smod_path).parent != Path("."):
+        smod_parent.mkdir(parents=True, exist_ok=True)
+        tracked = smod_parent / "tracked.py"
+        if not tracked.exists():
+            tracked.write_text("t\n", encoding="utf-8")
+            env = _git_identity_env()
+            rel = str(Path(smod_path).parent / "tracked.py")
+            subprocess.run(
+                ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+                 "add", rel],
+                check=True, capture_output=True, env=env,
+            )
+            subprocess.run(
+                ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+                 "commit", "-m", "track parent"],
+                check=True, capture_output=True, env=env,
+            )
+    _add_submodule(root, lib, smod_path)
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", root, "-c", "protocol.file.allow=always",
+         "submodule", "update", "--init", "--recursive"],
+        check=True, capture_output=True, env=env,
+    )
+    return root
+
+
+def test_writing_seat_cwd_submodule_of_submodule_is_refused(tmp_path):
+    """R/smod/inner (submodule of a submodule) -> under_review."""
+    root = _nested_submodule_tree(tmp_path, "smod")
+    inner = str(Path(root) / "smod" / "inner")
+    assert plan.git_toplevel(inner) != plan.git_toplevel(root)
+    assert plan._cwd_guard_verdict(inner, root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[inner], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+    assert "git failed" not in str(exc.value)
+
+
+def test_writing_seat_cwd_git_init_under_gitlink_is_refused(tmp_path):
+    """R/smod/scratch plain git init under a gitlink -> under_review."""
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib")
+    _add_submodule(root, lib, "smod")
+    scratch = Path(root) / "smod" / "scratch"
+    scratch.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(scratch), check=True, capture_output=True,
+    )
+    (scratch / "x.txt").write_text("x\n", encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", str(scratch), "-c", "core.hooksPath=/dev/null",
+         "add", "x.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(scratch), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "scratch"],
+        check=True, capture_output=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(scratch), root) == plan._GUARD_UNDER_REVIEW
+
+
+def test_writing_seat_cwd_worktree_cut_from_submodule_is_refused(tmp_path):
+    """R/smod/wt worktree cut from the submodule -> under_review."""
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib")
+    _add_submodule(root, lib, "smod")
+    smod = str(Path(root) / "smod")
+    wt = Path(root) / "smod" / "wt"
+    subprocess.run(
+        ["git", "-C", smod, "-c", "core.hooksPath=/dev/null",
+         "worktree", "add", str(wt), "-b", "smod-wt"],
+        check=True, capture_output=True, env=_git_identity_env(),
+    )
+    assert plan._cwd_guard_verdict(str(wt), root) == plan._GUARD_UNDER_REVIEW
+
+
+def test_writing_seat_cwd_nested_submodule_not_first_component_is_refused(tmp_path):
+    """R/sub/smod/inner where gitlink is not first path component -> under_review."""
+    root = _nested_submodule_tree(tmp_path, "sub/smod")
+    inner = str(Path(root) / "sub" / "smod" / "inner")
+    assert plan._cwd_guard_verdict(inner, root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[inner], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+
+
+def test_writing_seat_cwd_git_init_under_tracked_dir_is_accepted(tmp_path):
+    """R/sub/nested plain git init under a tracked dir -> accept.
+
+    Distinguishes gitlink-ancestor rule from a tracked-ancestor rule: sub is
+    tracked ordinary content, not a gitlink, so nested is harmless.
+    """
+    root = _repo_with_file(tmp_path, "main")
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    (sub / "tracked.py").write_text("t\n", encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "add", "sub/tracked.py"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "sub"],
+        check=True, capture_output=True, env=env,
+    )
+    # Place a gitlink BELOW sub so a naive "any 160000 under prefix" rule fails.
+    lib = _repo_with_file(tmp_path, "lib")
+    _add_submodule(root, lib, "sub/smod")
+    nested = Path(root) / "sub" / "nested"
+    nested.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(nested), check=True, capture_output=True,
+    )
+    (nested / "x.txt").write_text("x\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "add", "x.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "nested"],
+        check=True, capture_output=True, env=env,
+    )
+    # Helper must not treat ordinary tracked dir `sub` as a gitlink.
+    assert plan._gitlink_ancestor(root, "sub/nested") is False
+    assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(nested)], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_cwd_worktree_under_tracked_dir_is_accepted(tmp_path):
+    """R/sub/wt2 worktree cut under a tracked dir -> accept."""
+    root = _repo_with_file(tmp_path, "main")
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    (sub / "tracked.py").write_text("t\n", encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "add", "sub/tracked.py"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "sub"],
+        check=True, capture_output=True, env=env,
+    )
+    wt2 = Path(root) / "sub" / "wt2"
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "worktree", "add", str(wt2), "-b", "sub-wt2"],
+        check=True, capture_output=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(wt2), root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(wt2)], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]

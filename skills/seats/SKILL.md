@@ -129,8 +129,13 @@ git worktree add ../seat-implement-1 -b seat/implement-1
 ```
 
 The seat runs inside that directory. `plan.py` refuses a writing seat with no
-`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, and a
-`cwd` on an inspection seat.
+`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, a
+`cwd` on an inspection seat, a `cwd` that sits inside the tree under review
+(same worktree, a tracked nested path, a path under a submodule gitlink, or
+one that encloses the run root), and a `cwd` that is the main tree when the
+run root is a worktree you cut. The guard exists because a writing seat
+inside the tree under review moves the run root's rev, and every `refuted`
+becomes `unverifiable:tree_moved`.
 
 Inspection seats stay readonly even in a write run. The refuter especially: a
 seat that can change the thing it is judging is no longer judging it.

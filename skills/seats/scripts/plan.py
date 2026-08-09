@@ -195,6 +195,41 @@ def _tracked_in_superproject(worktree_root, path):
     return proc.returncode == 0
 
 
+def _gitlink_ancestor(worktree_root, rel):
+    """True if a proper ancestor of rel is a tracked gitlink (submodule).
+
+    ``git status`` recurses into submodules, so any change under a gitlink
+    surfaces in the superproject as ``M <gitlink>``. A cwd nested below a
+    submodule -- a submodule of a submodule, a worktree cut from one, a
+    fresh repository inside one -- moves the run root's rev even though the
+    index does not track the cwd's own path.
+
+    ``ls-files -s -- <prefix>`` also lists gitlinks *below* the prefix, so
+    the entry's path must equal the prefix exactly. -z stops git quoting
+    unusual path characters. None if git failed.
+    """
+    parts = [part for part in rel.split(os.sep) if part not in ("", ".")]
+    for depth in range(1, len(parts)):
+        prefix = os.sep.join(parts[:depth])
+        try:
+            proc = subprocess.run(
+                ["git", "-C", worktree_root, "ls-files", "-s", "-z",
+                 "--", prefix],
+                capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if proc.returncode != 0:
+            return None
+        for record in proc.stdout.split("\0"):
+            if not record:
+                continue
+            meta, _, path = record.partition("\t")
+            if meta.split(" ", 1)[0] == "160000" and path == prefix:
+                return True
+    return False
+
+
 # Guard outcomes for a writing seat cwd against run_root.
 _GUARD_ACCEPT = "accept"
 _GUARD_UNDER_REVIEW = "under_review"
@@ -212,6 +247,7 @@ def _cwd_guard_verdict(cwd, run_root):
     2. samefile(Cc, T) -> under_review (one working tree, two git dirs)
     3. cwd inside COMMON -> under_review (administrative area)
     4. Cc under T -> nested worktree or submodule; refuse if T tracks it
+       or if any proper ancestor of the relative path is a tracked gitlink
        (relative path from Cc, never the raw cwd string)
     5. T under Cc -> under_review (cwd encloses the run root)
     6. Otherwise -> accept
@@ -256,6 +292,11 @@ def _cwd_guard_verdict(cwd, run_root):
         if tracked is None:
             return _GUARD_GIT_FAILED
         if tracked:
+            return _GUARD_UNDER_REVIEW
+        nested = _gitlink_ancestor(top, rel)
+        if nested is None:
+            return _GUARD_GIT_FAILED
+        if nested:
             return _GUARD_UNDER_REVIEW
         return _GUARD_ACCEPT
 
