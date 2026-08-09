@@ -349,3 +349,39 @@ def test_cwds_none_keeps_existing_readonly_cases_working():
         ["enumerate", "citation"], SEATS, in_git_worktree=True, cwds=None,
     )
     assert [s.id for s in got2] == ["enumerate", "citation"]
+
+
+def test_writing_seat_cwd_equal_run_root_is_refused(tmp_path):
+    """A writing seat whose cwd is the tree under review is refused by name."""
+    root = _git_worktree(tmp_path, "main")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[root], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "implement" in msg
+    assert "tree under review" in msg or "worktree" in msg
+
+
+def test_writing_seat_cwd_same_via_realpath_is_refused(tmp_path):
+    """Symlinked spelling of the run root is the same tree."""
+    root = _git_worktree(tmp_path, "main")
+    link = tmp_path / "alias"
+    link.symlink_to(root)
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(link)], run_root=root,
+        )
+    assert "implement" in str(exc.value)
+
+
+def test_writing_seat_distinct_worktree_still_accepted(tmp_path):
+    root = _git_worktree(tmp_path, "main")
+    wt = _git_worktree(tmp_path, "seat-wt")
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[wt], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]

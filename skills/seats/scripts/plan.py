@@ -18,6 +18,7 @@ steeper one.
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 
@@ -59,7 +60,7 @@ def _panel_sizes_text(sizes):
     return " or ".join(str(n) for n in sizes)
 
 
-def validate(picks, seats, in_git_worktree, cwds=None):
+def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     """Return the picked seats in order, or raise PlanError.
 
     Unknown seat ids are fatal on their own and named in the message. Every
@@ -71,6 +72,10 @@ def validate(picks, seats, in_git_worktree, cwds=None):
     Passing None for the whole argument means no seat has a per-seat cwd.
     Writing seats require a distinct git-worktree cwd each; inspection seats
     must not carry one.
+
+    run_root is the tree under review (dispatch --cwd). A writing seat whose
+    cwd resolves to the same directory is refused: that is the main tree under
+    another spelling, and the seat would write into the tree it is judging.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -175,15 +180,33 @@ def validate(picks, seats, in_git_worktree, cwds=None):
                     f"seat {seat.id!r}: cwd {cwd!r} is not a git worktree"
                 )
                 continue
+            if run_root is not None:
+                try:
+                    same_as_root = (
+                        os.path.realpath(cwd) == os.path.realpath(run_root)
+                    )
+                except OSError:
+                    same_as_root = False
+                if same_as_root:
+                    errors.append(
+                        f"seat {seat.id!r}: cwd {cwd!r} is the tree under "
+                        f"review; cut a worktree and pass that instead"
+                    )
+                    continue
             # Two writing seats sharing one cwd is not a bake-off.
-            owner = write_cwd_owners.get(cwd)
+            # Compare resolved paths so "./wt" and "wt" count as the same.
+            try:
+                cwd_key = os.path.realpath(cwd)
+            except OSError:
+                cwd_key = cwd
+            owner = write_cwd_owners.get(cwd_key)
             if owner is not None:
                 errors.append(
                     f"seat {seat.id!r} and {owner!r} share cwd {cwd!r}; "
                     f"each writing seat needs its own worktree"
                 )
             else:
-                write_cwd_owners[cwd] = seat.id
+                write_cwd_owners[cwd_key] = seat.id
 
     if errors:
         raise PlanError("\n".join(errors))

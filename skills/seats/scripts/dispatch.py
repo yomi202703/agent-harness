@@ -723,9 +723,11 @@ def main(argv=None):
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
     seats, moved = apply_substitutions(seats, subs)
+    run_root = os.path.abspath(args.cwd)
     try:
         chosen = plan.validate(
             picks, seats, plan.is_git_repo(args.cwd), cwds=cwds,
+            run_root=run_root,
         )
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
@@ -737,7 +739,6 @@ def main(argv=None):
     for seat_id, src, dst in moved:
         if seat_id in running:
             print(f"[seats] substituted {seat_id}: {src} -> {dst}", flush=True)
-    run_root = os.path.abspath(args.cwd)
     # Instance-id keys: a bake-off of two implement seats must not collapse
     # onto one worktree (context §4). Absolute paths so root_for and the
     # dispatch_revs map meet on the same key.
@@ -827,6 +828,8 @@ def main(argv=None):
     pairs = ledger.pair_metrics(seat_rows, panel_verdicts, metrics)
 
     # Baseline metrics through the same path as a seat, for the table row.
+    # A dead baseline is a hole (spec §3.10): comparison is n/a, no metrics
+    # row of zeroes that would read as "looked and found nothing".
     baseline_metrics = None
     baseline_comparison = None
     if baseline_row is not None:
@@ -834,24 +837,35 @@ def main(argv=None):
         baseline_verdict_map = {
             k: v for k, v in all_verdicts.items() if k[0] == baseline_id
         }
-        # Catalogue id behind baseline#N is "baseline"; assertion_capable
-        # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
-        baseline_seat = baseline_entry(
-            "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
-        baseline_metrics = ledger.seat_metrics(
-            [baseline_row], baseline_verdict_map, {"baseline": baseline_seat})
-        if mode == "verifiable":
-            # Wilson on recall (carried / key_total). Spec §3.10: beat is
-            # the CI overlap verdict; judgment mode reports neither.
-            panel_acc = ledger.accuracy(
-                seat_rows, panel_verdicts, key_subjects)
-            base_acc = ledger.accuracy(
-                [baseline_row], baseline_verdict_map, key_subjects)
-            panel_ci = ledger.wilson_interval(
-                panel_acc["carried"], panel_acc["key_total"])
-            base_ci = ledger.wilson_interval(
-                base_acc["carried"], base_acc["key_total"])
-            baseline_comparison = ledger.wilson_verdict(panel_ci, base_ci)
+        if not baseline_row.get("ok"):
+            if mode == "verifiable":
+                baseline_comparison = "n/a"
+        else:
+            # Catalogue id behind baseline#N is "baseline"; assertion_capable
+            # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
+            baseline_seat = baseline_entry(
+                "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
+            # Uniqueness against the panel's subjects, not against an empty
+            # others set (a one-row seat_metrics call always yields 1.00).
+            panel_subjects = set()
+            for data in metrics.values():
+                panel_subjects |= data["subjects"]
+            baseline_metrics = ledger.seat_metrics(
+                [baseline_row], baseline_verdict_map,
+                {"baseline": baseline_seat},
+                others_subjects=panel_subjects)
+            if mode == "verifiable":
+                # Wilson on recall (carried / key_total). Spec §3.10: beat is
+                # the CI overlap verdict; judgment mode reports neither.
+                panel_acc = ledger.accuracy(
+                    seat_rows, panel_verdicts, key_subjects)
+                base_acc = ledger.accuracy(
+                    [baseline_row], baseline_verdict_map, key_subjects)
+                panel_ci = ledger.wilson_interval(
+                    panel_acc["carried"], panel_acc["key_total"])
+                base_ci = ledger.wilson_interval(
+                    base_acc["carried"], base_acc["key_total"])
+                baseline_comparison = ledger.wilson_verdict(panel_ci, base_ci)
 
     # Pass the pre-run digest; do not hand answer_key so build_ledger cannot
     # reload a file that may have been rewritten after workers returned.

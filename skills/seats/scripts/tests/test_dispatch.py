@@ -1963,3 +1963,186 @@ def test_main_dispatch_revs_split_capture_run_root_before_worktree_after(
     assert revs[wt_root] != pre_run_wt_rev["value"]
     assert captured["root_for"]("implement#0") == wt_root
     assert captured["root_for"]("refuter#1") == run_root
+
+
+# --- Fix wave 3: dead baseline n/a, verifiable baseline block, cwd==root ---
+
+
+def test_main_dead_baseline_verifiable_comparison_is_na(
+        tmp_path, monkeypatch, capsys):
+    """Dead baseline in verifiable mode: comparison n/a, panel numbers survive.
+
+    Spec §3.10: a dead baseline is a hole; the run's comparison is n/a, not a
+    Wilson 'passed' against carried=0. baseline_metrics stay absent so the
+    screen does not render a zeroed row that reads as found-nothing.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+    key = tmp_path / "key.json"
+    # Ten key subjects so a carried=0 baseline would win a false Wilson pass.
+    key.write_text(json.dumps([
+        {"type": "text_at", "path": f"k{i}.py", "line": 1, "text": "t"}
+        for i in range(10)
+    ]), encoding="utf-8")
+
+    findings = [
+        {"assertion": {
+            "type": "text_at", "path": f"k{i}.py", "line": 1, "text": "t",
+         }, "significance": "s", "confidence": 3, "kind": "k"}
+        for i in range(10)
+    ]
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row("refuter#0", runtime="opus", findings=findings)]
+        return [_dead_row("baseline#0")]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", i): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc")
+            for i in range(10)
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline), "--answer-key", str(key),
+    ])
+    assert code == 1  # dead baseline is a hole
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert "baseline#0" in record["holes"]
+    assert record["baseline_comparison"] == "n/a"
+    # Panel accuracy survives: 10/10 carried.
+    assert record["accuracy"]["carried"] == 10
+    assert record["accuracy"]["key_total"] == 10
+    screen = capsys.readouterr().out
+    assert "baseline comparison: n/a" in screen
+    # No zeroed baseline metrics row in the seats table.
+    seat_section = screen.split("─ seats", 1)[1]
+    base_table_lines = [
+        ln for ln in seat_section.splitlines()
+        if ln.startswith("  baseline")
+    ]
+    assert base_table_lines == []
+
+
+def test_main_verifiable_baseline_computes_wilson_and_metrics(
+        tmp_path, monkeypatch, capsys):
+    """main with --baseline and --answer-key: comparison and metrics land.
+
+    Finding 4 of wave 3: every prior main-level baseline test was judgment
+    mode. Deleting the verifiable block left the suite green. This test
+    drives both flags and asserts screen + ledger.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps([
+        {"type": "text_at", "path": "a.py", "line": 1, "text": "x"},
+        {"type": "text_at", "path": "b.py", "line": 1, "text": "y"},
+    ]), encoding="utf-8")
+
+    panel_findings = [
+        {"assertion": {
+            "type": "text_at", "path": "a.py", "line": 1, "text": "x",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+        {"assertion": {
+            "type": "text_at", "path": "b.py", "line": 1, "text": "y",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+    ]
+    base_findings = [
+        {"assertion": {
+            "type": "text_at", "path": "a.py", "line": 1, "text": "x",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+    ]
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row(
+                "refuter#0", runtime="opus", findings=panel_findings)]
+        return [_ok_row("baseline#0", findings=base_findings)]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("refuter#0", 1): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline), "--answer-key", str(key),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    assert record["mode"] == "verifiable"
+    assert record["baseline_comparison"] in ("passed", "failed", "pending")
+    assert record["baseline_comparison"] is not None
+    screen = capsys.readouterr().out
+    assert "baseline comparison:" in screen
+    assert record["baseline_comparison"] in screen
+    # Baseline metrics row present (live baseline), uniqueness vs panel.
+    seat_section = screen.split("─ seats", 1)[1]
+    base_line = next(
+        ln for ln in seat_section.splitlines() if "baseline" in ln
+        and ln.startswith("  "))
+    # Uniqueness is measured against the panel. The baseline's only subject
+    # (a.py) is one the panel also produced, so its rate is 0.00. The defect
+    # this replaces computed it against an empty others set and printed 1.00
+    # for any live baseline -- the reverse of the comparison §3.10 asks for.
+    cols = base_line.split()
+    assert cols[0] == "baseline", base_line
+    assert cols[4] == "0.00", base_line
+
+
+def test_main_writing_seat_cwd_equal_run_root_is_refused(
+        tmp_path, monkeypatch, capsys):
+    """Writing seat whose cwd is the verification root ends the run."""
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    # cwd is the run root under a relative spelling.
+    briefs.write_text(json.dumps([
+        {"seat": "implement", "brief": "b", "cwd": str(tree)},
+    ]), encoding="utf-8")
+
+    called = []
+
+    def fake_run(*a, **k):
+        called.append(1)
+        return []
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 1
+    assert called == []
+    err = capsys.readouterr().err
+    assert "plan error" in err
+    assert "implement" in err

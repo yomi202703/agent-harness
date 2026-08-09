@@ -1042,7 +1042,12 @@ def test_screen_cost_and_cliff_include_the_baseline_worker():
 
 
 def test_screen_baseline_row_has_the_same_columns_as_a_seat():
-    """baseline is not a seat (seats N/M) but its row matches the table."""
+    """baseline is not a seat (seats N/M) but its row matches the table.
+
+    unique_subject_rate is measured against the panel's subjects (spec §3.10),
+    not against an empty others set. Panel holds a.py; baseline holds a.py and
+    b.py; honest rate is 0.50 (only b.py is unique to the baseline).
+    """
     rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
     rows[0]["runtime"] = "opus"
     verdicts = {("refuter#0", 0): V("held")}
@@ -1055,11 +1060,14 @@ def test_screen_baseline_row_has_the_same_columns_as_a_seat():
         ("baseline#0", 0): V("held"),
         ("baseline#0", 1): V("held"),
     }
+    panel_subjects = {"text_at:a.py"}
     base_metrics = ledger.seat_metrics(
         [baseline], base_verdicts,
         {"baseline": catalog.Seat(
             id="baseline", group="breadth", runtime="grok", permission="read",
-            tools=("read", "grep", "list"), withhold=(), material=())})
+            tools=("read", "grep", "list"), withhold=(), material=())},
+        others_subjects=panel_subjects)
+    assert base_metrics["baseline#0"]["unique_subject_rate"] == 0.5
     text = _screen(rows, verdicts, baseline=baseline,
                    baseline_metrics=base_metrics)
     assert "seats 1/1" in text  # baseline not counted
@@ -1068,6 +1076,38 @@ def test_screen_baseline_row_has_the_same_columns_as_a_seat():
     # Same shape as a seat row: findings count present, runtime present.
     assert "2" in base_line
     assert "grok" in base_line
+    # Rate column: 0.50 (not the 1.00 a one-row seat_metrics call fakes).
+    assert "0.50" in base_line
+
+
+
+def test_baseline_unique_subject_rate_against_panel_not_empty_others():
+    """Baseline uniqueness is vs panel subjects; panel seats stay undiluted."""
+    panel = row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])
+    baseline = row("baseline#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", line=1, text="y"),
+    ])
+    seats = {
+        "refuter": catalog.Seat(
+            id="refuter", group="independence", runtime="opus",
+            permission="read", tools=("read", "grep", "list"),
+            withhold=(), material=()),
+        "baseline": catalog.Seat(
+            id="baseline", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=(), material=()),
+    }
+    panel_verdicts = {("refuter#0", 0): V("held")}
+    base_verdicts = {("baseline#0", 0): V("held"), ("baseline#0", 1): V("held")}
+    panel_m = ledger.seat_metrics([panel], panel_verdicts, seats)
+    # Panel alone: only seat, unique rate 1.0; baseline must not enter others.
+    assert panel_m["refuter#0"]["unique_subject_rate"] == 1.0
+    panel_subjects = panel_m["refuter#0"]["subjects"]
+    base_m = ledger.seat_metrics(
+        [baseline], base_verdicts, seats, others_subjects=panel_subjects)
+    assert base_m["baseline#0"]["unique_subject_rate"] == 0.5
+    # Recompute panel with others_subjects unset: still 1.0 (baseline absent).
+    assert panel_m["refuter#0"]["unique_subject_rate"] == 1.0
 
 
 def test_screen_prints_wilson_comparison_only_in_verifiable_mode():

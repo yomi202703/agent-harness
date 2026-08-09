@@ -85,12 +85,18 @@ def _findings_of(row):
     return findings if isinstance(findings, list) else []
 
 
-def seat_metrics(seat_rows, verdicts, seats):
+def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     """Return {seat_id: metrics} for every seat that landed.
 
     seats maps a seat id to its catalogue entry. A hole contributes no row at
     all: a seat that never ran is not a seat that asserted nothing, and the
     whole skill exists to keep those two apart.
+
+    others_subjects, when given, is the subject set every row's uniqueness is
+    measured against. The baseline uses this to compare against the panel's
+    subjects (spec §3.10). Panel seats leave it None so uniqueness is against
+    the other panel seats only; the baseline must not dilute a panel seat's
+    unique_subject_rate.
     """
     subjects_by_seat = {}
     raw = {}
@@ -129,10 +135,13 @@ def seat_metrics(seat_rows, verdicts, seats):
         counts = data["counts"]
         total = data["findings"]
         decidable = counts["held"] + counts["refuted"]
-        others = set()
-        for other_id, other in subjects_by_seat.items():
-            if other_id != seat_id:
-                others |= other
+        if others_subjects is not None:
+            others = set(others_subjects)
+        else:
+            others = set()
+            for other_id, other in subjects_by_seat.items():
+                if other_id != seat_id:
+                    others |= other
         unique = data["subjects"] - others
 
         # Catalogue is keyed by base id; rows carry instance ids (Task 8).
