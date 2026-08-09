@@ -23,8 +23,8 @@ opus. A panel drawn from one provider buys breadth and not independence, and the
 seat whose job is to kill the other seats' claims is where that distinction
 costs the most.
 
-While grok is suspended (d-ah-20260805-014) that catalogue is not runnable as
-written, so every grok seat moves to codex for the run:
+When a runtime is unreachable ── an exhausted balance, an outage ── the
+catalogue is not edited. Every seat pinned to it moves for that run only:
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
@@ -39,6 +39,11 @@ one thing the rows are read for. It costs one thing and the cost is stated:
 seat is over-granted relative to its catalogue entry. Depth 0 survives intact,
 because `codex exec` has no subagent primitive at all. Report a substituted run
 as a fallback run.
+
+grok was suspended fleet-wide from 2026-08-05 on an exhausted Build balance
+(d-ah-20260805-014) and restored on 2026-08-10 (d-ah-20260810-001). The
+catalogue was never retrofitted, which is why restoration was dropping a flag
+rather than a fifteen-line revert.
 
 A codex seat launches at `gpt-5.6-sol` effort `high`, pinned in `codex.py` the
 way grok's model is pinned in `grok.py`, and the launcher refuses to build a

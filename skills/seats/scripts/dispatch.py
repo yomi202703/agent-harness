@@ -460,7 +460,7 @@ def main(argv=None):
         "--substitute-runtime", action="append", metavar="FROM=TO",
         help=(
             "run every seat pinned to FROM on TO instead (e.g. grok=codex "
-            "while grok is suspended). Repeatable. Each moved seat is printed "
+            "when grok is unreachable). Repeatable. Each moved seat is printed "
             "and its file records the runtime that actually ran."
         ),
     )

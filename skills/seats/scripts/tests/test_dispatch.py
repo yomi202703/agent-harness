@@ -825,10 +825,10 @@ def test_main_reads_cwd_from_briefs_and_rejects_non_string(tmp_path, monkeypatch
 
 
 
-# Runtime substitution. Added 2026-08-06 while grok is suspended
-# (d-ah-20260805-014): the catalogue pins fifteen of sixteen seats to grok, and
-# the standing rule is that a grok-pinned asset is rerun elsewhere rather than
-# obeyed. The substitution is an explicit flag, never a default, so a run that
+# Runtime substitution. Added 2026-08-06 during the grok suspension
+# (d-ah-20260805-014, ended by d-ah-20260810-001): the catalogue pins fifteen of
+# sixteen seats to grok, and the standing rule is that an asset pinned to an
+# unreachable runtime is rerun elsewhere rather than edited. The substitution is an explicit flag, never a default, so a run that
 # used it says so in its own command line.
 
 

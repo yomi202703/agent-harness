@@ -1,4 +1,4 @@
-"""The codex launcher, added while grok is suspended (d-ah-20260805-014).
+"""The codex launcher, added during the grok suspension (d-ah-20260805-014).
 
 codex differs from the other two runtimes in two ways that these tests pin,
 because both are places a reader could be misled: the payload arrives in a

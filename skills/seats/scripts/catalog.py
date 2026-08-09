@@ -21,10 +21,10 @@ from dataclasses import dataclass
 
 GROUPS = ("independence", "breadth", "evidence", "gap", "corroboration", "build")
 # A seat's runtime is what its catalogue entry names. `codex` was added on
-# 2026-08-06 as the runtime a grok-pinned seat is substituted onto while grok
-# is suspended (d-ah-20260805-014); no entry names it, and the substitution is
-# an explicit dispatch flag rather than a default, so a run that used it says
-# so in its own command line.
+# 2026-08-06 as the runtime a grok-pinned seat is substituted onto when grok is
+# unreachable (d-ah-20260805-014 suspended it, d-ah-20260810-001 restored it);
+# no entry names it, and the substitution is an explicit dispatch flag rather
+# than a default, so a run that used it says so in its own command line.
 RUNTIMES = ("grok", "opus", "codex")
 PERMISSIONS = ("read", "write")
 # Abstract capability vocabulary. Each launcher maps these to its own CLI

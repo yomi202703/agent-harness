@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Launch one codex worker and return its schema-constrained payload.
 
-Written on 2026-08-06 because grok is suspended (d-ah-20260805-014) and the
-catalogue pins fifteen of sixteen seats to it. The standing rule while the
-suspension holds is that a harness asset pinning grok is not obeyed: the brief
-is rerun on codex and the result is marked a fallback run. This module is what
-makes that possible without editing every seat's runtime line.
+Written on 2026-08-06 during the grok suspension (d-ah-20260805-014, ended by
+d-ah-20260810-001), because the catalogue pins fifteen of sixteen seats to a
+runtime that was then unreachable. The rule it serves outlives that outage: a
+harness asset pinning an unreachable runtime is not edited, the brief is rerun
+elsewhere, and the result is marked a fallback run. This module is what makes
+that possible without editing every seat's runtime line.
 
 Two honest limits, both of which make a codex seat differ from a grok or opus
 seat and neither of which is hidden from the caller:
