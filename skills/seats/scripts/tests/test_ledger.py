@@ -539,7 +539,10 @@ def test_wilson_interval_narrows_as_n_grows():
 def test_wilson_verdict_pending_when_the_intervals_overlap():
     assert ledger.wilson_verdict((0.4, 0.8), (0.5, 0.9)) == "pending"
     # Touching at a point is still overlap: the conservative side is honest.
+    # left's HIGH touches right's LOW
     assert ledger.wilson_verdict((0.4, 0.6), (0.6, 0.9)) == "pending"
+    # left's LOW touches right's HIGH — the mirror orientation
+    assert ledger.wilson_verdict((0.6, 0.9), (0.1, 0.6)) == "pending"
 
 
 def test_wilson_verdict_passed_only_when_a_is_strictly_above_b():
@@ -559,6 +562,29 @@ def test_load_answer_key_returns_subjects_and_a_hash(tmp_path):
     subjects, digest = ledger.load_answer_key(str(path))
     assert subjects == {"text_at:a.py", "symbol:src/:compute"}
     assert digest == hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def test_load_answer_key_digest_is_of_the_file_bytes(tmp_path):
+    """Digest must hash the file's exact bytes, not a decoded/stripped form.
+
+    Same JSON content written with and without a trailing newline must produce
+    different digests; each must equal sha256 of that file's binary contents.
+    """
+    key = [A(type="text_at", path="a.py", line=1, text="the target line")]
+    body = json.dumps(key)
+    with_nl = tmp_path / "with-nl.json"
+    without_nl = tmp_path / "without-nl.json"
+    with_nl.write_bytes((body + "\n").encode("utf-8"))
+    without_nl.write_bytes(body.encode("utf-8"))
+
+    _, digest_with = ledger.load_answer_key(str(with_nl))
+    _, digest_without = ledger.load_answer_key(str(without_nl))
+
+    bytes_with = with_nl.read_bytes()
+    bytes_without = without_nl.read_bytes()
+    assert digest_with == hashlib.sha256(bytes_with).hexdigest()
+    assert digest_without == hashlib.sha256(bytes_without).hexdigest()
+    assert digest_with != digest_without
 
 
 def test_load_answer_key_refuses_a_non_list(tmp_path):
