@@ -237,3 +237,23 @@ def test_a_complete_store_with_nothing_due_is_silent_and_succeeds(tmp_path):
             f"# x\n\n{header}\n|---|\n", encoding="utf-8"
         )
     assert due.main(["--root", str(tmp_path)]) == 0
+
+
+def test_the_module_imports_under_the_interpreter_cron_actually_uses():
+    """The suite runs on whatever python3 the developer's shell finds; the
+    cron job runs under `sh -lc`, which on macOS finds the bundled 3.9. The
+    first scheduled run died there on a PEP 604 annotation while every test
+    here passed. Guard the interpreter that matters, not the convenient one.
+    """
+    import shutil
+    import subprocess
+
+    system_python = "/usr/bin/python3"
+    if not shutil.which(system_python):
+        pytest.skip("no system python3 on this machine")
+    proc = subprocess.run(
+        [system_python, str(Path(__file__).parent.parent / "due.py"), "--help"],
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode == 0, proc.stderr

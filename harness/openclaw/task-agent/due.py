@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
 
+# Annotations become strings, so `X | None` in a signature is never evaluated
+# at import time. Without this the module dies on macOS's bundled Python 3.9,
+# which is what `sh -lc` resolves for the cron job even though an interactive
+# shell here finds a newer one. The first scheduled run failed exactly this
+# way, and a check that only ever runs under the developer's shell is not a
+# check of the thing that will actually run.
+from __future__ import annotations
+
 import argparse
 import datetime
 import re

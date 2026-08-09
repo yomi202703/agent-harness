@@ -192,3 +192,48 @@ official plugin line.
 **Re-enable with `openclaw plugins enable discord` once a build matching the
 core is published.** Until then Tasks 5 and 6 cannot run, and no workaround
 that makes an undelivered nudge look successful is acceptable.
+
+## Registered jobs, 2026-08-10
+
+| declaration | schedule | payload | timeout |
+|---|---|---|---|
+| `task-agent:daily` | `0 8 * * *` | command → `bin/nudge.sh` | 180s |
+| `task-agent:weekly` | `0 10 * * 0` | message → weekly reset over Anytime/Someday/inbox | 300s |
+
+Registered with `--agent task --session-key agent:task:<name>`. No
+`--best-effort-deliver` and no `--no-deliver` on either.
+
+Scripts are **copied** to `~/.openclaw/workspace/task-agent/bin/`, not linked:
+the job stores an absolute command path and runs it months later, and this
+repository is worked on in git worktrees that get deleted. **Editing a script
+here does not update the deployed copy** — re-run the copy. Nothing detects a
+stale deployment; that is a known gap.
+
+### Two things the first scheduled run taught
+
+**The interpreter is not the one you tested with.** The first run failed with
+`command exited with code 2`. `sh -lc` — how cron invokes the command —
+resolves `/usr/bin/python3`, macOS's bundled **3.9.6**, while an interactive
+shell here finds a newer one. `due.py` died on a PEP 604 annotation
+(`Sequence[str] | None`) evaluated at import. Fixed with
+`from __future__ import annotations`, and guarded by a test that runs the
+module under `/usr/bin/python3` itself rather than under whatever the
+developer's shell offers.
+
+This is also the clearest possible argument for the missing-source fix made
+earlier the same day: **before it, this failure would have exited 0 with no
+output every morning** and been indistinguishable from a quiet week.
+
+**OpenClaw's own delivery failure does not fail the job.** The jobs carry a
+default `announce -> last`, which cannot route because no channel is
+configured. The run records `delivered: false` with a clear error and the job
+status is still `ok`. So delivery must stay inside the command, where its
+failure becomes an exit code we control — delegating it to `--announce` would
+reproduce exactly the success-looking failure this build exists to prevent.
+
+### Observed working, 2026-08-10
+
+Captured through the agent ("file the quarterly tax return, due 2026-08-10"),
+written to `tasks.md`, then the real cron job fired: `status: ok`,
+`exitCode: 0`, and the nudge named that item and only that item. The Acme
+invoice four days out and the undated docs item were both correctly absent.
