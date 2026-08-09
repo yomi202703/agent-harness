@@ -764,6 +764,37 @@ def _refuted_rows(text):
     return [ln for ln in lines[start + 1:end] if ln.startswith("  ")]
 
 
+def _refuted_block_lines(text):
+    """Every line between the refuted banner and the seats banner.
+
+    Unlike _refuted_rows, does not filter on indent. A reason that spilled onto
+    a second printed line is visible here even when that line has no leading
+    spaces (the unindented-control-char case).
+    """
+    lines = text.splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("─ refuted"))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("─ seats"))
+    return lines[start + 1:end]
+
+
+def _header_refuted(text):
+    """Integer after 'refuted ' on the subjects header line.
+
+    Parses the full token so a header claiming 20 is 20, not a match for a
+    substring assertion that looked for 'refuted 2'.
+    """
+    header = next(ln for ln in text.splitlines() if ln.startswith("subjects"))
+    return int(header.split("refuted ", 1)[1].split()[0])
+
+
+def _header_seats(text):
+    """(landed, total) from the run header's 'seats L/T' token."""
+    header = text.splitlines()[0]
+    token = header.split("seats ", 1)[1].split()[0]
+    landed, total = token.split("/")
+    return int(landed), int(total)
+
+
 def test_screen_header_refuted_count_equals_the_refuted_rows():
     # Instance-id wire format; panel of two refuters so bare-id tests cannot
     # represent the path (Task 8 / context §6).
@@ -784,9 +815,9 @@ def test_screen_header_refuted_count_equals_the_refuted_rows():
         ("refuter#1", 1): V("interpretive"),
     }
     text = _screen(rows, verdicts)
-    header = [ln for ln in text.splitlines() if ln.startswith("subjects")][0]
-    assert "refuted 2" in header
-    assert len(_refuted_rows(text)) == 2
+    # Header integer equals body row count — not a substring of a larger claim.
+    assert _header_refuted(text) == len(_refuted_rows(text))
+    assert _header_refuted(text) == 2
     # Both panel entrants appear as distinct instance ids.
     body = "\n".join(_refuted_rows(text))
     assert "refuter#0" in body and "refuter#1" in body
@@ -834,7 +865,12 @@ def test_screen_prints_refuted_command_result_with_exit_detail():
 
 
 def test_screen_refuted_row_is_exactly_one_line_even_with_control_chars():
-    """actual may hold a lone \\r (text_at source line). Must not split the row."""
+    """actual may hold a lone \\r (text_at source line). Must not split the row.
+
+    Assert against the raw block between banners: a multi-line reason with no
+    indent on the continuation is invisible to _refuted_rows (which filters on
+    leading spaces) and to splitlines-based helpers that already dropped \\r.
+    """
     rows = [row("repro#0", [A(type="text_at", path="a.py", line=1, text="x")])]
     verdicts = {("repro#0", 0): verify.Verdict(
         verdict="refuted", root="/r", checked_at_rev="abc",
@@ -842,11 +878,12 @@ def test_screen_refuted_row_is_exactly_one_line_even_with_control_chars():
                 "actual": "progress 10%\rprogress 90%"},
         ms=3)}
     text = _screen(rows, verdicts)
-    rows_out = _refuted_rows(text)
-    assert len(rows_out) == 1
+    # Content lines in the refuted section (drop the blank separator only).
+    content = [ln for ln in _refuted_block_lines(text) if ln.strip()]
+    assert len(content) == 1
     # The printed reason must not introduce a second logical line.
-    assert "\r" not in rows_out[0]
-    assert rows_out[0].count("\n") == 0
+    assert "\r" not in content[0]
+    assert content[0].count("\n") == 0
 
 
 def test_screen_does_not_grow_with_panel_size_when_nothing_is_refuted():
@@ -936,8 +973,12 @@ def test_screen_reports_partial_cost_without_pretending_to_a_total():
     rows[0]["cost_usd"] = 1.5
     rows[1]["cost_usd"] = None
     text = _screen(rows, {})
-    assert "1/2 instrumented" in text and "$1.50" in text
-    assert "cost partial:" in text
+    # Parse the instrumented fraction; '1/2' is also a prefix of '1/20'.
+    cost_line = next(ln for ln in text.splitlines() if "cost" in ln)
+    assert cost_line.startswith("cost partial:")
+    assert "$1.50" in cost_line
+    token = cost_line.split("cost partial:", 1)[1].split()[0]  # '1/2'
+    assert tuple(int(x) for x in token.split("/")) == (1, 2)
 
 
 def test_screen_reports_full_cost_without_labelling_it_partial():
@@ -957,7 +998,7 @@ def test_screen_tolerates_unknown_verdict_prefix_like_seat_metrics():
     verdicts = {("refuter#0", 0): V("alien:something")}
     text = _screen(rows, verdicts)
     # Still produces a screen; unknown prefix is not counted as refuted.
-    assert "refuted 0" in text
+    assert _header_refuted(text) == 0
     assert _refuted_rows(text) == ["  (none)"]
 
 
@@ -987,8 +1028,8 @@ def test_screen_header_refuted_agrees_with_body_when_dead_row_has_verdict():
         ("primary#0", 0): V("held"),
     }
     text = _screen([dead, live], verdicts)
-    header = [ln for ln in text.splitlines() if ln.startswith("subjects")][0]
-    assert "refuted 0" in header
+    # Full integer, not a substring: 'refuted 0' must not match 'refuted 10'.
+    assert _header_refuted(text) == 0
     assert _refuted_rows(text) == ["  (none)"]
 
 
@@ -1007,9 +1048,8 @@ def test_screen_landed_count_excludes_dead_seats():
     }
     live = row("primary#0", [A(type="text_at", path="b.py", line=1, text="y")])
     text = _screen([dead, live], {("primary#0", 0): V("held")})
-    header = text.splitlines()[0]
-    assert "seats 1/2" in header
-    assert "seats 2/2" not in header
+    # Parse landed/total; substring 'seats 1/2' also matches 'seats 1/20'.
+    assert _header_seats(text) == (1, 2)
 
 
 def test_screen_refuted_reason_only_detail_prints_the_reason():
