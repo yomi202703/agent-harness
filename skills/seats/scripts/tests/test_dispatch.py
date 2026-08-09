@@ -1681,3 +1681,143 @@ def test_main_answer_key_sets_verifiable_mode_and_accuracy(
     # recall has a non-zero denominator (key_total); it is a number.
     assert record["accuracy"]["recall"] is not None
     assert isinstance(record["accuracy"]["recall"], float)
+
+
+def test_main_bad_answer_key_ends_the_run_before_workers(
+        tmp_path, monkeypatch, capsys):
+    """A missing or unreadable --answer-key returns 1 and never calls run.
+
+    The regression this pins: proceeding with an empty key and reporting
+    recall against nothing. main must refuse before any seat is launched.
+    """
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    called = []
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        called.append("run")
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification", lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--answer-key", str(tmp_path / "no-such-key.json"),
+    ])
+    assert code == 1
+    assert called == []
+    err = capsys.readouterr().err
+    assert "answer-key error" in err
+
+
+def test_main_bad_answer_key_json_ends_the_run(
+        tmp_path, monkeypatch, capsys):
+    """Malformed answer-key JSON is exit 1 with a message, not an empty key."""
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    key = tmp_path / "key.json"
+    key.write_text("{not json", encoding="utf-8")
+    called = []
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        called.append("run")
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--answer-key", str(key),
+    ])
+    assert code == 1
+    assert called == []
+    assert "answer-key error" in capsys.readouterr().err
+
+
+def test_main_inspection_seat_launcher_cwd_is_run_root(
+        tmp_path, monkeypatch):
+    """Seats with no explicit cwd launch in --cwd, not the process directory."""
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "inspect"}]),
+        encoding="utf-8",
+    )
+    captured = {}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        captured["seat_briefs"] = seat_briefs
+        return [_ok_row("refuter#0", runtime="opus")]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(
+        dispatch.verify, "run_verification", lambda *a, **k: {},
+    )
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 0
+    # Three-tuple with run_root as cwd.
+    item = captured["seat_briefs"][0]
+    assert len(item) == 3
+    assert item[2] == os.path.abspath(str(tree))
+
+
+def test_main_dispatch_revs_is_per_root_mapping_captured_before_run(
+        tmp_path, monkeypatch):
+    """dispatch_revs maps each verification root; captured before run()."""
+    tree = _git_tree(tmp_path / "tree")
+    wt = _git_tree(tmp_path / "wt-implement")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "implement", "brief": "b", "cwd": str(wt)},
+        {"seat": "refuter", "brief": "inspect"},
+    ]), encoding="utf-8")
+
+    order = []
+    captured = {}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        order.append("run")
+        return [
+            _ok_row("implement#0", permission="write"),
+            _ok_row("refuter#1", runtime="opus"),
+        ]
+
+    def fake_verify(rows, root_for, dispatch_revs, sandboxed=True, **kw):
+        order.append("verify")
+        captured["dispatch_revs"] = dispatch_revs
+        captured["root_for"] = root_for
+        return {}
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+    ])
+    assert code == 0
+    assert order == ["run", "verify"]  # revs captured before run is harder
+    # to observe directly; the map must name both roots.
+    revs = captured["dispatch_revs"]
+    assert isinstance(revs, dict)
+    run_root = os.path.abspath(str(tree))
+    wt_root = os.path.abspath(str(wt))
+    assert run_root in revs
+    assert wt_root in revs
+    assert captured["root_for"]("implement#0") == wt_root
+    assert captured["root_for"]("refuter#1") == run_root

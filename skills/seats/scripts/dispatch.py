@@ -659,7 +659,14 @@ def main(argv=None):
     ap.add_argument("--briefs", required=True,
                     help="JSON file: [{\"seat\": id, \"brief\": text}, ...]")
     ap.add_argument("--dest", required=True, help="directory for per-seat JSON")
-    ap.add_argument("--cwd", default=".", help="path tested for a git worktree")
+    ap.add_argument(
+        "--cwd", default=".",
+        help=(
+            "verification root: the tree every assertion is judged against "
+            "(and the launcher cwd for seats with no explicit cwd). Also the "
+            "path plan.py tests for a git worktree when writing seats run."
+        ),
+    )
     ap.add_argument(
         "--substitute-runtime", action="append", metavar="FROM=TO",
         help=(
@@ -730,12 +737,28 @@ def main(argv=None):
     for seat_id, src, dst in moved:
         if seat_id in running:
             print(f"[seats] substituted {seat_id}: {src} -> {dst}", flush=True)
+    run_root = os.path.abspath(args.cwd)
+    # Instance-id keys: a bake-off of two implement seats must not collapse
+    # onto one worktree (context §4). Absolute paths so root_for and the
+    # dispatch_revs map meet on the same key.
+    cwd_by_seat = {
+        f"{seat.id}#{index}": os.path.abspath(cwd)
+        for index, (seat, cwd) in enumerate(zip(chosen, cwds))
+        if cwd is not None
+    }
+    root_for = make_root_for(run_root, cwd_by_seat)
+
+    # Launcher cwd: a seat with no explicit cwd inherits the verification
+    # root, not the dispatch process's directory. Otherwise a seat that
+    # correctly quotes the tree it was shown gets out_of_scope or refuted
+    # for the operator's invocation site (default --cwd . hides this).
     seat_briefs = []
     for seat, row, cwd in zip(chosen, spec, cwds):
         if cwd is not None:
             seat_briefs.append((seat, row["brief"], cwd))
         else:
-            seat_briefs.append((seat, row["brief"]))
+            seat_briefs.append((seat, row["brief"], run_root))
+
     # Digest the answer key before any worker returns. A key that can be
     # edited once results are visible attests to nothing for the whole run.
     if args.answer_key:
@@ -747,6 +770,17 @@ def main(argv=None):
             return 1
     else:
         key_subjects, answer_key_digest = set(), None
+
+    # Capture a dispatch-time rev PER VERIFICATION ROOT before the seats run.
+    # One scalar from the run root, read after the seats finish, is inert for
+    # mid-run edits and stuck-true for every writing seat (spec §2.4).
+    # Clear the cache first so a second main() in one process cannot read the
+    # previous pass's value.
+    verify.git_rev.cache_clear()
+    verification_roots = {run_root}
+    verification_roots.update(cwd_by_seat.values())
+    dispatch_revs = {root: verify.git_rev(root) for root in verification_roots}
+
     rows = run(seat_briefs, args.dest)
 
     if args.baseline:
@@ -755,8 +789,9 @@ def main(argv=None):
         except OSError as exc:
             print(f"baseline error: {exc}", file=sys.stderr)
             return 1
+        # Baseline shares the run root (no seat-specific worktree).
         rows += run([(baseline_entry(baseline_brief, args.baseline_runtime),
-                      baseline_brief)], args.dest)
+                      baseline_brief, run_root)], args.dest)
 
     seat_rows, baseline_row = split_baseline(rows)
     # Holes cover every dead row including a dead baseline (it is a hole in
@@ -764,20 +799,11 @@ def main(argv=None):
     # baseline is named in holes without being counted as a panel seat.
     dead = [r["seat"] for r in rows if not r["ok"]]
 
-    run_root = os.path.abspath(args.cwd)
-    # Instance-id keys: a bake-off of two implement seats must not collapse
-    # onto one worktree (context §4).
-    cwd_by_seat = {
-        f"{seat.id}#{index}": cwd
-        for index, (seat, cwd) in enumerate(zip(chosen, cwds))
-        if cwd is not None
-    }
-    dispatch_rev = verify.git_rev(run_root)
     # Verify every row, including the baseline: its hit rate is the comparison
     # the baseline exists for. Panel-only verdicts then feed metrics/render so
     # the header cannot count findings the body does not show (context §6).
     all_verdicts = verify.run_verification(
-        rows, make_root_for(run_root, cwd_by_seat), dispatch_rev,
+        rows, root_for, dispatch_revs,
         sandboxed=not args.no_sandbox,
     )
     panel_verdicts = _panel_verdicts(all_verdicts, seat_rows)
@@ -786,6 +812,34 @@ def main(argv=None):
     mode = mode_for(args.answer_key)
     metrics = ledger.seat_metrics(seat_rows, panel_verdicts, seats_by_id)
     pairs = ledger.pair_metrics(seat_rows, panel_verdicts, metrics)
+
+    # Baseline metrics through the same path as a seat, for the table row.
+    baseline_metrics = None
+    baseline_comparison = None
+    if baseline_row is not None:
+        baseline_id = baseline_row.get("seat")
+        baseline_verdict_map = {
+            k: v for k, v in all_verdicts.items() if k[0] == baseline_id
+        }
+        # Catalogue id behind baseline#N is "baseline"; assertion_capable
+        # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
+        baseline_seat = baseline_entry(
+            "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
+        baseline_metrics = ledger.seat_metrics(
+            [baseline_row], baseline_verdict_map, {"baseline": baseline_seat})
+        if mode == "verifiable":
+            # Wilson on recall (carried / key_total). Spec §3.10: beat is
+            # the CI overlap verdict; judgment mode reports neither.
+            panel_acc = ledger.accuracy(
+                seat_rows, panel_verdicts, key_subjects)
+            base_acc = ledger.accuracy(
+                [baseline_row], baseline_verdict_map, key_subjects)
+            panel_ci = ledger.wilson_interval(
+                panel_acc["carried"], panel_acc["key_total"])
+            base_ci = ledger.wilson_interval(
+                base_acc["carried"], base_acc["key_total"])
+            baseline_comparison = ledger.wilson_verdict(panel_ci, base_ci)
+
     # Pass the pre-run digest; do not hand answer_key so build_ledger cannot
     # reload a file that may have been rewritten after workers returned.
     record = build_ledger(
@@ -806,6 +860,8 @@ def main(argv=None):
             for (sid, i), v in all_verdicts.items()
             if sid == baseline_id
         }
+        if baseline_comparison is not None:
+            record["baseline_comparison"] = baseline_comparison
     # run() creates dest; a test that stubs run does not. Ensure it before the
     # ledger write so a hole still leaves a ledger behind.
     _ensure_dest_dir(args.dest)
@@ -815,8 +871,9 @@ def main(argv=None):
     print()
     print(ledger.render(
         record["run"], mode, seat_rows, panel_verdicts, metrics, pairs, dead,
-        baseline=baseline_row.get("seat") if baseline_row else None,
+        baseline=baseline_row, baseline_metrics=baseline_metrics,
         accuracy=record["accuracy"],
+        baseline_comparison=baseline_comparison,
     ))
 
     if dead:
