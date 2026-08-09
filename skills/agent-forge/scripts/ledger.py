@@ -230,20 +230,31 @@ def main(argv: list[str] | None = None) -> int:
         missing = [c for c in COLUMNS if getattr(args, c) is None]
         if missing:
             parser.error("append needs " + ", ".join(f"--{c.replace('_', '-')}" for c in missing))
-        build = Build(*(getattr(args, c) for c in COLUMNS[:-1]), dict_used=int(args.dict_used))
         try:
+            build = Build(
+                *(getattr(args, c) for c in COLUMNS[:-1]), dict_used=int(args.dict_used)
+            )
             append(args.path, build, allow_repeat=args.allow_repeat)
         except ValueError as exc:
+            # int() is inside the try on purpose: a non-numeric --dict-used is
+            # exactly the kind of bad input this command should name, not
+            # traceback over.
             print(str(exc), file=sys.stderr)
             return 1
         return 0
 
-    builds = read(args.path)
+    try:
+        builds = read(args.path)
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
     if args.action == "read":
         for build in builds:
             print(" | ".join(str(getattr(build, c)) for c in COLUMNS))
         return 0
 
+    # 0 not falsified, 1 falsified, 2 could not tell. A ledger that will not
+    # parse must not read as a verdict.
     verdict = falsified(builds)
     used = sum(1 for b in builds if b.dict_used)
     print(

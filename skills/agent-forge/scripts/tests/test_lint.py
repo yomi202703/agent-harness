@@ -541,3 +541,13 @@ def test_an_unterminated_frontmatter_is_a_finding_and_the_others_still_run(tmp_p
     checks_seen = checks(lint.run(root, TODAY))
     assert "schema" in checks_seen
     assert "expired" in checks_seen
+
+
+def test_frontmatter_that_is_not_yaml_is_a_finding_not_a_traceback(tmp_path):
+    """The first version of the recovery caught ValueError only; a stray bracket got through."""
+    root = build(tmp_path)
+    (root / "runtimes" / "bad.md").write_text(
+        "---\nlast_verified: [unclosed\n---\n\nbody\n", encoding="utf-8"
+    )
+    findings = lint.run(root, TODAY)
+    assert [f.check for f in findings] == ["schema"]

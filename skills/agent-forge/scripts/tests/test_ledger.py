@@ -524,3 +524,20 @@ def test_cli_falsified_is_false_once_the_dictionary_changed_a_decision(tmp_path,
                      "--dict-used", "1" if n == 0 else "0"])
     capsys.readouterr()
     assert ledger.main(["falsified", str(path)]) == 0
+
+
+def test_cli_names_a_non_numeric_dict_used_instead_of_tracebacking(tmp_path, capsys):
+    path = tmp_path / "builds.md"
+    path.write_text(ledger.HEADER, encoding="utf-8")
+    assert ledger.main(["append", str(path), "--date", "2026-08-09", "--artifact", "x",
+                        "--form", "skill", "--trigger", "pass", "--completion", "pass",
+                        "--dict-used", "many"]) == 1
+    assert capsys.readouterr().err.strip() != ""
+
+
+def test_cli_falsified_exits_two_when_the_ledger_cannot_be_read(tmp_path, capsys):
+    """Exit 2, not 1: an unreadable ledger must not read as a True verdict."""
+    path = tmp_path / "builds.md"
+    path.write_text("| not | a | ledger |\n", encoding="utf-8")
+    assert ledger.main(["falsified", str(path)]) == 2
+    assert capsys.readouterr().err.strip() != ""

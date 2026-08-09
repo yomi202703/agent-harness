@@ -17,6 +17,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 import dictionary
 
 SOURCE_RE = re.compile(r"^(?P<path>[^#]+)#L(?P<start>\d+)-L(?P<end>\d+)$")
@@ -69,8 +71,13 @@ def _entries(reference_root: Path) -> tuple[list, list, list, list[Finding]]:
         for path in sorted(directory.glob("*.md")) if directory.is_dir() else []:
             try:
                 entry = dictionary.load_entry(path, shelf)
-            except ValueError as exc:
-                findings.append(Finding("schema", str(path), str(exc)))
+            except (ValueError, yaml.YAMLError) as exc:
+                # Two ways a file refuses to parse: the frontmatter fence is
+                # missing or unterminated (ValueError, raised here), or the
+                # block between the fences is not YAML (YAMLError, raised by
+                # the parser). The first version of this recovery caught only
+                # the first, so a stray bracket still killed the whole run.
+                findings.append(Finding("schema", str(path), str(exc).strip()))
                 continue
             errors = dictionary.validate_entry(entry)
             if errors:

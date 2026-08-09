@@ -122,8 +122,14 @@ things and fix them in place.
 
 ## Filing back
 
-Append this build's row with `python3 scripts/ledger.py append` when the spec
-is agreed, before anything is built. `dict_used` starts at 0 and is incremented
+Append this build's row when the spec is agreed, before anything is built. All
+six columns are required:
+
+```
+python3 scripts/ledger.py append reference/builds.md \
+  --date <ISO> --artifact <name> --form skill|agent|hook \
+  --trigger pending --completion pending --dict-used 0
+``` `dict_used` starts at 0 and is incremented
 in place as the dictionary changes a proposal.
 
 Then run `python3 scripts/ledger.py falsified`. It answers the question this
