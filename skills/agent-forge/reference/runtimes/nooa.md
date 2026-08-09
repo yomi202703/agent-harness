@@ -6,7 +6,9 @@ provenance: third-party
 verify_locally: false
 sources:
   - path: reference/raw/lanes/t5.md
-    lines: "1-552"
+    lines: "64-82"
+  - path: reference/raw/lanes/t5.md
+    lines: "249-262"
 ---
 
 ## license
@@ -16,7 +18,7 @@ source: raw/lanes/t5.md#L260-L260
 status: current
 
 ## maturity
-value: research software per the README; the sandbox is guardrails, not a containment boundary
+value: research software per the README; the sandbox is guardrails, not a containment boundary, which the same line says is OS-level isolation
 since: 2026-08-09
 source: raw/lanes/t5.md#L72-L77
 status: current

@@ -186,7 +186,7 @@ def _check_shared_range(runtimes) -> list[Finding]:
     return findings
 
 
-def _check_source_window(runtimes) -> list[Finding]:
+def _check_source_window(runtimes, reference_root: Path) -> list[Finding]:
     """An entry's declared window must contain the ranges its facts cite.
 
     The frontmatter `sources:` window is the widest range in an entry and the
@@ -195,9 +195,11 @@ def _check_source_window(runtimes) -> list[Finding]:
     window that provably excluded their own only fact, one of them pointing a
     reader at a repository-metadata table 115 lines from the claim.
 
-    Containment is all this proves. An entry that declares the whole lane
-    passes trivially, which is the honest limit of a check that does not read
-    text.
+    Containment alone would be vacuous: an entry that declares the whole lane
+    file can never fail it, and the pass would then read as verification. So a
+    window spanning its entire file is itself a finding -- a window that names
+    everything names nothing. Within those two bounds this still does not
+    compare text to claim, and nothing cheap does.
     """
     findings = []
     for entry in runtimes:
@@ -244,6 +246,50 @@ def _check_source_window(runtimes) -> list[Finding]:
                         where,
                         f"cites {fact_path} lines {start}-{end}; outside declared window(s) "
                         + ", ".join(matching),
+                    )
+                )
+    findings.extend(_check_window_width(runtimes, reference_root))
+    return findings
+
+
+def _check_window_width(runtimes, reference_root: Path) -> list[Finding]:
+    """A declared window that spans a whole long file says nothing about the entry.
+
+    Only when the file is longer than a reader could check at a glance. A raw
+    file of four lines is entirely described by "1-4", and calling that vacuous
+    would be a rule fitted to the lanes rather than a rule about windows. So the
+    bound is MAX_RANGE_LINES, already justified above, rather than a second
+    number chosen to make this tree pass.
+    """
+    findings = []
+    for entry in runtimes:
+        for source in entry.meta.get("sources") or []:
+            if not isinstance(source, dict):
+                continue
+            declared_path = str(source.get("path", ""))
+            if declared_path.startswith("reference/"):
+                declared_path = declared_path[len("reference/") :]
+            window = re.fullmatch(r"(?P<start>\d+)-(?P<end>\d+)", str(source.get("lines", "")))
+            target = reference_root / declared_path
+            if not window or not target.is_file():
+                continue
+            length = len(target.read_text(encoding="utf-8").splitlines())
+            start, end = int(window.group("start")), int(window.group("end"))
+            if end > length:
+                findings.append(
+                    Finding(
+                        "source-window",
+                        str(entry.path),
+                        f"declares {declared_path} {start}-{end}; the file has {length} lines",
+                    )
+                )
+            elif start <= 1 and end >= length and length > MAX_RANGE_LINES:
+                findings.append(
+                    Finding(
+                        "source-window",
+                        str(entry.path),
+                        f"declares the whole of {declared_path} ({start}-{end}), "
+                        "which narrows nothing",
                     )
                 )
     return findings
@@ -378,7 +424,7 @@ def run(reference_root: Path, today: dt.date) -> list[Finding]:
     findings.extend(_check_contradiction(runtimes))
     findings.extend(_check_backlinks(runtimes, reference_root))
     findings.extend(_check_shared_range(runtimes))
-    findings.extend(_check_source_window(runtimes))
+    findings.extend(_check_source_window(runtimes, reference_root))
     findings.extend(_check_orphan_raw(known, reference_root))
     findings.extend(_check_invalidated(patterns, known))
     findings.extend(_check_unverified_local(runtimes, today))

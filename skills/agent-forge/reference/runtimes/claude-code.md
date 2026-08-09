@@ -6,14 +6,14 @@ provenance: local-primary
 verify_locally: true
 sources:
   - path: reference/raw/lanes/t2.md
-    lines: "1-347"
+    lines: "150-195"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-72"
+    lines: "11-26"
 ---
 
 ## version
 value: 2.1.226
-since: 2026-08-08
+since: 2026-08-09
 source: raw/local/2026-08-09-verified.md#L13-L14
 status: current
 

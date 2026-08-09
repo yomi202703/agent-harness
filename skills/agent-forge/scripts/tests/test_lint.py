@@ -1,5 +1,7 @@
 import datetime as dt
+import inspect
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -60,21 +62,15 @@ def test_a_healthy_dictionary_reports_nothing(tmp_path):
 
 
 def test_lint_docstring_lists_every_check():
-    for check in (
-        "schema",
-        "expired",
-        "contradiction",
-        "backlink",
-        "wide-range",
-        "shared-range",
-        "source-window",
-        "orphan-raw",
-        "stale-exemption",
-        "invalidated",
-        "unverified-local",
-    ):
-        assert f"`{check}`" in lint.__doc__
-    assert "Six checks" not in lint.__doc__
+    """Derived from the source, so a twelfth check cannot leave the header stale.
+
+    A hardcoded list would pass forever no matter what `run()` grew, which is
+    the exact drift that let the header claim six checks against eleven names.
+    """
+    emitted = set(re.findall(r'Finding\(\s*"([a-z-]+)"', inspect.getsource(lint)))
+    assert emitted, "no Finding literals found -- this test is not reading the source"
+    undocumented = sorted(c for c in emitted if f"`{c}`" not in lint.__doc__)
+    assert undocumented == [], f"checks missing from the module docstring: {undocumented}"
 
 
 def test_check1_flags_an_expired_entry(tmp_path):
@@ -419,9 +415,15 @@ def test_source_window_flags_a_fact_whose_path_is_not_declared(tmp_path):
 
 
 def test_source_window_allows_a_fact_inside_some_declared_window(tmp_path):
+    """Two windows on one path, and the fact only has to fall inside one.
+
+    Both are real ranges of the 4-line fixture. An earlier version of this test
+    used "10-20" for the first window, which is past the end of the file and is
+    itself a defect -- the check now says so, which is how the slip surfaced.
+    """
     runtime = RUNTIME.replace(
         '    lines: "1-4"',
-        '    lines: "10-20"\n'
+        '    lines: "3-4"\n'
         '  - path: reference/raw/lanes/t2.md\n'
         '    lines: "1-4"',
     )
@@ -436,3 +438,32 @@ def test_source_window_ignores_an_unparsable_fact_source(tmp_path):
     findings = lint.run(build(tmp_path, runtime=runtime), TODAY)
     assert [f for f in findings if f.check == "source-window"] == []
     assert len([f for f in findings if f.check == "backlink"]) == 1
+
+
+def test_source_window_flags_a_window_that_covers_a_whole_long_file(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-60"),
+        raw=WIDE_RAW,
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
+    assert len(findings) == 1
+    assert "narrows nothing" in findings[0].detail
+
+
+def test_source_window_leaves_a_whole_short_file_alone(tmp_path):
+    """A four-line raw file is entirely described by "1-4"; that is precision."""
+    assert [
+        f for f in lint.run(build(tmp_path), TODAY) if f.check == "source-window"
+    ] == []
+
+
+def test_source_window_flags_a_declared_window_past_the_end_of_the_file(tmp_path):
+    """The rule that caught a fixture in this very file declaring 10-20 of 4 lines."""
+    runtime = RUNTIME.replace('    lines: "1-4"', '    lines: "1-40"')
+    findings = [
+        f for f in lint.run(build(tmp_path, runtime=runtime), TODAY)
+        if f.check == "source-window"
+    ]
+    assert len(findings) == 1
+    assert "the file has 4 lines" in findings[0].detail

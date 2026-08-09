@@ -6,11 +6,11 @@ provenance: local-primary
 verify_locally: true
 sources:
   - path: reference/raw/lanes/t1.md
-    lines: "1-559"
+    lines: "240-300"
   - path: reference/raw/lanes/t2.md
-    lines: "1-347"
+    lines: "10-50"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "1-72"
+    lines: "27-61"
 ---
 
 ## skill-scan-paths
