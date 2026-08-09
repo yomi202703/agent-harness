@@ -738,7 +738,7 @@ def main(argv=None):
     run_root = os.path.abspath(args.cwd)
     try:
         chosen = plan.validate(
-            picks, seats, plan.is_git_repo(args.cwd), cwds=cwds,
+            picks, seats, plan.is_git_repo(args.cwd) is True, cwds=cwds,
             run_root=run_root,
         )
     except plan.PlanError as exc:

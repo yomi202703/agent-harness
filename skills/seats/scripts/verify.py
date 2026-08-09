@@ -65,11 +65,19 @@ MAX_OUTPUT_BYTES = 8 * 1024 * 1024
 # so padding a short string with spaces does not buy a pass.
 TEXT_MIN_NONSPACE = 8
 
-# The environment every subprocess this module launches receives. Not
-# inherited: inheriting makes the verdict depend on the operator's shell, and
-# it hands whatever credentials are in the environment to a command a seat
-# chose. RIPGREP_CONFIG_PATH is the specific one that would silently change a
-# search result, and --no-config closes it a second time.
+# The environment every subprocess this skill launches receives (verify and
+# plan both use this single definition). Not inherited: inheriting makes the
+# verdict depend on the operator's shell, and it hands whatever credentials
+# are in the environment to a command a seat chose. RIPGREP_CONFIG_PATH is
+# the specific one that would silently change a search result, and
+# --no-config closes it a second time.
+#
+# Cost of the pin: GIT_CONFIG_GLOBAL is dropped. An operator config that sets
+# status.showUntrackedFiles=no would hide ignored/untracked lines from an
+# unpinned git; the pin keeps status complete. HOME is preserved so
+# ~/.gitconfig still applies, but safe.directory (or other settings) that
+# live only under GIT_CONFIG_GLOBAL or a relocated XDG_CONFIG_HOME are lost
+# — git then exits non-zero and callers that require a worktree refuse.
 FIXED_ENV = {
     "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
     "HOME": os.environ.get("HOME", "/"),
