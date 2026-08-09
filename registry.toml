@@ -16,6 +16,12 @@ codex_legacy = "~/.codex/skills"
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
+[skills.agent-forge]
+source = "skills/agent-forge"
+# claude only: the skill drives grok as judge and as a build surface, and a grok
+# session driving grok is not the shape this was designed for.
+targets = ["claude"]
+
 [skills.atelier]
 source = "skills/atelier"
 # claude only, same reason as seats: the skill exists so a claude session can
