@@ -462,9 +462,18 @@ def command_permitted(argv, allowlist):
 
 def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
                            sandboxed=True):
-    if seat_id not in COMMAND_SEATS:
+    # seat_id may be any value a caller hands us. An unhashable one must not
+    # take the pass down with TypeError out of the frozenset membership test.
+    try:
+        seat_ok = seat_id in COMMAND_SEATS
+    except TypeError:
+        seat_ok = False
+    if not seat_ok:
         return "malformed:command_not_permitted_for_seat", {"seat": seat_id}
-    allowlist = allowlist or DEFAULT_ALLOWLIST
+    # Only None falls back. An explicit empty allow-list means permit nothing;
+    # `allowlist or DEFAULT` would fail open and hand the default four back.
+    if allowlist is None:
+        allowlist = DEFAULT_ALLOWLIST
     argv = assertion.get("argv")
     refusal = command_permitted(argv, allowlist)
     if refusal is not None:
@@ -476,10 +485,30 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
 
     expect_exit = assertion.get("expect_exit")
     contains = assertion.get("expect_contains")
-    stream = assertion.get("expect_stream") or "combined"
+    # Absent or null defaults to combined. A present falsy value ("" / [] / {})
+    # must not: `or "combined"` would collapse them and skip bad_stream.
+    stream = assertion.get("expect_stream")
+    if stream is None:
+        stream = "combined"
     if expect_exit is None and contains is None:
         return "malformed:no_expectation", {}
-    if stream not in STREAMS:
+    # expect_exit: True == 1 in Python, so a bool must not be an exit code.
+    # Same shape as confidence / count_relation value on this branch.
+    if expect_exit is not None and (
+            isinstance(expect_exit, bool) or not isinstance(expect_exit, int)):
+        return "malformed:missing_field_for_type", {"expect_exit": expect_exit}
+    # expect_contains: any non-string raises from `in text`; empty / whitespace
+    # is a free held (`"" in text` is always true). Present-but-empty is
+    # malformed; absent or null keeps meaning "no containment expectation".
+    if contains is not None and (
+            not isinstance(contains, str) or not contains.strip()):
+        return "malformed:missing_field_for_type", {
+            "expect_contains": contains}
+    try:
+        known_stream = stream in STREAMS
+    except TypeError:
+        known_stream = False
+    if not known_stream:
         return "malformed:bad_stream", {"stream": stream}
 
     try:

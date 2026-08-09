@@ -860,3 +860,222 @@ def test_scope_parent_is_a_file_is_refuted_enotdir(tmp_path):
         a(type="text_at", path="a.py/b", line=1, text="anything at all"),
         str(tmp_path))
     assert v.verdict == "refuted"
+
+
+# --- Task 7 fix round: Part A guards + Part B mutation holds ---------------
+
+
+def test_non_string_expect_contains_is_malformed_not_a_crash(tmp_path):
+    # A1: any non-string expect_contains must not raise out of verify_one.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    for bad in (5, True, [], {}, ["expected"]):
+        v = verify.verify_one(
+            a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+              expect_contains=bad),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:missing_field_for_type", bad
+        assert v.detail.get("expect_contains") == bad, bad
+
+
+def test_empty_or_whitespace_expect_contains_is_malformed(tmp_path):
+    # A5: present-but-empty is not a free held.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    for bad in ("", "   ", "\t\n"):
+        v = verify.verify_one(
+            a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+              expect_contains=bad),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:missing_field_for_type", repr(bad)
+        assert v.detail.get("expect_contains") == bad, repr(bad)
+
+
+def test_absent_or_null_expect_contains_still_means_no_containment(tmp_path):
+    # A1/A5: absent or null keeps the no-containment path that no_expectation
+    # depends on when expect_exit is also absent.
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls"]),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "malformed:no_expectation"
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls"], expect_contains=None),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "malformed:no_expectation"
+    # With a real exit expectation, null contains is simply "no containment".
+    write(tmp_path, "hello.txt", "hi\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+          expect_contains=None),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_bool_or_non_int_expect_exit_is_malformed(tmp_path):
+    # A2: True == 1 in Python; a bool or any non-int is not an exit code.
+    write(tmp_path, "hello.txt", "hi\n")
+    for bad in (True, False, 0.0, "0", [], {}):
+        v = verify.verify_one(
+            a(type="command_result", argv=["cat", "hello.txt"],
+              expect_exit=bad),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:missing_field_for_type", bad
+        assert v.detail.get("expect_exit") == bad, bad
+
+
+def test_int_expect_exit_still_compares_against_returncode(tmp_path):
+    # A2 counterpart: a real int keeps the held/refuted path.
+    write(tmp_path, "hello.txt", "hi\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=1),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "refuted"
+    assert v.detail["exit"] == 0
+
+
+def test_falsy_expect_stream_is_bad_stream_not_silent_default(tmp_path):
+    # A3: "" / [] / {} must not collapse to "combined" via `or`.
+    write(tmp_path, "hello.txt", "hi\n")
+    for bad in ("", [], {}, 5, "bogus"):
+        v = verify.verify_one(
+            a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+              expect_stream=bad),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:bad_stream", bad
+        assert v.detail.get("stream") == bad, bad
+
+
+def test_absent_or_null_expect_stream_still_defaults_to_combined(tmp_path):
+    write(tmp_path, "hello.txt", "hi\n")
+    for fields in (
+        dict(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        dict(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+             expect_stream=None),
+    ):
+        v = verify.verify_one(a(**fields), str(tmp_path), seat_id="execute")
+        assert v.verdict == "held", fields
+        assert v.detail["stream"] == "combined"
+
+
+def test_empty_allowlist_permits_nothing(tmp_path):
+    # A4: only None falls back to DEFAULT_ALLOWLIST; empty means permit none.
+    write(tmp_path, "hello.txt", "hi\n")
+    for al in ((), []):
+        v = verify.verify_one(
+            a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+            str(tmp_path), seat_id="execute", allowlist=al)
+        assert v.verdict == "malformed:command_not_allowed", al
+
+
+def test_unhashable_seat_id_is_malformed_not_a_crash(tmp_path):
+    # A6: seat_id=[] / {} must not raise TypeError out of COMMAND_SEATS.
+    for seat in ([], {}):
+        v = verify.verify_one(
+            a(type="command_result", argv=["ls"], expect_exit=0),
+            str(tmp_path), seat_id=seat)
+        assert v.verdict == "malformed:command_not_permitted_for_seat", seat
+        assert v.detail.get("seat") == seat
+
+
+def test_path_argv0_is_command_not_allowed_even_if_basename_is(tmp_path):
+    # B1: basename-only allow-list would let /bin/cat or ./cat through.
+    write(tmp_path, "hello.txt", "hi\n")
+    for argv0 in ("/bin/cat", "./cat"):
+        v = verify.verify_one(
+            a(type="command_result", argv=[argv0, "hello.txt"], expect_exit=0,
+              expect_contains="hi"),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:command_not_allowed", argv0
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+          expect_contains="hi"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_unrecognised_expect_stream_is_bad_stream_and_does_not_run(
+        tmp_path, monkeypatch):
+    # B2: stream refusal must fire before subprocess.run.
+    calls = []
+    real_run = verify.subprocess.run
+
+    def wrapper(*args, **kwargs):
+        calls.append(1)
+        return real_run(*args, **kwargs)
+
+    verify.git_rev(str(tmp_path))
+    monkeypatch.setattr(verify.subprocess, "run", wrapper)
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls"], expect_exit=0,
+          expect_stream="bogus"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "malformed:bad_stream"
+    assert v.detail.get("stream") == "bogus"
+    assert calls == []
+
+
+def test_command_output_ansi_is_stripped_before_contains(tmp_path):
+    # B3: produce the escape from an allow-listed command reading a fixture.
+    write(tmp_path, "colored.txt", "\x1b[31mred text\x1b[0m here\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "colored.txt"], expect_exit=0,
+          expect_stream="stdout", expect_contains="red text here"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_stdout_stream_does_not_see_stderr_text(tmp_path):
+    # B4: cat of a missing file writes to stderr; stdout must not include it.
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "no-such-file"],
+          expect_exit=1, expect_stream="stdout",
+          expect_contains="No such file"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "refuted"
+    assert v.detail.get("reason") == "expected text not in stream"
+
+
+def test_command_child_runs_under_fixed_env(tmp_path, monkeypatch):
+    # B5: a parent-only variable must not appear in the child environment.
+    probe = tmp_path / "cat"
+    probe.write_text(
+        "#!/bin/sh\n"
+        "if [ -n \"${SEATS_LEAK_PROBE-}\" ]; then echo LEAKED; else echo CLEAN; fi\n",
+        encoding="utf-8")
+    probe.chmod(0o755)
+    monkeypatch.setenv("SEATS_LEAK_PROBE", "should-not-leak")
+    monkeypatch.setitem(
+        verify.FIXED_ENV, "PATH",
+        f"{tmp_path}{os.pathsep}{verify.FIXED_ENV['PATH']}")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat"], expect_exit=0,
+          expect_stream="stdout", expect_contains="CLEAN"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+    # And the positive half: if the probe saw the leak it would not hold.
+    v_leak = verify.verify_one(
+        a(type="command_result", argv=["cat"], expect_exit=0,
+          expect_stream="stdout", expect_contains="LEAKED"),
+        str(tmp_path), seat_id="execute")
+    assert v_leak.verdict == "refuted"
+
+
+def test_command_passes_timeout_to_subprocess_run(tmp_path, monkeypatch):
+    # B6: no allow-listed command hangs reliably; pin the keyword argument.
+    write(tmp_path, "hello.txt", "hi\n")
+    verify.git_rev(str(tmp_path))
+    captured = {}
+    real_run = verify.subprocess.run
+
+    def wrapper(*args, **kwargs):
+        captured.update(kwargs)
+        return real_run(*args, **kwargs)
+
+    monkeypatch.setattr(verify.subprocess, "run", wrapper)
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+    assert captured.get("timeout") == verify.PER_COMMAND_S
