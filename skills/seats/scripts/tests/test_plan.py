@@ -1358,6 +1358,8 @@ def test_writing_seat_cwd_nfd_submodule_dir_is_refused(tmp_path):
     assert rel is not None and rel != "."
     prefix = Path(rel).parts[0]
     assert unicodedata.normalize("NFD", prefix) == nfd
+    if prefix == nfc:
+        pytest.skip("filesystem normalises path lookups to NFC")
     assert prefix != nfc  # string equality against index spelling would miss
     assert plan._cwd_guard_verdict(str(inner), root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
@@ -1402,3 +1404,158 @@ def test_writing_seat_cwd_pathspec_magic_dirname_is_accepted(tmp_path):
         cwds=[str(nested)], run_root=root,
     )
     assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_cwd_non_utf8_index_path_does_not_block_accept(tmp_path):
+    """One non-UTF-8 path anywhere in the index must not refuse a distant nested cwd.
+
+    text=True on ls-files -z raises UnicodeDecodeError for a single bad path
+    and collapses every nested writing-seat cwd to git_failed. Bytes +
+    os.fsdecode keep the guard usable for paths that never touch the bad entry.
+    """
+    env = _git_identity_env()
+    root = _git_worktree(tmp_path, "main")
+    (Path(root) / "m.txt").write_text("m\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "add", "m.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "commit", "-m", "m"],
+        check=True, capture_output=True, env=env,
+    )
+    blob = subprocess.run(
+        ["git", "-C", root, "hash-object", "-w", "--stdin"],
+        input=b"x\n", capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    index_info = b"100644 " + blob + b" 0\tbad\xff.txt\0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null", "commit", "-m", "bad"],
+        check=True, capture_output=True, env=env,
+    )
+    nested = Path(root) / "plain" / "wt"
+    nested.mkdir(parents=True)
+    subprocess.run(
+        ["git", "init"], cwd=str(nested), check=True, capture_output=True,
+    )
+    (nested / "y.txt").write_text("y\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "add", "y.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(nested), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "y"],
+        check=True, capture_output=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(nested)], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_index_gitlinks_preserves_cr_in_submodule_path(tmp_path):
+    """A CR inside a submodule path must survive _index_gitlinks.
+
+    text=True universal newlines rewrite CR to LF, so the helper returns a
+    path that does not exist and _gitlink_at_or_above is inert for the real
+    directory. Assert existence of the returned path and True for the real
+    gitlink; do not assert the guard verdict (git_toplevel fails elsewhere).
+    """
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    lib = _repo_with_file(tmp_path, "lib")
+    sm_name = "sm\rod"
+    sm_path = Path(root) / sm_name
+    sm_path.mkdir()
+    # Populate submodule-like tree, then register as gitlink by path with CR.
+    (sm_path / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(sm_path), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_path), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_path), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(sm_path), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    # Index entry path is bytes with a literal CR (0x0d).
+    index_info = b"160000 " + sha + b" 0\tsm\rod\0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    links = plan._index_gitlinks(root)
+    assert links is not None
+    assert any(os.path.exists(p) for p in links), links
+    assert plan._gitlink_at_or_above(root, str(sm_path)) is True
+
+
+def test_writing_seat_cwd_gitlink_via_symlink_is_refused(tmp_path):
+    """Index spells link/smod; disk reaches real/smod via symlink — refuse.
+
+    Pins inode containment vs string equality without case folding or Unicode
+    normalisation. The index holds the gitlink only as link/smod; on disk
+    link is a symlink to real, so realpath(link/smod) is real/smod. String
+    equality of cwd_top against the index path accepts; _rel_under refuses.
+
+    This layout does not move the run root's rev (git does not traverse the
+    symlink into the submodule), so the test pins the containment property,
+    not a hazard demonstration.
+    """
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    real_smod = Path(root) / "real" / "smod"
+    real_smod.mkdir(parents=True)
+    subprocess.run(
+        ["git", "init"], cwd=str(real_smod), check=True, capture_output=True,
+    )
+    (real_smod / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "-C", str(real_smod), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(real_smod), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(real_smod), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    try:
+        os.symlink("real", str(Path(root) / "link"))
+    except OSError:
+        pytest.skip("os.symlink failed")
+    index_info = b"160000 " + sha + b" 0\tlink/smod\0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    assert plan._cwd_guard_verdict(str(real_smod), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(real_smod)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+    assert "git failed" not in str(exc.value)

@@ -203,26 +203,38 @@ def _index_gitlinks(worktree_root):
     a submodule directory renamed to a case variant, or checked out under a
     different Unicode normalisation, is a real gitlink the index still names
     the old way. Comparing by string misses it; comparing by inode does not.
-    Dropping the pathspec also drops pathspec magic. -z stops git quoting the
-    path (backslash escapes); it does not stop Python's text decoder from
-    rewriting CR under universal newlines. None if git failed.
+    Dropping the pathspec also drops pathspec magic.
+
+    The output is read as bytes and decoded with ``os.fsdecode``. Text mode
+    would decode as UTF-8 and raise on one undecodable path anywhere in the
+    index -- refusing every nested cwd in the repository, for a path that
+    need not be near any of them -- and its universal newlines would rewrite
+    a CR inside a path, leaving this rule silently inert for that submodule.
+    Records are filtered while scanning so a large index is never held twice.
+    None if git failed.
     """
     try:
         proc = subprocess.run(
             ["git", "-C", worktree_root, "ls-files", "-s", "-z"],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+    except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
     out = []
-    for record in proc.stdout.split("\0"):
-        if not record:
+    buf = proc.stdout
+    start = 0
+    while True:
+        end = buf.find(b"\0", start)
+        if end == -1:
+            break
+        record, start = buf[start:end], end + 1
+        if not record.startswith(b"160000 "):
             continue
-        meta, _, path = record.partition("\t")
-        if meta.split(" ", 1)[0] == "160000" and path:
-            out.append(os.path.join(worktree_root, path))
+        _, _, path = record.partition(b"\t")
+        if path:
+            out.append(os.path.join(worktree_root, os.fsdecode(path)))
     return out
 
 
