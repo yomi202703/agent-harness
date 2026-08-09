@@ -2146,3 +2146,64 @@ def test_main_writing_seat_cwd_equal_run_root_is_refused(
     err = capsys.readouterr().err
     assert "plan error" in err
     assert "implement" in err
+
+
+def test_ledger_records_baseline_metrics_section(tmp_path, monkeypatch, capsys):
+    """Live baseline metrics land under baseline_metrics, not seats (finding 6)."""
+    tree = _git_tree(tmp_path / "tree")
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(
+        json.dumps([{"seat": "refuter", "brief": "b"}]), encoding="utf-8",
+    )
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("common part only", encoding="utf-8")
+    key = tmp_path / "key.json"
+    key.write_text(json.dumps([
+        {"type": "text_at", "path": "a.py", "line": 1, "text": "x"},
+    ]), encoding="utf-8")
+
+    panel_findings = [
+        {"assertion": {
+            "type": "text_at", "path": "a.py", "line": 1, "text": "x",
+         }, "significance": "s", "confidence": 3, "kind": "k"},
+    ]
+    base_findings = list(panel_findings)
+    calls = {"n": 0}
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return [_ok_row(
+                "refuter#0", runtime="opus", findings=panel_findings)]
+        return [_ok_row("baseline#0", findings=base_findings)]
+
+    def fake_verify(rows, root_for, rev, sandboxed=True, **kw):
+        return {
+            ("refuter#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+            ("baseline#0", 0): verify.Verdict(
+                verdict="held", root="/r", checked_at_rev="abc"),
+        }
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--baseline", str(baseline), "--answer-key", str(key),
+    ])
+    assert code == 0
+    record = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    # Additive section; seats still panel-only.
+    assert "baseline_metrics" in record
+    assert record["baseline_metrics"] is not None
+    assert "baseline#0" in record["baseline_metrics"]
+    assert "baseline#0" not in record["seats"]
+    assert "refuter#0" in record["seats"]
+    # Existing keys preserved.
+    assert "baseline" in record
+    assert record["baseline"] == "baseline#0"
+    bm = record["baseline_metrics"]["baseline#0"]
+    assert "unique_subject_rate" in bm
+    assert "refuted_rate" in bm

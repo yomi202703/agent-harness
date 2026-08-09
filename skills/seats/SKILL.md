@@ -271,8 +271,9 @@ caps. It is not a seat (`seats N/M` ignores it) but its row sits in the same
 table, and its spend enters the cost and cliff lines. `--baseline-runtime`
 picks its runtime (default `grok`). In verifiable mode the screen also prints
 a Wilson CI comparison of panel recall against the baseline
-(`passed` / `failed` / `pending`); in judgment mode that comparison is not
-reported, because there is no key to compare on.
+(`passed` / `failed` / `pending` / `n/a`); in judgment mode that comparison
+is not reported, because there is no key to compare on. `n/a` means the
+baseline was a hole (dead worker), so no comparison is possible.
 
 `--no-sandbox` acknowledges that `command_result` cannot be sandboxed on this
 host. Every `command_result` then verifies as `unverifiable:no_sandbox`

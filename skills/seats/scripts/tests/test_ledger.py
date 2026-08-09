@@ -1278,3 +1278,21 @@ def test_screen_cliff_at_exact_threshold_is_unknown():
     text = _screen(rows, {})
     assert "cliff unknown" in text
     assert "cliff no" not in text
+
+
+def test_panel_subjects_assertion_capable_only():
+    """Uniqueness excludes non-capable seats; full union keeps them (finding 4)."""
+    metrics = {
+        "refuter#0": {
+            "subjects": {"text_at:a.py", "text_at:b.py"},
+            "assertion_capable": True,
+        },
+        "external#0": {
+            "subjects": {"text_at:web.py"},
+            "assertion_capable": False,
+        },
+    }
+    full = ledger.panel_subjects(metrics, assertion_capable_only=False)
+    assert full == {"text_at:a.py", "text_at:b.py", "text_at:web.py"}
+    capable = ledger.panel_subjects(metrics, assertion_capable_only=True)
+    assert capable == {"text_at:a.py", "text_at:b.py"}

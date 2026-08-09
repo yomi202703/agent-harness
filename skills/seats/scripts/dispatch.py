@@ -609,7 +609,8 @@ def _panel_verdicts(verdicts, seat_rows):
 
 def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
                  answer_key, baseline_row, pairs=None, metrics=None,
-                 key_subjects=None, answer_key_sha256=None):
+                 key_subjects=None, answer_key_sha256=None,
+                 baseline_metrics=None):
     """Assemble the full ledger record. Every value here is arithmetic.
 
     The answer key's digest is recorded because a key that can be edited after
@@ -632,14 +633,16 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
         subjects, digest = set(), None
     acc = (ledger.accuracy(seat_rows, verdicts, subjects)
            if mode == "verifiable" else None)
-    return {
+    def _ser_metrics(data):
+        return {k: (sorted(v) if isinstance(v, set) else v)
+                for k, v in data.items()}
+
+    record = {
         "run": run_id,
         "mode": mode,
         "answer_key_sha256": digest,
         "holes": list(holes),
-        "seats": {sid: {k: (sorted(v) if isinstance(v, set) else v)
-                        for k, v in data.items()}
-                  for sid, data in metrics.items()},
+        "seats": {sid: _ser_metrics(data) for sid, data in metrics.items()},
         "pairs": {f"{a}|{b}": v for (a, b), v in pairs.items()},
         "accuracy": acc,
         "verdicts": {f"{sid}|{i}": {"verdict": v.verdict, "root": v.root,
@@ -648,6 +651,15 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
                      for (sid, i), v in verdicts.items()},
         "baseline": baseline_row.get("seat") if baseline_row else None,
     }
+    # Spec §3.10: baseline goes in its own section, separate from seat rows.
+    # Additive only -- existing keys stay. A dead baseline leaves this null.
+    if baseline_metrics is not None:
+        record["baseline_metrics"] = {
+            sid: _ser_metrics(data) for sid, data in baseline_metrics.items()
+        }
+    else:
+        record["baseline_metrics"] = None
+    return record
 
 
 def main(argv=None):
@@ -845,11 +857,11 @@ def main(argv=None):
             # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
             baseline_seat = baseline_entry(
                 "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
-            # Uniqueness against the panel's subjects, not against an empty
-            # others set (a one-row seat_metrics call always yields 1.00).
-            panel_subjects = set()
-            for data in metrics.values():
-                panel_subjects |= data["subjects"]
+            # Uniqueness against assertion-capable panel subjects only.
+            # Non-capable seats keep subjects for coverage but blank their
+            # rates; counting them here would bias the baseline as less unique.
+            panel_subjects = ledger.panel_subjects(
+                metrics, assertion_capable_only=True)
             baseline_metrics = ledger.seat_metrics(
                 [baseline_row], baseline_verdict_map,
                 {"baseline": baseline_seat},
@@ -875,6 +887,7 @@ def main(argv=None):
         holes=dead, answer_key=None, baseline_row=baseline_row,
         pairs=pairs, metrics=metrics,
         key_subjects=key_subjects, answer_key_sha256=answer_key_digest,
+        baseline_metrics=baseline_metrics,
     )
     # Keep the baseline's verdicts in the ledger under a separate key so the
     # comparison is auditable without polluting the panel's verdict map.

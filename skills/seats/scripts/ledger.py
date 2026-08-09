@@ -171,6 +171,23 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     return out
 
 
+def panel_subjects(metrics, *, assertion_capable_only=False):
+    """Union of subjects across seat metrics rows.
+
+    The single spelling of "the panel's subjects". Callers that score
+    uniqueness against the panel (baseline unique_subject_rate) pass
+    ``assertion_capable_only=True`` so seats whose rates print n/a do not
+    dilute the comparison. The screen's subject count keeps the full union
+    (capable and not): it describes coverage of the run, not a rate.
+    """
+    subjects = set()
+    for data in metrics.values():
+        if assertion_capable_only and not data.get("assertion_capable", True):
+            continue
+        subjects |= data.get("subjects") or set()
+    return subjects
+
+
 def jaccard(left, right):
     """Overlap of two subject sets, or None when both are empty.
 
@@ -476,8 +493,9 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     ignores it -- but its metrics row sits in the same table (spec §3.11) and
     its cost_usd / tokens enter the cost and cliff lines (spend is the run's
     spend). baseline_comparison is the Wilson CI verdict (passed/failed/
-    pending) in verifiable mode only; judgment mode leaves it None and prints
-    nothing about beating the baseline.
+    pending/n/a) in verifiable mode only; judgment mode leaves it None and
+    prints nothing about beating the baseline. ``n/a`` means the baseline
+    was a hole (dead worker), so no comparison is possible.
     """
     landed = [r for r in seat_rows if r.get("ok")]
     counts = {"held": 0, "refuted": 0, "interpretive": 0, "malformed": 0,
@@ -509,9 +527,8 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
                 f"{subject:<28} → {reason}")
     counts["refuted"] = len(refuted_rows)
 
-    subjects = set()
-    for data in metrics.values():
-        subjects |= data["subjects"]
+    # Full union: coverage of the run, including non-capable seats.
+    subjects = panel_subjects(metrics, assertion_capable_only=False)
 
     # Spend is the run's spend: panel seats plus the baseline worker.
     cost_rows = list(seat_rows)
