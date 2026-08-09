@@ -164,11 +164,55 @@ def test_a_build_row_above_the_separator_is_an_error(tmp_path):
     path = tmp_path / "builds.md"
     for index in range(6):
         ledger.append(path, a_build(artifact=f"a{index}", dict_used=0))
+    assert ledger.falsified(ledger.read(path)) is True
     lines = path.read_text().splitlines()
     lines.insert(4, lines.pop(11))
     path.write_text("\n".join(lines) + "\n")
     with pytest.raises(ValueError, match="table row above the separator"):
         ledger.read(path)
+
+
+def test_a_row_above_the_separator_without_its_outer_pipes_is_still_an_error(tmp_path):
+    path = tmp_path / "builds.md"
+    for index in range(6):
+        ledger.append(path, a_build(artifact=f"a{index}", dict_used=0))
+    assert ledger.falsified(ledger.read(path)) is True
+    lines = path.read_text().splitlines()
+    lines.insert(4, lines.pop(11).strip().strip("|").strip())
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="table row above the separator"):
+        ledger.read(path)
+
+
+def test_a_second_table_above_the_ledger_is_an_error(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    lines = path.read_text().splitlines()
+    lines[3:3] = ["| legend | meaning |", "|---|---|", "| pass | finished |"]
+    path.write_text("\n".join(lines) + "\n")
+    with pytest.raises(ValueError, match="table row above the separator"):
+        ledger.read(path)
+
+
+def test_a_note_above_the_table_is_not_mistaken_for_a_row(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    lines = path.read_text().splitlines()
+    lines.insert(3, "See the design spec for what dict_used counts.")
+    lines.insert(4, "Columns: date, artifact, form.")
+    path.write_text("\n".join(lines) + "\n")
+    assert len(ledger.read(path)) == 1
+
+
+def test_an_aligned_table_still_reads(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build())
+    path.write_text(path.read_text()
+                    .replace("| date | artifact | form | trigger | completion | dict_used |",
+                             "| date       | artifact   | form  | trigger | completion | dict_used |")
+                    .replace("|---|---|---|---|---|---|",
+                             "|:-----------|:-----------|:------|:--------|:-----------|----------:|"))
+    assert len(ledger.read(path)) == 1
 
 
 def test_the_separator_must_follow_the_column_row(tmp_path):
@@ -206,3 +250,32 @@ def test_a_row_whose_cell_count_is_wrong_is_never_silently_dropped(tmp_path):
                                              "| a5 | agent | pass | 0 |"))
     with pytest.raises(ValueError):
         ledger.read(path)
+
+
+def test_append_refuses_a_build_that_is_already_recorded(tmp_path):
+    path = tmp_path / "builds.md"
+    builds = [a_build(artifact=f"a{index}", dict_used=0) for index in range(3)]
+    for build in builds:
+        ledger.append(path, build)
+    with pytest.raises(ValueError, match="already recorded"):
+        ledger.append(path, builds[0])
+    assert len(ledger.read(path)) == 3
+    assert ledger.falsified(ledger.read(path)) is False
+
+
+def test_append_rejects_a_dict_used_that_is_not_a_whole_number(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build(artifact="first"))
+    with pytest.raises(ValueError, match="dict_used is not a whole number"):
+        ledger.append(path, a_build(artifact="second", dict_used="yes"))
+    assert [b.artifact for b in ledger.read(path)] == ["first"]
+
+
+def test_append_rejects_a_boolean_dict_used(tmp_path):
+    with pytest.raises(ValueError, match="dict_used is not a whole number"):
+        ledger.append(tmp_path / "builds.md", a_build(dict_used=False))
+
+
+def test_append_rejects_a_field_that_is_not_text(tmp_path):
+    with pytest.raises(ValueError, match="date is not text"):
+        ledger.append(tmp_path / "builds.md", a_build(date=20260810))

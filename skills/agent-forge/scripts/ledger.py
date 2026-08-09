@@ -9,6 +9,12 @@ Because that denominator decides whether the dictionary survives, this module
 refuses to guess. `append` rejects any value the table cannot carry, and `read`
 raises on a row it cannot parse rather than skipping it -- a silently dropped
 row changes the count, and the count is the whole point.
+
+One rule decides what a table row is, and `read` applies it to every line of
+the file: a row is a line whose cells number `len(COLUMNS)`, with the outer
+pipes optional. Stating that rule twice, once for the rows the reader keeps and
+once for the guard above the separator, is what let a hand-moved row slip
+through the guard and vanish from the count.
 """
 
 from __future__ import annotations
@@ -46,6 +52,26 @@ class Build:
     dict_used: int
 
 
+def _cells(line: str) -> list[str]:
+    """The line's cells, outer pipes optional.
+
+    Optional because `_parse_row` has always accepted a row without them, and
+    a shape the reader accepts but the guard does not recognise is a hole.
+    """
+    return [cell.strip() for cell in line.strip("|").split("|")]
+
+
+def _is_row(line: str) -> bool:
+    """Anything `read` would have to treat as a build row if it were below the
+    separator: the right number of cells, or the leading pipe of a table."""
+    return len(_cells(line)) == len(COLUMNS) or line.startswith("|")
+
+
+def _is_column_row(line: str) -> bool:
+    """The header row, compared by cells so padding and alignment survive."""
+    return _cells(line) == list(COLUMNS)
+
+
 def _is_separator(line: str) -> bool:
     """The `|---|---|` row, including markdown's `:` alignment marks.
 
@@ -55,7 +81,7 @@ def _is_separator(line: str) -> bool:
 
 
 def _parse_row(line: str, where: str) -> Build:
-    cells = [cell.strip() for cell in line.strip("|").split("|")]
+    cells = _cells(line)
     if len(cells) != len(COLUMNS):
         raise ValueError(f"{where}: expected {len(COLUMNS)} cells, found {len(cells)}")
     try:
@@ -68,12 +94,13 @@ def _parse_row(line: str, where: str) -> Build:
 def read(path: Path) -> list[Build]:
     """Every row of the table, or ValueError naming the line that is wrong.
 
-    The table is the canonical column row followed immediately by a separator.
-    Above it nothing may look like a table row, and below it every non-blank
-    line must be a build row. Both halves of that exist for one reason: this
-    file is the denominator of `falsified`, and a reader that quietly skips a
-    line answers on a count it made up. A blank line does not end the table.
-    Notes belong above it, where they are skipped.
+    The table is the column row followed immediately by a separator. Above it
+    nothing may look like a row, and below it every non-blank line must be one.
+    Both halves of that exist for one reason: this file is the denominator of
+    `falsified`, and a reader that quietly skips a line answers on a count it
+    made up. A blank line does not end the table. Notes belong above it, where
+    they are skipped -- a note that is itself shaped like a build row is an
+    error rather than a note, because nothing else can tell the two apart.
     """
     if not path.is_file():
         return []
@@ -84,12 +111,12 @@ def read(path: Path) -> list[Build]:
         line = raw.strip()
         if not in_table:
             if _is_separator(line):
-                if previous != COLUMN_ROW:
+                if not _is_column_row(previous):
                     raise ValueError(
                         f"{path}:{number}: the separator must follow {COLUMN_ROW!r}"
                     )
                 in_table = True
-            elif line.startswith("|") and line != COLUMN_ROW:
+            elif _is_row(line) and not _is_column_row(line):
                 raise ValueError(f"{path}:{number}: table row above the separator")
             previous = line
             continue
@@ -101,17 +128,44 @@ def read(path: Path) -> list[Build]:
     return builds
 
 
-def append(path: Path, build: Build) -> None:
+def _check(build: Build) -> None:
+    """Every field, by the type the column needs.
+
+    `dict_used` is checked first because it is the one the table cannot
+    round-trip: a non-integer there writes a row that no later `read` can
+    parse, so a write that reported success leaves the ledger unreadable.
+    `bool` is excluded on purpose -- it is an `int`, and it writes `True`.
+    """
     for spec in fields(Build):
         value = getattr(build, spec.name)
-        if not isinstance(value, str):
+        if spec.name == "dict_used":
+            if type(value) is not int:
+                raise ValueError(f"dict_used is not a whole number: {value!r}")
             continue
+        if not isinstance(value, str):
+            raise ValueError(f"{spec.name} is not text: {value!r}")
         for char, name in UNWRITABLE.items():
             if char in value:
                 raise ValueError(f"{spec.name} contains a {name}: {value!r}")
         if value != value.strip():
             raise ValueError(f"{spec.name} has surrounding whitespace: {value!r}")
-    if not path.is_file():
+
+
+def append(path: Path, build: Build) -> None:
+    """Record one build, or ValueError saying why it cannot be recorded.
+
+    A build already in the ledger is refused. Six columns cannot distinguish a
+    genuine repeat from a recording step that ran twice, and the difference is
+    not decorative: duplicating three zero-use builds is enough to carry the
+    ledger past `MIN_BUILDS_BEFORE_FALSIFIED` and fold the dictionary on
+    evidence that was counted twice. Refusing puts that call on the caller,
+    who can say what actually differed.
+    """
+    _check(build)
+    if path.is_file():
+        if build in read(path):
+            raise ValueError(f"already recorded, and a repeat is indistinguishable: {build}")
+    else:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(HEADER)
     row = "| " + " | ".join(str(getattr(build, name)) for name in COLUMNS) + " |\n"
