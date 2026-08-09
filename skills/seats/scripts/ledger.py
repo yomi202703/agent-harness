@@ -260,13 +260,17 @@ def wilson_interval(correct, total, alpha=0.05):
     return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
-def wilson_verdict(left, right, alpha=0.05):
+def wilson_verdict(left, right):
     """'passed' if left is strictly above right, 'failed' if below, else pending.
 
     Overlap -- including touching at a single point -- is 'pending', which
     means "no advantage was shown", not "they are equal". The conservative
     default is the honest one: this number decides whether a panel beat a
     single seat, and a coin flip dressed as a win is the error that matters.
+
+    left and right are (low, high) intervals from wilson_interval. Confidence
+    lives there (its alpha argument); this function only compares intervals,
+    so it carries no alpha of its own.
     """
     if left[0] > right[1]:
         return "passed"
@@ -319,12 +323,19 @@ def accuracy(seat_rows, verdicts, key_subjects):
         unverifiable are excluded, because charging the panel for what the
         environment could not decide is charging it for someone else's fault.
 
+    Precision's numerator is held ASSERTIONS whose subject is on the key, not
+    distinct on-key subjects. Spec §3.4: both sides of the ratio are assertion
+    counts. Duplication across seats is already measured by
+    unique_subject_rate and pair_metrics; conflating it into precision made a
+    fully correct panel score key_total/held_total.
+
     Subject equality is a coarse relation and the ledger says so beside the
     number: it is "looked at the same thing", not "said the same thing". The
     person writing the key owns keeping subjects from colliding.
     """
     held_subjects = set()
     held_total = 0
+    held_on_key = 0
     for row in seat_rows:
         if not row.get("ok"):
             continue
@@ -337,13 +348,15 @@ def accuracy(seat_rows, verdicts, key_subjects):
             subject = subject_of((finding or {}).get("assertion"))
             if subject:
                 held_subjects.add(subject)
+                if subject in key_subjects:
+                    held_on_key += 1
     carried = held_subjects & key_subjects
     return {
         "carried": len(carried),
         "key_total": len(key_subjects),
         "held_total": held_total,
         "recall": _rate(len(carried), len(key_subjects)),
-        "precision": _rate(len(carried), held_total),
+        "precision": _rate(held_on_key, held_total),
     }
 
 
@@ -418,8 +431,22 @@ def _refuted_reason(detail):
     return text[:60]
 
 
+def _seat_table_row(seat_id, data, runtime):
+    """One line of the seats table. Shared by panel seats and the baseline."""
+    types = data["types"]
+    return (
+        f"  {seat_id:<12} {data['findings']:>8}  "
+        f"{_fmt(data['decidable_rate'])}  {_fmt(data['refuted_rate'])}  "
+        f"{_fmt(data['unique_subject_rate'])}  "
+        f"{types['text_at']}/{types['symbol']}/"
+        f"{types['count_relation']}/{types['command_result']:<8}  "
+        f"{runtime}"
+    )
+
+
 def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
-           baseline=None, accuracy=None):
+           baseline=None, baseline_metrics=None, accuracy=None,
+           baseline_comparison=None):
     """Return the screen for one run.
 
     The refuted section is fixed-size relative to the panel: every refuted
@@ -435,6 +462,13 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     Accuracy is printed in verifiable mode only. In judgment mode there is no
     key, so a precision figure would be a number with nothing behind it, and
     REFUSING to print it is the feature.
+
+    baseline is the baseline row dict (or None). It is not a seat -- seats N/M
+    ignores it -- but its metrics row sits in the same table (spec §3.11) and
+    its cost_usd / tokens enter the cost and cliff lines (spend is the run's
+    spend). baseline_comparison is the Wilson CI verdict (passed/failed/
+    pending) in verifiable mode only; judgment mode leaves it None and prints
+    nothing about beating the baseline.
     """
     landed = [r for r in seat_rows if r.get("ok")]
     counts = {"held": 0, "refuted": 0, "interpretive": 0, "malformed": 0,
@@ -470,6 +504,11 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     for data in metrics.values():
         subjects |= data["subjects"]
 
+    # Spend is the run's spend: panel seats plus the baseline worker.
+    cost_rows = list(seat_rows)
+    if baseline is not None:
+        cost_rows.append(baseline)
+
     hole_text = ", ".join(holes) if holes else "none"
     lines = [
         f"run {run_id}   mode {mode}   seats {len(landed)}/{len(seat_rows)}"
@@ -478,7 +517,7 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
         f"interpretive {counts['interpretive']}  "
         f"malformed {counts['malformed']}  "
         f"unverifiable {counts['unverifiable']}",
-        f"{_cost_line(seat_rows)} | {_cliff_line(seat_rows)}",
+        f"{_cost_line(cost_rows)} | {_cliff_line(cost_rows)}",
     ]
 
     na_pairs = sum(1 for p in pairs.values() if p["co_failure"] is None)
@@ -493,6 +532,8 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
             f"recall {_fmt(accuracy['recall'])} "
             f"precision {_fmt(accuracy['precision'])} "
             f"(carried {accuracy['carried']}, subject match only)")
+        if baseline_comparison is not None:
+            lines.append(f"baseline comparison: {baseline_comparison}")
 
     lines.append("")
     lines.append("─ refuted ── 席が偽を主張した。最初にここを読む ──────────")
@@ -508,15 +549,15 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     by_seat = {r.get("seat"): r for r in seat_rows}
     for seat_id in sorted(metrics):
         data = metrics[seat_id]
-        types = data["types"]
-        lines.append(
-            f"  {seat_id:<12} {data['findings']:>8}  "
-            f"{_fmt(data['decidable_rate'])}  {_fmt(data['refuted_rate'])}  "
-            f"{_fmt(data['unique_subject_rate'])}  "
-            f"{types['text_at']}/{types['symbol']}/"
-            f"{types['count_relation']}/{types['command_result']:<8}  "
-            f"{by_seat.get(seat_id, {}).get('runtime', '?')}")
-    if baseline is not None:
-        lines.append(f"  {'baseline':<12} {baseline}")
+        lines.append(_seat_table_row(
+            seat_id, data,
+            by_seat.get(seat_id, {}).get("runtime", "?")))
+    # Baseline is not a seat (seats N/M ignores it) but the row goes in the
+    # same table with the same columns -- spec §3.11.
+    if baseline is not None and baseline_metrics is not None:
+        # baseline_metrics is keyed by the instance id (baseline#0).
+        for seat_id, data in sorted(baseline_metrics.items()):
+            lines.append(_seat_table_row(
+                "baseline", data, baseline.get("runtime", "?")))
 
     return "\n".join(lines)

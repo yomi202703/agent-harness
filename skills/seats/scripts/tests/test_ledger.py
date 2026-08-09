@@ -719,11 +719,14 @@ def test_accuracy_dead_row_contributes_nothing_even_with_findings():
     assert acc["precision"] == 1.0
 
 
-def test_accuracy_multi_seat_same_subject_is_set_not_assertion_count():
-    """Two seats holding the same key subject: carried is 1, held_total is 2.
+def test_accuracy_precision_counts_held_assertions_not_distinct_subjects():
+    """Two seats holding the same key subject: precision is 1.0, not 0.5.
 
-    That asymmetry is the panel measurement — recall stays 1.0, precision
-    falls to 0.5. A panel of near-identical seats is not one seat that was right.
+    Spec §3.4: precision = held assertions whose subject is on the key /
+    held assertions total. Both sides are assertion counts. carried (for
+    recall) stays a set intersection of subjects -- that is still 1 -- but
+    precision must not reuse it. Duplication across seats is already
+    measured by unique_subject_rate and pair_metrics.
     """
     rows = [
         row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
@@ -738,7 +741,29 @@ def test_accuracy_multi_seat_same_subject_is_set_not_assertion_count():
     assert acc["carried"] == 1
     assert acc["held_total"] == 2
     assert acc["recall"] == 1.0
-    assert acc["precision"] == 0.5
+    assert acc["precision"] == 1.0
+
+
+def test_accuracy_precision_drops_only_for_off_key_held_assertions():
+    """An off-key held assertion lowers precision; a second on-key does not."""
+    rows = [
+        row("refuter#0", [
+            A(type="text_at", path="a.py", line=1, text="x"),
+            A(type="text_at", path="off.py", line=1, text="y"),
+        ]),
+        row("refuter#1", [A(type="text_at", path="a.py", line=9, text="z")]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#0", 1): V("held"),
+        ("refuter#1", 0): V("held"),
+    }
+    key = {"text_at:a.py"}
+    acc = ledger.accuracy(rows, verdicts, key)
+    # 2 on-key held + 1 off-key held → precision 2/3
+    assert acc["held_total"] == 3
+    assert acc["carried"] == 1
+    assert acc["precision"] == 2 / 3
 
 
 # --- Task 12: the one screen ---
@@ -990,6 +1015,72 @@ def test_screen_reports_full_cost_without_labelling_it_partial():
     cost_line = [ln for ln in text.splitlines() if ln.startswith("cost")][0]
     assert "cost partial:" not in cost_line
     assert cost_line.startswith("cost: $3.50")
+
+
+def test_screen_cost_and_cliff_include_the_baseline_worker():
+    """Baseline is a paid worker; its cost_usd and tokens enter both lines."""
+    rows = [row("refuter#0", [])]
+    rows[0]["cost_usd"] = 1.0
+    rows[0]["tokens"] = {"input_tokens": 1000, "cached_input_tokens": None,
+                         "output_tokens": 10}
+    baseline = row("baseline#0", [])
+    baseline["cost_usd"] = 2.5
+    baseline["runtime"] = "grok"
+    baseline["tokens"] = {"input_tokens": 50_000, "cached_input_tokens": None,
+                          "output_tokens": 10}
+    base_metrics = ledger.seat_metrics(
+        [baseline], {},
+        {"baseline": catalog.Seat(
+            id="baseline", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=(), material=())})
+    text = _screen(rows, {}, baseline=baseline, baseline_metrics=base_metrics)
+    cost_line = next(ln for ln in text.splitlines() if "cost" in ln)
+    # Both instrumented → total $3.50, not partial 1/1 hiding the baseline.
+    assert "cost partial:" not in cost_line
+    assert "$3.50" in cost_line
+    assert "50k" in cost_line  # cliff line uses the baseline's larger tokens
+
+
+def test_screen_baseline_row_has_the_same_columns_as_a_seat():
+    """baseline is not a seat (seats N/M) but its row matches the table."""
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    rows[0]["runtime"] = "opus"
+    verdicts = {("refuter#0", 0): V("held")}
+    baseline = row("baseline#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", line=1, text="y"),
+    ])
+    baseline["runtime"] = "grok"
+    base_verdicts = {
+        ("baseline#0", 0): V("held"),
+        ("baseline#0", 1): V("held"),
+    }
+    base_metrics = ledger.seat_metrics(
+        [baseline], base_verdicts,
+        {"baseline": catalog.Seat(
+            id="baseline", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=(), material=())})
+    text = _screen(rows, verdicts, baseline=baseline,
+                   baseline_metrics=base_metrics)
+    assert "seats 1/1" in text  # baseline not counted
+    base_line = next(ln for ln in text.splitlines() if "baseline" in ln
+                     and ln.startswith("  "))
+    # Same shape as a seat row: findings count present, runtime present.
+    assert "2" in base_line
+    assert "grok" in base_line
+
+
+def test_screen_prints_wilson_comparison_only_in_verifiable_mode():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = {"recall": 1.0, "precision": 1.0, "carried": 1,
+           "key_total": 1, "held_total": 1}
+    text_v = _screen(rows, verdicts, mode="verifiable", accuracy=acc,
+                     baseline_comparison="pending")
+    assert "baseline comparison: pending" in text_v
+    text_j = _screen(rows, verdicts, mode="judgment",
+                     baseline_comparison="pending")
+    assert "baseline comparison" not in text_j
 
 
 def test_screen_tolerates_unknown_verdict_prefix_like_seat_metrics():
