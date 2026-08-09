@@ -956,9 +956,26 @@ def test_v2_floor_requires_the_assertion_key_even_when_null():
 
 
 def test_v2_floor_rejects_a_non_object_non_null_assertion():
-    err = dispatch._payload_findings_error(
-        {"findings": [_finding(assertion="text_at p.py:1")]})
-    assert err is not None and "assertion" in err
+    # Type guard must be distinguished from the unknown-key check: a string
+    # still reaches set(assertion) and fails on character keys, so a bare
+    # "assertion" substring would pass against a broken type guard. Assert on
+    # the "object or null" wording and the type name instead.
+    cases = (
+        (5, "int"),
+        (["text_at"], "list"),
+        (3.5, "float"),
+        ("text_at p.py:1", "str"),
+    )
+    for bad, type_name in cases:
+        err = dispatch._payload_findings_error(
+            {"findings": [_finding(assertion=bad)]})
+        assert err is not None, f"assertion={bad!r} should be refused"
+        assert "object or null" in err, (
+            f"assertion={bad!r}: type guard message missing, got {err!r}"
+        )
+        assert type_name in err, (
+            f"assertion={bad!r}: expected type name {type_name!r} in {err!r}"
+        )
 
 
 def test_v2_floor_rejects_confidence_outside_one_to_five():
