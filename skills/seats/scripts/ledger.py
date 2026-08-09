@@ -15,7 +15,9 @@ coverage, and that is why `types` sits in the same row. One number read alone
 is a number read wrong.
 """
 
+import hashlib
 import itertools
+import json
 from statistics import NormalDist
 
 import verify
@@ -228,3 +230,118 @@ def pair_metrics(seat_rows, verdicts, metrics):
                            if shared else None),
         }
     return out
+
+
+def wilson_interval(correct, total, alpha=0.05):
+    """Wilson score interval for a binomial proportion.
+
+    Ported from gossipcat packages/orchestrator/src/wilson-score.ts. Wilson
+    rather than the normal-approximation z interval because a panel's n is
+    tens and p is routinely 0 or 1, where the z interval collapses to a point
+    and reports certainty it does not have.
+
+    Two edges the source gets right and a rewrite drops:
+      total == 0     -> (0.0, 1.0). No trials is no information, not p = 0.
+      correct in {0, total} -> the interval still has width.
+
+    The source ports Acklam's rational Phi-inverse. This does not: Python's
+    statistics.NormalDist().inv_cdf is stdlib and exact to the last place, so
+    copying an approximation would be strictly worse.
+    """
+    if total <= 0:
+        return (0.0, 1.0)
+    z = NormalDist().inv_cdf(1 - alpha / 2)
+    n = float(total)
+    phat = correct / n
+    denom = 1 + z * z / n
+    centre = (phat + z * z / (2 * n)) / denom
+    margin = (z / denom) * ((phat * (1 - phat) / n
+                             + z * z / (4 * n * n)) ** 0.5)
+    return (max(0.0, centre - margin), min(1.0, centre + margin))
+
+
+def wilson_verdict(left, right, alpha=0.05):
+    """'passed' if left is strictly above right, 'failed' if below, else pending.
+
+    Overlap -- including touching at a single point -- is 'pending', which
+    means "no advantage was shown", not "they are equal". The conservative
+    default is the honest one: this number decides whether a panel beat a
+    single seat, and a coin flip dressed as a win is the error that matters.
+    """
+    if left[0] > right[1]:
+        return "passed"
+    if left[1] < right[0]:
+        return "failed"
+    return "pending"
+
+
+def load_answer_key(path):
+    """Return (subject set, sha256 of the file's bytes).
+
+    The digest goes in the ledger at dispatch time so the key cannot be edited
+    after the results are read. A key that can change after the fact is not a
+    key, it is a story.
+    """
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    digest = hashlib.sha256(raw).hexdigest()
+    items = json.loads(raw.decode("utf-8"))
+    if not isinstance(items, list):
+        raise ValueError(
+            f"answer key must be a JSON list of assertions, "
+            f"got {type(items).__name__}"
+        )
+    subjects = set()
+    for index, item in enumerate(items):
+        subject = subject_of(item)
+        if subject is None:
+            raise ValueError(
+                f"answer key item {index} has no subject; it must be a "
+                f"well formed assertion of one of the five types"
+            )
+        subjects.add(subject)
+    return subjects, digest
+
+
+def accuracy(seat_rows, verdicts, key_subjects):
+    """Recall and precision against the answer key, by subject equality.
+
+    A key item is CARRIED when some seat produced an assertion with the same
+    subject and it verified held. Three consequences worth stating because
+    each is a choice:
+
+      - matching is subject equality only. Two seats quoting the same line in
+        different words are the same finding; requiring text equality would
+        make recall a measure of spelling.
+      - asserting is not carrying. A refuted assertion on a key subject is a
+        seat that looked in the right place and got it wrong.
+      - precision's denominator is held assertions only. interpretive and
+        unverifiable are excluded, because charging the panel for what the
+        environment could not decide is charging it for someone else's fault.
+
+    Subject equality is a coarse relation and the ledger says so beside the
+    number: it is "looked at the same thing", not "said the same thing". The
+    person writing the key owns keeping subjects from colliding.
+    """
+    held_subjects = set()
+    held_total = 0
+    for row in seat_rows:
+        if not row.get("ok"):
+            continue
+        seat_id = row.get("seat")
+        for index, finding in enumerate(_findings_of(row)):
+            verdict = verdicts.get((seat_id, index))
+            if verdict is None or verdict.verdict != "held":
+                continue
+            held_total += 1
+            subject = subject_of((finding or {}).get("assertion"))
+            if subject:
+                held_subjects.add(subject)
+    carried = held_subjects & key_subjects
+    return {
+        "carried": len(carried),
+        "key_total": len(key_subjects),
+        "held_total": held_total,
+        "recall": _rate(len(carried), len(key_subjects)),
+        "precision": _rate(len(carried), held_total),
+    }

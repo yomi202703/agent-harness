@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 import catalog
 import ledger
 import verify
@@ -506,3 +509,166 @@ def test_jaccard_of_partially_overlapping_seat_pair():
     p = ledger.pair_metrics(rows, verdicts, m)[("primary#0", "refuter#0")]
     # |{c}| / |{a,b,c,d,e}| = 1/5
     assert p["jaccard"] == 1 / 5
+
+
+# --- Task 11: Wilson intervals and verifiable mode ---
+
+
+def test_wilson_interval_of_zero_trials_is_the_whole_range():
+    assert ledger.wilson_interval(0, 0) == (0.0, 1.0)
+
+
+def test_wilson_interval_does_not_collapse_at_the_extremes():
+    low, high = ledger.wilson_interval(0, 10)
+    assert low == 0.0 and 0.0 < high < 1.0
+    low, high = ledger.wilson_interval(10, 10)
+    assert 0.0 < low < 1.0 and high == 1.0
+
+
+def test_wilson_interval_brackets_the_point_estimate():
+    low, high = ledger.wilson_interval(7, 10)
+    assert low < 0.7 < high
+
+
+def test_wilson_interval_narrows_as_n_grows():
+    small = ledger.wilson_interval(70, 100)
+    large = ledger.wilson_interval(700, 1000)
+    assert (large[1] - large[0]) < (small[1] - small[0])
+
+
+def test_wilson_verdict_pending_when_the_intervals_overlap():
+    assert ledger.wilson_verdict((0.4, 0.8), (0.5, 0.9)) == "pending"
+    # Touching at a point is still overlap: the conservative side is honest.
+    assert ledger.wilson_verdict((0.4, 0.6), (0.6, 0.9)) == "pending"
+
+
+def test_wilson_verdict_passed_only_when_a_is_strictly_above_b():
+    assert ledger.wilson_verdict((0.7, 0.9), (0.1, 0.5)) == "passed"
+
+
+def test_wilson_verdict_failed_when_a_is_strictly_below_b():
+    assert ledger.wilson_verdict((0.1, 0.5), (0.7, 0.9)) == "failed"
+
+
+def test_load_answer_key_returns_subjects_and_a_hash(tmp_path):
+    key = [A(type="text_at", path="a.py", line=1, text="the target line"),
+           A(type="symbol_present", scope="src/", symbol="compute")]
+    path = tmp_path / "key.json"
+    raw = json.dumps(key)
+    path.write_text(raw, encoding="utf-8")
+    subjects, digest = ledger.load_answer_key(str(path))
+    assert subjects == {"text_at:a.py", "symbol:src/:compute"}
+    assert digest == hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def test_load_answer_key_refuses_a_non_list(tmp_path):
+    path = tmp_path / "not-a-list.json"
+    path.write_text(json.dumps({"not": "a list"}), encoding="utf-8")
+    try:
+        ledger.load_answer_key(str(path))
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        assert "list" in str(exc)
+
+
+def test_load_answer_key_refuses_an_item_with_no_subject(tmp_path):
+    key = [
+        A(type="text_at", path="a.py", line=1, text="ok"),
+        A(type="text_at", text="missing path"),  # no path → no subject
+    ]
+    path = tmp_path / "bad-key.json"
+    path.write_text(json.dumps(key), encoding="utf-8")
+    try:
+        ledger.load_answer_key(str(path))
+        assert False, "expected ValueError"
+    except ValueError as exc:
+        msg = str(exc)
+        assert "1" in msg  # offending item's index
+        assert "subject" in msg
+
+
+def test_accuracy_carries_a_key_item_only_on_a_held_assertion():
+    # Wire format is catalogue_id#dispatch_ordinal (Task 8).
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x"),
+                              A(type="text_at", path="b.py", line=1, text="y")])]
+    verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("refuted")}
+    key = {"text_at:a.py", "text_at:b.py", "text_at:c.py"}
+    acc = ledger.accuracy(rows, verdicts, key)
+    # b.py was asserted but refuted -- asserting is not carrying.
+    assert acc["carried"] == 1
+    assert acc["key_total"] == 3
+    assert acc["recall"] == 1 / 3
+
+
+def test_accuracy_precision_excludes_interpretive_and_unverifiable():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x"),
+                              A(type="text_at", path="z.py", line=1, text="y"),
+                              None])]
+    verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held"),
+                ("refuter#0", 2): V("interpretive")}
+    acc = ledger.accuracy(rows, verdicts, {"text_at:a.py"})
+    # 2 held; one is on the key. interpretive is not in the denominator.
+    assert acc["precision"] == 0.5
+
+
+def test_accuracy_of_an_empty_key_is_none_not_zero():
+    rows = [row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")])]
+    verdicts = {("refuter#0", 0): V("held")}
+    acc = ledger.accuracy(rows, verdicts, set())
+    assert acc["recall"] is None
+
+
+def test_accuracy_dead_row_contributes_nothing_even_with_findings():
+    """ok:False with a real payload must not inflate recall or precision.
+
+    The row() helper nulls payload when ok=False, which would hide a missing
+    guard. Build the dead row explicitly so the guard is actually exercised.
+    """
+    dead = {
+        "seat": "refuter#0",
+        "ok": False,
+        "permission": "read",
+        "payload": {
+            "findings": [
+                {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
+                 "significance": "s", "confidence": 3, "kind": "k"},
+                {"assertion": A(type="text_at", path="b.py", line=1, text="y"),
+                 "significance": "s", "confidence": 3, "kind": "k"},
+            ]
+        },
+    }
+    live = row("primary#0", [A(type="text_at", path="a.py", line=1, text="x")])
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#0", 1): V("held"),
+        ("primary#0", 0): V("held"),
+    }
+    key = {"text_at:a.py", "text_at:b.py"}
+    acc = ledger.accuracy([dead, live], verdicts, key)
+    # Only primary#0's one held subject counts; dead findings contribute nothing.
+    assert acc["carried"] == 1
+    assert acc["held_total"] == 1
+    assert acc["recall"] == 0.5
+    assert acc["precision"] == 1.0
+
+
+def test_accuracy_multi_seat_same_subject_is_set_not_assertion_count():
+    """Two seats holding the same key subject: carried is 1, held_total is 2.
+
+    That asymmetry is the panel measurement — recall stays 1.0, precision
+    falls to 0.5. A panel of near-identical seats is not one seat that was right.
+    """
+    rows = [
+        row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
+        row("refuter#1", [A(type="text_at", path="a.py", line=9, text="y")]),
+    ]
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#1", 0): V("held"),
+    }
+    key = {"text_at:a.py"}
+    acc = ledger.accuracy(rows, verdicts, key)
+    assert acc["carried"] == 1
+    assert acc["held_total"] == 2
+    assert acc["recall"] == 1.0
+    assert acc["precision"] == 0.5
