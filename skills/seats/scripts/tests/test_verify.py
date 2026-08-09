@@ -648,3 +648,89 @@ def test_bool_value_is_malformed_missing_field(tmp_path):
           relation="==", value=True, unit="matching_lines"),
         str(tmp_path))
     assert v.verdict == "malformed:missing_field_for_type"
+
+
+# --- Task 6 fix round 2: F1 unhashable keys, F2 EACCES vs ENOENT -------------
+
+
+def test_unhashable_unit_is_malformed_bad_unit_not_a_crash(tmp_path):
+    # Task 4's payload floor does not validate assertion contents. A list unit
+    # is an expected arrival; `unit not in COUNT_FLAG` must not take the pass
+    # down with TypeError.
+    write(tmp_path, "f.md", "aaa\n")
+    for unit in ([], {}, set()):
+        v = verify.verify_one(
+            a(type="count_relation", scope="f.md", pattern="aaa",
+              match="literal", relation="==", value=1, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "malformed:bad_unit", unit
+        assert v.detail["unit"] == unit
+
+
+def test_unhashable_relation_is_malformed_bad_relation_not_a_crash(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    for relation in ([], {}, set()):
+        v = verify.verify_one(
+            a(type="count_relation", scope="f.md", pattern="aaa",
+              match="literal", relation=relation, value=1,
+              unit="matching_lines"),
+            str(tmp_path))
+        assert v.verdict == "malformed:bad_relation", relation
+        assert v.detail["relation"] == relation
+
+
+def test_file_under_unreadable_dir_is_unverifiable_unreadable(tmp_path):
+    # os.path.exists reports EACCES as absence; the seat must not be charged
+    # refuted for a real file the environment will not let us open. Skip as
+    # root: a root process can read a 000 directory and the test measures
+    # nothing.
+    if os.geteuid() == 0:
+        pytest.skip("root can read mode-000 directories")
+    noperm = tmp_path / "noperm"
+    noperm.mkdir()
+    write(tmp_path, "noperm/x.py", "compute_total()\n")
+    noperm.chmod(0o000)
+    try:
+        cases = [
+            ("symbol_present",
+             dict(type="symbol_present", scope="noperm/x.py",
+                  symbol="compute_total")),
+            ("symbol_absent",
+             dict(type="symbol_absent", scope="noperm/x.py",
+                  symbol="compute_total")),
+            ("count_relation",
+             dict(type="count_relation", scope="noperm/x.py",
+                  pattern="compute_total", match="literal", relation="==",
+                  value=1, unit="matching_lines")),
+            ("text_at",
+             dict(type="text_at", path="noperm/x.py", line=1,
+                  text="compute_total()")),
+        ]
+        for kind, fields in cases:
+            v = verify.verify_one(a(**fields), str(tmp_path))
+            assert v.verdict == "unverifiable:unreadable", kind
+            assert "error" in v.detail, kind
+    finally:
+        noperm.chmod(0o700)
+
+
+def test_genuinely_absent_path_stays_refuted_for_all_four(tmp_path):
+    # Both halves of the errno split: only ENOENT/ENOTDIR charge the seat.
+    # A test for only the EACCES half would pass on an implementation that
+    # returned unverifiable:unreadable for everything.
+    write(tmp_path, "a.py", "compute_total()\n")
+    for kind in ("symbol_present", "symbol_absent", "count_relation"):
+        fields = dict(type=kind, scope="nope", symbol="compute_total")
+        if kind == "count_relation":
+            fields = dict(type=kind, scope="nope", pattern="compute_total",
+                          match="literal", relation="==", value=0,
+                          unit="matching_lines")
+        v = verify.verify_one(a(**fields), str(tmp_path))
+        assert v.verdict == "refuted", kind
+        assert "scope" in v.detail.get("reason", "") or v.detail.get(
+            "scope") == "nope", kind
+    v = verify.verify_one(
+        a(type="text_at", path="gone.py", line=1, text="anything at all"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+    assert v.detail.get("reason") == "file not found"

@@ -29,6 +29,7 @@ run_verification (task 8) resolves that by refusing to emit refuted at all when
 the tree changed under it.
 """
 
+import errno
 import os
 import subprocess
 import time
@@ -179,12 +180,15 @@ def _verify_text_at(assertion, root):
         return "unverifiable:out_of_scope", {"path": assertion["path"]}
     try:
         size = os.path.getsize(target)
-    except OSError:
-        # Named a file that is not there. That is the seat's claim being
-        # false, not the environment failing -- subject to the tree-moved
-        # guard in run_verification.
-        return "refuted", {"reason": "file not found",
-                           "path": assertion["path"]}
+    except OSError as exc:
+        # ENOENT/ENOTDIR: the seat named something that is not there.
+        # Any other OSError (EACCES included): the environment blocked the
+        # read. os.path.exists reports every failure as absence, so we split
+        # on errno here rather than trusting exists.
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return "refuted", {"reason": "file not found",
+                               "path": assertion["path"]}
+        return "unverifiable:unreadable", {"error": str(exc)}
     if size > MAX_FILE_BYTES:
         return "unverifiable:file_too_large", {"bytes": size}
     # A directory is not an unreadable file: the seat named something that
@@ -309,9 +313,15 @@ def _scope_ok(assertion, root, key):
     # that so it can charge the seat). A missing scope is the same charge:
     # the seat named a path that is not there. Do not hand that to rg -- an
     # exit-2 from a missing path was being billed to the environment.
-    if not os.path.exists(target):
-        return None, ("refuted",
-                      {"reason": f"{key} not found", key: value})
+    # os.path.exists reports EACCES as absence; stat and split on errno so a
+    # real but unreadable path is charged to the environment, not the seat.
+    try:
+        os.stat(target)
+    except OSError as exc:
+        if exc.errno in (errno.ENOENT, errno.ENOTDIR):
+            return None, ("refuted",
+                          {"reason": f"{key} not found", key: value})
+        return None, ("unverifiable:unreadable", {"error": str(exc)})
     # A single regular file over the budget is unverifiable, same as text_at.
     # The walk below only covers directories; without this check a 10 MiB
     # file scope goes straight to rg and can return held.
@@ -357,7 +367,13 @@ def _verify_count_relation(assertion, root):
     if not isinstance(pattern, str) or not pattern:
         return "malformed:missing_field_for_type", {}
     relation = assertion.get("relation")
-    if relation not in RELATIONS:
+    # relation may be any JSON value. A list or dict is unhashable and would
+    # crash `not in`; same idiom as verify_one's _HANDLERS.get guard.
+    try:
+        known_relation = relation in RELATIONS
+    except TypeError:
+        known_relation = False
+    if not known_relation:
         return "malformed:bad_relation", {"relation": relation}
     value = assertion.get("value")
     if isinstance(value, bool) or not isinstance(value, int):
@@ -368,7 +384,13 @@ def _verify_count_relation(assertion, root):
     unit = assertion.get("unit")
     if unit is None:
         unit = DEFAULT_UNIT
-    if unit not in COUNT_FLAG:
+    # unit likewise: Task 4's payload floor does not validate assertion
+    # contents, so an unhashable unit is an expected arrival.
+    try:
+        known_unit = unit in COUNT_FLAG
+    except TypeError:
+        known_unit = False
+    if not known_unit:
         return "malformed:bad_unit", {"unit": unit}
     target, refusal = _scope_ok(assertion, root, "scope")
     if refusal is not None:
