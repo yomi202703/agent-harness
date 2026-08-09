@@ -771,15 +771,15 @@ def main(argv=None):
     else:
         key_subjects, answer_key_digest = set(), None
 
-    # Capture a dispatch-time rev PER VERIFICATION ROOT before the seats run.
-    # One scalar from the run root, read after the seats finish, is inert for
-    # mid-run edits and stuck-true for every writing seat (spec §2.4).
+    # Capture revs by what each root is for -- two windows, opposite reasons.
+    # Do not collapse these back into one pre-run loop.
+    #
+    # The run root must not change during a run. Capture it BEFORE the seats
+    # run so a mid-run edit is environment fault (tree_moved), not a seat kill.
     # Clear the cache first so a second main() in one process cannot read the
     # previous pass's value.
     verify.git_rev.cache_clear()
-    verification_roots = {run_root}
-    verification_roots.update(cwd_by_seat.values())
-    dispatch_revs = {root: verify.git_rev(root) for root in verification_roots}
+    dispatch_revs = {run_root: verify.git_rev(run_root)}
 
     rows = run(seat_briefs, args.dest)
 
@@ -792,6 +792,19 @@ def main(argv=None):
         # Baseline shares the run root (no seat-specific worktree).
         rows += run([(baseline_entry(baseline_brief, args.baseline_runtime),
                       baseline_brief, run_root)], args.dest)
+
+    # A writing seat's worktree is expected to change during the run -- that
+    # is its job. The interference window that matters is from when that seat
+    # finished to verification time. Capture each worktree rev AFTER run()
+    # returns. plan.py guarantees one worktree per writing seat and refuses
+    # two seats sharing one, so when run() returns the only writer has
+    # finished. Pre-run capture of a worktree discards every kill it earned.
+    verify.git_rev.cache_clear()
+    for root in cwd_by_seat.values():
+        if root == run_root:
+            # Already captured pre-run; refreshing would hide mid-run edits.
+            continue
+        dispatch_revs[root] = verify.git_rev(root)
 
     seat_rows, baseline_row = split_baseline(rows)
     # Holes cover every dead row including a dead baseline (it is a hole in

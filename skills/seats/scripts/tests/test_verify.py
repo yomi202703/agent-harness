@@ -1862,11 +1862,81 @@ def test_same_dirty_delta_at_different_commits_have_different_fingerprints(
     assert fa != fb
 
 
-def test_seat_is_compared_to_its_own_root_rev_not_another_tree(tmp_path):
-    # Writing seat rooted in tree B. Tree A (the run root) differs. Under the
-    # old scalar dispatch_rev, B was compared to A's rev and every refuted
-    # became tree_moved. Per-root mapping compares B to B: a false claim
-    # about B is refuted.
+def test_writing_seat_that_wrote_can_still_be_refuted(tmp_path):
+    # End-to-end shape of the Critical half (b): real repo, real worktree,
+    # capture the way main must (run root before the seat runs; worktree
+    # after the seat finishes and has written), then a false text_at about
+    # the worktree must stay refuted -- not tree_moved with would_have_been.
+    import subprocess
+
+    main = tmp_path / "main"
+    main.mkdir()
+    _init_repo(main)
+    _commit_file(main, "f.py", "def a():\n    return 1\n", "init")
+    wt = tmp_path / "seat-implement-1"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", str(wt), "-b", "seat/implement-1"],
+        cwd=str(main), check=True, capture_output=True,
+    )
+
+    # Capture per-root revs the way fixed main does: run root BEFORE the seat.
+    verify.git_rev.cache_clear()
+    dispatch_revs = {os.path.abspath(str(main)): verify.git_rev(str(main))}
+
+    # The writing seat writes to its worktree and commits.
+    with open(wt / "f.py", "a", encoding="utf-8") as handle:
+        handle.write("\ndef b():\n    return 2\n")
+    subprocess.run(
+        ["git", "add", "f.py"], cwd=str(wt), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "commit", "-qm", "seat work"], cwd=str(wt), check=True,
+        capture_output=True,
+    )
+
+    # Worktree rev AFTER the seat finished -- interference window starts here.
+    verify.git_rev.cache_clear()
+    dispatch_revs[os.path.abspath(str(wt))] = verify.git_rev(str(wt))
+
+    rows = [_row("implement#0", [
+        a(type="text_at", path="f.py", line=1, text="def totally_wrong():")],
+        permission="write")]
+    out = verify.run_verification(
+        rows, lambda _s: str(wt), dispatch_revs, sandboxed=False)
+    v = out[("implement#0", 0)]
+    assert v.verdict == "refuted"
+    assert v.detail.get("would_have_been") is None
+
+
+def test_run_root_edited_between_capture_and_verify_is_tree_moved(tmp_path):
+    # The other half of the pair: run root must not change during a run.
+    # Capture before, edit mid-run, false claim must not be charged as refuted.
+    import subprocess
+
+    main = tmp_path / "main"
+    main.mkdir()
+    _init_repo(main)
+    _commit_file(main, "f.py", "def a():\n    return 1\n", "init")
+
+    verify.git_rev.cache_clear()
+    dispatch_revs = {os.path.abspath(str(main)): verify.git_rev(str(main))}
+
+    with open(main / "f.py", "a", encoding="utf-8") as handle:
+        handle.write("\n# an edit during the run\n")
+
+    rows = [_row("primary#0", [
+        a(type="text_at", path="f.py", line=1, text="def totally_wrong():")])]
+    out = verify.run_verification(
+        rows, lambda _s: str(main), dispatch_revs, sandboxed=False)
+    v = out[("primary#0", 0)]
+    assert v.verdict == "unverifiable:tree_moved"
+    assert v.detail.get("would_have_been") == "refuted"
+
+
+def test_per_root_mapping_compares_each_seat_to_its_own_root(tmp_path):
+    # Narrower property than the writing-seat-that-wrote case above: when
+    # roots differ, each seat is compared to its own root's rev, not another's.
+    # No write between capture and verify -- that path is covered elsewhere.
     a_root = tmp_path / "a"
     b_root = tmp_path / "b"
     a_root.mkdir()

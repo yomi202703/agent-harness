@@ -1776,11 +1776,136 @@ def test_main_inspection_seat_launcher_cwd_is_run_root(
     assert item[2] == os.path.abspath(str(tree))
 
 
-def test_main_dispatch_revs_is_per_root_mapping_captured_before_run(
+def _real_repo_with_worktree(tmp_path):
+    """Real git repo + `git worktree add` writing-seat tree. Returns (main, wt)."""
+    main = tmp_path / "main"
+    main.mkdir()
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"], cwd=str(main), check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.email", "t@example.com"], cwd=str(main),
+        check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "t"], cwd=str(main),
+        check=True, capture_output=True,
+    )
+    (main / "f.py").write_text("def a():\n    return 1\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "add", "f.py"], cwd=str(main), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "commit", "-qm", "init"], cwd=str(main), check=True,
+        capture_output=True,
+    )
+    wt = tmp_path / "seat-implement-1"
+    subprocess.run(
+        ["git", "worktree", "add", "-q", str(wt), "-b", "seat/implement-1"],
+        cwd=str(main), check=True, capture_output=True,
+    )
+    return main, wt
+
+
+def test_main_writing_seat_false_claim_is_refuted_after_it_wrote(
         tmp_path, monkeypatch):
-    """dispatch_revs maps each verification root; captured before run()."""
-    tree = _git_tree(tmp_path / "tree")
-    wt = _git_tree(tmp_path / "wt-implement")
+    """Writing seat that committed to its worktree can still be killed.
+
+    Pre-run capture of the worktree rev makes every writing-seat kill become
+    tree_moved (the seat's job is to change that tree). Capture must split:
+    run root before run(), worktree after run().
+    """
+    main, wt = _real_repo_with_worktree(tmp_path)
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "implement", "brief": "b", "cwd": str(wt)},
+    ]), encoding="utf-8")
+
+    false_finding = {
+        "claim": "a demonstrably FALSE claim about the seat's own tree",
+        "assertion": {
+            "type": "text_at", "path": "f.py", "line": 1,
+            "text": "def totally_wrong():",
+        },
+        "significance": "x", "evidence": "x", "confidence": 3, "kind": "x",
+    }
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        # The writing seat does what a writing seat does.
+        with open(wt / "f.py", "a", encoding="utf-8") as handle:
+            handle.write("\ndef b():\n    return 2\n")
+        subprocess.run(
+            ["git", "add", "f.py"], cwd=str(wt), check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-qm", "seat work"], cwd=str(wt), check=True,
+            capture_output=True,
+        )
+        return [_ok_row(
+            "implement#0", permission="write",
+            findings=[false_finding],
+        )]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
+        "--no-sandbox",
+    ])
+    assert code == 0
+    ledger = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    entry = ledger["verdicts"]["implement#0|0"]
+    assert entry["verdict"] == "refuted"
+    assert entry["detail"].get("would_have_been") is None
+
+
+def test_main_run_root_edited_mid_run_is_tree_moved(tmp_path, monkeypatch):
+    """Run root must still be protected: mid-run edit -> tree_moved, not refuted."""
+    main, _wt = _real_repo_with_worktree(tmp_path)
+    dest = tmp_path / "dest"
+    briefs = tmp_path / "briefs.json"
+    briefs.write_text(json.dumps([
+        {"seat": "refuter", "brief": "inspect"},
+    ]), encoding="utf-8")
+
+    false_finding = {
+        "claim": "false claim, but the tree moved under it",
+        "assertion": {
+            "type": "text_at", "path": "f.py", "line": 1,
+            "text": "def totally_wrong():",
+        },
+        "significance": "x", "evidence": "x", "confidence": 3, "kind": "x",
+    }
+
+    def fake_run(seat_briefs, dest_dir, runner_for=None):
+        # Interference on the run root while the seat was "running".
+        with open(main / "f.py", "a", encoding="utf-8") as handle:
+            handle.write("\n# an edit during the run\n")
+        return [_ok_row(
+            "refuter#0", runtime="opus",
+            findings=[false_finding],
+        )]
+
+    monkeypatch.setattr(dispatch, "run", fake_run)
+
+    code = dispatch.main([
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
+        "--no-sandbox",
+    ])
+    assert code == 0
+    ledger = json.loads((dest / "ledger.json").read_text(encoding="utf-8"))
+    entry = ledger["verdicts"]["refuter#0|0"]
+    assert entry["verdict"] == "unverifiable:tree_moved"
+    assert entry["detail"].get("would_have_been") == "refuted"
+
+
+def test_main_dispatch_revs_split_capture_run_root_before_worktree_after(
+        tmp_path, monkeypatch):
+    """Run root rev is pre-run; writing-seat worktree rev is post-run."""
+    main, wt = _real_repo_with_worktree(tmp_path)
     dest = tmp_path / "dest"
     briefs = tmp_path / "briefs.json"
     briefs.write_text(json.dumps([
@@ -1790,9 +1915,22 @@ def test_main_dispatch_revs_is_per_root_mapping_captured_before_run(
 
     order = []
     captured = {}
+    pre_run_wt_rev = {"value": None}
 
     def fake_run(seat_briefs, dest_dir, runner_for=None):
         order.append("run")
+        verify.git_rev.cache_clear()
+        pre_run_wt_rev["value"] = verify.git_rev(str(wt))
+        with open(wt / "f.py", "a", encoding="utf-8") as handle:
+            handle.write("\ndef b():\n    return 2\n")
+        subprocess.run(
+            ["git", "add", "f.py"], cwd=str(wt), check=True,
+            capture_output=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-qm", "seat work"], cwd=str(wt), check=True,
+            capture_output=True,
+        )
         return [
             _ok_row("implement#0", permission="write"),
             _ok_row("refuter#1", runtime="opus"),
@@ -1808,16 +1946,20 @@ def test_main_dispatch_revs_is_per_root_mapping_captured_before_run(
     monkeypatch.setattr(dispatch.verify, "run_verification", fake_verify)
 
     code = dispatch.main([
-        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(tree),
+        "--briefs", str(briefs), "--dest", str(dest), "--cwd", str(main),
     ])
     assert code == 0
-    assert order == ["run", "verify"]  # revs captured before run is harder
-    # to observe directly; the map must name both roots.
+    assert order == ["run", "verify"]
     revs = captured["dispatch_revs"]
     assert isinstance(revs, dict)
-    run_root = os.path.abspath(str(tree))
+    run_root = os.path.abspath(str(main))
     wt_root = os.path.abspath(str(wt))
     assert run_root in revs
     assert wt_root in revs
+    # Worktree rev must be the post-write one, not the pre-run one.
+    verify.git_rev.cache_clear()
+    post_wt = verify.git_rev(str(wt))
+    assert revs[wt_root] == post_wt
+    assert revs[wt_root] != pre_run_wt_rev["value"]
     assert captured["root_for"]("implement#0") == wt_root
     assert captured["root_for"]("refuter#1") == run_root
