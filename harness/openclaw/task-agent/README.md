@@ -141,6 +141,29 @@ instructed that it be read aloud before answering. It never fired, so
 was read" and "no warning exists" are different states, and only one of them
 was true.
 
+## Interim delivery, 2026-08-10
+
+Discord is the intended channel and its plugin does not load (see below). The
+owner chose to wait for a matching plugin rather than move the core, and to
+work on the CLI meanwhile.
+
+A CLI is a pull surface, and this agent's purpose dies if it only speaks when
+asked — the days you do not look are the days you miss something. So the
+interim path keeps the push:
+
+- `TASK_DELIVER=notify` (the default) writes the full nudge to
+  `~/.openclaw/workspace/task-agent/nudge/latest.md` and fires a macOS
+  notification through `osascript`.
+- The banner is only the knock. macOS truncates a long notification body, so
+  the items live in the file and the banner carries a count and the path.
+- `TASK_DELIVER=discord` is already written and unused. When a matching plugin
+  ships, flip the variable; nothing above the seam changes.
+
+The agent's reply text is read from `result.meta.finalAssistantVisibleText`
+and success from the top-level `status`, both read off a live run. An earlier
+draft assumed a `delivered` key. **There is no such key** — and a wrong key
+here would have made every morning look successful.
+
 ## Environment blocker, 2026-08-10
 
 The `discord` plugin is **disabled**, by the owner's decision, and must be
