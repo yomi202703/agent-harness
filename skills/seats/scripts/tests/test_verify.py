@@ -1233,3 +1233,26 @@ def test_cat_listed_flag_still_runs(tmp_path):
           expect_stream="stdout", expect_contains="line one"),
         str(tmp_path), seat_id="execute")
     assert v.verdict == "held"
+
+
+# --- Task 7 fix3: allow-listed program with no COMMAND_FLAGS entry ---------
+
+
+def test_allowlisted_program_without_command_flags_refuses_flags_and_keeps_tree(
+        tmp_path):
+    # An extended allow-list (python3) with no COMMAND_FLAGS entry must fail
+    # closed: flags are refused before run, and the tree listing is unchanged.
+    # Bare invocation with no flags remains permitted (zero flags, not banned).
+    write(tmp_path, "f.txt", "x\n")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    allow = ("python3",)
+    assert verify.command_permitted(["python3"], allow) is None
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["python3", "-c", "open('pwned','w').write('x')"],
+          expect_exit=0),
+        str(tmp_path), seat_id="execute", allowlist=allow)
+    after = sorted(p.name for p in tmp_path.iterdir())
+    assert v.verdict == "malformed:command_not_allowed"
+    assert after == before
+    assert not (tmp_path / "pwned").exists()

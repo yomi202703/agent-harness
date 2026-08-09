@@ -493,13 +493,15 @@ def command_permitted(argv, allowlist):
     # Name is the text before the first '=' so --max-count=1 matches
     # --max-count while --output=pwned does not slip past a bare --output
     # check that never existed. Operands (no leading '-') are left alone.
-    flags = COMMAND_FLAGS.get(program)
-    if flags is not None:
-        for part in argv[1:]:
-            if part.startswith("-"):
-                name = part.split("=", 1)[0]
-                if name not in flags:
-                    return "malformed:command_not_allowed"
+    # Missing table entry means zero permitted flags (fail closed), not "no
+    # policy". An extended allow-list still needs an explicit COMMAND_FLAGS
+    # entry before any flag may pass.
+    flags = COMMAND_FLAGS.get(program, frozenset())
+    for part in argv[1:]:
+        if part.startswith("-"):
+            name = part.split("=", 1)[0]
+            if name not in flags:
+                return "malformed:command_not_allowed"
     return None
 
 
