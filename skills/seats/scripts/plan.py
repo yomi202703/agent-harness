@@ -61,18 +61,29 @@ def is_git_repo(path="."):
 
 
 def _git_rev_parse(path, *rev_args):
-    """Run ``git -C path rev-parse …``; return stripped stdout or None."""
+    """Run ``git -C path rev-parse …``; return the path it printed, or None.
+
+    Read as bytes and decoded with ``os.fsdecode``. Text mode would turn on
+    universal newlines, rewriting a CR *inside* a path to LF, and ``.strip()``
+    would remove trailing whitespace that is part of the name. Both produce a
+    path that is not the one asked about, and when a directory by the mangled
+    name exists every later samefile question is answered about it -- the one
+    way this guard can fail open. Only the trailing newline git itself adds is
+    removed.
+    """
     try:
         proc = subprocess.run(
             ["git", "-C", path, "rev-parse", *rev_args],
-            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+    except (OSError, subprocess.SubprocessError):
         return None
     if proc.returncode != 0:
         return None
-    out = proc.stdout.strip()
-    return out or None
+    out = proc.stdout
+    if out.endswith(b"\n"):
+        out = out[:-1]
+    return os.fsdecode(out) if out else None
 
 
 def git_toplevel(path):

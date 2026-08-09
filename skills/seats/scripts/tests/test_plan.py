@@ -1308,6 +1308,15 @@ def test_writing_seat_cwd_nfd_submodule_dir_is_refused(tmp_path):
     git's pathspec may match via core.precomposeunicode and print the NFC
     index spelling; string equality against the NFD prefix then rejects the
     hit. Inode containment must still refuse.
+
+    When the skip below fires (prefix already NFC), this test's coverage of
+    the NFD hazard is exactly zero: every assertion after it — including the
+    only one that distinguishes inode containment from string containment —
+    never runs. That is intentional; removing the skip fails on a normalising
+    volume. The inode property is then single-pinned by the symlink test on
+    any normalising or case-sensitive filesystem (including Linux CI). The
+    skip is not only for a normalising filesystem: git's core.precomposeunicode
+    can also produce prefix == nfc on a non-normalising volume.
     """
     import unicodedata
     nfc = unicodedata.normalize("NFC", "がぞう")
@@ -1359,7 +1368,11 @@ def test_writing_seat_cwd_nfd_submodule_dir_is_refused(tmp_path):
     prefix = Path(rel).parts[0]
     assert unicodedata.normalize("NFD", prefix) == nfd
     if prefix == nfc:
-        pytest.skip("filesystem normalises path lookups to NFC")
+        pytest.skip(
+            "prefix already NFC (filesystem normalisation and/or "
+            "git core.precomposeunicode); NFD-hazard coverage is zero here — "
+            "inode containment is single-pinned by the symlink test"
+        )
     assert prefix != nfc  # string equality against index spelling would miss
     assert plan._cwd_guard_verdict(str(inner), root) == plan._GUARD_UNDER_REVIEW
     with pytest.raises(plan.PlanError) as exc:
@@ -1454,6 +1467,7 @@ def test_writing_seat_cwd_non_utf8_index_path_does_not_block_accept(tmp_path):
         check=True, capture_output=True, env=env,
     )
     assert plan._cwd_guard_verdict(str(nested), root) == plan._GUARD_ACCEPT
+    assert plan._index_gitlinks(root) is not None
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
         cwds=[str(nested)], run_root=root,
@@ -1466,13 +1480,14 @@ def test_index_gitlinks_preserves_cr_in_submodule_path(tmp_path):
 
     text=True universal newlines rewrite CR to LF, so the helper returns a
     path that does not exist and _gitlink_at_or_above is inert for the real
-    directory. Assert existence of the returned path and True for the real
-    gitlink; do not assert the guard verdict (git_toplevel fails elsewhere).
+    directory. Assert the CR path itself is among the returned links and that
+    _gitlink_at_or_above is True. git_toplevel now returns the cwd's own
+    toplevel (bytes + no .strip()), so the guard verdict is also assertable:
+    under_review for a writing seat at the CR gitlink.
     """
     import os
     env = _git_identity_env()
     root = _repo_with_file(tmp_path, "main")
-    lib = _repo_with_file(tmp_path, "lib")
     sm_name = "sm\rod"
     sm_path = Path(root) / sm_name
     sm_path.mkdir()
@@ -1503,8 +1518,153 @@ def test_index_gitlinks_preserves_cr_in_submodule_path(tmp_path):
     )
     links = plan._index_gitlinks(root)
     assert links is not None
-    assert any(os.path.exists(p) for p in links), links
+    assert any(os.path.samefile(p, sm_path) for p in links if os.path.exists(p)), links
     assert plan._gitlink_at_or_above(root, str(sm_path)) is True
+    assert plan.git_toplevel(str(sm_path)) == os.path.realpath(str(sm_path))
+    assert plan._cwd_guard_verdict(str(sm_path), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(sm_path)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+
+
+def test_writing_seat_cwd_trailing_space_gitlink_not_sibling(tmp_path):
+    """Trailing space in cwd must not resolve git_toplevel to a stripped sibling.
+
+    .strip() on rev-parse stdout drops a trailing space from the path component.
+    When a sibling repo exists under the stripped name, the guard answers about
+    that sibling and returns accept — fail-open. Bytes + only trailing newline
+    removed keeps the cwd's own toplevel.
+    """
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    smod_space = Path(root) / "smod "
+    smod_space.mkdir()
+    (smod_space / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(smod_space), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(smod_space), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(smod_space), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(smod_space), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    # Index entry path is bytes with a trailing space before NUL.
+    index_info = b"160000 " + sha + b" 0\tsmod \0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    # Precondition pin: without the stripped-name sibling, broken code would
+    # git_failed (mangled path does not resolve); fix yields under_review.
+    assert plan.git_toplevel(str(smod_space)) == os.path.realpath(str(smod_space))
+    assert plan._cwd_guard_verdict(str(smod_space), root) == plan._GUARD_UNDER_REVIEW
+
+    sibling = Path(root) / "smod"
+    sibling.mkdir()
+    (sibling / "b.txt").write_text("b\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(sibling), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(sibling), "-c", "core.hooksPath=/dev/null",
+         "add", "b.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(sibling), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "b"],
+        check=True, capture_output=True, env=env,
+    )
+    cwd_top = plan.git_toplevel(str(smod_space))
+    assert cwd_top == os.path.realpath(str(smod_space))
+    assert cwd_top != os.path.realpath(str(sibling))
+    assert plan._cwd_guard_verdict(str(smod_space), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(smod_space)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
+
+
+def test_writing_seat_cwd_cr_in_name_gitlink_not_sibling(tmp_path):
+    """CR in cwd must not resolve git_toplevel to an LF sibling via text mode.
+
+    text=True universal newlines rewrite CR inside the path to LF. When a
+    sibling repo exists under the LF spelling, the guard answers about that
+    sibling and returns accept — fail-open. Bytes decode keeps the CR path.
+    """
+    import os
+    env = _git_identity_env()
+    root = _repo_with_file(tmp_path, "main")
+    sm_cr = Path(root) / "sm\rod"
+    sm_cr.mkdir()
+    (sm_cr / "a.txt").write_text("a\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(sm_cr), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_cr), "-c", "core.hooksPath=/dev/null",
+         "add", "a.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_cr), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "a"],
+        check=True, capture_output=True, env=env,
+    )
+    sha = subprocess.run(
+        ["git", "-C", str(sm_cr), "rev-parse", "HEAD"],
+        capture_output=True, check=True, env=env,
+    ).stdout.strip()
+    index_info = b"160000 " + sha + b" 0\tsm\rod\0"
+    subprocess.run(
+        ["git", "-C", root, "update-index", "-z", "--index-info"],
+        input=index_info, capture_output=True, check=True, env=env,
+    )
+    # Precondition pin: sibling absent — under_review under the fix.
+    assert plan.git_toplevel(str(sm_cr)) == os.path.realpath(str(sm_cr))
+    assert plan._cwd_guard_verdict(str(sm_cr), root) == plan._GUARD_UNDER_REVIEW
+
+    sm_lf = Path(root) / "sm\nod"
+    sm_lf.mkdir()
+    (sm_lf / "b.txt").write_text("b\n", encoding="utf-8")
+    subprocess.run(
+        ["git", "init"], cwd=str(sm_lf), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_lf), "-c", "core.hooksPath=/dev/null",
+         "add", "b.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", str(sm_lf), "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "b"],
+        check=True, capture_output=True, env=env,
+    )
+    cwd_top = plan.git_toplevel(str(sm_cr))
+    assert cwd_top == os.path.realpath(str(sm_cr))
+    assert cwd_top != os.path.realpath(str(sm_lf))
+    assert plan._cwd_guard_verdict(str(sm_cr), root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(sm_cr)], run_root=root,
+        )
+    assert "cut a worktree" in str(exc.value)
 
 
 def test_writing_seat_cwd_gitlink_via_symlink_is_refused(tmp_path):
