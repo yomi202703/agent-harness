@@ -1882,3 +1882,131 @@ def test_same_dirty_delta_different_commit_is_tree_moved_via_run_verification(
     v = out[("refuter", 0)]
     assert v.verdict == "unverifiable:tree_moved"
     assert v.detail.get("would_have_been") == "refuted"
+
+
+# --- Task 8 fix round 5: pin call-site base_seat_id, wall clocks, charge ---
+
+
+def test_command_result_on_instance_suffixed_execute_uses_base_seat_id(
+        tmp_path):
+    # The only call site of base_seat_id is the command path. Rows in real
+    # runs carry instance ids (`execute#0`); without stripping the suffix,
+    # every command_result is refused as command_not_permitted_for_seat.
+    # Negative half: a genuinely non-command seat keeps that refusal.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    cmd = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    rows = [
+        _row("execute#0", [dict(cmd)]),
+        _row("refuter#0", [dict(cmd)]),
+    ]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert out[("execute#0", 0)].verdict == "held"
+    assert out[("refuter#0", 0)].verdict == (
+        "malformed:command_not_permitted_for_seat")
+
+
+def test_per_seat_wall_clock_budget_drops_later_findings_only(
+        tmp_path, monkeypatch):
+    # PER_SEAT_S is a per-seat wall clock. Once exhausted mid-seat, later
+    # findings of that seat are unverifiable:budget_exceeded with ms None,
+    # but the next seat still gets real verdicts. A test that only checked
+    # the exhausted seat would pass against a run-wide clock.
+    clock = {"t": 0.0}
+    monkeypatch.setattr(verify.time, "monotonic", lambda: clock["t"])
+    # Keep the run budget from binding while we exhaust one seat.
+    monkeypatch.setattr(verify, "PER_RUN_S", 10 ** 9)
+
+    real = verify.verify_one
+
+    def advancing(assertion, root, allowlist=None, seat_id=None,
+                  sandboxed=True):
+        result = real(
+            assertion, root, allowlist=allowlist, seat_id=seat_id,
+            sandboxed=sandboxed)
+        clock["t"] += verify.PER_SEAT_S + 1
+        return result
+
+    monkeypatch.setattr(verify, "verify_one", advancing)
+
+    write(tmp_path, "f.py", "the needle line\n")
+    held = a(type="text_at", path="f.py", line=1, text="the needle line")
+    rows = [
+        _row("refuter", [held, held, held]),
+        _row("citation", [held]),
+    ]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert out[("refuter", 0)].verdict == "held"
+    assert out[("refuter", 1)].verdict == "unverifiable:budget_exceeded"
+    assert out[("refuter", 1)].ms is None
+    assert out[("refuter", 2)].verdict == "unverifiable:budget_exceeded"
+    assert out[("refuter", 2)].ms is None
+    assert out[("citation", 0)].verdict == "held"
+
+
+def test_per_run_wall_clock_budget_drops_every_later_assertion(
+        tmp_path, monkeypatch):
+    # PER_RUN_S is a whole-run wall clock. Once spent, every later assertion
+    # in every later seat is unverifiable:budget_exceeded with ms None.
+    clock = {"t": 0.0}
+    monkeypatch.setattr(verify.time, "monotonic", lambda: clock["t"])
+    # Keep the per-seat budget from binding while we exhaust the run.
+    monkeypatch.setattr(verify, "PER_SEAT_S", 10 ** 9)
+
+    real = verify.verify_one
+
+    def advancing(assertion, root, allowlist=None, seat_id=None,
+                  sandboxed=True):
+        result = real(
+            assertion, root, allowlist=allowlist, seat_id=seat_id,
+            sandboxed=sandboxed)
+        clock["t"] += verify.PER_RUN_S + 1
+        return result
+
+    monkeypatch.setattr(verify, "verify_one", advancing)
+
+    write(tmp_path, "f.py", "the needle line\n")
+    held = a(type="text_at", path="f.py", line=1, text="the needle line")
+    rows = [
+        _row("refuter", [held, held]),
+        _row("citation", [held, held]),
+    ]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert out[("refuter", 0)].verdict == "held"
+    assert out[("refuter", 1)].verdict == "unverifiable:budget_exceeded"
+    assert out[("refuter", 1)].ms is None
+    assert out[("citation", 0)].verdict == "unverifiable:budget_exceeded"
+    assert out[("citation", 0)].ms is None
+    assert out[("citation", 1)].verdict == "unverifiable:budget_exceeded"
+    assert out[("citation", 1)].ms is None
+
+
+def test_verifier_error_on_command_result_spends_the_command_budget(
+        tmp_path, monkeypatch):
+    # unverifiable:verifier_error is deliberately not in _COMMAND_NOT_SPENT:
+    # a crash may have happened after subprocess.run started, so the command
+    # is charged. MAX_COMMANDS_PER_RUN crashes, then one real command: the
+    # real one must come back unverifiable:budget_exceeded. Adding
+    # verifier_error to the not-spent set would let the real command hold.
+    write(tmp_path, "hello.txt", "the expected content\n")
+    one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
+    n = verify.MAX_COMMANDS_PER_RUN
+    rows = [_row("execute", [dict(one) for _ in range(n + 1)])]
+
+    real_verify_one = verify.verify_one
+    remaining_crashes = {"n": n}
+
+    def flaky(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
+        if remaining_crashes["n"] > 0:
+            remaining_crashes["n"] -= 1
+            raise RuntimeError("command handler crashed")
+        return real_verify_one(
+            assertion, root, allowlist=allowlist, seat_id=seat_id,
+            sandboxed=sandboxed)
+
+    monkeypatch.setattr(verify, "verify_one", flaky)
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    for i in range(n):
+        assert out[("execute", i)].verdict == "unverifiable:verifier_error"
+    overflow = out[("execute", n)]
+    assert overflow.verdict == "unverifiable:budget_exceeded"
+    assert overflow.ms is None
