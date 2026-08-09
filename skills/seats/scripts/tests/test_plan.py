@@ -441,7 +441,25 @@ def _tracked_subdir_with_ignored(root):
 
 
 def _case_variant(path):
-    """Return a case-swapped spelling of path that still exists on disk."""
+    """Return a case-swapped spelling of path that still exists on disk.
+
+    Skips when the filesystem is case-sensitive: a case-only variant is
+    not the same inode there, so the fixture cannot exercise the path.
+    """
+    # Probe: create a temp dir and check whether the swapped spelling resolves.
+    probe_parent = Path(path).resolve().parent
+    probe = probe_parent / "_CaseProbe_Seats_"
+    try:
+        probe.mkdir(exist_ok=True)
+        alt_probe = probe_parent / "_cASEpROBE_sEATS_"
+        case_insensitive = alt_probe.exists() and probe.samefile(alt_probe)
+    finally:
+        try:
+            probe.rmdir()
+        except OSError:
+            pass
+    if not case_insensitive:
+        pytest.skip("filesystem is case-sensitive; case-variant path N/A")
     alt = "".join(c.swapcase() if c.isalpha() else c for c in path)
     assert Path(alt).exists(), f"case variant missing: {alt}"
     assert Path(path).samefile(alt)
@@ -749,6 +767,8 @@ def test_cwd_guard_git_failed_message_names_git(tmp_path, monkeypatch):
     assert "implement" in msg
     assert "git failed" in msg
     assert "cut a worktree" not in msg
+    # Finding 3: git-failed text must not share the under-review phrase.
+    assert "tree under review" not in msg
 
 
 def test_cwd_guard_fails_closed_on_unresolvable(tmp_path, monkeypatch):
@@ -801,3 +821,180 @@ def test_dispatch_git_failure_on_run_root_names_git(monkeypatch, capsys, tmp_pat
     assert code == 1
     assert "git failed" in err
     assert "Writing seats may only be chosen in a git repo" not in err
+
+
+def test_writing_seat_cwd_case_variant_submodule_is_refused(tmp_path):
+    """Case-variant spelling of a submodule cwd is under_review (finding 1/4).
+
+    Rule step 4 must use toplevel(cwd), never the raw cwd string, so
+    git's case-sensitive index still sees the tracked gitlink.
+    """
+    root = _git_worktree(tmp_path, "main")
+    lib = _git_worktree(tmp_path, "lib")
+    env = _git_identity_env()
+    for path, msg in ((lib, "lib"), (root, "main")):
+        (Path(path) / "f.txt").write_text("x\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", path, "-c", "core.hooksPath=/dev/null",
+             "add", "f.txt"],
+            check=True, capture_output=True, env=env,
+        )
+        subprocess.run(
+            ["git", "-C", path, "-c", "core.hooksPath=/dev/null",
+             "commit", "-m", msg],
+            check=True, capture_output=True, env=env,
+        )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "-c", "protocol.file.allow=always",
+         "submodule", "add", lib, "smod"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "add smod"],
+        check=True, capture_output=True, env=env,
+    )
+    smod = str(Path(root) / "smod")
+    alt = _case_variant(smod)
+    # Canonical toplevel matches despite operator spelling.
+    assert plan.git_toplevel(alt) == plan.git_toplevel(smod)
+    assert plan._cwd_guard_verdict(alt, root) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[alt], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_cwd_inside_submodule_is_refused(tmp_path):
+    """R/smod/deep resolves to submodule toplevel and is refused."""
+    root = _git_worktree(tmp_path, "main")
+    lib = _git_worktree(tmp_path, "lib")
+    env = _git_identity_env()
+    for path, msg in ((lib, "lib"), (root, "main")):
+        (Path(path) / "f.txt").write_text("x\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", path, "-c", "core.hooksPath=/dev/null",
+             "add", "f.txt"],
+            check=True, capture_output=True, env=env,
+        )
+        subprocess.run(
+            ["git", "-C", path, "-c", "core.hooksPath=/dev/null",
+             "commit", "-m", msg],
+            check=True, capture_output=True, env=env,
+        )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "-c", "protocol.file.allow=always",
+         "submodule", "add", lib, "smod"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "add smod"],
+        check=True, capture_output=True, env=env,
+    )
+    deep = Path(root) / "smod" / "deep"
+    deep.mkdir()
+    assert plan._cwd_guard_verdict(str(deep), root) == plan._GUARD_UNDER_REVIEW
+
+
+def test_writing_seat_main_tree_when_run_root_is_linked_worktree_refused(tmp_path):
+    """cwd=R (main), run_root=R/wt -> under_review (finding 2).
+
+    The main tree encloses the linked worktree run root.
+    """
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wt = _linked_worktree(root, "wt", "seat-enclose")
+    assert plan._cwd_guard_verdict(root, wt) == plan._GUARD_UNDER_REVIEW
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[root], run_root=wt,
+        )
+    msg = str(exc.value)
+    assert "cut a worktree" in msg
+    assert "git failed" not in msg
+
+
+def test_writing_seat_case_variant_main_when_run_root_is_worktree_refused(tmp_path):
+    """cwd=r case-varied main, run_root=R/wt -> under_review."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    wt = _linked_worktree(root, "wt", "seat-enclose-case")
+    alt = _case_variant(root)
+    assert plan._cwd_guard_verdict(alt, wt) == plan._GUARD_UNDER_REVIEW
+
+
+def test_writing_seat_core_worktree_foreign_repo_refused(tmp_path):
+    """Separate repo with core.worktree=run_root is under_review (finding 5).
+
+    Same working tree, two git dirs: step 2 samefile(Cc, T).
+    """
+    root = _git_worktree(tmp_path, "root")
+    _commit_empty(root)
+    (Path(root) / "tracked.txt").write_text("t\n", encoding="utf-8")
+    env = _git_identity_env()
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "add", "tracked.txt"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "-c", "core.hooksPath=/dev/null",
+         "commit", "-m", "t"],
+        check=True, capture_output=True, env=env,
+    )
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    # Bare-ish: init repo whose work tree is the run root.
+    subprocess.run(
+        ["git", "init", "--bare", str(fake / "gitdir")],
+        check=True, capture_output=True,
+    )
+    # Non-bare repo with core.worktree pointing at root.
+    fake_repo = fake / "repo"
+    fake_repo.mkdir()
+    subprocess.run(
+        ["git", "init"], cwd=str(fake_repo), check=True, capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(fake_repo), "config", "core.worktree", root],
+        check=True, capture_output=True,
+    )
+    # Ensure git sees the shared worktree.
+    top_fake = plan.git_toplevel(str(fake_repo))
+    top_root = plan.git_toplevel(root)
+    # If this host's git cannot resolve core.worktree from fake_repo, skip.
+    if top_fake is None or top_root is None:
+        pytest.skip("git did not resolve core.worktree toplevel")
+    try:
+        same = Path(top_fake).samefile(top_root)
+    except OSError:
+        same = False
+    if not same:
+        pytest.skip(f"core.worktree layout not sharing toplevel: {top_fake!r} vs {top_root!r}")
+    assert plan._cwd_guard_verdict(str(fake_repo), root) == plan._GUARD_UNDER_REVIEW
+
+
+def test_path_resolves_missing_and_nul():
+    """_path_resolves fails closed on missing paths and NUL (finding 6)."""
+    assert plan._path_resolves("/no/such/path/at/all") is False
+    assert plan._path_resolves("bad\x00path") is False
+    # Existing path still true.
+    assert plan._path_resolves(".") is True
+
+
+def test_git_common_dir_absolute_without_path_format(tmp_path):
+    """git_common_dir returns an absolute path without --path-format (finding 7)."""
+    root = _git_worktree(tmp_path, "main")
+    common = plan.git_common_dir(root)
+    assert common is not None
+    assert Path(common).is_absolute()
+    # Must be the repo's .git (or its realpath).
+    assert Path(common).samefile(Path(root) / ".git")

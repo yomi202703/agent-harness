@@ -107,12 +107,16 @@ def git_common_dir(path):
 
     Administrative area (objects, worktree metadata). A writing-seat cwd
     must never sit inside it.
+
+    Derives an absolute path without ``--path-format`` (Git 2.31+), so an
+    older git still yields a usable common dir: a relative answer is joined
+    to ``path`` before realpath.
     """
-    common = _git_rev_parse(
-        path, "--path-format=absolute", "--git-common-dir",
-    )
+    common = _git_rev_parse(path, "--git-common-dir")
     if common is None:
         return None
+    if not os.path.isabs(common):
+        common = os.path.join(path, common)
     try:
         return os.path.realpath(common)
     except OSError:
@@ -148,11 +152,15 @@ def _rel_under(inner, outer):
 
 
 def _path_resolves(path):
-    """True if path can be realpath'd; False if not."""
+    """True if path names an existing filesystem object; False if not.
+
+    Uses ``os.stat`` so a missing path fails closed. Catches ``ValueError``
+    (NUL in path) alongside ``OSError``.
+    """
     try:
-        os.path.realpath(path)
+        os.stat(path)
         return True
-    except OSError:
+    except (OSError, ValueError):
         return False
 
 
@@ -165,6 +173,9 @@ def _tracked_in_superproject(worktree_root, path):
 
     Relative path is computed with ``_rel_under`` (samefile walk) so a
     case-only spelling difference cannot make a real child look external.
+    Callers must pass a git-canonical path (e.g. ``toplevel(cwd)``), never
+    a raw operator spelling, when the index lookup must match a case-
+    sensitive git index.
     """
     if not _path_resolves(path) or not _path_resolves(worktree_root):
         return None
@@ -193,14 +204,17 @@ _GUARD_GIT_FAILED = "git_failed"
 def _cwd_guard_verdict(cwd, run_root):
     """Classify cwd relative to the tree under review.
 
-    Anchored on the worktree (per-worktree absolute-git-dir), not the run
-    root directory. Writes anywhere in the same worktree move git_rev.
+    Let GDc = absolute-git-dir(cwd), GDr = absolute-git-dir(run_root),
+    T = toplevel(run_root), Cc = toplevel(cwd),
+    COMMON = git-common-dir(run_root). Any of these None -> git_failed.
 
-    1. absolute-git-dir(cwd) same as absolute-git-dir(R) -> under_review.
-    2. cwd inside R's git-common-dir -> under_review.
-    3. cwd under R's worktree toplevel and tracked there -> under_review.
-    4. Otherwise -> accept.
-    5. Any git failure or unresolvable path -> git_failed.
+    1. samefile(GDc, GDr) -> under_review (one worktree: one index, one status)
+    2. samefile(Cc, T) -> under_review (one working tree, two git dirs)
+    3. cwd inside COMMON -> under_review (administrative area)
+    4. Cc under T -> nested worktree or submodule; refuse if T tracks it
+       (relative path from Cc, never the raw cwd string)
+    5. T under Cc -> under_review (cwd encloses the run root)
+    6. Otherwise -> accept
     """
     if not _path_resolves(cwd) or not _path_resolves(run_root):
         return _GUARD_GIT_FAILED
@@ -216,6 +230,17 @@ def _cwd_guard_verdict(cwd, run_root):
     if same_git:
         return _GUARD_UNDER_REVIEW
 
+    top = git_toplevel(run_root)
+    cwd_top = git_toplevel(cwd)
+    if top is None or cwd_top is None:
+        return _GUARD_GIT_FAILED
+    try:
+        same_top = os.path.samefile(cwd_top, top)
+    except OSError:
+        return _GUARD_GIT_FAILED
+    if same_top:
+        return _GUARD_UNDER_REVIEW
+
     common = git_common_dir(run_root)
     if common is None:
         return _GUARD_GIT_FAILED
@@ -224,16 +249,20 @@ def _cwd_guard_verdict(cwd, run_root):
     if _rel_under(cwd, common) is not None:
         return _GUARD_UNDER_REVIEW
 
-    top = git_toplevel(run_root)
-    if top is None:
-        return _GUARD_GIT_FAILED
-    rel = _rel_under(cwd, top)
+    # Nested worktree or submodule: Cc under T.
+    rel = _rel_under(cwd_top, top)
     if rel is not None and rel != ".":
-        tracked = _tracked_in_superproject(top, cwd)
+        tracked = _tracked_in_superproject(top, cwd_top)
         if tracked is None:
             return _GUARD_GIT_FAILED
         if tracked:
             return _GUARD_UNDER_REVIEW
+        return _GUARD_ACCEPT
+
+    # Cwd encloses the run root: T properly under Cc (equality is step 2).
+    rel_encl = _rel_under(top, cwd_top)
+    if rel_encl is not None and rel_encl != ".":
+        return _GUARD_UNDER_REVIEW
 
     return _GUARD_ACCEPT
 
@@ -256,11 +285,12 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     must not carry one.
 
     run_root is the tree under review (dispatch --cwd). A writing seat whose
-    cwd shares the run root's worktree (same absolute-git-dir), sits inside
-    the repository common dir, or is a tracked path under the worktree
-    toplevel, is refused. A separate linked worktree is accepted.
-    Unresolvable paths and git failures are refused with an explicit
-    git-failed message: the guard fails closed.
+    cwd shares the run root's worktree (same absolute-git-dir or same
+    toplevel), sits inside the repository common dir, is a tracked nested
+    path under the worktree toplevel, or encloses the run root, is refused.
+    A separate linked worktree is accepted. Unresolvable paths and git
+    failures are refused with an explicit git-failed message: the guard
+    fails closed.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -383,7 +413,7 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
                 if verdict == _GUARD_GIT_FAILED:
                     errors.append(
                         f"seat {seat.id!r}: git failed while checking cwd "
-                        f"{cwd!r} against the tree under review; refusing"
+                        f"{cwd!r} against the run root; refusing"
                     )
                     continue
             # Two writing seats sharing one cwd is not a bake-off.
