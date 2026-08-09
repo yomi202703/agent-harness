@@ -13,6 +13,55 @@ conversation and supplies what a general design conversation does not know
 about agents: which questions to ask, what the runtimes currently do, and what
 counts as a form.
 
+## Before anything: find out where it already lives
+
+Run this before the slots and before the dictionary. Everything below
+elaborates a frame; nothing below attacks one. A wrong frame gets elaborated
+precisely — the task-agent spec was written end to end and the search
+afterwards invalidated six of its decisions.
+
+Two stages, one hop.
+
+**Route.** Ask X where the topic lives, not what was posted about it.
+
+```
+grok -p "Use X to answer a routing question, not a content question.
+Topic: <topic>. Which specific venues, marketplaces, registries or communities
+do the people who actually DO this congregate in? Name at most 3, each as:
+venue | why you believe it (what you saw on X) | URL. Include non-English
+venues if that is where the activity is. If X does not show you enough,
+reply exactly: UNKNOWN" -m grok-4.5 --effort low
+```
+
+**Then go there.** Stage 2's sources are whatever stage 1 named — derived, not
+fixed. ClawHub (`openclaw skills search`) and GitHub (authenticated `gh`) are
+stage-2 answers that happen to be pre-known for this machine's usual domain,
+not the list to start from. Do not route onward from a venue to another venue.
+
+Three rules keep the answer honest.
+
+- **Reach every venue by a route that does not pass through the router.** A
+  venue list reads as authoritative and cannot be falsified by reading it
+  harder. Fetch the site; query the registry.
+- **Check X citations.** `x.com` refuses a direct fetch with HTTP 402;
+  `curl -sSL "https://publish.twitter.com/oembed?url=<status URL>"` returns
+  author, text and date unauthenticated. Unconfirmed posts ground nothing —
+  a web search once returned `github.com/openclaw/skills`, a 404 by two routes.
+- **`UNKNOWN` stays cheap to say.** X over-represents what is discussed on X,
+  so the failure is a confident wrong venue, not an empty answer. An
+  unreachable venue is reported as unreachable, and a source that never ran is
+  listed as not run — grok's balance is a weekly quota reset Saturday, so a
+  mid-week 402 is expected (`d-ah-20260810-005`) and makes stage 1 a hole
+  rather than a shorter source list.
+
+Hand back a source table and a one-line-per-decision list of what this changed.
+A run that changes nothing says so and is a success; inventing a finding to
+justify the step is how this becomes noise. The recency window is an argument
+with a default of about two months, never a constant.
+
+This is the outward half. `Reading the existing surface` below is the inward
+half, and neither substitutes for the other.
+
 ## Before proposing a form
 
 Read `reference/INDEX.md`, then the entries it points at. Do not propose a form
