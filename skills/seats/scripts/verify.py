@@ -218,8 +218,149 @@ def _verify_text_at(assertion, root):
     return "refuted", {"reason": "text not on line", "actual": actual}
 
 
+SYMBOL_MIN = 3
+RELATIONS = {
+    "==": lambda got, want: got == want,
+    "!=": lambda got, want: got != want,
+    "<": lambda got, want: got < want,
+    "<=": lambda got, want: got <= want,
+    ">": lambda got, want: got > want,
+    ">=": lambda got, want: got >= want,
+}
+COUNT_FLAG = {
+    "matches": "--count-matches",
+    "matching_lines": "--count",
+    "matching_files": "--files-with-matches",
+}
+DEFAULT_UNIT = "matching_lines"
+
+
+def rg_argv(pattern, scope, word, unit):
+    """Build the one rg invocation this module is allowed to make.
+
+    Every flag here is load-bearing and none of them is a preference:
+
+      --no-config       RIPGREP_CONFIG_PATH could otherwise rewrite the search
+      --no-require-git  a scratch tree that is not a repo must search the same
+      --no-ignore       .gitignore must not decide whether a fact is true
+      --hidden          nor must a leading dot
+      --no-binary       explicit rather than relying on the default
+      --glob !.git/     object files are not source and would inflate counts
+      --fixed-strings   the seat's string is a string; regex is refused (2.2)
+
+    Without them the same assertion at the same rev returns held on one
+    machine and refuted on another, and the verifier stops being a function.
+    Measured difference: scripts/probe_v2.py probe b.
+    """
+    argv = [
+        "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
+        "--no-binary", "--glob", "!.git/", "--fixed-strings",
+    ]
+    if word:
+        argv.append("--word-regexp")
+    argv.append(COUNT_FLAG[unit])
+    argv.extend(["--", pattern, scope])
+    return argv
+
+
+def _run_rg(pattern, scope_abs, word, unit, timeout=PER_ASSERTION_S):
+    """Return (exit_code, total_count) or (None, error string)."""
+    try:
+        proc = subprocess.run(
+            rg_argv(pattern, scope_abs, word, unit),
+            capture_output=True, text=True, timeout=timeout, env=FIXED_ENV,
+        )
+    except subprocess.TimeoutExpired:
+        return None, "search_timeout"
+    except OSError as exc:
+        return None, f"search_error: {exc}"
+    if proc.returncode >= 2:
+        return None, f"search_error: {(proc.stderr or '').strip()[:200]}"
+    total = 0
+    for line in (proc.stdout or "").splitlines():
+        if unit == "matching_files":
+            total += 1
+            continue
+        # `path:count` for a directory scope, bare `count` for a single file.
+        _, _, tail = line.rpartition(":")
+        try:
+            total += int(tail.strip())
+        except ValueError:
+            continue
+    return proc.returncode, total
+
+
+def _scope_ok(assertion, root, key):
+    """Resolve a scope/path field, or return the verdict that refuses it."""
+    value = assertion.get(key)
+    if value is None or not isinstance(value, str) or not value:
+        return None, ("malformed:missing_field_for_type", {})
+    target = resolve_in_root(root, value)
+    if target is None:
+        return None, ("unverifiable:out_of_scope", {key: value})
+    if os.path.isdir(target):
+        count = 0
+        for _dirpath, _dirnames, filenames in os.walk(target):
+            count += len(filenames)
+            if count > MAX_SCOPE_FILES:
+                return None, ("unverifiable:scope_too_large", {"files": count})
+    return target, None
+
+
+def _verify_symbol(assertion, root):
+    symbol = assertion.get("symbol")
+    if not isinstance(symbol, str) or not symbol:
+        return "malformed:missing_field_for_type", {}
+    if len(symbol) < SYMBOL_MIN:
+        return "malformed:symbol_too_short", {"symbol": symbol}
+    target, refusal = _scope_ok(assertion, root, "scope")
+    if refusal is not None:
+        return refusal
+    word = assertion.get("match") != "literal"
+    code, result = _run_rg(symbol, target, word, "matches")
+    if code is None:
+        return f"unverifiable:{result}", {}
+    present = code == 0
+    want_present = assertion["type"] == "symbol_present"
+    detail = {"match_count": result, "symbol": symbol}
+    return ("held" if present == want_present else "refuted"), detail
+
+
+def _verify_count_relation(assertion, root):
+    pattern = assertion.get("pattern")
+    if not isinstance(pattern, str) or not pattern:
+        return "malformed:missing_field_for_type", {}
+    relation = assertion.get("relation")
+    if relation not in RELATIONS:
+        return "malformed:bad_relation", {"relation": relation}
+    value = assertion.get("value")
+    if isinstance(value, bool) or not isinstance(value, int):
+        return "malformed:missing_field_for_type", {}
+    unit = assertion.get("unit") or DEFAULT_UNIT
+    if unit not in COUNT_FLAG:
+        return "malformed:bad_unit", {"unit": unit}
+    target, refusal = _scope_ok(assertion, root, "scope")
+    if refusal is not None:
+        return refusal
+    word = assertion.get("match") != "literal"
+    code, result = _run_rg(pattern, target, word, unit)
+    if code is None:
+        return f"unverifiable:{result}", {}
+    # exit 1 is "no match", which is the count 0 -- a real answer, not an
+    # error. A seat asserting "this appears zero times" is doing exactly the
+    # job, and folding that into unverifiable would delete the useful half of
+    # count_relation.
+    count = 0 if code == 1 else result
+    detail = {"count": count, "relation": relation, "value": value,
+              "unit": unit}
+    return ("held" if RELATIONS[relation](count, value) else "refuted"), detail
+
+
 _HANDLERS = {
     "text_at": _verify_text_at,
+    "symbol_present": _verify_symbol,
+    "symbol_absent": _verify_symbol,
+    "count_relation": _verify_count_relation,
 }
 
 

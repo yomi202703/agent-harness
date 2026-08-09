@@ -276,3 +276,177 @@ def test_line_zero_is_bad_line_range(tmp_path):
         str(tmp_path))
     assert v.verdict == "malformed:bad_line_range"
     assert v.detail["line"] == 0
+
+
+# --- Task 6: rg-backed types ------------------------------------------------
+
+
+def test_rg_argv_is_the_pinned_invocation():
+    argv = verify.rg_argv("NEEDLE", "/abs/scope", word=True, unit="matches")
+    assert argv[0] == "rg"
+    for flag in ("--no-config", "--no-require-git", "--no-ignore", "--hidden",
+                 "--no-binary", "--fixed-strings", "--word-regexp"):
+        assert flag in argv, flag
+    assert "--glob" in argv and "!.git/" in argv
+    assert "--count-matches" in argv
+    # The pattern must sit after the -- separator so a pattern that starts
+    # with a dash is a pattern, not a flag.
+    sep = argv.index("--")
+    assert argv[sep + 1] == "NEEDLE"
+    assert argv[sep + 2] == "/abs/scope"
+
+
+def test_rg_argv_count_flag_follows_the_unit():
+    for unit, flag in (("matches", "--count-matches"),
+                       ("matching_lines", "--count"),
+                       ("matching_files", "--files-with-matches")):
+        assert flag in verify.rg_argv("p", "/s", word=False, unit=unit)
+
+
+def test_rg_argv_omits_word_regexp_for_literal_match():
+    assert "--word-regexp" not in verify.rg_argv(
+        "p", "/s", word=False, unit="matches")
+
+
+def test_symbol_present_held(tmp_path):
+    write(tmp_path, "a.py", "value = compute_total()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 1
+
+
+def test_symbol_present_refuted_when_absent(tmp_path):
+    write(tmp_path, "a.py", "value = 1\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+
+
+def test_symbol_absent_is_the_mirror(tmp_path):
+    write(tmp_path, "a.py", "value = 1\n")
+    held = verify.verify_one(
+        a(type="symbol_absent", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert held.verdict == "held"
+    write(tmp_path, "b.py", "compute_total()\n")
+    refuted = verify.verify_one(
+        a(type="symbol_absent", scope=".", symbol="compute_total"),
+        str(tmp_path))
+    assert refuted.verdict == "refuted"
+
+
+def test_symbol_word_match_does_not_match_a_substring(tmp_path):
+    write(tmp_path, "a.py", "compute_total_v2()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total",
+          match="word"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+
+
+def test_symbol_literal_match_does_match_a_substring(tmp_path):
+    write(tmp_path, "a.py", "compute_total_v2()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total",
+          match="literal"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_symbol_finds_hits_inside_comments_and_strings(tmp_path):
+    # Stated limitation, not a bug: no parser, so a comment counts.
+    write(tmp_path, "a.py", '# TODO: call compute_total\ns = "compute_total"\n')
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 2
+
+
+def test_symbol_shorter_than_three_characters_is_malformed(tmp_path):
+    write(tmp_path, "a.py", "xy\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="xy"), str(tmp_path))
+    assert v.verdict == "malformed:symbol_too_short"
+
+
+def test_search_finds_ignored_and_hidden_files(tmp_path):
+    write(tmp_path, ".gitignore", "vendor/\n")
+    write(tmp_path, "vendor/dep.py", "compute_total()\n")
+    write(tmp_path, ".hidden.py", "compute_total()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope=".", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 2
+
+
+def test_count_relation_held(tmp_path):
+    write(tmp_path, "cat.md", "group: independence\ngroup: breadth\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="cat.md", pattern="group: independence",
+          match="literal", relation="==", value=1, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["count"] == 1
+
+
+def test_count_relation_refuted_reports_the_real_count(tmp_path):
+    write(tmp_path, "cat.md", "group: breadth\ngroup: breadth\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="cat.md", pattern="group: breadth",
+          match="literal", relation="==", value=1, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+    assert v.detail["count"] == 2
+
+
+def test_count_relation_zero_is_a_real_count_not_an_error(tmp_path):
+    write(tmp_path, "cat.md", "nothing here\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="cat.md", pattern="group: breadth",
+          match="literal", relation="==", value=0, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["count"] == 0
+
+
+def test_count_relation_all_six_operators(tmp_path):
+    write(tmp_path, "f.md", "aaa\naaa\naaa\n")
+    cases = [("==", 3, "held"), ("!=", 3, "refuted"), ("<", 4, "held"),
+             ("<=", 3, "held"), (">", 2, "held"), (">=", 4, "refuted")]
+    for relation, value, want in cases:
+        v = verify.verify_one(
+            a(type="count_relation", scope="f.md", pattern="aaa",
+              match="literal", relation=relation, value=value,
+              unit="matching_lines"),
+            str(tmp_path))
+        assert v.verdict == want, f"{relation} {value}"
+
+
+def test_count_relation_rejects_an_unknown_operator(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="=~", value=1, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_relation"
+
+
+def test_count_relation_rejects_an_unknown_unit(tmp_path):
+    write(tmp_path, "f.md", "aaa\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="f.md", pattern="aaa", match="literal",
+          relation="==", value=1, unit="furlongs"),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_unit"
+
+
+def test_scope_escaping_the_root_is_out_of_scope(tmp_path):
+    v = verify.verify_one(
+        a(type="symbol_present", scope="../", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "unverifiable:out_of_scope"
