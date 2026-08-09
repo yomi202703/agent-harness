@@ -1762,7 +1762,12 @@ def test_dirty_fingerprint_stable_and_refuted_survives_untouched_dirty(
     fp2 = verify.git_rev(str(tmp_path))
     assert fp1 == fp2
     assert fp1.startswith("dirty:")
-    assert len(fp1) == len("dirty:") + 12
+    # dirty:<rev>:<12 hex>
+    parts = fp1.split(":")
+    assert len(parts) == 3
+    assert parts[0] == "dirty"
+    assert parts[1]  # short rev
+    assert len(parts[2]) == 12
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
     out = verify.run_verification(rows, lambda _s: str(tmp_path), fp1)
@@ -1824,3 +1829,56 @@ def test_clean_tree_returns_bare_short_rev_and_non_repo_is_unknown(tmp_path):
     assert rev  # non-empty short rev
     unknown = verify.git_rev(str(scratch))
     assert unknown == "unknown"
+
+
+# --- Task 8 fix round 4: dirty fingerprint includes the commit --------------
+
+
+def test_same_dirty_delta_at_different_commits_have_different_fingerprints(
+        tmp_path):
+    # Committed content differs, dirty delta is identical (same untracked
+    # name and contents). Fingerprints must differ: porcelain + diff HEAD
+    # alone cannot distinguish these trees.
+    a_root = tmp_path / "a"
+    b_root = tmp_path / "b"
+    a_root.mkdir()
+    b_root.mkdir()
+    _init_repo(a_root)
+    _init_repo(b_root)
+    _commit_file(a_root, "f.py", "content A\n", "one")
+    _commit_file(b_root, "f.py", "content B\n", "one")
+    write(a_root, "scratch.txt", "same\n")
+    write(b_root, "scratch.txt", "same\n")
+    verify.git_rev.cache_clear()
+    fa = verify.git_rev(str(a_root))
+    fb = verify.git_rev(str(b_root))
+    assert fa.startswith("dirty:")
+    assert fb.startswith("dirty:")
+    assert fa != fb
+
+
+def test_same_dirty_delta_different_commit_is_tree_moved_via_run_verification(
+        tmp_path):
+    # Seat rooted in tree B with dispatch_rev taken from tree A: both dirty
+    # with the same untracked delta but different HEADs. Must return
+    # unverifiable:tree_moved carrying would_have_been: refuted, not bare
+    # refuted (the original fail-open).
+    a_root = tmp_path / "a"
+    b_root = tmp_path / "b"
+    a_root.mkdir()
+    b_root.mkdir()
+    _init_repo(a_root)
+    _init_repo(b_root)
+    _commit_file(a_root, "f.py", "some other content\n", "one")
+    _commit_file(b_root, "f.py", "yet other content\n", "one")
+    write(a_root, "scratch.txt", "same\n")
+    write(b_root, "scratch.txt", "same\n")
+    verify.git_rev.cache_clear()
+    dispatch_rev = verify.git_rev(str(a_root))
+    rows = [_row("refuter", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    out = verify.run_verification(
+        rows, lambda _s: str(b_root), dispatch_rev)
+    v = out[("refuter", 0)]
+    assert v.verdict == "unverifiable:tree_moved"
+    assert v.detail.get("would_have_been") == "refuted"

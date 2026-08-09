@@ -99,7 +99,7 @@ def base_seat_id(instance_id):
 
 @lru_cache(maxsize=32)
 def git_rev(root):
-    """Return a short rev for root, or 'dirty:<12 hex>', or 'unknown'.
+    """Return a short rev for root, or 'dirty:<rev>:<12 hex>', or 'unknown'.
 
     A dirty tree is fingerprinted from `status --porcelain` plus `git diff
     HEAD`, not collapsed to the bare sentinel 'dirty': every dirty tree would
@@ -141,10 +141,12 @@ def git_rev(root):
             if diff.returncode != 0:
                 return "unknown"
             h = hashlib.sha256()
+            h.update(head.stdout.encode("utf-8", "replace"))
+            h.update(b"\0")
             h.update(status.stdout.encode("utf-8", "replace"))
             h.update(b"\0")
             h.update(diff.stdout.encode("utf-8", "replace"))
-            return f"dirty:{h.hexdigest()[:12]}"
+            return f"dirty:{head.stdout.strip()}:{h.hexdigest()[:12]}"
         return head.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return "unknown"
