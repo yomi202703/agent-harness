@@ -31,6 +31,7 @@ the tree changed under it.
 
 import errno
 import os
+import re
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -408,19 +409,123 @@ def _verify_count_relation(assertion, root):
     return ("held" if RELATIONS[relation](count, value) else "refuted"), detail
 
 
+# The commands a seat may name. python3 and node are deliberately absent: they
+# write files without a shell (open(p, "w") needs no pipeline), so keeping
+# them here while section 2.4 promises "does not change the tree" would make
+# that promise false. A run that needs them adds them explicitly and the
+# ledger records verifier_tree_guarantee: allowlist_only.
+DEFAULT_ALLOWLIST = ("rg", "git", "ls", "cat")
+
+# git is the one allow-listed binary that can also destroy a tree, so it is
+# allow-listed at the subcommand. "worktree" is listed with its subcommand
+# because `git worktree list` reads and `git worktree add` does not.
+GIT_READONLY = frozenset({
+    "status", "log", "show", "diff", "rev-parse", "ls-files",
+})
+GIT_READONLY_PAIRS = frozenset({("worktree", "list")})
+
+# Only execute and repro may run anything (catalogue: both carry `shell`).
+COMMAND_SEATS = frozenset({"execute", "repro"})
+
+STREAMS = ("stdout", "stderr", "combined")
+
+_ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def strip_ansi(text):
+    return _ANSI.sub("", text or "")
+
+
+def command_permitted(argv, allowlist):
+    """Return None if argv may run, else the malformed reason.
+
+    Reason strings are returned rather than raised so the caller can put them
+    straight in a verdict: a refused command is a ledger row, not an incident.
+    """
+    if not isinstance(argv, list) or not argv:
+        return "malformed:missing_field_for_type"
+    if not all(isinstance(part, str) for part in argv):
+        return "malformed:missing_field_for_type"
+    program = os.path.basename(argv[0])
+    if program != argv[0] or program not in allowlist:
+        return "malformed:command_not_allowed"
+    if program != "git":
+        return None
+    if len(argv) < 2:
+        return "malformed:command_not_allowed"
+    if argv[1] in GIT_READONLY:
+        return None
+    if len(argv) >= 3 and (argv[1], argv[2]) in GIT_READONLY_PAIRS:
+        return None
+    return "malformed:command_not_allowed"
+
+
+def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
+                           sandboxed=True):
+    if seat_id not in COMMAND_SEATS:
+        return "malformed:command_not_permitted_for_seat", {"seat": seat_id}
+    allowlist = allowlist or DEFAULT_ALLOWLIST
+    argv = assertion.get("argv")
+    refusal = command_permitted(argv, allowlist)
+    if refusal is not None:
+        return refusal, {"argv": argv if isinstance(argv, list) else None}
+    if not sandboxed:
+        # Refusing to run is the honest answer. Running anyway and calling it
+        # verified is the failure this branch exists to prevent.
+        return "unverifiable:no_sandbox", {"argv": argv}
+
+    expect_exit = assertion.get("expect_exit")
+    contains = assertion.get("expect_contains")
+    stream = assertion.get("expect_stream") or "combined"
+    if expect_exit is None and contains is None:
+        return "malformed:no_expectation", {}
+    if stream not in STREAMS:
+        return "malformed:bad_stream", {"stream": stream}
+
+    try:
+        proc = subprocess.run(
+            argv, capture_output=True, text=True, timeout=PER_COMMAND_S,
+            cwd=root, env=FIXED_ENV,
+        )
+    except subprocess.TimeoutExpired:
+        return "unverifiable:command_timeout", {"argv": argv}
+    except OSError as exc:
+        return "unverifiable:command_error", {"error": str(exc)}
+
+    if stream == "stdout":
+        text = proc.stdout
+    elif stream == "stderr":
+        text = proc.stderr
+    else:
+        text = (proc.stdout or "") + (proc.stderr or "")
+    text = strip_ansi(text).replace("\r\n", "\n")
+
+    detail = {"exit": proc.returncode, "stream": stream,
+              "bytes": len(text)}
+    if expect_exit is not None and proc.returncode != expect_exit:
+        return "refuted", detail
+    if contains is not None and contains not in text:
+        detail["reason"] = "expected text not in stream"
+        return "refuted", detail
+    return "held", detail
+
+
 _HANDLERS = {
     "text_at": _verify_text_at,
     "symbol_present": _verify_symbol,
     "symbol_absent": _verify_symbol,
     "count_relation": _verify_count_relation,
+    "command_result": _verify_command_result,
 }
 
 
-def verify_one(assertion, root, allowlist=None):
+def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
     """Return the Verdict for one assertion against root.
 
-    assertion is the flat object dispatch.FINDINGS_SCHEMA describes, or None.
-    allowlist is ignored by every type except command_result.
+    seat_id is the catalogue id of the seat that produced the assertion, and
+    only command_result reads it. Passing it here rather than checking in the
+    caller is deliberate: a permission check the caller owns is a check the
+    next caller forgets, and the next caller is the ledger.
     """
     started = time.monotonic()
     rev = git_rev(root)
@@ -444,7 +549,9 @@ def verify_one(assertion, root, allowlist=None):
         handler = None
     if handler is None:
         return done("malformed:unknown_type", {"type": kind})
-    # Task 8 will special-case command_result here; until then every handler
-    # takes (assertion, root) only. Do not forward-reference a missing name.
-    name, detail = handler(assertion, root)
+    if handler is _verify_command_result:
+        name, detail = handler(assertion, root, allowlist=allowlist,
+                               seat_id=seat_id, sandboxed=sandboxed)
+    else:
+        name, detail = handler(assertion, root)
     return done(name, detail)

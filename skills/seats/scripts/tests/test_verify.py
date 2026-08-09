@@ -734,3 +734,129 @@ def test_genuinely_absent_path_stays_refuted_for_all_four(tmp_path):
         str(tmp_path))
     assert v.verdict == "refuted"
     assert v.detail.get("reason") == "file not found"
+
+
+# --- Task 7: command_result + allow-list ------------------------------------
+
+COMMAND_SEATS = ("execute", "repro")
+
+
+def test_command_result_held_on_exit_and_contains(tmp_path):
+    write(tmp_path, "hello.txt", "the expected content\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+          expect_stream="stdout", expect_contains="expected content"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
+
+
+def test_command_result_refuted_when_the_output_differs(tmp_path):
+    write(tmp_path, "hello.txt", "something else\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+          expect_stream="stdout", expect_contains="expected content"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "refuted"
+
+
+def test_command_result_refuted_on_the_wrong_exit_code(tmp_path):
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls", "nope-not-here"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "refuted"
+    assert v.detail["exit"] != 0
+
+
+def test_command_result_from_any_other_seat_is_malformed(tmp_path):
+    for seat in ("refuter", "citation", "implement", None):
+        v = verify.verify_one(
+            a(type="command_result", argv=["ls"], expect_exit=0),
+            str(tmp_path), seat_id=seat)
+        assert v.verdict == "malformed:command_not_permitted_for_seat", seat
+
+
+def test_command_outside_the_allowlist_is_malformed(tmp_path):
+    for argv in (["python3", "-c", "print(1)"], ["node", "-e", "1"],
+                 ["curl", "https://example.com"], ["sh", "-c", "ls"]):
+        v = verify.verify_one(
+            a(type="command_result", argv=argv, expect_exit=0),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:command_not_allowed", argv
+
+
+def test_git_write_subcommands_are_refused(tmp_path):
+    for sub in ("commit", "push", "checkout", "reset", "clean", "worktree"):
+        v = verify.verify_one(
+            a(type="command_result", argv=["git", sub], expect_exit=0),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict == "malformed:command_not_allowed", sub
+
+
+def test_git_worktree_list_is_allowed_but_bare_worktree_is_not(tmp_path):
+    assert verify.command_permitted(
+        ["git", "worktree", "list"], verify.DEFAULT_ALLOWLIST) is None
+    assert verify.command_permitted(
+        ["git", "worktree", "add", "x"], verify.DEFAULT_ALLOWLIST) is not None
+
+
+def test_git_read_subcommands_are_allowed(tmp_path):
+    for sub in ("status", "log", "show", "diff", "rev-parse", "ls-files"):
+        assert verify.command_permitted(
+            ["git", sub], verify.DEFAULT_ALLOWLIST) is None, sub
+
+
+def test_empty_or_non_list_argv_is_malformed(tmp_path):
+    for argv in ([], "ls -la", None, [1, 2]):
+        v = verify.verify_one(
+            a(type="command_result", argv=argv, expect_exit=0),
+            str(tmp_path), seat_id="execute")
+        assert v.verdict.startswith("malformed:"), argv
+
+
+def test_no_shell_metacharacters_are_interpreted(tmp_path):
+    # argv is a list, so this is one argument, not a pipeline. It should fail
+    # to find a file by that name rather than run anything.
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "a.txt; rm -rf /"],
+          expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "refuted"
+
+
+def test_command_result_without_a_sandbox_is_unverifiable(tmp_path):
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls"], expect_exit=0),
+        str(tmp_path), seat_id="execute", sandboxed=False)
+    assert v.verdict == "unverifiable:no_sandbox"
+
+
+def test_contains_matches_after_ansi_is_stripped(tmp_path):
+    assert verify.strip_ansi("\x1b[31mred\x1b[0m text") == "red text"
+
+
+def test_command_result_needs_at_least_one_expectation(tmp_path):
+    v = verify.verify_one(
+        a(type="command_result", argv=["ls"]), str(tmp_path), seat_id="execute")
+    assert v.verdict == "malformed:no_expectation"
+
+
+# --- Task 6 carry: ENOTDIR when a scope parent is a regular file ------------
+
+
+def test_scope_parent_is_a_file_is_refuted_enotdir(tmp_path):
+    # Task 6 carry (not in Task 7 brief). When scope is 'a.py/b' and a.py is a
+    # regular file, stat raises ENOTDIR. The errno splits in _scope_ok and
+    # _verify_text_at must treat ENOTDIR like ENOENT (charge the seat).
+    write(tmp_path, "a.py", "compute_total()\n")
+    for kind in ("symbol_present", "symbol_absent", "count_relation"):
+        fields = dict(type=kind, scope="a.py/b", symbol="compute_total")
+        if kind == "count_relation":
+            fields = dict(type=kind, scope="a.py/b", pattern="compute_total",
+                          match="literal", relation="==", value=0,
+                          unit="matching_lines")
+        v = verify.verify_one(a(**fields), str(tmp_path))
+        assert v.verdict == "refuted", kind
+    v = verify.verify_one(
+        a(type="text_at", path="a.py/b", line=1, text="anything at all"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
