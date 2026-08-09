@@ -122,6 +122,10 @@ things and fix them in place.
 
 ## Filing back
 
+Append this build's row to `reference/builds.md` when the spec is agreed,
+before anything is built. `dict_used` starts at 0 and is incremented in place
+as the dictionary changes a proposal.
+
 Write to the dictionary once, at the end of a build, after verification. Two
 entries at most.
 
@@ -138,6 +142,9 @@ Promotion from `observed` to `established` is never automatic. `n` moves only
 here.
 
 ## Health
+
+Paths here are relative to this package's own root -- the directory holding
+this file -- except `harness/` paths, which are relative to the repository.
 
 Run `python3 scripts/lint.py reference --today <ISO date>` before seeding a new
 entry and after filing back. A finding is a defect in the dictionary; fix the

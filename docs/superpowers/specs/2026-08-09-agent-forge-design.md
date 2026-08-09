@@ -220,6 +220,10 @@ GitHub リポジトリの調査結果であり、transcript や private dataset 
 **読んだ結果として提案が変わったら、spec に `dict_used:` 行を1つ残し、`builds.md` の
 `dict_used` 欄を加算する。** これが反証条件の分子である。読んだだけでは数えない。
 
+加算する行は、spec が固まった時点で ―― 何かを作り始める前に ―― `builds.md` へ追記して
+おく。`dict_used` は 0 で始まり、その場で加算される。行が無ければ加算する対象が無く、
+分子は永久に 0 のままになる(§11-9)。
+
 ### 2.6 lint.py が見るもの
 
 1. `今日 > stale_after`
@@ -243,6 +247,11 @@ GitHub リポジトリの調査結果であり、transcript や private dataset 
 `refresh.py` は自動実行しない。`lint.py` が期限切れを報告し、owner が走らせる。
 
 ## 3. 会話
+
+この節が `SKILL.md` の本文になる。本文中の相対パスは、断りが無いかぎりこの package 自身の
+root ―― `SKILL.md` を含むディレクトリ ―― から見る。`harness/` で始まるパスだけはリポジトリ
+root から見る。install 後の package root は `~/.claude/skills/agent-forge` であり、session の
+cwd とは無関係である(§11-10)。
 
 `superpowers:brainstorming` の経路を複製しない。brainstorming の終端は writing-plans で、
 本設計が必要とする受け渡しとちょうど一致する。
@@ -499,3 +508,13 @@ targets = ["claude"]
 7. **反証条件の分母が監査不能だった。** build 回数がコミットされない `_dev/` にしか無かった。
    `reference/builds.md` を追加(§1)
 8. **発火評価を自作しようとしていた。** 同梱に置き換え(§5.1)
+
+実装中の review が指摘し、一次で確認できたもの(出典が上の panel とは別であるため分けて
+書く)。
+
+9. **`dict_used` を加算する行が存在しなかった。** `builds.md` は見出しだけで出荷され、行を
+   作れと言う箇所がどこにも無く、`ledger.py` に既存行を書き換える関数も無い。分子が永久に
+   0 になる。spec 合意時に行を追記する手順を §2.5 に追加(Task 7 review)
+10. **`SKILL.md` 本文の相対パスに基準が無かった。** `scripts/lint.py reference` は package
+    root からしか解決せず、`harness/config/surfaces.toml` はリポジトリ root にしか無いため、
+    どのディレクトリに居ても片方が失敗する。基準を §3 冒頭に明記(Task 7 review)
