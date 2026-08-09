@@ -451,12 +451,6 @@ def test_source_window_flags_a_window_that_covers_a_whole_long_file(tmp_path):
     assert "narrows nothing" in findings[0].detail
 
 
-def test_source_window_leaves_a_whole_short_file_alone(tmp_path):
-    """A four-line raw file is entirely described by "1-4"; that is precision."""
-    assert [
-        f for f in lint.run(build(tmp_path), TODAY) if f.check == "source-window"
-    ] == []
-
 
 def test_source_window_flags_a_declared_window_past_the_end_of_the_file(tmp_path):
     """The rule that caught a fixture in this very file declaring 10-20 of 4 lines."""
@@ -467,3 +461,49 @@ def test_source_window_flags_a_declared_window_past_the_end_of_the_file(tmp_path
     ]
     assert len(findings) == 1
     assert "the file has 4 lines" in findings[0].detail
+
+
+def _raw(n: int) -> str:
+    return "".join(f"line {i}\n" for i in range(1, n + 1))
+
+
+def test_source_window_leaves_a_whole_file_of_exactly_the_cap_alone(tmp_path):
+    """The short-file exemption, pinned at MAX_RANGE_LINES rather than near it."""
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-20"),
+        raw=_raw(20),
+    )
+    assert [f for f in lint.run(root, TODAY) if f.check == "source-window"] == []
+
+
+def test_source_window_flags_a_whole_file_one_line_over_the_cap(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L1-L5"), lines="1-21"),
+        raw=_raw(21),
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
+    assert len(findings) == 1
+    assert "narrows nothing" in findings[0].detail
+
+
+def test_source_window_flags_a_window_that_shaves_a_line_off_each_end(tmp_path):
+    """1-552 and 2-551 name the same thing; only testing the exact form invites the shave."""
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L5-L9"), lines="2-59"),
+        raw=_raw(60),
+    )
+    findings = [f for f in lint.run(root, TODAY) if f.check == "source-window"]
+    assert len(findings) == 1
+    assert "narrows nothing" in findings[0].detail
+
+
+def test_source_window_allows_a_window_that_leaves_out_more_than_a_screenful(tmp_path):
+    root = build(
+        tmp_path,
+        runtime=_runtime(_fact("spawn-cap", "none", "raw/lanes/t2.md#L5-L9"), lines="2-38"),
+        raw=_raw(60),
+    )
+    assert [f for f in lint.run(root, TODAY) if f.check == "source-window"] == []

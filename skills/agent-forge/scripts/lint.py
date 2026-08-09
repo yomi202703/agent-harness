@@ -255,11 +255,16 @@ def _check_source_window(runtimes, reference_root: Path) -> list[Finding]:
 def _check_window_width(runtimes, reference_root: Path) -> list[Finding]:
     """A declared window that spans a whole long file says nothing about the entry.
 
-    Only when the file is longer than a reader could check at a glance. A raw
-    file of four lines is entirely described by "1-4", and calling that vacuous
-    would be a rule fitted to the lanes rather than a rule about windows. So the
-    bound is MAX_RANGE_LINES, already justified above, rather than a second
-    number chosen to make this tree pass.
+    "Whole" means it leaves out less than a screenful, not that it matches the
+    file exactly -- a window of 2-551 over 552 lines names everything a window
+    of 1-552 does, and testing for the exact form would make shaving a line off
+    each end the cheapest way to pass.
+
+    The exemption is for short files. A raw file of four lines is entirely
+    described by "1-4", and calling that vacuous would be a rule fitted to the
+    lanes rather than a rule about windows. Both bounds are MAX_RANGE_LINES,
+    already justified above, rather than new numbers chosen to make this tree
+    pass.
     """
     findings = []
     for entry in runtimes:
@@ -283,13 +288,13 @@ def _check_window_width(runtimes, reference_root: Path) -> list[Finding]:
                         f"declares {declared_path} {start}-{end}; the file has {length} lines",
                     )
                 )
-            elif start <= 1 and end >= length and length > MAX_RANGE_LINES:
+            elif (start - 1) + (length - end) <= MAX_RANGE_LINES < length:
                 findings.append(
                     Finding(
                         "source-window",
                         str(entry.path),
-                        f"declares the whole of {declared_path} ({start}-{end}), "
-                        "which narrows nothing",
+                        f"declares {declared_path} {start}-{end} of {length} lines, "
+                        f"leaving out fewer than {MAX_RANGE_LINES}; that narrows nothing",
                     )
                 )
     return findings

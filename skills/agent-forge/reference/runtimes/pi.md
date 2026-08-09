@@ -8,11 +8,11 @@ sources:
   - path: reference/raw/lanes/t5.md
     lines: "11-41"
   - path: reference/raw/local/2026-08-09-verified.md
-    lines: "62-73"
+    lines: "62-89"
 ---
 
 ## built-in-tools
-value: index.ts exports four factories - read, write, edit, bash; t5:18 lists three more and was not checked
+value: index.ts exports four factories - read, write, edit, bash
 since: 2026-08-09
 source: raw/local/2026-08-09-verified.md#L64-L68
 status: current
