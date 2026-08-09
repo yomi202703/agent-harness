@@ -6,7 +6,7 @@ Oldest verification first. Read the entry before proposing a form.
 |---|---|---|---|---|
 | [agent-flag-silent-fallback.md](patterns/agent-flag-silent-fallback.md) | patterns | - | observed | local-primary |
 | [count-goodhart.md](patterns/count-goodhart.md) | patterns | - | observed | third-party |
-| [delegated-report-inflation.md](patterns/delegated-report-inflation.md) | patterns | - | established | local-primary |
+| [delegated-report-inflation.md](patterns/delegated-report-inflation.md) | patterns | - | observed | local-primary |
 | [description-collision.md](patterns/description-collision.md) | patterns | - | observed | local-primary |
 | [grok-nel-line-endings.md](patterns/grok-nel-line-endings.md) | patterns | - | observed | local-primary |
 | [same-family-judge.md](patterns/same-family-judge.md) | patterns | - | observed | third-party |
