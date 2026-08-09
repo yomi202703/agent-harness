@@ -1,10 +1,18 @@
 ---
-last_verified: 2026-08-09
-stale_after: 2026-08-23
+last_verified: 2026-08-10
+stale_after: 2026-08-24
 status: current
 provenance: local-primary
 verify_locally: true
 sources:
+  - path: reference/raw/local/2026-08-10-verified.md
+    lines: "9-13"
+  - path: reference/raw/local/2026-08-10-verified.md
+    lines: "21-28"
+  - path: reference/raw/local/2026-08-10-verified.md
+    lines: "40-54"
+  - path: reference/raw/local/2026-08-10-verified.md
+    lines: "78-82"
   - path: reference/raw/lanes/t1.md
     lines: "243-245"
   - path: reference/raw/lanes/t1.md
@@ -63,4 +71,28 @@ status: current
 value: unstated by the vendor
 since: 2026-08-09
 source: raw/lanes/t2.md#L12-L12
+status: current
+
+## x-search
+value: searches X and returns live posts with handles, dates and status URLs; reached without passing --tools
+since: 2026-08-10
+source: raw/local/2026-08-10-verified.md#L21-L28
+status: current
+
+## x-result-verification
+value: x.com status URLs refuse a direct fetch with HTTP 402; publish.twitter.com/oembed confirms author, text and date unauthenticated, and requires following a 301
+since: 2026-08-10
+source: raw/local/2026-08-10-verified.md#L40-L54
+status: current
+
+## x-venue-routing
+value: answers "where do practitioners of this topic congregate" with named venues, per-venue evidence and URLs, and separates non-English venues unprompted; one topic probed, completeness and bias unmeasured
+since: 2026-08-10
+source: raw/local/2026-08-10-verified.md#L78-L82
+status: current
+
+## build-balance
+value: a weekly-replenishing quota, reset Saturday, not a restored account; a mid-week 402 is expected (d-ah-20260810-005)
+since: 2026-08-10
+source: raw/local/2026-08-10-verified.md#L9-L13
 status: current

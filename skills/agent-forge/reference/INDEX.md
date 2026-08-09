@@ -15,7 +15,7 @@ Oldest verification first. Read the entry before proposing a form.
 | [claude-agent-sdk.md](runtimes/claude-agent-sdk.md) | runtimes | 2026-08-09 | current | third-party |
 | [claude-code.md](runtimes/claude-code.md) | runtimes | 2026-08-09 | current | local-primary |
 | [crewai.md](runtimes/crewai.md) | runtimes | 2026-08-09 | current | third-party |
-| [grok.md](runtimes/grok.md) | runtimes | 2026-08-09 | current | local-primary |
+| [grok.md](runtimes/grok.md) | runtimes | 2026-08-10 | current | local-primary |
 | [langgraph.md](runtimes/langgraph.md) | runtimes | 2026-08-09 | current | third-party |
 | [maf-harness.md](runtimes/maf-harness.md) | runtimes | 2026-08-09 | current | third-party |
 | [mastra.md](runtimes/mastra.md) | runtimes | 2026-08-09 | current | third-party |
