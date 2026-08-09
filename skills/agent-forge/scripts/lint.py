@@ -28,8 +28,16 @@ class Finding:
     detail: str
 
 
-def _entries(reference_root: Path) -> tuple[list, list, list[Finding]]:
-    runtimes, patterns, findings = [], [], []
+def _entries(reference_root: Path) -> tuple[list, list, list, list[Finding]]:
+    """Split the shelves into well-formed entries, malformed ones, and schema findings.
+
+    A malformed entry is kept rather than discarded. It cannot be checked --
+    `expired` needs a parsed `stale_after` -- but it is still a real entry on
+    disk, and the checks that build an index over the whole dictionary must see
+    it or they report things that are not true: a raw file it cites would read
+    as orphaned, and a fact it defines would read as an unknown ref.
+    """
+    runtimes, patterns, malformed, findings = [], [], [], []
     for shelf, bucket in (("runtimes", runtimes), ("patterns", patterns)):
         for entry in dictionary.load_shelf(reference_root, shelf):
             errors = dictionary.validate_entry(entry)
@@ -37,9 +45,10 @@ def _entries(reference_root: Path) -> tuple[list, list, list[Finding]]:
                 findings.extend(
                     Finding("schema", str(entry.path), message) for message in errors
                 )
+                malformed.append(entry)
                 continue
             bucket.append(entry)
-    return runtimes, patterns, findings
+    return runtimes, patterns, malformed, findings
 
 
 def _check_expired(runtimes, today: dt.date) -> list[Finding]:
@@ -84,17 +93,21 @@ def _check_backlinks(runtimes, reference_root: Path) -> list[Finding]:
                 findings.append(Finding("backlink", where, f"missing {match.group('path')}"))
                 continue
             length = len(target.read_text().splitlines())
-            end = int(match.group("end"))
-            if end > length:
+            start, end = int(match.group("start")), int(match.group("end"))
+            if start < 1:
+                findings.append(Finding("backlink", where, f"line {start} is before the file"))
+            elif start > end:
+                findings.append(Finding("backlink", where, f"range {start}-{end} runs backwards"))
+            elif end > length:
                 findings.append(
                     Finding("backlink", where, f"line {end} past end of file ({length} lines)")
                 )
     return findings
 
 
-def _cited_raw(runtimes, reference_root: Path) -> set[Path]:
+def _cited_raw(known, reference_root: Path) -> set[Path]:
     cited = set()
-    for entry in runtimes:
+    for entry in known:
         for fact in entry.facts:
             match = SOURCE_RE.match(fact.source)
             if match:
@@ -102,11 +115,11 @@ def _cited_raw(runtimes, reference_root: Path) -> set[Path]:
     return cited
 
 
-def _check_orphan_raw(runtimes, reference_root: Path) -> list[Finding]:
+def _check_orphan_raw(known, reference_root: Path) -> list[Finding]:
     raw_root = reference_root / "raw"
     if not raw_root.is_dir():
         return []
-    cited = _cited_raw(runtimes, reference_root)
+    cited = _cited_raw(known, reference_root)
     return [
         Finding("orphan-raw", str(path), "no distilled entry cites this file")
         for path in sorted(raw_root.rglob("*.md"))
@@ -114,17 +127,17 @@ def _check_orphan_raw(runtimes, reference_root: Path) -> list[Finding]:
     ]
 
 
-def _fact_index(runtimes) -> dict[str, str]:
+def _fact_index(known) -> dict[str, str]:
     index = {}
-    for entry in runtimes:
+    for entry in known:
         for fact in entry.facts:
             if fact.status != "superseded":
                 index[f"runtimes/{entry.path.name}#{fact.anchor}"] = fact.value
     return index
 
 
-def _check_invalidated(patterns, runtimes) -> list[Finding]:
-    index = _fact_index(runtimes)
+def _check_invalidated(patterns, known) -> list[Finding]:
+    index = _fact_index(known)
     findings = []
     for entry in patterns:
         for link in entry.meta.get("invalidated_by") or []:
@@ -152,12 +165,13 @@ def _check_unverified_local(runtimes, today: dt.date) -> list[Finding]:
 
 
 def run(reference_root: Path, today: dt.date) -> list[Finding]:
-    runtimes, patterns, findings = _entries(reference_root)
+    runtimes, patterns, malformed, findings = _entries(reference_root)
+    known = runtimes + [e for e in malformed if e.shelf == "runtimes"]
     findings.extend(_check_expired(runtimes, today))
     findings.extend(_check_contradiction(runtimes))
     findings.extend(_check_backlinks(runtimes, reference_root))
-    findings.extend(_check_orphan_raw(runtimes, reference_root))
-    findings.extend(_check_invalidated(patterns, runtimes))
+    findings.extend(_check_orphan_raw(known, reference_root))
+    findings.extend(_check_invalidated(patterns, known))
     findings.extend(_check_unverified_local(runtimes, today))
     return findings
 

@@ -62,6 +62,12 @@ def test_check1_flags_an_expired_entry(tmp_path):
     assert "expired" in checks(lint.run(root, TODAY))
 
 
+def test_check1_leaves_an_entry_that_goes_stale_today_alone(tmp_path):
+    root = build(tmp_path, runtime=RUNTIME.replace("stale_after: 2026-08-23",
+                                                   "stale_after: 2026-08-09"))
+    assert "expired" not in checks(lint.run(root, TODAY))
+
+
 def test_check2_flags_two_current_facts_with_the_same_anchor(tmp_path):
     dup = RUNTIME + "\n## spawn-cap\nvalue: 200 per session\nsince: 2026-07-17\nsource: raw/lanes/t2.md#L1-L2\nstatus: current\n"
     assert "contradiction" in checks(lint.run(build(tmp_path, runtime=dup), TODAY))
@@ -72,6 +78,11 @@ def test_check2_allows_a_superseded_duplicate(tmp_path):
     assert "contradiction" not in checks(lint.run(build(tmp_path, runtime=old), TODAY))
 
 
+def test_check2_allows_two_current_facts_that_agree(tmp_path):
+    same = RUNTIME + "\n## spawn-cap\nvalue: removed\nsince: 2026-08-07\nsource: raw/lanes/t2.md#L1-L2\nstatus: current\n"
+    assert "contradiction" not in checks(lint.run(build(tmp_path, runtime=same), TODAY))
+
+
 def test_check3_flags_a_source_pointing_at_a_missing_file(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("raw/lanes/t2.md#L1-L4",
                                                    "raw/lanes/gone.md#L1-L4"))
@@ -80,6 +91,11 @@ def test_check3_flags_a_source_pointing_at_a_missing_file(tmp_path):
 
 def test_check3_flags_a_line_range_past_the_end_of_the_file(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("#L1-L4", "#L1-L99"))
+    assert "backlink" in checks(lint.run(root, TODAY))
+
+
+def test_check3_flags_a_start_line_past_the_end_of_the_file(tmp_path):
+    root = build(tmp_path, runtime=RUNTIME.replace("#L1-L4", "#L99-L4"))
     assert "backlink" in checks(lint.run(root, TODAY))
 
 
@@ -107,10 +123,18 @@ def test_check6_leaves_remote_entries_alone(tmp_path):
     assert "unverified-local" not in checks(lint.run(build(tmp_path, runtime=stale_remote), TODAY))
 
 
+def test_check6_leaves_a_local_entry_verified_exactly_a_week_ago_alone(tmp_path):
+    root = build(tmp_path, runtime=RUNTIME.replace("last_verified: 2026-08-09",
+                                                   "last_verified: 2026-08-02"))
+    assert "unverified-local" not in checks(lint.run(root, TODAY))
+
+
 def test_a_malformed_entry_is_reported_and_does_not_crash_the_run(tmp_path):
     root = build(tmp_path, runtime=RUNTIME.replace("provenance: local-primary",
                                                    "provenance: hearsay"))
-    assert "schema" in checks(lint.run(root, TODAY))
+    findings = lint.run(root, TODAY)
+    assert checks(findings) == ["schema"]
+    assert len(findings) == 1
 
 
 def test_main_returns_one_when_there_are_findings(tmp_path):
