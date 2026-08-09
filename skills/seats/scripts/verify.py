@@ -77,10 +77,6 @@ FIXED_ENV = {
     "NO_COLOR": "1",
 }
 
-TYPES = ("text_at", "symbol_present", "symbol_absent", "count_relation",
-         "command_result")
-
-
 @dataclass(frozen=True)
 class Verdict:
     verdict: str
@@ -538,6 +534,39 @@ def command_permitted(argv, allowlist):
     return None
 
 
+def _command_path_escape(argv, root):
+    """Return a detail dict if any path operand escapes root, else None.
+
+    Non-flag operands after the program (and after git's subcommand) are
+    treated as potential paths. resolve_in_root refuses absolute paths and
+    anything that walks out via ``..`` or a symlink -- the same rule the
+    other four assertion types already apply. Non-path tokens (``HEAD``, a
+    search pattern) resolve as names under root and stay inside; that is
+    fine. An escape is unverifiable:out_of_scope, not a kill: the seat named
+    a path the verifier will not open, which is an environment boundary, not
+    a false claim about the tree.
+    """
+    if not isinstance(argv, list) or not argv:
+        return None
+    start = 1
+    program = os.path.basename(argv[0]) if argv else ""
+    if program == "git" and len(argv) >= 2 and not argv[1].startswith("-"):
+        start = 2
+        if (len(argv) >= 3
+                and not argv[1].startswith("-")
+                and not argv[2].startswith("-")
+                and (argv[1], argv[2]) in GIT_READONLY_PAIRS):
+            start = 3
+    for part in argv[start:]:
+        if not isinstance(part, str) or not part or part.startswith("-"):
+            continue
+        # Absolute paths are always out of scope (resolve_in_root refuses
+        # them). Relative names go through the same realpath join.
+        if os.path.isabs(part) or resolve_in_root(root, part) is None:
+            return {"argv": argv, "path": part}
+    return None
+
+
 def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
                            sandboxed=True):
     # seat_id may be any value a caller hands us: a catalogue id, an instance
@@ -593,6 +622,15 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
         known_stream = False
     if not known_stream:
         return "malformed:bad_stream", {"stream": stream}
+
+    # Operands that name filesystem paths must stay inside the verification
+    # root -- the same boundary text_at / symbol_* / count_relation use via
+    # resolve_in_root. Without this, `cat /Users/.../.aws/credentials` is a
+    # one-bit oracle over any file the operator can read, run after the seat
+    # has finished, outside whatever sandbox the seat had.
+    escape = _command_path_escape(argv, root)
+    if escape is not None:
+        return "unverifiable:out_of_scope", escape
 
     try:
         proc = subprocess.run(
@@ -652,6 +690,10 @@ _HANDLERS = {
     "command_result": _verify_command_result,
 }
 
+# Live vocabulary is _HANDLERS. Derive TYPES from it so a sixth handler cannot
+# leave a stale constant silently wrong for anyone reading it as the list.
+TYPES = tuple(_HANDLERS)
+
 
 def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
     """Return the Verdict for one assertion against root.
@@ -701,6 +743,7 @@ _COMMAND_NOT_SPENT = frozenset({
     "malformed:missing_field_for_type",
     "malformed:bad_stream",
     "unverifiable:no_sandbox",
+    "unverifiable:out_of_scope",
 })
 
 
@@ -723,7 +766,7 @@ def _downgrade_for_moved_tree(verdict):
                    ms=verdict.ms)
 
 
-def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
+def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
                      sandboxed=True):
     """Verify every finding of every landed seat. Returns {(seat, i): Verdict}.
 
@@ -731,6 +774,18 @@ def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
     seats get the run root; a writing seat gets its own worktree, because
     plan.py already required one and verifying its claims against the main
     tree would check the wrong tree entirely.
+
+    dispatch_revs maps each verification root (absolute path) to the git_rev
+    captured at dispatch time for THAT root -- before the seats ran. Comparing
+    every seat against one run-root rev is wrong twice: a mid-run edit is
+    invisible when the rev is read after the seats finish, and a writing
+    seat's worktree never equals the run root once the seat has written, so
+    every refuted it earned becomes tree_moved. Per-root, pre-run is the
+    contract.
+
+    A seat whose root is absent from the mapping cannot be judged for tree
+    movement. Every finding of that seat is unverifiable:dispatch_rev_missing
+    -- an explicit environment verdict, not a silent moved=True or moved=False.
 
     A hole contributes nothing: it has no payload, and inventing empty
     verdicts for it would make a seat that never ran look like a seat that
@@ -744,6 +799,15 @@ def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
     # One pass, one rev. A process that outlives a pass must not reuse the
     # previous pass's cached revs (see git_rev docstring).
     git_rev.cache_clear()
+
+    if not isinstance(dispatch_revs, dict):
+        raise TypeError(
+            f"dispatch_revs must be a dict of root -> rev, "
+            f"got {type(dispatch_revs).__name__}"
+        )
+    # Lookup by abspath so a root_for that returns a relative path and a
+    # mapping keyed by the absolute form still meet.
+    revs_by_root = {os.path.abspath(k): v for k, v in dispatch_revs.items()}
 
     out = {}
     commands_used = 0
@@ -781,7 +845,18 @@ def run_verification(seat_rows, root_for, dispatch_rev, allowlist=None,
 
         # Capture once per seat: moved and budget rows share the same rev.
         rev = git_rev(root)
-        moved = dispatch_rev != rev
+        root_key = os.path.abspath(root)
+        if root_key not in revs_by_root:
+            # Explicit: missing is not "assume moved" and not "assume still".
+            for index, _finding in enumerate(findings):
+                out[(seat_id, index)] = Verdict(
+                    verdict="unverifiable:dispatch_rev_missing",
+                    root=root,
+                    checked_at_rev=rev,
+                    detail={"root": root},
+                )
+            continue
+        moved = revs_by_root[root_key] != rev
         seat_started = time.monotonic()
 
         for index, finding in enumerate(findings):

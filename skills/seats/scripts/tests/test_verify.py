@@ -1286,13 +1286,18 @@ def _row(seat, assertions, permission="read"):
                  "kind": "k"} for x in assertions]}}
 
 
+def _drevs(*roots, rev="unknown"):
+    """Per-root dispatch rev map. run_verification no longer accepts a scalar."""
+    return {str(r): rev for r in roots}
+
+
 def test_run_verification_returns_one_verdict_per_finding(tmp_path):
     write(tmp_path, "f.py", "the needle line\n")
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line"),
         None,
     ])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "abc123")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev="abc123"))
     assert out[("refuter", 0)].verdict == "held"
     assert out[("refuter", 1)].verdict == "interpretive"
 
@@ -1300,16 +1305,16 @@ def test_run_verification_returns_one_verdict_per_finding(tmp_path):
 def test_run_verification_skips_holes(tmp_path):
     rows = [{"seat": "dead", "permission": "read", "ok": False,
              "payload": None}]
-    assert verify.run_verification(rows, lambda _s: str(tmp_path), "abc") == {}
+    assert verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev="abc")) == {}
 
 
 def test_refuted_becomes_tree_moved_when_the_rev_changed(tmp_path):
     write(tmp_path, "f.py", "some other content\n")
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
-    same = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    same = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert same[("refuter", 0)].verdict == "refuted"
-    moved = verify.run_verification(rows, lambda _s: str(tmp_path), "deadbee")
+    moved = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev="deadbee"))
     assert moved[("refuter", 0)].verdict == "unverifiable:tree_moved"
 
 
@@ -1317,7 +1322,7 @@ def test_held_survives_a_moved_tree(tmp_path):
     write(tmp_path, "f.py", "the needle line\n")
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "deadbee")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev="deadbee"))
     assert out[("refuter", 0)].verdict == "held"
 
 
@@ -1326,7 +1331,7 @@ def test_command_budget_is_per_run_and_the_overflow_is_named(tmp_path):
     one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
     rows = [_row("execute", [dict(one) for _ in
                              range(verify.MAX_COMMANDS_PER_RUN + 3)])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     verdicts = [out[("execute", i)].verdict for i in range(len(out))]
     assert verdicts.count("held") == verify.MAX_COMMANDS_PER_RUN
     assert verdicts.count("unverifiable:budget_exceeded") == 3
@@ -1337,7 +1342,7 @@ def test_budget_overflow_follows_findings_order_not_arrival(tmp_path):
     one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
     rows = [_row("execute", [dict(one) for _ in
                              range(verify.MAX_COMMANDS_PER_RUN + 2)])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     # The LAST two, deterministically -- never a random two.
     n = verify.MAX_COMMANDS_PER_RUN
     assert out[("execute", n)].verdict == "unverifiable:budget_exceeded"
@@ -1355,7 +1360,7 @@ def test_writing_seats_are_verified_in_their_own_root(tmp_path):
                     text="worktree content ok")],
                  permission="write")]
     roots = {"implement": str(tree)}
-    out = verify.run_verification(rows, lambda s: roots[s], "unknown")
+    out = verify.run_verification(rows, lambda s: roots[s], _drevs(*roots.values()))
     assert out[("implement", 0)].verdict == "held"
     assert out[("implement", 0)].root == str(tree)
 
@@ -1379,7 +1384,7 @@ def test_root_for_fault_is_one_row_per_finding_not_a_run_crash(tmp_path):
             raise RuntimeError("no worktree for broken")
         return str(tmp_path)
 
-    out = verify.run_verification(rows, root_for, "unknown")
+    out = verify.run_verification(rows, root_for, _drevs(tmp_path))
     assert out[("broken", 0)].verdict == "unverifiable:root_unresolved"
     assert out[("broken", 1)].verdict == "unverifiable:root_unresolved"
     assert out[("refuter", 0)].verdict == "held"
@@ -1391,7 +1396,7 @@ def test_budget_exceeded_row_has_ms_none_not_zero(tmp_path):
     one = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
     rows = [_row("execute", [dict(one) for _ in
                              range(verify.MAX_COMMANDS_PER_RUN + 1)])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     n = verify.MAX_COMMANDS_PER_RUN
     overflow = out[("execute", n)]
     assert overflow.verdict == "unverifiable:budget_exceeded"
@@ -1411,7 +1416,7 @@ def test_pre_run_command_refusals_do_not_spend_the_command_budget(tmp_path):
     rows = [_row("execute",
                  [dict(refused) for _ in range(verify.MAX_COMMANDS_PER_RUN)]
                  + [dict(real)])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     for i in range(verify.MAX_COMMANDS_PER_RUN):
         assert out[("execute", i)].verdict == "malformed:no_expectation"
     assert out[("execute", verify.MAX_COMMANDS_PER_RUN)].verdict == "held"
@@ -1438,7 +1443,7 @@ def test_run_verification_clears_git_rev_cache_between_passes(tmp_path):
         capture_output=True)
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
-    first = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    first = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     rev1 = first[("refuter", 0)].checked_at_rev
     assert rev1 != "unknown"
     assert not rev1.startswith("dirty")
@@ -1449,7 +1454,7 @@ def test_run_verification_clears_git_rev_cache_between_passes(tmp_path):
     subprocess.run(
         ["git", "commit", "-m", "two"], cwd=str(tmp_path), check=True,
         capture_output=True)
-    second = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    second = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     rev2 = second[("refuter", 0)].checked_at_rev
     assert rev2 != "unknown"
     assert not rev2.startswith("dirty")
@@ -1564,7 +1569,7 @@ def test_command_not_spent_set_pins_pre_run_refusals_across_the_budget(
         real_verdict = "held"
 
     out = verify.run_verification(
-        rows, lambda _s: str(tmp_path), "unknown", sandboxed=sandboxed)
+        rows, lambda _s: str(tmp_path), _drevs(tmp_path), sandboxed=sandboxed)
     assert out[real_key].verdict == real_verdict
     assert not any(
         v.verdict == "unverifiable:budget_exceeded" for v in out.values())
@@ -1607,7 +1612,7 @@ def test_panel_of_three_refuters_keeps_six_distinct_verdict_keys(tmp_path):
     assert [r["seat"] for r in rows] == [
         "refuter#0", "refuter#1", "refuter#2",
     ]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     expected = {
         ("refuter#0", 0), ("refuter#0", 1),
         ("refuter#1", 0), ("refuter#1", 1),
@@ -1642,7 +1647,7 @@ def test_bake_off_each_entrant_judged_against_its_own_tree(tmp_path):
     )
     assert [r["seat"] for r in rows] == ["implement#0", "implement#1"]
     roots = {"implement#0": str(tree_a), "implement#1": str(tree_b)}
-    out = verify.run_verification(rows, lambda s: roots[s], "unknown")
+    out = verify.run_verification(rows, lambda s: roots[s], _drevs(*roots.values()))
     assert set(out) == {("implement#0", 0), ("implement#1", 0)}
     assert out[("implement#0", 0)].verdict == "held"
     assert out[("implement#0", 0)].root == str(tree_a)
@@ -1683,7 +1688,7 @@ def test_mixed_finding_counts_do_not_cross_attribute_across_instances(
         str(dest), runner_for=runner_for,
     )
     assert [r["seat"] for r in rows] == ["refuter#0", "refuter#1"]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert set(out) == {
         ("refuter#0", 0), ("refuter#0", 1), ("refuter#1", 0),
     }
@@ -1718,7 +1723,7 @@ def test_verify_one_exception_is_contained_to_that_assertion_row(
             sandboxed=sandboxed)
 
     monkeypatch.setattr(verify, "verify_one", flaky)
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert set(out) == {("refuter", 0), ("refuter", 1), ("refuter", 2)}
     assert out[("refuter", 0)].verdict == "held"
     assert out[("refuter", 1)].verdict == "unverifiable:verifier_error"
@@ -1770,7 +1775,7 @@ def test_dirty_fingerprint_stable_and_refuted_survives_untouched_dirty(
     assert len(parts[2]) == 12
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), fp1)
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev=fp1))
     assert out[("refuter", 0)].verdict == "refuted"
 
 
@@ -1788,7 +1793,7 @@ def test_dirty_tree_rewrite_between_dispatch_and_verify_is_tree_moved(
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
     out = verify.run_verification(
-        rows, lambda _s: str(tmp_path), dispatch_rev)
+        rows, lambda _s: str(tmp_path), _drevs(tmp_path, rev=dispatch_rev))
     v = out[("refuter", 0)]
     assert v.verdict == "unverifiable:tree_moved"
     assert v.detail.get("would_have_been") == "refuted"
@@ -1857,12 +1862,11 @@ def test_same_dirty_delta_at_different_commits_have_different_fingerprints(
     assert fa != fb
 
 
-def test_same_dirty_delta_different_commit_is_tree_moved_via_run_verification(
-        tmp_path):
-    # Seat rooted in tree B with dispatch_rev taken from tree A: both dirty
-    # with the same untracked delta but different HEADs. Must return
-    # unverifiable:tree_moved carrying would_have_been: refuted, not bare
-    # refuted (the original fail-open).
+def test_seat_is_compared_to_its_own_root_rev_not_another_tree(tmp_path):
+    # Writing seat rooted in tree B. Tree A (the run root) differs. Under the
+    # old scalar dispatch_rev, B was compared to A's rev and every refuted
+    # became tree_moved. Per-root mapping compares B to B: a false claim
+    # about B is refuted.
     a_root = tmp_path / "a"
     b_root = tmp_path / "b"
     a_root.mkdir()
@@ -1874,14 +1878,67 @@ def test_same_dirty_delta_different_commit_is_tree_moved_via_run_verification(
     write(a_root, "scratch.txt", "same\n")
     write(b_root, "scratch.txt", "same\n")
     verify.git_rev.cache_clear()
-    dispatch_rev = verify.git_rev(str(a_root))
+    b_rev = verify.git_rev(str(b_root))
+    assert b_rev != verify.git_rev(str(a_root))
+    rows = [_row("implement", [
+        a(type="text_at", path="f.py", line=1, text="the needle line")])]
+    out = verify.run_verification(
+        rows, lambda _s: str(b_root), _drevs(b_root, rev=b_rev))
+    v = out[("implement", 0)]
+    assert v.verdict == "refuted"
+    assert v.detail.get("would_have_been") is None
+
+
+def test_missing_dispatch_rev_for_root_is_explicit_not_silent_moved(tmp_path):
+    # A seat whose root is absent from the mapping cannot be judged for tree
+    # movement. Explicit unverifiable:dispatch_rev_missing, not a silent
+    # moved=True (which would discard every kill) or moved=False.
+    write(tmp_path, "f.py", "some other content\n")
     rows = [_row("refuter", [
         a(type="text_at", path="f.py", line=1, text="the needle line")])]
     out = verify.run_verification(
-        rows, lambda _s: str(b_root), dispatch_rev)
+        rows, lambda _s: str(tmp_path), {})  # empty mapping
     v = out[("refuter", 0)]
-    assert v.verdict == "unverifiable:tree_moved"
-    assert v.detail.get("would_have_been") == "refuted"
+    assert v.verdict == "unverifiable:dispatch_rev_missing"
+    assert "root" in v.detail
+
+
+def test_command_result_path_operand_outside_root_is_out_of_scope(tmp_path):
+    # Operands that name filesystem paths must stay inside the verification
+    # root -- same boundary as text_at. An absolute path escapes.
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret\n", encoding="utf-8")
+    # Point at a path outside the verification root (tmp_path/sub).
+    root = tmp_path / "sub"
+    root.mkdir()
+    write(root, "inside.txt", "ok\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", str(outside)],
+          expect_contains="secret"),
+        str(root), seat_id="execute")
+    assert v.verdict == "unverifiable:out_of_scope"
+    assert v.detail.get("path") == str(outside)
+
+
+def test_command_result_relative_escape_is_out_of_scope(tmp_path):
+    root = tmp_path / "sub"
+    root.mkdir()
+    write(root, "inside.txt", "ok\n")
+    (tmp_path / "secret.txt").write_text("secret\n", encoding="utf-8")
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["cat", "../secret.txt"], expect_contains="secret"),
+        str(root), seat_id="execute")
+    assert v.verdict == "unverifiable:out_of_scope"
+
+
+def test_command_result_in_root_path_still_runs(tmp_path):
+    write(tmp_path, "hello.txt", "the expected content\n")
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0,
+          expect_contains="expected"),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "held"
 
 
 # --- Task 8 fix round 5: pin call-site base_seat_id, wall clocks, charge ---
@@ -1899,7 +1956,7 @@ def test_command_result_on_instance_suffixed_execute_uses_base_seat_id(
         _row("execute#0", [dict(cmd)]),
         _row("refuter#0", [dict(cmd)]),
     ]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert out[("execute#0", 0)].verdict == "held"
     assert out[("refuter#0", 0)].verdict == (
         "malformed:command_not_permitted_for_seat")
@@ -1934,7 +1991,7 @@ def test_per_seat_wall_clock_budget_drops_later_findings_only(
         _row("refuter", [held, held, held]),
         _row("citation", [held]),
     ]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert out[("refuter", 0)].verdict == "held"
     assert out[("refuter", 1)].verdict == "unverifiable:budget_exceeded"
     assert out[("refuter", 1)].ms is None
@@ -1970,7 +2027,7 @@ def test_per_run_wall_clock_budget_drops_every_later_assertion(
         _row("refuter", [held, held]),
         _row("citation", [held, held]),
     ]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     assert out[("refuter", 0)].verdict == "held"
     assert out[("refuter", 1)].verdict == "unverifiable:budget_exceeded"
     assert out[("refuter", 1)].ms is None
@@ -2004,7 +2061,7 @@ def test_verifier_error_on_command_result_spends_the_command_budget(
             sandboxed=sandboxed)
 
     monkeypatch.setattr(verify, "verify_one", flaky)
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), _drevs(tmp_path))
     for i in range(n):
         assert out[("execute", i)].verdict == "unverifiable:verifier_error"
     overflow = out[("execute", n)]
