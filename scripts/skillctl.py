@@ -171,10 +171,20 @@ class Manager:
                 errors.append(f"skill-creator validation: {message}")
         if skill.source.name != skill.name:
             errors.append("source directory name does not match registry")
+        # A skill's own top-level `vendor/` holds third-party trees copied in
+        # unmodified, and an upstream skill package brings its own SKILL.md.
+        # Exempting it costs no invariant: the agent runtime discovers
+        # `skills/*/SKILL.md` one level deep and not recursively, measured
+        # 2026-08-09 by probe and by the binary's own strings
+        # (d-ah-20260809-001). The exemption is deliberately the first path
+        # component only -- a `vendor/` buried deeper is not a vendoring root
+        # and stays rejected.
         nested = [
             path
             for path in skill.source.rglob("SKILL.md")
-            if path != skill_file and ".git" not in path.parts
+            if path != skill_file
+            and ".git" not in path.parts
+            and path.relative_to(skill.source).parts[0] != "vendor"
         ]
         if nested:
             errors.append(

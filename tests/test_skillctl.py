@@ -123,6 +123,37 @@ targets = ["claude", "codex"]
         self.assertIn("demo", errors)
         self.assertIn("nested SKILL.md", errors["demo"][0])
 
+    def test_nested_skill_under_top_level_vendor_is_allowed(self):
+        vendored = self.repo / "skills" / "demo" / "vendor" / "upstream"
+        vendored.mkdir(parents=True)
+        (vendored / "SKILL.md").write_text(
+            "---\nname: upstream\ndescription: Vendored upstream skill.\n---\n",
+            encoding="utf-8",
+        )
+        self.assertNotIn("demo", self.manager.validate())
+
+    def test_nested_skill_under_a_lookalike_directory_is_rejected(self):
+        nested = self.repo / "skills" / "demo" / "vendored"
+        nested.mkdir()
+        (nested / "SKILL.md").write_text(
+            "---\nname: vendored\ndescription: Not the exemption.\n---\n",
+            encoding="utf-8",
+        )
+        errors = self.manager.validate()
+        self.assertIn("demo", errors)
+        self.assertIn("nested SKILL.md", errors["demo"][0])
+
+    def test_vendor_below_the_top_level_is_not_exempt(self):
+        nested = self.repo / "skills" / "demo" / "internal" / "vendor"
+        nested.mkdir(parents=True)
+        (nested / "SKILL.md").write_text(
+            "---\nname: buried\ndescription: Buried under a deeper vendor dir.\n---\n",
+            encoding="utf-8",
+        )
+        errors = self.manager.validate()
+        self.assertIn("demo", errors)
+        self.assertIn("nested SKILL.md", errors["demo"][0])
+
     def test_invalid_yaml_description_is_rejected(self):
         skill = self.repo / "skills" / "demo" / "SKILL.md"
         skill.write_text(
