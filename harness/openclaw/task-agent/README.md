@@ -16,15 +16,14 @@ point of the strict parsing rule in the spec (§5.6).
 
 ## Where dates live
 
-Four places, in three different syntaxes. Only the first two are read by the
-nudge (see "Scope" below).
+Four places, in two syntaxes. The nudge reads the three that are tables.
 
 | file | field | syntax | read? |
 |---|---|---|---|
 | `tasks.md` | `Due` | table column, ISO or `-` | **yes** |
 | `recurring.md` | `Next show` | table column, ISO | **yes** |
-| `waiting.md` | `Chase on` | table column, ISO | see Scope |
-| `projects.md` | `Deadline:` | bullet line, not a table | see Scope |
+| `waiting.md` | `Chase on` | table column, ISO | **yes** |
+| `projects.md` | `Deadline:` | bullet line, not a table | no — see Scope |
 
 ### `tasks.md` — verbatim, from the live file
 
