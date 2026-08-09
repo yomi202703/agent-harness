@@ -1,3 +1,4 @@
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -383,5 +384,42 @@ def test_writing_seat_distinct_worktree_still_accepted(tmp_path):
     got = plan.validate(
         ["implement"], SEATS, in_git_worktree=True,
         cwds=[wt], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_cwd_subdirectory_of_run_root_is_refused(tmp_path):
+    """Same-worktree subdirectory is the tree under review (finding 3)."""
+    root = _git_worktree(tmp_path, "main")
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    # Nested dir is still inside the worktree; is_git_repo is true there.
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(sub)], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "implement" in msg
+    assert "tree under review" in msg or "worktree" in msg
+
+
+def test_writing_seat_nested_linked_worktree_still_accepted(tmp_path):
+    """git worktree add under run_root is a different toplevel (finding 3)."""
+    import subprocess
+    root = _git_worktree(tmp_path, "main")
+    # Need an initial commit for worktree add on some git versions.
+    subprocess.run(
+        ["git", "-C", root, "commit", "--allow-empty", "-m", "init"],
+        check=True, capture_output=True,
+    )
+    wt = Path(root) / "wt"
+    subprocess.run(
+        ["git", "-C", root, "worktree", "add", str(wt), "-b", "seat-wt"],
+        check=True, capture_output=True,
+    )
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(wt)], run_root=root,
     )
     assert [s.id for s in got] == ["implement"]

@@ -56,6 +56,31 @@ def is_git_repo(path="."):
     return proc.returncode == 0 and proc.stdout.strip() == "true"
 
 
+def git_toplevel(path):
+    """Return the realpath of ``git rev-parse --show-toplevel``, or None.
+
+    Distinguishes a subdirectory of the tree under review (same toplevel as
+    run_root) from a nested linked worktree (different toplevel). Used only
+    after is_git_repo has already accepted the path.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", path, "rev-parse", "--show-toplevel"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    top = proc.stdout.strip()
+    if not top:
+        return None
+    try:
+        return os.path.realpath(top)
+    except OSError:
+        return top
+
+
 def _panel_sizes_text(sizes):
     return " or ".join(str(n) for n in sizes)
 
@@ -74,8 +99,10 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     must not carry one.
 
     run_root is the tree under review (dispatch --cwd). A writing seat whose
-    cwd resolves to the same directory is refused: that is the main tree under
-    another spelling, and the seat would write into the tree it is judging.
+    cwd resolves to the same directory, or to a subdirectory of the same
+    worktree (same ``git rev-parse --show-toplevel``), is refused: that is
+    the tree under review, and the seat would write into the tree it is
+    judging. A nested linked worktree (different toplevel) stays accepted.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -181,12 +208,20 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
                 )
                 continue
             if run_root is not None:
+                same_as_root = False
                 try:
-                    same_as_root = (
-                        os.path.realpath(cwd) == os.path.realpath(run_root)
-                    )
+                    if os.path.realpath(cwd) == os.path.realpath(run_root):
+                        same_as_root = True
                 except OSError:
                     same_as_root = False
+                if not same_as_root:
+                    # Same worktree subdirectory moves the run root's rev;
+                    # a nested linked worktree (different toplevel) does not.
+                    cwd_top = git_toplevel(cwd)
+                    root_top = git_toplevel(run_root)
+                    if (cwd_top is not None and root_top is not None
+                            and cwd_top == root_top):
+                        same_as_root = True
                 if same_as_root:
                     errors.append(
                         f"seat {seat.id!r}: cwd {cwd!r} is the tree under "
