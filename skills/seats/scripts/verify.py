@@ -37,11 +37,14 @@ import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 
-# Deliberately does NOT import dispatch. dispatch imports this module (task
-# 13), so an import back would be a cycle, and verify.py does not need the
-# field list: it reads named fields off the assertion and refuses what it does
-# not recognise. The wire vocabulary lives in dispatch.ASSERTION_FIELDS
-# because that is where the schema is handed out.
+# Deliberately does NOT import dispatch as a module. dispatch will import this
+# module (task 13), so a full import back would be a cycle. The one helper we
+# need for catalogue lookup under instance ids is imported by name below after
+# the helper lands; task 13 must keep base_seat_id importable without a cycle
+# (e.g. by moving it to a leaf module if the cycle closes).
+# verify.py does not need the field list: it reads named fields off the
+# assertion and refuses what it does not recognise. The wire vocabulary lives
+# in dispatch.ASSERTION_FIELDS because that is where the schema is handed out.
 
 # Budgets, spec section 2.6.
 PER_ASSERTION_S = 5
@@ -513,10 +516,16 @@ def command_permitted(argv, allowlist):
 
 def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
                            sandboxed=True):
-    # seat_id may be any value a caller hands us. An unhashable one must not
-    # take the pass down with TypeError out of the frozenset membership test.
+    # seat_id may be any value a caller hands us: a catalogue id, an instance
+    # id (`execute#0`), or an unhashable. An unhashable one must not take the
+    # pass down with TypeError out of the frozenset membership test. Catalogue
+    # membership is on the base id.
+    from dispatch import base_seat_id
     try:
-        seat_ok = seat_id in COMMAND_SEATS
+        catalogue_id = (
+            base_seat_id(seat_id) if isinstance(seat_id, str) else seat_id
+        )
+        seat_ok = catalogue_id in COMMAND_SEATS
     except TypeError:
         seat_ok = False
     if not seat_ok:

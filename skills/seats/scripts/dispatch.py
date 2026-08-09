@@ -195,6 +195,11 @@ def _dest(dest_dir, seat_id, ordinal):
     return os.path.join(dest_dir, name)
 
 
+def base_seat_id(instance_id):
+    """The catalogue id behind an instance id: 'refuter#1' -> 'refuter'."""
+    return instance_id.split("#", 1)[0]
+
+
 def _atomic_write(path, text):
     tmp = f"{path}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
@@ -217,9 +222,9 @@ def _audit_fields(res=None):
     }
 
 
-def _dead_row(seat, path, error, written=False, res=None):
+def _dead_row(seat, path, error, written=False, res=None, *, instance_id):
     row = {
-        "seat": seat.id,
+        "seat": instance_id,
         "runtime": seat.runtime,
         "permission": seat.permission,
         "ok": False,
@@ -395,6 +400,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
 
     def job(index, seat, brief, cwd):
         def go():
+            # Instance id is unique even when the catalogue id repeats in a
+            # panel or bake-off. Same ordinal _dest uses for the filename, so
+            # refuter#1 and 01-refuter.json name the same seat instance.
+            instance_id = f"{seat.id}#{index}"
             path = _dest(dest_dir, seat.id, index)
             try:
                 launcher = runner_for(seat)
@@ -405,10 +414,13 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 if res.ok:
                     floor = _payload_findings_error(res.payload)
                     if floor is not None:
-                        row = _dead_row(seat, path, floor, res=res)
+                        row = _dead_row(
+                            seat, path, floor, res=res,
+                            instance_id=instance_id,
+                        )
                     else:
                         row = {
-                            "seat": seat.id,
+                            "seat": instance_id,
                             "runtime": seat.runtime,
                             "permission": seat.permission,
                             "ok": True,
@@ -420,7 +432,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                         row.update(_audit_fields(res))
                 else:
                     row = {
-                        "seat": seat.id,
+                        "seat": instance_id,
                         "runtime": seat.runtime,
                         "permission": seat.permission,
                         "ok": False,
@@ -432,7 +444,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
                     row.update(_audit_fields(res))
                 _try_persist(path, row)
             except Exception as exc:
-                row = _dead_row(seat, path, f"{type(exc).__name__}: {exc}")
+                row = _dead_row(
+                    seat, path, f"{type(exc).__name__}: {exc}",
+                    instance_id=instance_id,
+                )
                 _try_persist(path, row)
             except SystemExit as exc:
                 # A nested sys.exit is a bug in one worker, not a reason to
@@ -441,6 +456,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 # Do not "clean" this into a single except BaseException.
                 row = _dead_row(
                     seat, path, f"SystemExit: {exc.code!r}",
+                    instance_id=instance_id,
                 )
                 _try_persist(path, row)
             try:

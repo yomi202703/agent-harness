@@ -31,10 +31,10 @@ def test_every_seat_gets_a_file_and_a_row(tmp_path):
         [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
         str(tmp_path), runner_for=runner_for,
     )
-    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert [r["seat"] for r in rows] == ["enumerate#0", "citation#1"]
     assert all(os.path.exists(r["path"]) for r in rows)
     saved = json.load(open(rows[0]["path"], encoding="utf-8"))
-    assert saved["seat"] == "enumerate"
+    assert saved["seat"] == "enumerate#0"
     assert saved["ok"] is True
 
 
@@ -124,7 +124,7 @@ def test_launcher_exception_is_a_hole_not_a_panel_loss(tmp_path):
         [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
         str(tmp_path), runner_for=runner_for,
     )
-    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert [r["seat"] for r in rows] == ["enumerate#0", "citation#1"]
     assert rows[0]["ok"] is False
     assert rows[0]["payload"] is None
     assert "RuntimeError" in rows[0]["error"]
@@ -251,7 +251,7 @@ def test_raising_print_does_not_lose_other_seats(tmp_path, monkeypatch):
         [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
         str(tmp_path), runner_for=runner_for,
     )
-    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert [r["seat"] for r in rows] == ["enumerate#0", "citation#1"]
     assert all(r["ok"] is True for r in rows)
     assert all(os.path.exists(r["path"]) for r in rows)
 
@@ -272,7 +272,7 @@ def test_systemexit_inside_launcher_is_one_hole(tmp_path):
         [(SEATS["enumerate"], "brief A"), (SEATS["citation"], "brief B")],
         str(tmp_path), runner_for=runner_for,
     )
-    assert [r["seat"] for r in rows] == ["enumerate", "citation"]
+    assert [r["seat"] for r in rows] == ["enumerate#0", "citation#1"]
     assert rows[0]["ok"] is False
     assert rows[0]["payload"] is None
     assert "SystemExit" in rows[0]["error"]
@@ -592,7 +592,7 @@ def test_default_runner_for_routes_each_seat_end_to_end(tmp_path, monkeypatch):
         str(tmp_path),
         runner_for=None,
     )
-    assert [r["seat"] for r in rows] == ["refuter", "enumerate"]
+    assert [r["seat"] for r in rows] == ["refuter#0", "enumerate#1"]
     assert all(r["ok"] for r in rows)
     assert ("opus", "seats:refuter") in seen
     assert ("grok", "seats:enumerate") in seen

@@ -2,7 +2,24 @@ import os
 
 import pytest
 
+import catalog
+import dispatch
 import verify
+
+SEATS = {s.id: s for s in catalog.load(catalog.DEFAULT_PATH)}
+
+
+class _FakeResult:
+    def __init__(self, ok, payload, error, label):
+        self.ok = ok
+        self.payload = payload
+        self.error = error
+        self.label = label
+        self.resumes = 0
+        self.cost_usd = None
+        self.invocations = 1
+        self.session_id = None
+        self.tokens = None
 
 
 def write(root, name, text):
@@ -1469,19 +1486,204 @@ def test_command_output_size_cap_counts_utf8_bytes_not_characters(
     assert v.detail["bytes"] > 20
 
 
+def _pre_run_refusal_assertion(kind):
+    """One command_result that is refused before subprocess.run with `kind`."""
+    if kind == "malformed:no_expectation":
+        return a(type="command_result", argv=["cat", "hello.txt"])
+    if kind == "malformed:command_not_allowed":
+        return a(type="command_result", argv=["python3", "-c", "print(1)"],
+                 expect_exit=0)
+    if kind == "malformed:command_not_permitted_for_seat":
+        return a(type="command_result", argv=["cat", "hello.txt"],
+                 expect_exit=0)
+    if kind == "malformed:missing_field_for_type":
+        return a(type="command_result", argv=["cat", "hello.txt"],
+                 expect_exit=True)
+    if kind == "malformed:bad_stream":
+        return a(type="command_result", argv=["cat", "hello.txt"],
+                 expect_exit=0, expect_stream="nope")
+    if kind == "unverifiable:no_sandbox":
+        return a(type="command_result", argv=["cat", "hello.txt"],
+                 expect_exit=0)
+    raise ValueError(f"unknown refusal kind: {kind!r}")
+
+
+# Explicit list, not derived from the set: dropping a member from
+# _COMMAND_NOT_SPENT must still collect that case and fail it.
+_COMMAND_NOT_SPENT_MEMBERS = (
+    "malformed:command_not_allowed",
+    "malformed:command_not_permitted_for_seat",
+    "malformed:no_expectation",
+    "malformed:missing_field_for_type",
+    "malformed:bad_stream",
+    "unverifiable:no_sandbox",
+)
+
+
+@pytest.mark.parametrize("refusal_kind", _COMMAND_NOT_SPENT_MEMBERS)
 def test_command_not_spent_set_pins_pre_run_refusals_across_the_budget(
-        tmp_path):
-    # Pins _COMMAND_NOT_SPENT. More than MAX_COMMANDS_PER_RUN pre-run refusals
-    # then one valid command_result: the real command must still run, and no
-    # budget_exceeded row may appear. A verdict-only assertion would still
-    # pass if the budget had been spent and the row happened to be produced.
+        tmp_path, refusal_kind):
+    # Pins every member of _COMMAND_NOT_SPENT. More than MAX_COMMANDS_PER_RUN
+    # pre-run refusals of *this* spelling, then one valid command_result: the
+    # real command must still return its real verdict, and no budget_exceeded
+    # row may appear. A single-member pin leaves the other five free to drop.
     write(tmp_path, "hello.txt", "the expected content\n")
-    refused = a(type="command_result", argv=["cat", "hello.txt"])
+    refused = _pre_run_refusal_assertion(refusal_kind)
     real = a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0)
     n_refused = verify.MAX_COMMANDS_PER_RUN + 5
-    rows = [_row("execute",
-                 [dict(refused) for _ in range(n_refused)] + [dict(real)])]
-    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
-    assert out[("execute", n_refused)].verdict == "held"
+
+    if refusal_kind == "malformed:command_not_permitted_for_seat":
+        # That spelling requires a seat outside COMMAND_SEATS; the real
+        # command needs execute. Budget is per-run, so two rows share it.
+        rows = [
+            _row("refuter", [dict(refused) for _ in range(n_refused)]),
+            _row("execute", [dict(real)]),
+        ]
+        sandboxed = True
+        real_key = ("execute", 0)
+        real_verdict = "held"
+    elif refusal_kind == "unverifiable:no_sandbox":
+        # sandboxed=False is a whole-run flag: every command_result, including
+        # the trailing "valid" one, is refused with no_sandbox. That *is* the
+        # real verdict under sandboxed=False; the pin is that it is not
+        # replaced by budget_exceeded after MAX_COMMANDS_PER_RUN charges.
+        rows = [_row("execute",
+                     [dict(refused) for _ in range(n_refused)]
+                     + [dict(real)])]
+        sandboxed = False
+        real_key = ("execute", n_refused)
+        real_verdict = "unverifiable:no_sandbox"
+    else:
+        rows = [_row("execute",
+                     [dict(refused) for _ in range(n_refused)]
+                     + [dict(real)])]
+        sandboxed = True
+        real_key = ("execute", n_refused)
+        real_verdict = "held"
+
+    out = verify.run_verification(
+        rows, lambda _s: str(tmp_path), "unknown", sandboxed=sandboxed)
+    assert out[real_key].verdict == real_verdict
     assert not any(
         v.verdict == "unverifiable:budget_exceeded" for v in out.values())
+
+
+# --- Task 8 fix round 2: instance-unique seat ids ---------------------------
+
+
+def test_base_seat_id_recovers_catalogue_id():
+    # Uniform instance spelling: 'refuter#1' -> 'refuter'. An id with no '#'
+    # is already the catalogue id. Catalogue names themselves contain no '#'.
+    assert dispatch.base_seat_id("refuter#1") == "refuter"
+    assert dispatch.base_seat_id("refuter") == "refuter"
+    assert dispatch.base_seat_id("execute#0") == "execute"
+    assert dispatch.base_seat_id("implement#12") == "implement"
+
+
+def test_panel_of_three_refuters_keeps_six_distinct_verdict_keys(tmp_path):
+    # Three identical independence seats, two findings each. Without instance
+    # ids the six assertions collapse to two keys and four verdicts are lost.
+    write(tmp_path, "f.py", "the needle line\n")
+    finding = {
+        "assertion": a(type="text_at", path="f.py", line=1,
+                       text="the needle line"),
+        "significance": "s", "confidence": 3, "kind": "k",
+    }
+    payload = {"findings": [finding, finding]}
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: _FakeResult(
+            True, payload, None, label)
+
+    dest = tmp_path / "out"
+    rows = dispatch.run(
+        [(SEATS["refuter"], "b0"), (SEATS["refuter"], "b1"),
+         (SEATS["refuter"], "b2")],
+        str(dest), runner_for=runner_for,
+    )
+    assert [r["seat"] for r in rows] == [
+        "refuter#0", "refuter#1", "refuter#2",
+    ]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    expected = {
+        ("refuter#0", 0), ("refuter#0", 1),
+        ("refuter#1", 0), ("refuter#1", 1),
+        ("refuter#2", 0), ("refuter#2", 1),
+    }
+    assert set(out) == expected
+    assert all(out[k].verdict == "held" for k in expected)
+
+
+def test_bake_off_each_entrant_judged_against_its_own_tree(tmp_path):
+    # Writing bake-off: same claim, two worktrees. Entrant 0's tree holds the
+    # claim; entrant 1's does not. root_for keys on the instance id so each
+    # is judged against the tree it wrote, not a single shared root.
+    tree_a = tmp_path / "a"
+    tree_b = tmp_path / "b"
+    write(tree_a, "f.py", "claim text\n")
+    write(tree_b, "f.py", "other text\n")
+    finding = {
+        "assertion": a(type="text_at", path="f.py", line=1, text="claim text"),
+        "significance": "s", "confidence": 3, "kind": "k",
+    }
+
+    def runner_for(seat):
+        return lambda prompt, schema, label, **kw: _FakeResult(
+            True, {"findings": [finding]}, None, label)
+
+    dest = tmp_path / "out"
+    rows = dispatch.run(
+        [(SEATS["implement"], "b0", str(tree_a)),
+         (SEATS["implement"], "b1", str(tree_b))],
+        str(dest), runner_for=runner_for,
+    )
+    assert [r["seat"] for r in rows] == ["implement#0", "implement#1"]
+    roots = {"implement#0": str(tree_a), "implement#1": str(tree_b)}
+    out = verify.run_verification(rows, lambda s: roots[s], "unknown")
+    assert set(out) == {("implement#0", 0), ("implement#1", 0)}
+    assert out[("implement#0", 0)].verdict == "held"
+    assert out[("implement#0", 0)].root == str(tree_a)
+    assert out[("implement#1", 0)].verdict == "refuted"
+    assert out[("implement#1", 0)].root == str(tree_b)
+
+
+def test_mixed_finding_counts_do_not_cross_attribute_across_instances(
+        tmp_path):
+    # refuter A: two held. refuter B: one refuted. Without instance ids the
+    # key space is shared, so B's index-0 refuted overwrites A's held and A's
+    # leftover sits under the same id as B's row — mis-attribution, not just
+    # loss. Assert the full key set and each verdict's owner.
+    write(tmp_path, "f.py", "the needle line\n")
+    held = {
+        "assertion": a(type="text_at", path="f.py", line=1,
+                       text="the needle line"),
+        "significance": "s", "confidence": 3, "kind": "k",
+    }
+    refuted = {
+        "assertion": a(type="text_at", path="f.py", line=1,
+                       text="not on the line"),
+        "significance": "s", "confidence": 3, "kind": "k",
+    }
+
+    def runner_for(seat):
+        def go(prompt, schema, label, **kw):
+            if prompt == "two-held":
+                return _FakeResult(
+                    True, {"findings": [held, held]}, None, label)
+            return _FakeResult(
+                True, {"findings": [refuted]}, None, label)
+        return go
+
+    dest = tmp_path / "out"
+    rows = dispatch.run(
+        [(SEATS["refuter"], "two-held"), (SEATS["refuter"], "one-refuted")],
+        str(dest), runner_for=runner_for,
+    )
+    assert [r["seat"] for r in rows] == ["refuter#0", "refuter#1"]
+    out = verify.run_verification(rows, lambda _s: str(tmp_path), "unknown")
+    assert set(out) == {
+        ("refuter#0", 0), ("refuter#0", 1), ("refuter#1", 0),
+    }
+    assert out[("refuter#0", 0)].verdict == "held"
+    assert out[("refuter#0", 1)].verdict == "held"
+    assert out[("refuter#1", 0)].verdict == "refuted"
