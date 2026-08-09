@@ -313,3 +313,26 @@ def test_the_pin_survives_the_whole_run_path():
     assert res.ok
     assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-5.6-sol"
     assert "model_reasoning_effort=high" in seen["cmd"]
+
+
+def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):
+    # codex emits one turn.completed per turn; the launcher must sum them,
+    # because a multi-turn seat that reported only its last turn would
+    # understate its own input. reference/codex-json.md carries the shape.
+    stream = "\n".join([
+        json.dumps({"type": "thread.started", "thread_id": "t1"}),
+        json.dumps({"type": "turn.completed",
+                    "usage": {"input_tokens": 100, "cached_input_tokens": 10,
+                              "output_tokens": 5}}),
+        json.dumps({"type": "turn.completed",
+                    "usage": {"input_tokens": 200, "cached_input_tokens": 20,
+                              "output_tokens": 6}}),
+    ])
+    assert codex.usage_from_events(stream) == {
+        "input_tokens": 300, "cached_input_tokens": 30, "output_tokens": 11,
+    }
+
+
+def test_codex_usage_from_events_absent_is_none():
+    stream = json.dumps({"type": "thread.started", "thread_id": "t1"})
+    assert codex.usage_from_events(stream) is None

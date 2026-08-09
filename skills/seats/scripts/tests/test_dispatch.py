@@ -903,3 +903,21 @@ def test_main_reports_a_bad_substitution_before_running_anything(tmp_path, capsy
     assert code == 1
     assert capsys.readouterr().err.startswith("substitution error:")
     assert not dest.exists()
+
+
+def test_audit_fields_carry_tokens():
+    class Res:
+        cost_usd = 1.0
+        session_id = "s"
+        invocations = 1
+        tokens = {"input_tokens": 5, "cached_input_tokens": None,
+                  "output_tokens": 2}
+    assert dispatch._audit_fields(Res())["tokens"] == {
+        "input_tokens": 5, "cached_input_tokens": None, "output_tokens": 2,
+    }
+
+
+def test_audit_fields_tokens_default_none_when_launcher_omits_them():
+    class Old:
+        pass
+    assert dispatch._audit_fields(Old())["tokens"] is None

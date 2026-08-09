@@ -55,7 +55,7 @@ import tempfile
 # worker.py, this skill's shared launcher, and are never re-copied. The lesson
 # inside _validate_schema (a schema that demands nothing disables the payload
 # floor) must not be able to drift between three launchers.
-from worker import WorkerResult, _validate_schema
+from worker import WorkerResult, _validate_schema, _usage_from_envelope, _add_tokens
 
 TIMEOUT = 900
 SANDBOX_READONLY = "read-only"
@@ -75,6 +75,7 @@ EFFORT = "high"
 # CLI adds event types and a launcher that failed on one would break on upgrade.
 EVENT_THREAD = "thread.started"
 EVENT_TURN_FAILED = "turn.failed"
+EVENT_TURN_COMPLETED = "turn.completed"
 
 
 def strict_schema(schema):
@@ -243,6 +244,30 @@ def parse_events(stdout):
     return thread_id, failure
 
 
+def usage_from_events(stdout):
+    """Sum usage across every turn.completed line, or None if none carried it.
+
+    One event per turn (reference/codex-json.md), so a multi-turn seat that
+    reported only its last event would understate its own input. Summed here
+    for the same reason worker.py sums across resumes.
+    """
+    total = None
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") != EVENT_TURN_COMPLETED:
+            continue
+        total = _add_tokens(total, _usage_from_envelope(event))
+    return total
+
+
 def _missing_required(payload, schema):
     """Return missing required key names, or a not-an-object marker.
 
@@ -290,13 +315,16 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
 
     thread_id, failure = parse_events(stdout)
+    tokens = usage_from_events(stdout)
     if code != 0:
         detail = failure or (stderr or "").strip()[:400]
         return WorkerResult(False, None, f"exit {code}: {detail}", label,
-                            invocations=1, session_id=thread_id)
+                            invocations=1, session_id=thread_id,
+                            tokens=tokens)
     if failure:
         return WorkerResult(False, None, f"turn.failed: {failure}", label,
-                            invocations=1, session_id=thread_id)
+                            invocations=1, session_id=thread_id,
+                            tokens=tokens)
     try:
         with open(last_path, encoding="utf-8") as handle:
             raw = handle.read()
@@ -304,6 +332,7 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, f"no last message written: {exc}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     try:
         payload = json.loads(raw)
@@ -311,12 +340,15 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, f"payload is not JSON: {raw.strip()[:400]}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     return WorkerResult(True, payload, None, label, cost_usd=None,
-                        invocations=1, session_id=thread_id)
+                        invocations=1, session_id=thread_id,
+                        tokens=tokens)

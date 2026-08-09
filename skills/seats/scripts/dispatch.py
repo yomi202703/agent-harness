@@ -175,6 +175,7 @@ def _audit_fields(res=None):
         "cost_usd": getattr(res, "cost_usd", None),
         "session_id": getattr(res, "session_id", None),
         "invocations": getattr(res, "invocations", None),
+        "tokens": getattr(res, "tokens", None),
     }
 
 

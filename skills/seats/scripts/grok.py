@@ -56,6 +56,7 @@ from worker import (
     _parse_envelope,
     _session_id_from_envelope,
     _cost_from_envelope,
+    _usage_from_envelope,
 )
 
 MODEL = "grok-4.5"
@@ -189,11 +190,13 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     envelope = _parse_envelope(stdout)
     session_id = _session_id_from_envelope(envelope)
     cost = _cost_from_envelope(envelope)
+    tokens = _usage_from_envelope(envelope)
     if envelope is None:
         snippet = (stdout or "").strip()[:400]
         return WorkerResult(
             False, None, f"unparseable envelope: {snippet}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     # structuredOutputError is the CLI's statement that no schema-constrained
     # output was produced. Looking in text would go behind the CLI's back
@@ -204,12 +207,14 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, so_error_msg, label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     env_error = envelope.get("error")
     if isinstance(env_error, str) and env_error.strip():
         return WorkerResult(
             False, None, env_error, label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     payload = extract_payload(stdout)
     if payload is None:
@@ -222,14 +227,17 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, err, label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     return WorkerResult(
         True, payload, None, label,
         cost_usd=cost, invocations=1, session_id=session_id,
+        tokens=tokens,
     )
