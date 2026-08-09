@@ -143,13 +143,19 @@ paper-backed なのは「非LLM層は意味的判断ではなく構造的判断�
 よって `held` と `refuted` に割れる。** よって検証器は次の形でしか rg を呼ばない:
 
 ```
-rg --no-config --no-require-git --no-ignore --hidden --binary=false \
-   --fixed-strings [--word-regexp] --count-matches -- <PATTERN> <SCOPE>
+rg --no-config --no-require-git --no-ignore --hidden --no-binary \
+   --glob '!.git/' --fixed-strings [--word-regexp] <COUNT_FLAG> -- <PATTERN> <SCOPE>
 ```
 
+`<COUNT_FLAG>` は `unit` で決まる: `matches` → `--count-matches`、`matching_lines` →
+`--count`、`matching_files` → `--files-with-matches`。`symbol_present` / `symbol_absent` は
+exit code だけを見るので `--count-matches` を使う。
+
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
-掛かる。`.git/` は常に除外する（`--glob '!.git/'`）。この起動列は仕様の一部であり、変更は
-仕様の変更である。
+掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
+
+（`--no-binary` は既定の挙動を明示するもので、`--binary=false` は rg が受け付けない ──
+ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化する。）
 
 判定は `match_count` と最大3件の `path:line` を必ず verdict に残す（`held` でも `refuted` でも）。
 
@@ -419,7 +425,18 @@ material が重い run は崖を踏みうる。
 **しかも崖はパネル全体で相関する**。common part と material は全席で同一なので、material を
 数万トークン足すと全席が同時に倍になる。コストが滑らかに増えず段で跳ぶ。
 
-台帳に席ごとの `max_prompt_tokens` と 200k 超のマーカーを出す。**ゲートではない。**
+**ただし envelope は「1リクエストの最大プロンプト」を持たない。** 実測（`reference/grok-json.md`
+の第3測定）は `usage.total_tokens: 199797` を「ターンをまたぐ合計であって単一リクエストではない」
+と明記している。崖はリクエスト単位なので、envelope の `usage.input_tokens`（累計）から
+「どのリクエストが 200k を超えたか」は出せない。**片側だけが健全である**:
+
+> 各ターンのプロンプトは累計以下なので、**累計 input < 200k なら、どのリクエストも崖を踏んで
+> いない**。累計 ≥ 200k は「不明」であって「踏んだ」ではない。
+
+したがって台帳は席ごとに `input_tokens`（累計）と `cliff: no | unknown` を出す。**`yes` は
+envelope からは決して出さない。** 断定が要る run では `~/.grok/logs/unified.jsonl` の
+`shell.turn.inference_done` が持つターン単位 `prompt_tokens` を読む（同じ実測が出典）が、
+これは v2 の範囲外とする。**ゲートではない。**
 `plan.py` は common part + material が概算 180k を超えたら dispatch 前に警告する。
 **拒否はしない**（コストを判断材料にしないと決めたので、事実の提示であって拒否権ではない）。
 
@@ -471,7 +488,7 @@ seat id を拒否する。§5 はこの2つを変えないと決めている。�
 ```
 run <id>   mode judgment   seats 5/5   holes none   baseline ok
 subjects 41 distinct | refuted 3  interpretive 12  malformed 0  unverifiable 2 (1 budget, 1 no_sandbox)
-cost partial: 3/5 instrumented $10.53 | max_prompt 231k (completeness: over 200k)
+cost partial: 3/5 instrumented $10.53 | input_tokens max 231k (completeness) cliff unknown
 
 ─ refuted ── 席が偽を主張した。最初にここを読む ──────────
   primary       text_at   proposal.md:41  "single-pass wins"  → 実際の行: "..."
@@ -494,9 +511,10 @@ cost partial: 3/5 instrumented $10.53 | max_prompt 231k (completeness: over 200k
 開く。`types` 列は §3.2 の型別内訳（text_at / symbol_* / count_relation / command_result）で、
 `unique_subj` の1つの数字を単独で読ませないために置く。
 
-`max_prompt` に名前が出るのは**最も material が重い席**である。`completeness` は他席の findings
-を全部読むので構造的にそこに来る（`backward` は `tools: read` で material が最も軽く、
-§3.9 が予測するのと逆の席である）。
+`input_tokens max` に名前が出るのは**最も material が重い席**である。`completeness` は他席の
+findings を全部読むので構造的にそこに来る（`backward` は `tools: read` で material が最も軽く、
+§3.9 が予測するのと逆の席である）。`cliff` は `no` か `unknown` のみで、`yes` は出ない ── 理由は
+§3.9。
 
 **この画面を LLM は書かない。** verdict レコードから埋めるテンプレートで、全項目が算術である。
 
