@@ -737,6 +737,28 @@ def test_add_tokens_sums_across_invocations_treating_none_as_unknown():
     assert worker._add_tokens(None, None) is None
 
 
+def test_add_tokens_none_on_both_sides_stays_none():
+    # Distinguishes None-as-unknown from a zero-reading implementation:
+    # None + None must stay None, not become 0. The existing merge case
+    # (None on one side only) cannot catch that bug.
+    a = {"input_tokens": 10, "cached_input_tokens": None, "output_tokens": 3}
+    b = {"input_tokens": 5, "cached_input_tokens": None, "output_tokens": 2}
+    assert worker._add_tokens(a, b) == {
+        "input_tokens": 15, "cached_input_tokens": None, "output_tokens": 5,
+    }
+
+
+def test_usage_from_envelope_reads_the_measured_codex_shape():
+    # reference/codex-json.md turn.completed.usage: cached_input_tokens is the
+    # native spelling (not cache_read_input_tokens). Numbers are verbatim.
+    env = {"usage": {"input_tokens": 19354, "cached_input_tokens": 0,
+                     "cache_write_input_tokens": 0, "output_tokens": 15,
+                     "reasoning_output_tokens": 0}}
+    assert worker._usage_from_envelope(env) == {
+        "input_tokens": 19354, "cached_input_tokens": 0, "output_tokens": 15,
+    }
+
+
 def test_worker_result_carries_tokens_default_none():
     res = worker.WorkerResult(True, {"findings": []}, None, "seats:x")
     assert res.tokens is None
