@@ -16,6 +16,12 @@ Briefs are checked in at `reference/lanes/t1.txt` … `t6.txt`.
 | `lanes/t5.md` | 552 | the agent harness layer |
 | `lanes/t6.md` | 316 | Karpathy's LLM Wiki |
 
+## Local verification
+
+| file | what |
+|---|---|
+| `local/2026-08-09-verified.md` | primary observations made on this machine, cited by facts whose face is `verify_locally: true` and which no lane carries |
+
 ## Cloned repositories
 
 Read first-hand on 2026-08-09, outside this repository.
