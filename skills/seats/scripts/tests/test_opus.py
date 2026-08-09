@@ -318,3 +318,77 @@ def test_empty_tools_list_emits_no_tools_flag_in_opus():
     cmd = opus.build_command("do it", VALID_SCHEMA, tools=[])
     assert "--tools" not in cmd
     assert "--allowedTools" not in cmd
+
+
+# --- token counts on WorkerResult (c1c2bbc wiring) ---
+
+
+def test_opus_worker_reports_tokens_from_the_measured_envelope():
+    """reference/opus-json.md: usage uses cache_read_input_tokens, not grok's twin."""
+    envelope = {
+        opus.PAYLOAD_KEY: {"a": "yes"},
+        opus.SESSION_KEY: "s-1",
+        "is_error": False,
+        "total_cost_usd": 0.42,
+        "usage": {
+            "input_tokens": 900,
+            "cache_creation_input_tokens": 12,
+            "cache_read_input_tokens": 400,
+            "output_tokens": 30,
+        },
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is True
+    assert res.tokens == {
+        "input_tokens": 900,
+        "cached_input_tokens": 400,
+        "output_tokens": 30,
+    }
+
+
+def test_opus_worker_tokens_absent_stays_none():
+    envelope = {
+        opus.PAYLOAD_KEY: {"a": "yes"},
+        opus.SESSION_KEY: "s-1",
+        "is_error": False,
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is True
+    assert res.tokens is None
+
+
+def test_is_error_envelope_still_carries_tokens():
+    """A failed seat still consumed tokens; cost_usd alone is not enough."""
+    envelope = {
+        "is_error": True,
+        opus.PAYLOAD_KEY: {"a": "should-not-matter"},
+        "stop_reason": "cancelled",
+        "subtype": "error",
+        opus.SESSION_KEY: "s-err",
+        "total_cost_usd": 0.07,
+        "usage": {
+            "input_tokens": 500,
+            "cache_read_input_tokens": 100,
+            "output_tokens": 9,
+        },
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is False
+    assert res.cost_usd == 0.07
+    assert res.tokens == {
+        "input_tokens": 500,
+        "cached_input_tokens": 100,
+        "output_tokens": 9,
+    }

@@ -336,3 +336,42 @@ def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):
 def test_codex_usage_from_events_absent_is_none():
     stream = json.dumps({"type": "thread.started", "thread_id": "t1"})
     assert codex.usage_from_events(stream) is None
+
+
+def test_run_codex_worker_returns_tokens_on_success():
+    """run_codex_worker itself must set WorkerResult.tokens, not only usage_from_events."""
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "turn.started"},
+        {"type": "turn.completed",
+         "usage": {"input_tokens": 19354, "cached_input_tokens": 0,
+                   "output_tokens": 15}},
+    )
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert res.ok
+    assert res.tokens == {
+        "input_tokens": 19354, "cached_input_tokens": 0, "output_tokens": 15,
+    }
+
+
+def test_run_codex_worker_returns_tokens_on_failed_turn():
+    """A turn.failed seat still consumed tokens; the worker must report them."""
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "turn.completed",
+         "usage": {"input_tokens": 100, "cached_input_tokens": 10,
+                   "output_tokens": 5}},
+        {"type": "turn.failed", "error": {"message": "context length"}},
+    )
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert not res.ok
+    assert "context length" in res.error
+    assert res.tokens == {
+        "input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 5,
+    }

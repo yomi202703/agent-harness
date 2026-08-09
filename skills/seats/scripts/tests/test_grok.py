@@ -125,6 +125,12 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
         "stopReason": "Cancelled",
         "text": '{"a": "placeholder-from-text"}',
         "sessionId": "s-cancel",
+        "total_cost_usd": 0.10,
+        "usage": {
+            "input_tokens": 1000,
+            "cache_read_input_tokens": 40,
+            "output_tokens": 7,
+        },
     }
 
     def runner(cmd, timeout):
@@ -135,6 +141,10 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
     assert res.payload is None or res.payload == {}
     assert "structuredOutputError" in res.error
     assert "placeholder-from-text" not in (res.error or "")
+    assert res.cost_usd == 0.10
+    assert res.tokens == {
+        "input_tokens": 1000, "cached_input_tokens": 40, "output_tokens": 7,
+    }
 
 
 def test_runner_exception_becomes_a_failure_result():

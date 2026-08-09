@@ -247,9 +247,14 @@ def parse_events(stdout):
 def usage_from_events(stdout):
     """Sum usage across every turn.completed line, or None if none carried it.
 
-    One event per turn (reference/codex-json.md), so a multi-turn seat that
-    reported only its last event would understate its own input. Summed here
-    for the same reason worker.py sums across resumes.
+    Only a single-turn run has been measured (reference/codex-json.md). That
+    probe shows turn.completed.usage reports tokens and nothing else; it does
+    not say whether a multi-turn run emits one turn.completed per turn, nor
+    whether that usage is per-turn or cumulative. Per-turn versus cumulative is
+    therefore unmeasured. Summing is chosen because it cannot understate, and
+    understating is the direction that would make the ledger claim a request
+    stayed under a threshold it crossed. If usage were cumulative, summing
+    would double-count — accepted here as the safer bias until measured.
     """
     total = None
     for line in (stdout or "").splitlines():
