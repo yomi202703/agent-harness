@@ -237,16 +237,64 @@ refuses a writing seat without one rather than let it run in the main tree.
 seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency. It exits
 non-zero if any seat is a hole, so a run with holes is not green.
 
-Each seat's file carries its `cost_usd` and `session_id` alongside the payload.
-That is what makes a run auditable afterwards: `runtime: opus` on the refuter's
-row is only the catalogue's word, and the session id is the run's.
+Each seat's file carries its `cost_usd`, `session_id`, and `tokens` alongside
+the payload. That is what makes a run auditable afterwards: `runtime: opus` on
+the refuter's row is only the catalogue's word, and the session id is the
+run's.
+
+After every seat has landed, dispatch also writes `ledger.json` into `--dest`
+and prints one fixed screen to stdout: a header (mode, seats landed, holes,
+cost, token cliff), a `refuted` section listing every kill, and a seats table
+with per-seat rates. The screen is arithmetic over the ledger -- no model
+summarises it. Read the `refuted` section first; the rest of the ranking is
+still yours.
+
+### Mode, answer key, baseline
+
+Mode is mechanical on the presence of `--answer-key`. Pass a JSON list of
+assertions the panel should find and the run is **verifiable**: the ledger
+records recall and precision against that key, and the screen prints them.
+Omit the flag and the run is **judgment**: the same verifier still runs, the
+same `refuted` section still prints, but there is no key and the screen
+refuses to invent a precision figure. That refusal is the feature. The key's
+sha256 is frozen into the ledger at dispatch time so it cannot be edited after
+the results are read.
+
+`--cwd` is the verification root: every assertion is judged against that tree,
+and seats with no explicit `cwd` in their briefs entry also launch there. The
+default is `.`, which is why a run started from the right directory can look
+fine until it is started from somewhere else.
+
+`--baseline PATH` runs one extra worker with no withhold and no seat-specific
+brief -- the common part alone -- outside the catalogue and outside plan.py's
+caps. It is not a seat (`seats N/M` ignores it) but its row sits in the same
+table, and its spend enters the cost and cliff lines. `--baseline-runtime`
+picks its runtime (default `grok`). In verifiable mode the screen also prints
+a Wilson CI comparison of panel recall against the baseline
+(`passed` / `failed` / `pending`); in judgment mode that comparison is not
+reported, because there is no key to compare on.
+
+`--no-sandbox` acknowledges that `command_result` cannot be sandboxed on this
+host. Every `command_result` then verifies as `unverifiable:no_sandbox`
+rather than running unsandboxed.
+
+```bash
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
+  --cwd /path/to/tree \
+  --answer-key key.json \
+  --baseline common.txt --baseline-runtime grok
+```
 
 ## Ranking what comes back
 
 You are the ranker. Nothing downstream does this for you.
 
-- The verifier has already dropped nothing. Read the `refuted` section first:
-  those are seats that asserted a decidable fact and were wrong.
+- The verifier has already run. Read the printed `refuted` section first:
+  those are seats that asserted a decidable fact and were wrong. The full
+  record is in `$DEST/ledger.json` if you need more than the screen.
+- In verifiable mode, read recall and precision next; they are against the
+  key you named, subject match only. In judgment mode those numbers are
+  absent on purpose.
 - `significance` is never verified. A true but trivial assertion carrying an
   oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.
