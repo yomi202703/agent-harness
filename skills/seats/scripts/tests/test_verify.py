@@ -2137,3 +2137,46 @@ def test_verifier_error_on_command_result_spends_the_command_budget(
     overflow = out[("execute", n)]
     assert overflow.verdict == "unverifiable:budget_exceeded"
     assert overflow.ms is None
+
+
+def test_rg_absolute_looking_pattern_is_decidable(tmp_path):
+    """rg PATTERN may look absolute; PATH is still confined (finding 5).
+
+    Pair: absolute-looking PATTERN is decidable; absolute PATH stays
+    unverifiable:out_of_scope (security boundary must not move).
+    """
+    root = tmp_path / "sub"
+    root.mkdir()
+    write(root, "skills.py", "import /usr/bin/env as never\n/usr/bin/env\n")
+    # Absolute-looking pattern, path inside root: must not be out_of_scope.
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["rg", "-c", "--", "/usr/bin/env", "skills.py"],
+          expect_exit=0),
+        str(root), seat_id="execute")
+    assert v.verdict != "unverifiable:out_of_scope", v
+    assert v.verdict in ("held", "refuted"), v.verdict
+
+    # Absolute PATH is still the security boundary.
+    outside = tmp_path / "outside.txt"
+    outside.write_text("/usr/bin/env\n", encoding="utf-8")
+    v2 = verify.verify_one(
+        a(type="command_result",
+          argv=["rg", "-c", "--", "env", str(outside)],
+          expect_exit=0),
+        str(root), seat_id="execute")
+    assert v2.verdict == "unverifiable:out_of_scope"
+    assert v2.detail.get("path") == str(outside)
+
+
+def test_rg_dotdot_pattern_is_decidable_path_still_confined(tmp_path):
+    root = tmp_path / "sub"
+    root.mkdir()
+    write(root, "skills.py", "see ../etc in a comment\n")
+    v = verify.verify_one(
+        a(type="command_result",
+          argv=["rg", "-c", "--", "../etc", "skills.py"],
+          expect_exit=0),
+        str(root), seat_id="execute")
+    assert v.verdict != "unverifiable:out_of_scope", v
+    assert v.verdict in ("held", "refuted"), v.verdict

@@ -534,17 +534,76 @@ def command_permitted(argv, allowlist):
     return None
 
 
+# rg flags whose next argument is a value, not an operand. -e/--regexp carry
+# the pattern; -m/--max-count/--color take a bound or colour mode.
+_RG_VALUE_FLAGS = frozenset({
+    "-e", "--regexp", "-m", "--max-count", "--color",
+})
+_RG_PATTERN_FLAGS = frozenset({"-e", "--regexp"})
+
+
+def _rg_path_operands(argv):
+    """Return the path operands of an rg argv (everything except the pattern).
+
+    Handles ``rg [flags] -- PATTERN PATH...``, ``rg [flags] PATTERN PATH...``,
+    and ``rg -e/--regexp PATTERN [PATH...]``. Flag values for -m/--max-count/
+    --color are not operands. When the pattern cannot be located reliably for
+    a spelling, that spelling is confined rather than exempted.
+    """
+    i = 1
+    pattern_from_flag = False
+    operands = []
+    while i < len(argv):
+        part = argv[i]
+        if not isinstance(part, str) or not part:
+            i += 1
+            continue
+        if part == "--":
+            i += 1
+            while i < len(argv):
+                rest = argv[i]
+                if isinstance(rest, str) and rest:
+                    operands.append(rest)
+                i += 1
+            break
+        if part.startswith("-"):
+            name = part.split("=", 1)[0]
+            if name in _RG_PATTERN_FLAGS and "=" not in part:
+                pattern_from_flag = True
+                i += 1
+                if i < len(argv):
+                    i += 1  # consume pattern value
+                continue
+            if name in _RG_VALUE_FLAGS and "=" not in part:
+                i += 1
+                if i < len(argv):
+                    i += 1  # consume flag value
+                continue
+            i += 1
+            continue
+        operands.append(part)
+        i += 1
+    if pattern_from_flag:
+        return operands
+    if not operands:
+        return []
+    # First non-flag operand is PATTERN; the rest are PATHs.
+    return operands[1:]
+
+
 def _command_path_escape(argv, root):
     """Return a detail dict if any path operand escapes root, else None.
 
     Non-flag operands after the program (and after git's subcommand) are
     treated as potential paths. resolve_in_root refuses absolute paths and
     anything that walks out via ``..`` or a symlink -- the same rule the
-    other four assertion types already apply. Non-path tokens (``HEAD``, a
-    search pattern) resolve as names under root and stay inside; that is
-    fine. An escape is unverifiable:out_of_scope, not a kill: the seat named
-    a path the verifier will not open, which is an environment boundary, not
-    a false claim about the tree.
+    other four assertion types already apply. For ``rg``, the search pattern
+    is not a path: in ``rg [flags] -- PATTERN PATH...`` only PATH is
+    confined; PATTERN may look absolute or contain ``..`` and still run. Non-
+    path tokens for other programs (``HEAD``) resolve as names under root and
+    stay inside. An escape is unverifiable:out_of_scope, not a kill: the seat
+    named a path the verifier will not open, which is an environment boundary,
+    not a false claim about the tree.
     """
     if not isinstance(argv, list) or not argv:
         return None
@@ -557,9 +616,15 @@ def _command_path_escape(argv, root):
                 and not argv[2].startswith("-")
                 and (argv[1], argv[2]) in GIT_READONLY_PAIRS):
             start = 3
-    for part in argv[start:]:
-        if not isinstance(part, str) or not part or part.startswith("-"):
-            continue
+    if program == "rg":
+        path_parts = _rg_path_operands(argv)
+    else:
+        path_parts = []
+        for part in argv[start:]:
+            if not isinstance(part, str) or not part or part.startswith("-"):
+                continue
+            path_parts.append(part)
+    for part in path_parts:
         # Absolute paths are always out of scope (resolve_in_root refuses
         # them). Relative names go through the same realpath join.
         if os.path.isabs(part) or resolve_in_root(root, part) is None:
