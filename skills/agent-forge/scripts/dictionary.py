@@ -172,3 +172,9 @@ def render_index(entries: list[Entry]) -> str:
             f"| {meta.get('provenance', '-')} |"
         )
     return "\n".join(lines) + "\n"
+
+
+def write_index(reference_root: Path) -> None:
+    """Regenerate reference/INDEX.md from both shelves."""
+    entries = load_shelf(reference_root, "runtimes") + load_shelf(reference_root, "patterns")
+    (reference_root / "INDEX.md").write_text(render_index(entries), encoding="utf-8")

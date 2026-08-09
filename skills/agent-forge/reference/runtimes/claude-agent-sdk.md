@@ -1,0 +1,16 @@
+---
+last_verified: 2026-08-09
+stale_after: 2026-11-09
+status: current
+provenance: third-party
+verify_locally: false
+sources:
+  - path: reference/raw/lanes/t2.md
+    lines: "20-60"
+---
+
+## billing
+value: OAuth path is subscription; the announced separation is still paused
+since: 2026-06-15
+source: raw/lanes/t2.md#L20-L60
+status: current
