@@ -45,11 +45,23 @@ class PlanError(ValueError):
     """
 
 
+# Pin the environment on every git subprocess the way verify.FIXED_ENV does.
+# GIT_DIR / GIT_WORK_TREE in the operator's shell would otherwise make
+# rev-parse and status resolve different trees than the paths we pass, and
+# the run-root guard would fail open.
+FIXED_ENV = {
+    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+    "HOME": os.environ.get("HOME", "/"),
+    "LANG": "C",
+    "NO_COLOR": "1",
+}
+
+
 def is_git_repo(path="."):
     try:
         proc = subprocess.run(
             ["git", "-C", path, "rev-parse", "--is-inside-work-tree"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
         return False
@@ -59,14 +71,14 @@ def is_git_repo(path="."):
 def git_toplevel(path):
     """Return the realpath of ``git rev-parse --show-toplevel``, or None.
 
-    Distinguishes a subdirectory of the tree under review (same toplevel as
-    run_root) from a nested linked worktree (different toplevel). Used only
-    after is_git_repo has already accepted the path.
+    Kept for callers and tests. The run-root guard no longer keys on toplevel
+    equality alone: a submodule has its own toplevel but still dirties the
+    superproject.
     """
     try:
         proc = subprocess.run(
             ["git", "-C", path, "rev-parse", "--show-toplevel"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
         return None
@@ -79,6 +91,78 @@ def git_toplevel(path):
         return os.path.realpath(top)
     except OSError:
         return top
+
+
+def _path_is_under(inner, outer):
+    """True if realpath(inner) is outer or a descendant. None if unresolvable."""
+    try:
+        a = os.path.realpath(inner)
+        b = os.path.realpath(outer)
+    except OSError:
+        return None
+    if a == b:
+        return True
+    try:
+        return os.path.commonpath([a, b]) == b
+    except ValueError:
+        # Different drives (Windows) or empty paths.
+        return False
+
+
+def _untracked_or_ignored_in_root(run_root, path):
+    """True if run_root's git reports path as untracked (??) or ignored (!!).
+
+    A nested ``git worktree add ./wt`` shows as ``?? wt/`` in the
+    superproject; a submodule is a tracked gitlink; a plain subdirectory is
+    tracked. Fail closed: any error returns False so the caller refuses.
+    """
+    try:
+        root = os.path.realpath(run_root)
+        target = os.path.realpath(path)
+        rel = os.path.relpath(target, root)
+    except OSError:
+        return False
+    if rel == "." or rel.startswith("..") or os.path.isabs(rel):
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "-C", root, "status", "--porcelain", "--ignored", "--", rel],
+            capture_output=True, text=True, timeout=10, env=FIXED_ENV,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    for line in proc.stdout.splitlines():
+        if len(line) < 3:
+            continue
+        if line[:2] in ("??", "!!"):
+            return True
+    return False
+
+
+def _cwd_is_tree_under_review(cwd, run_root):
+    """True when a write in cwd would dirty run_root's measured rev.
+
+    Containment plus visibility, not toplevel equality:
+
+    - Outside run_root (sibling worktree ``../seat-implement-1``): accept.
+    - Inside run_root: refuse unless run_root's git treats the path as
+      untracked or ignored (nested linked worktree). Submodules and plain
+      subdirectories stay refused.
+
+    Fail closed when resolution fails. The guard protects the product's only
+    kill (panel ``refuted``); an unknown state must not silently proceed as
+    if the check had passed.
+    """
+    under = _path_is_under(cwd, run_root)
+    if under is None:
+        return True
+    if not under:
+        return False
+    if _untracked_or_ignored_in_root(run_root, cwd):
+        return False
+    return True
 
 
 def _panel_sizes_text(sizes):
@@ -99,10 +183,10 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     must not carry one.
 
     run_root is the tree under review (dispatch --cwd). A writing seat whose
-    cwd resolves to the same directory, or to a subdirectory of the same
-    worktree (same ``git rev-parse --show-toplevel``), is refused: that is
-    the tree under review, and the seat would write into the tree it is
-    judging. A nested linked worktree (different toplevel) stays accepted.
+    cwd is inside that tree is refused unless run_root's git treats the path
+    as untracked or ignored (a nested linked worktree). A sibling worktree
+    outside run_root stays accepted. Unresolvable paths are refused: the
+    guard fails closed.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -207,27 +291,12 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
                     f"seat {seat.id!r}: cwd {cwd!r} is not a git worktree"
                 )
                 continue
-            if run_root is not None:
-                same_as_root = False
-                try:
-                    if os.path.realpath(cwd) == os.path.realpath(run_root):
-                        same_as_root = True
-                except OSError:
-                    same_as_root = False
-                if not same_as_root:
-                    # Same worktree subdirectory moves the run root's rev;
-                    # a nested linked worktree (different toplevel) does not.
-                    cwd_top = git_toplevel(cwd)
-                    root_top = git_toplevel(run_root)
-                    if (cwd_top is not None and root_top is not None
-                            and cwd_top == root_top):
-                        same_as_root = True
-                if same_as_root:
-                    errors.append(
-                        f"seat {seat.id!r}: cwd {cwd!r} is the tree under "
-                        f"review; cut a worktree and pass that instead"
-                    )
-                    continue
+            if run_root is not None and _cwd_is_tree_under_review(cwd, run_root):
+                errors.append(
+                    f"seat {seat.id!r}: cwd {cwd!r} is the tree under "
+                    f"review; cut a worktree and pass that instead"
+                )
+                continue
             # Two writing seats sharing one cwd is not a bake-off.
             # Compare resolved paths so "./wt" and "wt" count as the same.
             try:

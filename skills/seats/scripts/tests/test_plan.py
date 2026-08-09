@@ -423,3 +423,107 @@ def test_writing_seat_nested_linked_worktree_still_accepted(tmp_path):
         cwds=[str(wt)], run_root=root,
     )
     assert [s.id for s in got] == ["implement"]
+
+
+def _git_identity_env():
+    env = __import__("os").environ.copy()
+    env["GIT_AUTHOR_NAME"] = "t"
+    env["GIT_AUTHOR_EMAIL"] = "t@t"
+    env["GIT_COMMITTER_NAME"] = "t"
+    env["GIT_COMMITTER_EMAIL"] = "t@t"
+    # Drop operator GIT_* that would confuse subprocesses outside plan.FIXED_ENV.
+    for key in list(env):
+        if key.startswith("GIT_") and key not in (
+            "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL",
+            "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL",
+        ):
+            del env[key]
+    return env
+
+
+def _commit_empty(root, message="init"):
+    subprocess.run(
+        ["git", "-C", root, "commit", "--allow-empty", "-m", message],
+        check=True, capture_output=True, env=_git_identity_env(),
+    )
+
+
+def test_writing_seat_cwd_submodule_of_run_root_is_refused(tmp_path):
+    """Registered submodule is inside run_root and tracked; refuse (finding 1)."""
+    root = _git_worktree(tmp_path, "main")
+    lib = _git_worktree(tmp_path, "lib")
+    env = _git_identity_env()
+    for path, msg in ((lib, "lib"), (root, "main")):
+        (Path(path) / "f.txt").write_text("x\n", encoding="utf-8")
+        subprocess.run(
+            ["git", "-C", path, "add", "f.txt"],
+            check=True, capture_output=True, env=env,
+        )
+        subprocess.run(
+            ["git", "-C", path, "commit", "-m", msg],
+            check=True, capture_output=True, env=env,
+        )
+    subprocess.run(
+        ["git", "-C", root, "-c", "protocol.file.allow=always",
+         "submodule", "add", lib, "sub"],
+        check=True, capture_output=True, env=env,
+    )
+    subprocess.run(
+        ["git", "-C", root, "commit", "-m", "add sub"],
+        check=True, capture_output=True, env=env,
+    )
+    sub = str(Path(root) / "sub")
+    # Different toplevel (submodule) — the old equality guard would accept.
+    assert plan.git_toplevel(sub) != plan.git_toplevel(root)
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[sub], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "implement" in msg
+    assert "tree under review" in msg or "worktree" in msg
+
+
+def test_writing_seat_sibling_worktree_outside_run_root_is_accepted(tmp_path):
+    """Documented layout: git worktree add ../sibling (finding 1)."""
+    root = _git_worktree(tmp_path, "main")
+    _commit_empty(root)
+    sibling = tmp_path / "sibling"
+    subprocess.run(
+        ["git", "-C", root, "worktree", "add", str(sibling), "-b", "seat-sib"],
+        check=True, capture_output=True, env=_git_identity_env(),
+    )
+    got = plan.validate(
+        ["implement"], SEATS, in_git_worktree=True,
+        cwds=[str(sibling)], run_root=root,
+    )
+    assert [s.id for s in got] == ["implement"]
+
+
+def test_writing_seat_run_root_guard_pins_env_against_git_dir(tmp_path, monkeypatch):
+    """GIT_DIR in the operator shell must not make the guard fail open (finding 2)."""
+    root = _git_worktree(tmp_path, "main")
+    sub = Path(root) / "sub"
+    sub.mkdir()
+    # Without GIT_DIR this is refused (same tree). With a pinned env it stays refused.
+    monkeypatch.setenv("GIT_DIR", str(Path(root) / ".git"))
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[str(sub)], run_root=root,
+        )
+    assert "tree under review" in str(exc.value) or "worktree" in str(exc.value)
+
+
+def test_cwd_is_tree_under_review_fails_closed_on_unresolvable(tmp_path, monkeypatch):
+    """When containment cannot be resolved, refuse (finding 2 does-not-resolve)."""
+    root = _git_worktree(tmp_path, "main")
+    wt = _git_worktree(tmp_path, "seat-wt")
+    monkeypatch.setattr(plan, "_path_is_under", lambda *a, **k: None)
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[wt], run_root=root,
+        )
+    assert "implement" in str(exc.value)
