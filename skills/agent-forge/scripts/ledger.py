@@ -10,6 +10,12 @@ refuses to guess. `append` rejects any value the table cannot carry, and `read`
 raises on a row it cannot parse rather than skipping it -- a silently dropped
 row changes the count, and the count is the whole point.
 
+The file is UTF-8 on every machine, stated rather than inherited from
+whoever happened to write it. A ledger written here and read where the locale
+is not UTF-8 raised `UnicodeDecodeError` before that was pinned, which is this
+module's own failure in another costume: a write that reported success leaving
+a file no later `read` can parse.
+
 One rule decides what a table row is, and `read` applies it to every line of
 the file: a row is a line whose cells number `len(COLUMNS)`, with the outer
 pipes optional. Stating that rule twice, once for the rows the reader keeps and
@@ -103,7 +109,7 @@ def read(path: Path) -> list[Build]:
     builds: list[Build] = []
     in_table = False
     previous = ""
-    for number, raw in enumerate(path.read_text().splitlines(), start=1):
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         line = raw.strip()
         if not in_table:
             if _is_separator(line):
@@ -125,7 +131,7 @@ def read(path: Path) -> list[Build]:
 
 
 def _check(build: Build) -> None:
-    """Every field, by the type the column needs.
+    r"""Every field, by the type the column needs.
 
     `dict_used` is checked first because it is the one the table cannot
     round-trip: a non-integer there writes a row that no later `read` can
@@ -136,6 +142,11 @@ def _check(build: Build) -> None:
     listed. Listing them is how the first version of this check named `\n` and
     `\r` and missed the six others, each of which `append` accepted and no
     later `read` could parse.
+
+    Text the file's encoding cannot carry is asked about the same way, by
+    encoding it. A lone surrogate passes every other check here and then fails
+    at the write, leaving a ledger created and empty; refusing it names the
+    field instead.
     """
     for spec in fields(Build):
         value = getattr(build, spec.name)
@@ -151,9 +162,13 @@ def _check(build: Build) -> None:
             raise ValueError(f"{spec.name} contains a line break: {value!r}")
         if value != value.strip():
             raise ValueError(f"{spec.name} has surrounding whitespace: {value!r}")
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise ValueError(f"{spec.name} is not encodable as UTF-8: {value!r}") from None
 
 
-def append(path: Path, build: Build, allow_repeat: bool = False) -> None:
+def append(path: Path, build: Build, *, allow_repeat: bool = False) -> None:
     """Record one build, or ValueError saying why it cannot be recorded.
 
     A build already in the ledger is refused unless `allow_repeat` says it
@@ -174,9 +189,9 @@ def append(path: Path, build: Build, allow_repeat: bool = False) -> None:
             )
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(HEADER)
+        path.write_text(HEADER, encoding="utf-8")
     row = "| " + " | ".join(str(getattr(build, name)) for name in COLUMNS) + " |\n"
-    with path.open("a") as handle:
+    with path.open("a", encoding="utf-8") as handle:
         handle.write(row)
 
 

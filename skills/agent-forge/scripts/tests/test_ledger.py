@@ -1,3 +1,7 @@
+import locale
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -269,6 +273,98 @@ def test_append_refuses_a_build_that_is_already_recorded(tmp_path):
     assert ledger.falsified(ledger.read(path)) is False
 
 
+def test_allow_repeat_cannot_be_passed_positionally(tmp_path):
+    """The flag's whole justification is that it is legible at the call site."""
+    path = tmp_path / "builds.md"
+    build = a_build()
+    ledger.append(path, build)
+    with pytest.raises(TypeError):
+        ledger.append(path, build, True)
+
+
+def test_the_docstrings_that_name_line_breaks_do_not_contain_them():
+    """The paragraph explaining the rule had two of them embedded as data.
+
+    Both docstrings quote control characters, so both must be raw strings; a
+    non-raw one compiles `\\r` into a carriage return and then names neither.
+    """
+    for doc in (ledger._check.__doc__,
+                test_every_build_that_append_accepts_survives_read.__doc__):
+        for line in doc.split("\n"):
+            assert line.splitlines() in ([], [line]), repr(line)
+
+
+def test_append_rejects_text_the_ledger_cannot_encode(tmp_path):
+    with pytest.raises(ValueError, match="not encodable as UTF-8"):
+        ledger.append(tmp_path / "builds.md", a_build(artifact="a\ud800b"))
+
+
+JAPANESE = "\u4f1a\u8b70\u9332"  # an artifact name that is not ASCII
+
+# The same characters as source text, so the code handed to a subprocess stays
+# ASCII: its argv and its stdout are decoded by the locale under test, and a
+# harness that cannot survive that proves nothing about the module that can.
+JAPANESE_LITERAL = '"' + JAPANESE.encode("unicode_escape").decode("ascii") + '"'
+
+
+def _where_the_locale_is_not_utf8(code: str) -> subprocess.CompletedProcess:
+    """Run `code` in a fresh interpreter whose preferred encoding is US-ASCII.
+
+    This is the second machine: the ledger is committed, so the interpreter
+    that reads it is rarely the one that wrote it, and `read_text` and `open`
+    take the running locale unless they are told otherwise.
+    """
+    assert code.isascii(), code
+    preamble = f"import sys; sys.path.insert(0, {str(Path(ledger.__file__).parent)!r})\n"
+    return subprocess.run(
+        [sys.executable, "-X", "utf8=0", "-c", preamble + code],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0"},
+    )
+
+
+def test_the_locale_the_two_tests_below_depend_on():
+    """Both cross-locale tests are vacuous if these two facts do not hold."""
+    assert "utf-8" in locale.getpreferredencoding(False).lower()
+    elsewhere = _where_the_locale_is_not_utf8(
+        "import locale; print(locale.getpreferredencoding(False))"
+    )
+    assert elsewhere.returncode == 0, elsewhere.stderr
+    assert "ascii" in elsewhere.stdout.strip().lower(), elsewhere.stdout
+
+
+def test_a_ledger_written_here_reads_where_the_locale_is_not_utf8(tmp_path):
+    path = tmp_path / "builds.md"
+    ledger.append(path, a_build(artifact=JAPANESE))
+    result = _where_the_locale_is_not_utf8(
+        f"import ledger, pathlib\n"
+        f"rows = ledger.read(pathlib.Path({str(path)!r}))\n"
+        f"print([b.artifact for b in rows] == [{JAPANESE_LITERAL}])\n"
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "True"
+
+
+def test_a_ledger_written_where_the_locale_is_not_utf8_reads_here(tmp_path):
+    path = tmp_path / "builds.md"
+    build = a_build(artifact=JAPANESE)
+    # Spelled from the build itself rather than retyped, so the two sides of
+    # the round trip cannot drift apart and quietly stop comparing anything.
+    args = ", ".join(
+        JAPANESE_LITERAL if value == JAPANESE else repr(value)
+        for value in (build.date, build.artifact, build.form,
+                      build.trigger, build.completion)
+    )
+    result = _where_the_locale_is_not_utf8(
+        f"import ledger, pathlib\n"
+        f"ledger.append(pathlib.Path({str(path)!r}), "
+        f"ledger.Build({args}, {build.dict_used}))\n"
+    )
+    assert result.returncode == 0, result.stderr
+    assert ledger.read(path) == [build]
+
+
 def test_allow_repeat_records_the_second_one(tmp_path):
     path = tmp_path / "builds.md"
     build = a_build(dict_used=0)
@@ -303,27 +399,37 @@ SUSPECT = (
     "|", "\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029",
     "-", ":", "---", "|---|", "#", "`", "*", "\\", "0", "-1",
     "date", "dict_used", "a b",
+    "\ud800",
 )
 
 
 def test_every_build_that_append_accepts_survives_read(tmp_path):
-    """The property the five example rounds were each approximating.
+    r"""The property the five example rounds were each approximating.
 
     Whatever `append` accepts, `read` must give back unchanged. Every defect
     those rounds found was a violation of exactly this, and each was found by
     naming one more case; this names the rule instead. It caught `\v` and seven
     other line breaks that the hand-listed character table had missed.
+
+    Both floors below are load-bearing, and neither may be spelled in terms of
+    `SUSPECT`: `tried == len(SUSPECT) * 4 * 5` is an identity that holds for an
+    empty corpus too. 600 is written out so deleting a row of the corpus is a
+    failure, and `accepted` is counted because the body's `except ValueError`
+    means the whole loop can run without ever reaching the assertion.
     """
-    written = 0
-    for index, piece in enumerate(SUSPECT):
+    tried = 0
+    accepted = 0
+    for piece in SUSPECT:
         for shape in (piece, f"a{piece}b", f"{piece}z", f"z{piece}"):
             for column in ("date", "artifact", "form", "trigger", "completion"):
-                written += 1
-                path = tmp_path / f"builds{written}.md"
+                tried += 1
+                path = tmp_path / f"builds{tried}.md"
                 build = a_build(**{column: shape})
                 try:
                     ledger.append(path, build)
                 except ValueError:
                     continue
+                accepted += 1
                 assert ledger.read(path) == [build], (column, repr(shape))
-    assert written == len(SUSPECT) * 4 * 5
+    assert tried == 600, tried
+    assert accepted > 0
