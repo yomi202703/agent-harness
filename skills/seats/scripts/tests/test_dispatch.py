@@ -2295,8 +2295,8 @@ def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monke
     """A finding text with \\udcff must not destroy the run's record.
 
     json.loads accepts the escape; dumps(ensure_ascii=False) re-emits a lone
-    surrogate; strict utf-8 write then raises. The fix keeps the write
-    possible and json.load round-trips the value.
+    surrogate; strict utf-8 write then raises. backslashreplace writes a
+    valid-UTF-8 ``\\udcff`` escape; strict utf-8 + json.loads round-trips.
     """
     dest = tmp_path / "run"
     dest.mkdir()
@@ -2325,8 +2325,10 @@ def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monke
         "tokens": None,
     }
     dispatch._write_row(row["path"], row)
-    with open(row["path"], encoding="utf-8", errors="surrogatepass") as fh:
-        loaded = json.load(fh)
+    # Strict utf-8: the file must be readable without surrogatepass.
+    with open(row["path"], encoding="utf-8") as fh:
+        raw = fh.read()
+    loaded = json.loads(raw)
     assert loaded["payload"]["findings"][0]["significance"] == bad
 
     ledger_path = dest / "ledger.json"
@@ -2334,10 +2336,37 @@ def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monke
     dispatch._atomic_write(
         str(ledger_path),
         json.dumps(record, ensure_ascii=False, indent=1))
-    with open(ledger_path, encoding="utf-8", errors="surrogatepass") as fh:
-        back = json.load(fh)
+    with open(ledger_path, encoding="utf-8") as fh:
+        back = json.loads(fh.read())
     assert back["note"] == bad
     assert ledger_path.is_file()
+
+
+def test_ledger_write_keeps_japanese_raw_beside_lone_surrogate(tmp_path):
+    """Japanese stays raw UTF-8 on disk; only the lone surrogate is escaped.
+
+    ensure_ascii=False is load-bearing for human-readable Japanese findings.
+    backslashreplace must not force the whole record into \\uXXXX form.
+    """
+    dest = tmp_path / "run"
+    dest.mkdir()
+    note = "a\udcffb"
+    jp = "日本語 \\ ok"
+    record = {"note": note, "jp": jp}
+    path = dest / "ledger.json"
+    dispatch._atomic_write(
+        str(path),
+        json.dumps(record, ensure_ascii=False, indent=1))
+    raw_bytes = path.read_bytes()
+    # Japanese is present as raw UTF-8, not as \\uXXXX escapes.
+    assert "日本語".encode("utf-8") in raw_bytes
+    assert b"\\u65e5" not in raw_bytes  # 日 as escape
+    # Lone surrogate became a JSON-compatible backslash escape in the file.
+    assert b"\\udcff" in raw_bytes
+    # Strict utf-8 + json.loads round-trips both fields.
+    back = json.loads(path.read_text(encoding="utf-8"))
+    assert back["note"] == note
+    assert back["jp"] == jp
 
 
 # --- wave 15 follow-up: the 180k warning must be WIRED, not merely present ---

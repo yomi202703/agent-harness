@@ -200,16 +200,20 @@ def _dest(dest_dir, seat_id, ordinal):
 def _atomic_write(path, text):
     """Write text to path via a temp file + replace.
 
-    encoding=utf-8 with errors=surrogatepass: a seat finding may carry a
+    encoding=utf-8 with errors=backslashreplace: a seat finding may carry a
     lone surrogate through json.loads (JSON permits \\udcff) and json.dumps
     with ensure_ascii=False will re-emit it as a raw code unit. Strict utf-8
     then raises UnicodeEncodeError at write time -- after every seat has run
-    and been paid for. surrogatepass preserves the units so the file still
-    round-trips through json.load; a bare try that drops the ledger would
-    lose the whole run's record silently, which is the failure this closes.
+    and been paid for. backslashreplace turns the lone surrogate into a
+    ``\\udcff`` escape sequence in the file bytes so the result is valid
+    UTF-8 that any strict reader can open, and json.loads round-trips the
+    original code unit. ensure_ascii=False is kept so Japanese (and other
+    non-ASCII) findings stay as raw characters, not ``\\uXXXX`` escapes. A
+    bare try that drops the ledger would lose the whole run's record
+    silently, which is the failure this closes.
     """
     tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8", errors="surrogatepass") as handle:
+    with open(tmp, "w", encoding="utf-8", errors="backslashreplace") as handle:
         handle.write(text)
     os.replace(tmp, path)
 
