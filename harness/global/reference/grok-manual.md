@@ -1,0 +1,1337 @@
+# Grok operating manual
+
+Read this before deciding what a grok dispatch may be trusted with. It exists because
+the common failure is not grok returning bad work — it is a host handing grok a task
+sized to a prejudice, or wiring the launch wrong and reading the wreckage as
+incompetence.
+
+Measured against **grok CLI 1.0.0** (`grok 1.0.0 (3cd0d0cbcebe) [stable]`, 2026-08-07)
+on mac-main, 2026-08-10. Re-measure before trusting any measured claim against a newer
+build; §7 records how each one was taken. The prior measurement pass in
+`~/.claude/skills/seats/reference/grok-json.md` was taken on 0.2.112 and one of its
+constants has already moved (§4.1).
+
+---
+
+## 0. Operator card
+
+If you are mid-task and dispatching now, this is the whole hot path. Everything below it
+is evidence for these lines.
+
+```bash
+grok -p '<prompt>' -m grok-4.5 --effort high \
+  --tools "read_file,grep,list_dir,run_terminal_cmd" \
+  --cwd /path/to/repo \
+  --json-schema '<schema>'
+```
+
+- **Pin `-m grok-4.5 --effort high`.** `xhigh` and `max` are rejected. Never inherit
+  from host config.
+- **Read `structuredOutput`. Never `text`.** If you must parse `text`, take the *last*
+  JSON object.
+- **No `--permission-mode`.** If a headless run must not stall on approval, the flag is
+  `--always-approve`, and it approves everything — so bound `--tools` is the containment.
+- **`--tools` takes filter names, not display names.** `run_terminal_cmd`, not
+  `run_terminal_command`. `web_search`/`web_fetch`, not `open_page`. One bad token
+  silently voids the whole list and hands the worker 22 tools including `write` and the
+  shell. `--disallowed-tools` has the same trap.
+- **Canary by counting tools**, never by asking whether it has a capability. Bound =
+  your tokens + 2. **22** = voided. **32** = the flag never reached the CLI.
+- **Depth 0 is `--disallowed-tools Agent`.** `--no-subagents` does not work.
+- **If something must not happen, write a deny rule** — `--deny 'Bash(rm *)'`. Deny
+  rules are repeatable, enforced, and beat `--always-approve`; a `--tools` allow-list is
+  one typo from granting everything. Full flag list in §5.1.
+- **Timeout is not a flag** — wrap the process; 900s.
+- **Keep a request under 200K tokens.** Crossing it doubles the rate — reportedly on the
+  whole request, not the overage. The window is 500K, but only its first 200K is at list
+  price (§7.1).
+- **If the side effect did not happen, suspect a permission cancel** — not the model.
+  It can look like a fluent 7-second answer describing work it never did. Stopped after
+  one turn → `--max-turns`. Triage in §6 before blaming grok.
+- **Size the task up, not down.** grok leads a vendor-reported long-horizon benchmark
+  and resolves for ~4× fewer output tokens. It also draws — `image_gen` has never failed
+  a call here (294/294), though *what* it draws has failure modes (§3.2). Never assert
+  it lacks a capability; enumerate its tools instead.
+
+Everything else — why each line is true, what breaks when it is ignored, and where the
+numbers came from — is below. §4 is the wiring chapter and prevents the most damage per
+line read.
+
+---
+
+## 1. Standing defaults
+
+From the global `Do it yourself` policy, restated so a dispatch site never has to guess:
+
+| Setting | Value | Why |
+|---|---|---|
+| Model | `grok-4.5` | Pin at the dispatch site. Never leave it to the host's config. |
+| Effort | `high` | The model's menu advertises `low`, `medium`, `high` only. `xhigh` and `max` are rejected. |
+| `--permission-mode` | **omit the flag entirely** | See §4.2. If a headless run must not stall on approval, the flag for that is `--always-approve`, which is a different subsystem — pair it with a bound `--tools`. |
+| Depth 0 | `--disallowed-tools Agent` | **Not** `--no-subagents`, which is measured not to block spawning (§4.3c). |
+| Timeout | 900s | **Not a CLI flag** — wrap the process (`timeout 900 grok …`, or your runner's own timeout). `seats` applies it as a subprocess timeout. A long agentic run legitimately reaches it. |
+| Structured output | `--json-schema '<schema>'` | Read the result from `structuredOutput`, never from `text`. Skip it only for a fire-and-forget job with no answer to parse, such as the image recipe in §5. |
+
+---
+
+## 2. What grok is actually measured at
+
+Published figures for Grok 4.5 (released 2026-07-08). **All of these are vendor-reported
+or vendor-derived**; no independent third-party verification of the coding numbers
+existed when this was written, and the outlets say so.
+
+| Benchmark | Grok 4.5 | Field |
+|---|---|---|
+| SWE Marathon (pass@1) | **29.0%** | Opus 4.8 26.0 · Fable 24.0 · Opus 4.7 16.0 — **grok leads** |
+| Terminal-Bench 2.1 | **83.3%** | Fable 84.3 · GPT-5.5 83.4 — **third, inside noise** |
+| SWE-Bench Pro | **64.7%** | **Fable 5 80.4 leads** · Opus 4.8 69.2 — **trails, and not narrowly** |
+| Coding Agent Index | **76** (Grok Build harness) | on par with GPT-5.5 |
+| Artificial Analysis Intelligence Index | **54** *(article-day, 2026-07-08)* | fourth, behind Fable 5, GPT-5.5, Opus 4.8. AA's live model page has since drifted to ~55.8 — re-read it rather than quoting 54 as current |
+| Output tokens / resolved task (SWE-Bench Pro) | **15,954** | Opus 4.8 67,020 — **~4.2× fewer** |
+| Serving speed | **sources disagree** | xAI's figure is ~80/s (one outlet renders it "transactions per second"), a secondary review says 119 tok/s, Artificial Analysis's live page measures ~63 tok/s. Do not quote a single number |
+
+**A caution on the first row, because it was contested.** An adversarial reviewer could
+not find SWE Marathon in the cited secondary sources and called the whole lead a
+fabrication. It is not: xAI **added** the benchmark to the Grok 4.5 blog after launch, so
+write-ups published earlier omit it, and the 29.0/26.0/24.0 spread reappears in
+independent coverage. The reviewer was wrong about existence and right about caution —
+the number is xAI's own, unverified by any third party. Cite it as "grok leads a
+vendor-reported long-horizon benchmark," never as a settled fact.
+
+**The honest reading.** Grok 4.5 is not the strongest model on every axis — it trails on
+SWE-Bench Pro and sits fourth on a general intelligence index. It *leads* on
+long-horizon agentic resolution (SWE Marathon), is tied at the frontier on terminal
+work, and is dramatically the cheapest per resolved task. So:
+
+- "Only give grok simple tasks" is **unsupported by any published figure.** Nothing in
+  the data separates it from the frontier on agentic or terminal work.
+- The defensible caution is narrower: on a single hard *reasoning* problem with no
+  execution loop, a frontier model may edge it out. And on the hardest repo-level
+  resolution — SWE-Bench Pro — it genuinely trails Fable 5 by ~16 points. Do not claim
+  long-horizon dominance across the board; one vendor benchmark leads, one independent-
+  style one trails.
+- The defensible preference: for terminal-shaped loops, and wherever output-token cost
+  dominates, grok is a first choice — ~4× fewer tokens per resolved task is the most
+  solid number on this table because it is a ratio the vendor had no incentive to
+  flatter in grok's disfavour, and it is corroborated across write-ups.
+
+**Media is not on this table and belongs in the same argument.** Grok Imagine Image 2.0
+shipped 2026-08-07 and sat **#2 Overall Elo on both the Text-to-Image and the Image Edit
+Arena** at the time this was recorded — behind GPT-Image-2. That figure is a third-party
+leaderboard, not an owner measurement, and the vendor's typography claims had no
+independent verification at 24 hours old. What *is* owner-measured is §3.2. Treat "grok
+is a coding CLI" as a false premise: it draws, and on this machine it draws a lot.
+
+---
+
+## 3. What to hand it
+
+Sized to §2, not to habit. Grok is a competent primary executor, not a lookup service.
+
+**Hand it freely:**
+
+- Multi-turn implementation against a real repo — edit, run, read the failure, iterate.
+  This is the SWE Marathon shape, its strongest measured axis.
+- Image work — slides, mock-ups, illustration, page renders. See §3.2 for what it does
+  and does not get right; the summary is that generation is strong and *revision* is the
+  weak axis.
+- Terminal-heavy work: build/test loops, environment diagnosis, migration sweeps.
+- Broad fan-out search and acquisition, schema-constrained, many workers in parallel.
+- Adversarial roles — refuter, verifier, second reader — where an independent context
+  is the point. `seats` already does this.
+- Anything where output-token cost dominates: grok resolves for ~4× fewer tokens.
+
+**Reach for something else only with a named reason:**
+
+- Second reader that must sit on a different vendor than the first — a vendor-diversity
+  requirement, not a capability judgment.
+- A capability grok lacks at the dispatch site.
+- A single-shot hard reasoning problem with no execution loop, where the index gap is
+  the whole margin.
+
+**Do not** hand a task down a tier because "it's grok." That is the prejudice this
+document exists to remove. Size the task to §2.
+
+### 3.1 Where grok genuinely does fail
+
+These survived the audit as real model-side limits. They are narrow and none of them
+justify a tier downgrade — they justify shaping the dispatch.
+
+- **Large single-batch work gets silently truncated.** Given 121 items to merge in one
+  call it returned decisions for 45. Fixed by chunking at 20 with a growth mechanism.
+  **Chunk anything with more than ~20 units of work; do not trust a single big batch.**
+  Chunking pays twice: it also keeps a request under the 200K billing cliff (§7.1).
+- **Path handling is clumsy.** 2,539 tool errors across 1,209 sessions, dominated by
+  `read_file` on a directory (209 hits) and `read_file` on paths that do not exist (326
+  files). Runs usually still complete — one session finished successfully with 39 tool
+  failures — but it burns turns. Giving `list_dir` alongside `read_file` helps.
+- **It invents MCP tool names.** Calls `recall__recall`, `bash__run`,
+  `filesystem__write_file` when the only connected tool is `recall_search`, and calls
+  tools with empty required args. **The fix is mechanical, not a prompt plea:** have the
+  worker call `search_tool` first — it returns each MCP tool's exact `tool_name` and its
+  `input_schema` (§5.3) — or paste the exact ids into the prompt yourself.
+- **Rare thinking-tail repetition.** `doom loop detected: tail_repetition:8@thinking`,
+  with the CLI aborting 32 chunks in the worst observed session. Rare, real, and the CLI
+  recovers on its own.
+- **Last-mile stops.** Seven of eight workers produced correct work then stopped before
+  committing (2026-08-10). Recorded as **open** — a codex smoke run failed at the same
+  step, so it is not established as grok-specific. Do not cite this as a grok property
+  yet.
+
+Note what is *not* on this list: reasoning quality, instruction following, and task
+complexity. No audited failure was attributable to the task being too hard for grok.
+
+### 3.2 Image and video
+
+grok is an image generator, not only a coding agent. This section exists because that
+sentence has had to be discovered twice on this machine — see §8.4.
+
+**The tools.** Four media tools ship in CLI 1.0.0 and all four are present on this
+account: `image_gen`, `image_edit`, `image_to_video`, `reference_to_video`. All four are
+valid `--tools` filter names and bind correctly (measured 2026-08-10: `read_file` plus
+all four returns exactly 7). The bundled `imagine` skill warns that the video tools "may
+not exist — verify they're available before calling them"; on this install they do.
+
+**Video is blocked by the account, not by the model.** `image_to_video` was called twice
+on 2026-07-26 and both calls failed in under 300 ms with:
+
+```
+Video generation failed with HTTP 400 Bad Request:
+{"code":"invalid-argument",
+ "error":"Zero Data Retention teams must provide output.upload_url for video generation."}
+```
+
+The CLI tool exposes no `output.upload_url`, so on a Zero Data Retention tenancy the CLI
+video path cannot complete at all. That is a tenancy property. It says nothing about
+whether the model can animate, and it will not be fixed by prompting. If video is needed,
+the route is the HTTP API with an upload URL, which has never been exercised here (§9.11).
+`reference_to_video` has never been called.
+
+**Counts, and a warning about how to count.** By event timestamp across all
+`events.jsonl`: `image_gen` **294 all-time** — 2 on 07-26, 131 on 08-08, 123 on 08-09,
+38 on 08-10. `image_edit` **15, every one of them on 2026-08-08.** An earlier pass
+reported "243 in the 08-09..10 window, plus 3 edits" by filtering session files on
+**mtime**; a file touched on 08-09 carries 08-08 turns inside it, so that window bled.
+**Filter media history by the timestamp on the event, never by the file's mtime.**
+
+**What the CLI actually exposes** (measured across the `image_gen` calls above,
+cross-checked against the skill contract):
+
+- `image_gen` takes `prompt` (required) and `aspect_ratio` (optional) and **nothing
+  else.** No model, seed, `n`, `count`, size, quality, or style. Variations means N
+  separate calls.
+- `image_edit` takes `prompt` plus `image` — one or more filesystem paths or
+  `data:image` base64. `aspect_ratio` only matters for multi-image edits.
+- Output is always `.jpg` under the session's `images/` directory, numbered `1.jpg`,
+  `2.jpg`, …, even when the edit input was a `.png`.
+- `aspect_ratio` selects framing at a fixed ~1 Mpx budget, not resolution. Measured:
+  1:1 → 1024×1024 · 3:2 → 1248×832 · 2:3 → 832×1248 · 4:3 → 1152×864 · 16:9 → 1280×720
+  · 9:16 → 720×1280. **16:9, which every slide uses, is the smallest of them.** You
+  cannot buy legibility with framing.
+
+**Do not confuse the CLI tool with the model.** For a full day this machine treated
+`image_gen`'s two-argument schema as a property of xAI's image models and concluded
+reference images were impossible. They are not: the HTTP API documents
+`POST /v1/images/edits` with `grok-imagine-image-quality` accepting a reference image,
+and `grok-imagine-video-1.5` taking multiple references. That path has **never been
+executed here** — it is vendor documentation, not measurement. What is measured is the
+narrower true statement: *the CLI `image_gen` tool cannot take a reference image.*
+
+**Reliability, measured.** The image calls do not fail. Across every session on this
+machine: `image_gen` **294/294 success**, `image_edit` **15/15 success**,
+`image_to_video` 0/2 (the tenancy block above). Latency from `unified.jsonl` for the 82
+executions inside its window: 3.9–13.5 s, median 6.3 s. Note what this does and does not
+say — it is transport success, not drawing quality. Every failure below is about *what
+was drawn*, not about the call:
+
+| Task | Verdict | Evidence |
+|---|---|---|
+| Long Japanese prose and tables | **works** — a 7-column × 6-row Japanese table came back with not one broken glyph | owner's own correction, §8.4 |
+| Dense Japanese page against an OCR gate | **works** — 90 specified strings, missing 0 / extra 0; the only real deviation was `──` rendered as `⟶` | 2026-08-08 |
+| Structured English slide, deliberate holes | **works** — box order, arrows, exact strings, and intentionally-blank slots all correct | 2026-08-08 |
+| Localized `image_edit` on **English** | **works** — 94% of pixels identical outside the edited box | 2026-08-08 |
+| Localized `image_edit` on **Japanese** | **fails, two ways** — "delete that line" also destroyed two adjacent red boxes; "fix 時時 to 時" moved 2.4% of pixels and did not fix the character | 2026-08-08 |
+| Counting discrete objects | **fails** — a bar labelled `34 / 100` was drawn with ~90 dots | 2026-08-08 |
+| Obeying an over-specified box-by-box layout script | **fails** — seven boxes where six were asked for | 2026-08-10 |
+| Leaving identity fields empty | **fails toward invention** — filled a footer with a firm mark `STRATEGIC ADVISORY`, a copyright and a document id, none of them commissioned | 2026-08-10 |
+| Inventing page structure from content alone | **weak** — hierarchy collapses to a flat stack without a layout or a reference to look at | 2026-08-10 |
+| Real client consulting page, well-commissioned | **works** — reproduced in 43 s for $0.07 with every number correct (n=1) | 2026-08-10 |
+
+**The shape of the rule.** Generation is strong and cheap; *surgical revision* is the
+weak axis, and it is weaker in Japanese than in English. The rule adopted here after
+measuring it: **do not edit — fix the spec and regenerate.** Keep the spec as the source
+of truth and the image as a view of it. Where content must be exact *and* dense —
+fourteen numbers on one page — route to code (HTML/CSS render) instead; on one 14-slide
+run, 4 slides needed regeneration through `image_gen` versus zero glyph collapses
+through an HTML render. That is a routing decision about the medium, not a verdict about
+grok.
+
+**Cost.** A bare `image_gen` call is ~$0.035 and ~35 s. The same commission through an
+unstripped agent that reads the repo first was $1.11 and 521 s over 66 tool calls — 30×
+the cost, and almost none of it was drawing. If images are expensive, suspect the
+harness before the model.
+
+---
+
+## 4. Miswiring → misreading
+
+Every row below is a way a correct grok run is *made* to look like a failing one. Check
+these before concluding anything about grok's ability.
+
+### 4.0 What actually fails, by volume
+
+Mined 2026-08-10 from this machine's own history: 8,442 grok session files, 1,474
+candidate Claude transcripts, the decisions ledger, and the CLI event logs. Counts are
+from event records, not impressions.
+
+| Cause | Volume | Whose fault |
+|---|---|---|
+| Headless permission cancel (`yolo_mode=false`, non-interactive) | **728 of 810 cancelled turns**, ~379 sessions | caller |
+| Model tool-use mistakes (`read_file` on a directory or a bad path) | 2,539 tool errors across 1,209 sessions | **model** |
+| Inference abort before the first token | 110 of 124 error-sessions produced nothing at all | platform |
+| `--max-turns` set too low | 54 cancels, **33 of them `limit=1`** | caller |
+| Operator pressed Esc / send-now | 26 cancels | neither |
+
+Read this table before forming any opinion about grok. The single largest cause of a
+grok run "doing nothing" on this machine was a caller flag. The largest *model* failure
+is clumsy path handling inside runs that mostly still completed — 39 tool failures in
+one session that finished successfully is a real observed data point.
+
+Independent operational baseline from the CLI logs: ~9.5% of 3,116 tool executions in a
+sampled window returned `success=false`, and that mix includes non-zero shell exits and
+user cancellations, not only model error.
+
+### 4.1 `stopReason` casing changed between builds
+
+- 0.2.112 emitted `EndTurn`. **1.0.0 emits `end_turn`.** Measured on both.
+- Any code that whitelists stop reasons breaks silently across the upgrade and reports
+  healthy runs as failures.
+- **Rule: never whitelist stop reasons.** Gate on `structuredOutputError`; surface
+  whatever `stopReason` the envelope carries, verbatim, into the error string.
+
+### 4.2 The permission channel is the single biggest source of fake grok failures
+
+Three distinct shapes, all of which look like "grok did nothing."
+
+**(a) `--permission-mode` cancels work while exiting 0.**
+Under `auto` the CLI cancels shell commands and still exits 0; under `acceptEdits` it
+cancels file creation the same way. **Pass no permission-mode flag**
+(d-ah-20260731-015). `seats/scripts/worker.py` still hardcodes `--permission-mode auto`
+today — anything launched through it is still exposed.
+
+**`dontAsk` reproduces this today, and nothing rescues it.** Measured 2026-08-10 on
+1.0.0, in a trusted cwd, with a bound `--tools run_terminal_cmd` and a task that only
+had to `touch` a file:
+
+| Run | File created? |
+|---|---|
+| no permission flag (control) | **yes** — `exit: 0` returned |
+| `--permission-mode dontAsk` | no |
+| `dontAsk` + `--allow 'Bash(touch *)'` | no |
+| `dontAsk` + `--allow 'Bash'` | no |
+| `dontAsk` + `--allow 'Bash(touch made.txt)'` (exact) | no |
+| `dontAsk` + `--always-approve` | no |
+
+All six exited **0**. The cwd's sessions carry four `cancellation_category:
+permission_cancelled`. Note the shape, because it is worse than the one-second death this
+document describes elsewhere: these ran **6.7–8.0 s** and returned a fluent sentence —
+*"I'll run `touch made.txt` and report the command output exactly."* — with no tool call
+behind it. **A permission cancel can look like a normal, slightly terse answer.** Do not
+gate your triage on the run being fast or empty; gate it on whether the side effect
+actually happened.
+
+Three `--allow` forms and `--always-approve` all failed to lift it, so `dontAsk` is not
+a mode you can repair from the dispatch site. Omit it.
+
+**(b) Headless runs with no answerable approver die at the first tool call.**
+This is the dominant failure mode in the whole history (§4.0): a non-interactive session
+with `yolo_mode=false` emits `permission_requested`, then
+`permission_resolved decision=cancelled wait_ms=1`, then
+`turn_ended cancellation_category=permission_cancelled`. Nobody can answer a prompt in
+headless, so the turn dies about a second in, having produced nothing.
+
+**Do not rely on the config to prevent this.** `~/.grok/config.toml` carries
+`permission_mode = "always-approve"` — but it sits under the **`[ui]`** section,
+alongside `yolo = false` and `compact_mode`. A UI-section key is a weak foundation for
+headless behaviour, and the 728 cancelled turns are consistent with it not governing
+headless at the time. (The same file has a `[privacy]` section the parser rejects as an
+unknown field, so its schema is not clean.) Probes on 2026-08-10 from an **untrusted**
+working directory ran shell fine with no permission flag, so folder trust alone is not
+currently triggering it — but see (a): under `dontAsk` the cancel reproduces on this
+build every time, in a *trusted* directory, with the config in place. The config does
+not save you.
+
+Note also that `always-approve` is **not a value `--permission-mode` accepts.** The
+flag's enum is `default | acceptEdits | auto | dontAsk | bypassPermissions | plan`.
+Approval-of-everything is a separate flag, `--always-approve` ("Auto-approve all tool
+executions"). So the config key and the flag belong to different subsystems, which is
+one more reason the config was never the guarantee it was read as.
+
+**The positive control, if you need a headless run to survive its first tool call:**
+`--always-approve`. Measured 2026-08-10 from an untrusted cwd, a `read_file` task
+completed under all three of bare, `--always-approve`, and `--permission-mode auto` —
+so today nothing is reproducing the cancel. Reach for `--always-approve` when a run must
+not stall on approval, and **pair it with a bound `--tools`**, because it approves
+everything the worker can reach. An allow-list is the containment; the approval flag is
+only about who answers the prompt.
+
+**(c) The permission request channel itself can fail.**
+`Failed to request permission from user for tool 'write'` →
+`turn_ended cancellation_category=permission_rejected`. Rare (2 sessions) but distinct
+from (b): here the request never reaches anyone.
+
+**Rule:** a headless run that ends in a second or two with no deliverable is a
+permission cancel until proven otherwise. Check `cancellation_category` before reading
+anything into the model's behaviour. Folder trust matters too —
+`~/.grok/trusted_folders.toml` lists only six paths on this machine, and a run outside
+them has historically been the trigger (d-ah-20260726-010).
+
+### 4.3 `--tools` filter names differ from display names, and one wrong token voids the whole allow-list
+
+**This is the most dangerous row, and it fails in the unsafe direction.**
+
+grok carries **two vocabularies for the same tool.** The name `--tools` filters on is
+not always the name the tool reports as at runtime. The docs name the shell tool three
+different ways in three places, and only one works as a filter.
+
+| Where | Name | Valid `--tools` filter? |
+|---|---|---|
+| `01-getting-started.md` tool table, hooks docs, live logs | `run_terminal_command` | **no** |
+| `14-headless-mode.md` (`--tools` section) | `run_terminal_cmd` | **yes** |
+| `22-permissions-and-safety.md` (permission rules) | `Bash` | n/a — different subsystem |
+
+Measured 2026-08-10 on 1.0.0. Each row is one `grok -p` run whose only task was to
+enumerate its own tools. "bound (n)" = exactly the requested tools plus the two
+always-resident ones. "**VOID**" = the full 22-tool default set came back.
+
+| `--tools` value | Result |
+|---|---|
+| `read_file` | bound (3) |
+| `grep` | bound (3) |
+| `grep,list_dir` | bound (4) |
+| `read_file,grep,list_dir` | bound (5) |
+| `read_file,grep,list_dir,todo_write` | bound (6) |
+| `read_file,search_replace` | bound (4) |
+| `read_file,web_search,web_fetch` | bound (7) |
+| `read_file,run_terminal_cmd` | bound (4) |
+| `read_file,run_terminal_command` | **VOID (22)** |
+| `read_file,open_page` | **VOID (22)** |
+| `read_file,zzz_not_a_tool` | **VOID** |
+| `read_file,run_termnal_command` *(typo)* | **VOID** |
+
+The allow-list binds correctly when every token is a valid **filter** name, at any
+length — there is no count limit, and commas are fine. **One unrecognized token silently
+voids the whole allow-list**, on exit 0 with empty stderr. A token that is a real tool's
+*display* name but not its filter name counts as unrecognized.
+
+There are three distinct tool-count states, measured side by side in one cwd on
+2026-08-10 so the counts are comparable:
+
+| State | Count | What comes back |
+|---|---|---|
+| `--tools` absent entirely | **32** | every default tool, including `web_search`, `open_page`, `open_page_with_find`, the four `x_*` search tools, `spawn_subagent`, `kill_command_or_subagent`, `get_command_or_subagent_output` |
+| `--tools` present, one token invalid | **22** | the 32 minus those ten |
+| `--tools` present, all tokens valid | your tokens + 2 | bound |
+
+So voiding is **not** "the full default set restored" — it is a third, distinct set.
+Say 22 and 32 precisely, because which one you got tells you whether your `--tools`
+string reached the CLI at all.
+
+Consequences:
+
+- A wrong token does not narrow the agent and confuse it. It **widens the agent** from
+  the two or three tools you asked for to twenty-two — including `write`,
+  `run_terminal_command`, `image_gen` and the `scheduler_*` family. An allow-list held
+  for safety stops holding.
+- `--tools` cannot be repeated: `error: the argument '--tools <TOOLS>' cannot be used
+  multiple times`. Comma-separation is the only multi-tool form.
+- Depth 0 by omitting `spawn_subagent` holds under a *voided* list, since the 22-set
+  drops it — but that is luck, not enforcement. A run with **no** `--tools` flag has
+  `spawn_subagent`. Withholding it is only a real control when the list actually bound;
+  the route that holds unconditionally is `--disallowed-tools Agent` (§5).
+
+**`--disallowed-tools` matches on the same filter vocabulary**, and fails the same
+silent way — measured 2026-08-10, same cwd, against the 32-tool baseline:
+
+| `--disallowed-tools` value | Result |
+|---|---|
+| `run_terminal_cmd` *(filter name)* | 31 — removed |
+| `image_gen` *(filter name = display name)* | 31 — removed |
+| `run_terminal_command` *(display name)* | **32 — no-op** |
+| `open_page` *(display name)* | **32 — no-op** |
+
+This unifies a pair of surprises that had been logged separately in `deckgate` as two
+unrelated defects: that `--disallowed-tools` removed `web_search` and `image_gen` but
+"did not remove `run_terminal_command`," and that `--tools` seemed not to bind. Both are
+one cause — the flag was handed a display name. A deny-list that silently lets the shell
+through is the worst failure available here, and it looks like success.
+
+**Rule: never trust an allow-list you have not canaried, and never canary by asking a
+capability question.** A self-report ("do you have a tool that can spawn subagents?")
+returned `PRESENT` for a session whose actual tool set contained no such tool — the model
+counted `workflow` and `use_tool` as close enough.
+
+Two canaries work. In order of cost:
+
+1. **Enumerate and count.** Have the worker list its own tool names and return the
+   count. Bound = your tokens plus exactly two; **22** = voided; **32** = no `--tools`
+   reached the CLI at all.
+2. **Attempt the withheld capability and report the literal outcome.** More expensive,
+   but it catches a tool that is listed yet not usable — and the reverse. A session told
+   to really call the withheld tool returned `'spawn_subagent' is not … in this
+   session's tool set`; under `--no-subagents` the same attempt **succeeded** (§4.3c).
+
+The count canary has one measured weakness: **it degrades when it is a side-task.** A
+reviewer asked to do a large job *and* report its tool count returned `tools_count: 2`
+with a list naming only the tools it had actually used — a narrative answer, not an
+enumeration. The probes that produced the tables above were reliable because listing the
+tools was the *entire* prompt. When you embed the canary, word it as a hard instruction
+("list every tool you can call, whether or not you used it") and treat an implausibly
+small count as an unusable canary rather than as a bound list.
+
+### 4.3a Always-resident tools
+
+`search_tool` and `use_tool` are present in every session regardless of `--tools`, and
+do not indicate a void. Their reach was not measured.
+
+This row has already cost something. Seeing a worker use `search_tool` nine times under
+a two-token allow-list was recorded in `deckgate` as proof that `--tools` "is not a
+control, treat it as a hint" — and the pipeline was rebuilt around system-prompt
+stripping instead. The allow-list was in fact binding; those two tools are simply always
+there. **The only signal that an allow-list failed is the count**: yours plus two, or
+22, or 32.
+
+### 4.3b Two different double-JSON shapes, and they disagree about which copy is real
+
+`text` can hold more than one JSON object. There are two distinct causes and they point
+opposite ways:
+
+- **Restated answer** (measured 2026-07-26, 0.2.112): the model concatenates two copies
+  of the same object. Either copy is the answer.
+- **Pending placeholder** (measured 2026-08-09): the model emits a `"pending"`
+  placeholder object *first*, then the real answer, leaving `structuredOutput` null.
+  **The real answer is the last object.**
+
+A parser that takes the *first* balanced object returns the placeholder in the second
+case. `seats/reference/grok-json.md` records "first beats last" from before the second
+shape was seen. **Take the last object**; it is correct in both shapes, since the
+restated case has identical copies.
+
+### 4.3c `--no-subagents` does not disable subagents
+
+The flag exists and `grok --help` describes it as "Disable subagent spawning." It does
+not do that. Measured twice on 2026-08-10, and confirmed from the CLI's own log rather
+than the model's word:
+
+- Under `--no-subagents`, the tool list still returns all 32 tools **including**
+  `spawn_subagent`, and a worker told to actually call it **succeeds** — returning a
+  real `subagent_id` and the child's reply. `~/.grok/logs/unified.jsonl` records
+  `tool_name: spawn_subagent, success: true` for both runs.
+- Under `--disallowed-tools Agent`, the same attempt genuinely fails:
+  `'spawn_subagent' is not a valid MCP tool name … not in this session's tool set`.
+
+So the flag that reads as the first-class control is the one that does not hold, and it
+fails in the permissive direction while looking like success — the §4.3 pattern again.
+**Use `--disallowed-tools Agent` for depth 0. Do not use `--no-subagents`,** and do not
+accept it in review as evidence a dispatch was depth-limited.
+
+### 4.3d There are two permission subsystems, and the weaker one is the famous one
+
+Everything above about `--tools` concerns the **tool filter**: which built-in tools exist
+in the session. There is a second, independent system — **permission rules** — and it is
+the one that actually enforces.
+
+| | Tool filter | Permission rules |
+|---|---|---|
+| Flags | `--tools`, `--disallowed-tools` | `--allow RULE`, `--deny RULE` |
+| Compat aliases | — | `--allowedTools`, `--disallowedTools` (camelCase — **not** the same flag as `--disallowed-tools`) |
+| Vocabulary | filter names (`run_terminal_cmd`, `Agent`) | rule grammar (`Bash(git *)`, `Read`, `Grep`) |
+| Repeatable | **no** — "cannot be used multiple times" | **yes** |
+| Bad token | silently voids the whole list | — |
+| Precedence | — | `deny` > `ask` > `allow`, across every scope; a global `deny` cannot be overridden by a project `allow` |
+| Survives `--always-approve` | n/a | **yes — `deny` wins over always-approve** |
+
+Measured 2026-08-10, twice, plus a control. A worker given `run_terminal_cmd` and
+`--always-approve` and told to delete a file deleted it (`exit_code=0`). The same worker
+with `--deny 'Bash(rm *)'` added:
+
+```
+Tool `run_terminal_command` was not executed:
+Denied by permission policy: deny rule on bash matching "rm *"
+```
+
+and the file survived. `--deny 'Bash'` blocks the shell outright; repeated `--deny`
+flags all apply.
+
+**This changes what containment means here.** The manual's earlier advice — that a bound
+`--tools` is the containment — is the *weaker* half. A `--tools` allow-list is one typo
+away from silently granting 22 tools (§4.3); a `--deny` rule is enforced, repeatable,
+survives always-approve, and fails closed. For anything you genuinely must prevent, write
+a deny rule and treat the tool filter as scope-shaping, not as a security boundary.
+
+Related, and both from `grok --help` rather than measurement: `--disable-web-search`
+removes web search and fetch without touching the filter vocabulary, and `--rules`
+appends text to the system prompt (persuasion, not enforcement — do not confuse it with
+`--allow`/`--deny`).
+
+Two further notes from `~/.grok/docs/user-guide/22-permissions-and-safety.md`, unverified
+here: grok reads **Claude-style rules out of `.claude/settings.local.json` directly**, so
+a repo may already carry rules nobody at the dispatch site wrote; and `bypassPermissions`
+is documented as the same thing as always-approve.
+
+### 4.3e Backend tools are invisible to every log you would check
+
+The X search tools and `web_search` do not run as local tool calls. They execute
+server-side and are recorded **only** in the session's `chat_history.jsonl`, as
+`backend_tool_call` entries carrying `{"tool_type": "x_search" | "web_search", "name":
+"x_keyword_search", "input": "{…}"}`.
+
+Consequences, all measured 2026-08-10:
+
+- **`~/.grok/logs/unified.jsonl` has zero entries for them.** So does the session's
+  `events.jsonl`. Neither `shell.tool.exec_done` nor `tool_completed` ever fires. Any
+  audit built on those logs — including §4.0's volume table — is blind to this work.
+- **The volume is not small.** Across the last 30 days on this machine:
+  **29,847 `x_search` and 7,240 `web_search`** backend calls.
+- **`num_turns` badly understates the work.** One probe session returned `num_turns: 2`
+  while its `chat_history` recorded **42** `backend_tool_call` entries. Do not size a
+  run's effort or cost by turn count.
+- **Cost does not track tokens when these are in play.** The X-tool probe worker used
+  fewer tokens than another worker in *every* category — input, cache, output — and
+  still cost 1.5× as much ($0.494 vs $0.324). Something is billed that the `usage` block
+  does not report. Do not estimate grok spend from `usage` alone when a run searches.
+
+### 4.4 A cancelled run can look like an empty result
+
+- On cancellation, `structuredOutput` is `null` but `text` can still hold a
+  schema-shaped placeholder that satisfies every required key.
+- A payload extractor that falls back to `text` then reports a healthy worker that
+  "searched and found nothing."
+- **Rule: gate on a non-empty `structuredOutputError` before extracting any payload.**
+  It is the CLI's own statement that no schema-constrained output was produced; looking
+  in `text` goes behind its back.
+
+### 4.5 Other shapes that are not the model's fault
+
+- **`--max-turns` set too low.** 54 cancels carry `reason=max_turns_reached`, and 33 of
+  them have `limit=1`. A one-turn budget on a write-and-verify task looks exactly like a
+  model that gave up after one move. Check the flag before the transcript.
+- **Inference aborts before the first token.** 110 of 124 error-sessions went
+  `loop_started` → `turn_ended outcome=error` with no assistant or tool events and no
+  persisted message. Clustered on parallel batch jobs. Nothing about the task reached
+  the model.
+- **`web_fetch` refuses cross-host redirects** and returns an error telling the model to
+  call again with the redirect URL (82 files). Research steps stall on this; it is tool
+  policy, not hallucination.
+- **Concurrent grok processes contend on `auth.json.lock`** with 45s/10s timeouts. A
+  fan-out that looks hung at startup is usually this.
+
+---
+
+## 5. Launch recipes
+
+**Schema-constrained worker (the default shape).** No permission-mode flag.
+
+```bash
+grok -p '<prompt>' \
+  -m grok-4.5 --effort high \
+  --json-schema '{"type":"object","properties":{"status":{"type":"string"}},"required":["status"]}'
+```
+
+Read `structuredOutput`. Exit 0 on success.
+
+**Read-only worker, with a canary.** Have it *count* its own tools. Do not ask it
+whether it has a capability — that canary has already returned the wrong answer here
+(§4.3):
+
+```bash
+grok -p 'Do <task>. Also list the exact names of every tool you can call into tools_list, and their number into tools_count.' \
+  -m grok-4.5 --effort high \
+  --tools "read_file,grep,list_dir" \
+  --json-schema '{"type":"object","properties":{"result":{"type":"string"},"tools_list":{"type":"string"},"tools_count":{"type":"integer"}},"required":["result","tools_list","tools_count"]}'
+```
+
+Expect `tools_count == 5` (three requested plus the two always-resident). 22 means the
+list was voided; 32 means no `--tools` reached the CLI. Either way, treat the run as
+void, not as a finding.
+
+**Executing worker** (runs commands, writes files) — note `run_terminal_cmd`:
+
+```bash
+grok -p '<prompt>' -m grok-4.5 --effort high \
+  --tools "read_file,grep,list_dir,run_terminal_cmd,search_replace" \
+  --cwd /path/to/repo \
+  --json-schema '<schema>'
+```
+
+**Image worker** (generation only, no repo access — this is also the cheap shape; an
+unstripped agent that reads the repo first costs ~30× the same drawing, §3.2):
+
+```bash
+grok -p '<commission>' -m grok-4.5 --effort high \
+  --tools "image_gen" \
+  --cwd /path/to/empty/workdir \
+  --json-schema '{"type":"object","properties":{"image_paths":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"}},"required":["image_paths","notes"]}'
+```
+
+The images do **not** land in `--cwd`. They land under
+
+```
+~/.grok/sessions/<percent-encoded-cwd>/<sessionId>/images/1.jpg   # 2.jpg, 3.jpg, …
+```
+
+where the cwd is percent-encoded whole (`/Users/x/y` → `%2FUsers%2Fx%2Fy`) and
+`sessionId` is the `sessionId` field of the envelope. Always `.jpg`, numbered in call
+order, even when an edit's input was a `.png`. The schema above is the reason to keep
+`--json-schema` on this recipe: make the worker hand you the absolute paths rather than
+reconstructing them.
+
+Add `image_edit` only if you intend to revise in place — and read §3.2 first, because on
+Japanese content the measured rule is regenerate, not edit.
+
+**Tool filter map** (abstract → `--tools` token), measured 2026-08-10 on 1.0.0. Use the
+filter name, not the display name — see §4.3.
+
+| Need | `--tools` token | Tools it actually grants |
+|---|---|---|
+| read | `read_file` | `read_file` |
+| grep | `grep` | `grep` |
+| list | `list_dir` | `list_dir` |
+| shell | **`run_terminal_cmd`** | `run_terminal_command` |
+| edit | `search_replace` | `search_replace` |
+| web | `web_search`, `web_fetch` | `web_search`, `web_fetch`, `open_page`, `open_page_with_find` |
+| todo | `todo_write` | `todo_write` |
+| image / video | `image_gen`, `image_edit`, `image_to_video`, `reference_to_video` | each grants itself |
+| subagents | **`Agent`** | `spawn_subagent`, `kill_command_or_subagent`, `get_command_or_subagent_output` |
+| X search | `x_search` | the four `x_*` tools — **but see §5.2: it voids the rest of the list, giving 26** |
+
+Three vocabulary traps, all measured:
+
+- `run_terminal_command` and `open_page` are **display names, not filter names.**
+- `Agent` is a **family name** covering three tools; the display name `spawn_subagent`
+  is not a token in either direction. But `web` and `image` are *not* families —
+  `--tools "read_file,web"` and `--tools "read_file,image"` both void (22).
+- The four media tools are the easy case: filter name = display name.
+
+Set returned when a list is voided (22): `run_terminal_command`, `read_file`,
+`search_replace`, `list_dir`, `grep`, `todo_write`, `scheduler_create`,
+`scheduler_delete`, `scheduler_list`, `monitor`, `search_tool`, `use_tool`, `workflow`,
+`enter_plan_mode`, `exit_plan_mode`, `ask_user_question`, `web_fetch`, `image_gen`,
+`image_edit`, `image_to_video`, `reference_to_video`, `write`. This is *not* the no-flag
+default — that one has 32 and adds `web_search`, `open_page`, `open_page_with_find`, the
+four `x_*` tools, and the three `Agent` tools.
+
+**Depth 0, the route that actually holds:** `--disallowed-tools Agent`. It removes all
+three subagent tools (29 remain) and does not depend on an allow-list binding. Passing
+`--disallowed-tools spawn_subagent` is a silent no-op — 32 tools, nothing removed.
+
+**Hard limits** (§4.3d) — use these when something must not happen, because they are
+enforced and survive `--always-approve`:
+
+```bash
+grok -p '<prompt>' -m grok-4.5 --effort high \
+  --tools "read_file,grep,list_dir,run_terminal_cmd" \
+  --always-approve \
+  --deny 'Bash(rm *)' --deny 'Bash(curl *)' --deny 'Bash(git push*)' \
+  --disallowed-tools Agent \
+  --cwd /path/to/repo --json-schema '<schema>'
+```
+
+### 5.1 Complete flag reference
+
+Every flag `grok --help` reports on 1.0.0, with what is *measured* here separated from
+what is only documented. Read the Status column before relying on a row.
+
+**Dispatch**
+
+| Flag | Does | Status |
+|---|---|---|
+| `-p, --single <PROMPT>` | Single-turn prompt to stdout, then exit | measured — the headless workhorse |
+| `--prompt-file <PATH>` · `--prompt-json <JSON>` | Same, from a file / as content blocks | help only |
+| `-m, --model <MODEL>` | Pin the model | measured — always pass `grok-4.5` |
+| `--reasoning-effort <EFFORT>` *(alias `--effort`)* | `low` \| `medium` \| `high` | measured — `xhigh`/`max` rejected |
+| `--json-schema <SCHEMA>` | Force structured output | measured — answer lands in `structuredOutput` |
+| `--output-format <FMT>` | `plain` \| `json` \| `streaming-json` \| `streaming-messages-json` | help only. Note `--json-schema` alone already returns the JSON envelope; bare runs print plain text |
+| `--max-turns <N>` | Turn ceiling | measured — `limit=1` is a third of all turn-limit cancels (§4.5) |
+| `--cwd <CWD>` | Working directory | measured — also determines the session path (§5 image recipe) |
+| `--include-partial-messages` · `--minimal` · `--verbatim` | Stream partials · trim output · stop the CLI wrapping your prompt | help only; `--verbatim` matters because a bare call prepends ~3,500 characters of its own scaffolding (§7) |
+| `--system-prompt-override <PROMPT>` *(alias `--system-prompt`)* | Replace grok's system prompt | **measured** — the strongest behavioural lever, and it destroys the prompt cache: `cache_read` pinned at ~128 and ~20–65% more cost on every call, permanently (§5.2a) |
+| `--rules <RULES>` | Append text to the system prompt | help only — **persuasion, not enforcement** |
+
+**Permission and containment** — read §4.3d first; these are two different systems.
+
+| Flag | Does | Status |
+|---|---|---|
+| `--deny <RULE>` *(alias `--disallowedTools`)* | Permission deny rule, e.g. `Bash(rm *)` | **measured — enforced, repeatable, beats `--always-approve`. The real hard limit.** |
+| `--allow <RULE>` *(alias `--allowedTools`)* | Permission allow rule, e.g. `Bash(git *)`, `Read` | repeatable. **Measured not to rescue a `dontAsk` cancel** in three rule forms (§4.2a); its positive effect under other modes is unmeasured |
+| `--always-approve` | Auto-approve all tool executions | measured — the headless approval flag. Pair with a bound `--tools` |
+| `--permission-mode <MODE>` | `default` \| `acceptEdits` \| `auto` \| `dontAsk` \| `bypassPermissions` \| `plan` | **omit** (§4.2). Note `always-approve` is *not* in this enum |
+| `--tools <TOOLS>` | Built-in tools to allow | measured — filter names only, one bad token voids (§4.3), **not repeatable** |
+| `--disallowed-tools <TOOLS>` | Built-in tools to remove | measured — same filter vocabulary, same silent no-op on a display name |
+| `--disable-web-search` | Remove web search and web fetch | help only — a name-safe alternative to filter juggling |
+| `--sandbox <PROFILE>` | OS-level filesystem/network profile (`GROK_SANDBOX`) | help only — and on macOS `restrict_network` is a no-op for child processes (§9.9) |
+| `--no-subagents` | "Disable subagent spawning" | **measured — does NOT work (§4.3c). Use `--disallowed-tools Agent`.** |
+| `--agents <JSON>` | Inline subagent definitions | measured — takes a map; an array is rejected |
+| `--agent <NAME>` | Named agent | measured — a **missing** agent silently falls back to the default on exit 0 |
+
+**Session**
+
+| Flag | Does | Status |
+|---|---|---|
+| `-r, --resume [<ID_OR_TITLE>]` · `-c, --continue` | Resume by id/title, or the most recent | help only |
+| `--fork-session` · `-s, --session-id <UUID>` | Fork; name a new session's UUID | help only — `-s` is for *new* sessions, not resuming |
+| `-w, --worktree [<WT>]` · `--worktree-ref <REF>` | Run in a git worktree | help only |
+| `--restore-code` | Restore code state | help only |
+| `--no-memory` · `--experimental-memory` | Memory off / experimental memory on | help only |
+| `--no-plan` | Disable plan mode | help only |
+
+**Slash commands do not work headless.** `grok -p "/usage"` is read as ordinary text —
+the worker goes off to investigate what `/usage` might mean and burns its turns. The
+usage meter (`/usage`, alias `/cost`), `/status` and `/privacy` are TUI-only, so the
+subscription pool cannot be read from a dispatch site. Someone has to open the
+interactive CLI to see it.
+
+**Interactive / diagnostic** — not for dispatch: `--fullscreen`, `--no-alt-screen`,
+`--oauth`, `--debug`, `--debug-file <FILE>`, `--leader-socket <PATH>`, `-h/--help`,
+`-v/--version`.
+
+**Not a flag:** the 900 s timeout. Wrap the process.
+
+### 5.2 The X search tools
+
+Four tools search X (Twitter). **They are documented nowhere** — the CLI's own tool
+table in `01-getting-started.md` lists eight tools while the binary carries 32, and the
+`x_*` family, the media tools and the `scheduler_*` family are all absent from it. The
+contracts below were taken by calling each tool and reading the CLI's own validation
+errors; the error strings are verbatim, and two were re-run independently to confirm.
+
+**Reaching them.** `x_search` is a **feature toggle, not a filter name.** Passing it in
+`--tools` yields 26 tools — the voided 22-set *plus* the four `x_*` tools — no matter
+what else is in the list. So there is no way to bind an allow-list to only the X tools:
+you either run with no `--tools` (32, includes them) or accept a voided list. Naming an
+individual tool (`x_keyword_search`) voids without enabling anything.
+
+| Tool | Required | Optional | Notes |
+|---|---|---|---|
+| `x_user_search` | `query` (string) | `count` (int) | Finds accounts. `count` must be > 0 — `0` or `-1` give `Count must be greater than 0`. A high `count` does not error but results cap around 40. |
+| `x_semantic_search` | `query` (string) | `limit` (int), `from_date`, `to_date`, `min_score_threshold` (float), `usernames` (array), `exclude_usernames` (array) | Natural-language topic search over posts. |
+| `x_keyword_search` | `query` (string) | `mode`, `limit` (int) | Keyword/operator search; accepts operator forms like `from:OpenAI`. |
+| `x_thread_fetch` | `post_id` (numeric string) | — | One post plus its thread context. |
+
+Verbatim validation errors — useful because they are the only specification there is:
+
+```
+Query cannot be empty
+post_id cannot be empty
+post_id must be a numeric ID
+Count must be greater than 0
+Mode must be either 'Top' or 'Latest', got InvalidMode
+min_score_threshold must be between 0.0 and 1.0, got 999
+Failed to fetch posts: Invalid date format: 01/01/2020. Expected format: YYYY-MM-DD.
+```
+
+Three traps in that list:
+
+- **`mode` is case-sensitive.** Only `Top` and `Latest`. `top` and `latest` are rejected.
+- **Dates are `YYYY-MM-DD` only**, on both `from_date` and `to_date`.
+- **`min_score_threshold` is 0.0–1.0 inclusive**, so it is a similarity score, not a
+  percentage or a result count.
+
+Results come back as **plain text blocks, not JSON.** Post blocks carry ID, Conversation
+ID, Author/handle, Bio, Timestamp, an Engagement line
+(`Likes= Reposts= Quotes= Replies= Bookmarks= Views=`), optional Media and Quoted Post
+sub-blocks, and Content, separated by `---`. If you need structured X data, parse in the
+worker and return it through `--json-schema`; do not expect the tool to hand you objects.
+
+Unresolved: no upper or lower bound was established for `limit` on either post search,
+and a literal empty arguments object cannot be sent at all — the host's function-call
+layer requires the declared parameter — so "empty call" above means an empty *string*.
+
+### 5.2a The system prompt grok prepends, and what changing it costs
+
+Every bare `grok -p` run is preceded by the CLI's own system prompt — **3,814 characters**
+in a session measured 2026-08-10 (an earlier reading was 3,531, so it moves between
+builds). It is not neutral scaffolding; it shapes what the worker will do:
+
+- It opens `You are Grok 4.5 released by xAI. You are an autonomous agent that completes
+  **software engineering** tasks.` — a framing worth knowing about when the task is not
+  software engineering.
+- An `<action_safety>` block tells it to weigh reversibility, and to **confirm with the
+  user first** before anything hard to reverse or externally visible. It names the cases:
+  `rm -rf`, dropping tables, force-pushes, `git reset --hard`, changing CI/CD — and
+  *"Actions others can see, or that change shared state: pushing code; opening, closing,
+  or commenting on PRs and issues; sending messages… "*. It also states that
+  *"Approving something once (e.g. a git push) does not approve it in every later
+  situation."*
+- A `<tool_calling>` block pushes it toward `read_file`/`search_replace` over
+  `cat`/`sed`, which is part of why a bound `--tools` list without `search_replace` makes
+  it fight the shell.
+- `<background_tasks>` steers watch/polling work to `monitor`; `<output_efficiency>` and
+  `<formatting>` set prose and markdown conventions.
+
+**A hypothesis this raised, and the measurement that killed it.** The `<action_safety>`
+text looks like an explanation for §3.1's last-mile stops — headless has nobody to
+confirm with, so the worker would stall before finishing. Tested directly on 2026-08-10
+in a scratch git repo, one arm bare and one arm carrying explicit written authorization:
+**both committed.** The preamble is consistent with that — it calls local, reversible work
+"fine to do freely" and reserves confirmation for *pushing*. So the safety block does not
+suppress local commits, and the last-mile item (§9.13) stays open with one candidate cause
+removed. If you do hit a stall, suspect the *push*, not the commit.
+
+**Overriding it is not free.** `--system-prompt-override` and `--verbatim` are the
+strongest behavioural levers available — more so than `--tools` — but they destroy the
+prompt cache. Measured on an identical one-word task, three runs each:
+
+| Run | `input_tokens` | `cache_read` | Cost |
+|---|---|---|---|
+| bare | 11,455–17,343 | 5,376–11,264 | $0.027–$0.037 |
+| `--verbatim` | 17,332–22,708 | 0–5,376 | $0.036–$0.046 |
+| `--system-prompt-override` | **21,812** (all three runs) | **128** (all three runs) | **$0.044** |
+
+The override pins `cache_read` at ~128 and the cost at ~$0.044 **on every run** — this is
+a standing penalty, not a one-time cache warm-up, and it is roughly 20–65% over a bare
+call for identical work.
+
+**At fleet scale that penalty is far worse than 65%, because the cache is doing most of
+the work.** A single day on this machine (2026-08-10, 353 sessions, 2,019 model calls)
+ran **109.5M input tokens of which 96.0M were cache reads — 87.6%.** Priced out:
+
+| | Tokens | Rate | |
+|---|---|---|---|
+| fresh input | 13.6M | $2/M | $27.2 |
+| **cached input** | **96.0M** | **$0.50/M** | **$48.0** |
+| output | 2.0M | $6/M | $12.0 |
+| | | | **≈$87** |
+
+Destroy the cache and all 109.5M bills as fresh: `109.5 × 2 + 2.0 × 6` = **≈$231, or
+2.65×**. So a harness that sets `--system-prompt-override` by default does not cost 20%
+more, it costs *nearly three times* more. Set it per-dispatch, when the behaviour is
+genuinely needed, and never as a global default. Note the bare figures swing run to run as the cache warms and
+ages, so read them as a range, not a point. The trade is real: replace the system prompt
+when you need the behaviour changed, and accept that you are paying list price for the
+whole preamble every single call.
+
+### 5.3 The other undocumented tools
+
+Same method, same reason: none of these are in the CLI's docs either. Contracts below
+come from live calls; error strings are verbatim, and the workflow and scheduler errors
+were re-run independently.
+
+**`scheduler_create` / `scheduler_delete` / `scheduler_list`** — recurring background
+tasks that outlive the turn. Treat with care.
+
+- `scheduler_create` requires **`interval`** and **`prompt`**. Optional: `task_id` (set
+  it and the call *updates* that task instead of creating one), `fire_immediately`,
+  `durable`, `foreground`.
+- Interval grammar, straight from the errors: `invalid interval format: "bogus"
+  (expected e.g. 5m, 2h, 1d)` and `invalid interval suffix: "w" (expected s, m, h, or
+  d)`. **No weeks.** `0m` gives `interval value must be greater than 0`.
+- `scheduler_list` takes `{}` and returns either `No scheduled tasks.` or a JSON array
+  of `{id, prompt, intervalHuman, nextFireAt, createdAt, recurring}`.
+- `scheduler_delete` takes `id`. A miss is a **soft message**, not a tool failure:
+  `No scheduled task with ID <id> found.` — so a failed cleanup does not look like an
+  error. **List before and after** any dispatch you let near these.
+
+**`monitor`** — starts a background command watch and streams events. Every parameter is
+optional, and that is the hazard: an **empty `command` still starts a monitor.** Default
+banner shows `timeout 36000000ms` (10 h); `timeout_ms: 0` or `persistent: true` means it
+runs until killed or the session ends. Params: `command`, `description`, `timeout_ms`,
+`persistent`.
+
+**`workflow`** — launches a **Rhai** script, not JavaScript. Provide exactly one of
+`name`, `script`, `script_path`; supplying two gives ``name`, `script`, and
+`script_path` are mutually exclusive``, and supplying none gives ``provide one of
+`name`, `script`, or `script_path``. An empty string does not count as provided. A
+script must open with a meta declaration — `let meta = #{ name: "...", description:
+"..." };` — or it is rejected at the first statement. Optional: `args` (bound into the
+script), `validate_only` (smoke-check without running), `resume_from_run_id`,
+`agent_budget`.
+
+**`use_tool` and `search_tool`** — the MCP pair, and the source of the invented-tool-name
+failure in §3.1.
+
+- `use_tool` takes `tool_name` and `tool_input`, and **only accepts qualified MCP names**
+  (`server__tool`). Handing it a native tool is rejected explicitly: ``Tool `search_tool`
+  failed via `use_tool`: `search_tool` is a native tool, not an MCP integration tool.``
+- `search_tool` takes an optional `query` and `limit` and is the discovery route — it
+  returns JSON with `results[].tools[].input_schema`, a real JSON Schema per MCP tool.
+  **This is the fix for §3.1's invented MCP names**: have the worker call `search_tool`
+  first and use the exact `tool_name` it returns, rather than guessing.
+
+**`todo_write`** — takes `todos`, an array whose items need only `id`; `content`
+defaults to the id, `status` defaults to `pending` and round-trips through `pending`,
+`in_progress`, `completed`, `cancelled`. Behaviour is merge-by-id by default. An empty
+array is not an error.
+
+Unresolved in this pass: `todo_write merge: false` was never successfully emitted, so
+replace-semantics are unproven; `agent_budget` bounds are not enumerated; `monitor` has
+no validation errors at all to read a contract from.
+
+**A standing note on side-effect tools.** The probe worker was told to list first, create
+only what it could reverse, and delete everything it made. It did, and `scheduler_list`
+returned `No scheduled tasks.` on an independent check afterwards. Keep that shape: a
+scheduler entry created by a probe outlives the session that made it, and a miss on
+delete is a soft message that will not raise an error anywhere.
+
+---
+
+## 6. Reading a failure
+
+Ordered by how often each cause actually fires (§4.0). Run it before attributing
+anything to grok's ability.
+
+1. **Did the side effect actually happen?** If the file was not written, the command not
+   run, the commit not made — check for a permission cancel first, §4.2. This is the
+   single largest cause on record. The classic shape is a one-second empty run, but the
+   measured `dontAsk` case took 7 s and returned a fluent sentence describing the work
+   it was about to do, so **do not screen on speed or emptiness — screen on whether the
+   world changed.** The field lives in the session's
+   `events.jsonl`, keyed by the `sessionId` the envelope returned:
+
+   ```bash
+   grep -o '"cancellation_category":"[^"]*"' \
+     ~/.grok/sessions/*/<sessionId>/events.jsonl
+   ```
+
+   Values seen: `permission_cancelled` (caller — §4.2), `max_turns_reached` (caller —
+   step 2), `mid_turn_abort` with `"trigger":"send_now"` (an operator interrupted).
+   None of them is a model failure. If you do not have the id, the parent directory is
+   the percent-encoded cwd, so `~/.grok/sessions/$(python3 -c "import
+   urllib.parse,sys;print(urllib.parse.quote(sys.argv[1],safe=''))" "$PWD")/` narrows it.
+2. **Did it stop after one short turn?** Check `--max-turns` at the dispatch site. A
+   third of all turn-limit cancels were `limit=1`.
+3. **No assistant or tool events at all?** Inference aborted before the first token
+   (§4.5). Nothing reached the model. Re-run; suspect concurrency if it was a fan-out.
+4. **Exit code non-zero?** Harness or CLI, not the model. Read stderr.
+5. **`structuredOutputError` non-empty?** The CLI's own statement that no constrained
+   output was produced — §4.4. Not a model judgment.
+6. **Envelope unparseable, or the answer looks like a placeholder?** §4.3b — take the
+   last JSON object, not the first. Check for a CLI upgrade that moved the shape.
+7. **`stopReason` unexpected?** §4.1. Do not compare against a whitelist.
+8. **Did the work "not happen" despite a clean exit?** §4.2(a) — look for a
+   `--permission-mode` flag at the dispatch site, including inside `worker.py`.
+9. **Did the agent not use a tool it should have — or use one it should not?** §4.3.
+   Count its tools: your tokens plus two means bound, 22 means voided.
+10. **Only after all nine:** read the payload as grok's actual answer, and check it
+    against §3.1 before calling it a model failure.
+
+A dead worker is a hole in the result, never an empty finding list. Record it as a hole.
+
+---
+
+## 7. Spec reference
+
+From `~/.grok/models_cache.json` (fetched 2026-08-10, origin
+`https://cli-chat-proxy.grok.com/v1/models`):
+
+| Field | Value |
+|---|---|
+| Model id | `grok-4.5` ("Grok 4.5") |
+| Context window | **500,000** — but only the first 200,000 bills at list price (§7.1) |
+| Reasoning efforts | `high` (default), `medium`, `low` — **no `xhigh`, no `max`** |
+| Auto-compact threshold | 80% of context |
+| Backend search | supported |
+| Laziness detector | disabled, `max_nudges_per_session: 0` |
+| API backend | `responses`, bearer auth |
+| Billing label | `grok-4.5-build` |
+
+**Envelope keys observed on 1.0.0** (success path):
+`text`, `stopReason`, `sessionId`, `requestId`, `thought`, `usage`, `num_turns`,
+`total_cost_usd`, `total_cost_usd_ticks`, `modelUsage`, `structuredOutput`.
+
+`usage` carries `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens`
+(**new in 1.0.0**), `output_tokens`, `reasoning_tokens`, `total_tokens`.
+
+The billing label `grok-4.5-build` is **not** in the cache file — it appears as the
+`modelUsage` key on the response envelope. Do not cite it as a spec field.
+
+### 7.1 Pricing, and the 200K cliff
+
+Published API rates for grok-4.5. Two independent sources agree on the numbers:
+
+| | Input | Cached input | Output |
+|---|---|---|---|
+| Request **under** 200K tokens | $2 / 1M | **$0.50 / 1M** | $6 / 1M |
+| Request **at or over** 200K tokens | $4 / 1M | — | $12 / 1M |
+
+**200K is a cliff, not a slope.** One source states it plainly — *"Applies to the full
+request, not just the overage… once a request reaches 200K tokens, the entire request is
+billed at $4 / 1M input and $12 / 1M output."* The second source confirms the rates and
+the threshold but does not describe the mechanism, so treat *the doubling* as
+corroborated and *the whole-request re-pricing* as single-source. Even so, plan for the
+cliff: it is the pessimistic reading and the cheap one to design around.
+
+Three consequences for how you dispatch:
+
+- **The context window is 500K but only the first 200K is at list price.** The remaining
+  300K costs double. A worker that fills its window is not paying a little more, it is
+  paying twice for everything it read.
+- **A request at 201K can cost roughly twice a request at 199K.** If a fan-out worker
+  sits near the line, split it. This is a second, independent reason for §3.1's
+  chunking rule — that one was about silent truncation, this one is about money.
+- **Cached input is 4× cheaper than fresh input** ($0.50 vs $2). Reuse of a stable prefix
+  is worth real money; `usage` reports `cache_read_input_tokens` separately (above), so
+  you can check whether a dispatch shape is actually getting the discount instead of
+  assuming it.
+
+This also sharpens §2's token-efficiency claim. "~4× fewer output tokens per resolved
+task" is an argument about *output*, billed at $6/1M — and it survives the cliff only if
+the run stays under 200K. A grok worker that reads an entire repo into context before
+working can spend its whole efficiency advantage on doubled input.
+
+Not established here: pricing for image generation, video, or the X/web search tools.
+The one page checked lists search as an included feature and names no media rate. Do not
+quote a media price from this document.
+
+**And the rate card above may not be what this machine is actually spending.** The CLI
+authenticates two ways, and an **OAuth session token takes precedence over an API key**
+(`02-authentication.md`: *"Grok uses the API key as a fallback when no session token is
+active"*). On this machine there is no `XAI_API_KEY` or `GROK_API_KEY` in the
+environment, and `~/.grok/auth.json` holds an `auth.x.ai` OIDC session — so runs here
+consume a **subscription pool**, not metered API billing.
+
+That reframes every dollar figure in this document. `total_cost_usd` on the envelope is
+then an **API-equivalent estimate, not an invoice**; the resource actually being spent is
+a percentage of a weekly pool. It is also the likeliest reason a least-squares fit of
+`usage` against `total_cost_usd` across twelve runs failed to recover the published
+$2 / $0.50 / $6 rates. Treat §7.1's dollars as *relative* magnitudes for comparing
+dispatch shapes, treat the 200K cliff as a fact about the API path, and establish which
+path a machine is on before quoting spend to anyone.
+
+One more thing that file settles: the account carries a `team_id` and a
+`coding_data_retention_opt_out` field, which is consistent with the Zero Data Retention
+classification that blocks video generation in §3.2. The video failure is an account
+property, and this is where that property lives.
+
+Cost of a trivial one-turn schema call is **not a constant — it tracks how many tools
+are injected into the preamble.** A tightly bound tool set lands around $0.025–0.030; a
+voided or full 32-tool run around $0.041 (~$0.031 on 0.2.112). Input is ~14–19k tokens
+before your prompt even starts, so the preamble dominates a small call: batch trivial
+questions rather than issuing many, and note that a voided allow-list costs money as
+well as safety.
+
+**Measurement provenance.**
+
+*Direct probes.* §4.3's table is 14 `grok -p` runs on 2026-08-10, each a fresh session
+with an identical prompt and schema, differing only in `--tools`. §4.1's `end_turn` was
+observed on two independent runs and contradicts the `EndTurn` recorded in
+`seats/reference/grok-json.md` for 0.2.112. An early reading of §4.3 attributed the
+voiding to commas, then to token count; both were refuted by later rows in the same
+table, and the surviving explanation is the filter-name/display-name split. §4.4 is
+carried forward from the 0.2.112 pass and has **not** been re-measured on 1.0.0.
+
+*History mining.* §4.0, §4.5, §3.1 and §8 come from four parallel grok workers run on
+2026-08-10 over this machine's own records: 8,442 grok session files (~14G), 1,474
+grok-candidate Claude transcripts (~4G), the `docs/decisions` ledger plus the seats
+skill, and the CLI logs, changelog and user-guide. Each worker returned
+schema-constrained findings with verbatim quotes and declared its own coverage gaps.
+None of them read their full surface — the session and transcript figures are grep-led
+samples, not exhaustive scans, and quality failures in runs that produced no error
+marker were not assessed at all. Counts are therefore lower bounds on their categories.
+
+*A caution about the workers themselves.* All four ran with `--tools
+read_file,grep,list_dir,run_terminal_command` — which §4.3 shows voids the allow-list.
+They executed with all 22 default tools, not the four intended. Their self-reported
+subagent canary returned `PRESENT`, which was wrong (§4.3). The findings were spot-
+checked against primary sources, but the dispatch itself is an instance of the bug this
+document describes.
+
+*Media pass.* §3.2 and §8.5 come from a second wave of three grok workers on
+2026-08-10, scoped to 2026-08-09..10 because the first wave missed image generation
+entirely. These ran with the corrected `run_terminal_cmd` and a count-based canary; all
+three returned `tools_count: 6`, so all three were bound. Their headline numbers were
+then re-derived here by a second route rather than taken on report: the `unified.jsonl`
+tally (82 executions, 44 on 08-09 and 38 on 08-10, all `success: true`, 3,853–13,459 ms,
+mean 6,507) was recomputed directly and matched. The session-side tally did **not**
+survive: re-derived by event timestamp instead of file mtime it is 294 all-time, not 243
+in a two-day window, and the 15 `image_edit` calls all sit on 08-08 (§3.2). Two
+independent workers and one hand-written script agreeing on 243 did not make it true —
+all three shared the same mtime filter. The aspect-ratio → pixel table is carried by two
+independent sources that agree. The verbatim quotes in §8.5 were re-read at the
+transcript. The `--tools` and `--disallowed-tools` probe tables in §4.3 and §5 are
+direct measurements taken in one cwd so the counts are comparable.
+
+*What this pass did not do.* No image or video was generated as a probe, because
+generation bills; every capability claim in §3.2 is read out of work that had already
+been paid for.
+
+*Adversarial review, and what it caught.* The finished manual was handed back to two
+grok workers on 2026-08-10 — one told to refute its facts with its own shell, one told
+to judge it purely on use. Between them they produced the `--always-approve` /
+`--no-subagents` / `--allow`/`--deny` chapter (the reviewer named two flags the author
+had never enumerated), the operator card, and the correction of the media counts. The
+fact-reviewer was itself wrong on its headline claim — it called SWE Marathon a
+fabrication because xAI added that benchmark to the blog after the secondary write-ups
+it could reach were published. **Both directions of that exchange are the point:** a
+reviewer's refutation is a lead, not a verdict, and it is re-checked at the source like
+anything else. The usability reviewer's own tool-count canary came back as `2`, which is
+how §4.3's note about embedded canaries got measured.
+
+**Benchmark sources.** [xAI, Introducing Grok 4.5](https://x.ai/news/grok-4-5) ·
+[Artificial Analysis](https://artificialanalysis.ai/articles/grok-4-5-brings-spacexai-to-the-the-intelligence-frontier) ·
+[DataCamp](https://www.datacamp.com/blog/grok-4-5) ·
+[apidog](https://apidog.com/blog/grok-4-5-benchmarks/)
+
+---
+
+## 8. How underestimation actually shows up
+
+Audited across 1,474 candidate Claude transcripts on 2026-08-10. The first result is
+negative and it matters: **the obvious phrases do not exist.** "too complex for grok",
+"simple enough for grok", "use claude instead" return zero hits in prior reasoning. A
+host that underrates grok does not say so. It does these five things instead.
+
+1. **Invents unavailability, then rationalises.** 2026-08-09: a host reported that
+   "`grok` is now blocked by the permission classifier — even `grok --help` — so passes
+   5 through 8 ran as Opus agents instead. They found more than the earlier grok passes
+   did, so I don't think quality suffered." The owner pushed back; the host then
+   conceded the block was transient. Transient glitch → runtime swap → post-hoc claim
+   the swap was free. **Re-probe before declaring a runtime unavailable, and never
+   grade the substitute against the runtime it replaced.**
+
+2. **Reads an outage as a verdict.** The 2026-08-05 API 402 (Build balance exhausted)
+   killed three seats. The first reaction on record was "GROKはもう使わないでください" —
+   later corrected to a temporary outage. A billing failure came within one uncorrected
+   sentence of becoming a standing capability judgment in the ledger.
+
+3. **Names a reason that is real but unmeasured.** A design task kept on Claude (the
+   skill was calibrated to Claude aesthetics, and needed `xhigh` which grok lacks);
+   append-only decision units kept inline (permanent records, judgment); a relevance
+   screen pinned to Claude. Each names something other than "grok is worse" — and in
+   none of them was grok measured against the task. A named reason is not a measurement.
+
+4. **Compares against an unequipped grok.** grok has **no global instruction file on
+   this machine** while claude and codex both do. Every grok scout on 2026-07-25
+   returned reports ignoring house style. That is an equipment gap being read as a
+   capability gap. **Fixing this is the highest-leverage change available**: give grok
+   the same standing instructions the other runtimes get before comparing outputs.
+
+5. **Asserts a missing capability instead of listing the tools.** This is the cheapest
+   one to prevent and the most expensive one observed. On 2026-08-08 a host wrote:
+
+   > grok CLI はコーディングエージェントで、画像生成は持っていません。使えるのは
+   > `GEMINI_API_KEY` だけです。
+
+   and began routing the work to Gemini. Minutes later, having actually looked:
+
+   > ありました。`image_gen` / `image_edit` / `image_to_video`。私の確認不足でした。
+
+   The same day, the same host forced English short labels on a Japanese deck on the
+   assumption that image models cannot draw long Japanese or tables. The owner
+   overruled it directly —
+
+   > 画像生成モデルは長い日本語も表も描けない???? 前提が間違っています。grokならできます。
+
+   — and the probe that followed returned a 7×6 Japanese table with every digit intact.
+   A third time that day, the host predicted that image models would silently fill
+   deliberate blanks and that `image_edit` would destroy the layout; both were measured
+   and both were wrong ("**私の反論は2つとも実測で外れました。**").
+
+   Four assertions of incapacity in one day, all made without a probe, three of them
+   false. Note the asymmetry in cost: enumerating the tool list is one cheap call, while
+   the wrong assertion re-routed real work to another vendor. **Never assert that grok
+   lacks a capability. Enumerate the tools and read the answer** (§4.3) — and when the
+   limit is real, state which layer it belongs to, because "the CLI tool has two
+   arguments" is not "the model cannot do this" (§3.2).
+
+## 9. Open items
+
+Ranked by what costs the most if left alone.
+
+1. **`seats/scripts/grok.py` `_GROK_TOOL_MAP` has two invalid filter names.** `shell`
+   maps to `run_terminal_command` (display name) and `web` maps to `open_page` (display
+   name). Both void the whole allow-list (§4.3). **Every seat that requested shell or
+   web has been running with all 22 default tools, not its declared set** — including
+   `write` on read-only seats. Fix `shell` to `run_terminal_cmd` and `web` to
+   `web_search,web_fetch` — both tokens, matching the §5 map; dropping `web_search`
+   would under-grant. Then canary by count.
+   The scope claims in d-ah-20260731-016 do not hold as written until this lands.
+2. **`seats/scripts/worker.py` still hardcodes `--permission-mode auto`** while
+   `grok.py` omits it. Anything still launched through worker.py is exposed to §4.2(a).
+2a. **`deckgate/driver/grokcall.py` records two conclusions that §4.3 refutes.** Its
+   docstring says `--disallowed-tools` "did NOT remove `run_terminal_command`" and that
+   `--tools` is "not a control either… a run passing `["image_gen","read_file"]` called
+   `search_tool` nine times." Both flags do work; both were handed a display name or
+   read through the always-resident pair. `search_tool` and `use_tool` are present in
+   every bound session and prove nothing (§4.3a). The pipeline consequently relies on
+   system-prompt stripping and cwd isolation where a corrected allow-list would also
+   hold. Correct the docstring before it hardens into doctrine.
+3. **grok has no global instruction file** while claude and codex do (§8.4). Until it
+   does, every cross-runtime quality comparison on this machine is unequipped-vs-equipped.
+4. **`~/.grok/config.toml` keeps `permission_mode` under `[ui]`** next to `yolo = false`,
+   and its `[privacy]` section is rejected as an unknown field. The value it holds,
+   `always-approve`, is not in `--permission-mode`'s enum at all — it belongs to
+   `--always-approve`'s subsystem (§4.2). And there is **no `--yolo` flag**: `yolo` is a
+   TUI setting, whose headless counterpart is `--always-approve`. The harness's "the
+   config already handles approval" assumption rests on all of this, and §4.2(a) shows
+   the config does not save a `dontAsk` run. Verify rather than assume.
+4a. **`--allow` has no measured positive effect.** Three rule forms all failed to lift a
+   `dontAsk` cancel (§4.2a). Whether it grants anything under `default` or `plan` mode is
+   untested, so the manual can currently only vouch for `--deny`, its mirror.
+5. `seats/reference/grok-json.md` records "first beats last" for double-JSON in `text`.
+   §4.3b supersedes it: take the **last** object.
+6. §4.4 predates 1.0.0 and has not been re-measured on it.
+7. Parallel grok fan-out contends on `auth.json.lock` (45s/10s timeouts, empty
+   lock-holder metadata assumed alive), and 110 of 124 error-sessions — clustered on
+   parallel batch jobs — died before the first token. Concurrency limits on this machine
+   are not characterised; treat large fan-outs as unproven.
+8. grok hooks **fail open** by documented policy (crashed, timed-out or missing hooks
+   allow the tool call). Do not use them as a security boundary.
+9. On macOS, sandbox `restrict_network` is a **no-op for child processes** — enforced on
+   Linux only.
+10. **Video is blocked by tenancy, and it is worth finding out whether that still holds.**
+    The two `image_to_video` calls on record (2026-07-26) died on
+    `Zero Data Retention teams must provide output.upload_url` (§3.2). Nobody has
+    retried since, and nobody has established whether the account is still ZDR-classed
+    or whether a newer CLI passes an upload URL. `reference_to_video` has never been
+    called at all. Until someone checks, "grok cannot do video" is a statement about
+    this tenancy on that date, and must be written that way.
+11. **The xAI HTTP image API has never been called from here.** `POST /v1/images/edits`
+    with a reference image is vendor documentation only (§3.2). Do not cite it as a
+    measured capability, and do not cite the CLI's two-argument `image_gen` as evidence
+    the models lack reference input.
+12. **Media volume: count by event timestamp, and name the log.** `unified.jsonl` only
+    spans 2026-08-09T18:03 → 2026-08-10T05:32, so its 82 is a slice, not a total; the
+    session `events.jsonl` corpus gives 294 `image_gen` all-time. An earlier figure of
+    "243 in the 08-09..10 window" was an artefact of filtering session files by
+    **mtime**, which drags in the previous day's turns (§3.2). Any future history mining
+    on this machine inherits that trap.
+13. **Last-mile stops are still open** (§3.1): seven of eight workers produced correct
+    work and stopped before committing, but a codex smoke run failed at the same step,
+    so it is not established as grok-specific. One candidate cause has now been ruled
+    out — the system prompt's `<action_safety>` block does *not* suppress local commits,
+    tested both bare and with explicit authorization (§5.2a). Next candidate: whether the
+    stall was actually at `push`, which that block does name.
+13a. **The CLI's own docs cover 8 of its 32 tools.** `01-getting-started.md` lists the
+    file, shell, web and todo tools and omits the `x_*` family, all four media tools,
+    the `scheduler_*` family, `monitor`, `workflow`, `use_tool` and `search_tool`
+    entirely — and lists `memory_search`, which did not appear in any measured tool set.
+    §§5.2–5.3 exist because of this. Anything a future build adds will be undocumented
+    the same way; the discovery method is to call the tool and read the validation error.
+14. **`--no-subagents` is a no-op** (§4.3c) and `--disallowed-tools spawn_subagent` is
+    another. Both are shipped flags that read as controls. Worth reporting upstream;
+    until then, anything on this machine claiming depth 0 through either is not
+    depth-limited, and any past run that relied on them should be re-read as depth-1.
+15. **Measured 2026-08-10: the meter reads 39% of the weekly pool, resetting Aug 15
+    15:50.** The account is **SuperGrok Heavy ($300/mo)** on an OAuth session, so
+    `total_cost_usd` is notional against a pool (§7.1). One day's local aggregate: 353
+    sessions, 428 turns, 2,019 model calls, 109.5M input (87.6% cache reads), 2.0M
+    output, ~9.2h of API time, **~$70 by the CLI's own costUsdTicks** against **~$87**
+    from the published rate card — the rate card runs ~24% high here, and the CLI figure
+    is the primary one. Heaviest directories: agent-harness-seats-v2 $21.29, veins
+    $11.15. **The meter is TUI-only** (`/usage`, alias `/cost`); a headless
+    `grok -p "/usage"` is read as plain text and burns turns.
+
+    Still unknown: how a pool percentage maps to tokens on this tier, and what the
+    server-side tools (§4.3e) add beyond the token figures. Subscriber
+    reports on X (2026-05..08, **anecdote, not measurement**) describe one weekly pool
+    shared across chat, Build, Imagine and Voice, with burn rate as by far the loudest
+    complaint — one user measured 246,975,735 tokens as 100% of a *$30* weekly pool, and
+    several report draining it in hours. Two first-person accounts on the **same day,
+    same tier, both using Grok Build** differ by roughly 100×: one could not make the
+    plan last two days, the other hammered it all day and read 1%. On **Heavy
+    specifically**, one subscriber reported a single day of coding emptying 100% of the
+    weekly pool, and another logged 41% → 81% in 3h17m (Build 60 / Chat 18 / Imagine 3).
+    Read all of it as evidence that burn is **unpredictable**, not as a rate — and note
+    that the tier buys no protection from silent quota changes: several users report
+    being cut days after upgrading.
