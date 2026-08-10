@@ -143,7 +143,7 @@ paper-backed なのは「非LLM層は意味的判断ではなく構造的判断�
 よって `held` と `refuted` に割れる。** よって検証器は次の形でしか rg を呼ばない:
 
 ```
-rg --no-config --no-require-git --no-ignore --hidden --text \
+rg --no-config --no-require-git --no-ignore --hidden --text --encoding=none \
    --glob '!.git/' --fixed-strings --vimgrep --null [--word-regexp] \
    -- <PATTERN> <SCOPE>
 ```
@@ -164,7 +164,16 @@ rg の stdout / stderr は bytes で受け取り、検証器が UTF-8・`errors=
 デコードする（d-ah-20260810-006）。`subprocess` の text モードは universal newlines を掛けて
 裸の `\r` を `\n` に書き換えるので、上の分割規則より手前でレコードを割ってしまう。同じく
 strict デコードは `--text` で読んだ不正バイトで例外を上げ、`verify_one` を貫通する。
-`bytes.decode` はどちらもしない。`command_result`（§2.3）も同じ契約である。
+`bytes.decode` はどちらもしない。`command_result`（§2.3）も同じ契約で、CRLF の正規化だけは
+捕捉の副作用ではなく明示の `.replace("\r\n", "\n")` で行う ── 裸の `\r` は `contains` が
+照合する本文に残る。
+
+`--encoding=none` は rg 自身の BOM 判定を止める（d-ah-20260810-007）。既定の
+`--encoding=auto` は先頭の UTF-8 / UTF-16 BOM を嗅いでファイルを解釈し直すので、生バイトとして
+`NEEDLE` を含む `b"\xff\xfeNEEDLE\n"` に対して真の `symbol_present` が refuted に落ちる ──
+`--text` を入れた理由そのものが無効化される。既知の限界がひとつ残る: `match: "word"` は
+`--word-regexp` を付けるため、needle が不正な UTF-8 バイトに直接接している場合は語境界が
+成立せず一致しない。区切りが1つでもあれば一致する。
 
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
 掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
