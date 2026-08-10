@@ -309,6 +309,11 @@ def rg_argv(pattern, scope, word, unit=None):
                         an explicitly named file -- a true claim becomes a kill
                         or a survival depending only on how the seat wrote the
                         path)
+      --encoding=none   search the file's raw bytes. Default --encoding=auto
+                        sniffs a leading UTF-8/UTF-16 BOM and transcodes before
+                        matching, so a fixed string present as ASCII after a
+                        UTF-16 BOM is not found and a true symbol_present is
+                        refuted. none disables that sniff.
       --glob !.git/     object files are not source and would inflate counts
       --fixed-strings   the seat's string is a string; regex is refused (2.2)
       --vimgrep         one invocation yields every match as path:line:col:text,
@@ -331,12 +336,44 @@ def rg_argv(pattern, scope, word, unit=None):
     del unit  # counted from vimgrep output, not a flag
     argv = [
         "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
-        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep", "--null",
+        "--text", "--encoding=none", "--glob", "!.git/", "--fixed-strings",
+        "--vimgrep", "--null",
     ]
     if word:
         argv.append("--word-regexp")
     argv.extend(["--", pattern, scope])
     return argv
+
+
+def _scrub_root_from_text(text, root):
+    """Remove verification-root absolute prefixes from a free-text message.
+
+    Hits already go through _rel_path; search_error's detail["error"] carries
+    rg's stderr, which names the file with an absolute path. Same rule: the
+    ledger is read elsewhere and the operator layout is not a finding.
+    """
+    if not text or not root:
+        return text
+    prefixes = []
+    for candidate in (root, os.path.abspath(root)):
+        try:
+            prefixes.append(os.path.realpath(candidate))
+        except (OSError, ValueError):
+            pass
+        prefixes.append(candidate)
+    # Longest first so a longer realpath wins over a shorter spelling.
+    seen = set()
+    ordered = []
+    for prefix in sorted(prefixes, key=len, reverse=True):
+        if not prefix or prefix in seen:
+            continue
+        seen.add(prefix)
+        ordered.append(prefix)
+    scrubbed = text
+    for prefix in ordered:
+        scrubbed = scrubbed.replace(prefix + os.sep, "")
+        scrubbed = scrubbed.replace(prefix, "")
+    return scrubbed
 
 
 def _rel_path(path, root):
@@ -475,7 +512,7 @@ def _run_rg(pattern, scope_abs, word, unit, root, timeout=PER_ASSERTION_S):
     stdout = (proc.stdout or b"").decode("utf-8", errors="replace")
     stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
     if proc.returncode >= 2:
-        text = stderr.strip()[:200]
+        text = _scrub_root_from_text(stderr.strip(), root)[:200]
         detail = {"error": text} if text else {}
         return None, "search_error", detail
     # Split on LF only. str.splitlines() also breaks on NEL/U+2028/VT/CR and
@@ -870,8 +907,14 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
         return "unverifiable:out_of_scope", escape
 
     try:
+        # Capture bytes, then decode ourselves — same contract as _run_rg.
+        # text=True applies universal newlines (bare CR -> LF) as a side
+        # effect of capture; the deliberate CRLF normalisation below would
+        # then be dead, and expect_contains would match text the verifier
+        # silently edited. bytes.decode keeps bare CR intact; only the
+        # explicit .replace turns CRLF into LF.
         proc = subprocess.run(
-            argv, capture_output=True, text=True, errors="replace",
+            argv, capture_output=True,
             timeout=PER_COMMAND_S, cwd=root, env=FIXED_ENV,
         )
     except subprocess.TimeoutExpired:
@@ -890,17 +933,18 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
         return "malformed:missing_field_for_type", {"argv": argv}
 
     if stream == "stdout":
-        text = proc.stdout
+        raw = proc.stdout or b""
     elif stream == "stderr":
-        text = proc.stderr
+        raw = proc.stderr or b""
     else:
-        text = (proc.stdout or "") + (proc.stderr or "")
+        raw = (proc.stdout or b"") + (proc.stderr or b"")
+    text = raw.decode("utf-8", errors="replace")
     text = strip_ansi(text).replace("\r\n", "\n")
 
-    # text=True made this a str; measure UTF-8 bytes so the cap and the
-    # detail field named "bytes" agree with on-disk size. errors=replace
-    # because the decode already replaced undecodable bytes; a lone
-    # surrogate must not raise and turn a size check into an escape.
+    # Measure UTF-8 bytes so the cap and the detail field named "bytes" agree
+    # with on-disk size. errors=replace because the decode already replaced
+    # undecodable bytes; a lone surrogate must not raise and turn a size
+    # check into an escape.
     nbytes = len(text.encode("utf-8", "replace"))
     if nbytes > MAX_OUTPUT_BYTES:
         # Refuse rather than hold/refute with a multi-megabyte detail payload.

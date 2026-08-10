@@ -303,15 +303,17 @@ def test_rg_argv_is_the_pinned_invocation():
     argv = verify.rg_argv("NEEDLE", "/abs/scope", word=True, unit="matches")
     assert argv[0] == "rg"
     for flag in ("--no-config", "--no-require-git", "--no-ignore", "--hidden",
-                 "--text", "--fixed-strings", "--word-regexp", "--vimgrep",
-                 "--null"):
+                 "--text", "--encoding=none", "--fixed-strings",
+                 "--word-regexp", "--vimgrep", "--null"):
         assert flag in argv, flag
     assert "--glob" in argv and "!.git/" in argv
     # Exact order of the pin set before optional --word-regexp and --.
     # --null after --vimgrep is load-bearing: without it the parse is ambiguous.
+    # --encoding=none after --text: default auto sniffs a BOM and transcodes.
     pin = [
         "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
-        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep", "--null",
+        "--text", "--encoding=none", "--glob", "!.git/", "--fixed-strings",
+        "--vimgrep", "--null",
         "--word-regexp", "--", "NEEDLE", "/abs/scope",
     ]
     assert argv == pin
@@ -642,22 +644,40 @@ def test_search_failure_is_unverifiable_for_count_relation(tmp_path, monkeypatch
 
 
 def test_rg_exit_status_two_is_search_error(tmp_path, monkeypatch):
+    """rg exit >= 2 is search_error; capture is bytes and detail["error"] is str.
+
+    Pins the capture layer (no text=True) and that the error detail is a
+    decoded str, not raw bytes. Passes only when production captures bytes
+    and decodes stderr into detail.
+    """
     write(tmp_path, "a.py", "compute_total()\n")
     verify.git_rev(str(tmp_path))
 
     class FakeProc:
-        # Bytes, matching subprocess.run without text=True (capture layer).
         returncode = 2
         stdout = b""
         stderr = b"rg: something went wrong: exit 2\n"
 
-    monkeypatch.setattr(
-        verify.subprocess, "run",
-        lambda *args, **kwargs: FakeProc())
+    calls = []
+
+    def fake_run(*args, **kwargs):
+        calls.append(kwargs)
+        return FakeProc()
+
+    monkeypatch.setattr(verify.subprocess, "run", fake_run)
     v = verify.verify_one(
         a(type="symbol_present", scope="a.py", symbol="compute_total"),
         str(tmp_path))
     assert v.verdict == "unverifiable:search_error"
+    assert calls, "expected subprocess.run to be called for rg"
+    # Capture must be bytes: text=True would mean universal newlines +
+    # strict UTF-8, which is the contract this layer rejected.
+    assert calls[0].get("capture_output") is True
+    assert calls[0].get("text") is not True
+    assert "errors" not in calls[0] or calls[0].get("errors") is None
+    err = v.detail.get("error")
+    assert isinstance(err, str), type(err)
+    assert "something went wrong" in err
 
 
 def test_directory_scope_over_file_cap_is_scope_too_large(tmp_path, monkeypatch):
@@ -2782,3 +2802,132 @@ def test_out_of_root_hit_is_dropped_not_passed_through():
         [line2], "matches", "/tmp/root")
     assert total2 == 0
     assert hits2 == []
+
+
+# --- Wave 19: --encoding=none, decode pin, command_result bytes, error scrub -
+
+
+def test_utf16_bom_file_literal_symbol_present_holds(tmp_path):
+    """UTF-16 LE/BE BOM files: raw ASCII NEEDLE is found under --encoding=none.
+
+    Default --encoding=auto sniffs the BOM, transcodes, and the ASCII needle
+    no longer matches as bytes. Fails if --encoding=none is removed from
+    rg_argv (match:literal so --word-regexp is off; the word residual is a
+    separate known limit).
+    """
+    _write_bytes(tmp_path, "le.bin", b"\xff\xfeNEEDLE\n")
+    _write_bytes(tmp_path, "be.bin", b"\xfe\xffNEEDLE\n")
+    for name in ("le.bin", "be.bin"):
+        v = verify.verify_one(
+            a(type="symbol_present", scope=name, symbol="NEEDLE",
+              match="literal"),
+            str(tmp_path))
+        assert v.verdict == "held", (name, v.verdict, v.detail)
+        assert v.detail["match_count"] == 1
+        assert v.detail["hits"] == [f"{name}:1"]
+        cr = verify.verify_one(
+            a(type="count_relation", scope=name, pattern="NEEDLE",
+              match="literal", relation="==", value=1, unit="matches"),
+            str(tmp_path))
+        assert cr.verdict == "held", (name, cr.verdict, cr.detail)
+        assert cr.detail["match_count"] == 1
+        assert cr.detail["hits"] == [f"{name}:1"]
+
+
+def test_plain_and_utf8_bom_still_hold_with_encoding_none(tmp_path):
+    """Plain ASCII and a real UTF-8 BOM file still hold under --encoding=none.
+
+    UTF-8 BOM is also sniffed under auto; with none the match stays at the
+    raw bytes (column 4 in rg's report) but symbol_present still holds.
+    """
+    _write_bytes(tmp_path, "plain.bin", b"NEEDLE\n")
+    _write_bytes(tmp_path, "utf8bom.bin", b"\xef\xbb\xbfNEEDLE\n")
+    for name in ("plain.bin", "utf8bom.bin"):
+        v = verify.verify_one(
+            a(type="symbol_present", scope=name, symbol="NEEDLE",
+              match="literal"),
+            str(tmp_path))
+        assert v.verdict == "held", (name, v.verdict, v.detail)
+        assert v.detail["match_count"] == 1
+        assert v.detail["hits"] == [f"{name}:1"]
+
+
+def test_utf16_bom_word_match_against_invalid_byte_is_a_known_limit(tmp_path):
+    """BOM byte immediately before NEEDLE defeats --word-regexp (known limit).
+
+    --encoding=none fixes the auto-transcode false refute for match:literal.
+    With match:word (the symbol_present default), a needle sitting immediately
+    against an invalid UTF-8 byte has no word boundary and stays unfound.
+    sp.bin (space between BOM and needle) holds under word. Not fixed here;
+    record the residual the way newline-in-filename is recorded.
+    """
+    _write_bytes(tmp_path, "le.bin", b"\xff\xfeNEEDLE\n")
+    _write_bytes(tmp_path, "sp.bin", b"\xff\xfe NEEDLE \n")
+    # Default match is word (--word-regexp).
+    le = verify.verify_one(
+        a(type="symbol_present", scope="le.bin", symbol="NEEDLE"),
+        str(tmp_path))
+    assert le.verdict == "refuted", (le.verdict, le.detail)
+    assert le.detail["match_count"] == 0
+    # Explicit word spelling of the same residual.
+    le_word = verify.verify_one(
+        a(type="symbol_present", scope="le.bin", symbol="NEEDLE",
+          match="word"),
+        str(tmp_path))
+    assert le_word.verdict == "refuted"
+    # Ordinary separator before the needle restores the word boundary.
+    sp = verify.verify_one(
+        a(type="symbol_present", scope="sp.bin", symbol="NEEDLE",
+          match="word"),
+        str(tmp_path))
+    assert sp.verdict == "held", (sp.verdict, sp.detail)
+    assert sp.detail["match_count"] == 1
+
+
+def test_non_utf8_match_text_returns_verdict_not_exception(tmp_path):
+    """Undecodable byte on the matching line must not raise out of verify_one.
+
+    Wave 18 fixed capture to bytes + errors=replace. Only the universal-
+    newlines half was pinned. Mutating the decode alone to errors=\"strict\"
+    while keeping bytes capture leaves the suite green otherwise; this live
+    run fails under strict and holds under replace.
+    """
+    _write_bytes(tmp_path, "bad.bin", b"NEEDLE_TOKEN \xff\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="bad.bin", symbol="NEEDLE_TOKEN",
+          match="literal"),
+        str(tmp_path))
+    assert v.verdict == "held", (v.verdict, v.detail)
+    assert v.detail["match_count"] == 1
+    assert v.detail["hits"] == ["bad.bin:1"]
+
+
+def test_search_error_detail_does_not_carry_absolute_root(tmp_path):
+    """search_error detail[\"error\"] must not leak the verification root path.
+
+    Hits already go through _rel_path; rg's stderr named the file absolutely
+    and detail passed it through. Same rule: the operator layout is not a
+    finding.
+    """
+    bad = tmp_path / "bad.txt"
+    bad.write_text("NEEDLE\n")
+    os.chmod(bad, 0)
+    try:
+        v = verify.verify_one(
+            a(type="symbol_present", scope="bad.txt", symbol="NEEDLE",
+              match="literal"),
+            str(tmp_path))
+    finally:
+        os.chmod(bad, 0o644)
+    assert v.verdict == "unverifiable:search_error"
+    err = v.detail.get("error", "")
+    assert isinstance(err, str)
+    assert err, "expected non-empty error detail from rg stderr"
+    root = str(tmp_path)
+    assert root not in err, err
+    assert os.path.realpath(root) not in err, err
+    # Relative name may remain; absolute layout must not.
+    assert not any(
+        part.startswith("/") and "bad.txt" in part
+        for part in err.replace(":", " ").split()
+    ), err
