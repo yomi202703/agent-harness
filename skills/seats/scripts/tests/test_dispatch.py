@@ -2285,3 +2285,55 @@ def test_main_baseline_unique_subj_counts_non_capable_panel_subjects(
     assert cols[0] == "baseline"
     assert cols[4] == "0.00", base_line
 
+
+
+# --- Wave 15: finding 8 lone-surrogate ledger write -------------------------
+
+
+def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monkeypatch):
+    """A finding text with \\udcff must not destroy the run's record.
+
+    json.loads accepts the escape; dumps(ensure_ascii=False) re-emits a lone
+    surrogate; strict utf-8 write then raises. The fix keeps the write
+    possible and json.load round-trips the value.
+    """
+    dest = tmp_path / "run"
+    dest.mkdir()
+    # Build a minimal row the same way run() would, then write via _write_row
+    # and a ledger via _atomic_write -- the two sites that share the path.
+    bad = "path with \udcff in it"
+    row = {
+        "seat": "refuter#0",
+        "runtime": "opus",
+        "permission": "read",
+        "ok": True,
+        "error": None,
+        "payload": {
+            "findings": [{
+                "assertion": None,
+                "significance": bad,
+                "confidence": 3,
+                "kind": "note",
+            }],
+        },
+        "path": str(dest / "00-refuter.json"),
+        "written": True,
+        "cost_usd": None,
+        "session_id": None,
+        "invocations": 1,
+        "tokens": None,
+    }
+    dispatch._write_row(row["path"], row)
+    with open(row["path"], encoding="utf-8", errors="surrogatepass") as fh:
+        loaded = json.load(fh)
+    assert loaded["payload"]["findings"][0]["significance"] == bad
+
+    ledger_path = dest / "ledger.json"
+    record = {"run": "r1", "note": bad, "seats": {}}
+    dispatch._atomic_write(
+        str(ledger_path),
+        json.dumps(record, ensure_ascii=False, indent=1))
+    with open(ledger_path, encoding="utf-8", errors="surrogatepass") as fh:
+        back = json.load(fh)
+    assert back["note"] == bad
+    assert ledger_path.is_file()

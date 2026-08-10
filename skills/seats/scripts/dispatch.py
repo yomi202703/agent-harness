@@ -198,8 +198,18 @@ def _dest(dest_dir, seat_id, ordinal):
 
 
 def _atomic_write(path, text):
+    """Write text to path via a temp file + replace.
+
+    encoding=utf-8 with errors=surrogatepass: a seat finding may carry a
+    lone surrogate through json.loads (JSON permits \\udcff) and json.dumps
+    with ensure_ascii=False will re-emit it as a raw code unit. Strict utf-8
+    then raises UnicodeEncodeError at write time -- after every seat has run
+    and been paid for. surrogatepass preserves the units so the file still
+    round-trips through json.load; a bare try that drops the ledger would
+    lose the whole run's record silently, which is the failure this closes.
+    """
     tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
+    with open(tmp, "w", encoding="utf-8", errors="surrogatepass") as handle:
         handle.write(text)
     os.replace(tmp, path)
 
@@ -750,6 +760,8 @@ def main(argv=None):
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
+    # Spec §3.9: warn on heavy prompts before any worker starts. Never refuse.
+    plan.warn_prompt_budget(row["brief"] for row in spec)
     # Reported after the picks are known, and only for seats that will run:
     # the substitution is applied to the whole catalogue, so announcing every
     # moved entry would bury the handful this run actually uses.
