@@ -1,3 +1,4 @@
+import ast
 import os
 
 import pytest
@@ -3302,3 +3303,131 @@ def test_error_detail_omits_error_key_when_message_empty():
     assert verify._error_detail("boom", root) == {"error": "boom"}
     # Scrubbing the entire message away is also empty.
     assert verify._error_detail(root, root) == {}
+
+
+# --- Wave 24: source-level guard — no ninth unscrubbed {"error": ...} site --
+
+
+def _enclosing_function_names(stack):
+    """Innermost-first names of FunctionDef/AsyncFunctionDef nodes on stack."""
+    names = []
+    for node in reversed(stack):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            names.append(node.name)
+    return names
+
+
+def _iter_error_key_dict_literals(tree):
+    """Yield (lineno, enclosing_funcs, value_node) for dicts with key \"error\".
+
+    Only constant string keys count. Dynamic keys, dict() calls, and
+    **unpacking are outside this instrument (see the guard's docstring).
+    """
+    stack = []
+
+    def visit(node):
+        if isinstance(node, ast.Dict):
+            for key, value in zip(node.keys, node.values):
+                if isinstance(key, ast.Constant) and key.value == "error":
+                    yield (
+                        getattr(node, "lineno", None),
+                        _enclosing_function_names(stack),
+                        value,
+                    )
+        stack.append(node)
+        for child in ast.iter_child_nodes(node):
+            yield from visit(child)
+        stack.pop()
+
+    yield from visit(tree)
+
+
+def _error_dict_literal_is_allowed(enclosing_funcs, value):
+    """Return True when this {\"error\": ...} site is an approved shape.
+
+    Production builds free-text error details by returning the whole dict from
+    `_error_detail`, not by writing {\"error\": _error_detail(...)}. So the
+    allowed sites are:
+
+    1. Any dict literal inside `_error_detail` itself (the helper constructs
+       the scrubbed dict).
+    2. The one exemption in `run_verification` whose value is the bare name
+       `root_error` — root_for raised, so there is no root to scrub against.
+    """
+    if not enclosing_funcs:
+        return False
+    innermost = enclosing_funcs[0]
+    if innermost == "_error_detail":
+        return True
+    if (
+        innermost == "run_verification"
+        and isinstance(value, ast.Name)
+        and value.id == "root_error"
+    ):
+        return True
+    return False
+
+
+def test_error_dict_literals_route_through_error_detail():
+    """Source-level guard: {\"error\": ...} literals must use the scrub path.
+
+    Instrument: parse verify.py with ``ast``. Every dict literal whose key is
+    the constant string ``\"error\"`` must sit either inside ``_error_detail``
+    (the helper that builds the scrubbed dict) or at the single exemption in
+    ``run_verification`` whose value is the name ``root_error`` (root_for
+    itself failed; there is no root to scrub against). Failure tells the
+    author to route the site through ``_error_detail``, or to add an
+    exemption with a comment saying why there is no root.
+
+    Why not ``{\"error\": _error_detail(...)}`` as the required value shape:
+    production call sites pass the *whole* detail as the return value of
+    ``_error_detail`` (e.g. ``return ..., _error_detail(exc, root)``). The
+    helper itself owns the only scrubbed ``{\"error\": text}`` literal. A
+    check that demanded the brief's first sketch would reject the helper and
+    fail every current call site.
+
+    This is a source-level check. It catches a new ``{\"error\": ...}``
+    literal that skips the helper. It does **not** catch:
+
+      - a new detail key with a different name (``message``, ``stderr``, …)
+      - a value built in a variable two lines earlier and then stored under a
+        non-literal construction
+      - a path reaching a verdict through ``path``, ``scope``, or ``argv``
+      - dynamic keys (``ast.Name``, f-string, concatenation) instead of a
+        constant ``\"error\"``
+      - ``dict(error=...)`` calls or ``{**other, \"error\": ...}`` forms that
+        this walk does not treat as a plain constant-key dict
+      - changing ``_error_detail``'s body so it no longer scrubs (this guard
+        checks where the literal sits, not what the helper does)
+
+    Worth having because the specific failure it catches has now happened
+    eight times, not because it makes the class safe.
+
+    Mutation that kills this: add ``{\"error\": str(exc)}`` to any except
+    branch outside the two allowed sites. Passes at HEAD unmodified, and when
+    ``_error_detail``'s body is changed (checks the literal's site, not the
+    helper implementation).
+    """
+    source_path = os.path.abspath(verify.__file__)
+    source = open(source_path, encoding="utf-8").read()
+    tree = ast.parse(source, filename=source_path)
+
+    offenders = []
+    for lineno, enclosing, value in _iter_error_key_dict_literals(tree):
+        if _error_dict_literal_is_allowed(enclosing, value):
+            continue
+        where = enclosing[0] if enclosing else "<module>"
+        offenders.append(
+            f"{source_path}:{lineno}: dict literal key 'error' in {where} "
+            f"must go through _error_detail, or be the run_verification "
+            f"root_error exemption (no root to scrub against). "
+            f"Value shape: {ast.dump(value)}"
+        )
+
+    assert not offenders, (
+        "Free-text detail[\"error\"] must be built by _error_detail "
+        "(scrub-then-truncate), except the root_error site in "
+        "run_verification where root_for itself failed. Route the new site "
+        "through _error_detail, or extend the exemption in this test with a "
+        "comment saying why there is no root.\n" + "\n".join(offenders)
+    )
