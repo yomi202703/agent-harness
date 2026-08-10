@@ -279,15 +279,18 @@ RELATIONS = {
     ">": lambda got, want: got > want,
     ">=": lambda got, want: got >= want,
 }
-COUNT_FLAG = {
-    "matches": "--count-matches",
-    "matching_lines": "--count",
-    "matching_files": "--files-with-matches",
-}
+# Units count_relation may name. Counting is done from --vimgrep lines, not
+# from a separate count-mode invocation: one rg call must yield both the
+# total and the path:line evidence the verdict carries (spec §2.2).
+COUNT_UNITS = frozenset({"matches", "matching_lines", "matching_files"})
 DEFAULT_UNIT = "matching_lines"
 
+# --vimgrep lines are `path:line:column:text`. path may be absolute and may
+# contain colons on some platforms; line and column are always decimal.
+_VIMGREP_LINE = re.compile(r"^(.*):(\d+):(\d+):(.*)$")
 
-def rg_argv(pattern, scope, word, unit):
+
+def rg_argv(pattern, scope, word, unit=None):
     """Build the one rg invocation this module is allowed to make.
 
     Every flag here is load-bearing and none of them is a preference:
@@ -296,31 +299,130 @@ def rg_argv(pattern, scope, word, unit):
       --no-require-git  a scratch tree that is not a repo must search the same
       --no-ignore       .gitignore must not decide whether a fact is true
       --hidden          nor must a leading dot
-      --no-binary       explicit rather than relying on the default
+      -a/--text         search binary content as text so a scope spelled as a
+                        file and the same scope spelled as its parent directory
+                        return the same answer (without this, --no-binary skips
+                        binary files on directory traversal but still searches
+                        an explicitly named file -- a true claim becomes a kill
+                        or a survival depending only on how the seat wrote the
+                        path)
       --glob !.git/     object files are not source and would inflate counts
       --fixed-strings   the seat's string is a string; regex is refused (2.2)
+      --vimgrep         one invocation yields every match as path:line:col:text,
+                        from which both match_count and the first three hits
+                        are derived -- a second rg for counts would spend the
+                        per-assertion budget twice for one answer
 
-    Without them the same assertion at the same rev returns held on one
-    machine and refuted on another, and the verifier stops being a function.
-    Measured difference: scripts/probe_v2.py probe b.
+    ``unit`` is accepted for call-site compatibility; counting is applied to
+    the vimgrep lines in ``_run_rg``, not by a count-mode flag here.
+
+    Without the pin flags the same assertion at the same rev returns held on
+    one machine and refuted on another, and the verifier stops being a
+    function. Measured difference: scripts/probe_v2.py probe b.
     """
+    del unit  # counted from vimgrep output, not a flag
     argv = [
         "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
-        "--no-binary", "--glob", "!.git/", "--fixed-strings",
+        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep",
     ]
     if word:
         argv.append("--word-regexp")
-    argv.append(COUNT_FLAG[unit])
     argv.extend(["--", pattern, scope])
     return argv
 
 
-def _run_rg(pattern, scope_abs, word, unit, timeout=PER_ASSERTION_S):
-    """Return (exit_code, total_count, None) or (None, reason, detail).
+def _rel_path(path, root):
+    """Return path relative to root when it lives under root; else path.
+
+    Verdict hits must not carry absolute paths: the ledger is read elsewhere
+    and an operator home directory is not a finding.
+    """
+    if not path:
+        return path
+    if path.startswith("./"):
+        path = path[2:]
+    try:
+        root_real = os.path.realpath(root)
+        path_real = os.path.realpath(path) if os.path.isabs(path) else (
+            os.path.realpath(os.path.join(root_real, path)))
+    except (OSError, ValueError):
+        return path
+    if path_real == root_real:
+        return "."
+    prefix = root_real + os.sep
+    if path_real.startswith(prefix):
+        return path_real[len(prefix):]
+    return path
+
+
+def _count_from_vimgrep(lines, unit, root):
+    """Return (total, hits[:3] as relative path:line) from --vimgrep stdout."""
+    match_keys = []  # ordered (path, line) per match, for hits
+    file_set = set()
+    line_set = set()
+    for raw in lines:
+        m = _VIMGREP_LINE.match(raw)
+        if not m:
+            continue
+        path, line_s, _col, _text = m.groups()
+        rel = _rel_path(path, root)
+        try:
+            line_n = int(line_s)
+        except ValueError:
+            continue
+        key = (rel, line_n)
+        match_keys.append(key)
+        file_set.add(rel)
+        line_set.add(key)
+    if unit == "matching_files":
+        total = len(file_set)
+        # First three files, path only is not the contract -- path:line of the
+        # first hit in each of the first three files, preserving match order.
+        hits = []
+        seen_files = set()
+        for rel, line_n in match_keys:
+            if rel in seen_files:
+                continue
+            seen_files.add(rel)
+            hits.append(f"{rel}:{line_n}")
+            if len(hits) >= 3:
+                break
+        return total, hits
+    if unit == "matching_lines":
+        total = len(line_set)
+        hits = []
+        seen = set()
+        for rel, line_n in match_keys:
+            if (rel, line_n) in seen:
+                continue
+            seen.add((rel, line_n))
+            hits.append(f"{rel}:{line_n}")
+            if len(hits) >= 3:
+                break
+        return total, hits
+    # matches: every vimgrep line is one match
+    total = len(match_keys)
+    hits = []
+    seen = set()
+    for rel, line_n in match_keys:
+        # hits are path:line evidence, de-duplicated; match_count keeps the
+        # full match total (two hits on one line still count as two matches).
+        if (rel, line_n) in seen:
+            continue
+        seen.add((rel, line_n))
+        hits.append(f"{rel}:{line_n}")
+        if len(hits) >= 3:
+            break
+    return total, hits
+
+
+def _run_rg(pattern, scope_abs, word, unit, root, timeout=PER_ASSERTION_S):
+    """Return (exit_code, total_count, hits) or (None, reason, detail).
 
     reason is one of search_timeout / search_error only -- the bounded
     vocabulary Task 9's ledger groups by. Stderr and exception text live in
-    detail, never in the verdict string.
+    detail, never in the verdict string. hits is a list of relative path:line
+    strings, length min(total relevant, 3).
     """
     try:
         proc = subprocess.run(
@@ -335,18 +437,11 @@ def _run_rg(pattern, scope_abs, word, unit, timeout=PER_ASSERTION_S):
         text = (proc.stderr or "").strip()[:200]
         detail = {"error": text} if text else {}
         return None, "search_error", detail
-    total = 0
-    for line in (proc.stdout or "").splitlines():
-        if unit == "matching_files":
-            total += 1
-            continue
-        # `path:count` for a directory scope, bare `count` for a single file.
-        _, _, tail = line.rpartition(":")
-        try:
-            total += int(tail.strip())
-        except ValueError:
-            continue
-    return proc.returncode, total, None
+    total, hits = _count_from_vimgrep(
+        (proc.stdout or "").splitlines(), unit, root)
+    # exit 1 is "no match"; keep the code so callers that branch on presence
+    # (symbol_*) still see the same shape as before.
+    return proc.returncode, total, hits
 
 
 def _scope_ok(assertion, root, key):
@@ -399,14 +494,15 @@ def _verify_symbol(assertion, root):
     if refusal is not None:
         return refusal
     word = assertion.get("match") != "literal"
-    code, result, err_detail = _run_rg(symbol, target, word, "matches")
+    code, result, third = _run_rg(symbol, target, word, "matches", root)
     # None is not 0. A search that could not run is not "zero hits"; reading
     # it as absent would hold every symbol_absent whose environment failed.
     if code is None:
-        return f"unverifiable:{result}", err_detail or {}
+        return f"unverifiable:{result}", third or {}
+    hits = third or []
     present = code == 0
     want_present = assertion["type"] == "symbol_present"
-    detail = {"match_count": result, "symbol": symbol}
+    detail = {"match_count": result, "hits": hits[:3], "symbol": symbol}
     return ("held" if present == want_present else "refuted"), detail
 
 
@@ -435,7 +531,7 @@ def _verify_count_relation(assertion, root):
     # unit likewise: Task 4's payload floor does not validate assertion
     # contents, so an unhashable unit is an expected arrival.
     try:
-        known_unit = unit in COUNT_FLAG
+        known_unit = unit in COUNT_UNITS
     except TypeError:
         known_unit = False
     if not known_unit:
@@ -444,15 +540,18 @@ def _verify_count_relation(assertion, root):
     if refusal is not None:
         return refusal
     word = assertion.get("match") != "literal"
-    code, result, err_detail = _run_rg(pattern, target, word, unit)
+    code, result, third = _run_rg(pattern, target, word, unit, root)
     if code is None:
-        return f"unverifiable:{result}", err_detail or {}
+        return f"unverifiable:{result}", third or {}
+    hits = third or []
     # exit 1 is "no match". _run_rg already totals empty output to zero; this
     # keeps the exit-1 path explicit so a future change to the total cannot
     # re-brand "no match" as an error.
     count = 0 if code == 1 else result
-    detail = {"count": count, "relation": relation, "value": value,
-              "unit": unit}
+    # match_count is the spec's key for every type (sample verdict §2.4); the
+    # unit and relation stay so the refuted section can name what failed.
+    detail = {"match_count": count, "hits": hits[:3],
+              "relation": relation, "value": value, "unit": unit}
     return ("held" if RELATIONS[relation](count, value) else "refuted"), detail
 
 

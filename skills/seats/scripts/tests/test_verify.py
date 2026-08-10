@@ -303,10 +303,13 @@ def test_rg_argv_is_the_pinned_invocation():
     argv = verify.rg_argv("NEEDLE", "/abs/scope", word=True, unit="matches")
     assert argv[0] == "rg"
     for flag in ("--no-config", "--no-require-git", "--no-ignore", "--hidden",
-                 "--no-binary", "--fixed-strings", "--word-regexp"):
+                 "--text", "--fixed-strings", "--word-regexp", "--vimgrep"):
         assert flag in argv, flag
     assert "--glob" in argv and "!.git/" in argv
-    assert "--count-matches" in argv
+    # Count-mode flags are gone: one vimgrep invocation yields count + hits.
+    for flag in ("--count-matches", "--count", "--files-with-matches",
+                 "--no-binary"):
+        assert flag not in argv, flag
     # The pattern must sit after the -- separator so a pattern that starts
     # with a dash is a pattern, not a flag.
     sep = argv.index("--")
@@ -314,11 +317,11 @@ def test_rg_argv_is_the_pinned_invocation():
     assert argv[sep + 2] == "/abs/scope"
 
 
-def test_rg_argv_count_flag_follows_the_unit():
-    for unit, flag in (("matches", "--count-matches"),
-                       ("matching_lines", "--count"),
-                       ("matching_files", "--files-with-matches")):
-        assert flag in verify.rg_argv("p", "/s", word=False, unit=unit)
+def test_rg_argv_unit_does_not_change_the_flags():
+    # unit is applied when tallying vimgrep lines, not as an rg flag.
+    base = verify.rg_argv("p", "/s", word=False, unit="matches")
+    for unit in ("matches", "matching_lines", "matching_files"):
+        assert verify.rg_argv("p", "/s", word=False, unit=unit) == base
 
 
 def test_rg_argv_omits_word_regexp_for_literal_match():
@@ -409,7 +412,7 @@ def test_count_relation_held(tmp_path):
           match="literal", relation="==", value=1, unit="matching_lines"),
         str(tmp_path))
     assert v.verdict == "held"
-    assert v.detail["count"] == 1
+    assert v.detail["match_count"] == 1
 
 
 def test_count_relation_refuted_reports_the_real_count(tmp_path):
@@ -419,7 +422,7 @@ def test_count_relation_refuted_reports_the_real_count(tmp_path):
           match="literal", relation="==", value=1, unit="matching_lines"),
         str(tmp_path))
     assert v.verdict == "refuted"
-    assert v.detail["count"] == 2
+    assert v.detail["match_count"] == 2
 
 
 def test_count_relation_zero_is_a_real_count_not_an_error(tmp_path):
@@ -429,7 +432,7 @@ def test_count_relation_zero_is_a_real_count_not_an_error(tmp_path):
           match="literal", relation="==", value=0, unit="matching_lines"),
         str(tmp_path))
     assert v.verdict == "held"
-    assert v.detail["count"] == 0
+    assert v.detail["match_count"] == 0
 
 
 def test_count_relation_all_six_operators(tmp_path):
@@ -673,7 +676,7 @@ def test_bool_value_is_malformed_missing_field(tmp_path):
 
 def test_unhashable_unit_is_malformed_bad_unit_not_a_crash(tmp_path):
     # Task 4's payload floor does not validate assertion contents. A list unit
-    # is an expected arrival; `unit not in COUNT_FLAG` must not take the pass
+    # is an expected arrival; `unit not in COUNT_UNITS` must not take the pass
     # down with TypeError.
     write(tmp_path, "f.md", "aaa\n")
     for unit in ([], {}, set()):
@@ -2336,3 +2339,163 @@ def test_git_rev_distinguishes_two_non_utf8_dirty_trees(tmp_path):
     assert fa.startswith("dirty:")
     assert fb.startswith("dirty:")
     assert fa != fb
+
+
+# --- Wave 15: findings 1, 3, 7 ----------------------------------------------
+
+
+def _assert_hits_shape(detail, root, expect_count):
+    """match_count is true; hits is min(count, 3) relative path:line entries."""
+    assert detail["match_count"] == expect_count
+    hits = detail["hits"]
+    assert isinstance(hits, list)
+    assert len(hits) == min(expect_count, 3)
+    root = str(root)
+    for hit in hits:
+        assert ":" in hit
+        path, line_s = hit.rsplit(":", 1)
+        assert not os.path.isabs(path), hit
+        assert os.path.isfile(os.path.join(root, path)), hit
+        assert line_s.isdigit() and int(line_s) >= 1
+        # Absolute path must not leak the operator layout.
+        assert root not in hit
+
+
+def test_symbol_present_held_carries_match_count_and_hits(tmp_path):
+    write(tmp_path, "a.py", "compute_total()\n")
+    write(tmp_path, "b.py", "x = compute_total()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope=".", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    _assert_hits_shape(v.detail, tmp_path, 2)
+    assert v.detail["symbol"] == "compute_total"
+    for hit in v.detail["hits"]:
+        path, _ = hit.rsplit(":", 1)
+        assert path in ("a.py", "b.py")
+
+
+def test_symbol_present_refuted_carries_zero_hits(tmp_path):
+    write(tmp_path, "a.py", "value = 1\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "refuted"
+    _assert_hits_shape(v.detail, tmp_path, 0)
+    assert v.detail["hits"] == []
+
+
+def test_symbol_absent_held_and_refuted_carry_hits(tmp_path):
+    write(tmp_path, "a.py", "value = 1\n")
+    held = verify.verify_one(
+        a(type="symbol_absent", scope="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert held.verdict == "held"
+    _assert_hits_shape(held.detail, tmp_path, 0)
+    write(tmp_path, "b.py", "compute_total()\n")
+    refuted = verify.verify_one(
+        a(type="symbol_absent", scope=".", symbol="compute_total"),
+        str(tmp_path))
+    assert refuted.verdict == "refuted"
+    _assert_hits_shape(refuted.detail, tmp_path, 1)
+    assert refuted.detail["hits"] == ["b.py:1"]
+
+
+def test_count_relation_held_and_refuted_carry_match_count_and_hits(tmp_path):
+    write(tmp_path, "cat.md", "group: breadth\ngroup: breadth\ngroup: other\n")
+    held = verify.verify_one(
+        a(type="count_relation", scope="cat.md", pattern="group: breadth",
+          match="literal", relation="==", value=2, unit="matching_lines"),
+        str(tmp_path))
+    assert held.verdict == "held"
+    _assert_hits_shape(held.detail, tmp_path, 2)
+    assert held.detail["hits"] == ["cat.md:1", "cat.md:2"]
+    refuted = verify.verify_one(
+        a(type="count_relation", scope="cat.md", pattern="group: breadth",
+          match="literal", relation=">", value=5, unit="matching_lines"),
+        str(tmp_path))
+    assert refuted.verdict == "refuted"
+    _assert_hits_shape(refuted.detail, tmp_path, 2)
+    assert refuted.detail["match_count"] == 2
+
+
+def test_rg_hits_paths_are_relative_not_absolute(tmp_path):
+    write(tmp_path, "sub/a.py", "needle_token_here()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="sub", symbol="needle_token_here"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    for hit in v.detail["hits"]:
+        assert not hit.startswith("/")
+        assert str(tmp_path) not in hit
+        assert hit.startswith("sub/")
+
+
+def test_binary_scope_file_and_dir_agree_for_symbol(tmp_path):
+    """Finding 3: verdict must not depend on how the scope is spelled.
+
+    Both spellings search binary content (--text): a true claim holds either
+    way. No prior test reached a binary file.
+    """
+    blob = tmp_path / "sub" / "blob.bin"
+    blob.parent.mkdir(parents=True, exist_ok=True)
+    blob.write_bytes(b"prefix\x00\x00NEEDLE_TOKEN\x00tail\n")
+    cases = []
+    for scope in ("sub/blob.bin", "sub"):
+        for kind in ("symbol_present", "symbol_absent"):
+            v = verify.verify_one(
+                a(type=kind, scope=scope, symbol="NEEDLE_TOKEN"),
+                str(tmp_path))
+            cases.append((kind, scope, v.verdict, v.detail.get("match_count")))
+    by_kind = {}
+    for kind, scope, verdict, count in cases:
+        by_kind.setdefault(kind, []).append((scope, verdict, count))
+    # Pairwise agreement: file and dir spellings share verdict and count.
+    for kind, pairs in by_kind.items():
+        assert len(pairs) == 2
+        (_s0, v0, c0), (_s1, v1, c1) = pairs
+        assert v0 == v1, (kind, pairs)
+        assert c0 == c1, (kind, pairs)
+    # And the agreed answer is the truthful one under --text search.
+    present = by_kind["symbol_present"][0]
+    absent = by_kind["symbol_absent"][0]
+    assert present[1] == "held" and present[2] >= 1
+    assert absent[1] == "refuted" and absent[2] >= 1
+
+
+def test_command_timeout_is_unverifiable_and_run_survives(tmp_path, monkeypatch):
+    write(tmp_path, "hello.txt", "hi\n")
+    verify.git_rev(str(tmp_path))
+
+    def hang(*_a, **_k):
+        raise verify.subprocess.TimeoutExpired(cmd=["cat"], timeout=1)
+
+    monkeypatch.setattr(verify.subprocess, "run", hang)
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "unverifiable:command_timeout"
+    # A second assertion still runs: timeout is not a panel-killing exception.
+    v2 = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v2.verdict == "unverifiable:command_timeout"
+
+
+def test_command_error_is_unverifiable_and_run_survives(tmp_path, monkeypatch):
+    write(tmp_path, "hello.txt", "hi\n")
+    verify.git_rev(str(tmp_path))
+
+    def boom(*_a, **_k):
+        raise OSError(13, "Permission denied")
+
+    monkeypatch.setattr(verify.subprocess, "run", boom)
+    v = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v.verdict == "unverifiable:command_error"
+    assert "Permission denied" in str(v.detail.get("error", ""))
+    v2 = verify.verify_one(
+        a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
+        str(tmp_path), seat_id="execute")
+    assert v2.verdict == "unverifiable:command_error"
