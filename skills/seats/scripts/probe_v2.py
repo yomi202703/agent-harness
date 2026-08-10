@@ -128,9 +128,10 @@ def probe_b_rg():
 
     bare = ["rg", "--fixed-strings", "--count-matches", "--",
             "NEEDLE_TOKEN", "."]
-    pinned = ["rg", "--no-config", "--no-require-git", "--no-ignore",
-              "--hidden", "--no-binary", "--glob", "!.git/",
-              "--fixed-strings", "--count-matches", "--", "NEEDLE_TOKEN", "."]
+    # Call through verify.rg_argv so a flag gain/loss in the pin set is what
+    # the probe measures -- a literal here would keep proving the old set.
+    import verify
+    pinned = verify.rg_argv("NEEDLE_TOKEN", ".", word=False, unit="matches")
     bare_code, bare_out = count(bare)
     pin_code, pin_out = count(pinned)
     print(f"  bare   exit {bare_code}: {bare_out!r}")
@@ -143,7 +144,8 @@ def probe_b_rg():
 
 def probe_c_capable():
     """assertion_capable must exclude external and nothing else."""
-    reach = {"read", "grep", "shell"}
+    import ledger
+    reach = ledger.TREE_REACHING_TOOLS
     seats = catalog.load()
     incapable = sorted(s.id for s in seats if not (set(s.tools) & reach))
     print(f"  incapable: {incapable}")
