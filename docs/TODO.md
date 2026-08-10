@@ -2,7 +2,8 @@
 
 - P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-001).
 - P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-001).
-- P1: Record the model on each seat's result file, not just the runtime (`skills/seats/scripts/dispatch.py` writes `runtime`, `cost_usd` and `session_id` and no model) (d-ah-20260806-010).
+- P1: Run the first real `seats` v2 panel and read what the verifier does to it; the 633 tests pin `verify.py`'s own inputs and outputs, and nothing yet measures whether a live seat returns an assertion that is verifiable at all, so `--answer-key`'s verifiable mode has never run outside tests (d-ah-20260810-009 landed on `seats-v2`).
+- P1: Record the model on each seat's result file, not just the runtime (`skills/seats/scripts/dispatch.py` writes `runtime`, `cost_usd` and `session_id` and no model) (d-ah-20260806-010); v2 did not close this and a first real panel would record `runtime` for work a pinned model did.
 - P2: Strip the provenance out of `skills/leak-check/SKILL.md`'s body: 13 date literals, and lines 121 and 142 carrying changed-from narratives of the shape `skills/rika-chan/reference/skill-shape.md` forbids in a runtime doc.
 - P2: Decide whether a measured zero can be drawn so it does not read as missing data, or record that it cannot (d-ah-20260803-010; ledger line `house-an-empty-track-reads-as-data` at `harness/global/reference/visual-design.md:542-551`).
 - P2: Decide whether a stacked magnitude set can assert its order at blur, or record that it cannot (d-ah-20260803-010; ledger line `house-a-magnitude-set-exists-only-as` at `harness/global/reference/visual-design.md:527-541`).
@@ -35,6 +36,7 @@
 
 # Deferred
 
+- P2: Decide whether `seats-v2` lands on `main`, and whether `seats-v2-impl` and its worktree at `~/harness/agent-harness-seats-v2` are deleted; the worktree is harness-owned rather than under `.worktrees/`, so the finishing-a-development-branch rule leaves it in place [owner decides].
 - P2: Promote `harness/design-guard/visual_guard.py` from warning to blocking, or record that it stays a warning, with the promoter not being whoever tuned it (d-ah-20260802-005) [a week of runs where the guard fired on files its author did not write].
 - P2: Decide whether the two surviving `redact()` implementations take an email pattern (d-ah-20260806-015) [owner decides redact, tag-and-keep, or leave to the model].
 - P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].
