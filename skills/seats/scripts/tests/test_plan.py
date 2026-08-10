@@ -170,7 +170,9 @@ def test_refuter_panel_of_four_and_five_refused_without_parity_claim():
             plan.validate(["refuter"] * n, SEATS, in_git_worktree=True)
         msg = str(exc.value)
         assert "even" not in msg
-        assert "1 or 3" in msg or "1" in msg
+        # "1 or 3" is the full panel-size claim; do not weaken to "1" in msg
+        # ("1 or 3" already contains "1", so the disjunct was dead).
+        assert "1 or 3" in msg
 
 
 def test_panel_message_follows_refuter_panel_sizes(monkeypatch):
