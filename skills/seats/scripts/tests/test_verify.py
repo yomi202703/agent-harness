@@ -3200,3 +3200,105 @@ def test_scrub_root_includes_realpath_when_spelling_differs():
         except OSError:
             pass
         shutil.rmtree(root, ignore_errors=True)
+
+
+# --- Wave 23: pin _error_detail's three docstring contracts -----------------
+
+
+def test_error_detail_scrubs_before_truncate_on_long_unreadable_root(tmp_path):
+    """Scrub-before-truncate must hold when the root itself exceeds the cap.
+
+    Live chmod, no monkeypatch. Nest directories under tmp_path until the
+    absolute realpath is longer than ERROR_DETAIL_MAX (derived from the
+    constant — not a hardcoded length), make that root mode 000, scope \".\".
+    rg then emits ``rg: <realpath>: Permission denied``; the realpath spans
+    the truncation boundary.
+
+    Under scrub-then-truncate the detail is short and absolute-free. Under
+    truncate-then-scrub the cut mid-path leaves a head fragment of the
+    operator layout (measured: ~200 absolute characters published) and
+    every prior test stayed green. This test must fail that swap.
+
+    Also pins ERROR_DETAIL_MAX itself: a free-text message longer than the
+    constant is cut to exactly that length. Raising the constant alone is
+    not what this asserts; removing the cut is.
+
+    Mutations that kill this:
+      - swap the scrub and truncate lines in _error_detail (absolute leak)
+      - drop the ``text = text[:ERROR_DETAIL_MAX]`` cut (bound fails)
+    Passes only under scrub-then-truncate with the live bound applied.
+    Fails under truncate-first on the long unreadable root, and under a
+    helper that never truncates on the oversized free-text pin.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root can read mode-000 directories")
+
+    # Nest until realpath exceeds ERROR_DETAIL_MAX so truncate-first cannot
+    # match the full prefix. Length is derived from the constant.
+    cur = tmp_path
+    seg = "d" * 24
+    for _ in range(64):
+        if len(os.path.realpath(str(cur))) > verify.ERROR_DETAIL_MAX:
+            break
+        nxt = cur / seg
+        nxt.mkdir(exist_ok=True)
+        cur = nxt
+    else:
+        pytest.fail(
+            "could not nest a root longer than ERROR_DETAIL_MAX="
+            f"{verify.ERROR_DETAIL_MAX}")
+    root = str(cur)
+    real = os.path.realpath(root)
+    abs_root = os.path.abspath(root)
+    assert len(real) > verify.ERROR_DETAIL_MAX, (len(real), real)
+
+    (cur / "x.txt").write_text("NEEDLE\n", encoding="utf-8")
+    mode = os.stat(root).st_mode
+    try:
+        os.chmod(root, 0o000)
+        v = verify.verify_one(
+            a(type="symbol_present", scope=".", symbol="NEEDLE",
+              match="literal"),
+            root)
+    finally:
+        os.chmod(root, mode)
+
+    assert v.verdict == "unverifiable:search_error", (v.verdict, v.detail)
+    err = v.detail.get("error", "")
+    assert isinstance(err, str) and err, v.detail
+    # Finding 1: no absolute layout fragment survives.
+    assert root not in err, err
+    assert real not in err, err
+    assert abs_root not in err, err
+    assert not any(
+        part.startswith("/") for part in err.replace(":", " ").split()
+    ), err
+    # Finding 2 (live half): detail is never longer than the bound.
+    assert len(err) <= verify.ERROR_DETAIL_MAX, (len(err), err)
+    # Finding 2 (bound pin): a long free-text message is cut to the constant.
+    # The live fixture above scrubs the path away so the message is short;
+    # this oversized payload is what actually forces the cut.
+    oversized = "n" * (verify.ERROR_DETAIL_MAX + 50)
+    bounded = verify._error_detail(oversized, root)
+    assert bounded == {"error": "n" * verify.ERROR_DETAIL_MAX}
+    assert len(bounded["error"]) == verify.ERROR_DETAIL_MAX
+
+
+def test_error_detail_omits_error_key_when_message_empty():
+    """Empty free-text yields {} not {\"error\": \"\"}.
+
+    _run_rg's exit-code path used to build {\"error\": text} if text else {}
+    deliberately so a silent rg failure yields a detail with no error key
+    rather than an empty string. The helper keeps that contract.
+
+    Mutation that kills this: always ``return {\"error\": text}``.
+    Passes only when empty or None message drops the key. Non-empty still
+    carries it.
+    """
+    root = "/tmp/seats-error-detail-empty"
+    assert verify._error_detail("", root) == {}
+    assert verify._error_detail(None, root) == {}
+    # Non-empty still publishes the key (positive control).
+    assert verify._error_detail("boom", root) == {"error": "boom"}
+    # Scrubbing the entire message away is also empty.
+    assert verify._error_detail(root, root) == {}
