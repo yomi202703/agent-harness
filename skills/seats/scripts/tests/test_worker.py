@@ -318,13 +318,16 @@ def test_f1_text_field_same_object_concatenated_twice():
     assert extract_payload(stdout) == obj
 
 
-def test_f2_text_field_two_different_objects_takes_first_not_last():
-    first = {"status": "first", "hits": 1}
-    second = {"status": "second", "hits": 99}
-    blob = json.dumps(first) + json.dumps(second)
-    stdout = json.dumps({"text": blob, "stopReason": "EndTurn"})
-    assert extract_payload(stdout) == first
-    assert extract_payload(stdout) != second
+def test_f2_text_field_two_different_objects_takes_last_not_first():
+    # Measured on 1.0.0: the model emits a "pending" placeholder object first
+    # and the real answer after it. Taking the first returns the placeholder,
+    # which satisfies the schema and reads as a healthy answer.
+    placeholder = {"status": "pending", "hits": 0}
+    answer = {"status": "second", "hits": 99}
+    blob = json.dumps(placeholder) + json.dumps(answer)
+    stdout = json.dumps({"text": blob, "stopReason": "end_turn"})
+    assert extract_payload(stdout) == answer
+    assert extract_payload(stdout) != placeholder
 
 
 def test_f3_text_field_exactly_one_object():
@@ -333,12 +336,23 @@ def test_f3_text_field_exactly_one_object():
     assert extract_payload(stdout) == obj
 
 
-def test_f4_raw_stdout_fallback_takes_first_of_two():
+def test_f4_raw_stdout_fallback_takes_last_of_two():
     first = {"status": "first"}
     second = {"status": "second"}
     stdout = json.dumps(first) + "\n" + json.dumps(second)
-    assert extract_payload(stdout) == first
-    assert extract_payload(stdout) != second
+    assert extract_payload(stdout) == second
+    assert extract_payload(stdout) != first
+
+
+def test_f4a_single_nested_object_is_not_mistaken_for_a_sibling():
+    # A last-match scan that restarts at every '{' would decode the nested
+    # child last and return it. The cursor jumps past a decoded object, so a
+    # lone object with nesting still comes back whole.
+    obj = {"status": "ok", "detail": {"inner": 1}, "tail": [{"x": 2}]}
+    stdout = json.dumps({"text": json.dumps(obj) + json.dumps(obj),
+                         "stopReason": "end_turn"})
+    assert extract_payload(stdout) == obj
+    assert extract_payload(json.dumps(obj)) == obj
 
 
 def test_l4_validate_object_list_empty_for_well_formed_list():

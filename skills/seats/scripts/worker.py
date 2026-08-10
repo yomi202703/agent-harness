@@ -168,35 +168,63 @@ def build_resume_command(session_id, schema, label, model=MODEL, effort=EFFORT,
     ]
 
 
-def _first_balanced_object(text):
-    """Return the first balanced JSON object in text, or None.
+def _last_balanced_object(text):
+    """Return the last top-level balanced JSON object in text, or None.
 
-    First beats last: when the model restates the same answer by concatenating
-    copies (or emits a second divergent object), the first is the one it
-    committed to. Taking the last would flip the answer under restatement.
+    Last beats first. Two shapes put more than one object in a text field and
+    they point opposite ways, so only one choice is right in both:
+
+    - Restatement (measured on 0.2.112): the model concatenates two copies of
+      the same object. The copies are identical, so either one is the answer.
+    - Pending placeholder (measured on 1.0.0): the model emits a "pending"
+      placeholder first and the real answer after it, leaving structuredOutput
+      null. Only the last object is the answer.
+
+    Taking the first therefore returns a placeholder on the newer shape while
+    gaining nothing on the older one.
+
+    Scanning is top-level only: after an object decodes, the cursor jumps past
+    it rather than into it, so a nested child is never mistaken for a sibling.
+    A naive last-match scan would return the innermost object of a single
+    nested one (grok-manual.md 4.3b).
     """
     if not text:
         return None
     decoder = json.JSONDecoder()
-    for index in range(len(text)):
+    last = None
+    index = 0
+    while index < len(text):
         if text[index] != "{":
+            index += 1
             continue
         try:
-            candidate, _ = decoder.raw_decode(text[index:])
+            candidate, end = decoder.raw_decode(text[index:])
         except json.JSONDecodeError:
+            index += 1
             continue
         if isinstance(candidate, dict):
-            return candidate
-    return None
+            last = candidate
+        index += end
+    return last
 
 
 def extract_payload(stdout):
     """Return the schema-constrained object, or None if unparseable.
 
-    Measured envelope (reference/grok-json.md): whole stdout is one JSON
-    document whose schema object lives under the key structuredOutput.
-    Bare objects and leading-noise-then-object remain supported so unit tests
-    and degraded CLI shapes still parse without inventing a default payload.
+    Measured envelope: whole stdout is one JSON document whose schema object
+    lives under the key structuredOutput. Bare objects and
+    leading-noise-then-object remain supported so unit tests and degraded CLI
+    shapes still parse without inventing a default payload.
+
+    The text field is read only when the envelope carries no
+    structuredOutputError. That gate lives in _evaluate_run, before this
+    function, because a cancelled run can leave a schema-shaped placeholder in
+    text that satisfies every required key (grok-manual.md 4.4). Reaching text
+    past a live error would report a healthy worker that found nothing.
+
+    reference/grok-json.md was measured on 0.2.112 and records the opposite
+    rule for multi-object text. The manual supersedes it; see
+    _last_balanced_object.
     """
     text = (stdout or "").strip()
     if not text:
@@ -218,23 +246,22 @@ def extract_payload(stdout):
             try:
                 inner = json.loads(raw_text)
             except json.JSONDecodeError:
-                # Concatenated restatements of the schema object make whole-
-                # field loads fail; take the first balanced object (first beats
-                # last: see _first_balanced_object).
-                inner = _first_balanced_object(raw_text)
+                # More than one object in the field makes a whole-field load
+                # fail; take the last (see _last_balanced_object).
+                inner = _last_balanced_object(raw_text)
             if isinstance(inner, dict):
                 return inner
         return None
-    # Raw stdout fallback: first balanced object (first beats last for the
-    # same restatement reason as the text-field path above).
-    first = _first_balanced_object(text)
-    if first is None:
+    # Raw stdout fallback: last balanced object, for the same reason as the
+    # text-field path above.
+    last = _last_balanced_object(text)
+    if last is None:
         return None
-    structured = first.get("structuredOutput")
+    structured = last.get("structuredOutput")
     if isinstance(structured, dict):
         return structured
-    if "structuredOutput" not in first and "stopReason" not in first:
-        return first
+    if "structuredOutput" not in last and "stopReason" not in last:
+        return last
     return None
 
 
