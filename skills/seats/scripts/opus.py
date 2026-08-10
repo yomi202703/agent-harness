@@ -37,7 +37,7 @@ import subprocess
 # The lesson (a schema that demands nothing disables the payload floor) lives
 # there, and a second copy would let the two drift apart. Do not "clean up"
 # this import by re-copying the function into this module.
-from worker import WorkerResult, _validate_schema
+from worker import WorkerResult, _validate_schema, _usage_from_envelope
 
 MODEL = "opus"
 TIMEOUT = 900
@@ -209,10 +209,12 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(False, None, "envelope is not an object", label)
     session_id = envelope.get(SESSION_KEY) or None
     cost = _cost_usd(envelope)
+    tokens = _usage_from_envelope(envelope)
     if envelope.get("is_error"):
         return WorkerResult(
             False, None, _error_from_envelope(envelope), label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     payload = envelope.get(PAYLOAD_KEY)
     if isinstance(payload, str):
@@ -222,12 +224,15 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
             return WorkerResult(
                 False, None, f"payload is not JSON: {payload[:400]}", label,
                 cost_usd=cost, invocations=1, session_id=session_id,
+                tokens=tokens,
             )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens,
         )
     return WorkerResult(True, payload, None, label, cost_usd=cost,
-                        invocations=1, session_id=session_id)
+                        invocations=1, session_id=session_id,
+                        tokens=tokens)

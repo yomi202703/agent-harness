@@ -125,6 +125,12 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
         "stopReason": "Cancelled",
         "text": '{"a": "placeholder-from-text"}',
         "sessionId": "s-cancel",
+        "total_cost_usd": 0.10,
+        "usage": {
+            "input_tokens": 1000,
+            "cache_read_input_tokens": 40,
+            "output_tokens": 7,
+        },
     }
 
     def runner(cmd, timeout):
@@ -135,6 +141,10 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
     assert res.payload is None or res.payload == {}
     assert "structuredOutputError" in res.error
     assert "placeholder-from-text" not in (res.error or "")
+    assert res.cost_usd == 0.10
+    assert res.tokens == {
+        "input_tokens": 1000, "cached_input_tokens": 40, "output_tokens": 7,
+    }
 
 
 def test_runner_exception_becomes_a_failure_result():
@@ -255,3 +265,27 @@ def test_grok_never_emits_spawn_subagent():
 def test_empty_tools_list_emits_no_tools_flag_in_grok():
     cmd = grok.build_command("do it", VALID_SCHEMA, tools=[])
     assert "--tools" not in cmd
+
+
+def test_grok_worker_reports_tokens_from_the_measured_envelope():
+    env = {"structuredOutput": {"findings": []},
+           "sessionId": "s1", "total_cost_usd": 0.5,
+           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 40,
+                     "output_tokens": 7}}
+    def runner(cmd, timeout, cwd=None):
+        return 0, json.dumps(env), ""
+    res = grok.run_grok_worker("p", {"type": "object", "required": ["findings"]},
+                               "seats:x", runner=runner)
+    assert res.ok
+    assert res.tokens == {"input_tokens": 1000, "cached_input_tokens": 40,
+                          "output_tokens": 7}
+
+
+def test_grok_worker_tokens_absent_stays_none():
+    env = {"structuredOutput": {"findings": []}, "sessionId": "s1"}
+    def runner(cmd, timeout, cwd=None):
+        return 0, json.dumps(env), ""
+    res = grok.run_grok_worker("p", {"type": "object", "required": ["findings"]},
+                               "seats:x", runner=runner)
+    assert res.ok
+    assert res.tokens is None

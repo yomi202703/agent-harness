@@ -106,3 +106,70 @@ def test_g_a_runner_that_raises_never_launched_anything():
     assert not result.ok
     assert result.cost_usd is None
     assert result.invocations == 0
+
+
+def test_h_a_successful_call_carries_its_tokens():
+    def runner(cmd, timeout):
+        return 0, _envelope(
+            total_cost_usd=0.5,
+            usage={
+                "input_tokens": 100,
+                "cache_read_input_tokens": 20,
+                "output_tokens": 5,
+            },
+        ), ""
+
+    result = run_worker("p", SCHEMA, "label", runner=runner)
+
+    assert result.ok
+    assert result.tokens == {
+        "input_tokens": 100, "cached_input_tokens": 20, "output_tokens": 5,
+    }
+
+
+def test_i_a_resumed_call_sums_every_invocation_tokens():
+    calls = []
+
+    def runner(cmd, timeout):
+        calls.append(cmd)
+        if len(calls) == 1:
+            # No structured output: this is the cancellation shape that resumes.
+            return 0, json.dumps({
+                "text": "", "stopReason": "Cancelled",
+                "sessionId": "019f9d4f-9831-7330-bc6a-cc918eada7e2",
+                "structuredOutputError": "model did not produce structured output",
+                "total_cost_usd": 0.10,
+                "usage": {
+                    "input_tokens": 100,
+                    "cache_read_input_tokens": 10,
+                    "output_tokens": 5,
+                },
+            }), ""
+        return 0, _envelope(
+            total_cost_usd=0.05,
+            usage={
+                "input_tokens": 50,
+                "cache_read_input_tokens": 20,
+                "output_tokens": 3,
+            },
+        ), ""
+
+    result = run_worker("p", SCHEMA, "label", runner=runner)
+
+    assert result.ok
+    assert result.resumes == 1
+    assert result.invocations == 2
+    # Both invocations reported usage, so the total is their sum.
+    assert result.tokens == {
+        "input_tokens": 150, "cached_input_tokens": 30, "output_tokens": 8,
+    }
+
+
+def test_j_absent_usage_is_none_not_zeroes():
+    def runner(cmd, timeout):
+        return 0, _envelope(total_cost_usd=0.5), ""
+
+    result = run_worker("p", SCHEMA, "label", runner=runner)
+
+    assert result.ok
+    assert result.tokens is None
