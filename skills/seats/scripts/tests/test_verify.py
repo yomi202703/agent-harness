@@ -303,12 +303,21 @@ def test_rg_argv_is_the_pinned_invocation():
     argv = verify.rg_argv("NEEDLE", "/abs/scope", word=True, unit="matches")
     assert argv[0] == "rg"
     for flag in ("--no-config", "--no-require-git", "--no-ignore", "--hidden",
-                 "--text", "--fixed-strings", "--word-regexp", "--vimgrep"):
+                 "--text", "--fixed-strings", "--word-regexp", "--vimgrep",
+                 "--null"):
         assert flag in argv, flag
     assert "--glob" in argv and "!.git/" in argv
+    # Exact order of the pin set before optional --word-regexp and --.
+    # --null after --vimgrep is load-bearing: without it the parse is ambiguous.
+    pin = [
+        "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
+        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep", "--null",
+        "--word-regexp", "--", "NEEDLE", "/abs/scope",
+    ]
+    assert argv == pin
     # Count-mode flags are gone: one vimgrep invocation yields count + hits.
     for flag in ("--count-matches", "--count", "--files-with-matches",
-                 "--no-binary"):
+                 "--no-binary", "--json"):
         assert flag not in argv, flag
     # The pattern must sit after the -- separator so a pattern that starts
     # with a dash is a pattern, not a flag.
@@ -2425,10 +2434,15 @@ def test_rg_hits_paths_are_relative_not_absolute(tmp_path):
         a(type="symbol_present", scope="sub", symbol="needle_token_here"),
         str(tmp_path))
     assert v.verdict == "held"
+    # Must have hits: an empty loop would pass the relative-path property
+    # without ever checking it (vacuous when _run_rg returns []).
+    assert v.detail["hits"]
+    _assert_hits_shape(v.detail, tmp_path, 1)
     for hit in v.detail["hits"]:
         assert not hit.startswith("/")
         assert str(tmp_path) not in hit
         assert hit.startswith("sub/")
+        assert hit == "sub/a.py:1"
 
 
 def test_binary_scope_file_and_dir_agree_for_symbol(tmp_path):
@@ -2499,3 +2513,156 @@ def test_command_error_is_unverifiable_and_run_survives(tmp_path, monkeypatch):
         a(type="command_result", argv=["cat", "hello.txt"], expect_exit=0),
         str(tmp_path), seat_id="execute")
     assert v2.verdict == "unverifiable:command_error"
+
+
+# --- Wave 16: --null vimgrep parse, out-of-root hits, known limits -----------
+
+
+def test_match_text_with_colon_digits_does_not_false_refute(tmp_path):
+    """Match text shaped like path:line:col must not break the parser.
+
+    Without --null the greedy path group swallows `doc2.md:1:1:NEEDLE see a.py`
+    as the path and fabricates two files from one. matching_files == 1 is true
+    and would be refuted. This test fails if --null is removed from rg_argv.
+    """
+    write(tmp_path, "doc2.md",
+          "NEEDLE see a.py:1:1:x\nNEEDLE see b.py:2:1:y\n")
+    for unit, want in (("matches", 2), ("matching_lines", 2),
+                       ("matching_files", 1)):
+        v = verify.verify_one(
+            a(type="count_relation", scope="doc2.md", pattern="NEEDLE",
+              match="literal", relation="==", value=want, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "held", (unit, v.verdict, v.detail)
+        assert v.detail["match_count"] == want, unit
+        for hit in v.detail["hits"]:
+            path, line_s = hit.rsplit(":", 1)
+            assert path == "doc2.md", hit
+            assert line_s.isdigit()
+    # The assertion that was false-killed at HEAD.
+    v = verify.verify_one(
+        a(type="count_relation", scope="doc2.md", pattern="NEEDLE",
+          match="literal", relation="==", value=1, unit="matching_files"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 1
+    assert v.detail["hits"] == ["doc2.md:1"]
+
+
+def test_match_text_with_colon_digits_fails_without_null(tmp_path, monkeypatch):
+    """The doc2 case must fail when --null is stripped from rg_argv.
+
+    Pins that this test (and the held verdict above) actually depend on --null,
+    not on some other accidental property of the fixture.
+    """
+    write(tmp_path, "doc2.md",
+          "NEEDLE see a.py:1:1:x\nNEEDLE see b.py:2:1:y\n")
+    orig = verify.rg_argv
+
+    def without_null(pattern, scope, word, unit=None):
+        argv = orig(pattern, scope, word, unit)
+        return [x for x in argv if x != "--null"]
+
+    monkeypatch.setattr(verify, "rg_argv", without_null)
+    # Parser requires NUL records: without --null every line is skipped, so
+    # match_count is 0 and matching_files == 1 is refuted. Either way the
+    # true claim does not hold when --null is gone.
+    v = verify.verify_one(
+        a(type="count_relation", scope="doc2.md", pattern="NEEDLE",
+          match="literal", relation="==", value=1, unit="matching_files"),
+        str(tmp_path))
+    assert v.verdict == "refuted", (v.verdict, v.detail)
+
+
+def test_colon_in_filename_keeps_working(tmp_path):
+    """A file named a:b.txt must still parse correctly with --null.
+
+    The old greedy regex handled this; a naive non-greedy rewrite would not.
+    """
+    write(tmp_path, "a:b.txt", "NEEDLE here\n")
+    for unit, want in (("matches", 1), ("matching_lines", 1),
+                       ("matching_files", 1)):
+        v = verify.verify_one(
+            a(type="count_relation", scope=".", pattern="NEEDLE",
+              match="literal", relation="==", value=want, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "held", (unit, v.verdict, v.detail)
+        assert v.detail["match_count"] == want
+        assert v.detail["hits"] == ["a:b.txt:1"]
+
+
+def test_match_text_exactly_x_1_1_y(tmp_path):
+    """Matched text that is exactly the ambiguous shape x:1:1:y at EOL."""
+    write(tmp_path, "edge.md", "prefix x:1:1:y\n")
+    # Search for the whole token so the match text is the ambiguous shape.
+    v = verify.verify_one(
+        a(type="count_relation", scope="edge.md", pattern="x:1:1:y",
+          match="literal", relation="==", value=1, unit="matches"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 1
+    assert v.detail["hits"] == ["edge.md:1"]
+    v_files = verify.verify_one(
+        a(type="count_relation", scope="edge.md", pattern="x:1:1:y",
+          match="literal", relation="==", value=1, unit="matching_files"),
+        str(tmp_path))
+    assert v_files.verdict == "held"
+    assert v_files.detail["match_count"] == 1
+
+
+def test_newline_in_filename_is_a_known_limit(tmp_path):
+    """Filename containing a newline splits the stdout record (known limit).
+
+    Both HEAD's colon regex and --null give the right *counts* (1/1/1) with a
+    truncated hit path. Pin that as current behaviour so the next person does
+    not read the truncated path as correct. Not fixed here.
+    """
+    # Create a file whose name embeds a newline. APFS and the CS volume both
+    # allow it; skip if the filesystem refuses.
+    name = "nl\nname.txt"
+    try:
+        write(tmp_path, name, "NEEDLE only\n")
+    except OSError:
+        pytest.skip("filesystem refuses newline in filename")
+    assert (tmp_path / name).is_file()
+    for unit in ("matches", "matching_lines", "matching_files"):
+        v = verify.verify_one(
+            a(type="count_relation", scope=".", pattern="NEEDLE",
+              match="literal", relation="==", value=1, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "held", (unit, v.verdict, v.detail)
+        assert v.detail["match_count"] == 1
+    # The hit path is truncated at the newline: the second segment of the
+    # name is what survives as a "path". Documented limit, not a bug to fix.
+    v = verify.verify_one(
+        a(type="count_relation", scope=".", pattern="NEEDLE",
+          match="literal", relation="==", value=1, unit="matches"),
+        str(tmp_path))
+    assert v.detail["hits"]
+    # Whatever path fragment we got, it is not the full newline-bearing name
+    # joined as a single path:line token (that would require multi-line records).
+    for hit in v.detail["hits"]:
+        assert "\n" not in hit
+
+
+def test_out_of_root_hit_is_dropped_not_passed_through():
+    """_rel_path refuses paths outside root; _count_from_vimgrep drops them.
+
+    Chosen: drop the hit (not raise). verify_one already blocks out-of-root
+    scopes, so this is the last line of defence for the rule that a verdict
+    never carries the operator's layout. Raising would need a new
+    unverifiable path on a channel that is not currently reachable from a
+    live seat; dropping keeps the count honest and the hits free of abs paths.
+    """
+    # Synthesise a --null record pointing outside root.
+    line = "/other/place/y.py\x003:1:needle"
+    total, hits = verify._count_from_vimgrep([line], "matches", "/tmp/root")
+    assert total == 0
+    assert hits == []
+    # Relative out-of-root via .. also drops.
+    line2 = "/tmp/root/../outside.py\x001:1:x"
+    # realpath of /tmp/root/../outside.py is /tmp/outside.py -- not under root.
+    total2, hits2 = verify._count_from_vimgrep(
+        [line2], "matches", "/tmp/root")
+    assert total2 == 0
+    assert hits2 == []

@@ -285,9 +285,12 @@ RELATIONS = {
 COUNT_UNITS = frozenset({"matches", "matching_lines", "matching_files"})
 DEFAULT_UNIT = "matching_lines"
 
-# --vimgrep lines are `path:line:column:text`. path may be absolute and may
-# contain colons on some platforms; line and column are always decimal.
-_VIMGREP_LINE = re.compile(r"^(.*):(\d+):(\d+):(.*)$")
+# --vimgrep --null records are `path<NUL>line:column:text`. Path is
+# terminated by a NUL byte (impossible in a POSIX path), so colons inside the
+# matched text or the filename cannot be confused with the field separators.
+# A line with no NUL is not a record and is skipped -- there is no fallback
+# colon-greedy regex, because two parsers would leave the ambiguous one
+# deciding something.
 
 
 def rg_argv(pattern, scope, word, unit=None):
@@ -312,6 +315,11 @@ def rg_argv(pattern, scope, word, unit=None):
                         from which both match_count and the first three hits
                         are derived -- a second rg for counts would spend the
                         per-assertion budget twice for one answer
+      --null            terminate the path with a NUL so a colon inside the
+                        matched text (compiler output, pasted grep, stack
+                        traces) cannot be read as path:line:col. Without this
+                        a true matching_files == 1 claim is refuted when the
+                        match text itself contains :<digits>:<digits>:
 
     ``unit`` is accepted for call-site compatibility; counting is applied to
     the vimgrep lines in ``_run_rg``, not by a count-mode flag here.
@@ -323,7 +331,7 @@ def rg_argv(pattern, scope, word, unit=None):
     del unit  # counted from vimgrep output, not a flag
     argv = [
         "rg", "--no-config", "--no-require-git", "--no-ignore", "--hidden",
-        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep",
+        "--text", "--glob", "!.git/", "--fixed-strings", "--vimgrep", "--null",
     ]
     if word:
         argv.append("--word-regexp")
@@ -332,13 +340,16 @@ def rg_argv(pattern, scope, word, unit=None):
 
 
 def _rel_path(path, root):
-    """Return path relative to root when it lives under root; else path.
+    """Return path relative to root when it lives under root; else None.
 
     Verdict hits must not carry absolute paths: the ledger is read elsewhere
-    and an operator home directory is not a finding.
+    and an operator home directory is not a finding. A path that does not
+    resolve under root is refused (None) rather than passed through -- the
+    last line of defence for the rule that a verdict never carries the
+    operator's layout.
     """
     if not path:
-        return path
+        return None
     if path.startswith("./"):
         path = path[2:]
     try:
@@ -346,26 +357,49 @@ def _rel_path(path, root):
         path_real = os.path.realpath(path) if os.path.isabs(path) else (
             os.path.realpath(os.path.join(root_real, path)))
     except (OSError, ValueError):
-        return path
+        return None
     if path_real == root_real:
         return "."
     prefix = root_real + os.sep
     if path_real.startswith(prefix):
         return path_real[len(prefix):]
-    return path
+    return None
+
+
+def _parse_vimgrep_null_record(raw):
+    """Parse one --vimgrep --null stdout record.
+
+    Split once on NUL for the path; the remainder splits on ':' at most twice
+    for line, col, text. Returns (path, line_s) or None when the line is not
+    a record (no NUL, or malformed remainder).
+    """
+    if "\0" not in raw:
+        return None
+    path, rest = raw.split("\0", 1)
+    parts = rest.split(":", 2)
+    if len(parts) < 3:
+        return None
+    line_s, _col, _text = parts
+    if not path:
+        return None
+    return path, line_s
 
 
 def _count_from_vimgrep(lines, unit, root):
-    """Return (total, hits[:3] as relative path:line) from --vimgrep stdout."""
+    """Return (total, hits[:3] as relative path:line) from --vimgrep --null stdout."""
     match_keys = []  # ordered (path, line) per match, for hits
     file_set = set()
     line_set = set()
     for raw in lines:
-        m = _VIMGREP_LINE.match(raw)
-        if not m:
+        parsed = _parse_vimgrep_null_record(raw)
+        if not parsed:
             continue
-        path, line_s, _col, _text = m.groups()
+        path, line_s = parsed
         rel = _rel_path(path, root)
+        if rel is None:
+            # Out-of-root or unresolvable: drop the hit rather than leak an
+            # absolute path into the verdict.
+            continue
         try:
             line_n = int(line_s)
         except ValueError:
