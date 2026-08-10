@@ -150,7 +150,8 @@ def test_refuter_times_thirteen_names_cap_and_panel():
     msg = str(exc.value)
     assert "12" in msg
     assert "refuter" in msg
-    assert "1 or 3" in msg or "1" in msg
+    # Panel half of the name: sizes must be named, not a tautology on "1".
+    assert "1 or 3" in msg
 
 
 def test_four_writes_outside_worktree_names_cap_and_worktree():
@@ -1940,3 +1941,44 @@ def test_writing_seat_cwd_gitlink_via_symlink_is_refused(tmp_path):
         )
     assert "cut a worktree" in str(exc.value)
     assert "git failed" not in str(exc.value)
+
+
+# --- Wave 15: finding 4 (180k warn), empty cwd -------------------------------
+
+
+def test_warn_prompt_budget_over_threshold_warns_and_returns_briefs():
+    import io
+    # chars/4 > 180_000 => need > 720_000 characters.
+    heavy = "x" * (plan.PROMPT_TOKEN_WARN * 4 + 40)
+    light = "short brief"
+    buf = io.StringIO()
+    warnings = plan.warn_prompt_budget([heavy, light], file=buf)
+    assert len(warnings) == 1
+    assert "brief[0]" in warnings[0]
+    assert str(plan.PROMPT_TOKEN_WARN) in warnings[0]
+    assert "Not refusing" in warnings[0]
+    # The function does not refuse: caller still holds the same seats/briefs.
+    assert "brief[0]" in buf.getvalue()
+    assert "brief[1]" not in buf.getvalue()
+
+
+def test_warn_prompt_budget_under_threshold_is_silent():
+    import io
+    light = "x" * 100
+    buf = io.StringIO()
+    warnings = plan.warn_prompt_budget([light, light], file=buf)
+    assert warnings == []
+    assert buf.getvalue() == ""
+
+
+def test_writing_seat_empty_cwd_names_empty_not_git_failed(tmp_path):
+    root = _git_worktree(tmp_path, "main")
+    with pytest.raises(plan.PlanError) as exc:
+        plan.validate(
+            ["implement"], SEATS, in_git_worktree=True,
+            cwds=[""], run_root=root,
+        )
+    msg = str(exc.value)
+    assert "implement" in msg
+    assert "empty" in msg.lower()
+    assert "git failed" not in msg

@@ -29,6 +29,45 @@ MAX_INSPECT = 12
 MAX_WRITE = 3
 REFUTER_PANEL_SIZES = (1, 3)
 
+# Spec §3.9: warn (never refuse) when common part + material is roughly over
+# 180k tokens. No tokenizer is measured in this repo; chars/4 is the
+# conventional English/code estimate and is stated as such on the warning
+# line so a reader never mistakes it for a counted token total.
+PROMPT_TOKEN_WARN = 180_000
+
+
+def estimate_prompt_tokens(text):
+    """Rough token estimate: character count divided by four."""
+    if not isinstance(text, str):
+        return 0
+    return (len(text) + 3) // 4
+
+
+def warn_prompt_budget(briefs, file=None):
+    """Print a warning if any brief exceeds PROMPT_TOKEN_WARN. Never refuses.
+
+    ``briefs`` is an iterable of prompt strings (the full brief text each
+    seat receives). The common part and material are not split out by the
+    harness -- the operator embeds them in the brief -- so the whole brief
+    is the upper bound on common+material. Returns the list of warnings
+    printed (empty when silent) so callers and tests can assert without
+    scraping stderr.
+    """
+    if file is None:
+        file = sys.stderr
+    warnings = []
+    for index, brief in enumerate(briefs):
+        est = estimate_prompt_tokens(brief)
+        if est > PROMPT_TOKEN_WARN:
+            msg = (
+                f"plan warning: brief[{index}] ≈{est} tokens "
+                f"(chars/4) exceeds {PROMPT_TOKEN_WARN}; cliff risk. "
+                f"Not refusing."
+            )
+            print(msg, file=file)
+            warnings.append(msg)
+    return warnings
+
 # Panel exception is keyed on catalogue group "independence", not a seat id.
 # The group exists so any seat whose job is independence (today: refuter;
 # tomorrow: a rename or a second seat) inherits the 1-or-3 panel rule without
@@ -492,6 +531,16 @@ def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
                 errors.append(
                     f"seat {seat.id!r}: cwd is only for writing seats "
                     f"(inspection seats read the tree under review)"
+                )
+                continue
+            # Empty cwd is its own refusal: is_git_repo("") returns True
+            # because `git -C ""` is a no-op against the process cwd, and
+            # the later guard would then name "git failed … against the run
+            # root" which is the wrong cause.
+            if cwd == "":
+                errors.append(
+                    f"seat {seat.id!r}: cwd is empty; a writing seat needs "
+                    f"a worktree path"
                 )
                 continue
             inside = is_git_repo(cwd)
