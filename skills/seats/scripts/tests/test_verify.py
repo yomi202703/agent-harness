@@ -3085,3 +3085,118 @@ def test_scrub_root_removes_prefix_before_rg_field_separator():
     assert root not in out
     assert "Permission denied" in out
     assert out == "rg: : Permission denied"
+
+
+# --- Wave 22: structural error scrub (unreadable + realpath pin) -------------
+
+
+def test_unreadable_detail_does_not_carry_absolute_root(tmp_path):
+    """unverifiable:unreadable detail must not leak the verification root.
+
+    text_at getsize/open and _scope_ok stat/getsize all put str(OSError)
+    into detail[\"error\"]; Python's OSError ends with the absolute filename.
+    Wave 21 scrubbed search_error's stderr; these four sites still published
+    the layout until free-text error details shared one scrubbing path.
+
+    Live chmod, no monkeypatch. Mutation that kills this: any of the four
+    unreadable sites returning {\"error\": str(exc)} instead of
+    _error_detail(exc, root). Passes only when every unreadable site routes
+    through _error_detail (or an equivalent scrub-then-truncate of the root).
+    Fails under the pre-wave-22 str(exc) form, and under a helper that
+    truncates before scrubbing when the path sits past the cap.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root can read mode-000 directories")
+    noperm = tmp_path / "sub"
+    noperm.mkdir()
+    write(tmp_path, "sub/g.txt", "hello world enough\n")
+    root = str(tmp_path)
+    real = os.path.realpath(root)
+    abs_root = os.path.abspath(root)
+    noperm.chmod(0o000)
+    try:
+        cases = [
+            ("text_at",
+             dict(type="text_at", path="sub/g.txt", line=1,
+                  text="hello world enough")),
+            ("symbol_present",
+             dict(type="symbol_present", scope="sub/g.txt",
+                  symbol="hello")),
+            ("count_relation",
+             dict(type="count_relation", scope="sub/g.txt",
+                  pattern="hello", match="literal", relation=">=",
+                  value=1, unit="matching_lines")),
+        ]
+        for kind, fields in cases:
+            v = verify.verify_one(a(**fields), root)
+            assert v.verdict == "unverifiable:unreadable", (kind, v.verdict)
+            err = v.detail.get("error", "")
+            assert isinstance(err, str) and err, kind
+            assert root not in err, (kind, err)
+            assert real not in err, (kind, err)
+            assert abs_root not in err, (kind, err)
+            # Absolute path tokens that name the file under root must not
+            # remain; residual relative ``sub/g.txt`` is fine.
+            assert not any(
+                part.startswith("/") and "g.txt" in part
+                for part in err.replace(":", " ").replace("'", " ").split()
+            ), (kind, err)
+    finally:
+        noperm.chmod(0o700)
+
+
+def test_scrub_root_includes_realpath_when_spelling_differs():
+    """Root spelled via /tmp must still scrub the /private/tmp realpath form.
+
+    On macOS, /tmp is a symlink to /private/tmp. rg names the realpath in
+    stderr. Without realpath in _scrub_root_from_text's candidate list, the
+    spelling alone leaves an absolute fragment (``/private``).
+
+    Live: directory under /tmp, mode 000, scope \".\". Skips when realpath
+    equals the spelling (Linux, no symlink). Mutation that kills this: drop
+    the two realpath() entries from the candidate list. Passes only when
+    realpath is among the scrub prefixes (or an equivalent that expands
+    the symlink). Survives a spelling-only candidate list only when the
+    platform already has realpath == spelling — which is why this fixture
+    requires them to differ.
+    """
+    if os.geteuid() == 0:
+        pytest.skip("root can read mode-000 directories")
+    import tempfile
+    import shutil
+
+    root = tempfile.mkdtemp(prefix="seats-scrub-rp-", dir="/tmp")
+    real = os.path.realpath(root)
+    # Need a realpath that differs from the spelling we pass to verify;
+    # otherwise this cannot pin the realpath candidate list.
+    if real == os.path.abspath(root):
+        shutil.rmtree(root)
+        pytest.skip("realpath equals root spelling on this platform")
+    try:
+        with open(os.path.join(root, "x.txt"), "w", encoding="utf-8") as handle:
+            handle.write("NEEDLE\n")
+        mode = os.stat(root).st_mode
+        try:
+            os.chmod(root, 0o000)
+            v = verify.verify_one(
+                a(type="symbol_present", scope=".", symbol="NEEDLE",
+                  match="literal"),
+                root)
+        finally:
+            os.chmod(root, mode)
+        assert v.verdict == "unverifiable:search_error", (v.verdict, v.detail)
+        err = v.detail.get("error", "")
+        assert isinstance(err, str) and err
+        assert root not in err, err
+        assert real not in err, err
+        assert os.path.abspath(root) not in err, err
+        # Mutation without realpath leaves ``/private`` as an absolute token.
+        assert not any(
+            part.startswith("/") for part in err.replace(":", " ").split()
+        ), err
+    finally:
+        try:
+            os.chmod(root, 0o755)
+        except OSError:
+            pass
+        shutil.rmtree(root, ignore_errors=True)

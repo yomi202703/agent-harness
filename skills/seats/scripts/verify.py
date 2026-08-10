@@ -236,7 +236,7 @@ def _verify_text_at(assertion, root):
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
             return "refuted", {"reason": "file not found",
                                "path": assertion["path"]}
-        return "unverifiable:unreadable", {"error": str(exc)}
+        return "unverifiable:unreadable", _error_detail(exc, root)
     if size > MAX_FILE_BYTES:
         return "unverifiable:file_too_large", {"bytes": size}
     # A directory is not an unreadable file: the seat named something that
@@ -249,7 +249,7 @@ def _verify_text_at(assertion, root):
         with open(target, encoding="utf-8", errors="replace") as handle:
             lines = handle.read().split("\n")
     except OSError as exc:
-        return "unverifiable:unreadable", {"error": str(exc)}
+        return "unverifiable:unreadable", _error_detail(exc, root)
 
     needle = text.rstrip()
     hits = []
@@ -432,6 +432,27 @@ def _scrub_root_from_text(text, root):
     return scrubbed
 
 
+# Cap free-text error details. Two sites already truncated at 200; scrubbing
+# and truncating must share one path, so the bound lives with the helper.
+ERROR_DETAIL_MAX = 200
+
+
+def _error_detail(message, root):
+    """Build detail[\"error\"] for free-text that may name paths under root.
+
+    Every site that puts exception text or tool stderr into detail[\"error\"]
+    goes through this helper so the layout rule is structural: scrub the
+    verification root, then truncate. Scrub first — truncating a path
+    mid-string can leave a head fragment that still names the operator
+    layout. Sites with no root to scrub against (root_unresolved, where
+    root_for itself failed) do not use this helper.
+    """
+    text = "" if message is None else str(message)
+    text = _scrub_root_from_text(text, root)
+    text = text[:ERROR_DETAIL_MAX]
+    return {"error": text} if text else {}
+
+
 def _rel_path(path, root):
     """Return path relative to root when it lives under root; else None.
 
@@ -564,13 +585,11 @@ def _run_rg(pattern, scope_abs, word, unit, root, timeout=PER_ASSERTION_S):
     except subprocess.TimeoutExpired:
         return None, "search_timeout", {}
     except OSError as exc:
-        return None, "search_error", {"error": str(exc)[:200]}
+        return None, "search_error", _error_detail(exc, root)
     stdout = (proc.stdout or b"").decode("utf-8", errors="replace")
     stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
     if proc.returncode >= 2:
-        text = _scrub_root_from_text(stderr.strip(), root)[:200]
-        detail = {"error": text} if text else {}
-        return None, "search_error", detail
+        return None, "search_error", _error_detail(stderr.strip(), root)
     # Split on LF only. str.splitlines() also breaks on NEL/U+2028/VT/CR and
     # fabricates a second hit when those appear inside match text (rg separates
     # records with \n alone; --text makes them reachable in binary content).
@@ -600,7 +619,7 @@ def _scope_ok(assertion, root, key):
         if exc.errno in (errno.ENOENT, errno.ENOTDIR):
             return None, ("refuted",
                           {"reason": f"{key} not found", key: value})
-        return None, ("unverifiable:unreadable", {"error": str(exc)})
+        return None, ("unverifiable:unreadable", _error_detail(exc, root))
     # A single regular file over the budget is unverifiable, same as text_at.
     # The walk below only covers directories; without this check a 10 MiB
     # file scope goes straight to rg and can return held.
@@ -608,7 +627,7 @@ def _scope_ok(assertion, root, key):
         try:
             size = os.path.getsize(target)
         except OSError as exc:
-            return None, ("unverifiable:unreadable", {"error": str(exc)})
+            return None, ("unverifiable:unreadable", _error_detail(exc, root))
         if size > MAX_FILE_BYTES:
             return None, ("unverifiable:file_too_large", {"bytes": size})
     if os.path.isdir(target):
@@ -976,7 +995,7 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
     except subprocess.TimeoutExpired:
         return "unverifiable:command_timeout", {"argv": argv}
     except OSError as exc:
-        return "unverifiable:command_error", {"error": str(exc)}
+        return "unverifiable:command_error", _error_detail(exc, root)
     except ValueError:
         # Shared reason string with the pre-run missing_field_for_type
         # refusals (bad expect_exit / expect_contains). It sits in
@@ -1168,6 +1187,9 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
             root = None
             root_error = str(exc)[:200]
         if root_error is not None or not isinstance(root, str) or not root:
+            # No trusted root here: root_for failed, so _error_detail has
+            # nothing to scrub against. Leave the message unscrubbed rather
+            # than invent a root or drop the fault text.
             detail = {"error": root_error} if root_error else {
                 "root": root if not isinstance(root, str) else repr(root),
             }
@@ -1223,7 +1245,8 @@ def run_verification(seat_rows, root_for, dispatch_revs, allowlist=None,
                     verdict="unverifiable:verifier_error",
                     root=root,
                     checked_at_rev=rev,
-                    detail={"error": f"{type(exc).__name__}: {str(exc)[:200]}"},
+                    detail=_error_detail(
+                        f"{type(exc).__name__}: {exc}", root),
                 )
             if is_command and verdict.verdict not in _COMMAND_NOT_SPENT:
                 commands_used += 1
