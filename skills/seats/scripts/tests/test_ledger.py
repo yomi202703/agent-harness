@@ -922,8 +922,10 @@ def test_screen_does_not_grow_with_panel_size_when_nothing_is_refuted():
         m = ledger.seat_metrics(rows, verdicts, seats)
         p = ledger.pair_metrics(rows, verdicts, m)
         return ledger.render("run1", "judgment", rows, verdicts, m, p, ())
-    # The seat table grows by one line per seat and nothing else does.
-    assert (len(build(8).splitlines()) - len(build(4).splitlines())) == 4
+    # Seat table grows by one line per seat; unique-by-type block (spec §3.2)
+    # grows by one line per seat too. Refuted body and header stay fixed.
+    delta = len(build(8).splitlines()) - len(build(4).splitlines())
+    assert delta == 8  # 4 seat rows + 4 uniq-by-type rows
 
 
 def test_screen_seat_table_uses_instance_ids():
@@ -939,8 +941,10 @@ def test_screen_seat_table_uses_instance_ids():
         ("refuter#1", 0): V("held"),
     }
     text = _screen(rows, verdicts)
+    # Seat table rows only (exclude the unique-by-type block, which also
+    # starts with the instance id).
     seat_lines = [ln for ln in text.splitlines()
-                  if ln.startswith("  refuter#")]
+                  if ln.startswith("  refuter#") and "uniq-by-type" not in ln]
     assert len(seat_lines) == 2
     assert any("refuter#0" in ln for ln in seat_lines)
     assert any("refuter#1" in ln for ln in seat_lines)
@@ -1295,3 +1299,202 @@ def test_panel_subjects_is_full_union_including_non_capable():
     assert ledger.panel_subjects(metrics) == {
         "text_at:a.py", "text_at:b.py", "text_at:web.py",
     }
+
+
+# --- Wave 15: findings 2, 5, 6, seat-id width --------------------------------
+
+
+def _parse_seat_row(line, header_line=None):
+    """Split a seats-table body row into named fields by whitespace columns.
+
+    Column order matches the header: seat findings decid refut uniq types runtime.
+    """
+    parts = line.split()
+    # types is t/s/c/x; runtime is last.
+    assert len(parts) >= 7, line
+    return {
+        "seat": parts[0],
+        "findings": int(parts[1]),
+        "decid": parts[2],
+        "refut": parts[3],
+        "uniq": parts[4],
+        "types": parts[5],
+        "runtime": parts[6],
+    }
+
+
+def test_screen_refuted_reason_names_match_count_for_symbol_present():
+    rows = [row("refuter#0", [
+        A(type="symbol_present", scope="a.py", symbol="compute_total")])]
+    verdicts = {("refuter#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"match_count": 0, "hits": [], "symbol": "compute_total"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    body = _refuted_rows(text)
+    assert len(body) == 1
+    # Names the number that decided it (0), not merely non-empty.
+    assert "0" in body[0]
+    assert "compute_total" in body[0]
+    assert not body[0].rstrip().endswith("→")
+
+
+def test_screen_refuted_reason_names_match_count_for_symbol_absent():
+    rows = [row("refuter#0", [
+        A(type="symbol_absent", scope="a.py", symbol="compute_total")])]
+    verdicts = {("refuter#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"match_count": 2, "hits": ["a.py:1", "b.py:3"],
+                "symbol": "compute_total"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    body = _refuted_rows(text)
+    assert len(body) == 1
+    assert "2" in body[0]
+    assert "compute_total" in body[0]
+
+
+def test_screen_refuted_reason_names_count_for_count_relation():
+    rows = [row("refuter#0", [
+        A(type="count_relation", scope=".", pattern="group: x",
+          relation=">", value=5)])]
+    verdicts = {("refuter#0", 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"match_count": 0, "hits": [], "relation": ">", "value": 5,
+                "unit": "matching_lines"},
+        ms=3)}
+    text = _screen(rows, verdicts)
+    body = _refuted_rows(text)
+    assert len(body) == 1
+    assert "0" in body[0]
+    assert ">" in body[0] or "5" in body[0]
+
+
+def test_unique_subject_rate_by_type_differs_when_mix_is_skewed():
+    """Overall uniqueness cannot stand in for the by-type pair.
+
+    Seat A: two unique symbol subjects, two fully-shared text_at subjects.
+    Overall unique rate is 0.5; by type, symbol=1.0 and text_at=0.0.
+    """
+    seats = {
+        "alpha": catalog.Seat(
+            id="alpha", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=("x",), material=()),
+        "beta": catalog.Seat(
+            id="beta", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=("x",), material=()),
+    }
+    rows = [
+        row("alpha#0", [
+            A(type="symbol_present", scope="s/", symbol="only_alpha_1"),
+            A(type="symbol_present", scope="s/", symbol="only_alpha_2"),
+            A(type="text_at", path="shared_a.py", line=1, text="x"),
+            A(type="text_at", path="shared_b.py", line=1, text="y"),
+        ]),
+        row("beta#0", [
+            A(type="text_at", path="shared_a.py", line=9, text="x"),
+            A(type="text_at", path="shared_b.py", line=9, text="y"),
+        ]),
+    ]
+    verdicts = {(r["seat"], i): V("held")
+                for r in rows for i, _ in enumerate(r["payload"]["findings"])}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    alpha = m["alpha#0"]
+    assert alpha["unique_subject_rate"] == 0.5
+    by = alpha["unique_subject_rate_by_type"]
+    assert by["symbol"] == 1.0
+    assert by["text_at"] == 0.0
+    # A single overall number cannot substitute for the pair.
+    assert by["symbol"] != alpha["unique_subject_rate"]
+    assert by["text_at"] != alpha["unique_subject_rate"]
+
+
+def test_screen_prints_unique_by_type_block():
+    seats = {
+        "refuter": catalog.Seat(
+            id="refuter", group="independence", runtime="opus",
+            permission="read", tools=("read", "grep", "list"),
+            withhold=("x",), material=()),
+    }
+    rows = [row("refuter#0", [
+        A(type="symbol_present", scope="s/", symbol="only_me"),
+        A(type="text_at", path="a.py", line=1, text="x"),
+    ])]
+    verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held")}
+    text = _screen(rows, verdicts)
+    assert "unique by type" in text
+    assert "uniq-by-type" in text
+    assert "s=" in text and "t=" in text
+
+
+def test_screen_findings_column_is_the_findings_count_not_a_substring():
+    """Finding 6: the findings field must be the column, not '2' anywhere.
+
+    A hardwire of findings to 0 used to leave the suite green because
+    test_screen_baseline_row_has_the_same_columns_as_a_seat only checked
+    `"2" in base_line`, which the types bucket 2/0/0/0 also satisfies.
+    """
+    rows = [row("refuter#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", line=1, text="y"),
+    ])]
+    rows[0]["runtime"] = "opus"
+    verdicts = {("refuter#0", 0): V("held"), ("refuter#0", 1): V("held")}
+    text = _screen(rows, verdicts)
+    seat_line = next(ln for ln in text.splitlines()
+                     if ln.startswith("  refuter#0")
+                     and "uniq-by-type" not in ln)
+    parsed = _parse_seat_row(seat_line)
+    assert parsed["findings"] == 2
+    assert parsed["runtime"] == "opus"
+
+    # Baseline with two findings: parse the column, do not substring-search.
+    baseline = row("baseline#0", [
+        A(type="text_at", path="a.py", line=1, text="x"),
+        A(type="text_at", path="b.py", line=1, text="y"),
+    ])
+    baseline["runtime"] = "grok"
+    base_verdicts = {
+        ("baseline#0", 0): V("held"),
+        ("baseline#0", 1): V("held"),
+    }
+    base_metrics = ledger.seat_metrics(
+        [baseline], base_verdicts,
+        {"baseline": catalog.Seat(
+            id="baseline", group="breadth", runtime="grok", permission="read",
+            tools=("read", "grep", "list"), withhold=(), material=())},
+        others_subjects={"text_at:a.py"})
+    text2 = _screen(rows, verdicts, baseline=baseline,
+                    baseline_metrics=base_metrics)
+    base_line = next(ln for ln in text2.splitlines()
+                     if ln.startswith("  baseline")
+                     and "uniq-by-type" not in ln)
+    parsed_b = _parse_seat_row(base_line)
+    assert parsed_b["findings"] == 2
+    assert parsed_b["runtime"] == "grok"
+
+
+def test_seat_id_width_fits_completeness_eleven():
+    """completeness#11 is 15 chars; width 12 used to shift every later column."""
+    sid = "completeness#11"
+    assert len(sid) == 15
+    rows = [row(sid, [A(type="text_at", path="a.py", line=1, text="x")])]
+    rows[0]["runtime"] = "grok"
+    verdicts = {(sid, 0): V("held")}
+    text = _screen(rows, verdicts)
+    seat_line = next(ln for ln in text.splitlines() if sid in ln
+                     and ln.startswith("  "))
+    parsed = _parse_seat_row(seat_line)
+    assert parsed["seat"] == sid
+    assert parsed["findings"] == 1
+    assert parsed["runtime"] == "grok"
+    # Refuted row uses the same width.
+    verdicts = {(sid, 0): verify.Verdict(
+        verdict="refuted", root="/r", checked_at_rev="abc",
+        detail={"reason": "text not on line", "actual": "other"},
+        ms=1)}
+    text_r = _screen(rows, verdicts)
+    ref_line = _refuted_rows(text_r)[0]
+    assert ref_line.startswith(f"  {sid}")
+    # runtime-adjacent columns still parse when the id is long.
+    assert "text_at" in ref_line

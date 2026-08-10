@@ -99,6 +99,10 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     unique_subject_rate.
     """
     subjects_by_seat = {}
+    # Per-type subject sets so unique_subject_rate can be reported overall
+    # and by type (spec §3.2): type mix moves the overall number, and the
+    # by-type rates are what make a type-skewed seat readable.
+    subjects_by_seat_type = {}
     raw = {}
 
     for row in seat_rows:
@@ -109,6 +113,7 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
                   "unverifiable": 0}
         types = {name: 0 for name in TYPE_BUCKETS}
         subjects = set()
+        subjects_by_type = {name: set() for name in TYPE_BUCKETS}
         findings = _findings_of(row)
 
         for index, finding in enumerate(findings):
@@ -119,6 +124,8 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
             subject = subject_of(assertion)
             if subject:
                 subjects.add(subject)
+                if bucket:
+                    subjects_by_type[bucket].add(subject)
             verdict = verdicts.get((seat_id, index))
             if verdict is None:
                 continue
@@ -127,8 +134,11 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
                 counts[name] += 1
 
         subjects_by_seat[seat_id] = subjects
+        subjects_by_seat_type[seat_id] = subjects_by_type
         raw[seat_id] = {"counts": counts, "types": types,
-                        "subjects": subjects, "findings": len(findings)}
+                        "subjects": subjects,
+                        "subjects_by_type": subjects_by_type,
+                        "findings": len(findings)}
 
     out = {}
     for seat_id, data in raw.items():
@@ -137,12 +147,29 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
         decidable = counts["held"] + counts["refuted"]
         if others_subjects is not None:
             others = set(others_subjects)
+            # When uniqueness is measured against a supplied set (baseline vs
+            # panel), the by-type rates use the same set: type of the other
+            # side is not recovered from a flat subject union.
+            others_by_type = {name: set(others_subjects)
+                              for name in TYPE_BUCKETS}
         else:
             others = set()
+            others_by_type = {name: set() for name in TYPE_BUCKETS}
             for other_id, other in subjects_by_seat.items():
                 if other_id != seat_id:
                     others |= other
+            for other_id, by_type in subjects_by_seat_type.items():
+                if other_id == seat_id:
+                    continue
+                for name in TYPE_BUCKETS:
+                    others_by_type[name] |= by_type[name]
+
         unique = data["subjects"] - others
+        unique_by_type = {}
+        for name in TYPE_BUCKETS:
+            mine = data["subjects_by_type"][name]
+            unique_by_type[name] = _rate(
+                len(mine - others_by_type[name]), len(mine))
 
         # Catalogue is keyed by base id; rows carry instance ids (Task 8).
         seat = seats.get(verify.base_seat_id(seat_id))
@@ -162,11 +189,14 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
             "decidable_rate": _rate(decidable, total),
             "malformed_rate": _rate(counts["malformed"], total),
             "unique_subject_rate": _rate(len(unique), len(data["subjects"])),
+            "unique_subject_rate_by_type": unique_by_type,
         }
         if not capable:
             for key in ("refuted_rate", "decidable_rate", "malformed_rate",
                         "unique_subject_rate"):
                 metrics[key] = None
+            metrics["unique_subject_rate_by_type"] = {
+                name: None for name in TYPE_BUCKETS}
         out[seat_id] = metrics
     return out
 
@@ -432,11 +462,13 @@ def _cliff_line(seat_rows):
 def _refuted_reason(detail):
     """One printable line explaining a refuted finding.
 
-    Prefer actual, then reason. When both are absent (command_result exit
-    mismatch carries only exit/stream/bytes), fall back to the fields the
-    verdict does hold. Always collapse to a single line: text_at's actual is a
-    source line that may contain a lone \\r, and str.splitlines() would then
-    turn one row into two.
+    Prefer actual, then reason. When both are absent, fall back to the fields
+    the verdict does hold: command_result's exit, symbol_*'s match_count and
+    first hit, count_relation's observed count against the asserted relation.
+    Always collapse to a single line: text_at's actual is a source line that
+    may contain a lone \\r, and str.splitlines() would then turn one row into
+    two. Cap at 60 so a long source line cannot push the screen wider than
+    the rest of the table.
     """
     detail = detail or {}
     actual = detail.get("actual")
@@ -445,6 +477,15 @@ def _refuted_reason(detail):
     if actual is None or actual == "":
         if "exit" in detail:
             actual = f"exit {detail['exit']}"
+        elif "symbol" in detail and "match_count" in detail:
+            # symbol_present refuted at 0; symbol_absent refuted at N>0.
+            hits = detail.get("hits") or []
+            first = f" @ {hits[0]}" if hits else ""
+            actual = (f"{detail['symbol']}: {detail['match_count']} matches"
+                      f"{first}")
+        elif "match_count" in detail and "relation" in detail:
+            actual = (f"{detail['match_count']} not "
+                      f"{detail['relation']} {detail.get('value')}")
         else:
             actual = ""
     text = str(actual)
@@ -454,11 +495,17 @@ def _refuted_reason(detail):
     return text[:60]
 
 
+# Longest catalogue id is "completeness" (12); instance ids reach
+# completeness#11 under MAX_INSPECT=12. Width must fit that so later columns
+# do not shift when the ordinal hits two digits.
+SEAT_ID_WIDTH = 16
+
+
 def _seat_table_row(seat_id, data, runtime):
     """One line of the seats table. Shared by panel seats and the baseline."""
     types = data["types"]
     return (
-        f"  {seat_id:<12} {data['findings']:>8}  "
+        f"  {seat_id:<{SEAT_ID_WIDTH}} {data['findings']:>8}  "
         f"{_fmt(data['decidable_rate'])}  {_fmt(data['refuted_rate'])}  "
         f"{_fmt(data['unique_subject_rate'])}  "
         f"{types['text_at']}/{types['symbol']}/"
@@ -520,7 +567,8 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
             subject = subject_of(assertion) or "?"
             reason = _refuted_reason(verdict.detail)
             refuted_rows.append(
-                f"  {seat_id:<12} {assertion.get('type', '?'):<14} "
+                f"  {seat_id:<{SEAT_ID_WIDTH}} "
+                f"{assertion.get('type', '?'):<14} "
                 f"{subject:<28} → {reason}")
     counts["refuted"] = len(refuted_rows)
 
@@ -567,8 +615,9 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
 
     lines.append("")
     lines.append("─ seats ───────────────────────────────────────────────")
-    lines.append("  seat         findings  decid  refut  uniq   "
-                 "types(t/s/c/x)  runtime")
+    # Header width matches SEAT_ID_WIDTH so columns line up with the rows.
+    lines.append(f"  {'seat':<{SEAT_ID_WIDTH}} {'findings':>8}  "
+                 f"decid  refut  uniq   types(t/s/c/x)  runtime")
     by_seat = {r.get("seat"): r for r in seat_rows}
     for seat_id in sorted(metrics):
         data = metrics[seat_id]
@@ -583,4 +632,36 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
             lines.append(_seat_table_row(
                 "baseline", data, baseline.get("runtime", "?")))
 
+    # By-type unique_subject_rate does not fit the seats row without shifting
+    # the pinned columns (§3.10 / §3.11). Spec's own remedy is a second block.
+    type_lines = _unique_by_type_block(metrics, baseline_metrics)
+    if type_lines:
+        lines.append("")
+        lines.extend(type_lines)
+
     return "\n".join(lines)
+
+
+def _unique_by_type_block(metrics, baseline_metrics=None):
+    """Second block: unique_subject_rate by assertion type (spec §3.2)."""
+    rows = []
+    combined = dict(metrics)
+    if baseline_metrics:
+        for seat_id, data in baseline_metrics.items():
+            # Render under the same label the seats table uses.
+            combined.setdefault("baseline", data)
+    for seat_id in sorted(combined):
+        data = combined[seat_id]
+        by_type = data.get("unique_subject_rate_by_type") or {}
+        if not by_type:
+            continue
+        parts = []
+        for name in TYPE_BUCKETS:
+            short = {"text_at": "t", "symbol": "s",
+                     "count_relation": "c", "command_result": "x"}[name]
+            parts.append(f"{short}={_fmt(by_type.get(name))}")
+        rows.append(
+            f"  {seat_id:<{SEAT_ID_WIDTH}} uniq-by-type  " + " ".join(parts))
+    if not rows:
+        return []
+    return ["─ unique by type ─────────────────────────────────────", *rows]
