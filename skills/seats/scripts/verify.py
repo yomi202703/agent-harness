@@ -348,12 +348,23 @@ def rg_argv(pattern, scope, word, unit=None):
 def _remove_rooted_prefix(text, prefix):
     """Remove path-boundary occurrences of prefix from text.
 
-    A match is a path boundary only when the character after the prefix is a
-    separator or the end of the string. A longer path that merely starts with
-    the prefix (root ``/tmp/foo`` vs ``/tmp/foo2`` or ``/tmp/foobar``) is left
-    alone so a sibling absolute path is not mangled into a false relative.
-    When the next character is a separator it is dropped with the prefix, so
-    ``/tmp/foo/x`` becomes ``x`` — same as the old replace(prefix+sep).
+    A match is a path boundary when the character after the prefix is a
+    separator, ripgrep's field separator ``:``, or the end of the string.
+    A longer path that merely starts with the prefix (root ``/tmp/foo`` vs
+    ``/tmp/foo2`` or ``/tmp/foobar``) is left alone so a sibling absolute
+    path is not mangled into a false relative. When the next character is a
+    separator it is dropped with the prefix, so ``/tmp/foo/x`` becomes
+    ``x`` — same as the old replace(prefix+sep).
+
+    ``:`` is treated as a boundary because that is how rg writes stderr
+    (``rg: <path>: <message>``): when the failing path *is* the root, the
+    prefix is followed by ``:``, not a separator. Without this, the absolute
+    root leaks into detail[\"error\"]. Trade: a sibling file genuinely named
+    with a leading ``:`` under a root that is its string prefix
+    (``/tmp/foo`` and ``/tmp/foo:bar``) would scrub to ``:bar``. That loses a
+    character of a message; leaking the operator layout loses the invariant
+    this function exists for. Do not widen further (in particular not on a
+    plain space — that re-opens the sibling-collision class).
     """
     if not prefix:
         return text
@@ -375,6 +386,11 @@ def _remove_rooted_prefix(text, prefix):
         elif text.startswith(sep, end):
             # prefix + separator — drop both (path under root).
             i = end + seplen
+        elif text[end] == ":":
+            # rg field separator: path component ended, message begins.
+            # Drop only the prefix; leave the ':' so "rg: /root: msg"
+            # becomes "rg: : msg".
+            i = end
         else:
             # Prefix is only a string prefix of a longer path component.
             parts.append(prefix)
@@ -389,8 +405,9 @@ def _scrub_root_from_text(text, root):
     rg's stderr, which names the file with an absolute path. Same rule: the
     ledger is read elsewhere and the operator layout is not a finding.
 
-    Only path-boundary matches are removed: a root that is a strict string
-    prefix of a sibling path is left intact.
+    Only path-boundary matches are removed (separator, ``:``, end-of-string):
+    a root that is a strict string prefix of a sibling path is left intact.
+    See _remove_rooted_prefix for the ``:`` trade.
     """
     if not text or not root:
         return text

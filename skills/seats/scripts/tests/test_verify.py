@@ -2949,6 +2949,44 @@ def test_search_error_detail_does_not_carry_absolute_root(tmp_path):
     ), err
 
 
+def test_search_error_when_root_unreadable_does_not_carry_absolute_root(tmp_path):
+    """When the erroring path is the root itself, detail must not leak it.
+
+    rg writes ``rg: <path>: <message>``. Wave 20's boundary rule only
+    scrubbed on sep/EOS, so root followed by ``:`` survived into
+    detail[\"error\"]. This fixture makes the root unreadable (scope \".\"),
+    which is the case the function exists for and the sibling-only fixture
+    never reaches.
+
+    Mutation that kills this: drop the ``:`` branch in
+    _remove_rooted_prefix (revert to sep/EOS only). Survives pre-wave-20
+    boundary-free str.replace (which does scrub root+:).
+    """
+    # Something under root so the tree is not empty; root mode is what
+    # makes rg fail on the directory itself.
+    (tmp_path / "x.txt").write_text("NEEDLE\n")
+    root = str(tmp_path)
+    mode = os.stat(root).st_mode
+    try:
+        os.chmod(root, 0o000)
+        v = verify.verify_one(
+            a(type="symbol_present", scope=".", symbol="NEEDLE",
+              match="literal"),
+            root)
+    finally:
+        os.chmod(root, mode)
+    assert v.verdict == "unverifiable:search_error", (v.verdict, v.detail)
+    err = v.detail.get("error", "")
+    assert isinstance(err, str)
+    assert err, "expected non-empty error detail from rg stderr"
+    assert root not in err, err
+    assert os.path.realpath(root) not in err, err
+    # Absolute layout must not appear; a residual ``rg: : ...`` form is fine.
+    assert not any(
+        part.startswith("/") for part in err.replace(":", " ").split()
+    ), err
+
+
 def test_command_result_preserves_bare_cr_and_normalises_only_crlf(tmp_path):
     """Live cat: bare CR survives; only CRLF is normalised to LF.
 
@@ -3003,6 +3041,9 @@ def test_scrub_root_leaves_sibling_paths_that_start_with_root():
     are not paths under root. Only a path-boundary match (prefix followed by
     separator or end of string) is removed; the real under-root case still
     scrubs to a relative name.
+
+    Mutation that kills this: pre-wave-20 boundary-free str.replace of the
+    root prefix. Survives a revert of only the ``:`` boundary branch.
     """
     root = "/tmp/foo"
     # Collisions: sibling absolute paths that share a string prefix.
@@ -3021,3 +3062,26 @@ def test_scrub_root_leaves_sibling_paths_that_start_with_root():
     assert verify._scrub_root_from_text(
         "rg: /tmp/foo/: Permission denied", root) == (
         "rg: : Permission denied")
+
+
+def test_scrub_root_removes_prefix_before_rg_field_separator():
+    """Root followed by rg's ``:`` field separator is a path boundary.
+
+    When the failing path is the root itself, stderr is
+    ``rg: <root>: <message>`` — prefix then ``:``, not sep/EOS. That must
+    scrub; sibling-collision rows remain the wave-20 test's job.
+
+    Mutation that kills this: drop the ``:`` branch in
+    _remove_rooted_prefix. Survives pre-wave-20 boundary-free replace
+    (which also scrubs root+:, while killing the sibling test).
+    """
+    root = "/tmp/foo"
+    assert verify._scrub_root_from_text(
+        "rg: /tmp/foo: Permission denied (os error 13)", root) == (
+        "rg: : Permission denied (os error 13)")
+    # Root is gone; the message field remains.
+    out = verify._scrub_root_from_text(
+        "rg: /tmp/foo: Permission denied", root)
+    assert root not in out
+    assert "Permission denied" in out
+    assert out == "rg: : Permission denied"
