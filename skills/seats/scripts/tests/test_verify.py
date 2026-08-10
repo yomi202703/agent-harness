@@ -2645,6 +2645,100 @@ def test_newline_in_filename_is_a_known_limit(tmp_path):
         assert "\n" not in hit
 
 
+# --- Wave 17: rg stdout split on LF only (not str.splitlines) ---------------
+
+
+def test_match_text_with_nel_does_not_false_refute(tmp_path):
+    """U+0085 (NEL) inside match text must not fabricate a second hit.
+
+    rg separates records with \\n only. str.splitlines() also breaks on NEL,
+    so one record becomes two and the tail half parses as path fake:1 when it
+    holds NUL + digits:digits:. True matching_files == 1 is then refuted.
+    Fails if the LF-only split in _run_rg is reverted to splitlines().
+    """
+    # UTF-8 of U+0085 is C2 85; with text=True subprocess that becomes NEL.
+    _write_bytes(tmp_path, "b.bin", b"NEEDLE\xc2\x85fake\x001:1:x\n")
+    for unit, want in (("matches", 1), ("matching_lines", 1),
+                       ("matching_files", 1)):
+        v = verify.verify_one(
+            a(type="count_relation", scope=".", pattern="NEEDLE",
+              match="literal", relation="==", value=want, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "held", (unit, v.verdict, v.detail)
+        assert v.detail["match_count"] == want, unit
+        assert v.detail["hits"] == ["b.bin:1"], (unit, v.detail["hits"])
+    v = verify.verify_one(
+        a(type="count_relation", scope=".", pattern="NEEDLE",
+          match="literal", relation="==", value=1, unit="matching_files"),
+        str(tmp_path))
+    assert v.verdict == "held"
+    assert v.detail["match_count"] == 1
+    assert v.detail["hits"] == ["b.bin:1"]
+    assert "fake" not in "".join(v.detail["hits"])
+
+
+def test_match_text_with_bare_cr_stays_one_record(tmp_path, monkeypatch):
+    """Bare CR in match text stays inside one record; CR is not a separator.
+
+    splitlines() treats CR as a boundary and would fabricate fake:1 the same
+    way as NEL. The record passed to the parser must still contain the CR.
+
+    text=True subprocess applies universal newlines and turns CR into LF
+    before our split runs, so a live rg cannot deliver a CR here. Feed the
+    bytes-decoded record shape (what rg emits, decoded without universal
+    newlines) through the production split so this still fails if the
+    LF-only split is reverted to splitlines().
+    """
+    _write_bytes(tmp_path, "b.bin", b"NEEDLE\rfake\x001:1:x\n")
+    abs_path = str(tmp_path / "b.bin")
+    fake_stdout = f"{abs_path}\x001:1:NEEDLE\rfake\x001:1:x\n"
+
+    class _FakeProc:
+        returncode = 0
+        stdout = fake_stdout
+        stderr = ""
+
+    monkeypatch.setattr(verify, "git_rev", lambda _root: "test")
+    monkeypatch.setattr(verify.subprocess, "run", lambda *_a, **_k: _FakeProc())
+    captured = []
+    orig = verify._count_from_vimgrep
+
+    def wrap(lines, unit, root):
+        captured.append(list(lines))
+        return orig(lines, unit, root)
+
+    monkeypatch.setattr(verify, "_count_from_vimgrep", wrap)
+    v = verify.verify_one(
+        a(type="count_relation", scope=".", pattern="NEEDLE",
+          match="literal", relation="==", value=1, unit="matching_files"),
+        str(tmp_path))
+    assert v.verdict == "held", (v.verdict, v.detail)
+    assert v.detail["match_count"] == 1
+    assert v.detail["hits"] == ["b.bin:1"]
+    assert captured, "expected _count_from_vimgrep to run"
+    records = [ln for ln in captured[0] if ln]
+    assert len(records) == 1, records
+    assert "\r" in records[0], repr(records[0])
+
+
+def test_match_text_with_vertical_tab_stays_one_record(tmp_path):
+    """VT (U+000B) is in the same separator class as NEL for splitlines().
+
+    Names the class, not the single character: one more splitlines boundary
+    that must not inflate the hit count.
+    """
+    _write_bytes(tmp_path, "b.bin", b"NEEDLE\x0bfake\x001:1:x\n")
+    for unit, want in (("matches", 1), ("matching_lines", 1),
+                       ("matching_files", 1)):
+        v = verify.verify_one(
+            a(type="count_relation", scope=".", pattern="NEEDLE",
+              match="literal", relation="==", value=want, unit=unit),
+            str(tmp_path))
+        assert v.verdict == "held", (unit, v.verdict, v.detail)
+        assert v.detail["match_count"] == want
+        assert v.detail["hits"] == ["b.bin:1"]
+
+
 def test_out_of_root_hit_is_dropped_not_passed_through():
     """_rel_path refuses paths outside root; _count_from_vimgrep drops them.
 

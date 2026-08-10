@@ -93,7 +93,7 @@ def probe_a_codex():
     print(f"  exit {proc.returncode}")
     if "invalid_json_schema" in (proc.stdout or ""):
         print("  FAIL: codex rejected the flat schema")
-        for line in (proc.stdout or "").splitlines():
+        for line in (proc.stdout or "").split("\n"):
             if "invalid_json_schema" in line:
                 print(f"    {line[:400]}")
         return False

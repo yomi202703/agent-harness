@@ -221,7 +221,8 @@ def parse_events(stdout):
     """
     thread_id = None
     failure = None
-    for line in (stdout or "").splitlines():
+    # LF only: a \x85 / U+2028 inside a JSON string must not split one event.
+    for line in (stdout or "").split("\n"):
         line = line.strip()
         if not line:
             continue
@@ -257,7 +258,8 @@ def usage_from_events(stdout):
     would double-count — accepted here as the safer bias until measured.
     """
     total = None
-    for line in (stdout or "").splitlines():
+    # LF only: same hazard as parse_events — do not use str.splitlines().
+    for line in (stdout or "").split("\n"):
         line = line.strip()
         if not line:
             continue

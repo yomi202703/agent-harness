@@ -471,8 +471,11 @@ def _run_rg(pattern, scope_abs, word, unit, root, timeout=PER_ASSERTION_S):
         text = (proc.stderr or "").strip()[:200]
         detail = {"error": text} if text else {}
         return None, "search_error", detail
+    # Split on LF only. str.splitlines() also breaks on NEL/U+2028/VT/CR and
+    # fabricates a second hit when those appear inside match text (rg separates
+    # records with \n alone; --text makes them reachable in binary content).
     total, hits = _count_from_vimgrep(
-        (proc.stdout or "").splitlines(), unit, root)
+        (proc.stdout or "").split("\n"), unit, root)
     # exit 1 is "no match"; keep the code so callers that branch on presence
     # (symbol_*) still see the same shape as before.
     return proc.returncode, total, hits
