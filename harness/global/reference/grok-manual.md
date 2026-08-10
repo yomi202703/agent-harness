@@ -11,7 +11,7 @@ Everything measured here was taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cb
 | 2 | Published benchmarks, and how far each one can be pushed |
 | 3 | What to hand it, where it genuinely fails (3.1), image and video (3.2) |
 | 4 | Wiring traps that make a correct run look like a failing one. The chapter that prevents the most damage per line read |
-| 5 | Launch recipes, the complete flag reference (5.1), the undocumented tools (5.2, 5.3) |
+| 5 | Launch recipes, the complete flag reference (5.1), the undocumented tools (5.2, 5.3), what a run loads before your prompt (5.2a, 5.2b), the subcommand surface (5.4) |
 | 6 | Ordered triage for a run that looks failed |
 | 7 | Model spec, pricing and the 200K cliff (7.1), what the measurements rest on |
 | 8 | The five shapes underestimation takes in practice |
@@ -41,6 +41,7 @@ grok -p '<prompt>' -m grok-4.5 --effort high \
 - Keep a request under 200K tokens. Crossing it doubles the rate - reportedly on the whole request, not the overage. The window is 500K, but only its first 200K is at list price (§7.1).
 - If the side effect did not happen, suspect a permission cancel - not the model. It can look like a fluent 7-second answer describing work it never did. Stopped after one turn → `--max-turns`. Triage in §6 before blaming grok.
 - Size the task up, not down. grok leads a vendor-reported long-horizon benchmark and resolves for ~4× fewer output tokens. It also draws - `image_gen` has never failed a call here (294/294), though what it draws has failure modes (§3.2). Never assert it lacks a capability; enumerate its tools instead.
+- Run `grok inspect` in the dispatch's own cwd before wiring anything. It costs no model call and prints what actually resolved: instruction files, MCP servers, hooks, skills, permission rules, and each compat cell's source. A bare run carries the owner's global CLAUDE.md, twelve of claude's hooks and claude's permission rules, and the rules cannot be switched off (§5.2b). This is the input side of the dispatch, and `--help` does not show it.
 
 Everything else - why each line is true, what breaks when it is ignored, and where the numbers came from - is below. §4 is the wiring chapter and prevents the most damage per line read.
 
@@ -629,6 +630,22 @@ Same method, same reason: none of these are in the CLI's docs either. Contracts 
 Unresolved in this pass: `todo_write merge: false` was never successfully emitted, so replace-semantics are unproven; `agent_budget` bounds are not enumerated; `monitor` has no validation errors at all to read a contract from.
 
 A standing note on side-effect tools. The probe worker was told to list first, create only what it could reverse, and delete everything it made. It did, and `scheduler_list` returned `No scheduled tasks.` on an independent check afterwards. Keep that shape: a scheduler entry created by a probe outlives the session that made it, and a miss on delete is a soft message that will not raise an error anywhere.
+
+---
+
+### 5.4 The subcommand surface
+
+`grok --help` prints its options, and above them 21 subcommands. This document was written from the options alone, which is how §5.2b's entire input channel went unrecorded: `--help` does not show what goes into a run, and `inspect` does. The ones that change something here:
+
+- `grok inspect` - everything that resolved for this directory, at no model call. Run it before wiring a dispatch (§5.2b).
+- `grok agent {stdio|headless|serve|leader}` - a second headless entry point, over a WebSocket relay or as a server. Every permission and tool-filter measurement in §4.2 and §4.3 was taken on `grok -p` and does not transfer to this one until somebody measures it. Do not assume the cancel behaviour is shared.
+- `grok trace <SESSION_ID>` - uploads the session's trace to xAI by default. `--local` is the opt-out, not the opt-in. Read a session before tracing it, and pass `--local` unless upload is the intent.
+- `grok models` - the model list from the dispatch site. Confirms `grok-4.5` as the only available model and the default; the context window and the effort menu still come from `~/.grok/models_cache.json` (§7).
+- `grok sessions {list|search|delete}` and `grok export <SESSION_ID>` - session mining and Markdown transcripts without hand-grepping `~/.grok/sessions`. §6's triage predates both.
+- `grok mcp {list|add|remove|enable|disable|doctor}` - MCP configuration and connectivity from the dispatch site, next to the in-session `search_tool` route in §3.1.
+- The rest, listed so the surface is closed rather than sampled: `memory clear`, `plugin`, `worktree`, `leader`, `dashboard`, `doctor [fix]`, `setup`, `update`, `wrap`, `completions`, `login`, `logout`, `version`.
+
+Nothing here beyond `inspect` and `models` has been measured. This is an enumeration of the surface, not a contract for any of it.
 
 ---
 
