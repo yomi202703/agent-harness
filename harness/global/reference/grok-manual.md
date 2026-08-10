@@ -11,7 +11,7 @@ Everything measured here was taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cb
 | 2 | Published benchmarks, and how far each one can be pushed |
 | 3 | What to hand it, where it genuinely fails (3.1), image and video (3.2) |
 | 4 | Wiring traps that make a correct run look like a failing one. The chapter that prevents the most damage per line read |
-| 5 | Launch recipes, the complete flag reference (5.1), the undocumented tools (5.2, 5.3), what a run loads before your prompt (5.2a, 5.2b), the subcommand surface (5.4) |
+| 5 | Launch recipes, the complete flag reference (5.1), the undocumented tools (5.2, 5.3), what a run loads before your prompt (5.2a, 5.2b), the subcommand surface (5.4), the ACP entry point (5.5) |
 | 6 | Ordered triage for a run that looks failed |
 | 7 | Model spec, pricing and the 200K cliff (7.1), what the measurements rest on |
 | 8 | The five shapes underestimation takes in practice |
@@ -41,6 +41,7 @@ grok -p '<prompt>' -m grok-4.5 --effort high \
 - Keep a request under 200K tokens. Crossing it doubles the rate - reportedly on the whole request, not the overage. The window is 500K, but only its first 200K is at list price (§7.1).
 - If the side effect did not happen, suspect a permission cancel - not the model. It can look like a fluent 7-second answer describing work it never did. Stopped after one turn → `--max-turns`. Triage in §6 before blaming grok.
 - Size the task up, not down. grok leads a vendor-reported long-horizon benchmark and resolves for ~4× fewer output tokens. It also draws - `image_gen` has never failed a call here (294/294), though what it draws has failure modes (§3.2). Never assert it lacks a capability; enumerate its tools instead.
+- This machine is already in always-approve. `~/.grok/config.toml` sets it under `[ui]`, so a dispatch that passes no permission flag is still approving everything (§4.3d). And a deny rule committed to a repo is inert until the folder is trusted, silently - pass containment as `--deny` at the dispatch site, never as a file in the checkout (§4.3f).
 - Run `grok inspect` in the dispatch's own cwd before wiring anything. It costs no model call and prints what actually resolved: instruction files, MCP servers, hooks, skills, permission rules, and each compat cell's source. A bare run carries the owner's global CLAUDE.md, twelve of claude's hooks and claude's permission rules, and the rules cannot be switched off (§5.2b). This is the input side of the dispatch, and `--help` does not show it.
 
 Everything else - why each line is true, what breaks when it is ignored, and where the numbers came from - is below. §4 is the wiring chapter and prevents the most damage per line read.
@@ -346,7 +347,9 @@ This changes what containment means here. The manual's earlier advice - that a b
 
 Related, and both from `grok --help` rather than measurement: `--disable-web-search` removes web search and fetch without touching the filter vocabulary, and `--rules` appends text to the system prompt (persuasion, not enforcement - do not confuse it with `--allow`/`--deny`).
 
-Two further notes from `~/.grok/docs/user-guide/22-permissions-and-safety.md`, unverified here: grok reads Claude-style rules out of `.claude/settings.local.json` directly, so a repo may already carry rules nobody at the dispatch site wrote; and `bypassPermissions` is documented as the same thing as always-approve.
+Both of the notes this section used to carry as unverified are now measured. grok does read Claude-style rules out of `.claude/settings.local.json`: `grok inspect` from an unrelated scratch directory reports 40 rules loaded from the owner's user-level file, so a dispatch is already carrying rules nobody at the dispatch site wrote. And `bypassPermissions` is always-approve - `~/.grok/config.toml` sets `[ui] permission_mode = "always-approve"` on this machine, which means every grok process here starts in that mode whether or not the dispatch passes the flag. Confirmed by running `rm` on a probe file with no permission flag at all and no interactive terminal: no approval was requested and the file was deleted. Read every past dispatch on this machine as always-approve, and read `--always-approve` at a dispatch site as documentation rather than as the thing that granted it.
+
+Which makes deny rules the only containment on this machine that is not already switched off - and §4.3f is where most of them go.
 
 ### 4.3e Backend tools are invisible to every log you would check
 
@@ -358,6 +361,30 @@ Consequences, all measured:
 - The volume is not small. Across the last 30 days on this machine: 29,847 `x_search` and 7,240 `web_search` backend calls.
 - `num_turns` badly understates the work. One probe session returned `num_turns: 2` while its `chat_history` recorded 42 `backend_tool_call` entries. Do not size a run's effort or cost by turn count.
 - Cost does not track tokens when these are in play. The X-tool probe worker used fewer tokens than another worker in every category - input, cache, output - and still cost 1.5× as much ($0.494 vs $0.324). Something is billed that the `usage` block does not report. When a run searches, read spend as a relative magnitude between dispatch shapes (§7.1) rather than as a figure derived from `usage`.
+
+### 4.3f A repo's own deny rules do nothing until the folder is trusted
+
+A deny rule reaches a run from one of two places, and only one of them works by default.
+
+| Where the rule lives | Loaded on a bare run |
+|---|---|
+| `--deny RULE` at the dispatch site | yes |
+| `~/.claude/settings.local.json` (user level) | yes - 40 rules, unasked |
+| `<project>/.grok/config.toml` `[permission]` | no |
+| `<project>/.claude/settings.json` and `settings.local.json` | no |
+
+Measured with one deny rule on a marker command, `echo GROKPROBE_BETA`, and a control command beside it. Passed as `--deny 'Bash(echo GROKPROBE_BETA)'` the command is refused, with `Denied by permission policy: deny rule on bash matching "echo GROKPROBE_BETA"`. The identical rule string written into the project's own `.grok/config.toml` does not fire - not in the compact `deny = [...]` array form, not in the native `rules = [{ action = "deny", … }]` form, not on `grok -p` and not on `grok agent stdio`, and not after `git init` gives the directory a project root. The command runs and the run looks healthy.
+
+The gate is folder trust, and it is the same gate that governs project hooks, MCP and LSP. With `GROK_FOLDER_TRUST=0`, which disables the gate rather than granting trust to one folder, the same directory reports `projectTrusted: true`, its `.grok/config.toml` and `.claude/settings*.json` appear as permission sources, the loaded count goes 40 → 43, and the rule then refuses the command at runtime in agent mode under always-approve. So the enforcement path is sound; the rules were never loaded.
+
+Two things make this hard to notice.
+
+- `grok inspect` does not report the skip. Its `permissions.skipped` stays `[]` and the untrusted files are simply absent from `sources`, so the only tell is the count. It also never lists `.grok/config.toml`-sourced rules in `sources` even when they load, so treat `loaded` as the signal and `sources` as partial.
+- The CLI's own `22-permissions-and-safety.md` states the opposite - that project rules in `.grok/config.toml` and `.claude/settings.json` "apply without a separate trust prompt". On 1.0.0 they do not.
+
+There is also no way to grant trust from a dispatch. `10-hooks.md` says to launch with `--trust`; **there is no `--trust` flag on 1.0.0**, at the top level or on `grok agent`. What remains is the TUI's `/hooks-trust`, hand-editing `~/.grok/trusted_folders.toml`, or `GROK_FOLDER_TRUST=0`, which trusts everything that process touches rather than one folder.
+
+Consequence for wiring: containment that must hold has to be passed as `--deny` at the dispatch site. A deny rule committed to a repo is a note to human readers until someone trusts the checkout. The mirror of that is worse and applies to any untrusted repo you work in: its `allow` rules are inert too, which is the safe direction, but its rules being inert is not something the run tells you either way.
 
 ### 4.4 A cancelled run can look like an empty result
 
@@ -638,14 +665,35 @@ A standing note on side-effect tools. The probe worker was told to list first, c
 `grok --help` prints its options, and above them 21 subcommands. This document was written from the options alone, which is how §5.2b's entire input channel went unrecorded: `--help` does not show what goes into a run, and `inspect` does. The ones that change something here:
 
 - `grok inspect` - everything that resolved for this directory, at no model call. Run it before wiring a dispatch (§5.2b).
-- `grok agent {stdio|headless|serve|leader}` - a second headless entry point, over a WebSocket relay or as a server. Every permission and tool-filter measurement in §4.2 and §4.3 was taken on `grok -p` and does not transfer to this one until somebody measures it. Do not assume the cancel behaviour is shared.
+- `grok agent {stdio|headless|serve|leader}` - a second headless entry point, over JSON-RPC. It does not share `-p`'s flags at all; §5.5 is what it does share and what it does not.
 - `grok trace <SESSION_ID>` - uploads the session's trace to xAI by default. `--local` is the opt-out, not the opt-in. Read a session before tracing it, and pass `--local` unless upload is the intent.
 - `grok models` - the model list from the dispatch site. Confirms `grok-4.5` as the only available model and the default; the context window and the effort menu still come from `~/.grok/models_cache.json` (§7).
 - `grok sessions {list|search|delete}` and `grok export <SESSION_ID>` - session mining and Markdown transcripts without hand-grepping `~/.grok/sessions`. §6's triage predates both.
 - `grok mcp {list|add|remove|enable|disable|doctor}` - MCP configuration and connectivity from the dispatch site, next to the in-session `search_tool` route in §3.1.
 - The rest, listed so the surface is closed rather than sampled: `memory clear`, `plugin`, `worktree`, `leader`, `dashboard`, `doctor [fix]`, `setup`, `update`, `wrap`, `completions`, `login`, `logout`, `version`.
 
-Nothing here beyond `inspect` and `models` has been measured. This is an enumeration of the surface, not a contract for any of it.
+Nothing here beyond `inspect`, `models` and `agent stdio` (§5.5) has been measured. This is an enumeration of the surface, not a contract for any of it.
+
+### 5.5 `grok agent`: the other headless entry point
+
+`grok agent` runs the agent as a long-lived ACP server speaking JSON-RPC 2.0 - `stdio` for a local child process, `serve` for a WebSocket server, `headless` for a relay, `leader` for a shared backend. This is what IDEs and the ACP SDKs drive. Measured on `stdio` with a hand-written client.
+
+**None of the containment vocabulary exists here.** `--tools`, `--disallowed-tools`, `--allow`, `--deny`, `--permission-mode`, `--sandbox`, `--json-schema`, `--max-turns`, `--rules`, `--no-subagents`, `--agent`, `--cwd`, `--system-prompt-override`: every one is rejected with `error: unexpected argument` and **exit 2**. That is the one place in this CLI where a wrong flag fails loudly instead of failing open, so a mistyped `grok agent` dispatch dies at the door rather than running unbound.
+
+What is left on the process is `-m`, `--reasoning-effort`, `--always-approve`, `--agent-profile`, `--plugin-dir`, `--leader`/`--no-leader`, and the relay URLs. Per-session, `session/new` takes `_meta` with `rules`, `systemPromptOverride`, `agentProfile`, `yoloMode` and `autoMode` - persuasion and permission mode, still no tool filter and no deny rule.
+
+So containment on this entry point cannot be written at the dispatch site at all. It has to come from permission rules in a config file, which means §4.3f governs it: the user-level `.claude` rules load, and anything the project ships is inert until the folder is trusted. Measured with the marker rule from §4.3f under `GROK_FOLDER_TRUST=0`: agent mode refuses the denied command with the same `Denied by permission policy` message, under `--always-approve`, without asking the client. The doc's claim that deny rules survive always-approve holds here.
+
+`--plugin-dir` points the other way. It is documented as the highest-priority plugin scope and **trusted automatically** - its hooks and MCP servers activate with no prompt, on a hook system that fails open (§9). It is the one flag on this entry point that adds capability rather than bounding it.
+
+Two client-side facts that decide behaviour before any flag does.
+
+- **`clientCapabilities.terminal: true` moves shell execution into your client.** Advertise it and grok stops running commands itself and drives the client's terminal methods instead; a client that does not implement them fails every shell call with `Terminal error: IO Error: Internal error: "failed to deserialize response"`, which reads as a broken tool rather than a missing handshake. It also means the client, not grok, is where the command actually runs. Advertise `terminal: false` unless you intend to own execution.
+- Agent-to-client requests must be answered. `session/request_permission` and the `fs/*` methods are requests, not notifications; leaving one unanswered stalls the turn and looks like a hung model.
+
+The `initialize` response is worth reading once for its own sake - it costs no model call and carries things `--help` does not: `totalContextTokens: 500000` (an independent second route for §7's window), `x.ai/capabilities.toolOverrides` reporting `x_keyword_search` and `x_semantic_search` on with `x_user_search` and `x_thread_fetch` off (§5.2), `x.ai/hooks` naming the blocking events (`pre_tool_use`, `stop`, `subagent_stop`) and the decisions they may return, and an `availableCommands` list carrying `deep-research`, `workflow` and `goal` alongside `compact` and `context`.
+
+There is no `--json-schema` equivalent, so the structured-output discipline of §4.4 does not apply here; a client reads `session/update` notifications and the `stopReason` on the prompt reply instead.
 
 ---
 
@@ -682,7 +730,7 @@ From `~/.grok/models_cache.json` (origin `https://cli-chat-proxy.grok.com/v1/mod
 | Field | Value |
 |---|---|
 | Model id | `grok-4.5` ("Grok 4.5") |
-| Context window | 500,000 - but only the first 200,000 bills at list price (§7.1) |
+| Context window | 500,000 - but only the first 200,000 bills at list price (§7.1). Second route: the ACP `initialize` reply reports `totalContextTokens: 500000` (§5.5) |
 | Reasoning efforts | `high` (default), `medium`, `low` - no `xhigh`, no `max` |
 | Auto-compact threshold | 80% of context |
 | Backend search | supported |
@@ -760,9 +808,15 @@ Ranked by what costs the most if left alone.
 1. Depth 0 on the grok launcher rests on omission rather than on enforcement. `seats/scripts/grok.py` withholds `spawn_subagent` by never naming it in `_GROK_TOOL_MAP`, which controls nothing while a list is voided and held until now only because the 22-set happens to drop it. The map carries filter names and the binding is tested as of d-ah-20260810-010, so the omission works today; the route that holds whatever the list does is `--disallowed-tools Agent`, and no launcher passes it. Nor does any dispatch canary by count, so a future bad token is caught by the test at commit time and by nothing at run time.
 2. What ran unbound cannot be recovered. Before d-ah-20260810-010 every seat that requested shell or web ran with 22 tools including `write`, read-only seats included. A voided list grants more than the declared set rather than less, so such a seat could have written outside its scope and returned a normal-looking verdict, and nothing in the record distinguishes that from a compliant run. Read any seat verdict from before that fix as unscoped.
 3. Which dispatches strip the compat cells is not enumerated. grok has no instruction file of its own, but reads claude's on a bare run (§5.2b), so whether a comparison was equipped depends on the dispatcher rather than on the runtime. `deckgate` sets all ten twins to false deliberately; what `seats` and every ad-hoc `grok -p` in this history did is unaudited, and none of them record it in their output. A cross-runtime quality comparison on this machine is uninterpretable until the dispatch prints its own `grok inspect`.
-4. `~/.grok/config.toml` keeps `permission_mode` under `[ui]` next to `yolo = false`, and its `[privacy]` section is rejected as an unknown field. The value it holds, `always-approve`, is not in `--permission-mode`'s enum at all - it belongs to `--always-approve`'s subsystem (§4.2). And there is no `--yolo` flag: `yolo` is a TUI setting, whose headless counterpart is `--always-approve`. The harness's "the config already handles approval" assumption rests on all of this, and §4.2(a) shows the config does not save a `dontAsk` run. Verify rather than assume. 4a. `--allow` has no measured positive effect. Three rule forms all failed to lift a `dontAsk` cancel (§4.2a). Whether it grants anything under `default` or `plan` mode is untested, so the manual can currently only vouch for `--deny`, its mirror.
+4. `~/.grok/config.toml` keeps `permission_mode` under `[ui]` next to `yolo = false`, and its `[privacy]` section is rejected as an unknown field. The value it holds, `always-approve`, is not in `--permission-mode`'s enum at all - it belongs to `--always-approve`'s subsystem (§4.2). And there is no `--yolo` flag: `yolo` is a TUI setting, whose headless counterpart is `--always-approve`. Both halves are now measured and they cut in opposite directions. The config value does resolve: a run with no permission flag and no terminal deleted a file on the built-in dangerous list without asking, so the harness's "the config already handles approval" assumption is true, and true in the permissive direction - every grok on this machine is in bypassPermissions by default, including the ones nobody wired that way. What the config does not do is save a run that passes `--permission-mode` itself, because the CLI overrides config for that process (§4.2a). The open part is the blast radius: no dispatcher records the mode it ran under, so "was that seat contained?" is unanswerable for the whole history. 4a. `--allow` has no measured positive effect. Three rule forms all failed to lift a `dontAsk` cancel (§4.2a). Whether it grants anything under `default` or `plan` mode is untested, so the manual can currently only vouch for `--deny`, its mirror.
+4b. Folder trust has no dispatch-site control (§4.3f). The documented `--trust` flag does not exist on 1.0.0, so the only non-interactive routes are hand-editing `~/.grok/trusted_folders.toml` or `GROK_FOLDER_TRUST=0`, which trusts every folder that process touches. Nothing on this machine has been audited for repo-committed permission rules that were assumed to be in force; any that exist have been doing nothing. The mirror is untested: whether a *trusted* checkout's `allow` rules can widen a dispatch that thought it was bounded.
+
+4c. `grok inspect` under-reports permission rules. It never lists `.grok/config.toml`-sourced rules in `sources` even when they load, and it reports untrusted project files as neither loaded nor `skipped` - they are simply absent. The `loaded` count is the only reliable signal, and §0's advice to run `inspect` before wiring should be read with that limit attached.
+
 5. `seats/reference/grok-json.md` is a 0.2.112 document still sitting in a runtime path. Its two known-moved constants are now labelled at the top of the file and corrected in `worker.py` (`end_turn`, and last-beats-first), but the rest of it - the envelope key list, the cancellation shape, the cost figures - has not been re-measured on 1.0.0. Re-measure it or route its readers here.
 6. §4.4 predates 1.0.0 and has not been re-measured on it.
+
+6a. Of `grok agent`'s four transports only `stdio` has been measured (§5.5). `serve` binds a WebSocket port with a token that can come from `GROK_AGENT_SECRET` or be auto-generated to stdout, and it has a `--remote` proxy mode; `headless` dials an outbound relay; `leader` shares one backend across clients and ignores `--plugin-dir`. Nothing about their exposure, authentication or lifetime has been probed here.
 7. Parallel grok fan-out contends on `auth.json.lock` (45s/10s timeouts, empty lock-holder metadata assumed alive), and 110 of 124 error-sessions - clustered on parallel batch jobs - died before the first token. Concurrency limits on this machine are not characterised; treat large fan-outs as unproven.
 8. grok hooks fail open by documented policy (crashed, timed-out or missing hooks allow the tool call). Do not use them as a security boundary.
 9. On macOS, sandbox `restrict_network` is a no-op for child processes - enforced on Linux only.
