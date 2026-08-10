@@ -192,10 +192,17 @@ ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化�
 - **木が動いたら `refuted` を出さない。** 検証器は席が着地した後に走るので、その間にファイルが
   改名されたり行がずれたりすると、`text_at` の「ファイル無し／行範囲外 → `refuted`」が席の
   落ち度でない事実に唯一の kill を与える。§2.5 が分けようとしている当のものが、この経路で
-  混ざる。よって dispatch 時の rev も記録し、**dispatch 時と判定時の rev が異なる、または
-  どちらかが dirty な run では、`refuted` になるはずだった判定を `unverifiable:tree_moved`
-  に落とす**（`held` はそのまま）。片側に倒す ── kill を取りこぼす方が、無実の席を殺すより
-  安い
+  混ざる。よって dispatch 時の rev も記録し、**dispatch 時と判定時の rev が異なる run では、
+  `refuted` になるはずだった判定を `unverifiable:tree_moved` に落とす**（`held` はそのまま）。
+  片側に倒す ── kill を取りこぼす方が、無実の席を殺すより安い。
+
+  この rev は `git_rev` の指紋であり、dirty なら `dirty:<HEAD>:<hash>` の形で内容まで含む。
+  よって「異なる」だけで、dirty な木の**変化**は捕まる。当初この節は「異なる、**または
+  どちらかが dirty**」と書いていたが、それだと開発中の木 ── ふつう dirty である ── では
+  `refuted` が到達不能になり、この製品が持つ唯一の kill が実質消える。実測: 最初から dirty な
+  run root で、dispatch と判定の間に何も動かさなければ `refuted`、`a.txt` を書き換えると
+  `unverifiable:tree_moved`。dirty であること自体は席の落ち度と無関係で、罰する理由がない
+  （d-ah-20260810-003）
 - **検証の root を finding ごとに記録する。** writing 席は自分の worktree で働き
   (`plan.py` は writing 席ごとに別 worktree を要求し、`dispatch.py` がその `cwd` を渡す)、
   その席の assertion はその worktree に対して判定しなければならない。verdict は `root` を
