@@ -144,13 +144,21 @@ paper-backed なのは「非LLM層は意味的判断ではなく構造的判断�
 
 ```
 rg --no-config --no-require-git --no-ignore --hidden --text \
-   --glob '!.git/' --fixed-strings --vimgrep [--word-regexp] -- <PATTERN> <SCOPE>
+   --glob '!.git/' --fixed-strings --vimgrep --null [--word-regexp] \
+   -- <PATTERN> <SCOPE>
 ```
 
 起動列は `unit` によらず一つで、3つの数はすべて `--vimgrep` の出力から導出する。rg は
-マッチ1件につき `path:line:col:text` を1行出すので、`matches` は行数、`matching_lines` は
+マッチ1件につき1レコードを出し、`--null` はその `path` を NUL バイトで終端する。よって
+1レコードは `path` `\0` `line:col:text` であり、NUL で1回、続く `:` で高々2回分割すれば
+`path` / `line` / `col` / `text` が一意に定まる。`matches` はレコード数、`matching_lines` は
 相異なる `path:line` の数、`matching_files` は相異なる `path` の数である。
 `symbol_present` / `symbol_absent` は exit code だけを見るので同じ起動列で足りる。
+
+レコードの区切りは LF だけである。`str.splitlines()` は U+0085・U+2028・U+2029・`\v`・
+`\f`・`\x1c`-`\x1e` でも切るが rg は切らないので、検証器は stdout を `\n` でのみ分割する。
+NUL を含まない断片はレコードではなく、読み飛ばす。`\r` はマッチしたテキストの一部として
+そのまま残す ── 証拠を黙って書き換えないため。
 
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
 掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
@@ -167,7 +175,17 @@ traversal で飛ばされる。真の `symbol_present` が綴りだけで `refut
 持つ唯一の kill が、席の落ち度でない事実に落ちる。`--text` は両方の綴りを一致させ、binary の
 内容についての主張に正しく答える。
 
+`--null` と LF のみの分割はその後に加えた（d-ah-20260810-005）。`--vimgrep` の
+`path:line:col:text` はどちらの境界も一意でなく、両方とも実際に踏まれた。フィールド区切りの
+`:` はパスにも許され、マッチしたテキストにも普通に現れる ── `NEEDLE see a.py:1:1:x` の1行だけで
+`matching_files` が真値1に対して2になり、真の `count_relation` が refuted に落ちた。
+レコード区切りのほうは `--text` が到達可能にした: binary を読むようになった結果、
+`str.splitlines()` が rg の切らない位置で切り、存在しないパスを持つ hit が1件生まれた。
+どちらも数を水増しする向き、すなわち唯一の kill を誤射する向きに壊れる。
+
 判定は `match_count` と最大3件の `path:line` を必ず verdict に残す（`held` でも `refuted` でも）。
+`path` は検証根からの相対に直す。根の下に解決できないパスは verdict に載せず、そのレコードごと
+落とす ── 判定が実行者のディレクトリ構成を運ばないため。
 
 ### 2.3 `command_result` の実行文脈
 
