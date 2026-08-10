@@ -160,6 +160,12 @@ rg --no-config --no-require-git --no-ignore --hidden --text \
 NUL を含まない断片はレコードではなく、読み飛ばす。`\r` はマッチしたテキストの一部として
 そのまま残す ── 証拠を黙って書き換えないため。
 
+rg の stdout / stderr は bytes で受け取り、検証器が UTF-8・`errors="replace"` で自分で
+デコードする（d-ah-20260810-006）。`subprocess` の text モードは universal newlines を掛けて
+裸の `\r` を `\n` に書き換えるので、上の分割規則より手前でレコードを割ってしまう。同じく
+strict デコードは `--text` で読んだ不正バイトで例外を上げ、`verify_one` を貫通する。
+`bytes.decode` はどちらもしない。`command_result`（§2.3）も同じ契約である。
+
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
 掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
 
