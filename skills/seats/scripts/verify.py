@@ -459,23 +459,29 @@ def _run_rg(pattern, scope_abs, word, unit, root, timeout=PER_ASSERTION_S):
     strings, length min(total relevant, 3).
     """
     try:
+        # Capture bytes, then decode ourselves. text=True applies universal
+        # newlines (bare CR -> LF) and strict UTF-8, so a match that contains
+        # CR fabricates a second record and non-UTF-8 match text raises out of
+        # verify_one. bytes.decode does neither; the CR stays in match text
+        # where the LF-only split expects it, and no byte sequence can raise.
         proc = subprocess.run(
             rg_argv(pattern, scope_abs, word, unit),
-            capture_output=True, text=True, timeout=timeout, env=FIXED_ENV,
+            capture_output=True, timeout=timeout, env=FIXED_ENV,
         )
     except subprocess.TimeoutExpired:
         return None, "search_timeout", {}
     except OSError as exc:
         return None, "search_error", {"error": str(exc)[:200]}
+    stdout = (proc.stdout or b"").decode("utf-8", errors="replace")
+    stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
     if proc.returncode >= 2:
-        text = (proc.stderr or "").strip()[:200]
+        text = stderr.strip()[:200]
         detail = {"error": text} if text else {}
         return None, "search_error", detail
     # Split on LF only. str.splitlines() also breaks on NEL/U+2028/VT/CR and
     # fabricates a second hit when those appear inside match text (rg separates
     # records with \n alone; --text makes them reachable in binary content).
-    total, hits = _count_from_vimgrep(
-        (proc.stdout or "").split("\n"), unit, root)
+    total, hits = _count_from_vimgrep(stdout.split("\n"), unit, root)
     # exit 1 is "no match"; keep the code so callers that branch on presence
     # (symbol_*) still see the same shape as before.
     return proc.returncode, total, hits

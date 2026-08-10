@@ -646,9 +646,10 @@ def test_rg_exit_status_two_is_search_error(tmp_path, monkeypatch):
     verify.git_rev(str(tmp_path))
 
     class FakeProc:
+        # Bytes, matching subprocess.run without text=True (capture layer).
         returncode = 2
-        stdout = ""
-        stderr = "rg: something went wrong: exit 2\n"
+        stdout = b""
+        stderr = b"rg: something went wrong: exit 2\n"
 
     monkeypatch.setattr(
         verify.subprocess, "run",
@@ -2550,11 +2551,40 @@ def test_match_text_with_colon_digits_does_not_false_refute(tmp_path):
 
 
 def test_match_text_with_colon_digits_fails_without_null(tmp_path, monkeypatch):
-    """The doc2 case must fail when --null is stripped from rg_argv.
+    """--null is required; records without NUL are ignored by the parser.
 
-    Pins that this test (and the held verdict above) actually depend on --null,
-    not on some other accidental property of the fixture.
+    Pins two properties that the colon-in-match held verdict depends on:
+    (1) rg_argv includes --null, and (2) _count_from_vimgrep ignores a record
+    with no NUL even when the line looks like path:line:col:text. Without both
+    pins, the rejected pre-wave-16 greedy regex can return as a no-NUL fallback
+    while --null stays and every end-to-end count still comes out right.
     """
+    # Property 1: the production argv carries --null.
+    argv = verify.rg_argv("NEEDLE", "doc2.md", False, "matching_files")
+    assert "--null" in argv, argv
+
+    # Property 2: a colon-form record with no NUL is ignored, not counted.
+    # Shape that the old greedy parser would accept as path:line:col:text.
+    no_nul_lines = [
+        "doc2.md:1:1:NEEDLE see a.py:1:1:x",
+        "doc2.md:2:1:NEEDLE see b.py:2:1:y",
+        "",
+    ]
+    total, hits = verify._count_from_vimgrep(
+        no_nul_lines, "matching_files", str(tmp_path))
+    assert total == 0, (total, hits)
+    assert hits == [], hits
+    # Same lines with a NUL after the path must still count (parser works).
+    with_nul = [
+        "doc2.md\x001:1:NEEDLE see a.py:1:1:x",
+        "doc2.md\x002:1:NEEDLE see b.py:2:1:y",
+        "",
+    ]
+    total_n, hits_n = verify._count_from_vimgrep(
+        with_nul, "matching_files", str(tmp_path))
+    assert total_n == 1, (total_n, hits_n)
+    assert hits_n == ["doc2.md:1"]
+
     write(tmp_path, "doc2.md",
           "NEEDLE see a.py:1:1:x\nNEEDLE see b.py:2:1:y\n")
     orig = verify.rg_argv
@@ -2678,28 +2708,19 @@ def test_match_text_with_nel_does_not_false_refute(tmp_path):
 
 
 def test_match_text_with_bare_cr_stays_one_record(tmp_path, monkeypatch):
-    """Bare CR in match text stays inside one record; CR is not a separator.
+    """Bare CR in match text stays inside one record on a live rg run.
 
     splitlines() treats CR as a boundary and would fabricate fake:1 the same
-    way as NEL. The record passed to the parser must still contain the CR.
+    way as NEL. The capture layer must decode bytes without universal newlines
+    so the CR survives into the parser; text=True rewrites CR to LF and the
+    true matching_files == 1 claim is refuted.
 
-    text=True subprocess applies universal newlines and turns CR into LF
-    before our split runs, so a live rg cannot deliver a CR here. Feed the
-    bytes-decoded record shape (what rg emits, decoded without universal
-    newlines) through the production split so this still fails if the
-    LF-only split is reverted to splitlines().
+    Live: write the bytes, run real verify_one (real rg). Captures the records
+    handed to the parser from that run — not a fake process. Fails if
+    text=True is restored on the capture and if the LF-only split reverts to
+    splitlines().
     """
     _write_bytes(tmp_path, "b.bin", b"NEEDLE\rfake\x001:1:x\n")
-    abs_path = str(tmp_path / "b.bin")
-    fake_stdout = f"{abs_path}\x001:1:NEEDLE\rfake\x001:1:x\n"
-
-    class _FakeProc:
-        returncode = 0
-        stdout = fake_stdout
-        stderr = ""
-
-    monkeypatch.setattr(verify, "git_rev", lambda _root: "test")
-    monkeypatch.setattr(verify.subprocess, "run", lambda *_a, **_k: _FakeProc())
     captured = []
     orig = verify._count_from_vimgrep
 
@@ -2715,6 +2736,7 @@ def test_match_text_with_bare_cr_stays_one_record(tmp_path, monkeypatch):
     assert v.verdict == "held", (v.verdict, v.detail)
     assert v.detail["match_count"] == 1
     assert v.detail["hits"] == ["b.bin:1"]
+    assert "fake" not in "".join(v.detail["hits"])
     assert captured, "expected _count_from_vimgrep to run"
     records = [ln for ln in captured[0] if ln]
     assert len(records) == 1, records
