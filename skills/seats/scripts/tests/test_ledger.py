@@ -1475,26 +1475,51 @@ def test_screen_findings_column_is_the_findings_count_not_a_substring():
 
 
 def test_seat_id_width_fits_completeness_eleven():
-    """completeness#11 is 15 chars; width 12 used to shift every later column."""
+    """completeness#11 is 15 chars; width 12 used to shift every later column.
+
+    Whitespace-split still parses a long id, so the pin is column alignment:
+    a short instance id and completeness#11 must place the findings digits
+    at the same character index.
+    """
     sid = "completeness#11"
     assert len(sid) == 15
-    rows = [row(sid, [A(type="text_at", path="a.py", line=1, text="x")])]
-    rows[0]["runtime"] = "grok"
-    verdicts = {(sid, 0): V("held")}
-    text = _screen(rows, verdicts)
-    seat_line = next(ln for ln in text.splitlines() if sid in ln
-                     and ln.startswith("  "))
-    parsed = _parse_seat_row(seat_line)
+    assert ledger.SEAT_ID_WIDTH >= len(sid)
+
+    def seat_line_for(seat_id):
+        rows = [row(seat_id, [A(type="text_at", path="a.py", line=1,
+                                text="x")])]
+        rows[0]["runtime"] = "grok"
+        text = _screen(rows, {(seat_id, 0): V("held")})
+        return next(ln for ln in text.splitlines()
+                    if ln.startswith(f"  {seat_id}")
+                    and "uniq-by-type" not in ln)
+
+    short = seat_line_for("refuter#0")
+    long = seat_line_for(sid)
+    # Findings is the first integer field after the seat id; its start index
+    # is what shifts when the width is too small.
+    def findings_start(line):
+        # Skip leading spaces + seat token + following spaces.
+        rest = line.lstrip()
+        seat_token, after = rest.split(None, 1)
+        # Character index of the findings field in the original line.
+        return line.index(after.split(None, 1)[0],
+                          line.index(seat_token) + len(seat_token))
+
+    assert findings_start(short) == findings_start(long), (
+        f"findings column drifted: short@{findings_start(short)} "
+        f"long@{findings_start(long)}\n{short!r}\n{long!r}"
+    )
+    parsed = _parse_seat_row(long)
     assert parsed["seat"] == sid
     assert parsed["findings"] == 1
     assert parsed["runtime"] == "grok"
     # Refuted row uses the same width.
-    verdicts = {(sid, 0): verify.Verdict(
+    rows = [row(sid, [A(type="text_at", path="a.py", line=1, text="x")])]
+    text_r = _screen(rows, {(sid, 0): verify.Verdict(
         verdict="refuted", root="/r", checked_at_rev="abc",
         detail={"reason": "text not on line", "actual": "other"},
-        ms=1)}
-    text_r = _screen(rows, verdicts)
+        ms=1)})
     ref_line = _refuted_rows(text_r)[0]
     assert ref_line.startswith(f"  {sid}")
-    # runtime-adjacent columns still parse when the id is long.
     assert "text_at" in ref_line
