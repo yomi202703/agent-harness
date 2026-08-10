@@ -8,6 +8,7 @@ import pytest
 
 import catalog
 import dispatch
+import plan
 import verify
 import worker
 
@@ -2337,3 +2338,53 @@ def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monke
         back = json.load(fh)
     assert back["note"] == bad
     assert ledger_path.is_file()
+
+
+# --- wave 15 follow-up: the 180k warning must be WIRED, not merely present ---
+
+
+def test_main_warns_on_an_over_budget_brief_before_the_seats_run(
+        tmp_path, monkeypatch, capsys):
+    """dispatch calls plan.warn_prompt_budget, and calls it before run().
+
+    plan.warn_prompt_budget has its own tests. Those tests pass with the call
+    site deleted from dispatch, and the spec (line 447) asks for a warning
+    "dispatch 前に" -- a function nobody calls does not satisfy that. This
+    test holds the wiring: it fails when the call site is removed.
+    """
+    briefs = tmp_path / "briefs.json"
+    dest = tmp_path / "out"
+    over = "x" * ((plan.PROMPT_TOKEN_WARN + 1000) * 4)
+    briefs.write_text(
+        json.dumps([{"seat": "enumerate", "brief": over}]), encoding="utf-8")
+
+    seen = []
+
+    def fake_run(*args, **kwargs):
+        # Recorded so the ordering assertion below is about observed calls,
+        # not about line numbers in dispatch.py.
+        seen.append("run")
+        return [{
+            "seat": "enumerate",
+            "runtime": "grok",
+            "permission": "read",
+            "ok": False,
+            "error": "exit 1: boom",
+            "payload": None,
+            "path": str(dest / "00-enumerate.json"),
+            "written": True,
+        }]
+
+    real_warn = plan.warn_prompt_budget
+
+    def spy_warn(briefs_iter, file=None):
+        seen.append("warn")
+        return real_warn(briefs_iter, file=file)
+
+    monkeypatch.setattr(dispatch.plan, "warn_prompt_budget", spy_warn)
+    monkeypatch.setattr(dispatch, "run", fake_run)
+    dispatch.main(["--briefs", str(briefs), "--dest", str(dest)])
+
+    assert "warn" in seen, "dispatch never called plan.warn_prompt_budget"
+    assert seen.index("warn") < seen.index("run"), "warned after the seats ran"
+    assert str(plan.PROMPT_TOKEN_WARN) in capsys.readouterr().err

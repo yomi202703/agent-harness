@@ -188,7 +188,9 @@ ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化�
 - **木を変更しない。** 実行経路は `command_result` のみで、上記に閉じている。**この保証は
   既定 allow-list（`rg git ls cat`）に対してのみ成立する。** 汎用インタプリタを足した run では
   保証が落ちることを台帳に記録する（§2.3）
-- 判定時の `git rev-parse HEAD`（dirty なら `dirty`）を記録し、判定を再現可能にする
+- 判定時の rev を記録し、判定を再現可能にする。この rev は `git rev-parse HEAD` そのものでは
+  なく `git_rev` の指紋で、dirty なら `dirty:<HEAD>:<hash>` の形を取る（下の tree_moved の項
+  がこの形に依存する）
 - **木が動いたら `refuted` を出さない。** 検証器は席が着地した後に走るので、その間にファイルが
   改名されたり行がずれたりすると、`text_at` の「ファイル無し／行範囲外 → `refuted`」が席の
   落ち度でない事実に唯一の kill を与える。§2.5 が分けようとしている当のものが、この経路で
