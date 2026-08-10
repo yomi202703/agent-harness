@@ -1333,9 +1333,15 @@ def test_screen_refuted_reason_names_match_count_for_symbol_present():
     text = _screen(rows, verdicts)
     body = _refuted_rows(text)
     assert len(body) == 1
-    # Names the number that decided it (0), not merely non-empty.
-    assert "0" in body[0]
-    assert "compute_total" in body[0]
+    # Assert against the reason segment (after the arrow), not the whole row.
+    # The seat id is refuter#0 and the subject is symbol:a.py:compute_total,
+    # so "0" and "compute_total" always appear left of the arrow and never
+    # reach _refuted_reason. A stub that returns "placeholder" must fail here.
+    assert "→" in body[0]
+    reason = body[0].split("→", 1)[1]
+    assert "0" in reason
+    assert "compute_total" in reason
+    assert "matches" in reason
     assert not body[0].rstrip().endswith("→")
 
 
@@ -1350,8 +1356,11 @@ def test_screen_refuted_reason_names_match_count_for_symbol_absent():
     text = _screen(rows, verdicts)
     body = _refuted_rows(text)
     assert len(body) == 1
-    assert "2" in body[0]
-    assert "compute_total" in body[0]
+    assert "→" in body[0]
+    reason = body[0].split("→", 1)[1]
+    assert "2" in reason
+    assert "compute_total" in reason
+    assert "matches" in reason
 
 
 def test_screen_refuted_reason_names_count_for_count_relation():
@@ -1366,8 +1375,12 @@ def test_screen_refuted_reason_names_count_for_count_relation():
     text = _screen(rows, verdicts)
     body = _refuted_rows(text)
     assert len(body) == 1
-    assert "0" in body[0]
-    assert ">" in body[0] or "5" in body[0]
+    assert "→" in body[0]
+    reason = body[0].split("→", 1)[1]
+    # Observed count is 0; relation and value must appear in the reason only.
+    assert "0" in reason
+    assert ">" in reason
+    assert "5" in reason
 
 
 def test_unique_subject_rate_by_type_differs_when_mix_is_skewed():
