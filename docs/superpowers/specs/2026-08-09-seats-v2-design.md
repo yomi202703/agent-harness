@@ -143,19 +143,29 @@ paper-backed なのは「非LLM層は意味的判断ではなく構造的判断�
 よって `held` と `refuted` に割れる。** よって検証器は次の形でしか rg を呼ばない:
 
 ```
-rg --no-config --no-require-git --no-ignore --hidden --no-binary \
-   --glob '!.git/' --fixed-strings [--word-regexp] <COUNT_FLAG> -- <PATTERN> <SCOPE>
+rg --no-config --no-require-git --no-ignore --hidden --text \
+   --glob '!.git/' --fixed-strings --vimgrep [--word-regexp] -- <PATTERN> <SCOPE>
 ```
 
-`<COUNT_FLAG>` は `unit` で決まる: `matches` → `--count-matches`、`matching_lines` →
-`--count`、`matching_files` → `--files-with-matches`。`symbol_present` / `symbol_absent` は
-exit code だけを見るので `--count-matches` を使う。
+起動列は `unit` によらず一つで、3つの数はすべて `--vimgrep` の出力から導出する。rg は
+マッチ1件につき `path:line:col:text` を1行出すので、`matches` は行数、`matching_lines` は
+相異なる `path:line` の数、`matching_files` は相異なる `path` の数である。
+`symbol_present` / `symbol_absent` は exit code だけを見るので同じ起動列で足りる。
 
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
 掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
 
-（`--no-binary` は既定の挙動を明示するもので、`--binary=false` は rg が受け付けない ──
-ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化する。）
+（`--no-config` は `RIPGREP_CONFIG_PATH` を無効化する。`--binary=false` は rg が受け付けない
+── ripgrep 15.2.0 で実測。）
+
+当初この節は `--no-binary` と `unit` ごとの `<COUNT_FLAG>`（`--count-matches` /
+`--count` / `--files-with-matches`）を固定していた。2つの理由で改めた
+（d-ah-20260810-004）。第一に、数だけを出す起動列では下の `path:line` 要求を満たせない。
+両方を1回の rg で満たせる出力形式は `--vimgrep` である。第二に `--no-binary` の下では、
+同じ木の同じ binary ファイルが、scope をファイル名で綴れば検索され、親ディレクトリで綴れば
+traversal で飛ばされる。真の `symbol_present` が綴りだけで `refuted` になる ── この製品が
+持つ唯一の kill が、席の落ち度でない事実に落ちる。`--text` は両方の綴りを一致させ、binary の
+内容についての主張に正しく答える。
 
 判定は `match_count` と最大3件の `path:line` を必ず verdict に残す（`held` でも `refuted` でも）。
 
