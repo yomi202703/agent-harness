@@ -345,12 +345,52 @@ def rg_argv(pattern, scope, word, unit=None):
     return argv
 
 
+def _remove_rooted_prefix(text, prefix):
+    """Remove path-boundary occurrences of prefix from text.
+
+    A match is a path boundary only when the character after the prefix is a
+    separator or the end of the string. A longer path that merely starts with
+    the prefix (root ``/tmp/foo`` vs ``/tmp/foo2`` or ``/tmp/foobar``) is left
+    alone so a sibling absolute path is not mangled into a false relative.
+    When the next character is a separator it is dropped with the prefix, so
+    ``/tmp/foo/x`` becomes ``x`` — same as the old replace(prefix+sep).
+    """
+    if not prefix:
+        return text
+    parts = []
+    i = 0
+    plen = len(prefix)
+    sep = os.sep
+    seplen = len(sep)
+    while i < len(text):
+        j = text.find(prefix, i)
+        if j < 0:
+            parts.append(text[i:])
+            break
+        parts.append(text[i:j])
+        end = j + plen
+        if end == len(text):
+            # Bare prefix at end of string — drop it.
+            i = end
+        elif text.startswith(sep, end):
+            # prefix + separator — drop both (path under root).
+            i = end + seplen
+        else:
+            # Prefix is only a string prefix of a longer path component.
+            parts.append(prefix)
+            i = end
+    return "".join(parts)
+
+
 def _scrub_root_from_text(text, root):
     """Remove verification-root absolute prefixes from a free-text message.
 
     Hits already go through _rel_path; search_error's detail["error"] carries
     rg's stderr, which names the file with an absolute path. Same rule: the
     ledger is read elsewhere and the operator layout is not a finding.
+
+    Only path-boundary matches are removed: a root that is a strict string
+    prefix of a sibling path is left intact.
     """
     if not text or not root:
         return text
@@ -371,8 +411,7 @@ def _scrub_root_from_text(text, root):
         ordered.append(prefix)
     scrubbed = text
     for prefix in ordered:
-        scrubbed = scrubbed.replace(prefix + os.sep, "")
-        scrubbed = scrubbed.replace(prefix, "")
+        scrubbed = _remove_rooted_prefix(scrubbed, prefix)
     return scrubbed
 
 

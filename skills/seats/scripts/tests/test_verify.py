@@ -2834,11 +2834,16 @@ def test_utf16_bom_file_literal_symbol_present_holds(tmp_path):
         assert cr.detail["hits"] == [f"{name}:1"]
 
 
-def test_plain_and_utf8_bom_still_hold_with_encoding_none(tmp_path):
-    """Plain ASCII and a real UTF-8 BOM file still hold under --encoding=none.
+def test_plain_ascii_and_utf8_bom_files_are_a_non_regression(tmp_path):
+    """Plain ASCII and UTF-8 BOM files still match under symbol_present.
 
-    UTF-8 BOM is also sniffed under auto; with none the match stays at the
-    raw bytes (column 4 in rg's report) but symbol_present still holds.
+    Non-regression for ordinary files: plain ASCII and a real UTF-8 BOM file
+    hold under every encoding setting, so this test does not pin
+    --encoding=none. The pin is held by test_rg_argv_is_the_pinned_invocation
+    (argv shape), test_utf16_bom_file_literal_symbol_present_holds (UTF-16
+    BOM holds only with none), and
+    test_utf16_bom_word_match_against_invalid_byte_is_a_known_limit (word
+    residual under the production argv).
     """
     _write_bytes(tmp_path, "plain.bin", b"NEEDLE\n")
     _write_bytes(tmp_path, "utf8bom.bin", b"\xef\xbb\xbfNEEDLE\n")
@@ -2853,15 +2858,19 @@ def test_plain_and_utf8_bom_still_hold_with_encoding_none(tmp_path):
 
 
 def test_utf16_bom_word_match_against_invalid_byte_is_a_known_limit(tmp_path):
-    """BOM byte immediately before NEEDLE defeats --word-regexp (known limit).
+    """Invalid or incomplete UTF-8 adjacent on either side defeats --word-regexp.
 
-    --encoding=none fixes the auto-transcode false refute for match:literal.
-    With match:word (the symbol_present default), a needle sitting immediately
-    against an invalid UTF-8 byte has no word boundary and stays unfound.
-    sp.bin (space between BOM and needle) holds under word. Not fixed here;
-    record the residual the way newline-in-filename is recorded.
+    Measured residual under the production argv (ripgrep 15.2.0, --word-regexp):
+    an invalid byte or incomplete multi-byte sequence immediately before OR
+    after the needle yields rc=1; a space / NBSP / ZWSP separator holds.
+    The UTF-16 BOM case is one instance (BOM bytes are invalid UTF-8 before
+    the needle). Not "a BOM byte before" alone — that wording was narrower
+    than the measured shape. Not fixed here; record the residual the way
+    newline-in-filename is recorded. --encoding=none still fixes the
+    auto-transcode false refute for match:literal on the same files.
     """
     _write_bytes(tmp_path, "le.bin", b"\xff\xfeNEEDLE\n")
+    _write_bytes(tmp_path, "after.bin", b"NEEDLE\xff\n")
     _write_bytes(tmp_path, "sp.bin", b"\xff\xfe NEEDLE \n")
     # Default match is word (--word-regexp).
     le = verify.verify_one(
@@ -2875,6 +2884,13 @@ def test_utf16_bom_word_match_against_invalid_byte_is_a_known_limit(tmp_path):
           match="word"),
         str(tmp_path))
     assert le_word.verdict == "refuted"
+    # Invalid byte AFTER the needle is the same residual (either side).
+    after = verify.verify_one(
+        a(type="symbol_present", scope="after.bin", symbol="NEEDLE",
+          match="word"),
+        str(tmp_path))
+    assert after.verdict == "refuted", (after.verdict, after.detail)
+    assert after.detail["match_count"] == 0
     # Ordinary separator before the needle restores the word boundary.
     sp = verify.verify_one(
         a(type="symbol_present", scope="sp.bin", symbol="NEEDLE",
@@ -2931,3 +2947,77 @@ def test_search_error_detail_does_not_carry_absolute_root(tmp_path):
         part.startswith("/") and "bad.txt" in part
         for part in err.replace(":", " ").split()
     ), err
+
+
+def test_command_result_preserves_bare_cr_and_normalises_only_crlf(tmp_path):
+    """Live cat: bare CR survives; only CRLF is normalised to LF.
+
+    Four-row capture contract for command_result (bytes capture, UTF-8
+    decode with errors=replace, explicit .replace("\\r\\n", "\\n")):
+
+      file bytes              expect_contains     verdict
+      b"hello\\rworld\\n"      "hello\\rworld"      held
+      b"hello\\rworld\\n"      "hello\\nworld"      refuted
+      b"hello\\r\\nworld\\n"    "hello\\nworld"      held
+      b"hello\\r\\nworld\\n"    "hello\\r\\nworld"    refuted
+
+    Mutation that restores text=True (universal newlines) inverts the bare-CR
+    rows and leaves the rest of the suite green. Mutation that drops only
+    .replace("\\r\\n", "\\n") while keeping bytes capture inverts the CRLF
+    rows. Both must fail this test.
+
+    Passes only under the production capture: bytes + decode(errors=replace)
+    + explicit CRLF→LF. Fails under text=True capture and under bytes capture
+    without the .replace.
+    """
+    bare = tmp_path / "bare_cr.txt"
+    bare.write_bytes(b"hello\rworld\n")
+    crlf = tmp_path / "crlf.txt"
+    crlf.write_bytes(b"hello\r\nworld\n")
+    root = str(tmp_path)
+
+    def cat(name, expect):
+        return verify.verify_one(
+            a(type="command_result", argv=["cat", name], expect_exit=0,
+              expect_stream="stdout", expect_contains=expect),
+            root, seat_id="execute")
+
+    held_bare = cat("bare_cr.txt", "hello\rworld")
+    assert held_bare.verdict == "held", (held_bare.verdict, held_bare.detail)
+    refuted_bare = cat("bare_cr.txt", "hello\nworld")
+    assert refuted_bare.verdict == "refuted", (
+        refuted_bare.verdict, refuted_bare.detail)
+
+    held_crlf = cat("crlf.txt", "hello\nworld")
+    assert held_crlf.verdict == "held", (held_crlf.verdict, held_crlf.detail)
+    refuted_crlf = cat("crlf.txt", "hello\r\nworld")
+    assert refuted_crlf.verdict == "refuted", (
+        refuted_crlf.verdict, refuted_crlf.detail)
+
+
+def test_scrub_root_leaves_sibling_paths_that_start_with_root():
+    """Root scrub must not mangle a path that merely starts with the root.
+
+    ``/tmp/foo`` is a prefix of ``/tmp/foo2`` and ``/tmp/foobar``. A bare
+    replace(prefix, \"\") turns those into relative-looking fragments that
+    are not paths under root. Only a path-boundary match (prefix followed by
+    separator or end of string) is removed; the real under-root case still
+    scrubs to a relative name.
+    """
+    root = "/tmp/foo"
+    # Collisions: sibling absolute paths that share a string prefix.
+    assert verify._scrub_root_from_text(
+        "rg: /tmp/foo2/x: Permission denied", root) == (
+        "rg: /tmp/foo2/x: Permission denied")
+    assert verify._scrub_root_from_text(
+        "rg: /tmp/foobar: err", root) == "rg: /tmp/foobar: err"
+    # Real case the function exists for: path under root becomes relative.
+    assert verify._scrub_root_from_text(
+        "rg: /tmp/foo/x: Permission denied", root) == (
+        "rg: x: Permission denied")
+    # Exact root at end of the message is still scrubbed.
+    assert verify._scrub_root_from_text("at /tmp/foo", root) == "at "
+    # Trailing-slash spelling of a path under root.
+    assert verify._scrub_root_from_text(
+        "rg: /tmp/foo/: Permission denied", root) == (
+        "rg: : Permission denied")
