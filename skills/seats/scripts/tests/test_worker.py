@@ -178,7 +178,9 @@ def test_w7_build_command_pins_boundary():
                         model="grok-4.5", effort="high", max_turns=7)
     assert cmd[cmd.index("-m") + 1] == "grok-4.5"
     assert cmd[cmd.index("--effort") + 1] == "high"
-    assert cmd[cmd.index("--permission-mode") + 1] == "auto"
+    # No permission-mode flag: under auto the CLI cancels shell commands while
+    # still exiting 0, and no --allow form lifts it (grok-manual.md §4.2).
+    assert "--permission-mode" not in cmd
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
 
 

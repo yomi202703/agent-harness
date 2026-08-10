@@ -128,6 +128,15 @@ def _schema_json(schema):
 
 
 def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25):
+    # No --permission-mode flag. Under auto the CLI cancels shell commands
+    # while still exiting 0; under acceptEdits it cancels file creation the
+    # same way, and dontAsk reproduces on 1.0.0 in a trusted cwd with no
+    # --allow form able to lift it. A cancelled turn can return a fluent
+    # sentence describing work it never did, so the flag costs the caller the
+    # side effect and the evidence at once (d-ah-20260731-015,
+    # harness/global/reference/grok-manual.md §4.2). A headless run that must
+    # not stall on approval takes --always-approve, which is a different
+    # subsystem, paired with a bound --tools.
     # Schema shape first: malformed required would skip or crash the floor.
     schema_json = _schema_json(schema)
     return [
@@ -135,7 +144,6 @@ def build_command(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=2
         "-m", model,
         "--effort", effort,
         "--max-turns", str(max_turns),
-        "--permission-mode", "auto",
         "--json-schema", schema_json,
     ]
 
@@ -156,7 +164,6 @@ def build_resume_command(session_id, schema, label, model=MODEL, effort=EFFORT,
         "-m", model,
         "--effort", effort,
         "--max-turns", str(max_turns),
-        "--permission-mode", "auto",
         "--json-schema", schema_json,
     ]
 

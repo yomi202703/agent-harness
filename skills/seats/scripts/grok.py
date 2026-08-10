@@ -63,20 +63,31 @@ MODEL = "grok-4.5"
 EFFORT = "high"
 TIMEOUT = 900
 
-# Abstract catalogue tokens -> grok CLI tool names. This is an allow list,
-# never a deny list: spawn_subagent is a real grok tool and never appears
-# here, which is what enforces depth 0 (a seat must not open seats).
-# Measured: grok --tools binds by exact name and does not validate; an
-# unknown name is accepted silently and grants that tool nothing. The binding
-# is tight but not airtight: search_tool and use_tool appear to remain present
-# even when not named, and this session did not measure what they can reach.
+# Abstract catalogue tokens -> grok --tools filter names. This is an allow
+# list, never a deny list: spawn_subagent is a real grok tool and never
+# appears here.
+#
+# The values are filter names, which are not the names the tools report as at
+# runtime. The shell binds as run_terminal_cmd and reports as
+# run_terminal_command; web_fetch reports as open_page. Handing --tools a
+# display name does not bind that tool and does not narrow the worker: one
+# unrecognised token silently voids the entire allow-list, on exit 0 with
+# empty stderr, and the worker runs with 22 default tools including write and
+# the shell. It fails toward more permission, not less.
+#
+# So the omission of spawn_subagent here enforces depth 0 only while the list
+# actually binds. The route that holds unconditionally is
+# --disallowed-tools Agent. Canary a binding by count, never by asking the
+# worker what it has: bound is len(tokens) + 2 (search_tool and use_tool are
+# always resident), 22 is voided, 32 means no --tools reached the CLI.
+# Measured in harness/global/reference/grok-manual.md §4.3.
 _GROK_TOOL_MAP = {
     "read": ("read_file",),
     "grep": ("grep",),
     "list": ("list_dir",),
-    "shell": ("run_terminal_command",),
+    "shell": ("run_terminal_cmd",),
     "edit": ("search_replace",),
-    "web": ("web_search", "open_page"),
+    "web": ("web_search", "web_fetch"),
 }
 
 
