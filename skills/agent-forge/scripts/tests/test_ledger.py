@@ -46,8 +46,23 @@ def test_append_adds_one_row_and_keeps_the_others(tmp_path):
     assert [b.artifact for b in ledger.read(path)] == ["first", "second"]
 
 
-def test_read_returns_an_empty_list_for_a_missing_file(tmp_path):
-    assert ledger.read(tmp_path / "nothing.md") == []
+def test_read_raises_for_a_missing_file(tmp_path):
+    with pytest.raises(FileNotFoundError, match="no ledger here"):
+        ledger.read(tmp_path / "nothing.md")
+
+
+def test_a_missing_ledger_does_not_read_as_an_empty_one(tmp_path):
+    """The distinction the raise exists for, stated as the two answers.
+
+    An empty ledger says the dictionary has no evidence yet. A missing one says
+    the question was never asked. Before this, both printed `0 build(s)` and
+    exited 0.
+    """
+    present = tmp_path / "builds.md"
+    present.write_text(HEADER)
+    assert ledger.read(present) == []
+    with pytest.raises(FileNotFoundError):
+        ledger.read(tmp_path / "absent.md")
 
 
 def test_read_parses_dict_used_as_an_integer(tmp_path):
@@ -541,3 +556,21 @@ def test_cli_falsified_exits_two_when_the_ledger_cannot_be_read(tmp_path, capsys
     path.write_text("| not | a | ledger |\n", encoding="utf-8")
     assert ledger.main(["falsified", str(path)]) == 2
     assert capsys.readouterr().err.strip() != ""
+
+
+def test_cli_falsified_exits_two_when_there_is_no_ledger_at_the_path(tmp_path, capsys):
+    """The wrong working directory, which is how this was found.
+
+    Exit 0 with `0 build(s)` is the answer a real empty ledger gives, so the
+    run that never found one has to be told apart by its exit code.
+    """
+    assert ledger.main(["falsified", str(tmp_path / "absent.md")]) == 2
+    captured = capsys.readouterr()
+    assert "no ledger here" in captured.err
+    assert "build(s)" not in captured.out
+
+
+def test_cli_read_exits_two_when_there_is_no_ledger_at_the_path(tmp_path, capsys):
+    """`read` shares the failure, so it shares the exit code."""
+    assert ledger.main(["read", str(tmp_path / "absent.md")]) == 2
+    assert capsys.readouterr().out == ""
