@@ -1,7 +1,7 @@
 # Active
 
-- P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-001).
-- P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-001).
+- P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-007).
+- P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-007).
 - P1: Give `count_relation`'s `pattern` a name that says it is a fixed string, or a mode that says which it is; `rg_argv` passes `--fixed-strings` unconditionally while `match: "literal"` toggles only `--word-regexp`, so a seat's regex is read as a literal and its true count comes back `refuted` — 17 of 22 in the first real panel (d-ah-20260812-002).
 - P1: Fill `malformed:missing_field_for_type`'s empty `detail` with the field wanted and the type that wanted it (`skills/seats/scripts/verify.py`, `_scope_ok`); 50 of 53 malformed rows in the first real panel were `path` sent where `scope` is required, and the refusal names neither (d-ah-20260812-002).
 - P1: Make `text_at` refuse a `text` containing a newline as `malformed` rather than `refuted`; the match unit is one line and `line_end` widens the range searched, so a multi-line quote can never hold — 60 of 61 refutations in the first real panel, of which 59 held on their own first line (d-ah-20260812-002).

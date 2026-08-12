@@ -10,7 +10,7 @@ works.
 The gate is exercised as a subprocess, the way the harness runs it, so the
 contract under test is the real one: exit 2 refuses, exit 0 stays out of the way.
 
-Salvaged from rika-chan-adk (d-ah-20260809-001) with the cases that covered the
+Salvaged from rika-chan-adk (d-ah-20260809-007) with the cases that covered the
 retired `sandbox.py` dropped; the gate itself is stdlib-only and stands alone.
 """
 

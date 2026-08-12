@@ -1,7 +1,7 @@
 """PreToolUse gate for a harness driven by another harness. Fails closed.
 
 **No launcher in this repository supplies it yet.** It arrived from rika-chan-adk
-when that repo was retired (d-ah-20260809-001), because the confinement it encodes
+when that repo was retired (d-ah-20260809-007), because the confinement it encodes
 is reusable and the runner around it was not. `tests/test_scope_guard.py` keeps it
 honest; wiring it to a caller is a separate job.
 

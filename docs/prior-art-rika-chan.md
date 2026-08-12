@@ -1,6 +1,6 @@
 # Prior art — rika-chan
 
-Salvaged from rika-chan-adk when that repo was retired (d-ah-20260809-001). It was
+Salvaged from rika-chan-adk when that repo was retired (d-ah-20260809-007). It was
 written there and says "this repo" throughout, meaning rika-chan-adk: the sections on
 `herdr_backend.py` and on confinement describe a runner that no longer exists, and are
 kept because the survey of *other people's* work is what has value. The one piece of
