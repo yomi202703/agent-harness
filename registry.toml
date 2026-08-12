@@ -63,3 +63,7 @@ targets = ["claude", "codex"]
 [skills.leak-check]
 source = "skills/leak-check"
 targets = ["claude", "codex"]
+
+[skills.grill]
+source = "skills/grill"
+targets = ["claude", "codex"]
