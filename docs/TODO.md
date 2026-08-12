@@ -43,7 +43,6 @@
 
 # Deferred
 
-- P2: Decide whether `seats-v2` lands on `main`, and whether `seats-v2-impl` and its worktree at `~/harness/agent-harness-seats-v2` are deleted; the worktree is harness-owned rather than under `.worktrees/`, so the finishing-a-development-branch rule leaves it in place [owner decides].
 - P2: Promote `harness/design-guard/visual_guard.py` from warning to blocking, or record that it stays a warning, with the promoter not being whoever tuned it (d-ah-20260802-005) [a week of runs where the guard fired on files its author did not write].
 - P2: Decide whether the two surviving `redact()` implementations take an email pattern (d-ah-20260806-015) [owner decides redact, tag-and-keep, or leave to the model].
 - P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].
