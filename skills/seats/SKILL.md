@@ -181,6 +181,32 @@ Every seat returns the same shape, and the launcher enforces it:
 non-empty strings and `confidence` an integer 1..5, or the seat is a hole. An
 assertion that is wrong for its own type is not a hole -- it is one
 `malformed` row in the ledger. `looked_at` is optional.
+
+The five types and the fields each one requires. Put this in the common part
+verbatim: a brief that paraphrases it is how a panel spends its findings on
+the vocabulary instead of on the question.
+
+| type | required | optional |
+|---|---|---|
+| `text_at` | `path`, `line`, `text` | `line_end` |
+| `symbol_present` / `symbol_absent` | `scope`, `symbol` (3 chars or more) | `match` |
+| `count_relation` | `scope`, `pattern`, `relation` (`==` `!=` `<` `<=` `>` `>=`), `value` | `unit` (`matching_lines` default, or `matches`, `matching_files`), `match` |
+| `command_result` | `argv`, and `expect_exit` and/or `expect_contains` | `expect_stream` |
+
+Three of these are worth saying out loud, because each one used to come back
+as a verdict about the seat rather than about the assertion:
+
+- `text_at` takes `path`. The other file-scoped types take `scope`, and it is
+  required, not optional.
+- `text_at` matches its text inside ONE line. `line_end` widens the range
+  searched, not the unit matched, so a quote spanning lines is refused as
+  `malformed:text_multiline`. Quote one line.
+- `pattern` and `symbol` are fixed strings -- every search runs
+  `--fixed-strings`, and `match` only decides whether the string is bounded
+  as a word (`word`, the default) or matched anywhere (`substring`). A
+  pattern that looks like a regex and carries no `match` is refused as
+  `malformed:pattern_looks_like_regex` rather than counted literally. Say
+  `match` when you do mean the backslashes.
 `{"findings": []}` is a complete, valid answer. Say all of that in the common
 part, and say what counts as evidence for this question: without that, seats
 put their reasoning in the significance field and the ranking step has nothing

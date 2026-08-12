@@ -209,6 +209,20 @@ def _verify_text_at(assertion, root):
         return "malformed:missing_field_for_type", {}
     if _nonspace_len(text) < TEXT_MIN_NONSPACE:
         return "malformed:text_too_short", {"nonspace": _nonspace_len(text)}
+    # The needle is matched inside ONE line below, and line_end widens the
+    # range searched rather than the unit matched, so a text spanning lines
+    # cannot hold at any line in any range. Refusing it here keeps `refuted`
+    # meaning the seat said something false: measured, 60 of 61 refutations
+    # in the 2026-08-10 panel were this shape and 59 of them held when
+    # retried with their own first line (d-ah-20260812-002). rstrip first,
+    # because a trailing newline is stripped off the needle anyway and has
+    # always been a single-line quote.
+    if "\n" in text.rstrip():
+        first = text.split("\n", 1)[0].strip()
+        return "malformed:text_multiline", {
+            "lines": text.rstrip().count("\n") + 1,
+            "first_line": first[:200],
+        }
     start = assertion["line"]
     # Absent or null line_end falls back to start. A present 0 (or False)
     # must not: `or start` would collapse them and silently verify one line.
@@ -284,6 +298,38 @@ RELATIONS = {
 # total and the path:line evidence the verdict carries (spec §2.2).
 COUNT_UNITS = frozenset({"matches", "matching_lines", "matching_files"})
 DEFAULT_UNIT = "matching_lines"
+
+# How the seat's string meets the file. Every search this module runs is
+# --fixed-strings (rg_argv), so BOTH modes are literal and the only thing
+# `match` decides is whether --word-regexp bounds it. The old vocabulary had
+# one value, "literal", which read as if the default were something else --
+# a field named `pattern` beside a field named `match: "literal"` says regex
+# to anyone who has not read rg_argv. "substring" is the same mode named for
+# what it does; "literal" stays accepted so records already written keep
+# their meaning. An unknown value is refused rather than silently meaning
+# word: `match: "regex"` used to read as the opposite of what it says
+# (d-ah-20260812-002).
+MATCH_MODES = {"word": True, "substring": False, "literal": False}
+DEFAULT_MATCH = "word"
+
+# A pattern that is shaped like a regular expression and was sent without a
+# stated mode. It is searched as a literal, so it silently means something
+# other than what it says, in both directions: a true count comes back
+# `refuted` (17 of 22 checked in the 2026-08-10 panel), and a `== 0` claim
+# comes back `held` no matter what the file contains (3 of that panel's 91
+# held rows). Two signals, both measured against that panel's corpus at 0
+# false positives on the patterns that held: backslash escapes of regex
+# metacharacters and the class shorthands, and a leading ^ or trailing $.
+# Neither is a sequence somebody searching for a verbatim string usually
+# writes. A seat that does mean them, searching source that itself contains
+# regexes, says so with `match`, and then this never fires.
+_REGEX_ESCAPE = re.compile(r"\\[.()\[\]|+*?$^{}bdswBDSW]")
+_REGEX_ANCHOR = re.compile(r"\A\^|\$\Z")
+
+
+def _looks_like_regex(pattern):
+    return bool(_REGEX_ESCAPE.search(pattern)) or bool(
+        _REGEX_ANCHOR.search(pattern))
 
 # --vimgrep --null records are `path<NUL>line:column:text`. Path is
 # terminated by a NUL byte (impossible in a POSIX path), so colons inside the
@@ -603,7 +649,13 @@ def _scope_ok(assertion, root, key):
     """Resolve a scope/path field, or return the verdict that refuses it."""
     value = assertion.get(key)
     if value is None or not isinstance(value, str) or not value:
-        return None, ("malformed:missing_field_for_type", {})
+        # Name the field and the type. This refusal used to carry an empty
+        # detail, and a seat that sent `path` (which text_at takes) instead
+        # of `scope` got a verdict that named neither what was wanted nor
+        # which type wanted it: 50 of 53 malformed rows in the 2026-08-10
+        # panel (d-ah-20260812-002).
+        return None, ("malformed:missing_field_for_type",
+                      {"field": key, "type": assertion.get("type")})
     target = resolve_in_root(root, value)
     if target is None:
         return None, ("unverifiable:out_of_scope", {key: value})
@@ -639,16 +691,32 @@ def _scope_ok(assertion, root, key):
     return target, None
 
 
+def _match_mode(assertion):
+    """Return (word, refusal). refusal is the verdict that refuses `match`."""
+    mode = assertion.get("match")
+    if mode is None:
+        return MATCH_MODES[DEFAULT_MATCH], None
+    # match may be any JSON value; an unhashable one would crash the lookup,
+    # same idiom as the relation and unit guards.
+    try:
+        word = MATCH_MODES[mode]
+    except (KeyError, TypeError):
+        return None, ("malformed:bad_match", {"match": mode})
+    return word, None
+
+
 def _verify_symbol(assertion, root):
     symbol = assertion.get("symbol")
     if not isinstance(symbol, str) or not symbol:
         return "malformed:missing_field_for_type", {}
     if len(symbol) < SYMBOL_MIN:
         return "malformed:symbol_too_short", {"symbol": symbol}
+    word, refusal = _match_mode(assertion)
+    if refusal is not None:
+        return refusal
     target, refusal = _scope_ok(assertion, root, "scope")
     if refusal is not None:
         return refusal
-    word = assertion.get("match") != "literal"
     code, result, third = _run_rg(symbol, target, word, "matches", root)
     # None is not 0. A search that could not run is not "zero hits"; reading
     # it as absent would hold every symbol_absent whose environment failed.
@@ -691,10 +759,18 @@ def _verify_count_relation(assertion, root):
         known_unit = False
     if not known_unit:
         return "malformed:bad_unit", {"unit": unit}
+    word, refusal = _match_mode(assertion)
+    if refusal is not None:
+        return refusal
+    if assertion.get("match") is None and _looks_like_regex(pattern):
+        return "malformed:pattern_looks_like_regex", {
+            "pattern": pattern[:200],
+            "hint": "every search is --fixed-strings; state match to mean it "
+                    "literally",
+        }
     target, refusal = _scope_ok(assertion, root, "scope")
     if refusal is not None:
         return refusal
-    word = assertion.get("match") != "literal"
     code, result, third = _run_rg(pattern, target, word, unit, root)
     if code is None:
         return f"unverifiable:{result}", third or {}

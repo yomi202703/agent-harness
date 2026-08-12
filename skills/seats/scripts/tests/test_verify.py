@@ -3431,3 +3431,115 @@ def test_error_dict_literals_route_through_error_detail():
         "through _error_detail, or extend the exemption in this test with a "
         "comment saying why there is no root.\n" + "\n".join(offenders)
     )
+
+
+# --- the three assertion-language defects the first real panel found ---------
+# d-ah-20260812-002. Each is an expressiveness limit that used to surface as a
+# verdict about the seat, two of them as `refuted`, which is the only kill the
+# product has. Corpus and before-state:
+# _dev/measure/2026-08-12-seats-first-real-panel/
+
+
+def test_text_at_refuses_a_multi_line_needle(tmp_path):
+    # 60 of 61 refutations in the 2026-08-10 panel were this shape. The match
+    # unit is one line, so a multi-line quote cannot hold at any line, and
+    # `refuted` was saying the seat lied about a location it had right.
+    write(tmp_path, "a.py", "def run(payload):\n    return 0\n")
+    v = verify.verify_one(
+        a(type="text_at", path="a.py", line=1, line_end=2,
+          text="def run(payload):\n    return 0"),
+        str(tmp_path))
+    assert v.verdict == "malformed:text_multiline"
+    assert v.detail["lines"] == 2
+
+
+def test_text_at_still_accepts_a_trailing_newline(tmp_path):
+    # The needle is rstripped before matching, so a trailing newline never
+    # meant a multi-line quote and must keep working.
+    write(tmp_path, "a.py", "MAX_INSPECT = 12\n")
+    v = verify.verify_one(
+        a(type="text_at", path="a.py", line=1, text="MAX_INSPECT = 12\n"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_missing_scope_names_the_field_and_the_type(tmp_path):
+    # The refusal used to carry an empty detail, so 50 of the 53 malformed
+    # rows in the panel named neither what was wanted nor which type wanted it.
+    write(tmp_path, "a.py", "x = 1\n")
+    v = verify.verify_one(
+        a(type="symbol_present", path="a.py", symbol="compute_total"),
+        str(tmp_path))
+    assert v.verdict == "malformed:missing_field_for_type"
+    assert v.detail["field"] == "scope"
+    assert v.detail["type"] == "symbol_present"
+
+
+def test_count_relation_refuses_an_unstated_regex_pattern(tmp_path):
+    # rg_argv passes --fixed-strings unconditionally, so this pattern is a
+    # literal and matches nothing. 17 of the 22 checked refutations in the
+    # panel were true counts killed this way.
+    write(tmp_path, "a.py", "re.compile(r'x')\nre.compile(r'y')\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="a.py", pattern=r"re\.compile\(",
+          relation="==", value=2, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "malformed:pattern_looks_like_regex"
+    assert v.detail["pattern"] == r"re\.compile\("
+
+
+def test_an_anchored_pattern_is_also_regex_shaped(tmp_path):
+    # The second signal. Measured at 0 false positives against the panel's
+    # patterns that held, and it catches 3 of the refutations the escape
+    # signal alone leaves behind.
+    write(tmp_path, "a.py", "import os\nimport sys\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="a.py", pattern="^import ",
+          relation="==", value=2, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "malformed:pattern_looks_like_regex"
+
+
+def test_regex_shaped_pattern_no_longer_holds_vacuously(tmp_path):
+    # The mirror of the kill, and the worse half: a regex pattern with
+    # `== 0` finds nothing as a literal and holds whatever the file says.
+    # Three of the panel's 91 held rows were this.
+    write(tmp_path, "a.py", "def run(payload):\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="a.py", pattern=r"\bdef\s+run",
+          relation="==", value=0, unit="matching_lines"),
+        str(tmp_path))
+    assert v.verdict == "malformed:pattern_looks_like_regex"
+
+
+def test_an_explicit_match_mode_still_takes_a_regex_shaped_literal(tmp_path):
+    # A seat searching source that itself contains regexes means the
+    # backslashes. Stating the mode is how it says so; the refusal is only
+    # for the unstated default.
+    write(tmp_path, "a.py", "p = r'\\bdef\\s+run'\n")
+    v = verify.verify_one(
+        a(type="count_relation", scope="a.py", pattern=r"\bdef\s+run",
+          relation="==", value=1, unit="matching_lines", match="substring"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_substring_is_a_synonym_for_the_old_literal_mode(tmp_path):
+    write(tmp_path, "a.py", "compute_total_v2()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total",
+          match="substring"),
+        str(tmp_path))
+    assert v.verdict == "held"
+
+
+def test_an_unknown_match_mode_is_malformed(tmp_path):
+    # It used to mean word-boundary silently, so `match: "regex"` read as the
+    # opposite of what a seat writing it would mean.
+    write(tmp_path, "a.py", "compute_total()\n")
+    v = verify.verify_one(
+        a(type="symbol_present", scope="a.py", symbol="compute_total",
+          match="regex"),
+        str(tmp_path))
+    assert v.verdict == "malformed:bad_match"
+    assert v.detail["match"] == "regex"
