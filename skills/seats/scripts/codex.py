@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Launch one codex worker and return its schema-constrained payload.
 
-Written on 2026-08-06 because grok is suspended (d-ah-20260805-014) and the
-catalogue pins fifteen of sixteen seats to it. The standing rule while the
-suspension holds is that a harness asset pinning grok is not obeyed: the brief
-is rerun on codex and the result is marked a fallback run. This module is what
-makes that possible without editing every seat's runtime line.
+Written on 2026-08-06 during the grok suspension (d-ah-20260805-014, ended by
+d-ah-20260810-001), because the catalogue pins fifteen of sixteen seats to a
+runtime that was then unreachable. The rule it serves outlives that outage: a
+harness asset pinning an unreachable runtime is not edited, the brief is rerun
+elsewhere, and the result is marked a fallback run. This module is what makes
+that possible without editing every seat's runtime line.
 
 Two honest limits, both of which make a codex seat differ from a grok or opus
 seat and neither of which is hidden from the caller:
@@ -55,7 +56,7 @@ import tempfile
 # worker.py, this skill's shared launcher, and are never re-copied. The lesson
 # inside _validate_schema (a schema that demands nothing disables the payload
 # floor) must not be able to drift between three launchers.
-from worker import WorkerResult, _validate_schema
+from worker import WorkerResult, _validate_schema, _usage_from_envelope, _add_tokens
 
 TIMEOUT = 900
 SANDBOX_READONLY = "read-only"
@@ -75,6 +76,7 @@ EFFORT = "high"
 # CLI adds event types and a launcher that failed on one would break on upgrade.
 EVENT_THREAD = "thread.started"
 EVENT_TURN_FAILED = "turn.failed"
+EVENT_TURN_COMPLETED = "turn.completed"
 
 
 def strict_schema(schema):
@@ -220,7 +222,8 @@ def parse_events(stdout):
     """
     thread_id = None
     failure = None
-    for line in (stdout or "").splitlines():
+    # LF only: a \x85 / U+2028 inside a JSON string must not split one event.
+    for line in (stdout or "").split("\n"):
         line = line.strip()
         if not line:
             continue
@@ -241,6 +244,36 @@ def parse_events(stdout):
                 err = err.get("message") or json.dumps(err)
             failure = str(err) if err else "turn.failed"
     return thread_id, failure
+
+
+def usage_from_events(stdout):
+    """Sum usage across every turn.completed line, or None if none carried it.
+
+    Only a single-turn run has been measured (reference/codex-json.md). That
+    probe shows turn.completed.usage reports tokens and nothing else; it does
+    not say whether a multi-turn run emits one turn.completed per turn, nor
+    whether that usage is per-turn or cumulative. Per-turn versus cumulative is
+    therefore unmeasured. Summing is chosen because it cannot understate, and
+    understating is the direction that would make the ledger claim a request
+    stayed under a threshold it crossed. If usage were cumulative, summing
+    would double-count — accepted here as the safer bias until measured.
+    """
+    total = None
+    # LF only: same hazard as parse_events — do not use str.splitlines().
+    for line in (stdout or "").split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            event = json.loads(line)
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") != EVENT_TURN_COMPLETED:
+            continue
+        total = _add_tokens(total, _usage_from_envelope(event))
+    return total
 
 
 def _missing_required(payload, schema):
@@ -290,13 +323,16 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
 
     thread_id, failure = parse_events(stdout)
+    tokens = usage_from_events(stdout)
     if code != 0:
         detail = failure or (stderr or "").strip()[:400]
         return WorkerResult(False, None, f"exit {code}: {detail}", label,
-                            invocations=1, session_id=thread_id)
+                            invocations=1, session_id=thread_id,
+                            tokens=tokens)
     if failure:
         return WorkerResult(False, None, f"turn.failed: {failure}", label,
-                            invocations=1, session_id=thread_id)
+                            invocations=1, session_id=thread_id,
+                            tokens=tokens)
     try:
         with open(last_path, encoding="utf-8") as handle:
             raw = handle.read()
@@ -304,6 +340,7 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, f"no last message written: {exc}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     try:
         payload = json.loads(raw)
@@ -311,12 +348,15 @@ def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, f"payload is not JSON: {raw.strip()[:400]}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             invocations=1, session_id=thread_id,
+            tokens=tokens,
         )
     return WorkerResult(True, payload, None, label, cost_usd=None,
-                        invocations=1, session_id=thread_id)
+                        invocations=1, session_id=thread_id,
+                        tokens=tokens)

@@ -23,8 +23,8 @@ opus. A panel drawn from one provider buys breadth and not independence, and the
 seat whose job is to kill the other seats' claims is where that distinction
 costs the most.
 
-While grok is suspended (d-ah-20260805-014) that catalogue is not runnable as
-written, so every grok seat moves to codex for the run:
+When a runtime is unreachable ── an exhausted balance, an outage ── the
+catalogue is not edited. Every seat pinned to it moves for that run only:
 
 ```bash
 python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
@@ -39,6 +39,11 @@ one thing the rows are read for. It costs one thing and the cost is stated:
 seat is over-granted relative to its catalogue entry. Depth 0 survives intact,
 because `codex exec` has no subagent primitive at all. Report a substituted run
 as a fallback run.
+
+grok was suspended fleet-wide from 2026-08-05 on an exhausted Build balance
+(d-ah-20260805-014) and restored on 2026-08-10 (d-ah-20260810-001). The
+catalogue was never retrofitted, which is why restoration was dropping a flag
+rather than a fifteen-line revert.
 
 A codex seat launches at `gpt-5.6-sol` effort `high`, pinned in `codex.py` the
 way grok's model is pinned in `grok.py`, and the launcher refuses to build a
@@ -129,8 +134,21 @@ git worktree add ../seat-implement-1 -b seat/implement-1
 ```
 
 The seat runs inside that directory. `plan.py` refuses a writing seat with no
-`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, and a
-`cwd` on an inspection seat.
+`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, a
+`cwd` on an inspection seat, and a `cwd` that sits inside the tree under
+review (same worktree, a tracked nested path, a path at or under a submodule
+gitlink, a path inside the repository common dir, or a cwd that encloses the
+run root — the nested-worktree case where the seat would write above the tree
+under review). A sibling worktree cut with
+`git worktree add ../seat-implement-1` is accepted; the main tree is refused
+only when it encloses the run root, not merely because it is the main tree.
+The guard exists because a writing seat inside the tree under review moves the
+run root's rev, and every `refuted` becomes `unverifiable:tree_moved`.
+
+If the writing seat's work lives inside a submodule, cut its worktree outside
+the superproject (for example
+`git -C R/smod worktree add ../../seat-smod-1 -b seat/smod-1`), not under the
+gitlink: every cwd at or below a tracked submodule is refused.
 
 Inspection seats stay readonly even in a write run. The refuter especially: a
 seat that can change the thing it is judging is no longer judging it.
@@ -153,16 +171,46 @@ the part you spend time on.
 Every seat returns the same shape, and the launcher enforces it:
 
 ```json
-{"findings": [{"claim": "...", "evidence": "...", "confidence": 3, "kind": "..."}],
+{"findings": [{"assertion": {"type": "text_at", "path": "...", "line": 26,
+                             "text": "..."},
+               "significance": "...", "confidence": 3, "kind": "..."}],
  "looked_at": ["path", "..."]}
 ```
 
-`claim`, `evidence` and `kind` must be non-empty strings and `confidence` an
-integer, or the seat is recorded as a hole. `looked_at` is optional.
+`assertion` is required and may be `null`; `significance` and `kind` must be
+non-empty strings and `confidence` an integer 1..5, or the seat is a hole. An
+assertion that is wrong for its own type is not a hole -- it is one
+`malformed` row in the ledger. `looked_at` is optional.
+
+The five types and the fields each one requires. Put this in the common part
+verbatim: a brief that paraphrases it is how a panel spends its findings on
+the vocabulary instead of on the question.
+
+| type | required | optional |
+|---|---|---|
+| `text_at` | `path`, `line`, `text` | `line_end` |
+| `symbol_present` / `symbol_absent` | `scope`, `symbol` (3 chars or more) | `match` |
+| `count_relation` | `scope`, `pattern`, `relation` (`==` `!=` `<` `<=` `>` `>=`), `value` | `unit` (`matching_lines` default, or `matches`, `matching_files`), `match` |
+| `command_result` | `argv`, and `expect_exit` and/or `expect_contains` | `expect_stream` |
+
+Three of these are worth saying out loud, because each one used to come back
+as a verdict about the seat rather than about the assertion:
+
+- `text_at` takes `path`. The other file-scoped types take `scope`, and it is
+  required, not optional.
+- `text_at` matches its text inside ONE line. `line_end` widens the range
+  searched, not the unit matched, so a quote spanning lines is refused as
+  `malformed:text_multiline`. Quote one line.
+- `pattern` and `symbol` are fixed strings -- every search runs
+  `--fixed-strings`, and `match` only decides whether the string is bounded
+  as a word (`word`, the default) or matched anywhere (`substring`). A
+  pattern that looks like a regex and carries no `match` is refused as
+  `malformed:pattern_looks_like_regex` rather than counted literally. Say
+  `match` when you do mean the backslashes.
 `{"findings": []}` is a complete, valid answer. Say all of that in the common
 part, and say what counts as evidence for this question: without that, seats
-put their reasoning in the evidence field and the ranking step has nothing to
-cut on.
+put their reasoning in the significance field and the ranking step has nothing
+to cut on.
 
 Every seat is withheld two things by default, and you never write them into a
 brief: the other seats' existence and results, and your own hunch about where
@@ -233,18 +281,67 @@ refuses a writing seat without one rather than let it run in the main tree.
 seat as it lands. `SEATS_PARALLEL` (default 6) bounds concurrency. It exits
 non-zero if any seat is a hole, so a run with holes is not green.
 
-Each seat's file carries its `cost_usd` and `session_id` alongside the payload.
-That is what makes a run auditable afterwards: `runtime: opus` on the refuter's
-row is only the catalogue's word, and the session id is the run's.
+Each seat's file carries its `cost_usd`, `session_id`, and `tokens` alongside
+the payload. That is what makes a run auditable afterwards: `runtime: opus` on
+the refuter's row is only the catalogue's word, and the session id is the
+run's.
+
+After every seat has landed, dispatch also writes `ledger.json` into `--dest`
+and prints one fixed screen to stdout: a header (mode, seats landed, holes,
+cost, token cliff), a `refuted` section listing every kill, and a seats table
+with per-seat rates. The screen is arithmetic over the ledger -- no model
+summarises it. Read the `refuted` section first; the rest of the ranking is
+still yours.
+
+### Mode, answer key, baseline
+
+Mode is mechanical on the presence of `--answer-key`. Pass a JSON list of
+assertions the panel should find and the run is **verifiable**: the ledger
+records recall and precision against that key, and the screen prints them.
+Omit the flag and the run is **judgment**: the same verifier still runs, the
+same `refuted` section still prints, but there is no key and the screen
+refuses to invent a precision figure. That refusal is the feature. The key's
+sha256 is frozen into the ledger at dispatch time so it cannot be edited after
+the results are read.
+
+`--cwd` is the verification root: every assertion is judged against that tree,
+and seats with no explicit `cwd` in their briefs entry also launch there. The
+default is `.`, which is why a run started from the right directory can look
+fine until it is started from somewhere else.
+
+`--baseline PATH` runs one extra worker with no withhold and no seat-specific
+brief -- the common part alone -- outside the catalogue and outside plan.py's
+caps. It is not a seat (`seats N/M` ignores it) but its row sits in the same
+table, and its spend enters the cost and cliff lines. `--baseline-runtime`
+picks its runtime (default `grok`). In verifiable mode the screen also prints
+a Wilson CI comparison of panel recall against the baseline
+(`passed` / `failed` / `pending` / `n/a`); in judgment mode that comparison
+is not reported, because there is no key to compare on. `n/a` means the
+baseline was a hole (dead worker), so no comparison is possible.
+
+`--no-sandbox` acknowledges that `command_result` cannot be sandboxed on this
+host. Every `command_result` then verifies as `unverifiable:no_sandbox`
+rather than running unsandboxed.
+
+```bash
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
+  --cwd /path/to/tree \
+  --answer-key key.json \
+  --baseline common.txt --baseline-runtime grok
+```
 
 ## Ranking what comes back
 
 You are the ranker. Nothing downstream does this for you.
 
-- Drop any finding whose evidence field is empty. A claim with no evidence is a
-  guess wearing a seat's name.
-- Show what you dropped, one line each. A silent drop is indistinguishable from
-  a seat that found nothing.
+- The verifier has already run. Read the printed `refuted` section first:
+  those are seats that asserted a decidable fact and were wrong. The full
+  record is in `$DEST/ledger.json` if you need more than the screen.
+- In verifiable mode, read recall and precision next; they are against the
+  key you named, subject match only. In judgment mode those numbers are
+  absent on purpose.
+- `significance` is never verified. A true but trivial assertion carrying an
+  oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.
 - If every seat agrees at high confidence, say so as a suspicion rather than as
   a result. Then answer this before counting the agreement: was disagreement

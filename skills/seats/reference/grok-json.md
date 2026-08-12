@@ -2,6 +2,8 @@
 
 Measured with grok 0.2.112 on mac-main. Re-measure before trusting any of it against a newer grok build.
 
+Two of its constants have already moved on 1.0.0, so read those from `harness/global/reference/grok-manual.md` instead of from here: `stopReason` is now `end_turn` rather than `EndTurn` (manual 4.1), and a multi-object `text` field takes its last object rather than its first (manual 4.3b). The rest of this file has not been re-measured on 1.0.0.
+
 Command:
 
     grok -p 'Return the single word ok as the field named status.' \
@@ -54,7 +56,7 @@ stopReason:
 - The CLI is known to end a turn early without producing structured output; when no payload can be extracted, `run_worker` includes the envelope's `stopReason` in the error string so an early stop is distinguishable from malformed output at a glance.
 - Do not whitelist acceptable stop reasons. The only measured value so far is `EndTurn`; guessing the rest would be a constant with no measurement behind it. Surface whatever the envelope carries.
 
-`worker.extract_payload` parses exactly this shape (prefer `structuredOutput`, else bare object, else first balanced JSON object scan) and falls back to scanning for the first balanced JSON object, so a future CLI change degrades to a parse failure rather than to a silently wrong payload. First beats last: when the model restates the same answer by concatenating copies, the first is the one it committed to.
+`worker.extract_payload` parses exactly this shape (prefer `structuredOutput`, else bare object, else a scan for the last top-level balanced JSON object), so a future CLI change degrades to a parse failure rather than to a silently wrong payload. Last beats first: 0.2.112 restates an answer by concatenating identical copies, where either copy is the answer, while 1.0.0 can emit a `pending` placeholder before the real one. Only the last object is right on both (manual 4.3b).
 
 ## Second measurement: cancelled acquisition worker (2026-07-26)
 

@@ -1,4 +1,4 @@
-"""The codex launcher, added while grok is suspended (d-ah-20260805-014).
+"""The codex launcher, added during the grok suspension (d-ah-20260805-014).
 
 codex differs from the other two runtimes in two ways that these tests pin,
 because both are places a reader could be misled: the payload arrives in a
@@ -313,3 +313,65 @@ def test_the_pin_survives_the_whole_run_path():
     assert res.ok
     assert seen["cmd"][seen["cmd"].index("-m") + 1] == "gpt-5.6-sol"
     assert "model_reasoning_effort=high" in seen["cmd"]
+
+
+def test_codex_worker_sums_usage_across_turn_completed_events(tmp_path):
+    # codex emits one turn.completed per turn; the launcher must sum them,
+    # because a multi-turn seat that reported only its last turn would
+    # understate its own input. reference/codex-json.md carries the shape.
+    stream = "\n".join([
+        json.dumps({"type": "thread.started", "thread_id": "t1"}),
+        json.dumps({"type": "turn.completed",
+                    "usage": {"input_tokens": 100, "cached_input_tokens": 10,
+                              "output_tokens": 5}}),
+        json.dumps({"type": "turn.completed",
+                    "usage": {"input_tokens": 200, "cached_input_tokens": 20,
+                              "output_tokens": 6}}),
+    ])
+    assert codex.usage_from_events(stream) == {
+        "input_tokens": 300, "cached_input_tokens": 30, "output_tokens": 11,
+    }
+
+
+def test_codex_usage_from_events_absent_is_none():
+    stream = json.dumps({"type": "thread.started", "thread_id": "t1"})
+    assert codex.usage_from_events(stream) is None
+
+
+def test_run_codex_worker_returns_tokens_on_success():
+    """run_codex_worker itself must set WorkerResult.tokens, not only usage_from_events."""
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "turn.started"},
+        {"type": "turn.completed",
+         "usage": {"input_tokens": 19354, "cached_input_tokens": 0,
+                   "output_tokens": 15}},
+    )
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert res.ok
+    assert res.tokens == {
+        "input_tokens": 19354, "cached_input_tokens": 0, "output_tokens": 15,
+    }
+
+
+def test_run_codex_worker_returns_tokens_on_failed_turn():
+    """A turn.failed seat still consumed tokens; the worker must report them."""
+    stream = _stream(
+        {"type": "thread.started", "thread_id": THREAD},
+        {"type": "turn.completed",
+         "usage": {"input_tokens": 100, "cached_input_tokens": 10,
+                   "output_tokens": 5}},
+        {"type": "turn.failed", "error": {"message": "context length"}},
+    )
+    res = codex.run_codex_worker(
+        "b", VALID_SCHEMA, "seats:x",
+        runner=runner_writing({"findings": []}, stream=stream),
+    )
+    assert not res.ok
+    assert "context length" in res.error
+    assert res.tokens == {
+        "input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 5,
+    }

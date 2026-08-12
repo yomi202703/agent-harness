@@ -143,21 +143,64 @@ paper-backed なのは「非LLM層は意味的判断ではなく構造的判断�
 よって `held` と `refuted` に割れる。** よって検証器は次の形でしか rg を呼ばない:
 
 ```
-rg --no-config --no-require-git --no-ignore --hidden --no-binary \
-   --glob '!.git/' --fixed-strings [--word-regexp] <COUNT_FLAG> -- <PATTERN> <SCOPE>
+rg --no-config --no-require-git --no-ignore --hidden --text --encoding=none \
+   --glob '!.git/' --fixed-strings --vimgrep --null [--word-regexp] \
+   -- <PATTERN> <SCOPE>
 ```
 
-`<COUNT_FLAG>` は `unit` で決まる: `matches` → `--count-matches`、`matching_lines` →
-`--count`、`matching_files` → `--files-with-matches`。`symbol_present` / `symbol_absent` は
-exit code だけを見るので `--count-matches` を使う。
+起動列は `unit` によらず一つで、3つの数はすべて `--vimgrep` の出力から導出する。rg は
+マッチ1件につき1レコードを出し、`--null` はその `path` を NUL バイトで終端する。よって
+1レコードは `path` `\0` `line:col:text` であり、NUL で1回、続く `:` で高々2回分割すれば
+`path` / `line` / `col` / `text` が一意に定まる。`matches` はレコード数、`matching_lines` は
+相異なる `path:line` の数、`matching_files` は相異なる `path` の数である。
+`symbol_present` / `symbol_absent` は exit code だけを見るので同じ起動列で足りる。
+
+レコードの区切りは LF だけである。`str.splitlines()` は U+0085・U+2028・U+2029・`\v`・
+`\f`・`\x1c`-`\x1e` でも切るが rg は切らないので、検証器は stdout を `\n` でのみ分割する。
+NUL を含まない断片はレコードではなく、読み飛ばす。`\r` はマッチしたテキストの一部として
+そのまま残す ── 証拠を黙って書き換えないため。
+
+rg の stdout / stderr は bytes で受け取り、検証器が UTF-8・`errors="replace"` で自分で
+デコードする（d-ah-20260810-006）。`subprocess` の text モードは universal newlines を掛けて
+裸の `\r` を `\n` に書き換えるので、上の分割規則より手前でレコードを割ってしまう。同じく
+strict デコードは `--text` で読んだ不正バイトで例外を上げ、`verify_one` を貫通する。
+`bytes.decode` はどちらもしない。`command_result`（§2.3）も同じ契約で、CRLF の正規化だけは
+捕捉の副作用ではなく明示の `.replace("\r\n", "\n")` で行う ── 裸の `\r` は `contains` が
+照合する本文に残る。
+
+`--encoding=none` は rg 自身の BOM 判定を止める（d-ah-20260810-007）。既定の
+`--encoding=auto` は先頭の UTF-8 / UTF-16 BOM を嗅いでファイルを解釈し直すので、生バイトとして
+`NEEDLE` を含む `b"\xff\xfeNEEDLE\n"` に対して真の `symbol_present` が refuted に落ちる ──
+`--text` を入れた理由そのものが無効化される。既知の限界がひとつ残る: `match: "word"` は
+`--word-regexp` を付けるため、needle が不正な UTF-8 バイトに直接接している場合は語境界が
+成立せず一致しない。区切りが1つでもあれば一致する。
 
 env は `command_result` と同じ最小固定（§2.3）を検証器プロセス全体に掛ける ── rg 系にも
 掛かる。この起動列は仕様の一部であり、変更は仕様の変更である。
 
-（`--no-binary` は既定の挙動を明示するもので、`--binary=false` は rg が受け付けない ──
-ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化する。）
+（`--no-config` は `RIPGREP_CONFIG_PATH` を無効化する。`--binary=false` は rg が受け付けない
+── ripgrep 15.2.0 で実測。）
+
+当初この節は `--no-binary` と `unit` ごとの `<COUNT_FLAG>`（`--count-matches` /
+`--count` / `--files-with-matches`）を固定していた。2つの理由で改めた
+（d-ah-20260810-004）。第一に、数だけを出す起動列では下の `path:line` 要求を満たせない。
+両方を1回の rg で満たせる出力形式は `--vimgrep` である。第二に `--no-binary` の下では、
+同じ木の同じ binary ファイルが、scope をファイル名で綴れば検索され、親ディレクトリで綴れば
+traversal で飛ばされる。真の `symbol_present` が綴りだけで `refuted` になる ── この製品が
+持つ唯一の kill が、席の落ち度でない事実に落ちる。`--text` は両方の綴りを一致させ、binary の
+内容についての主張に正しく答える。
+
+`--null` と LF のみの分割はその後に加えた（d-ah-20260810-005）。`--vimgrep` の
+`path:line:col:text` はどちらの境界も一意でなく、両方とも実際に踏まれた。フィールド区切りの
+`:` はパスにも許され、マッチしたテキストにも普通に現れる ── `NEEDLE see a.py:1:1:x` の1行だけで
+`matching_files` が真値1に対して2になり、真の `count_relation` が refuted に落ちた。
+レコード区切りのほうは `--text` が到達可能にした: binary を読むようになった結果、
+`str.splitlines()` が rg の切らない位置で切り、存在しないパスを持つ hit が1件生まれた。
+どちらも数を水増しする向き、すなわち唯一の kill を誤射する向きに壊れる。
 
 判定は `match_count` と最大3件の `path:line` を必ず verdict に残す（`held` でも `refuted` でも）。
+`path` は検証根からの相対に直す。根の下に解決できないパスは verdict に載せず、そのレコードごと
+落とす ── 判定が実行者のディレクトリ構成を運ばないため。
 
 ### 2.3 `command_result` の実行文脈
 
@@ -188,14 +231,23 @@ ripgrep 15.2.0 で実測。`--no-config` は `RIPGREP_CONFIG_PATH` を無効化�
 - **木を変更しない。** 実行経路は `command_result` のみで、上記に閉じている。**この保証は
   既定 allow-list（`rg git ls cat`）に対してのみ成立する。** 汎用インタプリタを足した run では
   保証が落ちることを台帳に記録する（§2.3）
-- 判定時の `git rev-parse HEAD`（dirty なら `dirty`）を記録し、判定を再現可能にする
+- 判定時の rev を記録し、判定を再現可能にする。この rev は `git rev-parse HEAD` そのものでは
+  なく `git_rev` の指紋で、dirty なら `dirty:<HEAD>:<hash>` の形を取る（下の tree_moved の項
+  がこの形に依存する）
 - **木が動いたら `refuted` を出さない。** 検証器は席が着地した後に走るので、その間にファイルが
   改名されたり行がずれたりすると、`text_at` の「ファイル無し／行範囲外 → `refuted`」が席の
   落ち度でない事実に唯一の kill を与える。§2.5 が分けようとしている当のものが、この経路で
-  混ざる。よって dispatch 時の rev も記録し、**dispatch 時と判定時の rev が異なる、または
-  どちらかが dirty な run では、`refuted` になるはずだった判定を `unverifiable:tree_moved`
-  に落とす**（`held` はそのまま）。片側に倒す ── kill を取りこぼす方が、無実の席を殺すより
-  安い
+  混ざる。よって dispatch 時の rev も記録し、**dispatch 時と判定時の rev が異なる run では、
+  `refuted` になるはずだった判定を `unverifiable:tree_moved` に落とす**（`held` はそのまま）。
+  片側に倒す ── kill を取りこぼす方が、無実の席を殺すより安い。
+
+  この rev は `git_rev` の指紋であり、dirty なら `dirty:<HEAD>:<hash>` の形で内容まで含む。
+  よって「異なる」だけで、dirty な木の**変化**は捕まる。当初この節は「異なる、**または
+  どちらかが dirty**」と書いていたが、それだと開発中の木 ── ふつう dirty である ── では
+  `refuted` が到達不能になり、この製品が持つ唯一の kill が実質消える。実測: 最初から dirty な
+  run root で、dispatch と判定の間に何も動かさなければ `refuted`、`a.txt` を書き換えると
+  `unverifiable:tree_moved`。dirty であること自体は席の落ち度と無関係で、罰する理由がない
+  （d-ah-20260810-003）
 - **検証の root を finding ごとに記録する。** writing 席は自分の worktree で働き
   (`plan.py` は writing 席ごとに別 worktree を要求し、`dispatch.py` がその `cwd` を渡す)、
   その席の assertion はその worktree に対して判定しなければならない。verdict は `root` を

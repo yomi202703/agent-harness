@@ -28,20 +28,56 @@ import sys
 import catalog
 import codex
 import grok
+import ledger
 import opus
 import plan
+import verify
 
 # Default concurrency. SEATS_PARALLEL is resolved at run time (not import
 # time) so a bad value cannot make the module unimportable.
 DEFAULT_PARALLEL = 6
 PARALLEL_CAP = 64
 
-# Every seat returns this shape. `findings: []` is a first-class answer and
-# must stay cheap to give: a seat that cannot say "nothing here" invents
-# something instead. The success floor in _payload_findings_error checks the
-# narrow shape this module needs (list of items with non-empty claim,
-# evidence, kind strings and an integer confidence). That is not general
-# JSON Schema validation; the standard library has none.
+# Every assertion field, flat. Not a five-way union: codex's strict_schema
+# walks only `properties` and `items`, never oneOf/anyOf, and strict form makes
+# every declared property required -- so a heterogeneous union does not reach
+# the wire at all (measured, scripts/probe_v2.py probe a). Flattening moves the
+# per-type field requirements to the verifier, where a wrong field costs one
+# malformed row instead of taking the seat's other twenty-four findings down
+# with it.
+ASSERTION_FIELDS = (
+    "type", "path", "line", "line_end", "text", "scope", "symbol", "pattern",
+    "match", "relation", "value", "unit", "argv",
+    "expect_exit", "expect_stream", "expect_contains",
+)
+
+_ASSERTION = {
+    "type": ["object", "null"],
+    "properties": {
+        "type": {"type": "string"},
+        "path": {"type": ["string", "null"]},
+        "line": {"type": ["integer", "null"]},
+        "line_end": {"type": ["integer", "null"]},
+        "text": {"type": ["string", "null"]},
+        "scope": {"type": ["string", "null"]},
+        "symbol": {"type": ["string", "null"]},
+        "pattern": {"type": ["string", "null"]},
+        "match": {"type": ["string", "null"]},
+        "relation": {"type": ["string", "null"]},
+        "value": {"type": ["integer", "null"]},
+        "unit": {"type": ["string", "null"]},
+        "argv": {"type": ["array", "null"], "items": {"type": "string"}},
+        "expect_exit": {"type": ["integer", "null"]},
+        "expect_stream": {"type": ["string", "null"]},
+        "expect_contains": {"type": ["string", "null"]},
+    },
+}
+
+# v2. `assertion` is required and nullable: omission is not allowed, so a seat
+# decides every time whether it is stating a decidable fact or an
+# interpretation. `claim` and `evidence` are gone -- asking whether evidence
+# supports a claim is the undecidable question v2 exists to stop asking.
+# `findings: []` is still a first-class answer and must stay cheap to give.
 FINDINGS_SCHEMA = {
     "type": "object",
     "properties": {
@@ -50,18 +86,22 @@ FINDINGS_SCHEMA = {
             "items": {
                 "type": "object",
                 "properties": {
-                    "claim": {"type": "string"},
-                    "evidence": {"type": "string"},
+                    "assertion": _ASSERTION,
+                    "significance": {"type": "string"},
                     "confidence": {"type": "integer"},
                     "kind": {"type": "string"},
                 },
-                "required": ["claim", "evidence", "confidence", "kind"],
+                "required": ["assertion", "significance", "confidence", "kind"],
             },
         },
         "looked_at": {"type": "array", "items": {"type": "string"}},
     },
     "required": ["findings"],
 }
+
+CONFIDENCE_MIN = 1
+CONFIDENCE_MAX = 5
+
 
 
 def default_runner_for(seat):
@@ -158,8 +198,22 @@ def _dest(dest_dir, seat_id, ordinal):
 
 
 def _atomic_write(path, text):
+    """Write text to path via a temp file + replace.
+
+    encoding=utf-8 with errors=backslashreplace: a seat finding may carry a
+    lone surrogate through json.loads (JSON permits \\udcff) and json.dumps
+    with ensure_ascii=False will re-emit it as a raw code unit. Strict utf-8
+    then raises UnicodeEncodeError at write time -- after every seat has run
+    and been paid for. backslashreplace turns the lone surrogate into a
+    ``\\udcff`` escape sequence in the file bytes so the result is valid
+    UTF-8 that any strict reader can open, and json.loads round-trips the
+    original code unit. ensure_ascii=False is kept so Japanese (and other
+    non-ASCII) findings stay as raw characters, not ``\\uXXXX`` escapes. A
+    bare try that drops the ledger would lose the whole run's record
+    silently, which is the failure this closes.
+    """
     tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
+    with open(tmp, "w", encoding="utf-8", errors="backslashreplace") as handle:
         handle.write(text)
     os.replace(tmp, path)
 
@@ -175,12 +229,13 @@ def _audit_fields(res=None):
         "cost_usd": getattr(res, "cost_usd", None),
         "session_id": getattr(res, "session_id", None),
         "invocations": getattr(res, "invocations", None),
+        "tokens": getattr(res, "tokens", None),
     }
 
 
-def _dead_row(seat, path, error, written=False, res=None):
+def _dead_row(seat, path, error, written=False, res=None, *, instance_id):
     row = {
-        "seat": seat.id,
+        "seat": instance_id,
         "runtime": seat.runtime,
         "permission": seat.permission,
         "ok": False,
@@ -198,13 +253,23 @@ def _write_row(path, row):
 
 
 def _payload_findings_error(payload):
-    """Return an error string if payload is not a findings object, else None.
+    """Return an error string if payload is not a v2 findings object, else None.
 
-    The check is deliberately narrow: findings must be a list; each item must
-    carry claim, evidence and kind as non-empty strings and confidence as an
-    integer (bool is not an integer). This is the shape FINDINGS_SCHEMA
-    declares and this module actually requires - not general JSON Schema
-    validation. An empty list is a first-class success.
+    Deliberately narrow, and narrower than it looks. This checks that the
+    payload is READABLE: findings is a list of objects, significance and kind
+    are non-empty strings, confidence is an integer in 1..5, and assertion is
+    present and is either null or an object with no keys outside
+    ASSERTION_FIELDS.
+
+    It does not check that an assertion is well formed for its own type. A
+    wrong `type` value or a text_at with no `path` is a malformed verdict --
+    one row in the ledger, charged to the seat, kill withheld -- and not a
+    hole. A schema violation kills the seat and loses every finding it made;
+    charging that to one mistyped field would be the wrong grain entirely.
+
+    The unknown-key check is not pedantry: additionalProperties is false on
+    the wire, so a key outside the vocabulary means the payload did not come
+    through the schema this module handed out.
     """
     if payload is None:
         return "success payload is None (required key 'findings' missing)"
@@ -217,16 +282,14 @@ def _payload_findings_error(payload):
         return "success payload lacks required key 'findings'"
     findings = payload["findings"]
     if not isinstance(findings, list):
-        return (
-            f"findings is {type(findings).__name__}, not a list"
-        )
+        return f"findings is {type(findings).__name__}, not a list"
     for index, item in enumerate(findings):
         if not isinstance(item, dict):
             return (
                 f"findings[{index}]: expected object, "
                 f"got {type(item).__name__}"
             )
-        for field in ("claim", "evidence", "kind"):
+        for field in ("significance", "kind"):
             if field not in item:
                 return f"findings[{index}]: missing field {field!r}"
             value = item[field]
@@ -244,7 +307,29 @@ def _payload_findings_error(payload):
                 f"findings[{index}]: field 'confidence' must be an "
                 f"integer, got {type(conf).__name__}"
             )
+        if not CONFIDENCE_MIN <= conf <= CONFIDENCE_MAX:
+            return (
+                f"findings[{index}]: field 'confidence' must be "
+                f"{CONFIDENCE_MIN}..{CONFIDENCE_MAX}, got {conf}"
+            )
+        if "assertion" not in item:
+            return f"findings[{index}]: missing field 'assertion'"
+        assertion = item["assertion"]
+        if assertion is None:
+            continue
+        if not isinstance(assertion, dict):
+            return (
+                f"findings[{index}]: field 'assertion' must be an object "
+                f"or null, got {type(assertion).__name__}"
+            )
+        unknown = sorted(set(assertion) - set(ASSERTION_FIELDS))
+        if unknown:
+            return (
+                f"findings[{index}]: assertion has unknown key(s) "
+                f"{', '.join(repr(k) for k in unknown)}"
+            )
     return None
+
 
 
 def _try_persist(path, row):
@@ -326,6 +411,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
 
     def job(index, seat, brief, cwd):
         def go():
+            # Instance id is unique even when the catalogue id repeats in a
+            # panel or bake-off. Same ordinal _dest uses for the filename, so
+            # refuter#1 and 01-refuter.json name the same seat instance.
+            instance_id = f"{seat.id}#{index}"
             path = _dest(dest_dir, seat.id, index)
             try:
                 launcher = runner_for(seat)
@@ -336,10 +425,13 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 if res.ok:
                     floor = _payload_findings_error(res.payload)
                     if floor is not None:
-                        row = _dead_row(seat, path, floor, res=res)
+                        row = _dead_row(
+                            seat, path, floor, res=res,
+                            instance_id=instance_id,
+                        )
                     else:
                         row = {
-                            "seat": seat.id,
+                            "seat": instance_id,
                             "runtime": seat.runtime,
                             "permission": seat.permission,
                             "ok": True,
@@ -351,7 +443,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                         row.update(_audit_fields(res))
                 else:
                     row = {
-                        "seat": seat.id,
+                        "seat": instance_id,
                         "runtime": seat.runtime,
                         "permission": seat.permission,
                         "ok": False,
@@ -363,7 +455,10 @@ def run(seat_briefs, dest_dir, runner_for=None):
                     row.update(_audit_fields(res))
                 _try_persist(path, row)
             except Exception as exc:
-                row = _dead_row(seat, path, f"{type(exc).__name__}: {exc}")
+                row = _dead_row(
+                    seat, path, f"{type(exc).__name__}: {exc}",
+                    instance_id=instance_id,
+                )
                 _try_persist(path, row)
             except SystemExit as exc:
                 # A nested sys.exit is a bug in one worker, not a reason to
@@ -372,6 +467,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 # Do not "clean" this into a single except BaseException.
                 row = _dead_row(
                     seat, path, f"SystemExit: {exc.code!r}",
+                    instance_id=instance_id,
                 )
                 _try_persist(path, row)
             try:
@@ -446,6 +542,140 @@ def _load_briefs(path):
     return spec
 
 
+def mode_for(answer_key):
+    """verifiable iff an answer key was named. Mechanical, by design.
+
+    Not "is this a task with a right answer" -- that is a judgment, and a
+    judgment made after the results are in is not a mode, it is a preference.
+    """
+    return "verifiable" if answer_key else "judgment"
+
+
+def make_root_for(run_root, cwd_by_seat):
+    """Return seat_id -> the tree that seat's assertions are about.
+
+    A writing seat works in its own worktree and plan.py already enforces
+    that. Verifying its claims against the main tree would check a tree it
+    never touched. cwd_by_seat is keyed by instance id (Task 8 wire format:
+    ``implement#0``), so a bake-off of two implement seats resolves each to
+    its own worktree rather than collapsing on the catalogue id.
+    """
+    def root_for(seat_id):
+        return cwd_by_seat.get(seat_id) or run_root
+    return root_for
+
+
+def baseline_entry(brief, runtime="grok"):
+    """A one-off pseudo-seat for the --baseline comparison.
+
+    Not in the catalogue, and it cannot be: it has no withhold, and
+    catalog.py refuses an empty withhold precisely so a title with no scope
+    cannot become a seat. That refusal is right and stays; the baseline
+    instead gets its own construction here, is excluded from plan.py's caps,
+    and reports on its own line so nobody reads it as the panel's sixth seat.
+
+    ``brief`` is accepted so the call site reads as baseline_entry(text), but
+    it is not stored on the Seat: run() receives the same text as the second
+    element of the (seat, brief) pair. Type-checked here so a non-string is
+    refused at construction rather than later inside the launcher.
+    """
+    if not isinstance(brief, str):
+        raise TypeError(
+            f"baseline brief must be a string, got {type(brief).__name__}"
+        )
+    return catalog.Seat(
+        id="baseline", group="breadth", runtime=runtime, permission="read",
+        tools=("read", "grep", "list"), withhold=(), material=(),
+    )
+
+
+def split_baseline(rows):
+    """Return (seat rows, baseline row or None).
+
+    Rows carry instance ids (``baseline#0``), so the match is on the catalogue
+    id behind the instance id via verify.base_seat_id -- not a literal
+    equality with the bare string ``baseline``, which would leave the baseline
+    inside seat_rows and invent a panel seat that was never chosen.
+    """
+    seat_rows = [
+        r for r in rows
+        if verify.base_seat_id(r.get("seat") or "") != "baseline"
+    ]
+    baseline = next(
+        (r for r in rows
+         if verify.base_seat_id(r.get("seat") or "") == "baseline"),
+        None,
+    )
+    return seat_rows, baseline
+
+
+def _panel_verdicts(verdicts, seat_rows):
+    """Verdicts belonging to the panel only -- not the baseline.
+
+    The baseline is verified (an unwithheld worker's hit rate is the
+    comparison it exists for) but its verdicts must not enter the screen
+    header counts, seat metrics, or accuracy. Those are built from seat_rows;
+    a header that counts rows the body does not show is a lie.
+    """
+    seat_ids = {r.get("seat") for r in seat_rows}
+    return {k: v for k, v in verdicts.items() if k[0] in seat_ids}
+
+
+def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
+                 answer_key, baseline_row, pairs=None, metrics=None,
+                 key_subjects=None, answer_key_sha256=None,
+                 baseline_metrics=None):
+    """Assemble the full ledger record. Every value here is arithmetic.
+
+    The answer key's digest is recorded because a key that can be edited after
+    the results are read is not a key. On a real run the digest is taken at
+    dispatch time -- before any worker returns -- and handed in via
+    ``key_subjects`` and ``answer_key_sha256``. Passing ``answer_key`` alone
+    still loads the file here so unit tests of this function stay simple;
+    ``main`` must not use that path.
+    """
+    metrics = metrics if metrics is not None else ledger.seat_metrics(
+        seat_rows, verdicts, seats)
+    pairs = pairs if pairs is not None else ledger.pair_metrics(
+        seat_rows, verdicts, metrics)
+    if key_subjects is not None or answer_key_sha256 is not None:
+        subjects = set() if key_subjects is None else key_subjects
+        digest = answer_key_sha256
+    elif answer_key:
+        subjects, digest = ledger.load_answer_key(answer_key)
+    else:
+        subjects, digest = set(), None
+    acc = (ledger.accuracy(seat_rows, verdicts, subjects)
+           if mode == "verifiable" else None)
+    def _ser_metrics(data):
+        return {k: (sorted(v) if isinstance(v, set) else v)
+                for k, v in data.items()}
+
+    record = {
+        "run": run_id,
+        "mode": mode,
+        "answer_key_sha256": digest,
+        "holes": list(holes),
+        "seats": {sid: _ser_metrics(data) for sid, data in metrics.items()},
+        "pairs": {f"{a}|{b}": v for (a, b), v in pairs.items()},
+        "accuracy": acc,
+        "verdicts": {f"{sid}|{i}": {"verdict": v.verdict, "root": v.root,
+                                    "rev": v.checked_at_rev,
+                                    "detail": v.detail, "ms": v.ms}
+                     for (sid, i), v in verdicts.items()},
+        "baseline": baseline_row.get("seat") if baseline_row else None,
+    }
+    # Spec §3.10: baseline goes in its own section, separate from seat rows.
+    # Additive only -- existing keys stay. A dead baseline leaves this null.
+    if baseline_metrics is not None:
+        record["baseline_metrics"] = {
+            sid: _ser_metrics(data) for sid, data in baseline_metrics.items()
+        }
+    else:
+        record["baseline_metrics"] = None
+    return record
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description=(
@@ -455,13 +685,49 @@ def main(argv=None):
     ap.add_argument("--briefs", required=True,
                     help="JSON file: [{\"seat\": id, \"brief\": text}, ...]")
     ap.add_argument("--dest", required=True, help="directory for per-seat JSON")
-    ap.add_argument("--cwd", default=".", help="path tested for a git worktree")
+    ap.add_argument(
+        "--cwd", default=".",
+        help=(
+            "verification root: the tree every assertion is judged against "
+            "(and the launcher cwd for seats with no explicit cwd). Also the "
+            "path plan.py tests for a git worktree when writing seats run."
+        ),
+    )
     ap.add_argument(
         "--substitute-runtime", action="append", metavar="FROM=TO",
         help=(
             "run every seat pinned to FROM on TO instead (e.g. grok=codex "
-            "while grok is suspended). Repeatable. Each moved seat is printed "
+            "when grok is unreachable). Repeatable. Each moved seat is printed "
             "and its file records the runtime that actually ran."
+        ),
+    )
+    ap.add_argument(
+        "--answer-key", metavar="PATH",
+        help=(
+            "JSON list of assertions the panel should find. Its presence is "
+            "what selects verifiable mode; absence selects judgment mode. Its "
+            "sha256 is written into the ledger so it cannot be edited after "
+            "the results are read."
+        ),
+    )
+    ap.add_argument(
+        "--baseline", metavar="PATH",
+        help=(
+            "file holding the run's common part alone. Runs one extra worker "
+            "with no withhold and no seat-specific brief, outside the "
+            "catalogue and outside plan.py's caps, reported on its own line."
+        ),
+    )
+    ap.add_argument(
+        "--baseline-runtime", default="grok",
+        help="runtime for the --baseline worker (default: grok)",
+    )
+    ap.add_argument(
+        "--no-sandbox", action="store_true",
+        help=(
+            "acknowledge that command_result cannot be sandboxed on this "
+            "host. Every command_result then verifies as "
+            "unverifiable:no_sandbox rather than running unsandboxed."
         ),
     )
     args = ap.parse_args(argv)
@@ -483,13 +749,23 @@ def main(argv=None):
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
     seats, moved = apply_substitutions(seats, subs)
+    run_root = os.path.abspath(args.cwd)
+    in_git = plan.is_git_repo(args.cwd)
+    if in_git is None:
+        print(
+            f"plan error: git failed while checking cwd {args.cwd!r}; refusing",
+            file=sys.stderr,
+        )
+        return 1
     try:
         chosen = plan.validate(
-            picks, seats, plan.is_git_repo(args.cwd), cwds=cwds,
+            picks, seats, in_git, cwds=cwds, run_root=run_root,
         )
     except plan.PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1
+    # Spec §3.9: warn on heavy prompts before any worker starts. Never refuse.
+    plan.warn_prompt_budget(row["brief"] for row in spec)
     # Reported after the picks are known, and only for seats that will run:
     # the substitution is applied to the whole catalogue, so announcing every
     # moved entry would bury the handful this run actually uses.
@@ -497,14 +773,170 @@ def main(argv=None):
     for seat_id, src, dst in moved:
         if seat_id in running:
             print(f"[seats] substituted {seat_id}: {src} -> {dst}", flush=True)
+    # Instance-id keys: a bake-off of two implement seats must not collapse
+    # onto one worktree (context §4). Absolute paths so root_for and the
+    # dispatch_revs map meet on the same key.
+    cwd_by_seat = {
+        f"{seat.id}#{index}": os.path.abspath(cwd)
+        for index, (seat, cwd) in enumerate(zip(chosen, cwds))
+        if cwd is not None
+    }
+    root_for = make_root_for(run_root, cwd_by_seat)
+
+    # Launcher cwd: a seat with no explicit cwd inherits the verification
+    # root, not the dispatch process's directory. Otherwise a seat that
+    # correctly quotes the tree it was shown gets out_of_scope or refuted
+    # for the operator's invocation site (default --cwd . hides this).
     seat_briefs = []
     for seat, row, cwd in zip(chosen, spec, cwds):
         if cwd is not None:
             seat_briefs.append((seat, row["brief"], cwd))
         else:
-            seat_briefs.append((seat, row["brief"]))
+            seat_briefs.append((seat, row["brief"], run_root))
+
+    # Digest the answer key before any worker returns. A key that can be
+    # edited once results are visible attests to nothing for the whole run.
+    if args.answer_key:
+        try:
+            key_subjects, answer_key_digest = ledger.load_answer_key(
+                args.answer_key)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            print(f"answer-key error: {exc}", file=sys.stderr)
+            return 1
+    else:
+        key_subjects, answer_key_digest = set(), None
+
+    # Capture revs by what each root is for -- two windows, opposite reasons.
+    # Do not collapse these back into one pre-run loop.
+    #
+    # The run root must not change during a run. Capture it BEFORE the seats
+    # run so a mid-run edit is environment fault (tree_moved), not a seat kill.
+    # Clear the cache first so a second main() in one process cannot read the
+    # previous pass's value.
+    verify.git_rev.cache_clear()
+    dispatch_revs = {run_root: verify.git_rev(run_root)}
+
     rows = run(seat_briefs, args.dest)
+
+    if args.baseline:
+        try:
+            baseline_brief = open(args.baseline, encoding="utf-8").read()
+        except OSError as exc:
+            print(f"baseline error: {exc}", file=sys.stderr)
+            return 1
+        # Baseline shares the run root (no seat-specific worktree).
+        rows += run([(baseline_entry(baseline_brief, args.baseline_runtime),
+                      baseline_brief, run_root)], args.dest)
+
+    # A writing seat's worktree is expected to change during the run -- that
+    # is its job. The interference window that matters is from when that seat
+    # finished to verification time. Capture each worktree rev AFTER run()
+    # returns. plan.py guarantees one worktree per writing seat and refuses
+    # two seats sharing one, so when run() returns the only writer has
+    # finished. Pre-run capture of a worktree discards every kill it earned.
+    verify.git_rev.cache_clear()
+    for root in cwd_by_seat.values():
+        if root == run_root:
+            # Already captured pre-run; refreshing would hide mid-run edits.
+            continue
+        dispatch_revs[root] = verify.git_rev(root)
+
+    seat_rows, baseline_row = split_baseline(rows)
+    # Holes cover every dead row including a dead baseline (it is a hole in
+    # the comparison). seats N/M is built from seat_rows alone, so a dead
+    # baseline is named in holes without being counted as a panel seat.
     dead = [r["seat"] for r in rows if not r["ok"]]
+
+    # Verify every row, including the baseline: its hit rate is the comparison
+    # the baseline exists for. Panel-only verdicts then feed metrics/render so
+    # the header cannot count findings the body does not show (context §6).
+    all_verdicts = verify.run_verification(
+        rows, root_for, dispatch_revs,
+        sandboxed=not args.no_sandbox,
+    )
+    panel_verdicts = _panel_verdicts(all_verdicts, seat_rows)
+
+    seats_by_id = {seat.id: seat for seat in chosen}
+    mode = mode_for(args.answer_key)
+    metrics = ledger.seat_metrics(seat_rows, panel_verdicts, seats_by_id)
+    pairs = ledger.pair_metrics(seat_rows, panel_verdicts, metrics)
+
+    # Baseline metrics through the same path as a seat, for the table row.
+    # A dead baseline is a hole (spec §3.10): comparison is n/a, no metrics
+    # row of zeroes that would read as "looked and found nothing".
+    baseline_metrics = None
+    baseline_comparison = None
+    if baseline_row is not None:
+        baseline_id = baseline_row.get("seat")
+        baseline_verdict_map = {
+            k: v for k, v in all_verdicts.items() if k[0] == baseline_id
+        }
+        if not baseline_row.get("ok"):
+            if mode == "verifiable":
+                baseline_comparison = "n/a"
+        else:
+            # Catalogue id behind baseline#N is "baseline"; assertion_capable
+            # follows the pseudo-seat's tools (read/grep/list -- tree-reaching).
+            baseline_seat = baseline_entry(
+                "", runtime=baseline_row.get("runtime") or args.baseline_runtime)
+            # Uniqueness against the full panel subject union (capable or
+            # not). Spec §3.11: one measurement for every row in the seats
+            # table; panel seats already use the full union via seat_metrics.
+            panel_subjects = ledger.panel_subjects(metrics)
+            baseline_metrics = ledger.seat_metrics(
+                [baseline_row], baseline_verdict_map,
+                {"baseline": baseline_seat},
+                others_subjects=panel_subjects)
+            if mode == "verifiable":
+                # Wilson on recall (carried / key_total). Spec §3.10: beat is
+                # the CI overlap verdict; judgment mode reports neither.
+                panel_acc = ledger.accuracy(
+                    seat_rows, panel_verdicts, key_subjects)
+                base_acc = ledger.accuracy(
+                    [baseline_row], baseline_verdict_map, key_subjects)
+                panel_ci = ledger.wilson_interval(
+                    panel_acc["carried"], panel_acc["key_total"])
+                base_ci = ledger.wilson_interval(
+                    base_acc["carried"], base_acc["key_total"])
+                baseline_comparison = ledger.wilson_verdict(panel_ci, base_ci)
+
+    # Pass the pre-run digest; do not hand answer_key so build_ledger cannot
+    # reload a file that may have been rewritten after workers returned.
+    record = build_ledger(
+        run_id=os.path.basename(os.path.normpath(args.dest)), mode=mode,
+        seat_rows=seat_rows, verdicts=panel_verdicts, seats=seats_by_id,
+        holes=dead, answer_key=None, baseline_row=baseline_row,
+        pairs=pairs, metrics=metrics,
+        key_subjects=key_subjects, answer_key_sha256=answer_key_digest,
+        baseline_metrics=baseline_metrics,
+    )
+    # Keep the baseline's verdicts in the ledger under a separate key so the
+    # comparison is auditable without polluting the panel's verdict map.
+    if baseline_row is not None:
+        baseline_id = baseline_row.get("seat")
+        record["baseline_verdicts"] = {
+            f"{sid}|{i}": {"verdict": v.verdict, "root": v.root,
+                           "rev": v.checked_at_rev,
+                           "detail": v.detail, "ms": v.ms}
+            for (sid, i), v in all_verdicts.items()
+            if sid == baseline_id
+        }
+        if baseline_comparison is not None:
+            record["baseline_comparison"] = baseline_comparison
+    # run() creates dest; a test that stubs run does not. Ensure it before the
+    # ledger write so a hole still leaves a ledger behind.
+    _ensure_dest_dir(args.dest)
+    _atomic_write(os.path.join(args.dest, "ledger.json"),
+                  json.dumps(record, ensure_ascii=False, indent=1,
+                             default=str))
+    print()
+    print(ledger.render(
+        record["run"], mode, seat_rows, panel_verdicts, metrics, pairs, dead,
+        baseline=baseline_row, baseline_metrics=baseline_metrics,
+        accuracy=record["accuracy"],
+        baseline_comparison=baseline_comparison,
+    ))
+
     if dead:
         print(f"[seats] holes: {', '.join(dead)}", file=sys.stderr)
         return 1

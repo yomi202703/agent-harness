@@ -39,7 +39,7 @@ def test_command_tools_when_given_and_absent_when_not():
     )
     assert "--tools" in with_tools
     assert with_tools[with_tools.index("--tools") + 1] == (
-        "run_terminal_command,read_file"
+        "run_terminal_cmd,read_file"
     )
 
 
@@ -125,6 +125,12 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
         "stopReason": "Cancelled",
         "text": '{"a": "placeholder-from-text"}',
         "sessionId": "s-cancel",
+        "total_cost_usd": 0.10,
+        "usage": {
+            "input_tokens": 1000,
+            "cache_read_input_tokens": 40,
+            "output_tokens": 7,
+        },
     }
 
     def runner(cmd, timeout):
@@ -135,6 +141,10 @@ def test_structured_output_error_is_a_failure_not_text_placeholder():
     assert res.payload is None or res.payload == {}
     assert "structuredOutputError" in res.error
     assert "placeholder-from-text" not in (res.error or "")
+    assert res.cost_usd == 0.10
+    assert res.tokens == {
+        "input_tokens": 1000, "cached_input_tokens": 40, "output_tokens": 7,
+    }
 
 
 def test_runner_exception_becomes_a_failure_result():
@@ -210,7 +220,7 @@ def test_run_grok_worker_forwards_tools_into_command():
     )
     assert res.ok is True
     assert "--tools" in seen[0]
-    assert seen[0][seen[0].index("--tools") + 1] == "run_terminal_command"
+    assert seen[0][seen[0].index("--tools") + 1] == "run_terminal_cmd"
     assert "--permission-mode" not in seen[0]
 
 
@@ -222,7 +232,7 @@ def test_build_command_maps_each_abstract_token_to_grok_names():
         "read": "read_file",
         "grep": "grep",
         "list": "list_dir",
-        "shell": "run_terminal_command",
+        "shell": "run_terminal_cmd",
         "edit": "search_replace",
     }
     for abstract, concrete in expected.items():
@@ -234,7 +244,35 @@ def test_build_command_maps_each_abstract_token_to_grok_names():
     tools_arg = cmd_web[cmd_web.index("--tools") + 1]
     names = tools_arg.split(",")
     assert "web_search" in names
-    assert "open_page" in names
+    assert "web_fetch" in names
+
+
+# grok carries two vocabularies for the same tool, and --tools accepts only
+# one of them. A display name in the map does not bind that tool and does not
+# narrow the worker: it voids the whole allow-list on exit 0 and hands the
+# worker 22 tools including write and the shell. Both defects this guards
+# against shipped (shell -> run_terminal_command, web -> open_page), so this
+# asserts the map against the measured filter vocabulary rather than against
+# whatever the map happens to say (grok-manual.md §4.3, §5).
+_DISPLAY_NAMES_THAT_VOID = {"run_terminal_command", "open_page",
+                            "open_page_with_find", "spawn_subagent"}
+_KNOWN_FILTER_NAMES = {"read_file", "grep", "list_dir", "run_terminal_cmd",
+                       "search_replace", "web_search", "web_fetch",
+                       "todo_write", "image_gen", "image_edit",
+                       "image_to_video", "reference_to_video", "Agent"}
+
+
+def test_no_mapped_name_is_a_display_name():
+    for token, names in grok._GROK_TOOL_MAP.items():
+        for name in names:
+            assert name not in _DISPLAY_NAMES_THAT_VOID, (
+                f"{token!r} maps to display name {name!r}, which voids the "
+                f"whole --tools allow-list instead of binding"
+            )
+            assert name in _KNOWN_FILTER_NAMES, (
+                f"{token!r} maps to {name!r}, which is not a measured "
+                f"--tools filter name; an unrecognised token voids the list"
+            )
 
 
 def test_unmapped_tool_token_raises_in_grok():
@@ -255,3 +293,27 @@ def test_grok_never_emits_spawn_subagent():
 def test_empty_tools_list_emits_no_tools_flag_in_grok():
     cmd = grok.build_command("do it", VALID_SCHEMA, tools=[])
     assert "--tools" not in cmd
+
+
+def test_grok_worker_reports_tokens_from_the_measured_envelope():
+    env = {"structuredOutput": {"findings": []},
+           "sessionId": "s1", "total_cost_usd": 0.5,
+           "usage": {"input_tokens": 1000, "cache_read_input_tokens": 40,
+                     "output_tokens": 7}}
+    def runner(cmd, timeout, cwd=None):
+        return 0, json.dumps(env), ""
+    res = grok.run_grok_worker("p", {"type": "object", "required": ["findings"]},
+                               "seats:x", runner=runner)
+    assert res.ok
+    assert res.tokens == {"input_tokens": 1000, "cached_input_tokens": 40,
+                          "output_tokens": 7}
+
+
+def test_grok_worker_tokens_absent_stays_none():
+    env = {"structuredOutput": {"findings": []}, "sessionId": "s1"}
+    def runner(cmd, timeout, cwd=None):
+        return 0, json.dumps(env), ""
+    res = grok.run_grok_worker("p", {"type": "object", "required": ["findings"]},
+                               "seats:x", runner=runner)
+    assert res.ok
+    assert res.tokens is None

@@ -18,14 +18,55 @@ steeper one.
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 
 import catalog
+from verify import FIXED_ENV as FIXED_ENV
 
 MAX_INSPECT = 12
 MAX_WRITE = 3
 REFUTER_PANEL_SIZES = (1, 3)
+
+# Spec §3.9: warn (never refuse) when common part + material is roughly over
+# 180k tokens. No tokenizer is measured in this repo; chars/4 is the
+# conventional English/code estimate and is stated as such on the warning
+# line so a reader never mistakes it for a counted token total.
+PROMPT_TOKEN_WARN = 180_000
+
+
+def estimate_prompt_tokens(text):
+    """Rough token estimate: character count divided by four."""
+    if not isinstance(text, str):
+        return 0
+    return (len(text) + 3) // 4
+
+
+def warn_prompt_budget(briefs, file=None):
+    """Print a warning if any brief exceeds PROMPT_TOKEN_WARN. Never refuses.
+
+    ``briefs`` is an iterable of prompt strings (the full brief text each
+    seat receives). The common part and material are not split out by the
+    harness -- the operator embeds them in the brief -- so the whole brief
+    is the upper bound on common+material. Returns the list of warnings
+    printed (empty when silent) so callers and tests can assert without
+    scraping stderr.
+    """
+    if file is None:
+        file = sys.stderr
+    warnings = []
+    for index, brief in enumerate(briefs):
+        est = estimate_prompt_tokens(brief)
+        if est > PROMPT_TOKEN_WARN:
+            msg = (
+                f"plan warning: brief[{index}] ≈{est} tokens "
+                f"(chars/4) exceeds {PROMPT_TOKEN_WARN}; cliff risk. "
+                f"Not refusing."
+            )
+            print(msg, file=file)
+            warnings.append(msg)
+    return warnings
 
 # Panel exception is keyed on catalogue group "independence", not a seat id.
 # The group exists so any seat whose job is independence (today: refuter;
@@ -45,21 +86,335 @@ class PlanError(ValueError):
 
 
 def is_git_repo(path="."):
+    """True if path is inside a work tree. False if not. None if git failed.
+
+    Read as bytes: ``text=True`` decodes stderr strictly, and git echoes the
+    path it was handed (``fatal: cannot change to '…'``). A briefs JSON can
+    carry a lone surrogate, so that decode raises before the guard runs.
+    """
     try:
         proc = subprocess.run(
             ["git", "-C", path, "rev-parse", "--is-inside-work-tree"],
-            capture_output=True, text=True, timeout=10,
+            capture_output=True, timeout=10, env=FIXED_ENV,
         )
     except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
         return False
-    return proc.returncode == 0 and proc.stdout.strip() == "true"
+    return proc.stdout.strip() == b"true"
+
+
+def _git_rev_parse(path, *rev_args):
+    """Run ``git -C path rev-parse …``; return the path it printed, or None.
+
+    Read as bytes and decoded with ``os.fsdecode``. Text mode would turn on
+    universal newlines, rewriting a CR *inside* a path to LF, and ``.strip()``
+    would remove trailing whitespace that is part of the name. Both produce a
+    path that is not the one asked about, and when a directory by the mangled
+    name exists every later samefile question is answered about it -- the one
+    way this guard can fail open. Only the trailing newline git itself adds is
+    removed.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", path, "rev-parse", *rev_args],
+            capture_output=True, timeout=10, env=FIXED_ENV,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = proc.stdout
+    if out.endswith(b"\n"):
+        out = out[:-1]
+    return os.fsdecode(out) if out else None
+
+
+def git_toplevel(path):
+    """Return the realpath of ``git rev-parse --show-toplevel``, or None."""
+    top = _git_rev_parse(path, "--show-toplevel")
+    if top is None:
+        return None
+    try:
+        return os.path.realpath(top)
+    except OSError:
+        return None
+
+
+def git_absolute_git_dir(path):
+    """Return the realpath of ``git rev-parse --absolute-git-dir``, or None.
+
+    Identifies the per-worktree git dir (``.git`` for a main worktree,
+    ``.git/worktrees/<name>`` for a linked one, ``.git/modules/<name>``
+    for a submodule). Same directory means same index and status.
+    """
+    git_dir = _git_rev_parse(path, "--absolute-git-dir")
+    if git_dir is None:
+        return None
+    try:
+        return os.path.realpath(git_dir)
+    except OSError:
+        return None
+
+
+def git_common_dir(path):
+    """Return the realpath of the repository's common git dir, or None.
+
+    Administrative area (objects, worktree metadata). A writing-seat cwd
+    must never sit inside it.
+
+    Derives an absolute path without ``--path-format`` (Git 2.31+), so an
+    older git still yields a usable common dir: a relative answer is joined
+    to ``path`` before realpath.
+    """
+    common = _git_rev_parse(path, "--git-common-dir")
+    if common is None:
+        return None
+    if not os.path.isabs(common):
+        common = os.path.join(path, common)
+    try:
+        return os.path.realpath(common)
+    except OSError:
+        return None
+
+
+def _rel_under(inner, outer):
+    """Relative path of inner within outer, or None if it is not under it.
+
+    One walk answers both questions -- containment, and the path to hand to
+    git -- using os.path.samefile (device+inode), so a case-only difference
+    in spelling cannot make a real child look like a sibling. Returns "."
+    when the two name the same directory.
+    """
+    try:
+        current = os.path.realpath(inner)
+        base = os.path.realpath(outer)
+    except OSError:
+        return None
+    parts = []
+    while True:
+        try:
+            same = os.path.samefile(current, base)
+        except OSError:
+            return None
+        if same:
+            return os.path.join(*reversed(parts)) if parts else "."
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None
+        parts.append(os.path.basename(current))
+        current = parent
+
+
+def _path_resolves(path):
+    """True if path names an existing filesystem object; False if not.
+
+    Uses ``os.stat`` so a missing path fails closed. Catches ``ValueError``
+    (NUL in path) alongside ``OSError``.
+    """
+    try:
+        os.stat(path)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _tracked_in_superproject(worktree_root, path):
+    """True if worktree_root tracks path; False if not; None if git/path failed.
+
+    ``ls-files --error-unmatch`` has three outcomes, not two: tracked (0),
+    genuinely not matched (1), and could-not-answer (other, typically 128).
+    Only 0 and 1 are answers; any other return code is None so the guard
+    fails closed.
+
+    ``--literal-pathspecs`` (a git-global option, before the subcommand) turns
+    pathspec magic off as a language. Without it a directory literally named
+    ``:(x)`` exits 128 ("Invalid pathspec magic") and a valid-magic name like
+    ``:(icase)q`` exits 1 — the same code as a genuine miss — so a tracked
+    nested tree is read as untracked and the guard accepts.
+
+    Read as bytes: ``text=True`` would decode stderr, which echoes the
+    pathspec, and raise on a non-UTF-8 name that is simply untracked.
+
+    Relative path is computed with ``_rel_under`` (samefile walk) so a
+    case-only spelling difference cannot make a real child look external.
+    Callers must pass a git-canonical path (e.g. ``toplevel(cwd)``), never
+    a raw operator spelling, when the index lookup must match a case-
+    sensitive git index.
+    """
+    if not _path_resolves(path) or not _path_resolves(worktree_root):
+        return None
+    rel = _rel_under(path, worktree_root)
+    if rel is None:
+        return False
+    if rel == ".":
+        return None
+    try:
+        proc = subprocess.run(
+            ["git", "-C", worktree_root, "--literal-pathspecs",
+             "ls-files", "--error-unmatch", "--", rel],
+            capture_output=True, timeout=10, env=FIXED_ENV,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode == 0:
+        return True
+    if proc.returncode == 1:
+        return False
+    return None
+
+
+def _index_gitlinks(worktree_root):
+    """Absolute paths of every gitlink (submodule) in worktree_root's index.
+
+    One ``ls-files`` over the whole index, with no pathspec. A pathspec would
+    have to be built from the on-disk spelling, and the index keeps its own:
+    a submodule directory renamed to a case variant, or checked out under a
+    different Unicode normalisation, is a real gitlink the index still names
+    the old way. Comparing by string misses it; comparing by inode does not.
+    Dropping the pathspec also drops pathspec magic.
+
+    The output is read as bytes and decoded with ``os.fsdecode``. Text mode
+    would decode as UTF-8 and raise on one undecodable path anywhere in the
+    index -- refusing every nested cwd in the repository, for a path that
+    need not be near any of them -- and its universal newlines would rewrite
+    a CR inside a path, leaving this rule silently inert for that submodule.
+    Records are filtered while scanning so a large index is never held twice.
+    None if git failed.
+    """
+    try:
+        proc = subprocess.run(
+            ["git", "-C", worktree_root, "ls-files", "-s", "-z"],
+            capture_output=True, timeout=10, env=FIXED_ENV,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    out = []
+    buf = proc.stdout
+    start = 0
+    while True:
+        end = buf.find(b"\0", start)
+        if end == -1:
+            break
+        record, start = buf[start:end], end + 1
+        if not record.startswith(b"160000 "):
+            continue
+        _, _, path = record.partition(b"\t")
+        if path:
+            out.append(os.path.join(worktree_root, os.fsdecode(path)))
+    return out
+
+
+def _gitlink_at_or_above(worktree_root, cwd_top):
+    """True if cwd_top is a tracked gitlink, or sits below one.
+
+    ``git status`` recurses into submodules, so a change at or under a
+    gitlink surfaces in the superproject as ``M <gitlink>`` and moves the run
+    root's rev. Containment is decided by ``_rel_under``'s samefile walk, so
+    the index's spelling and the filesystem's spelling need not match; a
+    gitlink whose directory no longer exists simply contains nothing.
+    None if git failed.
+    """
+    gitlinks = _index_gitlinks(worktree_root)
+    if gitlinks is None:
+        return None
+    for gitlink in gitlinks:
+        if _rel_under(cwd_top, gitlink) is not None:
+            return True
+    return False
+
+
+# Guard outcomes for a writing seat cwd against run_root.
+_GUARD_ACCEPT = "accept"
+_GUARD_UNDER_REVIEW = "under_review"
+_GUARD_GIT_FAILED = "git_failed"
+
+
+def _cwd_guard_verdict(cwd, run_root):
+    """Classify cwd relative to the tree under review.
+
+    Let GDc = absolute-git-dir(cwd), GDr = absolute-git-dir(run_root),
+    T = toplevel(run_root), Cc = toplevel(cwd),
+    COMMON = git-common-dir(run_root). Any of these None -> git_failed.
+
+    1. samefile(GDc, GDr) -> under_review (one worktree: one index, one status)
+    2. samefile(Cc, T) -> under_review (one working tree, two git dirs)
+    3. cwd inside COMMON -> under_review (administrative area)
+    4. Cc under T -> nested worktree or submodule; refuse if cwd_top is at
+       or under a tracked gitlink (inode containment, not path-string
+       equality), else refuse if T tracks cwd_top
+    5. T under Cc -> under_review (cwd encloses the run root)
+    6. Otherwise -> accept
+    """
+    if not _path_resolves(cwd) or not _path_resolves(run_root):
+        return _GUARD_GIT_FAILED
+
+    cwd_git = git_absolute_git_dir(cwd)
+    root_git = git_absolute_git_dir(run_root)
+    if cwd_git is None or root_git is None:
+        return _GUARD_GIT_FAILED
+    try:
+        same_git = os.path.samefile(cwd_git, root_git)
+    except OSError:
+        return _GUARD_GIT_FAILED
+    if same_git:
+        return _GUARD_UNDER_REVIEW
+
+    top = git_toplevel(run_root)
+    cwd_top = git_toplevel(cwd)
+    if top is None or cwd_top is None:
+        return _GUARD_GIT_FAILED
+    try:
+        same_top = os.path.samefile(cwd_top, top)
+    except OSError:
+        return _GUARD_GIT_FAILED
+    if same_top:
+        return _GUARD_UNDER_REVIEW
+
+    common = git_common_dir(run_root)
+    if common is None:
+        return _GUARD_GIT_FAILED
+    if not _path_resolves(common):
+        return _GUARD_GIT_FAILED
+    if _rel_under(cwd, common) is not None:
+        return _GUARD_UNDER_REVIEW
+
+    # Nested worktree or submodule: Cc under T. Two independent questions,
+    # neither of which subsumes the other: the index may track cwd_top by
+    # path, and cwd_top may sit at or under a gitlink whose directory the
+    # index no longer names the way the disk does. Both refuse, so the order
+    # changes no verdict -- measured across 21 layouts, swapping them leaves
+    # every one identical. It is written gitlink-first because that check
+    # answers by inode and does not depend on the spelling.
+    rel = _rel_under(cwd_top, top)
+    if rel is not None and rel != ".":
+        gitlink = _gitlink_at_or_above(top, cwd_top)
+        if gitlink is None:
+            return _GUARD_GIT_FAILED
+        if gitlink:
+            return _GUARD_UNDER_REVIEW
+        tracked = _tracked_in_superproject(top, cwd_top)
+        if tracked is None:
+            return _GUARD_GIT_FAILED
+        if tracked:
+            return _GUARD_UNDER_REVIEW
+        return _GUARD_ACCEPT
+
+    # Cwd encloses the run root: T properly under Cc (equality is step 2).
+    rel_encl = _rel_under(top, cwd_top)
+    if rel_encl is not None and rel_encl != ".":
+        return _GUARD_UNDER_REVIEW
+
+    return _GUARD_ACCEPT
 
 
 def _panel_sizes_text(sizes):
     return " or ".join(str(n) for n in sizes)
 
 
-def validate(picks, seats, in_git_worktree, cwds=None):
+def validate(picks, seats, in_git_worktree, cwds=None, run_root=None):
     """Return the picked seats in order, or raise PlanError.
 
     Unknown seat ids are fatal on their own and named in the message. Every
@@ -71,6 +426,14 @@ def validate(picks, seats, in_git_worktree, cwds=None):
     Passing None for the whole argument means no seat has a per-seat cwd.
     Writing seats require a distinct git-worktree cwd each; inspection seats
     must not carry one.
+
+    run_root is the tree under review (dispatch --cwd). A writing seat whose
+    cwd shares the run root's worktree (same absolute-git-dir or same
+    toplevel), sits inside the repository common dir, is a tracked nested
+    path under the worktree toplevel, or encloses the run root, is refused.
+    A separate linked worktree is accepted. Unresolvable paths and git
+    failures are refused with an explicit git-failed message: the guard
+    fails closed.
     """
     if type(in_git_worktree) is not bool:
         raise TypeError(
@@ -170,20 +533,56 @@ def validate(picks, seats, in_git_worktree, cwds=None):
                     f"(inspection seats read the tree under review)"
                 )
                 continue
-            if not is_git_repo(cwd):
+            # Empty cwd is its own refusal: is_git_repo("") returns True
+            # because `git -C ""` is a no-op against the process cwd, and
+            # the later guard would then name "git failed … against the run
+            # root" which is the wrong cause.
+            if cwd == "":
+                errors.append(
+                    f"seat {seat.id!r}: cwd is empty; a writing seat needs "
+                    f"a worktree path"
+                )
+                continue
+            inside = is_git_repo(cwd)
+            if inside is None:
+                errors.append(
+                    f"seat {seat.id!r}: git failed while checking cwd "
+                    f"{cwd!r}; refusing"
+                )
+                continue
+            if not inside:
                 errors.append(
                     f"seat {seat.id!r}: cwd {cwd!r} is not a git worktree"
                 )
                 continue
+            if run_root is not None:
+                verdict = _cwd_guard_verdict(cwd, run_root)
+                if verdict == _GUARD_UNDER_REVIEW:
+                    errors.append(
+                        f"seat {seat.id!r}: cwd {cwd!r} is the tree under "
+                        f"review; cut a worktree and pass that instead"
+                    )
+                    continue
+                if verdict == _GUARD_GIT_FAILED:
+                    errors.append(
+                        f"seat {seat.id!r}: git failed while checking cwd "
+                        f"{cwd!r} against the run root; refusing"
+                    )
+                    continue
             # Two writing seats sharing one cwd is not a bake-off.
-            owner = write_cwd_owners.get(cwd)
+            # Compare resolved paths so "./wt" and "wt" count as the same.
+            try:
+                cwd_key = os.path.realpath(cwd)
+            except OSError:
+                cwd_key = cwd
+            owner = write_cwd_owners.get(cwd_key)
             if owner is not None:
                 errors.append(
                     f"seat {seat.id!r} and {owner!r} share cwd {cwd!r}; "
                     f"each writing seat needs its own worktree"
                 )
             else:
-                write_cwd_owners[cwd] = seat.id
+                write_cwd_owners[cwd_key] = seat.id
 
     if errors:
         raise PlanError("\n".join(errors))
@@ -200,8 +599,15 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print(f"catalogue error: {exc}", file=sys.stderr)
         return 1
+    in_git = is_git_repo(args.cwd)
+    if in_git is None:
+        print(
+            f"plan error: git failed while checking cwd {args.cwd!r}; refusing",
+            file=sys.stderr,
+        )
+        return 1
     try:
-        chosen = validate(args.picks, seats, is_git_repo(args.cwd))
+        chosen = validate(args.picks, seats, in_git)
     except PlanError as exc:
         print(f"plan error: {exc}", file=sys.stderr)
         return 1

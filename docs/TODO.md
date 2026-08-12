@@ -1,6 +1,16 @@
 # Active
 
-- P1: Record the model on each seat's result file, not just the runtime (`skills/seats/scripts/dispatch.py` writes `runtime`, `cost_usd` and `session_id` and no model) (d-ah-20260806-010).
+- P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-007).
+- P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-007).
+- P1: Decide whether `harness/hooks/exec_guard.py` carries the ordinary alternate spellings of the shapes it already blocks, or records in its own docstring that it does not; eleven of the fourteen evasions the first real panel found need no reshaping at all (`| /bin/bash`, `sudo -E bash`, `-ep Bypass`, `bash -c "$(curl …)"`, a newline before the pipe, bare `iex`), and the same widening buys more of the false positives that already block writing about the vocabulary (d-ah-20260812-003) [owner prices the friction].
+- P2: Sweep `exec_guard.py`'s `hidden-elevation` and `powershell-encoded` rules for the same alternate-spelling gap; one seat finding nothing there is not a sweep (d-ah-20260812-003).
+- P2: Decide whether the codex half of the fleet is meant to be ungated: `codex_events` is `[]` for every PreToolUse hook in `harness/config/hooks.toml`, so no codex process meets exec-guard, git-gate, obs-budget or clean-fork (d-ah-20260812-003).
+- P2: Run `seats` v2 with `--answer-key` once; verifiable mode has still never run outside the test suite, and the first real panel was judgment mode (d-ah-20260812-001).
+- P2: Give the decisions ledger an id allocation that two branches cannot collide on; `main` and `seats-v2` both wrote a different decision to `d-ah-20260809-001` on the same day and the merge conflicted on exactly that path, which is the second occurrence of the class after d-ah-20260806-007.
+- P2: Reconcile the one-screen `uniq` column, which read 0.00 for all five seats while the `pairs` table showed Jaccard 0.33-1.0 over 1-3 shared subjects in the same run (d-ah-20260812-001).
+- P2: Rank what the first real panel's 91 `held` findings say about `harness/hooks/exec_guard.py` itself; the corpus is at `_dev/measure/2026-08-12-seats-first-real-panel/` and nothing has read it for content (d-ah-20260812-001).
+- P2: Decide `verify_one`'s root contract: `run_verification` refuses a non-`str` root with `unverifiable:root_unresolved`, while `verify_one` called directly with a `pathlib.Path` raises `TypeError` out of `_scrub_root_from_text` — and only on the rg-error path, so the crash hides until a search fails.
+- P1: Record the model on each seat's result file, not just the runtime (`skills/seats/scripts/dispatch.py` writes `runtime`, `cost_usd` and `session_id` and no model) (d-ah-20260806-010); the first real panel recorded `runtime: grok` for work a pinned `grok-4.5` did, so the gap is now measured rather than predicted.
 - P2: Strip the provenance out of `skills/leak-check/SKILL.md`'s body: 13 date literals, and lines 121 and 142 carrying changed-from narratives of the shape `skills/rika-chan/reference/skill-shape.md` forbids in a runtime doc.
 - P2: Decide whether a measured zero can be drawn so it does not read as missing data, or record that it cannot (d-ah-20260803-010; ledger line `house-an-empty-track-reads-as-data` at `harness/global/reference/visual-design.md:542-551`).
 - P2: Decide whether a stacked magnitude set can assert its order at blur, or record that it cannot (d-ah-20260803-010; ledger line `house-a-magnitude-set-exists-only-as` at `harness/global/reference/visual-design.md:527-541`).
@@ -33,6 +43,7 @@
 
 # Deferred
 
+- P2: Decide whether `seats-v2` lands on `main`, and whether `seats-v2-impl` and its worktree at `~/harness/agent-harness-seats-v2` are deleted; the worktree is harness-owned rather than under `.worktrees/`, so the finishing-a-development-branch rule leaves it in place [owner decides].
 - P2: Promote `harness/design-guard/visual_guard.py` from warning to blocking, or record that it stays a warning, with the promoter not being whoever tuned it (d-ah-20260802-005) [a week of runs where the guard fired on files its author did not write].
 - P2: Decide whether the two surviving `redact()` implementations take an email pattern (d-ah-20260806-015) [owner decides redact, tag-and-keep, or leave to the model].
 - P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].
