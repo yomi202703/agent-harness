@@ -9,11 +9,31 @@ actually read before it runs.
 
 Scope is deliberately narrow: the concealed-execution vocabulary, nothing else.
 These are shapes that hide what is being executed (encoded payloads, piping a
-network fetch straight into a shell, elevating with the window hidden). They
-carry near-zero legitimate use in this environment, so the guard can block
-rather than prompt without becoming friction the owner learns to route around.
+network fetch straight into a shell, elevating with the window hidden).
 It is NOT a destructive-command classifier: `rm -rf` and friends stay with the
 existing `permissions.ask` rules, which already cover them.
+
+Read every rule below as "this exact spelling", not as "this class of
+command", and that is measured rather than assumed. A seats panel on
+2026-08-12 put fourteen command strings through find_violation that reach the
+outcome a rule is positioned to stop, and all fourteen passed: an absolute
+path to the shell rather than a bare name, a flag between the elevation verb
+and the shell, a standard abbreviation of a flag spelled out here, a
+substitution in place of a pipe, a newline inside the command. Eleven of them
+need no reshaping at all -- they are how the same act is ordinarily written --
+so a cooperative agent writing the normal form is not stopped by this file at
+all. Enumerated in d-ah-20260812-003, and not widened there, because the same
+widening buys more of the cost below.
+
+That cost is measured too, and the claim this docstring used to make -- that
+the shapes carry near-zero legitimate use, so blocking rather than prompting
+would not become friction -- is false as written. A rule cannot tell running a
+command from writing about one or searching for it. In the session that
+measured the gaps above, this hook twice refused ordinary work: a search whose
+pattern contained a blocked string, and a file write whose test fixture did.
+PreToolUse denies before the permission layer, so there is no prompt and
+nothing to approve; the run stops there. Anyone documenting this vocabulary,
+these records included, pays that.
 The farm rule is the one exception to the concealed-execution scope: it is
 there because integration without the gate is the failure this harness is
 being rebuilt to prevent, and because this hook sees only Claude Bash calls,

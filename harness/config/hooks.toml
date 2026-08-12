@@ -17,7 +17,13 @@ version = 1
 # concealed-execution vocabulary only (encoded payloads, fetch-piped-to-shell,
 # hidden elevation); destructive commands stay with the existing
 # permissions.ask rules. Claude only: codex was not verified to carry
-# PreToolUse. Grounded in the 2026-07-21 agents-council harvest.
+# PreToolUse, and no PreToolUse hook here is registered on codex at all, so
+# no codex process meets this layer. Grounded in the 2026-07-21
+# agents-council harvest. What it matches is spellings and not classes: a
+# 2026-08-12 panel found fourteen ordinary alternate spellings that pass
+# untouched, and the same rules refuse ordinary work that merely writes or
+# searches for the vocabulary. Both measured, both unfixed, both in
+# d-ah-20260812-003; the module docstring carries the detail.
 [[hooks]]
 id = "exec-guard"
 script = "harness/hooks/exec_guard.py"
