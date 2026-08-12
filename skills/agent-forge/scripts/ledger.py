@@ -105,9 +105,16 @@ def read(path: Path) -> list[Build]:
     made up. A blank line does not end the table. Notes belong above it, where
     they are skipped -- a note that is itself shaped like a build row is an
     error rather than a note, because nothing else can tell the two apart.
+
+    A missing file raises for the same reason, and it took a wrong working
+    directory to notice: returning `[]` there reported `0 build(s)` and exit 0,
+    which is what a real ledger with no rows reports. The two are not the same
+    answer -- one says the dictionary has no evidence yet, the other says the
+    question was never asked -- and a caller cannot tell them apart after the
+    fact. `append` is unaffected: it only reads a file it has already found.
     """
     if not path.is_file():
-        return []
+        raise FileNotFoundError(f"{path}: no ledger here, so there is no count to report")
     builds: list[Build] = []
     in_table = False
     previous = ""
