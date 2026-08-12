@@ -51,7 +51,7 @@ Three rules keep the answer honest.
   so the failure is a confident wrong venue, not an empty answer. An
   unreachable venue is reported as unreachable, and a source that never ran is
   listed as not run — grok's balance is a weekly quota reset Saturday, so a
-  mid-week 402 is expected (`d-ah-20260810-005`) and makes stage 1 a hole
+  mid-week 402 is expected (`d-ah-20260810-016`) and makes stage 1 a hole
   rather than a shorter source list.
 
 Hand back a source table and a one-line-per-decision list of what this changed.

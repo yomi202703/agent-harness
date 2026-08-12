@@ -50,7 +50,7 @@ numbers below (§) refer to it.
 | `harness/openclaw/task-agent/nudge.sh` | the cron payload: run `due.py`, exit 0 silently when empty, otherwise invoke the agent turn and turn its JSON result into an exit code. |
 | `harness/openclaw/task-agent/tests/test_due.py` | tests for `due.py`, including every malformed-input case that must fail loudly. |
 | `harness/openclaw/task-agent/README.md` | what the format contract is, discovered in Task 1, and how to re-check it. |
-| `docs/decisions/units/d-ah-20260810-003.md` | why OpenClaw assets live under `harness/openclaw/`. |
+| `docs/decisions/units/d-ah-20260810-014.md` | why OpenClaw assets live under `harness/openclaw/`. |
 
 `due.py` and `nudge.sh` are split because one is deterministic logic worth
 testing exhaustively and the other is process orchestration that needs a live
@@ -65,7 +65,7 @@ Nothing downstream can be written correctly until the real file format is
 known. The spec says so explicitly (§4.7): the date syntax is not public.
 
 **Files:**
-- Create: `docs/decisions/units/d-ah-20260810-003.md`
+- Create: `docs/decisions/units/d-ah-20260810-014.md`
 - Create: `harness/openclaw/task-agent/README.md`
 
 **Interfaces:**
@@ -78,7 +78,7 @@ This repository is described as the canonical source for the Claude and Codex
 harness. OpenClaw is a third runtime and this is the first asset for it, so
 the location is a decision, not a detail.
 
-Write `docs/decisions/units/d-ah-20260810-003.md` following the existing unit
+Write `docs/decisions/units/d-ah-20260810-014.md` following the existing unit
 format (read two neighbours in `docs/decisions/units/` first). The question:
 where do OpenClaw-targeted assets live, given that `skills/` packages are
 declared with `targets` for the Claude and Codex surfaces and a skill package
@@ -162,7 +162,7 @@ silently skips an item.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add docs/decisions/units/d-ah-20260810-003.md harness/openclaw/task-agent/README.md
+git add docs/decisions/units/d-ah-20260810-014.md harness/openclaw/task-agent/README.md
 git commit -m "task-agent: the format contract, read off the installed skill"
 ```
 

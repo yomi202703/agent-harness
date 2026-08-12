@@ -92,7 +92,7 @@ source: raw/local/2026-08-10-verified.md#L78-L82
 status: current
 
 ## build-balance
-value: a weekly-replenishing quota, reset Saturday, not a restored account; a mid-week 402 is expected (d-ah-20260810-005)
+value: a weekly-replenishing quota, reset Saturday, not a restored account; a mid-week 402 is expected (d-ah-20260810-016)
 since: 2026-08-10
 source: raw/local/2026-08-10-verified.md#L9-L13
 status: current
