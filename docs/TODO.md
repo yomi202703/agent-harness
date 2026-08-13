@@ -2,7 +2,8 @@
 
 - P2: Wire `harness/hooks/scope_guard.py` to a launcher or delete it; it arrived from the retired rika-chan-adk with no caller here, and `tests/test_scope_guard.py` is the only thing exercising it (d-ah-20260809-007).
 - P2: Re-examine the six `skills/rika-chan/MEMORY.md` rules that cite rika-chan-adk runs as evidence (lines 88, 100, 133, 136, 171); the runs they point at no longer exist (d-ah-20260809-007).
-- P1: Decide whether `harness/hooks/exec_guard.py` carries the ordinary alternate spellings of the shapes it already blocks, or records in its own docstring that it does not; eleven of the fourteen evasions the first real panel found need no reshaping at all (`| /bin/bash`, `sudo -E bash`, `-ep Bypass`, `bash -c "$(curl …)"`, a newline before the pipe, bare `iex`), and the same widening buys more of the false positives that already block writing about the vocabulary (d-ah-20260812-003) [owner prices the friction].
+- P2: Design the structural read of a Bash command for `harness/hooks/exec_guard.py` — whether a fetch reaches a shell's stdin or `-c` — which raises coverage and lowers false positives together, and settle first whether PreToolUse there can return an `ask` decision rather than a deny; option C of d-ah-20260812-004, deferred because the file is stdlib-only on a 5-second timeout and fails open if it dies [the friction is priced again, or someone opens the design].
+- P2: Measure how often the eleven ordinary spellings `exec_guard.py` does not catch have actually occurred in this harness's history; the rate at which the guard fails open is still unmeasured (d-ah-20260812-003, d-ah-20260812-004).
 - P2: Sweep `exec_guard.py`'s `hidden-elevation` and `powershell-encoded` rules for the same alternate-spelling gap; one seat finding nothing there is not a sweep (d-ah-20260812-003).
 - P2: Decide whether the codex half of the fleet is meant to be ungated: `codex_events` is `[]` for every PreToolUse hook in `harness/config/hooks.toml`, so no codex process meets exec-guard, git-gate, obs-budget or clean-fork (d-ah-20260812-003).
 - P2: Run `seats` v2 with `--answer-key` once; verifiable mode has still never run outside the test suite, and the first real panel was judgment mode (d-ah-20260812-001).
@@ -43,7 +44,6 @@
 
 # Deferred
 
-- P2: Decide whether `seats-v2` lands on `main`, and whether `seats-v2-impl` and its worktree at `~/harness/agent-harness-seats-v2` are deleted; the worktree is harness-owned rather than under `.worktrees/`, so the finishing-a-development-branch rule leaves it in place [owner decides].
 - P2: Promote `harness/design-guard/visual_guard.py` from warning to blocking, or record that it stays a warning, with the promoter not being whoever tuned it (d-ah-20260802-005) [a week of runs where the guard fired on files its author did not write].
 - P2: Decide whether the two surviving `redact()` implementations take an email pattern (d-ah-20260806-015) [owner decides redact, tag-and-keep, or leave to the model].
 - P1: Decide what happens to the absolute home paths already published on `origin/main`, and stop the push gate being bypassed for them (d-ah-20260806-013) [owner decides clean, accept in writing, or narrow the detector for a private remote].

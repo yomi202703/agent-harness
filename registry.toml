@@ -73,3 +73,7 @@ targets = ["claude", "codex"]
 [skills.task-list]
 source = "skills/task-list"
 targets = ["claude", "codex"]
+
+[skills.grill]
+source = "skills/grill"
+targets = ["claude", "codex"]
