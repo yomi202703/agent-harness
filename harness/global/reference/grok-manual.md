@@ -4,6 +4,8 @@ Read this before sizing a grok dispatch, before wiring one, and before reading a
 
 Everything measured here was taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cbcebe) [stable]`) on mac-main. Re-measure before trusting any of it against a newer build; §7 records what each claim rests on. Treat `~/.claude/skills/seats/reference/grok-json.md` as stale: it was taken on 0.2.112 and one of its constants has already moved (§4.1).
 
+Model and CLI move on separate clocks, and 2026-08-12 moved only one of them. `grok-4.6` shipped and became the default while the CLI stayed on 1.0.0, so §4's wiring chapter carries over untouched and §2's benchmark reading does not. Re-measured on 4.6: the effort menu (§1, §7), the model list (§5.4), the billing label (§7), and the published benchmark table (§2). Everything else here was taken against 4.5 and is inherited on the argument that a post-training upgrade on an unchanged base does not move CLI-side behaviour. That is an argument, not a measurement.
+
 | § | Holds |
 |---|---|
 | 0 | Operator card. The whole hot path, if you are dispatching now |
@@ -24,13 +26,14 @@ Everything measured here was taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cb
 If you are mid-task and dispatching now, this is the whole hot path. Everything below it is evidence for these lines.
 
 ```bash
-grok -p '<prompt>' -m grok-4.5 --effort high \
+grok -p '<prompt>' -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir,run_terminal_cmd" \
   --cwd /path/to/repo \
   --json-schema '<schema>'
 ```
 
-- Pin `-m grok-4.5 --effort high`. `xhigh` and `max` are rejected. Never inherit from host config.
+- Pin `-m grok-4.6 --effort high`. Never inherit from host config, and note that not pinning now silently means something different than it did before 2026-08-12: the default moved from 4.5 to 4.6 under every dispatch that left the model to the host.
+- The effort menu is per model, and the CLI validates it locally. `xhigh` exists on 4.6 and not on 4.5; `max` exists on neither and never did. A wrong level costs nothing - exit 1 before any API call, naming the allowed set. Stay on `high`: it is the model's own default and the level every published 4.6 figure was taken at (§2), so `xhigh` buys something unmeasured at an unmeasured price, and reasoning tokens bill as output. If you use it, treat the run as a probe and record what it cost (§9).
 - Read `structuredOutput`. Never `text`. If you must parse `text`, take the last JSON object.
 - No `--permission-mode`. If a headless run must not stall on approval, the flag is `--always-approve`, and it approves everything - so bound `--tools` is the containment.
 - `--tools` takes filter names, not display names. `run_terminal_cmd`, not `run_terminal_command`. `web_search`/`web_fetch`, not `open_page`. One bad token silently voids the whole list and hands the worker 22 tools including `write` and the shell. `--disallowed-tools` has the same trap.
@@ -40,7 +43,8 @@ grok -p '<prompt>' -m grok-4.5 --effort high \
 - Timeout is not a flag - wrap the process; 900s.
 - Keep a request under 200K tokens. Crossing it doubles the rate - reportedly on the whole request, not the overage. The window is 500K, but only its first 200K is at list price (§7.1).
 - If the side effect did not happen, suspect a permission cancel - not the model. It can look like a fluent 7-second answer describing work it never did. Stopped after one turn → `--max-turns`. Triage in §6 before blaming grok.
-- Size the task up, not down. grok leads a vendor-reported long-horizon benchmark and resolves for ~4× fewer output tokens. It also draws - `image_gen` has never failed a call here (294/294), though what it draws has failure modes (§3.2). Never assert it lacks a capability; enumerate its tools instead.
+- Size the task up, not down. 4.6 beats 4.5 on every benchmark its vendor publishes, ties the second-best frontier model on the general intelligence index, and leads on knowledge work. It also draws - `image_gen` has never failed a call here (294/294), though what it draws has failure modes (§3.2). Never assert it lacks a capability; enumerate its tools instead.
+- Two things that used to be on this card are gone, and their absence is the point. Terminal-shaped work is no longer where grok is strongest: on Terminal-Bench v3.0 it is last of four (§2). And the ~4× output-token advantage was a 4.5 figure that nobody has re-derived on 4.6, so it is a lead to re-measure, not a number to quote.
 - This machine is already in always-approve. `~/.grok/config.toml` sets it under `[ui]`, so a dispatch that passes no permission flag is still approving everything (§4.3d). And a deny rule committed to a repo is inert until the folder is trusted, silently - pass containment as `--deny` at the dispatch site, never as a file in the checkout (§4.3f).
 - Run `grok inspect` in the dispatch's own cwd before wiring anything. It costs no model call and prints what actually resolved: instruction files, MCP servers, hooks, skills, permission rules, and each compat cell's source. A bare run carries the owner's global CLAUDE.md, twelve of claude's hooks and claude's permission rules, and the rules cannot be switched off (§5.2b). This is the input side of the dispatch, and `--help` does not show it.
 
@@ -54,8 +58,8 @@ From the global `Do it yourself` policy, restated so a dispatch site never has t
 
 | Setting | Value | Why |
 |---|---|---|
-| Model | `grok-4.5` | Pin at the dispatch site. Never leave it to the host's config. |
-| Effort | `high` | The model's menu advertises `low`, `medium`, `high` only. `xhigh` and `max` are rejected. |
+| Model | `grok-4.6` | Pin at the dispatch site. Never leave it to the host's config - and re-read any dispatch that did, because the unpinned default changed under it on 2026-08-12. |
+| Effort | `high` | 4.6's menu is `low`, `medium`, `high`, `xhigh`; 4.5's is the same without `xhigh`; `max` is on neither. The menu is per model and enforced locally, so a wrong level exits 1 with the allowed set named, before billing anything. `high` is the default and the level every published figure was taken at (§2). |
 | `--permission-mode` | omit the flag entirely | See §4.2. If a headless run must not stall on approval, the flag for that is `--always-approve`, which is a different subsystem - pair it with a bound `--tools`. |
 | Depth 0 | `--disallowed-tools Agent` | Not `--no-subagents`, which is measured not to block spawning (§4.3c). |
 | Timeout | 900s | Not a CLI flag - wrap the process (`timeout 900 grok …`, or your runner's own timeout). `seats` applies it as a subprocess timeout. A long agentic run legitimately reaches it. |
@@ -65,25 +69,32 @@ From the global `Do it yourself` policy, restated so a dispatch site never has t
 
 ## 2. What grok is actually measured at
 
-Published figures for Grok 4.5 (released 2026-07-08). All of these are vendor-reported or vendor-derived; no independent third-party verification of the coding numbers existed when this was written, and the outlets say so.
+Published figures for Grok 4.6 (released 2026-08-12), with 4.5's score beside each one so the delta is visible. xAI describes 4.6 as a post-training upgrade on an unchanged base: a longer supplemental training run, SFT trajectories regenerated using 4.5, and reinforcement learning in agentic environments. All of these are vendor-reported or vendor-derived. Every score in the table is at `high` effort, 4.6's included - no published figure exercises `xhigh` (§1).
 
-| Benchmark | Grok 4.5 | Field |
-|---|---|---|
-| SWE Marathon (pass@1) | 29.0% | Opus 4.8 26.0, Fable 24.0, Opus 4.7 16.0 - grok leads |
-| Terminal-Bench 2.1 | 83.3% | Fable 84.3, GPT-5.5 83.4 - third, inside noise |
-| SWE-Bench Pro | 64.7% | Fable 5 80.4 leads, Opus 4.8 69.2 - trails, and not narrowly |
-| Coding Agent Index | 76 (Grok Build harness) | on par with GPT-5.5 |
-| Artificial Analysis Intelligence Index | 54 (article-day, 2026-07-08) | fourth, behind Fable 5, GPT-5.5, Opus 4.8. AA's live model page has since drifted to ~55.8 - re-read it rather than quoting 54 as current |
-| Output tokens / resolved task (SWE-Bench Pro) | 15,954 | Opus 4.8 67,020 - ~4.2× fewer |
-| Serving speed | sources disagree | xAI's figure is ~80/s (one outlet renders it "transactions per second"), a secondary review says 119 tok/s, Artificial Analysis's live page measures ~63 tok/s. Quote the range and name the source |
+| Benchmark | Grok 4.6 | Grok 4.5 | Field |
+|---|---|---|---|
+| Artificial Analysis Intelligence Index | 61 | 56 | GPT-5.6 Sol Max 61, Fable 5 Max 62 - tied second, one point off the lead |
+| GDPval-AA v2 | 1753 | 1526 | Fable 5 Max 1741, GPT-5.6 Sol Max 1728 - nominally first, but inside AA's confidence interval |
+| AA-Briefcase | 1577 | 1313 | Fable 5 Max 1574, GPT-5.6 Sol Max 1502 - nominally first, but inside AA's confidence interval |
+| Harvey LAB (Vals) | 15.8% | 12.9% | Fable 5 Max 11.3%, GPT-5.6 Sol Max 2.5% - leads, and not narrowly |
+| CursorBench v3.2 | 69.9% | 66.7% | Fable 5 Max 70.5%, GPT-5.6 Sol Max 67.2% - second |
+| FrontierCode v1.1 (Extended) | 61.3% | 56.6% | Fable 5 Max 63.6%, GPT-5.6 Sol Max 60.6% - second |
+| APEX-Agents | 57.5% | 47.1% | Fable 5 Max 59.2%, GPT-5.6 Sol Max 56.7% - second |
+| APEX-SWE | 56.4% | 53.6% | Fable 5 Max 58.8% - second of the two reported |
+| DeepSWE v1.1 | 65.9% | 54% | GPT-5.6 Sol Max 73%, Fable 5 Max 70% - trails, and not narrowly |
+| Terminal-Bench v3.0 | 26% | 15.7% | GPT-5.6 Sol Max 34.6%, Fable 5 Max 34.1% - last of four |
 
-A caution on the first row. SWE Marathon is absent from write-ups published before xAI added it to the Grok 4.5 blog, so its absence from a secondary source is not evidence against it, and the 29.0/26.0/24.0 spread reappears in independent coverage. The number is still xAI's own and unverified by any third party. Cite it as "grok leads a vendor-reported long-horizon benchmark," never as a settled fact.
+A caution on the two nominal firsts. One outlet reads GDPval-AA v2 and AA-Briefcase as statistical ties, on the grounds that both margins sit inside Artificial Analysis' own published confidence intervals. Write them as "at the frontier", never as "beats".
 
-The honest reading. Grok 4.5 is not the strongest model on every axis - it trails on SWE-Bench Pro and sits fourth on a general intelligence index. It leads on long-horizon agentic resolution (SWE Marathon), is tied at the frontier on terminal work, and is dramatically the cheapest per resolved task. So:
+What is not on this table, and why that matters. SWE Marathon, SWE-Bench Pro, the Coding Agent Index, output tokens per resolved task and serving speed all carried the previous edition's argument, and none of them appear in 4.6's published material. The benchmark set was substantially swapped rather than extended. So every 4.5-era conclusion that rested on those rows is now unsupported rather than refuted - including the ~4.2× output-token advantage, which was the single most load-bearing number in this document and has no 4.6 successor. Do not quote it as current, and do not assume it decayed either; it is unmeasured.
 
-- "Only give grok simple tasks" is unsupported by any published figure. Nothing in the data separates it from the frontier on agentic or terminal work.
-- The defensible caution is narrower: on a single hard reasoning problem with no execution loop, a frontier model may edge it out. And on the hardest repo-level resolution - SWE-Bench Pro - it genuinely trails Fable 5 by ~16 points. Do not claim long-horizon dominance across the board; one vendor benchmark leads, one independent- style one trails.
-- The defensible preference: for terminal-shaped loops, and wherever output-token cost dominates, grok is a first choice - ~4× fewer tokens per resolved task is the most solid number on this table because it is a ratio the vendor had no incentive to flatter in grok's disfavour, and it is corroborated across write-ups.
+The honest reading. Grok 4.6 beats 4.5 on every benchmark its vendor publishes, and the margins are wide rather than incremental - 15.7 to 26 on Terminal-Bench v3.0, 54 to 65.9 on DeepSWE, 1313 to 1577 on AA-Briefcase. Against the frontier the pattern is mixed and legible: it is at or near the top on knowledge and long-horizon work, second by a small margin on the coding-agent benchmarks, and clearly behind on the two hardest execution benchmarks. So:
+
+- "Only give grok simple tasks" remains unsupported, and 4.6 makes it harder to argue than 4.5 did: a model tied for second on a nine-benchmark composite index is not a model for simple tasks.
+- Where it now genuinely leads is knowledge work, not code. Harvey LAB is the one benchmark where it wins outside the noise, and it wins there by a factor. GDPval-AA and AA-Briefcase are frontier-level. This is close to the inverse of how this manual read 4.5.
+- The terminal claim is withdrawn. The previous edition called grok "tied at the frontier on terminal work" from Terminal-Bench 2.1, where 4.5 sat third at 83.3% inside noise. On v3.0 grok is last of four, 8 points behind both leaders. The two editions are different benchmarks and v3.0 is plainly much harder, so this is not a measured regression in the model - but the claim it supported has no support any more, and 4.6's own rise on v3.0 does not close a gap that also widened. Do not route work to grok because it is terminal-shaped.
+- The defensible caution has moved from "hard single-shot reasoning" to something better evidenced: the two benchmarks grok clearly loses, DeepSWE and Terminal-Bench, are both execution benchmarks with a loop. That is the opposite of the 4.5-era reading, and it is worth holding loosely, because a vendor's own table is a weak instrument for locating its model's weaknesses.
+- The cost argument now has to be made from the rate card rather than from token efficiency. §7.1's rates are unchanged from 4.5 and remain roughly half of what comparable frontier models charge, which is a real and checkable advantage. The per-resolved-task ratio that used to carry this bullet is gone until someone re-derives it.
 
 Media belongs in the same argument and is not on this table. Grok Imagine Image 2.0 sits #2 Overall Elo on both the Text-to-Image and the Image Edit Arena, behind GPT-Image-2. That is a third-party leaderboard rather than an owner measurement, and the vendor's typography claims carry no independent verification; what is owner-measured is §3.2. Treat "grok is a coding CLI" as a false premise: it draws, and on this machine it draws a lot.
 
@@ -95,18 +106,18 @@ Sized to §2, not to habit. Grok is a competent primary executor, not a lookup s
 
 Hand it freely:
 
-- Multi-turn implementation against a real repo - edit, run, read the failure, iterate. This is the SWE Marathon shape, its strongest measured axis.
+- Knowledge work with a long horizon - research, analysis, drafting against sources, professional-domain reasoning. This is 4.6's strongest measured axis and the one place it wins outside the noise (Harvey LAB, §2). It is also the axis this manual used to rank last, so check habit here rather than reading down the list.
 - Image work - slides, mock-ups, illustration, page renders. See §3.2 for what it does and does not get right; the summary is that generation is strong and revision is the weak axis.
-- Terminal-heavy work: build/test loops, environment diagnosis, migration sweeps.
+- Multi-turn implementation against a real repo - edit, run, read the failure, iterate. Solidly second-tier on the coding-agent benchmarks rather than leading: CursorBench 69.9 against 70.5, APEX-Agents 57.5 against 59.2. Close enough that price decides it.
 - Broad fan-out search and acquisition, schema-constrained, many workers in parallel.
 - Adversarial roles - refuter, verifier, second reader - where an independent context is the point. `seats` already does this.
-- Anything where output-token cost dominates: grok resolves for ~4× fewer tokens.
+- Anything where cost per unit of work dominates, on the rate card rather than on token efficiency: half the list price of comparable frontier models, provided the request stays under 200K (§7.1).
 
 Reach for something else only with a named reason:
 
 - Second reader that must sit on a different vendor than the first - a vendor-diversity requirement, not a capability judgment.
 - A capability grok lacks at the dispatch site.
-- A single-shot hard reasoning problem with no execution loop, where the index gap is the whole margin.
+- The hardest execution work, where a loop runs long against a real environment. This is where the published gap is widest and it is the one entry on this list backed by two benchmarks rather than an argument: DeepSWE 65.9 against 73, Terminal-Bench v3.0 26 against 34.6. Note that this replaces the previous edition's caution, which said the opposite - terminal loops were the recommendation and single-shot reasoning was the caution. The general-intelligence gap that carried that caution has since closed to a point (61 against 62), and the execution gap is the one that stayed open.
 
 Do not hand a task down a tier because "it's grok." That is the prejudice this document exists to remove. Size the task to §2.
 
@@ -407,7 +418,7 @@ Schema-constrained worker (the default shape). No permission-mode flag.
 
 ```bash
 grok -p '<prompt>' \
-  -m grok-4.5 --effort high \
+  -m grok-4.6 --effort high \
   --json-schema '{"type":"object","properties":{"status":{"type":"string"}},"required":["status"]}'
 ```
 
@@ -417,7 +428,7 @@ Read-only worker, with a canary. Have it count its own tools. Do not ask it whet
 
 ```bash
 grok -p 'Do <task>. Also list the exact names of every tool you can call into tools_list, and their number into tools_count.' \
-  -m grok-4.5 --effort high \
+  -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir" \
   --json-schema '{"type":"object","properties":{"result":{"type":"string"},"tools_list":{"type":"string"},"tools_count":{"type":"integer"}},"required":["result","tools_list","tools_count"]}'
 ```
@@ -427,7 +438,7 @@ Expect `tools_count == 5` (three requested plus the two always-resident). 22 mea
 Executing worker (runs commands, writes files) - note `run_terminal_cmd`:
 
 ```bash
-grok -p '<prompt>' -m grok-4.5 --effort high \
+grok -p '<prompt>' -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir,run_terminal_cmd,search_replace" \
   --cwd /path/to/repo \
   --json-schema '<schema>'
@@ -436,7 +447,7 @@ grok -p '<prompt>' -m grok-4.5 --effort high \
 Image worker (generation only, no repo access - this is also the cheap shape; an unstripped agent that reads the repo first costs ~30× the same drawing, §3.2):
 
 ```bash
-grok -p '<commission>' -m grok-4.5 --effort high \
+grok -p '<commission>' -m grok-4.6 --effort high \
   --tools "image_gen" \
   --cwd /path/to/empty/workdir \
   --json-schema '{"type":"object","properties":{"image_paths":{"type":"array","items":{"type":"string"}},"notes":{"type":"string"}},"required":["image_paths","notes"]}'
@@ -480,7 +491,7 @@ Depth 0, the route that actually holds: `--disallowed-tools Agent`. It removes a
 Hard limits (§4.3d) - use these when something must not happen, because they are enforced and survive `--always-approve`:
 
 ```bash
-grok -p '<prompt>' -m grok-4.5 --effort high \
+grok -p '<prompt>' -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir,run_terminal_cmd" \
   --always-approve \
   --deny 'Bash(rm *)' --deny 'Bash(curl *)' --deny 'Bash(git push*)' \
@@ -498,8 +509,8 @@ Dispatch
 |---|---|---|
 | `-p, --single <PROMPT>` | Single-turn prompt to stdout, then exit | measured - the headless workhorse |
 | `--prompt-file <PATH>`, `--prompt-json <JSON>` | Same, from a file / as content blocks | help only |
-| `-m, --model <MODEL>` | Pin the model | measured - always pass `grok-4.5` |
-| `--reasoning-effort <EFFORT>` *(alias `--effort`)* | `low` \| `medium` \| `high` | measured - `xhigh`/`max` rejected |
+| `-m, --model <MODEL>` | Pin the model | measured - always pass `grok-4.6`; the default follows the vendor and moved once already |
+| `--reasoning-effort <EFFORT>` *(alias `--effort`)* | `low` \| `medium` \| `high` \| `xhigh` (4.6) | measured - the menu is per model and validated locally. 4.6 takes `xhigh`, 4.5 does not, neither takes `max`. A bad level exits 1 and prints the allowed set for that model |
 | `--json-schema <SCHEMA>` | Force structured output | measured - answer lands in `structuredOutput` |
 | `--output-format <FMT>` | `plain` \| `json` \| `streaming-json` \| `streaming-messages-json` | help only. Note `--json-schema` alone already returns the JSON envelope; bare runs print plain text |
 | `--max-turns <N>` | Turn ceiling | measured - `limit=1` is a third of all turn-limit cancels (§4.5) |
@@ -580,7 +591,7 @@ Unresolved: no upper or lower bound was established for `limit` on either post s
 
 Every bare `grok -p` run is preceded by the CLI's own system prompt - 3,814 characters in a measured session (an earlier reading was 3,531, so it moves between builds). It is not neutral scaffolding; it shapes what the worker will do:
 
-- It opens `You are Grok 4.5 released by xAI. You are an autonomous agent that completes **software engineering** tasks.` - a framing worth knowing about when the task is not software engineering.
+- It opens `You are Grok 4.5 released by xAI. You are an autonomous agent that completes **software engineering** tasks.` - a framing worth knowing about when the task is not software engineering. That character count and that sentence were both read on a 4.5 session. The cache file carries `system_prompt_label: Grok 4.6` for the new model, so the version in the sentence certainly moves; whether anything else in the 3,814 characters moved with it has not been re-read. The framing is the part that matters here, and §2 now makes it more pointed rather than less: 4.6's clearest wins are in knowledge work, and the prompt still tells it it is a software engineer.
 - An `<action_safety>` block tells it to weigh reversibility, and to confirm with the user first before anything hard to reverse or externally visible. It names the cases: `rm -rf`, dropping tables, force-pushes, `git reset --hard`, changing CI/CD - and "Actions others can see, or that change shared state: pushing code; opening, closing, or commenting on PRs and issues; sending messages… ". It also states that "Approving something once (e.g. a git push) does not approve it in every later situation."
 - A `<tool_calling>` block pushes it toward `read_file`/`search_replace` over `cat`/`sed`, which is part of why a bound `--tools` list without `search_replace` makes it fight the shell.
 - `<background_tasks>` steers watch/polling work to `monitor`; `<output_efficiency>` and `<formatting>` set prose and markdown conventions.
@@ -667,7 +678,7 @@ A standing note on side-effect tools. The probe worker was told to list first, c
 - `grok inspect` - everything that resolved for this directory, at no model call. Run it before wiring a dispatch (§5.2b).
 - `grok agent {stdio|headless|serve|leader}` - a second headless entry point, over JSON-RPC. It does not share `-p`'s flags at all; §5.5 is what it does share and what it does not.
 - `grok trace <SESSION_ID>` - uploads the session's trace to xAI by default. `--local` is the opt-out, not the opt-in. Read a session before tracing it, and pass `--local` unless upload is the intent.
-- `grok models` - the model list from the dispatch site. Confirms `grok-4.5` as the only available model and the default; the context window and the effort menu still come from `~/.grok/models_cache.json` (§7).
+- `grok models` - the model list from the dispatch site, and the cheapest way to catch a default that moved. It now prints two: `grok-4.6 (default)` and `grok-4.5`. An earlier edition of this line recorded 4.5 as the only model available, which is how a one-line subcommand became the first thing to falsify this document. The context window and the effort menu still come from `~/.grok/models_cache.json` (§7).
 - `grok sessions {list|search|delete}` and `grok export <SESSION_ID>` - session mining and Markdown transcripts without hand-grepping `~/.grok/sessions`. §6's triage predates both.
 - `grok mcp {list|add|remove|enable|disable|doctor}` - MCP configuration and connectivity from the dispatch site, next to the in-session `search_tool` route in §3.1.
 - The rest, listed so the surface is closed rather than sampled: `memory clear`, `plugin`, `worktree`, `leader`, `dashboard`, `doctor [fix]`, `setup`, `update`, `wrap`, `completions`, `login`, `logout`, `version`.
@@ -729,31 +740,40 @@ From `~/.grok/models_cache.json` (origin `https://cli-chat-proxy.grok.com/v1/mod
 
 | Field | Value |
 |---|---|
-| Model id | `grok-4.5` ("Grok 4.5") |
+| Model id | `grok-4.6` ("Grok 4.6", "SpaceXAI's latest frontier model"). `grok-4.5` is still listed and still dispatchable |
 | Context window | 500,000 - but only the first 200,000 bills at list price (§7.1). Second route: the ACP `initialize` reply reports `totalContextTokens: 500000` (§5.5) |
-| Reasoning efforts | `high` (default), `medium`, `low` - no `xhigh`, no `max` |
+| Reasoning efforts | 4.6: `xhigh`, `high`, `medium`, `low`. 4.5: `high`, `medium`, `low`. No `max` on either. Second route: the CLI's own validator rejects a bad level with the per-model allowed set (§1) |
+| Knowledge cutoff | 2026-02-01 (single source, secondary) |
 | Auto-compact threshold | 80% of context |
 | Backend search | supported |
 | Laziness detector | disabled, `max_nudges_per_session: 0` |
 | API backend | `responses`, bearer auth |
-| Billing label | `grok-4.5-build` |
+| Billing label | `grok-4.6-build` |
+
+The two model entries in the cache file differ in five fields and four of them are names: `id`, `model`, `name`, `system_prompt_label`, and `reasoning_efforts`. Context window, auto-compact threshold, `agent_type` (`grok-build-plan`), backend search, laziness detector and API backend are byte-identical between 4.5 and 4.6. This is the spec-level corroboration of xAI's "post-training upgrade on the same base" description, and the reason §4 is inherited rather than re-run.
+
+One anomaly, recorded because it will mislead someone. In 4.6's `reasoning_efforts` list both `xhigh` and `high` carry `"default": true`, while the scalar `reasoning_effort` field on the same object says `high`. The scalar is the one that matches observed behaviour and the secondary write-ups. Read the scalar; do not read the list's flags as a statement about the default.
 
 Envelope keys observed on 1.0.0 (success path): `text`, `stopReason`, `sessionId`, `requestId`, `thought`, `usage`, `num_turns`, `total_cost_usd`, `total_cost_usd_ticks`, `modelUsage`, `structuredOutput`.
 
 `usage` carries `input_tokens`, `cache_read_input_tokens`, `cache_creation_input_tokens` (new in 1.0.0), `output_tokens`, `reasoning_tokens`, `total_tokens`.
 
-The billing label `grok-4.5-build` is not in the cache file - it appears as the `modelUsage` key on the response envelope. Do not cite it as a spec field.
+The billing label `grok-4.6-build` is not in the cache file - it appears as the `modelUsage` key on the response envelope, and it tracks the model, so it is a second route for checking which model a run actually reached. Do not cite it as a spec field.
 
 ### 7.1 Pricing, and the 200K cliff
 
-Published API rates for grok-4.5. Two independent sources agree on the numbers:
+Published API rates for grok-4.6. They are unchanged from 4.5: a frontier upgrade at flat price. Two independent sources agree on the numbers:
 
 | | Input | Cached input | Output |
 |---|---|---|---|
 | Request under 200K tokens | $2 / 1M | $0.50 / 1M | $6 / 1M |
-| Request at or over 200K tokens | $4 / 1M | - | $12 / 1M |
+| Request at or over 200K tokens | $4 / 1M | $1 / 1M | $12 / 1M |
 
-200K is a cliff, not a slope. One source states it plainly - "Applies to the full request, not just the overage… once a request reaches 200K tokens, the entire request is billed at $4 / 1M input and $12 / 1M output." The second source confirms the rates and the threshold but does not describe the mechanism, so treat the doubling as corroborated and the whole-request re-pricing as single-source. Even so, plan for the cliff: it is the pessimistic reading and the cheap one to design around.
+200K is a cliff, not a slope, and this is now corroborated rather than single-source. Both sources state the mechanism in their own words - "Applies to the full request, not just the overage… once a request reaches 200K tokens, the entire request is billed at $4 / 1M input and $12 / 1M output", and "a request with 201,000 input tokens pays the doubled rate on all 201,000 tokens, not just the 1,000 token overage". The previous edition could only call the doubling corroborated and the whole-request re-pricing single-source. Both halves now hold.
+
+Two smaller corrections that came with the re-read. The cached rate at or above the threshold is $1 / 1M, not the blank this table used to carry. And one source reports 4.5's cached input at $0.30 rather than $0.50, describing it as a post-launch cut on 4.5 - which would make cached input the one column where 4.6 is dearer than its predecessor. That is single-source and about 4.5, so it changes nothing about how to dispatch 4.6; it is recorded because it is the only direction any of these rates has been reported moving.
+
+Priority Processing is a 2× multiplier on every token type, not a model. If a response confirms `"service_tier": "priority"`, every figure in this section doubles.
 
 Three consequences for how you dispatch:
 
@@ -761,7 +781,7 @@ Three consequences for how you dispatch:
 - A request at 201K can cost roughly twice a request at 199K. If a fan-out worker sits near the line, split it. This is a second, independent reason for §3.1's chunking rule - that one was about silent truncation, this one is about money.
 - Cached input is 4× cheaper than fresh input ($0.50 vs $2). Reuse of a stable prefix is worth real money; `usage` reports `cache_read_input_tokens` separately (above), so you can check whether a dispatch shape is actually getting the discount instead of assuming it.
 
-This also sharpens §2's token-efficiency claim. "~4× fewer output tokens per resolved task" is an argument about output, billed at $6/1M - and it survives the cliff only if the run stays under 200K. A grok worker that reads an entire repo into context before working can spend its whole efficiency advantage on doubled input.
+This is also what is left of §2's cost argument now that the token-efficiency row is gone. The old claim - "~4× fewer output tokens per resolved task" - was an argument about output at $6/1M, and it only ever survived the cliff if the run stayed under 200K. With no 4.6 successor to that number, the rate card is the whole case: half the list price of comparable frontier models, on the condition that the request stays on the cheap side of 200K. A grok worker that reads an entire repo into context before working forfeits that condition, and now has no measured efficiency advantage left to forfeit it against.
 
 Not established here: pricing for image generation, video, or the X/web search tools. The one page checked lists search as an included feature and names no media rate. Do not quote a media price from this document.
 
@@ -783,7 +803,11 @@ What each claim rests on, so you know how hard to lean on it.
 - No image or video was generated as a probe, because generation bills. Every capability claim in §3.2 is read out of work that had already been paid for.
 - The manual was reviewed adversarially by two workers, one refuting with its own shell and one judging purely on use. That produced §4.3d, the operator card and the media correction, and the refuter was also wrong on its own headline claim. A reviewer's refutation is a lead, not a verdict; re-check it at the source like anything else.
 
-Benchmark sources. [xAI, Introducing Grok 4.5](https://x.ai/news/grok-4-5), [Artificial Analysis](https://artificialanalysis.ai/articles/grok-4-5-brings-spacexai-to-the-the-intelligence-frontier), [DataCamp](https://www.datacamp.com/blog/grok-4-5), [apidog](https://apidog.com/blog/grok-4-5-benchmarks/)
+Benchmark sources, 4.6. [xAI, Grok 4.6](https://x.ai/news/grok-4-6) for the full comparison table, [MarkTechPost](https://www.marktechpost.com/2026/08/12/spacexai-releases-grok-4-6/) as the second route on every score plus the confidence-interval caveat and the effort level the figures were taken at, [eesel](https://www.eesel.ai/blog/grok-4-6-pricing) for the rate card and the worked 201K example. The §2 table is vendor-primary with one secondary corroborating route; nothing in it is independently produced.
+
+Benchmark sources, 4.5, kept because §2's 4.5 column and the withdrawn claims trace to them. [xAI, Introducing Grok 4.5](https://x.ai/news/grok-4-5), [Artificial Analysis](https://artificialanalysis.ai/articles/grok-4-5-brings-spacexai-to-the-the-intelligence-frontier), [DataCamp](https://www.datacamp.com/blog/grok-4-5), [apidog](https://apidog.com/blog/grok-4-5-benchmarks/)
+
+The 4.6 spec facts in §7 rest on two routes that do not share an upstream: `~/.grok/models_cache.json` (fetched 2026-08-13T09:37Z from `cli-chat-proxy.grok.com/v1/models`), and the CLI's own behaviour - `grok models` for the list and default, the effort validator's rejection message for the per-model menu, and a live one-turn `xhigh` dispatch that returned `structuredOutput` and a `grok-4.6-build` billing key.
 
 ---
 
@@ -797,13 +821,23 @@ Do not expect to catch this by watching your own wording. Across 1,474 candidate
 
 3. Naming a reason that is real but unmeasured. "Calibrated to Claude aesthetics", "needs `xhigh`, which grok lacks", "permanent records, judgment" - each names something other than "grok is worse", and in none of them was grok measured against the task. A named reason is not a measurement.
 
+    The middle one has since expired, and how it expired is the lesson. "grok lacks `xhigh`" was true when it was written and false by 2026-08-12, when 4.6 shipped with `xhigh` on its menu (§1). Nobody refuted it; it stopped being true while sitting in the record as a standing reason not to dispatch. A capability claim about another vendor's model has a shelf life measured in weeks, so the fault was not the claim but the tense - it was filed as a reason rather than as a dated observation. Every capability sentence here inherits that risk, which is why §7's closing block names the route and the date behind each one.
+
 4. Comparing against an unequipped grok. This one was itself asserted here without a probe, and the probe refutes half of it. grok has no instruction file of its own on this machine, but on a bare run it reads claude's through the compat cells, so it is equipped unless the dispatch turned those cells off (§5.2b). Scouts that returned reports ignoring house style were either stripped by their dispatcher or running a build without the cells. Either way the gap belongs to the dispatch shape, not to the model: check `grok inspect` in the dispatch's own cwd before reading a style miss as a capability gap.
 
 5. Asserting a missing capability instead of listing the tools. Cheapest to prevent, most expensive observed. One host declared "grok CLI はコーディングエージェントで、画像生成は持っていません" and began routing the work to Gemini, then found `image_gen`, `image_edit` and `image_to_video` minutes later. The same day, the same host forced English labels onto a Japanese deck on the assumption that image models cannot draw long Japanese or tables, and predicted that a deliberate blank would be filled and that `image_edit` would destroy a layout. Four assertions of incapacity in one day, none preceded by a probe, three of them refuted by measurement - one of them after the work had already been re-routed to another vendor. Enumerating the tool list is one cheap call. Never assert grok lacks a capability: enumerate (§4.3), and when a limit is real, name the layer it sits in, because "the CLI tool takes two arguments" is not "the model cannot do this" (§3.2).
 
 ## 9. Open items
 
-Ranked by what costs the most if left alone.
+Ranked by what costs the most if left alone. The 4.6 items are first and unnumbered: other sections cite these entries by number (§9.6, §9.13), so the numbering below is frozen rather than reshuffled.
+
+Opened by 4.6, in the order they will cost:
+
+- Every dispatcher on this machine still pins `grok-4.5`, and none has been audited since 4.6 shipped. Two failure shapes, and the second is worse. A site that pins 4.5 keeps running the older model and reads as current. A site that pins nothing silently changed models on 2026-08-12, so any cross-run comparison spanning that date is comparing two models and does not say so. Neither shape announces itself, and `seats`, `deckgate` and every ad-hoc `grok -p` in this history are all unchecked. This is the same class of bug as §9.3: what a dispatch actually ran is not in its output.
+- The ~4.2× output-token advantage has no 4.6 successor and was this document's most-quoted number (§2). Until someone re-derives it, the token-efficiency argument for choosing grok is unsupported. It is a re-measurement, not a search: the shape is a resolved-task benchmark with output tokens recorded per task.
+- `xhigh` is unmeasured here and unmeasured by the vendor's published table, which is entirely `high` figures. What it costs is not published either, and reasoning tokens bill as output. So the one new capability 4.6 brings is the one nobody has priced. The cheap probe is a matched pair on a hard single-shot reasoning task, `high` against `xhigh`, comparing `reasoning_tokens` and answer quality.
+- Whether the CLI's system prompt changed with the model is unread (§5.2a). Only the label field is known to move. The 3,814-character body was measured on 4.5.
+- 4.5 remains dispatchable, and nothing has established how long that lasts. A pin to 4.5 is a pin to a model the vendor has superseded; if it is withdrawn, every site still pinning it fails at dispatch rather than degrading.
 
 1. Depth 0 on the grok launcher rests on omission rather than on enforcement. `seats/scripts/grok.py` withholds `spawn_subagent` by never naming it in `_GROK_TOOL_MAP`, which controls nothing while a list is voided and held until now only because the 22-set happens to drop it. The map carries filter names and the binding is tested as of d-ah-20260810-010, so the omission works today; the route that holds whatever the list does is `--disallowed-tools Agent`, and no launcher passes it. Nor does any dispatch canary by count, so a future bad token is caught by the test at commit time and by nothing at run time.
 2. What ran unbound cannot be recovered. Before d-ah-20260810-010 every seat that requested shell or web ran with 22 tools including `write`, read-only seats included. A voided list grants more than the declared set rather than less, so such a seat could have written outside its scope and returned a normal-looking verdict, and nothing in the record distinguishes that from a compliant run. Read any seat verdict from before that fix as unscoped.
