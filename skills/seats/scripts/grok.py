@@ -149,11 +149,6 @@ def map_tools(tools):
 #    survived), and it is not used here because execute and repro seats need a
 #    shell to do their job. Containment for those seats is the cwd, not this.
 _DENY_ALWAYS = (
-    # Depth 0. `--no-subagents` is measured to be a no-op and so is
-    # `--disallowed-tools spawn_subagent` (§4.3c); no launcher passed the one
-    # route that works, `--disallowed-tools Agent` (§9.1). A deny rule closes
-    # it from the side that always-approve cannot reopen.
-    "Agent",
     # Irreversible or outward-facing, denied for every seat including write
     # seats. A seat's job is to report, never to publish. Naive path only --
     # limit 3 above. Kept because the naive path is the one a seat takes by
@@ -167,6 +162,31 @@ _DENY_ALWAYS = (
 # A readonly seat additionally loses the file-mutation tools. Kept separate
 # from _DENY_ALWAYS so the write seats keep them.
 _DENY_READONLY = ("Write", "Edit")
+
+# Depth 0, and it is NOT a deny rule. `Agent` is a tool-filter name, not a
+# permission-rule prefix, and the two vocabularies are different systems
+# (grok-manual.md §4.3d). Measured 2026-08-14 by free probe -- the
+# `Prefix(pattern)` form is validated, so `--deny 'X(z)'` reports an unknown
+# prefix without a model call -- the rule grammar knows Bash, Write, Edit,
+# Read, Grep, Glob, WebFetch and NotebookEdit, and has NO subagent prefix at
+# all: Agent, Task, Subagent, SpawnSubagent and spawn_subagent are every one
+# of them unknown. A bare unknown rule exits 0 and does nothing, so the
+# `--deny Agent` this file shipped on 2026-08-13 was inert from the start.
+# Confirmed behaviourally the same day: under it a worker spawned a subagent
+# and got a task id back.
+#
+# Three routes measured against one prompt, session history read for the call:
+#
+#     --disallowed-tools spawn_subagent   spawn_subagent called   (no-op, §4.3c)
+#     --disallowed-tools Agent            not called              <- this one
+#     --tools read_file,grep              not called              (omission)
+#
+# Both working routes are used. The tool filter is the one that binds here,
+# and the flag is not repeatable, so it carries exactly this one name. It is
+# passed even when a seat names no tools, which is the case the omission route
+# cannot cover. Measured that day: `--tools` still binds with this alongside
+# it -- a seat given read_file,grep and this flag was still refused the shell.
+_NO_SUBAGENT = "Agent"
 
 
 def deny_rules_for(permission):
@@ -208,6 +228,7 @@ def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
     mapped = map_tools(tools)
     if mapped:
         cmd.extend(["--tools", ",".join(mapped)])
+    cmd.extend(["--disallowed-tools", _NO_SUBAGENT])
     for rule in deny_rules_for(permission):
         cmd.extend(["--deny", rule])
     return cmd

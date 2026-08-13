@@ -307,11 +307,19 @@ on for every grok whether a dispatch asks or not.
 
 Read them for what they are. Measured 2026-08-14: a bare prefix is never
 validated, so a misspelled rule exits 0 and protects nothing; the vocabulary is
-claude's (`Bash`, `Write`, `Edit`, `Agent`), not grok's tool names; and a
-pattern-scoped rule blocks only that literal shape -- a worker denied
-`Bash(rm *)` said so and deleted the file with `unlink`. The `Bash(...)` rules
-stop the accidental path, not a determined one, and seats that need a shell
-still have one. The containment that holds for those is the cwd.
+claude's tool names (`Bash`, `Write`, `Edit`, `Read`, `Grep`, `Glob`,
+`WebFetch`, `NotebookEdit`), not grok's filter names; and a pattern-scoped rule
+blocks only that literal shape -- a worker denied `Bash(rm *)` said so and
+deleted the file with `unlink`. The `Bash(...)` rules stop the accidental path,
+not a determined one, and seats that need a shell still have one. The
+containment that holds for those is the cwd.
+
+Depth 0 is not a deny rule, and briefly was one here. The grammar has no
+subagent prefix at all, so the `--deny Agent` this launcher shipped on
+2026-08-13 was inert -- a worker under it spawned a subagent. Every seat now
+launches with `--disallowed-tools Agent`, which is measured to stop the call,
+and it is passed even when a seat names no tools, because the allow-list route
+cannot cover that seat.
 
 The run-level `grok_environment` records what those rules landed in, keyed by
 launcher directory and captured before any worker starts. It matters because

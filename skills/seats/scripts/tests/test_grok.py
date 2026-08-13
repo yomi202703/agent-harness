@@ -342,9 +342,11 @@ def test_readonly_seat_launches_with_deny_rules():
     rules = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--deny"]
     assert "Write" in rules
     assert "Edit" in rules
-    assert "Agent" in rules
     assert "Bash(rm *)" in rules
     assert "Bash(git push *)" in rules
+    # Not a deny rule -- the grammar has no subagent prefix, so it would be
+    # inert while reading as containment. Depth 0 is the tool filter's job.
+    assert "Agent" not in rules
 
 
 def test_write_seat_keeps_the_file_tools_but_not_the_dangerous_ones():
@@ -354,22 +356,43 @@ def test_write_seat_keeps_the_file_tools_but_not_the_dangerous_ones():
     assert "Write" not in rules
     assert "Edit" not in rules
     # Irreversible and outward-facing stay denied for every seat: a seat
-    # reports, it never publishes.
-    assert "Agent" in rules
+    # reports, it never publishes. Agent is deliberately absent -- the rule
+    # grammar has no subagent prefix, so it would be an inert rule that reads
+    # as containment (see test_depth_zero_uses_the_tool_filter_not_a_deny_rule).
+    assert "Agent" not in rules
     assert "Bash(rm *)" in rules
     assert "Bash(git push *)" in rules
     assert "Bash(git commit *)" in rules
 
 
-def test_depth_zero_rests_on_the_deny_rule_not_on_omission():
-    """9.1: --no-subagents is a no-op and so is --disallowed-tools
-    spawn_subagent; omitting spawn_subagent from the tool map controls nothing
-    while a list is voided. The deny rule is the route that holds."""
+def test_depth_zero_uses_the_tool_filter_not_a_deny_rule():
+    """Measured 2026-08-14: the rule grammar has no subagent prefix at all, so
+    `--deny Agent` exits 0 and is inert. `--disallowed-tools Agent` is the
+    route that stops the call; `--disallowed-tools spawn_subagent` and
+    `--no-subagents` are both no-ops."""
     for permission in ("read", "write"):
         cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read"],
                                  permission=permission)
         rules = [cmd[i + 1] for i, p in enumerate(cmd) if p == "--deny"]
-        assert "Agent" in rules, permission
+        assert "Agent" not in rules, permission
+        assert "--disallowed-tools" in cmd, permission
+        assert cmd[cmd.index("--disallowed-tools") + 1] == "Agent", permission
+
+
+def test_the_subagent_filter_is_passed_even_with_no_tool_list():
+    """The omission route (a bound --tools that never names spawn_subagent)
+    cannot cover a seat that names no tools, and that is exactly the seat that
+    runs with all 32."""
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=None)
+    assert "--tools" not in cmd
+    assert cmd[cmd.index("--disallowed-tools") + 1] == "Agent"
+
+
+def test_the_subagent_filter_is_passed_once():
+    """--disallowed-tools is not repeatable; a second one would be a usage
+    error the CLI reports on exit 0."""
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read", "grep"])
+    assert cmd.count("--disallowed-tools") == 1
 
 
 def test_an_unknown_permission_is_treated_as_readonly():
