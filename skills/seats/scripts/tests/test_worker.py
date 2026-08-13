@@ -779,3 +779,48 @@ def test_worker_result_carries_tokens_default_none():
     res = worker.WorkerResult(True, {"findings": []}, None, "seats:x")
     assert res.tokens is None
 
+
+
+def test_model_from_envelope_reads_the_measured_grok_receipt():
+    # Measured 2026-08-13 on grok 1.0.0: modelUsage is keyed by the billing
+    # label of the model that answered. Verbatim from a run pinned to 4.6.
+    env = {"modelUsage": {"grok-4.6-build": {"input_tokens": 10851}}}
+    assert worker._model_from_envelope(env) == "grok-4.6-build"
+
+
+def test_model_from_envelope_is_a_receipt_not_an_echo():
+    # The distinction the field exists for. Same prompt, same CLI: a run with
+    # no -m at all reported grok-4.6-build, and one pinned to 4.5 reported
+    # grok-4.5-build. Nothing was passed in the first case, so the value
+    # cannot be the request coming back -- it is what answered.
+    unpinned = {"modelUsage": {"grok-4.6-build": {}}}
+    pinned_old = {"modelUsage": {"grok-4.5-build": {}}}
+    assert worker._model_from_envelope(unpinned) == "grok-4.6-build"
+    assert worker._model_from_envelope(pinned_old) == "grok-4.5-build"
+
+
+def test_model_from_envelope_absent_is_none():
+    # Absent instrument, not a claim about which model ran. Same rule as
+    # cost_usd and tokens.
+    assert worker._model_from_envelope({}) is None
+    assert worker._model_from_envelope(None) is None
+    assert worker._model_from_envelope({"modelUsage": {}}) is None
+    assert worker._model_from_envelope({"modelUsage": "grok"}) is None
+    assert worker._model_from_envelope({"modelUsage": {"": {}}}) is None
+
+
+def test_merge_models_keeps_both_when_a_resume_lands_elsewhere():
+    # A run whose resume answered on a different model is a real thing the
+    # ledger should say out loud rather than average away by keeping the last.
+    assert worker._merge_models("grok-4.6-build", "grok-4.6-build") == \
+        "grok-4.6-build"
+    assert worker._merge_models("grok-4.6-build", "grok-4.5-build") == \
+        "grok-4.5-build,grok-4.6-build"
+    assert worker._merge_models(None, "grok-4.6-build") == "grok-4.6-build"
+    assert worker._merge_models("grok-4.6-build", None) == "grok-4.6-build"
+    assert worker._merge_models(None, None) is None
+
+
+def test_worker_result_carries_resolved_model_default_none():
+    res = WorkerResult(True, {}, None, "probe")
+    assert res.resolved_model is None

@@ -219,17 +219,25 @@ def _atomic_write(path, text):
 
 
 def _audit_fields(res=None):
-    """Copy cost_usd, session_id, invocations from a launcher result.
+    """Copy cost_usd, session_id, invocations, resolved_model from a result.
 
     getattr with defaults so a launcher that does not set them never becomes a
     hole. Present on holes as well as successes so a finished run directory
     can answer what a seat cost and which session it used.
+
+    resolved_model is a receipt, not a request. The catalogue says which
+    runtime a seat is on, and until this field existed nothing in a finished
+    run said which model that runtime actually reached -- so a panel that
+    spanned a vendor default change could not be told from one that did not.
+    A launcher that reports none leaves it None, which reads as an absent
+    instrument rather than as a claim.
     """
     return {
         "cost_usd": getattr(res, "cost_usd", None),
         "session_id": getattr(res, "session_id", None),
         "invocations": getattr(res, "invocations", None),
         "tokens": getattr(res, "tokens", None),
+        "resolved_model": getattr(res, "resolved_model", None),
     }
 
 

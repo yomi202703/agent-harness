@@ -501,8 +501,18 @@ def _refuted_reason(detail):
 SEAT_ID_WIDTH = 16
 
 
-def _seat_table_row(seat_id, data, runtime):
-    """One line of the seats table. Shared by panel seats and the baseline."""
+def _seat_table_row(seat_id, data, runtime, resolved_model=None):
+    """One line of the seats table. Shared by panel seats and the baseline.
+
+    runtime is what the catalogue asked for; resolved_model is what the CLI
+    said answered. Printed side by side rather than merged, because the two
+    disagreeing is the finding: a panel read as one model's opinions while a
+    seat quietly drew another is what this column exists to make visible.
+
+    A launcher that reports no receipt prints "-" rather than nothing. An
+    omitted value cannot be told from an unmeasured one, and refusing that
+    distinction is the whole point of the column.
+    """
     types = data["types"]
     return (
         f"  {seat_id:<{SEAT_ID_WIDTH}} {data['findings']:>8}  "
@@ -510,7 +520,7 @@ def _seat_table_row(seat_id, data, runtime):
         f"{_fmt(data['unique_subject_rate'])}  "
         f"{types['text_at']}/{types['symbol']}/"
         f"{types['count_relation']}/{types['command_result']:<8}  "
-        f"{runtime}"
+        f"{runtime:<6} {resolved_model or '-'}"
     )
 
 
@@ -617,20 +627,22 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
     lines.append("─ seats ───────────────────────────────────────────────")
     # Header width matches SEAT_ID_WIDTH so columns line up with the rows.
     lines.append(f"  {'seat':<{SEAT_ID_WIDTH}} {'findings':>8}  "
-                 f"decid  refut  uniq   types(t/s/c/x)  runtime")
+                 f"decid  refut  uniq   types(t/s/c/x)  runtime model ran")
     by_seat = {r.get("seat"): r for r in seat_rows}
     for seat_id in sorted(metrics):
         data = metrics[seat_id]
+        row = by_seat.get(seat_id, {})
         lines.append(_seat_table_row(
-            seat_id, data,
-            by_seat.get(seat_id, {}).get("runtime", "?")))
+            seat_id, data, row.get("runtime", "?"),
+            row.get("resolved_model")))
     # Baseline is not a seat (seats N/M ignores it) but the row goes in the
     # same table with the same columns -- spec §3.11.
     if baseline is not None and baseline_metrics is not None:
         # baseline_metrics is keyed by the instance id (baseline#0).
         for seat_id, data in sorted(baseline_metrics.items()):
             lines.append(_seat_table_row(
-                "baseline", data, baseline.get("runtime", "?")))
+                "baseline", data, baseline.get("runtime", "?"),
+                baseline.get("resolved_model")))
 
     # By-type unique_subject_rate does not fit the seats row without shifting
     # the pinned columns (§3.10 / §3.11). Spec's own remedy is a second block.

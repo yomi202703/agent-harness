@@ -69,6 +69,11 @@ class WorkerResult:
     # three spellings. Cumulative across turns, which is why it cannot answer
     # "did one request cross 200k" -- see _usage_from_envelope.
     tokens: "dict | None" = None
+    # What actually answered, read off the CLI's own receipt rather than off
+    # the request. See _model_from_envelope: the launcher's `model` argument
+    # says what was asked for, and only this says what replied. None is an
+    # absent instrument, under the same rule as cost_usd and tokens.
+    resolved_model: "str | None" = None
 
 
 def _validate_schema(schema):
@@ -359,6 +364,47 @@ def _int_or_none(value):
     return value
 
 
+def _model_from_envelope(envelope):
+    """Return the model that actually answered, as reported by the CLI.
+
+    This is deliberately not the model the dispatch asked for. `model` is a
+    request; this is a receipt. They come apart in two ways that both cost:
+    a dispatch that pins nothing gets whatever the vendor currently defaults
+    to, and the vendor moved that default on 2026-08-12 without any dispatch
+    saying so. Measured: a run with no `-m` at all reports `grok-4.6-build`,
+    and the same run pinned to 4.5 reports `grok-4.5-build`, so the field
+    tracks what ran rather than echoing what was asked (grok-manual.md §7).
+
+    grok spells it as the keys of `modelUsage`. None means the envelope
+    carried no such block, which is the absent-instrument case `cost_usd` and
+    `tokens` already handle the same way: absent is not the same as a run
+    that used no model.
+    """
+    if not isinstance(envelope, dict):
+        return None
+    usage = envelope.get("modelUsage")
+    if not isinstance(usage, dict):
+        return None
+    names = sorted(k for k in usage if isinstance(k, str) and k.strip())
+    if not names:
+        return None
+    return ",".join(names)
+
+
+def _merge_models(running, one):
+    """Union two receipts, because a resume can land on a different model.
+
+    Keeping both is the point. A run whose first turn answered on one model
+    and whose resume answered on another is a real thing the ledger should be
+    able to say out loud, not something to average away by keeping the last.
+    """
+    if running is None:
+        return one
+    if one is None or one == running:
+        return running
+    return ",".join(sorted(set(running.split(",")) | set(one.split(","))))
+
+
 def _usage_from_envelope(envelope):
     """Return normalised token counts for one invocation, or None.
 
@@ -521,13 +567,15 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
     envelope = _parse_envelope(stdout)
     cost = _cost_from_envelope(envelope)
     tokens = _usage_from_envelope(envelope)
+    ran = _model_from_envelope(envelope)
     invocations = 1
 
     ok, payload, error, session_id = _evaluate_run(code, stdout, stderr, schema)
     if ok:
         return WorkerResult(True, payload, None, label, resumes=0,
                             cost_usd=cost, invocations=invocations,
-                            session_id=session_id, tokens=tokens)
+                            session_id=session_id, tokens=tokens,
+                        resolved_model=ran)
 
     # Resume continues the same session; it is not a silent retry of the work.
     resumes = 0
@@ -542,11 +590,12 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
             return WorkerResult(
                 False, None, f"{type(exc).__name__}: {exc}", label,
                 resumes=resumes, cost_usd=cost, invocations=invocations,
-                session_id=session_id, tokens=tokens,
+                session_id=session_id, tokens=tokens, resolved_model=ran,
             )
         resumed_env = _parse_envelope(stdout)
         cost = _add_cost(cost, _cost_from_envelope(resumed_env))
         tokens = _add_tokens(tokens, _usage_from_envelope(resumed_env))
+        ran = _merge_models(ran, _model_from_envelope(resumed_env))
         invocations += 1
         ok, payload, error, session_id = _evaluate_run(
             code, stdout, stderr, schema,
@@ -554,10 +603,12 @@ def run_worker(prompt, schema, label, model=MODEL, effort=EFFORT, max_turns=25,
         if ok:
             return WorkerResult(True, payload, None, label, resumes=resumes,
                                 cost_usd=cost, invocations=invocations,
-                                session_id=session_id, tokens=tokens)
+                                session_id=session_id, tokens=tokens,
+                                resolved_model=ran)
 
     if resumes > 0 and error:
         error = f"{error} (resumes={resumes})"
     return WorkerResult(False, payload, error, label, resumes=resumes,
                         cost_usd=cost, invocations=invocations,
-                        session_id=session_id, tokens=tokens)
+                        session_id=session_id, tokens=tokens,
+                        resolved_model=ran)

@@ -30,7 +30,7 @@ Topic: <topic>. Which specific venues, marketplaces, registries or communities
 do the people who actually DO this congregate in? Name at most 3, each as:
 venue | why you believe it (what you saw on X) | URL. Include non-English
 venues if that is where the activity is. If X does not show you enough,
-reply exactly: UNKNOWN" -m grok-4.5 --effort low
+reply exactly: UNKNOWN" -m grok-4.6 --effort low
 ```
 
 **Then go there.** Stage 2's sources are whatever stage 1 named — derived, not

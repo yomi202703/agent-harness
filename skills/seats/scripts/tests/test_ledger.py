@@ -1536,3 +1536,49 @@ def test_seat_id_width_fits_completeness_eleven():
     ref_line = _refuted_rows(text_r)[0]
     assert ref_line.startswith(f"  {sid}")
     assert "text_at" in ref_line
+
+
+def test_screen_seat_table_prints_the_model_that_answered():
+    """The receipt column: what replied, beside what the catalogue asked for."""
+    rows = [
+        row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
+        row("refuter#1", [A(type="text_at", path="b.py", line=1, text="y")]),
+    ]
+    for r in rows:
+        r["runtime"] = "grok"
+    rows[0]["resolved_model"] = "grok-4.6-build"
+    # Second seat reports no receipt: a launcher that does not carry one must
+    # print a mark, not a blank. A blank cannot be told from an unmeasured
+    # value, which is the whole failure the column exists to prevent.
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#1", 0): V("held"),
+    }
+    text = _screen(rows, verdicts)
+    seat_lines = [ln for ln in text.splitlines()
+                  if ln.startswith("  refuter#") and "uniq-by-type" not in ln]
+    line0 = next(ln for ln in seat_lines if "refuter#0" in ln)
+    line1 = next(ln for ln in seat_lines if "refuter#1" in ln)
+    assert "grok-4.6-build" in line0
+    assert line0.rstrip().endswith("grok-4.6-build")
+    assert line1.rstrip().endswith("-")
+    assert "grok" in line1
+
+
+def test_screen_seat_table_shows_a_split_panel():
+    """Two seats on different models is the finding, so both must print."""
+    rows = [
+        row("refuter#0", [A(type="text_at", path="a.py", line=1, text="x")]),
+        row("refuter#1", [A(type="text_at", path="b.py", line=1, text="y")]),
+    ]
+    for r in rows:
+        r["runtime"] = "grok"
+    rows[0]["resolved_model"] = "grok-4.6-build"
+    rows[1]["resolved_model"] = "grok-4.5-build"
+    verdicts = {
+        ("refuter#0", 0): V("held"),
+        ("refuter#1", 0): V("held"),
+    }
+    text = _screen(rows, verdicts)
+    assert "grok-4.6-build" in text
+    assert "grok-4.5-build" in text

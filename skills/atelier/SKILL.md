@@ -50,7 +50,7 @@ Three loops surround a run. Loop A is one run of the arc. Loop B edits this skil
 
 ## Phase 1 ── X sweep (breadth is non-negotiable)
 
-- Spawn grok CLI workers, model `grok-4.5`, reasoning effort `high` (grok rejects higher). One worker = one vein = one independent search angle.
+- Spawn grok CLI workers, model `grok-4.6`, reasoning effort `high`. Pin both rather than inheriting: the sweep ends on a saturation test, and a worker that quietly drew a different model can resurface ground the others already covered ── that reads as a fresh vein and defeats the test. `xhigh` exists on 4.6 and is deliberately not the pin: it is unmeasured, and reasoning tokens bill as output. One worker = one vein = one independent search angle.
 - Design veins to cover the subject from genuinely different directions: by technique, by artifact type, by community or account cluster, by time slice, by query language (next rule), established accounts and fringe ones, by adjacent tooling. One query with synonyms is one vein, not two.
 - Every vein brief names its query language: X search is segregated by it, so an unstated language inherits the session's and tints the whole sweep. Upstream veins (models, frameworks, corpora, releases) default to English queries; the Japanese scene gets dedicated veins instead of a tint; add Chinese veins when the subject's tooling lives there. The report states the findings' language mix in one line, so the bias is measured, not felt.
 - No fixed vein count. Start around 12-15 and keep adding veins until two consecutive new veins return mostly material you already have. A run that stops at a round number is not a sweep.
