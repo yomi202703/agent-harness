@@ -328,3 +328,54 @@ def test_grok_worker_tokens_absent_stays_none():
                                "seats:x", runner=runner)
     assert res.ok
     assert res.tokens is None
+
+
+def test_readonly_seat_launches_with_deny_rules():
+    """--deny is the containment, not --tools.
+
+    A --tools allow-list is one bad token from granting 22 tools including
+    write and the shell (grok-manual.md 4.3). A deny rule is enforced,
+    repeatable, and survives --always-approve, which this machine is always
+    in whether or not a dispatch says so (4.3d).
+    """
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read", "shell"])
+    rules = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--deny"]
+    assert "Write" in rules
+    assert "Edit" in rules
+    assert "Agent" in rules
+    assert "Bash(rm *)" in rules
+    assert "Bash(git push *)" in rules
+
+
+def test_write_seat_keeps_the_file_tools_but_not_the_dangerous_ones():
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read", "edit"],
+                             permission="write")
+    rules = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--deny"]
+    assert "Write" not in rules
+    assert "Edit" not in rules
+    # Irreversible and outward-facing stay denied for every seat: a seat
+    # reports, it never publishes.
+    assert "Agent" in rules
+    assert "Bash(rm *)" in rules
+    assert "Bash(git push *)" in rules
+    assert "Bash(git commit *)" in rules
+
+
+def test_depth_zero_rests_on_the_deny_rule_not_on_omission():
+    """9.1: --no-subagents is a no-op and so is --disallowed-tools
+    spawn_subagent; omitting spawn_subagent from the tool map controls nothing
+    while a list is voided. The deny rule is the route that holds."""
+    for permission in ("read", "write"):
+        cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read"],
+                                 permission=permission)
+        rules = [cmd[i + 1] for i, p in enumerate(cmd) if p == "--deny"]
+        assert "Agent" in rules, permission
+
+
+def test_an_unknown_permission_is_treated_as_readonly():
+    """The safe reading of a programming error in a containment path."""
+    cmd = grok.build_command("do it", VALID_SCHEMA, tools=["read"],
+                             permission="banana")
+    rules = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--deny"]
+    assert "Write" in rules
+    assert "Edit" in rules

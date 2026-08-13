@@ -238,6 +238,8 @@ def _audit_fields(res=None):
         "invocations": getattr(res, "invocations", None),
         "tokens": getattr(res, "tokens", None),
         "resolved_model": getattr(res, "resolved_model", None),
+        "deny_rules": list(getattr(res, "deny_rules", None) or ())
+        if getattr(res, "deny_rules", None) is not None else None,
     }
 
 
@@ -429,6 +431,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
                 res = launcher(
                     brief, FINDINGS_SCHEMA, f"seats:{seat.id}",
                     tools=list(seat.tools), cwd=cwd,
+                    permission=seat.permission,
                 )
                 if res.ok:
                     floor = _payload_findings_error(res.payload)

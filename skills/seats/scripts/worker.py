@@ -74,6 +74,13 @@ class WorkerResult:
     # says what was asked for, and only this says what replied. None is an
     # absent instrument, under the same rule as cost_usd and tokens.
     resolved_model: "str | None" = None
+    # The containment this call launched under, as the rules actually placed
+    # on the command line. Recorded because grok-manual.md §9.4's open item is
+    # that no dispatcher records the mode it ran under, so "was that seat
+    # contained?" is unanswerable for the whole history. A launcher that
+    # passes no rules leaves this an empty tuple, which is a different claim
+    # from None: empty means measured-and-none, None means never reported.
+    deny_rules: "tuple | None" = None
 
 
 def _validate_schema(schema):

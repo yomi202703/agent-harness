@@ -1081,7 +1081,13 @@ def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
                       encoding="utf-8")
 
     def fake_runner_for(seat):
-        def launcher(brief, schema, label, tools=None, cwd=None):
+        # permission is not optional in the launcher contract. dispatch passes
+        # it unconditionally rather than inspecting the signature the way it
+        # does for cwd: a launcher that quietly dropped a containment argument
+        # would run uncontained and say nothing, so the TypeError is the
+        # feature.
+        def launcher(brief, schema, label, tools=None, cwd=None,
+                     permission="read"):
             return worker.WorkerResult(
                 True,
                 {"findings": [

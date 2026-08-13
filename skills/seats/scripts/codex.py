@@ -293,12 +293,17 @@ def _missing_required(payload, schema):
 
 
 def run_codex_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                     runner=None, cwd=None, model=MODEL, effort=EFFORT):
+                     runner=None, cwd=None, model=MODEL, effort=EFFORT,
+                     permission="read"):
     """Run one seat on codex and return a WorkerResult.
 
     cost_usd is always None: see the module docstring. session_id is the
     thread_id from the event stream when codex emitted one. model and effort
     are pinned by default and always reach the command line.
+
+    permission is accepted and unused. codex has no per-tool allow list and no
+    measured deny-rule route here, so the honest record is an absent one: a
+    codex result reports no deny_rules rather than an unverified claim.
     """
     # Validate before anything is written or launched: a malformed schema is a
     # caller bug (ValueError), not one dead seat.

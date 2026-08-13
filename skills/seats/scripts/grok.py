@@ -113,7 +113,57 @@ def map_tools(tools):
     return mapped
 
 
-def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT):
+# Deny rules, by seat permission. These are the containment, not `--tools`.
+#
+# Measured 2026-08-13 on 1.0.0, and this is why the rules live here rather
+# than in a repo file or a config: `--deny` fails closed. An unknown prefix
+# exits 1 with `unknown tool prefix: NotARealTool` and a malformed body exits
+# 1 with `malformed rule: missing closing parenthesis`, both before any model
+# call. A typo here surfaces at launch instead of silently widening the seat,
+# which is exactly the opposite of `--tools`, where one bad token voids the
+# whole allow-list and hands the worker 22 tools (grok-manual.md §4.3).
+#
+# Every prefix below was validated in one exit-0 dispatch on that date. Do not
+# add one without re-running that check: acceptance is measured per prefix and
+# the set is not documented anywhere by the vendor.
+#
+# Deny also survives `--always-approve`, and this machine puts every grok in
+# always-approve from `~/.grok/config.toml` whether or not a dispatch says so
+# (§4.3d). So a rule here is enforced where a mode flag is not.
+_DENY_ALWAYS = (
+    # Depth 0. `--no-subagents` is measured to be a no-op and so is
+    # `--disallowed-tools spawn_subagent` (§4.3c); no launcher passed the one
+    # route that works, `--disallowed-tools Agent` (§9.1). A deny rule closes
+    # it from the side that always-approve cannot reopen.
+    "Agent",
+    # Irreversible or outward-facing, denied for every seat including write
+    # seats. A seat's job is to report, never to publish.
+    "Bash(rm *)",
+    "Bash(git push *)",
+    "Bash(git commit *)",
+    "Bash(mv *)",
+)
+
+# A readonly seat additionally loses the file-mutation tools. Kept separate
+# from _DENY_ALWAYS so the write seats keep them.
+_DENY_READONLY = ("Write", "Edit")
+
+
+def deny_rules_for(permission):
+    """Return the deny rules a seat of this permission launches under.
+
+    Unknown permission is treated as readonly rather than raising. The
+    catalogue already validates the field (catalog.PERMISSIONS), so a value
+    arriving here that is neither is a programming error, and the safe
+    reading of a programming error in a containment path is the tighter one.
+    """
+    if permission == "write":
+        return tuple(_DENY_ALWAYS)
+    return tuple(_DENY_ALWAYS) + _DENY_READONLY
+
+
+def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
+                  permission="read"):
     """Build a grok -p command with no --permission-mode flag.
 
     tools, when given, is an iterable of abstract catalogue tokens mapped to
@@ -138,6 +188,8 @@ def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT):
     mapped = map_tools(tools)
     if mapped:
         cmd.extend(["--tools", ",".join(mapped)])
+    for rule in deny_rules_for(permission):
+        cmd.extend(["--deny", rule])
     return cmd
 
 
@@ -186,18 +238,21 @@ def _missing_required(payload, schema):
 
 
 def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                    runner=None, cwd=None):
+                    runner=None, cwd=None, permission="read"):
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
-    cmd = build_command(prompt, schema, tools=tools)
+    cmd = build_command(prompt, schema, tools=tools, permission=permission)
+    denied = deny_rules_for(permission)
     try:
         code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
     except Exception as exc:
-        return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label)
+        return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label,
+                            deny_rules=denied)
     if code != 0:
         return WorkerResult(
             False, None, f"exit {code}: {(stderr or '').strip()[:400]}", label,
+            deny_rules=denied,
         )
     envelope = _parse_envelope(stdout)
     session_id = _session_id_from_envelope(envelope)
@@ -209,7 +264,7 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, f"unparseable envelope: {snippet}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens, resolved_model=ran,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
     # structuredOutputError is the CLI's statement that no schema-constrained
     # output was produced. Looking in text would go behind the CLI's back
@@ -220,14 +275,14 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, so_error_msg, label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens, resolved_model=ran,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
     env_error = envelope.get("error")
     if isinstance(env_error, str) and env_error.strip():
         return WorkerResult(
             False, None, env_error, label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens, resolved_model=ran,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
     payload = extract_payload(stdout)
     if payload is None:
@@ -240,17 +295,17 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         return WorkerResult(
             False, None, err, label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens, resolved_model=ran,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens, resolved_model=ran,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
     return WorkerResult(
         True, payload, None, label,
         cost_usd=cost, invocations=1, session_id=session_id,
-        tokens=tokens, resolved_model=ran,
+        tokens=tokens, resolved_model=ran, deny_rules=denied,
     )

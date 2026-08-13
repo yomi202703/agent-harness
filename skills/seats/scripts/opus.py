@@ -186,7 +186,12 @@ def _error_from_envelope(envelope):
 
 
 def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                    runner=None, cwd=None):
+                    runner=None, cwd=None, permission="read"):
+    # permission is accepted and unused: dispatch passes it to every launcher
+    # uniformly, and only grok has a measured deny-rule route (grok.py). Adding
+    # claude deny flags here without measuring them would put an unverified
+    # containment claim in the run record, which is worse than the honest gap
+    # the empty deny_rules leaves.
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
