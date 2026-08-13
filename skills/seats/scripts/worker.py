@@ -375,10 +375,19 @@ def _model_from_envelope(envelope):
     and the same run pinned to 4.5 reports `grok-4.5-build`, so the field
     tracks what ran rather than echoing what was asked (grok-manual.md §7).
 
-    grok spells it as the keys of `modelUsage`. None means the envelope
-    carried no such block, which is the absent-instrument case `cost_usd` and
-    `tokens` already handle the same way: absent is not the same as a run
-    that used no model.
+    grok and claude both spell it as the keys of `modelUsage` (grok-json.md,
+    opus-json.md), so one reader serves both. codex has no equivalent, probed
+    2026-08-13 across the `--json` stream, stderr, the `-o` payload file and
+    the flag list: a successful `turn.completed` carries `usage` and nothing
+    that names a model. codex results report None here, and that is a measured
+    absence rather than an unimplemented one.
+
+    None means the envelope carried no such block, the absent-instrument case
+    `cost_usd` and `tokens` already handle the same way: absent is not the
+    same as a run that used no model. It is deliberately not backfilled from
+    the launcher's `model` argument, which would put a request where a receipt
+    belongs -- the one thing this field exists to prevent, and the failure
+    codex-json.md already records for its own runtime.
     """
     if not isinstance(envelope, dict):
         return None

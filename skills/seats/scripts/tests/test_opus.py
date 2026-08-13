@@ -392,3 +392,59 @@ def test_is_error_envelope_still_carries_tokens():
         "cached_input_tokens": 100,
         "output_tokens": 9,
     }
+
+
+# --- the model receipt (resolved_model) ---
+
+
+def test_opus_worker_reports_the_model_that_answered():
+    """reference/opus-json.md: claude spells the receipt as modelUsage keys,
+    the same shape grok uses, so one reader serves both runtimes."""
+    envelope = {
+        opus.PAYLOAD_KEY: {"a": "yes"},
+        opus.SESSION_KEY: "s-1",
+        "is_error": False,
+        "modelUsage": {"claude-opus-5": {"inputTokens": 900, "costUSD": 0.42}},
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is True
+    assert res.resolved_model == "claude-opus-5"
+
+
+def test_opus_worker_reports_the_receipt_on_a_failed_run_too():
+    """A failure still consumed a model, and which one is part of reading the
+    failure. Same rule cost_usd and tokens already follow."""
+    envelope = {
+        opus.SESSION_KEY: "s-1",
+        "is_error": True,
+        "modelUsage": {"claude-opus-5": {"inputTokens": 12}},
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is False
+    assert res.resolved_model == "claude-opus-5"
+
+
+def test_opus_worker_receipt_absent_stays_none():
+    """Absent instrument, not a claim. Never backfilled from opus.MODEL --
+    that would put the request where the receipt belongs."""
+    envelope = {
+        opus.PAYLOAD_KEY: {"a": "yes"},
+        opus.SESSION_KEY: "s-1",
+        "is_error": False,
+    }
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = opus.run_opus_worker("p", VALID_SCHEMA, "refuter", runner=runner)
+    assert res.ok is True
+    assert res.resolved_model is None
+    assert res.resolved_model != opus.MODEL

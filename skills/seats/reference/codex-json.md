@@ -51,6 +51,17 @@ with a 400, so a rename surfaces mid-run rather than as a launch error.
 - `turn.completed.usage` reports tokens and nothing else. There is no dollar
   figure anywhere in the stream, so `cost_usd` is None on every codex result.
   None means the instrument is absent, not that the run was free.
+- There is no model receipt either, and this is the runtime that needs one
+  most. Probed 2026-08-13 across the `--json` stream, stderr, the `-o` payload
+  file and `codex exec --help`: nothing names the model that answered. grok
+  and claude both report it as the keys of `modelUsage`, so `resolved_model`
+  on a codex `WorkerResult` is always None and the seats table prints `-`.
+  That is a measured absence rather than a gap in the launcher, and re-probing
+  it is only worth a run against a new CLI build. The consequence is the one
+  this file already names above: a bare `codex exec` inherits
+  `~/.codex/config.toml` and nothing downstream can tell that from a
+  deliberate choice. Forcing `-m`, which `build_command` already does, is the
+  whole defence, because no second route checks it after the fact.
 - Unknown `type` values are ignored rather than treated as failures: the CLI
   adds event types, and a launcher that failed on one would break on upgrade.
 

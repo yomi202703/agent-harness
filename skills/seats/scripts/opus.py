@@ -37,7 +37,8 @@ import subprocess
 # The lesson (a schema that demands nothing disables the payload floor) lives
 # there, and a second copy would let the two drift apart. Do not "clean up"
 # this import by re-copying the function into this module.
-from worker import WorkerResult, _validate_schema, _usage_from_envelope
+from worker import (WorkerResult, _validate_schema, _usage_from_envelope,
+                    _model_from_envelope)
 
 MODEL = "opus"
 TIMEOUT = 900
@@ -210,11 +211,16 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     session_id = envelope.get(SESSION_KEY) or None
     cost = _cost_usd(envelope)
     tokens = _usage_from_envelope(envelope)
+    # claude spells the receipt the same way grok does: modelUsage keyed by
+    # the model that answered (reference/opus-json.md). codex has no
+    # equivalent on any surface, measured 2026-08-13, so codex results carry
+    # None here and the ledger prints "-".
+    ran = _model_from_envelope(envelope)
     if envelope.get("is_error"):
         return WorkerResult(
             False, None, _error_from_envelope(envelope), label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens,
+            tokens=tokens, resolved_model=ran,
         )
     payload = envelope.get(PAYLOAD_KEY)
     if isinstance(payload, str):
@@ -224,15 +230,15 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
             return WorkerResult(
                 False, None, f"payload is not JSON: {payload[:400]}", label,
                 cost_usd=cost, invocations=1, session_id=session_id,
-                tokens=tokens,
+                tokens=tokens, resolved_model=ran,
             )
     missing = _missing_required(payload, schema)
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
             cost_usd=cost, invocations=1, session_id=session_id,
-            tokens=tokens,
+            tokens=tokens, resolved_model=ran,
         )
     return WorkerResult(True, payload, None, label, cost_usd=cost,
                         invocations=1, session_id=session_id,
-                        tokens=tokens)
+                        tokens=tokens, resolved_model=ran)

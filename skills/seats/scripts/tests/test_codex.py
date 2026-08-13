@@ -375,3 +375,21 @@ def test_run_codex_worker_returns_tokens_on_failed_turn():
     assert res.tokens == {
         "input_tokens": 100, "cached_input_tokens": 10, "output_tokens": 5,
     }
+
+
+def test_codex_result_carries_no_model_receipt():
+    """codex emits no model anywhere, measured 2026-08-13 across the --json
+    stream, stderr, the -o payload file and the flag list (codex-json.md).
+
+    The assertion is that the launcher reports that absence honestly rather
+    than backfilling from the model it passed on the command line. codex is
+    the runtime where a request is most likely to differ from what ran -- a
+    bare `codex exec` inherits ~/.codex/config.toml -- so a fabricated
+    receipt here would be worse than none.
+    """
+    res = codex.run_codex_worker(
+        "p", VALID_SCHEMA, "refuter", tools=["read"],
+        runner=runner_writing({"findings": []}),
+    )
+    assert res.ok is True
+    assert res.resolved_model is None
