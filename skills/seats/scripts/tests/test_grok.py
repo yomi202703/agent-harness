@@ -379,3 +379,115 @@ def test_an_unknown_permission_is_treated_as_readonly():
     rules = [cmd[i + 1] for i, part in enumerate(cmd) if part == "--deny"]
     assert "Write" in rules
     assert "Edit" in rules
+
+
+# ── the resolved side of containment: grok inspect ──────────────────────
+#
+# Fixture is the real 1.0.0 shape, trimmed to the keys inspect_environment
+# reads. The lists it does not read (skills, hooks, agents) are present so a
+# test that starts keeping them fails loudly rather than silently widening
+# what a ledger copies out of the operator's home.
+INSPECT_JSON = json.dumps({
+    "grokVersion": "1.0.0",
+    "channel": "stable",
+    "cwd": "/repo",
+    "projectRoot": "/repo/",
+    "projectTrusted": True,
+    "projectInstructions": [{"path": "/Users/x/.claude/Claude.md"}],
+    "permissions": {
+        "sources": ["/repo/.claude/settings.local.json (settings)"],
+        "loaded": 86,
+        "skipped": [],
+        "managedSettingsActive": False,
+    },
+    "skills": [{"name": "seats"}],
+    "hooks": [{"event": "session_start"}],
+    "externalCompat": {"cells": [
+        {"vendor": "claude", "surface": "rules", "enabled": True},
+        {"vendor": "claude", "surface": "hooks", "enabled": False},
+    ]},
+})
+
+
+def _inspect_runner(code=0, out=INSPECT_JSON, err="", seen=None):
+    def runner(cmd, timeout, cwd=None):
+        if seen is not None:
+            seen.append((list(cmd), cwd))
+        return code, out, err
+    return runner
+
+
+def test_inspect_reads_the_fields_it_keeps():
+    env = grok.inspect_environment(cwd="/repo", runner=_inspect_runner())
+    assert env["error"] is None
+    assert env["grok_version"] == "1.0.0"
+    assert env["project_trusted"] is True
+    assert env["permissions_loaded"] == 86
+    assert env["permissions_sources"] == [
+        "/repo/.claude/settings.local.json (settings)"]
+    assert env["permissions_skipped"] == []
+    assert env["managed_settings_active"] is False
+    assert env["compat_cells"] == {"claude.rules": True, "claude.hooks": False}
+
+
+def test_inspect_runs_in_the_given_directory():
+    """The permission count is per directory -- 86 here against 40 under
+    ~/.claude on one machine (measured 2026-08-13). A capture that ignored cwd
+    would attribute one seat's environment to another."""
+    seen = []
+    grok.inspect_environment(cwd="/other", runner=_inspect_runner(seen=seen))
+    cmd, cwd = seen[0]
+    assert cmd == ["grok", "inspect", "--json"]
+    assert cwd == "/other"
+
+
+def test_inspect_keeps_nothing_it_did_not_name():
+    """A ledger must not accumulate the operator's skills, hooks and
+    instruction paths as a side effect of recording permissions."""
+    env = grok.inspect_environment(cwd="/repo", runner=_inspect_runner())
+    for leaked in ("skills", "hooks", "projectInstructions", "agents",
+                   "mcpServers", "project_instructions"):
+        assert leaked not in env
+    assert "Claude.md" not in json.dumps(env)
+
+
+def test_a_failed_capture_says_so_and_observes_nothing():
+    env = grok.inspect_environment(
+        cwd="/repo", runner=_inspect_runner(code=1, out="", err="boom"))
+    assert "exit 1" in env["error"] and "boom" in env["error"]
+    assert env["permissions_loaded"] is None
+    assert env["project_trusted"] is None
+
+
+def test_a_missing_grok_is_an_error_not_a_crash():
+    def runner(cmd, timeout, cwd=None):
+        raise FileNotFoundError("grok")
+    env = grok.inspect_environment(cwd="/repo", runner=runner)
+    assert "FileNotFoundError" in env["error"]
+    assert env["permissions_loaded"] is None
+
+
+def test_unparseable_inspect_output_is_an_error():
+    env = grok.inspect_environment(
+        cwd="/repo", runner=_inspect_runner(out="not json"))
+    assert env["error"] is not None
+    assert env["grok_version"] is None
+
+
+def test_absent_lists_stay_none_rather_than_empty():
+    """None means unobserved; [] means observed and empty. A CLI that stops
+    emitting `skipped` must not read as a run that skipped no rules."""
+    thin = json.dumps({"grokVersion": "1.0.0", "permissions": {"loaded": 5}})
+    env = grok.inspect_environment(cwd="/repo",
+                                   runner=_inspect_runner(out=thin))
+    assert env["error"] is None
+    assert env["permissions_loaded"] == 5
+    assert env["permissions_sources"] is None
+    assert env["permissions_skipped"] is None
+    assert env["compat_cells"] is None
+
+
+def test_every_record_has_the_same_keys_however_it_ended():
+    ok = grok.inspect_environment(cwd="/r", runner=_inspect_runner())
+    bad = grok.inspect_environment(cwd="/r", runner=_inspect_runner(code=1))
+    assert set(ok) == set(bad)

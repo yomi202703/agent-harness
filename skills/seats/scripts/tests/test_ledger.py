@@ -1582,3 +1582,87 @@ def test_screen_seat_table_shows_a_split_panel():
     text = _screen(rows, verdicts)
     assert "grok-4.6-build" in text
     assert "grok-4.5-build" in text
+
+
+# --- the resolved permission environment on the screen ---
+
+
+def _env(**over):
+    base = {"cwd": "/w/repo", "error": None, "grok_version": "1.0.0",
+            "channel": "stable", "project_root": "/w/repo/",
+            "project_trusted": True, "permissions_loaded": 86,
+            "permissions_sources": ["/w/repo/.claude/settings.local.json"],
+            "permissions_skipped": [], "managed_settings_active": False,
+            "compat_cells": {"claude.rules": True}}
+    base.update(over)
+    return base
+
+
+def test_environment_line_reports_the_rule_count_and_trust():
+    lines = ledger._environment_lines({"/w/repo": _env()})
+    assert len(lines) == 1
+    assert "repo" in lines[0]
+    assert "86" in lines[0]
+    assert "trusted" in lines[0]
+
+
+def test_the_sources_count_is_not_claimed_as_provenance():
+    """inspect names one file while reporting 86 rules loaded, 40 of which
+    come from two files it never names (measured 2026-08-13). 'from 1 file'
+    would assert a provenance the field does not have."""
+    line = ledger._environment_lines({"/w/repo": _env()})[0]
+    assert "from 1 file" not in line
+    assert "named" in line
+
+
+def test_an_untrusted_root_is_spelled_out_not_abbreviated():
+    """Untrusted is the failure that looks like success from every other
+    angle: the launch command still shows the deny rules."""
+    line = ledger._environment_lines(
+        {"/w/repo": _env(project_trusted=False)})[0]
+    assert "UNTRUSTED" in line
+    assert "inert" in line
+
+
+def test_unknown_trust_is_neither_trusted_nor_untrusted():
+    line = ledger._environment_lines(
+        {"/w/repo": _env(project_trusted=None)})[0]
+    assert "unknown" in line
+    assert "UNTRUSTED" not in line
+
+
+def test_a_failed_capture_prints_rather_than_going_quiet():
+    line = ledger._environment_lines(
+        {"/w/repo": _env(error="exit 1: boom")})[0]
+    assert "unobserved" in line
+    assert "boom" in line
+
+
+def test_one_line_per_root_so_two_worktrees_do_not_merge():
+    lines = ledger._environment_lines({
+        "/w/one": _env(permissions_loaded=86),
+        "/w/two": _env(permissions_loaded=40),
+    })
+    assert len(lines) == 2
+    assert any("86" in ln for ln in lines)
+    assert any("40" in ln for ln in lines)
+
+
+def test_no_grok_seat_prints_no_environment_line():
+    """A codex-only run must not carry a line about grok's config."""
+    assert ledger._environment_lines(None) == []
+    assert ledger._environment_lines({}) == []
+
+
+def test_the_screen_carries_the_environment_line():
+    rows = [{"seat": "refuter#0", "runtime": "grok", "ok": True,
+             "payload": {"findings": []}}]
+    text = _screen(rows, {}, environment={"/w/repo": _env()})
+    assert "env repo:" in text
+    assert "86" in text
+
+
+def test_the_screen_without_an_environment_is_unchanged():
+    rows = [{"seat": "refuter#0", "runtime": "grok", "ok": True,
+             "payload": {"findings": []}}]
+    assert "env " not in _screen(rows, {})

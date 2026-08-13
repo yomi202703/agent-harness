@@ -295,6 +295,26 @@ with per-seat rates. The screen is arithmetic over the ledger -- no model
 summarises it. Read the `refuted` section first; the rest of the ranking is
 still yours.
 
+### What each seat was allowed to do
+
+Containment is recorded from both sides, because either alone can mislead.
+
+Each seat row carries `deny_rules`: the `--deny` rules its dispatch passed.
+These are the containment, not `--tools`. `--deny` fails closed -- an unknown
+prefix or a malformed body exits 1 before any model call -- where a bad
+`--tools` token voids the whole allow list and hands the worker 22 tools. And
+deny survives `--always-approve`, which this machine's `~/.grok/config.toml`
+turns on for every grok whether a dispatch asks or not.
+
+The run-level `grok_environment` records what those rules landed in, keyed by
+launcher directory and captured before any worker starts. It matters because
+rules nobody at the dispatch site wrote load anyway: the operator's own
+settings resolved 86 permission rules in this repo against 40 elsewhere on the
+same machine, and no switch removes them. The screen prints one `env` line per
+root. `null` means no grok seat ran and nothing was attempted -- not the same
+fact as a capture that ran and found nothing, and the ledger keeps those
+apart. Measurement in `reference/grok-json.md`.
+
 ### Mode, answer key, baseline
 
 Mode is mechanical on the presence of `--answer-key`. Pass a JSON list of

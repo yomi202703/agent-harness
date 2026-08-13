@@ -2423,3 +2423,85 @@ def test_main_warns_on_an_over_budget_brief_before_the_seats_run(
     assert "warn" in seen, "dispatch never called plan.warn_prompt_budget"
     assert seen.index("warn") < seen.index("run"), "warned after the seats ran"
     assert str(plan.PROMPT_TOKEN_WARN) in capsys.readouterr().err
+
+
+# --- resolved permission environment ----------------------------------------
+
+
+def _env_seat(seat_id, runtime):
+    return catalog.Seat(id=seat_id, group="breadth", runtime=runtime,
+                        permission="read", tools=("read",), withhold=("x",))
+
+
+def test_grok_roots_are_the_distinct_grok_launcher_directories():
+    """The permission count is per directory, so a run with two worktrees has
+    two resolved environments. Collapsing them onto the run root would report
+    one seat's containment as another's."""
+    briefs = [
+        (_env_seat("a", "grok"), "b", "/w/one"),
+        (_env_seat("b", "grok"), "b", "/w/two"),
+        (_env_seat("c", "grok"), "b", "/w/one"),
+    ]
+    assert dispatch.grok_roots(briefs) == ["/w/one", "/w/two"]
+
+
+def test_only_grok_roots_are_captured():
+    """codex and opus have no resolved-config command (2026-08-13: their
+    `doctor` subcommands are health checks). Capturing their cwds would
+    record grok's view of a directory no grok worker launched in."""
+    briefs = [
+        (_env_seat("a", "codex"), "b", "/w/codex"),
+        (_env_seat("b", "opus"), "b", "/w/opus"),
+        (_env_seat("c", "grok"), "b", "/w/grok"),
+    ]
+    assert dispatch.grok_roots(briefs) == ["/w/grok"]
+
+
+def test_a_grok_baseline_puts_the_run_root_in_scope():
+    briefs = [(_env_seat("a", "codex"), "b", "/w/codex")]
+    assert dispatch.grok_roots(
+        briefs, run_root="/w/root", baseline_runtime="grok") == ["/w/root"]
+    assert dispatch.grok_roots(
+        briefs, run_root="/w/root", baseline_runtime="codex") == []
+
+
+def test_no_grok_seat_captures_nothing_at_all():
+    """None is 'never attempted', which is not the same fact as 'attempted
+    and found nothing'. A codex-only run must not leave a record that reads
+    like an observed clean environment."""
+    calls = []
+    assert dispatch.capture_environments(
+        [], inspect=lambda cwd: calls.append(cwd)) is None
+    assert calls == []
+
+
+def test_capture_keys_each_record_by_its_root():
+    seen = []
+
+    def fake(cwd):
+        seen.append(cwd)
+        return {"cwd": cwd, "error": None, "permissions_loaded": 40}
+
+    got = dispatch.capture_environments(["/w/one", "/w/two"], inspect=fake)
+    assert sorted(seen) == ["/w/one", "/w/two"]
+    assert got["/w/one"]["permissions_loaded"] == 40
+    assert set(got) == {"/w/one", "/w/two"}
+
+
+def test_the_ledger_carries_the_resolved_environment():
+    env = {"/w/one": {"error": None, "permissions_loaded": 86,
+                      "project_trusted": True}}
+    record = dispatch.build_ledger(
+        run_id="r", mode="judgment", seat_rows=[], verdicts={}, seats={},
+        holes=[], answer_key=None, baseline_row=None, environments=env)
+    assert record["grok_environment"] == env
+    # Round-trips: the ledger is written as JSON and read back by hand later.
+    assert json.loads(json.dumps(record))["grok_environment"] == env
+
+
+def test_an_uncaptured_environment_is_null_not_empty():
+    record = dispatch.build_ledger(
+        run_id="r", mode="judgment", seat_rows=[], verdicts={}, seats={},
+        holes=[], answer_key=None, baseline_row=None)
+    assert "grok_environment" in record
+    assert record["grok_environment"] is None

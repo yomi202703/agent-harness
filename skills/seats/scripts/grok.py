@@ -309,3 +309,143 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
         cost_usd=cost, invocations=1, session_id=session_id,
         tokens=tokens, resolved_model=ran, deny_rules=denied,
     )
+
+
+# The resolved side of containment. `deny_rules` on a WorkerResult records what
+# the dispatch site asked for; this records the environment the ask landed in,
+# which is not the same thing and can beat it. `grok inspect --json` prints it
+# without a model call, so capturing it costs a subprocess and nothing else.
+#
+# What it answers, and why each field is here (measured 2026-08-13 on 1.0.0):
+#   project_trusted   -- a deny rule committed to a repo is inert until the
+#                        folder is trusted, and 1.0.0 has no flag for it. False
+#                        here would mean repo-side rules did not apply. Kept
+#                        as the flag rather than an interpretation: no false
+#                        has been observed here, and a fresh directory with no
+#                        project root at all still reports true.
+#   permissions_*     -- how many rules loaded, and which files inspect names
+#                        for them. This is where claude's rules arrive: they
+#                        load on every grok run from any directory, and the
+#                        compat cell that claims to disable them does not
+#                        (grok-manual.md §4.3d). The count is per directory and
+#                        the difference is large: 86 rules resolved in this
+#                        repo against 40 under ~/.claude on the same machine,
+#                        same minute. Recording only the run root would hand
+#                        every seat the wrong one.
+#
+#                        `sources` is NOT full provenance, and the count is the
+#                        field to trust. Measured 2026-08-13: in this repo
+#                        inspect named one file (the repo's own
+#                        .claude/settings.local.json, 46 rules) while reporting
+#                        86 loaded; the missing 40 are ~/.claude/settings.json
+#                        (17) and ~/.claude/settings.local.json (23), neither
+#                        named. 46+40=86 and 17+23=40 both reconcile exactly,
+#                        so the count is sound and the list is partial. Read
+#                        `sources` as "files inspect named", never as "where
+#                        the rules came from".
+#
+#                        Counts and paths, never bodies -- the bodies are in
+#                        those files and a ledger is not the place to copy a
+#                        config into.
+#   compat_cells      -- which vendor surfaces were live. Read it against
+#                        permissions_loaded rather than instead of it: the
+#                        rules cell is measured to display OFF while the rules
+#                        still load.
+#
+# Deliberately not captured: the skills, hooks, agents and mcpServers lists
+# (105 entries on this machine alone; the run does not turn on them) and
+# projectInstructions (paths into the operator's home, and one of them is this
+# file's own policy source).
+INSPECT_TIMEOUT = 30
+
+
+def _str_list(raw):
+    """None stays None; a list becomes a list. Absent is not empty."""
+    if not isinstance(raw, list):
+        return None
+    return [item if isinstance(item, str) else repr(item) for item in raw]
+
+
+def _compat_cells(raw):
+    """Flatten externalCompat.cells to {"vendor.surface": enabled}.
+
+    Absent stays None for the same reason _str_list keeps it: an empty dict
+    would read as "every surface was off", which is the opposite of unknown.
+    """
+    if not isinstance(raw, list):
+        return None
+    cells = {}
+    for cell in raw:
+        if not isinstance(cell, dict):
+            continue
+        vendor = cell.get("vendor")
+        surface = cell.get("surface")
+        if not isinstance(vendor, str) or not isinstance(surface, str):
+            continue
+        cells[f"{vendor}.{surface}"] = bool(cell.get("enabled"))
+    return cells
+
+
+def inspect_environment(cwd=None, timeout=INSPECT_TIMEOUT, runner=None):
+    """Return the resolved grok config for cwd, or a record saying why not.
+
+    The return is always a dict with the same keys, and ``error`` is the one
+    that says which kind of dict it is. ``error`` None means observed; a string
+    means the capture was attempted and failed, and every observation field is
+    then None. A caller that never attempts the capture should store None for
+    the whole record instead -- unattempted and failed are different facts and
+    collapsing them makes an unobserved run read like a clean one.
+
+    The environment is inherited rather than fixed. seats sets no GROK_* cell
+    and no permission env var, so the ambient environment is exactly what the
+    workers launched under; handing this a scrubbed env would report a
+    configuration no seat ran in.
+    """
+    runner = runner or _subprocess_runner
+    record = {
+        "cwd": cwd,
+        "error": None,
+        "grok_version": None,
+        "channel": None,
+        "project_root": None,
+        "project_trusted": None,
+        "permissions_loaded": None,
+        "permissions_sources": None,
+        "permissions_skipped": None,
+        "managed_settings_active": None,
+        "compat_cells": None,
+    }
+    cmd = ["grok", "inspect", "--json"]
+    try:
+        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
+    except Exception as exc:
+        record["error"] = f"{type(exc).__name__}: {exc}"
+        return record
+    if code != 0:
+        record["error"] = f"exit {code}: {(stderr or '').strip()[:200]}"
+        return record
+    try:
+        data = json.loads(stdout)
+    except (TypeError, ValueError) as exc:
+        record["error"] = f"unparseable inspect output: {exc}"
+        return record
+    if not isinstance(data, dict):
+        record["error"] = (
+            f"inspect output is {type(data).__name__}, not an object")
+        return record
+    perms = data.get("permissions")
+    perms = perms if isinstance(perms, dict) else {}
+    record.update({
+        "grok_version": data.get("grokVersion"),
+        "channel": data.get("channel"),
+        "project_root": data.get("projectRoot"),
+        "project_trusted": data.get("projectTrusted"),
+        "permissions_loaded": perms.get("loaded"),
+        "permissions_sources": _str_list(perms.get("sources")),
+        "permissions_skipped": _str_list(perms.get("skipped")),
+        "managed_settings_active": perms.get("managedSettingsActive"),
+        "compat_cells": _compat_cells(
+            (data.get("externalCompat") or {}).get("cells")
+            if isinstance(data.get("externalCompat"), dict) else None),
+    })
+    return record

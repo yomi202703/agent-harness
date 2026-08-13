@@ -576,6 +576,43 @@ def make_root_for(run_root, cwd_by_seat):
     return root_for
 
 
+def grok_roots(seat_briefs, run_root=None, baseline_runtime=None):
+    """Return the distinct directories a grok worker will launch in.
+
+    `grok inspect` is documented as "the configuration Grok discovers for this
+    directory" and its answer changes with the directory: the permission count
+    and the trusted flag are both per-project. A run whose seats sit in
+    separate worktrees therefore has more than one resolved environment, and
+    recording only the run root would attribute the wrong one to a seat.
+
+    Only grok roots. codex and opus have no equivalent command (checked
+    2026-08-13: `claude doctor` and `codex doctor` are health checks, not
+    resolved-config dumps), so a run with no grok seat has nothing to capture
+    and stores None rather than an empty map.
+    """
+    roots = set()
+    for item in seat_briefs:
+        seat, _brief, cwd = _unpack_seat_brief(item)
+        if seat.runtime == "grok" and cwd is not None:
+            roots.add(os.path.abspath(cwd))
+    if baseline_runtime == "grok" and run_root is not None:
+        roots.add(os.path.abspath(run_root))
+    return sorted(roots)
+
+
+def capture_environments(roots, inspect=None):
+    """Map each root to its resolved grok environment, or None if no roots.
+
+    None for the whole map means no grok seat ran, so nothing was attempted.
+    A per-root record with ``error`` set means the capture was attempted and
+    failed. Those are different facts and the ledger keeps them apart.
+    """
+    if not roots:
+        return None
+    inspect = inspect or grok.inspect_environment
+    return {root: inspect(cwd=root) for root in roots}
+
+
 def baseline_entry(brief, runtime="grok"):
     """A one-off pseudo-seat for the --baseline comparison.
 
@@ -635,7 +672,7 @@ def _panel_verdicts(verdicts, seat_rows):
 def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
                  answer_key, baseline_row, pairs=None, metrics=None,
                  key_subjects=None, answer_key_sha256=None,
-                 baseline_metrics=None):
+                 baseline_metrics=None, environments=None):
     """Assemble the full ledger record. Every value here is arithmetic.
 
     The answer key's digest is recorded because a key that can be edited after
@@ -675,6 +712,14 @@ def build_ledger(run_id, mode, seat_rows, verdicts, seats, holes,
                                     "detail": v.detail, "ms": v.ms}
                      for (sid, i), v in verdicts.items()},
         "baseline": baseline_row.get("seat") if baseline_row else None,
+        # The resolved half of containment, keyed by launcher directory. Each
+        # seat row already carries deny_rules -- what the dispatch site asked
+        # for. This is what the ask landed in, and it can beat the ask: rules
+        # the dispatch never wrote load from the operator's own settings on
+        # every run, and repo-side rules are inert in an untrusted folder.
+        # Without both halves the run cannot answer, afterwards, which seats
+        # were actually contained.
+        "grok_environment": environments,
     }
     # Spec §3.10: baseline goes in its own section, separate from seat rows.
     # Additive only -- existing keys stay. A dead baseline leaves this null.
@@ -827,6 +872,15 @@ def main(argv=None):
     verify.git_rev.cache_clear()
     dispatch_revs = {run_root: verify.git_rev(run_root)}
 
+    # Same window and the same reason as the run root's rev: capture the
+    # resolved permission environment BEFORE any worker launches, so a config
+    # edited mid-run cannot be reported as the one the seats ran under.
+    # Costs one subprocess per distinct grok root and no model call.
+    environments = capture_environments(
+        grok_roots(seat_briefs, run_root=run_root,
+                   baseline_runtime=args.baseline_runtime if args.baseline
+                   else None))
+
     rows = run(seat_briefs, args.dest)
 
     if args.baseline:
@@ -919,7 +973,7 @@ def main(argv=None):
         holes=dead, answer_key=None, baseline_row=baseline_row,
         pairs=pairs, metrics=metrics,
         key_subjects=key_subjects, answer_key_sha256=answer_key_digest,
-        baseline_metrics=baseline_metrics,
+        baseline_metrics=baseline_metrics, environments=environments,
     )
     # Keep the baseline's verdicts in the ledger under a separate key so the
     # comparison is auditable without polluting the panel's verdict map.
@@ -946,6 +1000,7 @@ def main(argv=None):
         baseline=baseline_row, baseline_metrics=baseline_metrics,
         accuracy=record["accuracy"],
         baseline_comparison=baseline_comparison,
+        environment=environments,
     ))
 
     if dead:

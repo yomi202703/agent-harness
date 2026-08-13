@@ -97,3 +97,74 @@ Command shape that recovered it (explicit session id, never `--continue`):
 `--resume` with an explicit session id is required. `--continue` / `-c` picks the most recent session for the working directory, and several workers run concurrently from the same directory, so `-c` can attach to another worker's session. `--resume` names the session and cannot cross.
 
 Rule: `run_worker` finishes an interrupted turn before it reports failure by resuming the same session (up to `max_resumes`, default 2) and asking only for structured emission of work already done. That is not a silent retry: a retry re-runs the work; a resume continues the same session. The resume count is returned on `WorkerResult` and written into attempt logs so a recovered cancelled turn is never invisible.
+
+## Fourth measurement: `grok inspect --json`, the resolved environment (2026-08-13)
+
+Measured on grok 1.0.0. This one is not the `-p` envelope: it is the other
+half of containment. `deny_rules` on a `WorkerResult` records what the
+dispatch site asked for; `grok inspect` records the environment the ask landed
+in, and the two are not the same. It costs one subprocess and no model call.
+
+    grok inspect --json          # "the configuration Grok discovers for this directory"
+
+Top-level keys observed: `grokVersion`, `channel`, `cwd`, `projectRoot`,
+`projectTrusted`, `projectInstructions`, `permissions`, `loginPolicy`,
+`hooks`, `skills`, `agents`, `plugins`, `marketplaces`, `mcpServers`,
+`lspServers`, `configSources`, `externalCompat`, `configWarnings`.
+
+`grok.inspect_environment` keeps ten of them and drops the rest on purpose.
+`skills` alone was 105 entries on this machine and `projectInstructions` names
+paths into the operator's home; a ledger that recorded them would accumulate a
+copy of someone's config as a side effect of recording permissions.
+
+### The count is per directory, and the spread is large
+
+Same machine, same minute:
+
+    ~/harness/agent-harness    permissions.loaded 86
+    ~/.claude                  permissions.loaded 40
+    a fresh mktemp dir         permissions.loaded 40, projectRoot null
+
+This is why the capture is keyed by launcher root rather than taken once for
+the run. A panel whose writing seat sits in its own worktree has two resolved
+environments, and reporting the run root's for both would attribute one seat's
+containment to another.
+
+### `permissions.sources` is not full provenance
+
+The field names *some* of the files, and reconciling the counts shows which
+are missing. In `agent-harness`, `sources` listed one file:
+
+    ~/harness/agent-harness/.claude/settings.local.json   46 rules
+    ~/.claude/settings.json                               17 rules  (not named)
+    ~/.claude/settings.local.json                         23 rules  (not named)
+                                                          ---------
+                                                          86 = loaded
+
+and under `~/.claude`, `sources` listed one file holding 23 rules while
+reporting 40 loaded -- 17 + 23, the same two user-level files.
+
+Both sums reconcile exactly, so the **count is sound and the list is partial**.
+Read `sources` as "files inspect named", never as "where the rules came from".
+The seats screen says `(1 source named)` rather than `from 1 file` for this
+reason alone.
+
+Counted by loading each named settings file and summing the lengths of its
+`permissions.*` arrays -- a second route to a number that inspect reports
+once, and the route that caught the partial list.
+
+### `projectTrusted` has no observed false
+
+Every directory probed reported `true`, including a fresh `mktemp` directory
+with `projectRoot: null`. A committed deny rule is inert until its folder is
+trusted and 1.0.0 has no flag to grant that, so the field is worth recording;
+but nothing here establishes what a false looks like or when it appears. The
+seats screen prints the flag and does not interpret it.
+
+### `externalCompat.cells`
+
+Thirteen cells, `{vendor, surface, enabled, source}`, flattened to
+`vendor.surface -> enabled`. Read them **against** `permissions.loaded`, not
+instead of it: the `claude.rules` cell is measured to display OFF while the
+rules still load (`grok-manual.md` §4.3d). A cell says what was asked for; the
+count says what happened.

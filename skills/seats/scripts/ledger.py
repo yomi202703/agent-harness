@@ -18,6 +18,7 @@ is a number read wrong.
 import hashlib
 import itertools
 import json
+import os
 from statistics import NormalDist
 
 import verify
@@ -524,9 +525,58 @@ def _seat_table_row(seat_id, data, runtime, resolved_model=None):
     )
 
 
+def _environment_lines(environment):
+    """Header lines for the resolved grok environment, one per launcher root.
+
+    Prints nothing when environment is None: no grok seat ran, so nothing was
+    attempted, and a line saying so would be noise on every codex-only run.
+    An attempted capture that failed does print -- that is a fact about this
+    run, and silence would make it read like the clean case.
+
+    An untrusted folder makes repo-side deny rules inert while the launch
+    command still shows them, so false is spelled out rather than abbreviated.
+    No false has been observed on this machine (2026-08-13), which is why the
+    line prints the flag rather than interpreting it.
+    """
+    if not isinstance(environment, dict) or not environment:
+        return []
+    lines = []
+    for root in sorted(environment):
+        env = environment[root] or {}
+        where = os.path.basename(os.path.normpath(root)) or root
+        if env.get("error"):
+            lines.append(f"env {where}: unobserved ── {env['error']}")
+            continue
+        loaded = env.get("permissions_loaded")
+        sources = env.get("permissions_sources")
+        skipped = env.get("permissions_skipped")
+        trusted = env.get("project_trusted")
+        if trusted is True:
+            trust = "trusted"
+        elif trusted is False:
+            trust = "UNTRUSTED (repo-side deny rules inert)"
+        else:
+            trust = "trust unknown"
+        rules = f"rules {loaded if loaded is not None else '?'} loaded"
+        if sources is not None:
+            # "named", never "from": inspect's sources list is measured to be
+            # incomplete. See grok.inspect_environment. Phrasing this as
+            # "from 1 file" would assert a provenance the field does not have.
+            rules += f" ({len(sources)} source"
+            rules += "" if len(sources) == 1 else "s"
+            rules += " named)"
+        if skipped:
+            rules += f", {len(skipped)} skipped"
+        lines.append(
+            f"env {where}: grok {env.get('grok_version') or '?'} | "
+            f"{trust} | {rules}"
+        )
+    return lines
+
+
 def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
            baseline=None, baseline_metrics=None, accuracy=None,
-           baseline_comparison=None):
+           baseline_comparison=None, environment=None):
     """Return the screen for one run.
 
     The refuted section is fixed-size relative to the panel: every refuted
@@ -600,6 +650,7 @@ def render(run_id, mode, seat_rows, verdicts, metrics, pairs, holes,
         f"unverifiable {counts['unverifiable']}",
         f"{_cost_line(cost_rows)} | {_cliff_line(cost_rows)}",
     ]
+    lines.extend(_environment_lines(environment))
 
     na_pairs = sum(1 for p in pairs.values() if p["co_failure"] is None)
     if pairs:
