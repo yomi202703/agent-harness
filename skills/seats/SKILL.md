@@ -300,11 +300,18 @@ still yours.
 Containment is recorded from both sides, because either alone can mislead.
 
 Each seat row carries `deny_rules`: the `--deny` rules its dispatch passed.
-These are the containment, not `--tools`. `--deny` fails closed -- an unknown
-prefix or a malformed body exits 1 before any model call -- where a bad
-`--tools` token voids the whole allow list and hands the worker 22 tools. And
-deny survives `--always-approve`, which this machine's `~/.grok/config.toml`
-turns on for every grok whether a dispatch asks or not.
+These are the containment, not `--tools` -- a bad `--tools` token voids the
+whole allow list and hands the worker 22 tools, while a deny rule binds and
+survives `--always-approve`, which this machine's `~/.grok/config.toml` turns
+on for every grok whether a dispatch asks or not.
+
+Read them for what they are. Measured 2026-08-14: a bare prefix is never
+validated, so a misspelled rule exits 0 and protects nothing; the vocabulary is
+claude's (`Bash`, `Write`, `Edit`, `Agent`), not grok's tool names; and a
+pattern-scoped rule blocks only that literal shape -- a worker denied
+`Bash(rm *)` said so and deleted the file with `unlink`. The `Bash(...)` rules
+stop the accidental path, not a determined one, and seats that need a shell
+still have one. The containment that holds for those is the cwd.
 
 The run-level `grok_environment` records what those rules landed in, keyed by
 launcher directory and captured before any worker starts. It matters because

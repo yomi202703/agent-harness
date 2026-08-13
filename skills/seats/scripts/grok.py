@@ -115,21 +115,39 @@ def map_tools(tools):
 
 # Deny rules, by seat permission. These are the containment, not `--tools`.
 #
-# Measured 2026-08-13 on 1.0.0, and this is why the rules live here rather
-# than in a repo file or a config: `--deny` fails closed. An unknown prefix
-# exits 1 with `unknown tool prefix: NotARealTool` and a malformed body exits
-# 1 with `malformed rule: missing closing parenthesis`, both before any model
-# call. A typo here surfaces at launch instead of silently widening the seat,
-# which is exactly the opposite of `--tools`, where one bad token voids the
-# whole allow-list and hands the worker 22 tools (grok-manual.md §4.3).
+# Deny binds, and it survives `--always-approve` -- which this machine puts
+# every grok into from `~/.grok/config.toml` whether a dispatch says so or not
+# (grok-manual.md §4.3d). So a rule here is enforced where a mode flag is not.
+# Measured by side effect on 2026-08-14, control alongside: a bare worker told
+# to create a file created it; the same worker under `--deny Write --deny Edit`
+# did not, and the file was absent from disk. Disk, not the worker's own
+# account of itself -- §4.4/§8, and see the correction below.
 #
-# Every prefix below was validated in one exit-0 dispatch on that date. Do not
-# add one without re-running that check: acceptance is measured per prefix and
-# the set is not documented anywhere by the vendor.
+# THREE LIMITS, all measured the same day, all of them the kind that read as
+# containment while granting it:
 #
-# Deny also survives `--always-approve`, and this machine puts every grok in
-# always-approve from `~/.grok/config.toml` whether or not a dispatch says so
-# (§4.3d). So a rule here is enforced where a mode flag is not.
+# 1. Only the `Prefix(pattern)` form is validated. `--deny 'Nope(rm *)'` exits 1
+#    with `unknown tool prefix: Nope` before any model call. A BARE prefix is
+#    not checked at all: `--deny NotARealToolPrefix` and `--deny Wrrite` both
+#    exit 0 and are silently inert. Proven by side effect -- a worker under
+#    `--deny Wrrite --deny Eddit` created the file exactly as the control did.
+#    So `Agent`, `Write` and `Edit` below are spelled correctly on the evidence
+#    of behaviour, never of exit code, and a typo in one of them would not show
+#    up anywhere. An earlier version of this comment claimed unknown prefixes
+#    exit 1 in general. That was wrong, and wrong in the permissive direction.
+#
+# 2. The vocabulary is claude's, not grok's. `Bash`, `Write`, `Edit`, `Agent`
+#    are prefixes; grok's own tool names are not. `--deny 'run_terminal_cmd'`
+#    exits 0 and does nothing, and `--deny 'run_terminal_cmd(rm *)'` exits 1 as
+#    an unknown prefix. Do not write grok tool names here.
+#
+# 3. A pattern-scoped rule blocks the literal shape and the model routes around
+#    it. Under `--deny 'Bash(rm *)'` the worker said "`rm` is blocked by a deny
+#    rule" and deleted the file with `unlink`. The rule bound; the coverage did
+#    not. Read the four `Bash(...)` rules as blocking the naive path only. The
+#    rule that actually removes the shell is bare `Bash` (measured: file
+#    survived), and it is not used here because execute and repro seats need a
+#    shell to do their job. Containment for those seats is the cwd, not this.
 _DENY_ALWAYS = (
     # Depth 0. `--no-subagents` is measured to be a no-op and so is
     # `--disallowed-tools spawn_subagent` (§4.3c); no launcher passed the one
@@ -137,7 +155,9 @@ _DENY_ALWAYS = (
     # it from the side that always-approve cannot reopen.
     "Agent",
     # Irreversible or outward-facing, denied for every seat including write
-    # seats. A seat's job is to report, never to publish.
+    # seats. A seat's job is to report, never to publish. Naive path only --
+    # limit 3 above. Kept because the naive path is the one a seat takes by
+    # accident, and losing it costs nothing.
     "Bash(rm *)",
     "Bash(git push *)",
     "Bash(git commit *)",
