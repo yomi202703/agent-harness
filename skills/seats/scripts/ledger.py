@@ -440,7 +440,7 @@ def _cliff_line(seat_rows):
     """Report the one-sided token test. cliff yes is never reachable.
 
     The envelope's usage is summed across turns (reference/grok-json.md), and
-    the grok-4.5 price cliff is per request. Cumulative under the threshold
+    grok's price cliff is per request. Cumulative under the threshold
     proves no request crossed it; cumulative over it proves nothing at all.
     Anything stronger would need the per-turn prompt sizes in the CLI's own
     log, which is out of scope here.

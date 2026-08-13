@@ -24,10 +24,21 @@ def test_command_carries_no_permission_mode():
 def test_command_pins_model_and_effort():
     cmd = grok.build_command("do it", VALID_SCHEMA)
     assert cmd[0] == "grok"
-    assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.5"
+    assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.6"
     assert "--effort" in cmd and cmd[cmd.index("--effort") + 1] == "high"
     assert "--json-schema" in cmd
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == VALID_SCHEMA
+
+
+def test_the_two_launchers_pin_the_same_model():
+    # The drift this catches is one launcher bumped and the other left behind:
+    # a panel would then run two models and report neither. The vendor default
+    # moved once already (2026-08-12) and nothing at the dispatch site says
+    # which model answered, so this file is the only place the two pins meet.
+    import worker
+
+    assert grok.MODEL == worker.MODEL
+    assert grok.EFFORT == worker.EFFORT
 
 
 def test_command_tools_when_given_and_absent_when_not():

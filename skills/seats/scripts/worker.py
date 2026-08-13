@@ -29,7 +29,7 @@ import json
 import subprocess
 from dataclasses import dataclass
 
-MODEL = "grok-4.5"
+MODEL = "grok-4.6"
 EFFORT = "high"
 TIMEOUT = 900
 
@@ -369,7 +369,7 @@ def _usage_from_envelope(envelope):
 
     These counts are CUMULATIVE ACROSS TURNS, measured: reference/grok-json.md
     records total_tokens 199797 for a seven-turn run and states it is a sum,
-    not a single request. The grok-4.5 price cliff is per request, so this
+    not a single request. grok's price cliff is per request, so this
     number cannot say which request crossed it. It supports only the one-sided
     test: every turn's prompt is at most the cumulative input, so cumulative
     input under 200k proves no request crossed. Above it, the honest answer is

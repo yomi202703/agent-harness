@@ -59,7 +59,7 @@ from worker import (
     _usage_from_envelope,
 )
 
-MODEL = "grok-4.5"
+MODEL = "grok-4.6"
 EFFORT = "high"
 TIMEOUT = 900
 

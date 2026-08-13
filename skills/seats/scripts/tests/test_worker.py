@@ -20,11 +20,11 @@ SCHEMA_TWO = {
 
 
 def test_command_pins_the_model_and_effort():
-    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.5",
+    cmd = build_command("hello", SCHEMA, label="probe", model="grok-4.6",
                         effort="high", max_turns=5)
     assert cmd[0] == "grok"
     assert "-p" in cmd and "hello" in cmd
-    assert cmd[cmd.index("-m") + 1] == "grok-4.5"
+    assert cmd[cmd.index("-m") + 1] == "grok-4.6"
     assert cmd[cmd.index("--effort") + 1] == "high"
     assert cmd[cmd.index("--max-turns") + 1] == "5"
     assert json.loads(cmd[cmd.index("--json-schema") + 1]) == SCHEMA
@@ -175,8 +175,8 @@ def test_w6_non_serialisable_schema_raises_value_error_naming_schema():
 
 def test_w7_build_command_pins_boundary():
     cmd = build_command("probe-prompt", SCHEMA, label="w7",
-                        model="grok-4.5", effort="high", max_turns=7)
-    assert cmd[cmd.index("-m") + 1] == "grok-4.5"
+                        model="grok-4.6", effort="high", max_turns=7)
+    assert cmd[cmd.index("-m") + 1] == "grok-4.6"
     assert cmd[cmd.index("--effort") + 1] == "high"
     # No permission-mode flag: under auto the CLI cancels shell commands while
     # still exiting 0, and no --allow form lifts it (grok-manual.md §4.2).

@@ -18,10 +18,12 @@ workers, each given one role, one reasoning mode, and one thing it is not shown.
 You keep the work, you keep the merge, and you rank what comes back. The seats
 do not decide anything.
 
-Every seat is `grok-4.5` at effort `high`. One exception: `refuter` runs on
-opus. A panel drawn from one provider buys breadth and not independence, and the
-seat whose job is to kill the other seats' claims is where that distinction
-costs the most.
+Every seat is `grok-4.6` at effort `high`, pinned rather than left to the host.
+A panel is read by comparing seats to each other, so a seat that quietly drew a
+different model turns a disagreement about the question into an artefact of the
+dispatch. One exception: `refuter` runs on opus. A panel drawn from one provider
+buys breadth and not independence, and the seat whose job is to kill the other
+seats' claims is where that distinction costs the most.
 
 When a runtime is unreachable ── an exhausted balance, an outage ── the
 catalogue is not edited. Every seat pinned to it moves for that run only:
