@@ -77,3 +77,11 @@ targets = ["claude", "codex"]
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
+
+[skills.natural-japanese]
+source = "skills/natural-japanese"
+# claude only: the package carries a vendored tree with its own SKILL.md, and the
+# one-level discovery that makes that safe was measured on Claude alone
+# (d-ah-20260809-001). The ~/.agents and codex surfaces were never measured, so
+# this stays claude-only until they are.
+targets = ["claude"]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """手順1と2を 1 コマンドにまとめる。使うことを安くするためだけの層。
 
-    run.py start <artifact> [--date YYYY-MM-DD]
-    run.py check <artifact> [--date YYYY-MM-DD]
+    run.py start <artifact> [--date YYYY-MM-DD] [--deep [--genre G]]
+    run.py check <artifact> [--date YYYY-MM-DD] [--deep [--genre G]]
 
 vault を作り、控えを取り、指摘を出すところまでを続けて走らせる。判断は何もせず、
 `extract` と `rules` をそのまま呼ぶ ── ここに規則も閾値も置かない。置くと、同じ
@@ -19,6 +19,11 @@ vault を作り、控えを取り、指摘を出すところまでを続けて�
 求めで追加)。控え(before.json)は作らず、既にあるものにも触らない ── 作成後の
 成果物は既に owner の手が入っている可能性があり、それを控えにすると「手直しの
 前」ではなくなる。証拠は採れない、指摘だけ出る、と分かる形で分けてある。
+
+`--deep` は vendored な natural-japanese の検出器を追加で当てる(2026-08-17)。
+正規表現では見えないもの ── 文長の分散、体言止め率、語彙多様性、無生物主語 ──
+だけをそこから採る。形態素解析を伴うので既定では走らない。出力は別ファイルで、
+regex lane の flags.json とは混ぜない。
 """
 import argparse
 import subprocess
@@ -37,6 +42,20 @@ def vault_for(artifact, day):
 
 def _call(script, *argv):
     return subprocess.run([sys.executable, str(HERE / script), *argv]).returncode
+
+
+def _deep(artifact, out, genre=None):
+    """vendored な natural-japanese の検出器を追加で当てる。
+
+    別ファイルに落とすのは、regex lane の flags.json と混ぜないため。両者は
+    規則の単位も addr の名前空間も違うので、1 本にすると後から「どちらの lane が
+    出した指摘か」を数え直せなくなる。deep 側は形態素解析を伴うので、hook から
+    自動では走らない ── ここは手で `--deep` と書いた時だけ通る。
+    """
+    argv = ["run", str(artifact), "--out", str(out)]
+    if genre:
+        argv += ["--genre", genre]
+    return _call("deep.py", *argv)
 
 
 def cmd_start(args):
@@ -58,6 +77,11 @@ def cmd_start(args):
                "--out", str(vault / "flags.json"))
     if rc != 0:
         return rc
+
+    if args.deep:
+        rc = _deep(artifact, vault / "deep.json", args.genre)
+        if rc != 0:
+            return rc
 
     print("\n次: owner が %s を直す。直したら手順4(渡す直前の突き合わせ)。" % artifact.name)
     print("控えは手順4まで消さない ── 成果物は手が入る前に上書きされることがある。")
@@ -98,6 +122,11 @@ def cmd_check(args):
     if rc != 0:
         return rc
 
+    if args.deep:
+        rc = _deep(artifact, snap.with_suffix(".deep.json"), args.genre)
+        if rc != 0:
+            return rc
+
     print("\nこれは指摘だけの走行。対は採れない ── この成果物には手直しの前の"
           "控えが無いため。")
     print("owner の手直しを証拠として残すなら、直す前に `start` を走らせる。")
@@ -111,11 +140,21 @@ def main():
     s = sub.add_parser("start", help="steps 1 and 2 in one call")
     s.add_argument("artifact")
     s.add_argument("--date", default=None)
+    s.add_argument("--deep", action="store_true",
+                   help="vendored な natural-japanese の検出器も当てる(形態素解析)")
+    s.add_argument("--genre", default=None,
+                   choices=["essay", "tech", "business"],
+                   help="--deep の時だけ効く。上流のジャンル別閾値プロファイル")
     s.set_defaults(func=cmd_start)
 
     c = sub.add_parser("check", help="flag an artifact that already exists")
     c.add_argument("artifact")
     c.add_argument("--date", default=None)
+    c.add_argument("--deep", action="store_true",
+                   help="vendored な natural-japanese の検出器も当てる(形態素解析)")
+    c.add_argument("--genre", default=None,
+                   choices=["essay", "tech", "business"],
+                   help="--deep の時だけ効く。上流のジャンル別閾値プロファイル")
     c.set_defaults(func=cmd_check)
     args = ap.parse_args()
     return args.func(args)

@@ -26,10 +26,18 @@ def test_owner_rules_are_still_the_two_proven_ones():
 
 
 def test_external_rules_point_at_where_they_came_from():
-    """流用した規則は出所を持つ。false_positive を上流に返せなくなるため。"""
+    """流用した規則は出所を持つ。false_positive を上流に返せなくなるため。
+
+    2026-08-17 まではここが `rules.UPSTREAM in source` だった。上流が 1 つしか
+    無い間は同じことを言えていたが、2 つ目(coji/natural-japanese)を入れた時点で
+    「出所がある」ではなく「出所が textlint である」を検査していたと分かったので、
+    宣言済みの上流の集合に対する所属に直した。集合を閉じておくのは、出所欄に何か
+    書いてあれば通る検査が、書き間違えた出所を捕まえられないため。
+    """
     ext = [r for r in rules.RULES if r["origin"] == "external"]
     assert ext, "外部由来が 1 件も無い"
-    assert all(rules.UPSTREAM in r["source"] for r in ext)
+    for r in ext:
+        assert any(u in r["source"] for u in rules.EXTERNAL_UPSTREAMS), r["id"]
 
 
 def test_type_rules_say_they_are_only_type_derived():
@@ -162,3 +170,77 @@ def test_declared_kinds_are_all_reachable():
     for fx in ("sample.md", "sample_before.html"):
         seen |= {u["kind"] for u in extract.extract(FIXTURES / fx)}
     assert seen == set(extract.KINDS)
+
+
+# ---- coji/natural-japanese 由来(2026-08-17 に吸収) --------------------------
+
+def test_natural_japanese_rules_carry_their_own_upstream():
+    """3 つ目の上流。textlint 由来と混ぜて数えない。
+
+    件数を固定するのは、上流が語を足した時にこちらが黙って増えないようにする
+    ため。増やすなら pin した commit を上げて、この数も一緒に動かす。
+    """
+    nj = [r for r in rules.RULES if r["id"].startswith("N")]
+    assert len(nj) == 55
+    assert all(r["origin"] == "external" for r in nj)
+    assert all(rules.NJ_UPSTREAM in r["source"] for r in nj)
+    assert all(r["id"] not in {x["id"] for x in rules.RULES if x is not r}
+               for r in nj)
+
+
+def test_weak_signal_rules_admit_they_are_weak():
+    """上流がコーパスで severity を下げた 5 語。弱いと書いていないと、owner が
+    「直さない」と答えた時に規則が元から弱いのか owner の趣味なのか読めない。"""
+    weak_ids = {"N006", "N008", "N019", "N021", "N036"}
+    for r in rules.RULES:
+        if r["id"] in weak_ids:
+            assert "弱いシグナル" in r["note"], r["id"]
+        elif r["id"].startswith("N"):
+            assert "弱いシグナル" not in r["note"], r["id"]
+
+
+def test_transitive_source_is_named_but_not_claimed_as_the_upstream():
+    """正面から系・空虚な形容・空虚な動詞は coji が k16shikano から取ったもの。
+
+    note には書くが source は coji で止める。false_positive を返す相手は、
+    こちらが実際に流用した先であって、その先の先ではない。
+    """
+    nj = [r for r in rules.RULES if r["id"].startswith("N")]
+    transitive = [r for r in nj if "k16shikano" in r["note"]]
+    assert {r["id"] for r in transitive} == {
+        "N031", "N032", "N033", "N034", "N035",          # 正面から系
+        "N036", "N037", "N038", "N039", "N040", "N041", "N042",  # 空虚な形容
+        "N043", "N044", "N045", "N046", "N047",          # 空虚な動詞・予告口調
+    }
+    assert all("k16shikano" not in r["source"] for r in transitive)
+
+
+def test_absorbed_phrases_do_not_double_up_on_rules_we_already_had():
+    """上流の一覧と既存の辞書が同じ語を持っていた 2 件は入れていない。
+
+    二重に入れると一つの当たりに二つの規則が付き、owner が同じ箇所へ二度答える。
+    3 列は規則ごとに付くので、それは規則が生き残った証拠の水増しになる。
+    """
+    for text, owner_id in (("言うまでもなく", "E030"),
+                           ("することができます", "E028")):
+        units = [{"kind": "md", "addr": "md:0", "text": text}]
+        assert [f["rule"] for f in rules.flag(units)] == [owner_id], text
+
+
+def test_absorbed_phrase_rules_fire_on_prose_the_old_dictionary_missed():
+    """吸収の理由そのもの。同じ文に対して旧 62 規則は 0 件だった。"""
+    text = "結論として、この取り組みは不可欠だと言えるでしょう。"
+    units = [{"kind": "md", "addr": "md:0", "text": text}]
+    got = rules.flag(units)
+    assert {f["rule"] for f in got} == {"N010", "N036", "N001"}
+    old = [r for r in rules.RULES if not r["id"].startswith("N")]
+    assert rules.flag(units, rules=old) == []
+
+
+def test_absorbed_translationese_reaches_every_kind():
+    """翻訳調は記法ではなく文の組み立てなので、どの kind でも出る。"""
+    for kind in ("md", "html-body", "html-attr", "js-string"):
+        units = [{"kind": kind, "addr": kind + ":0",
+                  "text": "柔軟性を持つことは、標準化することによって実現できる。"}]
+        got = {f["rule"] for f in rules.flag(units)}
+        assert {"N052", "N053"} <= got, kind

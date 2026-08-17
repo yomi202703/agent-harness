@@ -15,6 +15,10 @@
 #   [DATAFILE] 追跡下の binary データ(xlsx/pdf/docx 等・中身は未走査)      → warn(実/顧客データでないか確認)
 #   [DATAFILE_TEXT] 追跡下の csv/tsv(実質テキスト・中身は走査済み)         → warn(確認済みは .leak-dataok で抑制可)
 #   [DENY]     ローカル denylist(実名・勤務先・顧客名 等)の語             → fail
+#   [VENDORED] 上の4種の hit のうち、NOTICE.md を持つ package の            → warn(fail にしない)
+#              `skills/<pkg>/vendor/` 配下に在るもの。byte-identical で
+#              再配布する木は直せないので gate を止める力だけ外し、件数と
+#              file 名は必ず出す。NOTICE.md の無い `vendor/` は免除しない。
 #
 # denylist: 2スコープを合成する(どちらも1行1語・# コメント可・gitignore 必須=それ自体が PII)。
 #   global = このディレクトリの .leak-denylist       ── マシン上の全 repo に効く
@@ -1045,7 +1049,8 @@ if bad_dataok:
         print(f'  {entry}  ── {why}')
     sys.exit(2)
 
-hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': [], 'DATAFILE_TEXT': []}
+hits = {'SECRET': [], 'EMAIL': [], 'HOMEPATH': [], 'DENY': [], 'DATAFILE': [], 'DATAFILE_TEXT': [],
+        'VENDORED': []}
 stale = []
 # 散文と判定して撃たなかった箇所。抑制は必ず数と場所で見えるようにする ── 検出器が
 # 黙って狭まったのを pass と読み違えない([SCAN-SET] と同じ役目)。
@@ -1193,8 +1198,55 @@ for f, fmode, oid in records:
 
 blobs.close()
 
+# --- 宣言された vendored donor tree ------------------------------------------
+# byte-identical で再配布する木は 1 バイトも直せないので、この gate を通す道が
+# 今まで無かった。行内 `leak-ok` は donor の改変になって NOTICE.md の
+# 「Modifications: none」を嘘にし、`.leak-denyexempt` は deny 語しか外さない。
+# 実際に詰まったのは vendored な Cloudflare Workers の自動生成型定義で、
+# URLPatternResult 型の password フィールド宣言が「引用符なし secret 代入」に
+# 当たり、残る手が「donor を直す」か「gate を迂回する」の2つしか無かった
+# (2026-08-17)。宣言の綴りをここへ逐語で貼ると自分の検出器が拾うので貼らない
+# ── 貼った版は実際に自分自身を fail させた。
+#
+# 免除は path ではなく宣言に効かせる。`skills/<pkg>/vendor/` の下で、かつ
+# `skills/<pkg>/NOTICE.md` が在る時だけ。NOTICE.md は出所・commit・licence を
+# 持つ file で、それが在ることが「この木は他人の物でこちらは直せない」の宣言に
+# なる。NOTICE.md を持たない `vendor/` は免除しない ── fail closed。`vendor` が
+# package 直下の第1成分であることも要求する(d-ah-20260809-001 が skillctl に
+# 入れた述語と同じ狭さで、`internal/vendor/` のような紛れを拾わせない)。
+#
+# 外すのは gate を止める力だけで、報告は消さない。donor の中の秘密は「owner の
+# 秘密ではない」であって「秘密ではない」ではないので、件数も file 名も必ず出す。
+try:
+    _top = subprocess.run(['git', 'rev-parse', '--show-toplevel'],
+                          capture_output=True, text=True).stdout.strip() or os.getcwd()
+except Exception:
+    _top = os.getcwd()
+
+_vendor_notice = {}
+
+def _vendor_root(path):
+    """宣言された vendored 木の根を返す。宣言が無ければ None(=免除しない)。"""
+    parts = path.split('/')
+    if len(parts) < 4 or parts[0] != 'skills' or parts[2] != 'vendor':
+        return None
+    pkg = '/'.join(parts[:2])
+    if pkg not in _vendor_notice:
+        _vendor_notice[pkg] = os.path.isfile(os.path.join(_top, parts[0], parts[1], 'NOTICE.md'))
+    return pkg + '/vendor/' if _vendor_notice[pkg] else None
+
+for _k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'):
+    _keep = []
+    for _h in hits[_k]:
+        _root = _vendor_root(_h.split(':', 1)[0])
+        if _root:
+            hits['VENDORED'].append(f'{_h}  <{_k} ── {_root} は NOTICE.md 宣言下の donor>')
+        else:
+            _keep.append(_h)
+    hits[_k] = _keep
+
 hard = sum(len(hits[k]) for k in ('SECRET', 'EMAIL', 'HOMEPATH', 'DENY'))
-warn = len(hits['DATAFILE']) + len(hits['DATAFILE_TEXT'])
+warn = len(hits['DATAFILE']) + len(hits['DATAFILE_TEXT']) + len(hits['VENDORED'])
 
 def dump(k, title, cap=25):
     if hits[k]:
@@ -1210,6 +1262,8 @@ dump('HOMEPATH', '絶対ホームパス ── ~ / $HOME へ相対化')
 dump('DENY', 'denylist 語(実名/勤務先/顧客名)── redact か除外')
 dump('DATAFILE', 'binary データ(中身は未走査)── 実/顧客データでないか確認(問題なら .gitignore へ)')
 dump('DATAFILE_TEXT', 'テキストデータ csv/tsv(中身は走査済み)── 実/顧客データでないか人が確認')
+dump('VENDORED', 'NOTICE.md 宣言下の donor tree の hit(fail にしない)'
+                 '── 直せないので通すが、本物の credential でないかは人が見る')
 
 if dataok:
     used = [(p, a[0], a[1]) for p, acks in sorted(dataok.items()) for a in acks if a[1]]
@@ -1360,6 +1414,8 @@ if warn or n_unscanned:
         bits.append(f'binary データ {len(hits["DATAFILE"])} 件(中身は未走査)')
     if hits['DATAFILE_TEXT']:
         bits.append(f'テキストデータ {len(hits["DATAFILE_TEXT"])} 件(走査済み・確認済みなら .leak-dataok)')
+    if hits['VENDORED']:
+        bits.append(f'donor tree の hit {len(hits["VENDORED"])} 件(NOTICE.md 宣言下・直せない)')
     if n_unscanned - n_datafile > 0:
         bits.append(f'未走査/対象ずれ {n_unscanned - n_datafile} 件')
     print(f'GATE: warn ({" / ".join(bits)} ── 実/顧客データでなく、未走査が想定どおりなら通してよい)')
