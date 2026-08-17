@@ -33,7 +33,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。12回目(2026-08-05 atelier、11回目の翌日・規則5本を足した直後)は実測値(0.741 ほか)と provenance 節(検証件数の要約・「the literature cited against this rule」)── 書いた直後の照合を em-dash の grep 1本で済ませ、値と経緯を見ていなかった。部分 grep で済ませず detect.sh と値 grep を丸ごと当てる。同日の rika 走行の skill-shape が回収。
+2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。12回目(2026-08-05 atelier、11回目の翌日・規則5本を足した直後)は実測値(0.741 ほか)と provenance 節(検証件数の要約・「the literature cited against this rule」)── 書いた直後の照合を em-dash の grep 1本で済ませ、値と経緯を見ていなかった。部分 grep で済ませず detect.sh と値 grep を丸ごと当てる。同日の rika 走行の skill-shape が回収。13回目(2026-08-17 herdr-manual、`harness/global/reference/` の新規 manual)は em-dash 75 + bold 48 を同一 session で書き、書いた直後の照合を一度も回さず、owner が rika-chan を明示起動して初めて当てた ── 10回目の「書いた側と検める側は別人」を守れていない。判定に効いたのは隣に住む同 genre の grok-manual で、em-dash 0 / bold 13 を実測して house 形を確定できた。自著 doc の規範は自分の記憶ではなく同じディレクトリの既存物から取る。
 
 - 症状: SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「N に退役した」。動機は毎回「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -47,7 +47,7 @@
 
 - `leak_scan.sh --tracked` は `skills/work-report/template.xlsx` を DATAFILE warning にする。空 template なので保持する。
 - detector 自身の synthetic secret fixture には理由つき `leak-ok` を使う。home path fixture は `/Users/user` などの placeholder にする。
-- HOMEPATH が出る典型は「guard や error の実出力を bugs/ へ逐語で貼る」時。bugs/ は tracked なので貼る前に `~` へ相対化する ── 主張が「根が HOME だった」なら `~` で同じ意味が立つ。2026-07-15 に自分の commit で踏んだ。
+- HOMEPATH が出る典型は「guard や error の実出力を bugs/ へ逐語で貼る」時。bugs/ は tracked なので貼る前に `~` へ相対化する ── 主張が「根が HOME だった」なら `~` で同じ意味が立つ。2026-07-15 に自分の commit で踏んだ。2026-08-17 に再発、面が変わって bugs/ ではなく `harness/global/reference/` の manual ── 実測した CLI の JSON 出力と status 出力をそのまま貼ると `cwd`・`socket` に HOME が乗る。道具を実走して書く doc は、貼る時点では気づかず staged の leak-check で初めて出る(4件)。相対化しても主張は落ちない。
 - 走行の最後にもう一度 `--tracked` を回す。処置後の pass まで見て初めてゲートを通したことになる。
 - global denylist の語が、その repo では正当に載ることがある(顧客名を追跡する議事録と台帳)。語を global から抜かず、`<repo root>/.leak-denyexempt` を置いて repo 単位で解く(canonical 機構・d-ah-20260730-003)。走行の入口でこのファイルの有無を見る ── 無ければ C0 が止まる。
 - gate の効きは件数でなく向きで測る。hit が全て HEAD に commit 済みの文字列なら、その gate は新規の漏洩を1件も守っていない(MSprimary で hit 25件が全てそれだった)。
