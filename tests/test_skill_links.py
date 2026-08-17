@@ -21,12 +21,12 @@ LINK = re.compile(r"\]\(([^)#][^)]*)\)")
 # opens, and at least one `/`.
 #
 # The `/` is what makes this a path rather than a mention. Without it the first
-# run flagged 78 "breaks" that were all bare filenames used as examples —
+# run flagged 78 "breaks" that were all bare filenames used as examples ──
 # `benchmark.md`, `create_docx.py`, and `style-profile.md`, which upstream tells
 # the user to create at their own project root and does not ship. A gate at that
 # precision gets an exception list bolted on instead of being believed.
 BACKTICK_PATH = re.compile(r"`([A-Za-z0-9_][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+)+\.(?:md|py))`")
-# The same, plus `some/dir/` — used only on files this repository wrote. A
+# The same, plus `some/dir/` ── used only on files this repository wrote. A
 # trailing-slash token is a routing claim in our own prose and a placeholder in
 # someone else's: applied to the donor trees it flags `old_skill/outputs/` and
 # `without_skill/outputs/` in skill-creator's examples, which are illustrations,
@@ -49,10 +49,10 @@ def collect_dangling(skill_dir, include_vendor=False):
 
     `vendor/` is skipped by default. A vendored tree is byte-identical to a
     pinned upstream commit by contract (`NOTICE.md`, d-ah-20260809-001), so this
-    test can never act on what it finds there — the only permitted fixes are
+    test can never act on what it finds there ── the only permitted fixes are
     re-pinning or reporting upstream, and neither is what a red assertion on a
     donor file asks for. The predicate matches `skillctl`'s: `vendor` as the
-    **first** component relative to the skill root, and nothing else.
+    first component relative to the skill root, and nothing else.
 
     Skipping it is not free. The first vendored tree this mattered for,
     `natural-japanese`, is routed to by its own `SKILL.md`, so an executor does
@@ -60,7 +60,7 @@ def collect_dangling(skill_dir, include_vendor=False):
     below keeps that part covered; what this skips is `corpus/` and
     `experiments/`, which nothing opens. As measured on 2026-08-17 all four
     breaks there were `[Cloudflare Workers](...)` placeholders inside a quoted
-    example sentence in a corpus report — prose that happens to match the link
+    example sentence in a corpus report ── prose that happens to match the link
     regex, not links.
     """
     out = []
@@ -97,8 +97,8 @@ def collect_dangling_backtick_paths(base, prefix=None, also=(), pattern=None,
     a wrapper package checks only its own routing into `vendor/`.
 
     `also` holds extra bases a path may resolve against. A vendored skill cites
-    two roots at once — `references/foo.md` from the skill directory and
-    `corpus/reports/bar.md` from the donor repository root — and resolving
+    two roots at once ── `references/foo.md` from the skill directory and
+    `corpus/reports/bar.md` from the donor repository root ── and resolving
     against only the first reports the second as broken when it is merely
     addressed from elsewhere.
     """
@@ -129,13 +129,13 @@ def collect_dangling_backtick_paths(base, prefix=None, also=(), pattern=None,
 #
 # These are allowed rather than fixed because the tree is byte-identical by
 # contract, and they are citations to evidence rather than instructions to open
-# a file — losing them costs traceability, not execution. That distinction is
+# a file ── losing them costs traceability, not execution. That distinction is
 # the whole allowance: an unresolvable path that an executor is told to *read to
 # do the work* does not belong here, it belongs in a re-pin.
 #
 # It is worth knowing what this costs. The claim that upstream dropped its
 # nested-attributive detector because the false-positive rate never fell below
-# 5% is sourced to `sweep_nested_attributive.md`, and that file is not here — the
+# 5% is sourced to `sweep_nested_attributive.md`, and that file is not here ── the
 # number survives only as the summary written into `translationese.md`.
 KNOWN_VENDOR = {
     ("natural-japanese", "vendor/natural-japanese/skills/natural-japanese",
@@ -173,7 +173,7 @@ class SkillLinksResolve(unittest.TestCase):
         not ours to fix. That reasoning stops at the files our own `SKILL.md`
         points into: routing an executor at a vendored `SKILL.md` whose
         `references/` are missing fails the same silent way as our own break
-        would. This is greenable without editing the donor — the fix is to pin a
+        would. This is greenable without editing the donor ── the fix is to pin a
         different upstream commit, or to stop routing there.
 
         This checks backticked paths, not markdown links. Written as a link test

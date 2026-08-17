@@ -16,12 +16,12 @@ repository added around it. Read `NOTICE.md` before touching anything under
 
 Upstream declares `argument-hint: [write|score] [quick|full|exp] [対象]` in its own
 frontmatter. This repository's validator rejects that key, so the forms are
-recorded here instead — they are unchanged, and the vendored SKILL.md §「呼び出し方」
+recorded here instead ── they are unchanged, and the vendored SKILL.md §「呼び出し方」
 remains the definition:
 
-- `[quick|full] <対象>` — write or revise; the default
-- `write [quick|full] <お題や素材>` — new document from nothing
-- `score [quick|full|exp] <ファイル>` — diagnose only, never rewrite
+- `[quick|full] <対象>` ── write or revise; the default
+- `write [quick|full] <お題や素材>` ── new document from nothing
+- `score [quick|full|exp] <ファイル>` ── diagnose only, never rewrite
 
 ## Where the procedure is
 
@@ -41,7 +41,7 @@ paths from there, not from this one:
 The scripts carry PEP 723 dependency blocks and are meant to be run with `uv run`,
 which resolves `sudachipy` and `sudachidict-core` on its own. The first run
 downloads a 69 MB dictionary and takes about 40 seconds; every run after that is
-around 0.1 seconds. Do not pre-install those packages into the system Python — the
+around 0.1 seconds. Do not pre-install those packages into the system Python ── the
 PEP 723 block is what pins them, and a system copy would shadow the pin silently.
 
 ## What this repository added
@@ -56,7 +56,7 @@ Nothing inside `vendor/`. Two things outside it:
 
 ## The line against ai-tone
 
-This skill writes and rewrites. ai-tone does not — it flags and collects the
+This skill writes and rewrites. ai-tone does not ── it flags and collects the
 owner's fix/leave verdicts, and rewriting on the owner's behalf destroys the
 data it exists to gather. Do not let this skill's revision loop run against a
 document ai-tone is collecting verdicts on in the same session. If both apply,

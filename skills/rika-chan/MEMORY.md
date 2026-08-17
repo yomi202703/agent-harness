@@ -33,7 +33,7 @@
 
 ## 自分が書いた指示 doc(最大の盲点)
 
-2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。12回目(2026-08-05 atelier、11回目の翌日・規則5本を足した直後)は実測値(0.741 ほか)と provenance 節(検証件数の要約・「the literature cited against this rule」)── 書いた直後の照合を em-dash の grep 1本で済ませ、値と経緯を見ていなかった。部分 grep で済ませず detect.sh と値 grep を丸ごと当てる。同日の rika 走行の skill-shape が回収。13回目(2026-08-17 herdr-manual、`harness/global/reference/` の新規 manual)は em-dash 75 + bold 48 を同一 session で書き、書いた直後の照合を一度も回さず、owner が rika-chan を明示起動して初めて当てた ── 10回目の「書いた側と検める側は別人」を守れていない。判定に効いたのは隣に住む同 genre の grok-manual で、em-dash 0 / bold 13 を実測して house 形を確定できた。自著 doc の規範は自分の記憶ではなく同じディレクトリの既存物から取る。
+2026-07-18 から 07-31 に10回、すべて自分が書いた runtime doc で再発(evaluation-contract.md / arxiv SKILL.md ×5 / vault-schema.md / right-research SKILL.md / paper-log SKILL.md / gh-seek SKILL.md)。入りやすい局面は全面書き直しの直後・規則を1本足した直後・skill 新設の当日で、どれも確率は変わらない。最も強い相関は「実測値または日付」と「hard-wrap」が同時に戻ること(4回)── 片方を見つけたらもう片方を必ず探す。10回目(2026-07-31 gh-seek)は新しい形で、同じ session の中で書いた SKILL.md を数時間後に自分で観測して見つけた ── 「書いた直後に照合を回す」を守らなかった時、次にその doc を開くのが自分の保守走行になるとは限らない。書いた側と検める側が同じ session でも、間に owner との会話が挟まれば別人と思ってよい。11回目(2026-08-04 atelier、skill 新設の当日)は4症状同時(日付・実測値・hard-wrap・em-dash)に加え Precedents 節という履歴保持の新形 ── 判例は decisions unit へ退避し、本文には前向き規則だけ残すのが正しい畳み方だった。12回目(2026-08-05 atelier、11回目の翌日・規則5本を足した直後)は実測値(0.741 ほか)と provenance 節(検証件数の要約・「the literature cited against this rule」)── 書いた直後の照合を em-dash の grep 1本で済ませ、値と経緯を見ていなかった。部分 grep で済ませず detect.sh と値 grep を丸ごと当てる。同日の rika 走行の skill-shape が回収。13回目(2026-08-17 herdr-manual、`harness/global/reference/` の新規 manual)は em-dash 75 + bold 48 を同一 session で書き、書いた直後の照合を一度も回さず、owner が rika-chan を明示起動して初めて当てた ── 10回目の「書いた側と検める側は別人」を守れていない。判定に効いたのは隣に住む同 genre の grok-manual で、em-dash 0 / bold 13 を実測して house 形を確定できた。自著 doc の規範は自分の記憶ではなく同じディレクトリの既存物から取る。14回目(2026-08-17、13回目と同日・natural-japanese の吸収)は新しい隠れ方をした ── em-dash 29 + bold 2 を5ファイルに書いた上で、test 650本・pytest 107本・skillctl validate・decision validator を全部緑にして「検証済み」と owner に報告していた。走らせた gate は 全部通っており、走らせなかった gate だけが落ちる物だった。緑の門は、飛ばした門の代わりにならない ── 「検証した」と書く前に、house 形の検出器を回したかを個別に確かめる。隣人の実測が今回も効いた: DOCTRINE.md は 260 行で bold 0・em-dash 0、decisions/units は `──` 995 に対し `—` 64(うち今日の私が 10)、tests/*.py は 151 対 10(うち 9 が私)。house 形は `──` で、迷う余地は最初から無かった。1件だけ直さず残した ── vendored skill を包む wrapper の frontmatter description は上流の逐語で、runtime が利用者の言葉と照合する面だから、句読点を直すと発火条件が変わる。散文ではなく照合文字列なので R002 の対象外と判断した。
 
 - 症状: SKILL.md・reference・CLAUDE.md に provenance を貼る。実測値、日付、session 名、arXiv id、vault 名、`Measured on real data`、`(gen=N)` の版スタンプ、「かつて…」「N に退役した」。動機は毎回「証拠として貼りたい」。
 - 指示 doc は前向きの命令で、理由は decisions と architecture が持つ。判定は一点 ── その行で実行体の動作が変わるか。変わらない数値は decisions へ。
@@ -126,7 +126,7 @@
 
 ## heredoc の中のバッククォート
 
-- `<<PY` のように delimiter を quote しないと heredoc 本文は shell が展開する。中の `` `graphify update .` `` のような「文中のコード引用」がそのまま実行され、observation target が動いて blind-sweep の snapshot guard が verdict を殺す(2026-08-03 実測・run `ah-20260803a` を1本捨てた)。展開させない書き方は `<<'PY'`、ただしそれだと `$VAR` も届かないので、変数を渡したい時は heredoc をやめて script file を書いて `python3 <file> <args>` で呼ぶ。skip 理由の散文にコマンド名を書く時が一番危ない ── 散文だから安全だと錯覚する。
+- `<<PY` のように delimiter を quote しないと heredoc 本文は shell が展開する。中の `` `graphify update .` `` のような「文中のコード引用」がそのまま実行され、observation target が動いて blind-sweep の snapshot guard が verdict を殺す(2026-08-03 実測・run `ah-20260803a` を1本捨てた)。展開させない書き方は `<<'PY'`、ただしそれだと `$VAR` も届かないので、変数を渡したい時は heredoc をやめて script file を書いて `python3 <file> <args>` で呼ぶ。skip 理由の散文にコマンド名を書く時が一番危ない ── 散文だから安全だと錯覚する。2026-08-17 に再発、しかもこの節を読んだ同じ走行の 30 分後 ── `graphify-out/` の skip 理由を書く python を `<<PY` で流し、散文に置いた `` `graphify update .` `` が実行されて `skills/task-list/graphify-out/` が 9 ファイル湧き、blind-sweep の run を 1 本捨てた。「散文だから安全」という錯覚はこの節が名指ししていた通りで、規則を読んでも防げていない。効いた処方は 1 つだけ: 変数を渡す python は heredoc で書かない、を例外なく守る。回復は安かった ── 生成物を消して init し直したら manifest_hash が事故前と完全一致したので、木が戻ったことを目視ではなく hash で言えた。事故を疑った時はこの一致を証拠に使う。
 - 症状は静かで、失敗は `git status` にも出ない(生成物 dir が既に gitignore されていると尚更)。init 直後と finalize 直前で `graphify-out/` のような生成 dir の mtime を見るのが安い確認。
 
 ## blind-sweep primitive の癖
@@ -171,6 +171,20 @@
 
 - promoted class は「この機構がこう壊れている」で、lane が挙げた occurrence はその標本にすぎない。標本だけ直すと次の cycle が同じ class を別の行で再び挙げる。2026-08-09 rika-chan-adk で1走行のうちに2度: outbox 漏れの修復が `tab create` を `except BaseException` で包み、20行下の ready-poll は `except HerdrError` のまま残った(同じ timeout がまだ資源を残す)。gate の substitution 修復が pattern を足し、token 分類器という機構はそのままで、改行・`sh -c`・`xargs`・`env`・`git push` が同じ形で抜けた。直す前に「この class の全出現をどう数え上げるか」を先に決め、それが grep 一本で書けないなら機構ごと替える判断に倒す。
 - 直したと台帳に書く時は、その主張を赤にできるテストが在るかを綴りで grep して確かめる。同じ走行で「9件を各1テストで修復」と書いた commit のうち2件は、`tests/` に識別子が0回しか出ない = revert しても緑のままだった。
+
+## 片側だけの照合は同一性を言えない
+
+- 複製が原本と同じかを「原本の全ファイルが在って中身も一致する」で確かめると、増えた
+  ファイルが構造的に見えない。2026-08-17、vendored tree を upstream の git object hash と
+  照合して「100 blob 一致・改変ゼロ」と報告したが、その時すでに自分が走らせた lint が
+  `__pycache__/*.pyc` を木の中に書いており、照合は緑のまま素通りしていた。拾ったのは
+  leak-check の DATAFILE で、同一性の検査ではない。
+- 「無改変」は原本の側の性質ではなくディレクトリの側の性質なので、`upstream ⊆ local` と
+  `local ⊆ upstream` の両方を数える。片側だけの数字を「byte-identical」と書かない。
+- 走らせるだけで対象が汚れる道具がある(python の bytecode、pytest/ruff/mypy の cache)。
+  無改変を約束した木に対しては `PYTHONDONTWRITEBYTECODE=1` のような抑制を dispatch 側で
+  掛け、抑制が消えていないことを検査で固定する。blind-sweep の snapshot guard が同じ理由で
+  verdict を殺すのと同じ機構で、こちらは licence の主張が嘘になる。
 
 ## 出自を仮定しない
 

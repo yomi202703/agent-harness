@@ -15,7 +15,7 @@ was re-hashed from the vendored copy as `sha1("blob <len>\0" + bytes)` and
 compared to the sha upstream recorded. 100 blobs, 0 mismatches.
 
 Check both directions. The first pass here checked only that upstream's files are
-present and unchanged, which is half the property — it cannot see a file that is
+present and unchanged, which is half the property ── it cannot see a file that is
 here and not upstream. One appeared within the hour: running the vendored
 `lint.py` made Python write `scripts/__pycache__/textcore.cpython-313.pyc` beside
 the source, and the one-directional check stayed green through it. `leak-check`
@@ -29,7 +29,7 @@ set. Anything else that executes code in here needs the same.
 
 Nothing in this repository patches the vendored copy. The whole upstream tree is
 here, including `corpus/` and `evals/`, because the corpus is the evidence behind
-the thresholds in `lint.py` — dropping it would leave the detectors without the
+the thresholds in `lint.py` ── dropping it would leave the detectors without the
 measurements that set their constants.
 
 Two callers depend on this tree and both sit outside `vendor/`:

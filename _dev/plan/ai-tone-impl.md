@@ -1,5 +1,17 @@
 # ai-tone Implementation Plan (第1段: 捕獲と採点)
 
+> **Executed and superseded ── do not implement this plan.** It was carried out in
+> 2026-07, and the unit it built no longer sits where this document names it: ai-tone
+> stopped being a skill and became a PostToolUse hook on 2026-08-06 (d-ah-20260806-006),
+> so the live paths are `harness/ai-tone/` and `harness/hooks/ai_tone.py`. The 60
+> occurrences of `skills/ai-tone/…` below are preserved because a dated plan is a record
+> of what was planned, and rewriting them would destroy that; they are not live targets.
+> The current procedure is `harness/ai-tone/DOCTRINE.md`. This banner was added on
+> 2026-08-17, when a sweep found that the document read as a live work order rather than
+> as history: it carries no date of its own and opens by instructing agentic workers to
+> implement it task by task, so a worker picking it up would have built the unit a second
+> time at a location it no longer occupies.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 人に見せる成果物の下書きに house 辞書を当てて指摘を出し、owner の手直しと突き合わせて 3 列(的中 / 誤検出 / 取りこぼし)に仕分け、承認された対だけを辞書に貯める skill の第1段を出す。
