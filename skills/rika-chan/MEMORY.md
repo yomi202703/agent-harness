@@ -110,7 +110,7 @@
 
 ## 走行順序
 
-- 走行前に、対象 repo で live run が動いていないかを見る。動いている木では blind-sweep は verdict を構造的に失う。プロセス名を1つだけ見ると見逃す ── 統括 script が不在でも worker が直叩きで7体動いていたことがある(2026-08-05 harness-polish)。`ps -Ao pid,etime,command` と直近 commit の間隔を両方見て、動いていれば owner に skip を諮る。
+- 走行前に、対象 repo で live run が動いていないかを見る。動いている木では blind-sweep は verdict を構造的に失う。プロセス名を1つだけ見ると見逃す ── 統括 script が不在でも worker が直叩きで7体動いていたことがある(2026-08-05 harness-polish)。`ps -Ao pid,etime,command` と直近 commit の間隔を両方見て、動いていれば owner に skip を諮る。逆向きにも外れる: 2026-08-17 に自分が投げた lint の生死を `pgrep -f "grok -p"` で見て、掴んでいたのは別 pane の無関係な走行(deckgate)だった ── 自分の run は既に正常終了しているのに「まだ走っている」と3回 owner に報告した。herdr の下では同名プロセスが常時複数あるのが既定なので、生死は名前一致でなく自分が握る成果物(出力ファイルのサイズ、background task の完了通知)で判定し、`ps` を使うなら `command` 全体を必ず読んで自分のものか確かめる。
 - run-id は使い捨て。走行中に別 session の commit で target が動けば verdict を失うので、やり直しは同じ id を再利用せず suffix を進める(`<repo>-YYYYMMDDb`)。
 - blind-sweep(0.5)は C0 の前でなければ意味が無い。観測対象が「在るがまま」でなく「自分が直した後」になり、その走行の是正が観測に映らない。後から足しても回復しないので、飛ばしたと気づいたら部分証拠でなく順序違反として返し、次走行の頭からやり直す(2026-07-21 に踏んだ)。
 - 観測パスが出した finding は、その走行の台帳に必ず route する。2026-07-21 は stale catalog が2件返したのに primitive の欠陥だけ起票し2件とも素通りさせた。
