@@ -4,7 +4,7 @@ Read this before wiring an orchestrator on top of herdr, before waiting on an ag
 
 Everything measured here was taken against `herdr 0.7.5` (Homebrew, Apache-2.0, arm64) speaking protocol 17, against a live server on mac-main, on 2026-08-17. Homebrew's formula was already on 0.8.0 at the time of measurement and this machine had not been upgraded, so treat every constant below as a 0.7.5 figure and re-measure after the upgrade. §8 records what each claim rests on.
 
-A note on where this document came from. It was written against a conceptual brief that described herdr from the outside. The brief was directionally right about the architecture and wrong in specifics that matter to a caller - most damagingly about the state vocabulary. §7 lists every correction, because the brief's errors are the errors any model will make when reasoning about herdr from its name and shape rather than from its schema.
+This was written against a conceptual brief that described herdr from the outside. The brief was directionally right about the architecture and wrong in specifics that matter to a caller, most damagingly about the state vocabulary. §7 lists every correction, because the brief's errors are the errors any model will make when reasoning about herdr from its name and shape rather than from its schema.
 
 | § | Holds |
 |---|---|
@@ -130,7 +130,7 @@ Four fields carry more than they look like:
 
 ## 2. State detection - the actual mechanism
 
-This is the part worth understanding, because everything an orchestrator believes about its workers passes through it.
+Everything an orchestrator believes about its workers passes through state detection.
 
 ### 2.1 Two enums, and only one of them is complete
 
@@ -347,7 +347,7 @@ $ time herdr agent wait w7G:p1 --until working --timeout 3000
 0.009 total, exit=0
 ```
 
-`done` is unreachable from both directions: no manifest rule emits it (0 of 98) and `PaneAgentState` forbids integrations from reporting it (§2.1). An orchestrator written from the obvious mental model - send prompt, wait for done - hangs on every task, and hangs *plausibly*, because the state name validated and the timeout looks like a slow agent.
+Nothing emits `done` (§2.1). An orchestrator written from the obvious mental model, send prompt and wait for done, hangs on every task, and hangs *plausibly*, because the state name validated and the timeout looks like a slow agent.
 
 Wait on `idle`. For work that may stop for a human, `--until idle --until blocked`.
 
