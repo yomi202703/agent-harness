@@ -372,3 +372,36 @@ repository's grok manual quotes turn counts taken from that session store
 ("728 of the 810 cancelled turns in this machine's history"). Those figures can
 no longer be re-derived on this machine. They stand as of their measurement date
 and any future claim of the same kind starts from an empty store.
+
+## 2026-08-20: an exclusion outlives its reason silently
+
+Re-checking the four entries in `EXCLUDE_TREES` against both machines found two
+that no longer match anything and one whose justification had become false:
+
+- `mv-models` and `x-anime-forge/models` are no-ops. Neither path exists on this
+  Mac, and a scan found zero `*.incomplete` files under `~/harness` or
+  `~/Projects`. Both are kept as insurance and now say so.
+- `harness-polish` was excluded because it was a live working tree **on the
+  guest** that rsync would snapshot mid-write. That guest copy was deleted on
+  2026-08-19, so the argument is void. It stays excluded on a new basis — the
+  Mac's copy is 15 GB and the owner chose not to keep it on the guest — and the
+  comment now says which reason is doing the work.
+
+This is the failure mode worth naming: an exclusion that has outlived its reason
+keeps behaving exactly like one that has not. It never errors, so nothing
+prompts the re-check. Only re-reading it against the machines does.
+
+`mac-02-transfer.sh`, `mac-04-catchup.sh` and `mac-05-projects.sh` now refuse to
+run, exit 2, and name `mac-06-sync.sh`. A comment would not have been enough:
+none of them has `--update`, so running one today overwrites guest-side edits
+with older Mac copies — the defect mac-06 exists to close. `I_MEAN_IT=1`
+overrides for the historical case.
+
+The audit run immediately after found a guest-only tree that did not exist
+yesterday, `harness/x-delta-v` (23 MB, no remote). The accumulation is not a
+backlog that was cleared once; it is the steady state of a one-way sync, and the
+audit is the thing that makes it visible.
+
+Still open: `~/.cache/uv` on the Mac, 12 GB. `prune` could not take the lock on
+either attempt — `uv run … recall_spike.mcp_server` holds it, and that is a
+registered MCP server, not something to kill for a cache sweep.
