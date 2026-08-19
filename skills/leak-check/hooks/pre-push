@@ -56,8 +56,10 @@ is_zero() { case "$1" in *[!0]*) return 1 ;; *) return 0 ;; esac; }   # sha1/sha
 # object 名は cat-file の stdin へ渡す。引数として渡すと --batch-check は引数を無視して
 # EOF を受け取り、0 バイト読んで正常終了する ── 「0 件見つかった」と「0 バイト検査した」が
 # 同じ 0 に見え、無検査を pass と誤読する。件数は leak_scan の [SCAN-SET] が毎回印字する。
+#
+# 引数は rev-list / log にそのまま渡す revision 指定の並び("$@")。1個の ref でも
+# `A --not --remotes` のような除外付きでもよい ── 呼び出し側が範囲を組む。
 emit_all_reachable() {
-  ref="$1"
   msgseq=$((msgseq + 1))
   msgfile="$msgdir/pushed-commit-messages.$msgseq.txt"
   # rev-list の status は自分で捕まえる。POSIX sh に pipefail は無いので、pipeline に
@@ -65,7 +67,7 @@ emit_all_reachable() {
   # 呼び出し側は `|| enum_err="git rev-list ..."` と rev-list の名で報告するのに、その枝は
   # log の失敗でしか点かない ── 列挙が壊れても空集合が無検査の pass になる(2026-07-30)。
   revs="$msgdir/revs.$msgseq"
-  git rev-list --objects "$ref" > "$revs" 2>/dev/null || return 1
+  git rev-list --objects "$@" > "$revs" 2>/dev/null || return 1
   git cat-file --batch-check='%(objectname) %(objecttype) %(rest)' < "$revs" 2>/dev/null \
     | while read -r oid otype opath; do
         [ "$otype" = blob ] || continue
@@ -74,7 +76,7 @@ emit_all_reachable() {
       done
   # commit message と author/committer 行は blob ではないので oid では渡せない
   # (scanner は cat-file blob で型を固定して読む)。一度 disk へ書き、path として渡す。
-  git log --format='%H%n%B%n' "$ref" > "$msgfile" 2>/dev/null || return 1
+  git log --format='%H%n%B%n' "$@" > "$msgfile" 2>/dev/null || return 1
   # identity 行は本文と別に足し、push 者自身の identity と完全一致する行だけ落とす。
   # git は全 commit の author/committer に push 者の値を書くので、そのまま走査すると
   # 自分の email が EMAIL 検出器に当たり、そのマシンからの push が構造的に全部止まる
@@ -84,7 +86,7 @@ emit_all_reachable() {
   # 素通りする(A/B の 4A・4C がそれを固定している)ので、落とすのは自分の identity だけ。
   # 比較は grep -vxF の完全一致。部分一致にすると自分の名を含む別人の identity まで消える。
   self_ident="$(git config user.name 2>/dev/null) <$(git config user.email 2>/dev/null)>"
-  git log --format='%an <%ae>%n%cn <%ce>' "$ref" 2>/dev/null | sort -u \
+  git log --format='%an <%ae>%n%cn <%ce>' "$@" 2>/dev/null | sort -u \
     | grep -vxF "$self_ident" >> "$msgfile"
   printf '%s\0' "$msgfile"
 }
@@ -95,13 +97,36 @@ enum_err=""
 while IFS=' ' read -r _ local_sha _ remote_sha; do
   is_zero "$local_sha" && continue                # ref 削除は対象外
   if is_zero "$remote_sha"; then
-    base="$(git for-each-ref --format='%(objectname)' refs/remotes 2>/dev/null | head -1)"
-    mb=""
-    [ -n "$base" ] && mb="$(git merge-base "$base" "$local_sha" 2>/dev/null)"
-    if [ -n "$mb" ]; then
-      emit_all_reachable "$mb..$local_sha" || enum_err="git rev-list --objects $mb..$local_sha"
-    else
-      emit_all_reachable "$local_sha" || enum_err="git rev-list --objects $local_sha"   # 基準不明は全数
+    # remote がまだ持たない ref(新規 branch)。差し引いてよいのは既に remote にある commit だけで、
+    # 基準はその中で local_sha に最も近い点でなければならない ── 引きすぎれば漏洩、引かなすぎれば
+    # 公開済みの履歴で push が止まる。
+    # 以前は refs/remotes を for-each-ref して head -1、つまり refname 順の先頭という、push 先とも
+    # upstream とも無関係な ref を基準にしていた。remote が2つある repo や、削除した remote の
+    # tracking ref が残っている repo では、これが日常的に無関係な古い branch の tip を引き当てる
+    # (firstmate repo で実測: 選ばれたのは削除済み remote の refs/remotes/gatecheck/... で、
+    # merge-base は 68 commit 手前に落ち、origin/HEAD に既に公開済みの commit の author 行に当たって
+    # 新規 branch の push が全部止まった)。公開済みの履歴で止まる gate は --no-verify を常用させる ──
+    # この hook の header が避けようとしている結末そのもの。
+    # 基準を1本選ぶのをやめ、「どの remote-tracking ref からも到達できない commit」を範囲にする。
+    # --not --remotes は ref を列挙しないので rev-list の walk 1回で済み(tracking ref が何百本でも
+    # git の呼び出しは増えない)、refname 順に依存せず、引ける中で最小の範囲になる。
+    # 公開の証拠を「全 tracking ref」に置いたのは、push 先 remote の ref だけでは足りないため ──
+    # 同じ実測で、push 先 no-mistakes の tracking ref だけを引いても公開済みの 829fc6d が範囲に残り、
+    # 誤 block は消えなかった(公開点は origin 側にしかなかった)。private remote へ押した履歴も
+    # 公開済みとして引かれる穴は旧実装と同じで、閉じるには push 先 remote の tracking namespace の
+    # 解決が要る(remote 名と namespace は一致しない)── ここでは閉じない。
+    # tracking ref が1本も無ければ何も引かれず、下と同じ全数に落ちる。--remotes 側の壊れた ref で
+    # rev-list が落ちた時も全数へ落とす ── 失敗時に広く引くことは絶対にしない。
+    # 落ちたことは黙って飲まない。壊れた tracking ref が1本あるだけでこの絞り込みは恒久的に効かなくなり、
+    # operator には「遅い」「公開済みの履歴で止まる」としか見えず、原因に辿り着けない ──
+    # 下の remote tip 不在の枝と同じく、劣化したことを stderr で言う。
+    # 印字するのは rev-list が本当に落ちた時だけ。tracking ref が0本の時は --not --remotes は成功して
+    # 全部を返す ── それは「基準が無いから広く見る」通常の経路であって劣化ではない。
+    if ! emit_all_reachable "$local_sha" --not --remotes; then
+      echo "leak-check(push): remote-tracking ref を含む列挙に失敗 ── 範囲を絞らず全数を検査する" >&2
+      echo "  (refs/remotes/ に壊れた ref がある。git remote prune か当該 ref の削除で範囲が戻る)" >&2
+      emit_all_reachable "$local_sha" \
+        || enum_err="git rev-list --objects $local_sha"   # 基準不明は全数
     fi
   elif git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     # tip 同士の差分ではなく、push される範囲の到達集合を読む。差分だと中間 commit で

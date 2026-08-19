@@ -119,6 +119,7 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 - `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 呼ばずに exit 0 すると GATE 行が1行も出ず、走ったかどうかが読めない。
 - pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
 - remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── 履歴からの漏洩除去は必ず force-push で終わるので、ここを止めたままにすると、最も検査が要る場面で毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
+- remote がまだ持たない ref(新規 branch)の基準は、`git rev-list <tip> --not --remotes` で取る ── 「どの remote-tracking ref からも到達できない commit」が範囲になる。基準の ref を1本選ぶ形は 2026-08-02 まで `for-each-ref refs/remotes | head -1`、つまり refname 順の先頭だった。remote が2つある repo や削除した remote の tracking ref が残る repo では、これが無関係な古い branch の tip を日常的に引き当て、merge-base が実際の公開点のはるか手前へ落ちる(firstmate repo で実測: 68 commit 手前まで遡り、既に origin にある commit の author 行で新規 branch の push が全部止まった)。公開済みの履歴で止まる gate は `--no-verify` を常用させる。tracking ref が1本も無い時と、壊れた ref で `rev-list` が落ちた時は全数へ落とす ── 失敗時に広く引くことは絶対にしない。落ちた時は stderr で告げる(壊れた ref が1本あるだけで絞り込みは恒久的に効かなくなり、黙って落ちると operator には遅さと誤 block しか見えない)。tracking ref が0本の場合は成功して全数になるので、これは劣化ではなく通知もしない(d-ah-20260802-008)。
 - commit message と author/committer 行も読むのは、実際の漏洩がそこにあったため。PII を除去した時の commit が、除去した物の一覧として顧客名を message に書いていた。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
 導入は `git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。`.git/hooks/` へ cp + chmod +x してもよいが、更新が届かなくなるので hooksPath を既定にする。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
@@ -129,7 +130,7 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── この skill が繰り返し踏んだのはその形で、`[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
 
-覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(2026-07-30 まで、差分経路はこの3つをどれも見ていなかった。d-ah-20260730-056)、削除済み file の blob、新規 branch、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
+覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(2026-07-30 まで、差分経路はこの3つをどれも見ていなかった。d-ah-20260730-056)、削除済み file の blob、新規 branch(語が公開済み側にだけ在る形・自分の commit に在る形・tracking ref が1本も無い形・壊れた tracking ref で `rev-list` が落ちる形。基準の取り方そのものを列挙件数で固定し、最後の形は全数へ落ちることと stderr の通知も見る。d-ah-20260802-008)、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
 
 ## 既知の穴(実証済み・未修正)
 
@@ -146,6 +147,7 @@ pass はこれらを検査した証明ではない。以下はいずれも実証
 - diff marker の位置に立つ `-` に直結した flag(`-I/home/<名>`・`--prefix/home/<名>` が行頭・字下げ・tab、またはそれ自身が marker 位置にある引用符・`>` 引用の直後に立つ形。行頭の `` `-I/home/<名>` `` もこれ)は撃たない。行の途中の引用符はただの token 境界なので、`gcc "-I/home/<名>"`・`CC="-I/home/<名>"`・`["-I/home/<名>"]` は flag として撃つ。同じ位置の同じ形は diff で消された相対パス(`foo/home/bar` の前に `-` が付いた形)でもあり、局所には区別できない。marker 位置の定義は1箇所(`_home_marker_position`)にまとめてあるので、`-` と `+` が同じ位置で違う判定になることは構造上起きない。空白区切りの `-I /home/<名>`・`=` 連結の `-I=/home/<名>`・行内の `gcc -I/home/<名>` は撃つ。
 - 行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる(従来どおり)。
 - `*` は1文字でも glob として落とす。`*/home/<名>`・`**/home/<名>` はどちらも撃たない。glob pattern を絶対 home path と読む方が害が大きいので、狭めた側に倒してある。
+- pre-push の「公開済み」判定は remote を区別しない。新規 branch の範囲から差し引くのは全 remote-tracking ref から到達できる commit なので、private remote へ押した履歴は public remote への初回 push でも差し引かれる。閉じるには push 先 remote の tracking namespace を解決して、その ref だけを公開の証拠にすることになるが、remote 名と namespace は一致せず(実測: push 先は `no-mistakes`・tracking は `gatecheck/`)、push 先の ref だけでは公開点に届かない repo が実在する(同じ実測で公開点は `origin` 側にしかなく、push 先だけに絞っても誤 block は消えなかった)。2026-08-02 の基準修正でこの穴は閉じていない ── 選び方が refname 順から全 ref の和に変わったので、複数 remote が在る repo では偶然ではなく毎回この形になる(d-ah-20260802-008)。
 - `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
 - `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
 - hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
