@@ -140,6 +140,7 @@
 
 ## harness runtime の癖
 
+- The `GROK_CLAUDE_*` / `GROK_CURSOR_*` twins do not unload grok-native user skills under `~/.agents/skills/`. A grok worker that must not see `grill` (or any user skill) needs a temp HOME that keeps `~/.grok` and does not create `.agents` (d-ah-20260825-002). Cell-off is not that isolation. Seen 2026-08-25 on `question.py`; the grok-manual records the inspect output.
 - runtime hook surface の drift は `harnessctl.py install --replace` で canonical から再設置し、`audit` と `doctor` の順で確認する。install が skill collision で止まった時の典型は「runtime が古い render(絶対パス表記)+ `__pycache__` を持ち canonical はチルダ可搬形」── diff を読んで無害を確認してから `--replace`(transaction backup が残る)。
 - collision のもう一種は device-identity 不一致で、これに `--replace` を使うと誤り。managed 状態が `--machine mac-main` で入っているのに素の `install` を叩くと `--device <hostname>` で render され telemetry command が device 値だけ食い違う。正解は `--machine mac-main install` ── `--replace` は device identity を fork する。collision を見たら飛びつく前に rendered と installed の diff が device 値だけかを見る。
 - skill 新設時、`description` frontmatter に山括弧(`<` `>`)を入れると skill-creator validator が install を止める。矢印の `->` も同じ理由で弾かれるので `→` を使う。body/reference の `<url>` は対象外。2026-08-02 に再発(2回目)、x-pulse の `from:<handle>`。今度は新設時ではなく commit 済みの SKILL.md に居座っていて、`validate --all` と `test_e2e_harness` の5件が HEAD でずっと赤だった ── この規則は「書く時」だけでなく「既に入っているものを疑う時」にも要る。検索は `python3 scripts/skillctl.py validate --all` 一発で足りる(27 skills を舐めて違反 skill 名を返す)。直しは検索語を潰さない形にする(`from:HANDLE`)。3回目(2026-08-04 atelier、また新設時: description に「/atelier +山括弧の引数表記」)── 新設 SKILL.md は書いた直後に validate を一発通すのが最安の予防。
