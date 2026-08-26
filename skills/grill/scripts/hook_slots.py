@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""UserPromptSubmit hook — re-inject grill's slot fill state every turn.
+"""UserPromptSubmit hook ── re-inject grill's slot fill state every turn.
 
 Prose read once decays over a long session; this is the enforcement half of
 grill's "scripts are the contract" rule. Silent for any session whose working
@@ -12,13 +12,13 @@ slots.py and here at once, or the hook goes blind.
 
 Binding: slots.py cannot see a session id (the model's Bash carries none),
 so the first session that prompts over an unbound table claims it here, and
-any other session is told the table exists without being shown it — the same
+any other session is told the table exists without being shown it ── the same
 sibling rule session-cut carries, for the same reason: reading another
 session's state as your own is worse than a cold start.
 
 Fails OPEN everywhere: this layer aids memory and gates nothing. The gate is
 scripts/gate.py at handoff. A table with an unreadable schema is reported
-rather than eaten — corruption must not present as a cold start.
+rather than eaten ── corruption must not present as a cold start.
 """
 from __future__ import annotations
 
@@ -103,7 +103,7 @@ def render(state: dict) -> str:
             " → ask only on a real split.")
     else:
         lines.append(
-            "All slots filled — gate passes. Restate in the owner's language"
+            "All slots filled ── gate passes. Restate in the owner's language"
             " and hand off only on their explicit agreement.")
     lines.append("</grill-slots>")
     return "\n".join(lines)

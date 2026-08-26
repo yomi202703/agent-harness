@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Grill's slot table: what must be settled before handoff. stdlib only.
 
-The slot list below IS the contract — to change what grill must settle,
+The slot list below IS the contract ── to change what grill must settle,
 edit SLOTS here, not SKILL.md. Values are single-line by construction so
 the hook can re-inject them every turn without flooding the context.
 
 State lives at ~/.local/state/agent-harness/grill/<slug>/state.json, one
 live table per working tree. The slug rule is the same as session-cut's
 cut_watch/cut_sense pair; hook_slots.py duplicates it rather than
-importing this file, because hooks must run independently — change the
+importing this file, because hooks must run independently ── change the
 rule in both places at once or the hook goes blind.
 
 The table is bound to a session by hook_slots.py, not here: this script
 runs inside the model's Bash tool, which carries no session id. `open`
-therefore refuses while a live, unexpired table exists in the same tree —
+therefore refuses while a live, unexpired table exists in the same tree ──
 two concurrent grills over one tree would otherwise write over each
 other in silence.
 """
@@ -142,7 +142,7 @@ def render(state: dict) -> str:
     if unfilled:
         hints = dict(SLOTS)
         lines.append("unfilled:")
-        lines.extend(f"- {n} — {hints[n]}" for n in unfilled)
+        lines.extend(f"- {n} ── {hints[n]}" for n in unfilled)
     if filled:
         lines.append("filled:")
         lines.extend(f"- {n}: {state['slots'][n]}" for n in filled)

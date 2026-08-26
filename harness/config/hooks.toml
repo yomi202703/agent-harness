@@ -179,12 +179,12 @@ PostToolUse = "Edit|Write"
 # grill's coverage contract out of prose: what must be settled (outcome,
 # constraint, out_of_scope, done_criteria) is data in
 # skills/grill/scripts/slots.py, and prose read once decays over a long
-# session — the owner's complaint that opened the redesign was exactly that
+# session ── the owner's complaint that opened the redesign was exactly that
 # mandatory dimensions were passing through unconsidered. So the fill state is
 # injected at every UserPromptSubmit instead of trusted to memory. Silent for
 # any session whose working tree carries no live slot table, so the ordinary
 # cost is one stat per prompt. Binds an unbound table to the first session
-# that prompts over it and names, without showing, another session's table —
+# that prompts over it and names, without showing, another session's table ──
 # session-cut's sibling rule, carried for the same reason. Fails OPEN: it
 # aids memory and gates nothing; the gate is grill's scripts/gate.py at
 # handoff. Claude only: grill runs in owner-facing Claude sessions, and codex
