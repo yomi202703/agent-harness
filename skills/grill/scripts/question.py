@@ -229,10 +229,22 @@ def run_grok(prompt: str) -> str:
     return extract_question(envelope)
 
 
+BRIEF_SHAPE = """brief JSON on stdin is required. Exactly these keys, all strings single-line:
+{
+  "owner_utterances": ["<the owner's own words>"],
+  "facts": [{"claim": "...", "where": "path:line or none"}],
+  "readings": [
+    {"what": "...", "work_if_true": "..."},
+    {"what": "...", "work_if_true": "..."}
+  ]
+}
+At least two readings, each with a distinct "what". No other keys."""
+
+
 def main(argv: list[str]) -> int:
     raw = sys.stdin.read()
     if not raw.strip():
-        print("brief JSON on stdin is required", file=sys.stderr)
+        print(BRIEF_SHAPE, file=sys.stderr)
         return 1
     try:
         data = json.loads(raw)
