@@ -55,9 +55,10 @@ def collect_dangling(skill_dir, include_vendor=False):
     first component relative to the skill root, and nothing else.
 
     Skipping it is not free. The first vendored tree this mattered for,
-    `natural-japanese`, is routed to by its own `SKILL.md`, so an executor does
-    open files under `vendor/`. `test_vendored_skill_docs_an_executor_opens_resolve`
-    below keeps that part covered; what this skips is `corpus/` and
+    `natural-japanese` (retired 2026-08-28, d-ah-20260828-001), was routed to by
+    its own `SKILL.md`, so an executor did open files under `vendor/`.
+    `test_vendored_skill_docs_an_executor_opens_resolve` below keeps that part
+    covered for any future vendored tree; what this skips is `corpus/` and
     `experiments/`, which nothing opens. As measured on 2026-08-17 all four
     breaks there were `[Cloudflare Workers](...)` placeholders inside a quoted
     example sentence in a corpus report ── prose that happens to match the link
@@ -122,33 +123,12 @@ def collect_dangling_backtick_paths(base, prefix=None, also=(), pattern=None,
     return out
 
 
-# Donor citations to files the donor does not ship. Measured 2026-08-17 against
-# coji/natural-japanese@0f1cc1c: its `references/` cite two archived corpus
-# reports, `deep-analysis.md` and `sweep_nested_attributive.md`, and
-# `corpus/reports/archive/` is not in the published tree at all.
-#
-# These are allowed rather than fixed because the tree is byte-identical by
-# contract, and they are citations to evidence rather than instructions to open
-# a file ── losing them costs traceability, not execution. That distinction is
-# the whole allowance: an unresolvable path that an executor is told to *read to
-# do the work* does not belong here, it belongs in a re-pin.
-#
-# It is worth knowing what this costs. The claim that upstream dropped its
-# nested-attributive detector because the false-positive rate never fell below
-# 5% is sourced to `sweep_nested_attributive.md`, and that file is not here ── the
-# number survives only as the summary written into `translationese.md`.
-KNOWN_VENDOR = {
-    ("natural-japanese", "vendor/natural-japanese/skills/natural-japanese",
-     "references/forbidden-patterns.md", "corpus/reports/archive/deep-analysis.md"),
-    ("natural-japanese", "vendor/natural-japanese/skills/natural-japanese",
-     "references/readability-antipatterns.md",
-     "corpus/reports/archive/sweep_nested_attributive.md"),
-    ("natural-japanese", "vendor/natural-japanese/skills/natural-japanese",
-     "references/revision-guide.md", "corpus/reports/archive/deep-analysis.md"),
-    ("natural-japanese", "vendor/natural-japanese/skills/natural-japanese",
-     "references/translationese.md",
-     "corpus/reports/archive/sweep_nested_attributive.md"),
-}
+# Donor citations to files the donor does not ship, allowed because a vendored
+# tree is byte-identical by contract and these are citations to evidence, not
+# instructions to open a file. Emptied 2026-08-28 when `natural-japanese` ── the
+# only tree carrying such citations ── was retired (d-ah-20260828-001); a future
+# entry must meet the same bar: traceability loss only, never execution loss.
+KNOWN_VENDOR = set()
 
 
 # Breaks that predate this test, each one inside donor content that is on its way
