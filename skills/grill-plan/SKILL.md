@@ -4,10 +4,12 @@ description: >-
   Turn a gate-passed grill slot table into an implementation plan a
   cold-context executor can run to the end without stopping. Second stage of
   the line: grill settles the frame, grill-plan plans it. Research first,
-  then a draft with a rejected-alternatives section, then a seats audit one
-  seat at a time until N consecutive seats return nothing, then the owner's
-  final review. Not for deciding what to build (that is grill), not for
-  executing (that is ordinary work after the owner accepts the plan).
+  then a draft with a rejected-alternatives section, then an audit in
+  reviewer generations ── the same reviewer argued with until its doubts run
+  out, then a fresh one ── converged when a freshly started reviewer finds
+  nothing, then the owner's final review. Not for deciding what to build
+  (that is grill), not for executing (that is ordinary work after the owner
+  accepts the plan).
 ---
 
 # grill-plan
@@ -17,8 +19,8 @@ coming back.
 
 The plan's job is not to describe the work. It is to remove every reason to
 stop. The skill's own convergence works the same way: the draft is not done
-when it reads well ── it is done when seats stop finding holes in it, and
-accepted only when the owner says so.
+when it reads well ── it is done when a fresh reviewer can find nothing in
+it, and accepted only when the owner says so.
 
 ## Invariants
 
@@ -28,10 +30,11 @@ accepted only when the owner says so.
   would change outcome, constraint, out_of_scope or done_criteria, STOP and
   take it back to grill as readings, never settle it here. Round-trip as many
   times as it takes.
-- Convergence is mechanical: the audit ends after N consecutive clean seats
-  (default N=2), never because the draft feels finished. Acceptance is the
-  owner's: present the plan and the audit trail and wait. Never start
-  executing.
+- Convergence is mechanical: the audit ends when a freshly started reviewer
+  ── new context, no dialogue history ── returns zero findings on its first
+  pass over the current draft, never because the draft feels finished.
+  Acceptance is the owner's: present the plan and the audit trail and wait.
+  Never start executing.
 - seats is this stage's instrument. Never dispatch a Fable agent; research
   subagents name a non-Fable model explicitly.
 - The plan document matches the owner's language. This file and the dispatch
@@ -77,13 +80,6 @@ Every plan starts with this, filled in:
 **方式**: 取る手、2-3文。
 **入力 frame**: grill slot table の4項目を逐語で写す(outcome / constraint /
 out_of_scope / done_criteria)。plan のどの一文もこの4項目のどれかに遡れること。
-
-## 地図
-
-<An ASCII structure block, fence `structure`: phases chained downward, each
-with its state and the sentences that belong to it. Omit when the plan has
-fewer than four phases. Form and rules:
-`harness/global/reference/ascii-structure.md`.>
 
 ## Global Constraints
 
@@ -195,31 +191,52 @@ checklist wastes a seat on what you already knew.
 4. Constraint binding: does every phase a Global Constraint touches actually
    state it?
 
-## The seats audit
+## The audit: reviewer generations
 
-The draft is then attacked by seats (`~/.claude/skills/seats`), one seat per
-round, chosen for the sharpest doubt you cannot check yourself. You fix; the
-seat only finds.
+The draft is then attacked by outside reviewers dispatched through seats
+(`~/.claude/skills/seats`). The unit of the audit is a generation, not a
+throwaway round: a reviewer is kept until its doubts run out, then replaced.
+You fix or refute; the reviewer only finds.
 
-- Round 1 is always coverage: brief the seat to walk the slot table and the
-  plan side by side and assert every gap ── a slot sentence no phase
-  carries, a phase no slot justifies.
-- Later rounds rotate the doubt: an attacker on the weakest phase's
-  validation, an assumption hunter on the interfaces, an execute seat on the
-  commands the plan claims are checkable. One seat per round ── a panel
-  would spend the budget before the plan has moved.
-- After each round: fix every finding in the draft, or take it to grill if
-  it is frame-level. Then dispatch the next round.
-- Converged when N consecutive rounds return `findings: []` after the
-  coverage round has passed. Default N=2; say the N you used in the plan's
-  audit trail.
-- A dead seat is a hole, not a clean round. When the seats runtime is down
-  (for example grok exhausted), use the substitution seats documents
+- A generation is one reviewer worked to exhaustion. Keep the same reviewer
+  in dialogue: it finds, you fix in the draft or refute against primary
+  sources, it re-examines your answer and the diff ── repeat until it
+  reports nothing new. Carry its memory the cheapest way available: a live
+  session where the runtime holds one, otherwise re-dispatch the same seat
+  with its own prior findings and your responses folded into the brief.
+- What the dialogue settled stays in the dialogue and the trail. Do not
+  write rebuttal prose into the plan to pre-empt future cold readers ──
+  that is how plans bloat until no reviewer can lift them.
+- The first generation's first doubt is always coverage: walk the slot
+  table and the plan side by side and assert every gap ── a slot sentence
+  no phase carries, a phase no slot justifies.
+- When a generation is exhausted, discard the reviewer and start a fresh
+  one. Rotate the role toward the sharpest doubt you cannot check yourself:
+  an attacker on the weakest phase's validation, an assumption hunter on
+  the interfaces, an execute seat on the commands the plan calls checkable.
+  Several seats may sit in parallel within one generation when their doubts
+  differ; parallel seats share the generation's exhaustion, not a round
+  count.
+- Brief economy: after a reviewer's first pass, scope every dispatch to the
+  diff since it last looked plus the contracts that diff touches, and tell
+  the seat to keep findings terse. A reviewer made to re-read an unchanged
+  whole is budget spent re-deriving silence.
+- Converged when a freshly started reviewer ── new context, no dialogue
+  history ── returns `findings: []` on its first pass over the current
+  draft. A fresh mind finding nothing is the signal; the same reviewer
+  falling silent twice is one mind asked twice.
+- A dead seat is a hole, not a clean answer. When a runtime is down (for
+  example grok exhausted), use the substitution seats documents
   (`--substitute-runtime grok=codex`) and report the run as a fallback run.
+  A timeout is a hole too ── shrink the brief's scope before re-dispatching,
+  never re-send the same weight to the same runtime.
 
-Record the trail at the bottom of the plan: one line per round ── seat,
-runtime, findings count, what changed. The owner reads the trail to see what
-the plan survived.
+Record the trail in a sidecar file beside the plan
+(`<repo>/_dev/plan/<topic>.audit.md`), never inside the audited plan: one
+line per exchange ── reviewer, runtime, findings count, what changed ──
+with generation boundaries marked and the fresh-reviewer zero that closed
+the audit. The owner reads the trail to see what the plan survived; the
+reviewers read the plan without carrying its history.
 
 ## Owner final review
 
