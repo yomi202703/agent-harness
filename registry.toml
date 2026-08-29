@@ -65,3 +65,8 @@ targets = ["claude", "codex"]
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
+
+[skills.grill-plan]
+source = "skills/grill-plan"
+# claude only: the audit loop opens seats, and seats itself is claude-only.
+targets = ["claude"]

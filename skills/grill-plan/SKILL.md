@@ -1,0 +1,230 @@
+---
+name: grill-plan
+description: >-
+  Turn a gate-passed grill slot table into an implementation plan a
+  cold-context executor can run to the end without stopping. Second stage of
+  the line: grill settles the frame, grill-plan plans it. Research first,
+  then a draft with a rejected-alternatives section, then a seats audit one
+  seat at a time until N consecutive seats return nothing, then the owner's
+  final review. Not for deciding what to build (that is grill), not for
+  executing (that is ordinary work after the owner accepts the plan).
+---
+
+# grill-plan
+
+Turn a settled frame into a plan an executor can run to the end without
+coming back.
+
+The plan's job is not to describe the work. It is to remove every reason to
+stop. The skill's own convergence works the same way: the draft is not done
+when it reads well ── it is done when seats stop finding holes in it, and
+accepted only when the owner says so.
+
+## Invariants
+
+- Input is a live grill slot table whose gate passes. No table, or an empty
+  slot ── STOP, send the owner to `/grill`.
+- Frame questions belong to grill. The moment planning surfaces a split that
+  would change outcome, constraint, out_of_scope or done_criteria, STOP and
+  take it back to grill as readings, never settle it here. Round-trip as many
+  times as it takes.
+- Convergence is mechanical: the audit ends after N consecutive clean seats
+  (default N=2), never because the draft feels finished. Acceptance is the
+  owner's: present the plan and the audit trail and wait. Never start
+  executing.
+- seats is this stage's instrument. Never dispatch a Fable agent; research
+  subagents name a non-Fable model explicitly.
+- The plan document matches the owner's language. This file and the dispatch
+  machinery stay English.
+- No dependency on the superpowers plugin, by content or by reference.
+
+## Input gate
+
+The frame is the slot table grill left in this tree:
+
+```bash
+G=~/.claude/skills/grill/scripts
+python3 $G/gate.py            # must pass; prints the four filled slots
+```
+
+gate failure, an expired table, or no table at all means the frame is not
+settled. Do not reconstruct it from conversation memory and do not fill slots
+yourself ── both are the self-advance this line exists to prevent.
+
+## Research
+
+Before drafting, ground every phase in primary sources: the repo, its docs
+and decisions ledger first, the web when local has nothing. Delegate breadth
+to read-only subagents (non-Fable, model named at the dispatch site); keep
+judgment grounded in files you opened yourself. Never conclude from a line
+snippet, and never report a number measured once ── re-derive it by a second
+route before it enters the plan.
+
+## Output
+
+`<repo>/_dev/plan/<topic>.md`, in the owner's language. It persists. TODO is
+cut from it and never flows back into it. What a finished phase taught goes
+to the decisions ledger, not back into the plan.
+
+## Required header
+
+Every plan starts with this, filled in:
+
+```markdown
+# <topic> 実装計画
+
+**目的**: 何が生まれるか、一文で。
+**方式**: 取る手、2-3文。
+**入力 frame**: grill slot table の4項目を逐語で写す(outcome / constraint /
+out_of_scope / done_criteria)。plan のどの一文もこの4項目のどれかに遡れること。
+
+## 地図
+
+<An ASCII structure block, fence `structure`: phases chained downward, each
+with its state and the sentences that belong to it. Omit when the plan has
+fewer than four phases. Form and rules:
+`harness/global/reference/ascii-structure.md`.>
+
+## Global Constraints
+
+<Repo-wide requirements that bind every phase: version floors, dependency
+limits, naming and copy rules, paths that must not be touched, behaviour
+that must not break. One line each, exact values copied verbatim from the
+slot table. Every phase's requirements implicitly include this section.>
+
+## 採らなかった案
+
+<Rejected alternatives, one entry per rejected approach: what it was, and
+the sentence that killed it. Frame-level rejections are copied from the
+grill session; plan-level rejections are added here as drafting surfaces
+them. An executor who cannot see the corpses will re-invent one of them
+mid-run.>
+```
+
+## Phase structure
+
+Each phase carries all of this. A phase missing any of it is not ready to
+execute.
+
+```markdown
+### Phase N: <name>
+
+**対象**: 触る path を列挙(create / modify / test を分けて)
+**Interfaces**:
+  - Consumes: 先行 phase から受け取る物。正確な名前と型または形式
+  - Produces: 後続 phase が前提にする物。正確な名前と型または形式
+**Acceptance**: 何が出たら成功か。目に見える形で
+**Validation**: 実行する command と expected result ── 機械で判定できる形
+**Escalation**: この phase で executor が人を呼んでよい条件。git で戻せない
+操作と、plan に穴が開いた時だけ。それ以外は下の代替で自走
+**うまくいかない時**: 下記「代替の書き方」のとおり
+```
+
+Interfaces exist because an executor sees only its own phase. It learns the
+names and shapes its neighbours use from this block and nowhere else.
+Validation is the phase's enforcement: a checkable command, not a sentence.
+Escalation names its criteria per phase so "ask a human" cannot become the
+default alternative.
+
+## Task right-sizing
+
+A phase is the smallest unit that carries its own validation and is worth a
+fresh reviewer's gate.
+
+- Fold setup, configuration, scaffolding and documentation into the phase
+  whose deliverable needs them.
+- Split only where a reviewer could meaningfully reject one phase while
+  approving the one next to it.
+- Each phase ends with an independently checkable deliverable. Do not split
+  by technical layer.
+
+## Alternatives: what makes the plan runnable
+
+For every phase, write what to do when the phase does not work, before it is
+run.
+
+- The condition is visible and checkable, never a feeling: `rg が無い環境なら
+  grep に落とす`, `作業場所がぶつかるなら別名に退避`.
+- Prefer an alternative implementable inside the plan without collision.
+  Waiting for a human is the last resort.
+- A phase that carries a judgment gets a list of options, each with the
+  visible condition that selects it. A straight-line phase gets one
+  alternative; do not pad the obvious.
+- Only when there is genuinely no alternative, put a gate there and say so.
+
+## Do not stop for anything reversible
+
+This binds the executor and belongs in the plan, not only in the executor's
+head.
+
+- Reversible means git-revertable: committed and revertable from history, or
+  mechanically undoable within your own changes. Reversible choices are the
+  executor's. Decide and keep moving.
+- Escalate only for what git cannot undo (outward sends, deleted history,
+  exposed private data) or a hole in the plan ── a decision the plan does
+  not cover.
+- A hole comes back as options plus the visible condition for choosing,
+  never as "what should I do?". A hole means the plan is incomplete: it
+  returns here, and a frame-level hole returns to grill.
+
+## No placeholders
+
+Every one of these is a plan defect. Never write them:
+
+- `TBD`, `TODO`, `後で埋める`, `詳細は別途`
+- `適切にエラー処理する`, `バリデーションを追加`, `エッジケースに対応`
+- `上記のテストを書く` with no acceptance and no validation command
+- `Phase N と同様`: repeat it; the executor may read phases out of order
+- A step that says what to do without saying how it is checked
+- A reference to a path, value or interface no phase defines
+
+Complete code listings are not required. Exact paths, exact values, the
+command to run and the expected result are.
+
+## Self-audit before the seats see it
+
+Run this yourself against the slot table. A draft that fails its own
+checklist wastes a seat on what you already knew.
+
+1. Coverage: walk each slot and each decision inside it. Point to the phase
+   that carries it. List gaps.
+2. Placeholder scan: search for every pattern in the section above. Fix in
+   place.
+3. Interface consistency: do the names, shapes and paths used in later
+   phases match what earlier phases declare?
+4. Constraint binding: does every phase a Global Constraint touches actually
+   state it?
+
+## The seats audit
+
+The draft is then attacked by seats (`~/.claude/skills/seats`), one seat per
+round, chosen for the sharpest doubt you cannot check yourself. You fix; the
+seat only finds.
+
+- Round 1 is always coverage: brief the seat to walk the slot table and the
+  plan side by side and assert every gap ── a slot sentence no phase
+  carries, a phase no slot justifies.
+- Later rounds rotate the doubt: an attacker on the weakest phase's
+  validation, an assumption hunter on the interfaces, an execute seat on the
+  commands the plan claims are checkable. One seat per round ── a panel
+  would spend the budget before the plan has moved.
+- After each round: fix every finding in the draft, or take it to grill if
+  it is frame-level. Then dispatch the next round.
+- Converged when N consecutive rounds return `findings: []` after the
+  coverage round has passed. Default N=2; say the N you used in the plan's
+  audit trail.
+- A dead seat is a hole, not a clean round. When the seats runtime is down
+  (for example grok exhausted), use the substitution seats documents
+  (`--substitute-runtime grok=codex`) and report the run as a fallback run.
+
+Record the trail at the bottom of the plan: one line per round ── seat,
+runtime, findings count, what changed. The owner reads the trail to see what
+the plan survived.
+
+## Owner final review
+
+Present the plan and its audit trail, restate in the owner's language what
+each phase delivers, and wait. The owner may accept, edit, or send a
+frame-level doubt back to grill. "Sounds good" without reading is not
+acceptance ── ask which phase they read first. Execution is not this skill:
+when the owner accepts, the plan is the deliverable and this stage is over.
