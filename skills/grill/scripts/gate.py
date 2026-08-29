@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Handoff gate: exit 0 only when every grill slot holds an explicit value.
+"""Floor gate: exit 0 only when every grill slot holds an explicit value.
 
-Imports slots.py for the slot list and state rules — the gate and the
+Imports slots.py for the slot list and state rules ── the gate and the
 recorder must never disagree about what "filled" means. Run from the
 session's working tree, like slots.py.
 """
@@ -27,8 +27,12 @@ def main() -> int:
     if unfilled:
         print("gate: unfilled → " + ", ".join(unfilled), file=sys.stderr)
         return 1
-    print("gate: pass — restate these in the owner's language and hand off "
-          "only on their explicit agreement:")
+    live = [q for q in state.get("questions", [])
+            if q.get("status") in slots.LIVE_STATUSES]
+    # The gate reports the floor; it neither closes nor urges. Exit 0 means
+    # the four slots hold values ── live questions never change the exit.
+    print(f"gate: floor met ── live questions: {len(live)}."
+          " The owner ends this stage, not the gate.")
     print(slots.render(state))
     return 0
 

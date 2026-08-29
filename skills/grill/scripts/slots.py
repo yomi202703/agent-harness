@@ -29,7 +29,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA = 1
+SCHEMA = 2
 TTL_HOURS = 72
 
 # name -> what an explicit value here answers. Frame-level only: execution
@@ -42,6 +42,14 @@ SLOTS: tuple[tuple[str, str], ...] = (
     ("done_criteria", "the observation that ends the work"),
 )
 SLOT_NAMES = tuple(name for name, _ in SLOTS)
+
+# Question ledger: every answer breeds questions; the table carries them
+# until each has a disposition. live = open or asked ── a question handed to
+# the owner without an answer back is still undecided.
+Q_STATUSES = ("open", "asked", "resolved", "dropped")
+LIVE_STATUSES = ("open", "asked")
+Q_TEXT_MAX_BYTES = 500  # keeps the hook's top-3 within CONTEXT_CAP_BYTES
+FORBIDDEN_TOKEN = "grill-slots"  # values must not be able to fake the hook block
 
 
 def state_root() -> Path:
@@ -76,7 +84,12 @@ def slug_for(cwd: str) -> str:
     root = os.path.realpath(_git_toplevel(cwd) or cwd)
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(root).name) or "root"
     digest = hashlib.sha256(root.encode("utf-8")).hexdigest()[:10]
-    return f"{name}-{digest}"
+    # Session scoping: HERDR_PANE_ID reaches both the model's Bash and this
+    # hook's process env, so two panes never share one state file. Absent
+    # (non-herdr contexts), fall back to the legacy repo-only slug.
+    pane = os.environ.get("HERDR_PANE_ID", "")
+    pane_part = ("-" + re.sub(r"[^A-Za-z0-9._-]+", "-", pane)) if pane else ""
+    return f"{name}-{digest}{pane_part}"
 
 
 def state_path(cwd: str) -> Path:
@@ -103,19 +116,57 @@ def is_expired(state: dict, now: datetime) -> bool:
     return now > when + timedelta(hours=TTL_HOURS)
 
 
+def _questions_ok(questions: object) -> bool:
+    """Strict row validation; a ledger that fails this is corruption."""
+    if not isinstance(questions, list):
+        return False
+    seen: set[int] = set()
+    for row in questions:
+        if not isinstance(row, dict):
+            return False
+        qid = row.get("id")
+        if isinstance(qid, bool) or not isinstance(qid, int):
+            return False
+        if qid in seen:  # duplicate ids are corruption, not a quirk
+            return False
+        seen.add(qid)
+        text = row.get("text")
+        if (not isinstance(text, str) or not text.strip()
+                or "\n" in text or "\r" in text):
+            return False
+        if row.get("born_from") not in SLOT_NAMES:
+            return False
+        if row.get("status") not in Q_STATUSES:
+            return False
+        if "note" in row:
+            note = row.get("note")
+            if not isinstance(note, str) or "\n" in note or "\r" in note:
+                return False
+    return True
+
+
 def load(path: Path) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+    if not isinstance(data, dict) or data.get("schema") not in (1, SCHEMA):
         return None
     if not isinstance(data.get("slots"), dict):
+        return None
+    if data.get("schema") == 1:
+        # schema 1 predates the ledger: supply an empty one in memory and
+        # write schema 2 on the next save. No migration step exists.
+        data["schema"] = SCHEMA
+        data["questions"] = []
+        return data
+    if not _questions_ok(data.get("questions")):
         return None
     return data
 
 
 def save(path: Path, state: dict) -> None:
+    state["schema"] = SCHEMA
     state["updated"] = stamp(now_utc())
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -132,7 +183,13 @@ def fresh_state(cwd: str) -> dict:
         "session_id": None,
         "updated": stamp(now_utc()),
         "slots": {name: None for name in SLOT_NAMES},
+        "questions": [],
     }
+
+
+def question_line(row: dict) -> str:
+    note = f" ({row['note']})" if row.get("note") else ""
+    return f"q{row['id']} [{row['born_from']}] {row['text']} ── {row['status']}{note}"
 
 
 def render(state: dict) -> str:
@@ -146,6 +203,10 @@ def render(state: dict) -> str:
     if filled:
         lines.append("filled:")
         lines.extend(f"- {n}: {state['slots'][n]}" for n in filled)
+    questions = state.get("questions", [])
+    live = [q for q in questions if q.get("status") in LIVE_STATUSES]
+    lines.append(f"questions: {len(live)} live / {len(questions)}")
+    lines.extend(f"- q{q['id']} [{q['born_from']}] {q['text']}" for q in live)
     return "\n".join(lines)
 
 
@@ -190,9 +251,98 @@ def cmd_set(args: argparse.Namespace) -> int:
     if "\n" in value or "\r" in value:
         print("value must be a single line", file=sys.stderr)
         return 1
+    if FORBIDDEN_TOKEN in value:
+        print(f"value must not contain {FORBIDDEN_TOKEN!r}", file=sys.stderr)
+        return 1
     state["slots"][args.slot] = value
     save(path, state)
     print(render(state))
+    return 0
+
+
+def cmd_q_add(args: argparse.Namespace) -> int:
+    path = state_path(os.getcwd())
+    state = _live_state(path)
+    if state is None:
+        print("no live slot table here. Run `open` first.", file=sys.stderr)
+        return 1
+    if args.born_from not in SLOT_NAMES:
+        print(
+            f"unknown born_from {args.born_from!r}; slots are:"
+            f" {', '.join(SLOT_NAMES)}", file=sys.stderr)
+        return 1
+    text = " ".join(args.text).strip()
+    if not text:
+        print("text must be non-empty", file=sys.stderr)
+        return 1
+    if "\n" in text or "\r" in text:
+        print("text must be a single line", file=sys.stderr)
+        return 1
+    if len(text.encode("utf-8")) > Q_TEXT_MAX_BYTES:
+        print(f"text exceeds {Q_TEXT_MAX_BYTES} bytes (UTF-8)",
+              file=sys.stderr)
+        return 1
+    if FORBIDDEN_TOKEN in text:
+        print(f"text must not contain {FORBIDDEN_TOKEN!r}", file=sys.stderr)
+        return 1
+    questions = state.setdefault("questions", [])
+    qid = max((q["id"] for q in questions), default=0) + 1
+    questions.append({
+        "id": qid, "text": text, "born_from": args.born_from,
+        "status": "open",
+    })
+    save(path, state)
+    print(f"q{qid}")
+    return 0
+
+
+def cmd_q_set(args: argparse.Namespace) -> int:
+    path = state_path(os.getcwd())
+    state = _live_state(path)
+    if state is None:
+        print("no live slot table here. Run `open` first.", file=sys.stderr)
+        return 1
+    if args.status not in Q_STATUSES:
+        print(
+            f"unknown status {args.status!r}; statuses are:"
+            f" {', '.join(Q_STATUSES)}", file=sys.stderr)
+        return 1
+    questions = state.get("questions", [])
+    row = next((q for q in questions if q["id"] == args.id), None)
+    if row is None:
+        ids = sorted(q["id"] for q in questions)
+        held = f"{ids[0]}..{ids[-1]}" if ids else "none"
+        print(f"unknown question id {args.id}; ledger holds ids: {held}",
+              file=sys.stderr)
+        return 1
+    note = " ".join(args.note).strip() if args.note else None
+    if note is not None:
+        if "\n" in note or "\r" in note:
+            print("note must be a single line", file=sys.stderr)
+            return 1
+        if FORBIDDEN_TOKEN in note:
+            print(f"note must not contain {FORBIDDEN_TOKEN!r}",
+                  file=sys.stderr)
+            return 1
+    row["status"] = args.status
+    if note is not None:  # omitted note keeps the existing one
+        row["note"] = note
+    save(path, state)
+    print(question_line(row))
+    return 0
+
+
+def cmd_q_list(args: argparse.Namespace) -> int:
+    path = state_path(os.getcwd())
+    state = _live_state(path)
+    if state is None:
+        print("no live slot table here. Run `open` first.", file=sys.stderr)
+        return 1
+    rows = state.get("questions", [])
+    if args.live:
+        rows = [q for q in rows if q.get("status") in LIVE_STATUSES]
+    for row in rows:
+        print(question_line(row))
     return 0
 
 
@@ -252,6 +402,20 @@ def main(argv: list[str] | None = None) -> int:
     p_show.set_defaults(func=cmd_show)
     p_close = sub.add_parser("close", help="remove the table")
     p_close.set_defaults(func=cmd_close)
+    p_q = sub.add_parser("q", help="question ledger")
+    q_sub = p_q.add_subparsers(dest="q_command", required=True)
+    q_add = q_sub.add_parser("add", help="breed a question into the ledger")
+    q_add.add_argument("born_from")
+    q_add.add_argument("text", nargs="+")
+    q_add.set_defaults(func=cmd_q_add)
+    q_set = q_sub.add_parser("set", help="record a question's disposition")
+    q_set.add_argument("id", type=int)
+    q_set.add_argument("status")
+    q_set.add_argument("note", nargs="*")
+    q_set.set_defaults(func=cmd_q_set)
+    q_list = q_sub.add_parser("list", help="print the ledger")
+    q_list.add_argument("--live", action="store_true")
+    q_list.set_defaults(func=cmd_q_list)
     args = parser.parse_args(argv)
     return args.func(args)
 

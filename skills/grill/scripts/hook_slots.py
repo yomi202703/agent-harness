@@ -31,10 +31,42 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA = 1
+READ_SCHEMAS = (1, 2)  # 1 predates the question ledger; read both
 TTL_HOURS = 72
 CONTEXT_CAP_BYTES = 4000
 SLOT_ORDER = ("outcome", "constraint", "out_of_scope", "done_criteria")
+Q_STATUSES = ("open", "asked", "resolved", "dropped")
+LIVE_STATUSES = ("open", "asked")
+
+
+def _questions_ok(questions: object) -> bool:
+    """Duplicated from slots._questions_ok ── hooks run independently.
+    Change both together or corruption presents as a cold start."""
+    if not isinstance(questions, list):
+        return False
+    seen: set[int] = set()
+    for row in questions:
+        if not isinstance(row, dict):
+            return False
+        qid = row.get("id")
+        if isinstance(qid, bool) or not isinstance(qid, int):
+            return False
+        if qid in seen:
+            return False
+        seen.add(qid)
+        text = row.get("text")
+        if (not isinstance(text, str) or not text.strip()
+                or "\n" in text or "\r" in text):
+            return False
+        if row.get("born_from") not in SLOT_ORDER:
+            return False
+        if row.get("status") not in Q_STATUSES:
+            return False
+        if "note" in row:
+            note = row.get("note")
+            if not isinstance(note, str) or "\n" in note or "\r" in note:
+                return False
+    return True
 
 
 def state_root() -> Path:
@@ -69,7 +101,12 @@ def slug_for(cwd: str) -> str:
     root = os.path.realpath(_git_toplevel(cwd) or cwd)
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", Path(root).name) or "root"
     digest = hashlib.sha256(root.encode("utf-8")).hexdigest()[:10]
-    return f"{name}-{digest}"
+    # Session scoping: HERDR_PANE_ID reaches both the model's Bash and this
+    # hook's process env, so two panes never share one state file. Absent
+    # (non-herdr contexts), fall back to the legacy repo-only slug.
+    pane = os.environ.get("HERDR_PANE_ID", "")
+    pane_part = ("-" + re.sub(r"[^A-Za-z0-9._-]+", "-", pane)) if pane else ""
+    return f"{name}-{digest}{pane_part}"
 
 
 def is_expired(state: dict, now: datetime) -> bool:
@@ -96,15 +133,19 @@ def render(state: dict) -> str:
     if filled:
         lines.append("filled:")
         lines.extend(f"- {n}: {slot_vals[n]}" for n in filled)
+    questions = state.get("questions") or []
+    live = [q for q in questions if q.get("status") in LIVE_STATUSES]
     if unfilled:
+        lines.append("Floor not met ── keep filling the table. The owner ends this session.")
         lines.append(
-            "Handoff stays gated until every slot holds an explicit value"
-            " (scripts/gate.py). Fill order: look it up → propose a default"
+            "Fill order: look it up → propose a default"
             " → ask only on a real split.")
     else:
         lines.append(
-            "All slots filled ── gate passes. Restate in the owner's language"
-            " and hand off only on their explicit agreement.")
+            f"Floor met. Live questions: {len(live)}."
+            " The owner ends this session ── do not propose handoff.")
+        lines.extend(
+            f"- q{q['id']} [{q['born_from']}] {q['text']}" for q in live[:3])
     lines.append("</grill-slots>")
     return "\n".join(lines)
 
@@ -126,11 +167,18 @@ def main() -> int:
     except (OSError, ValueError):
         return 0
     out: dict = {}
-    if not isinstance(state, dict) or state.get("schema") != SCHEMA \
-            or not isinstance(state.get("slots"), dict):
+    readable = (
+        isinstance(state, dict)
+        and state.get("schema") in READ_SCHEMAS
+        and isinstance(state.get("slots"), dict)
+        and (state.get("schema") == 1
+             or _questions_ok(state.get("questions")))
+    )
+    if not readable:
         out["systemMessage"] = (
             f"grill: slot table {path} has an unreadable schema; this hook"
-            f" reads schema={SCHEMA} only. Reported rather than ignored so"
+            f" reads schema={'/'.join(map(str, READ_SCHEMAS))} only."
+            " Reported rather than ignored so"
             " corruption does not present as a cold start.")
         print(json.dumps(out, ensure_ascii=False))
         return 0

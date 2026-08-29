@@ -1,7 +1,8 @@
 ---
 name: grill-plan
 description: >-
-  Turn a gate-passed grill slot table into an implementation plan a
+  Turn a settled grill slot table (gate passed, no live questions)
+  into an implementation plan a
   cold-context executor can run to the end without stopping. Second stage of
   the line: grill settles the frame, grill-plan plans it. Research first,
   then a draft with a rejected-alternatives section, then an audit in
@@ -24,8 +25,7 @@ it, and accepted only when the owner says so.
 
 ## Invariants
 
-- Input is a live grill slot table whose gate passes. No table, or an empty
-  slot ── STOP, send the owner to `/grill`.
+- Input is a live grill slot table whose gate passes and whose ledger carries no live question. No table, or an empty slot ── STOP, send the owner to `/grill`.
 - Frame questions belong to grill. The moment planning surfaces a split that
   would change outcome, constraint, out_of_scope or done_criteria, STOP and
   take it back to grill as readings, never settle it here. Round-trip as many
@@ -56,6 +56,11 @@ The frame is the slot table grill left in this tree:
 G=~/.claude/skills/grill/scripts
 python3 $G/gate.py            # must pass; prints the four filled slots
 ```
+
+Then check the question ledger:
+
+python3 $G/slots.py q list --live
+If it prints any row, STOP: the frame still carries live questions ── send the owner back to /grill. No rows means the frame is settled; proceed.
 
 gate failure, an expired table, or no table at all means the frame is not
 settled. Do not reconstruct it from conversation memory and do not fill slots

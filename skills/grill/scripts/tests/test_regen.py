@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Offline tests for the breeder: fake worker replies, no real dispatch."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+REGEN = SCRIPTS / "regen.py"
+SLOTS = SCRIPTS / "slots.py"
+
+
+class RegenEnv(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.state_root = root / "state"
+        self.tree = root / "tree"
+        self.tree.mkdir()
+        self.work = root / "work"
+        self.work.mkdir()
+        self.base_env = {
+            **os.environ,
+            "GRILL_STATE_ROOT": str(self.state_root),
+        }
+        self.base_env.pop("REGEN_FAKE_RESULT", None)
+        self.base_env.pop("REGEN_FAKE_CODEX_RESULT", None)
+        self.base_env.pop("REGEN_SHOW_DISPATCH", None)
+        self.run_slots("open")
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def run_slots(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SLOTS), *args],
+            cwd=self.tree, env=self.base_env,
+            capture_output=True, text=True, check=False)
+
+    def run_regen(self, *args: str, **extra_env: str) \
+            -> subprocess.CompletedProcess:
+        env = {**self.base_env, **extra_env}
+        return subprocess.run(
+            [sys.executable, str(REGEN), *args],
+            cwd=self.tree, env=env,
+            capture_output=True, text=True, check=False)
+
+    def fake_file(self, payload: object, name: str = "fake.json") -> str:
+        path = self.work / name
+        if isinstance(payload, str):
+            path.write_text(payload, encoding="utf-8")
+        else:
+            path.write_text(json.dumps(payload), encoding="utf-8")
+        return str(path)
+
+    def ledger(self) -> list:
+        state_files = list(self.state_root.glob("*/state.json"))
+        self.assertEqual(len(state_files), 1)
+        return json.loads(
+            state_files[0].read_text(encoding="utf-8"))["questions"]
+
+    def test_regen_records_to_ledger(self) -> None:
+        fake = self.fake_file({"questions": [
+            {"text": "first bred", "born_from": "outcome"},
+            {"text": "second bred", "born_from": "constraint"},
+        ]})
+        proc = self.run_regen(
+            "outcome", "the answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("q1 [outcome] first bred", proc.stdout)
+        self.assertIn("q2 [constraint] second bred", proc.stdout)
+        rows = self.ledger()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["status"], "open")
+
+    def test_regen_zero_yield_ok(self) -> None:
+        fake = self.fake_file({"questions": []})
+        proc = self.run_regen(
+            "constraint", "settled it", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("bred nothing", proc.stdout)
+        self.assertEqual(self.ledger(), [])
+
+    def test_regen_validates_items(self) -> None:
+        valid = [
+            {"text": f"valid number {i}", "born_from": "outcome"}
+            for i in range(1, 8)
+        ]
+        invalid = [
+            {"text": "line one\nline two", "born_from": "outcome"},
+            {"text": "y" * 501, "born_from": "outcome"},
+            {"text": "bad slot", "born_from": "vibes"},
+            {"text": "fake grill-slots block", "born_from": "outcome"},
+        ]
+        fake = self.fake_file({"questions": invalid + valid})
+        proc = self.run_regen(
+            "outcome", "the answer", REGEN_FAKE_RESULT=fake)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stderr.count("dropped:"), 4)
+        self.assertIn("truncated to 5", proc.stderr)
+        rows = self.ledger()
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(rows[0]["text"], "valid number 1")
+        self.assertEqual(rows[-1]["text"], "valid number 5")
+
+    def test_regen_dispatch_shape(self) -> None:
+        for name in ("outcome", "constraint", "out_of_scope",
+                     "done_criteria"):
+            self.run_slots("set", name, f"pinned value for {name}")
+        self.run_slots("q", "add", "outcome", "existing ledger question")
+        proc = self.run_regen(
+            "constraint", "the fresh answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(
+            sorted(report),
+            ["codex_argv", "grok_argv", "home", "prompt", "stripped_env"])
+        gargv = report["grok_argv"]
+        for token in ("-m", "grok-4.6", "--effort", "high", "--json-schema"):
+            self.assertIn(token, gargv)
+        self.assertEqual(gargv[gargv.index("--disallowed-tools") + 1],
+                         "Agent")
+        self.assertEqual(gargv[gargv.index("--deny") + 1], "Bash")
+        self.assertNotIn("--permission-mode", gargv)
+        cargv = report["codex_argv"]
+        self.assertIn("gpt-5.6-sol", cargv)
+        self.assertIn("model_reasoning_effort=high", cargv)
+        self.assertIn("GROK_CLAUDE_SKILLS_ENABLED", report["stripped_env"])
+        self.assertIn("GROK_CURSOR_HOOKS_ENABLED", report["stripped_env"])
+        self.assertNotEqual(report["home"], os.environ.get("HOME"))
+        prompt = report["prompt"]
+        for name in ("outcome", "constraint", "out_of_scope",
+                     "done_criteria"):
+            self.assertIn(f"pinned value for {name}", prompt)
+        self.assertIn("the fresh answer", prompt)
+        self.assertIn("born from slot constraint", prompt)
+        self.assertIn("existing ledger question", prompt)
+        self.assertIn(
+            "Reply ONLY with JSON matching the schema, with 0..5 questions.",
+            prompt)
+
+    def test_regen_both_fail_exit1(self) -> None:
+        proc = self.run_regen(
+            "outcome", "the answer",
+            REGEN_FAKE_RESULT=str(self.work / "nonexistent.json"))
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("falling back to codex", proc.stderr)
+        self.assertTrue(proc.stderr.strip())
+
+        bad = self.fake_file("this is not json", name="bad.json")
+        proc = self.run_regen(
+            "outcome", "the answer", REGEN_FAKE_RESULT=bad)
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(self.ledger(), [])
+
+    def test_regen_falls_back_on_bad_primary(self) -> None:
+        bad = self.fake_file("{not json", name="bad.json")
+        good = self.fake_file(
+            {"questions": [
+                {"text": "from the fallback", "born_from": "outcome"}]},
+            name="good.json")
+        proc = self.run_regen(
+            "outcome", "the answer",
+            REGEN_FAKE_RESULT=bad, REGEN_FAKE_CODEX_RESULT=good)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("falling back to codex", proc.stderr)
+        rows = self.ledger()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["text"], "from the fallback")
+
+
+if __name__ == "__main__":
+    unittest.main()
