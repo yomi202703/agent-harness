@@ -30,6 +30,13 @@ it, and accepted only when the owner says so.
   would change outcome, constraint, out_of_scope or done_criteria, STOP and
   take it back to grill as readings, never settle it here. Round-trip as many
   times as it takes.
+- Escalation is stage-asymmetric. While drafting and auditing, a design
+  split where two survivable options produce materially different plans
+  goes to the owner as options plus the visible condition for choosing ──
+  the planner does not settle it alone; unilateral mid-plan choices are how
+  plans tilt. The executor of an accepted plan is the mirror image: a
+  polished plan runs fully automatic, and it comes back only for a hole or
+  an irreversible operation.
 - Convergence is mechanical: the audit ends when a freshly started reviewer
   ── new context, no dialogue history ── returns zero findings on its first
   pass over the current draft, never because the draft feels finished.
@@ -204,6 +211,11 @@ You fix or refute; the reviewer only finds.
   reports nothing new. Carry its memory the cheapest way available: a live
   session where the runtime holds one, otherwise re-dispatch the same seat
   with its own prior findings and your responses folded into the brief.
+- Not every fix is yours to pick. When a finding's remedy is a forced
+  correction, apply it. When it is a design choice ── two survivable
+  options, materially different work ── take it to the owner as options
+  plus the visible condition before writing either into the draft
+  (stage-asymmetric escalation, see Invariants).
 - What the dialogue settled stays in the dialogue and the trail. Do not
   write rebuttal prose into the plan to pre-empt future cold readers ──
   that is how plans bloat until no reviewer can lift them.
