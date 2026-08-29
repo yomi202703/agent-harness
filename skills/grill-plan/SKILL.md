@@ -15,37 +15,18 @@ description: >-
 
 # grill-plan
 
-Turn a settled frame into a plan an executor can run to the end without
-coming back.
+Turn a settled frame into a plan an executor can run to the end without coming back.
 
-The plan's job is not to describe the work. It is to remove every reason to
-stop. The skill's own convergence works the same way: the draft is not done
-when it reads well ── it is done when a fresh reviewer can find nothing in
-it, and accepted only when the owner says so.
+The plan's job is not to describe the work. It is to remove every reason to stop. The skill's own convergence works the same way: the draft is not done when it reads well ── it is done when a fresh reviewer can find nothing in it, and accepted only when the owner says so.
 
 ## Invariants
 
 - Input is a live grill slot table whose gate passes and whose ledger carries no live question. No table, or an empty slot ── STOP, send the owner to `/grill`.
-- Frame questions belong to grill. The moment planning surfaces a split that
-  would change outcome, constraint, out_of_scope or done_criteria, STOP and
-  take it back to grill as readings, never settle it here. Round-trip as many
-  times as it takes.
-- Escalation is stage-asymmetric. While drafting and auditing, a design
-  split where two survivable options produce materially different plans
-  goes to the owner as options plus the visible condition for choosing ──
-  the planner does not settle it alone; unilateral mid-plan choices are how
-  plans tilt. The executor of an accepted plan is the mirror image: a
-  polished plan runs fully automatic, and it comes back only for a hole or
-  an irreversible operation.
-- Convergence is mechanical: the audit ends when a freshly started reviewer
-  ── new context, no dialogue history ── returns zero findings on its first
-  pass over the current draft, never because the draft feels finished.
-  Acceptance is the owner's: present the plan and the audit trail and wait.
-  Never start executing.
-- seats is this stage's instrument. Never dispatch a Fable agent; research
-  subagents name a non-Fable model explicitly.
-- The plan document matches the owner's language. This file and the dispatch
-  machinery stay English.
+- Frame questions belong to grill. The moment planning surfaces a split that would change outcome, constraint, out_of_scope or done_criteria, STOP and take it back to grill as readings, never settle it here. Round-trip as many times as it takes.
+- Escalation is stage-asymmetric. While drafting and auditing, a design split where two survivable options produce materially different plans goes to the owner as options plus the visible condition for choosing ── the planner does not settle it alone; unilateral mid-plan choices are how plans tilt. The executor of an accepted plan is the mirror image: a polished plan runs fully automatic, and it comes back only for a hole or an irreversible operation.
+- Convergence is mechanical: the audit ends when a freshly started reviewer ── new context, no dialogue history ── returns zero findings on its first pass over the current draft, never because the draft feels finished. Acceptance is the owner's: present the plan and the audit trail and wait. Never start executing.
+- seats is this stage's instrument. Never dispatch a Fable agent; research subagents name a non-Fable model explicitly.
+- The plan document matches the owner's language. This file and the dispatch machinery stay English.
 - No dependency on the superpowers plugin, by content or by reference.
 
 ## Input gate
@@ -62,24 +43,15 @@ Then check the question ledger:
 python3 $G/slots.py q list --live
 If it prints any row, STOP: the frame still carries live questions ── send the owner back to /grill. No rows means the frame is settled; proceed.
 
-gate failure, an expired table, or no table at all means the frame is not
-settled. Do not reconstruct it from conversation memory and do not fill slots
-yourself ── both are the self-advance this line exists to prevent.
+gate failure, an expired table, or no table at all means the frame is not settled. Do not reconstruct it from conversation memory and do not fill slots yourself ── both are the self-advance this line exists to prevent.
 
 ## Research
 
-Before drafting, ground every phase in primary sources: the repo, its docs
-and decisions ledger first, the web when local has nothing. Delegate breadth
-to read-only subagents (non-Fable, model named at the dispatch site); keep
-judgment grounded in files you opened yourself. Never conclude from a line
-snippet, and never report a number measured once ── re-derive it by a second
-route before it enters the plan.
+Before drafting, ground every phase in primary sources: the repo, its docs and decisions ledger first, the web when local has nothing. Delegate breadth to read-only subagents (non-Fable, model named at the dispatch site); keep judgment grounded in files you opened yourself. Never conclude from a line snippet, and never report a number measured once ── re-derive it by a second route before it enters the plan.
 
 ## Output
 
-`<repo>/_dev/plan/<topic>.md`, in the owner's language. It persists. TODO is
-cut from it and never flows back into it. What a finished phase taught goes
-to the decisions ledger, not back into the plan.
+`<repo>/_dev/plan/<topic>.md`, in the owner's language. It persists. TODO is cut from it and never flows back into it. What a finished phase taught goes to the decisions ledger, not back into the plan.
 
 ## Required header
 
@@ -111,8 +83,7 @@ mid-run.>
 
 ## Phase structure
 
-Each phase carries all of this. A phase missing any of it is not ready to
-execute.
+Each phase carries all of this. A phase missing any of it is not ready to execute.
 
 ```markdown
 ### Phase N: <name>
@@ -128,52 +99,32 @@ execute.
 **うまくいかない時**: 下記「代替の書き方」のとおり
 ```
 
-Interfaces exist because an executor sees only its own phase. It learns the
-names and shapes its neighbours use from this block and nowhere else.
-Validation is the phase's enforcement: a checkable command, not a sentence.
-Escalation names its criteria per phase so "ask a human" cannot become the
-default alternative.
+Interfaces exist because an executor sees only its own phase. It learns the names and shapes its neighbours use from this block and nowhere else. Validation is the phase's enforcement: a checkable command, not a sentence. Escalation names its criteria per phase so "ask a human" cannot become the default alternative.
 
 ## Task right-sizing
 
-A phase is the smallest unit that carries its own validation and is worth a
-fresh reviewer's gate.
+A phase is the smallest unit that carries its own validation and is worth a fresh reviewer's gate.
 
-- Fold setup, configuration, scaffolding and documentation into the phase
-  whose deliverable needs them.
-- Split only where a reviewer could meaningfully reject one phase while
-  approving the one next to it.
-- Each phase ends with an independently checkable deliverable. Do not split
-  by technical layer.
+- Fold setup, configuration, scaffolding and documentation into the phase whose deliverable needs them.
+- Split only where a reviewer could meaningfully reject one phase while approving the one next to it.
+- Each phase ends with an independently checkable deliverable. Do not split by technical layer.
 
 ## Alternatives: what makes the plan runnable
 
-For every phase, write what to do when the phase does not work, before it is
-run.
+For every phase, write what to do when the phase does not work, before it is run.
 
-- The condition is visible and checkable, never a feeling: `rg が無い環境なら
-  grep に落とす`, `作業場所がぶつかるなら別名に退避`.
-- Prefer an alternative implementable inside the plan without collision.
-  Waiting for a human is the last resort.
-- A phase that carries a judgment gets a list of options, each with the
-  visible condition that selects it. A straight-line phase gets one
-  alternative; do not pad the obvious.
+- The condition is visible and checkable, never a feeling: `rg が無い環境なら grep に落とす`, `作業場所がぶつかるなら別名に退避`.
+- Prefer an alternative implementable inside the plan without collision. Waiting for a human is the last resort.
+- A phase that carries a judgment gets a list of options, each with the visible condition that selects it. A straight-line phase gets one alternative; do not pad the obvious.
 - Only when there is genuinely no alternative, put a gate there and say so.
 
 ## Do not stop for anything reversible
 
-This binds the executor and belongs in the plan, not only in the executor's
-head.
+This binds the executor and belongs in the plan, not only in the executor's head.
 
-- Reversible means git-revertable: committed and revertable from history, or
-  mechanically undoable within your own changes. Reversible choices are the
-  executor's. Decide and keep moving.
-- Escalate only for what git cannot undo (outward sends, deleted history,
-  exposed private data) or a hole in the plan ── a decision the plan does
-  not cover.
-- A hole comes back as options plus the visible condition for choosing,
-  never as "what should I do?". A hole means the plan is incomplete: it
-  returns here, and a frame-level hole returns to grill.
+- Reversible means git-revertable: committed and revertable from history, or mechanically undoable within your own changes. Reversible choices are the executor's. Decide and keep moving.
+- Escalate only for what git cannot undo (outward sends, deleted history, exposed private data) or a hole in the plan ── a decision the plan does not cover.
+- A hole comes back as options plus the visible condition for choosing, never as "what should I do?". A hole means the plan is incomplete: it returns here, and a frame-level hole returns to grill.
 
 ## No placeholders
 
@@ -186,79 +137,32 @@ Every one of these is a plan defect. Never write them:
 - A step that says what to do without saying how it is checked
 - A reference to a path, value or interface no phase defines
 
-Complete code listings are not required. Exact paths, exact values, the
-command to run and the expected result are.
+Complete code listings are not required. Exact paths, exact values, the command to run and the expected result are.
 
 ## Self-audit before the seats see it
 
-Run this yourself against the slot table. A draft that fails its own
-checklist wastes a seat on what you already knew.
+Run this yourself against the slot table. A draft that fails its own checklist wastes a seat on what you already knew.
 
-1. Coverage: walk each slot and each decision inside it. Point to the phase
-   that carries it. List gaps.
-2. Placeholder scan: search for every pattern in the section above. Fix in
-   place.
-3. Interface consistency: do the names, shapes and paths used in later
-   phases match what earlier phases declare?
-4. Constraint binding: does every phase a Global Constraint touches actually
-   state it?
+1. Coverage: walk each slot and each decision inside it. Point to the phase that carries it. List gaps.
+2. Placeholder scan: search for every pattern in the section above. Fix in place.
+3. Interface consistency: do the names, shapes and paths used in later phases match what earlier phases declare?
+4. Constraint binding: does every phase a Global Constraint touches actually state it?
 
 ## The audit: reviewer generations
 
-The draft is then attacked by outside reviewers dispatched through seats
-(`~/.claude/skills/seats`). The unit of the audit is a generation, not a
-throwaway round: a reviewer is kept until its doubts run out, then replaced.
-You fix or refute; the reviewer only finds.
+The draft is then attacked by outside reviewers dispatched through seats (`~/.claude/skills/seats`). The unit of the audit is a generation, not a throwaway round: a reviewer is kept until its doubts run out, then replaced. You fix or refute; the reviewer only finds.
 
-- A generation is one reviewer worked to exhaustion. Keep the same reviewer
-  in dialogue: it finds, you fix in the draft or refute against primary
-  sources, it re-examines your answer and the diff ── repeat until it
-  reports nothing new. Carry its memory the cheapest way available: a live
-  session where the runtime holds one, otherwise re-dispatch the same seat
-  with its own prior findings and your responses folded into the brief.
-- Not every fix is yours to pick. When a finding's remedy is a forced
-  correction, apply it. When it is a design choice ── two survivable
-  options, materially different work ── take it to the owner as options
-  plus the visible condition before writing either into the draft
-  (stage-asymmetric escalation, see Invariants).
-- What the dialogue settled stays in the dialogue and the trail. Do not
-  write rebuttal prose into the plan to pre-empt future cold readers ──
-  that is how plans bloat until no reviewer can lift them.
-- The first generation's first doubt is always coverage: walk the slot
-  table and the plan side by side and assert every gap ── a slot sentence
-  no phase carries, a phase no slot justifies.
-- When a generation is exhausted, discard the reviewer and start a fresh
-  one. Rotate the role toward the sharpest doubt you cannot check yourself:
-  an attacker on the weakest phase's validation, an assumption hunter on
-  the interfaces, an execute seat on the commands the plan calls checkable.
-  Several seats may sit in parallel within one generation when their doubts
-  differ; parallel seats share the generation's exhaustion, not a round
-  count.
-- Brief economy: after a reviewer's first pass, scope every dispatch to the
-  diff since it last looked plus the contracts that diff touches, and tell
-  the seat to keep findings terse. A reviewer made to re-read an unchanged
-  whole is budget spent re-deriving silence.
-- Converged when a freshly started reviewer ── new context, no dialogue
-  history ── returns `findings: []` on its first pass over the current
-  draft. A fresh mind finding nothing is the signal; the same reviewer
-  falling silent twice is one mind asked twice.
-- A dead seat is a hole, not a clean answer. When a runtime is down (for
-  example grok exhausted), use the substitution seats documents
-  (`--substitute-runtime grok=codex`) and report the run as a fallback run.
-  A timeout is a hole too ── shrink the brief's scope before re-dispatching,
-  never re-send the same weight to the same runtime.
+- A generation is one reviewer worked to exhaustion. Keep the same reviewer in dialogue: it finds, you fix in the draft or refute against primary sources, it re-examines your answer and the diff ── repeat until it reports nothing new. Carry its memory the cheapest way available: a live session where the runtime holds one, otherwise re-dispatch the same seat with its own prior findings and your responses folded into the brief.
+- Not every fix is yours to pick. When a finding's remedy is a forced correction, apply it. When it is a design choice ── two survivable options, materially different work ── take it to the owner as options plus the visible condition before writing either into the draft (stage-asymmetric escalation, see Invariants).
+- What the dialogue settled stays in the dialogue and the trail. Do not write rebuttal prose into the plan to pre-empt future cold readers ── that is how plans bloat until no reviewer can lift them.
+- The first generation's first doubt is always coverage: walk the slot table and the plan side by side and assert every gap ── a slot sentence no phase carries, a phase no slot justifies.
+- When a generation is exhausted, discard the reviewer and start a fresh one. Rotate the role toward the sharpest doubt you cannot check yourself: an attacker on the weakest phase's validation, an assumption hunter on the interfaces, an execute seat on the commands the plan calls checkable. Several seats may sit in parallel within one generation when their doubts differ; parallel seats share the generation's exhaustion, not a round count.
+- Brief economy: after a reviewer's first pass, scope every dispatch to the diff since it last looked plus the contracts that diff touches, and tell the seat to keep findings terse. A reviewer made to re-read an unchanged whole is budget spent re-deriving silence.
+- Converged when a freshly started reviewer ── new context, no dialogue history ── returns `findings: []` on its first pass over the current draft. A fresh mind finding nothing is the signal; the same reviewer falling silent twice is one mind asked twice.
+- A dead seat is a hole, not a clean answer. When a runtime is down (for example grok exhausted), use the substitution seats documents (`--substitute-runtime grok=codex`) and report the run as a fallback run. A timeout is a hole too ── shrink the brief's scope before re-dispatching, never re-send the same weight to the same runtime.
 
-Record the trail in a sidecar file beside the plan
-(`<repo>/_dev/plan/<topic>.audit.md`), never inside the audited plan: one
-line per exchange ── reviewer, runtime, findings count, what changed ──
-with generation boundaries marked and the fresh-reviewer zero that closed
-the audit. The owner reads the trail to see what the plan survived; the
-reviewers read the plan without carrying its history.
+Record the trail in a sidecar file beside the plan (`<repo>/_dev/plan/<topic>.audit.md`), never inside the audited plan: one line per exchange ── reviewer, runtime, findings count, what changed ── with generation boundaries marked and the fresh-reviewer zero that closed the audit. The owner reads the trail to see what the plan survived; the reviewers read the plan without carrying its history.
 
 ## Owner final review
 
-Present the plan and its audit trail, restate in the owner's language what
-each phase delivers, and wait. The owner may accept, edit, or send a
-frame-level doubt back to grill. "Sounds good" without reading is not
-acceptance ── ask which phase they read first. Execution is not this skill:
-when the owner accepts, the plan is the deliverable and this stage is over.
+Present the plan and its audit trail, restate in the owner's language what each phase delivers, and wait. The owner may accept, edit, or send a frame-level doubt back to grill. "Sounds good" without reading is not acceptance ── ask which phase they read first. Execution is not this skill: when the owner accepts, the plan is the deliverable and this stage is over.
