@@ -154,7 +154,10 @@
 - probe の `missing_local_command_paths` は「トークンが `$HOME` を含む」か「拡張子が .py/.sh/.ps1」の時しか存在検査しない。拡張子の無い外部スクリプトを絶対パスへ焼くと、消えても誰も報告しない hook になる(`hooks.toml` の `external_script` が `$HOME` 形のままなのはそのため)。`harnessctl.py` の `candidate.name == "_python"` guard は退役した anywhere-agents シムのためだけの1行で、検出器の方針判断ゆえ確信ゲートで surface に留めてある。
 - plugin install は snapshot copy(`~/.claude/plugins/cache/<mkt>/<plug>/<version>/`)。source を直しても install 済みには届かず `--link` 相当は無い。symlink は install 時に実体化されるので相対 symlink は壊れない。marketplace の source は `./plugins/<name>` のような相対サブディレクトリでも通る。
 
-## design / house style
+## session scratchpad は resume で消える
+
+- `/private/tmp/claude-501/<repo>/<session>/scratchpad/` は同一 session の resume/compact 再入で丸ごと空になる(2026-08-31 MSprimary で実測)。走行中の lane 入力(file list・entries.json)と、そこに置いた生成スクリプトが同時に死ぬ。lane 入力は run state(`~/.local/state/.../<run-id>/run.json` の catalog ノード)に逐語で残るので再物質化できる ── 出し直す lane には「ファイルは dispatch 直前に実在確認済み」と書く(researcher は不在を BLOCKED で返してくるだけで、勝手に捏造しないのは良い挙動)。
+- 納品物の生成器を scratchpad にしか置かない形は、この wipe で「成果物はあるが再生成手段が無い」に落ちる。transcript の Write/Edit 追走で復元できるが、当時の失敗 Edit も記録されているので復元は混血になる ── 等価の証明は出荷済み成果物との全セル/全行 diff をゼロにするまでで、これ無しに「復元した」と書かない。生成器は repo 内(tracked)へ置くのが恒久解。
 
 - 視覚 design で repo に残る実行資産は `harness/design-guard/` だけ(`visual_guard.py` = visual-guard PostToolUse hook の実体、`check_contrast.py`、`rule-suppress.toml`、`house-rules.md` = hook が rule id を読む錨)。hallmark と repo root の `design/` unit は 2026-08-06 退役(d-ah-20260806-009)で material は `~/harness/_retired/hallmark-2026-08-06/`、散文の house style(`visual-design.md`)は 2026-08-07 退役。build 層の後継は owner の open question。
 - ivy 方法論 skill(design.md 含む)は 2026-07-19 退役、ivy の旧 rebake/view-rules enactment は未使用。
@@ -245,6 +248,8 @@ repo 自身の docs が一次を持つ。ここに書くのは repo を読んで
 - 実データ133件が未回収(`data/sampledata/` の申込書PDF36件と正解データ)。手順は `_dev/migration-2026-07-23/RECOVERY-ORDER.md` を元PCで実行。この repo で「参照先が無い」を全部 stale と読むと誤る ── 回収対象リストは意図的な参照で、`OCRエンジン/scripts/spec_overlay.py:32` の `SPEC_XLSX` も回収待ち。
 - `.git.broken` と `_dev/migration-2026-07-23/` は 2026-07-23 の履歴喪失の退避物と診断記録。回収と全ゲート通過まで消さない。
 - CLAUDE.md 自身が「このファイルを信じすぎない・まず実体を見る」と明記する型。
+- 金庫 `/Users/Shared/msvault`(msscorer 所有・700)は台帳上「2026-08-30 撤去」だが物理的に残存(2026-08-31 実測)。teardown は sudo が要る owner 作業なので、wall/ の vault 儀式スクリプト群(teardown_vault.sh 等)を残骸として消さない ── 物理撤去が済むまで道具。 <!-- leak-ok: 撤去待ち金庫の固定パス(共有領域・個人homeではない)。次走行が実在確認に使う -->
+- `audit.py check` の lint 行(digits4+/example・既存プロンプト20件)は advisory の既存条件で、tamper 行だけが行動対象(worker/audit を正当に変えたら `audit.py baseline` で再凍結が処方箋=knowledge 準拠)。
 
 ## xlsx-jsf(`~/harness/xlsx-jsf`)
 
