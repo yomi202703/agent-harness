@@ -31,17 +31,15 @@ The plan's job is not to describe the work. It is to remove every reason to stop
 
 ## Input gate
 
-The frame is the slot table grill left in this tree:
+The frame is the slot table grill left for this working tree. The table is keyed to the tree, not to the conversation: its state slug is the git toplevel's basename plus a hash of that path, plus the pane id when `HERDR_PANE_ID` is set. Run the gate from the same tree the grill session ran in ── from any other repo it prints `gate: no live slot table here`, and a settled frame looks unsettled. When the tree is in doubt, `ls ~/.local/state/agent-harness/grill/` lists the live tables by slug.
 
 ```bash
 G=~/.claude/skills/grill/scripts
-python3 $G/gate.py            # must pass; prints the four filled slots
+python3 $G/gate.py                  # must pass; prints the four filled slots
+python3 $G/slots.py q list --live   # must print no row
 ```
 
-Then check the question ledger:
-
-python3 $G/slots.py q list --live
-If it prints any row, STOP: the frame still carries live questions ── send the owner back to /grill. No rows means the frame is settled; proceed.
+If the second command prints any row, STOP: the frame still carries live questions ── send the owner back to /grill. No rows means the frame is settled; proceed.
 
 gate failure, an expired table, or no table at all means the frame is not settled. Do not reconstruct it from conversation memory and do not fill slots yourself ── both are the self-advance this line exists to prevent.
 
@@ -147,17 +145,27 @@ Run this yourself against the slot table. A draft that fails its own checklist w
 2. Placeholder scan: search for every pattern in the section above. Fix in place.
 3. Interface consistency: do the names, shapes and paths used in later phases match what earlier phases declare?
 4. Constraint binding: does every phase a Global Constraint touches actually state it?
+5. Validation decidability: every expected value is tested by the command itself (`[ "$a" = "$b" ] && echo MATCH`), never printed for a reader to compare. No expected count that another session or the calendar can move ── a registry size, today's date ── unless the command derives it. Alternation is `grep -E`; BSD grep does not read `\|`.
+6. Quoted facts: a sentence attributed to a source file is quoted with the file named, and a claim that a source lacks something is checked with grep before it enters the plan. Paraphrase is where the citation seat finds its work.
 
 ## The audit: reviewer generations
 
 The draft is then attacked by outside reviewers dispatched through seats (`~/.claude/skills/seats`). The unit of the audit is a generation, not a throwaway round: a reviewer is kept until its doubts run out, then replaced. You fix or refute; the reviewer only finds.
+
+```bash
+S=~/.claude/skills/seats/scripts
+python3 $S/catalog.py list                                                    # seat ids; pick by the doubt, not the name
+python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" --cwd <repo the plan lives in>
+```
+
+`briefs.json` is `[{"seat": "<id>", "brief": "<text>"}]`. Every brief names the plan path, this file as the contract, and the output shape: findings each with one `text_at` assertion (path, line, exact text) and one sentence of significance, `findings: []` when nothing remains. One `--dest` per dispatch (`g1`, `g1b`, `g2`…) with its briefs kept beside it; dispatch writes one JSON per seat plus `ledger.json`, and the findings sit under `payload.findings[]`. A four-seat generation over a long plan runs 15 to 30 minutes ── run it in the background and fix when it lands. A first generation that has earned its keep: `coldread` for coverage, `assumption` for the interfaces, `attacker` for the validations, `citation` for the quoted sources.
 
 - A generation is one reviewer worked to exhaustion. Keep the same reviewer in dialogue: it finds, you fix in the draft or refute against primary sources, it re-examines your answer and the diff ── repeat until it reports nothing new. Carry its memory the cheapest way available: a live session where the runtime holds one, otherwise re-dispatch the same seat with its own prior findings and your responses folded into the brief.
 - Not every fix is yours to pick. When a finding's remedy is a forced correction, apply it. When it is a design choice ── two survivable options, materially different work ── take it to the owner as options plus the visible condition before writing either into the draft (stage-asymmetric escalation, see Invariants).
 - What the dialogue settled stays in the dialogue and the trail. Do not write rebuttal prose into the plan to pre-empt future cold readers ── that is how plans bloat until no reviewer can lift them.
 - The first generation's first doubt is always coverage: walk the slot table and the plan side by side and assert every gap ── a slot sentence no phase carries, a phase no slot justifies.
 - When a generation is exhausted, discard the reviewer and start a fresh one. Rotate the role toward the sharpest doubt you cannot check yourself: an attacker on the weakest phase's validation, an assumption hunter on the interfaces, an execute seat on the commands the plan calls checkable. Several seats may sit in parallel within one generation when their doubts differ; parallel seats share the generation's exhaustion, not a round count.
-- Brief economy: after a reviewer's first pass, scope every dispatch to the diff since it last looked plus the contracts that diff touches, and tell the seat to keep findings terse. A reviewer made to re-read an unchanged whole is budget spent re-deriving silence.
+- Brief economy: after a reviewer's first pass, scope every dispatch to the diff since it last looked plus the contracts that diff touches, and tell the seat to keep findings terse. Line numbers move with every fix, so tell a re-dispatched seat to re-locate by text. A reviewer made to re-read an unchanged whole is budget spent re-deriving silence.
 - Converged when a freshly started reviewer ── new context, no dialogue history ── returns `findings: []` on its first pass over the current draft. A fresh mind finding nothing is the signal; the same reviewer falling silent twice is one mind asked twice.
 - A dead seat is a hole, not a clean answer. When a runtime is down (for example grok exhausted), use the substitution seats documents (`--substitute-runtime grok=codex`) and report the run as a fallback run. A timeout is a hole too ── shrink the brief's scope before re-dispatching, never re-send the same weight to the same runtime.
 
