@@ -62,7 +62,7 @@ from worker import (
 
 MODEL = "grok-4.6"
 EFFORT = "high"
-TIMEOUT = 900
+TIMEOUT = 1800
 
 # Abstract catalogue tokens -> grok --tools filter names. This is an allow
 # list, never a deny list: spawn_subagent is a real grok tool and never

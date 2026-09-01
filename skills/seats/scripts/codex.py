@@ -58,7 +58,7 @@ import tempfile
 # floor) must not be able to drift between three launchers.
 from worker import WorkerResult, _validate_schema, _usage_from_envelope, _add_tokens
 
-TIMEOUT = 900
+TIMEOUT = 1800
 SANDBOX_READONLY = "read-only"
 SANDBOX_WRITE = "workspace-write"
 

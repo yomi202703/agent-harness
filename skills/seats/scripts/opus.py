@@ -41,7 +41,7 @@ from worker import (WorkerResult, _validate_schema, _usage_from_envelope,
                     _model_from_envelope)
 
 MODEL = "opus"
-TIMEOUT = 900
+TIMEOUT = 1800
 PAYLOAD_KEY = "structured_output"
 SESSION_KEY = "session_id"
 COST_KEY = "total_cost_usd"

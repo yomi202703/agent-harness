@@ -31,7 +31,7 @@ from dataclasses import dataclass
 
 MODEL = "grok-4.6"
 EFFORT = "high"
-TIMEOUT = 900
+TIMEOUT = 1800
 
 # Measured finish instruction for an interrupted acquisition turn. Must not
 # invite new work: only the structured emission of work already done.
