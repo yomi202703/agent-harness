@@ -26,7 +26,7 @@
 - 実測値の置き場は3役に分かれる(裁定は d-ah-20260731-007)。runtime doc(SKILL.md・reference)は前向きの指示だけ持つので数値は台帳への pointer、script の comment/docstring は保守材料なので理由の置き場として正しい、program が render する文字列は出力が自分の bound の値段を述べているので残す。「3箇所ある」を欠陥と読まない ── 欠陥は「真を保つ物が無い所に在る」こと。
 - 四役 doc の言語は Language policy(global CLAUDE.md)が契約: 台帳の新規エントリは英語。forward-only なので既存の日本語は現状であって回帰ではない ── 一括英訳せず、英語の新規エントリを「英訳回帰」として日本語へ戻さない。
 - 日付付きの設計文書(spec/plan/grill)は史実なので、後の裁定で前提が変わっても preserve。直すのは手順書と report の側。
-- 前走行が「surface に留めた」と書いた項目は、再走行で必ず実測し直す。申し送りの半分は既に直っている(2026-07-27 の lab_akatsuki で全項目が解決済みだった)。
+- 前走行が「surface に留めた」と書いた項目は、再走行で必ず実測し直す。申し送りの半分は既に直っている(2026-07-27 の lab_akatsuki で全項目が解決済みだった)。2回目は 2026-09-02 MSprimary で腐り方が別 ── 項目そのものではなく「なぜ surface に留めたか」の理由だけが死んでいた(前走行は「飛行中の生きた契約だから不触」と書き、その飛行が owner 裁定の撤退で消えていた)。申し送りは中身と理由を別々に実測する。理由が消えていれば処置は自分の判断で閉じられる。
 - 兄弟構造では、完了を謳う commit ほど他方を grep で確かめる。同じ内容を2つの形で持つ repo があり(著述層/実行層、機械可読/人間向け、tracked/untracked)、片側だけ直した commit message が「除去した」と書く。網羅の証拠は commit message ではなく grep。
 - owner が別箇所で既に採った原則は、他の箇所にも当たる。「不在時は stderr に warn」を採用済みなのに、隣の関数が入力不在も例外も等しく `{}` に潰していれば、それは新規の議論ではなく未適用箇所として起票できる。
 - unit 形式の validator は id を `d-ah-`/`r-ah-` に固定している。別 prefix を選んだ repo では全 unit が namespace エラーになり、relation の subject/object 解決もそれに連鎖して落ちるので、緑も赤も証拠にならない(deckgate の `d-si-` で 8 unit + 3 relation が全滅)。prefix が canonical と違う repo は「validator 済み」と書かず、必須フィールドの有無を自分で grep して数を返す。
@@ -69,7 +69,7 @@
 ## 日本語パスの Unicode 正規化(macOS)
 
 - inventory の綴りと `git ls-files` の綴りが NFC/NFD で食い違う repo がある(MSprimary で実測)。primitive は文字列一致で見るので、混ぜると catalog も report も「inventory の外」「assignment と不一致」で拒否される。`startswith` が全部素通りするのに画面では同一に見えるので気づけない。照合時だけ `unicodedata.normalize('NFC', ...)` を掛け、出力は inventory の綴りのまま返す。症状の実例は ocr-engine lane が0件・archive-data が383件に化けたこと(2026-07-23)。
-- lane に「assignment の文字列をそのままコピーせよ」と書いても効かない ── lane は自分の `ls`/`grep` の出力(NFD)を使う。2026-07-23 は4 lane 中2本、2026-07-30 は catalog 1本と lane 4本中3本が同じ理由で外した。指示でなく、main 側の受け口に「inventory の綴りへ寄せるだけの転送層」を置いて機械的に直す(証拠文・判定・件数に触れないので evidence の書き換えには当たらない)。次走行はこの1本を最初から用意する。
+- lane に「assignment の文字列をそのままコピーせよ」と書いても効かない ── lane は自分の `ls`/`grep` の出力(NFD)を使う。2026-07-23 は4 lane 中2本、2026-07-30 は catalog 1本と lane 4本中3本が同じ理由で外した。指示でなく、main 側の受け口に「inventory の綴りへ寄せるだけの転送層」を置いて機械的に直す(証拠文・判定・件数に触れないので evidence の書き換えには当たらない)。次走行はこの1本を最初から用意する。3回目(2026-09-01 MSprimary): 転送層を最初から用意して catalog 18件は素通しできたが、lane 側は「verbatim コピーせよ」を明記してなお 3 lane 中1本が claimed_files 1件を外した ── 指示は今回も効かず、転送層だけが効いた。lane report の受け口にも catalog と同じ転送層を通すのを既定にする。
 - 走行中の検証 grep も同じ罠を踏む。shell に直接書く日本語パスは NFC、filesystem は NFD で、`sed`/`grep` が「そんなファイルは無い」を返す(2026-07-30 に3回)。加えてこの環境の `grep` は ugrep で `--include` の挙動が違い、`import clean_md` が実在するのに0件を返した ── 死コード判定を grep 1本で下さず、python の rglob で取り直す。
 
 ## 「unimported = 死んでいる」ではない
@@ -110,8 +110,10 @@
 
 ## 走行順序
 
-- 走行前に、対象 repo で live run が動いていないかを見る。動いている木では blind-sweep は verdict を構造的に失う。プロセス名を1つだけ見ると見逃す ── 統括 script が不在でも worker が直叩きで7体動いていたことがある(2026-08-05 harness-polish)。`ps -Ao pid,etime,command` と直近 commit の間隔を両方見て、動いていれば owner に skip を諮る。逆向きにも外れる: 2026-08-17 に自分が投げた lint の生死を `pgrep -f "grok -p"` で見て、掴んでいたのは別 pane の無関係な走行(deckgate)だった ── 自分の run は既に正常終了しているのに「まだ走っている」と3回 owner に報告した。herdr の下では同名プロセスが常時複数あるのが既定なので、生死は名前一致でなく自分が握る成果物(出力ファイルのサイズ、background task の完了通知)で判定し、`ps` を使うなら `command` 全体を必ず読んで自分のものか確かめる。
+- 走行前に、対象 repo で live run が動いていないかを見る。動いている木では blind-sweep は verdict を構造的に失う。プロセス名を1つだけ見ると見逃す ── 統括 script が不在でも worker が直叩きで7体動いていたことがある(2026-08-05 harness-polish)。`ps -Ao pid,etime,command` と直近 commit の間隔を両方見て、動いていれば owner に skip を諮る。逆向きにも外れる: 2026-08-17 に自分が投げた lint の生死を `pgrep -f "grok -p"` で見て、掴んでいたのは別 pane の無関係な走行(deckgate)だった ── 自分の run は既に正常終了しているのに「まだ走っている」と3回 owner に報告した。herdr の下では同名プロセスが常時複数あるのが既定なので、生死は名前一致でなく自分が握る成果物(出力ファイルのサイズ、background task の完了通知)で判定し、`ps` を使うなら `command` 全体を必ず読んで自分のものか確かめる。2026-09-01 TDF で4回目、ただし外し方が新しい: 走行前の並走判定を commit 間隔だけで済ませて `ps` を省き、しかもその日の並走者は「未 commit で作業する別 session」だったので commit 間隔では原理的に見えなかった。さらに悪いことに、相手の daemon が起動したのは init の約30分**後**＝lane 実行中なので、走行前の `ps` でも捕まらない。つまり事前確認は必要だが十分ではなく、木が動いた時に安く回復できるかが本番になる。効いた手順: (1) 新しい run_id で `init` し直す、(2) 両方の `run.json` の `snapshot.entries` を**エントリ単位で**突き合わせる(manifest_hash の一致/不一致だけ見ると全滅か無傷かの二値になる)、(3) 動いた path を各 lane の `claimed_files` と catalog entry の引用 path に交差させる。TDF では動いたのが3ファイル・うち lane 割り当て内は2つで、影響は4 lane 中1本だけだった ── その1本だけ再 dispatch し、残り3本は claim した全ファイルが両 snapshot でバイト一致なのでそのまま再記録した(同じ sha256 のファイルに違う証拠は入らない)。catalog_hash は entries から計算されるので、inventory が2件増えても hash は変わらず付け替えは不要だった。fan-out 4本を1本に減らせる。
 - run-id は使い捨て。走行中に別 session の commit で target が動けば verdict を失うので、やり直しは同じ id を再利用せず suffix を進める(`<repo>-YYYYMMDDb`)。
+- 5回目(2026-09-01 MSprimary、TDF の4回目と同日): 1 session で run 2本を別々の書き手に失った。run a は自分の herdr prompt 事故で起きた ab5 の作業、run b は owner の grok(always-approve・herdr pane 常駐)が UI ファイル3本を編集しつつ server を再起動するループ走行。書き手の特定は mtime → `lsof`/`ps -o pid,ppid` の親子鎖が最短(`GROK_AGENT=1` の zsh シムが親に出る)。loop 型 agent は `wait --until idle` を通過してもまた working に戻る(idle↔working の明滅)ので、静止待ちは十分条件にならない ── owner の agent は止めず、C0 からその agent の未 commit ファイルを明示除外して進めるのが正しい退避だった(status がそのファイル群だけなら C0=clean・種=直近 commit)。
+- `herdr agent prompt` は pane の入力箱に「追記」する ── 箱に owner の未送信 draft が居るとまとめて送信され、相手 agent が owner の下書きを指示として実行し始める(2026-09-01 MSprimary で実測: pause 依頼が owner の (株)検知案と連結送信され、ab5 が sweep 中に作業を開始して run a の snapshot を殺した)。人が共用する pane へ prompt を打つ前に `agent read --source visible` で入力箱が空かを見る。
 - blind-sweep(0.5)は C0 の前でなければ意味が無い。観測対象が「在るがまま」でなく「自分が直した後」になり、その走行の是正が観測に映らない。後から足しても回復しないので、飛ばしたと気づいたら部分証拠でなく順序違反として返し、次走行の頭からやり直す(2026-07-21 に踏んだ)。
 - 観測パスが出した finding は、その走行の台帳に必ず route する。2026-07-21 は stale catalog が2件返したのに primitive の欠陥だけ起票し2件とも素通りさせた。
 - 同じ走行内で自分が一度 dismiss したものが観測パスから上がってきたら、新規として扱わず突き合わせる(2026-07-21、範囲外と落とした traces.md の stale 参照を新規2件として報告した)。
