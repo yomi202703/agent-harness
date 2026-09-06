@@ -36,4 +36,4 @@ The slot list, its validation, the question ledger, the breeder and the floor ga
 
 ## Lifecycle
 
-Handoff does not close the table ── grill-plan reads it. Close only when the owner says the line is done.
+Handoff does not close the table ── grill-plan reads it. After the gate passes and before handoff, the frame-doubt seat runs (grill-plan Input gate). Close only when the owner says the line is done.
