@@ -218,6 +218,11 @@ def prior_keys(rd: Path, wave_n: int) -> set[str]:
     return keys
 
 
+def _index_put(index: dict[str, str], k: str, row_id: str) -> None:
+    if k and k not in index:
+        index[k] = row_id
+
+
 def shelf_url_index(shelf: Path) -> dict[str, str]:
     index: dict[str, str] = {}
     rows = shelf / "rows"
@@ -230,13 +235,26 @@ def shelf_url_index(shelf: Path) -> dict[str, str]:
             continue
         if not isinstance(row, dict) or not row.get("id"):
             continue
+        rid = row["id"]
         for url in row.get("source-urls") or []:
             if not isinstance(url, str) or not url:
                 continue
             k = canon.key(url)
-            if k and k not in index:
-                index[k] = row["id"]
+            _index_put(index, k, rid)
+            _index_put(index, canon.project_key(k), rid)
     return index
+
+
+def _lookup_seen(index: dict[str, str], k: str) -> str | None:
+    if not k:
+        return None
+    seen = index.get(k)
+    if seen is not None:
+        return seen
+    pk = canon.project_key(k)
+    if pk and pk != k:
+        return index.get(pk)
+    return None
 
 
 def doc_key_seen(doc: dict[str, Any], index: dict[str, str]) -> tuple[str, str | None]:
@@ -248,11 +266,11 @@ def doc_key_seen(doc: dict[str, Any], index: dict[str, str]) -> tuple[str, str |
         return key, rid
     term = doc.get("terminal-url") or url
     key = canon.key(term) if isinstance(term, str) else canon.key(str(term))
-    seen = index.get(key)
+    seen = _lookup_seen(index, key)
     if seen is None:
         for fp in fingerprint_urls(doc):
-            if fp in index:
-                seen = index[fp]
+            seen = _lookup_seen(index, fp)
+            if seen is not None:
                 break
     return key, seen
 
@@ -283,6 +301,13 @@ def prior_url_fingerprints(rd: Path, wave_n: int) -> set[str]:
                 key = doc.get("key")
                 if isinstance(key, str) and key:
                     found.add(key)
+                    pk = canon.project_key(key)
+                    if pk:
+                        found.add(pk)
+                for fp in fingerprint_urls(doc):
+                    pk = canon.project_key(fp)
+                    if pk:
+                        found.add(pk)
     return found
 
 
@@ -290,12 +315,22 @@ def url_dup_of_known(doc: dict[str, Any], key: str, prior: set[str], prior_fps: 
     """True when a normalized url or terminal-url already exists under another key."""
     if key in prior:
         return True
+    pk = canon.project_key(key)
+    if pk and pk in prior:
+        return True
+    if pk and pk in prior_fps:
+        return True
     foreign = fingerprint_urls(doc) - {key}
-    if foreign & prior_fps:
+    foreign_plus = set(foreign)
+    for fp in foreign:
+        pp = canon.project_key(fp)
+        if pp:
+            foreign_plus.add(pp)
+    if foreign_plus & prior_fps:
         return True
-    if foreign & set(index.keys()):
+    if foreign_plus & set(index.keys()):
         return True
-    if foreign & prior:
+    if foreign_plus & prior:
         return True
     return False
 
@@ -1047,11 +1082,16 @@ def cmd_wave(args: argparse.Namespace) -> int:
             reason = f"hole: {hole}"
         skips.append(skip_entry(wave_n, sid, reason))
 
-    x_rec = rec_by_id.get("community-x")
-    if x_rec and x_rec.get("ok") is True:
+    for row in to_dispatch:
+        sid = row["id"]
+        partner_id = row.get("chase")
+        if not isinstance(partner_id, str) or not partner_id:
+            continue
+        rec = rec_by_id.get(sid)
+        if not (isinstance(rec, dict) and rec.get("ok") is True):
+            continue
         pointers: list[dict[str, Any]] = []
-        x_docs = payload_docs(x_rec)
-        for doc in x_docs:
+        for doc in payload_docs(rec):
             if not doc.get("needs-chase"):
                 continue
             dest = doc.get("terminal-url") or doc.get("url")
@@ -1064,61 +1104,64 @@ def cmd_wave(args: argparse.Namespace) -> int:
                     "why": doc.get("why") or "needs-chase",
                 }
             )
-        ppath = disp_dir / "community-x-chase.pointers.json"
+        ppath = disp_dir / f"{partner_id}.pointers.json"
         write_json(ppath, pointers)
-        if pointers:
-            brief = disp_dir / "community-x-chase.brief.md"
-            render_brief("community-x-chase", qtext, focus, None, ppath, brief)
-            chase_rec = run_dispatch(
-                "community-x-chase",
-                brief,
-                disp_dir / "community-x-chase.json",
-                disp_dir / "scratch" / "community-x-chase",
-                shelf,
-                classes_csv,
-                genre_csv,
-                qtext,
-                None,
+        if not pointers:
+            continue
+        brief = disp_dir / f"{partner_id}.brief.md"
+        render_brief(partner_id, qtext, focus, None, ppath, brief)
+        chase_rec = run_dispatch(
+            partner_id,
+            brief,
+            disp_dir / f"{partner_id}.json",
+            disp_dir / "scratch" / partner_id,
+            shelf,
+            classes_csv,
+            genre_csv,
+            qtext,
+            None,
+        )
+        chase_docs = payload_docs(chase_rec)
+        by_url = {d.get("url"): d for d in chase_docs if d.get("url")}
+        chase_ok = chase_rec.get("ok") is True
+        if not chase_ok:
+            skips.append(
+                {
+                    "wave": wave_n,
+                    "class": partner_id,
+                    "reason": (
+                        f"hole: {chase_rec.get('hole') or 'chase returned no docs'}"
+                    ),
+                    "exit": chase_rec.get("exit"),
+                    "seconds": chase_rec.get("seconds"),
+                    "hole": chase_rec.get("hole"),
+                }
             )
-            chase_docs = payload_docs(chase_rec)
-            by_url = {d.get("url"): d for d in chase_docs if d.get("url")}
-            chase_ok = chase_rec.get("ok") is True
-            if not chase_ok:
-                skips.append(
-                    {
-                        "wave": wave_n,
-                        "class": "community-x-chase",
-                        "reason": (
-                            f"hole: {chase_rec.get('hole') or 'chase returned no docs'}"
-                        ),
-                        "exit": chase_rec.get("exit"),
-                        "seconds": chase_rec.get("seconds"),
-                        "hole": chase_rec.get("hole"),
-                    }
-                )
-            replaced: list[tuple[str, dict[str, Any]]] = []
-            used = set()
-            for sid, doc in candidates:
-                if sid != "community-x":
-                    replaced.append((sid, doc))
-                    continue
-                dest = doc.get("terminal-url") or doc.get("url")
-                chase_doc = by_url.get(dest)
-                if chase_doc is None:
-                    kept = dict(doc)
-                    kept["needs-chase"] = True
-                    kept["grade"] = cap_unchased_grade(kept.get("grade"))
-                    replaced.append(("community-x", kept))
-                    if chase_ok:
-                        skips.append(
-                            skip_entry(wave_n, "community-x", f"chase-miss: {dest}")
-                        )
-                    continue
-                used.add(dest)
-                merged = dict(chase_doc)
-                merged["from-post"] = doc.get("url")
-                replaced.append(("community-x", merged))
-            candidates = replaced
+        replaced: list[tuple[str, dict[str, Any]]] = []
+        used = set()
+        for cand_sid, doc in candidates:
+            if cand_sid != sid:
+                replaced.append((cand_sid, doc))
+                continue
+            dest = doc.get("terminal-url") or doc.get("url")
+            chase_doc = by_url.get(dest)
+            if chase_doc is None:
+                kept = dict(doc)
+                kept["needs-chase"] = True
+                kept["grade"] = cap_unchased_grade(kept.get("grade"))
+                replaced.append((sid, kept))
+                if chase_ok:
+                    skips.append(skip_entry(wave_n, sid, f"chase-miss: {dest}"))
+                continue
+            used.add(dest)
+            merged = dict(chase_doc)
+            merged["from-post"] = doc.get("url")
+            pointer_url = doc.get("url") or ""
+            if pointer_url:
+                merged["origin-key"] = canon.key(pointer_url)
+            merged["origin-class"] = sid
+            replaced.append((sid, merged))
+        candidates = replaced
 
     probe_domains: list[tuple[str, str]] = []
     seen_domains = prior_probe_domains(rd, wave_n)
@@ -1158,6 +1201,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
     returned = len(candidates)
     keyed: list[dict[str, Any]] = []
     seen_keys: set[str] = set()
+    project_first: dict[str, str] = {}
     prior = prior_keys(rd, wave_n)
     prior_fps = prior_url_fingerprints(rd, wave_n)
     allowed_classes = class_ids_active_or_partner(sources)
@@ -1189,11 +1233,20 @@ def cmd_wave(args: argparse.Namespace) -> int:
         genre = doc.get("genre")
         if isinstance(genre, list) and genre:
             item["genre"] = genre
+        pk = canon.project_key(key)
+        if pk and pk in project_first and project_first[pk] != key:
+            item["same-project"] = project_first[pk]
+        elif pk and pk not in project_first:
+            project_first[pk] = key
         keyed.append(item)
         if doc.get("from-post"):
             keyed[-1]["from-post"] = doc.get("from-post")
         if doc.get("needs-chase"):
             keyed[-1]["needs-chase"] = True
+        if doc.get("origin-key"):
+            keyed[-1]["origin-key"] = doc.get("origin-key")
+        if doc.get("origin-class"):
+            keyed[-1]["origin-class"] = doc.get("origin-class")
     new_docs = [
         d
         for d in keyed
@@ -1818,6 +1871,8 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             "explanation": body or claim,
             "candidate-api": candidate_api,
         }
+        if doc.get("origin-key"):
+            row["origin-key"] = doc.get("origin-key")
         row = try_transplant(shelf, args.run, row)
         row_path = tmpdir / f"exsource-add-{rid}.json"
         write_json(row_path, row)

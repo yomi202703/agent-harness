@@ -87,5 +87,85 @@ class CanonKeyTests(unittest.TestCase):
             self.assertNotEqual(ka, kb, f"{a} and {b} collapsed to {ka}")
 
 
+class WaybackAndProjectKeyTests(unittest.TestCase):
+    """F12: Wayback unwraps to the original; project_key folds a document to its project."""
+
+    def test_f12_wayback_github_keys_as_live(self) -> None:
+        live = "https://github.com/x/y"
+        wrapped = "https://web.archive.org/web/20240101120000/https://github.com/x/y"
+        self.assertEqual(canon.key(live), "gh:x/y")
+        self.assertEqual(canon.key(wrapped), "gh:x/y")
+        self.assertEqual(
+            canon.key("http://web.archive.org/web/20240101120000/https://github.com/x/y"),
+            "gh:x/y",
+        )
+        self.assertEqual(
+            canon.key("https://web.archive.org/web/20240101120000id_/https://github.com/x/y"),
+            "gh:x/y",
+        )
+        self.assertEqual(
+            canon.key("https://web.archive.org/web/20240101120000im_/https://github.com/x/y"),
+            "gh:x/y",
+        )
+        self.assertEqual(
+            canon.key("https://web.archive.org/web/20240101120000/github.com/x/y"),
+            "gh:x/y",
+        )
+        self.assertEqual(
+            canon.key("web.archive.org/web/20240101120000/https://github.com/x/y"),
+            "gh:x/y",
+        )
+
+    def test_f12_wayback_of_wayback_unwraps_until_stable(self) -> None:
+        nested = (
+            "https://web.archive.org/web/20240101120000/"
+            "https://web.archive.org/web/20230101000000id_/"
+            "https://github.com/x/y"
+        )
+        self.assertEqual(canon.key(nested), "gh:x/y")
+
+    def test_f12_wayback_arxiv_html_same_as_live(self) -> None:
+        live = "https://arxiv.org/html/2603.05413v2"
+        wrapped = "https://web.archive.org/web/20240101120000/" + live
+        self.assertEqual(canon.key(live), "arxiv:2603.05413")
+        self.assertEqual(canon.key(wrapped), "arxiv:2603.05413")
+
+    def test_f12_project_key_github(self) -> None:
+        self.assertEqual(canon.project_key("gh:x/y"), "gh:x/y")
+        self.assertEqual(canon.project_key("gh:x/y/README.md"), "gh:x/y")
+        self.assertEqual(
+            canon.project_key("gh:huggingface/speech-to-speech/README.md"),
+            "gh:huggingface/speech-to-speech",
+        )
+        self.assertEqual(
+            canon.project_key("https://github.com/x/y/blob/main/README.md"),
+            "gh:x/y",
+        )
+        self.assertEqual(canon.project_key("https://github.com/x/y"), "gh:x/y")
+
+    def test_f12_project_key_hf_and_arxiv(self) -> None:
+        self.assertEqual(canon.project_key("hf:org/name"), "hf:org/name")
+        self.assertEqual(canon.project_key("hf:org/name/tree/main"), "hf:org/name")
+        self.assertEqual(
+            canon.project_key("https://huggingface.co/org/name/blob/main/README.md"),
+            "hf:org/name",
+        )
+        self.assertEqual(canon.project_key("arxiv:2603.05413v2"), "arxiv:2603.05413")
+        self.assertEqual(canon.project_key("arxiv:2603.05413"), "arxiv:2603.05413")
+        self.assertEqual(
+            canon.project_key("https://arxiv.org/abs/2603.05413v2"),
+            "arxiv:2603.05413",
+        )
+
+    def test_f12_project_key_other_unchanged(self) -> None:
+        self.assertEqual(canon.project_key("x:123"), "x:123")
+        self.assertEqual(canon.project_key("yt:AAAAAAAAAAA"), "yt:AAAAAAAAAAA")
+        self.assertEqual(canon.project_key("example.com/foo"), "example.com/foo")
+        self.assertEqual(
+            canon.project_key("https://example.com/foo"),
+            "example.com/foo",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

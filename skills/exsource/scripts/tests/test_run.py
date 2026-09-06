@@ -944,5 +944,297 @@ class ClassAndWordOnlyAndStopTests(unittest.TestCase):
         self.assertNotIn("\n[planner]\n", qa)
 
 
+class ProjectDedupeAndChaseTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.shelf = Path(self.tmp.name) / "shelf"
+        (self.shelf / "rows").mkdir(parents=True)
+        self.envdir = Path(self.tmp.name) / "env"
+        self.envdir.mkdir()
+        self.env = {
+            "EXSOURCE_FAKE_ENVELOPE": str(self.envdir),
+            "EXSOURCE_PARALLEL": "1",
+        }
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _new_run(self, slug: str) -> tuple[str, Path]:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                slug,
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        return run_id, self.shelf / "runs" / run_id
+
+    def _skip_to_wave1(self, rd: Path, classes: list[str]) -> None:
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        _write(
+            rd / "waves" / "00" / "next.json",
+            {
+                "wave": 1,
+                "classes": classes,
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / f"q-{rd.name}.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, _out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                rd.name,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+
+    def _write_row(self, row_id: str, urls: list[str], **over: Any) -> None:
+        row = {
+            "id": row_id,
+            "source-urls": urls,
+        }
+        row.update(over)
+        (self.shelf / "rows" / f"{row_id}.json").write_text(
+            json.dumps(row, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def test_f13_readme_row_marks_repo_doc_seen_and_vice_versa(self) -> None:
+        self._write_row(
+            "fleet-readme-01",
+            ["https://github.com/x/y/blob/main/README.md"],
+        )
+        index = run.shelf_url_index(self.shelf)
+        repo_doc = _payload_doc(
+            url="https://github.com/x/y",
+            **{"class": "code-github", "title": "repo"},
+        )
+        key, seen = run.doc_key_seen(repo_doc, index)
+        self.assertEqual(key, "gh:x/y")
+        self.assertEqual(seen, "fleet-readme-01")
+
+        for path in (self.shelf / "rows").glob("*.json"):
+            path.unlink()
+        self._write_row("fleet-repo-01", ["https://github.com/x/y"])
+        index = run.shelf_url_index(self.shelf)
+        readme_doc = _payload_doc(
+            url="https://github.com/x/y/blob/main/README.md",
+            **{"class": "code-github", "title": "readme"},
+        )
+        key, seen = run.doc_key_seen(readme_doc, index)
+        self.assertEqual(key, "gh:x/y/README.md")
+        self.assertEqual(seen, "fleet-repo-01")
+
+    def test_f13_wayback_doc_url_of_indexed_row_is_seen(self) -> None:
+        self._write_row("fleet-repo-01", ["https://github.com/x/y"])
+        index = run.shelf_url_index(self.shelf)
+        doc = _payload_doc(
+            url="https://web.archive.org/web/20240101120000/https://github.com/x/y",
+            **{"class": "code-github", "title": "wayback repo"},
+        )
+        key, seen = run.doc_key_seen(doc, index)
+        self.assertEqual(key, "gh:x/y")
+        self.assertEqual(seen, "fleet-repo-01")
+
+    def test_f13_master_is_not_a_matching_field(self) -> None:
+        self._write_row(
+            "fleet-prose-01",
+            ["https://example.com/unrelated"],
+            master={"who": "https://github.com/x/y", "shipped": "https://github.com/x/y"},
+        )
+        index = run.shelf_url_index(self.shelf)
+        doc = _payload_doc(url="https://github.com/x/y", **{"class": "code-github"})
+        _key, seen = run.doc_key_seen(doc, index)
+        self.assertNotEqual(seen, "fleet-prose-01")
+        self.assertIsNone(seen)
+
+    def test_f13_same_project_wave_keeps_both_and_marks_later(self) -> None:
+        run_id, rd = self._new_run("f13same")
+        self._skip_to_wave1(rd, ["code-github"])
+        _write_env(
+            self.envdir,
+            "code-github",
+            [
+                _payload_doc(
+                    url="https://github.com/x/y",
+                    **{"class": "code-github", "title": "repo root", "grade": "B"},
+                ),
+                _payload_doc(
+                    url="https://github.com/x/y/blob/main/README.md",
+                    **{"class": "code-github", "title": "readme", "grade": "B"},
+                ),
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = new["docs"]
+        self.assertEqual(len(docs), 2, docs)
+        keys = {d["key"] for d in docs}
+        self.assertEqual(keys, {"gh:x/y", "gh:x/y/README.md"})
+        marked = [d for d in docs if d.get("same-project")]
+        unmarked = [d for d in docs if not d.get("same-project")]
+        self.assertEqual(len(marked), 1, docs)
+        self.assertEqual(len(unmarked), 1, docs)
+        self.assertEqual(marked[0]["same-project"], unmarked[0]["key"])
+
+    def test_f19_reddit_chase_keeps_origin_and_adopt_writes_origin_key(self) -> None:
+        run_id, rd = self._new_run("f19reddit")
+        self._skip_to_wave1(rd, ["community-reddit"])
+        dest = "https://github.com/ex/repo"
+        pointer = "https://www.reddit.com/r/x/comments/abc/t/"
+        _write_env(
+            self.envdir,
+            "community-reddit",
+            [
+                _payload_doc(
+                    url=pointer,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "reddit pointer",
+                        "grade": "C",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "community-reddit-chase",
+            [
+                _payload_doc(
+                    url=dest,
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "chased repo",
+                        "grade": "B",
+                        "master": {"who": "who", "shipped": ""},
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        chase_out = rd / "waves" / "01" / "dispatch" / "community-reddit-chase.json"
+        self.assertTrue(chase_out.is_file(), "reddit chase was not dispatched")
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = [d for d in new["docs"] if d.get("source") == "community-reddit"]
+        self.assertEqual(len(docs), 1, new)
+        doc = docs[0]
+        self.assertEqual(doc["class"], "code-github")
+        self.assertEqual(doc["origin-class"], "community-reddit")
+        self.assertEqual(doc["origin-key"], run.canon.key(pointer))
+        self.assertTrue(str(doc["origin-key"]).startswith("reddit.com/"))
+        order = Path(self.tmp.name) / "order.json"
+        _write(order, [doc["key"]])
+        code, _out, err = _run(
+            [
+                "rank",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "01",
+                "--order",
+                str(order),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        code, _out, err = _run(
+            ["adopt", "--shelf", str(self.shelf), "--run", run_id, "--wave", "01"],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        rows = list((self.shelf / "rows").glob("*.json"))
+        self.assertEqual(len(rows), 1, rows)
+        row = json.loads(rows[0].read_text(encoding="utf-8"))
+        self.assertEqual(row["origin-key"], doc["origin-key"])
+        import shelf as shelf_mod
+
+        self.assertEqual(shelf_mod.schema_errors(row), [])
+        extra = shelf_mod.extra_lint_errors(row, rows[0], self.shelf)
+        self.assertEqual(extra, [], extra)
+
+    def test_f19_source_without_chase_is_not_chased(self) -> None:
+        run_id, rd = self._new_run("f19nochase")
+        self._skip_to_wave1(rd, ["literature"])
+        dest = "https://github.com/ex/unrelated"
+        _write_env(
+            self.envdir,
+            "literature",
+            [
+                _payload_doc(
+                    url="https://arxiv.org/abs/2301.12345",
+                    **{
+                        "class": "literature",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "paper pointer",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        self.assertFalse((disp / "literature-chase.json").is_file())
+        partners = list(disp.glob("*-chase.json"))
+        self.assertEqual(partners, [], partners)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc["source"], "literature")
+        self.assertNotIn("origin-key", doc)
+        self.assertNotIn("origin-class", doc)
+        self.assertEqual(doc["url"], "https://arxiv.org/abs/2301.12345")
+
+
 if __name__ == "__main__":
     unittest.main()

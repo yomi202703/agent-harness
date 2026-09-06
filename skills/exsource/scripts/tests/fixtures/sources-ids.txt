@@ -7,6 +7,7 @@ chinese-xiaohongshu stub null false
 chinese-zhihu active web false
 code-github active shell false
 community-reddit active web false
+community-reddit-chase partner web false
 community-x active x true
 community-x-chase partner web false
 forums stub null false
@@ -15,6 +16,7 @@ itch-io active web false
 literature active web false
 shelf active local false
 video-bilibili active shell false
+video-bilibili-chase partner web false
 video-youtube active shell false
 web-general active web false
 wikis stub null false

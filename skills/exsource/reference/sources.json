@@ -48,6 +48,7 @@
     "raise": "fetch-raises-to-B",
     "wayback": "first",
     "chase-partner": false,
+    "chase": "community-reddit-chase",
     "do-not-invent": "Do not start at live www 403",
     "failure-modes": [
       "starting at live www 403 then Wayback only after failure",
@@ -86,6 +87,7 @@
     "raise": "fetch-does-not-raise",
     "wayback": "global",
     "chase-partner": true,
+    "chase": "community-x-chase",
     "do-not-invent": "Do not name x_keyword_search in --tools; do not web_fetch or shell on this bind",
     "failure-modes": [
       "naming x_keyword_search in --tools (voids the allow-list)",
@@ -205,6 +207,7 @@
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
+    "chase": "video-bilibili-chase",
     "do-not-invent": "Do not curl bare (no Referer → 412); keywords answered with code -412 (banned, either language) go to rejected, never Wayback",
     "failure-modes": [
       "bare curl without Referer returns HTTP 412 (work/g0-video-bilibili-account.json, work/c5-video-bilibili-account.json, work/f1-video-bilibili-account.json)",
@@ -594,6 +597,80 @@
     "send-shape": {
       "variant": "fixed",
       "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search X again",
+      "langs": [],
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": null,
+      "reason": null
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "community-reddit-chase",
+    "status": "partner",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "Consumes only destination URLs from community-reddit needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search reddit",
+    "ceiling": null,
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not re-search reddit; do not invent a destination that was not in the post",
+    "failure-modes": [
+      "re-searching reddit on the chase bind",
+      "inventing a destination that was not in the post",
+      "SIGTERM at ~990s (wave 01 exit -15, empty hole); do not rewrite chase failure as empty docs on community-reddit"
+    ],
+    "send-shape": {
+      "variant": "fixed",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search reddit again",
+      "langs": [],
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": null,
+      "reason": null
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "video-bilibili-chase",
+    "status": "partner",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "Consumes only destination URLs from video-bilibili needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search bilibili",
+    "ceiling": null,
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not re-search bilibili; do not invent a destination that was not in the post",
+    "failure-modes": [
+      "re-searching bilibili on the chase bind",
+      "inventing a destination that was not in the post",
+      "SIGTERM at ~990s (wave 01 exit -15, empty hole); do not rewrite chase failure as empty docs on video-bilibili"
+    ],
+    "send-shape": {
+      "variant": "fixed",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search bilibili again",
       "langs": [],
       "bind": null,
       "cwd": null,

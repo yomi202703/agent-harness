@@ -155,6 +155,16 @@ class SchemaAndLint(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("under ~/harness", err)
 
+    def test_f19_lint_accepts_origin_key(self) -> None:
+        row = _knowledge_row(**{"origin-key": "x:123"})
+        self._write_row(row)
+        code, out, err = _run(["lint", "--shelf", str(self.shelf)])
+        self.assertEqual(code, 0, err)
+        self.assertEqual(err, "")
+        self.assertIn("LINT-OK rows=1", out)
+        msgs = shelf.schema_errors(row)
+        self.assertEqual(msgs, [])
+
     def test_lint_accepts_transplant_outside(self) -> None:
         row = _knowledge_row(
             id="fleet-ex-01",

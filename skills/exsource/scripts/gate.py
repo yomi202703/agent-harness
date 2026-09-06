@@ -181,7 +181,12 @@ def docs_ab(docs: Any, source_id: str) -> int:
         if not isinstance(doc, dict):
             continue
         klass = doc.get("class") or doc.get("source")
-        if klass != source_id and doc.get("source") != source_id:
+        origin = doc.get("origin-class")
+        if (
+            klass != source_id
+            and doc.get("source") != source_id
+            and origin != source_id
+        ):
             continue
         if doc.get("grade") in AB:
             n += 1

@@ -478,6 +478,72 @@ class RowsExplainedUnadoptedWaveTests(unittest.TestCase):
             tmp.cleanup()
 
 
+class OriginClassCoverageTests(unittest.TestCase):
+    """F19: class_coverage counts a chased doc for origin-class as well as class."""
+
+    def test_f19_docs_ab_counts_origin_class(self) -> None:
+        doc = {
+            "class": "code-github",
+            "source": "web-general",
+            "origin-class": "community-x",
+            "grade": "A",
+        }
+        self.assertEqual(gate.docs_ab([doc], "community-x"), 1)
+        self.assertEqual(gate.docs_ab([doc], "code-github"), 1)
+        self.assertEqual(gate.docs_ab([doc], "web-general"), 1)
+        self.assertEqual(gate.docs_ab([doc], "community-reddit"), 0)
+
+    def test_f19_class_coverage_counts_chased_origin(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            run_id = "r-test-dry"
+            shelf = build_pass(Path(tmp.name), run_id=run_id)
+            rd = shelf / "runs" / run_id
+            skips_path = rd / "skips.json"
+            skips = json.loads(skips_path.read_text(encoding="utf-8"))
+            skips = [s for s in skips if s["class"] != "community-x"]
+            skips_path.write_text(json.dumps(skips) + "\n", encoding="utf-8")
+            _write(
+                rd / "waves" / "00" / "dispatch" / "community-x.json",
+                {
+                    "source": "community-x",
+                    "ok": False,
+                    "hole": "timeout 1s",
+                    "payload": {
+                        "source": "community-x",
+                        "docs": [
+                            {
+                                "url": "https://x.com/a/status/1",
+                                "class": "community-x",
+                                "source": "community-x",
+                                "grade": "C",
+                            }
+                        ],
+                    },
+                },
+            )
+            new_path = rd / "waves" / "00" / "new.json"
+            data = json.loads(new_path.read_text(encoding="utf-8"))
+            data["docs"].append(
+                {
+                    "key": "gh:x/y",
+                    "class": "code-github",
+                    "source": "code-github",
+                    "origin-class": "community-x",
+                    "origin-key": "x:1",
+                    "grade": "A",
+                }
+            )
+            new_path.write_text(json.dumps(data) + "\n", encoding="utf-8")
+            code, out, err = _run(
+                ["check", "class_coverage", "--shelf", str(shelf), "--run", run_id]
+            )
+            self.assertEqual(code, 0, out + err)
+            self.assertTrue(out.startswith("PASS class_coverage"), out)
+        finally:
+            tmp.cleanup()
+
+
 class RowsExplainedWordOnlyTests(unittest.TestCase):
     """F15: a word-only seen-in-shelf doc needs no full explain section."""
 
