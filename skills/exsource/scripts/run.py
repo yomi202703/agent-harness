@@ -19,6 +19,7 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 SOURCES_PATH = ROOT / "reference" / "sources.json"
 EXPLAIN_TMPL = ROOT / "templates" / "explain.md"
+STUDY_TMPL = ROOT / "templates" / "study.md"
 QA_TMPL = ROOT / "templates" / "qa.md"
 BRIEF_PY = SCRIPTS / "brief.py"
 DISPATCH_PY = SCRIPTS / "dispatch.py"
@@ -685,6 +686,133 @@ def write_explain(
         .replace("{{skips}}", skips)
     )
     wp.joinpath("explain.md").write_text(tildify_text(text), encoding="utf-8")
+
+
+def dispatched_source_ids(wp: Path) -> list[str]:
+    d = wp / "dispatch"
+    if not d.is_dir():
+        return []
+    known = {r["id"] for r in load_sources()}
+    ids: list[str] = []
+    for path in sorted(d.glob("*.json")):
+        name = path.name
+        if name.endswith(".queries.json") or name.endswith(".pointers.json"):
+            continue
+        if not name.endswith(".json"):
+            continue
+        stem = name[:-5]
+        if stem in known:
+            ids.append(stem)
+    return ids
+
+
+def study_project_id(doc: dict[str, Any]) -> str:
+    named = doc.get("same-project")
+    if isinstance(named, str) and named.strip():
+        return canon.project_key(named)
+    return canon.project_key(str(doc.get("key") or ""))
+
+
+def cluster_study_projects(
+    docs: list[dict[str, Any]],
+) -> list[tuple[str, list[dict[str, Any]]]]:
+    ranked = sorted(
+        docs,
+        key=lambda d: (d.get("rank") is None, d.get("rank") or 0, d.get("key") or ""),
+    )
+    groups: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
+    for doc in ranked:
+        pid = study_project_id(doc) or str(doc.get("key") or "")
+        if pid not in groups:
+            groups[pid] = []
+            order.append(pid)
+        groups[pid].append(doc)
+    return [(pid, groups[pid]) for pid in order]
+
+
+def sns_study_docs(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    ranked = sorted(
+        docs,
+        key=lambda d: (d.get("rank") is None, d.get("rank") or 0, d.get("key") or ""),
+    )
+    out: list[dict[str, Any]] = []
+    for doc in ranked:
+        for field in ("class", "origin-class"):
+            val = doc.get(field)
+            if isinstance(val, str) and val.startswith("community-"):
+                out.append(doc)
+                break
+    return out
+
+
+def _study_grades(members: list[dict[str, Any]]) -> str:
+    seen: set[str] = set()
+    grades: list[str] = []
+    for doc in members:
+        g = str(doc.get("grade") or "C")
+        if g not in seen:
+            seen.add(g)
+            grades.append(g)
+    grades.sort(key=lambda g: GRADE_RANK.get(g, 9))
+    return ",".join(grades)
+
+
+def write_study(
+    rd: Path,
+    wp: Path,
+    wave_n: int,
+    docs: list[dict[str, Any]],
+    restudy: bool = False,
+) -> None:
+    """Skeleton study.<lang>.md from templates/study.md. Planner fills placeholders."""
+    if not docs:
+        return
+    qobj = load_json_optional(rd / "question.json", {})
+    question = ""
+    if isinstance(qobj, dict) and isinstance(qobj.get("question"), str):
+        question = qobj["question"]
+    lang = shelf_mod.detect_lang(question)
+    path = wp / f"study.{lang}.md"
+    if path.is_file() and not restudy:
+        print(f"STUDY-EXISTS {path}", file=sys.stderr)
+        return
+    tmpl = STUDY_TMPL.read_text(encoding="utf-8")
+    start = tmpl.find("## 節 1:")
+    sns_at = tmpl.find("## SNS")
+    if start < 0 or sns_at < 0 or sns_at <= start:
+        head, section, tail = tmpl, "", ""
+    else:
+        head = tmpl[:start]
+        section = tmpl[start:sns_at]
+        tail = tmpl[sns_at:]
+    clusters = cluster_study_projects(docs)
+    blocks: list[str] = []
+    for k, (pid, members) in enumerate(clusters, 1):
+        keys = ", ".join(str(d.get("key") or "") for d in members)
+        block = section
+        block = block.replace("## 節 1:", f"## 節 {k}:", 1)
+        block = block.replace("{{project}}", pid)
+        block = block.replace("{{count}}", str(len(members)))
+        block = block.replace("{{grades}}", _study_grades(members))
+        block = block.replace("{{keys}}", keys)
+        blocks.append(block.rstrip())
+    body = ("\n\n".join(blocks) + "\n\n") if blocks else ""
+    sns_lines = [
+        f"- {d.get('key') or ''} ({d.get('class') or ''}, grade {d.get('grade') or 'C'}): {{{{disposition}}}}"
+        for d in sns_study_docs(docs)
+    ]
+    sns_block = "\n".join(sns_lines)
+    sources = csv_join(dispatched_source_ids(wp))
+    text = (
+        head.replace("{{wave}}", wave_name(wave_n))
+        .replace("{{n}}", str(len(docs)))
+        .replace("{{question}}", question)
+        .replace("{{sources}}", sources)
+        + body
+        + tail.replace("{{sns_items}}", sns_block)
+    )
+    path.write_text(tildify_text(text), encoding="utf-8")
 
 
 def parse_explain(text: str) -> list[dict[str, Any]]:
@@ -1379,6 +1507,13 @@ def cmd_rank(args: argparse.Namespace) -> int:
     lang = getattr(args, "owner_lang", None)
     if lang:
         write_owner_sheet(wp, wave_n, ranked_docs, lang)
+    write_study(
+        rd,
+        wp,
+        wave_n,
+        ranked_docs,
+        restudy=bool(getattr(args, "restudy", False)),
+    )
     return 0
 
 
@@ -1433,6 +1568,9 @@ def cmd_qa(args: argparse.Namespace) -> int:
     rd = run_dir(shelf, args.run)
     wave_n = args.wave
     wp = wave_path(rd, wave_n)
+    question_tag = (getattr(args, "question", None) or "").strip()
+    if question_tag and args.said is None:
+        return die(2, "QUESTION-NEEDS-SAID")
     tags: list[str] = []
     if args.drop:
         if not (args.reason and str(args.reason).strip()):
@@ -1614,6 +1752,8 @@ def cmd_qa(args: argparse.Namespace) -> int:
         zero = consecutive_zero(rd, wave_n)
         write_stop(rd, wave_n, by, args.reason, zero)
         tags.append(f"[stop by {by}]")
+    if question_tag:
+        tags.append(f"[{question_tag}]")
     if not tags:
         return die(2, "QA-EMPTY")
     append_qa(wp / "qa.md", wave_n, args.said, tags)
@@ -1975,6 +2115,7 @@ def _build_parser() -> argparse.ArgumentParser:
     r_p.add_argument("--wave", type=parse_wave, required=True)
     r_p.add_argument("--order", required=True)
     r_p.add_argument("--owner-lang", default=None)
+    r_p.add_argument("--restudy", action="store_true")
 
     qa_p = sub.add_parser("qa")
     qa_p.add_argument("--shelf", required=True)
@@ -1984,6 +2125,7 @@ def _build_parser() -> argparse.ArgumentParser:
     qa_p.add_argument("--drop-word-only", dest="drop_word_only", action="store_true")
     qa_p.add_argument("--reason", default=None)
     qa_p.add_argument("--said", default=None)
+    qa_p.add_argument("--question", default=None)
     qa_p.add_argument("--narrow", default=None)
     qa_p.add_argument("--focus", default=None)
     qa_p.add_argument("--site", default=None)

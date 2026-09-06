@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -12,7 +13,11 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = Path(__file__).resolve().parent
 SOURCES_PATH = ROOT / "reference" / "sources.json"
+if str(SCRIPTS) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS))
+import shelf as shelf_mod  # noqa: E402
 PASS = "PASS"
 BLOCK = "BLOCK"
 REQUIRES_DECISION = "REQUIRES_DECISION"
@@ -32,6 +37,10 @@ PROBE_TTL_DAYS = 7
 # there for a person, so the row's evidence is not gone. Reported as
 # REQUIRES_DECISION, never BLOCK.
 BOT_BLOCKED_CODES = {401, 403, 405, 406, 407, 409, 418, 421, 422, 423, 425, 429}
+STUDY_MAX_QUESTIONS = 4
+STUDY_Q = re.compile(r"^Q[1-9]:\s*(.*)$")
+STUDY_PLACEHOLDER = re.compile(r"^\{\{[A-Za-z0-9_]+\}\}$")
+STUDY_SECTION = re.compile(r"^## 節")
 CHECK_NAMES = (
     "class_coverage",
     "skip_log_complete",
@@ -44,6 +53,7 @@ CHECK_NAMES = (
     "ranking_consistent",
     "stop_recorded",
     "rows_explained",
+    "study_present",
 )
 
 
@@ -660,6 +670,77 @@ def check_rows_explained(shelf: Path, run_id: str) -> tuple[str, str]:
     return PASS, f"rows {len(rows)}"
 
 
+def _run_lang(rd: Path) -> str:
+    qobj = load_json_optional(rd / "question.json", {})
+    text = ""
+    if isinstance(qobj, dict) and isinstance(qobj.get("question"), str):
+        text = qobj["question"]
+    return shelf_mod.detect_lang(text)
+
+
+def _wave_has_new_docs(wave: Path) -> bool:
+    path = wave / "new.json"
+    if not path.is_file():
+        return False
+    try:
+        new = load_json(path)
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(new, dict):
+        return False
+    docs = new.get("docs")
+    return isinstance(docs, list) and len(docs) > 0
+
+
+def _study_filled_questions(text: str) -> int:
+    in_q = False
+    n = 0
+    for line in text.splitlines():
+        if line.startswith("## 質問"):
+            in_q = True
+            continue
+        if in_q and line.startswith("## "):
+            break
+        if not in_q:
+            continue
+        m = STUDY_Q.match(line)
+        if not m:
+            continue
+        rest = m.group(1).strip()
+        if not rest or STUDY_PLACEHOLDER.match(rest):
+            continue
+        n += 1
+    return n
+
+
+def check_study_present(shelf: Path, run_id: str) -> tuple[str, str]:
+    rd = run_dir(shelf, run_id)
+    lang = _run_lang(rd)
+    bad: list[str] = []
+    checked = 0
+    for wave in wave_dirs(rd):
+        if not _wave_has_new_docs(wave):
+            continue
+        checked += 1
+        path = wave / f"study.{lang}.md"
+        if not path.is_file():
+            bad.append(f"{wave.name} missing")
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            bad.append(f"{wave.name} missing")
+            continue
+        if not any(STUDY_SECTION.match(line) for line in text.splitlines()):
+            bad.append(f"{wave.name} no project section")
+        n = _study_filled_questions(text)
+        if not (1 <= n <= STUDY_MAX_QUESTIONS):
+            bad.append(f"{wave.name} questions {n}")
+    if bad:
+        return BLOCK, ", ".join(bad)
+    return PASS, f"waves {checked}"
+
+
 CHECKS = {
     "class_coverage": check_class_coverage,
     "skip_log_complete": check_skip_log_complete,
@@ -672,6 +753,7 @@ CHECKS = {
     "ranking_consistent": check_ranking_consistent,
     "stop_recorded": check_stop_recorded,
     "rows_explained": check_rows_explained,
+    "study_present": check_study_present,
 }
 
 
