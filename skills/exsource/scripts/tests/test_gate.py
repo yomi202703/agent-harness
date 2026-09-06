@@ -298,6 +298,14 @@ class BlockFixtureTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertTrue(out.startswith("BLOCK stop_recorded"), out)
 
+    def test_f18_stop_recorded_accepts_planner(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "stop.json"
+        path.write_text(json.dumps({"by": "planner"}) + "\n", encoding="utf-8")
+        code, out = self._check("stop_recorded")
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS stop_recorded"), out)
+        self.assertIn("planner", out)
+
     def test_rows_explained_empty(self) -> None:
         row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
         row = json.loads(row_path.read_text(encoding="utf-8"))
@@ -464,6 +472,47 @@ class RowsExplainedUnadoptedWaveTests(unittest.TestCase):
                 e.pop("row", None)
             ranking.write_text(json.dumps(rk) + "\n", encoding="utf-8")
             code, out, err = _run(["check", "rows_explained", "--shelf", str(shelf), "--run", run_id])
+            self.assertEqual(code, 0, out + err)
+            self.assertNotIn("no-section", out)
+        finally:
+            tmp.cleanup()
+
+
+class RowsExplainedWordOnlyTests(unittest.TestCase):
+    """F15: a word-only seen-in-shelf doc needs no full explain section."""
+
+    def test_word_only_document_needs_no_section(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            run_id = "r-live"
+            shelf = build_pass(Path(tmp.name), run_id="r-test-dry")
+            rd_old = shelf / "runs" / "r-test-dry"
+            rd_new = shelf / "runs" / run_id
+            shutil.move(str(rd_old), str(rd_new))
+            row_path = shelf / "rows" / "r-test-dry-shelf-001.json"
+            row = json.loads(row_path.read_text(encoding="utf-8"))
+            row["id"] = "existing-01"
+            row["run"] = "import"
+            row["explanation"] = "original"
+            new_path = shelf / "rows" / "existing-01.json"
+            row_path.rename(new_path)
+            new_path.write_text(json.dumps(row, indent=2) + "\n", encoding="utf-8")
+            live_row = _knowledge_row(run_id, explanation="live adopt")
+            _write(shelf / "rows" / f"{live_row['id']}.json", live_row)
+            new_json = rd_new / "waves" / "00" / "new.json"
+            data = json.loads(new_json.read_text(encoding="utf-8"))
+            data["docs"][0]["seen-in-shelf"] = "existing-01"
+            data["docs"][0]["seen-in-shelf-word-only"] = True
+            new_json.write_text(json.dumps(data) + "\n", encoding="utf-8")
+            ranking = rd_new / "ranking.json"
+            rk = json.loads(ranking.read_text(encoding="utf-8"))
+            for e in rk["entries"]:
+                e["status"] = "adopted"
+                e["row"] = "existing-01"
+            ranking.write_text(json.dumps(rk) + "\n", encoding="utf-8")
+            code, out, err = _run(
+                ["check", "rows_explained", "--shelf", str(shelf), "--run", run_id]
+            )
             self.assertEqual(code, 0, out + err)
             self.assertNotIn("no-section", out)
         finally:

@@ -470,7 +470,7 @@ def cmd_search(
     docs: list[dict[str, Any]] = []
 
     def _doc(
-        row: dict[str, Any], why: str
+        row: dict[str, Any], why: str, match: str
     ) -> dict[str, Any]:
         urls = row.get("source-urls") or []
         return {
@@ -485,8 +485,13 @@ def cmd_search(
             "needs-chase": False,
             "lang": detect_lang(row.get("claim") or ""),
             "api": None,
+            "match": match,
+            "genre": list(row.get("genre") or []),
         }
 
+    # Word-only padding is a problem only when the wave has no genre
+    # precedent: if any genre hit exists, every emitted doc is "genre".
+    match_for_word = "genre" if genre_hits else "word-only"
     for _score, _rid, row, matched_tokens, matched_genres in genre_hits:
         if matched_tokens:
             why = (
@@ -495,9 +500,11 @@ def cmd_search(
             )
         else:
             why = f"genre: {csv_join(matched_genres)}"
-        docs.append(_doc(row, why))
+        docs.append(_doc(row, why, "genre"))
     for _score, _rid, row, matched_tokens in word_hits:
-        docs.append(_doc(row, f"hits: {csv_join(matched_tokens)}"))
+        docs.append(
+            _doc(row, f"hits: {csv_join(matched_tokens)}", match_for_word)
+        )
 
     payload = {
         "source": "shelf",

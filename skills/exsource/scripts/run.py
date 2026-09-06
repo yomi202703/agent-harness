@@ -112,6 +112,34 @@ def active_ids() -> list[str]:
     return [r["id"] for r in active_rows()]
 
 
+def class_ids_active_or_partner(
+    sources: list[dict[str, Any]] | None = None,
+) -> set[str]:
+    rows = sources if sources is not None else load_sources()
+    return {
+        r["id"]
+        for r in rows
+        if r.get("status") in ("active", "partner") and isinstance(r.get("id"), str)
+    }
+
+
+def resolve_class(
+    doc: dict[str, Any], sid: str, allowed: set[str]
+) -> tuple[str, str | None]:
+    """Keep payload class only when it is an active or partner source id.
+
+    Otherwise class is the dispatching source id and the worker's word is
+    returned as worker-class (None when it does not differ).
+    """
+    raw = doc.get("class")
+    if isinstance(raw, str) and raw in allowed:
+        klass = raw
+    else:
+        klass = sid
+    worker = raw if isinstance(raw, str) and raw and raw != klass else None
+    return klass, worker
+
+
 def stub_rows() -> list[dict[str, Any]]:
     return [r for r in load_sources() if r.get("status") == "stub"]
 
@@ -576,6 +604,25 @@ def format_doc_section(doc: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def matched_tokens_from_why(why: str) -> str:
+    text = (why or "").strip()
+    if text.startswith("hits:"):
+        return text[len("hits:") :].strip()
+    return text
+
+
+def format_word_only_line(doc: dict[str, Any]) -> str:
+    key = doc.get("key") or ""
+    rid = doc.get("seen-in-shelf") or ""
+    genre = doc.get("genre") or []
+    if isinstance(genre, list):
+        genre_s = ", ".join(str(g) for g in genre if g)
+    else:
+        genre_s = str(genre)
+    tokens = matched_tokens_from_why(str(doc.get("why") or ""))
+    return f"- {key} id={rid} genre={genre_s} tokens={tokens}\n"
+
+
 def write_explain(
     wp: Path,
     wave_n: int,
@@ -587,11 +634,17 @@ def write_explain(
         docs,
         key=lambda d: (d.get("rank") is None, d.get("rank") or 0, d.get("key") or ""),
     )
-    body = "".join(format_doc_section(d) for d in ordered)
+    full = [d for d in ordered if not d.get("seen-in-shelf-word-only")]
+    word_only = [d for d in ordered if d.get("seen-in-shelf-word-only")]
+    body = "".join(format_doc_section(d) for d in full)
+    if word_only:
+        body += "## word-only, no precedent\n"
+        body += "".join(format_word_only_line(d) for d in word_only)
+        body += "\n"
     tmpl = EXPLAIN_TMPL.read_text(encoding="utf-8")
     text = (
         tmpl.replace("{{wave}}", wave_name(wave_n))
-        .replace("{{n}}", str(len(docs)))
+        .replace("{{n}}", str(len(full)))
         .replace("{{docs}}", body)
         .replace("{{moved}}", moved)
         .replace("{{skips}}", skips)
@@ -688,7 +741,9 @@ def append_qa(path: Path, wave_n: int, said: str | None, tags: list[str]) -> Non
         tmpl = QA_TMPL.read_text(encoding="utf-8")
         text = tmpl.replace("{{wave}}", wave_name(wave_n)).replace("{{items}}", "")
         path.write_text(tildify_text(text), encoding="utf-8")
+    label = "[owner]" if said is not None else "[planner]"
     block_lines = [said if said is not None else "", ""]
+    block_lines.append(label)
     block_lines.extend(tags)
     block_lines.append("")
     with path.open("a", encoding="utf-8") as fh:
@@ -1105,28 +1160,36 @@ def cmd_wave(args: argparse.Namespace) -> int:
     seen_keys: set[str] = set()
     prior = prior_keys(rd, wave_n)
     prior_fps = prior_url_fingerprints(rd, wave_n)
+    allowed_classes = class_ids_active_or_partner(sources)
     for sid, doc in candidates:
         key, seen = doc_key_seen(doc, index)
         if not key or key in seen_keys:
             continue
         seen_keys.add(key)
         api = doc.get("api") if sid == "api-probe" else None
-        keyed.append(
-            {
-                "key": key,
-                "url": doc.get("url"),
-                "title": doc.get("title") or "",
-                "class": doc.get("class") or sid,
-                "grade": doc.get("grade") or "C",
-                "master": doc.get("master"),
-                "why": doc.get("why") or "",
-                "terminal-url": doc.get("terminal-url"),
-                "source": sid,
-                "rank": None,
-                "seen-in-shelf": seen,
-                "candidate-api": api if isinstance(api, str) and api else None,
-            }
-        )
+        klass, worker_class = resolve_class(doc, sid, allowed_classes)
+        item: dict[str, Any] = {
+            "key": key,
+            "url": doc.get("url"),
+            "title": doc.get("title") or "",
+            "class": klass,
+            "grade": doc.get("grade") or "C",
+            "master": doc.get("master"),
+            "why": doc.get("why") or "",
+            "terminal-url": doc.get("terminal-url"),
+            "source": sid,
+            "rank": None,
+            "seen-in-shelf": seen,
+            "candidate-api": api if isinstance(api, str) and api else None,
+        }
+        if worker_class:
+            item["worker-class"] = worker_class
+        if doc.get("match") == "word-only":
+            item["seen-in-shelf-word-only"] = True
+        genre = doc.get("genre")
+        if isinstance(genre, list) and genre:
+            item["genre"] = genre
+        keyed.append(item)
         if doc.get("from-post"):
             keyed[-1]["from-post"] = doc.get("from-post")
         if doc.get("needs-chase"):
@@ -1357,6 +1420,44 @@ def cmd_qa(args: argparse.Namespace) -> int:
         )
         write_json(rd / "rejects.json", rejects)
         tags.append(f"[drop {args.drop}: {args.reason}]")
+    if args.drop_word_only:
+        new_obj = load_json_optional(wp / "new.json", {})
+        docs = new_obj.get("docs") if isinstance(new_obj, dict) else []
+        word_only = [
+            d
+            for d in docs
+            if isinstance(d, dict) and d.get("seen-in-shelf-word-only")
+        ]
+        if not word_only:
+            return die(2, "NO-WORD-ONLY")
+        rejects = load_json_optional(rd / "rejects.json", [])
+        if not isinstance(rejects, list):
+            rejects = []
+        ranking = load_json_optional(rd / "ranking.json", {"entries": []})
+        entries = list(ranking.get("entries") or [])
+        by_key = {e.get("key"): e for e in entries if isinstance(e, dict)}
+        for doc in word_only:
+            key = doc.get("key")
+            found = by_key.get(key)
+            if found is None:
+                return die(2, "NOT-LIVE")
+            found["status"] = "rejected"
+            found["prev-rank"] = found.get("rank")
+            rejects.append(
+                {
+                    "key": key,
+                    "url": doc.get("url"),
+                    "wave": wave_n,
+                    "reason": "word-only, no precedent",
+                    "said": args.said,
+                }
+            )
+        entries = rebuild_ranking(entries, {})
+        ranking["entries"] = entries
+        ranking["updated"] = iso_now()
+        write_json(rd / "ranking.json", ranking)
+        write_json(rd / "rejects.json", rejects)
+        tags.append(f"[drop-word-only {len(word_only)}]")
     if args.narrow is not None:
         if wave_n == 0:
             return die(2, "NARROW-AT-WAVE-0")
@@ -1456,9 +1557,10 @@ def cmd_qa(args: argparse.Namespace) -> int:
     if args.stop:
         if not (args.reason and str(args.reason).strip()):
             return die(2, "REASON-REQUIRED")
+        by = args.by if args.by in ("owner", "planner") else "owner"
         zero = consecutive_zero(rd, wave_n)
-        write_stop(rd, wave_n, "owner", args.reason, zero)
-        tags.append("[stop]")
+        write_stop(rd, wave_n, by, args.reason, zero)
+        tags.append(f"[stop by {by}]")
     if not tags:
         return die(2, "QA-EMPTY")
     append_qa(wp / "qa.md", wave_n, args.said, tags)
@@ -1657,6 +1759,8 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             continue
         if entry.get("status") in ("rejected", "adopted"):
             continue
+        if doc.get("seen-in-shelf-word-only"):
+            continue
         if doc.get("grade") not in AB:
             continue
         sec = by_rank.get(doc.get("rank"))
@@ -1822,6 +1926,7 @@ def _build_parser() -> argparse.ArgumentParser:
     qa_p.add_argument("--run", required=True)
     qa_p.add_argument("--wave", type=parse_wave, required=True)
     qa_p.add_argument("--drop", default=None)
+    qa_p.add_argument("--drop-word-only", dest="drop_word_only", action="store_true")
     qa_p.add_argument("--reason", default=None)
     qa_p.add_argument("--said", default=None)
     qa_p.add_argument("--narrow", default=None)
@@ -1834,6 +1939,7 @@ def _build_parser() -> argparse.ArgumentParser:
     qa_p.add_argument("--note", action="store_true")
     qa_p.add_argument("--batch-explain", action="store_true")
     qa_p.add_argument("--stop", action="store_true")
+    qa_p.add_argument("--by", choices=("owner", "planner"), default="owner")
 
     a_p = sub.add_parser("adopt")
     a_p.add_argument("--shelf", required=True)

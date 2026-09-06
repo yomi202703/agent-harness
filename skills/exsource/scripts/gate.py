@@ -579,7 +579,7 @@ def check_stop_recorded(shelf: Path, run_id: str) -> tuple[str, str]:
         data = load_json(path)
     except (OSError, json.JSONDecodeError) as exc:
         return BLOCK, f"not json {exc}"
-    if not isinstance(data, dict) or data.get("by") not in ("owner", "skill"):
+    if not isinstance(data, dict) or data.get("by") not in ("owner", "planner", "skill"):
         return BLOCK, f"by {data.get('by') if isinstance(data, dict) else None}"
     return PASS, f"by {data['by']}"
 
@@ -627,6 +627,8 @@ def check_rows_explained(shelf: Path, run_id: str) -> tuple[str, str]:
             continue
         for doc in docs:
             if not isinstance(doc, dict):
+                continue
+            if doc.get("seen-in-shelf-word-only"):
                 continue
             if doc.get("grade") not in AB:
                 continue
