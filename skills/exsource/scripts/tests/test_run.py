@@ -17,6 +17,7 @@ import sys
 sys.path.insert(0, str(SCRIPTS))
 
 import run  # noqa: E402
+import gate  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 DRY = FIXTURES / "dry"
@@ -458,6 +459,489 @@ class DryRunTests(unittest.TestCase):
             run.tildify({"a": [f"--cwd", f"{home}/s"], "b": {"c": f"{home}"}, "n": 1}),
             {"a": ["--cwd", "~/s"], "b": {"c": "~"}, "n": 1},
         )
+
+
+def _envelope(source: str, docs: list[dict[str, Any]], skip_reason: Any = None) -> dict[str, Any]:
+    payload = {
+        "source": source,
+        "question": QUESTION,
+        "sent": [],
+        "docs": docs,
+        "rejected": [],
+        "skip-reason": skip_reason,
+        "tools_count": 9,
+        "tools_list": ["web_search"],
+    }
+    return {
+        "stopReason": "end_turn",
+        "num_turns": 1,
+        "total_cost_usd": 0.01,
+        "sessionId": "fake-seat",
+        "text": json.dumps(payload, ensure_ascii=False),
+    }
+
+
+def _write_env(envdir: Path, source: str, docs: list[dict[str, Any]], skip_reason: Any = None) -> None:
+    envdir.mkdir(parents=True, exist_ok=True)
+    (envdir / f"{source}.json").write_text(
+        json.dumps(_envelope(source, docs, skip_reason), ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+
+def _payload_doc(**over: Any) -> dict[str, Any]:
+    data: dict[str, Any] = {
+        "url": "https://example.com/doc",
+        "title": "a document",
+        "class": "community-reddit",
+        "grade": "B",
+        "fetched": True,
+        "master": {"who": "who", "shipped": "shipped"},
+        "why": "hits: tool, LLM",
+        "terminal-url": None,
+        "needs-chase": False,
+        "lang": "en",
+        "api": None,
+    }
+    data.update(over)
+    return data
+
+
+class ClassAndWordOnlyAndStopTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.shelf = Path(self.tmp.name) / "shelf"
+        (self.shelf / "rows").mkdir(parents=True)
+        self.envdir = Path(self.tmp.name) / "env"
+        self.envdir.mkdir()
+        self.env = {
+            "EXSOURCE_FAKE_ENVELOPE": str(self.envdir),
+            "EXSOURCE_PARALLEL": "1",
+        }
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _new_run(self, slug: str, **new_kw: str) -> tuple[str, Path]:
+        argv = [
+            "new",
+            "--shelf",
+            str(self.shelf),
+            "--question",
+            new_kw.get("question", QUESTION),
+            "--target",
+            slug,
+            "--genre",
+            new_kw.get("genre", "dry"),
+        ]
+        if "classes" in new_kw:
+            argv.extend(["--classes", new_kw["classes"]])
+        code, out, err = _run(argv, self.env)
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        return run_id, self.shelf / "runs" / run_id
+
+    def _skip_to_wave1(self, rd: Path, classes: list[str]) -> None:
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        _write(
+            rd / "waves" / "00" / "next.json",
+            {
+                "wave": 1,
+                "classes": classes,
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / f"q-{rd.name}.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, _out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                rd.name,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+
+    def test_f16_wave_rewrites_free_text_class(self) -> None:
+        run_id, rd = self._new_run("f16blog")
+        self._skip_to_wave1(rd, ["community-reddit"])
+        _write_env(
+            self.envdir,
+            "community-reddit",
+            [
+                _payload_doc(
+                    url="https://example.com/blog-hit",
+                    **{"class": "blog", "title": "a blog"},
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc["class"], "community-reddit")
+        self.assertEqual(doc["worker-class"], "blog")
+        self.assertEqual(doc["source"], "community-reddit")
+
+    def test_f16_wave0_shelf_free_text_class(self) -> None:
+        run_id, rd = self._new_run("f16shelf")
+        _write_env(
+            self.envdir,
+            "shelf",
+            [
+                _payload_doc(
+                    url="shelf:fleet-blog-01",
+                    **{
+                        "class": "blog",
+                        "title": "shelf blog",
+                        "terminal-url": "https://example.com/shelf-blog",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "00" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc["class"], "shelf")
+        self.assertEqual(doc["worker-class"], "blog")
+        self.assertEqual(doc["source"], "shelf")
+
+    def test_f16_chase_keeps_active_class(self) -> None:
+        run_id, rd = self._new_run("f16chase")
+        self._skip_to_wave1(rd, ["community-x"])
+        dest = "https://example.com/chased-repo"
+        _write_env(
+            self.envdir,
+            "community-x",
+            [
+                _payload_doc(
+                    url="https://x.com/dry/status/111",
+                    **{
+                        "class": "community-x",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "x pointer",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "community-x-chase",
+            [
+                _payload_doc(
+                    url=dest,
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "chased repo",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = [d for d in new["docs"] if d.get("source") == "community-x"]
+        self.assertEqual(len(docs), 1, new)
+        doc = docs[0]
+        self.assertEqual(doc["class"], "code-github")
+        self.assertNotIn("worker-class", doc)
+
+    def test_f15_wave_sets_word_only_flag(self) -> None:
+        run_id, rd = self._new_run("f15flag")
+        _write_env(
+            self.envdir,
+            "shelf",
+            [
+                _payload_doc(
+                    url="shelf:fleet-word-01",
+                    **{
+                        "class": "shelf",
+                        "match": "word-only",
+                        "genre": ["horror"],
+                        "why": "hits: tool, LLM",
+                        "title": "word only hit",
+                        "terminal-url": "https://example.com/word",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "00" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc.get("seen-in-shelf-word-only"), True)
+        self.assertEqual(doc.get("seen-in-shelf"), "fleet-word-01")
+        self.assertNotEqual(doc.get("seen-in-shelf"), True)
+
+    def test_f15_explain_word_only_summary_parse_roundtrip(self) -> None:
+        run_id, rd = self._new_run("f15exp")
+        wp = rd / "waves" / "00"
+        full = {
+            "key": "example.com/full",
+            "url": "https://example.com/full",
+            "title": "Full section",
+            "class": "web-general",
+            "grade": "A",
+            "source": "web-general",
+            "why": "a real hit",
+            "rank": 1,
+            "seen-in-shelf": None,
+            "master": {"who": "who", "shipped": "shipped"},
+        }
+        word = {
+            "key": "example.com/word",
+            "url": "shelf:fleet-word-01",
+            "title": "Word only",
+            "class": "shelf",
+            "grade": "B",
+            "source": "shelf",
+            "why": "hits: tool, LLM",
+            "rank": 2,
+            "seen-in-shelf": "fleet-word-01",
+            "seen-in-shelf-word-only": True,
+            "genre": ["horror", "game-lighting"],
+            "master": {"who": "who", "shipped": "shipped"},
+        }
+        run.write_explain(wp, 0, [full, word], "なし", "なし")
+        text = (wp / "explain.md").read_text(encoding="utf-8")
+        self.assertIn("## word-only, no precedent", text)
+        heading_at = text.index("## word-only, no precedent")
+        self.assertLess(text.index("## 1. Full section"), heading_at)
+        self.assertNotIn("## 2.", text)
+        self.assertIn(
+            "- example.com/word id=fleet-word-01 genre=horror, game-lighting tokens=tool, LLM",
+            text,
+        )
+        parsed = run.parse_explain(text)
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0]["rank"], 1)
+        self.assertEqual(parsed[0]["title"], "Full section")
+        self.assertIn("claim:", parsed[0]["body"])
+
+    def _seed_word_only_wave(self, rd: Path, keys: list[str]) -> None:
+        docs = [
+            {
+                "key": key,
+                "url": f"shelf:{key}",
+                "title": key,
+                "class": "shelf",
+                "grade": "B",
+                "source": "shelf",
+                "why": "hits: tool, LLM",
+                "rank": i,
+                "seen-in-shelf": key,
+                "seen-in-shelf-word-only": True,
+            }
+            for i, key in enumerate(keys, 1)
+        ]
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {
+                "wave": 0,
+                "docs": docs,
+                "counts": {"returned": len(docs), "deduped": len(docs), "new": len(docs)},
+            },
+        )
+        _write(
+            rd / "ranking.json",
+            {
+                "updated": "2026-09-06T00:00:00Z",
+                "wave": 0,
+                "entries": [
+                    {
+                        "key": key,
+                        "rank": i,
+                        "prev-rank": None,
+                        "first-wave": 0,
+                        "grade": "B",
+                        "class": "shelf",
+                        "status": "live",
+                        "row": None,
+                    }
+                    for i, key in enumerate(keys, 1)
+                ],
+            },
+        )
+
+    def test_f15_qa_drop_word_only_writes_rejects_and_tag(self) -> None:
+        run_id, rd = self._new_run("f15drop")
+        keys = ["fleet-word-01", "fleet-word-02"]
+        self._seed_word_only_wave(rd, keys)
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--drop-word-only",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        rejects = json.loads((rd / "rejects.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rejects), 2, rejects)
+        self.assertEqual({r["key"] for r in rejects}, set(keys))
+        for item in rejects:
+            self.assertEqual(item["reason"], "word-only, no precedent")
+            self.assertEqual(item["wave"], 0)
+            self.assertIn("url", item)
+            self.assertIn("said", item)
+        qa = (rd / "waves" / "00" / "qa.md").read_text(encoding="utf-8")
+        self.assertIn("[drop-word-only 2]", qa)
+        ranking = json.loads((rd / "ranking.json").read_text(encoding="utf-8"))
+        self.assertTrue(all(e["status"] == "rejected" for e in ranking["entries"]))
+
+    def test_f15_qa_drop_word_only_exits_when_none(self) -> None:
+        run_id, rd = self._new_run("f15none")
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {
+                "wave": 0,
+                "docs": [
+                    {
+                        "key": "example.com/full",
+                        "url": "https://example.com/full",
+                        "class": "web-general",
+                        "grade": "A",
+                    }
+                ],
+                "counts": {"returned": 1, "deduped": 1, "new": 1},
+            },
+        )
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--drop-word-only",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("NO-WORD-ONLY", err)
+
+    def test_f18_stop_by_planner_writes_and_gate_passes(self) -> None:
+        run_id, rd = self._new_run("f18stop")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--stop",
+                "--reason",
+                "planner halt",
+                "--by",
+                "planner",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        stop = json.loads((rd / "stop.json").read_text(encoding="utf-8"))
+        wave_stop = json.loads((rd / "waves" / "00" / "stop.json").read_text(encoding="utf-8"))
+        self.assertEqual(stop["by"], "planner")
+        self.assertEqual(wave_stop["by"], "planner")
+        qa = (rd / "waves" / "00" / "qa.md").read_text(encoding="utf-8")
+        self.assertIn("[planner]", qa)
+        self.assertIn("[stop by planner]", qa)
+        self.assertNotIn("[stop]\n", qa + "\n")
+        status, detail = gate.check_stop_recorded(self.shelf, run_id)
+        self.assertEqual(status, "PASS", detail)
+        self.assertIn("planner", detail)
+
+    def test_f18_note_without_said_is_planner(self) -> None:
+        run_id, rd = self._new_run("f18note")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--note",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        qa = (rd / "waves" / "00" / "qa.md").read_text(encoding="utf-8")
+        self.assertIn("\n[planner]\n[note]\n", qa)
+        self.assertNotIn("\n[owner]\n", qa)
+
+    def test_f18_said_block_is_owner(self) -> None:
+        run_id, rd = self._new_run("f18said")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--note",
+                "--said",
+                "keep going",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        qa = (rd / "waves" / "00" / "qa.md").read_text(encoding="utf-8")
+        self.assertIn("keep going", qa)
+        self.assertIn("\n[owner]\n[note]\n", qa)
+        self.assertNotIn("\n[planner]\n", qa)
 
 
 if __name__ == "__main__":

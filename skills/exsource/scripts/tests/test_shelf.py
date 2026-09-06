@@ -494,6 +494,29 @@ class SearchAndReindex(unittest.TestCase):
         self.assertFalse(payload["docs"][0]["needs-chase"])
         self.assertTrue(payload["docs"][0]["url"].startswith("shelf:"))
 
+    def test_f15_search_marks_word_only_when_no_genre_hit(self) -> None:
+        payload = self._search(question="GitHub reddit", genre="no-such-genre")
+        self.assertGreaterEqual(len(payload["docs"]), 1)
+        for doc in payload["docs"]:
+            self.assertEqual(doc["match"], "word-only")
+            self.assertTrue(doc["why"].startswith("hits: "))
+            self.assertTrue(
+                "GitHub" in doc["why"] or "reddit" in doc["why"], doc["why"]
+            )
+
+    def test_f15_search_marks_genre_when_genre_hits_exist(self) -> None:
+        payload = self._search(
+            question="GitHub",
+            genre="search-methodology",
+        )
+        self.assertGreaterEqual(len(payload["docs"]), 2)
+        matches = {d["match"] for d in payload["docs"]}
+        self.assertEqual(matches, {"genre"})
+        ids = [d["url"] for d in payload["docs"]]
+        self.assertIn("shelf:fleet-c-01", ids)
+        self.assertIn("shelf:fleet-d-01", ids)
+        self.assertIn("shelf:fleet-a-01", ids)
+
     def test_genre_hits_uncapped_and_first(self) -> None:
         payload = self._search(
             question="zznosuchword",
