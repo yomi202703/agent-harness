@@ -237,7 +237,8 @@ class BlockFixtureTests(unittest.TestCase):
         finally:
             gate.http_status = orig
         self.assertEqual(code, 1)
-        self.assertTrue(out.startswith("BLOCK sources_fetchable"), out)
+        # a network-level error says nothing about the page: a decision, not a block
+        self.assertTrue(out.startswith("REQUIRES_DECISION sources_fetchable blocked 1"), out)
 
     def test_shelf_split_bad_kind(self) -> None:
         row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
@@ -344,6 +345,127 @@ class RowsExplainedLiveTests(unittest.TestCase):
             )
             self.assertEqual(code, 1, out + err)
             self.assertIn("no-section", out)
+        finally:
+            tmp.cleanup()
+
+
+class SourcesFetchableTests(unittest.TestCase):
+    """F14: bot-blocked hosts are a decision, gone pages a block, probes cached, Wayback covers."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_id = "r-test-dry"
+        self.shelf = build_pass(Path(self.tmp.name), run_id=self.run_id)
+        self.row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
+        self.orig = gate.http_status
+
+    def tearDown(self) -> None:
+        gate.http_status = self.orig  # type: ignore[assignment]
+        self.tmp.cleanup()
+
+    def _urls(self, urls: list[str]) -> None:
+        row = json.loads(self.row_path.read_text(encoding="utf-8"))
+        row["source-urls"] = urls
+        self.row_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+    def _check(self) -> tuple[int, str]:
+        code, out, err = _run(["check", "sources_fetchable", "--shelf", str(self.shelf), "--run", self.run_id])
+        return code, out + err
+
+    def test_403_is_decision_not_block(self) -> None:
+        self._urls(["https://www.zhihu.com/question/1"])
+        gate.http_status = lambda url: 403  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertTrue(out.startswith("REQUIRES_DECISION sources_fetchable blocked 1 ok 0"), out)
+        self.assertIn("hosts www.zhihu.com", out)
+        code, out, err = _run(["all", "--shelf", str(self.shelf), "--run", self.run_id])
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(out.strip().splitlines()[-1].startswith("GATE PASS decisions=1"), out)
+
+    def test_404_is_block(self) -> None:
+        self._urls(["https://example.org/gone"])
+        gate.http_status = lambda url: 404  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK sources_fetchable gone 1 blocked 0 ok 0"), out)
+
+    def test_network_error_is_not_cached(self) -> None:
+        self._urls(["https://github.com/x/y"])
+
+        def dns(url: str) -> int:
+            raise RuntimeError("nodename nor servname provided")
+
+        gate.http_status = dns  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertTrue(out.startswith("REQUIRES_DECISION sources_fetchable blocked 1"), out)
+        cache_path = self.shelf / "runs" / self.run_id / gate.PROBE_CACHE
+        cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.is_file() else {}
+        self.assertNotIn("https://github.com/x/y", cache)
+        gate.http_status = lambda url: 200  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+
+    def test_probe_is_cached_per_run(self) -> None:
+        self._urls(["https://www.zhihu.com/question/1"])
+        gate.http_status = lambda url: 403  # type: ignore[assignment]
+        self._check()
+        cache = json.loads((self.shelf / "runs" / self.run_id / gate.PROBE_CACHE).read_text(encoding="utf-8"))
+        self.assertEqual(cache["https://www.zhihu.com/question/1"]["status"], 403)
+
+        def boom(url: str) -> int:
+            raise AssertionError("network must not be touched while the cache is fresh")
+
+        gate.http_status = boom  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertTrue(out.startswith("REQUIRES_DECISION sources_fetchable blocked 1 ok 0 cached 1"), out)
+
+    def test_wayback_copy_covers_original(self) -> None:
+        orig = "https://old.reddit.com/r/x/comments/1"
+        self._urls([orig, f"https://web.archive.org/web/20240101000000/{orig}"])
+
+        def boom(url: str) -> int:
+            raise AssertionError("covered urls are not probed")
+
+        gate.http_status = boom  # type: ignore[assignment]
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS sources_fetchable n 2"), out)
+
+
+class RowsExplainedUnadoptedWaveTests(unittest.TestCase):
+    """F20: a seen-in-shelf document in a wave the owner did not adopt owes no section."""
+
+    def test_unadopted_document_needs_no_section(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            run_id = "r-live"
+            shelf = build_pass(Path(tmp.name), run_id="r-test-dry")
+            rd_old = shelf / "runs" / "r-test-dry"
+            rd_new = shelf / "runs" / run_id
+            shutil.move(str(rd_old), str(rd_new))
+            row_path = shelf / "rows" / "r-test-dry-shelf-001.json"
+            row = json.loads(row_path.read_text(encoding="utf-8"))
+            row["id"] = "existing-01"
+            row["run"] = "import"
+            row["explanation"] = "original"
+            new_path = shelf / "rows" / "existing-01.json"
+            row_path.rename(new_path)
+            new_path.write_text(json.dumps(row, indent=2) + "\n", encoding="utf-8")
+            live_row = _knowledge_row(run_id, explanation="live adopt")
+            _write(shelf / "rows" / f"{live_row['id']}.json", live_row)
+            new_json = rd_new / "waves" / "00" / "new.json"
+            data = json.loads(new_json.read_text(encoding="utf-8"))
+            data["docs"][0]["seen-in-shelf"] = "existing-01"
+            new_json.write_text(json.dumps(data) + "\n", encoding="utf-8")
+            ranking = rd_new / "ranking.json"
+            rk = json.loads(ranking.read_text(encoding="utf-8"))
+            for e in rk["entries"]:
+                e["status"] = "live"
+                e.pop("row", None)
+            ranking.write_text(json.dumps(rk) + "\n", encoding="utf-8")
+            code, out, err = _run(["check", "rows_explained", "--shelf", str(shelf), "--run", run_id])
+            self.assertEqual(code, 0, out + err)
+            self.assertNotIn("no-section", out)
         finally:
             tmp.cleanup()
 

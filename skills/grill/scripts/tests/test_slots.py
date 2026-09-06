@@ -69,7 +69,7 @@ class OpenSetGate(SlotEnv):
         self.assertIn("unfilled", err)
 
         for name in slots.SLOT_NAMES:
-            code, out, _ = self.run_slots("set", name, f"value for {name}")
+            code, out, _ = self.run_slots("set", name, f"value for {name} 例: one row")
             self.assertEqual(code, 0, out)
 
         code, out, _ = self.run_gate()
@@ -308,7 +308,7 @@ class QuestionLedger(SlotEnv):
     def fill_floor(self) -> None:
         self.run_slots("open")
         for name in slots.SLOT_NAMES:
-            self.run_slots("set", name, f"value for {name}")
+            self.run_slots("set", name, "v 例: one row")
 
     def run_gate(self) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
@@ -365,6 +365,83 @@ class QuestionLedger(SlotEnv):
         code, _, _ = self.run_slots(
             "q", "set", "1", "dropped", "note with grill-slots")
         self.assertEqual(code, 1)
+
+
+class SaidAndProperNounTests(SlotEnv):
+    """The owner's words are the only source of proper nouns in a slot."""
+
+    def test_said_records_and_lists(self) -> None:
+        self.run_slots("open")
+        code, out, _ = self.run_slots("said", "工程表は ppt で得たが、逆算的に作れるはず")
+        self.assertEqual(code, 0, out)
+        self.assertIn("said #1 recorded", out)
+        code, out, _ = self.run_slots("said", "--list")
+        self.assertIn("1. [", out)
+        self.assertIn("逆算的に作れるはず", out)
+        code, out, _ = self.run_slots("show")
+        self.assertIn("said: 1 owner utterances on record", out)
+
+    def test_set_refuses_a_name_the_owner_never_said(self) -> None:
+        self.run_slots("open")
+        code, out, err = self.run_slots(
+            "set", "outcome", "受領済み 03-30 工程表を背骨にした一枚の面 例: 1 行目")
+        self.assertEqual(code, 2, out + err)
+        self.assertIn("unverified proper nouns", err)
+        self.assertIn("03-30", err)
+        _, out, _ = self.run_slots("show")
+        self.assertIn("unfilled:", out)
+        self.assertNotIn("03-30", out)
+
+    def test_set_passes_when_the_owner_said_the_name(self) -> None:
+        self.run_slots("open")
+        self.run_slots("said", "03-30 のスケジュール ppt を受領した")
+        code, out, err = self.run_slots(
+            "set", "outcome", "受領済み 03-30 工程表を背骨にした一枚の面 例: 1 行目")
+        self.assertEqual(code, 0, out + err)
+
+    def test_set_ask_records_and_breeds_one_question_per_name(self) -> None:
+        self.run_slots("open")
+        code, out, err = self.run_slots(
+            "set", "--ask", "outcome",
+            "`枡台帳server.md` と 03-30 工程表を背骨に 例: 1 行目")
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("bred q1, q2", out)
+        code, out, _ = self.run_slots("q", "list", "--live")
+        self.assertIn("「枡台帳server.md」", out)
+        self.assertIn("「03-30」", out)
+        self.assertIn("[outcome]", out)
+
+    def test_paths_and_files_are_proper_nouns(self) -> None:
+        toks = slots.proper_tokens(
+            "背骨は _data/提案・要件/スケジュール.pptx.pdf と ~/Projects/TDF/x.md、2026-03-30 受領")
+        self.assertIn("スケジュール.pptx.pdf", toks)
+        self.assertIn("~/Projects/TDF/x.md", toks)
+        self.assertIn("2026-03-30", toks)
+
+    def test_plain_words_are_not_proper_nouns(self) -> None:
+        self.assertEqual(slots.proper_tokens("募集人が日報を書く。TDF がデータを渡す"), [])
+
+
+class ConcreteInstanceGateTests(SlotEnv):
+    def test_gate_refuses_abstract_outcome(self) -> None:
+        self.run_slots("open")
+        for name in slots.SLOT_NAMES:
+            self.run_slots("set", name, "抽象的な一文")
+        code, out, err = self.run_gate()
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("no concrete instance", err)
+        self.assertIn("outcome", err)
+        self.assertIn("done_criteria", err)
+        self.assertNotIn("constraint", err)
+
+    def test_gate_passes_with_instance(self) -> None:
+        self.run_slots("open")
+        self.run_slots("set", "outcome", "製品が回るときの業務の流れの面 例: 1 行目は「募集人が活動日報を書く」")
+        self.run_slots("set", "constraint", "受領資料だけから逆算する")
+        self.run_slots("set", "out_of_scope", "日程表の写し")
+        self.run_slots("set", "done_criteria", "owner が一行目を見て合っていると言う 例: 「募集人が活動日報を書く」に はい")
+        code, out, err = self.run_gate()
+        self.assertEqual(code, 0, out + err)
 
 
 if __name__ == "__main__":

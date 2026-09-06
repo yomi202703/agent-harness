@@ -51,6 +51,22 @@ LIVE_STATUSES = ("open", "asked")
 Q_TEXT_MAX_BYTES = 500  # keeps the hook's top-3 within CONTEXT_CAP_BYTES
 FORBIDDEN_TOKEN = "grill-slots"  # values must not be able to fake the hook block
 
+# Owner's words, verbatim, in the order they were said. `set` checks every
+# proper noun it is handed (a path, a file name, a date, a backticked name)
+# against this log: a name the owner never uttered is a default the planner
+# added, and the 2026-09-06 TDF frame misread began exactly there (a dated
+# schedule file written into the outcome as its spine; the owner's はい was
+# taken as consent to the file). Such a name is either refused or, with
+# --ask, recorded together with a script-authored question per name.
+SAID_MAX_BYTES = 4000
+PROPER_TOKEN_PATTERNS = (
+    re.compile(r"`([^`\n]+)`"),                                   # backticked name
+    re.compile(r"(?<![\w/])(?:~|\.{1,2})?/?[\w.\-~()（）【】「」・]+(?:/[\w.\-~()（）【】「」・]+)+"),   # path (absolute, ~, or relative with a dir)
+    re.compile(r"[\w\-()（）【】「」・]+(?:\.(?:md|pdf|pptx?|docx?|xlsx?|csv|json|py|toml|txt|html?))+\b"),  # file, multi-extension
+    re.compile(r"\b\d{4}-\d{2}-\d{2}\b|\b\d{4}/\d{1,2}/\d{1,2}\b|\b\d{8}\b|(?<!\d)\d{2}-\d{2}(?!\d)"),  # date
+)
+UNVERIFIED_Q = "既定に足した固有名「{token}」は owner の言葉に無い。owner はこれを指しているか"
+
 
 def state_root() -> Path:
     override = os.environ.get("GRILL_STATE_ROOT")
@@ -162,6 +178,9 @@ def load(path: Path) -> dict | None:
         return data
     if not _questions_ok(data.get("questions")):
         return None
+    if not _said_ok(data.get("said")):
+        return None
+    data.setdefault("said", [])
     return data
 
 
@@ -184,7 +203,39 @@ def fresh_state(cwd: str) -> dict:
         "updated": stamp(now_utc()),
         "slots": {name: None for name in SLOT_NAMES},
         "questions": [],
+        "said": [],
     }
+
+
+def _said_ok(said: object) -> bool:
+    if said is None:
+        return True
+    if not isinstance(said, list):
+        return False
+    return all(isinstance(r, dict) and isinstance(r.get("text"), str)
+               and isinstance(r.get("ts"), str) for r in said)
+
+
+def said_corpus(state: dict) -> str:
+    return "\n".join(r["text"] for r in state.get("said") or [])
+
+
+def proper_tokens(value: str) -> list[str]:
+    """Names in a slot value that must come from the owner: paths, files, dates, backticked names."""
+    found: list[str] = []
+    for rx in PROPER_TOKEN_PATTERNS:
+        for m in rx.finditer(value):
+            tok = (m.group(1) if m.groups() else m.group(0)).strip()
+            if not any(ch.isalpha() for ch in tok) and "-" not in tok:
+                continue   # "1/2" is a ratio, not a path; dates keep their dashes
+            if tok and tok not in found:
+                found.append(tok)
+    return found
+
+
+def unverified_tokens(value: str, state: dict) -> list[str]:
+    corpus = said_corpus(state).lower()
+    return [t for t in proper_tokens(value) if t.lower() not in corpus]
 
 
 def question_line(row: dict) -> str:
@@ -207,6 +258,9 @@ def render(state: dict) -> str:
     live = [q for q in questions if q.get("status") in LIVE_STATUSES]
     lines.append(f"questions: {len(live)} live / {len(questions)}")
     lines.extend(f"- q{q['id']} [{q['born_from']}] {q['text']}" for q in live)
+    said = state.get("said") or []
+    if said:
+        lines.append(f"said: {len(said)} owner utterances on record")
     return "\n".join(lines)
 
 
@@ -254,9 +308,56 @@ def cmd_set(args: argparse.Namespace) -> int:
     if FORBIDDEN_TOKEN in value:
         print(f"value must not contain {FORBIDDEN_TOKEN!r}", file=sys.stderr)
         return 1
+    missing = unverified_tokens(value, state)
+    if missing and not getattr(args, "ask", False):
+        print(
+            "unverified proper nouns (the owner never said them; record their"
+            " words with `said` first, or `set --ask` to record the value and"
+            " breed one question per name): " + ", ".join(missing),
+            file=sys.stderr)
+        return 2
     state["slots"][args.slot] = value
+    qids: list[int] = []
+    if missing:
+        questions = state.setdefault("questions", [])
+        for tok in missing:
+            qid = max((q["id"] for q in questions), default=0) + 1
+            questions.append({
+                "id": qid, "text": UNVERIFIED_Q.format(token=tok),
+                "born_from": args.slot, "status": "open",
+            })
+            qids.append(qid)
     save(path, state)
+    if qids:
+        print("bred " + ", ".join(f"q{q}" for q in qids)
+              + " for names the owner has not said")
     print(render(state))
+    return 0
+
+
+def cmd_said(args: argparse.Namespace) -> int:
+    path = state_path(os.getcwd())
+    state = _live_state(path)
+    if state is None:
+        print("no live slot table here. Run `open` first.", file=sys.stderr)
+        return 1
+    if args.list:
+        for i, row in enumerate(state.get("said") or [], 1):
+            print(f"{i}. [{row['ts']}] {row['text']}")
+        return 0
+    text = " ".join(args.text).strip()
+    if not text:
+        print("text must be non-empty (the owner's words, verbatim)", file=sys.stderr)
+        return 1
+    if len(text.encode("utf-8")) > SAID_MAX_BYTES:
+        print(f"text exceeds {SAID_MAX_BYTES} bytes (UTF-8)", file=sys.stderr)
+        return 1
+    if FORBIDDEN_TOKEN in text:
+        print(f"text must not contain {FORBIDDEN_TOKEN!r}", file=sys.stderr)
+        return 1
+    state.setdefault("said", []).append({"ts": stamp(now_utc()), "text": text})
+    save(path, state)
+    print(f"said #{len(state['said'])} recorded")
     return 0
 
 
@@ -394,7 +495,13 @@ def main(argv: list[str] | None = None) -> int:
     p_set = sub.add_parser("set", help="record a settled slot")
     p_set.add_argument("slot")
     p_set.add_argument("value", nargs="+")
+    p_set.add_argument("--ask", action="store_true",
+                       help="record even with names the owner has not said; breeds one question per name")
     p_set.set_defaults(func=cmd_set)
+    p_said = sub.add_parser("said", help="record the owner's words verbatim (or --list)")
+    p_said.add_argument("text", nargs="*")
+    p_said.add_argument("--list", action="store_true")
+    p_said.set_defaults(func=cmd_said)
     p_unset = sub.add_parser("unset", help="reopen a slot")
     p_unset.add_argument("slot")
     p_unset.set_defaults(func=cmd_unset)

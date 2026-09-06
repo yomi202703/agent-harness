@@ -173,6 +173,24 @@ class RegenEnv(unittest.TestCase):
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["text"], "from the fallback")
 
+    def test_regen_from_said_takes_the_owner_verbatim(self) -> None:
+        self.run_slots("said", "はい。ただ工程表は ppt で得たが、逆算的に作れるはず")
+        good = self.fake_file(
+            {"questions": [
+                {"text": "逆算の起点は何か", "born_from": "outcome"}]})
+        proc = self.run_regen(
+            "outcome", "--from-said", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("逆算的に作れるはず", proc.stdout)
+        proc = self.run_regen("outcome", "--from-said", REGEN_FAKE_RESULT=good)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(self.ledger()[0]["text"], "逆算の起点は何か")
+
+    def test_regen_from_said_needs_a_said_entry(self) -> None:
+        proc = self.run_regen("outcome", "--from-said")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("no `said` entry", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

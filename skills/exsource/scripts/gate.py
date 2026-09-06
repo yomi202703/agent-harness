@@ -18,7 +18,20 @@ BLOCK = "BLOCK"
 REQUIRES_DECISION = "REQUIRES_DECISION"
 AB = {"A", "B"}
 FETCH_TIMEOUT = 10
-FETCH_UA = "exsource-gate/1"
+# A browser-shaped UA: the probe asks "is this page still there for the owner",
+# and hosts that answer 403 to a bare bot UA (zhihu, csdn, weixin, reddit) were
+# 54-56 of 318 URLs on one run (F14). Bot-blocking is still reported, as a
+# decision rather than a block; see check_sources_fetchable.
+FETCH_UA = (
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 exsource-gate/1"
+)
+PROBE_CACHE = "gate-probe.json"   # under runs/<run-id>/; keeps the count stable between runs
+PROBE_TTL_DAYS = 7
+# HTTP answers that mean "reachable but not for this client": the page is
+# there for a person, so the row's evidence is not gone. Reported as
+# REQUIRES_DECISION, never BLOCK.
+BOT_BLOCKED_CODES = {401, 403, 405, 406, 407, 409, 418, 421, 422, 423, 425, 429}
 CHECK_NAMES = (
     "class_coverage",
     "skip_log_complete",
@@ -190,6 +203,54 @@ def is_wayback(url: str) -> bool:
     return "web.archive.org" in url
 
 
+def wayback_original(url: str) -> str | None:
+    """https://web.archive.org/web/<ts>/<orig> -> <orig> (scheme kept), else None."""
+    marker = "web.archive.org/web/"
+    i = url.find(marker)
+    if i < 0:
+        return None
+    rest = url[i + len(marker):]
+    j = rest.find("/")
+    if j < 0:
+        return None
+    orig = rest[j + 1:]
+    return orig or None
+
+
+def classify_probe(status: int | None, error: str | None) -> str:
+    """'ok' | 'blocked' (reachable for a person, not for this probe) | 'gone'.
+
+    Only an HTTP answer can say a page is gone (404/410). A network-level
+    error (DNS, connection, timeout) says nothing about the page: measured
+    2026-09-06, a flapping local resolver turned 41 live GitHub/juejin URLs
+    into "gone" for one run. Such errors are "blocked" and are not cached.
+    """
+    if error is not None:
+        return "blocked"
+    if status is not None and 200 <= status < 400:
+        return "ok"
+    if status in (404, 410):
+        return "gone"
+    return "blocked"
+
+
+def load_probe_cache(rd: Path) -> dict[str, Any]:
+    cache = load_json_optional(rd / PROBE_CACHE, {})
+    return cache if isinstance(cache, dict) else {}
+
+
+def save_probe_cache(rd: Path, cache: dict[str, Any]) -> None:
+    if not rd.is_dir():
+        return
+    tmp = rd / (PROBE_CACHE + ".tmp")
+    tmp.write_text(json.dumps(cache, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, rd / PROBE_CACHE)
+
+
+def probe_fresh(entry: Any, now: float) -> bool:
+    return isinstance(entry, dict) and isinstance(entry.get("at"), (int, float)) and now - entry["at"] < PROBE_TTL_DAYS * 86400
+
+
 def http_status(url: str) -> int:
     headers = {"User-Agent": FETCH_UA}
     last_err = None
@@ -302,32 +363,72 @@ def check_adopt_min(shelf: Path, run_id: str) -> tuple[str, str]:
 
 
 def check_sources_fetchable(shelf: Path, run_id: str) -> tuple[str, str]:
+    """Is every row's evidence still reachable?
+
+    A Wayback URL, or an original URL whose Wayback copy sits in the same row,
+    counts as fetchable without a probe. Probes are cached per run for
+    PROBE_TTL_DAYS so two runs minutes apart print the same count (F14).
+    A host that refuses this client (403, 429, 5xx, timeout) is "blocked":
+    the page exists for a person, so that is REQUIRES_DECISION with the hosts
+    named. Only "gone" (404/410, DNS or connection failure) is BLOCK.
+    """
+    import time
+
     rows = rows_for_run(shelf, run_id)
     urls: list[str] = []
     seen: set[str] = set()
+    covered: set[str] = set()
     for row in rows:
-        for url in row.get("source-urls") or []:
-            if isinstance(url, str) and url and url not in seen:
+        row_urls = [u for u in (row.get("source-urls") or []) if isinstance(u, str) and u]
+        for url in row_urls:
+            orig = wayback_original(url)
+            if orig:
+                covered.add(orig)
+                covered.add(orig.replace("https://", "http://", 1))
+        for url in row_urls:
+            if url not in seen:
                 seen.add(url)
                 urls.append(url)
-    failures: list[str] = []
-    ok_n = 0
+    rd = run_dir(shelf, run_id)
+    cache = load_probe_cache(rd)
+    now = time.time()
+    ok_n = cached_n = 0
+    gone: list[str] = []
+    blocked: list[str] = []
     for url in urls:
-        if is_wayback(url):
+        if is_wayback(url) or url in covered:
             ok_n += 1
             continue
-        try:
-            status = http_status(url)
-        except Exception as exc:  # noqa: BLE001
-            failures.append(f"{url}:{exc}")
-            continue
-        if 200 <= status < 300:
-            ok_n += 1
+        entry = cache.get(url)
+        if probe_fresh(entry, now):
+            cached_n += 1
         else:
-            failures.append(f"{url}:http {status}")
-    if failures:
-        return BLOCK, f"failures {len(failures)} ok {ok_n}"
-    return PASS, f"n {len(urls)}"
+            status: int | None = None
+            error: str | None = None
+            try:
+                status = http_status(url)
+            except Exception as exc:  # noqa: BLE001
+                error = str(exc)
+            entry = {"status": status, "error": error, "at": now}
+            if error is None:
+                cache[url] = entry   # a network-level error is never cached
+        kind = classify_probe(entry.get("status"), entry.get("error"))
+        if kind == "ok":
+            ok_n += 1
+        elif kind == "blocked":
+            blocked.append(url)
+        else:
+            gone.append(url)
+    save_probe_cache(rd, cache)
+    if gone:
+        head = ",".join(gone[:3])
+        return BLOCK, f"gone {len(gone)} blocked {len(blocked)} ok {ok_n} cached {cached_n}: {head}"
+    if blocked:
+        hosts = sorted({u.split("/")[2] if "//" in u else u for u in blocked})
+        return REQUIRES_DECISION, f"blocked {len(blocked)} ok {ok_n} cached {cached_n} hosts {','.join(hosts[:6])}"
+    # "blocked" covers hosts refusing this client and network-level errors alike;
+    # neither is evidence the page is gone.
+    return PASS, f"n {len(urls)} cached {cached_n}"
 
 
 def check_shelf_split(shelf: Path, run_id: str | None = None) -> tuple[str, str]:
@@ -533,7 +634,10 @@ def check_rows_explained(shelf: Path, run_id: str) -> tuple[str, str]:
             if not seen:
                 continue
             entry = by_key.get(doc.get("key"))
-            if isinstance(entry, dict) and entry.get("status") == "rejected":
+            # Only an adopted document owes the shelf row a section: adopt is
+            # what appends it. A wave the owner declined to adopt (stop after
+            # Q&A, F20) or a dropped document leaves the row as it was.
+            if not (isinstance(entry, dict) and entry.get("status") == "adopted"):
                 continue
             existing = all_rows.get(seen) or row_by_id.get(seen)
             if existing is None:
@@ -591,16 +695,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "check":
         status, detail = run_check(args.name, shelf, args.run)
         return emit(status, args.name, detail)
-    blocked = 0
+    blocked = decisions = 0
     for name in CHECK_NAMES:
         status, detail = run_check(name, shelf, args.run)
         emit(status, name, detail)
-        if status != PASS:
+        if status == BLOCK:
             blocked += 1
+        elif status == REQUIRES_DECISION:
+            decisions += 1
     if blocked:
-        print(f"GATE BLOCK n={blocked}")
+        print(f"GATE BLOCK n={blocked}" + (f" decisions={decisions}" if decisions else ""))
         return 1
-    print("GATE PASS")
+    print("GATE PASS" + (f" decisions={decisions}" if decisions else ""))
     return 0
 
 

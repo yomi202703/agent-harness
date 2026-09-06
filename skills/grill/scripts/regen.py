@@ -332,21 +332,34 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Breed new questions from a recorded answer.")
     parser.add_argument("born_from")
-    parser.add_argument("answer", nargs="+")
+    parser.add_argument("answer", nargs="*")
+    parser.add_argument("--from-said", action="store_true",
+                        help="take the answer from the last `slots.py said` entry, verbatim")
     args = parser.parse_args(argv)
     if args.born_from not in slots.SLOT_NAMES:
         print(
             f"unknown born_from {args.born_from!r}; slots are:"
             f" {', '.join(slots.SLOT_NAMES)}", file=sys.stderr)
         return 1
-    answer = " ".join(args.answer).strip()
-    if not answer:
-        print("answer must be non-empty", file=sys.stderr)
-        return 1
     state = slots.load(slots.state_path(os.getcwd()))
     if state is None or slots.is_expired(state, slots.now_utc()):
         print("no live slot table here. Run `slots.py open` first.",
               file=sys.stderr)
+        return 1
+    if args.from_said:
+        if args.answer:
+            print("--from-said takes no answer text", file=sys.stderr)
+            return 1
+        said = state.get("said") or []
+        if not said:
+            print("no `said` entry on record; run `slots.py said <owner's words>` first",
+                  file=sys.stderr)
+            return 1
+        answer = said[-1]["text"]
+    else:
+        answer = " ".join(args.answer).strip()
+    if not answer:
+        print("answer must be non-empty", file=sys.stderr)
         return 1
     prompt = build_prompt(state, args.born_from, answer)
 
