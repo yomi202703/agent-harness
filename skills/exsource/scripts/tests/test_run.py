@@ -1236,5 +1236,220 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         self.assertEqual(doc["url"], "https://arxiv.org/abs/2301.12345")
 
 
+class StudyGuideTests(unittest.TestCase):
+    """F17: rank writes study.<lang>.md; qa records [Qn]."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.shelf = Path(self.tmp.name) / "shelf"
+        (self.shelf / "rows").mkdir(parents=True)
+        self.env = _fake_env()
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _new_run(self, slug: str) -> tuple[str, Path]:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                slug,
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        return out.strip(), self.shelf / "runs" / out.strip()
+
+    def _seed_study_wave(self, rd: Path) -> list[str]:
+        docs = [
+            {
+                "key": "gh:x/y",
+                "url": "https://github.com/x/y",
+                "title": "repo",
+                "class": "code-github",
+                "grade": "B",
+                "source": "code-github",
+                "rank": None,
+            },
+            {
+                "key": "gh:x/y/README.md",
+                "url": "https://github.com/x/y/blob/main/README.md",
+                "title": "readme",
+                "class": "code-github",
+                "grade": "B",
+                "source": "code-github",
+                "same-project": "gh:x/y",
+                "rank": None,
+            },
+            {
+                "key": "hf:a/b",
+                "url": "https://huggingface.co/a/b",
+                "title": "model",
+                "class": "hf",
+                "grade": "A",
+                "source": "hf",
+                "rank": None,
+            },
+            {
+                "key": "x:123",
+                "url": "https://x.com/u/status/123",
+                "title": "x post",
+                "class": "community-x",
+                "origin-class": "community-x",
+                "origin-key": "x:123",
+                "grade": "C",
+                "source": "community-x",
+                "rank": None,
+            },
+        ]
+        wp = rd / "waves" / "00"
+        _write(
+            wp / "new.json",
+            {
+                "wave": 0,
+                "docs": docs,
+                "counts": {"returned": 4, "deduped": 4, "new": 4},
+            },
+        )
+        for sid in ("code-github", "hf", "community-x"):
+            _write(
+                wp / "dispatch" / f"{sid}.json",
+                {"source": sid, "ok": True, "payload": {"docs": []}},
+            )
+        return [d["key"] for d in docs]
+
+    def _rank(self, run_id: str, rd: Path, keys: list[str], extra: list[str] | None = None) -> tuple[int, str, str]:
+        order = Path(self.tmp.name) / "order.json"
+        _write(order, keys)
+        argv = [
+            "rank",
+            "--shelf",
+            str(self.shelf),
+            "--run",
+            run_id,
+            "--wave",
+            "00",
+            "--order",
+            str(order),
+        ]
+        if extra:
+            argv.extend(extra)
+        return _run(argv, self.env)
+
+    def test_f17_rank_writes_study_skeleton(self) -> None:
+        run_id, rd = self._new_run("f17skel")
+        keys = self._seed_study_wave(rd)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        study = rd / "waves" / "00" / "study.en.md"
+        self.assertTrue(study.is_file(), study)
+        text = study.read_text(encoding="utf-8")
+        self.assertIn("# 第 00 波 ── study guide(新規 4 件を project 単位で)", text)
+        self.assertIn("何を調べたか: exsource dry run", text)
+        self.assertIn("この波で聞いた source: code-github,community-x,hf", text)
+        self.assertIn("判断基準(平文で): {{criteria}}", text)
+        self.assertIn("## 節 1: gh:x/y(2 件、grade B)", text)
+        self.assertIn("含まれる文書: gh:x/y, gh:x/y/README.md", text)
+        self.assertIn("## 節 2: hf:a/b(1 件、grade A)", text)
+        self.assertIn("含まれる文書: hf:a/b", text)
+        self.assertIn("## 節 3: x:123(1 件、grade C)", text)
+        self.assertNotIn("## 節 4:", text)
+        self.assertIn("何を出したか: {{shipped}}", text)
+        self.assertIn("数字: {{numbers}}", text)
+        self.assertIn("planner 案: {{proposal}}", text)
+        self.assertIn("- x:123 (community-x, grade C): {{disposition}}", text)
+        self.assertIn("{{off_axis}}", text)
+        self.assertIn("Q1: {{q1}}", text)
+        self.assertIn("Q2: {{q2}}", text)
+        self.assertIn("Q3: {{q3}}", text)
+        self.assertIn("Q4: {{q4}}", text)
+
+    def test_f17_rank_study_exists_leaves_file(self) -> None:
+        run_id, rd = self._new_run("f17exists")
+        keys = self._seed_study_wave(rd)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        study = rd / "waves" / "00" / "study.en.md"
+        study.write_text(study.read_text(encoding="utf-8") + "\nPLANNER-FILL\n", encoding="utf-8")
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        self.assertIn("STUDY-EXISTS", err)
+        self.assertIn(str(study), err)
+        self.assertIn("PLANNER-FILL", study.read_text(encoding="utf-8"))
+
+    def test_f17_rank_restudy_overwrites(self) -> None:
+        run_id, rd = self._new_run("f17restudy")
+        keys = self._seed_study_wave(rd)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        study = rd / "waves" / "00" / "study.en.md"
+        study.write_text(study.read_text(encoding="utf-8") + "\nPLANNER-FILL\n", encoding="utf-8")
+        code, _out, err = self._rank(run_id, rd, keys, extra=["--restudy"])
+        self.assertEqual(code, 0, err)
+        self.assertNotIn("STUDY-EXISTS", err)
+        text = study.read_text(encoding="utf-8")
+        self.assertNotIn("PLANNER-FILL", text)
+        self.assertIn("## 節 1: gh:x/y(2 件、grade B)", text)
+        self.assertIn("Q1: {{q1}}", text)
+
+    def test_f17_rank_zero_new_writes_no_study(self) -> None:
+        run_id, rd = self._new_run("f17zero")
+        wp = rd / "waves" / "00"
+        _write(wp / "new.json", {"wave": 0, "docs": [], "counts": {"new": 0}})
+        code, _out, err = self._rank(run_id, rd, [])
+        self.assertEqual(code, 0, err)
+        self.assertFalse((wp / "study.en.md").is_file())
+
+    def test_f17_qa_question_said_writes_tag(self) -> None:
+        run_id, rd = self._new_run("f17q2")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--question",
+                "Q2",
+                "--said",
+                "drop the hf model",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        qa = (rd / "waves" / "00" / "qa.md").read_text(encoding="utf-8")
+        self.assertIn("[Q2]", qa)
+        self.assertIn("drop the hf model", qa)
+        self.assertIn("[owner]", qa)
+
+    def test_f17_qa_question_without_said_exits_2(self) -> None:
+        run_id, rd = self._new_run("f17qnos")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--question",
+                "Q1",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("QUESTION-NEEDS-SAID", err)
+        self.assertFalse((rd / "waves" / "00" / "qa.md").is_file())
+
+
 if __name__ == "__main__":
     unittest.main()

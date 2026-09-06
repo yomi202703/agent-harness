@@ -65,6 +65,49 @@ def _knowledge_row(run_id: str, **over: Any) -> dict[str, Any]:
     return row
 
 
+def _study_md(*, section: bool = True, questions: list[str] | None = None) -> str:
+    if questions is None:
+        questions = ["keep the shelf hit?"]
+    lines = [
+        "# 第 00 波 ── study guide(新規 1 件を project 単位で)",
+        "",
+        "## 前置き",
+        "",
+        "何を調べたか: exsource dry run",
+        "この波で聞いた source: shelf",
+        "判断基準(平文で): keep A/B",
+        "",
+    ]
+    if section:
+        lines.extend(
+            [
+                "## 節 1: k1(1 件、grade A)",
+                "",
+                "何を出したか: Example title",
+                "数字: none",
+                "含まれる文書: k1",
+                "planner 案: keep(採る / 落とす / 保留)",
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            "## SNS で話題の project",
+            "",
+            "## 主軸外",
+            "",
+            "none",
+            "",
+            "## 質問(一問一答、最大 4 問)",
+            "",
+        ]
+    )
+    for i, q in enumerate(questions, 1):
+        lines.append(f"Q{i}: {q}")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def _payload() -> dict[str, Any]:
     return {
         "source": "shelf",
@@ -126,6 +169,16 @@ def build_pass(root: Path, run_id: str = "r-test-dry") -> Path:
         },
     )
     _write(wave / "explain.md", "claim: a documented method\n\nbody\n")
+    _write(wave / "study.en.md", _study_md())
+    _write(
+        rd / "question.json",
+        {
+            "question": "exsource dry run",
+            "target": "dry",
+            "genre": ["dry"],
+            "classes": ["shelf"],
+        },
+    )
     _write(wave / "stop.json", {"by": "skill"})
     _write(rd / "stop.json", {"by": "skill"})
     _write(rd / "ranking.json", {"entries": [{"key": "k1", "status": "adopted", "row": f"{run_id}-shelf-001"}]})
@@ -583,6 +636,76 @@ class RowsExplainedWordOnlyTests(unittest.TestCase):
             self.assertNotIn("no-section", out)
         finally:
             tmp.cleanup()
+
+
+class StudyPresentTests(unittest.TestCase):
+    """F17: study_present gates the owner-facing study guide."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_id = "r-test-dry"
+        self.shelf = build_pass(Path(self.tmp.name), run_id=self.run_id)
+        self.wave = self.shelf / "runs" / self.run_id / "waves" / "00"
+        self.study = self.wave / "study.en.md"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _check(self) -> tuple[int, str]:
+        code, out, err = _run(
+            ["check", "study_present", "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        return code, out + err
+
+    def test_f17_study_present_pass_on_filled(self) -> None:
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS study_present"), out)
+
+    def test_f17_study_present_block_missing(self) -> None:
+        self.study.unlink()
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("00 missing", out)
+
+    def test_f17_study_present_block_no_section(self) -> None:
+        self.study.write_text(_study_md(section=False), encoding="utf-8")
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("00 no project section", out)
+
+    def test_f17_study_present_block_zero_questions(self) -> None:
+        self.study.write_text(
+            _study_md(questions=["{{q1}}", "{{q2}}", "{{q3}}", "{{q4}}"]),
+            encoding="utf-8",
+        )
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("00 questions 0", out)
+
+    def test_f17_study_present_block_five_questions(self) -> None:
+        self.study.write_text(
+            _study_md(questions=[f"q{i}?" for i in range(1, 6)]),
+            encoding="utf-8",
+        )
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("00 questions 5", out)
+
+    def test_f17_study_present_skips_zero_new(self) -> None:
+        new_path = self.wave / "new.json"
+        new_path.write_text(
+            json.dumps({"wave": 0, "docs": [], "counts": {"new": 0}}) + "\n",
+            encoding="utf-8",
+        )
+        self.study.unlink()
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS study_present"), out)
 
 
 if __name__ == "__main__":
