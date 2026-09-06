@@ -1,0 +1,160 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-harness.local/exsource/row.schema.json",
+  "title": "exsource shelf row",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "shelf",
+    "target",
+    "genre",
+    "class",
+    "grade",
+    "claim",
+    "source-urls",
+    "run",
+    "wave"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "shelf": {
+      "type": "string",
+      "enum": ["transplant", "knowledge"]
+    },
+    "target": {
+      "type": "string",
+      "minLength": 1
+    },
+    "genre": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "class": {
+      "type": "string",
+      "minLength": 1
+    },
+    "grade": {
+      "type": "string",
+      "enum": ["A", "B", "C"]
+    },
+    "claim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "master": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["who", "shipped"],
+      "properties": {
+        "who": { "type": "string" },
+        "shipped": { "type": "string" }
+      }
+    },
+    "source-urls": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "source-grades": {
+      "type": "array",
+      "items": { "type": "string", "enum": ["A", "B", "C"] }
+    },
+    "run": {
+      "type": "string",
+      "minLength": 1
+    },
+    "wave": {
+      "type": ["integer", "null"]
+    },
+    "path": {
+      "type": ["string", "null"]
+    },
+    "claimed-output": {
+      "type": ["string", "null"]
+    },
+    "smoke": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": ["log", "isolated-cwd"],
+      "properties": {
+        "log": { "type": "string", "minLength": 1 },
+        "isolated-cwd": { "type": "string", "minLength": 1 }
+      }
+    },
+    "skip-reason": {
+      "type": ["string", "null"]
+    },
+    "added": {
+      "type": "string",
+      "format": "date"
+    },
+    "rank-at-adoption": {
+      "type": ["integer", "null"]
+    },
+    "explanation": {
+      "type": ["string", "null"]
+    },
+    "candidate-api": {
+      "type": ["string", "null"]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "shelf": { "const": "transplant" } },
+        "required": ["shelf"]
+      },
+      "then": {
+        "required": ["smoke", "path"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "smoke": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["log", "isolated-cwd"],
+            "properties": {
+              "log": { "type": "string", "minLength": 1 },
+              "isolated-cwd": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "properties": { "run": { "const": "import" } },
+          "required": ["run"]
+        }
+      },
+      "then": {
+        "required": ["explanation"],
+        "properties": {
+          "explanation": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "genre": {
+            "type": "array",
+            "contains": { "const": "candidate-source" }
+          }
+        },
+        "required": ["genre"]
+      },
+      "then": {
+        "required": ["candidate-api"],
+        "properties": {
+          "candidate-api": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  ]
+}

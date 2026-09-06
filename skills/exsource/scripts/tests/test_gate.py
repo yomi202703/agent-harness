@@ -1,0 +1,352 @@
+#!/usr/bin/env python3
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from typing import Any
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+
+import sys
+
+sys.path.insert(0, str(SCRIPTS))
+
+import gate  # noqa: E402
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+WAYBACK = "https://web.archive.org/web/20200101000000/https://example.com/doc"
+
+
+def _run(argv: list[str]) -> tuple[int, str, str]:
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = gate.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+def _write(path: Path, obj: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(obj, str):
+        path.write_text(obj, encoding="utf-8")
+    else:
+        path.write_text(json.dumps(obj, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def _knowledge_row(run_id: str, **over: Any) -> dict[str, Any]:
+    row: dict[str, Any] = {
+        "id": f"{run_id}-shelf-001",
+        "shelf": "knowledge",
+        "target": "ex-source-fleet",
+        "genre": ["horror"],
+        "class": "shelf",
+        "grade": "A",
+        "claim": "A documented silhouette pipeline.",
+        "master": {"who": "Example Studio", "shipped": "Example title"},
+        "source-urls": [WAYBACK],
+        "source-grades": ["A"],
+        "run": run_id,
+        "wave": 0,
+        "path": None,
+        "claimed-output": None,
+        "smoke": None,
+        "skip-reason": None,
+        "added": "import",
+        "rank-at-adoption": 1,
+        "explanation": "Adopted from the shelf search hit.",
+        "candidate-api": None,
+    }
+    row.update(over)
+    return row
+
+
+def _payload() -> dict[str, Any]:
+    return {
+        "source": "shelf",
+        "question": "q",
+        "sent": [],
+        "docs": [
+            {
+                "url": WAYBACK,
+                "title": "shelf hit",
+                "class": "shelf",
+                "grade": "A",
+                "fetched": True,
+                "master": {"who": "Example Studio", "shipped": "Example title"},
+                "why": "shelf row",
+                "terminal-url": None,
+                "needs-chase": False,
+                "lang": "en",
+                "api": None,
+            }
+        ],
+        "rejected": [],
+        "skip-reason": None,
+        "tools_count": 0,
+        "tools_list": [],
+    }
+
+
+def build_pass(root: Path, run_id: str = "r-test-dry") -> Path:
+    shelf = root / "shelf"
+    rows = shelf / "rows"
+    rd = shelf / "runs" / run_id
+    wave = rd / "waves" / "00"
+    disp = wave / "dispatch"
+    rows.mkdir(parents=True)
+    disp.mkdir(parents=True)
+    payload = _payload()
+    _write(
+        disp / "shelf.json",
+        {
+            "source": "shelf",
+            "runtime": "local",
+            "ok": True,
+            "hole": None,
+            "payload": payload,
+        },
+    )
+    _write(
+        wave / "new.json",
+        {
+            "wave": 0,
+            "docs": [
+                {
+                    "key": "k1",
+                    "class": "shelf",
+                    "grade": "A",
+                    "seen-in-shelf": None,
+                }
+            ],
+        },
+    )
+    _write(wave / "explain.md", "claim: a documented method\n\nbody\n")
+    _write(wave / "stop.json", {"by": "skill"})
+    _write(rd / "stop.json", {"by": "skill"})
+    _write(rd / "ranking.json", {"entries": [{"key": "k1", "status": "adopted", "row": f"{run_id}-shelf-001"}]})
+    _write(rd / "rejects.json", [])
+    skips = []
+    for cid in gate.active_stub_ids():
+        if cid == "shelf":
+            continue
+        skips.append({"class": cid, "wave": 0, "reason": "not dispatched this wave"})
+    _write(rd / "skips.json", skips)
+    row = _knowledge_row(run_id)
+    _write(rows / f"{row['id']}.json", row)
+    return shelf
+
+
+class SourcesIdsTests(unittest.TestCase):
+    def test_ids_match_fixture(self) -> None:
+        expected = (FIXTURES / "sources-ids.txt").read_text(encoding="utf-8").strip().splitlines()
+        got = []
+        for row in gate.load_sources():
+            bind = row["bind"] if row["bind"] is not None else "null"
+            chase = "true" if row["chase-partner"] else "false"
+            got.append(f"{row['id']} {row['status']} {bind} {chase}")
+        self.assertEqual(sorted(got), expected)
+
+
+class PassFixtureTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.run_id = "r-test-dry"
+        self.shelf = build_pass(self.root, self.run_id)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_each_check_passes(self) -> None:
+        for name in gate.CHECK_NAMES:
+            code, out, err = _run(
+                ["check", name, "--shelf", str(self.shelf), "--run", self.run_id]
+            )
+            self.assertEqual(code, 0, f"{name}: {out}{err}")
+            self.assertTrue(out.startswith(f"PASS {name}"), out)
+
+    def test_all_pass(self) -> None:
+        code, out, err = _run(
+            ["all", "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("GATE PASS", out)
+
+
+class BlockFixtureTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.run_id = "r-test-dry"
+        self.shelf = build_pass(self.root, self.run_id)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _check(self, name: str) -> tuple[int, str]:
+        code, out, err = _run(
+            ["check", name, "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        return code, out + err
+
+    def test_class_coverage_missing_skip(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "skips.json"
+        skips = json.loads(path.read_text(encoding="utf-8"))
+        skips = [s for s in skips if s["class"] != "literature"]
+        path.write_text(json.dumps(skips) + "\n", encoding="utf-8")
+        code, out = self._check("class_coverage")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK class_coverage"), out)
+        self.assertIn("literature", out)
+
+    def test_skip_log_complete_missing(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "skips.json"
+        skips = json.loads(path.read_text(encoding="utf-8"))
+        skips = [s for s in skips if s["class"] != "forums"]
+        path.write_text(json.dumps(skips) + "\n", encoding="utf-8")
+        code, out = self._check("skip_log_complete")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK skip_log_complete"), out)
+        self.assertIn("forums", out)
+
+    def test_adopt_min_no_rows(self) -> None:
+        for path in (self.shelf / "rows").glob("*.json"):
+            path.unlink()
+        code, out = self._check("adopt_min")
+        self.assertEqual(code, 1)
+        self.assertIn("adopt_min no rows for run", out)
+
+    def test_sources_fetchable_non_wayback(self) -> None:
+        row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
+        row = json.loads(row_path.read_text(encoding="utf-8"))
+        row["source-urls"] = ["https://example.invalid/missing"]
+        row_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+
+        def boom(url: str) -> int:
+            raise RuntimeError("blocked")
+
+        orig = gate.http_status
+        gate.http_status = boom  # type: ignore[assignment]
+        try:
+            code, out = self._check("sources_fetchable")
+        finally:
+            gate.http_status = orig
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK sources_fetchable"), out)
+
+    def test_shelf_split_bad_kind(self) -> None:
+        row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
+        row = json.loads(row_path.read_text(encoding="utf-8"))
+        row["shelf"] = "other"
+        row_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, out = self._check("shelf_split")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK shelf_split"), out)
+
+    def test_smoke_isolated_inside_harness(self) -> None:
+        row = _knowledge_row(
+            self.run_id,
+            id="tx-inside",
+            shelf="transplant",
+            path="~/ex-source-fleet-smoke-m1/lit-sm-04",
+            smoke={
+                "log": "ok",
+                "isolated-cwd": str(Path.home() / "harness" / "inside"),
+            },
+            run="import",
+            explanation=None,
+        )
+        _write(self.shelf / "rows" / "tx-inside.json", row)
+        code, out = self._check("smoke_isolated")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK smoke_isolated"), out)
+        self.assertIn("inside", out)
+
+    def test_wave_records_missing_explain(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "waves" / "00" / "explain.md"
+        path.unlink()
+        code, out = self._check("wave_records")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK wave_records"), out)
+
+    def test_rejects_unreasoned(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "rejects.json"
+        path.write_text(json.dumps([{"url": "https://example.com", "reason": ""}]) + "\n")
+        code, out = self._check("rejects_reasoned")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK rejects_reasoned"), out)
+
+    def test_ranking_extra_key(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "ranking.json"
+        path.write_text(
+            json.dumps({"entries": [{"key": "k1"}, {"key": "extra"}]}) + "\n"
+        )
+        code, out = self._check("ranking_consistent")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK ranking_consistent"), out)
+
+    def test_stop_recorded_missing(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "stop.json"
+        path.unlink()
+        code, out = self._check("stop_recorded")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK stop_recorded"), out)
+
+    def test_rows_explained_empty(self) -> None:
+        row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
+        row = json.loads(row_path.read_text(encoding="utf-8"))
+        row["explanation"] = ""
+        row_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+        code, out = self._check("rows_explained")
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith("BLOCK rows_explained"), out)
+
+    def test_all_block_count(self) -> None:
+        path = self.shelf / "runs" / self.run_id / "stop.json"
+        path.unlink()
+        code, out, err = _run(
+            ["all", "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("GATE BLOCK n=", out)
+
+
+class RowsExplainedLiveTests(unittest.TestCase):
+    def test_section_required_when_not_dry(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            run_id = "r-live"
+            shelf = build_pass(Path(tmp.name), run_id="r-test-dry")
+            rd_old = shelf / "runs" / "r-test-dry"
+            rd_new = shelf / "runs" / run_id
+            shutil.move(str(rd_old), str(rd_new))
+            row_path = shelf / "rows" / "r-test-dry-shelf-001.json"
+            row = json.loads(row_path.read_text(encoding="utf-8"))
+            row["id"] = "existing-01"
+            row["run"] = "import"
+            row["explanation"] = "original"
+            new_path = shelf / "rows" / "existing-01.json"
+            row_path.rename(new_path)
+            new_path.write_text(json.dumps(row, indent=2) + "\n", encoding="utf-8")
+            live_row = _knowledge_row(run_id, explanation="live adopt")
+            _write(shelf / "rows" / f"{live_row['id']}.json", live_row)
+            new_json = rd_new / "waves" / "00" / "new.json"
+            data = json.loads(new_json.read_text(encoding="utf-8"))
+            data["docs"][0]["seen-in-shelf"] = "existing-01"
+            new_json.write_text(json.dumps(data) + "\n", encoding="utf-8")
+            code, out, err = _run(
+                ["check", "rows_explained", "--shelf", str(shelf), "--run", run_id]
+            )
+            self.assertEqual(code, 1, out + err)
+            self.assertIn("no-section", out)
+        finally:
+            tmp.cleanup()
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,7 @@
+{
+  "stopReason": "end_turn",
+  "num_turns": 1,
+  "total_cost_usd": 0.01,
+  "sessionId": "fake-dry",
+  "text": "{\"source\": \"community-x-chase\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/chase-1\", \"title\": \"chased 1\", \"class\": \"web-general\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"community-x-chase-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for community-x-chase\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null}, {\"url\": \"https://web.archive.org/web/2026/https://example.com/chase-2\", \"title\": \"chased 2\", \"class\": \"web-general\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"community-x-chase-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for community-x-chase\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
+}

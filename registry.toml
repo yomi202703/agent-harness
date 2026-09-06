@@ -58,6 +58,12 @@ targets = ["claude", "codex"]
 source = "skills/leak-check"
 targets = ["claude", "codex"]
 
+
+[skills.exsource]
+source = "skills/exsource"
+# claude only: the skill drives grok CLI workers from a claude main session;
+# a grok session driving grok workers is not a shape this was designed for.
+targets = ["claude"]
 [skills.task-list]
 source = "skills/task-list"
 targets = ["claude", "codex"]

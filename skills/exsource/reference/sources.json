@@ -1,0 +1,728 @@
+[
+  {
+    "id": "literature",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "export.arxiv.org/api/query; gamedeveloper; vendor-docs (fleet brief verbatim). web_search is auxiliary",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent JSTOR",
+    "failure-modes": [
+      "claiming grade A from the arxiv route (registry ceiling B)",
+      "inventing JSTOR access"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-literature-001",
+      "reason": "Canonical arXiv query API (export.arxiv.org/api/query, search_query field prefixes ti:/au:/abs:/all:) matches the fleet template; arxiv.py wraps the same endpoint (literature-003). No ground to change template/langs/bind/cwd.",
+      "template": "arxiv API search_query=all:<terms> via web_fetch + vendor-docs via web_search",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "community-reddit",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "web_search site:reddit.com; thread body via Wayback first (max-attempts 3) then live",
+    "ceiling": "C",
+    "raise": "fetch-raises-to-B",
+    "wayback": "first",
+    "chase-partner": false,
+    "do-not-invent": "Do not start at live www 403",
+    "failure-modes": [
+      "starting at live www 403 then Wayback only after failure",
+      "empty or CSS-only Wayback capture treated as a body"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-community-reddit-013",
+      "reason": "Official Reddit search is OAuth-gated GET [/r/{subreddit}]/search (community-reddit-013). This bind is web; a login/OAuth path is do-not-invent. Wayback-first recovered that contract and Pushshift threads this run. Keep web_search site:reddit.com -> Wayback first then live.",
+      "template": "web_search site:reddit.com <q> -> thread body via Wayback first (max-attempts 3) then live",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "community-x",
+    "status": "active",
+    "bind": "x",
+    "canary": 26,
+    "canary-note": null,
+    "route": "bind is --tools x_search (fleet brief verbatim). Inside the worker use x_semantic_search / x_keyword_search (mode Top/Latest)",
+    "ceiling": "C",
+    "raise": "fetch-does-not-raise",
+    "wayback": "global",
+    "chase-partner": true,
+    "do-not-invent": "Do not name x_keyword_search in --tools; do not web_fetch or shell on this bind",
+    "failure-modes": [
+      "naming x_keyword_search in --tools (voids the allow-list)",
+      "web_fetch or shell on the x bind",
+      "treating a C post as the finding instead of a needs-chase pointer",
+      "community-x-chase SIGTERM at ~990s (wave 01 exit -15, empty hole) drops unmatched X docs; wave 02 chase completed in 727s with 38 docs"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-web-general-027",
+      "reason": "Official X API GET /2/tweets/search/recent requires paid App-Only auth this x bind does not have (web-general-027); cookie GraphQL CLIs are a login path (do-not-invent). This run's x_semantic_search + x_keyword_search produced pointers; chase recovered them when it completed (wave 02, 38 chase docs). Keep fleet template.",
+      "template": "x_semantic_search(query=<q en>, limit=20) then x_keyword_search(query=<2-3 terms>, mode=Top, limit=20) -- needs-chase pointers go to the phase-2 chase worker (web bind) and are re-graded at the terminal",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "code-github",
+    "status": "active",
+    "bind": "shell",
+    "canary": 6,
+    "canary-note": null,
+    "route": "gh search code for the terms (GH_TOKEN is supplied in the environment by dispatch.py from the gh keyring), then read the named files in full from raw.githubusercontent.com",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Repo-list SERP is not the finding; do not glob dot-directories",
+    "failure-modes": [
+      "adopting gh search repos / star-ranked README as the finding",
+      "globbing dot-directories",
+      "isolated HOME hides the gh keyring: without GH_TOKEN filled from `gh auth token`, gh search code exits 4 and the worker returns 0 docs (wave 01 skip-reason)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-official-cli-003",
+      "reason": "Official gh search code with GitHub search qualifiers (official-cli-003; REST Search API official-docs-001) is the CLI the fleet template already names. Keep template. GH_TOKEN fill is dispatch, not a send-shape change.",
+      "template": "gh search code <terms> -> named file full text from raw.githubusercontent.com",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit",
+      "Bash(gh api -X DELETE *)"
+    ]
+  },
+  {
+    "id": "video-youtube",
+    "status": "active",
+    "bind": "shell",
+    "canary": 6,
+    "canary-note": null,
+    "route": "YouTube Data API v3 when $YOUTUBE_API_KEY is in the environment: GET https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=25&q=<q>&key=$YOUTUBE_API_KEY (search.list costs 100 quota units, 10000 units/day), then videos.list part=snippet for full descriptions. Fallback without the key: yt-dlp for search and metadata (ytsearchN:; exsource addition, fleet method is yt-dlp/ffmpeg for frames and has no search) and description fetch",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent a YouTube API beyond Data API v3 search.list / videos.list; never print the key",
+    "failure-modes": [
+      "inventing a YouTube API",
+      "claiming grade A from this class",
+      "worker may search *about* Data API v3 instead of calling search.list; yt-dlp ytsearchN: is the no-key fallback, not a second invented API"
+    ],
+    "send-shape": {
+      "variant": "revised",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-official-api-001",
+      "reason": "Pioneers search YouTube via Data API v3 search.list/videos.list (official-api-001; working search apps video-youtube-006/010). Fleet brief was yt-dlp/ffmpeg for frames and had no search. Template revised to GET googleapis.com/youtube/v3/search with $YOUTUBE_API_KEY, yt-dlp ytsearchN: as the no-key fallback.",
+      "template": "curl -s \"https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=25&q=<q>&key=$YOUTUBE_API_KEY\" -> videos.list part=snippet for the top hits; no key: yt-dlp \"ytsearch20:<q>\" --dump-json --flat-playlist -> fetch descriptions",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "video-bilibili",
+    "status": "active",
+    "bind": "shell",
+    "canary": 6,
+    "canary-note": null,
+    "route": "api.bilibili.com/x/web-interface/search/type (JSON, no WBI, no cookie, fleet verbatim) with ?search_type=video&keyword=<zh> and headers User-Agent + Referer: https://search.bilibili.com (g0 run: bare curl is 412); Chinese keyword",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not curl bare (no Referer → 412); keywords answered with code -412 (banned, either language) go to rejected, never Wayback",
+    "failure-modes": [
+      "bare curl without Referer returns HTTP 412 (work/g0-video-bilibili-account.json, work/c5-video-bilibili-account.json, work/f1-video-bilibili-account.json)",
+      "keyword code -412 (banned, either language) sent to Wayback instead of rejected (work/g0-video-bilibili-account.json)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-unofficial-api-001",
+      "reason": "Canonical unofficial collect SocialSisterYi/bilibili-API-collect documents the public search HTTP APIs (unofficial-api-001). Fleet template already hits api.bilibili.com/x/web-interface/search/type with Referer and a Chinese keyword. No ground to change.",
+      "template": "API search/type with a Chinese keyword (headers User-Agent + Referer: https://search.bilibili.com)",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "itch-io",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "No route-registry method (fleet brief: No route-registry method). exsource interim route is web_search site:itch.io plus page fetch",
+    "ceiling": null,
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent an itch API",
+    "failure-modes": [
+      "inventing an itch API",
+      "claiming A/B from an invented method; skip-reason instead if B is not reached",
+      "official JSON API and RSS have no catalog-search endpoint; do not invent an itch search API (itch.io/docs/api this run)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-official-http-api-001",
+      "reason": "Official JSON API at api.itch.io has no catalog-search endpoint (official-http-api-001/002); site search is title-box, browse is RSS (site-search-behavior-001, official-rss-001). Keep web_search site:itch.io; do not invent an itch search API.",
+      "template": "web_search site:itch.io <q> -> page fetch",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-csdn",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "so.csdn.net/api/v3/search?q=<q>&t=blog (JSON, auth none)",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent auth",
+    "failure-modes": [
+      "inventing auth",
+      "silent-Wayback of a live 521 CSDN URL"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-chinese-csdn-001",
+      "reason": "no prior art surfaced in r-20260903-search-methods for a CSDN search endpoint other than so.csdn.net/api/v3/search; that fleet route returned docs (wave 01 13, wave 02 11, wave 03 3).",
+      "template": "so.csdn.net/api/v3/search?q=<q zh>&t=blog",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-juejin",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "api.juejin.cn/search_api/v1/search?query=<q> (JSON, auth none)",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent auth",
+    "failure-modes": [
+      "inventing auth",
+      "JS-empty HTML body on juejin.cn article pages; search JSON endpoint still returns hits (wave 03; constraints-001)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-chinese-juejin-001",
+      "reason": "Pioneer JueJin-Search POSTs GraphQL to web-api.juejin.im/query (chinese-juejin-001, older APQ). This run's fleet api.juejin.cn/search_api/v1/search returned JSON docs (wave 01 4, wave 03 11). Keep the working JSON search endpoint rather than the older GraphQL wrapper.",
+      "template": "api.juejin.cn/search_api/v1/search?query=<q zh>",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-segmentfault",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "api.segmentfault.com/search?q=<q> (JSON) / /search?q= HTML __NEXT_DATA__",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent auth",
+    "failure-modes": [
+      "inventing auth"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-segmentfault-html-scrape-001",
+      "reason": "2019 pioneer said SegmentFault had no open API and scraped tag HTML (segmentfault-html-scrape-001). This run's fleet api.segmentfault.com/search returned JSON (wave 01 10, wave 03 9). Keep the JSON search template; do not make HTML scrape the send.",
+      "template": "api.segmentfault.com/search?q=<q zh>",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-wechat-mp",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "weixin.sogou.com/weixin?type=2&query=<q> (HTML) / baidu site:mp.weixin.qq.com",
+    "ceiling": "B",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent a WeChat login or cookie path",
+    "failure-modes": [
+      "inventing a WeChat login or cookie path",
+      "JS-empty HTML on mp.weixin.qq.com; Sogou weixin type=2 still lists articles (wave 03; constraints-001)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-implementation-001",
+      "reason": "Pioneer WechatSogou searches 公众号 via Sogou WeChat search (implementation-001), the same weixin.sogou.com/weixin?type=2 route the fleet template already uses. Keep.",
+      "template": "weixin.sogou.com/weixin?type=2&query=<q zh>",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-zhihu",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "SERP snippet + reprint mirrors (Tencent Cloud etc.) only. Direct is 403 zse-ck",
+    "ceiling": "C",
+    "raise": "fetch-raises-to-B",
+    "wayback": "first",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent a zse-ck bypass or login",
+    "failure-modes": [
+      "direct 403 zse-ck",
+      "inventing a zse-ck bypass or login",
+      "raising above C via Wayback (mirrors raise to B; Wayback does not)",
+      "direct www.zhihu.com fetch 403 zse-ck this run; do not treat that as a hole when SERP/reprint docs exist (wave 03)"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-constraints-001",
+      "reason": "Direct zhihu.com is a 403 login wall (constraints-001); OpenCLI logged-in Chrome is a login path we must not invent. SERP snippet + Tencent reprints recovered B this run (chinese-zhihu-001). Keep SERP + reprint mirrors.",
+      "template": "web_search SERP -> fetch reprint mirrors",
+      "langs": [
+        "zh"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "web-general",
+    "status": "active",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "web_search the question in language variants (en/zh/ja), then web_fetch the top pages",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not adopt a SERP snippet as the finding",
+    "failure-modes": [
+      "adopting a SERP snippet as the finding"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-web-general-004",
+      "reason": "Pioneers ship ddgs/CSE/Tavily as programmatic web search (web-general-004/007). This source's bind is grok web_search in en/zh/ja then fetch; switching to CSE or ddgs would change bind to shell without a mixed-bind necessity. Keep fleet web_search.",
+      "template": "web_search in en/zh/ja variants -> fetch the top 5 pages",
+      "langs": [
+        "en",
+        "zh",
+        "ja"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "hf",
+    "status": "active",
+    "bind": "shell",
+    "canary": 6,
+    "canary-note": null,
+    "route": "curl https://huggingface.co/api/models?search=<q>&sort=downloads&limit=20 (public Hub API) and model-card fetch. clone via python3 ~/Projects/trawl/trawl.py clone hf:<org>/<model> --vault <isolated cwd> (clone dest is <isolated cwd>/raw/clones/<org>__<model> per trawl; read stdout JSON localization: cloned:<dest>)",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not download weights; do not invent an auth token path",
+    "failure-modes": [
+      "downloading weights",
+      "inventing an auth token path"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:r-20260903-search-methods-hf-001",
+      "reason": "Official HfApi.list_models search/filter/sort/limit and Hub GET /api/models?search= (hf-001/002/005) match the fleet template. Keep.",
+      "template": "Hub API models?search=<terms>&sort=downloads&limit=20 -> model card fetch",
+      "langs": [
+        "en"
+      ]
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "shelf",
+    "status": "active",
+    "bind": "local",
+    "canary": null,
+    "canary-note": null,
+    "route": "shelf.py search --shelf <shelf> --question <q> --classes <declared> --genre <question.json.genre csv> --out <file>",
+    "ceiling": null,
+    "raise": null,
+    "wayback": null,
+    "chase-partner": false,
+    "do-not-invent": "Do not re-grade a shelf row",
+    "failure-modes": [
+      "re-grading a shelf row"
+    ],
+    "send-shape": {
+      "variant": "fleet-brief-kept",
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": "shelf:fleet-sm-gh-01-agent-reach",
+      "reason": "Wave 00 shelf.py search --genre search-methodology returned 67 rows including this import hit; grep and no model call is the right send. No ground to set cwd or change bind.",
+      "template": "shelf.py search (grep, no model call. bind null)",
+      "langs": []
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "community-x-chase",
+    "status": "partner",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "Consumes only destination URLs from community-x needs-chase pointers. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and re-grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). Do not re-search X",
+    "ceiling": null,
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not re-search X; do not invent a destination that was not in the post",
+    "failure-modes": [
+      "re-searching X on the chase bind",
+      "inventing a destination that was not in the post",
+      "SIGTERM at ~990s (wave 01 exit -15, empty hole); do not rewrite chase failure as empty docs on community-x"
+    ],
+    "send-shape": {
+      "variant": "fixed",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search X again",
+      "langs": [],
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": null,
+      "reason": null
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "api-probe",
+    "status": "partner",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "Consumes only domains from queries.json site (first wave it appears) and probe-sites. Fetch https://<domain>/, follow developer / API / docs links, try /robots.txt, /openapi.json, /swagger.json, /wp-json/, Discourse /latest.json, /.well-known/; if a public API exists, one doc per domain with api: <base URL>. Else zero docs",
+    "ceiling": "A",
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "do-not-invent": "Do not invent an API that no fetched page or endpoint shows; do not guess auth",
+    "failure-modes": [
+      "inventing an API no fetched page or endpoint shows",
+      "guessing an auth scheme"
+    ],
+    "send-shape": {
+      "variant": "fixed",
+      "template": "For each pointer domain: fetch its homepage and follow any developer / API / docs link, then try /robots.txt, /openapi.json, /swagger.json, /wp-json/, /latest.json and /.well-known/; if the site exposes a public API, report exactly one doc for the domain whose url is the API documentation page (or the responding endpoint when no docs page exists) and whose api field is the API base URL; report no doc for a domain with no public API; never invent an endpoint or an auth scheme that no fetched page shows",
+      "langs": [],
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": null,
+      "reason": null
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "forums",
+    "status": "stub",
+    "bind": null,
+    "canary": null,
+    "canary-note": null,
+    "route": "n/a",
+    "ceiling": null,
+    "raise": null,
+    "wayback": null,
+    "chase-partner": false,
+    "do-not-invent": "no verified method in route-registry; not in-registry",
+    "failure-modes": [
+      "no verified method in route-registry"
+    ],
+    "send-shape": null,
+    "skip-reason": "no verified method in route-registry; not in-registry",
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "wikis",
+    "status": "stub",
+    "bind": null,
+    "canary": null,
+    "canary-note": null,
+    "route": "n/a",
+    "ceiling": null,
+    "raise": null,
+    "wayback": null,
+    "chase-partner": false,
+    "do-not-invent": "no verified method in route-registry; not in-registry",
+    "failure-modes": [
+      "no verified method in route-registry"
+    ],
+    "send-shape": null,
+    "skip-reason": "no verified method in route-registry; not in-registry",
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "chinese-xiaohongshu",
+    "status": "stub",
+    "bind": null,
+    "canary": null,
+    "canary-note": null,
+    "route": "n/a",
+    "ceiling": null,
+    "raise": null,
+    "wayback": null,
+    "chase-partner": false,
+    "do-not-invent": "route-registry 2026-08-24: method none, login wall. Log, do not invent a proxy.",
+    "failure-modes": [
+      "login wall; no verified method"
+    ],
+    "send-shape": null,
+    "skip-reason": "route-registry 2026-08-24: method none, login wall. Log, do not invent a proxy.",
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  }
+]

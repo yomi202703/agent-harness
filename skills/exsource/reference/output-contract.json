@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agent-harness.local/exsource/output-contract.json",
+  "title": "exsource worker payload",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "question",
+    "sent",
+    "docs",
+    "rejected",
+    "skip-reason",
+    "tools_count",
+    "tools_list"
+  ],
+  "properties": {
+    "source": { "type": "string", "minLength": 1 },
+    "question": { "type": "string" },
+    "sent": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "text", "lang", "target"],
+        "properties": {
+          "kind": { "enum": ["query", "request"] },
+          "text": { "type": "string" },
+          "lang": { "type": "string" },
+          "target": { "type": "string" }
+        }
+      }
+    },
+    "docs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "title",
+          "class",
+          "grade",
+          "fetched",
+          "master",
+          "why",
+          "terminal-url",
+          "needs-chase",
+          "lang",
+          "api"
+        ],
+        "properties": {
+          "url": { "type": "string" },
+          "title": { "type": "string" },
+          "class": { "type": "string" },
+          "grade": { "enum": ["A", "B", "C"] },
+          "fetched": { "type": "boolean" },
+          "master": {
+            "type": ["object", "null"],
+            "additionalProperties": false,
+            "properties": {
+              "who": { "type": "string" },
+              "shipped": { "type": "string" }
+            }
+          },
+          "why": { "type": "string" },
+          "terminal-url": { "type": ["string", "null"] },
+          "needs-chase": { "type": "boolean" },
+          "lang": { "type": "string" },
+          "api": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["url", "reason"],
+        "properties": {
+          "url": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "skip-reason": { "type": ["string", "null"] },
+    "tools_count": { "type": "integer" },
+    "tools_list": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}
