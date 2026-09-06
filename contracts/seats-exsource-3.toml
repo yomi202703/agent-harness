@@ -1,0 +1,19 @@
+# seats writing run, wave 3: exsource F17 code parts (study guide skeleton,
+# study_present gate, per-question qa record). Seat work enters main through
+# this lane only.
+lane = "seats-exsource-3"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
