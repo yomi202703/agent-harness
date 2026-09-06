@@ -1,0 +1,18 @@
+# seats writing run, wave 1: grill frame-doubt seat. Seat work enters main
+# through this lane only.
+lane = "seats-grill-1"
+owned_paths = ["skills/grill/**", "skills/grill-plan/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "grill-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/grill/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
