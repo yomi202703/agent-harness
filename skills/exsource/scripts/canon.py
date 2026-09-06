@@ -11,6 +11,12 @@ ARXIV_OLD = re.compile(r"^([a-z-]+/\d{7})(?:v\d+)?$", re.I)
 YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 BV_ID = re.compile(r"^BV[0-9A-Za-z]+$")
 STATUS_ID = re.compile(r"^\d+$")
+WAYBACK_PREFIX = re.compile(
+    r"(?:https?://)?(?:www\.)?web\.archive\.org/web/\d+(?:id_|im_)?/",
+    re.I,
+)
+KEY_PREFIX = re.compile(r"^(gh|hf|arxiv|yt|bili|x|shelf):", re.I)
+ARXIV_VERSION = re.compile(r"^(.+?)v\d+$", re.I)
 
 
 def _strip_www(host: str) -> str:
@@ -149,8 +155,26 @@ def _arxiv_key(host: str, path: str) -> str | None:
     return None
 
 
-def key(url: str) -> str:
+def _unwrap_wayback(url: str) -> str:
+    """web.archive.org/web/<timestamp>[id_|im_]*/<original> -> <original>.
+
+    Unwraps once per loop until the string is stable, so a Wayback of a
+    Wayback reduces to the live URL. http or https; original may omit a scheme.
+    """
     raw = (url or "").strip()
+    for _ in range(8):
+        m = WAYBACK_PREFIX.search(raw)
+        if not m:
+            return raw
+        orig = raw[m.end() :]
+        if not orig or orig == raw:
+            return raw
+        raw = orig
+    return raw
+
+
+def key(url: str) -> str:
+    raw = _unwrap_wayback((url or "").strip())
     if not raw:
         return ""
     if raw.startswith("shelf:"):
@@ -185,6 +209,44 @@ def key(url: str) -> str:
             f"{k}={v}" if v != "" else k for k, v in query
         )
     return f"{host}{path}{q}"
+
+
+def _project_of(k: str) -> str:
+    if k.startswith("gh:"):
+        parts = k[3:].split("/")
+        if len(parts) >= 2:
+            return f"gh:{parts[0]}/{parts[1]}"
+        return k
+    if k.startswith("hf:"):
+        parts = k[3:].split("/")
+        if len(parts) >= 2:
+            return f"hf:{parts[0]}/{parts[1]}"
+        return k
+    if k.startswith("arxiv:"):
+        aid = k[6:]
+        m = ARXIV_VERSION.match(aid)
+        if m:
+            return f"arxiv:{m.group(1)}"
+        return k
+    return k
+
+
+def project_key(url_or_key: str) -> str:
+    """Reduce a canon key (or URL) to its project.
+
+    gh:owner/repo[/...] -> gh:owner/repo
+    hf:org/name[/...] -> hf:org/name
+    arxiv:<id>v<n> -> arxiv:<id>
+    anything else unchanged.
+    """
+    raw = (url_or_key or "").strip()
+    if not raw:
+        return ""
+    if KEY_PREFIX.match(raw):
+        k = raw
+    else:
+        k = key(raw)
+    return _project_of(k)
 
 
 def main(argv: list[str] | None = None) -> int:

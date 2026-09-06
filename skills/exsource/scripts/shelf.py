@@ -42,6 +42,7 @@ ROW_KEYS = (
     "claim",
     "master",
     "source-urls",
+    "origin-key",
     "source-grades",
     "run",
     "wave",

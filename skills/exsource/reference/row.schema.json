@@ -60,6 +60,10 @@
       "minItems": 1,
       "items": { "type": "string", "minLength": 1 }
     },
+    "origin-key": {
+      "type": "string",
+      "minLength": 1
+    },
     "source-grades": {
       "type": "array",
       "items": { "type": "string", "enum": ["A", "B", "C"] }
