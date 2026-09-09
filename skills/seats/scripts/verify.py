@@ -1133,7 +1133,19 @@ def verify_one(assertion, root, allowlist=None, seat_id=None, sandboxed=True):
     only command_result reads it. Passing it here rather than checking in the
     caller is deliberate: a permission check the caller owns is a check the
     next caller forgets, and the next caller is the ledger.
+
+    A root that is not a non-empty str is unverifiable:root_unresolved (root
+    recorded as "", checked_at_rev "unknown") before git_rev or any handler
+    runs. A pathlib.Path used to raise TypeError out of _scrub_root_from_text
+    on the rg-error path, which hid the fault until a search failed.
     """
+    if not isinstance(root, str) or not root:
+        return Verdict(
+            verdict="unverifiable:root_unresolved",
+            root="",
+            checked_at_rev="unknown",
+            detail={"root": repr(root)},
+        )
     started = time.monotonic()
     rev = git_rev(root)
 

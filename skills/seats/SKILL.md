@@ -123,29 +123,49 @@ Default is readonly: every seat reads, only you change the tree. Two seats may
 run commands (`execute`, `repro`) and both are limited to commands that do not
 mutate the target tree; `repro` writes its tests to the scratchpad.
 
-A write run is opt-in and needs a git repository. Cut one worktree per writing
-seat before dispatching, name it in that seat's briefs entry, and merge in the
-main tree yourself:
+A write run is opt-in and needs a git repository. In this repository a writing
+seat's cwd is a farm lane worktree and integration goes through the farm
+(d-ah-20260906-005). Write `contracts/<lane>.toml` (`owned_paths` = the skill
+directory the seat may touch; `forbidden_paths` = `docs/decisions/**`,
+`contracts/**`, `harness/farm/lanes.jsonl`, `registry.toml`; `acceptance` = the
+skill's test discovery, `scripts/skillctl.py validate --all`,
+`scripts/render_harness.py --check`) and commit it by path. Open the lane
+with:
 
 ```bash
-git worktree add ../seat-implement-1 -b seat/implement-1
+python3 harness/farm/open_lane.py <lane> --worktree ~/harness/lane-<lane> \
+  --contract contracts/<lane>.toml --independent-of <every open lane>
 ```
+
+Put that worktree as the seat's `cwd` in briefs.json:
 
 ```json
-[{"seat": "implement", "brief": "...", "cwd": "../seat-implement-1"}]
+[{"seat": "implement", "brief": "...", "cwd": "~/harness/lane-<lane>"}]
 ```
 
-The seat runs inside that directory. `plan.py` refuses a writing seat with no
-`cwd`, a `cwd` that is not a git worktree, two writing seats sharing one, a
-`cwd` on an inspection seat, and a `cwd` that sits inside the tree under
-review (same worktree, a tracked nested path, a path at or under a submodule
-gitlink, a path inside the repository common dir, or a cwd that encloses the
-run root — the nested-worktree case where the seat would write above the tree
-under review). A sibling worktree cut with
-`git worktree add ../seat-implement-1` is accepted; the main tree is refused
-only when it encloses the run root, not merely because it is the main tree.
-The guard exists because a writing seat inside the tree under review moves the
-run root's rev, and every `refuted` becomes `unverifiable:tree_moved`.
+The seat runs inside that directory. After it lands, commit inside the
+worktree by pathspec. Create the receipts directory first, then write
+receipts:
+
+```bash
+mkdir -p _dev/farm/receipts/<lane>
+bash harness/verify/run.sh --out _dev/farm/receipts/<lane>/<name>.json -- <acceptance argv>
+```
+
+Then `bash harness/farm/integrate.sh <lane> --repo <repo> --check-only` and the
+real run. Never a hand merge in the main tree.
+
+`plan.py` refuses a writing seat with no `cwd`, a `cwd` that is not a git
+worktree, two writing seats sharing one, a `cwd` on an inspection seat, and a
+`cwd` that sits inside the tree under review (same worktree, a tracked nested
+path, a path at or under a submodule gitlink, a path inside the repository
+common dir, or a cwd that encloses the run root — the nested-worktree case
+where the seat would write above the tree under review). A sibling worktree is
+accepted; the main tree is refused only when it encloses the run root, not
+merely because it is the main tree. The guard exists because a writing seat
+inside the tree under review moves the run root's rev, and every `refuted`
+becomes `unverifiable:tree_moved`. A repository that has no farm still cuts a
+sibling with `git worktree add ../seat-implement-1 -b seat/implement-1`.
 
 If the writing seat's work lives inside a submodule, cut its worktree outside
 the superproject (for example
@@ -291,7 +311,9 @@ run's.
 After every seat has landed, dispatch also writes `ledger.json` into `--dest`
 and prints one fixed screen to stdout: a header (mode, seats landed, holes,
 cost, token cliff), a `refuted` section listing every kill, and a seats table
-with per-seat rates. The screen is arithmetic over the ledger -- no model
+with per-seat rates. `uniq` is the share of a seat's subjects no other seat
+named, so five readers of one small file legitimately all read 0.00 while
+pairs still differ. The screen is arithmetic over the ledger -- no model
 summarises it. Read the `refuted` section first; the rest of the ranking is
 still yours.
 
