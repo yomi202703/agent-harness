@@ -7,6 +7,8 @@ import os
 import shutil
 import tempfile
 import unittest
+import urllib.error
+import urllib.request
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from typing import Any
@@ -461,6 +463,57 @@ class RowsExplainedLiveTests(unittest.TestCase):
             self.assertIn("no-section", out)
         finally:
             tmp.cleanup()
+
+
+class _FakeHttpResp:
+    def __init__(self, status: int) -> None:
+        self.status = status
+
+    def getcode(self) -> int:
+        return self.status
+
+    def __enter__(self) -> "_FakeHttpResp":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+
+def _http_error(url: str, code: int) -> urllib.error.HTTPError:
+    return urllib.error.HTTPError(url, code, "error", hdrs=None, fp=io.BytesIO())
+
+
+class HttpStatusRetryTests(unittest.TestCase):
+    """HEAD error statuses are retried with GET; GET status is recorded."""
+
+    def setUp(self) -> None:
+        self.orig = urllib.request.urlopen
+
+    def tearDown(self) -> None:
+        urllib.request.urlopen = self.orig
+
+    def test_head_404_get_200_returns_200(self) -> None:
+        def fake(req: urllib.request.Request, timeout: float | None = None) -> _FakeHttpResp:
+            if req.get_method() == "HEAD":
+                raise _http_error(req.full_url, 404)
+            return _FakeHttpResp(200)
+
+        urllib.request.urlopen = fake  # type: ignore[assignment]
+        self.assertEqual(
+            gate.http_status("https://www.googleapis.com/discovery/v1/apis/youtube/v3/rest"),
+            200,
+        )
+
+    def test_head_404_get_404_returns_404(self) -> None:
+        calls: list[str] = []
+
+        def fake(req: urllib.request.Request, timeout: float | None = None) -> _FakeHttpResp:
+            calls.append(req.get_method())
+            raise _http_error(req.full_url, 404)
+
+        urllib.request.urlopen = fake  # type: ignore[assignment]
+        self.assertEqual(gate.http_status("https://example.org/gone"), 404)
+        self.assertEqual(calls, ["HEAD", "GET"])
 
 
 class SourcesFetchableTests(unittest.TestCase):
