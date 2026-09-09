@@ -1,6 +1,6 @@
 # Documentation governance: optional roles and finer rules
 
-Conditional detail from the global working preferences. The four core roles (TODO, STATUS, decisions, archive) stay in the global doc; read this when a repo needs an optional role, when a decisions ledger grows large enough to split, when writing or adopting the per-unit decision record form, or when you need the "won't do" lookup rule.
+Conditional detail from the global working preferences. The four core roles (TODO, STATUS, decisions, archive) stay in the global doc; read this when a repo needs an optional role, when a decisions ledger grows large enough to split, when writing or adopting the per-unit decision record form, when a repo adopts the must-read-minimum state layer, or when you need the "won't do" lookup rule.
 
 ## per-unit decision record (unit form)
 
@@ -74,6 +74,30 @@ One relation per file. If a decision both supersedes one prior decision and is c
 - Append-only: never rewrite a past unit or relation. Correct a mistake by a new unit plus a `supersedes` relation.
 - Ledgers and archives never decay (see agent-harness `docs/traces.md`).
 - Topic split of a large pre-unit prose ledger remains available during transition (next section). Once a repo is on the unit form, split is unnecessary: each unit is already one file.
+
+## must-read-minimum state layer (knowledge + rulings, with why-pointers)
+
+Adopted per-repo, read off the repo: the repo's CLAUDE.md startup section names the files and the gate. First adopter: MSprimary, 2026-08-29 (`report/decisions.md` 続14; files `report/knowledge.md`, `report/owner-rulings.md`; gate `report/scripts/decisions_gate.py`).
+
+The decisions ledger stays the only home of why. On top of it sit two state files that are the *only* always-read layer:
+
+- knowledge = durable domain facts (data semantics, physical layout variance, engine quirks, tool defaults). Things that cause an accident when forgotten.
+- rulings = the owner's standing will, quoted verbatim, current-state only.
+
+Boundary rule in one line: will → rulings, facts → knowledge, why and choices → decisions. There is no narrative or diary role; what happened in a session is recorded only insofar as it is the background of a decision entry.
+
+Writing rules:
+
+- Unit is the topic, never the date. A new finding overwrites or merges into the existing line; a date on a line is provenance, not structure. Appending dated entries is the defect this layer exists to remove — knowledge does not accumulate when the unit is the day it was learned.
+- Every bullet carries a provenance pointer (a decisions date or entry seq, a measurement, an archive path). The why is pulled from decisions through the pointer; a pointerless current-state line is rootless and is refused by the gate.
+- Hard line caps (80 per file at MSprimary) keep the layer a minimum, and the cap doubles as the split trigger: when a subject outgrows its budget, move it to a reference file in the repo and leave one read-trigger line behind ("read reference/engines/<model>.md before touching that engine's prompts") — the same two-tier pattern the global doc uses for the grok and herdr manuals. Reference files follow the same discipline (current-state, overwrite in place, why-pointers); only the must-read layer is capped. Conditional-read subjects (a specific engine's quirks when several engines exist) belong in reference files even before the cap forces them out.
+
+Mechanical enforcement — no tags, no controlled vocabulary, no judgment call; the text itself is the key:
+
+- On decisions: a new entry's body is compared against every existing entry body by character-2-gram coverage; writing a ≥0.40-coverage rediscovery without referencing the first occurrence's date is refused. A per-entry line cap (40 at MSprimary) forces one-finding-one-entry and pushes durable facts up into the state layer, leaving the entry body to the why.
+- On knowledge/rulings: the pointer requirement and the file cap above, checked as a PreToolUse hook on writes.
+
+Composes with either ledger form: under the prose ledger the pointer names a dated entry; under the unit form it names a unit id. A repo on this layer rarely needs the topic split below unless the ledger itself bloats on read.
 
 ## decisions ledger split (once large)
 

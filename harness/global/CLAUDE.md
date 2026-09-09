@@ -7,7 +7,8 @@
 
 ## Documentation governance
 
-- Four roles: TODO = what is next, STATUS = where things stand and is rewritten each session, decisions = an append-only ledger of why, archive = frozen history. Rationale lives in decisions, never in TODO. Which form a repo is on is read off the repo: `harness/global/reference/doc-governance-detail.md`.
+- Four roles: TODO = what is next, STATUS = where things stand and is rewritten each session, decisions = an append-only ledger of why, archive = frozen history. Rationale lives in decisions, never in TODO. Which form a repo is on is read off the repo: `~/harness/agent-harness/harness/global/reference/doc-governance-detail.md`.
+- Must-read-minimum state layer (optional, per-repo): two files opened at every session start — knowledge = durable domain facts, rulings = the owner's standing will. Their unit is the topic, never the date: a new finding merges into the line it updates instead of appending a dated entry, every line carries a pointer into decisions for the why, and there is no narrative role — background goes inside the decision entry it justifies. Hard line caps keep the layer a minimum, and the cap is the split trigger: a subject that outgrows its budget moves to a reference file, leaving a read-trigger line behind — the same two-tier pattern this file uses for the grok manual. Where the repo carries a write gate, pointer and cap rules are enforced mechanically, not by judgment. Detail: same reference file.
 
 ## Do it yourself
 
@@ -15,11 +16,12 @@
 - Agent model policy: never use Fable models for agents.
 - Delegate for breadth (fan-out search), not for judgments that should be grounded in primary sources. Do not conclude from a line snippet alone.
 - Do not report a number you measured once. Re-derive it by a second route before it becomes evidence.
+- Paths in this file are absolute on purpose. The repo nests a directory named `harness` inside a repo named `agent-harness` inside a folder named `harness`, so a rootless `harness/...` reference resolves plausibly at more than one level and the wrong one looks correct. Before concluding a referenced file does not exist, search by basename (`find ~ -name <basename>`) - measured 2026-08-30, that mistake was written into a decisions ledger as fact and cost a day of re-deriving what two manuals already documented.
 - Read a tool's config or state directory by named file, never by glob. Credential files sit beside ordinary config under the same dot-directory with ordinary names, and a glob prints them into the transcript. `leak-check` does not reach this: it guards what leaves in a commit, not what enters context. Treat an exposed credential as exfiltrated and rotate it.
 
 ## Grok manual
 
-- The manual is `harness/global/reference/grok-manual.md`; its §0 is a hot-path operator card and §4 is the wiring chapter. Read it before sizing a grok dispatch, before wiring one, and before diagnosing a run that looks like it failed. Every claim below is argued and measured there - take the detail from the manual, not from memory.
+- The manual is `~/harness/agent-harness/harness/global/reference/grok-manual.md`; its §0 is a hot-path operator card and §4 is the wiring chapter. Read it before sizing a grok dispatch, before wiring one, and before diagnosing a run that looks like it failed. Every claim below is argued and measured there - take the detail from the manual, not from memory.
 - Do not hand grok a task down a tier because it is grok. 4.6 beats 4.5 on every benchmark its vendor publishes and ties for second on a nine-benchmark composite intelligence index, one point off the lead. Where it wins outside the noise is knowledge work, not code. "Simple tasks only" is unsupported by any measurement.
 - Two claims this file used to carry are withdrawn, and both were load-bearing. Terminal-shaped loops are no longer grok's strong suit: it is last of four on Terminal-Bench v3.0. And the ~4x output-token advantage was a 4.5 figure with no 4.6 successor - do not quote it until someone re-derives it, and do not assume it decayed either. The cost argument now runs off the rate card, which is unchanged and still about half of comparable frontier models. The defensible caution has moved to the hardest execution work, where DeepSWE and Terminal-Bench both show a clear gap - close to the inverse of what this file said before, so check habit rather than reading from memory.
 - Never assert grok lacks a capability, and never assume a tool's arguments - enumerate its tools and read the contract instead. It draws, searches X, and schedules; the CLI's own docs describe 8 of its 32 tools, so absence from the docs is not absence from the CLI.
