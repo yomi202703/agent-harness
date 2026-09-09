@@ -625,7 +625,7 @@
     "date": {
       "operator": "&sort=createdAt&direction=-1",
       "result-field": "createdAt",
-      "note": "on /api/models and /api/datasets; no range parameter. Hub API docs snapshot https://web.archive.org/web/20231117185512/https://huggingface.co/docs/hub/api shows createdAt; repos created before the field existed carry sentinel 2022-03-02T23:29:04.000Z, older than any plausible since, so it drops. Record is the hf dispatch payload of this run (runs/r-20260909-date-bounding/waves/01/dispatch/hf.json), not yet a shelf row."
+      "note": "on /api/models and /api/datasets; no range parameter. The operator applies to /api/models, /api/datasets and /api/spaces alike; the Hub API accepts sort=createdAt on all three. Hub API docs snapshot https://web.archive.org/web/20231117185512/https://huggingface.co/docs/hub/api shows createdAt; repos created before the field existed carry sentinel 2022-03-02T23:29:04.000Z, older than any plausible since, so it drops. Record is the hf dispatch payload of this run (runs/r-20260909-date-bounding/waves/01/dispatch/hf.json), not yet a shelf row."
     },
     "skip-reason": null,
     "deny": [

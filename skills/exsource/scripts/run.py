@@ -302,6 +302,29 @@ def question_since(question: Any) -> str | None:
     return None
 
 
+def question_class_ids(question: Any) -> list[str] | None:
+    """Named classes from question.json, or None when absent or empty.
+
+    None means an older run: every active source.
+    """
+    if not isinstance(question, dict):
+        return None
+    raw = question.get("classes")
+    if not isinstance(raw, list) or not raw:
+        return None
+    return [c for c in raw if isinstance(c, str) and c]
+
+
+def wanted_active_ids(question: Any) -> list[str]:
+    """Active source ids the question named, else every active id."""
+    named = question_class_ids(question)
+    active = active_ids()
+    if named is None:
+        return active
+    allowed = set(active)
+    return [c for c in named if c in allowed]
+
+
 def prior_keys(rd: Path, wave_n: int) -> set[str]:
     keys: set[str] = set()
     for n in existing_waves(rd):
@@ -1204,13 +1227,13 @@ def cmd_wave(args: argparse.Namespace) -> int:
         since = None
     prev_next = load_json_optional(wave_path(rd, wave_n - 1) / "next.json", None)
     sources = load_sources()
-    active = [r for r in sources if r.get("status") == "active"]
+    prev_narrowed = isinstance(prev_next, dict) and bool(prev_next.get("classes"))
     if wave_n == 0:
         wanted = {"shelf"}
-    elif isinstance(prev_next, dict) and prev_next.get("classes"):
+    elif prev_narrowed:
         wanted = set(prev_next["classes"])
     else:
-        wanted = {r["id"] for r in active}
+        wanted = set(wanted_active_ids(question))
     skips: list[dict[str, Any]] = []
     to_dispatch: list[dict[str, Any]] = []
     for row in sources:
@@ -1225,8 +1248,10 @@ def cmd_wave(args: argparse.Namespace) -> int:
             to_dispatch.append(row)
         elif wave_n == 0:
             skips.append(skip_entry(wave_n, sid, "wave-0-shelf-only"))
-        else:
+        elif prev_narrowed:
             skips.append(skip_entry(wave_n, sid, "owner-narrowed-out"))
+        else:
+            skips.append(skip_entry(wave_n, sid, "not-in-question-classes"))
     disp_dir = wp / "dispatch"
     disp_dir.mkdir(parents=True, exist_ok=True)
     focus = ""
@@ -1857,8 +1882,9 @@ def cmd_qa(args: argparse.Namespace) -> int:
         if already_narrowed:
             tags.append("[continue]")
         else:
+            question = load_json_optional(rd / "question.json", {})
             if wave_n == 0:
-                classes = active_ids()
+                classes = wanted_active_ids(question)
                 focus = ""
                 site = None
             else:
@@ -1867,7 +1893,7 @@ def cmd_qa(args: argparse.Namespace) -> int:
                 if isinstance(prev, dict) and prev.get("classes"):
                     classes = list(prev.get("classes") or [])
                 else:
-                    classes = active_ids()
+                    classes = wanted_active_ids(question)
                 focus = ""
                 if isinstance(plan, dict) and plan.get("focus") is not None:
                     focus = str(plan.get("focus") or "")
@@ -2165,6 +2191,15 @@ def cmd_adopt(args: argparse.Namespace) -> int:
         candidate_api = entry.get("candidate-api") or doc.get("candidate-api")
         if candidate_api and "candidate-source" not in genre:
             genre.append("candidate-source")
+        pub = doc.get("published")
+        pub_date, pub_unparseable = parse_published(pub)
+        if pub_unparseable:
+            print(f"PUBLISHED-UNPARSEABLE {key} {pub}", file=sys.stderr)
+            published = None
+        elif pub_date is None:
+            published = None
+        else:
+            published = pub_date.isoformat()
         row = {
             "id": rid,
             "shelf": "knowledge",
@@ -2186,7 +2221,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             "rank-at-adoption": entry.get("rank"),
             "explanation": body or claim,
             "candidate-api": candidate_api,
-            "published": doc.get("published"),
+            "published": published,
         }
         if doc.get("origin-key"):
             row["origin-key"] = doc.get("origin-key")
