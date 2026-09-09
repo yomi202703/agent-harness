@@ -1,0 +1,22 @@
+# seats writing run, wave 8: date bounding, first half. r-20260909-date-bounding measured
+# that exsource has no date window (owner ruling: per question, no default; AI material
+# older than ~2026-04 is nearly useless). This wave adds `since` on the run, its per-source
+# translation in sources.json, the brief slot that carries it, and `published` on every
+# worker document. The shelf-row half (row schema, adopt, gate, status) is wave 9.
+# Seat work enters main through this lane only.
+lane = "seats-exsource-8"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
