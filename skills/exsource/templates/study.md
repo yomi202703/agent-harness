@@ -30,4 +30,4 @@ Q2: {{q2}}
 Q3: {{q3}}
 Q4: {{q4}}
 
-owner の答えは要約せず `run.py qa --note --said` で 1 回ずつ記録し、その答えが drop / narrow / stop を決める。
+owner の答えは要約せず `run.py qa --note --said --question Qn` で 1 回ずつ記録し、その答えが drop / narrow / stop を決める。

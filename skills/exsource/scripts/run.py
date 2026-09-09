@@ -302,13 +302,6 @@ def prior_url_fingerprints(rd: Path, wave_n: int) -> set[str]:
                 key = doc.get("key")
                 if isinstance(key, str) and key:
                     found.add(key)
-                    pk = canon.project_key(key)
-                    if pk:
-                        found.add(pk)
-                for fp in fingerprint_urls(doc):
-                    pk = canon.project_key(fp)
-                    if pk:
-                        found.add(pk)
     return found
 
 
@@ -316,22 +309,12 @@ def url_dup_of_known(doc: dict[str, Any], key: str, prior: set[str], prior_fps: 
     """True when a normalized url or terminal-url already exists under another key."""
     if key in prior:
         return True
-    pk = canon.project_key(key)
-    if pk and pk in prior:
-        return True
-    if pk and pk in prior_fps:
-        return True
     foreign = fingerprint_urls(doc) - {key}
-    foreign_plus = set(foreign)
-    for fp in foreign:
-        pp = canon.project_key(fp)
-        if pp:
-            foreign_plus.add(pp)
-    if foreign_plus & prior_fps:
+    if foreign & prior_fps:
         return True
-    if foreign_plus & set(index.keys()):
+    if foreign & set(index.keys()):
         return True
-    if foreign_plus & prior:
+    if foreign & prior:
         return True
     return False
 
@@ -738,11 +721,9 @@ def sns_study_docs(docs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
     out: list[dict[str, Any]] = []
     for doc in ranked:
-        for field in ("class", "origin-class"):
-            val = doc.get(field)
-            if isinstance(val, str) and val.startswith("community-"):
-                out.append(doc)
-                break
+        val = doc.get("class")
+        if isinstance(val, str) and val.startswith("community-"):
+            out.append(doc)
     return out
 
 
@@ -766,6 +747,9 @@ def write_study(
     restudy: bool = False,
 ) -> None:
     """Skeleton study.<lang>.md from templates/study.md. Planner fills placeholders."""
+    if wave_n == 0:
+        return
+    docs = [d for d in docs if not d.get("seen-in-shelf-word-only")]
     if not docs:
         return
     qobj = load_json_optional(rd / "question.json", {})
@@ -789,7 +773,15 @@ def write_study(
     clusters = cluster_study_projects(docs)
     blocks: list[str] = []
     for k, (pid, members) in enumerate(clusters, 1):
-        keys = ", ".join(str(d.get("key") or "") for d in members)
+        key_parts: list[str] = []
+        for d in members:
+            item_key = str(d.get("key") or "")
+            origin = d.get("origin-key")
+            if isinstance(origin, str) and origin.strip():
+                key_parts.append(f"{item_key} (origin {origin})")
+            else:
+                key_parts.append(item_key)
+        keys = ", ".join(key_parts)
         block = section
         block = block.replace("## 節 1:", f"## 節 {k}:", 1)
         block = block.replace("{{project}}", pid)
@@ -1250,7 +1242,14 @@ def cmd_wave(args: argparse.Namespace) -> int:
             None,
         )
         chase_docs = payload_docs(chase_rec)
-        by_url = {d.get("url"): d for d in chase_docs if d.get("url")}
+        by_key: dict[str, dict[str, Any]] = {}
+        for d in chase_docs:
+            for field in ("terminal-url", "url"):
+                raw = d.get(field)
+                if isinstance(raw, str) and raw.strip():
+                    ck = canon.key(raw)
+                    if ck and ck not in by_key:
+                        by_key[ck] = d
         chase_ok = chase_rec.get("ok") is True
         if not chase_ok:
             skips.append(
@@ -1266,13 +1265,15 @@ def cmd_wave(args: argparse.Namespace) -> int:
                 }
             )
         replaced: list[tuple[str, dict[str, Any]]] = []
-        used = set()
         for cand_sid, doc in candidates:
-            if cand_sid != sid:
+            if cand_sid != sid or not doc.get("needs-chase"):
                 replaced.append((cand_sid, doc))
                 continue
             dest = doc.get("terminal-url") or doc.get("url")
-            chase_doc = by_url.get(dest)
+            dest_key = (
+                canon.key(dest) if isinstance(dest, str) and dest.strip() else ""
+            )
+            chase_doc = by_key.get(dest_key) if dest_key else None
             if chase_doc is None:
                 kept = dict(doc)
                 kept["needs-chase"] = True
@@ -1281,7 +1282,6 @@ def cmd_wave(args: argparse.Namespace) -> int:
                 if chase_ok:
                     skips.append(skip_entry(wave_n, sid, f"chase-miss: {dest}"))
                 continue
-            used.add(dest)
             merged = dict(chase_doc)
             merged["from-post"] = doc.get("url")
             pointer_url = doc.get("url") or ""
@@ -1332,6 +1332,12 @@ def cmd_wave(args: argparse.Namespace) -> int:
     project_first: dict[str, str] = {}
     prior = prior_keys(rd, wave_n)
     prior_fps = prior_url_fingerprints(rd, wave_n)
+    for k in prior:
+        pk = canon.project_key(k)
+        if pk and pk not in project_first:
+            project_first[pk] = k
+        if pk == k:
+            project_first[pk] = k
     allowed_classes = class_ids_active_or_partner(sources)
     for sid, doc in candidates:
         key, seen = doc_key_seen(doc, index)

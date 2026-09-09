@@ -713,31 +713,60 @@ def _study_filled_questions(text: str) -> int:
     return n
 
 
+def _wave_docs_ranked(wave: Path) -> bool:
+    """True when every new.json doc carries a non-null rank (rank has run)."""
+    new = load_json_optional(wave / "new.json", {})
+    docs = new.get("docs") if isinstance(new, dict) else None
+    if not isinstance(docs, list) or not docs:
+        return False
+    for doc in docs:
+        if not isinstance(doc, dict) or doc.get("rank") is None:
+            return False
+    return True
+
+
 def check_study_present(shelf: Path, run_id: str) -> tuple[str, str]:
     rd = run_dir(shelf, run_id)
     lang = _run_lang(rd)
     bad: list[str] = []
+    decisions: list[str] = []
     checked = 0
     for wave in wave_dirs(rd):
+        if wave_int(wave) < 1:
+            continue
         if not _wave_has_new_docs(wave):
             continue
+        if not _wave_docs_ranked(wave):
+            continue
         checked += 1
+        answered = (wave / "qa.md").is_file()
+
+        def _note(
+            what: str, *, _answered: bool = answered, _name: str = wave.name
+        ) -> None:
+            if _answered:
+                decisions.append(f"{_name} study {what}, wave already answered")
+            else:
+                bad.append(f"{_name} {what}")
+
         path = wave / f"study.{lang}.md"
         if not path.is_file():
-            bad.append(f"{wave.name} missing")
+            _note("missing")
             continue
         try:
             text = path.read_text(encoding="utf-8")
         except OSError:
-            bad.append(f"{wave.name} missing")
+            _note("missing")
             continue
         if not any(STUDY_SECTION.match(line) for line in text.splitlines()):
-            bad.append(f"{wave.name} no project section")
+            _note("no project section")
         n = _study_filled_questions(text)
         if not (1 <= n <= STUDY_MAX_QUESTIONS):
-            bad.append(f"{wave.name} questions {n}")
+            _note(f"questions {n}")
     if bad:
         return BLOCK, ", ".join(bad)
+    if decisions:
+        return REQUIRES_DECISION, ", ".join(decisions)
     return PASS, f"waves {checked}"
 
 

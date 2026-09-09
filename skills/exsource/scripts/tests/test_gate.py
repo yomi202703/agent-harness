@@ -204,6 +204,46 @@ class SourcesIdsTests(unittest.TestCase):
             got.append(f"{row['id']} {row['status']} {bind} {chase}")
         self.assertEqual(sorted(got), expected)
 
+    def test_r6_chase_partner_agrees_with_chase(self) -> None:
+        for row in gate.load_sources():
+            self.assertEqual(
+                bool(row.get("chase")),
+                row.get("chase-partner", False),
+                row.get("id"),
+            )
+
+
+class SkillMdContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.text = (SCRIPTS.parent / "SKILL.md").read_text(encoding="utf-8")
+
+    def test_r10_language_invariant_names_study_template(self) -> None:
+        self.assertIn("`templates/explain.md`", self.text)
+        self.assertIn("`templates/qa.md`", self.text)
+        self.assertIn("`templates/study.md`", self.text)
+        invariant = [
+            line
+            for line in self.text.splitlines()
+            if "`templates/explain.md`" in line and "`templates/qa.md`" in line
+        ]
+        self.assertTrue(invariant, "language invariant line missing")
+        self.assertIn("`templates/study.md`", invariant[0])
+
+    def test_r11_skips_rule_records_chase_hole(self) -> None:
+        self.assertIn(
+            "except a chase dispatch that was a hole, which writes `hole: <text>` under the partner id",
+            self.text,
+        )
+
+    def test_r12_drop_word_only_documents_not_live(self) -> None:
+        self.assertIn("`--drop-word-only`", self.text)
+        self.assertIn("NOT-LIVE", self.text)
+        self.assertIn("not yet in ranking.json", self.text)
+
+    def test_r13_study_starts_at_wave_01(self) -> None:
+        self.assertIn("starting at wave 01", self.text)
+        self.assertIn("wave 00 is the shelf-only wave", self.text)
+
 
 class PassFixtureTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -639,7 +679,7 @@ class RowsExplainedWordOnlyTests(unittest.TestCase):
 
 
 class StudyPresentTests(unittest.TestCase):
-    """F17: study_present gates the owner-facing study guide."""
+    """F17 / R14: study_present gates the owner-facing study guide from wave 01."""
 
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -657,44 +697,79 @@ class StudyPresentTests(unittest.TestCase):
         )
         return code, out + err
 
+    def _ranked_wave(
+        self,
+        n: int,
+        *,
+        rank: Any = 1,
+        qa: bool = False,
+        study: Any = True,
+    ) -> Path:
+        wave = self.shelf / "runs" / self.run_id / "waves" / f"{n:02d}"
+        _write(
+            wave / "new.json",
+            {
+                "wave": n,
+                "docs": [
+                    {
+                        "key": "k1",
+                        "class": "shelf",
+                        "grade": "A",
+                        "rank": rank,
+                        "seen-in-shelf": None,
+                    }
+                ],
+                "counts": {"new": 1},
+            },
+        )
+        if study is True:
+            _write(wave / "study.en.md", _study_md())
+        elif isinstance(study, str):
+            _write(wave / "study.en.md", study)
+        if qa:
+            _write(wave / "qa.md", "[owner]\nanswered\n")
+        return wave
+
     def test_f17_study_present_pass_on_filled(self) -> None:
+        self._ranked_wave(1)
         code, out = self._check()
         self.assertEqual(code, 0, out)
         self.assertTrue(out.startswith("PASS study_present"), out)
+        self.assertIn("waves 1", out)
 
     def test_f17_study_present_block_missing(self) -> None:
-        self.study.unlink()
+        self._ranked_wave(1, study=False)
         code, out = self._check()
         self.assertEqual(code, 1, out)
         self.assertTrue(out.startswith("BLOCK study_present"), out)
-        self.assertIn("00 missing", out)
+        self.assertIn("01 missing", out)
 
     def test_f17_study_present_block_no_section(self) -> None:
-        self.study.write_text(_study_md(section=False), encoding="utf-8")
+        self._ranked_wave(1, study=_study_md(section=False))
         code, out = self._check()
         self.assertEqual(code, 1, out)
         self.assertTrue(out.startswith("BLOCK study_present"), out)
-        self.assertIn("00 no project section", out)
+        self.assertIn("01 no project section", out)
 
     def test_f17_study_present_block_zero_questions(self) -> None:
-        self.study.write_text(
-            _study_md(questions=["{{q1}}", "{{q2}}", "{{q3}}", "{{q4}}"]),
-            encoding="utf-8",
+        self._ranked_wave(
+            1,
+            study=_study_md(questions=["{{q1}}", "{{q2}}", "{{q3}}", "{{q4}}"]),
         )
         code, out = self._check()
         self.assertEqual(code, 1, out)
         self.assertTrue(out.startswith("BLOCK study_present"), out)
-        self.assertIn("00 questions 0", out)
+        self.assertIn("01 questions 0", out)
 
     def test_f17_study_present_block_five_questions(self) -> None:
-        self.study.write_text(
-            _study_md(questions=[f"q{i}?" for i in range(1, 6)]),
-            encoding="utf-8",
+        self._ranked_wave(
+            1,
+            study=_study_md(questions=[f"q{i}?" for i in range(1, 6)]),
         )
         code, out = self._check()
         self.assertEqual(code, 1, out)
         self.assertTrue(out.startswith("BLOCK study_present"), out)
-        self.assertIn("00 questions 5", out)
+        self.assertIn("01 questions 5", out)
 
     def test_f17_study_present_skips_zero_new(self) -> None:
         new_path = self.wave / "new.json"
@@ -706,6 +781,35 @@ class StudyPresentTests(unittest.TestCase):
         code, out = self._check()
         self.assertEqual(code, 0, out)
         self.assertTrue(out.startswith("PASS study_present"), out)
+
+    def test_r14_answered_missing_file_is_decision(self) -> None:
+        self._ranked_wave(1, study=False, qa=True)
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("REQUIRES_DECISION study_present"), out)
+        self.assertIn("01 study missing, wave already answered", out)
+        self.assertNotIn("BLOCK", out)
+
+    def test_r14_unanswered_ranked_missing_file_is_block(self) -> None:
+        self._ranked_wave(1, study=False, qa=False)
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("01 missing", out)
+
+    def test_r14_wave_00_skipped_even_when_missing(self) -> None:
+        self.study.unlink()
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS study_present"), out)
+        self.assertIn("waves 0", out)
+
+    def test_r14_unranked_wave_skipped(self) -> None:
+        self._ranked_wave(1, rank=None, study=False)
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS study_present"), out)
+        self.assertIn("waves 0", out)
 
 
 if __name__ == "__main__":
