@@ -1,0 +1,25 @@
+# seats writing run, wave 11: four defects measured on shelf run r-20260909-hf-since-window
+# (the first hf-only run with --since 2026-01-01). (1) adopt writes the worker's ISO timestamp
+# into the row's `published`, which row.schema.json restricts to YYYY-MM-DD, so 4 of 6 A rows
+# failed add-row and stayed `live`. (2) `run.py new --classes` lands in question.json but wave and
+# `qa --continue` ignore it and dispatch every active source. (3) canon keys huggingface.co/docs
+# pages differently with and without a trailing .md, so a shelf duplicate slipped seen-in-shelf.
+# (4) with a since window the hf brief still tells the worker `sort=downloads` in the route and
+# the send-shape template, so the worker sorted models by downloads and only datasets by createdAt.
+# Seat work enters main through this lane only.
+lane = "seats-exsource-11"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
