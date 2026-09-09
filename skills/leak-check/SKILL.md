@@ -19,7 +19,7 @@ description: >-
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
 - EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
-- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(2026-07-30 に閉じた。d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
+- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/zip/db 等・中身は未走査)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 - DATAFILE_TEXT(warn): 追跡下の csv/tsv。実質テキストなので中身は全検出器に通した上で、ファイルそのものが実/顧客データでないかは人が確認する。確認済みの中身は `<repo root>/.leak-dataok` に `<path> <blob oid 先頭12桁以上>` の1行で宣言すると warn が消える(warn 行が現在の oid をそのまま提示する)。oid 固定なので中身が変われば warn が再点灯し、再確認して1行を書き直すのが再 ack。path だけの宣言・binary 側の宣言は受けない(GATE: error)── 前者は「いつの中身を確認したか」が消え、後者は走査しない class の変更を黙って通す穴になる。抑制は [DATAOK] の数で見え、何も抑制しない宣言は [STALE-DATAOK] で報告される。.leak-dataok は path と oid だけなので追跡してよい。
@@ -78,11 +78,11 @@ SECRET fail が既に commit / push 済みの内容に当たった時は、下�
 
 - global = この skill 直下の `.leak-denylist`。マシン上の全 repo に効く。初期化は `cp .leak-denylist.example .leak-denylist`。
 - repo = `$(git rev-parse --git-common-dir)/leak-denylist`。その repo でだけ効き、その repo の全 worktree に効く。旧位置 `<repo root>/.leak-denylist` も読み続けるが、そちらは linked worktree から見えない。
-- 置き場を git common dir にした理由: 2026-07-30 実測で、作業ツリー根に置いた宣言は `git worktree add` した先に存在せず、DENY 検出器が語 2 件から 1 件へ黙って狭まったまま `GATE: pass` を返し、語入りの blob が着地した。common dir は通常配置でも `--separate-git-dir` でも両 worktree から同一値を返した唯一のアンカーで、作業ツリーの外なので tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも separate-git-dir で本体 worktree を指さなかったので採らない(d-ah-20260730-039)。
+- 作業ツリー根に置いた宣言は `git worktree add` した先に存在せず、DENY 検出器が語を黙って狭めたまま `GATE: pass` を返し、語入りの blob が着地する。common dir は通常配置でも `--separate-git-dir` でも両 worktree から同一値を返す唯一のアンカーで、作業ツリーの外なので tracked になり得ない。`dirname(--git-common-dir)` と `git worktree list` の先頭 entry はどちらも separate-git-dir で本体 worktree を指さないので採らない(d-ah-20260730-039)。
 - linked worktree に居て common dir 側に宣言が無い時は `[DENY-SCOPE]` を出す。そこは「宣言が無い repo」と「本体 worktree の旧位置にある宣言が届いていない」を局所には区別できない位置で、前者が大多数の正常な状態なので error にはしない ── repo denylist を持たない全 repo の linked worktree が毎回止まると `--no-verify` を教える側になる。
 - `.leak-allowhome` は移さない。あれは「この repo は他機のホームを書く」という公開可能な宣言で意図的に tracked、つまり checkout で linked worktree にも付いてくる。
 - 語の形: 既定は平文部分一致。`re:<正規表現>` と書くと pattern を張れる(例 `re:\b[0-9]{13}\b` = 申込番号13桁)。壊れた pattern は GATE: error で止まる ── 張ったつもりの網が黙って無効になるのが最悪。
-- 照合は Unicode NFC へ寄せ、case を畳んだ側で行う。宣言ファイルの綴りは触らない ── 直すのは比較であって owner が書いた語ではない。2026-07-30 に両方の素通りを実測: NFC で宣言した日本語名が NFD の本文に当たらず(macOS の filesystem は NFD を返し、他ツール由来のテキストは NFC で来るので同じ名前が両方の形で repo に入る)、`Tanaka` と宣言して `tanaka` が通っていた。部分一致なので case を畳んでも網の形は変わらない。denyexempt の語も同じ正規形で突き合わせる ── 片方が NFC・片方が NFD だと宣言した例外が黙って効かない。
+- 照合は Unicode NFC へ寄せ、case を畳んだ側で行う。宣言ファイルの綴りは触らない ── 直すのは比較であって owner が書いた語ではない。NFC で宣言した日本語名は NFD の本文に当たらない(macOS の filesystem は NFD を返し、他ツール由来のテキストは NFC で来るので同じ名前が両方の形で repo に入る)。`Tanaka` と宣言した語は `tanaka` に当たらない。部分一致なので case を畳んでも網の形は変わらない。denyexempt の語も同じ正規形で突き合わせる ── 片方が NFC・片方が NFD だと宣言した例外が黙って効かない。
 - `re:` の pattern には IGNORECASE を足さない。書いた人の pattern の意味を黙って変える方が危ないため、case を畳みたい pattern は `(?i)` を自分で付ける。pattern 自身は NFC へ寄せる。
 - repo 側 `.leak-denylist` が tracked だと GATE: error。denylist は固有語の平文列挙なので、追跡されること自体が漏洩。
 
@@ -117,37 +117,37 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 - `hooks/pre-commit`: staged(index の blob)を検査。日々の commit の一次ゲート。
 - `hooks/pre-push`: push される commit の blob を検査。feature branch に commit 済みで pre-commit をすり抜けた分を、公開の直前で止める最後の砦。漏洩の本質は「remote に何が届くか」なので pre-push が本命。両方入れる。差分が空でも scanner を呼ぶ ── 呼ばずに exit 0 すると GATE 行が1行も出ず、走ったかどうかが読めない。
-- pre-push は scanner が `--records-from` を持つ世代かを確かめ、持たなければ push を止める。古い scanner に落として作業ツリーを読ませるのは、通ったように見えて中身を見ていない経路になる。
+- pre-push は scanner が `--records-from` を持つかを確かめ、持たなければ push を止める。作業ツリーを読む経路に落とすと、通ったように見えて中身を見ていない。
 - remote の tip が手元に無い push は、止めるのではなく全数へ落とす。差分の基準が取れないので、push される ref から到達する全 blob と、全 commit の message と author/committer 行を対象にする。起きるのは fetch していない machine と、履歴書き換えの force-push。後者では remote の tip はもうどこにも存在せず fetch では解決しない ── 履歴からの漏洩除去は必ず force-push で終わるので、ここを止めたままにすると、最も検査が要る場面で毎回衝突し、`--no-verify` が常用になって検査そのものが消える。全数走査は遅いが、force-push の頻度なら払える。
-- remote がまだ持たない ref(新規 branch)の基準は、`git rev-list <tip> --not --remotes` で取る ── 「どの remote-tracking ref からも到達できない commit」が範囲になる。基準の ref を1本選ぶ形は 2026-08-02 まで `for-each-ref refs/remotes | head -1`、つまり refname 順の先頭だった。remote が2つある repo や削除した remote の tracking ref が残る repo では、これが無関係な古い branch の tip を日常的に引き当て、merge-base が実際の公開点のはるか手前へ落ちる(firstmate repo で実測: 68 commit 手前まで遡り、既に origin にある commit の author 行で新規 branch の push が全部止まった)。公開済みの履歴で止まる gate は `--no-verify` を常用させる。tracking ref が1本も無い時と、壊れた ref で `rev-list` が落ちた時は全数へ落とす ── 失敗時に広く引くことは絶対にしない。落ちた時は stderr で告げる(壊れた ref が1本あるだけで絞り込みは恒久的に効かなくなり、黙って落ちると operator には遅さと誤 block しか見えない)。tracking ref が0本の場合は成功して全数になるので、これは劣化ではなく通知もしない(d-ah-20260802-008)。
-- commit message と author/committer 行も読むのは、実際の漏洩がそこにあったため。PII を除去した時の commit が、除去した物の一覧として顧客名を message に書いていた。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
+- remote がまだ持たない ref(新規 branch)の基準は、`git rev-list <tip> --not --remotes` で取る ── 「どの remote-tracking ref からも到達できない commit」が範囲になる。基準の ref を1本選ぶ形(`for-each-ref refs/remotes | head -1`、refname 順の先頭)は採らない。remote が2つある repo や削除した remote の tracking ref が残る repo では、無関係な古い branch の tip を日常的に引き当て、merge-base が実際の公開点のはるか手前へ落ち、既に公開済みの履歴で新規 branch の push が全部止まる。公開済みの履歴で止まる gate は `--no-verify` を常用させる。tracking ref が1本も無い時と、壊れた ref で `rev-list` が落ちた時は全数へ落とす ── 失敗時に広く引くことは絶対にしない。落ちた時は stderr で告げる(壊れた ref が1本あるだけで絞り込みは恒久的に効かなくなり、黙って落ちると operator には遅さと誤 block しか見えない)。tracking ref が0本の場合は成功して全数になるので、これは劣化ではなく通知もしない(d-ah-20260802-008)。
+- commit message と author/committer 行も読む。blob だけを見る検査ではこの種は原理的に見つからない。message は blob ではないので oid では渡せず(scanner は `cat-file blob` で型を固定して読む)、hook が一度 disk へ書いて path として渡す。
 
 導入は `git config core.hooksPath <この skill>/hooks` で丸ごと有効化する。`.git/hooks/` へ cp + chmod +x してもよいが、更新が届かなくなるので hooksPath を既定にする。git hook は git の仕組みなので、どの容器に置いても自動では入らない。
 
 ## 対照試験(gate が生きているかを確かめる)
 
-`tests/ab_prepush.sh`・`tests/ab_scan.sh`・`tests/ab_detectors.sh`。どれも引数なしで走り、最終行に `OK n / MISS m` を印字する。セル数はここに書かない ── 2026-07-30 に一度訂正した数を、同じ日にセルを足すたび3回 stale にした。数が要るときは走らせて最終行を読む(d-ah-20260730-057)。hook か scanner を触ったら3本とも走らせる。3本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの。前2本は検出器を1セルも見ていないので、pass を「検出器が生きている」と読んではいけない(2026-07-30 に実測、d-ah-20260730-033)。
+`tests/ab_prepush.sh`・`tests/ab_scan.sh`・`tests/ab_detectors.sh`。どれも引数なしで走り、最終行に `OK n / MISS m` を印字する。セル数はここに書かない ── 数が要るときは走らせて最終行を読む(d-ah-20260730-057)。hook か scanner を触ったら3本とも走らせる。3本は見ている層が違う ── prepush は経路(差分/全数/message/author/新規 branch)、scan は走査集合と宣言ファイルの不変条件、detectors は検出器そのもの。前2本は検出器を1セルも見ていないので、pass を「検出器が生きている」と読んではいけない(d-ah-20260730-033)。
 
-対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── この skill が繰り返し踏んだのはその形で、`[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
+対照の作り方は1つだけ: 語が入っている検体 A と、語を抜いただけで他は同じ検体 B を並べ、A で fail・B で pass することを見る。片側しか見ない試験は、検出できたのか何も見ていないのかを区別しない ── `[SCAN-SET]` も同じ理由で在る。検体そのものが成立しているかも機械で確かめる(ab_prepush.sh は各検体の全 object を dump し、語の有無が意図どおりかを見てから hook に渡す)。
 
-覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(2026-07-30 まで、差分経路はこの3つをどれも見ていなかった。d-ah-20260730-056)、削除済み file の blob、新規 branch(語が公開済み側にだけ在る形・自分の commit に在る形・tracking ref が1本も無い形・壊れた tracking ref で `rev-list` が落ちる形。基準の取り方そのものを列挙件数で固定し、最後の形は全数へ落ちることと stderr の通知も見る。d-ah-20260802-008)、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
+覆う形: 差分経路と全数経路の両方について、履歴の中間 commit にだけ在る blob・commit message・author 行(d-ah-20260730-056)、削除済み file の blob、新規 branch(語が公開済み側にだけ在る形・自分の commit に在る形・tracking ref が1本も無い形・壊れた tracking ref で `rev-list` が落ちる形。基準の取り方そのものを列挙件数で固定し、最後の形は全数へ落ちることと stderr の通知も見る。d-ah-20260802-008)、index と作業ツリーの食い違い、非 ASCII path、denylist を追跡してしまった場合。検体を作る側では `core.hooksPath` を切る ── 語を含む commit が global の pre-commit に止められ、検体が組み上がらないまま試験を回すことになる。
 
 ## 既知の穴(実証済み・未修正)
 
 pass はこれらを検査した証明ではない。以下はいずれも実証済みで、いずれも取っていない範囲。優先順に:
 
-- HOMEPATH は JSON escape された絶対パスを見ない。`{"root": "\\/Users/<名>/x"}` の形は `/Users/` の literal を持たないので当たらない(2026-07-30 実測・未修正)。
-- DATAFILE のうち binary(xlsx/pdf/docx/zip/db 等)の中身は読まない。csv/tsv は 2026-07-30 から中身も検出器に通す(名指しは続ける ── 実/顧客データかは人が見る。d-ah-20260730-045)。xlsx の中身は parser が要るので未対応で、実在の追跡下 PII はそちら側にある。
+- HOMEPATH は JSON escape された絶対パスを見ない。`{"root": "\\/Users/<名>/x"}` の形は `/Users/` の literal を持たないので当たらない。
+- DATAFILE のうち binary(xlsx/pdf/docx/zip/db 等)の中身は読まない。csv/tsv は中身も検出器に通す(名指しは続ける ── 実/顧客データかは人が見る。d-ah-20260730-045)。xlsx の中身は parser が要るので未対応で、実在の追跡下 PII はそちら側にある。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
-- `SECRET 代入(引用符なし)` の値は式の入らない charset(`[A-Za-z0-9_+-]`)に限る。`token = SOME_CONST` のように十分長い定数からの代入は撃つが(この doc の例は 12 文字の下限未満なので撃たない)、`token = uuid.uuid4().hex` のような式は撃たない。最初の実装は値側を「空白まで」にして追跡面で 10 件の誤検出を出したので絞った(2026-07-30・d-ah-20260730-044)。
+- `SECRET 代入(引用符なし)` の値は式の入らない charset(`[A-Za-z0-9_+-]`)に限る。`token = SOME_CONST` のように十分長い定数からの代入は撃つが(この doc の例は 12 文字の下限未満なので撃たない)、`token = uuid.uuid4().hex` のような式は撃たない。値側を空白までにはしない ── 誤検出になる(d-ah-20260730-044)。
 - `HOMEPATH` の user 名は ASCII のみ。`/Users/<日本語名>` は当たらない。
-- (HOMEPATH path-shape)`cd/home/<名>`・`pushd/home/<名>`・`source/home/<名>` のように、空白無しで command 名に直結した絶対 home 形は撃たない。path shape は `foo/home/bar` と同じ mid-path word であり、bare-word を撃つと fragment FP が戻る。token 規則の検証で衝突が証明済みで、knob ではない(honest residual FN。decisions/2026-07-26-leak-homepath-path-shape)。
+- (HOMEPATH path-shape)`cd/home/<名>`・`pushd/home/<名>`・`source/home/<名>` のように、空白無しで command 名に直結した絶対 home 形は撃たない。path shape は `foo/home/bar` と同じ mid-path word であり、bare-word を撃つと fragment FP が戻る。token 規則の検証で衝突が証明済みで、knob ではない(honest residual FN。docs/decisions/2026-07-26-leak-homepath-path-shape.md)。
 - (HOMEPATH path-shape)flag が token 先頭に無い形(`word-I/home/<名>`・`foo-I/home/<名>`)は撃たない。行内の token 境界に立つ `-I/home` だけを flag glued と読む。
 - diff marker の位置に立つ `-` に直結した flag(`-I/home/<名>`・`--prefix/home/<名>` が行頭・字下げ・tab、またはそれ自身が marker 位置にある引用符・`>` 引用の直後に立つ形。行頭の `` `-I/home/<名>` `` もこれ)は撃たない。行の途中の引用符はただの token 境界なので、`gcc "-I/home/<名>"`・`CC="-I/home/<名>"`・`["-I/home/<名>"]` は flag として撃つ。同じ位置の同じ形は diff で消された相対パス(`foo/home/bar` の前に `-` が付いた形)でもあり、局所には区別できない。marker 位置の定義は1箇所(`_home_marker_position`)にまとめてあるので、`-` と `+` が同じ位置で違う判定になることは構造上起きない。空白区切りの `-I /home/<名>`・`=` 連結の `-I=/home/<名>`・行内の `gcc -I/home/<名>` は撃つ。
-- 行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる(従来どおり)。
+- 行頭や切り詰めた log の `.../home/<名>`・`%/home/<名>` のように path 続き文字で始まる行の絶対 home は、mid-path として落ちる。
 - `*` は1文字でも glob として落とす。`*/home/<名>`・`**/home/<名>` はどちらも撃たない。glob pattern を絶対 home path と読む方が害が大きいので、狭めた側に倒してある。
-- pre-push の「公開済み」判定は remote を区別しない。新規 branch の範囲から差し引くのは全 remote-tracking ref から到達できる commit なので、private remote へ押した履歴は public remote への初回 push でも差し引かれる。閉じるには push 先 remote の tracking namespace を解決して、その ref だけを公開の証拠にすることになるが、remote 名と namespace は一致せず(実測: push 先は `no-mistakes`・tracking は `gatecheck/`)、push 先の ref だけでは公開点に届かない repo が実在する(同じ実測で公開点は `origin` 側にしかなく、push 先だけに絞っても誤 block は消えなかった)。2026-08-02 の基準修正でこの穴は閉じていない ── 選び方が refname 順から全 ref の和に変わったので、複数 remote が在る repo では偶然ではなく毎回この形になる(d-ah-20260802-008)。
+- pre-push の「公開済み」判定は remote を区別しない。新規 branch の範囲から差し引くのは全 remote-tracking ref から到達できる commit なので、private remote へ押した履歴は public remote への初回 push でも差し引かれる。閉じるには push 先 remote の tracking namespace を解決して、その ref だけを公開の証拠にすることになるが、remote 名と namespace は一致せず(push 先は `no-mistakes`・tracking は `gatecheck/`)、push 先の ref だけでは公開点に届かない repo が実在する(公開点は `origin` 側にしかなく、push 先だけに絞っても誤 block は消えない)。この穴は閉じていない ── 基準は全 tracking ref の和なので、複数 remote が在る repo では毎回この形になる(d-ah-20260802-008)。
 - `EMAIL` の除外は部分一致。`noreply` や `example.com` を含む実アドレスが除外側に落ちる。
 - `leak-ok` は行全体・全検出器を抑制する。同じ行に本物の secret があっても黙る。stale 監査は「何も抑制していない marker」しか報告しない。
 - hook が走らない経路(`--no-verify`・repo ローカルの `core.hooksPath` 上書き・clone 直後で未導入)は gate の外。clone には hook が付いてこない。
@@ -165,4 +165,4 @@ pass はこれらを検査した証明ではない。以下はいずれも実証
 
 ## 反肥大 gate
 
-判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わない ── 「実際に漏れた種別(email・home path・secret・実データ・固有名)」を確実に殺すことに絞る。誤検出は保守側(fail)に倒し、既知 FP は `leak-ok` か denylist 調整で個別に解く。個別抑制で解くのは「その行だけ」の FP に限る ── 同じ形が大量に出る時は fixture の注釈不足ではなく pattern の欠陥なので pattern 側で直す(実例と判定基準は decisions/2026-07-25-leak-homepath-absolute-root)。モデルが賢くなっても「現実の公開面を平文で照合する」価値は消えない。
+判定は決定論の平文パターンのみ。汎用 PII の網羅は狙わない ── 「実際に漏れた種別(email・home path・secret・実データ・固有名)」を確実に殺すことに絞る。誤検出は保守側(fail)に倒し、既知 FP は `leak-ok` か denylist 調整で個別に解く。個別抑制で解くのは「その行だけ」の FP に限る ── 同じ形が大量に出る時は fixture の注釈不足ではなく pattern の欠陥なので pattern 側で直す(実例と判定基準は docs/decisions/2026-07-25-leak-homepath-absolute-root.md)。モデルが賢くなっても「現実の公開面を平文で照合する」価値は消えない。
