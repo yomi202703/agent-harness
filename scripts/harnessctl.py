@@ -701,12 +701,36 @@ class HarnessManager:
                 group["status"] = "failed-pending-recovery"
                 atomic_write_json(path, group)
             raise
+        hooks_messages = self._install_global_hooks(dry_run=dry_run)
         if dry_run:
-            return None, skill_messages + surface_messages
+            return None, skill_messages + surface_messages + hooks_messages
         group["surface_transaction"] = surface_tx
         group["status"] = "committed"
         atomic_write_json(path, group)
-        return group_id, skill_messages + surface_messages
+        return group_id, skill_messages + surface_messages + hooks_messages
+
+    def _install_global_hooks(self, *, dry_run: bool) -> list[str]:
+        """Point global core.hooksPath at this repo's dispatcher if unset.
+
+        A foreign value is left alone even with --replace. replace overwrites
+        collisions at managed surface destinations and same-name MCP servers;
+        this key is not a managed path.
+        """
+        desired = self.repo / "scripts" / "git-hooks-global"
+        current = current_global_hooks_path()
+        if not current:
+            if not dry_run:
+                subprocess.run(
+                    ["git", "config", "--global", "core.hooksPath", str(desired)],
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+            return [f"LINK git-hooks-global -> {desired}"]
+        current_path = Path(os.path.expanduser(current))
+        if current_path.resolve() == desired.resolve():
+            return ["OK git-hooks-global already wired"]
+        return [f"HOOKS-FOREIGN {current}"]
 
     def recover_incomplete_groups(self) -> list[str]:
         """Restore mutations left by a process that died before group commit."""
@@ -1075,6 +1099,16 @@ def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
     return [(result.stdout or result.stderr).strip() or "OK"]
 
 
+def current_global_hooks_path() -> str:
+    completed = subprocess.run(
+        ["git", "config", "--global", "core.hooksPath"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return (completed.stdout or "").strip()
+
+
 def global_hooks_report() -> tuple[bool, str]:
     """Whether the configured global core.hooksPath is a usable dispatcher.
 
@@ -1082,13 +1116,7 @@ def global_hooks_report() -> tuple[bool, str]:
     lacks executable pre-commit/pre-push, is: git then runs no hooks and
     prints nothing (d-ah-20260806-014).
     """
-    completed = subprocess.run(
-        ["git", "config", "--global", "core.hooksPath"],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-    raw = (completed.stdout or "").strip()
+    raw = current_global_hooks_path()
     if not raw:
         return True, "HOOKS unset"
     path = Path(os.path.expanduser(raw))

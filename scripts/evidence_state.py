@@ -48,9 +48,10 @@ KIND_ORDER = ("catalog", "report", "synthesis", "zero_check", "closure")
 # excusing it here: `class_closure.record_closure` independently refuses a
 # `fixed` resolution whose class has no persisted passing check, so the
 # guarantee lives where the claim is made rather than in this ordering rule.
-# Finalization still demands every kind, which is correct: a run with no check
-# and open classes cannot finalize anyway, and one with no promoted classes at
-# all gets its node from `vacuous-check`.
+# Finalization still demands a check when any class is `fixed`, and when
+# nothing is open (a quiet run gets its node from `vacuous-check`). A run
+# whose every promoted class is present or preserve has nothing to check and
+# finalizes with those classes named as open.
 OPTIONAL_KINDS = frozenset({"zero_check"})
 FINAL = "finalization"
 
@@ -433,24 +434,39 @@ class RunState:
                 "dismissals, must be rechecked against current evidence"
             )
         present = {n["kind"] for n in doc["nodes"].values()}
+        open_map: dict[str, str] = {}
+        has_fixed = False
+        for node in doc["nodes"].values():
+            if node["kind"] != "closure":
+                continue
+            payload = node.get("payload") or {}
+            resolutions = payload.get("resolutions") or {}
+            if not isinstance(resolutions, dict):
+                resolutions = {}
+            for spec in resolutions.values():
+                if isinstance(spec, dict) and spec.get("resolution") == "fixed":
+                    has_fixed = True
+            for cid in payload.get("open") or []:
+                spec = resolutions.get(cid, {})
+                kind = spec.get("resolution") if isinstance(spec, dict) else None
+                if kind not in ("present", "preserve"):
+                    raise DagViolation(
+                        f"cannot finalize: class {cid!r} has no resolution"
+                    )
+                open_map[cid] = kind
         missing = [k for k in KIND_ORDER if k not in present]
+        if open_map and not has_fixed:
+            missing = [k for k in missing if k != "zero_check"]
         if missing:
             raise DagViolation(f"cannot finalize: no {missing} evidence")
-        for name, node in doc["nodes"].items():
-            # A closure that declares open classes is valid evidence, but the
-            # global verdict may not be produced over it. Symmetric with the
-            # zero_check `passed` semantic: the generic machine knows one
-            # field's meaning per kind, nothing more.
-            if node["kind"] == "closure" and node["payload"].get("open"):
-                raise DagViolation(
-                    f"cannot finalize: {name!r} declares open classes "
-                    f"{node['payload']['open'][:3]}")
         verdict = {
-            "clean": True,
+            "clean": not bool(open_map),
             "run_id": self.run_id,
             "manifest_hash": doc["snapshot"]["manifest_hash"],
             "bound_nodes": sorted(doc["nodes"]),
         }
+        if open_map:
+            verdict["open"] = open_map
         doc["final"] = verdict
         self._save(doc)
         return verdict

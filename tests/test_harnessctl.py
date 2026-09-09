@@ -101,9 +101,17 @@ events = []
             '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"keep-me"}]}]}}\n',
             encoding="utf-8",
         )
+        self._prev_git_config_global = os.environ.get("GIT_CONFIG_GLOBAL")
+        self._gitconfig_file = self.root / "gitconfig-global"
+        self._gitconfig_file.write_text("", encoding="utf-8")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(self._gitconfig_file)
         self.manager = harnessctl.HarnessManager(self.repo, self.home, self.state)
 
     def tearDown(self):
+        if self._prev_git_config_global is None:
+            os.environ.pop("GIT_CONFIG_GLOBAL", None)
+        else:
+            os.environ["GIT_CONFIG_GLOBAL"] = self._prev_git_config_global
         self.temp.cleanup()
 
     def test_retiring_the_last_surface_in_a_directory_is_allowed(self):
@@ -505,6 +513,82 @@ events = ["Stop"]
         self.assertEqual(code, 0, out)
         self.assertIn("HOOKS unset", out)
         self.assertIn("SOURCE valid", out)
+
+    def _desired_hooks_dir(self) -> Path:
+        return (self.manager.repo / "scripts" / "git-hooks-global")
+
+    def _write_dispatcher(self) -> Path:
+        hooks = self._desired_hooks_dir()
+        hooks.mkdir(parents=True, exist_ok=True)
+        for name in ("pre-commit", "pre-push"):
+            path = hooks / name
+            path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            path.chmod(0o755)
+        return hooks
+
+    def _read_global_hooks_path(self) -> str:
+        return subprocess.run(
+            ["git", "config", "--global", "core.hooksPath"],
+            text=True,
+            capture_output=True,
+            check=False,
+        ).stdout.strip()
+
+    def test_install_sets_unset_global_hooksPath(self):
+        gitconfig = self._gitconfig(None)
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        _, messages = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        desired = self._desired_hooks_dir()
+        self.assertIn(f"LINK git-hooks-global -> {desired}", messages)
+        self.assertEqual(self._read_global_hooks_path(), str(desired))
+
+    def test_install_reports_already_wired_global_hooksPath(self):
+        desired = self._desired_hooks_dir()
+        gitconfig = self._gitconfig(str(desired))
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        before = gitconfig.read_bytes()
+        _, messages = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        self.assertIn("OK git-hooks-global already wired", messages)
+        self.assertEqual(gitconfig.read_bytes(), before)
+        self.assertEqual(self._read_global_hooks_path(), str(desired))
+
+    def test_install_does_not_overwrite_foreign_global_hooksPath(self):
+        foreign = str(self.root / "someone-elses-hooks")
+        gitconfig = self._gitconfig(foreign)
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        before = gitconfig.read_bytes()
+        _, messages = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=False
+        )
+        self.assertIn(f"HOOKS-FOREIGN {foreign}", messages)
+        self.assertEqual(gitconfig.read_bytes(), before)
+        self.assertEqual(self._read_global_hooks_path(), foreign)
+
+    def test_install_dry_run_does_not_write_global_hooksPath(self):
+        gitconfig = self._gitconfig(None)
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        before = gitconfig.read_bytes()
+        _, messages = self.manager.install(
+            replace=True, retire_legacy=False, dry_run=True
+        )
+        desired = self._desired_hooks_dir()
+        self.assertIn(f"LINK git-hooks-global -> {desired}", messages)
+        self.assertEqual(gitconfig.read_bytes(), before)
+        self.assertEqual(self._read_global_hooks_path(), "")
+
+    def test_install_then_doctor_does_not_report_hooks_missing(self):
+        hooks = self._write_dispatcher()
+        gitconfig = self._gitconfig(None)
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        self.manager.install(replace=True, retire_legacy=False, dry_run=False)
+        code, out = self._doctor_source_only(gitconfig)
+        self.assertNotIn("HOOKS-MISSING", out)
+        self.assertIn(f"HOOKS ok {hooks}", out)
+        self.assertEqual(code, 0, out)
 
     def test_opencode_probe_reads_existing_agents_skill_surface(self):
         executable = self.root / "bin" / "opencode"

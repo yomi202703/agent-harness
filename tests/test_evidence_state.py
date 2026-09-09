@@ -367,3 +367,56 @@ class AClosureWithNothingToCheck(Base):
         with self.assertRaises(DagViolation) as caught:
             run.finalize()
         self.assertIn("zero_check", str(caught.exception))
+
+    def test_all_present_run_finalizes_and_names_open_classes(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        run.put("lane-1", "report", {"assigned": ["a.txt"], "findings": []})
+        run.put("synth", "synthesis", {"classes": []})
+        run.put(
+            "close-1",
+            "closure",
+            {
+                "open": ["C1", "C2"],
+                "resolutions": {
+                    "C1": {"resolution": "present", "reason": "still there"},
+                    "C2": {"resolution": "preserve", "reason": "load-bearing"},
+                },
+            },
+        )
+        verdict = run.finalize()
+        text = json.dumps(verdict)
+        self.assertIn("C1", text)
+        self.assertIn("present", text)
+        self.assertIn("C2", text)
+        self.assertIn("preserve", text)
+
+    def test_mixed_fixed_present_without_zero_check_raises(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        run.put("lane-1", "report", {"assigned": ["a.txt"], "findings": []})
+        run.put("synth", "synthesis", {"classes": []})
+        run.put(
+            "close-1",
+            "closure",
+            {
+                "open": ["C2"],
+                "resolutions": {
+                    "C1": {"resolution": "fixed", "reason": "removed"},
+                    "C2": {"resolution": "present", "reason": "still there"},
+                },
+            },
+        )
+        with self.assertRaises(DagViolation) as caught:
+            run.finalize()
+        self.assertIn("zero_check", str(caught.exception))
+
+    def test_unresolved_open_class_still_raises(self):
+        run = self.new_run()
+        run.put("catalog", "catalog", {"files": ["a.txt"]})
+        run.put("lane-1", "report", {"assigned": ["a.txt"], "findings": []})
+        run.put("synth", "synthesis", {"classes": []})
+        run.put("close-1", "closure", {"open": ["C1"]})
+        with self.assertRaises(DagViolation) as caught:
+            run.finalize()
+        self.assertIn("no resolution", str(caught.exception))
