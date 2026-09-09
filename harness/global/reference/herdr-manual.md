@@ -1,10 +1,10 @@
 # Herdr operating manual
 
-Read this before wiring an orchestrator on top of herdr, before waiting on an agent state, and before reading a stuck wait as a herdr failure. The common failure here is not herdr losing an agent: it is an orchestrator waiting on a state nothing emits, or trusting a conceptual description of the API over the API.
+Read this before wiring an orchestrator on top of herdr, before waiting on an agent state, and before reading a stuck wait as a herdr failure. The common failure here is not herdr losing an agent: it is an orchestrator waiting on the wrong state, or treating a successful wait as task completion, or trusting a conceptual description of the API over the API.
 
-Everything measured here was taken against `herdr 0.7.5` (Homebrew, Apache-2.0, arm64) speaking protocol 17, against a live server on mac-main, on 2026-08-17. Homebrew's formula was already on 0.8.0 at the time of measurement and this machine had not been upgraded, so treat every constant below as a 0.7.5 figure and re-measure after the upgrade. §8 records what each claim rests on.
+Everything measured here was taken against `herdr 0.7.5` (Homebrew, Apache-2.0, arm64) speaking protocol 17, against a live server on mac-main. The object-model, detection, and CLI-surface rows are 2026-08-17. Spawn-race, turn-end, prompt-delivery, and report-channel rows in §4.1 and §4.9–§4.11 were taken 2026-09-01 on the same binary and protocol, by actually starting grok 1.0.13 (manifest bundled 2026.07.16.2) and claude 2.1.252 (manifest remote 2026.08.29.1). They supersede the 2026-08-17 claim that `done` is never emitted. Homebrew's formula was already on 0.8.0 at the 2026-08-17 measurement and this machine had not been upgraded, so treat every constant below as a 0.7.5 figure and re-measure after the upgrade. The socket `pane.split` row (§4.12) is 2026-09-03, same server. §8 records what each claim rests on.
 
-This was written against a conceptual brief that described herdr from the outside. The brief was directionally right about the architecture and wrong in specifics that matter to a caller, most damagingly about the state vocabulary. §7 lists every correction, because the brief's errors are the errors any model will make when reasoning about herdr from its name and shape rather than from its schema.
+Written against a conceptual brief that described herdr from the outside; §7 lists where that brief was wrong, because those are the errors a model reproduces when reasoning from herdr's name and shape instead of its schema.
 
 2026-09-09: re-measured on `herdr 0.9.0` / protocol 22 by `_dev/plan/herdr-api-skill/REPORT-0.9.0.md`; the current constants live in `skills/herdr-ops/reference/contract-0.9.0.md` and win over this document where they differ. What moved: `done` persists until focus (§4.1 here matches it at turn end and the 0.7.5 `REPORT.md` read it as a turn-end flash); `agent read --source recent --lines 400` recovers a finished grok turn when idle (§4.11 says it cannot); `tab close` under an in-flight wait returns in ~0.5 s; `--no-session` is gone; `agent prompt --wait` now requires an observed working/blocked and is still not completion.
 
@@ -14,7 +14,7 @@ This was written against a conceptual brief that described herdr from the outsid
 | 1 | The object model: IDs, addressing, how a pane becomes an agent |
 | 2 | State detection - the actual mechanism, and what it cannot see |
 | 3 | The control surface: CLI, socket API, and the 31-method gap between them |
-| 4 | Wiring traps. The chapter that prevents the most damage per line read |
+| 4 | Wiring traps |
 | 5 | Persistence, sessions, remote |
 | 6 | Triage for a run that looks stuck |
 | 7 | Corrections to the conceptual model |
@@ -33,16 +33,26 @@ herdr agent list                       # JSON: every agent pane, its state, its 
 herdr pane current                     # the pane you are running inside
 
 # drive one agent
-herdr agent prompt <pane_id> 'text' --wait --until idle --timeout 900000
-herdr agent read   <pane_id> --source recent --lines 200
+herdr agent prompt <pane_id> 'text'
+herdr agent wait   <pane_id> --until working --timeout 15000          # delivery, not completion
+herdr agent wait   <pane_id> --until idle --until blocked --until done --timeout 900000
+# completion is the report file named in the brief, not this wait and not agent read. §4.11
+herdr agent read   <pane_id> --source recent --lines 200              # current PTY frame, not a transcript
 herdr agent explain <pane_id>          # why herdr thinks it is in that state
 ```
 
-- Never wait on `done`. It is in the status enum, it validates, and nothing in herdr ever emits it. `--until done` blocks until timeout, every time. The terminal state you actually want is `idle`. Measured in §4.1; this is the single most expensive mistake available here.
-- The real status vocabulary is `idle`, `working`, `blocked`, `unknown` - plus the inert `done`. `blocked` means a human-facing prompt is on screen; it is not an error state.
+- Wait with `--until idle --until blocked --until done`. `done` is not inert: at turn end, `agent get` reports `done` while `agent explain` still names an idle rule. `wait` matches `get`, not `explain`, so `--until idle` alone times out after successful work. `blocked` is a human-facing prompt, not an error. Measured in §4.1.
+- `idle`/`done` is not "the worker finished the task". Grok can sit in either while a background command or Task panel is still running. After the wait returns, hold ~3 s and re-read the pane; if status went back to `working`, wait again. §4.1.
+- The pane is not a report channel. Name an absolute path in the brief; the worker writes it atomically (same-directory temp, then `os.replace`); the orchestrator waits on that file and reads the disk. `agent read` / `pane read` return the current PTY frame. On grok that frame is an alt-screen: `scroll.max_offset_from_bottom` stays 0, `--lines` cannot reach a finished turn, and `--source scrollback` is not a valid value. §4.11.
+- Pin the agent at `agent start`, after `--`: `herdr agent start NAME --kind grok --pane ID --timeout 120000 -- -m grok-4.6 --effort high`. A bare start passes no `-m`/`--effort`; the grok CLI then takes host `~/.grok/config.toml` (`default_reasoning_effort` is a host setting, not a herdr default — on this machine it was `high` when read 2026-09-09). CLI contract: `herdr agent start <name> --kind KIND --pane ID [--timeout MS] [-- <agent-args...>]` (§3.1). House spawners (`herdr-ops` `scripts/flags.py`) already pin both. §4.9.
+- `pane split` / `tab create` return a `pane_id` before the pane is an available shell. Immediate `agent start` is exit 1 `agent_pane_busy` ("not an available shell") - the same code as a pane that already has an agent. Retry that code a handful of times (250 ms was 4/4; 0 ms was 0/6) and stop if `process-info` already shows the agent. §4.9.
+- Over the socket, `pane.split` addresses the pane to split as `target_pane_id`, not `pane_id`. An unknown field is dropped silently and the split lands on the *focused* pane, which may be in another workspace and another repo; the result is exit-0 `pane_info` for the wrong place. Check `workspace_id` in the result before starting anything in it. §4.12.
+- `agent prompt` exit 0 is not delivery. The result is the current `agent_info`, often still `idle`. Confirm with `wait --until working` or a pane read. §4.10.
+- Over the socket, `agent.start` returns at once with `launch_pending: true` - it does not do the CLI's ~3 s wait for `interactive_ready`. Prompting straight after is `agent_not_ready`. Poll `agent.get` for `interactive_ready`, or re-prompt after a short `wait --until working` timeout. §4.10.
+- A fan-out worker goes `done`/`idle` while its subagents run (`7 subagents still running` in the frame, no file). That is trap B again, not a failure: wait on the tmp-then-renamed report file. The worker resumed `working` when they returned (one run; a prompt had been sent meanwhile, so unprompted resume is not isolated). §4.1.
 - Addressing is by `pane_id` (`w7G:p1`) or by a name you assigned with `herdr agent rename`. Not by agent kind - `herdr agent get claude` returns `agent_not_found` when three Claude panes are running. §1.2.
 - An agent inside a pane addresses itself from its environment: `HERDR_PANE_ID`, `HERDR_WORKSPACE_ID`, `HERDR_TAB_ID`, `HERDR_SOCKET_PATH`, `HERDR_ENV=1`. This is how a herdr-hosted agent finds itself without guessing. §1.3.
-- Exit codes are meaningful and worth branching on: `0` success, `1` API-level error (JSON `{"error":{"code":…}}` on stdout), `2` usage error. A timed-out wait is exit 1 with `code: "timeout"`.
+- Exit codes are meaningful and worth branching on: `0` success, `1` API-level error (JSON `{"error":{"code":…}}` on stdout; `agent start` `agent_pane_busy` was also observed on stderr with empty stdout), `2` usage error. A timed-out wait is exit 1 with `code: "timeout"`. `agent prompt` exit 0 is not delivery (§4.10).
 - `--help` on a leaf command works; discovering flags without it does not. Running a leaf with no arguments prints its usage line and exits 2 - that is the fastest contract lookup: `herdr pane split` alone prints every flag it takes.
 - The socket API is the real surface and it is larger than the CLI: 89 methods in the bundled schema, 31 of them with no CLI subcommand at all - including the entire `plugin.*` surface (11), all of `events.*` (2), and all of `layout.*` (3). If you need event subscription or layout export, you are writing a socket client, not shelling out. §3.2.
 - The wire protocol is newline-delimited JSON over a Unix socket at `$HERDR_SOCKET_PATH`. `params` is required on every request, including `ping`. Omitting it is `invalid_request`, not a default. §3.3.
@@ -51,7 +61,6 @@ herdr agent explain <pane_id>          # why herdr thinks it is in that state
 - An installed integration does not mean event-driven state. The Claude and Codex integrations report *session identity only* - they never call `pane.report_agent`. For those agents 100% of state comes from screen-scraping. OpenCode's plugin does report state. §2.3. This is the brief's biggest error and the most load-bearing correction in this document.
 - Herdr does not stop agents. There is no `agent.stop` among the 89 methods. You close the pane or send keys. §4.4.
 
-Everything else - why each line is true, and what breaks when it is ignored - is below. §4 is the wiring chapter.
 
 ---
 
@@ -72,7 +81,7 @@ IDs are composite and self-describing, which makes them parseable and makes a ma
 | pane | `<workspace>:p<n>` | `w7G:p1` |
 | terminal | `term_<hex>` | `term_6593586ca32e28a` |
 
-A pane ID carries its workspace but not its tab, so you cannot derive the tab from the pane string; ask `pane get`. Note the asymmetry before you write a parser against it.
+A pane ID carries its workspace but not its tab; ask `pane get` for the tab.
 
 An agent is not a separate object with its own ID. It is a pane that herdr has recognised, and it is addressed by the pane's ID. `agent list` and `pane list` return the same records; `pane list` adds `scroll`, `agent list` filters to recognised panes.
 
@@ -85,7 +94,7 @@ $ herdr agent get claude
 {"error":{"code":"agent_not_found","message":"agent target claude not found"}}
 ```
 
-That was measured with three live Claude panes on the machine. If your orchestrator wants stable handles, assign them: spawn, then `agent rename`, then address by name for the rest of the run. Do not assume the kind is unique - the normal herdr workload is several panes of the same agent.
+Measured with three live Claude panes. For stable handles: spawn, `agent rename`, then address by name.
 
 ### 1.3 Self-addressing from inside a pane
 
@@ -99,7 +108,7 @@ HERDR_WORKSPACE_ID=w7G
 HERDR_SOCKET_PATH=~/.config/herdr/herdr.sock
 ```
 
-`HERDR_ENV=1` is the guard the shipped integrations test first - it is how a hook decides whether it is running under herdr at all. An agent that wants to report its own state, rename itself, or open a sibling pane uses these rather than searching. A skill or hook that runs outside herdr sees none of them and must no-op, which is exactly what the shipped hooks do.
+`HERDR_ENV=1` is the guard the shipped integrations test first. A hook that runs outside herdr sees none of these and must no-op, as the shipped hooks do.
 
 ### 1.4 The record you get back
 
@@ -123,27 +132,25 @@ HERDR_SOCKET_PATH=~/.config/herdr/herdr.sock
 
 Four fields carry more than they look like:
 
-- `agent_session.value` is the agent's own session identifier, not herdr's. For Claude Code it is the Claude session UUID - verified by matching it against the session UUID of the pane this manual was written in. That is what makes resume real rather than aspirational (§5.2). `kind` is `id` or `path`; `source` names the reporter (`herdr:claude`).
-- `cwd` vs `foreground_cwd` differ whenever a child process has wandered - above, the agent sits in one repo while its foreground process is inside a language server's install tree. Route work by `cwd`. `foreground_cwd` is diagnostic, and using it as the agent's location will send work to the wrong repo.
-- `terminal_title` vs `terminal_title_stripped`: the raw title carries the spinner glyph, and that glyph is load-bearing - it is what the top-priority Claude detection rule matches on (§2.2). The stripped form is for display only.
-- `revision` and `state_change_seq` are monotonic counters, the latter global across panes. Compare `state_change_seq` between polls to know whether anything moved, rather than diffing whole records.
+- `agent_session.value` is the agent's own session id (for Claude Code, the session UUID - verified against this pane's own). It is what makes resume real (§5.2). `kind` is `id` or `path`; `source` names the reporter.
+- `cwd` vs `foreground_cwd`: route work by `cwd`. `foreground_cwd` follows child processes (above, a language server's install tree) and is diagnostic only.
+- `terminal_title` carries the spinner glyph the top-priority rules match on (§2.2); `_stripped` is for display.
+- `revision` and `state_change_seq` are monotonic, the latter global. Compare `state_change_seq` between polls instead of diffing records.
 
 ---
 
 ## 2. State detection - the actual mechanism
 
-Everything an orchestrator believes about its workers passes through state detection.
-
 ### 2.1 Two enums, and only one of them is complete
 
-The schema defines two status types, and the difference between them is the trap in §4.1:
+Two status types:
 
 | Type | Values | Used by |
 |---|---|---|
 | `AgentStatus` | `idle`, `working`, `blocked`, `done`, `unknown` | `agent.wait`, `agent.prompt --until`, every status field |
 | `PaneAgentState` | `idle`, `working`, `blocked`, `unknown` | `pane.report_agent` - what an integration is *allowed to report* |
 
-`done` exists only in the reading vocabulary. Nothing can write it: no integration may report it, and across all 19 shipped manifests there are zero rules producing it (98 rules total: 41 `blocked`, 40 `working`, 14 `idle`, 3 `unknown`).
+No integration can report `done` and no manifest rule produces it (19 manifests, 0 rules; grok bundled 2026.07.16.2 has 14 rules), yet the engine writes it onto `agent_status` at turn end: `get` says `done`, `explain` still names an idle rule. `wait` matches `get`. §4.1.
 
 ### 2.2 Rule manifests
 
@@ -154,9 +161,7 @@ ignored remote manifest .../remote/grok.toml because cached version
 2026.07.16.1 is older than bundled 2026.07.16.2
 ```
 
-So manifests version and update independently of the binary - `herdr server update-agent-manifests` refreshes them, and detection behaviour can change under a pinned herdr without a release. Record the manifest version alongside the herdr version when you record a measurement.
-
-Rule counts vary sharply with how legible an agent's TUI is: `claude` 12, `grok` 13, `hermes` 9, `codex` 8, `devin` 7 - down to `pi` 1. A low count is not simplicity; it is less coverage of that agent's screen states.
+Manifests update independently of the binary (`herdr server update-agent-manifests`), so detection can change under a pinned herdr; record the manifest version with every measurement. Rule counts: `claude` 12, `grok` 14 (13 on the ignored remote), `hermes` 9, `codex` 8, `devin` 7, down to `pi` 1 - a low count is less coverage, not simplicity. Grok's extra rule, `background_work_chip_working` at 1170, does not match Grok 1.0.13's chip (§4.1).
 
 A rule reads:
 
@@ -170,22 +175,7 @@ visible_working = true
 regex = ['^[\x{2800}-\x{28FF}\x{25D0}-\x{25D3}] ']
 ```
 
-The region vocabulary, by frequency across all manifests:
-
-| Region | Uses | What it is |
-|---|---|---|
-| `whole_recent` | 43 | recent scrollback |
-| `osc_title` | 14 | the terminal title escape sequence |
-| `bottom_non_empty_lines(N)` | 32 | last N non-blank lines, N ∈ {1,2,3,5,6,8,14} |
-| `osc_progress` | 3 | the progress escape sequence |
-| `after_last_prompt_marker` | 2 | since the last shell prompt marker |
-| `after_last_horizontal_rule` | 2 | since the last rule - TUI-frame aware |
-| `prompt_box_body` | 1 | inside the agent's input box |
-| `top_non_empty_lines(20)` | 1 | first 20 non-blank lines |
-
-Matchers compose: `contains` (46), `any` (33), `line_regex` (22), `regex` (15), `not` (15), `all` (11). `skip_state_update` (3) lets a rule claim a screen without changing state - used for transcript viewers and model pickers, so that opening a menu does not read as the agent going idle.
-
-Each manifest also carries a top-level `min_engine_version` (2 on all 19 here), gating the whole file against the binary's detection engine. That is how a newer manifest degrades rather than breaks on an older herdr - it is a manifest-level compatibility floor, not a per-rule matcher.
+Regions in use, by frequency: `whole_recent` 43, `bottom_non_empty_lines(N)` 32, `osc_title` 14, `osc_progress` 3, `after_last_prompt_marker` 2, `after_last_horizontal_rule` 2, `prompt_box_body` 1, `top_non_empty_lines(20)` 1. Matchers: `contains`, `any`, `line_regex`, `regex`, `not`, `all`; `skip_state_update` lets a rule claim a screen (transcript viewer, model picker) without changing state. A top-level `min_engine_version` (2 on all 19) is a manifest-level compatibility floor.
 
 The claude manifest's full ladder, by priority:
 
@@ -202,15 +192,11 @@ The claude manifest's full ladder, by priority:
 | 300 | `legacy_no_prompt_blocker` | blocked |
 | 250 | `osc_title_idle`, `osc_progress_idle` | idle |
 
-Two things to read off it. `blocked` at 980 outranks `idle` at 950 - a visible confirmation dialog beats an apparently-ready prompt box, which is the correct precedence and the reason `blocked` is worth branching on.
-
-And there is no catch-all. Every rule including the 250-priority pair is a positive match: `osc_title_idle` fires on `^\x{2733} ` - ✳, U+2733, Claude's idle glyph - and `osc_progress_idle` on an `^4;0` progress sequence. Both were corroborated live: a second Claude pane on this machine titled `✳ プロジェクト概要の確認` reported `idle`. So the whole ladder is glyph-driven at the top and the bottom, working on `◐`/Braille and idle on `✳`, with the middle band reading dialog text. What a pane reports when *nothing* matches is unmeasured (§9) - do not assume it is `idle`, and do not assume it is `unknown`.
+`blocked` at 980 outranks `idle` at 950: a confirmation dialog beats a ready-looking prompt box. There is no catch-all - even the 250 floor is a positive match (`osc_title_idle` on `^\x{2733} `, Claude's ✳ idle glyph; corroborated on a live pane). What a pane reports when nothing matches is unmeasured (§9).
 
 ### 2.3 Where state actually comes from - the correction that matters
 
-The brief's model was: agents with lifecycle hooks get high-quality event-driven state; agents without them get screen-scraped. That is not what is installed.
-
-Measured, by reading the shipped integrations:
+Read from the shipped integrations:
 
 | Integration | Installed here | Calls `pane.report_agent` (state)? | Calls `pane.report_agent_session` (identity)? |
 |---|---|---|---|
@@ -218,9 +204,7 @@ Measured, by reading the shipped integrations:
 | codex | yes, v6 | no | yes |
 | opencode | yes, v9 | yes | yes |
 
-The Claude hook (`~/.claude/hooks/herdr-agent-state.sh`, 101 lines, registered on the `session` action only) builds exactly one request shape - `pane.report_agent_session`, carrying `agent_session_id` and `agent_session_path`. It never reports state. So for Claude Code, all state is screen-scraped, and the integration exists to make resume work, not to make state better.
-
-This is directly observable. `agent explain` on the pane this document was written in:
+The Claude hook (`~/.claude/hooks/herdr-agent-state.sh`, 101 lines) sends only `pane.report_agent_session`. For Claude Code all state is screen-scraped; the integration exists for resume. `agent explain` on this pane:
 
 ```
 agent: claude
@@ -230,14 +214,7 @@ rule: osc_title_working (region=osc_title priority=1100)
 evidence: "◐ Herdrマニュアル作成"
 ```
 
-`◐` is U+25D0, inside the rule's `\x{25D0}-\x{25D3}` class - the Claude 2.1.228 busy spinner, which the manifest comments distinguish from the Braille spinners of ≤ 2.1.227. The claim and the evidence close: a Claude pane reports `working` because a specific spinner glyph is in its title, with an installed integration sitting right there not reporting state.
-
-Two consequences an orchestrator must design around:
-
-1. State is a rendering artifact. An agent that stops animating its spinner while still thinking reads as not-working. A UI redesign upstream can change your workers' observable state with no change to herdr or your code - which is why manifests ship on their own update channel (§2.2).
-2. Version coupling is real and undeclared. The Claude manifest carries inline comments pinning behaviour to Claude Code point releases. Upgrading the agent can silently degrade detection until the manifest catches up.
-
-`herdr pane read <pane> --source detection` returns the exact buffer view the rules see. When a state is wrong, that plus `agent explain` localises it in one step (§4.6).
+`◐` (U+25D0) is the Claude ≥2.1.228 busy spinner; ≤2.1.227 used Braille. State is a rendering artifact: an upstream UI change moves your workers' observable state with no change to herdr, and the manifest pins behaviour to agent point releases. `herdr pane read --source detection` shows the buffer the rules saw; with `agent explain` that is the whole debugging loop (§4.6).
 
 ---
 
@@ -247,15 +224,15 @@ Two consequences an orchestrator must design around:
 
 Command groups: `agent`, `pane`, `tab`, `workspace`, `worktree`, `session`, `integration`, `config`, `channel`, `notification`, `server`, `api`.
 
-Output is JSON on stdout - one object, `{"id":"cli:<group>:<verb>","result":{…}}` on success, `{"id":…,"error":{"code":…,"message":…}}` on failure. The `id` is synthesised per invocation, so you can correlate CLI calls with server logs.
+Output is one JSON object on stdout: `{"id":"cli:<group>:<verb>","result":{…}}` or `{"id":…,"error":{"code":…,"message":…}}`.
 
-The contracts that matter, verbatim from the binary:
+Contracts that matter, from the binary:
 
 ```
 herdr agent wait   <target> [--until STATUS]... [--timeout MS]
 herdr agent prompt <target> <text> [--wait] [--until STATUS]... [--timeout MS]
 herdr agent read   <target> [--source visible|recent|recent-unwrapped] [--lines N]
-                            [--format text|ansi] [--ansi]
+                            [--format text|ansi]   # current PTY frame, not a transcript; §4.11 [--ansi]
 herdr agent start  <name> --kind KIND --pane ID [--timeout MS] [-- <agent-args...>]
 herdr agent explain <target> [--json]
 herdr agent send-keys <target> <key> [key ...]
@@ -273,13 +250,11 @@ herdr pane report-agent <pane_id> --source ID --agent LABEL
                  [--agent-session-id ID] [--agent-session-path PATH]
 ```
 
-`--until` is repeatable: `--until idle --until blocked` returns on whichever comes first, which is the correct shape for "finished or needs me". Multi-state waits are the difference between an orchestrator that notices a permission prompt and one that times out in front of it.
+`--until` is repeatable and returns on whichever comes first. Omit `done` and a grok/claude turn-end hangs the waiter (§4.1).
 
-`agent start --kind` accepts the manifest ids. Confirmed accepted: `claude`, `codex`, `opencode`, `pi`, `gemini`, `cursor`, `grok`, `hermes`, `amp`, `droid`. Rejected: `aider` → `unsupported interactive agent kind: aider`. The CLI does not enumerate valid kinds on error, so probe with an invalid pane if you need to test one without spawning anything - kind is validated before the pane is resolved.
+`agent start --kind` accepts manifest ids: `claude`, `codex`, `opencode`, `pi`, `gemini`, `cursor`, `grok`, `hermes`, `amp`, `droid` confirmed; `aider` rejected. Kind is validated before the pane, so probe with an invalid pane. `--timeout` is bounded 3000 < ms ≤ 300000.
 
-`agent start --timeout` is documented in the schema as bounded: greater than 3000 ms and at most 300000 ms.
-
-Installable integrations (14, from the usage string): `pi`, `omp`, `claude`, `codex`, `copilot`, `devin`, `droid`, `kimi`, `opencode`, `kilo`, `hermes`, `qodercli`, `cursor`, `mastracode`. Note this list and the 19 detection manifests are different sets - `agy`, `amp`, `gemini`, `grok`, `kiro`, `maki`, `cline` have detection but no installable integration, and `omp`/`mastracode` the reverse. Detection coverage and integration coverage are independent; do not infer one from the other.
+Installable integrations (14: `pi`, `omp`, `claude`, `codex`, `copilot`, `devin`, `droid`, `kimi`, `opencode`, `kilo`, `hermes`, `qodercli`, `cursor`, `mastracode`) and the 19 detection manifests are different sets - `grok`, `gemini`, `amp`, `agy`, `kiro`, `maki`, `cline` detect without an integration; `omp`/`mastracode` the reverse.
 
 ### 3.2 Socket API, and the gap
 
@@ -295,11 +270,7 @@ The bundled schema declares 89 methods for protocol 17. 31 have no CLI subcomman
 | `client` (2) | `window_title.set`, `window_title.clear` |
 | others (5) | `ping`, `popup.close`, `server.live_handoff`, `tab.move`, `workspace.move` |
 
-Three of these change how you would build an orchestrator:
-
-- `events.subscribe` / `events.wait` - the entire push model is socket-only. Shelling out to the CLI forces you to poll. There are 25 event kinds, including `pane_agent_status_changed`, `pane_agent_detected`, `pane_output_changed`, `pane_exited`, and `layout_updated`. A serious orchestrator subscribes; a script polls `agent list`.
-- `layout.export` / `layout.apply` - declarative whole-tab layout. `apply` takes a recursive `LayoutNode` root plus optional `workspace_id` / `tab_id` / `tab_label` / `focus`. This is how you reproduce a multi-agent arrangement in one call instead of a sequence of splits with ratios.
-- `plugin.*` (11 methods, ~12% of the API) - an extension surface with no CLI and no mention in `--help`. `plugin.action.invoke` and `plugin.pane.open` imply plugins contribute both actions and panes. Undocumented from the CLI side; see §9.
+Three matter to an orchestrator: `events.subscribe` / `events.wait` (the push model is socket-only; 25 event kinds; `pane_output_changed` carries no text, and nothing in the 89 methods returns a turn), `layout.export` / `layout.apply` (a recursive `LayoutNode` - one call instead of a sequence of splits), and `plugin.*` (11 methods, no CLI, unexplored; §9).
 
 ### 3.3 The wire protocol
 
@@ -310,24 +281,20 @@ Newline-delimited JSON over a `AF_UNIX`/`SOCK_STREAM` socket at `$HERDR_SOCKET_P
  "message":"invalid request: missing field `params` at line 1 column 30"}}
 ```
 
-That was `ping` with no params. There is no method for which `params` may be omitted.
-
-A well-formed `ping` returns the capability handshake, which is the correct thing to gate a client on:
+That was `ping` with no params. A well-formed `ping` returns the handshake to gate a client on:
 
 ```json
 {"id":"p","result":{"type":"pong","version":"0.7.5","protocol":17,
  "capabilities":{"live_handoff":true,"detached_server_daemon":true}}}
 ```
 
-Errors on a malformed request come back with `"id":""` - the server could not parse your id, so it cannot echo it. Do not key your response router solely on id without a fallback.
-
-The error message for an unknown method enumerates every accepted method, which makes a single deliberate bad request the cheapest possible surface probe - and the way §4.5's discrepancy was found.
+A malformed request comes back with `"id":""`, so a response router needs a fallback. An unknown-method error enumerates every accepted method - the cheapest surface probe, and how §4.5 was found.
 
 ---
 
 ## 4. Wiring traps
 
-### 4.1 `done` is inert - the expensive one
+### 4.1 The wait vocabulary - `done` is emitted, `idle` is not completion
 
 The status enum validates all five values:
 
@@ -337,21 +304,49 @@ invalid agent status: bogus (expected idle, working, blocked, done, or unknown)
 exit=2
 ```
 
-So `done` is accepted. And then:
+Two traps sit on `done`, pointing opposite ways.
+
+**Trap A - `wait` matches `get`, not `explain`.** At turn end grok and claude report `done` on `get` while `explain` still names an idle rule. 2026-09-01, three-`sleep` tasks that did finish (grok 2, claude 1):
 
 ```
-$ time herdr agent wait w7G:p1 --until done --timeout 3000
-{"error":{"code":"timeout","message":"timed out waiting for agent status"}}
-3.021 total, exit=1
-
-$ time herdr agent wait w7G:p1 --until working --timeout 3000
-{"result":{"agent":{…,"agent_status":"working"},"type":"agent_info"}}
-0.009 total, exit=0
+grok  t=56.7s  get=done   explain=idle  rule=osc_title_idle
+                       evidence="Sequential Echo Sleep Probe Commands - grok"
+claude t=21.5s  get=done   explain=idle  rule=live_prompt_box  evidence="❯\n"
 ```
 
-Nothing emits `done` (§2.1). An orchestrator written from the obvious mental model, send prompt and wait for done, hangs on every task, and hangs *plausibly*, because the state name validated and the timeout looks like a slow agent.
+`wait --until done` returned exit 0 at that instant; `wait --until idle` (with or without `blocked`) never returned and was killed with the pane. Same on a live worker: `wait --until done` 10 ms, `wait --until idle --timeout 2000` timeout. The 2026-08-17 row "`done` is inert" was a 3 s wait against a pane that was not finishing; withdrawn. `--until idle` alone hangs after successful work, plausibly. Include `done`:
 
-Wait on `idle`. For work that may stop for a human, `--until idle --until blocked`.
+```
+herdr agent wait "$T" --until idle --until blocked --until done --timeout 900000
+```
+
+**Trap B - neither `idle` nor `done` means the task is finished.** Grok clears its OSC busy signals while background work runs. The rule meant to catch that, `background_work_chip_working` (1170, regex `[⋅:⸬⁙.·]\s+[1-9][0-9]*\s+│` on `top_non_empty_lines(1)`), does not match Grok 1.0.13's chrome `◆ 1 │ 129K / 500K`, so `osc_title_idle` (1100) wins on a spinner-less title even with `◎ 1 command still running` and a `⁙ Task` panel in the buffer. Measured live: `get` flipped `done` → `idle` with the command still running; `wait --until idle` exit 0 in 10 ms. It succeeds wrongly - worse than trap A. A clean task with no background work does not flicker (`working` ~55 s, then `done` once).
+
+Subagent form, 2026-09-01: a grok fan-out worker (`w8S:p3`) dispatched 7 subagents and its turn ended - `done` +94 s, `idle` +115 s, `explain` `osc_title_idle` - with the frame still showing `▾ Subagents 7` all Running/Waiting and the footer `7 subagents still running · send a message to interrupt`. No file yet. When the subagents returned (~6 min) the worker went `working` again and wrote the file by the §4.11 path. A prompt sent meanwhile did not interrupt the subagents (n=1); whether the resume needs one was not isolated. Do not add turn-holding language to briefs on this row - the tmp-then-renamed file is the completion signal, and the panel text is the only evidence `wait` cannot see.
+
+No event means "the task is done"; `pane.agent_status_changed` reports the same field `wait` sees. Completion is a file the worker was asked to write (§4.11). Copy-paste: wait for a terminal-looking state, hold it, then read the pane.
+
+```bash
+# $T is pane id or assigned name
+herdr agent prompt "$T" "$PROMPT"
+while true; do
+  herdr agent wait "$T" --until idle --until blocked --until done --timeout 900000
+  st=$(herdr agent get "$T" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["agent"]["agent_status"])')
+  [ "$st" = blocked ] && break          # human; do not eat this
+  held=1
+  for _ in 1 2 3 4 5 6; do              # ~3 s hold
+    sleep 0.5
+    st=$(herdr agent get "$T" | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["agent"]["agent_status"])')
+    [ "$st" = working ] && { held=0; break; }
+    [ "$st" = blocked ] && { held=1; break; }
+  done
+  [ "$held" = 1 ] && break
+done
+herdr agent read "$T" --source recent --lines 40   # diagnostic only: grok "command still running" / Task
+# the answer is not in this read. Wait on the report file named in the brief. §4.11
+```
+
+The 3 s hold is the interval that, on the three controlled runs, already had the completion token on screen. Detection was correct in every flicker caught; the failure is using the state as a completion signal.
 
 ### 4.2 Subscriptions and events use different name forms
 
@@ -362,7 +357,7 @@ The same concept is spelled two ways in the same API:
 | `events.subscribe` → `subscriptions[].type` | dotted | `pane.agent_status_changed` |
 | delivered event → `event`, and `events.wait` → `match_event.event` | underscored | `pane_agent_status_changed` |
 
-Subscribe with the underscored form and you get `missing field 'type'` - the discriminated union simply fails to match, and the error names the missing key rather than the wrong value, so it reads like a structural mistake instead of a spelling one. Pane-scoped subscriptions additionally require `pane_id`.
+Subscribe with the underscored form and the error is `missing field 'type'` - it reads as structural, not a spelling. Pane-scoped subscriptions also require `pane_id`.
 
 ### 4.3 Exit codes, and the pipe that eats them
 
@@ -372,19 +367,17 @@ Subscribe with the underscored form and you get `missing field 'type'` - the dis
 2   usage error       - plain text on stderr; unknown command, bad flag, missing args
 ```
 
-Two shapes of error, not one. And CLI-side validation errors do not always come back as JSON - `herdr pane read <pane> --source bogus` returns a raw Rust debug string:
+CLI-side validation errors are not always JSON - `pane read --source bogus`:
 
 ```
 Error: Custom { kind: Other, error: "invalid read source: bogus" }
 ```
 
-so a client that assumes every failure parses as JSON will throw on the parse rather than report the error. Handle both.
-
-Beware the shell trap around measuring this at all: `herdr … | head -1; echo $?` reports `head`'s status, not herdr's. Every exit code in this document was taken with output redirected, not piped. Getting this wrong makes every command look successful.
+Handle both. And `herdr … | head -1; echo $?` reports `head`'s status - every exit code here was taken with output redirected, not piped.
 
 ### 4.4 There is no `agent.stop`
 
-The normalised verb set is `start`, `prompt`, `wait`, `read` - and no stop. Of the 89 methods, agent-scoped ones are `list, get, read, explain, send_keys, rename, view.set, view.clear, focus, start, prompt, wait`. To end a worker: `pane.close` (kills the pane), or `agent send-keys <target> C-c` / the agent's own quit sequence to end it cleanly and keep the pane. Choose deliberately - closing the pane discards the agent's session identity along with the terminal, and with it your ability to resume (§5.2).
+Agent-scoped methods: `list, get, read, explain, send_keys, rename, view.set, view.clear, focus, start, prompt, wait`. To end a worker: `pane.close` (discards the session identity and resume, §5.2), or `agent send-keys <target> C-c` / the agent's quit sequence to keep the pane.
 
 ### 4.5 The bundled schema is authoritative but not complete
 
@@ -395,7 +388,7 @@ The schema's request union has 89 variants. The server's own method enumeration 
  "message":"invalid request: missing field `pane_id` …"}}
 ```
 
-A method rejected at the dispatcher would have failed as an unknown variant instead. So `herdr api schema` under-reports by at least one method. Generate clients from the schema, but probe with a bad method when you need the true list.
+Generate clients from the schema; probe with a bad method for the true list.
 
 ### 4.6 Undocumented read source: `detection`
 
@@ -406,15 +399,13 @@ $ herdr pane read w7G:p1 --source detection --lines 3
 exit=0
 ```
 
-It returns the buffer view the detection engine sees. Paired with `agent explain`, it is the whole debugging loop for a wrong state: `explain` says which rule won and on what evidence, `--source detection` says what the engine was looking at. Do not reach for `visible` when diagnosing detection - it is not the same view, and a rule that fires on `whole_recent` or `osc_title` is invisible in it.
-
-Note also that on the CLI the enum member is spelled `recent-unwrapped` (hyphen) and in the schema `recent_unwrapped` (underscore) - the same dot/underscore/hyphen slippage as §4.2, in a third form.
+It is the buffer the engine saw; `visible` is not the same view. CLI spells `recent-unwrapped`, schema `recent_unwrapped` (the §4.2 slippage in a third form).
 
 ### 4.7 Sending text is not sending a prompt
 
-`pane send-text` writes literal text to the PTY. `agent prompt` submits a prompt to a recognised agent - which means knowing that agent's submit key and input model. Use `agent prompt` on agent panes; reserve `pane send-text` and `pane run` for shells. Driving an agent with `send-text` puts you back in the business of knowing where its input box is, which is the entire thing herdr exists to absorb.
+`pane send-text` writes literal text to the PTY; `agent prompt` submits through the agent's input model. Use `agent prompt` on agents, `send-text`/`pane run` on shells. `pane.send_input` is a CLI-less third path, unmeasured (§9).
 
-`pane.send_input` exists in the API as a third, CLI-less variant (§3.2); its semantics are unmeasured (§9).
+Prompting a `working` agent does not interrupt it. grok 1.0.13 (2/2): `#1`/`#2` stack under `Queued · Enter to send now`; `agent send-keys <target> Enter` flushes mid-run. claude 2.1.252 (1/1): no queue chrome, text sits in the `❯` box until Enter. Enter against a grok already `done` (1/1) started a fresh turn; still a race at the instant a turn ends, so `get` first and send Enter only when the `Queued` marker is visible.
 
 ### 4.8 Worktree commands are context-sensitive
 
@@ -424,9 +415,122 @@ $ herdr worktree list
  "message":"Herdr worktree actions require a workspace inside a Git work tree"}}
 ```
 
-Run from a workspace whose cwd is outside a Git work tree, every `worktree` verb fails - including the read-only `list`. The error is about the *workspace's* location, not your shell's. Check before treating it as a missing feature.
+Every `worktree` verb, including `list`, fails when the *workspace's* cwd is outside a Git work tree - not your shell's.
+
+### 4.9 `pane split` / `tab create` return before the pane is an available shell
+
+`pane.split` exit 0 hands back a full `pane_info` with a new `pane_id`. That is not "a shell is running in it". Immediate `agent start` against that id:
+
+```
+{"error":{"code":"agent_pane_busy",
+ "message":"agent target pane w8K:pN is not an available shell"}}
+exit=1   in 7-10 ms, JSON on stderr (stdout may be empty)
+```
+
+The pane is empty; zsh is still inside `path_helper` / `brew shellenv`. `shell_pid` is present at ~11 ms and is not the gate; `zsh`-only foreground at 135 ms was still busy. grok `agent start` after `pane split --no-focus`:
+
+| delay after split | success | foreground at the attempt |
+|---|---|---|
+| 0 ms | 0/6 (plus a separate 0/8) | `path_helper`+`zsh` |
+| 50 ms | 1/6 | mostly `bash`+`zsh`; one success |
+| 100 ms | 3/6 | mix of `bash`+`zsh` and `zsh` |
+| 250 ms | 4/4 | `zsh` |
+| 500 ms | 4/4 | `zsh` |
+| 1000 ms | 4/4 | `zsh` |
+
+Retrying 40 ms apart: 6/6 on attempt 3-4 (~75-135 ms), then `start` blocks ~3.0 s. `tab create --no-focus` is the same race (0/4 immediate). An occupied pane returns the identical error; only `process-info` tells them apart (`path_helper`/`bash`/`zsh` = not ready, `grok-1.0.13-mac`/`claude` = occupied). No event signals "shell available". Retry on `agent_pane_busy`:
+
+```bash
+# after pane split / tab create returned $PID
+for i in 1 2 3 4 5 6 7 8; do
+  herdr agent start "$NAME" --kind grok --pane "$PID" --timeout 120000 -- -m grok-4.6 --effort high
+  ex=$?
+  [ $ex -eq 0 ] && break
+  # agent_pane_busy is on stderr; occupied vs not-ready look the same
+  fg=$(herdr pane process-info --pane "$PID")
+  echo "$fg" | grep -q 'grok\|claude\|codex' && { echo occupied; break; }
+  sleep 0.1
+done
+```
+
+**Pin passthrough.** The `-- -m grok-4.6 --effort high` after `agent start` is not decoration. Args after `--` are the agent's argv. A bare start (`herdr agent start NAME --kind grok --pane ID`) launches whatever the grok CLI's host config says, and a host-config move changes the model or effort of every unpinned pane without the dispatch saying so (same defect CR-DSP-01 / `t-def-dispatch-pin` closes for `grok -p`). Do not write "inherits xhigh": that was a host setting, not a herdr default. Read the named file `~/.grok/config.toml` key `default_reasoning_effort` if you need the current host value; do not glob the directory.
+
+
+### 4.10 `agent start` waits for `interactive_ready`; `agent prompt` exit 0 is not delivery
+
+During CLI `agent start` (~250-320 ms in, 6/6 grok): `agent_status=idle`, `launch_pending=true`, no `interactive_ready`. `agent prompt` then is exit 1 `agent_not_ready` ("is not an active named agent"). `start` returns ~3030 ms later with `interactive_ready=true`. `idle` appears earlier and is not enough; no event tracks `interactive_ready`.
+
+After CLI `start` returns, immediate `agent prompt` delivered 18/18 on grok (0-5000 ms delays, incl. 4/4 at ~534 chars) and 5/5 on claude. The earlier lost-prompt-after-`start` did not reproduce on grok 1.0.13 / herdr 0.7.5.
+
+**`agent prompt` exit 0 is not an ack.** All 18 delivered prompts returned a full `agent_info` with `agent_status=idle` - the same shape as an undelivered one. Delivery is confirmed only by `wait --until working` (short timeout) or a pane read; on timeout, re-prompt. Do not branch on prompt's exit code.
+
+**Over the socket, `agent.start` does not wait.** The ~3 s block is CLI behaviour: a socket `agent.start` returned at once with `agent_status: "unknown"`, `launch_pending: true`, no `interactive_ready` (2026-09-01, `tab.create` → `agent.start`, 1/1), and an immediate `agent.prompt` was `agent_not_ready`. A socket client must do the CLI's waiting: poll `agent.get` for `interactive_ready`, or re-prompt after the `wait --until working` timeout (prompt +0 s → `agent_not_ready`; wait 15 s → timeout; re-prompt → `working` 2 s later).
+
+### 4.11 The pane is not a report channel
+
+`agent read` / `pane read` return the current PTY frame, not a transcript, and no method returns a finished turn's text. `ReadSource` is `visible`, `recent`, `recent_unwrapped`, `detection`; `--source scrollback` is exit 1 `invalid read source`. `--lines N` cannot reach past `pane.scroll.max_offset_from_bottom`; `scrollback_limit_bytes` (10 MB) and `pane_history` are not the bound.
+
+**Cause.** Grok 1.0.13 draws an alt-screen: every grok pane sampled had `max_offset_from_bottom: 0`, and after a turn the TUI keeps a `Worked for Xs` footer plus whatever of the last message fits the viewport. All four sources at `--lines 400` return that frame. Live worker `axi-fix` (w8J:p7, 4 rows): ~4 lines ending `Worked for 9m24s`, while `~/.grok/sessions/…/chat_history.jsonl` still held the 4305-char message. Probe `probe-grok-rpt`: after a split narrowed the pane, `PROBE_LINE_01..23` vanished from every source; the file it had written kept all 40. Claude 2.1.252 is different - `max_offset` grew to 47 and `recent --lines 400` recovered all 40 (`visible` 33/40) - so the loss is grok-specific, but a small Claude pane still loses the head of a turn.
+
+`pane.output_changed` carries no text, `session.snapshot` is layout, and the vendor transcripts on disk (`~/.grok/sessions/<url-encoded-cwd>/<session-id>/chat_history.jsonl`; `~/.claude/projects/<dash-encoded-cwd>/<session-uuid>.jsonl`, joined from `agent_session.value`) are recoverable by named path - never glob `~/.grok`, it holds `auth.json` - but an orchestrator should not parse them to learn that a brief finished.
+
+**Protocol.** The brief names an absolute report path. The worker's last act is an atomic write: full bytes to `REPORT.tmp` in the *same directory*, then `os.replace(tmp, REPORT)`. Never append to or incrementally write `REPORT`; the orchestrator never opens the `.tmp`. `REPORT` existing *is* the completion signal.
+
+Copy-paste, given `$T` (pane id or assigned name) and `$REPORT` (absolute path named in the brief):
+
+```bash
+herdr agent prompt "$T" "$PROMPT"
+herdr agent wait "$T" --until working --timeout 15000 || exit 1   # delivery, §4.10
+
+# wait on the file. idle/done is not "the report is ready".
+python3 - "$T" "$REPORT" <<'PY'
+import json, os, subprocess, sys, time
+target, report = sys.argv[1], sys.argv[2]
+deadline = time.time() + 900
+while time.time() < deadline:
+    if os.path.isfile(report):
+        sys.exit(0)
+    info = json.loads(subprocess.check_output(["herdr","agent","get",target]))
+    st = info["result"]["agent"]["agent_status"]
+    if st == "blocked":
+        sys.exit(2)   # human; do not eat this
+    pane = info["result"]["agent"]["pane_id"]
+    pi = subprocess.check_output(["herdr","pane","process-info","--pane",pane], text=True)
+    if "grok" not in pi and "claude" not in pi and "codex" not in pi:
+        sys.exit(3)   # process gone, file never appeared
+    time.sleep(0.5)
+sys.exit(1)   # timeout, no file
+PY
+# exit 0: read $REPORT. exit 2: blocked. exit 3: died. exit 1: timeout.
+```
+
+How to tell the three "no file" states apart:
+
+| File | Agent process | `agent_status` after a 3 s hold | Meaning |
+|---|---|---|---|
+| present | anything | anything | complete; read the file |
+| absent | alive | `working` | still working |
+| absent | alive | `idle` / `done` held | finished and wrote nothing (protocol violation) |
+| absent | gone | n/a | died before writing |
+
+The file protocol fixes the unreadable grok turn and the idle-as-completion trap. It does not fix undelivered prompts (§4.10: keep the `wait --until working` check and time out the file wait), the spawn race (§4.9), or a `blocked` agent (the loop exits 2). Demonstration 2026-09-01 (`w8P`, grok 1.0.13): prompt exit 0 at +0, `wait working` +2.0 s, file appeared +29.0 s while still `working`, `done` +31 s, `.tmp` gone, all 40 probe lines on disk; the pane later lost lines 01-23 after a split, the file did not. Claude sibling: file +9.7 s.
+
 
 ---
+
+### 4.12 Socket `pane.split` drops an unknown target field and splits the focused pane
+
+The socket param for the pane to split is `target_pane_id` (schema `PaneSplitParams`: `direction` required; `target_pane_id`, `workspace_id`, `cwd`, `env`, `focus`, `ratio` optional). The CLI's positional `<pane_id>` / `--pane` does not carry over as a field name. Measured 2026-09-03, protocol 17 over `$HERDR_SOCKET_PATH`:
+
+```
+{"method":"pane.split","params":{"pane_id":"w8S:p1","direction":"right"}}
+→ {"result":{"type":"pane_info","pane":{"pane_id":"w8H:p5","workspace_id":"w8H",
+   "cwd":"/Users/<me>/Projects/MSprimary", ...}}}
+```
+
+The caller was in `w8S:p1` (repo TDF). `pane_id` is not a field of `PaneSplitParams`, the server did not reject it, and the split was applied to the focused pane `w8H:p4` in a different workspace on a different repo. The result is a normal exit-0 `pane_info`; only its `workspace_id` / `cwd` say it is the wrong pane. Had `agent.start` followed without that check, the worker would have been launched into the owner's other project. The stray pane was removed with `pane.close {"pane_id":"w8H:p5"}` (that method's `PaneTarget` *does* use `pane_id`, which is the trap: the two pane methods name the pane differently). The same request with `target_pane_id` plus `workspace_id` and `cwd` split `w8S:p1` as intended (`w8S:p7`).
+
+Two rules follow. Validate socket params against the schema's `$defs` for that method before the first call - `herdr api schema --output` works even when the CLI's protocol no longer matches the server, so the contract is always reachable. And treat a `pane_info` result as unverified until its `workspace_id` matches the workspace you meant; unknown-field tolerance means a typo degrades to "act on whatever is focused", which is the most harmful default for a multi-workspace machine. Same class as `--tools` on grok (an unrecognised token fails open, §grok-manual): the surface accepts the request and silently changes its target.
 
 ## 5. Persistence, sessions, remote
 
@@ -446,17 +550,13 @@ server: status running, version 0.7.5, protocol 17, compatible: yes
 update: restart_needed: no
 ```
 
-`compatible` is a protocol check, not a version check - worth reading directly after an upgrade, because a client and server on different protocol numbers is the failure that presents as everything hanging.
+`compatible` is a protocol check; a client/server protocol split after an upgrade presents as everything hanging.
 
 ### 5.2 Session resume is the agent's, brokered by herdr
 
-Structural restore plus agent-native resume is the whole persistence story, and `agent_session` is the join between them. The Claude integration's only job is to push `agent_session_id` (the Claude session UUID) and `agent_session_path` (the transcript path) into herdr at session boundaries. Herdr stores them; on restore it can hand them back to the agent's own resume mechanism.
+Structural restore plus agent-native resume, joined by `agent_session`: the Claude integration pushes `agent_session_id` and `agent_session_path` at session boundaries and herdr hands them back on restore. Closing a pane discards that identity (§4.4); an agent without an integration cannot resume after a server restart because herdr never learned its session id.
 
-Which is why §4.4's warning has teeth: closing a pane discards that identity. And why an agent without an installed integration is materially worse off after a server restart than one with - not because its state detection is worse, but because herdr never learned its session id.
-
-The hook is careful in ways worth copying if you write your own reporter: it ignores subagent events entirely (`agent_id` present → exit 0), and it explicitly refuses to act on `SubagentStop`, with a comment recording why - older versions mapped it to durable `working`, and Claude's recap can emit it after the main turn already stopped, reviving an idle pane. It also fails silently at every step (missing env, no `python3`, socket error) rather than disrupting the agent. A state reporter that breaks its host is worse than no reporter.
-
-`seq` on `pane.report_agent` is a monotonic ordering token - the hook uses `time.time_ns()`. Send it, or concurrent reports race.
+If you write a reporter, copy the hook's care: ignore subagent events (`agent_id` present → exit 0), refuse `SubagentStop` (Claude's recap emits it after the main turn stopped, reviving an idle pane), fail silently on any error, and send a monotonic `seq` (`time.time_ns()`) or concurrent reports race.
 
 ### 5.3 Named sessions and remote
 
@@ -467,7 +567,7 @@ herdr session list | stop | delete
 herdr --remote <ssh-target> [--session <name>] [--remote-keybindings local|server]
 ```
 
-`--remote` attaches through SSH to a remote herdr server, so agents run on the remote machine and survive local disconnection. `--handoff` opts into live handoff for update or remote attach - the `live_handoff` capability the `ping` handshake advertises. `--no-session` runs monolithically with no server/client split; it is documented as an escape hatch and gives up everything in §5.1.
+`--remote` attaches over SSH; agents run remotely and survive local disconnect. `--handoff` is the `live_handoff` capability from the `ping` handshake. `--no-session` runs monolithically and gives up everything in §5.1.
 
 ### 5.4 Files
 
@@ -485,70 +585,83 @@ herdr --remote <ssh-target> [--session <name>] [--remote-keybindings local|serve
 
 ## 6. Triage
 
-A run that looks stuck, in the order that costs least to check:
+Cheapest check first:
 
-1. Is it waiting on `done`? §4.1. Grep the orchestrator for `done` before anything else. This is the most likely cause and the cheapest to rule out.
-2. Is the agent `blocked`? `herdr agent list`. A permission prompt reads as `blocked`, not as an error, and a wait for `idle` alone will sit in front of it until timeout. Add `--until blocked`.
-3. Is detection wrong? `herdr agent explain <target>`, then `herdr pane read <target> --source detection`. The rule and its evidence are printed; if the evidence looks unrelated to the agent's real state, you have a manifest/agent-version mismatch (§2.3). Check `herdr server agent-manifests` for staleness and `herdr server update-agent-manifests` to refresh.
-4. Is the target resolving? `agent_not_found` means you addressed by kind, or the pane is not recognised as an agent (§1.2).
-5. Protocol mismatch? `herdr status` → `compatible`. A client/server protocol split after an upgrade hangs broadly (§5.1).
-6. Did you eat the exit code? If the orchestrator pipes herdr through anything, it is reading the pipe's status (§4.3). Timeouts are exit 1 and look like success.
-7. Is the agent alive at all? `herdr pane process-info <pane>` lists the foreground process group with argv, pid and cwd - this is the ground truth beneath detection. If the agent is not in that list, no amount of state debugging helps.
+1. Waiting on `idle` alone after the worker finished? §4.1 trap A. `get` is `done`. Add `--until done`.
+2. `wait` returned while the pane still shows work? §4.1 trap B. Read the pane for `command still running` / `subagents still running`; wait on the report file.
+3. `blocked`? A permission prompt is `blocked`, not an error. Add `--until blocked`.
+4. Detection wrong? `agent explain`, then `pane read --source detection`. Unrelated evidence = manifest/agent-version mismatch (§2.3); `herdr server update-agent-manifests`. Grok 1.0.13 vs bundled 2026.07.16.2 is a live one (§4.1).
+5. `agent_not_found` = addressed by kind, or pane not recognised (§1.2). `agent_pane_busy` = new pane or occupied one; `process-info` tells them apart (§4.9).
+6. `herdr status` → `compatible` (§5.1).
+7. Piping herdr eats its exit code (§4.3); `agent start` / `agent prompt` errors may be on stderr with empty stdout.
+8. `pane process-info <pane>` is the ground truth beneath detection. If the agent is not in it, stop debugging state.
+9. `agent prompt` exit 0 and nothing happened? §4.10. `wait --until working` is the delivery check.
+10. `agent read` shows only `Worked for Xs`? §4.11, grok's alt-screen. Read the report file; failing that, the grok session file by named path, never by glob.
 
 ---
 
 ## 7. Corrections to the conceptual model
 
-The brief this manual was commissioned from is a good architectural summary and a bad wiring reference. Recorded because these are the errors a model will reproduce when reasoning about herdr from first principles.
+The brief this manual was commissioned from was a good architectural summary and a bad wiring reference. Its errors, because a model reasoning from first principles reproduces them:
 
-Wrong, and expensive:
+- *"wait until done"* - returns at turn end (2026-09-01), but `done` is not "task finished" under background work, and `--until idle` alone is the hang (§4.1).
+- *"start / prompt / wait / read / stop"* - there is no stop (§4.4).
+- *"Lifecycle integration gives higher-quality state"* - for Claude and Codex the integration reports session identity only; state is 100% screen-scraped (§2.3). Holds for OpenCode.
+- Agents are addressed by pane ID or assigned name, never by kind (§1.2).
+- The brief guessed ~14 methods; the surface is 89, including `layout.*`, `plugin.*`, `worktree.*` (§3.2).
+- `blocked` is a per-agent priority-ranked rule, not a general heuristic (§2.2).
 
-- *"wait(agent, until='done')"* - the brief's central worked example. `done` is inert; this hangs (§4.1).
-- *"start / prompt / wait / read / stop"* as the normalised interface - there is no stop (§4.4).
-- *"Lifecycle integration provides higher-quality state detection"* - for Claude and Codex, the installed integration reports no state at all. It reports session identity, and detection remains 100% screen-scraped (§2.3). The claim holds for OpenCode.
-
-Wrong, and merely misleading:
-
-- *"agent is a semantic layer associated with a pane"* - right, but the brief implies a separate addressable object. Agents are addressed by pane ID or an assigned name, never by kind (§1.2).
-- The brief's guessed API list (~14 methods) is about a sixth of the real surface (89), and omits every group an orchestrator would actually reach for beyond the basics: `layout.*`, `plugin.*`, `worktree.*`, `agent.view.*`, `pane.graphics.*` (§3.2).
-- *"Herdr may classify the agent as blocked"* given a yes/no prompt - correct in outcome, but the mechanism is a specific priority-ranked rule per agent, not a general heuristic. On Claude, `bash_permission_prompt` at 850 requires `do you want to proceed?` plus one of five corroborating strings plus a yes/no line pattern (§2.2). Precision matters when you are predicting whether a novel screen will be caught.
-
-Right, and worth keeping:
-
-- The layering (orchestrator → herdr → PTY → CLI agent → repo), the "not an LLM / not a framework / not a planner" boundary, the tmux comparison, the two-scenario persistence model, and the central design insight - treat the existing CLI as the canonical agent implementation rather than wrapping each agent in an SDK. All confirmed.
-- `pane.wait_for_output`, `events.subscribe`, `agent.start/prompt/read/wait`, `workspace.create/list`, `tab.create`, `pane.split/read/send_text/send_keys` were all guessed correctly by name.
+Confirmed: the layering (orchestrator → herdr → PTY → CLI agent → repo), the two-scenario persistence model, and "treat the existing CLI as the canonical agent implementation".
 
 ---
 
 ## 8. What the measurements rest on
 
-All taken on mac-main, 2026-08-17, against `herdr 0.7.5` / protocol 17 with a live server and three Claude panes running.
+2026-08-17 rows: `herdr 0.7.5` / protocol 17, live server, three Claude panes, read-only. 2026-09-01 rows: same binary, grok `1.0.13 (5e9a58528b76)` with manifest bundled `2026.07.16.2`, claude `2.1.252` with manifest remote `2026.08.29.1`; probes in isolated workspace `w8P`, closed afterwards.
 
 | Claim | Evidence |
 |---|---|
 | Version, protocol, capabilities | `herdr --version`, `herdr status`, `ping` handshake over the socket |
 | 89 schema methods, 31 without CLI | `herdr api schema --output`, parsed; compared against `-h` output for all 12 command groups |
 | 90th method (`pane.graphics.stream`) | unknown-method error enumeration; confirmed live by reaching param validation |
-| `done` inert | enum diff (`AgentStatus` vs `PaneAgentState`); `grep 'state = "done"'` across 19 manifests = 0; timed `agent wait --until done` vs `--until working` |
-| Detection mechanism | 19 manifests read; `agent explain` on this pane; rule/region/matcher counts by grep |
+| `done` in the enum, no manifest rule | enum diff (`AgentStatus` vs `PaneAgentState`); grok bundled 2026.07.16.2 read out of the binary; 0 rules with `state = "done"` |
+| `done` written at turn end | 2026-09-01 spawn: grok 2/2 and claude 1/1, `get=done` / `explain=idle`; `wait --until done` exit 0; `wait --until idle` did not return |
+| `wait` matches `get` not `explain` | live grok worker: `get=done`, `explain=osc_title_idle`, `wait --until done` 10 ms exit 0, `wait --until idle --timeout 2000` timeout |
+| `idle`/`done` with background work | live grok 1.0.13: `◎ 1 command still running` + `⁙ Task` in detection buffer; `background_work_chip_working` not matching `◆ 1 │`; `wait --until idle` exit 0 |
+| 3 s hold after terminal state | same three controlled completion runs: hold reached with completion token already on screen |
+| Detection mechanism | 19 manifests read; `agent explain` / `explain --json`; rule/region/matcher counts by grep |
 | Integrations report identity not state | source read of the claude hook (101 lines) and codex hook; grep of the opencode plugin |
 | `agent_session.value` = Claude session UUID | matched `agent list` output against this session's own UUID |
-| Exit codes | measured with output redirected, never piped |
+| Exit codes | measured with output redirected, never piped; `agent start` `agent_pane_busy` observed on stderr |
 | Undocumented `detection` source | schema `ReadSource` enum vs CLI usage strings; executed |
 | Kind validation | probed against a deliberately invalid pane so nothing spawned |
+| Split / tab-create race | 8+6+6+4+4+4+4 starts at 0/50/100/250/500/1000 ms; 10× process-info window; 6× retry; 4× `tab create`; occupied vs not-ready compared on the same pane |
+| `interactive_ready` / `launch_pending` | 6/6 overlap prompts during `launch_pending`; 18/18 grok and 5/5 claude prompts after `start` returned; schema `AgentInfo` fields |
+| `prompt` exit 0 ≠ delivery | 18 delivered grok prompts still returned `agent_info` with `agent_status=idle`, same shape as `start` |
+| Socket `agent.start` returns before `interactive_ready` | 2026-09-01, TDF orchestrator (`scratchpad/orchestrate_done_criteria.py`): `tab.create` + `agent.start` over `$HERDR_SOCKET_PATH`, result `launch_pending: true` / `agent_status: unknown`; immediate `agent.prompt` `agent_not_ready`; re-prompt after 15 s delivered (1/1) |
+| Fan-out worker `done`/`idle` with subagents running | same run, `w8S:p3`: `done` +94 s, `idle` +115 s, frame `▾ Subagents 7` all Running/Waiting, footer `7 subagents still running`; no file; a prompt sent meanwhile did not interrupt them (1/1); worker resumed `working` when they returned (~+8 min) and the file arrived by the §4.11 tmp-then-rename path |
+| Queue-vs-interrupt | grok 2/2 `Queued · Enter to send now` `#1`/`#2` stacked; claude 1/1 no Queued chrome; Enter on `done` grok 1/1 started a new turn |
+| Grok pane is not a transcript | 2026-09-01: live `axi-fix` (w8J:p7) all four read sources ~4 lines / `Worked for 9m24s` / `max_offset=0` while `chat_history.jsonl` still held 4305 chars; probe `probe-grok-rpt` marker visible while `working`, `PROBE_LINE_01..23` gone after a split, `visible==recent` at 400 lines, file intact |
+| `--source scrollback` invalid | unpiped: exit 1, empty stdout, stderr `invalid read source: scrollback` |
+| `--lines` reaches Claude scrollback, not grok | claude probe at `done`: `max_offset=47`, `recent --lines 400` all 40 probe lines, `visible` 33/40; grok `max_offset=0` |
+| No herdr turn/transcript resource | schema 89 methods; `pane_output_changed` fields `pane_id,revision,workspace_id`; `session.snapshot` is layout |
+| File report protocol | grok probe: prompt exit 0 / idle; `wait working` 1.984 s; file appeared +29.0 s while still `working`; atomic `.tmp` gone; all 40 lines on disk. Claude sibling: file +9.7 s |
+| Socket `pane.split` ignores `pane_id`, splits the focused pane | 2026-09-03, protocol 17 socket from `w8S:p1`: `{"pane_id":"w8S:p1","direction":"right"}` returned `w8H:p5` in workspace `w8H` (cwd MSprimary, focused pane `w8H:p4`); `pane.list` confirmed the placement; closed via `pane.close`; retry with `target_pane_id`+`workspace_id`+`cwd` returned `w8S:p7`. Schema `PaneSplitParams` has no `pane_id` field |
 
-Not measured, and not claimed: nothing in this document was taken against 0.8.0, against a remote server, against a non-Claude agent pane, or by actually spawning an agent - the machine had live work on it and every probe was chosen to be read-only.
+Not measured: 0.8.0, a remote server, Codex as the spawned kind. The post-`start` lost prompt is unreproduced, not refuted.
 
 ---
 
 ## 9. Open items
 
-- 0.8.0. Homebrew's formula is ahead of the installed 0.7.5. Protocol may have moved past 17. Re-run §8's checks after upgrading; the method count and the `done` finding are the two worth re-deriving first.
-- `plugin.*` is unexplored. 11 methods, no CLI, no `--help` mention, no local plugin installed. `plugin.link` / `action.invoke` / `pane.open` suggest a real extension model. Nothing here is measured beyond the method names.
-- `agent.view.set` / `view.clear`, `pane.graphics.*`, `popup.close`, `client.window_title.*` - named only. `pane.graphics.*` plus the unlisted `graphics.stream` suggest inline image support; untested.
-- `pane.send_input` vs `send_text` vs `send_keys` - three input paths, only two exposed on the CLI, semantics of the third unmeasured (§4.7).
-- `layout.export` / `apply` - the `LayoutNode` recursion was read in the schema but never round-tripped. This is the highest-value unmeasured item for multi-agent work: it is the difference between declaring a worker arrangement and building it split by split.
-- `done` upstream. Is it reserved for a future lifecycle protocol, or vestigial? Either way it should not appear in an orchestrator today. Worth watching whether 0.8.0's `PaneAgentState` gains it.
-- No-match behaviour. Every rule in the claude manifest is a positive match, including the 250-priority floor (§2.2). What state a pane reports when no rule fires at all - `unknown`, the last known state, or something else - was not measured, and it decides whether an unrecognised screen reads as safe to dispatch into. This is the highest-value cheap experiment left.
-- Detection under load. Whether spinner-based rules stay accurate when an agent is rendering fast, or when the pane is small enough to push evidence out of `bottom_non_empty_lines(N)`, is unknown. Small panes are the suspected failure mode.
-- Manifest drift. Manifests update independently of the binary (§2.2), so a herdr version alone does not pin detection behaviour. Any future measurement should record both, as §8 does.
+- 0.8.0: Homebrew is ahead of the installed 0.7.5; re-derive the method count and the `done` finding first after upgrading.
+- CLI/server skew (2026-09-02): the `herdr` CLI on this machine is 0.8.2 / protocol 20 and refuses the still-running 0.7.5 / protocol 17 server; restarting the server kills every pane, including the sessions doing the work. A raw NDJSON socket client (`{"id","method","params"}` per line over `$HERDR_SOCKET_PATH`) is the workaround, and `herdr api schema --output` still writes the protocol-17 schema without a server call. Whether 0.8.x rejects unknown params (which would have caught §4.12) is unmeasured.
+- `plugin.*` (11 methods), `agent.view.*`, `pane.graphics.*` + unlisted `graphics.stream`, `popup.close`, `client.window_title.*`: named only.
+- `pane.send_input`: third input path, semantics unmeasured (§4.7).
+- `layout.export` / `apply`: never round-tripped; highest-value unmeasured item for multi-agent work.
+- `done` origin: written at turn end with no rule and no `PaneAgentState` member; whether 0.8.0 splits "turn ended" from "task finished" is the row to re-derive.
+- Post-`start` lost prompt: unreproduced (18/18 delivered); re-check on a cold first launch.
+- Codex spawn: split-race and turn-end rows were grok and claude only.
+- No-match behaviour: what a pane reports when no rule fires is unmeasured and decides whether an unrecognised screen is safe to dispatch into.
+- Detection under load / small panes: unmeasured (small grok panes are a measured *report* failure, §4.11, not a detection one).
+- Does a fan-out grok resume unprompted when its subagents return? One run, with a prompt already sent (§4.1). Isolate it.
