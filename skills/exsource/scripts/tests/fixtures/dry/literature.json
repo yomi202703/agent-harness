@@ -3,5 +3,5 @@
   "num_turns": 1,
   "total_cost_usd": 0.01,
   "sessionId": "fake-dry",
-  "text": "{\"source\": \"literature\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/literature/doc\", \"title\": \"literature dry hit\", \"class\": \"literature\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"literature-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for literature\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
+  "text": "{\"source\": \"literature\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/literature/doc\", \"title\": \"literature dry hit\", \"class\": \"literature\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"literature-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for literature\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null, \"published\": \"2026-06-01\"}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
 }

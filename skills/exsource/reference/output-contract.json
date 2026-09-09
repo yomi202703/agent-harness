@@ -47,7 +47,8 @@
           "terminal-url",
           "needs-chase",
           "lang",
-          "api"
+          "api",
+          "published"
         ],
         "properties": {
           "url": { "type": "string" },
@@ -67,7 +68,8 @@
           "terminal-url": { "type": ["string", "null"] },
           "needs-chase": { "type": "boolean" },
           "lang": { "type": "string" },
-          "api": { "type": ["string", "null"] }
+          "api": { "type": ["string", "null"] },
+          "published": { "type": ["string", "null"] }
         }
       }
     },

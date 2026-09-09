@@ -53,6 +53,7 @@ def _doc(**over: Any) -> dict[str, Any]:
         "needs-chase": False,
         "lang": "en",
         "api": None,
+        "published": None,
     }
     data.update(over)
     return data
@@ -122,6 +123,13 @@ class ExtractPayloadTests(unittest.TestCase):
         payload = _payload(docs=[doc])
         missing = dispatch.missing_required(payload)
         self.assertTrue(any("api" in m for m in missing))
+
+    def test_missing_published_key(self) -> None:
+        doc = _doc()
+        del doc["published"]
+        payload = _payload(docs=[doc])
+        missing = dispatch.missing_required(payload)
+        self.assertTrue(any("published" in m for m in missing))
 
 
 class ShowDispatchTests(unittest.TestCase):

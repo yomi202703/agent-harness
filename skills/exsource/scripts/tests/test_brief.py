@@ -6,6 +6,7 @@ import json
 import os
 import tempfile
 import unittest
+import datetime as dt
 from unittest.mock import patch
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -232,3 +233,144 @@ class CredentialsTests(unittest.TestCase):
 
     def test_template_has_slot(self) -> None:
         self.assertIn("{{credentials}}", brief.TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+    def test_template_has_date_window_slot(self) -> None:
+        text = brief.TEMPLATE_PATH.read_text(encoding="utf-8")
+        self.assertIn("{{date_window}}", text)
+        self.assertLess(text.find("{{focus}}"), text.find("{{date_window}}"))
+        self.assertLess(text.find("{{date_window}}"), text.find("{{langs}}"))
+
+
+class DateWindowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.now = dt.datetime(2026, 9, 9, 12, 0, 0, tzinfo=dt.timezone.utc)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_window_map_unix_and_csdn_tm(self) -> None:
+        values = brief.window_map("2026-04-01", self.now)
+        since_unix = int(
+            dt.datetime(2026, 4, 1, tzinfo=dt.timezone.utc).timestamp()
+        )
+        self.assertEqual(values["since_unix"], since_unix)
+        self.assertEqual(values["since_arxiv"], "202604010000")
+        self.assertEqual(values["today_arxiv"], "202609092359")
+        self.assertEqual(values["days"], 161)
+        self.assertEqual(values["csdn_tm"], 0)
+        self.assertEqual(values["juejin_search_type"], 0)
+        self.assertEqual(brief.window_map("2026-09-08", self.now)["csdn_tm"], 1)
+        self.assertEqual(brief.window_map("2026-09-02", self.now)["csdn_tm"], 7)
+        self.assertEqual(brief.window_map("2026-08-10", self.now)["csdn_tm"], 30)
+        self.assertEqual(brief.window_map("2026-08-10", self.now)["juejin_search_type"], 3)
+
+    def test_render_since_operator_row(self) -> None:
+        out = self.dir / "csdn.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "chinese-csdn",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-04-01",
+                    "--out",
+                    str(out),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("## Date window", text)
+        self.assertIn("since 2026-04-01: &tm=0", text)
+        since_unix = str(
+            int(dt.datetime(2026, 4, 1, tzinfo=dt.timezone.utc).timestamp())
+        )
+        bili = self.dir / "bili.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "video-bilibili",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-04-01",
+                    "--out",
+                    str(bili),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        bili_text = bili.read_text(encoding="utf-8")
+        self.assertIn(f"pubtime_begin_s={since_unix}", bili_text)
+        self.assertIn(f"pubtime_end_s={int(self.now.timestamp())}", bili_text)
+        self.assertIn("result-field: pubdate", bili_text)
+        self.assertIn(
+            'Return no document whose publish date is before 2026-04-01; reject it with reason "before since <date>".',
+            bili_text,
+        )
+
+    def test_render_since_null_operator_row(self) -> None:
+        out = self.dir / "reddit.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "community-reddit",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-04-01",
+                    "--out",
+                    str(out),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn(
+            "since 2026-04-01: no query-side operator on this source; apply the window on created_utc after fetch",
+            text,
+        )
+        self.assertIn("result-field: created_utc", text)
+        itch = self.dir / "itch.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "itch-io",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-04-01",
+                    "--out",
+                    str(itch),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "apply the window on the page date after fetch",
+            itch.read_text(encoding="utf-8"),
+        )
+
+    def test_render_without_since_says_none(self) -> None:
+        out = self.dir / "lit.md"
+        code, _stdout, err = _run(
+            [
+                "render",
+                "--source",
+                "literature",
+                "--question",
+                "q",
+                "--out",
+                str(out),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn(brief.NONE_WINDOW, text)

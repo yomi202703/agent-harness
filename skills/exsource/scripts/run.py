@@ -205,6 +205,103 @@ def die(code: int, token: str) -> int:
     return code
 
 
+def parse_since_value(text: str) -> str | None:
+    """Return YYYY-MM-DD when text is a calendar date, else None."""
+    if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        parsed = dt.date.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.isoformat() != text:
+        return None
+    return text
+
+
+def parse_published(value: Any) -> tuple[dt.date | None, bool]:
+    """Return (UTC calendar date, unparseable).
+
+    None is undated, not unparseable. Accepted: YYYY-MM-DD, or
+    YYYY-MM-DDTHH:MM:SS[.fff]Z / with a numeric offset. Comparison is the
+    calendar date in UTC.
+    """
+    if value is None:
+        return None, False
+    if not isinstance(value, str):
+        return None, True
+    text = value.strip()
+    if not text:
+        return None, True
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        try:
+            return dt.date.fromisoformat(text), False
+        except ValueError:
+            return None, True
+    if "T" not in text:
+        return None, True
+    raw = text
+    if raw.endswith("Z") or raw.endswith("z"):
+        raw = raw[:-1] + "+00:00"
+    else:
+        compact = re.search(r"([+-])(\d{2})(\d{2})$", raw)
+        if compact is not None and ":" not in raw[compact.start() :]:
+            raw = raw[: compact.start()] + (
+                f"{compact.group(1)}{compact.group(2)}:{compact.group(3)}"
+            )
+    try:
+        parsed = dt.datetime.fromisoformat(raw)
+    except ValueError:
+        return None, True
+    if parsed.tzinfo is None:
+        return None, True
+    return parsed.astimezone(dt.timezone.utc).date(), False
+
+
+def apply_since_window(
+    docs: list[dict[str, Any]], since: str | None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], int]:
+    """Drop docs dated before since. Returns (kept, dropped records, undated)."""
+    kept: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    undated = 0
+    since_date: dt.date | None = None
+    if isinstance(since, str) and since:
+        parsed = parse_since_value(since)
+        if parsed is not None:
+            since_date = dt.date.fromisoformat(parsed)
+    for doc in docs:
+        pub = doc.get("published")
+        date, unparseable = parse_published(pub)
+        if unparseable:
+            print(
+                f"PUBLISHED-UNPARSEABLE {doc.get('class')} {doc.get('key')} {pub}",
+                file=sys.stderr,
+            )
+        if since_date is not None and date is not None and date < since_date:
+            dropped.append(
+                {
+                    "key": doc.get("key"),
+                    "class": doc.get("class"),
+                    "published": pub,
+                    "since": since,
+                }
+            )
+            continue
+        if date is None:
+            undated += 1
+        kept.append(doc)
+    return kept, dropped, undated
+
+
+def question_since(question: Any) -> str | None:
+    if not isinstance(question, dict):
+        return None
+    value = question.get("since")
+    if isinstance(value, str) and value.strip():
+        return value
+    return None
+
+
 def prior_keys(rd: Path, wave_n: int) -> set[str]:
     keys: set[str] = set()
     for n in existing_waves(rd):
@@ -407,6 +504,7 @@ def render_brief(
     queries_path: Path | None,
     pointers_path: Path | None,
     out: Path,
+    since: str | None = None,
 ) -> int:
     cmd = [
         sys.executable,
@@ -425,6 +523,8 @@ def render_brief(
         cmd.extend(["--queries", str(queries_path)])
     if pointers_path is not None:
         cmd.extend(["--pointers", str(pointers_path)])
+    if since:
+        cmd.extend(["--since", since])
     return subprocess.run(cmd, check=False).returncode
 
 
@@ -945,6 +1045,11 @@ def cmd_new(args: argparse.Namespace) -> int:
     rd = run_dir(shelf, run_id)
     if rd.exists():
         return die(2, f"RUN-EXISTS {run_id}")
+    since = None
+    if args.since is not None:
+        since = parse_since_value(args.since)
+        if since is None:
+            return die(2, f"SINCE-INVALID {args.since}")
     classes = csv_list(args.classes) if args.classes else active_ids()
     genre = csv_list(args.genre)
     question = {
@@ -953,6 +1058,7 @@ def cmd_new(args: argparse.Namespace) -> int:
         "genre": genre,
         "classes": classes,
         "started": iso_now(),
+        "since": since,
     }
     rd.mkdir(parents=True)
     write_json(rd / "question.json", question)
@@ -974,6 +1080,7 @@ def cmd_new(args: argparse.Namespace) -> int:
             "focus": "",
             "site": None,
             "probe-sites": [],
+            "since": since,
         },
     )
     print(run_id)
@@ -995,6 +1102,8 @@ def cmd_queries(args: argparse.Namespace) -> int:
         return die(2, "QUERIES-INVALID")
     if "site" in data or "probe-sites" in data:
         return die(2, "SITE-FROM-NEXT")
+    if "since" in data:
+        return die(2, "SINCE-FROM-QUESTION")
     if data.get("wave") != wave_n:
         return die(2, "QUERIES-WAVE")
     if "shared" not in data or "per-class" not in data or "focus" not in data:
@@ -1011,6 +1120,8 @@ def cmd_queries(args: argparse.Namespace) -> int:
     data["site"] = site if site is not None else None
     data["probe-sites"] = probe
     data["wave"] = wave_n
+    question = load_json_optional(rd / "question.json", {})
+    data["since"] = question_since(question)
     wp = wave_path(rd, wave_n)
     wp.mkdir(parents=True, exist_ok=True)
     dest = wp / "queries.json"
@@ -1084,6 +1195,13 @@ def cmd_wave(args: argparse.Namespace) -> int:
         return die(2, f"QUERIES-MISSING waves/{wave_name(wave_n)}/queries.json")
     plan = load_json(qpath)
     question = load_json(rd / "question.json")
+    since = None
+    if isinstance(plan, dict) and "since" in plan:
+        since = plan.get("since")
+    else:
+        since = question_since(question)
+    if not isinstance(since, str) or not since.strip():
+        since = None
     prev_next = load_json_optional(wave_path(rd, wave_n - 1) / "next.json", None)
     sources = load_sources()
     active = [r for r in sources if r.get("status") == "active"]
@@ -1131,7 +1249,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
         qfile = disp_dir / f"{sid}.queries.json"
         write_json(qfile, {"queries": items})
         brief = disp_dir / f"{sid}.brief.md"
-        code = render_brief(sid, qtext, focus, qfile, None, brief)
+        code = render_brief(sid, qtext, focus, qfile, None, brief, since=since)
         if code != 0:
             hole = "brief failed"
             write_json(
@@ -1234,7 +1352,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
         if not pointers:
             continue
         brief = disp_dir / f"{partner_id}.brief.md"
-        render_brief(partner_id, qtext, focus, None, ppath, brief)
+        render_brief(partner_id, qtext, focus, None, ppath, brief, since=since)
         chase_rec = run_dispatch(
             partner_id,
             brief,
@@ -1314,7 +1432,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
         ppath = disp_dir / "api-probe.pointers.json"
         write_json(ppath, pointers)
         brief = disp_dir / "api-probe.brief.md"
-        render_brief("api-probe", qtext, focus, None, ppath, brief)
+        render_brief("api-probe", qtext, focus, None, ppath, brief, since=since)
         probe_rec = run_dispatch(
             "api-probe",
             brief,
@@ -1351,12 +1469,14 @@ def cmd_wave(args: argparse.Namespace) -> int:
         seen_keys.add(key)
         api = doc.get("api") if sid == "api-probe" else None
         klass, worker_class = resolve_class(doc, sid, allowed_classes)
+        pub = doc.get("published")
         item: dict[str, Any] = {
             "key": key,
             "url": doc.get("url"),
             "title": doc.get("title") or "",
             "class": klass,
             "grade": doc.get("grade") or "C",
+            "published": pub if isinstance(pub, str) or pub is None else None,
             "master": doc.get("master"),
             "why": doc.get("why") or "",
             "terminal-url": doc.get("terminal-url"),
@@ -1391,6 +1511,8 @@ def cmd_wave(args: argparse.Namespace) -> int:
         for d in keyed
         if not url_dup_of_known(d, d["key"], prior, prior_fps, index)
     ]
+    new_docs, dropped_before, n_undated = apply_since_window(new_docs, since)
+    write_json(wp / "dropped-before-since.json", dropped_before)
     new_obj = {
         "wave": wave_n,
         "docs": new_docs,
@@ -1398,6 +1520,8 @@ def cmd_wave(args: argparse.Namespace) -> int:
             "returned": returned,
             "deduped": len(keyed),
             "new": len(new_docs),
+            "before-since": len(dropped_before),
+            "undated": n_undated,
         },
     }
     write_json(wp / "new.json", new_obj)
@@ -2108,6 +2232,7 @@ def _build_parser() -> argparse.ArgumentParser:
     new_p.add_argument("--target", required=True)
     new_p.add_argument("--genre", required=True)
     new_p.add_argument("--classes", default=None)
+    new_p.add_argument("--since", default=None)
 
     q_p = sub.add_parser("queries")
     q_p.add_argument("--shelf", required=True)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import re
@@ -17,6 +18,26 @@ TEMPLATE_PATH = ROOT / "templates" / "brief.md"
 WITHHOLD = (
     "Do not pass other classes' results, ranking, any technique list to "
     "confirm, or the owner's hunch. Depth 0."
+)
+DATE_PLACEHOLDERS = (
+    "since",
+    "since_compact",
+    "since_unix",
+    "since_arxiv",
+    "today",
+    "today_arxiv",
+    "now_unix",
+    "days",
+    "csdn_tm",
+    "juejin_search_type",
+)
+NONE_WINDOW = (
+    "none. Fill `published` on every document anyway (ISO date or null)."
+)
+WINDOW_RULE = (
+    'Return no document whose publish date is before {since}; reject it with '
+    'reason "before since <date>". When the source gives no machine-readable '
+    "date, set published to null and say so in why."
 )
 
 
@@ -122,6 +143,103 @@ def format_langs(send: dict[str, Any] | None) -> str:
     return ", ".join(str(x) for x in langs)
 
 
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
+
+
+def parse_since_arg(text: str | None) -> str | None:
+    if text is None:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return None
+    try:
+        parsed = dt.date.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.isoformat() != text:
+        return None
+    return text
+
+
+def window_map(since: str, now: dt.datetime | None = None) -> dict[str, object]:
+    now = now or utc_now()
+    now = now.astimezone(dt.timezone.utc)
+    today = now.date()
+    since_d = dt.date.fromisoformat(since)
+    since_dt = dt.datetime(
+        since_d.year, since_d.month, since_d.day, tzinfo=dt.timezone.utc
+    )
+    days = (today - since_d).days
+    if days < 1:
+        days = 1
+    if days <= 1:
+        csdn_tm = 1
+        juejin = 1
+    elif days <= 7:
+        csdn_tm = 7
+        juejin = 2
+    elif days <= 30:
+        csdn_tm = 30
+        juejin = 3
+    elif days <= 90:
+        csdn_tm = 0
+        juejin = 3
+    else:
+        csdn_tm = 0
+        juejin = 0
+    since_compact = since_d.strftime("%Y%m%d")
+    today_compact = today.strftime("%Y%m%d")
+    return {
+        "since": since,
+        "since_compact": since_compact,
+        "since_unix": int(since_dt.timestamp()),
+        "since_arxiv": since_compact + "0000",
+        "today": today.isoformat(),
+        "today_arxiv": today_compact + "2359",
+        "now_unix": int(now.timestamp()),
+        "days": days,
+        "csdn_tm": csdn_tm,
+        "juejin_search_type": juejin,
+    }
+
+
+def format_date_window(
+    row: dict[str, Any],
+    since: str | None,
+    now: dt.datetime | None = None,
+) -> str:
+    if not since:
+        return NONE_WINDOW
+    date = row.get("date") if isinstance(row.get("date"), dict) else {}
+    operator = date.get("operator") if isinstance(date, dict) else None
+    result_field = date.get("result-field") if isinstance(date, dict) else None
+    note = date.get("note") if isinstance(date, dict) else None
+    values = window_map(since, now)
+    if isinstance(operator, str) and operator:
+        op_text = operator.format_map(values)
+        head = f"since {since}: {op_text}"
+    else:
+        field = (
+            result_field
+            if isinstance(result_field, str) and result_field
+            else "the page date"
+        )
+        head = (
+            f"since {since}: no query-side operator on this source; "
+            f"apply the window on {field} after fetch"
+        )
+    rf = "null" if result_field is None else str(result_field)
+    note_text = "" if note is None else str(note)
+    return "\n".join(
+        [
+            head,
+            f"result-field: {rf}",
+            f"note: {note_text}",
+            WINDOW_RULE.format(since=since),
+        ]
+    )
+
+
 def render(
     source_id: str,
     question: str,
@@ -129,6 +247,7 @@ def render(
     queries_path: Path | None,
     pointers_path: Path | None,
     out: Path,
+    since: str | None = None,
 ) -> int:
     row = find_source(source_id)
     if row is None:
@@ -140,6 +259,12 @@ def render(
     if row.get("status") == "partner" and pointers_path is None:
         print("POINTERS-REQUIRED", file=sys.stderr)
         return 2
+    if since is not None:
+        parsed = parse_since_arg(since)
+        if parsed is None:
+            print(f"SINCE-INVALID {since}", file=sys.stderr)
+            return 2
+        since = parsed
     send = row.get("send-shape")
     if send is not None and not isinstance(send, dict):
         send = None
@@ -155,6 +280,7 @@ def render(
         "credentials": format_credentials(),
         "question": question,
         "focus": focus or "",
+        "date_window": format_date_window(row, since),
         "queries": format_queries(send, queries_path),
         "pointers": format_pointers(pointers_path),
         "langs": format_langs(send),
@@ -180,6 +306,7 @@ def _build_parser() -> argparse.ArgumentParser:
     render_p.add_argument("--focus", default=None)
     render_p.add_argument("--queries", default=None)
     render_p.add_argument("--pointers", default=None)
+    render_p.add_argument("--since", default=None)
     render_p.add_argument("--out", required=True)
     return parser
 
@@ -197,6 +324,7 @@ def main(argv: list[str] | None = None) -> int:
             queries,
             pointers,
             Path(args.out),
+            since=args.since,
         )
     parser.error(f"unknown command {args.cmd}")
     return 2

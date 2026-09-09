@@ -61,6 +61,7 @@ DOC_KEYS = (
     "needs-chase",
     "lang",
     "api",
+    "published",
 )
 STRIP_ENV = {
     f"GROK_{vendor}_{cell}_ENABLED": "false"

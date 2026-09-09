@@ -238,6 +238,228 @@ class CliErrorTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("SITE-FROM-NEXT", err)
 
+    def test_new_since_writes_and_rejects_bad_date(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-ok",
+                "--genre",
+                "dry",
+                "--since",
+                "2026-04-01",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        question = json.loads((rd / "question.json").read_text(encoding="utf-8"))
+        self.assertEqual(question["since"], "2026-04-01")
+        q0 = json.loads((rd / "waves" / "00" / "queries.json").read_text(encoding="utf-8"))
+        self.assertEqual(q0["since"], "2026-04-01")
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-null",
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        rd_null = self.shelf / "runs" / out.strip()
+        question_null = json.loads((rd_null / "question.json").read_text(encoding="utf-8"))
+        self.assertIsNone(question_null["since"])
+        q0_null = json.loads(
+            (rd_null / "waves" / "00" / "queries.json").read_text(encoding="utf-8")
+        )
+        self.assertIsNone(q0_null["since"])
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-bad",
+                "--genre",
+                "dry",
+                "--since",
+                "2026-13-01",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("SINCE-INVALID 2026-13-01", err)
+        self.assertFalse(
+            any(p.name.endswith("-since-bad") for p in (self.shelf / "runs").iterdir())
+        )
+
+    def test_queries_copies_since_and_refuses_file_carrying_it(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-q",
+                "--genre",
+                "dry",
+                "--since",
+                "2026-04-01",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        _write(
+            rd / "waves" / "00" / "next.json",
+            {
+                "wave": 1,
+                "classes": ["literature"],
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / "since-q.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        placed = json.loads((rd / "waves" / "01" / "queries.json").read_text(encoding="utf-8"))
+        self.assertEqual(placed["since"], "2026-04-01")
+        qpath_bad = Path(self.tmp.name) / "since-q-bad.json"
+        _write(
+            qpath_bad,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+                "since": "2026-04-01",
+            },
+        )
+        code, out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath_bad),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("SINCE-FROM-QUESTION", err)
+
+    def test_queries_missing_since_key_behaves_as_null(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-old",
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        question = json.loads((rd / "question.json").read_text(encoding="utf-8"))
+        question.pop("since", None)
+        _write(rd / "question.json", question)
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        _write(
+            rd / "waves" / "00" / "next.json",
+            {
+                "wave": 1,
+                "classes": ["literature"],
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / "since-old.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        placed = json.loads((rd / "waves" / "01" / "queries.json").read_text(encoding="utf-8"))
+        self.assertIsNone(placed["since"])
+
     def test_queries_missing(self) -> None:
         code, out, err = _run(
             [
@@ -502,6 +724,7 @@ def _payload_doc(**over: Any) -> dict[str, Any]:
         "needs-chase": False,
         "lang": "en",
         "api": None,
+        "published": None,
     }
     data.update(over)
     return data
@@ -1805,6 +2028,182 @@ class StudyGuideTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("QUESTION-NEEDS-SAID", err)
         self.assertFalse((rd / "waves" / "00" / "qa.md").is_file())
+
+
+class ParsePublishedTests(unittest.TestCase):
+    def test_calendar_and_offset(self) -> None:
+        date, bad = run.parse_published("2026-04-01")
+        self.assertEqual(date.isoformat(), "2026-04-01")
+        self.assertFalse(bad)
+        date, bad = run.parse_published("2026-04-01T00:00:00Z")
+        self.assertEqual(date.isoformat(), "2026-04-01")
+        self.assertFalse(bad)
+        date, bad = run.parse_published("2026-04-01T00:30:00+02:00")
+        self.assertEqual(date.isoformat(), "2026-03-31")
+        self.assertFalse(bad)
+        date, bad = run.parse_published("2026-03-31T23:00:00-02:00")
+        self.assertEqual(date.isoformat(), "2026-04-01")
+        self.assertFalse(bad)
+        date, bad = run.parse_published("2026-04-01T12:00:00.500Z")
+        self.assertEqual(date.isoformat(), "2026-04-01")
+        self.assertFalse(bad)
+        date, bad = run.parse_published(None)
+        self.assertIsNone(date)
+        self.assertFalse(bad)
+        date, bad = run.parse_published("not-a-date")
+        self.assertIsNone(date)
+        self.assertTrue(bad)
+
+
+class SinceWindowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.shelf = Path(self.tmp.name) / "shelf"
+        (self.shelf / "rows").mkdir(parents=True)
+        self.envdir = Path(self.tmp.name) / "env"
+        self.envdir.mkdir()
+        self.env = {
+            "EXSOURCE_FAKE_ENVELOPE": str(self.envdir),
+            "EXSOURCE_PARALLEL": "1",
+        }
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_wave_drops_before_since_keeps_null(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "since-wave",
+                "--genre",
+                "dry",
+                "--since",
+                "2026-04-01",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        _write(
+            rd / "waves" / "00" / "next.json",
+            {
+                "wave": 1,
+                "classes": ["literature"],
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / "since-wave.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, _out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        _write_env(
+            self.envdir,
+            "literature",
+            [
+                _payload_doc(
+                    url="https://example.com/old",
+                    title="old",
+                    **{"class": "literature", "published": "2026-03-15"},
+                ),
+                _payload_doc(
+                    url="https://example.com/on-since",
+                    title="on since",
+                    **{"class": "literature", "published": "2026-04-01"},
+                ),
+                _payload_doc(
+                    url="https://example.com/undated",
+                    title="undated",
+                    **{"class": "literature", "published": None},
+                ),
+                _payload_doc(
+                    url="https://example.com/bad-date",
+                    title="bad date",
+                    **{"class": "literature", "published": "not-a-date"},
+                ),
+                _payload_doc(
+                    url="https://example.com/offset-old",
+                    title="offset old",
+                    **{
+                        "class": "literature",
+                        "published": "2026-04-01T00:30:00+02:00",
+                    },
+                ),
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("PUBLISHED-UNPARSEABLE literature example.com/bad-date not-a-date", err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        keys = [d["key"] for d in new["docs"]]
+        self.assertEqual(
+            keys,
+            ["example.com/on-since", "example.com/undated", "example.com/bad-date"],
+        )
+        by_key = {d["key"]: d for d in new["docs"]}
+        self.assertEqual(by_key["example.com/on-since"]["published"], "2026-04-01")
+        self.assertIsNone(by_key["example.com/undated"]["published"])
+        self.assertEqual(by_key["example.com/bad-date"]["published"], "not-a-date")
+        self.assertEqual(new["counts"]["returned"], 5)
+        self.assertEqual(new["counts"]["before-since"], 2)
+        self.assertEqual(new["counts"]["undated"], 2)
+        self.assertEqual(new["counts"]["new"], 3)
+        dropped = json.loads(
+            (rd / "waves" / "01" / "dropped-before-since.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            dropped,
+            [
+                {
+                    "key": "example.com/old",
+                    "class": "literature",
+                    "published": "2026-03-15",
+                    "since": "2026-04-01",
+                },
+                {
+                    "key": "example.com/offset-old",
+                    "class": "literature",
+                    "published": "2026-04-01T00:30:00+02:00",
+                    "since": "2026-04-01",
+                },
+            ],
+        )
 
 
 if __name__ == "__main__":

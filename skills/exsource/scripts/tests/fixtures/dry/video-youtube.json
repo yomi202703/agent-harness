@@ -3,5 +3,5 @@
   "num_turns": 1,
   "total_cost_usd": 0.01,
   "sessionId": "fake-dry",
-  "text": "{\"source\": \"video-youtube\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/video-youtube/doc\", \"title\": \"video-youtube dry hit\", \"class\": \"video-youtube\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"video-youtube-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for video-youtube\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
+  "text": "{\"source\": \"video-youtube\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/video-youtube/doc\", \"title\": \"video-youtube dry hit\", \"class\": \"video-youtube\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"video-youtube-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for video-youtube\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null, \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
 }
