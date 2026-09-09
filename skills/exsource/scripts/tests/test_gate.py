@@ -244,6 +244,10 @@ class SkillMdContractTests(unittest.TestCase):
         self.assertIn("starting at wave 01", self.text)
         self.assertIn("wave 00 is the shelf-only wave", self.text)
 
+    def test_r15_skill_md_names_study_none(self) -> None:
+        self.assertIn("STUDY-NONE", self.text)
+        self.assertIn("`qa --drop-word-only`", self.text)
+
 
 class PassFixtureTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -704,22 +708,28 @@ class StudyPresentTests(unittest.TestCase):
         rank: Any = 1,
         qa: bool = False,
         study: Any = True,
+        word_only: bool = False,
+        extra_docs: list[dict[str, Any]] | None = None,
     ) -> Path:
         wave = self.shelf / "runs" / self.run_id / "waves" / f"{n:02d}"
+        doc: dict[str, Any] = {
+            "key": "k1",
+            "class": "shelf",
+            "grade": "A",
+            "rank": rank,
+            "seen-in-shelf": None,
+        }
+        if word_only:
+            doc["seen-in-shelf-word-only"] = True
+        docs: list[dict[str, Any]] = [doc]
+        if extra_docs:
+            docs.extend(extra_docs)
         _write(
             wave / "new.json",
             {
                 "wave": n,
-                "docs": [
-                    {
-                        "key": "k1",
-                        "class": "shelf",
-                        "grade": "A",
-                        "rank": rank,
-                        "seen-in-shelf": None,
-                    }
-                ],
-                "counts": {"new": 1},
+                "docs": docs,
+                "counts": {"new": len(docs)},
             },
         )
         if study is True:
@@ -810,6 +820,33 @@ class StudyPresentTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(out.startswith("PASS study_present"), out)
         self.assertIn("waves 0", out)
+
+    def test_r15_study_present_skips_all_word_only(self) -> None:
+        self._ranked_wave(1, study=False, word_only=True)
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertTrue(out.startswith("PASS study_present"), out)
+        self.assertIn("waves 0", out)
+
+    def test_r15_study_present_block_mixed_missing(self) -> None:
+        self._ranked_wave(
+            1,
+            study=False,
+            extra_docs=[
+                {
+                    "key": "k2",
+                    "class": "shelf",
+                    "grade": "A",
+                    "rank": 2,
+                    "seen-in-shelf": None,
+                    "seen-in-shelf-word-only": True,
+                }
+            ],
+        )
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertTrue(out.startswith("BLOCK study_present"), out)
+        self.assertIn("01 missing", out)
 
 
 if __name__ == "__main__":
