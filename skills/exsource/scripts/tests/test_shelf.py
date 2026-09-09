@@ -239,6 +239,38 @@ class AddUpdate(unittest.TestCase):
         self.assertEqual(row["explanation"], "wave note")
         self.assertEqual(row["run"], "r-1")
 
+    def test_published_optional_on_rows(self) -> None:
+        dest = self.shelf / "rows"
+        dest.mkdir()
+        row = _knowledge_row()
+        self.assertNotIn("published", row)
+        (dest / f"{row['id']}.json").write_text(
+            json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+        )
+        code, out, err = _run(["lint", "--shelf", str(self.shelf)])
+        self.assertEqual(code, 0, err)
+        self.assertIn("LINT-OK rows=1", out)
+
+        dated = _knowledge_row(id="pub-date", **{"published": "2026-04-01"})
+        src = Path(self.tmp.name) / "pub-date.json"
+        src.write_text(json.dumps(dated), encoding="utf-8")
+        code, _out, err = _run(
+            ["add-row", "--shelf", str(self.shelf), "--json", str(src)]
+        )
+        self.assertEqual(code, 0, err)
+        saved = json.loads((dest / "pub-date.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["published"], "2026-04-01")
+
+        nulled = _knowledge_row(id="pub-null", **{"published": None})
+        src2 = Path(self.tmp.name) / "pub-null.json"
+        src2.write_text(json.dumps(nulled), encoding="utf-8")
+        code, _out, err = _run(
+            ["add-row", "--shelf", str(self.shelf), "--json", str(src2)]
+        )
+        self.assertEqual(code, 0, err)
+        saved2 = json.loads((dest / "pub-null.json").read_text(encoding="utf-8"))
+        self.assertIsNone(saved2["published"])
+
     def test_update_missing(self) -> None:
         patch = Path(self.tmp.name) / "patch.json"
         patch.write_text("{}", encoding="utf-8")

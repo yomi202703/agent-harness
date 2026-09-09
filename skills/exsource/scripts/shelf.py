@@ -486,6 +486,7 @@ def cmd_search(
             "needs-chase": False,
             "lang": detect_lang(row.get("claim") or ""),
             "api": None,
+            "published": row.get("published"),
             "match": match,
             "genre": list(row.get("genre") or []),
         }
