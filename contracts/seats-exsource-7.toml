@@ -1,0 +1,20 @@
+# seats writing run, wave 7: two defects measured on the first production run after
+# d-ah-20260906-006 (r-20260909-date-bounding): canon.key folds every
+# huggingface.co/docs/* page onto one hf:docs/<x> key, and gate.sources_fetchable calls
+# a page gone on HEAD 404 without trying GET. Seat work enters main through this lane only.
+lane = "seats-exsource-7"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
