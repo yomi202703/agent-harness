@@ -56,6 +56,10 @@ HP_LINUX_A='root: /home/realuser/work/x'                     # leak-ok: 合成 H
 HP_LINUX_B='root: ~/work/x'
 HP_WIN_A='root: C:\Users\realuser\work'                      # leak-ok: 合成 HOMEPATH 検体
 HP_WIN_B='root: %USERPROFILE%\work'
+HP_JSON_POSIX_A='{"root": "\/Users\/realuser\/work\/x"}'      # leak-ok: 合成 HOMEPATH 検体
+HP_JSON_POSIX_B='{"root": "~\/work\/x"}'
+HP_JSON_LINUX_A='{"root": "\/home\/realuser\/work\/x"}'       # leak-ok: 合成 HOMEPATH 検体
+HP_JSON_LINUX_B='{"root": "~\/work\/x"}'
 SK_A='key = "sk-0123456789abcdefghij"'                       # leak-ok: 合成 SECRET 検体
 SK_B='key = "sk-REDACTED"'
 GH_A='token = "ghp_0123456789012345678901234567890123"'      # leak-ok: 合成 SECRET 検体
@@ -88,6 +92,8 @@ echo "=== 内容検出器 A/B (HOMEPATH / SECRET / EMAIL / DATAFILE) ==="
 pair "HOMEPATH posix"   "$HP_POSIX_A" "$HP_POSIX_B" doc.md
 pair "HOMEPATH linux"   "$HP_LINUX_A" "$HP_LINUX_B" doc.md
 pair "HOMEPATH windows" "$HP_WIN_A"   "$HP_WIN_B"   doc.md
+pair "HOMEPATH json-escape posix" "$HP_JSON_POSIX_A" "$HP_JSON_POSIX_B" doc.md
+pair "HOMEPATH json-escape linux" "$HP_JSON_LINUX_A" "$HP_JSON_LINUX_B" doc.md
 
 # --- SECRET: 語彙ごとに1組。撃たない側は形だけ残して値を抜く
 pair "SECRET sk- key"          "$SK_A"     "$SK_B"     conf.py
