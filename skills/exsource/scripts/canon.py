@@ -125,13 +125,39 @@ def _hf_key(host: str, path: str) -> str | None:
     if host not in ("huggingface.co", "hf.co"):
         return None
     parts = [p for p in path.split("/") if p]
-    if len(parts) >= 2:
-        if parts[0] in ("datasets", "spaces", "models"):
-            if len(parts) >= 3:
-                return f"hf:{parts[1]}/{parts[2]}"
+    if not parts:
+        return None
+    # Site sections are not orgs: fall through to the generic host/path key.
+    if parts[0] in (
+        "docs",
+        "api",
+        "blog",
+        "papers",
+        "collections",
+        "posts",
+        "tasks",
+        "learn",
+        "settings",
+        "join",
+        "login",
+        "pricing",
+        ".well-known",
+    ):
+        return None
+    if parts[0] in ("datasets", "spaces", "models"):
+        if len(parts) < 3:
             return None
-        return f"hf:{parts[0]}/{parts[1]}"
-    return None
+        org, name = parts[1], parts[2]
+        rest = parts[3:]
+    elif len(parts) >= 2:
+        org, name = parts[0], parts[1]
+        rest = parts[2:]
+    else:
+        return None
+    if rest and rest[0] in ("blob", "tree", "resolve", "raw") and len(rest) >= 2:
+        rest = rest[2:]
+    tail = "/".join(rest)
+    return f"hf:{org}/{name}" + (f"/{tail}" if tail else "")
 
 
 def _arxiv_key(host: str, path: str) -> str | None:

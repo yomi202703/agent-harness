@@ -86,6 +86,51 @@ class CanonKeyTests(unittest.TestCase):
             ka, kb = canon.key(a), canon.key(b)
             self.assertNotEqual(ka, kb, f"{a} and {b} collapsed to {ka}")
 
+    def test_hf_docs_pages_are_distinct_generic_keys(self) -> None:
+        urls = [
+            "https://huggingface.co/docs/hub/en/search",
+            "https://huggingface.co/docs/hub/api",
+            "https://huggingface.co/docs/huggingface_hub/en/guides/search",
+            "https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api",
+            "https://huggingface.co/docs/huggingface_hub/en/package_reference/cli",
+        ]
+        keys = [canon.key(u) for u in urls]
+        self.assertEqual(len(keys), len(set(keys)))
+        for k in keys:
+            self.assertFalse(k.startswith("hf:"), k)
+
+    def test_hf_model_file_keeps_tail(self) -> None:
+        self.assertEqual(
+            canon.key(
+                "https://huggingface.co/org/name/blob/main/config.json"
+            ),
+            "hf:org/name/config.json",
+        )
+        self.assertEqual(
+            canon.key(
+                "https://huggingface.co/org/name/resolve/main/src/config.json"
+            ),
+            "hf:org/name/src/config.json",
+        )
+
+    def test_hf_spaces_url_is_repo_key(self) -> None:
+        self.assertEqual(
+            canon.key("https://huggingface.co/spaces/org/name"),
+            "hf:org/name",
+        )
+
+    def test_hf_existing_repo_urls_unchanged(self) -> None:
+        self.assertEqual(
+            canon.key("https://huggingface.co/enzostvs/hub-api-playground"),
+            "hf:enzostvs/hub-api-playground",
+        )
+        self.assertEqual(
+            canon.key(
+                "https://huggingface.co/davanstrien/hub-semantic-search-mcp"
+            ),
+            "hf:davanstrien/hub-semantic-search-mcp",
+        )
+
 
 class WaybackAndProjectKeyTests(unittest.TestCase):
     """F12: Wayback unwraps to the original; project_key folds a document to its project."""
@@ -146,6 +191,7 @@ class WaybackAndProjectKeyTests(unittest.TestCase):
     def test_f12_project_key_hf_and_arxiv(self) -> None:
         self.assertEqual(canon.project_key("hf:org/name"), "hf:org/name")
         self.assertEqual(canon.project_key("hf:org/name/tree/main"), "hf:org/name")
+        self.assertEqual(canon.project_key("hf:org/name/config.json"), "hf:org/name")
         self.assertEqual(
             canon.project_key("https://huggingface.co/org/name/blob/main/README.md"),
             "hf:org/name",

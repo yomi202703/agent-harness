@@ -275,7 +275,7 @@ def http_status(url: str) -> int:
             with urllib.request.urlopen(req, timeout=FETCH_TIMEOUT) as resp:
                 return getattr(resp, "status", None) or resp.getcode()
         except urllib.error.HTTPError as exc:
-            if method == "HEAD" and exc.code in (403, 405, 501):
+            if method == "HEAD":
                 last_err = exc
                 continue
             return exc.code
