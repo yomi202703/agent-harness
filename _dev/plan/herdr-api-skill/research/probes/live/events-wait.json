@@ -1,0 +1,48 @@
+[
+  {
+    "params": {
+      "timeout_ms": 300,
+      "match_event": {
+        "event": "pane_agent_status_changed",
+        "pane_id": "w8T:p7",
+        "agent_status": "idle"
+      }
+    },
+    "response": {
+      "id": "events.wait",
+      "result": {
+        "type": "wait_matched",
+        "event": {
+          "event": "pane_agent_status_changed",
+          "data": {
+            "type": "pane_agent_status_changed",
+            "pane_id": "w8T:p7",
+            "workspace_id": "w8T",
+            "agent_status": "idle",
+            "agent": "grok"
+          }
+        }
+      }
+    }
+  },
+  {
+    "params": {
+      "timeout_ms": 300,
+      "match_event": {
+        "event": "pane_agent_status_changed",
+        "pane_id": "w8T:p7",
+        "agent_status": [
+          "idle",
+          "done"
+        ]
+      }
+    },
+    "response": {
+      "id": "",
+      "error": {
+        "code": "invalid_request",
+        "message": "invalid request: invalid type: sequence, expected string or map at line 1 column 187"
+      }
+    }
+  }
+]

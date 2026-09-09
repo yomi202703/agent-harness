@@ -1,0 +1,6 @@
+exit=0
+STDOUT:
+{"id":"cli:pane:current","result":{"pane":{"agent":"grok","agent_status":"working","cwd":"~/harness/agent-harness","focused":true,"foreground_cwd":"~/harness/agent-harness","pane_id":"w8T:p2","revision":72,"scroll":{"max_offset_from_bottom":0,"offset_from_bottom":0,"viewport_rows":49},"tab_id":"w8T:t2","terminal_id":"term_65a7160b51c9f8a","terminal_title":"⠸ - Re-walk CLI groups/leaves with python wo… - HerdR API investigation orchestration - grok","terminal_title_stripped":"- Re-walk CLI groups/leaves with python wo… - HerdR API investigation orchestration - grok","workspace_id":"w8T"},"type":"pane_current"}}
+
+STDERR:
+

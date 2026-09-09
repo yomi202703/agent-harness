@@ -1,0 +1,10 @@
+{
+  "args": [
+    "server",
+    "agent-manifests"
+  ],
+  "exit": 0,
+  "stdout": "last check: 1788935748\nresult: checked\n\n  pi        remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  claude    remote         active 2026.09.04.1   remote 2026.09.04.1   current\n  codex     remote         active 2026.09.05.1   remote 2026.09.05.1   current\n  gemini    remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  cursor    remote         active 2026.08.03.1   remote 2026.08.03.1   current\n  devin     remote         active 2026.06.15.1   remote 2026.06.15.1   current\n  agy       remote         active 2026.06.24.1   remote 2026.06.24.1   current\n  cline     remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  opencode  remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  copilot   remote         active 2026.08.29.1   remote 2026.08.29.1   current\n  kimi      remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  kiro      remote         active 2026.08.01.1   remote 2026.08.01.1   current\n  droid     remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  amp       remote         active 2026.07.09.1   remote 2026.07.09.1   current\n  grok      bundled        active 2026.07.16.2   remote 2026.07.16.1   current\n  ignored remote manifest ~/.local/state/herdr/agent-detection/remote/grok.toml because cached version 2026.07.16.1 is older than bundled 2026.07.16.2\n  hermes    remote         active 2026.07.24.1   remote 2026.07.24.1   current\n  kilo      remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  qodercli  remote         active 2026.06.10.1   remote 2026.06.10.1   current\n  qwen      remote         active 2026.08.14.1   remote 2026.08.14.1   updated\n  maki      remote         active 2026.07.09.2   remote 2026.07.09.2   current\n",
+  "stderr": "",
+  "dt_s": 0.0077
+}

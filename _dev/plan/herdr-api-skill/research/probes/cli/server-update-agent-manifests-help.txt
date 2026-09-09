@@ -1,0 +1,12 @@
+NOTE: `herdr server update-agent-manifests --help` and `-h` are intercepted by
+the root parser and print top-level `herdr --help` (measured 2026-09-02). No
+dedicated clap help page. Contract from `herdr server --help`:
+
+  update-agent-manifests  Fetch and reload agent detection manifests
+
+Usage (inferred from group help; no required positional):
+  herdr server update-agent-manifests
+
+No matching socket method (schema has server.agent_manifests and
+server.reload_agent_manifests only). Bare invocation would EXECUTE a fetch+reload
+(not captured; forbidden).

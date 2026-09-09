@@ -1,0 +1,22 @@
+total 168
+drwxr-xr-x@ 21 ivymee  staff   672 Aug 31 01:04 .
+drwxr-xr-x@  5 ivymee  staff   160 Sep  2 00:56 ..
+-rw-r--r--@  1 ivymee  staff   760 Jul 23 06:38 agy.toml
+-rw-r--r--@  1 ivymee  staff  1623 Jul 23 06:38 amp.toml
+-rw-r--r--@  1 ivymee  staff  6325 Aug 30 03:27 claude.toml
+-rw-r--r--@  1 ivymee  staff   644 Jul 23 06:38 cline.toml
+-rw-r--r--@  1 ivymee  staff  2192 Aug 28 19:24 codex.toml
+-rw-r--r--@  1 ivymee  staff  1010 Aug 31 01:04 copilot.toml
+-rw-r--r--@  1 ivymee  staff  1462 Aug  6 18:54 cursor.toml
+-rw-r--r--@  1 ivymee  staff  2016 Jul 23 06:38 devin.toml
+-rw-r--r--@  1 ivymee  staff  1044 Jul 23 06:38 droid.toml
+-rw-r--r--@  1 ivymee  staff   700 Jul 23 06:38 gemini.toml
+-rw-r--r--@  1 ivymee  staff  4308 Jul 23 06:38 grok.toml
+-rw-r--r--@  1 ivymee  staff  2620 Jul 25 07:31 hermes.toml
+-rw-r--r--@  1 ivymee  staff   694 Jul 23 06:38 kilo.toml
+-rw-r--r--@  1 ivymee  staff  1941 Jul 23 06:38 kimi.toml
+-rw-r--r--@  1 ivymee  staff  1447 Aug  6 17:24 kiro.toml
+-rw-r--r--@  1 ivymee  staff  1899 Jul 23 06:38 maki.toml
+-rw-r--r--@  1 ivymee  staff  1008 Jul 23 06:38 opencode.toml
+-rw-r--r--@  1 ivymee  staff   257 Jul 23 06:38 pi.toml
+-rw-r--r--@  1 ivymee  staff  1110 Jul 23 06:38 qodercli.toml

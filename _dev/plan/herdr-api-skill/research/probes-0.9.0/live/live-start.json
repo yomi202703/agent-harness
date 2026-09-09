@@ -1,0 +1,16 @@
+{
+  "when": "2026-09-09T07:33:42.834725+00:00",
+  "herdr": "0.9.0",
+  "protocol": 22,
+  "orch_pane": "w8T:pK",
+  "orch_tab": "w8T:tH",
+  "phases": [
+    "spawn",
+    "env",
+    "turn",
+    "delivery",
+    "claude",
+    "events",
+    "cleanup"
+  ]
+}

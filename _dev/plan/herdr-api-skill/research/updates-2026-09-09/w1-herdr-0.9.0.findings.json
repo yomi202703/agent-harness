@@ -1,0 +1,252 @@
+{
+ "topic": "herdr orchestrator-facing changes v0.8.2 → v0.9.0 (and master after v0.9.0)",
+ "versions": {
+  "from": "v0.8.2",
+  "to": "v0.9.0 / master@b9ce968",
+  "as_of": "2026-09-09"
+ },
+ "findings": [
+  {
+   "item": "Binary client/server PROTOCOL_VERSION bumped 20 → 22; master still 22. JSON API is a separate surface; numbered protocol remains for same-install attach and live handoff.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/src/protocol/wire.rs",
+   "quote": "pub const PROTOCOL_VERSION: u32 = 22;  // v0.8.2 was 20. v0.9.0 comment: PROTOCOL_VERSION still guards same-install direct-terminal and internal operations. Client-owned shells negotiate the independent stable endpoint contract.",
+   "impact_on_house": "A 0.8.2 (protocol 20) server is pre-endpoint-generation 1. A 0.9.0 CLI/TUI cannot treat that server as a compatible same-install peer for attach/handoff. Check herdr status / ping before mixing builds. JSON API clients should treat unsupported methods as normal errors, not assume the wire number is the socket schema.",
+   "confidence": "high"
+  },
+  {
+   "item": "0.9.0 protocol-stability docs: mixed client/server is now allowed for the client-rendered UI; missing methods disable only that action. Pre-generation-1 servers need a one-time upgrade. JSON clients should ignore unknown fields.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/socket-api.mdx",
+   "quote": "The client-rendered Herdr UI uses a stable endpoint generation for local and SSH servers. Client and server builds do not need to match. ... Other missing methods disable only those actions and show a client-local notice; they do not disconnect the UI. ... Servers from before endpoint generation 1 need one final update. The numbered binary protocol remains for same-install and internal operations, including direct terminal attach and live handoff.",
+   "impact_on_house": "After upgrading the client, do not stop a running 0.9.0 server just because a method is missing. A leftover 0.8.2 server does need that one-time upgrade. Orchestrator code should tolerate unknown JSON fields.",
+   "confidence": "high"
+  },
+  {
+   "item": "events.subscribe no longer replays retained lifecycle history. Subscribe first, then session.snapshot.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "New lifecycle event subscriptions now start with live events rather than replaying retained history. API clients should subscribe before taking their initial snapshot to avoid missing changes. (#1270)",
+   "impact_on_house": "Any orchestrator that opened events.subscribe and expected a backlog of pane.agent_status_changed / pane.created / layout.updated will miss history. Required bootstrap: subscribe on one connection, wait for ack, buffer, then session.snapshot, then apply buffered events.",
+   "confidence": "high"
+  },
+  {
+   "item": "session.snapshot bootstrap gap is now documented as a subscribe-first sequence (was snapshot-then-subscribe).",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/socket-api.mdx",
+   "quote": "It is not a subscription. To avoid a bootstrap gap, first open events.subscribe on another connection and wait for its acknowledgement. Buffer that stream while calling session.snapshot, install the snapshot, then apply the buffered events in order and continue streaming.",
+   "impact_on_house": "Invert existing snapshot-then-subscribe order or the orchestrator can miss agent status transitions that happen during snapshot.",
+   "confidence": "high"
+  },
+  {
+   "item": "agent prompt --wait activity gate: unrelated idle/done/session changes no longer complete the wait; must observe working or blocked. Success without --wait only means text+Enter were written.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "agent prompt now reliably sends the prompt and Enter before reporting successful submission. With --wait, prompts sent to a non-working agent require observed working or blocked activity, so unrelated state changes cannot complete the wait. Pending submissions fail cleanly if the terminal exits. (#3506, #3685)",
+   "impact_on_house": "Orchestrators that treated prompt --wait returning idle/done as 'the new turn finished' can now stall (agent_prompt_stalled) or timeout if the agent never actually started working. Do not retry blindly: a timeout/stalled does not prove the prompt was never delivered. agent_blocked still rejects prompting an already-blocked agent without sending input.",
+   "confidence": "high"
+  },
+  {
+   "item": "Official agent-automation semantics for prompt/wait/timeout vs stalled, and per-client Done vs CLI done.",
+   "evidence_url": "https://herdr.dev/docs/agent-automation/",
+   "quote": "If the prompt started from another non-working state, Herdr waits up to five seconds after submission to observe working or blocked. Otherwise, it returns agent_prompt_stalled; if the caller timeout expires first, it returns the normal timeout error. This prevents unrelated idle, done, or session changes from completing the wait. ... idle and done both mean the agent is ready for input. The CLI/API uses the server’s seen state: done is idle but not yet marked seen, explicit pane focus / agent focus commands mark the target seen, and reads do not. Each TUI client tracks viewed completions independently, so a client’s Done badge can differ from the CLI or another client’s badge.",
+   "impact_on_house": "CLI/API done is still unseen idle. TUI Done badges can disagree with herdr agent get. Reads still do not mark seen. Prefer --until idle --until done (the default) rather than waiting only for done. Caller --timeout now includes submission time; Windows Codex delay grows with prompt size.",
+   "confidence": "high"
+  },
+  {
+   "item": "idle/done definition in the bundled skill changed from 'tab seen in focused UI' to server seen-state plus independent TUI badges.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "v0.8.2: idle means the agent is ready for input and its tab has been seen in the focused Herdr UI. done is the same underlying idle state after unseen background work finishes. Focusing the tab or targeting the pane or agent with a focus command marks it seen. CLI reads do not mark it seen.  →  v0.9.0: idle and done both mean the agent is ready for input. The CLI/API uses the server's seen state to distinguish them; explicit focus commands mark the target seen, while reads do not. Each TUI client tracks viewed completions independently, so its Done badge can differ from the CLI or another client's badge.",
+   "impact_on_house": "House skill/orchestrator copy that assumed one global Done bit matching the TUI is wrong on 0.9.0. Drive off CLI/API agent_status, not the human's Done badge.",
+   "confidence": "high"
+  },
+  {
+   "item": "agent start: new kind muse; otherwise start/not-ready/timeout contract unchanged.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/agent-automation.mdx",
+   "quote": "Supported kinds are pi, claude, codex, gemini, cursor, devin, agy, cline, omp, mastracode, opencode, copilot, kimi, kiro, droid, amp, grok, hermes, kilo, qodercli, qwen, maki, and muse. ... If detection reports blocked during startup, the command returns agent_not_ready immediately.",
+   "impact_on_house": "v0.8.2 kinds ended at maki. agent_not_ready on blocked startup is unchanged. No changelog change to send-keys semantics.",
+   "confidence": "high"
+  },
+  {
+   "item": "agent send-keys: no 0.9.0 changelog or skill change vs 0.8.2 (shift+tab preservation was 0.8.2).",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/CHANGELOG.md",
+   "quote": "0.9.0 Fixed/Changed sections do not mention agent send-keys. 0.8.2 already had: pane send-keys and agent send-keys now preserve Shift when sending shift+tab.",
+   "impact_on_house": "Keep using agent send-keys for blocked-dialog answers (esc, enter, shift+tab). No new error codes documented for send-keys.",
+   "confidence": "high"
+  },
+  {
+   "item": "agent explain --file now returns structured JSON on unreadable files.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "herdr agent explain --file now reports unreadable files as structured JSON rather than raw Rust errors. (#3022)",
+   "impact_on_house": "Fixture explain failures become parseable CLI JSON (exit 1) instead of unstructured stderr. Live agent.explain still requires a server that supports the method after upgrade/handoff.",
+   "confidence": "high"
+  },
+  {
+   "item": "pane report-agent / report-agent-session now accept options before the pane ID and --option=value.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "pane report-agent and pane report-agent-session now accept options before the pane ID and --option=value arguments. (#2926)",
+   "impact_on_house": "Hook/integration wrappers may reorder flags; the socket methods themselves are unchanged.",
+   "confidence": "high"
+  },
+  {
+   "item": "Recent pane/agent reads no longer return empty when output is still in the viewport. Idle scrollback uses less memory without changing read/resize contracts. Alternate-screen history-read rules are unchanged.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Idle terminal scrollback now uses less memory without reducing retained history or changing reads and resizing. (#3556) Recent pane reads now include output that has not yet scrolled off the viewport, instead of returning empty text. (#3444)",
+   "impact_on_house": "Orchestrators that treated empty recent reads as 'agent has not printed yet' will now get viewport text. Alternate-screen collection still requires idle + recent/recent-unwrapped + --lines larger than the screen; agent_not_idle is unchanged (docs at herdr.dev/docs/agent-automation/).",
+   "confidence": "high"
+  },
+  {
+   "item": "New error code workspace_group_close_required; workspace.close needs close_group: true / --group.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/socket-api.mdx",
+   "quote": "workspace.close rejects closing a primary workspace while linked-worktree workspaces are open unless its params include \"close_group\": true, returning workspace_group_close_required when explicit group intent is missing.",
+   "impact_on_house": "House must not add --group to bypass the error. Closing a primary workspace that has open worktrees now fails instead of closing the group.",
+   "confidence": "high"
+  },
+  {
+   "item": "Existing orchestrator error codes still documented: agent_blocked, agent_prompt_stalled, agent_not_ready, agent_not_running, agent_not_idle, timeout, protocol_mismatch (from 0.7.5), feature_disabled (graphics now default-on).",
+   "evidence_url": "https://herdr.dev/docs/agent-automation/",
+   "quote": "If the agent is already blocked, it returns agent_blocked without sending terminal input. ... An explicit agent read --lines N that needs alternate-screen history returns agent_not_idle while the agent is working, blocked, or unknown.",
+   "impact_on_house": "No removal of agent_blocked. New/tightened: workspace_group_close_required; agent_prompt_stalled now means no working/blocked activity (not merely 'no lifecycle change'); timeout vs stalled split is explicit. Graphics methods return feature_disabled only if terminal.kitty_graphics = false (was experimental.kitty_graphics).",
+   "confidence": "high"
+  },
+  {
+   "item": "layout.* method names unchanged (layout.export/apply/set_split_ratio, layout.updated). Independent per-client tab views can change who owns tab size.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Multiple clients can now view different workspaces and tabs independently. Different tabs fit their viewing clients; when clients share a tab, the last one to interact with it controls its size. (#3526)",
+   "impact_on_house": "Socket method list in v0.8.2 and v0.9.0 socket-api.mdx is the same for Layout. If the house TUI and the orchestrator share a tab, human interaction can resize panes under the orchestrator. Prefer --no-focus background splits.",
+   "confidence": "high"
+  },
+  {
+   "item": "plugin.* method names unchanged. Unix plugin panes keep PWD aligned; Windows plugin panes resolve relative commands from plugin root; OSC 8 file:// clicks reach link handlers.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Unix plugin panes now keep PWD aligned with their requested working directory unless explicitly overridden. Windows plugin panes now resolve relative commands from the plugin root and handle launch paths correctly. (#2984, #3024) Plugin link handlers now receive matching OSC 8 file:// clicks; unmatched file links still do not launch the system URL opener. (#2941)",
+   "impact_on_house": "No new plugin.* RPCs. Plugin-launched helper panes should now start in the requested cwd on Unix. plugin.link/list/enable/disable/action.*/pane.* remain the v1 set.",
+   "confidence": "high"
+  },
+  {
+   "item": "Named sessions: socket path contract unchanged.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/socket-api.mdx",
+   "quote": "Named sessions have separate sockets: ~/.config/herdr/herdr.sock  ~/.config/herdr/sessions/<name>/herdr.sock  Resolution order: 1. explicit CLI --session <name> 2. HERDR_SOCKET_PATH 3. HERDR_SESSION=<name> 4. default session socket",
+   "impact_on_house": "Same as 0.8.2. Isolated test servers still use --session. --no-session single-process mode was removed in 0.9.0, so every TUI launch attaches to a background server.",
+   "confidence": "high"
+  },
+  {
+   "item": "--no-session removed.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Removed the single-process --no-session mode. All terminal UI launches now attach to a background server; detach leaves panes running, while server stop ends the session.",
+   "impact_on_house": "Any house recipe that launched herdr --no-session for throwaway runs must switch to a named session plus herdr session stop / server stop.",
+   "confidence": "high"
+  },
+  {
+   "item": "Live handoff: still experimental/opt-in; Homebrew/mise/Nix cannot herdr update --handoff. 0.9.0 default is keep compatible gen-1 servers; 0.8.2 servers need a one-time stop/upgrade. Remote replace asks, default No. Handoff now preserves mouse forwarding.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/session-state.mdx",
+   "quote": "Plain herdr update installs the new client and keeps endpoint-generation-1 servers running. ... A stop is required only for the one-time upgrade from a pre-generation-1 server. ... herdr update --handoff only applies to installs managed by Herdr's own updater. Homebrew, mise, and Nix installs are updated through their package managers, so herdr update is disabled there and cannot perform live handoff.",
+   "impact_on_house": "On a Homebrew 0.8.2 machine, brew upgrade cannot live-handoff. Connecting 0.9.0 to the leftover 0.8.2 (pre-gen-1) server requires stopping that server, which kills live agent PTYs unless native session restore covers them. After the one-time upgrade to 0.9.0, later client updates can leave that server running. Do not pass --handoff on machine add.",
+   "confidence": "high"
+  },
+  {
+   "item": "herdr machine is new. IDs and live agent names are per-server; TUI machine selection does not retarget CLI in an existing pane.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/cli-reference.mdx",
+   "quote": "Workspace, tab, pane IDs, and agent names belong to a single server. Selecting a machine in the UI does not change the session or socket inherited by commands running in an existing pane. For remote automation, run the CLI on the intended host against the intended session and discover its IDs there. ... machine add never enables experimental handoff implicitly. Replacing a running server requires explicit approval with a default answer of No, and stops its pane processes.",
+   "impact_on_house": "Do not address a remote agent as local w1:p1 after switching machines in the TUI. Rediscover IDs on the intended host/session. herdr machine list is profiles, not a pane inventory.",
+   "confidence": "high"
+  },
+  {
+   "item": "Claude/Codex/Copilot/OMP/OpenCode detection fixes that change working/blocked/idle observed by agent wait.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Claude Code now recognizes visible turn and background-agent activity when terminal titles are unavailable, and remains working while background MCP tasks continue. An idle prompt with only a background shell running no longer stays working. Claude Code MCP questions and Bash approval prompts now stay blocked while waiting for an answer. Codex no longer appears blocked because earlier output quotes a confirmation prompt, and its startup update dialog now correctly reports blocked. GitHub Copilot CLI now stays working while it waits for background agents. Oh My Pi now stays working through already-scheduled continuations instead of briefly reporting idle and ending agent wait early. OpenCode child-agent permission and question prompts no longer leave the parent pane stuck as blocked after work continues.",
+   "impact_on_house": "Wait loops on Claude/Codex/Copilot/OMP/OpenCode will fire later or earlier than on 0.8.2: fewer false idle (OMP, Copilot bg, Claude MCP), fewer false blocked (Codex quoted confirm, OpenCode parent), Claude idle-with-shell no longer stays working. Cursor Claude-compatible hooks are ignored so Cursor sessions are not saved as Claude.",
+   "confidence": "high"
+  },
+  {
+   "item": "Official integration minimum versions for native restore are unchanged vs 0.8.2 (Claude 6, Codex 5, Grok 1, etc.). Muse is detection-only in changelog; not in the restore table.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/session-state.mdx",
+   "quote": "Claude Code | 6 | claude --resume <id> ; Codex | 5 | codex resume <id> ; Grok CLI | 1 | grok --resume <id>  (same table as v0.8.2 session-state.mdx, including Qwen Code 1). Muse is not listed.",
+   "impact_on_house": "No required herdr integration install bump for claude/codex/grok solely due to 0.9.0. Reinstall only if herdr integration status reports outdated. Muse can be agent start --kind muse but has no native restore row.",
+   "confidence": "high"
+  },
+  {
+   "item": "Running named servers pick up detection manifests downloaded by another server without restart.",
+   "evidence_url": "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+   "quote": "Running named servers now pick up detection manifests downloaded by another server without needing a restart. (#2711)",
+   "impact_on_house": "House named-session servers no longer need a bounce after another session fetches remote agent-detection manifests.",
+   "confidence": "high"
+  },
+  {
+   "item": "SKILL.md changed sentence: discovery command list added herdr machine.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "v0.8.2 command groups ended at herdr session. v0.9.0 adds herdr machine.",
+   "impact_on_house": "Bundled skill (herdr --skill / npx skills add herdrdev/herdr) now teaches machine profile commands. House copy should add the same discovery line.",
+   "confidence": "high"
+  },
+  {
+   "item": "SKILL.md changed sentences: machine-scoped IDs and machine list/add/handoff rules (all new vs 0.8.2).",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "IDs and live agent names are scoped to one server. Two saved SSH machines can both have w1:p1 or an agent named reviewer. Selecting a machine in the TUI does not retarget commands running in your pane: they still use the inherited session and socket context. Run remote control commands on the intended host with its explicit session, and rediscover IDs there. herdr machine list lists saved connection profiles, not a cross-machine pane inventory; add --json for scripts. Only add, remove, enable, or disable profiles when the user asks. Removing a profile disconnects the client but does not stop remote sessions. Adding a machine uses the remote default session unless --remote-session is explicitly supplied. Setup asks before stopping an incompatible server and defaults to No; do not approve replacement without the user's consent. Experimental handoff is not part of machine add.",
+   "impact_on_house": "Replace any house instruction that treats w1:p1 / agent names as globally unique across SSH hosts.",
+   "confidence": "high"
+  },
+  {
+   "item": "SKILL.md changed sentences: agent prompt submission and --wait gate.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "v0.8.2: agent prompt honors the pane's live bracketed-paste mode and sends text followed by encoded Enter after a short delay. A prompt sent from a non-working state must produce an observed lifecycle change within five seconds. Otherwise Herdr returns agent_prompt_stalled instead of waiting indefinitely.  →  v0.9.0: ...sends text followed by encoded Enter as one ordered submission. It reports successful submission only after both have been written; that alone does not prove the agent started a turn. The submit delay grows with prompt size for Codex on Windows. With --wait, a prompt sent from a non-working state must produce observed working or blocked activity. After submission, Herdr waits up to five seconds for that activity; unrelated idle, done, or session changes do not satisfy this gate. It returns agent_prompt_stalled if no activity is observed, or timeout if the caller's timeout expires first. The caller timeout includes submission time. Without a timeout, the settled-state wait is indefinite after activity is observed.",
+   "impact_on_house": "House skill must not treat prompt success as turn-started. Must not treat any idle/done flip as wait completion. Must distinguish stalled vs timeout.",
+   "confidence": "high"
+  },
+  {
+   "item": "SKILL.md added sentence: timeout/stalled does not prove the prompt was never delivered.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "A timeout or stalled response does not prove the prompt was never delivered; do not blindly submit it again.",
+   "impact_on_house": "Retry policy must agent read / agent get before a second prompt.",
+   "confidence": "high"
+  },
+  {
+   "item": "SKILL.md changed/added safety bullets: workspace close --group, --trust-repository, mixed client/server versions.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+   "quote": "Do not close workspaces, tabs, panes, or sessions you did not create unless the user explicitly asked. workspace close --group closes the primary workspace and its linked worktree workspaces; never add it merely to bypass workspace_group_close_required. Use --trust-repository only after the user has verified the repository. It grants per-request Git trust; it is not a routine retry for a failed worktree command. Client and server versions can differ after an update. Check herdr status before relying on new server features. A missing method is not permission to stop or upgrade a server.",
+   "impact_on_house": "House skill 0.8.2 lacked these three bullets. Orchestrator must not stop the server to 'fix' a missing method after a client-only upgrade.",
+   "confidence": "high"
+  },
+  {
+   "item": "skills/herdr/SKILL.md on master is byte-identical to v0.9.0; no post-release skill edits as of 2026-09-09.",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/master/skills/herdr/SKILL.md",
+   "quote": "Same body as https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md including herdr machine, idle/done seen-state text, and prompt --wait working/blocked gate.",
+   "impact_on_house": "Refreshing the house skill from master vs the v0.9.0 tag is equivalent today.",
+   "confidence": "high"
+  },
+  {
+   "item": "master after v0.9.0: 9 commits; Unreleased changelog is empty. Orchestrator-adjacent: preserve SSH output when idle Unix uploads stop polling (#3728). Rest is docs, TUI machine nav, Windows SSH machines, worktree autofocus.",
+   "evidence_url": "https://github.com/herdrdev/herdr/compare/v0.9.0...master",
+   "quote": "9 commits to master since this release, including fix: reduce idle ssh cpu without dropping final output (#3728) — stop polling idle ssh uploads on unix; preserve ssh output during idle bridge cancellation. CHANGELOG.md Unreleased section is empty under ## Unreleased.",
+   "impact_on_house": "No documented API/skill/protocol change after v0.9.0. Remote pane reads should still get final SSH output after idle. Do not wait for a 0.9.1 changelog item yet.",
+   "confidence": "high"
+  }
+ ],
+ "unverified": [
+  "Whether a 0.9.0 herdr CLI talking JSON to a still-running 0.8.2 server returns protocol_mismatch on every method or only on binary-protocol operations (docs split JSON vs numbered protocol; 0.7.5 added CLI protocol_mismatch).",
+  "Whether events.wait one-shot helpers also stopped replaying retained events, or only events.subscribe lifecycle streams.",
+  "Whether brew upgrade herdr from 0.8.2 to 0.9.0 automatically stops the old server, or only the next herdr attach/setup prompts for the one-time pre-gen-1 upgrade.",
+  "Whether layout.updated payload geometry is now per-viewing-client after #3526 (changelog talks about TUI tab size, not the JSON snapshot).",
+  "Whether Muse has a native session-restore integration (not in the restore table).",
+  "Exact JSON Schema document delta from herdr api schema --json between 0.8.2 and 0.9.0 (not fetched as a full schema dump)."
+ ],
+ "sources_checked": [
+  "https://github.com/herdrdev/herdr/releases/tag/v0.9.0",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/CHANGELOG.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/CHANGELOG.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/master/CHANGELOG.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/src/protocol/wire.rs",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/src/protocol/wire.rs",
+  "https://raw.githubusercontent.com/herdrdev/herdr/master/src/protocol/wire.rs",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/skills/herdr/SKILL.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/skills/herdr/SKILL.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/master/skills/herdr/SKILL.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/socket-api.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/socket-api.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/agent-automation.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/agent-automation.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.8.2/docs/next/website/src/content/docs/session-state.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/session-state.mdx",
+  "https://raw.githubusercontent.com/herdrdev/herdr/v0.9.0/docs/next/website/src/content/docs/cli-reference.mdx",
+  "https://herdr.dev/docs/socket-api/",
+  "https://herdr.dev/docs/agent-automation/",
+  "https://herdr.dev/docs/cli-reference/",
+  "https://herdr.dev/llms.txt",
+  "https://github.com/herdrdev/herdr/compare/v0.9.0...master"
+ ]
+}

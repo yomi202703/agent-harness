@@ -1,0 +1,6 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr pane split [<pane_id>|--pane ID|--current] --direction right|down [--ratio FLOAT] [--cwd PATH] [--env KEY=VALUE] [--focus] [--no-focus]
+

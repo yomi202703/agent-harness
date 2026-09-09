@@ -1,0 +1,17 @@
+{
+  "properties": {
+    "offset_from_bottom": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "pane_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "pane_id",
+    "offset_from_bottom"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,195 @@
+{
+ "topic": "agent-skills ecosystem: SKILL.md spec, npx skills installer, and Claude Code / Codex CLI / Grok Build discovery (house name 'herdr' vs npx skills add herdrdev/herdr)",
+ "versions": {
+  "from": "2026-08-25",
+  "to": "2026-09-09",
+  "as_of": "2026-09-09"
+ },
+ "findings": [
+  {
+   "item": "SKILL.md open spec frontmatter is unchanged since 2026-08-25; last specification.mdx commit is 2026-08-04",
+   "evidence_url": "https://github.com/agentskills/agentskills/commits/main/docs/specification.mdx",
+   "quote": "Commits on Aug 4, 2026 — Merge pull request #479 from jonathanhefner/issue-474-clarify-metadata",
+   "impact_on_house": "No new spec field or name/description limit arrived in this window. A house skill named herdr still has to satisfy the existing kebab-case 64-char name and 1024-char description rules.",
+   "confidence": "high"
+  },
+  {
+   "item": "Current agentskills.io spec still requires name (max 64, lowercase alnum+hyphens, must match parent directory) and description (max 1024); optional license, compatibility (max 500), metadata (string-to-string map), allowed-tools (experimental space-separated string)",
+   "evidence_url": "https://agentskills.io/specification",
+   "quote": "| name | Yes | Max 64 characters. Lowercase letters, numbers, and hyphens only. Must not start or end with a hyphen. | | description | Yes | Max 1024 characters. Non-empty. Describes what the skill does and when to use it. | | license | No | License name or reference to a bundled license file. | | compatibility | No | Max 500 characters. … | | metadata | No | Arbitrary key-value mapping for additional metadata (a map from string keys to string values). | | allowed-tools | No | Space-separated string of pre-approved tools the skill may use. (Experimental) | … Must match the parent directory name",
+   "impact_on_house": "herdr is a valid spec name. Occupying the name in frontmatter does not reserve it globally; the spec only requires the folder name to match.",
+   "confidence": "high"
+  },
+  {
+   "item": "agentskills GitHub API shows zero commits on the spec repo between 2026-08-25 and 2026-09-10",
+   "evidence_url": "https://api.github.com/repos/agentskills/agentskills/commits?since=2026-08-25T00:00:00Z&until=2026-09-10T00:00:00Z",
+   "quote": "[]",
+   "impact_on_house": "Spec-side, nothing moved that would let a house herdr uniquely claim the identifier against herdrdev/herdr.",
+   "confidence": "high"
+  },
+  {
+   "item": "npx skills (vercel-labs/skills) released v1.5.24 on 2026-09-06 and v1.5.25 on 2026-09-08; previous release v1.5.23 was 2026-08-18",
+   "evidence_url": "https://github.com/vercel-labs/skills/releases/tag/v1.5.25",
+   "quote": "v1.5.25 … released this 08 Sep 15:33 … Changelog: fix: fall back when skill snapshots omit files (#2069); AGENTS.md: outdated source files listed (#2063); fix(remove): only offer directories that hold a SKILL.md (#2055); fix: treat Droid as a universal agent …; fix: point Kilo Code at .agents/skills and ~/.kilo/skills; feat: add fx agent support; feat: add Sarvam Code agent support; fix(add): exit non-zero when install prompts cannot run without a TTY (#1991)",
+   "impact_on_house": "Installer moved in this window, but none of the 1.5.24/1.5.25 notes add collision protection or a namespace for herdr.",
+   "confidence": "high"
+  },
+  {
+   "item": "skills@1.5.24 changelog: SHA-pin installs and relocated-path update migration; no collision-policy change",
+   "evidence_url": "https://github.com/vercel-labs/skills/releases/tag/v1.5.24",
+   "quote": "v1.5.24 … released this 06 Sep 22:48 … Changelog: fix(update): migrate relocated skill paths (#2124); feat: support installing skills pinned to a commit SHA (#1439)",
+   "impact_on_house": "You can pin herdrdev/herdr to a SHA, but a house directory named herdr is still the same install target.",
+   "confidence": "high"
+  },
+  {
+   "item": "Installer documented install paths as of README on main (v1.5.25): Claude Code .claude/skills and ~/.claude/skills; Codex .agents/skills and ~/.codex/skills; Cursor .agents/skills and ~/.cursor/skills; Grok Build .grok/skills and ~/.grok/skills",
+   "evidence_url": "https://raw.githubusercontent.com/vercel-labs/skills/main/README.md",
+   "quote": "| Claude Code | `claude-code` | `.claude/skills/` | `~/.claude/skills/` | … | Codex | `codex` | `.agents/skills/` | `~/.codex/skills/` | … | Cursor | `cursor` | `.agents/skills/` | `~/.cursor/skills/` | … | Grok Build | `grok` | `.grok/skills/` | `~/.grok/skills/` |",
+   "impact_on_house": "A house herdr must be placed on each agent's real discovery path, not only one of them.",
+   "confidence": "high"
+  },
+  {
+   "item": "-g still means user-home install; default is project",
+   "evidence_url": "https://raw.githubusercontent.com/vercel-labs/skills/main/README.md",
+   "quote": "| `-g, --global` | Install to user directory instead of project | … | **Project** | (default) | `./<agent>/skills/` | Committed with your project, shared with team | | **Global** | `-g` | `~/<agent>/skills/` | Available across all projects |",
+   "impact_on_house": "`npx skills add herdrdev/herdr -g` writes into home-level skill dirs and will hit a house herdr already installed globally.",
+   "confidence": "high"
+  },
+  {
+   "item": "Canonical store is still .agents/skills/<skill-name> (or ~/.agents/skills when global); universal agents with -g skip the agent-specific symlink",
+   "evidence_url": "https://github.com/vercel-labs/skills/blob/v1.5.25/src/installer.ts",
+   "quote": "// Canonical location: .agents/skills/<skill-name> … if (isGlobal && isUniversalAgent(agentType)) { return { success: true, path: canonicalDir, canonicalPath: canonicalDir, mode: 'symlink' }; }",
+   "impact_on_house": "Codex and Cursor are universal (skillsDir === '.agents/skills'). Global add therefore lands the files in ~/.agents/skills/herdr, which is exactly Codex's documented USER path and one of Grok's scanned roots.",
+   "confidence": "high"
+  },
+  {
+   "item": "Name collision with an existing directory: installer rm -rf's the target then recreates it",
+   "evidence_url": "https://github.com/vercel-labs/skills/blob/v1.5.25/src/installer.ts",
+   "quote": "async function cleanAndCreateDirectory(path: string): Promise<void> { try { await rm(path, { recursive: true, force: true }); } catch { // Ignore cleanup errors - mkdir will fail if there's a real problem } await mkdir(path, { recursive: true }); }",
+   "impact_on_house": "A house skill occupying ~/.agents/skills/herdr or ~/.claude/skills/herdr is not protected. The installer deletes that directory and writes herdrdev/herdr into it.",
+   "confidence": "high"
+  },
+  {
+   "item": "Interactive add only warns then asks to proceed; -y skips the confirm. Same-name overwrite bug remains open",
+   "evidence_url": "https://github.com/vercel-labs/skills/blob/v1.5.25/src/add.ts",
+   "quote": "if (overwriteAgents.length > 0) { summaryLines.push(`  ${pc.yellow('overwrites:')} ${formatList(overwriteAgents)}`); } … if (!options.yes) { const confirmed = await p.confirm({ message: 'Proceed with installation?' });",
+   "impact_on_house": "`npx skills add herdrdev/herdr -y` (or agent-detected non-interactive mode, which sets yes=true) will overwrite a house herdr without a prompt. Occupying the name is not a reservation.",
+   "confidence": "high"
+  },
+  {
+   "item": "Open issue: skills with the same frontmatter name overwrite each other (still Open as of this fetch; filed 2026-07-28 against 1.5.20; not listed as fixed in 1.5.24/1.5.25)",
+   "evidence_url": "https://github.com/vercel-labs/skills/issues/1802",
+   "quote": "Vercel's official json-renderer/shadcn and shadcn-ui's official shadcn skill share the same name. This leads to over-witing of skills and only the last installed one remains. … Actual Behavior: Skills are getting overwritten. Version: 1.5.20",
+   "impact_on_house": "Installer policy is last-writer-wins on the directory named after SKILL.md name. House herdr loses to a later npx skills add of herdrdev/herdr.",
+   "confidence": "high"
+  },
+  {
+   "item": "herdrdev/herdr ships frontmatter name: herdr (directory skills/herdr/)",
+   "evidence_url": "https://raw.githubusercontent.com/herdrdev/herdr/master/skills/herdr/SKILL.md",
+   "quote": "---\nname: herdr\ndescription: \"Control Herdr, a terminal multiplexer for coding agents. Use only when the user explicitly mentions Herdr or asks to use Herdr to inspect or control panes, tabs, workspaces, commands, or another agent. Do not use merely because a task could benefit from a background terminal, delegation, or parallel work. Requires HERDR_ENV=1.\"\n---",
+   "impact_on_house": "npx skills add herdrdev/herdr installs as herdr, not herdrdev-herdr. A house skill using the same name is a direct filesystem collision.",
+   "confidence": "high"
+  },
+  {
+   "item": "Claude Code still does not list ~/.agents/skills as a discovery root; personal/project/nested paths are .claude/skills only",
+   "evidence_url": "https://code.claude.com/docs/en/skills",
+   "quote": "| Personal | ~/.claude/skills/<skill-name>/SKILL.md | All your projects on this machine, but not Cowork or cloud sessions | | Project | .claude/skills/<skill-name>/SKILL.md | Sessions in this repository. … | | Nested | <subdir>/.claude/skills/<skill-name>/SKILL.md | Sessions started in or below <subdir>.",
+   "impact_on_house": "~/.agents/skills is not a shared Claude Code surface. A house herdr only in ~/.agents/skills is invisible to Claude Code unless also linked into ~/.claude/skills or .claude/skills.",
+   "confidence": "high"
+  },
+  {
+   "item": "Claude Code nesting: load .claude/skills from CWD up to repo root; nested-below-start skills load when files there are touched; same name keeps both via directory-qualified /apps/web:deploy",
+   "evidence_url": "https://code.claude.com/docs/en/skills",
+   "quote": "Claude Code loads project skills from `.claude/skills/` in the directory where you start it and in every parent directory up to the repository root … Skills in a `.claude/skills/` directory below where you started don't load at startup. They load the first time Claude reads or edits a file in that subdirectory … When a nested skill shares a name with another skill, both stay available. … `/deploy` runs the root skill. … `/apps/web:deploy` runs the nested skill",
+   "impact_on_house": "A nested house herdr can coexist with a root herdr inside Claude Code, but that does not stop npx skills from replacing the directory named herdr.",
+   "confidence": "high"
+  },
+  {
+   "item": "Claude Code name clash among enterprise/personal/project: personal beats project; plugins are namespaced",
+   "evidence_url": "https://code.claude.com/docs/en/skills",
+   "quote": "Two of enterprise, personal, and project — Enterprise over personal, and personal over project. With `deploy` in both `~/.claude/skills/` and the project's `.claude/skills/`, `/deploy` runs the personal one",
+   "impact_on_house": "A personal house ~/.claude/skills/herdr wins `/herdr` over a project copy, until the installer overwrites the personal directory.",
+   "confidence": "high"
+  },
+  {
+   "item": "Claude Code discovery-path set did not gain ~/.agents/skills after 2026-08-25; in-window skill changes are /cd applying skills (2.1.246, 2026-08-25), /skill-doctor (2.1.261), /add-dir loading a subdirectory's skills (2.1.257)",
+   "evidence_url": "https://code.claude.com/docs/en/changelog",
+   "quote": "2.1.246 August 25, 2026 … Improved /cd: the new directory’s project settings, hooks, .mcp.json servers … skills, and agents now take effect right after the move instead of on --resume … 2.1.261 September 4, 2026 … Added /skill-doctor to show which loaded skills go unused … 2.1.257 September 1, 2026 … Fixed /add-dir rejecting a directory inside the current working directory; it now loads that directory's skills, commands, and agents like --add-dir does at startup",
+   "impact_on_house": "Claude Code still will not see a house herdr that only lives under ~/.agents/skills.",
+   "confidence": "high"
+  },
+  {
+   "item": "Codex CLI official USER path is $HOME/.agents/skills; repo scan is .agents/skills from CWD up to repo root; same name is not merged",
+   "evidence_url": "https://learn.chatgpt.com/docs/build-skills",
+   "quote": "For repositories, Codex scans `.agents/skills` in every directory from your current working directory up to the repository root. If two skills share the same `name`, Codex doesn't merge them; both can appear in skill selectors. … USER | `$HOME/.agents/skills` | Use to curate skills relevant to a user that apply to any repository the user may work in.",
+   "impact_on_house": "Codex will load a house herdr from ~/.agents/skills/herdr. That is the same folder npx skills -g uses as the canonical global store, so it is the collision site.",
+   "confidence": "high"
+  },
+  {
+   "item": "Codex CLI changelog for Sep 2026 (through 0.153.4 on 2026-09-04) does not list a change to skill discovery paths",
+   "evidence_url": "https://learn.chatgpt.com/codex/changelog",
+   "quote": "2026-09-04 Codex CLI 0.153.4 … Fixed Astra’s visibility in the bundled model picker … 2026-09-03 Codex CLI 0.153.0 … The plugin CLI can list, install, and remove plugins from remote marketplaces.",
+   "impact_on_house": "No documented Codex move away from $HOME/.agents/skills in this window. House herdr there remains both visible to Codex and overwriteable by the installer.",
+   "confidence": "medium"
+  },
+  {
+   "item": "Grok Build (npx --agent grok) discovers .grok/skills, also scans .agents/skills at each tier, plus configurable Claude/Cursor compat dirs; dedupes by name with higher priority winning",
+   "evidence_url": "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+   "quote": "Grok discovers skills from these directories, in priority order: ./.grok/skills/ … <repo_root>/.grok/skills/ … ~/.grok/skills/ … ~/.claude/skills/ … ./.claude/skills/ … ~/.cursor/skills/ … ./.cursor/skills/ … Grok deduplicates skills by name -- a higher-priority location overrides a lower one. Grok also scans `.agents/skills/` (and `commands/`) at each tier (alongside `.grok/`) and walks every directory between your working directory and the repo root.",
+   "impact_on_house": "Grok will see a house herdr in ~/.agents/skills/herdr and in ~/.grok/skills/herdr. Local/repo .grok/skills/herdr overrides user .agents. npx skills -a grok still copies/symlinks into .grok/skills/herdr and can replace a house copy there.",
+   "confidence": "high"
+  },
+  {
+   "item": "Grok name collisions with another skill or a built-in keep both via qualified slash names",
+   "evidence_url": "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+   "quote": "When a skill's name collides with another skill or a built-in command, Grok keeps **both** invocable. The built-in keeps the bare name … The skill is advertised under a qualified name prefixed by its scope -- `local:`, `repo:`, `user:`, or the plugin name",
+   "impact_on_house": "Grok can keep two herdr skills invocable as /local:herdr vs /user:herdr, but that is runtime qualification after both directories exist — it does not stop the installer from replacing one directory.",
+   "confidence": "high"
+  },
+  {
+   "item": "Grok Build 08-skills.md was included in a monorepo sync on 2026-09-08 (previous file commit 2026-08-06)",
+   "evidence_url": "https://github.com/xai-org/grok-build/commits/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+   "quote": "Commits on Sep 8, 2026 — Synced from monorepo (7581004) … Commits on Aug 6, 2026 — Synced from monorepo (393430e)",
+   "impact_on_house": "Docs for Grok skill locations were touched in-window; the current published text still treats .agents/skills as a scanned shared root.",
+   "confidence": "medium"
+  },
+  {
+   "item": "Bottom line for occupying the name herdr against npx skills add herdrdev/herdr",
+   "evidence_url": "https://github.com/vercel-labs/skills/blob/v1.5.25/src/installer.ts",
+   "quote": "const skillName = sanitizeName(rawSkillName); … const canonicalDir = join(canonicalBase, skillName); … await rm(path, { recursive: true, force: true });",
+   "impact_on_house": "No. A house skill named herdr cannot hold the identifier against herdrdev/herdr. Upstream SKILL.md name is herdr; the installer keys the directory off that name and recursively deletes an existing directory of the same name. Protection requires a different directory/frontmatter name, refusing -y installs, or keeping the house copy outside installer targets.",
+   "confidence": "high"
+  }
+ ],
+ "unverified": [
+  "Isolated 08-skills.md hunk in xai-org/grok-build commit 7581004 (2026-09-08): the file was in a full monorepo sync whose unified diff exceeded fetch size, so it is not proven whether discovery paths themselves changed versus 2026-08-06.",
+  "Whether Codex CLI still also reads $CODEX_HOME/skills (~/.codex/skills) in addition to the documented USER path $HOME/.agents/skills; official build-skills table lists only $HOME/.agents/skills for USER, while the installer table still lists ~/.codex/skills as Codex global.",
+  "Whether Claude Code binary (vs docs) gained an undocumented ~/.agents/skills scan after 2026-08-25; docs and changelog do not mention it.",
+  "Whether vercel-labs/skills issue #1802 closed after this fetch; it was Open when read.",
+  "superagent-ai/grok-cli (separate product) discovery was not re-verified; npx skills --agent grok maps to xAI Grok Build paths."
+ ],
+ "sources_checked": [
+  "https://agentskills.io/specification",
+  "https://github.com/agentskills/agentskills/commits/main/docs/specification.mdx",
+  "https://api.github.com/repos/agentskills/agentskills/commits?since=2026-08-25T00:00:00Z&until=2026-09-10T00:00:00Z",
+  "https://github.com/agentskills/agentskills/commits/main/skills-ref/src/skills_ref/validator.py",
+  "https://github.com/vercel-labs/skills/releases",
+  "https://github.com/vercel-labs/skills/releases/tag/v1.5.24",
+  "https://github.com/vercel-labs/skills/releases/tag/v1.5.25",
+  "https://raw.githubusercontent.com/vercel-labs/skills/main/README.md",
+  "https://raw.githubusercontent.com/vercel-labs/skills/v1.5.25/package.json",
+  "https://github.com/vercel-labs/skills/blob/v1.5.25/src/installer.ts",
+  "https://github.com/vercel-labs/skills/blob/v1.5.25/src/add.ts",
+  "https://raw.githubusercontent.com/vercel-labs/skills/v1.5.25/src/agents.ts",
+  "https://github.com/vercel-labs/skills/issues/1802",
+  "https://github.com/vercel-labs/skills/issues/1723",
+  "https://code.claude.com/docs/en/skills",
+  "https://code.claude.com/docs/en/changelog",
+  "https://learn.chatgpt.com/docs/build-skills",
+  "https://learn.chatgpt.com/codex/changelog",
+  "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+  "https://github.com/xai-org/grok-build/commits/main/crates/codegen/xai-grok-pager/docs/user-guide/08-skills.md",
+  "https://raw.githubusercontent.com/herdrdev/herdr/master/skills/herdr/SKILL.md",
+  "https://github.com/herdrdev/herdr"
+ ]
+}

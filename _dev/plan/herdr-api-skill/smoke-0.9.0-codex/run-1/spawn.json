@@ -1,0 +1,15 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:spawn",
+  "result": {
+   "tab_id": "w8T:tZ",
+   "pane_id": "w8T:p12",
+   "name": "hocodex1",
+   "kind": "codex",
+   "attempts": 1,
+   "start_s": 4.804
+  }
+ },
+ "elapsed_s": 4.895
+}

@@ -1,0 +1,185 @@
+{
+  "agent": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "get",
+      "read",
+      "send-keys",
+      "prompt",
+      "rename",
+      "focus",
+      "wait",
+      "attach",
+      "start",
+      "explain"
+    ],
+    "stdout_len": 921
+  },
+  "pane": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "current",
+      "get",
+      "layout",
+      "process-info",
+      "neighbor",
+      "edges",
+      "focus",
+      "resize",
+      "zoom",
+      "read",
+      "rename",
+      "input",
+      "split",
+      "swap",
+      "move",
+      "close",
+      "send-text",
+      "send-keys",
+      "wait-output",
+      "run",
+      "report-agent",
+      "report-agent-session",
+      "release-agent",
+      "report-metadata"
+    ],
+    "stdout_len": 1632
+  },
+  "tab": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "close"
+    ],
+    "stdout_len": 587
+  },
+  "workspace": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "report-metadata",
+      "close"
+    ],
+    "stdout_len": 747
+  },
+  "worktree": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "open",
+      "remove"
+    ],
+    "stdout_len": 620
+  },
+  "session": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "attach",
+      "stop",
+      "delete"
+    ],
+    "stdout_len": 575
+  },
+  "integration": {
+    "exit": 0,
+    "commands": [
+      "install",
+      "uninstall",
+      "status"
+    ],
+    "stdout_len": 578
+  },
+  "config": {
+    "exit": 0,
+    "commands": [
+      "check",
+      "reset-keys"
+    ],
+    "stdout_len": 550
+  },
+  "channel": {
+    "exit": 0,
+    "commands": [
+      "show",
+      "set"
+    ],
+    "stdout_len": 548
+  },
+  "notification": {
+    "exit": 0,
+    "commands": [
+      "show"
+    ],
+    "stdout_len": 486
+  },
+  "server": {
+    "exit": 0,
+    "commands": [
+      "stop",
+      "reload-config",
+      "agent-manifests",
+      "update-agent-manifests",
+      "reload-agent-manifests"
+    ],
+    "stdout_len": 781
+  },
+  "api": {
+    "exit": 0,
+    "commands": [
+      "snapshot",
+      "schema"
+    ],
+    "stdout_len": 569
+  },
+  "plugin": {
+    "exit": 0,
+    "commands": [
+      "install",
+      "uninstall",
+      "link",
+      "unlink",
+      "enable",
+      "disable",
+      "list",
+      "config-dir",
+      "action",
+      "log",
+      "pane"
+    ],
+    "stdout_len": 892
+  },
+  "terminal": {
+    "exit": 0,
+    "commands": [
+      "attach",
+      "session",
+      "title"
+    ],
+    "stdout_len": 601
+  },
+  "status": {
+    "exit": 0,
+    "commands": [
+      "server",
+      "client"
+    ],
+    "stdout_len": 587
+  },
+  "completion": {
+    "exit": 0,
+    "commands": [],
+    "stdout_len": 210
+  }
+}

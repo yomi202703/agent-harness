@@ -1,0 +1,41 @@
+{
+  "properties": {
+    "command_id": {
+      "description": "Opaque endpoint-issued command identifier from the client-shell projection.",
+      "type": "string"
+    },
+    "pane_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "selection": {
+      "anyOf": [
+        {
+          "$ref": "#/schemas/request/$defs/PaneSelectionReadParams"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Client-owned selection coordinates, validated against the pane's content revision."
+    },
+    "tab_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "workspace_id": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "command_id"
+  ],
+  "type": "object"
+}

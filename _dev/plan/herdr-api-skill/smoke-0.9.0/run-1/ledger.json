@@ -1,0 +1,18 @@
+{
+ "run_id": "54f9fe16",
+ "started_at": "2026-09-09T12:10:24+00:00",
+ "orchestrator_pane": "w8T:p1",
+ "orchestrator_tab": "w8T:t1",
+ "workspace": "w8T",
+ "created": [
+  {
+   "tab_id": "w8T:tW",
+   "pane_id": "w8T:pZ",
+   "name": "hosmoke1",
+   "kind": "grok",
+   "subagents": false,
+   "started": true,
+   "created_at": "2026-09-09T12:10:24+00:00"
+  }
+ ]
+}

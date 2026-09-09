@@ -1,0 +1,350 @@
+{
+  "cli_methods": [
+    "agent.attach",
+    "agent.explain",
+    "agent.focus",
+    "agent.get",
+    "agent.list",
+    "agent.prompt",
+    "agent.read",
+    "agent.rename",
+    "agent.send_keys",
+    "agent.start",
+    "agent.wait",
+    "integration.install",
+    "integration.status",
+    "integration.uninstall",
+    "notification.show",
+    "pane.close",
+    "pane.current",
+    "pane.edges",
+    "pane.focus",
+    "pane.get",
+    "pane.layout",
+    "pane.list",
+    "pane.move",
+    "pane.neighbor",
+    "pane.process_info",
+    "pane.read",
+    "pane.release_agent",
+    "pane.rename",
+    "pane.report_agent",
+    "pane.report_agent_session",
+    "pane.report_metadata",
+    "pane.resize",
+    "pane.run",
+    "pane.send_keys",
+    "pane.send_text",
+    "pane.split",
+    "pane.swap",
+    "pane.wait_output",
+    "pane.zoom",
+    "server.stop",
+    "session.attach",
+    "session.delete",
+    "session.list",
+    "session.stop",
+    "tab.close",
+    "tab.create",
+    "tab.focus",
+    "tab.get",
+    "tab.list",
+    "tab.rename",
+    "workspace.close",
+    "workspace.create",
+    "workspace.focus",
+    "workspace.get",
+    "workspace.list",
+    "workspace.rename",
+    "workspace.report_metadata",
+    "worktree.create",
+    "worktree.list",
+    "worktree.open",
+    "worktree.remove"
+  ],
+  "no_cli": [
+    "agent.view.clear",
+    "agent.view.set",
+    "client.window_title.clear",
+    "client.window_title.set",
+    "events.subscribe",
+    "events.wait",
+    "layout.apply",
+    "layout.export",
+    "layout.set_split_ratio",
+    "pane.clear_agent_authority",
+    "pane.focus_direction",
+    "pane.graphics.clear",
+    "pane.graphics.info",
+    "pane.graphics.set",
+    "pane.graphics.stream",
+    "pane.send_input",
+    "pane.wait_for_output",
+    "ping",
+    "plugin.action.invoke",
+    "plugin.action.list",
+    "plugin.disable",
+    "plugin.enable",
+    "plugin.link",
+    "plugin.list",
+    "plugin.log.list",
+    "plugin.pane.close",
+    "plugin.pane.focus",
+    "plugin.pane.open",
+    "plugin.unlink",
+    "popup.close",
+    "server.agent_manifests",
+    "server.live_handoff",
+    "server.reload_agent_manifests",
+    "server.reload_config",
+    "session.snapshot",
+    "tab.move",
+    "workspace.move"
+  ],
+  "mapped": [
+    {
+      "usage": "herdr agent attach <TARGET> [OPTIONS]",
+      "method": "agent.attach"
+    },
+    {
+      "usage": "herdr agent explain [OPTIONS] [TARGET]",
+      "method": "agent.explain"
+    },
+    {
+      "usage": "herdr agent focus <target>",
+      "method": "agent.focus"
+    },
+    {
+      "usage": "herdr agent get <target>",
+      "method": "agent.get"
+    },
+    {
+      "usage": "herdr agent list",
+      "method": "agent.list"
+    },
+    {
+      "usage": "herdr agent prompt <TARGET> <TEXT> [OPTIONS]",
+      "method": "agent.prompt"
+    },
+    {
+      "usage": "herdr agent read <TARGET> [OPTIONS]",
+      "method": "agent.read"
+    },
+    {
+      "usage": "herdr agent rename <TARGET> <NAME>|--clear",
+      "method": "agent.rename"
+    },
+    {
+      "usage": "herdr agent send-keys <TARGET> <KEY>...",
+      "method": "agent.send_keys"
+    },
+    {
+      "usage": "herdr agent start <NAME> --kind <KIND> --pane <ID> [OPTIONS] [-- [AGENT_ARG]...]",
+      "method": "agent.start"
+    },
+    {
+      "usage": "herdr agent wait <TARGET> [OPTIONS]",
+      "method": "agent.wait"
+    },
+    {
+      "usage": "herdr integration install <TARGET>",
+      "method": "integration.install"
+    },
+    {
+      "usage": "herdr integration status [OPTIONS]",
+      "method": "integration.status"
+    },
+    {
+      "usage": "herdr integration uninstall <TARGET>",
+      "method": "integration.uninstall"
+    },
+    {
+      "usage": "herdr notification show [OPTIONS] <TITLE>",
+      "method": "notification.show"
+    },
+    {
+      "usage": "herdr pane close <pane_id>",
+      "method": "pane.close"
+    },
+    {
+      "usage": "herdr pane current [OPTIONS]",
+      "method": "pane.current"
+    },
+    {
+      "usage": "herdr pane edges [OPTIONS]",
+      "method": "pane.edges"
+    },
+    {
+      "usage": "herdr pane focus [OPTIONS] --direction <DIRECTION>",
+      "method": "pane.focus"
+    },
+    {
+      "usage": "herdr pane get <pane_id>",
+      "method": "pane.get"
+    },
+    {
+      "usage": "herdr pane layout [OPTIONS]",
+      "method": "pane.layout"
+    },
+    {
+      "usage": "herdr pane list [OPTIONS]",
+      "method": "pane.list"
+    },
+    {
+      "usage": "herdr pane move [OPTIONS] <PANE_ID>",
+      "method": "pane.move"
+    },
+    {
+      "usage": "herdr pane neighbor [OPTIONS] --direction <DIRECTION>",
+      "method": "pane.neighbor"
+    },
+    {
+      "usage": "herdr pane process-info [OPTIONS]",
+      "method": "pane.process_info"
+    },
+    {
+      "usage": "herdr pane read [OPTIONS] <PANE_ID>",
+      "method": "pane.read"
+    },
+    {
+      "usage": "herdr pane release-agent [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>",
+      "method": "pane.release_agent"
+    },
+    {
+      "usage": "herdr pane rename [OPTIONS] <PANE_ID> [LABEL]...",
+      "method": "pane.rename"
+    },
+    {
+      "usage": "herdr pane report-agent [OPTIONS] --source <ID> --agent <LABEL> --state <STATUS> <PANE_ID>",
+      "method": "pane.report_agent"
+    },
+    {
+      "usage": "herdr pane report-agent-session [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>",
+      "method": "pane.report_agent_session"
+    },
+    {
+      "usage": "herdr pane report-metadata [OPTIONS] --source <ID> <PANE_ID>",
+      "method": "pane.report_metadata"
+    },
+    {
+      "usage": "herdr pane resize [OPTIONS] --direction <DIRECTION>",
+      "method": "pane.resize"
+    },
+    {
+      "usage": "herdr pane run <PANE_ID> <COMMAND>...",
+      "method": "pane.run"
+    },
+    {
+      "usage": "herdr pane send-keys <PANE_ID> <KEY>...",
+      "method": "pane.send_keys"
+    },
+    {
+      "usage": "herdr pane send-text <PANE_ID> <TEXT>",
+      "method": "pane.send_text"
+    },
+    {
+      "usage": "herdr pane split [OPTIONS] [PANE_ID]",
+      "method": "pane.split"
+    },
+    {
+      "usage": "herdr pane swap [OPTIONS]",
+      "method": "pane.swap"
+    },
+    {
+      "usage": "herdr pane wait-output [OPTIONS] <--match <TEXT>|--regex <PATTERN>> <PANE_ID>",
+      "method": "pane.wait_output"
+    },
+    {
+      "usage": "herdr pane zoom [OPTIONS] [PANE_ID]",
+      "method": "pane.zoom"
+    },
+    {
+      "usage": "herdr server stop",
+      "method": "server.stop"
+    },
+    {
+      "usage": "herdr session attach <NAME>",
+      "method": "session.attach"
+    },
+    {
+      "usage": "herdr session delete [OPTIONS] <NAME>",
+      "method": "session.delete"
+    },
+    {
+      "usage": "herdr session list [OPTIONS]",
+      "method": "session.list"
+    },
+    {
+      "usage": "herdr session stop [OPTIONS] <NAME>",
+      "method": "session.stop"
+    },
+    {
+      "usage": "herdr tab close <tab_id>",
+      "method": "tab.close"
+    },
+    {
+      "usage": "herdr tab create [OPTIONS]",
+      "method": "tab.create"
+    },
+    {
+      "usage": "herdr tab focus <tab_id>",
+      "method": "tab.focus"
+    },
+    {
+      "usage": "herdr tab get <tab_id>",
+      "method": "tab.get"
+    },
+    {
+      "usage": "herdr tab list [OPTIONS]",
+      "method": "tab.list"
+    },
+    {
+      "usage": "herdr tab rename <TAB_ID> <LABEL>...",
+      "method": "tab.rename"
+    },
+    {
+      "usage": "herdr workspace close <workspace_id>",
+      "method": "workspace.close"
+    },
+    {
+      "usage": "herdr workspace create [OPTIONS]",
+      "method": "workspace.create"
+    },
+    {
+      "usage": "herdr workspace focus <workspace_id>",
+      "method": "workspace.focus"
+    },
+    {
+      "usage": "herdr workspace get <workspace_id>",
+      "method": "workspace.get"
+    },
+    {
+      "usage": "herdr workspace list",
+      "method": "workspace.list"
+    },
+    {
+      "usage": "herdr workspace rename <WORKSPACE_ID> <LABEL>...",
+      "method": "workspace.rename"
+    },
+    {
+      "usage": "herdr workspace report-metadata [OPTIONS] --source <ID> <WORKSPACE_ID>",
+      "method": "workspace.report_metadata"
+    },
+    {
+      "usage": "herdr worktree create [OPTIONS]",
+      "method": "worktree.create"
+    },
+    {
+      "usage": "herdr worktree list [OPTIONS]",
+      "method": "worktree.list"
+    },
+    {
+      "usage": "herdr worktree open [OPTIONS]",
+      "method": "worktree.open"
+    },
+    {
+      "usage": "herdr worktree remove [OPTIONS]",
+      "method": "worktree.remove"
+    }
+  ]
+}

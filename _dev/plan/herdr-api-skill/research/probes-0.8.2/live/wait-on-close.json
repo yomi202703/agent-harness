@@ -1,0 +1,28 @@
+{
+  "victim": "p082-gsplit",
+  "tab": "w8T:tE",
+  "close": {
+    "exit": 0,
+    "dt_s": 0.4518,
+    "error": null,
+    "stdout_head": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n"
+  },
+  "close_dt_s": 19.71,
+  "wait": {
+    "args": [
+      "agent",
+      "wait",
+      "p082-gsplit",
+      "--until",
+      "working",
+      "--timeout",
+      "20000"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "{\"error\":{\"code\":\"agent_not_running\",\"message\":\"agent is no longer running in the target pane\"},\"id\":\"cli:agent:wait\"}\n",
+    "dt_s": 20.1121
+  },
+  "wait_error": "agent_not_running",
+  "wait_elapsed_s": 20.1117
+}

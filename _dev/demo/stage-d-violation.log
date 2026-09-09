@@ -1,0 +1,38 @@
+=== stage D: obs-budget, one deliberate violation per refusal path ===
+real hook, real PreToolUse payloads on stdin. 2026-08-05T11:03:42Z
+ceiling 300000 tokens = CLAUDE_AUTOCOMPACT_PCT_OVERRIDE 30 per cent of the 1M window
+over-ceiling transcript: 40000 + 80000 + 200000 = 320000
+under-ceiling transcript: 20000 + 20000 + 80000 = 120000
+
+--- (a) VIOLATION: unbounded `cat` over the ceiling ---
+payload: {"tool_name":"Bash","tool_input":{"command":"cat harness/hooks/cut_watch.py"},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/transcript.jsonl"}
+stderr: obs-budget: context is at 320,000 tokens, past the 300,000 ceiling where compaction starts, so an unbounded observation here is what triggers the compaction. This command bounds nothing. Add an output bound and re-run: pipe to `head -50` or `tail -50` for a slice, `| wc -l` if the count is what you need, `grep -c` for a match count, or redirect to a file and read a bounded slice of that.
+exit=2
+
+--- (b) same command bounded with head -50, over the ceiling ---
+payload: {"tool_name":"Bash","tool_input":{"command":"cat harness/hooks/cut_watch.py | head -50"},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/transcript.jsonl"}
+exit=0
+
+--- (c) VIOLATION: Read with no limit, over the ceiling ---
+payload: {"tool_name":"Read","tool_input":{"file_path":"~/harness/agent-harness/docs/STATUS.md"},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/transcript.jsonl"}
+stderr: obs-budget: context is at 320,000 tokens, past the 300,000 ceiling where compaction starts, so an unbounded observation here is what triggers the compaction. This Read carries no `limit`. Add `limit` (with `offset` if the part you want is further down) and re-run. If the whole file is genuinely needed, read it in bounded slices.
+exit=2
+
+--- (d) same Read with limit=80, over the ceiling ---
+payload: {"tool_name":"Read","tool_input":{"file_path":"~/harness/agent-harness/docs/STATUS.md","limit":80},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/transcript.jsonl"}
+exit=0
+
+--- (e) the same unbounded cat, under the ceiling ---
+payload: {"tool_name":"Bash","tool_input":{"command":"cat harness/hooks/cut_watch.py"},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/small.jsonl"}
+exit=0
+
+--- (f) out of scope: Grep, over the ceiling ---
+payload: {"tool_name":"Grep","tool_input":{"pattern":"def "},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/transcript.jsonl"}
+exit=0
+
+--- (g) fail-open: unreadable transcript, unbounded cat ---
+payload: {"tool_name":"Bash","tool_input":{"command":"cat harness/hooks/cut_watch.py"},"transcript_path":"/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.fESueXysW9/does-not-exist.jsonl"}
+exit=0
+
+expected: a=2 b=0 c=2 d=0 e=0 f=0 g=0
+

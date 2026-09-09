@@ -1,0 +1,88 @@
+[
+  {
+    "name": "p082-g1",
+    "pane_id": "w8T:pC",
+    "tab_id": "w8T:tB",
+    "create_dt_s": 0.0125,
+    "start_dt_s": 4.3908,
+    "since_create_s": 4.4033,
+    "start_exit": 0,
+    "error_code": null,
+    "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"interactive_ready\":true,\"name\":\"p082-g1\",\"pane_id\":\"w8T:pC\",\"revision\":1,\"state_change_seq\":35,\"tab_id\":\"w8T:tB\",\"terminal_id\":\"term_65b0745522b61b\",\"terminal_title\":\"grok\",\"terminal_title_stripped\":\"grok\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\",\"--deny\",\"Bash(herdr integration *)\"],\"type\":\"agent_started\"}}\n",
+    "stderr_head": "",
+    "process_info": {
+      "args": [
+        "pane",
+        "process-info",
+        "--pane",
+        "w8T:pC"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":84184,\"foreground_processes\":[{\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\",\"--deny\",\"Bash(herdr integration *)\"],\"argv0\":\"grok\",\"cmdline\":\"grok -m grok-4.6 --effort high --always-approve --disallowed-tools Agent --deny Bash(herdr server *) --deny Bash(herdr update*) --deny Bash(herdr session stop*) --deny Bash(herdr workspace close*) --deny Bash(herdr workspace create*) --deny Bash(herdr pane zoom*) --deny Bash(herdr pane close*) --deny Bash(herdr tab close*) --deny Bash(herdr integration *)\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"name\":\"grok-1.0.24-mac\",\"pid\":84184}],\"pane_id\":\"w8T:pC\",\"shell_pid\":84043},\"type\":\"pane_process_info\"}}\n",
+      "stderr": "",
+      "dt_s": 0.0118
+    },
+    "status_after": "idle",
+    "interactive_ready": true
+  },
+  {
+    "name": "p082-g2",
+    "pane_id": "w8T:pD",
+    "tab_id": "w8T:tC",
+    "create_dt_s": 0.0193,
+    "start_dt_s": 0.1156,
+    "since_create_s": 0.1349,
+    "start_exit": 1,
+    "error_code": "agent_pane_busy",
+    "stdout_head": "",
+    "stderr_head": "{\"error\":{\"code\":\"agent_pane_busy\",\"message\":\"agent target pane w8T:pD is not an available shell\"},\"id\":\"cli:agent:start\"}\n",
+    "process_info": {
+      "args": [
+        "pane",
+        "process-info",
+        "--pane",
+        "w8T:pD"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":84472,\"foreground_processes\":[{\"argv\":[\"-zsh\"],\"argv0\":\"zsh\",\"cmdline\":\"-zsh\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"name\":\"zsh\",\"pid\":84472}],\"pane_id\":\"w8T:pD\",\"shell_pid\":84472},\"type\":\"pane_process_info\"}}\n",
+      "stderr": "",
+      "dt_s": 0.0072
+    },
+    "status_after": null,
+    "interactive_ready": null,
+    "retry": {
+      "start_dt_s": 3.5676,
+      "since_create_s": 3.9648,
+      "exit": 0,
+      "error_code": null,
+      "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"interactive_ready\":true,\"name\":\"p082-g2\",\"pane_id\":\"w8T:pD\",\"revision\":1,\"state_change_seq\":36,\"tab_id\":\"w8T:tC\",\"terminal_id\":\"term_65b074595bdd6c\",\"terminal_title\":\"grok\",\"terminal_title_stripped\":\"grok\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)\",\"-",
+      "stderr_head": ""
+    }
+  },
+  {
+    "name": "p082-g3",
+    "pane_id": "w8T:pE",
+    "tab_id": "w8T:tD",
+    "create_dt_s": 0.014,
+    "start_dt_s": 3.8764,
+    "since_create_s": 3.8904,
+    "start_exit": 0,
+    "error_code": null,
+    "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"interactive_ready\":true,\"name\":\"p082-g3\",\"pane_id\":\"w8T:pE\",\"revision\":1,\"state_change_seq\":37,\"tab_id\":\"w8T:tD\",\"terminal_id\":\"term_65b0745d23411d\",\"terminal_title\":\"grok\",\"terminal_title_stripped\":\"grok\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\",\"--deny\",\"Bash(herdr integration *)\"],\"type\":\"agent_started\"}}\n",
+    "stderr_head": "",
+    "process_info": {
+      "args": [
+        "pane",
+        "process-info",
+        "--pane",
+        "w8T:pE"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":84705,\"foreground_processes\":[{\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\",\"--deny\",\"Bash(herdr integration *)\"],\"argv0\":\"grok\",\"cmdline\":\"grok -m grok-4.6 --effort high --always-approve --disallowed-tools Agent --deny Bash(herdr server *) --deny Bash(herdr update*) --deny Bash(herdr session stop*) --deny Bash(herdr workspace close*) --deny Bash(herdr workspace create*) --deny Bash(herdr pane zoom*) --deny Bash(herdr pane close*) --deny Bash(herdr tab close*) --deny Bash(herdr integration *)\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"name\":\"grok-1.0.24-mac\",\"pid\":84705}],\"pane_id\":\"w8T:pE\",\"shell_pid\":84641},\"type\":\"pane_process_info\"}}\n",
+      "stderr": "",
+      "dt_s": 0.0105
+    },
+    "status_after": "idle",
+    "interactive_ready": true
+  }
+]

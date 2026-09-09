@@ -1,0 +1,12 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:wait_report",
+  "result": {
+   "report": "~/harness/agent-harness/_dev/plan/herdr-api-skill/smoke-0.9.0/run-2/report.md",
+   "bytes": 20,
+   "waited_ms": 21645
+  }
+ },
+ "elapsed_s": 21.717
+}

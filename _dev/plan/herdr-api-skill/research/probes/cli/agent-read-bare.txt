@@ -1,0 +1,6 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr agent read <target> [--source visible|recent|recent-unwrapped] [--lines N] [--format text|ansi] [--ansi]
+

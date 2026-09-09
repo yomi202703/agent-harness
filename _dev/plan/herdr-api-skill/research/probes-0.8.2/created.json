@@ -1,0 +1,46 @@
+{
+  "tabs": [
+    "w8T:tB",
+    "w8T:tC",
+    "w8T:tD",
+    "w8T:tF"
+  ],
+  "panes": [
+    "w8T:pC",
+    "w8T:pD",
+    "w8T:pE",
+    "w8T:pF",
+    "w8T:pG",
+    "w8T:pH"
+  ],
+  "agents": [
+    {
+      "name": "p082-g1",
+      "pane_id": "w8T:pC",
+      "tab_id": "w8T:tB"
+    },
+    {
+      "name": "p082-g2",
+      "pane_id": "w8T:pD",
+      "tab_id": "w8T:tC"
+    },
+    {
+      "name": "p082-g3",
+      "pane_id": "w8T:pE",
+      "tab_id": "w8T:tD"
+    },
+    {
+      "name": "p082-gsplit",
+      "pane_id": "w8T:pG",
+      "tab_id": "w8T:tE"
+    },
+    {
+      "name": "p082-claude1",
+      "pane_id": "w8T:pH",
+      "tab_id": "w8T:tF"
+    }
+  ],
+  "started": "2026-09-09T06:50:46.142249+00:00",
+  "herdr": "0.8.2",
+  "protocol": 20
+}

@@ -1,0 +1,22 @@
+{
+  "label": "noreplay-after-change",
+  "duration_s": 4.005,
+  "subscriptions": [
+    {
+      "type": "pane.agent_status_changed",
+      "pane_id": "w8T:pR"
+    }
+  ],
+  "n": 1,
+  "events": [
+    {
+      "t_s": 0.0,
+      "msg": {
+        "id": "sub:noreplay-after-change:1788939524923",
+        "result": {
+          "type": "subscription_started"
+        }
+      }
+    }
+  ]
+}

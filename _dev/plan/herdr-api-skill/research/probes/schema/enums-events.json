@@ -1,0 +1,463 @@
+{
+  "EventKind": {
+    "enum": [
+      "workspace_created",
+      "workspace_updated",
+      "workspace_metadata_updated",
+      "workspace_closed",
+      "workspace_renamed",
+      "workspace_moved",
+      "workspace_focused",
+      "worktree_created",
+      "worktree_opened",
+      "worktree_removed",
+      "tab_created",
+      "tab_closed",
+      "tab_renamed",
+      "tab_moved",
+      "tab_focused",
+      "pane_created",
+      "pane_closed",
+      "pane_updated",
+      "pane_focused",
+      "pane_moved",
+      "pane_output_changed",
+      "pane_exited",
+      "pane_agent_detected",
+      "pane_agent_status_changed",
+      "layout_updated"
+    ],
+    "type": "string"
+  },
+  "SubscriptionEventKind": {
+    "enum": [
+      "pane.output_matched",
+      "pane.agent_status_changed",
+      "pane.scroll_changed"
+    ],
+    "type": "string"
+  },
+  "AgentStatus": {
+    "enum": [
+      "idle",
+      "working",
+      "blocked",
+      "done",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "PaneAgentState": {
+    "enum": [
+      "idle",
+      "working",
+      "blocked",
+      "unknown"
+    ],
+    "type": "string"
+  },
+  "ReadSource": {
+    "enum": [
+      "visible",
+      "recent",
+      "recent_unwrapped",
+      "detection"
+    ],
+    "type": "string"
+  },
+  "EventData_keys": [
+    "oneOf"
+  ],
+  "EventData_oneOf": [
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace"
+      ],
+      "props": [
+        "type",
+        "workspace"
+      ],
+      "event_const": null,
+      "type_const": "workspace_created"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace"
+      ],
+      "props": [
+        "type",
+        "workspace"
+      ],
+      "event_const": null,
+      "type_const": "workspace_updated"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace"
+      ],
+      "props": [
+        "type",
+        "workspace"
+      ],
+      "event_const": null,
+      "type_const": "workspace_metadata_updated"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace_id"
+      ],
+      "props": [
+        "type",
+        "workspace",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "workspace_closed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace_id",
+        "label"
+      ],
+      "props": [
+        "label",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "workspace_renamed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace_id",
+        "insert_index",
+        "workspaces"
+      ],
+      "props": [
+        "insert_index",
+        "type",
+        "workspace_id",
+        "workspaces"
+      ],
+      "event_const": null,
+      "type_const": "workspace_moved"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace_id"
+      ],
+      "props": [
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "workspace_focused"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace",
+        "worktree"
+      ],
+      "props": [
+        "type",
+        "workspace",
+        "worktree"
+      ],
+      "event_const": null,
+      "type_const": "worktree_created"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace",
+        "worktree",
+        "already_open"
+      ],
+      "props": [
+        "already_open",
+        "type",
+        "workspace",
+        "worktree"
+      ],
+      "event_const": null,
+      "type_const": "worktree_opened"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "workspace_id",
+        "worktree",
+        "forced"
+      ],
+      "props": [
+        "forced",
+        "type",
+        "workspace",
+        "workspace_id",
+        "worktree"
+      ],
+      "event_const": null,
+      "type_const": "worktree_removed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "tab"
+      ],
+      "props": [
+        "tab",
+        "type"
+      ],
+      "event_const": null,
+      "type_const": "tab_created"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "tab_id",
+        "workspace_id"
+      ],
+      "props": [
+        "tab_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "tab_closed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "tab_id",
+        "workspace_id",
+        "label"
+      ],
+      "props": [
+        "label",
+        "tab_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "tab_renamed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "tab_id",
+        "workspace_id",
+        "insert_index",
+        "tabs"
+      ],
+      "props": [
+        "insert_index",
+        "tab_id",
+        "tabs",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "tab_moved"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "tab_id",
+        "workspace_id"
+      ],
+      "props": [
+        "tab_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "tab_focused"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane"
+      ],
+      "props": [
+        "pane",
+        "type"
+      ],
+      "event_const": null,
+      "type_const": "pane_created"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id"
+      ],
+      "props": [
+        "pane_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_closed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane"
+      ],
+      "props": [
+        "pane",
+        "type"
+      ],
+      "event_const": null,
+      "type_const": "pane_updated"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id"
+      ],
+      "props": [
+        "pane_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_focused"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "previous_pane_id",
+        "previous_workspace_id",
+        "previous_tab_id",
+        "pane"
+      ],
+      "props": [
+        "closed_tab_id",
+        "closed_workspace_id",
+        "created_tab",
+        "created_workspace",
+        "pane",
+        "previous_pane_id",
+        "previous_tab_id",
+        "previous_workspace_id",
+        "type"
+      ],
+      "event_const": null,
+      "type_const": "pane_moved"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id",
+        "revision"
+      ],
+      "props": [
+        "pane_id",
+        "revision",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_output_changed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id"
+      ],
+      "props": [
+        "pane_id",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_exited"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id"
+      ],
+      "props": [
+        "agent",
+        "final_status",
+        "pane_id",
+        "released",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_agent_detected"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "pane_id",
+        "workspace_id",
+        "agent_status"
+      ],
+      "props": [
+        "agent",
+        "agent_status",
+        "display_agent",
+        "pane_id",
+        "state_labels",
+        "title",
+        "type",
+        "workspace_id"
+      ],
+      "event_const": null,
+      "type_const": "pane_agent_status_changed"
+    },
+    {
+      "title": null,
+      "required": [
+        "type",
+        "layout"
+      ],
+      "props": [
+        "layout",
+        "type"
+      ],
+      "event_const": null,
+      "type_const": "layout_updated"
+    }
+  ]
+}

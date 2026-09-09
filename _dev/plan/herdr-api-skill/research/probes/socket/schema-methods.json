@@ -1,0 +1,896 @@
+{
+  "protocol": 17,
+  "n": 89,
+  "methods": [
+    {
+      "i": 0,
+      "method": "ping",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 1,
+      "method": "server.stop",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 2,
+      "method": "server.live_handoff",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 3,
+      "method": "server.reload_config",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 4,
+      "method": "server.agent_manifests",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 5,
+      "method": "server.reload_agent_manifests",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 6,
+      "method": "notification.show",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 7,
+      "method": "client.window_title.set",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 8,
+      "method": "client.window_title.clear",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 9,
+      "method": "session.snapshot",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 10,
+      "method": "workspace.create",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 11,
+      "method": "workspace.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 12,
+      "method": "workspace.get",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 13,
+      "method": "workspace.focus",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 14,
+      "method": "workspace.rename",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 15,
+      "method": "workspace.move",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 16,
+      "method": "workspace.report_metadata",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 17,
+      "method": "workspace.close",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 18,
+      "method": "worktree.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 19,
+      "method": "worktree.create",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 20,
+      "method": "worktree.open",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 21,
+      "method": "worktree.remove",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 22,
+      "method": "tab.create",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 23,
+      "method": "tab.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 24,
+      "method": "tab.get",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 25,
+      "method": "tab.focus",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 26,
+      "method": "tab.rename",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 27,
+      "method": "tab.move",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 28,
+      "method": "tab.close",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 29,
+      "method": "agent.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 30,
+      "method": "agent.get",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 31,
+      "method": "agent.read",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 32,
+      "method": "agent.explain",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 33,
+      "method": "agent.send_keys",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 34,
+      "method": "agent.rename",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 35,
+      "method": "agent.view.set",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 36,
+      "method": "agent.view.clear",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 37,
+      "method": "agent.focus",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 38,
+      "method": "agent.start",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 39,
+      "method": "agent.prompt",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 40,
+      "method": "agent.wait",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 41,
+      "method": "pane.split",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 42,
+      "method": "pane.swap",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 43,
+      "method": "pane.move",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 44,
+      "method": "pane.zoom",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 45,
+      "method": "pane.layout",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 46,
+      "method": "pane.process_info",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 47,
+      "method": "layout.export",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 48,
+      "method": "layout.apply",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 49,
+      "method": "layout.set_split_ratio",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 50,
+      "method": "pane.neighbor",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 51,
+      "method": "pane.edges",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 52,
+      "method": "pane.focus_direction",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 53,
+      "method": "pane.resize",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 54,
+      "method": "pane.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 55,
+      "method": "pane.current",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 56,
+      "method": "pane.get",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 57,
+      "method": "pane.focus",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 58,
+      "method": "pane.rename",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 59,
+      "method": "pane.send_text",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 60,
+      "method": "pane.send_keys",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 61,
+      "method": "pane.send_input",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 62,
+      "method": "pane.read",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 63,
+      "method": "pane.graphics.set",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 64,
+      "method": "pane.graphics.clear",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 65,
+      "method": "pane.graphics.info",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 66,
+      "method": "pane.report_agent",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 67,
+      "method": "pane.report_agent_session",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 68,
+      "method": "pane.report_metadata",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 69,
+      "method": "pane.clear_agent_authority",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 70,
+      "method": "pane.release_agent",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 71,
+      "method": "pane.close",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 72,
+      "method": "popup.close",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 73,
+      "method": "events.subscribe",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 74,
+      "method": "events.wait",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 75,
+      "method": "pane.wait_for_output",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 76,
+      "method": "integration.install",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 77,
+      "method": "integration.uninstall",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 78,
+      "method": "plugin.link",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 79,
+      "method": "plugin.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 80,
+      "method": "plugin.unlink",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 81,
+      "method": "plugin.enable",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 82,
+      "method": "plugin.disable",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 83,
+      "method": "plugin.action.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 84,
+      "method": "plugin.action.invoke",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 85,
+      "method": "plugin.log.list",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 86,
+      "method": "plugin.pane.open",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 87,
+      "method": "plugin.pane.focus",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    },
+    {
+      "i": 88,
+      "method": "plugin.pane.close",
+      "title": null,
+      "required": [
+        "method",
+        "params"
+      ],
+      "param_keys": []
+    }
+  ]
+}

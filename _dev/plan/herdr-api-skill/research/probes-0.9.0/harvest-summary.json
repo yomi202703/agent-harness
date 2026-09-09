@@ -1,0 +1,204 @@
+{
+  "when": "2026-09-09T07:23:05.282271+00:00",
+  "herdr": "0.9.0",
+  "protocol_expected": 22,
+  "orch_pane": "w8T:pK",
+  "version": "herdr 0.9.0",
+  "status_json": {
+    "client": {
+      "version": "0.9.0",
+      "channel": "stable",
+      "protocol": 22,
+      "endpoint_protocol_generation": 1,
+      "endpoint_capabilities": [
+        "surface_interest",
+        "presentation_effects_fence",
+        "health_check"
+      ],
+      "binary": "/opt/homebrew/bin/herdr",
+      "session": null
+    },
+    "server": {
+      "status": "running",
+      "running": true,
+      "version": "0.9.0",
+      "protocol": 22,
+      "capabilities": {
+        "live_handoff": true,
+        "detached_server_daemon": true,
+        "endpoint_protocol_generation": 1,
+        "surface_interest": true,
+        "health_check": true
+      },
+      "compatible": true,
+      "endpoint_compatible": true,
+      "socket": "~/.config/herdr/herdr.sock",
+      "session": null,
+      "restart_needed": false,
+      "server_binary_stale": false
+    },
+    "update": {
+      "restart_needed": false,
+      "server_binary_stale": false
+    }
+  },
+  "grok_version": "grok 1.0.24 (68e414c661e3)",
+  "claude_version": "2.1.266 (Claude Code)",
+  "grok_help_has_json_schema": true,
+  "grok_help_has_no_subagents": true,
+  "grok_help_has_permission_mode": true,
+  "skill_bytes": 12600,
+  "skill_exit": 0,
+  "root_has_no_session": false,
+  "root_commands": [],
+  "extra_root_commands": [],
+  "groups": {
+    "agent": [
+      "list",
+      "get",
+      "read",
+      "send-keys",
+      "prompt",
+      "rename",
+      "focus",
+      "wait",
+      "attach",
+      "start",
+      "explain"
+    ],
+    "pane": [
+      "list",
+      "current",
+      "get",
+      "layout",
+      "process-info",
+      "neighbor",
+      "edges",
+      "focus",
+      "resize",
+      "zoom",
+      "read",
+      "rename",
+      "input",
+      "split",
+      "swap",
+      "move",
+      "close",
+      "send-text",
+      "send-keys",
+      "wait-output",
+      "run",
+      "report-agent",
+      "report-agent-session",
+      "release-agent",
+      "report-metadata"
+    ],
+    "tab": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "close"
+    ],
+    "workspace": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "report-metadata",
+      "close"
+    ],
+    "worktree": [
+      "list",
+      "create",
+      "open",
+      "remove"
+    ],
+    "session": [
+      "list",
+      "attach",
+      "stop",
+      "delete"
+    ],
+    "integration": [
+      "install",
+      "uninstall",
+      "status"
+    ],
+    "config": [
+      "check",
+      "reset-keys"
+    ],
+    "channel": [
+      "show",
+      "set"
+    ],
+    "notification": [
+      "show"
+    ],
+    "server": [
+      "stop",
+      "reload-config",
+      "agent-manifests",
+      "update-agent-manifests",
+      "reload-agent-manifests"
+    ],
+    "api": [
+      "snapshot",
+      "schema"
+    ],
+    "plugin": [
+      "install",
+      "uninstall",
+      "link",
+      "unlink",
+      "enable",
+      "disable",
+      "list",
+      "config-dir",
+      "action",
+      "log",
+      "pane"
+    ],
+    "terminal": [
+      "attach",
+      "session",
+      "title"
+    ],
+    "status": [
+      "server",
+      "client"
+    ],
+    "completion": [],
+    "machine": [
+      "list",
+      "add",
+      "rename",
+      "remove",
+      "enable",
+      "disable"
+    ]
+  },
+  "leaf_count": 104,
+  "schema_n": 102,
+  "server_n": 103,
+  "added_20_to_22": [
+    "client_shell.surface.set",
+    "command.invoke",
+    "integration.list",
+    "pane.copy_motion",
+    "pane.copy_search",
+    "pane.edit_scrollback",
+    "pane.link.activate",
+    "pane.scroll",
+    "pane.selection.read",
+    "product_announcement.dismiss",
+    "release_notes.dismiss"
+  ],
+  "removed_20_to_22": [],
+  "live_not_in_schema": [
+    "pane.graphics.stream"
+  ]
+}

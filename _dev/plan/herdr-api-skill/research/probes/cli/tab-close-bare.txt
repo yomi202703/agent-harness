@@ -1,0 +1,6 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr tab close <tab_id>
+

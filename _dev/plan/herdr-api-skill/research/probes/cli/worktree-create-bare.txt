@@ -1,0 +1,6 @@
+exit=1
+STDOUT:
+
+STDERR:
+{"error":{"code":"not_git_worktree","message":"Herdr worktree actions require a workspace inside a Git work tree"},"id":"cli:worktree:create"}
+

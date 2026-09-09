@@ -1,0 +1,2488 @@
+{
+  "nofocus_prompt": {
+    "exit": 0,
+    "dt_s": 0.3108,
+    "error_code": null,
+    "stdout_head": "{\"id\":\"cli:agent:prompt\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0\",\"interactive_ready\":true,\"name\":\"p090-g1\",\"pane_id\":\"w8T:pM\",\"revision\":1,\"state_change_seq\":62,\"tab_id\":\"w8T:tJ\",\"terminal_id\":\"term_65b07dee70f0cc\",\"terminal_title\":\"grok\",\"terminal_title_stripped\":\"grok\",\"workspace_id\":\"w8T\"},\"type\":\"agent_prompted\"}}\n",
+    "wait_working": {
+      "exit": 0,
+      "dt_s": 0.3186,
+      "error": null
+    },
+    "to_working_s": 0.6295
+  },
+  "nofocus_samples": [
+    {
+      "t_s": 0.02,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 0.541,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 1.063,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 1.599,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 2.128,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 2.647,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 3.171,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 3.696,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 4.223,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 4.745,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 5.272,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 5.797,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 6.323,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 6.842,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 7.369,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 7.888,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 8.416,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 8.938,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 9.463,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 9.986,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 10.509,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 11.035,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 11.557,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 12.081,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 12.6,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 13.124,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 13.645,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 14.171,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 14.694,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 15.221,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 15.742,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 16.267,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 16.792,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 17.316,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 17.844,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 18.369,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 18.891,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 19.418,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 19.943,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 20.47,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 20.992,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 21.518,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 22.041,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 22.565,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 23.089,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 23.615,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 24.139,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 24.664,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 25.191,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 25.715,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 26.241,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 26.767,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 27.291,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 27.809,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 28.33,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 28.854,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 29.375,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 29.898,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 30.422,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 30.95,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 31.475,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 32.006,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 32.534,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 33.061,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 33.58,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 34.104,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 34.629,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 35.162,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 35.685,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 36.215,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 36.74,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 37.273,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 37.817,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 38.341,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 38.864,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 39.387,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 39.91,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 40.44,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 40.963,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 41.489,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 42.012,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 42.541,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 43.066,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 43.595,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 44.123,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 44.648,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 45.167,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 45.697,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 46.219,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 46.743,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 47.266,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 47.789,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 48.316,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 48.835,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 49.358,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 49.882,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 50.4,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 50.92,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 51.449,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 51.971,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 52.5,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 53.036,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 53.557,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 54.081,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 54.606,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 55.129,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 55.65,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 56.17,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 56.692,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 57.217,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 57.739,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 58.26,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 58.786,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 59.309,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 59.831,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    }
+  ],
+  "nofocus_file": true,
+  "nofocus_status_end": "done",
+  "nofocus_focused_end": false,
+  "nofocus_explain_end": {
+    "args": [
+      "agent",
+      "explain",
+      "p090-g1",
+      "--json"
+    ],
+    "exit": 0,
+    "stdout": "{\"agent\":\"grok\",\"cached_remote_version\":\"2026.07.16.1\",\"evaluated_rules\":[{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"Action Required\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":43,\"region_preview\":\"Write herdr 0.9.0 nofocus probe file - grok\"},\"id\":\"osc_title_blocked\",\"matched\":false,\"priority\":1300,\"region\":\"osc_title\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"^\\\\s*\u2503\\\\s+[0-9a-z]+\\\\s+\\\\([\u25cf\u25cb]\\\\)\\\\s\"],\"not_count\":0,\"regex\":[],\"region_bytes\":2261,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"option_dialog_blocked\",\"matched\":false,\"priority\":1200,\"region\":\"whole_recent\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\":select\",\"ctrl+o:yolo\",\"ctrl+c:cancel\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"permission_hints_blocked\",\"matched\":false,\"priority\":1190,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"tab:scrollback\",\"shift+x:dismiss\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"question_dialog_hints_blocked\",\"matched\":false,\"priority\":1185,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":2,\"contains\":[\"yes, proceed\",\"no, reject\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":2261,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"permission_scope_selector\",\"matched\":false,\"priority\":1180,\"region\":\"whole_recent\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"[\u22c5:\u2e2c\u2059.\u00b7]\\\\s+[1-9][0-9]*\\\\s+\u2502\"],\"not_count\":0,\"regex\":[],\"region_bytes\":135,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\"},\"id\":\"background_work_chip_working\",\"matched\":false,\"priority\":1170,\"region\":\"top_non_empty_lines(1)\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"^4;1;-1$\"],\"region_bytes\":61,\"region_preview\":\"Turn complete in 39s. \u00b7 Write herdr 0.9.0 nofocus probe file\"},\"id\":\"osc_progress_working\",\"matched\":false,\"priority\":1150,\"region\":\"osc_progress\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":1,\"regex\":[\"(?:^| - )grok$\"],\"region_bytes\":43,\"region_preview\":\"Write herdr 0.9.0 nofocus probe file - grok\"},\"id\":\"osc_title_idle\",\"matched\":true,\"priority\":1100,\"region\":\"osc_title\",\"state\":\"idle\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"\\\\S\"],\"region_bytes\":43,\"region_preview\":\"Write herdr 0.9.0 nofocus probe file - grok\"},\"id\":\"osc_title_working\",\"matched\":true,\"priority\":1000,\"region\":\"osc_title\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"^4;0;0$\"],\"region_bytes\":61,\"region_preview\":\"Turn complete in 39s. \u00b7 Write herdr 0.9.0 nofocus probe file\"},\"id\":\"osc_progress_idle\",\"matched\":false,\"priority\":950,\"region\":\"osc_progress\",\"state\":\"idle\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"^\\\\s*[\\\\x{2801}-\\\\x{28FF}]\\\\s.*\\\\[stop\\\\]\\\\s*$\"],\"not_count\":0,\"regex\":[],\"region_bytes\":2261,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"spinner_status_working\",\"matched\":false,\"priority\":200,\"region\":\"whole_recent\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"esc:cancel\",\"ctrl+.:shortcuts\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"esc_cancel_hints_working\",\"matched\":false,\"priority\":190,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":2,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":2261,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"waiting_tool_working\",\"matched\":false,\"priority\":120,\"region\":\"whole_recent\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"ctrl+.:shortcuts\"],\"line_regex\":[],\"not_count\":2,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"prompt_hints_idle\",\"matched\":true,\"priority\":100,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"idle\"}],\"fallback_reason\":null,\"local_override_shadowing_remote\":false,\"manifest_source\":\"bundled\",\"manifest_version\":\"2026.07.16.2\",\"matched_rule\":{\"id\":\"osc_title_idle\",\"priority\":1100,\"region\":\"osc_title\",\"state\":\"idle\"},\"remote_update_error\":null,\"remote_update_status\":\"current\",\"screen_detection_skipped\":false,\"skip_state_update\":false,\"skipped_update_reason\":null,\"state\":\"idle\",\"visible_blocker\":false,\"visible_idle\":true,\"visible_working\":false,\"warning\":\"ignored remote manifest ~/.local/state/herdr/agent-detection/remote/grok.toml because cached version 2026.07.16.1 is older than bundled 2026.07.16.2\"}\n",
+    "stderr": "",
+    "dt_s": 0.0118
+  },
+  "nofocus_scroll": {
+    "args": [
+      "pane",
+      "get",
+      "w8T:pM"
+    ],
+    "exit": 0,
+    "stdout": "{\"id\":\"cli:pane:get\",\"result\":{\"pane\":{\"agent\":\"grok\",\"agent_status\":\"done\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0\",\"pane_id\":\"w8T:pM\",\"revision\":11,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":49},\"tab_id\":\"w8T:tJ\",\"terminal_id\":\"term_65b07dee70f0cc\",\"terminal_title\":\"Write herdr 0.9.0 nofocus probe file - grok\",\"terminal_title_stripped\":\"Write herdr 0.9.0 nofocus probe file - grok\",\"workspace_id\":\"w8T\"},\"type\":\"pane_info\"}}\n",
+    "stderr": "",
+    "dt_s": 0.0097
+  },
+  "nofocus_status_before_read": "done",
+  "read_recent_400_idle": {
+    "exit": 0,
+    "error_code": null,
+    "dt_s": 0.31,
+    "stdout_len": 1792,
+    "stderr_head": "",
+    "truncated_cli": null,
+    "marker_count": 40,
+    "markers_found": [
+      "MARK090_01",
+      "MARK090_02",
+      "MARK090_03",
+      "MARK090_04",
+      "MARK090_05",
+      "MARK090_06",
+      "MARK090_07",
+      "MARK090_08",
+      "MARK090_09",
+      "MARK090_10",
+      "MARK090_11",
+      "MARK090_12",
+      "MARK090_13",
+      "MARK090_14",
+      "MARK090_15",
+      "MARK090_16",
+      "MARK090_17",
+      "MARK090_18",
+      "MARK090_19",
+      "MARK090_20",
+      "MARK090_21",
+      "MARK090_22",
+      "MARK090_23",
+      "MARK090_24",
+      "MARK090_25",
+      "MARK090_26",
+      "MARK090_27",
+      "MARK090_28",
+      "MARK090_29",
+      "MARK090_30",
+      "MARK090_31",
+      "MARK090_32",
+      "MARK090_33",
+      "MARK090_34",
+      "MARK090_35",
+      "MARK090_36",
+      "MARK090_37",
+      "MARK090_38",
+      "MARK090_39",
+      "MARK090_40"
+    ],
+    "text_head": "\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\n\n\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close/create, pane zoom/\n       close, tab close, machine add/remove/connect, or integration install. Write the file ~/harness/agent-harness/\n       _dev/plan/herdr-api-skill/research/probes-0.9.0/live/turn-nofocus.md atomically: full bytes to ~/harness/ \u2026\n\n\n     \u25c6 Thought for 25.7s\n\n     Writing the probe file atomically with the env vars and 40 marker lines, then printing those markers in the reply.\n\n     \u25c6 Run Atomically write turn-nofocus.md probe file\n     \u25c6 Thought for 0.3s\n\n     MARK090_01 MARK090_02 MARK090_03 MARK090_04 MARK090_05 MARK090_06 MARK090_07 MARK090_08 MARK090_09 MARK090_10 MARK090_11\n     MARK090_12 MARK090_13 MARK090_14 MARK090_15 MARK090_16 MARK090_17 MARK090_18 MARK090_19 MARK090_20 MARK090_21 MARK090_22\n     MARK090_23 MARK090_24 MARK090_25 MARK090_26 MARK090_27 MARK090_28 MARK090_29 MARK090_30 MARK090_31 MARK090_32 MARK090_33\n     MARK090_34 MARK090_35 MARK090_36 MARK090_37 MARK090_38 MARK090_39 MARK090_40\n\n     Worked for 39s                                                                                              stop  [hooks: 1]\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n  \u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\n  \u2502 \u276f      "
+  },
+  "socket_read": {
+    "method": "agent.read",
+    "params": {
+      "target": "p090-g1",
+      "source": "recent",
+      "lines": 400
+    },
+    "dt_s": 0.295,
+    "response": {
+      "id": "agent.read:1788939302538",
+      "result": {
+        "type": "pane_read",
+        "read": {
+          "pane_id": "w8T:pM",
+          "workspace_id": "w8T",
+          "tab_id": "w8T:tJ",
+          "source": "recent",
+          "format": "text",
+          "text": "\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\n\n\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close/create, pane zoom/\n       close, tab close, machine add/remove/connect, or integration install. Write the file ~/harness/agent-harness/\n       _dev/plan/herdr-api-skill/research/probes-0.9.0/live/turn-nofocus.md atomically: full bytes to ~/harness/ \u2026\n\n\n     \u25c6 Thought for 25.7s\n\n     Writing the probe file atomically with the env vars and 40 marker lines, then printing those markers in the reply.\n\n     \u25c6 Run Atomically write turn-nofocus.md probe file\n     \u25c6 Thought for 0.3s\n\n     MARK090_01 MARK090_02 MARK090_03 MARK090_04 MARK090_05 MARK090_06 MARK090_07 MARK090_08 MARK090_09 MARK090_10 MARK090_11\n     MARK090_12 MARK090_13 MARK090_14 MARK090_15 MARK090_16 MARK090_17 MARK090_18 MARK090_19 MARK090_20 MARK090_21 MARK090_22\n     MARK090_23 MARK090_24 MARK090_25 MARK090_26 MARK090_27 MARK090_28 MARK090_29 MARK090_30 MARK090_31 MARK090_32 MARK090_33\n     MARK090_34 MARK090_35 MARK090_36 MARK090_37 MARK090_38 MARK090_39 MARK090_40\n\n     Worked for 39s                                                                                              stop  [hooks: 1]\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n  \u256d\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u256e\n  \u2502 \u276f                                                                                                                             \u2502\n  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\n\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\n",
+          "revision": 0,
+          "truncated": false
+        }
+      }
+    }
+  },
+  "socket_read_marker_count": 40,
+  "socket_read_truncated": false,
+  "report_marker_count": 40,
+  "report_bytes": 560,
+  "report_herdr_env": [
+    "HERDR_PANE_ID=w8T:pM",
+    "HERDR_TAB_ID=w8T:tJ",
+    "HERDR_WORKSPACE_ID=w8T",
+    "HERDR_BIN_PATH=/opt/homebrew/bin/herdr"
+  ],
+  "read_while_working": {
+    "prompt_exit": 0,
+    "read_exit": 1,
+    "error_code": "agent_not_idle",
+    "stderr_head": "{\"error\":{\"code\":\"agent_not_idle\",\"message\":\"cannot read 400 lines while p090-g1 is working: its alternate-screen history can only be captured by scrolling while idle. Wait and retry, or use --source visible\"},\"id\":\"cli:agent:read\"}\n",
+    "stdout_head": ""
+  },
+  "short_viewport": {
+    "prompt_exit": 0,
+    "status": "done",
+    "read_exit": 0,
+    "error": null,
+    "found": [
+      "SHORT090_A",
+      "SHORT090_B",
+      "SHORT090_C",
+      "SHORT090_D",
+      "SHORT090_E"
+    ],
+    "found_n": 5,
+    "text_head": "\n\n                                                                                                                                    \u2588\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close/create, pane zoom/        \u2588\n       close, tab close, machine add/remove/connect, or integration install. Write the file ~/harness/agent-harness/    \u2588\n       _dev/plan/herdr-api-skill/research/probes-0.9.0/live/turn-nofocus.md atomically: full bytes to ~/harness/ \u2026      \u2588\n                                                                                                                                    \u2588\n     \u25c6 Thought for 25.7s                                                                                                        "
+  },
+  "status_after_cli_reads": {
+    "status": "done",
+    "focused": false
+  },
+  "focus_flip": {
+    "focus_exit": 0,
+    "status_while_focused": "idle",
+    "focused_flag": true,
+    "restore_exit": 0,
+    "status_after_restore": "idle",
+    "focused_after_restore": false
+  },
+  "focus_prompt": {
+    "exit": 0,
+    "dt_s": 0.3096,
+    "error_code": null,
+    "wait_working": {
+      "exit": 0,
+      "dt_s": 0.3225,
+      "error": null
+    },
+    "to_working_s": 0.6322
+  },
+  "focus_samples": [
+    {
+      "t_s": 0.017,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 0.535,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 1.057,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 1.577,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 2.107,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 2.633,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 3.159,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 3.688,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 4.214,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 4.743,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 5.271,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 5.791,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 6.316,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 6.838,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 7.36,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 7.884,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 8.414,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0,
+      "did_focus": true,
+      "focus_rec_exit": 0,
+      "restore_rec_exit": 0
+    },
+    {
+      "t_s": 8.962,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 9.488,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 10.015,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 10.532,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 11.059,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 11.587,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 12.108,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 12.635,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 13.163,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 13.689,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 14.208,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 14.725,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 15.246,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 15.774,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 16.293,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 16.819,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 17.345,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 17.872,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 18.399,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 18.925,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 19.455,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 19.981,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 20.507,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 21.026,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 21.551,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 22.076,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 22.599,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 23.118,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 23.652,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 24.185,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 24.708,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 25.233,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 25.758,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 26.285,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 26.812,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 27.339,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 27.865,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 28.396,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 28.921,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 29.442,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 29.967,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 30.495,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 31.02,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 31.544,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 32.071,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 32.597,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": false,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 33.115,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 33.643,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 34.168,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 34.69,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 35.213,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 35.739,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 36.266,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 36.79,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 37.314,
+      "status": "working",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 37.836,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 38.361,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 38.881,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 39.406,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 39.923,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 40.447,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 40.973,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 41.497,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 42.023,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 42.541,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 43.066,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 43.596,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 44.12,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 44.644,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 45.167,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 45.696,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 46.222,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 46.744,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 47.267,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 47.789,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 48.417,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 48.939,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 49.467,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 49.989,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 50.517,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 51.109,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 51.635,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 52.157,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 52.683,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 53.205,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 53.729,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 54.252,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 54.776,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 55.305,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 55.833,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 56.357,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 56.878,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 57.401,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 57.925,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 58.449,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 58.973,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    },
+    {
+      "t_s": 59.498,
+      "status": "done",
+      "interactive_ready": true,
+      "focused": false,
+      "matched_rule": null,
+      "file": true,
+      "get_exit": 0,
+      "explain_exit": 0
+    }
+  ],
+  "focus_file": true,
+  "focus_status_end": "done",
+  "focus_explain_end": {
+    "args": [
+      "agent",
+      "explain",
+      "p090-g2",
+      "--json"
+    ],
+    "exit": 0,
+    "stdout": "{\"agent\":\"grok\",\"cached_remote_version\":\"2026.07.16.1\",\"evaluated_rules\":[{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"Action Required\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":50,\"region_preview\":\"Atomic write herdr 0.9.0 turn-focus prob\u2026 - grok\"},\"id\":\"osc_title_blocked\",\"matched\":false,\"priority\":1300,\"region\":\"osc_title\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"^\\\\s*\u2503\\\\s+[0-9a-z]+\\\\s+\\\\([\u25cf\u25cb]\\\\)\\\\s\"],\"not_count\":0,\"regex\":[],\"region_bytes\":2471,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"option_dialog_blocked\",\"matched\":false,\"priority\":1200,\"region\":\"whole_recent\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\":select\",\"ctrl+o:yolo\",\"ctrl+c:cancel\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"permission_hints_blocked\",\"matched\":false,\"priority\":1190,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"tab:scrollback\",\"shift+x:dismiss\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"question_dialog_hints_blocked\",\"matched\":false,\"priority\":1185,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":2,\"contains\":[\"yes, proceed\",\"no, reject\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":2471,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"permission_scope_selector\",\"matched\":false,\"priority\":1180,\"region\":\"whole_recent\",\"state\":\"blocked\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"[\u22c5:\u2e2c\u2059.\u00b7]\\\\s+[1-9][0-9]*\\\\s+\u2502\"],\"not_count\":0,\"regex\":[],\"region_bytes\":135,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\"},\"id\":\"background_work_chip_working\",\"matched\":false,\"priority\":1170,\"region\":\"top_non_empty_lines(1)\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"^4;1;-1$\"],\"region_bytes\":66,\"region_preview\":\"Turn complete in 37s. \u00b7 Atomic write herdr 0.9.0 turn-focus probe\"},\"id\":\"osc_progress_working\",\"matched\":false,\"priority\":1150,\"region\":\"osc_progress\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":1,\"regex\":[\"(?:^| - )grok$\"],\"region_bytes\":50,\"region_preview\":\"Atomic write herdr 0.9.0 turn-focus prob\u2026 - grok\"},\"id\":\"osc_title_idle\",\"matched\":true,\"priority\":1100,\"region\":\"osc_title\",\"state\":\"idle\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"\\\\S\"],\"region_bytes\":50,\"region_preview\":\"Atomic write herdr 0.9.0 turn-focus prob\u2026 - grok\"},\"id\":\"osc_title_working\",\"matched\":true,\"priority\":1000,\"region\":\"osc_title\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[\"^4;0;0$\"],\"region_bytes\":66,\"region_preview\":\"Turn complete in 37s. \u00b7 Atomic write herdr 0.9.0 turn-focus probe\"},\"id\":\"osc_progress_idle\",\"matched\":false,\"priority\":950,\"region\":\"osc_progress\",\"state\":\"idle\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[],\"line_regex\":[\"^\\\\s*[\\\\x{2801}-\\\\x{28FF}]\\\\s.*\\\\[stop\\\\]\\\\s*$\"],\"not_count\":0,\"regex\":[],\"region_bytes\":2471,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"spinner_status_working\",\"matched\":false,\"priority\":200,\"region\":\"whole_recent\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"esc:cancel\",\"ctrl+.:shortcuts\"],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"esc_cancel_hints_working\",\"matched\":false,\"priority\":190,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":2,\"contains\":[],\"line_regex\":[],\"not_count\":0,\"regex\":[],\"region_bytes\":2471,\"region_preview\":\"\\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0                                         21K / 500K\\n\\n\\n     \u276f You are a herdr 0.9.0 probe worker. Do not run herdr server, update, session stop, workspace close...\"},\"id\":\"waiting_tool_working\",\"matched\":false,\"priority\":120,\"region\":\"whole_recent\",\"state\":\"working\"},{\"evidence\":{\"all_count\":0,\"any_count\":0,\"contains\":[\"ctrl+.:shortcuts\"],\"line_regex\":[],\"not_count\":2,\"regex\":[],\"region_bytes\":364,\"region_preview\":\"  \u2570\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 Grok 4.6 (high) \u00b7 always-approve \u2500\u256f\\n\\n  Shift+Tab:mode  \u2502  Ctrl+.:shortcuts\\n\"},\"id\":\"prompt_hints_idle\",\"matched\":true,\"priority\":100,\"region\":\"bottom_non_empty_lines(2)\",\"state\":\"idle\"}],\"fallback_reason\":null,\"local_override_shadowing_remote\":false,\"manifest_source\":\"bundled\",\"manifest_version\":\"2026.07.16.2\",\"matched_rule\":{\"id\":\"osc_title_idle\",\"priority\":1100,\"region\":\"osc_title\",\"state\":\"idle\"},\"remote_update_error\":null,\"remote_update_status\":\"current\",\"screen_detection_skipped\":false,\"skip_state_update\":false,\"skipped_update_reason\":null,\"state\":\"idle\",\"visible_blocker\":false,\"visible_idle\":true,\"visible_working\":false,\"warning\":\"ignored remote manifest ~/.local/state/herdr/agent-detection/remote/grok.toml because cached version 2026.07.16.1 is older than bundled 2026.07.16.2\"}\n",
+    "stderr": "",
+    "dt_s": 0.0095
+  },
+  "focus_read_marker_count": 40,
+  "focus_read_exit": 0,
+  "focus_read_error": null,
+  "focus_read_truncated": null
+}

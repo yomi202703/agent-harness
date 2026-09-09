@@ -1,0 +1,12 @@
+{
+  "method": "plugin.list",
+  "params": {},
+  "dt_s": 0.0006,
+  "response": {
+    "id": "plugin.list:1788936519560",
+    "result": {
+      "type": "plugin_list",
+      "plugins": []
+    }
+  }
+}

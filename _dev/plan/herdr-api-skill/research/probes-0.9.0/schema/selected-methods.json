@@ -1,0 +1,114 @@
+{
+  "command.invoke": {
+    "properties": {
+      "method": {
+        "const": "command.invoke",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/CommandInvokeParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "workspace.close": {
+    "properties": {
+      "method": {
+        "const": "workspace.close",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/WorkspaceCloseParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "pane.scroll": {
+    "properties": {
+      "method": {
+        "const": "pane.scroll",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/PaneScrollParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "pane.selection.read": {
+    "properties": {
+      "method": {
+        "const": "pane.selection.read",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/PaneSelectionReadParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "pane.copy_motion": {
+    "properties": {
+      "method": {
+        "const": "pane.copy_motion",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/PaneCopyMotionParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "events.subscribe": {
+    "properties": {
+      "method": {
+        "const": "events.subscribe",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/EventsSubscribeParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  },
+  "integration.list": {
+    "properties": {
+      "method": {
+        "const": "integration.list",
+        "type": "string"
+      },
+      "params": {
+        "$ref": "#/schemas/request/$defs/EmptyParams"
+      }
+    },
+    "required": [
+      "method",
+      "params"
+    ],
+    "type": "object"
+  }
+}

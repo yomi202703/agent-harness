@@ -1,0 +1,135 @@
+{
+  "when": "2026-09-09T07:33:42.834725+00:00",
+  "herdr": "0.9.0",
+  "protocol": 22,
+  "orch_pane": "w8T:pK",
+  "orch_tab": "w8T:tH",
+  "phases": [
+    "spawn",
+    "env",
+    "turn",
+    "delivery",
+    "claude",
+    "events",
+    "cleanup"
+  ],
+  "spawn_kept": [
+    "p090-g1",
+    "p090-g2",
+    "p090-g3",
+    "p090-gsplit"
+  ],
+  "env": {
+    "tab": {
+      "pane": "w8T:pS",
+      "tab": "w8T:tP",
+      "exit": 0
+    },
+    "run": {
+      "exit": 0,
+      "dt_s": 0.0105,
+      "stdout": "",
+      "stderr": ""
+    },
+    "wait": {
+      "exit": 0,
+      "dt_s": 0.013,
+      "stdout_head": "{\"id\":\"cli:pane:wait-output\",\"result\":{\"matched_line\":\"\u276f bash -lc env | grep '^HERDR_' | sort > ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0/live/herdr-env-probe.txt && echo ENVOK090\",\"pane_id\":\"w8T:pS\",\"read\":{\"format\":\"text\",\"pane_id\":\"w8T:pS\",\"revision\":0,\"source\":\"recent_unwrapped\",\"tab_id\":\"w8T:tP\",\"text\":\"\\nherdr-api-skill/research/probes-0.9.0 on  main [$\u2718!?] via \ud83d\udc0d v3.14.6\\n\u276f bash -lc env | grep '^HERDR_' | sort > ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0/live/herdr-env-probe.txt && echo ENVOK090\",\"truncate",
+      "error": null
+    },
+    "file_exists": true,
+    "env_text": "HERDR_BIN_PATH=/opt/homebrew/bin/herdr\nHERDR_ENV=1\nHERDR_PANE_ID=w8T:pS\nHERDR_SOCKET_PATH=~/.config/herdr/herdr.sock\nHERDR_TAB_ID=w8T:tP\nHERDR_WORKSPACE_ID=w8T\n",
+    "keys": [
+      "HERDR_BIN_PATH",
+      "HERDR_ENV",
+      "HERDR_PANE_ID",
+      "HERDR_SOCKET_PATH",
+      "HERDR_TAB_ID",
+      "HERDR_WORKSPACE_ID"
+    ]
+  },
+  "turn_keys": [
+    "nofocus_prompt",
+    "nofocus_samples",
+    "nofocus_file",
+    "nofocus_status_end",
+    "nofocus_focused_end",
+    "nofocus_explain_end",
+    "nofocus_scroll",
+    "nofocus_status_before_read",
+    "read_recent_400_idle",
+    "socket_read",
+    "socket_read_marker_count",
+    "socket_read_truncated",
+    "report_marker_count",
+    "report_bytes",
+    "report_herdr_env",
+    "read_while_working",
+    "short_viewport",
+    "status_after_cli_reads",
+    "focus_flip",
+    "focus_prompt",
+    "focus_samples",
+    "focus_file",
+    "focus_status_end",
+    "focus_explain_end",
+    "focus_read_marker_count",
+    "focus_read_exit",
+    "focus_read_error",
+    "focus_read_truncated"
+  ],
+  "delivery_keys": [
+    "prompt_500",
+    "prompt_wait_five",
+    "delivery"
+  ],
+  "claude_final": "working",
+  "events_keys": [
+    "pre_subscribe_status",
+    "a_prompt",
+    "a_after_change",
+    "b_snapshot",
+    "b_prompt",
+    "b_stream",
+    "b_saw_status_event",
+    "wait_on_close"
+  ],
+  "flags_thread_alive": false,
+  "cleanup": [
+    {
+      "tab": "w8T:tJ",
+      "exit": 0,
+      "error": null,
+      "dt_s": 0.5492,
+      "stderr": ""
+    },
+    {
+      "tab": "w8T:tK",
+      "exit": 0,
+      "error": null,
+      "dt_s": 0.5468,
+      "stderr": ""
+    },
+    {
+      "tab": "w8T:tM",
+      "exit": 0,
+      "error": null,
+      "dt_s": 0.5398,
+      "stderr": ""
+    },
+    {
+      "tab": "w8T:tP",
+      "exit": 0,
+      "error": null,
+      "dt_s": 0.0364,
+      "stderr": ""
+    },
+    {
+      "tab": "w8T:tQ",
+      "exit": 0,
+      "error": null,
+      "dt_s": 0.5568,
+      "stderr": ""
+    }
+  ]
+}

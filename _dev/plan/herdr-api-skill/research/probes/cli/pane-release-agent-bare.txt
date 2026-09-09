@@ -1,0 +1,6 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr pane release-agent <pane_id> --source ID --agent LABEL [--seq N]
+

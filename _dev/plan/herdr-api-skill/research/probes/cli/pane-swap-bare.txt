@@ -1,0 +1,7 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr pane swap --direction left|right|up|down [--pane ID|--current]
+       herdr pane swap --source-pane ID --target-pane ID
+

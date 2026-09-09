@@ -1,0 +1,494 @@
+[
+  {
+    "file": "agent pane tab workspace worktree session integration config channel notification server api-help.txt",
+    "usage": "Usage: herdr [options]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-attach-help.txt",
+    "usage": "Usage: herdr agent attach <TARGET> [OPTIONS]",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-explain-help.txt",
+    "usage": "Usage: herdr agent explain [OPTIONS] [TARGET]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-focus-help.txt",
+    "usage": "Usage: herdr agent focus <target>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-get-help.txt",
+    "usage": "Usage: herdr agent get <target>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-help.txt",
+    "usage": "Usage: herdr agent [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-list-help.txt",
+    "usage": "Usage: herdr agent list",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "agent-prompt-help.txt",
+    "usage": "Usage: herdr agent prompt <TARGET> <TEXT> [OPTIONS]",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-read-help.txt",
+    "usage": "Usage: herdr agent read <TARGET> [OPTIONS]",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-rename-help.txt",
+    "usage": "Usage: herdr agent rename <TARGET> <NAME>|--clear",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-send-keys-help.txt",
+    "usage": "Usage: herdr agent send-keys <TARGET> <KEY>...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-start-help.txt",
+    "usage": "Usage: herdr agent start <NAME> --kind <KIND> --pane <ID> [OPTIONS] [-- [AGENT_ARG]...]",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "agent-wait-help.txt",
+    "usage": "Usage: herdr agent wait <TARGET> [OPTIONS]",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "channel-help.txt",
+    "usage": "Usage: herdr channel [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "channel-set-help.txt",
+    "usage": "Usage: herdr channel set <CHANNEL>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "channel-show-help.txt",
+    "usage": "Usage: herdr channel show",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "completion-help.txt",
+    "usage": "Usage: herdr completion <SHELL>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "config-check-help.txt",
+    "usage": "Usage: herdr config check",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "config-help.txt",
+    "usage": "Usage: herdr config [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "config-reset-keys-help.txt",
+    "usage": "Usage: herdr config reset-keys",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "integration-help.txt",
+    "usage": "Usage: herdr integration [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "integration-install-help.txt",
+    "usage": "Usage: herdr integration install <TARGET>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "integration-status-help.txt",
+    "usage": "Usage: herdr integration status [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "integration-uninstall-help.txt",
+    "usage": "Usage: herdr integration uninstall <TARGET>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "notification-help.txt",
+    "usage": "Usage: herdr notification [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "notification-show-help.txt",
+    "usage": "Usage: herdr notification show [OPTIONS] <TITLE>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-close-help.txt",
+    "usage": "Usage: herdr pane close <pane_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-current-help.txt",
+    "usage": "Usage: herdr pane current [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-edges-help.txt",
+    "usage": "Usage: herdr pane edges [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-focus-help.txt",
+    "usage": "Usage: herdr pane focus [OPTIONS] --direction <DIRECTION>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-get-help.txt",
+    "usage": "Usage: herdr pane get <pane_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-help.txt",
+    "usage": "Usage: herdr pane [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-layout-help.txt",
+    "usage": "Usage: herdr pane layout [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-list-help.txt",
+    "usage": "Usage: herdr pane list [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-move-help.txt",
+    "usage": "Usage: herdr pane move [OPTIONS] <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-neighbor-help.txt",
+    "usage": "Usage: herdr pane neighbor [OPTIONS] --direction <DIRECTION>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-process-info-help.txt",
+    "usage": "Usage: herdr pane process-info [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-read-help.txt",
+    "usage": "Usage: herdr pane read [OPTIONS] <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-release-agent-help.txt",
+    "usage": "Usage: herdr pane release-agent [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-rename-help.txt",
+    "usage": "Usage: herdr pane rename [OPTIONS] <PANE_ID> [LABEL]...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-report-agent-help.txt",
+    "usage": "Usage: herdr pane report-agent [OPTIONS] --source <ID> --agent <LABEL> --state <STATUS> <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-report-agent-session-help.txt",
+    "usage": "Usage: herdr pane report-agent-session [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-report-metadata-help.txt",
+    "usage": "Usage: herdr pane report-metadata [OPTIONS] --source <ID> <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-resize-help.txt",
+    "usage": "Usage: herdr pane resize [OPTIONS] --direction <DIRECTION>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-run-help.txt",
+    "usage": "Usage: herdr pane run <PANE_ID> <COMMAND>...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-send-keys-help.txt",
+    "usage": "Usage: herdr pane send-keys <PANE_ID> <KEY>...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-send-text-help.txt",
+    "usage": "Usage: herdr pane send-text <PANE_ID> <TEXT>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-split-help.txt",
+    "usage": "Usage: herdr pane split [OPTIONS] [PANE_ID]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-swap-help.txt",
+    "usage": "Usage: herdr pane swap [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "pane-wait-output-help.txt",
+    "usage": "Usage: herdr pane wait-output [OPTIONS] <--match <TEXT>|--regex <PATTERN>> <PANE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "pane-zoom-help.txt",
+    "usage": "Usage: herdr pane zoom [OPTIONS] [PANE_ID]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "server-help.txt",
+    "usage": "Usage: herdr server [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "server-stop-help.txt",
+    "usage": "Usage: herdr server stop",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "session-attach-help.txt",
+    "usage": "Usage: herdr session attach <NAME>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "session-delete-help.txt",
+    "usage": "Usage: herdr session delete [OPTIONS] <NAME>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "session-help.txt",
+    "usage": "Usage: herdr session [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "session-list-help.txt",
+    "usage": "Usage: herdr session list [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "session-stop-help.txt",
+    "usage": "Usage: herdr session stop [OPTIONS] <NAME>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "status-client-help.txt",
+    "usage": "Usage: herdr status client [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "status-help.txt",
+    "usage": "Usage: herdr status [OPTIONS] [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "status-server-help.txt",
+    "usage": "Usage: herdr status server [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-close-help.txt",
+    "usage": "Usage: herdr tab close <tab_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-create-help.txt",
+    "usage": "Usage: herdr tab create [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-focus-help.txt",
+    "usage": "Usage: herdr tab focus <tab_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-get-help.txt",
+    "usage": "Usage: herdr tab get <tab_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-help.txt",
+    "usage": "Usage: herdr tab [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-list-help.txt",
+    "usage": "Usage: herdr tab list [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "tab-rename-help.txt",
+    "usage": "Usage: herdr tab rename <TAB_ID> <LABEL>...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "update-help.txt",
+    "usage": "Usage: herdr update [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-close-help.txt",
+    "usage": "Usage: herdr workspace close <workspace_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-create-help.txt",
+    "usage": "Usage: herdr workspace create [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-focus-help.txt",
+    "usage": "Usage: herdr workspace focus <workspace_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-get-help.txt",
+    "usage": "Usage: herdr workspace get <workspace_id>",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-help.txt",
+    "usage": "Usage: herdr workspace [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-list-help.txt",
+    "usage": "Usage: herdr workspace list",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "workspace-rename-help.txt",
+    "usage": "Usage: herdr workspace rename <WORKSPACE_ID> <LABEL>...",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "workspace-report-metadata-help.txt",
+    "usage": "Usage: herdr workspace report-metadata [OPTIONS] --source <ID> <WORKSPACE_ID>",
+    "required_positional": true,
+    "zero_arg_executes_likely": false
+  },
+  {
+    "file": "worktree-create-help.txt",
+    "usage": "Usage: herdr worktree create [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "worktree-help.txt",
+    "usage": "Usage: herdr worktree [COMMAND]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "worktree-list-help.txt",
+    "usage": "Usage: herdr worktree list [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "worktree-open-help.txt",
+    "usage": "Usage: herdr worktree open [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  },
+  {
+    "file": "worktree-remove-help.txt",
+    "usage": "Usage: herdr worktree remove [OPTIONS]",
+    "required_positional": false,
+    "zero_arg_executes_likely": true
+  }
+]

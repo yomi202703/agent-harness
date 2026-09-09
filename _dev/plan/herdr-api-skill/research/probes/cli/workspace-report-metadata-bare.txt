@@ -1,0 +1,6 @@
+exit=2
+STDOUT:
+
+STDERR:
+usage: herdr workspace report-metadata <workspace_id> --source ID [--token NAME=VALUE] [--clear-token NAME] [--seq N] [--ttl-ms N]
+

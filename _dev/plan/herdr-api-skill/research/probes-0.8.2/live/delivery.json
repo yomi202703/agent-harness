@@ -1,0 +1,56 @@
+{
+  "delivery": [
+    {
+      "n": 1,
+      "prompt_exit": 0,
+      "prompt_dt": 0.0081,
+      "prompt_error": null,
+      "prompt_status_in_result": "done",
+      "wait_working_exit": 0,
+      "wait_working_dt": 0.6347,
+      "wait_error": null,
+      "get_status": "working",
+      "since_prompt_s": 0.6538
+    },
+    {
+      "n": 2,
+      "prompt_exit": 0,
+      "prompt_dt": 0.0103,
+      "prompt_error": null,
+      "prompt_status_in_result": "done",
+      "wait_working_exit": 0,
+      "wait_working_dt": 0.6263,
+      "wait_error": null,
+      "get_status": "working",
+      "since_prompt_s": 0.6442
+    },
+    {
+      "n": 3,
+      "prompt_exit": 0,
+      "prompt_dt": 0.0075,
+      "prompt_error": null,
+      "prompt_status_in_result": "done",
+      "wait_working_exit": 0,
+      "wait_working_dt": 0.6222,
+      "wait_error": null,
+      "get_status": "working",
+      "since_prompt_s": 0.6399
+    }
+  ],
+  "prompt_500": {
+    "payload_len": 500,
+    "prompt_len": 594,
+    "prompt_exit": 0,
+    "prompt_dt": 0.0082,
+    "prompt_error": null,
+    "wait_working_exit": 0,
+    "wait_working_dt": 0.8341,
+    "wait_error": null,
+    "since_prompt_s": 0.8425,
+    "payload_head": "ALPHA082-xxxxxxxxxxx",
+    "payload_tail": "xxxxxxxxxxxxxxxxxxxx",
+    "read_head": "\n  \ue0a0 main ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2                               19K / 500K\n\n\n     \u276f Repeat back the first 20 and last 20 characters of the following payload, then stop. Payload:\n       ALPHA082-\n       xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \u2026\n\n\n     \u25c6 Thought for 5.7s\n\n     ALPHA082-xxxxxxxxxxx xxxxxxxxxxxxxxxxxxxx\n\n     Worked for 7.4s                                                                                   stop  [hooks: 1]\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                                                                                          \u2588\n                                                              ",
+    "head_in_read": true,
+    "tail_in_read": true
+  }
+}

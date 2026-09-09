@@ -1,0 +1,17 @@
+[seats] ok   coldread
+
+run g1   mode judgment   seats 1/1   holes none
+subjects 0 distinct | refuted 0  interpretive 4  malformed 0  unverifiable 0
+cost: $0.47 | input_tokens max 80k (coldread#0) cliff no
+env agent-harness: grok 1.0.24 | trusted | rules 85 loaded (1 source named)
+
+─ refuted ── 席が偽を主張した。最初にここを読む ──────────
+  (none)
+
+─ seats ───────────────────────────────────────────────
+  seat             findings  decid  refut  uniq   types(t/s/c/x)  runtime model ran
+  coldread#0              4   0.00    n/a    n/a  0/0/0/0         grok   grok-4.6-build
+
+─ unique by type ─────────────────────────────────────
+  coldread#0       uniq-by-type  t=  n/a s=  n/a c=  n/a x=  n/a
+dispatch exit=0

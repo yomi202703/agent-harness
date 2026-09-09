@@ -1,0 +1,231 @@
+{
+  "agent": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "get",
+      "read",
+      "send-keys",
+      "prompt",
+      "rename",
+      "focus",
+      "wait",
+      "attach",
+      "start",
+      "explain"
+    ],
+    "stdout_len": 921,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "pane": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "current",
+      "get",
+      "layout",
+      "process-info",
+      "neighbor",
+      "edges",
+      "focus",
+      "resize",
+      "zoom",
+      "read",
+      "rename",
+      "input",
+      "split",
+      "swap",
+      "move",
+      "close",
+      "send-text",
+      "send-keys",
+      "wait-output",
+      "run",
+      "report-agent",
+      "report-agent-session",
+      "release-agent",
+      "report-metadata"
+    ],
+    "stdout_len": 1632,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "tab": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "close"
+    ],
+    "stdout_len": 587,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "workspace": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "get",
+      "focus",
+      "rename",
+      "report-metadata",
+      "close"
+    ],
+    "stdout_len": 747,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "worktree": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "create",
+      "open",
+      "remove"
+    ],
+    "stdout_len": 620,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "session": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "attach",
+      "stop",
+      "delete"
+    ],
+    "stdout_len": 575,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "integration": {
+    "exit": 0,
+    "commands": [
+      "install",
+      "uninstall",
+      "status"
+    ],
+    "stdout_len": 578,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "config": {
+    "exit": 0,
+    "commands": [
+      "check",
+      "reset-keys"
+    ],
+    "stdout_len": 550,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "channel": {
+    "exit": 0,
+    "commands": [
+      "show",
+      "set"
+    ],
+    "stdout_len": 548,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "notification": {
+    "exit": 0,
+    "commands": [
+      "show"
+    ],
+    "stdout_len": 486,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "server": {
+    "exit": 0,
+    "commands": [
+      "stop",
+      "reload-config",
+      "agent-manifests",
+      "update-agent-manifests",
+      "reload-agent-manifests"
+    ],
+    "stdout_len": 781,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "api": {
+    "exit": 0,
+    "commands": [
+      "snapshot",
+      "schema"
+    ],
+    "stdout_len": 569,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "plugin": {
+    "exit": 0,
+    "commands": [
+      "install",
+      "uninstall",
+      "link",
+      "unlink",
+      "enable",
+      "disable",
+      "list",
+      "config-dir",
+      "action",
+      "log",
+      "pane"
+    ],
+    "stdout_len": 892,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "terminal": {
+    "exit": 0,
+    "commands": [
+      "attach",
+      "session",
+      "title"
+    ],
+    "stdout_len": 601,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "status": {
+    "exit": 0,
+    "commands": [
+      "server",
+      "client"
+    ],
+    "stdout_len": 587,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "completion": {
+    "exit": 0,
+    "commands": [],
+    "stdout_len": 210,
+    "has_no_session": false,
+    "mentions_group": false
+  },
+  "machine": {
+    "exit": 0,
+    "commands": [
+      "list",
+      "add",
+      "rename",
+      "remove",
+      "enable",
+      "disable"
+    ],
+    "stdout_len": 709,
+    "has_no_session": false,
+    "mentions_group": false
+  }
+}

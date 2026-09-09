@@ -1,0 +1,27 @@
+{
+  "properties": {
+    "anchor": {
+      "$ref": "#/schemas/request/$defs/PaneTextPoint"
+    },
+    "content_revision": {
+      "format": "uint64",
+      "minimum": 0,
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "cursor": {
+      "$ref": "#/schemas/request/$defs/PaneTextPoint"
+    },
+    "pane_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "pane_id",
+    "anchor",
+    "cursor"
+  ],
+  "type": "object"
+}

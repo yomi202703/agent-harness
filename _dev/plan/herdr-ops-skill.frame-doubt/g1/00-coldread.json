@@ -1,0 +1,57 @@
+{
+ "seat": "coldread#0",
+ "runtime": "grok",
+ "permission": "read",
+ "ok": true,
+ "error": null,
+ "payload": {
+  "findings": [
+   {
+    "assertion": null,
+    "significance": "herdr api を skill にする。global md ではなく。例: herdr api の skill",
+    "kind": "outcome"
+   },
+   {
+    "assertion": null,
+    "significance": "herdr 起動は基本新規タブ。まずは grok cli agent をオーケストラとして herdr api で起動し、cli agent をふんだんに活用して網羅的に探索する（そもそもこれは何か、どうつかうべきか、強み弱み、メリデメ、完了条件の置き方、スクリプトで強制できるものは何か）。それを踏まえて実装計画を立てる。",
+    "kind": "constraint"
+   },
+   {
+    "assertion": null,
+    "significance": "global には herdr への言及なし。herdr api を global md には置かない。",
+    "kind": "out_of_scope"
+   },
+   {
+    "assertion": null,
+    "significance": "herdr api について、そもそもこれは何か・どうつかうべきか・強み弱み・メリデメ・完了条件の置き方・スクリプトで強制できるものが網羅され、それを踏まえた実装計画があり、herdr api が skill になっていて global に herdr への言及がないこと。例: herdr api の skill があり global に herdr への言及がない",
+    "kind": "done_criteria"
+   }
+  ],
+  "looked_at": [
+   "_dev/plan/herdr-api-skill/REPORT-0.9.0.md",
+   "_dev/plan/herdr-api-skill/research/updates-2026-09-09/SUMMARY.md",
+   "harness/global/CLAUDE.md",
+   "registry.toml"
+  ]
+ },
+ "path": "_dev/plan/herdr-ops-skill.frame-doubt/g1/00-coldread.json",
+ "written": true,
+ "cost_usd": 0.4714746,
+ "session_id": "01a08583-7906-7f31-a4ea-8a850e8d03f3",
+ "invocations": 1,
+ "tokens": {
+  "input_tokens": 80184,
+  "cached_input_tokens": 80256,
+  "output_tokens": 12807
+ },
+ "resolved_model": "grok-4.6-build",
+ "deny_rules": [
+  "Bash(rm *)",
+  "Bash(git push *)",
+  "Bash(git commit *)",
+  "Bash(mv *)",
+  "Write",
+  "Edit"
+ ],
+ "resumed_from": null
+}

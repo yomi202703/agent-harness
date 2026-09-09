@@ -1,0 +1,7 @@
+exit=0
+STDOUT:
+name                 status   directory                                        socket
+default              running  ~/.config/herdr                      ~/.config/herdr/herdr.sock
+
+STDERR:
+

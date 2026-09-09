@@ -1,0 +1,12 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:deliver",
+  "result": {
+   "prompt_exit": 0,
+   "wait_s": 0.531,
+   "prompts": 1
+  }
+ },
+ "elapsed_s": 0.602
+}

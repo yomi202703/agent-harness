@@ -1,0 +1,15 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:cleanup",
+  "result": {
+   "closed": [
+    "w8T:tZ"
+   ],
+   "already_gone": [],
+   "refused_self": [],
+   "leftover": []
+  }
+ },
+ "elapsed_s": 0.12
+}

@@ -1,0 +1,10 @@
+{
+  "args": [
+    "status",
+    "--json"
+  ],
+  "exit": 0,
+  "stdout": "{\"client\":{\"version\":\"0.8.2\",\"channel\":\"stable\",\"protocol\":20,\"binary\":\"/opt/homebrew/bin/herdr\",\"session\":null},\"server\":{\"status\":\"running\",\"running\":true,\"version\":\"0.8.2\",\"protocol\":20,\"capabilities\":{\"live_handoff\":true,\"detached_server_daemon\":true},\"compatible\":true,\"socket\":\"~/.config/herdr/herdr.sock\",\"session\":null,\"restart_needed\":false},\"update\":{\"restart_needed\":false}}\n",
+  "stderr": "",
+  "dt_s": 0.0084
+}

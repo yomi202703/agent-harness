@@ -1,0 +1,81 @@
+=== stage 4: the collision gate, one deliberate violation per check ===
+temp repos, real git, real lsof. 2026-08-05T12:22:10Z
+open lanes are counted from `git for-each-ref refs/heads/lane/`, never from harness/farm/lanes.jsonl
+
+--- (a) VIOLATION: two contracts owning the same path, two lanes ---
+$ open_lane.py alpha --independent-of (none)
+    open-lane: alpha at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpwgo7z83h/wt-alpha
+      contract contracts/alpha.toml anchored at e1b8a3e7d9ea
+      base 7f8b47e199a4
+      checked against 0 open lane(s)
+exit=0
+$ open_lane.py beta --independent-of alpha
+    open-lane: refusing beta ── 1 check(s) failed:
+      (a) owned path 'src/**' intersects 'src/**', owned by open lane 'alpha'
+    open-lane: nothing was written: no registry entry, no worktree, no branch
+exit=1
+    after: registry entries=1 lane branches=['lane/alpha'] worktrees=['/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpwgo7z83h/wt-alpha']
+    of lane 'beta': registry entry=no branch=no worktree=no
+
+--- (b) VIOLATION: a dirty file the new lane would own ---
+$ open_lane.py alpha --independent-of (none)
+    open-lane: refusing alpha ── 2 check(s) failed:
+      (b) src/a.txt is uncommitted in the tree and inside owned path of lane 'alpha'
+      (b) src/stray.py is uncommitted in the tree and inside owned path of lane 'alpha'
+    open-lane: nothing was written: no registry entry, no worktree, no branch
+exit=1
+    after: registry entries=0 lane branches=[] worktrees=[]
+    of lane 'alpha': registry entry=no branch=no worktree=no
+
+--- (c) VIOLATION: a live process sitting in a sibling worktree ---
+    a live process (pid 21963) has cwd /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpucor8j_5/open-beta
+$ open_lane.py alpha --independent-of beta
+    open-lane: refusing alpha ── 1 check(s) failed:
+      (c) a live process is working in lane 'beta' at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpucor8j_5/open-beta (cwd /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpucor8j_5/open-beta)
+    open-lane: nothing was written: no registry entry, no worktree, no branch
+exit=1
+    after: registry entries=0 lane branches=['lane/beta'] worktrees=['/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpucor8j_5/open-beta']
+    of lane 'alpha': registry entry=no branch=no worktree=no
+
+--- (d) idle sibling holding a file the new lane owns ── warn, opens ---
+$ open_lane.py alpha --independent-of beta
+    open-lane: alpha at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpvs1tke_l/wt-alpha
+      contract contracts/alpha.toml anchored at e1b8a3e7d9ea
+      base 09659b0a97a3
+      checked against 1 open lane(s)
+    open-lane: warn: (d) idle lane 'beta' has already changed src/shared.py, which this lane owns
+exit=0
+    after: registry entries=1 lane branches=['lane/alpha', 'lane/beta'] worktrees=['/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpvs1tke_l/open-beta', '/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpvs1tke_l/wt-alpha']
+    of lane 'alpha': registry entry=yes branch=yes worktree=yes
+
+--- (e) VIOLATION: --independent-of does not name an open lane ---
+$ open_lane.py alpha --independent-of beta
+    open-lane: refusing alpha ── 1 check(s) failed:
+      (independent-of) open but not named: gamma ── name every open lane to state it was checked against, or do this sequentially
+    open-lane: nothing was written: no registry entry, no worktree, no branch
+exit=1
+    after: registry entries=0 lane branches=['lane/beta', 'lane/gamma'] worktrees=[]
+    of lane 'alpha': registry entry=no branch=no worktree=no
+
+--- (f) VIOLATION: a fifth lane past the fan-out ceiling of 4 ---
+$ open_lane.py alpha --independent-of b1 b2 b3 b4
+    open-lane: refusing alpha ── 1 check(s) failed:
+      (fan-out) 4 lanes are already open and the ceiling is 4: b1, b2, b3, b4
+    open-lane: nothing was written: no registry entry, no worktree, no branch
+exit=1
+    after: registry entries=0 lane branches=['lane/b1', 'lane/b2', 'lane/b3', 'lane/b4'] worktrees=[]
+    of lane 'alpha': registry entry=no branch=no worktree=no
+
+--- (g) the route that should pass ── three open lanes, all named, disjoint ---
+$ open_lane.py alpha --independent-of b1 b2 b3
+    open-lane: alpha at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpsby76ixr/wt-alpha
+      contract contracts/alpha.toml anchored at e1b8a3e7d9ea
+      base 06b74caf1834
+      checked against 3 open lane(s)
+exit=0
+    after: registry entries=1 lane branches=['lane/alpha', 'lane/b1', 'lane/b2', 'lane/b3'] worktrees=['/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmpsby76ixr/wt-alpha']
+    of lane 'alpha': registry entry=yes branch=yes worktree=yes
+
+observed: a-first=0 a=1 b=1 c=1 d=0 e=1 f=1 g=0
+expected: a-first=0 a=1 b=1 c=1 d=0 e=1 f=1 g=0
+

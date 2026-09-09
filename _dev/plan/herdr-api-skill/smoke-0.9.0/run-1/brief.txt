@@ -1,0 +1,1 @@
+Write exactly one line `HOSMOKE_1_OK <the value of your HERDR_PANE_ID>` to `~/harness/agent-harness/_dev/plan/herdr-api-skill/smoke-0.9.0/run-1/report.md`: write `~/harness/agent-harness/_dev/plan/herdr-api-skill/smoke-0.9.0/run-1/report.md.tmp` in that directory first, then rename it to `report.md`. Then stop. Run no other command.

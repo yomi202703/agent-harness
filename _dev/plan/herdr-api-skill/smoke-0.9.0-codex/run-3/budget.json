@@ -1,0 +1,12 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:budget",
+  "result": {
+   "created": 0,
+   "elapsed_s": 0.0,
+   "ledger": "absent"
+  }
+ },
+ "elapsed_s": 0.061
+}

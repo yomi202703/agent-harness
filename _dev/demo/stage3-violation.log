@@ -1,0 +1,414 @@
+=== stage 3: the contract gate, one deliberate violation per check ===
+temp repo, real modules, real hooks. 2026-08-05T10:12:10Z
+
+[SCAN-SET] 列挙 14 件 / 本文走査 14 (読んだ中身: object 14)
+[DENY-INSTRUMENT] 検出器 active ── 語 1 件 (scope: global)
+GATE: pass (PII/secret/実データの巻き込みなし ── 14 件を全数走査)
+/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python: can't open file '/private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/scripts/render_harness.py': [Errno 2] No such file or directory
+
+render: generated harness is stale ── the commit was blocked.
+  run 'python3 scripts/render_harness.py' and stage the regenerated files, then re-commit.
+  emergency bypass: git commit --no-verify
+open-lane: fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: cannot change to '/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/lane': No such file or directory
+fatal: cannot change to '/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/lane': No such file or directory
+fatal: cannot change to '/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/lane': No such file or directory
+
+--- (c) a change outside owned_paths ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: cannot change to '/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/lane': No such file or directory
+fatal: cannot change to '/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/lane': No such file or directory
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (c) a change touching forbidden_paths ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (d) no receipt at all ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (d) a receipt taken at an earlier tree ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (b) the contract widened after the lane opened ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (f) a fix commit with no test change ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- (a) uncommitted work in the lane ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- every failing gate at once, not just the first ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+exit=1
+
+--- a bare git merge, with no attestation (reference-transaction hook) ---
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: not a git repository (or any of the parent directories): .git
+fatal: Non-fast-forward commit does not make sense into an empty head
+exit=128
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+main is still at: 
+
+--- the same bare merge as a Claude Bash call (exec_guard) ---
+exec-guard: blocked [farm-bare-merge] ── this command integrates without the contract gate; lane work goes through harness/farm/integrate.sh, which checks the contract hash, the diff scope and the receipts before anything moves. Concealed-execution shapes are refused before the permission layer. If this is genuinely needed, the owner runs it in their own terminal; do not try to reword it to get past this check, and tell the owner what you were trying to run and why.
+exit=2
+
+--- the route that is meant to work ---
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+check-only exit=1
+integrate: refusing demo ── 1 check(s) failed:
+  registry: lane 'demo' is not in /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.RPy9TBhSLk/repo/harness/farm/lanes.jsonl; open it before integrating
+integrate exit=1
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+main is now at: 
+
+--- the attestation is one-shot: the same merge again ---
+fatal: ambiguous argument 'HEAD~1': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: Non-fast-forward commit does not make sense into an empty head
+exit=128
+fatal: ambiguous argument 'main': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+main is still at: 
+
+
+=== the run above died in setup: the real pre-commit (render gate) refuses to run
+=== in a foreign repo. Re-running with only the hook under test installed.
+=== stage 3: the contract gate, one deliberate violation per check ===
+temp repo, real modules, real hooks. 2026-08-05T10:13:08Z
+open-lane: demo at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.w1KgJV5kY9/lane
+  contract contracts/demo.toml anchored at f8e193efcb69
+  base 869cf01a48e3
+
+--- (c) a change outside owned_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+exit=1
+
+--- (c) a change touching forbidden_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) secret/key: touches forbidden_paths
+exit=1
+
+--- (d) no receipt at all ---
+integrate: refusing demo ── 1 check(s) failed:
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.w1KgJV5kY9/lane/_dev/farm/receipts/demo/check.json
+exit=1
+
+--- (d) a receipt taken at an earlier tree ---
+integrate: refusing demo ── 2 check(s) failed:
+  (c) _dev/farm/receipts/demo/check.json: outside owned_paths
+  (d) check: receipt tree 'a6dbb71dae8673e665bdcaa401ec9030455f0d3c' does not certify 'd2924c987c6a3219a80e227a7ee80b7183cc636b'
+exit=1
+
+--- (b) the contract widened after the lane opened ---
+integrate: refusing demo ── 1 check(s) failed:
+  (b) contract contracts/demo.toml hashes to d4e44d478971 but the registry anchored f8e193efcb69 when the lane opened
+exit=1
+
+--- (f) a fix commit with no test change ---
+integrate: refusing demo ── 1 check(s) failed:
+  (f) 1607938 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- (a) uncommitted work in the lane ---
+integrate: refusing demo ── 1 check(s) failed:
+  (a) uncommitted: ?? src/dirty.py
+exit=1
+
+--- every failing gate at once, not just the first ---
+integrate: refusing demo ── 3 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.w1KgJV5kY9/lane/_dev/farm/receipts/demo/check.json
+  (f) 3e74084 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- a bare git merge, with no attestation (reference-transaction hook) ---
+Merge made by the 'ort' strategy.
+hookcheck: no attestation for 92cb61125df9; integrate through harness/farm/integrate.sh rather than merging directly
+reference-transaction: refusing to move main (old 869cf01a48e371fe206a40a4e4baef9aa1ea1cd9)
+fatal: ref updates aborted by hook
+exit=128
+main is still at: 869cf01 base
+
+--- the same bare merge as a Claude Bash call (exec_guard) ---
+exec-guard: blocked [farm-bare-merge] ── this command integrates without the contract gate; lane work goes through harness/farm/integrate.sh, which checks the contract hash, the diff scope and the receipts before anything moves. Concealed-execution shapes are refused before the permission layer. If this is genuinely needed, the owner runs it in their own terminal; do not try to reword it to get past this check, and tell the owner what you were trying to run and why.
+exit=2
+
+--- the route that is meant to work ---
+integrate: demo passes every check at 92cb61125df9
+check-only exit=0
+fatal: You have not concluded your merge (MERGE_HEAD exists).
+Please, commit your changes before you merge.
+integrate: demo passes every check at 92cb61125df9
+integrate exit=128
+main is now at: 869cf01 base
+
+--- the attestation is one-shot: the same merge again ---
+fatal: ambiguous argument 'HEAD~1': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
+fatal: You have not concluded your merge (MERGE_HEAD exists).
+Please, commit your changes before you merge.
+exit=128
+main is still at: 869cf01 base
+
+
+=== rerun: the bare-merge case now aborts the half-done merge before continuing
+=== stage 3: the contract gate, one deliberate violation per check ===
+temp repo, real modules, real hooks. 2026-08-05T10:15:35Z
+open-lane: demo at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.Msq2Yd8C2o/lane
+  contract contracts/demo.toml anchored at f8e193efcb69
+  base 2cc6f7ce2ce6
+
+--- (c) a change outside owned_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+exit=1
+
+--- (c) a change touching forbidden_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) secret/key: touches forbidden_paths
+exit=1
+
+--- (d) no receipt at all ---
+integrate: refusing demo ── 1 check(s) failed:
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.Msq2Yd8C2o/lane/_dev/farm/receipts/demo/check.json
+exit=1
+
+--- (d) a receipt taken at an earlier tree ---
+integrate: refusing demo ── 2 check(s) failed:
+  (c) _dev/farm/receipts/demo/check.json: outside owned_paths
+  (d) check: receipt tree 'a6dbb71dae8673e665bdcaa401ec9030455f0d3c' does not certify 'd2924c987c6a3219a80e227a7ee80b7183cc636b'
+exit=1
+
+--- (b) the contract widened after the lane opened ---
+integrate: refusing demo ── 1 check(s) failed:
+  (b) contract contracts/demo.toml hashes to d4e44d478971 but the registry anchored f8e193efcb69 when the lane opened
+exit=1
+
+--- (f) a fix commit with no test change ---
+integrate: refusing demo ── 1 check(s) failed:
+  (f) 05f6f4b 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- (a) uncommitted work in the lane ---
+integrate: refusing demo ── 1 check(s) failed:
+  (a) uncommitted: ?? src/dirty.py
+exit=1
+
+--- every failing gate at once, not just the first ---
+integrate: refusing demo ── 3 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.Msq2Yd8C2o/lane/_dev/farm/receipts/demo/check.json
+  (f) 1af436e 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- a bare git merge, with no attestation (reference-transaction hook) ---
+Merge made by the 'ort' strategy.
+hookcheck: no attestation for 0e4a17fd15c8; integrate through harness/farm/integrate.sh rather than merging directly
+reference-transaction: refusing to move main (old 2cc6f7ce2ce65949192da93a272915c35e25ca17).
+The merge object was built before this hook ran, so the tree is
+mid-merge: abort the merge before doing anything else.
+fatal: ref updates aborted by hook
+exit=128
+main is still at: 2cc6f7c base
+the tree is left mid-merge; aborting as the hook message says:
+abort exit=0
+
+--- the same bare merge as a Claude Bash call (exec_guard) ---
+exec-guard: blocked [farm-bare-merge] ── this command integrates without the contract gate; lane work goes through harness/farm/integrate.sh, which checks the contract hash, the diff scope and the receipts before anything moves. Concealed-execution shapes are refused before the permission layer. If this is genuinely needed, the owner runs it in their own terminal; do not try to reword it to get past this check, and tell the owner what you were trying to run and why.
+exit=2
+
+--- the route that is meant to work ---
+integrate: demo passes every check at 0e4a17fd15c8
+check-only exit=0
+Merge made by the 'ort' strategy.
+ src/b.py | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 src/b.py
+integrate: demo passes every check at 0e4a17fd15c8
+integrate exit=0
+main is now at: 0bbe7bd Merge lane demo
+
+--- the attestation is one-shot: the same merge again ---
+Merge made by the 'ort' strategy.
+ src/b.py | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 src/b.py
+exit=0
+main is still at: 2f57da6 second attempt
+
+
+=== rerun: hook rewritten so the ref batch is parsed in python, not sh
+=== stage 3: the contract gate, one deliberate violation per check ===
+temp repo, real modules, real hooks. 2026-08-05T10:21:33Z
+open-lane: demo at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.eDx3ZUmoUM/lane
+  contract contracts/demo.toml anchored at f8e193efcb69
+  base 7d9959adec8e
+
+--- (c) a change outside owned_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+exit=1
+
+--- (c) a change touching forbidden_paths ---
+integrate: refusing demo ── 1 check(s) failed:
+  (c) secret/key: touches forbidden_paths
+exit=1
+
+--- (d) no receipt at all ---
+integrate: refusing demo ── 1 check(s) failed:
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.eDx3ZUmoUM/lane/_dev/farm/receipts/demo/check.json
+exit=1
+
+--- (d) a receipt taken at an earlier tree ---
+integrate: refusing demo ── 2 check(s) failed:
+  (c) _dev/farm/receipts/demo/check.json: outside owned_paths
+  (d) check: receipt tree '03c4511b8d9aebebf759496fe42ac747a16e983b' does not certify '335247c8a8234413c77943991923277e47ad8dac'
+exit=1
+
+--- (b) the contract widened after the lane opened ---
+integrate: refusing demo ── 1 check(s) failed:
+  (b) contract contracts/demo.toml hashes to d4e44d478971 but the registry anchored f8e193efcb69 when the lane opened
+exit=1
+
+--- (f) a fix commit with no test change ---
+integrate: refusing demo ── 1 check(s) failed:
+  (f) 0552af2 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- (a) uncommitted work in the lane ---
+integrate: refusing demo ── 1 check(s) failed:
+  (a) uncommitted: ?? src/dirty.py
+exit=1
+
+--- every failing gate at once, not just the first ---
+integrate: refusing demo ── 3 check(s) failed:
+  (c) docs/x.md: outside owned_paths
+  (d) check: no receipt at /private/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/tmp.eDx3ZUmoUM/lane/_dev/farm/receipts/demo/check.json
+  (f) 6f9ea3c 'fix: broken': a fix commit with no test file change; the reproduction goes in the same commit
+exit=1
+
+--- a bare git merge, with no attestation (reference-transaction hook) ---
+Merge made by the 'ort' strategy.
+hookcheck: no attestation for 0f5f36db413b; integrate through harness/farm/integrate.sh rather than merging directly
+fatal: ref updates aborted by hook
+exit=128
+main is still at: 7d9959a base
+the tree is left mid-merge; aborting as the hook message says:
+abort exit=0
+
+--- the same bare merge as a Claude Bash call (exec_guard) ---
+exec-guard: blocked [farm-bare-merge] ── this command integrates without the contract gate; lane work goes through harness/farm/integrate.sh, which checks the contract hash, the diff scope and the receipts before anything moves. Concealed-execution shapes are refused before the permission layer. If this is genuinely needed, the owner runs it in their own terminal; do not try to reword it to get past this check, and tell the owner what you were trying to run and why.
+exit=2
+
+--- the route that is meant to work ---
+integrate: demo passes every check at 758d50af874a
+check-only exit=0
+Merge made by the 'ort' strategy.
+ src/b.py | 1 +
+ 1 file changed, 1 insertion(+)
+ create mode 100644 src/b.py
+integrate: demo passes every check at 758d50af874a
+integrate exit=0
+main is now at: 21a6548 Merge lane demo
+
+--- the attestation is one-shot: the same merge again ---
+Merge made by the 'ort' strategy.
+hookcheck: no attestation for 758d50af874a; integrate through harness/farm/integrate.sh rather than merging directly
+fatal: ref updates aborted by hook
+exit=128
+main is still at: 605bef1 base

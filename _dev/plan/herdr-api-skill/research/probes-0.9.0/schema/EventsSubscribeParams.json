@@ -1,0 +1,14 @@
+{
+  "properties": {
+    "subscriptions": {
+      "items": {
+        "$ref": "#/schemas/request/$defs/Subscription"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "subscriptions"
+  ],
+  "type": "object"
+}

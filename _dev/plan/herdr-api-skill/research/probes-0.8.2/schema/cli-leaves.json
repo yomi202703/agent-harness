@@ -1,0 +1,909 @@
+[
+  {
+    "path": [
+      "agent",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List agents\n\nUsage: herdr agent list\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "get"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show an agent\n\nUsage: herdr agent get <target>\n\nArguments:\n  <target>\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "read"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Read agent terminal output\n\nUsage: herdr agent read <TARGET> [OPTIONS]\n\nArguments:\n  <TARGET>\n          \n\nOptions:\n      --source <SOURCE>\n          Terminal snapshot source (default: recent)\n          \n          [possible values: visible, recent, recent-unwrapped, detection]\n\n      --lines <N>\n          \n\n      --format <FORMAT>\n          [possible values: text, ansi]\n\n      --ansi\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "send-keys"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Send key presses to an agent\n\nUsage: herdr agent send-keys <TARGET> <KEY>...\n\nArguments:\n  <TARGET>\n          \n\n  <KEY>...\n          \n\nUse esc as the canonical Escape key name; escape is also accepted.\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "prompt"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Submit a prompt to an agent\n\nUsage: herdr agent prompt <TARGET> <TEXT> [OPTIONS]\n\nArguments:\n  <TARGET>\n          \n\n  <TEXT>\n          \n\nOptions:\n      --wait\n          Wait for the first matching state observed after submission\n\n      --until <STATUS>\n          State to match after --wait; repeat for more than one state\n          \n          [possible values: idle, working, blocked, done, unknown]"
+  },
+  {
+    "path": [
+      "agent",
+      "rename"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Rename an agent\n\nUsage: herdr agent rename <TARGET> <NAME>|--clear\n\nArguments:\n  <TARGET>\n          \n\n  [NAME]\n          \n\nOptions:\n      --clear\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "focus"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Focus an agent\n\nUsage: herdr agent focus <target>\n\nArguments:\n  <target>\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "wait"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Wait until an agent reaches one of the requested states\n\nUsage: herdr agent wait <TARGET> [OPTIONS]\n\nArguments:\n  <TARGET>\n          \n\nOptions:\n      --until <STATUS>\n          State to match; repeat for more than one state\n          \n          [possible values: idle, working, blocked, done, unknown]\n\n      --timeout <MS>\n          Fail after this many milliseconds\n\nWithout --until, matches idle, "
+  },
+  {
+    "path": [
+      "agent",
+      "attach"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Attach directly to an agent terminal\n\nUsage: herdr agent attach <TARGET> [OPTIONS]\n\nArguments:\n  <TARGET>\n          \n\nOptions:\n      --takeover\n\n"
+  },
+  {
+    "path": [
+      "agent",
+      "start"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Start a supported interactive agent in an existing pane\n\nUsage: herdr agent start <NAME> --kind <KIND> --pane <ID> [OPTIONS] [-- [AGENT_ARG]...]\n\nArguments:\n  <NAME>\n          \n\n  [AGENT_ARG]...\n          \n\nOptions:\n      --kind <KIND>\n          Supported agent kind and canonical executable\n          \n          [possible values: pi, claude, codex, gemini, cursor, devin, agy, cline, omp, mastracode"
+  },
+  {
+    "path": [
+      "agent",
+      "explain"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Explain agent detection state\n\nUsage: herdr agent explain [OPTIONS] [TARGET]\n\nArguments:\n  [TARGET]\n          \n\nOptions:\n      --file <PATH>\n          \n\n      --agent <LABEL>\n          \n\n      --json\n          \n\n      --format <FORMAT>\n          [possible values: text, json]\n\n  -v, --verbose\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List panes\n\nUsage: herdr pane list [OPTIONS]\n\nOptions:\n      --workspace <WORKSPACE_ID>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "current"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show the current pane\n\nUsage: herdr pane current [OPTIONS]\n\nOptions:\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "get"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show a pane\n\nUsage: herdr pane get <pane_id>\n\nArguments:\n  <pane_id>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "layout"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show pane layout information\n\nUsage: herdr pane layout [OPTIONS]\n\nOptions:\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "process-info"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show pane process information\n\nUsage: herdr pane process-info [OPTIONS]\n\nOptions:\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "neighbor"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Find a pane neighbor\n\nUsage: herdr pane neighbor [OPTIONS] --direction <DIRECTION>\n\nOptions:\n      --direction <DIRECTION>\n          [possible values: left, right, up, down]\n\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "edges"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show pane edge information\n\nUsage: herdr pane edges [OPTIONS]\n\nOptions:\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "focus"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Focus a neighboring pane\n\nUsage: herdr pane focus [OPTIONS] --direction <DIRECTION>\n\nOptions:\n      --direction <DIRECTION>\n          [possible values: left, right, up, down]\n\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "resize"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Resize a pane split\n\nUsage: herdr pane resize [OPTIONS] --direction <DIRECTION>\n\nOptions:\n      --direction <DIRECTION>\n          [possible values: left, right, up, down]\n\n      --amount <FLOAT>\n          \n\n      --pane <ID>\n          \n\n      --current\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "zoom"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Toggle or set pane zoom\n\nUsage: herdr pane zoom [OPTIONS] [PANE_ID]\n\nArguments:\n  [PANE_ID]\n          \n\nOptions:\n      --pane <ID>\n          \n\n      --current\n          \n\n      --toggle\n          \n\n      --on\n          \n\n      --off\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "read"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Read pane terminal output\n\nUsage: herdr pane read [OPTIONS] <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --source <SOURCE>\n          Terminal snapshot source (default: recent)\n          \n          [possible values: visible, recent, recent-unwrapped, detection]\n\n      --lines <N>\n          \n\n      --format <FORMAT>\n          [possible values: text, ansi]\n\n      --ansi\n          \n\n  "
+  },
+  {
+    "path": [
+      "pane",
+      "rename"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Rename a pane\n\nUsage: herdr pane rename [OPTIONS] <PANE_ID> [LABEL]...\n\nArguments:\n  <PANE_ID>\n          \n\n  [LABEL]...\n          \n\nOptions:\n      --clear\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "input"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Set pane input routing\n\nUsage: herdr pane input [OPTIONS] --right-click <TARGET> [PANE_ID]\n\nArguments:\n  [PANE_ID]\n          \n\nOptions:\n      --pane <ID>\n          \n\n      --current\n          \n\n      --right-click <TARGET>\n          [possible values: herdr, pane]\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "split"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Split a pane\n\nUsage: herdr pane split [OPTIONS] [PANE_ID]\n\nArguments:\n  [PANE_ID]\n          \n\nOptions:\n      --pane <ID>\n          \n\n      --current\n          \n\n      --direction <DIRECTION>\n          [possible values: right, down]\n\n      --ratio <FLOAT>\n          \n\n      --cwd <PATH>\n          \n\n      --env <KEY=VALUE>\n          Set an environment variable for the launched process\n\n      --right-"
+  },
+  {
+    "path": [
+      "pane",
+      "swap"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Swap panes\n\nUsage: herdr pane swap [OPTIONS]\n\nOptions:\n      --direction <DIRECTION>\n          [possible values: left, right, up, down]\n\n      --pane <ID>\n          \n\n      --current\n          \n\n      --source-pane <ID>\n          \n\n      --target-pane <ID>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "move"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Move a pane\n\nUsage: herdr pane move [OPTIONS] <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --tab <TAB_ID>\n          \n\n      --split <DIRECTION>\n          [possible values: right, down]\n\n      --target-pane <ID>\n          \n\n      --ratio <FLOAT>\n          \n\n      --new-tab\n          \n\n      --workspace <ID>\n          \n\n      --new-workspace\n          \n\n      --label <TEXT>\n         "
+  },
+  {
+    "path": [
+      "pane",
+      "close"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Close a pane\n\nUsage: herdr pane close <pane_id>\n\nArguments:\n  <pane_id>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "send-text"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Send literal text to a pane\n\nUsage: herdr pane send-text <PANE_ID> <TEXT>\n\nArguments:\n  <PANE_ID>\n          \n\n  <TEXT>\n          \n\nnext: herdr pane run <PANE_ID> <COMMAND> sends text and Enter in one call\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "send-keys"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Send key presses to a pane\n\nUsage: herdr pane send-keys <PANE_ID> <KEY>...\n\nArguments:\n  <PANE_ID>\n          \n\n  <KEY>...\n          \n\nUse esc as the canonical Escape key name; escape is also accepted.\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "wait-output"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Wait for matching pane output\n\nUsage: herdr pane wait-output [OPTIONS] <--match <TEXT>|--regex <PATTERN>> <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --match <TEXT>\n          Match a literal substring\n\n      --regex <PATTERN>\n          Match a Rust regular expression\n\n      --source <SOURCE>\n          Terminal snapshot source (default: recent)\n          \n          [possible values"
+  },
+  {
+    "path": [
+      "pane",
+      "run"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Run a command in a pane\n\nUsage: herdr pane run <PANE_ID> <COMMAND>...\n\nArguments:\n  <PANE_ID>\n          \n\n  <COMMAND>...\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "report-agent"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Report pane agent lifecycle state\n\nUsage: herdr pane report-agent [OPTIONS] --source <ID> --agent <LABEL> --state <STATUS> <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --source <ID>\n          \n\n      --agent <LABEL>\n          \n\n      --state <STATUS>\n          [possible values: idle, working, blocked, unknown]\n\n      --message <TEXT>\n          \n\n      --seq <N>\n          \n\n      --"
+  },
+  {
+    "path": [
+      "pane",
+      "report-agent-session"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Report pane agent session identity\n\nUsage: herdr pane report-agent-session [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --source <ID>\n          \n\n      --agent <LABEL>\n          \n\n      --seq <N>\n          \n\n      --agent-session-id <ID>\n          \n\n      --agent-session-path <PATH>\n          \n\n      --session-start-source <SOURCE>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "release-agent"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Release pane agent lifecycle authority\n\nUsage: herdr pane release-agent [OPTIONS] --source <ID> --agent <LABEL> <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --source <ID>\n          \n\n      --agent <LABEL>\n          \n\n      --seq <N>\n\n"
+  },
+  {
+    "path": [
+      "pane",
+      "report-metadata"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Report display-only pane metadata\n\nUsage: herdr pane report-metadata [OPTIONS] --source <ID> <PANE_ID>\n\nArguments:\n  <PANE_ID>\n          \n\nOptions:\n      --source <ID>\n          \n\n      --agent <LABEL>\n          \n\n      --applies-to-source <ID>\n          \n\n      --title <TEXT>\n          \n\n      --clear-title\n          \n\n      --display-agent <TEXT>\n          \n\n      --clear-display-agent\n         "
+  },
+  {
+    "path": [
+      "tab",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List tabs\n\nUsage: herdr tab list [OPTIONS]\n\nOptions:\n      --workspace <WORKSPACE_ID>\n\n"
+  },
+  {
+    "path": [
+      "tab",
+      "create"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Create a tab\n\nUsage: herdr tab create [OPTIONS]\n\nOptions:\n      --workspace <WORKSPACE_ID>\n          \n\n      --cwd <PATH>\n          \n\n      --label <TEXT>\n          \n\n      --env <KEY=VALUE>\n          Set an environment variable for the launched process\n\n      --focus\n          \n\n      --no-focus\n\n"
+  },
+  {
+    "path": [
+      "tab",
+      "get"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show a tab\n\nUsage: herdr tab get <tab_id>\n\nArguments:\n  <tab_id>\n\n"
+  },
+  {
+    "path": [
+      "tab",
+      "focus"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Focus a tab\n\nUsage: herdr tab focus <tab_id>\n\nArguments:\n  <tab_id>\n\n"
+  },
+  {
+    "path": [
+      "tab",
+      "rename"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Rename a tab\n\nUsage: herdr tab rename <TAB_ID> <LABEL>...\n\nArguments:\n  <TAB_ID>\n          \n\n  <LABEL>...\n\n"
+  },
+  {
+    "path": [
+      "tab",
+      "close"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Close a tab\n\nUsage: herdr tab close <tab_id>\n\nArguments:\n  <tab_id>\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List workspaces\n\nUsage: herdr workspace list\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "create"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Create a workspace\n\nUsage: herdr workspace create [OPTIONS]\n\nOptions:\n      --cwd <PATH>\n          \n\n      --label <TEXT>\n          \n\n      --env <KEY=VALUE>\n          Set an environment variable for the launched process\n\n      --focus\n          \n\n      --no-focus\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "get"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show a workspace\n\nUsage: herdr workspace get <workspace_id>\n\nArguments:\n  <workspace_id>\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "focus"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Focus a workspace\n\nUsage: herdr workspace focus <workspace_id>\n\nArguments:\n  <workspace_id>\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "rename"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Rename a workspace\n\nUsage: herdr workspace rename <WORKSPACE_ID> <LABEL>...\n\nArguments:\n  <WORKSPACE_ID>\n          \n\n  <LABEL>...\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "report-metadata"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Report display-only workspace metadata\n\nUsage: herdr workspace report-metadata [OPTIONS] --source <ID> <WORKSPACE_ID>\n\nArguments:\n  <WORKSPACE_ID>\n          \n\nOptions:\n      --source <ID>\n          \n\n      --token <NAME=VALUE>\n          \n\n      --clear-token <NAME>\n          \n\n      --seq <N>\n          \n\n      --ttl-ms <N>\n\n"
+  },
+  {
+    "path": [
+      "workspace",
+      "close"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Close a workspace\n\nUsage: herdr workspace close <workspace_id>\n\nArguments:\n  <workspace_id>\n\n"
+  },
+  {
+    "path": [
+      "worktree",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List worktree workspaces\n\nUsage: herdr worktree list [OPTIONS]\n\nOptions:\n      --workspace <ID>\n          \n\n      --cwd <PATH>\n\n"
+  },
+  {
+    "path": [
+      "worktree",
+      "create"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Create and open a Git worktree\n\nUsage: herdr worktree create [OPTIONS]\n\nOptions:\n      --workspace <ID>\n          \n\n      --cwd <PATH>\n          \n\n      --branch <NAME>\n          \n\n      --base <REF>\n          \n\n      --path <PATH>\n          \n\n      --label <TEXT>\n          \n\n      --focus\n          \n\n      --no-focus\n\n"
+  },
+  {
+    "path": [
+      "worktree",
+      "open"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Open an existing Git worktree\n\nUsage: herdr worktree open [OPTIONS]\n\nOptions:\n      --workspace <ID>\n          \n\n      --cwd <PATH>\n          \n\n      --path <PATH>\n          \n\n      --branch <NAME>\n          \n\n      --label <TEXT>\n          \n\n      --focus\n          \n\n      --no-focus\n\n"
+  },
+  {
+    "path": [
+      "worktree",
+      "remove"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Remove a worktree checkout\n\nUsage: herdr worktree remove [OPTIONS]\n\nOptions:\n      --workspace <ID>\n          \n\n      --force\n\n"
+  },
+  {
+    "path": [
+      "session",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List sessions\n\nUsage: herdr session list [OPTIONS]\n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "session",
+      "attach"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Attach to a session\n\nUsage: herdr session attach <NAME>\n\nArguments:\n  <NAME>\n\n"
+  },
+  {
+    "path": [
+      "session",
+      "stop"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Stop a session\n\nUsage: herdr session stop [OPTIONS] <NAME>\n\nArguments:\n  <NAME>\n          \n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "session",
+      "delete"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Delete a stopped session\n\nUsage: herdr session delete [OPTIONS] <NAME>\n\nArguments:\n  <NAME>\n          \n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "integration",
+      "install"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Install an integration\n\nUsage: herdr integration install <TARGET>\n\nArguments:\n  <TARGET>\n          [possible values: pi, omp, claude, codex, copilot, devin, droid, kimi, opencode, kilo, hermes, qodercli, qwen, cursor, mastracode, antigravity-cli, grok]\n\n"
+  },
+  {
+    "path": [
+      "integration",
+      "uninstall"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Uninstall an integration\n\nUsage: herdr integration uninstall <TARGET>\n\nArguments:\n  <TARGET>\n          [possible values: pi, omp, claude, codex, copilot, devin, droid, kimi, opencode, kilo, hermes, qodercli, qwen, cursor, mastracode, antigravity-cli, grok]\n\n"
+  },
+  {
+    "path": [
+      "integration",
+      "status"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show integration status\n\nUsage: herdr integration status [OPTIONS]\n\nOptions:\n      --outdated-only\n\n"
+  },
+  {
+    "path": [
+      "config",
+      "check"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Validate config.toml and print diagnostics\n\nUsage: herdr config check\n\n"
+  },
+  {
+    "path": [
+      "config",
+      "reset-keys"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Reset custom keybindings\n\nUsage: herdr config reset-keys\n\n"
+  },
+  {
+    "path": [
+      "channel",
+      "show"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Print the configured update channel\n\nUsage: herdr channel show\n\n"
+  },
+  {
+    "path": [
+      "channel",
+      "set"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Choose the update channel\n\nUsage: herdr channel set <CHANNEL>\n\nArguments:\n  <CHANNEL>\n          [possible values: stable, preview]\n\n"
+  },
+  {
+    "path": [
+      "notification",
+      "show"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show a notification\n\nUsage: herdr notification show [OPTIONS] <TITLE>\n\nArguments:\n  <TITLE>\n          \n\nOptions:\n      --body <TEXT>\n          \n\n      --position <POSITION>\n          [possible values: top-left, top-right, bottom-left, bottom-right]\n\n      --sound <SOUND>\n          [possible values: none, done, request]\n\n"
+  },
+  {
+    "path": [
+      "server",
+      "stop"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Stop the running server\n\nUsage: herdr server stop\n\n"
+  },
+  {
+    "path": [
+      "server",
+      "reload-config"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Reload config in the running server\n\nUsage: herdr server reload-config\n\n"
+  },
+  {
+    "path": [
+      "server",
+      "agent-manifests"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show active agent detection manifests\n\nUsage: herdr server agent-manifests [OPTIONS]\n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "server",
+      "update-agent-manifests"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Fetch and reload agent detection manifests\n\nUsage: herdr server update-agent-manifests [OPTIONS]\n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "server",
+      "reload-agent-manifests"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Reload local agent detection manifest overrides\n\nUsage: herdr server reload-agent-manifests\n\n"
+  },
+  {
+    "path": [
+      "api",
+      "snapshot"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Print the live session snapshot\n\nUsage: herdr api snapshot\n\n"
+  },
+  {
+    "path": [
+      "api",
+      "schema"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Print or write the bundled API schema\n\nUsage: herdr api schema [OPTIONS]\n\nOptions:\n      --json\n          \n\n      --output <PATH>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "install"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Install a plugin from GitHub\n\nUsage: herdr plugin install [OPTIONS] <OWNER/REPO[/SUBDIR]>\n\nArguments:\n  <OWNER/REPO[/SUBDIR]>\n          \n\nOptions:\n      --ref <REF>\n          \n\n  -y, --yes\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "uninstall"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Uninstall a plugin\n\nUsage: herdr plugin uninstall <PLUGIN>\n\nArguments:\n  <PLUGIN>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "link"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Link a local plugin\n\nUsage: herdr plugin link [OPTIONS] <PATH>\n\nArguments:\n  <PATH>\n          \n\nOptions:\n      --disabled\n          \n\n      --enabled\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "unlink"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Unlink a local plugin\n\nUsage: herdr plugin unlink <PLUGIN_ID>\n\nArguments:\n  <PLUGIN_ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "enable"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Enable a plugin\n\nUsage: herdr plugin enable <PLUGIN_ID>\n\nArguments:\n  <PLUGIN_ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "disable"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Disable a plugin\n\nUsage: herdr plugin disable <PLUGIN_ID>\n\nArguments:\n  <PLUGIN_ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List installed plugins\n\nUsage: herdr plugin list [OPTIONS]\n\nOptions:\n      --plugin <ID>\n          \n\n      --json\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "config-dir"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Print a plugin config directory\n\nUsage: herdr plugin config-dir <PLUGIN_ID>\n\nArguments:\n  <PLUGIN_ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "action"
+    ],
+    "exit": 0,
+    "nested": [
+      "list",
+      "invoke"
+    ],
+    "help_head": "List or invoke plugin actions\n\nUsage: herdr plugin action [COMMAND]\n\nCommands:\n  list    List plugin actions\n  invoke  Invoke a plugin action\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "action",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List plugin actions\n\nUsage: herdr plugin action list [OPTIONS]\n\nOptions:\n      --plugin <ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "action",
+      "invoke"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Invoke a plugin action\n\nUsage: herdr plugin action invoke [OPTIONS] <ACTION_ID>\n\nArguments:\n  <ACTION_ID>\n          \n\nOptions:\n      --plugin <ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "log"
+    ],
+    "exit": 0,
+    "nested": [
+      "list"
+    ],
+    "help_head": "Inspect plugin command logs\n\nUsage: herdr plugin log [COMMAND]\n\nCommands:\n  list  List plugin command logs\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "log",
+      "list"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "List plugin command logs\n\nUsage: herdr plugin log list [OPTIONS]\n\nOptions:\n      --plugin <ID>\n          \n\n      --limit <N>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "pane"
+    ],
+    "exit": 0,
+    "nested": [
+      "open",
+      "focus",
+      "close"
+    ],
+    "help_head": "Manage plugin-owned panes\n\nUsage: herdr plugin pane [COMMAND]\n\nCommands:\n  open   Open a plugin pane\n  focus  Focus a plugin pane\n  close  Close a plugin pane\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "pane",
+      "open"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Open a plugin pane\n\nUsage: herdr plugin pane open [OPTIONS]\n\nOptions:\n      --plugin <ID>\n          \n\n      --entrypoint <ID>\n          \n\n      --placement <PLACEMENT>\n          [possible values: overlay, split, tab, zoomed]\n\n      --workspace <ID>\n          \n\n      --target-pane <PANE>\n          \n\n      --direction <DIRECTION>\n          [possible values: right, down]\n\n      --cwd <PATH>\n         "
+  },
+  {
+    "path": [
+      "plugin",
+      "pane",
+      "focus"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Focus a plugin pane\n\nUsage: herdr plugin pane focus <PANE_ID>\n\nArguments:\n  <PANE_ID>\n\n"
+  },
+  {
+    "path": [
+      "plugin",
+      "pane",
+      "close"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Close a plugin pane\n\nUsage: herdr plugin pane close <PANE_ID>\n\nArguments:\n  <PANE_ID>\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "attach"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Attach directly to a terminal stream\n\nUsage: herdr terminal attach [OPTIONS] <TERMINAL_ID>\n\nArguments:\n  <TERMINAL_ID>\n          \n\nOptions:\n      --takeover\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "session"
+    ],
+    "exit": 0,
+    "nested": [
+      "control",
+      "observe"
+    ],
+    "help_head": "Work with terminal sessions\n\nUsage: herdr terminal session [COMMAND]\n\nCommands:\n  control  Control a terminal stream\n  observe  Observe a terminal stream\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "session",
+      "control"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Control a terminal stream\n\nUsage: herdr terminal session control [OPTIONS] <TARGET>\n\nArguments:\n  <TARGET>\n          \n\nOptions:\n      --takeover\n          \n\n      --cols <N>\n          \n\n      --rows <N>\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "session",
+      "observe"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Observe a terminal stream\n\nUsage: herdr terminal session observe [OPTIONS] <TARGET>\n\nArguments:\n  <TARGET>\n          \n\nOptions:\n      --cols <N>\n          \n\n      --rows <N>\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "title"
+    ],
+    "exit": 0,
+    "nested": [
+      "set",
+      "clear"
+    ],
+    "help_head": "Manage the outer terminal title\n\nUsage: herdr terminal title [COMMAND]\n\nCommands:\n  set    Set the outer terminal title\n  clear  Clear the outer terminal title\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "title",
+      "set"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Set the outer terminal title\n\nUsage: herdr terminal title set <TITLE>\n\nArguments:\n  <TITLE>\n\n"
+  },
+  {
+    "path": [
+      "terminal",
+      "title",
+      "clear"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Clear the outer terminal title\n\nUsage: herdr terminal title clear\n\n"
+  },
+  {
+    "path": [
+      "status",
+      "server"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show running server status\n\nUsage: herdr status server [OPTIONS]\n\nOptions:\n      --json\n\n"
+  },
+  {
+    "path": [
+      "status",
+      "client"
+    ],
+    "exit": 0,
+    "nested": [],
+    "help_head": "Show local client status\n\nUsage: herdr status client [OPTIONS]\n\nOptions:\n      --json\n\n"
+  }
+]

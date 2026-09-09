@@ -1,0 +1,20 @@
+==> herdr: 0.7.5 → stable 0.8.2 (bottled), HEAD
+Agent multiplexer that lives in your terminal
+https://herdr.dev
+Installed (on request)
+From: https://github.com/Homebrew/homebrew-core/blob/HEAD/Formula/h/herdr.rb
+License: Apache-2.0
+==> Installed Versions
+herdr 0.7.5 → 0.8.2 (14 files, 19.1MB) [Linked]
+==> Options
+--HEAD
+	Install HEAD version
+==> Caveats
+To start herdr now and restart at login:
+  brew services start herdr
+Or, if you don't want/need a background service you can just run:
+  /opt/homebrew/opt/herdr/bin/herdr server
+==> Analytics
+install: 22,343 (30 days), 33,458 (90 days), 33,460 (365 days)
+install-on-request: 22,340 (30 days), 33,457 (90 days), 33,458 (365 days)
+build-error: 30 (30 days)

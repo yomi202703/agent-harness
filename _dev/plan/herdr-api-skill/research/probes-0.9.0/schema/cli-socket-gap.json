@@ -1,0 +1,1030 @@
+{
+  "cli_leaf_count": 104,
+  "schema_not_guessed_from_cli": [
+    "agent.view.clear",
+    "agent.view.set",
+    "client.window_title.clear",
+    "client.window_title.set",
+    "client_shell.surface.set",
+    "command.invoke",
+    "events.subscribe",
+    "events.wait",
+    "integration.list",
+    "layout.apply",
+    "layout.export",
+    "layout.set_split_ratio",
+    "pane.clear_agent_authority",
+    "pane.copy_motion",
+    "pane.copy_search",
+    "pane.edit_scrollback",
+    "pane.focus_direction",
+    "pane.graphics.clear",
+    "pane.graphics.info",
+    "pane.graphics.set",
+    "pane.input.set",
+    "pane.link.activate",
+    "pane.scroll",
+    "pane.selection.read",
+    "pane.send_input",
+    "pane.wait_for_output",
+    "ping",
+    "popup.close",
+    "product_announcement.dismiss",
+    "release_notes.dismiss",
+    "server.live_handoff",
+    "session.snapshot",
+    "tab.move",
+    "workspace.move",
+    "workspace.move_block"
+  ],
+  "cli_guess_not_in_schema": [
+    "agent.attach",
+    "api.schema",
+    "api.snapshot",
+    "channel.set",
+    "channel.show",
+    "config.check",
+    "config.reset_keys",
+    "integration.status",
+    "machine.add",
+    "machine.disable",
+    "machine.enable",
+    "machine.list",
+    "machine.remove",
+    "machine.rename",
+    "pane.input",
+    "pane.run",
+    "pane.wait_output",
+    "plugin.action",
+    "plugin.config_dir",
+    "plugin.install",
+    "plugin.log",
+    "plugin.pane",
+    "plugin.uninstall",
+    "server.update_agent_manifests",
+    "session.attach",
+    "session.delete",
+    "session.list",
+    "session.stop",
+    "status.client",
+    "status.server",
+    "terminal.attach",
+    "terminal.session",
+    "terminal.session.control",
+    "terminal.session.observe",
+    "terminal.title",
+    "terminal.title.clear",
+    "terminal.title.set"
+  ],
+  "live_not_in_schema": [
+    "pane.graphics.stream"
+  ],
+  "rows": [
+    {
+      "path": [
+        "agent",
+        "list"
+      ],
+      "guessed_method": "agent.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "get"
+      ],
+      "guessed_method": "agent.get",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "read"
+      ],
+      "guessed_method": "agent.read",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "send-keys"
+      ],
+      "guessed_method": "agent.send_keys",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "prompt"
+      ],
+      "guessed_method": "agent.prompt",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "rename"
+      ],
+      "guessed_method": "agent.rename",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "focus"
+      ],
+      "guessed_method": "agent.focus",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "wait"
+      ],
+      "guessed_method": "agent.wait",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "attach"
+      ],
+      "guessed_method": "agent.attach",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "agent",
+        "start"
+      ],
+      "guessed_method": "agent.start",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "agent",
+        "explain"
+      ],
+      "guessed_method": "agent.explain",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "list"
+      ],
+      "guessed_method": "pane.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "current"
+      ],
+      "guessed_method": "pane.current",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "get"
+      ],
+      "guessed_method": "pane.get",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "layout"
+      ],
+      "guessed_method": "pane.layout",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "process-info"
+      ],
+      "guessed_method": "pane.process_info",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "neighbor"
+      ],
+      "guessed_method": "pane.neighbor",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "edges"
+      ],
+      "guessed_method": "pane.edges",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "focus"
+      ],
+      "guessed_method": "pane.focus",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "resize"
+      ],
+      "guessed_method": "pane.resize",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "zoom"
+      ],
+      "guessed_method": "pane.zoom",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "read"
+      ],
+      "guessed_method": "pane.read",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "rename"
+      ],
+      "guessed_method": "pane.rename",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "input"
+      ],
+      "guessed_method": "pane.input",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "pane",
+        "split"
+      ],
+      "guessed_method": "pane.split",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "swap"
+      ],
+      "guessed_method": "pane.swap",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "move"
+      ],
+      "guessed_method": "pane.move",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "close"
+      ],
+      "guessed_method": "pane.close",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "send-text"
+      ],
+      "guessed_method": "pane.send_text",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "send-keys"
+      ],
+      "guessed_method": "pane.send_keys",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "wait-output"
+      ],
+      "guessed_method": "pane.wait_output",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "pane",
+        "run"
+      ],
+      "guessed_method": "pane.run",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "pane",
+        "report-agent"
+      ],
+      "guessed_method": "pane.report_agent",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "report-agent-session"
+      ],
+      "guessed_method": "pane.report_agent_session",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "release-agent"
+      ],
+      "guessed_method": "pane.release_agent",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "pane",
+        "report-metadata"
+      ],
+      "guessed_method": "pane.report_metadata",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "list"
+      ],
+      "guessed_method": "tab.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "create"
+      ],
+      "guessed_method": "tab.create",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "get"
+      ],
+      "guessed_method": "tab.get",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "focus"
+      ],
+      "guessed_method": "tab.focus",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "rename"
+      ],
+      "guessed_method": "tab.rename",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "tab",
+        "close"
+      ],
+      "guessed_method": "tab.close",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "list"
+      ],
+      "guessed_method": "workspace.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "create"
+      ],
+      "guessed_method": "workspace.create",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "get"
+      ],
+      "guessed_method": "workspace.get",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "focus"
+      ],
+      "guessed_method": "workspace.focus",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "rename"
+      ],
+      "guessed_method": "workspace.rename",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "report-metadata"
+      ],
+      "guessed_method": "workspace.report_metadata",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "workspace",
+        "close"
+      ],
+      "guessed_method": "workspace.close",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "worktree",
+        "list"
+      ],
+      "guessed_method": "worktree.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "worktree",
+        "create"
+      ],
+      "guessed_method": "worktree.create",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "worktree",
+        "open"
+      ],
+      "guessed_method": "worktree.open",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "worktree",
+        "remove"
+      ],
+      "guessed_method": "worktree.remove",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "session",
+        "list"
+      ],
+      "guessed_method": "session.list",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "session",
+        "attach"
+      ],
+      "guessed_method": "session.attach",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "session",
+        "stop"
+      ],
+      "guessed_method": "session.stop",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "session",
+        "delete"
+      ],
+      "guessed_method": "session.delete",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "integration",
+        "install"
+      ],
+      "guessed_method": "integration.install",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "integration",
+        "uninstall"
+      ],
+      "guessed_method": "integration.uninstall",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "integration",
+        "status"
+      ],
+      "guessed_method": "integration.status",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "config",
+        "check"
+      ],
+      "guessed_method": "config.check",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "config",
+        "reset-keys"
+      ],
+      "guessed_method": "config.reset_keys",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "channel",
+        "show"
+      ],
+      "guessed_method": "channel.show",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "channel",
+        "set"
+      ],
+      "guessed_method": "channel.set",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "notification",
+        "show"
+      ],
+      "guessed_method": "notification.show",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "server",
+        "stop"
+      ],
+      "guessed_method": "server.stop",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "server",
+        "reload-config"
+      ],
+      "guessed_method": "server.reload_config",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "server",
+        "agent-manifests"
+      ],
+      "guessed_method": "server.agent_manifests",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "server",
+        "update-agent-manifests"
+      ],
+      "guessed_method": "server.update_agent_manifests",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "server",
+        "reload-agent-manifests"
+      ],
+      "guessed_method": "server.reload_agent_manifests",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "api",
+        "snapshot"
+      ],
+      "guessed_method": "api.snapshot",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "api",
+        "schema"
+      ],
+      "guessed_method": "api.schema",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "install"
+      ],
+      "guessed_method": "plugin.install",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "uninstall"
+      ],
+      "guessed_method": "plugin.uninstall",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "link"
+      ],
+      "guessed_method": "plugin.link",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "unlink"
+      ],
+      "guessed_method": "plugin.unlink",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "enable"
+      ],
+      "guessed_method": "plugin.enable",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "disable"
+      ],
+      "guessed_method": "plugin.disable",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "list"
+      ],
+      "guessed_method": "plugin.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "config-dir"
+      ],
+      "guessed_method": "plugin.config_dir",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "action"
+      ],
+      "guessed_method": "plugin.action",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "action",
+        "list"
+      ],
+      "guessed_method": "plugin.action.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "action",
+        "invoke"
+      ],
+      "guessed_method": "plugin.action.invoke",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "log"
+      ],
+      "guessed_method": "plugin.log",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "log",
+        "list"
+      ],
+      "guessed_method": "plugin.log.list",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "pane"
+      ],
+      "guessed_method": "plugin.pane",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "plugin",
+        "pane",
+        "open"
+      ],
+      "guessed_method": "plugin.pane.open",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "pane",
+        "focus"
+      ],
+      "guessed_method": "plugin.pane.focus",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "plugin",
+        "pane",
+        "close"
+      ],
+      "guessed_method": "plugin.pane.close",
+      "in_schema": true,
+      "in_server": true
+    },
+    {
+      "path": [
+        "terminal",
+        "attach"
+      ],
+      "guessed_method": "terminal.attach",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "session"
+      ],
+      "guessed_method": "terminal.session",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "session",
+        "control"
+      ],
+      "guessed_method": "terminal.session.control",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "session",
+        "observe"
+      ],
+      "guessed_method": "terminal.session.observe",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "title"
+      ],
+      "guessed_method": "terminal.title",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "title",
+        "set"
+      ],
+      "guessed_method": "terminal.title.set",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "terminal",
+        "title",
+        "clear"
+      ],
+      "guessed_method": "terminal.title.clear",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "status",
+        "server"
+      ],
+      "guessed_method": "status.server",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "status",
+        "client"
+      ],
+      "guessed_method": "status.client",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "list"
+      ],
+      "guessed_method": "machine.list",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "add"
+      ],
+      "guessed_method": "machine.add",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "rename"
+      ],
+      "guessed_method": "machine.rename",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "remove"
+      ],
+      "guessed_method": "machine.remove",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "enable"
+      ],
+      "guessed_method": "machine.enable",
+      "in_schema": false,
+      "in_server": false
+    },
+    {
+      "path": [
+        "machine",
+        "disable"
+      ],
+      "guessed_method": "machine.disable",
+      "in_schema": false,
+      "in_server": false
+    }
+  ]
+}

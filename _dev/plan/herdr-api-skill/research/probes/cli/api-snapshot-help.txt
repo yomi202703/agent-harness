@@ -1,0 +1,11 @@
+NOTE: `herdr api snapshot --help` and `-h` are intercepted by the root parser
+and print top-level `herdr --help` (measured 2026-09-02). No dedicated clap
+help page. Contract from `herdr api --help`:
+
+  snapshot  Print the live session snapshot
+
+Usage (inferred from group help; no required positional):
+  herdr api snapshot
+
+Wraps socket method session.snapshot (EmptyParams). Bare invocation would
+EXECUTE a read (not captured).

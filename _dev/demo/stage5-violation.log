@@ -1,0 +1,153 @@
+=== stage 5 [family F]: non-determinism owned by a simulator ===
+real runs against the committed sim, 2026-08-05. commit b488241 (runner+differential) on 655db08 (pure core).
+the sim is the instrument, not a gate: nothing here refuses anything at runtime. see d-ah-20260805-015.
+
+
+--- (1) DELIBERATE VIOLATION: gate check (d) removed from the model ---
+harness/farm/sim/model.py gather_issues, the receipts check replaced by `del expected`.
+this is a hole punched into the *copy*; the real integrate.py is untouched.
+
+$ python3 -m harness.farm.sim.runner --seed 1..5 --random 0
+    seed 1: ok
+    seed 2: ok
+    seed 3: I6 broken at step 3 of 4 minimized events ── attestation for 000000000000 minted at 0.0 is live with no integration run in flight
+    seed 4: I2 broken at step 2 of 3 minimized events ── f00000000000 (lane alpha) merged via integrate with receipts=absent
+    seed 5: I6 broken at step 3 of 4 minimized events ── attestation for 000000000000 minted at 0.0 is live with no integration run in flight
+
+seed 4 is the one that saw the hole. minimized from 40 events to 3:
+      0  OpenLane(name='alpha', acceptance=('unit', 'lint'), contract_sha='c0001', owned=('harness/farm/**', 'tests/**'))
+      1  Work(name='alpha', tree='t0002', head='f000000000000000000000000000000000000002', touched=('harness/farm/alpha.py', 'tests/test_beta.py'), dirty=False)
+      2  Integrate(name='alpha', crash_after=None)  <-- breaks here
+
+$ python3 -m harness.farm.sim.runner --seed 4 --random 0 --repo .
+    differential replay: not-reproduced: the real repository went somewhere the model did not
+      ── merged into main: model ['f000000000000000000000000000000000000002'], repository []
+exit=1
+
+this is the differential replay earning its keep. the model merged an unreceipted commit;
+the real integrate.py refused. `not-reproduced` correctly attributes the fault to the copy
+rather than to the code, which is the whole reason a self-consistent simulator is not enough.
+
+$ git checkout -- harness/farm/sim/model.py
+$ python3 -m harness.farm.sim.runner --seed 4 --random 0
+    seed 4: ok
+reverted. the working tree carries no part of this violation.
+
+
+--- (2) CLEAN RUN, the shape a CI job would run ---
+$ python3 -m harness.farm.sim.runner
+    random seed drawn: 335244716
+    seed 1: ok
+    seed 2: ok
+    seed 3: ok
+    seed 5: ok
+    seed 8: ok
+    seed 13: ok
+    seed 21: ok
+    seed 34: ok
+    seed 55: ok
+    seed 89: ok
+    seed 335244716: ok
+    11 seeds, no counterexample
+exit=0
+
+recorded honestly, because it is not a clean bill of health:
+
+  the pinned fixed list (1,2,3,5,8,13,21,34,55,89) finds nothing at all. it was fixed by the
+  plan for regression comparability and is Fibonacci by admission of the module docstring.
+  the first breaking seed is 18. a run of the fixed list alone would report green forever
+  while both known holes sit in the code. the `--random` half is doing all the finding.
+
+  over seeds 1..300: 20 counterexamples, 13 on I6 and 7 on I7. ~6.7%, so a single random
+  seed per run finds a hole about one run in fifteen.
+
+
+--- (3) THE TWO HOLES, and what the replay says about each ---
+
+I6 (an attestation outlives the run that minted it) ── CONFIRMED AGAINST THE REAL CODE.
+$ python3 -m harness.farm.sim.runner --seed 18 --random 0 --repo .
+    seed 18: I6 broken at step 5 of 6 minimized events
+    differential replay: reproduced: the real repository reached the same state
+      (merged=[], live attestations=['0000000000000000000000000000000000000006'], lanes=['alpha'])
+      and the model's finding stands over it
+exit=1
+  minimized to 6 events: open, work, two receipts, Integrate(crash_after='mint'), Restart.
+  integrate.py:169 mints before `git merge` with no cleanup between, so a run that dies in
+  that window leaves a live bearer token on disk for the rest of its TTL.
+  filed as https://github.com/yomi202703/agent-harness/issues/14
+
+I7 (clock skew defeats the TTL) ── MODEL-ONLY. NOT confirmed against the real code.
+$ replay of seed 53 (first I7 seed)
+    cannot-replay: event 0 AdvanceClock(mint_delta=600.0, consume_delta=0.0):
+      integrate.py and hookcheck.py both read time.time() with no injection point
+  every I7 counterexample lands here. the module refuses rather than approximating, which is
+  correct and also means the sim cannot settle I7 on its own.
+  I7 is nonetheless confirmed by direct probe of the real attest.py, independently of the sim,
+  by calling mint/consume with explicit `now` rather than by driving integrate.py:
+$ attest.mint(d, "a"*40, base+86400); attest.consume(d, "a"*40, base+3600)
+    None                                             <- accepted. TTL_SECONDS = 300.
+$ attest.mint(d, "b"*40, base);       attest.consume(d, "b"*40, base+3600)
+    'attestation for bbbbbbbbbbbb is stale (3600s old, ttl 300s); re-run integrate.sh'
+  same 3600s gap, opposite verdicts. attest.py:52 compares `now - minted > ttl`, so a minting
+  host whose clock runs ahead produces a negative age that no upper bound can catch. the hole
+  is real in attest.py; what the sim cannot do is drive it through integrate.py or hookcheck.py,
+  because those two call time.time() directly and take no clock argument.
+
+control that the replay is not a rubber stamp:
+$ replay of a clean sequence (seed 1)
+    not-reproduced: the repository matched the model at every point, and no invariant is
+      violated at the end of this sequence
+three inputs, three different answers. the replay discriminates.
+
+
+--- (4) HOW MUCH OF THE GATE THE SIM ACTUALLY MEASURES ---
+each of integrate.py's six checks deleted from the model in turn, seeds 0..199, asking which
+invariants become reachable that were not reachable before. baseline reachable: {I6, I7}.
+
+    drop (a) dirty work tree          new=NONE
+    drop (b) contract hash anchor     new=NONE
+    drop (c) diff scope               new=NONE
+    drop (d) receipts bound to tree   new={'I2': seed 4, step 3}
+    drop (e) head is a commit id      new={'I2': seed 15, step 15}
+    drop (f) fix commit carries test  new=NONE
+
+the property runner discriminates 2 of the 6 checks and is blind to 4. checks (a), (b), (c) and
+(f) can be deleted outright and `runner.py` reports exactly the same thing. (the unit tests are a
+different story ── see section (5).) this is the model's declared
+thinness (no forbidden_paths on Lane, a single `dirty` bool, one nibble standing in for a commit
+subject) measured rather than described, and it is total for those four, not partial.
+
+instrument note: a first-violation sweep is the wrong measurement here. I6 fires on healthy
+seeds and masks anything a mutation newly exposes; the numbers above come from collecting the
+set of invariants reachable anywhere across the seed range instead.
+
+
+--- (5) WHERE THE BLINDNESS ACTUALLY SITS ---
+the same mutation, run against the sim's own unit tests rather than against the fault generator:
+
+$ del the (d) block from model.gather_issues; python3 -m unittest tests.test_farm_sim_{model,invariants,runner,differential}
+    FAIL: test_d_argv_mismatch_blocks
+    FAIL: test_d_failing_receipt_alone_blocks
+    FAIL: test_d_half_written_receipt_alone_blocks
+    FAIL: test_d_missing_receipt_alone_blocks
+    FAIL: test_d_receipt_certifying_another_tree_alone_blocks
+    FAIL: test_every_failing_check_is_reported_not_just_the_first
+    Ran 89 tests in 4.588s
+    FAILED (failures=6)
+reverted; model.py clean.
+
+tests.test_farm_sim_model carries per-check cases for all six: (a) 4, (b) 1, (c) 1, (d) 5, (e) 2,
+(f) 2, out of 36. so section (4)'s blindness is a property of the FAULT GENERATOR, not of the
+suite ── faults.py never emits the shapes that would drive (a), (b), (c) or (f) to failure through
+a whole event sequence, while the unit tests reach each of them directly. the practical reading:
+a change to (a)/(b)/(c)/(f) is caught by the suite and invisible to the property runner, so a
+green `runner.py` says nothing about those four and `python3 -m unittest` must be run as well.
+(discrimination against the pre-change tree is degenerate for these four test files ── the modules
+they test did not exist before the stage, so all four fail on import. the mutation above is the
+informative form and is what was run.)
+
+
+--- (6) WHAT THE SIM REDISCOVERING I6 AND I7 IS NOT ---
+the stage plan named both holes and pinned them as I6 and I7 before either implementer wrote a
+line. the sim finding them is therefore not evidence that it would find a hole nobody named.
+section (4) is the only sensitivity evidence in this log, and it says: two checks out of six.

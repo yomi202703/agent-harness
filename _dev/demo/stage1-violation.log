@@ -1,0 +1,26 @@
+=== stage 1 violation demos, 2026-08-05T08:41:45Z ===
+--- demo 1: store-stats without --before (must exit 2) ---
+                      [--min MIN_N]
+store-stats.py: error: the following arguments are required: --before
+store-stats: --before <ISO8601> is mandatory. A number without a freeze point cannot be rechecked.
+exit=
+exit=2
+--- demo 2: unqualified numeric claim (must exit 1) ---
+/tmp/fake-unit.md:1: 2 倍 ── no freeze point in this paragraph
+gate_metrics: 1 unqualified numeric claim(s). Add the freeze point and n, or mark a known false positive with a trailing metrics-ok.
+exit=1
+--- demo 3: same claim with freeze and n (must exit 0) ---
+exit=0
+--- demo 4: the gate inside the validator, on a staged unit ---
+--- demo 4a: a staged unit carrying an unqualified number ---
+/private/tmp/claude-501/-Users-ivymee-harness/444b076f-f87f-4331-bbd6-773405d18ed2/scratchpad/wt/fixup/docs/decisions/units/d-ah-20260805-900.md:5: numeric claim without freeze/n: 42% (no n in this paragraph)
+exit=1
+--- demo 4b: same unit with freeze and n ---
+exit=1
+--- demo 4 note ---
+4a exit=1 carries "numeric claim without freeze/n: 42%".
+4b exit=1 as well, but grep for "numeric claim" returns 0: the metric gate is
+satisfied and the remaining failures are the fake unit's own shape errors
+(missing 'confirmation', provenance missing 'model='). The gate under test
+falls on 4a and passes on 4b; the unit-shape checks are a separate validator
+concern that the demo unit deliberately did not satisfy.

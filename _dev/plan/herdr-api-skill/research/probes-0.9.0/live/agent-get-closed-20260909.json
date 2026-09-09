@@ -1,0 +1,37 @@
+{
+  "captured_at": "2026-09-09T10:32:43.526919+00:00",
+  "herdr": "0.9.0",
+  "note": "agent get on agents whose tab was closed earlier (p090-gsplit: closed in wait-on-close.json; herdr-orch3: orchestrator tab closed after R3). Read-only.",
+  "runs": [
+    {
+      "args": [
+        "agent",
+        "get",
+        "p090-gsplit"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"agent_not_found\",\"message\":\"agent target p090-gsplit not found\"},\"id\":\"cli:agent:get\"}\n"
+    },
+    {
+      "args": [
+        "agent",
+        "get",
+        "p090-gsplit"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"agent_not_found\",\"message\":\"agent target p090-gsplit not found\"},\"id\":\"cli:agent:get\"}\n"
+    },
+    {
+      "args": [
+        "agent",
+        "get",
+        "herdr-orch3"
+      ],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "{\"error\":{\"code\":\"agent_not_found\",\"message\":\"agent target herdr-orch3 not found\"},\"id\":\"cli:agent:get\"}\n"
+    }
+  ]
+}

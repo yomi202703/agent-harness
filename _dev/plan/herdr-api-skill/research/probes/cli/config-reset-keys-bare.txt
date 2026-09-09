@@ -1,0 +1,10 @@
+exit=0
+STDOUT:
+Created backup: ~/.config/herdr/config.toml.bak-keybind-v2-1788293048
+Removed [keys], [keys.indexed], and [[keys.command]] from ~/.config/herdr/config.toml.
+Built-in v2 keybindings will apply after Herdr restarts or reloads config.
+If a Herdr server is running, run `herdr server reload-config` to apply this now.
+To restore: cp ~/.config/herdr/config.toml.bak-keybind-v2-1788293048 ~/.config/herdr/config.toml
+
+STDERR:
+

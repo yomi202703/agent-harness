@@ -1,0 +1,15 @@
+Prepare the remote Herdr server and save an SSH machine
+
+Usage: herdr machine add [OPTIONS] --label <LABEL> <SSH_TARGET>
+
+Arguments:
+  <SSH_TARGET>
+          
+
+Options:
+      --label <LABEL>
+          Set the machine label shown in the sidebar
+
+      --remote-session <NAME>
+          Set the explicit Herdr session on the remote machine
+

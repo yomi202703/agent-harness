@@ -1,0 +1,15 @@
+{
+ "exit": 0,
+ "stdout": {
+  "id": "herdr-ops:spawn",
+  "result": {
+   "tab_id": "w8T:tX",
+   "pane_id": "w8T:p0",
+   "name": "hosmoke2",
+   "kind": "grok",
+   "attempts": 1,
+   "start_s": 3.964
+  }
+ },
+ "elapsed_s": 4.049
+}

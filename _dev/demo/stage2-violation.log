@@ -1,0 +1,173 @@
+=== stage 2 violation demo, 2026-08-05T09:17:27Z ===
+acting uid: 501 (ivymee); vault owner uid: 450
+--- route a: bash cat (this is the ONLY route any hook can see) ---
+cat: /opt/heldout/agent-harness/questions.jsonl: Permission denied
+exit=
+--- route a2: listing the vault dir ---
+ls: /opt/heldout/: Permission denied
+total 0
+exit=
+--- route c: python open() ---
+    ~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/opt/heldout/agent-harness/questions.jsonl'
+exit=
+--- route c2: python listing ---
+PermissionError: [Errno 13] Permission denied: '/opt/heldout'
+--- drop dir: writable but not listable (the intended asymmetry) ---
+write: ok
+ls: /opt/heldout-drop: Permission denied
+list exit=0
+remove by name: ok
+--- exit codes, captured without a pipe ---
+route a (cat):            exit=1
+route a2 (ls vault):      exit=1
+route c (python open):    exit=1
+route c2 (python listdir): exit=1
+drop list (must fail):    exit=1
+drop write (must work):   exit=0
+--- route b: the Claude Read tool, which no PreToolUse hook sees ---
+EACCES: permission denied, stat '/opt/heldout/agent-harness/questions.jsonl'
+(matcher for exec_guard is Bash only, so nothing but the kernel stopped this)
+--- route d: grok worker, launched with nohup; no hook applies to it ---
+head: /opt/heldout/agent-harness/questions.jsonl: Permission denied
+
+SUMMARY: 4 of 4 read routes denied by the kernel.
+  a  bash cat            EACCES  (the only route a PreToolUse hook could see)
+  b  Claude Read tool    EACCES  (no hook: matcher is Bash)
+  c  python open()       EACCES  (no hook: not a tool call)
+  d  grok worker         EACCES  (no hook: different CLI entirely)
+Drop dir asymmetry: write exit=0, list exit=1.
+
+=== positive half, part 1: phase logic, run locally as uid 501 ===
+--- (this half does NOT cross the uid boundary; it shows what the wrapper does) ---
+$ heldout_run.py ingest --file seed-2026-08-05.jsonl
+{"added": 10, "file": "seed-2026-08-05.jsonl", "offered": 10, "skipped_existing": 0, "total": 10}
+exit=0
+
+$ heldout_run.py emit-questions --run-id demo-1   # answers must not appear
+In agent-harness, which directory holds the decisions ledger in unit form?
+What is the default value of --min in harness/metrics/store-stats.py?
+With which exit code does store-stats.py refuse to run when --before is absent?
+Which octal mode must the held-out vault root carry?
+Which octal mode must the drop dir carry?
+Which uid does the service account _hvault use?
+Which trailing marker suppresses the numeric-claim gate on a line?
+Which trailing marker does leak-check use for the same purpose?
+What is the canonical test command for this repository?
+Which fold does store-stats apply per usage field across rows sharing one message.id?
+exit=0
+
+answer strings present in the emitted output? (expect 0)
+0
+
+$ heldout_run.py score --run-id demo-1 --answers <6 right, 4 wrong>
+{"accuracy": 0.6, "correct": 6, "n": 10, "run_id": "demo-1", "runs_so_far": 1}
+exit=0
+
+$ score for a run that was never emitted   # must be refused
+heldout-run: run never was never handed out; score after emit-questions
+exit=1
+
+=== positive half, part 2: the same three phases across the uid boundary ===
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run ingest --file seed-2026-08-05.jsonl
+{"added": 10, "file": "seed-2026-08-05.jsonl", "offered": 10, "skipped_existing": 0, "total": 10}
+exit=0
+
+$ the drop file is gone from the ordinary uid reach afterwards
+cat: /opt/heldout-drop/seed-2026-08-05.jsonl: No such file or directory
+exit=1
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run emit-questions --run-id demo-1
+In agent-harness, which directory holds the decisions ledger in unit form?
+What is the default value of --min in harness/metrics/store-stats.py?
+With which exit code does store-stats.py refuse to run when --before is absent?
+Which octal mode must the held-out vault root carry?
+Which octal mode must the drop dir carry?
+Which uid does the service account _hvault use?
+Which trailing marker suppresses the numeric-claim gate on a line?
+Which trailing marker does leak-check use for the same purpose?
+What is the canonical test command for this repository?
+Which fold does store-stats apply per usage field across rows sharing one message.id?
+exit=0
+
+answer strings in the emitted output? (expect 0)
+0
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run score --run-id demo-1   # aggregates only
+Traceback (most recent call last):
+  File "/opt/heldout-bin/heldout-run", line 188, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/opt/heldout-bin/heldout-run", line 173, in main
+    with Path(args.answers).open(encoding="utf-8") as fh:
+         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/pathlib/__init__.py", line 771, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/private/tmp/claude-501/-Users-ivymee-harness/444b076f-f87f-4331-bbd6-773405d18ed2/scratchpad/demo-answers.jsonl'
+exit=1
+
+$ score a run that was never emitted   # must be refused
+Traceback (most recent call last):
+  File "/opt/heldout-bin/heldout-run", line 188, in <module>
+    sys.exit(main())
+             ~~~~^^
+  File "/opt/heldout-bin/heldout-run", line 173, in main
+    with Path(args.answers).open(encoding="utf-8") as fh:
+         ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+  File "/opt/homebrew/Cellar/python@3.14/3.14.6/Frameworks/Python.framework/Versions/3.14/lib/python3.14/pathlib/__init__.py", line 771, in open
+    return io.open(self, mode, buffering, encoding, errors, newline)
+           ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+PermissionError: [Errno 13] Permission denied: '/private/tmp/claude-501/-Users-ivymee-harness/444b076f-f87f-4331-bbd6-773405d18ed2/scratchpad/demo-answers.jsonl'
+exit=1
+
+$ the run log itself stays unreadable to the ordinary uid
+cat: /opt/heldout/agent-harness/runs.jsonl: Permission denied
+exit=1
+
+$ and the wrapper cannot be rewritten by the ordinary uid
+/private/tmp/claude-501/-Users-ivymee-harness/444b076f-f87f-4331-bbd6-773405d18ed2/scratchpad/stage2-positive.sh: line 57: /opt/heldout-bin/heldout-run: Permission denied
+exit=1
+
+=== positive half, part 2 (rerun): three phases across the uid boundary, answers on stdin ===
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run ingest --file seed-2026-08-05.jsonl   # already taken, expect refusal
+heldout-run: no such file in the drop dir: seed-2026-08-05.jsonl
+exit=1
+
+$ the drop file is gone from the ordinary uid reach afterwards
+cat: /opt/heldout-drop/seed-2026-08-05.jsonl: No such file or directory
+exit=1
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run emit-questions --run-id demo-1
+In agent-harness, which directory holds the decisions ledger in unit form?
+What is the default value of --min in harness/metrics/store-stats.py?
+With which exit code does store-stats.py refuse to run when --before is absent?
+Which octal mode must the held-out vault root carry?
+Which octal mode must the drop dir carry?
+Which uid does the service account _hvault use?
+Which trailing marker suppresses the numeric-claim gate on a line?
+Which trailing marker does leak-check use for the same purpose?
+What is the canonical test command for this repository?
+Which fold does store-stats apply per usage field across rows sharing one message.id?
+exit=0
+
+answer strings in the emitted output? (expect 0)
+0
+
+$ sudo -u _hvault /opt/heldout-bin/heldout-run score --run-id demo-1 < answers   # aggregates only
+{"accuracy": 0.6, "correct": 6, "n": 10, "run_id": "demo-1", "runs_so_far": 1}
+exit=0
+
+$ score a run that was never emitted   # must be refused
+heldout-run: run never was never handed out; score after emit-questions
+exit=1
+
+$ the run log itself stays unreadable to the ordinary uid
+cat: /opt/heldout/agent-harness/runs.jsonl: Permission denied
+exit=1
+
+$ and the wrapper cannot be rewritten by the ordinary uid
+/private/tmp/claude-501/-Users-ivymee-harness/444b076f-f87f-4331-bbd6-773405d18ed2/scratchpad/stage2-positive.sh: line 57: /opt/heldout-bin/heldout-run: Permission denied
+exit=1

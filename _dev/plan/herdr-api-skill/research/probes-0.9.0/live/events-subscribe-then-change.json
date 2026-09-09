@@ -1,0 +1,46 @@
+{
+  "label": "subscribe-then-change",
+  "duration_s": 20.006,
+  "subscriptions": [
+    {
+      "type": "pane.agent_status_changed",
+      "pane_id": "w8T:pR"
+    }
+  ],
+  "n": 3,
+  "events": [
+    {
+      "t_s": 0.001,
+      "msg": {
+        "id": "sub:subscribe-then-change:1788939528929",
+        "result": {
+          "type": "subscription_started"
+        }
+      }
+    },
+    {
+      "t_s": 0.934,
+      "msg": {
+        "data": {
+          "agent": "grok",
+          "agent_status": "working",
+          "pane_id": "w8T:pR",
+          "workspace_id": "w8T"
+        },
+        "event": "pane.agent_status_changed"
+      }
+    },
+    {
+      "t_s": 2.991,
+      "msg": {
+        "data": {
+          "agent": "grok",
+          "agent_status": "done",
+          "pane_id": "w8T:pR",
+          "workspace_id": "w8T"
+        },
+        "event": "pane.agent_status_changed"
+      }
+    }
+  ]
+}

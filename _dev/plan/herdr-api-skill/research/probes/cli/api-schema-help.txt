@@ -1,0 +1,12 @@
+NOTE: `herdr api schema --help` and `-h` are intercepted by the root parser
+and print top-level `herdr --help` (measured 2026-09-02). No dedicated clap
+help page. Contract from `herdr api --help`:
+
+  schema    Print or write the bundled API schema
+
+Usage (inferred from group help + manual §3.2/§4.5; no required positional):
+  herdr api schema
+  herdr api schema --output <path>
+
+No matching socket method (prints the bundled JSON Schema from the binary).
+Bare invocation would EXECUTE a read (not captured).

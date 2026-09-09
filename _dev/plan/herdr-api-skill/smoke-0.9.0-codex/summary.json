@@ -1,0 +1,32 @@
+{
+ "herdr": "0.9.0",
+ "protocol": 22,
+ "kind": "codex",
+ "orchestrator_tab": "w8T:t1",
+ "runs": 3,
+ "spawn_ok": 3,
+ "deliver_ok": 3,
+ "report_ok": 3,
+ "cleanup_ok": 3,
+ "leftover_tabs": [],
+ "attempts": [
+  1,
+  1,
+  1
+ ],
+ "prompts": [
+  1,
+  1,
+  1
+ ],
+ "deliver_wait_s": [
+  0.539,
+  0.533,
+  0.629
+ ],
+ "report_wait_s": [
+  20.612,
+  12.346,
+  15.456
+ ]
+}

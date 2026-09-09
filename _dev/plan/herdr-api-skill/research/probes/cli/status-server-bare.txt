@@ -1,0 +1,10 @@
+exit=0
+STDOUT:
+status: running
+version: 0.7.5
+protocol: 17
+compatible: yes
+socket: ~/.config/herdr/herdr.sock
+
+STDERR:
+

@@ -1,0 +1,6 @@
+exit=0
+STDOUT:
+{"id":"cli:pane:edges","result":{"edges":{"down":true,"layout":{"area":{"height":49,"width":123,"x":36,"y":1},"focused_pane_id":"w8T:p2","panes":[{"focused":true,"pane_id":"w8T:p2","rect":{"height":49,"width":123,"x":36,"y":1}}],"splits":[],"tab_id":"w8T:t2","workspace_id":"w8T","zoomed":false},"left":true,"pane_id":"w8T:p2","right":true,"up":true},"type":"pane_edges"}}
+
+STDERR:
+

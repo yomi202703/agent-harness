@@ -1,0 +1,22 @@
+{
+  "label": "stream-30s-orch",
+  "duration_s": 30.131,
+  "subscriptions": [
+    {
+      "type": "pane.agent_status_changed",
+      "pane_id": "w8T:pK"
+    }
+  ],
+  "n": 1,
+  "events": [
+    {
+      "t_s": 0.104,
+      "msg": {
+        "id": "sub:stream-30s-orch:1788939240197",
+        "result": {
+          "type": "subscription_started"
+        }
+      }
+    }
+  ]
+}

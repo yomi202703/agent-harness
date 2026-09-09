@@ -1,0 +1,37 @@
+{
+  "victim": {
+    "name": "p090-gsplit",
+    "pane_id": "w8T:pR",
+    "tab_id": "w8T:tN",
+    "index": "split"
+  },
+  "close": {
+    "args": [
+      "tab",
+      "close",
+      "w8T:tN"
+    ],
+    "exit": 0,
+    "stdout": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n",
+    "stderr": "",
+    "dt_s": 0.4572
+  },
+  "close_dt_s": 19.6792,
+  "wait": {
+    "args": [
+      "agent",
+      "wait",
+      "p090-gsplit",
+      "--until",
+      "working",
+      "--timeout",
+      "20000"
+    ],
+    "exit": 1,
+    "stdout": "",
+    "stderr": "{\"error\":{\"code\":\"agent_not_running\",\"message\":\"agent is no longer running in the target pane\"},\"id\":\"cli:agent:wait\"}\n",
+    "dt_s": 20.0827
+  },
+  "wait_error": "agent_not_running",
+  "wait_elapsed_s": 20.0823
+}

@@ -1,0 +1,6 @@
+exit=0
+STDOUT:
+{"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[{"active_tab_id":"w8H:t1","agent_status":"idle","focused":false,"label":"MSprimary","number":1,"pane_count":1,"tab_count":1,"workspace_id":"w8H"},{"active_tab_id":"w8R:t1","agent_status":"idle","focused":false,"label":"harness-architecture","number":2,"pane_count":1,"tab_count":1,"workspace_id":"w8R"},{"active_tab_id":"w8S:t1","agent_status":"working","focused":false,"label":"TDF","number":3,"pane_count":1,"tab_count":1,"workspace_id":"w8S"},{"active_tab_id":"w8T:t1","agent_status":"working","focused":true,"label":"~","number":4,"pane_count":3,"tab_count":3,"workspace_id":"w8T"}]}}
+
+STDERR:
+

@@ -1,0 +1,1 @@
+HOSMOKE_1_OK w8T:pZ

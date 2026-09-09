@@ -1,0 +1,29 @@
+{
+  "tab": {
+    "pane": "w8T:pS",
+    "tab": "w8T:tP",
+    "exit": 0
+  },
+  "run": {
+    "exit": 0,
+    "dt_s": 0.0105,
+    "stdout": "",
+    "stderr": ""
+  },
+  "wait": {
+    "exit": 0,
+    "dt_s": 0.013,
+    "stdout_head": "{\"id\":\"cli:pane:wait-output\",\"result\":{\"matched_line\":\"\u276f bash -lc env | grep '^HERDR_' | sort > ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0/live/herdr-env-probe.txt && echo ENVOK090\",\"pane_id\":\"w8T:pS\",\"read\":{\"format\":\"text\",\"pane_id\":\"w8T:pS\",\"revision\":0,\"source\":\"recent_unwrapped\",\"tab_id\":\"w8T:tP\",\"text\":\"\\nherdr-api-skill/research/probes-0.9.0 on  main [$\u2718!?] via \ud83d\udc0d v3.14.6\\n\u276f bash -lc env | grep '^HERDR_' | sort > ~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.9.0/live/herdr-env-probe.txt && echo ENVOK090\",\"truncate",
+    "error": null
+  },
+  "file_exists": true,
+  "env_text": "HERDR_BIN_PATH=/opt/homebrew/bin/herdr\nHERDR_ENV=1\nHERDR_PANE_ID=w8T:pS\nHERDR_SOCKET_PATH=~/.config/herdr/herdr.sock\nHERDR_TAB_ID=w8T:tP\nHERDR_WORKSPACE_ID=w8T\n",
+  "keys": [
+    "HERDR_BIN_PATH",
+    "HERDR_ENV",
+    "HERDR_PANE_ID",
+    "HERDR_SOCKET_PATH",
+    "HERDR_TAB_ID",
+    "HERDR_WORKSPACE_ID"
+  ]
+}

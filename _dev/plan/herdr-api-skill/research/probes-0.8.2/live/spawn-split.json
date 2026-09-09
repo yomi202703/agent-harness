@@ -1,0 +1,23 @@
+{
+  "tab_create": {
+    "pane": "w8T:pF",
+    "tab": "w8T:tE",
+    "exit": 0,
+    "dt": 0.0133
+  },
+  "split": {
+    "exit": 0,
+    "dt_s": 0.0109,
+    "split_pane": "w8T:pG",
+    "stdout_head": "{\"id\":\"cli:pane:split\",\"result\":{\"pane\":{\"agent_status\":\"unknown\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"pane_id\":\"w8T:pG\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":49},\"tab_id\":\"w8T:tE\",\"terminal_id\":\"term_65b07460e0b52f\",\"workspace_id\":\"w8T\"},\"type\":\"pane_info\"}}\n"
+  },
+  "start": {
+    "name": "p082-gsplit",
+    "exit": 0,
+    "error_code": null,
+    "start_dt_s": 3.9696,
+    "since_split_s": 3.9809,
+    "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes-0.8.2\",\"interactive_ready\":true,\"name\":\"p082-gsplit\",\"pane_id\":\"w8T:pG\",\"revision\":1,\"state_change_seq\":38,\"tab_id\":\"w8T:tE\",\"terminal_id\":\"term_65b07460e0b52f\",\"terminal_title\":\"grok\",\"terminal_title_stripped\":\"grok\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr workspace create*)",
+    "stderr_head": ""
+  }
+}

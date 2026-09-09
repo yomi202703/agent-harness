@@ -1,0 +1,30 @@
+{
+  "tabs": [
+    "w8T:t4",
+    "w8T:t5",
+    "w8T:t6",
+    "w8T:t7",
+    "w8T:t8"
+  ],
+  "panes": [
+    "w8T:p4",
+    "w8T:p5",
+    "w8T:p6",
+    "w8T:p7",
+    "w8T:p8",
+    "w8T:p9"
+  ],
+  "agents": [
+    {
+      "name": "probe-g1",
+      "pane_id": "w8T:p7",
+      "tab_id": "w8T:t6"
+    },
+    {
+      "name": "probe-g3",
+      "pane_id": "w8T:p9",
+      "tab_id": "w8T:t8"
+    }
+  ],
+  "started": "2026-09-01T20:17:24.610824+00:00"
+}

@@ -1,0 +1,9 @@
+exit=0
+STDOUT:
+version: 0.7.5
+channel: stable
+protocol: 17
+binary: /opt/homebrew/bin/herdr
+
+STDERR:
+

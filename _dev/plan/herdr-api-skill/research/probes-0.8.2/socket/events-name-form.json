@@ -1,0 +1,121 @@
+{
+  "subscribe_dotted_status": {
+    "method": "events.subscribe",
+    "params": {
+      "subscriptions": [
+        {
+          "type": "pane.agent_status_changed",
+          "pane_id": "w8T:pB"
+        }
+      ]
+    },
+    "dt_s": 0.0007,
+    "response": {
+      "id": "events.subscribe:1788936519557",
+      "result": {
+        "type": "subscription_started"
+      }
+    }
+  },
+  "subscribe_underscored_status": {
+    "method": "events.subscribe",
+    "params": {
+      "subscriptions": [
+        {
+          "type": "pane_agent_status_changed",
+          "pane_id": "w8T:pB"
+        }
+      ]
+    },
+    "dt_s": 0.0002,
+    "response": {
+      "id": "",
+      "error": {
+        "code": "invalid_request",
+        "message": "invalid request: unknown variant `pane_agent_status_changed`, expected one of `workspace.created`, `workspace.updated`, `workspace.metadata_updated`, `workspace.renamed`, `workspace.moved`, `workspace.reordered`, `workspace.closed`, `workspace.focused`, `worktree.created`, `worktree.opened`, `worktree.removed`, `tab.created`, `tab.closed`, `tab.focused`, `tab.renamed`, `tab.moved`, `pane.created`, `pane.closed`, `pane.updated`, `pane.focused`, `pane.moved`, `pane.exited`, `pane.agent_detected`, `pane.output_matched`, `pane.agent_status_changed`, `pane.scroll_changed`, `layout.updated` at line 1 column 161"
+      }
+    }
+  },
+  "subscribe_dotted_reordered": {
+    "method": "events.subscribe",
+    "params": {
+      "subscriptions": [
+        {
+          "type": "workspace.reordered"
+        }
+      ]
+    },
+    "dt_s": 0.0004,
+    "response": {
+      "id": "events.subscribe:1788936519558",
+      "result": {
+        "type": "subscription_started"
+      }
+    }
+  },
+  "subscribe_underscored_reordered": {
+    "method": "events.subscribe",
+    "params": {
+      "subscriptions": [
+        {
+          "type": "workspace_reordered"
+        }
+      ]
+    },
+    "dt_s": 0.0002,
+    "response": {
+      "id": "",
+      "error": {
+        "code": "invalid_request",
+        "message": "invalid request: unknown variant `workspace_reordered`, expected one of `workspace.created`, `workspace.updated`, `workspace.metadata_updated`, `workspace.renamed`, `workspace.moved`, `workspace.reordered`, `workspace.closed`, `workspace.focused`, `worktree.created`, `worktree.opened`, `worktree.removed`, `tab.created`, `tab.closed`, `tab.focused`, `tab.renamed`, `tab.moved`, `pane.created`, `pane.closed`, `pane.updated`, `pane.focused`, `pane.moved`, `pane.exited`, `pane.agent_detected`, `pane.output_matched`, `pane.agent_status_changed`, `pane.scroll_changed`, `layout.updated` at line 1 column 134"
+      }
+    }
+  },
+  "wait_underscored_idle_self": {
+    "method": "events.wait",
+    "params": {
+      "timeout_ms": 400,
+      "match_event": {
+        "event": "pane_agent_status_changed",
+        "pane_id": "w8T:pB",
+        "agent_status": "working"
+      }
+    },
+    "dt_s": 0.0009,
+    "response": {
+      "id": "events.wait:1788936519559",
+      "result": {
+        "type": "wait_matched",
+        "event": {
+          "event": "pane_agent_status_changed",
+          "data": {
+            "type": "pane_agent_status_changed",
+            "pane_id": "w8T:pB",
+            "workspace_id": "w8T",
+            "agent_status": "working",
+            "agent": "grok"
+          }
+        }
+      }
+    }
+  },
+  "wait_dotted_idle_self": {
+    "method": "events.wait",
+    "params": {
+      "timeout_ms": 400,
+      "match_event": {
+        "event": "pane.agent_status_changed",
+        "pane_id": "w8T:pB",
+        "agent_status": "working"
+      }
+    },
+    "dt_s": 0.0002,
+    "response": {
+      "id": "",
+      "error": {
+        "code": "invalid_request",
+        "message": "invalid request: unknown variant `pane.agent_status_changed`, expected one of `workspace_created`, `workspace_updated`, `workspace_closed`, `workspace_renamed`, `workspace_moved`, `workspace_focused`, `tab_created`, `tab_closed`, `tab_renamed`, `tab_moved`, `tab_focused`, `pane_created`, `pane_closed`, `pane_focused`, `pane_moved`, `pane_output_changed`, `pane_exited`, `pane_agent_detected`, `pane_agent_status_changed` at line 1 column 194"
+      }
+    }
+  }
+}

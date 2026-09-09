@@ -1,0 +1,23 @@
+[
+  {
+    "tab": "w8T:tB",
+    "label": "p082-grok-1",
+    "exit": 0,
+    "stderr": "",
+    "stdout": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n"
+  },
+  {
+    "tab": "w8T:tC",
+    "label": "p082-grok-2",
+    "exit": 0,
+    "stderr": "",
+    "stdout": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n"
+  },
+  {
+    "tab": "w8T:tF",
+    "label": "p082-claude-block",
+    "exit": 0,
+    "stderr": "",
+    "stdout": "{\"id\":\"cli:tab:close\",\"result\":{\"type\":\"ok\"}}\n"
+  }
+]

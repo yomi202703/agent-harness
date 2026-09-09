@@ -1,0 +1,16 @@
+total 320
+drwxr-xr-x@ 15 ivymee  admin    480 Jul 22 23:11 .
+drwxr-xr-x@  3 ivymee  admin     96 Jul 22 23:11 ..
+drwxr-xr-x@  3 ivymee  admin     96 Jul 21 23:04 .brew
+-rw-r--r--@  1 ivymee  admin     97 Jul 21 23:04 .crates.toml
+-rw-r--r--@  1 ivymee  admin    468 Jul 21 23:04 .crates2.json
+drwxr-xr-x@  3 ivymee  admin     96 Jul 21 23:04 bin
+-rw-r--r--@  1 ivymee  admin  92593 Jul 21 23:04 CHANGELOG.md
+drwxr-xr-x@  3 ivymee  admin     96 Jul 21 23:04 etc
+-rw-r--r--@  1 ivymee  admin    292 Jul 22 23:11 homebrew.herdr.service
+-rw-r--r--@  1 ivymee  admin    786 Jul 22 23:11 homebrew.mxcl.herdr.plist
+-rw-r--r--@  1 ivymee  admin    989 Jul 22 23:11 INSTALL_RECEIPT.json
+-rw-r--r--@  1 ivymee  admin  34880 Jul 21 23:04 LICENSE
+-rw-r--r--@  1 ivymee  admin   4466 Jul 21 23:04 README.md
+-rw-r--r--@  1 ivymee  admin   2854 Jul 22 23:11 sbom.spdx.json
+drwxr-xr-x@  4 ivymee  admin    128 Jul 21 23:04 share

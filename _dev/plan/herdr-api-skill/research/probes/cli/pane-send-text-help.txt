@@ -1,0 +1,10 @@
+Send literal text to a pane
+
+Usage: herdr pane send-text <PANE_ID> <TEXT>
+
+Arguments:
+  <PANE_ID>
+          
+
+  <TEXT>
+

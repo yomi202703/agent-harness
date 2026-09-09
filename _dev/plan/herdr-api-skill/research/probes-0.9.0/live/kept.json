@@ -1,0 +1,26 @@
+[
+  {
+    "name": "p090-g1",
+    "pane_id": "w8T:pM",
+    "tab_id": "w8T:tJ",
+    "index": 0
+  },
+  {
+    "name": "p090-g2",
+    "pane_id": "w8T:pN",
+    "tab_id": "w8T:tK",
+    "index": 1
+  },
+  {
+    "name": "p090-g3",
+    "pane_id": "w8T:pP",
+    "tab_id": "w8T:tM",
+    "index": 2
+  },
+  {
+    "name": "p090-gsplit",
+    "pane_id": "w8T:pR",
+    "tab_id": "w8T:tN",
+    "index": "split"
+  }
+]

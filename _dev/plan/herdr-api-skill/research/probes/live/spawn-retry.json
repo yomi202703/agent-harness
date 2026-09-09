@@ -1,0 +1,233 @@
+[
+  {
+    "name": "probe-g1",
+    "pane_id": "w8T:p7",
+    "tab_id": "w8T:t6",
+    "started": true,
+    "attempts": [
+      {
+        "attempt": 1,
+        "dt_s": 0.2551,
+        "since_create_s": 0.2551,
+        "exit": 1,
+        "error_code": "agent_pane_busy",
+        "stdout_head": "",
+        "stderr_head": "{\"error\":{\"code\":\"agent_pane_busy\",\"message\":\"agent target pane w8T:p7 is not an available shell\"},\"id\":\"cli:agent:start\"}\n",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p7"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73552,\"foreground_processes\":[{\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"path_helper\",\"pid\":73585},{\"argv\":[\"-zsh\"],\"argv0\":\"zsh\",\"cmdline\":\"-zsh\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"zsh\",\"pid\":73552}],\"pane_id\":\"w8T:p7\",\"shell_pid\":73552},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.1167
+        }
+      },
+      {
+        "attempt": 2,
+        "dt_s": 3.2223,
+        "since_create_s": 3.7542,
+        "exit": 0,
+        "error_code": null,
+        "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"interactive_ready\":true,\"name\":\"probe-g1\",\"pane_id\":\"w8T:p7\",\"revision\":0,\"state_change_seq\":16,\"tab_id\":\"w8T:t6\",\"terminal_id\":\"term_65a719b7e8b6ab\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\"],\"type\":",
+        "stderr_head": "",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p7"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73730,\"foreground_processes\":[{\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\"],\"argv0\":\"grok\",\"cmdline\":\"grok -m grok-4.6 --effort high --always-approve --disallowed-tools Agent --deny Bash(herdr server *) --deny Bash(herdr update*) --deny Bash(herdr session stop*) --deny Bash(herdr workspace close*) --deny Bash(herdr pane zoom*) --deny Bash(herdr pane close*) --deny Bash(herdr tab close*)\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"grok-1.0.13-mac\",\"pid\":73730}],\"pane_id\":\"w8T:p7\",\"shell_pid\":73552},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.036
+        }
+      }
+    ],
+    "tab_create": {
+      "args": [
+        "tab",
+        "create",
+        "--workspace",
+        "w8T",
+        "--cwd",
+        "~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes",
+        "--label",
+        "probe-grok-1",
+        "--no-focus",
+        "--env",
+        "GROK_CLAUDE_SKILLS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_RULES_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_AGENTS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_MCPS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_HOOKS_ENABLED=false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:tab:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"pane_id\":\"w8T:p7\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":49},\"tab_id\":\"w8T:t6\",\"terminal_id\":\"term_65a719b7e8b6ab\",\"workspace_id\":\"w8T\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"probe-grok-1\",\"number\":6,\"pane_count\":1,\"tab_id\":\"w8T:t6\",\"workspace_id\":\"w8T\"},\"type\":\"tab_created\"}}\n",
+      "stderr": "",
+      "dt_s": 0.1102
+    }
+  },
+  {
+    "name": "probe-g2",
+    "pane_id": "w8T:p8",
+    "tab_id": "w8T:t7",
+    "started": false,
+    "attempts": [
+      {
+        "attempt": 1,
+        "dt_s": 0.0801,
+        "since_create_s": 0.0801,
+        "exit": 1,
+        "error_code": "agent_pane_busy",
+        "stdout_head": "",
+        "stderr_head": "{\"error\":{\"code\":\"agent_pane_busy\",\"message\":\"agent target pane w8T:p8 is not an available shell\"},\"id\":\"cli:agent:start\"}\n",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p8"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73751,\"foreground_processes\":[{\"argv\":[\"/usr/bin/env\",\"-i\",\"HOME=~\",\"SHELL=/bin/zsh\",\"PATH=/usr/bin:/bin:/usr/sbin:/sbin\",\"TERM=xterm-256color\",\"LOGNAME=ivymee\",\"USER=ivymee\",\"SSH_AUTH_SOCK=/var/run/com.apple.launchd.1TNQf3UMZx/Listeners\",\"HOMEBREW_BREW_FILE=/opt/homebrew/bin/brew\",\"HOMEBREW_CELLAR=/opt/homebrew/Cellar\",\"HOMEBREW_COLORTERM=truecolor\",\"HOMEBREW_LANG=en_US.UTF-8\",\"HOMEBREW_LIBRARY=/opt/homebrew/Library\",\"HOMEBREW_ORIGINAL_BREW_FILE=/opt/homebrew/bin/brew\",\"HOMEBREW_PATH=/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/opt/pkg/env/active/bin:/opt/pmk/env/global/bin:/opt/homebrew/bin:/Applications/quarto/bin:~/.grok/bin:~/.local/bin:/opt/homebrew/sbin:~/.cargo/bin\",\"HOMEBREW_PREFIX=/opt/homebrew\",\"HOMEBREW_REPOSITORY=/opt/homebrew\",\"HOMEBREW_TMPDIR=/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/\",\"HOMEBREW_USER_CONFIG_HOME=~/.homebrew\",\"HOMEBREW_USER_SET_VARS= HOMEBREW_BREW_FILE HOMEBREW_CELLAR HOMEBREW_LIBRARY HOMEBREW_ORIGINAL_BREW_FILE HOMEBREW_PREFIX HOMEBREW_REPOSITORY HOMEBREW_USER_CONFIG_HOME\",\"/bin/bash\",\"-p\",\"/opt/homebrew/Library/Homebrew/brew.sh\",\"shellenv\"],\"argv0\":\"env\",\"cmdline\":\"/usr/bin/env -i HOME=~ SHELL=/bin/zsh PATH=/usr/bin:/bin:/usr/sbin:/sbin TERM=xterm-256color LOGNAME=ivymee USER=ivymee SSH_AUTH_SOCK=/var/run/com.apple.launchd.1TNQf3UMZx/Listeners HOMEBREW_BREW_FILE=/opt/homebrew/bin/brew HOMEBREW_CELLAR=/opt/homebrew/Cellar HOMEBREW_COLORTERM=truecolor HOMEBREW_LANG=en_US.UTF-8 HOMEBREW_LIBRARY=/opt/homebrew/Library HOMEBREW_ORIGINAL_BREW_FILE=/opt/homebrew/bin/brew HOMEBREW_PATH=/usr/local/bin:/System/Cryptexes/App/usr/bin:/usr/bin:/bin:/usr/sbin:/sbin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/local/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/bin:/var/run/com.apple.security.cryptexd/codex.system/bootstrap/usr/appleinternal/bin:/opt/pkg/env/active/bin:/opt/pmk/env/global/bin:/opt/homebrew/bin:/Applications/quarto/bin:~/.grok/bin:~/.local/bin:/opt/homebrew/sbin:~/.cargo/bin HOMEBREW_PREFIX=/opt/homebrew HOMEBREW_REPOSITORY=/opt/homebrew HOMEBREW_TMPDIR=/var/folders/1t/12j9b68s5tj28wbq7wd_6fm80000gn/T/ HOMEBREW_USER_CONFIG_HOME=~/.homebrew HOMEBREW_USER_SET_VARS= HOMEBREW_BREW_FILE HOMEBREW_CELLAR HOMEBREW_LIBRARY HOMEBREW_ORIGINAL_BREW_FILE HOMEBREW_PREFIX HOMEBREW_REPOSITORY HOMEBREW_USER_CONFIG_HOME /bin/bash -p /opt/homebrew/Library/Homebrew/brew.sh shellenv\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"env\",\"pid\":73754},{\"argv\":[\"-zsh\"],\"argv0\":\"zsh\",\"cmdline\":\"-zsh\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"zsh\",\"pid\":73751}],\"pane_id\":\"w8T:p8\",\"shell_pid\":73751},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.0672
+        }
+      }
+    ],
+    "tab_create": {
+      "args": [
+        "tab",
+        "create",
+        "--workspace",
+        "w8T",
+        "--cwd",
+        "~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes",
+        "--label",
+        "probe-grok-2",
+        "--no-focus",
+        "--env",
+        "GROK_CLAUDE_SKILLS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_RULES_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_AGENTS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_MCPS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_HOOKS_ENABLED=false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:tab:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"pane_id\":\"w8T:p8\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":49},\"tab_id\":\"w8T:t7\",\"terminal_id\":\"term_65a719bb9f714c\",\"workspace_id\":\"w8T\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"probe-grok-2\",\"number\":7,\"pane_count\":1,\"tab_id\":\"w8T:t7\",\"workspace_id\":\"w8T\"},\"type\":\"tab_created\"}}\n",
+      "stderr": "",
+      "dt_s": 0.0665
+    }
+  },
+  {
+    "name": "probe-g3",
+    "pane_id": "w8T:p9",
+    "tab_id": "w8T:t8",
+    "started": true,
+    "attempts": [
+      {
+        "attempt": 1,
+        "dt_s": 0.1039,
+        "since_create_s": 0.1039,
+        "exit": 1,
+        "error_code": "agent_pane_busy",
+        "stdout_head": "",
+        "stderr_head": "{\"error\":{\"code\":\"agent_pane_busy\",\"message\":\"agent target pane w8T:p9 is not an available shell\"},\"id\":\"cli:agent:start\"}\n",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p9"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73766,\"foreground_processes\":[{\"argv\":[\"/bin/bash\",\"-p\",\"/opt/homebrew/Library/Homebrew/brew.sh\",\"shellenv\"],\"argv0\":\"bash\",\"cmdline\":\"/bin/bash -p /opt/homebrew/Library/Homebrew/brew.sh shellenv\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"bash\",\"pid\":73773},{\"argv\":[\"-zsh\"],\"argv0\":\"zsh\",\"cmdline\":\"-zsh\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"zsh\",\"pid\":73766}],\"pane_id\":\"w8T:p9\",\"shell_pid\":73766},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.0258
+        }
+      },
+      {
+        "attempt": 2,
+        "dt_s": 0.1176,
+        "since_create_s": 0.4048,
+        "exit": 1,
+        "error_code": "agent_pane_busy",
+        "stdout_head": "",
+        "stderr_head": "{\"error\":{\"code\":\"agent_pane_busy\",\"message\":\"agent target pane w8T:p9 is not an available shell\"},\"id\":\"cli:agent:start\"}\n",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p9"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73766,\"foreground_processes\":[{\"argv\":[\"-zsh\"],\"argv0\":\"zsh\",\"cmdline\":\"-zsh\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"zsh\",\"pid\":73766}],\"pane_id\":\"w8T:p9\",\"shell_pid\":73766},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.0625
+        }
+      },
+      {
+        "attempt": 3,
+        "dt_s": 3.1938,
+        "since_create_s": 3.8189,
+        "exit": 0,
+        "error_code": null,
+        "stdout_head": "{\"id\":\"cli:agent:start\",\"result\":{\"agent\":{\"agent\":\"grok\",\"agent_status\":\"idle\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"interactive_ready\":true,\"name\":\"probe-g3\",\"pane_id\":\"w8T:p9\",\"revision\":0,\"state_change_seq\":17,\"tab_id\":\"w8T:t8\",\"terminal_id\":\"term_65a719bbd2b4fd\",\"workspace_id\":\"w8T\"},\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\"],\"type\":",
+        "stderr_head": "",
+        "process_info": {
+          "args": [
+            "pane",
+            "process-info",
+            "--pane",
+            "w8T:p9"
+          ],
+          "exit": 0,
+          "stdout": "{\"id\":\"cli:pane:process_info\",\"result\":{\"process_info\":{\"foreground_process_group_id\":73878,\"foreground_processes\":[{\"argv\":[\"grok\",\"-m\",\"grok-4.6\",\"--effort\",\"high\",\"--always-approve\",\"--disallowed-tools\",\"Agent\",\"--deny\",\"Bash(herdr server *)\",\"--deny\",\"Bash(herdr update*)\",\"--deny\",\"Bash(herdr session stop*)\",\"--deny\",\"Bash(herdr workspace close*)\",\"--deny\",\"Bash(herdr pane zoom*)\",\"--deny\",\"Bash(herdr pane close*)\",\"--deny\",\"Bash(herdr tab close*)\"],\"argv0\":\"grok\",\"cmdline\":\"grok -m grok-4.6 --effort high --always-approve --disallowed-tools Agent --deny Bash(herdr server *) --deny Bash(herdr update*) --deny Bash(herdr session stop*) --deny Bash(herdr workspace close*) --deny Bash(herdr pane zoom*) --deny Bash(herdr pane close*) --deny Bash(herdr tab close*)\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"name\":\"grok-1.0.13-mac\",\"pid\":73878}],\"pane_id\":\"w8T:p9\",\"shell_pid\":73766},\"type\":\"pane_process_info\"}}\n",
+          "stderr": "",
+          "dt_s": 0.0715
+        }
+      }
+    ],
+    "tab_create": {
+      "args": [
+        "tab",
+        "create",
+        "--workspace",
+        "w8T",
+        "--cwd",
+        "~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes",
+        "--label",
+        "probe-grok-3",
+        "--no-focus",
+        "--env",
+        "GROK_CLAUDE_SKILLS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_RULES_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_AGENTS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_MCPS_ENABLED=false",
+        "--env",
+        "GROK_CLAUDE_HOOKS_ENABLED=false"
+      ],
+      "exit": 0,
+      "stdout": "{\"id\":\"cli:tab:create\",\"result\":{\"root_pane\":{\"agent_status\":\"unknown\",\"cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"focused\":false,\"foreground_cwd\":\"~/harness/agent-harness/_dev/plan/herdr-api-skill/research/probes\",\"pane_id\":\"w8T:p9\",\"revision\":0,\"scroll\":{\"max_offset_from_bottom\":0,\"offset_from_bottom\":0,\"viewport_rows\":49},\"tab_id\":\"w8T:t8\",\"terminal_id\":\"term_65a719bbd2b4fd\",\"workspace_id\":\"w8T\"},\"tab\":{\"agent_status\":\"unknown\",\"focused\":false,\"label\":\"probe-grok-3\",\"number\":8,\"pane_count\":1,\"tab_id\":\"w8T:t8\",\"workspace_id\":\"w8T\"},\"type\":\"tab_created\"}}\n",
+      "stderr": "",
+      "dt_s": 0.0588
+    }
+  }
+]

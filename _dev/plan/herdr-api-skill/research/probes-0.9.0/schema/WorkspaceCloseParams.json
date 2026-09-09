@@ -1,0 +1,14 @@
+{
+  "properties": {
+    "close_group": {
+      "type": "boolean"
+    },
+    "workspace_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "workspace_id"
+  ],
+  "type": "object"
+}

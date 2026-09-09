@@ -1,0 +1,10 @@
+{
+  "args": [
+    "integration",
+    "list"
+  ],
+  "exit": 2,
+  "stdout": "",
+  "stderr": "herdr integration commands:\n  herdr integration install pi\n  herdr integration install omp\n  herdr integration install claude\n  herdr integration install codex\n  herdr integration install copilot\n  herdr integration install devin\n  herdr integration install droid\n  herdr integration install kimi\n  herdr integration install opencode\n  herdr integration install kilo\n  herdr integration install hermes\n  herdr integration install qodercli\n  herdr integration install qwen\n  herdr integration install cursor\n  herdr integration install mastracode\n  herdr integration install antigravity-cli\n  herdr integration install grok\n  herdr integration uninstall pi\n  herdr integration uninstall omp\n  herdr integration uninstall claude\n  herdr integration uninstall codex\n  herdr integration uninstall copilot\n  herdr integration uninstall devin\n  herdr integration uninstall droid\n  herdr integration uninstall kimi\n  herdr integration uninstall opencode\n  herdr integration uninstall kilo\n  herdr integration uninstall hermes\n  herdr integration uninstall qodercli\n  herdr integration uninstall qwen\n  herdr integration uninstall cursor\n  herdr integration uninstall mastracode\n  herdr integration uninstall antigravity-cli\n  herdr integration uninstall grok\n  herdr integration status [--outdated-only]\n",
+  "dt_s": 0.0117
+}
