@@ -1,0 +1,55 @@
+# herdr-ops recipes
+
+## (a) Worker brief template
+
+The first sentence of every brief names the report file; the worker's only
+completion signal is that file appearing under its final name.
+
+```
+Write your report to <abs path> by writing <abs path>.tmp in the same directory
+then renaming it; that file is your only completion signal; do not run
+`herdr server stop`, `herdr update`, any herdr leaf with no arguments, or
+`herdr machine`; close nothing you did not create.
+
+<task>
+```
+
+`<abs path>` is absolute and already expanded: a `$TMPDIR` the worker's shell
+may expand differently is the measured cause of a worker that finishes its
+turn and writes nothing (`protocol_violation`). Keep a grok worker's request
+under the 200K token cliff (grok manual); herdr cannot observe it.
+
+## (b) Orchestrator order and the branch for each code
+
+`pin_check → budget → spawn → deliver → wait_report → cleanup`, one ledger per
+run (`--created-file`), `cleanup.py` always last even after a failure.
+
+| stage | code | what the orchestrator does |
+|---|---|---|
+| any | `not_in_herdr` | you are not in a herdr pane; nothing ran. Move to the pane, do not fake the variables. |
+| pin_check | `pin_mismatch` | stop the whole run; go to (c). Do not apply these recipes to another binary. |
+| pin_check | `server_down`, `socket_error` | herdr is not serving; stop. Never start or stop the server from a script. |
+| budget | `budget_exceeded` | do not create another pane; finish or clean up existing workers first. |
+| spawn | `budget_exceeded` | same; no tab was created, the ledger is unchanged. |
+| spawn | `occupied` | the new pane already runs an agent process; the tab is in the ledger. Run `cleanup.py`, then spawn again under a new name. |
+| spawn | `timeout` | 8 `agent_pane_busy` retries (250 ms apart) or the start timeout expired; the tab is in the ledger with `started: false`. Run `cleanup.py`, then retry once with the same defaults; a second `timeout` is a hole, report it. |
+| spawn | `error` | `tab create` or `agent start` failed with another code (in the message). Clean up, report. |
+| deliver | `blocked` | nothing was sent. Show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`; never `send-keys`. |
+| deliver | `agent_not_ready` | start has not reached `interactive_ready`; spawn should have waited. Clean up and respawn rather than busy-looping prompts. |
+| deliver | `agent_prompt_stalled` | two prompts, no `working` within `--timeout-ms`. Save `agent explain` and `agent read --source recent --lines 400`, clean up, fix the brief or the worker, rerun. |
+| wait_report | `blocked` | as for deliver. |
+| wait_report | `died` | `agent get` says `agent_not_found`: the pane or tab is gone and no file landed. Fail the worker; `cleanup.py` will report the tab `already_gone`. |
+| wait_report | `protocol_violation` | the worker went `idle`/`done` for the hold with no file. Check the brief's path is absolute first; one re-prompt is a judgment call, then clean up. |
+| wait_report | `timeout` | no file within `--timeout-ms`. Do not treat as complete; read the pane for diagnosis, clean up. |
+| wait_report | `error` | `agent get` failed with a code other than `agent_not_found`; the message carries it. Not a timeout. |
+| cleanup | `close_failed` | a `tab close` errored or the tab is still listed. Run `cleanup.py` once more; if the id is still in `leftover`, give the owner the id. |
+
+Codes that never reach you: `agent_pane_busy` (retried inside `spawn.py`).
+
+## (c) Upgrade procedure (after `herdr update`, which the owner runs)
+
+1. `herdr status --json`: read `client.version`, `client.protocol`, `client.endpoint_protocol_generation`; confirm `server.compatible` and `server.endpoint_compatible`.
+2. `herdr api schema --output research/herdr-schema-<ver>.json` (no model call). Diff the method set against the previous schema: methods are `schemas.request.oneOf[].properties.method.const`.
+3. `herdr --skill | shasum -a 256` against the pin in `contract-0.9.0.md`. A changed hash means the vendor card moved; re-run the skill-vs-report comparison.
+4. Copy `~/harness/agent-harness/_dev/plan/herdr-api-skill/brief-0.9.0.md` to a new `brief-<ver>.md`, update the pin and the questions the diff raised, spawn a grok orchestrator with `spawn.py` (`--allow-subagents` so it can fan out), deliver the brief, and `wait_report.py` on `REPORT-<ver>.md`.
+5. Only then change `pin_check.py`'s defaults and write `contract-<ver>.md` from the new report. The pin moves after the measurement, never before.

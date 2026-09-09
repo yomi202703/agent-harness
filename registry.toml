@@ -64,6 +64,11 @@ source = "skills/exsource"
 # claude only: the skill drives grok CLI workers from a claude main session;
 # a grok session driving grok workers is not a shape this was designed for.
 targets = ["claude"]
+
+[skills.herdr-ops]
+source = "skills/herdr-ops"
+# grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
+targets = ["claude", "codex"]
 [skills.task-list]
 source = "skills/task-list"
 targets = ["claude", "codex"]

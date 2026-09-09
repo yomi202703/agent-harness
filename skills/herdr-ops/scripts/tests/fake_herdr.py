@@ -1,0 +1,199 @@
+"""A scripted stand-in for the herdr CLI, used by every test in this package.
+
+`FakeHerdr(entries)` writes an executable named `herdr` into a temp dir and
+points `HERDR_BIN_PATH` and `PATH` at it. Each entry is
+`{"match": [argv prefix], "stdout": str, "stderr": str, "exit": int, "count": n}`;
+the first unconsumed entry whose `match` is a prefix of the call's argv is
+consumed (`count` -1 means unlimited). Every call's argv is appended to the log.
+The live herdr is never touched: `HERDR_ENV=1` is set by the tests themselves.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+
+FAKE_SRC = r'''#!/usr/bin/env python3
+import json, os, sys
+script = os.environ["FAKE_HERDR_SCRIPT"]
+log = os.environ["FAKE_HERDR_LOG"]
+argv = sys.argv[1:]
+with open(log, "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(argv) + "\n")
+with open(script, "r", encoding="utf-8") as fh:
+    entries = json.load(fh)
+for entry in entries:
+    prefix = entry["match"]
+    count = entry.get("count", 1)
+    if argv[: len(prefix)] == prefix and count != 0:
+        if count > 0:
+            entry["count"] = count - 1
+        with open(script, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh)
+        sys.stdout.write(entry.get("stdout", ""))
+        sys.stderr.write(entry.get("stderr", ""))
+        sys.exit(entry.get("exit", 0))
+sys.stdout.write(json.dumps({"id": "fake", "error": {"code": "fake_no_match", "message": " ".join(argv)}}) + "\n")
+sys.exit(1)
+'''
+
+BASE_ENV = {
+    "HERDR_ENV": "1",
+    "HERDR_PANE_ID": "w8T:p1",
+    "HERDR_TAB_ID": "w8T:t1",
+    "HERDR_WORKSPACE_ID": "w8T",
+}
+
+
+def ok(result: dict, cmd_id: str = "cli:fake") -> str:
+    return json.dumps({"id": cmd_id, "result": result}) + "\n"
+
+
+def err(code: str, message: str = "", cmd_id: str = "cli:fake") -> str:
+    return json.dumps({"error": {"code": code, "message": message}, "id": cmd_id}) + "\n"
+
+
+# Shapes copied from research/probes-0.9.0 (herdr 0.9.0 / protocol 22).
+STATUS_OK = {
+    "client": {"version": "0.9.0", "channel": "stable", "protocol": 22, "endpoint_protocol_generation": 1,
+               "endpoint_capabilities": ["surface_interest", "presentation_effects_fence", "health_check"],
+               "binary": "/opt/homebrew/bin/herdr", "session": None},
+    "server": {"status": "running", "running": True, "version": "0.9.0", "protocol": 22,
+               "capabilities": {"live_handoff": True, "detached_server_daemon": True, "endpoint_protocol_generation": 1,
+                                "surface_interest": True, "health_check": True},
+               "compatible": True, "endpoint_compatible": True, "socket": "/tmp/x.sock", "session": None,
+               "restart_needed": False, "server_binary_stale": False},
+    "update": {"restart_needed": False, "server_binary_stale": False},
+}
+PING_OK = {"type": "pong", "version": "0.9.0", "protocol": 22,
+           "capabilities": {"live_handoff": True, "detached_server_daemon": True, "endpoint_protocol_generation": 1,
+                            "surface_interest": True, "health_check": True}}
+
+
+def tab_create(tab_id: str = "w8T:tR", pane_id: str = "w8T:pV") -> str:
+    return ok({"root_pane": {"agent_status": "unknown", "cwd": "/tmp", "focused": False, "pane_id": pane_id,
+                             "revision": 0, "tab_id": tab_id, "workspace_id": "w8T"},
+               "tab": {"agent_status": "unknown", "focused": False, "label": "x", "number": 2, "pane_count": 1,
+                       "tab_id": tab_id, "workspace_id": "w8T"},
+               "type": "tab_created"}, "cli:tab:create")
+
+
+def agent_start(name: str = "w1", tab_id: str = "w8T:tR", pane_id: str = "w8T:pV") -> str:
+    return ok({"agent": {"agent": "grok", "agent_status": "idle", "interactive_ready": True, "name": name,
+                         "pane_id": pane_id, "tab_id": tab_id, "workspace_id": "w8T"},
+               "argv": ["grok"], "type": "agent_started"}, "cli:agent:start")
+
+
+def agent_info(status: str, name: str = "w1", cmd_id: str = "cli:agent:get") -> str:
+    return ok({"agent": {"agent": "grok", "agent_status": status, "name": name, "pane_id": "w8T:pV",
+                         "tab_id": "w8T:tR", "workspace_id": "w8T"}, "type": "agent_info"}, cmd_id)
+
+
+def process_info(procs: list[dict], pane_id: str = "w8T:pV") -> str:
+    return ok({"process_info": {"foreground_process_group_id": 1, "foreground_processes": procs,
+                                "pane_id": pane_id, "shell_pid": 1}, "type": "pane_process_info"},
+              "cli:pane:process_info")
+
+
+PROC_GROK = {"argv": ["grok"], "argv0": "grok", "cmdline": "grok", "cwd": "/tmp", "name": "grok-1.0.24-mac", "pid": 2}
+PROC_ZSH = {"argv": ["zsh"], "argv0": "zsh", "cmdline": "zsh", "cwd": "/tmp", "name": "zsh", "pid": 3}
+
+
+def tab_list(tab_ids: list[str]) -> str:
+    return ok({"tabs": [{"agent_status": "idle", "focused": False, "label": t, "number": i + 1, "pane_count": 1,
+                         "tab_id": t, "workspace_id": "w8T"} for i, t in enumerate(tab_ids)],
+               "type": "tab_list"}, "cli:tab:list")
+
+
+TAB_CLOSE_OK = ok({"type": "ok"}, "cli:tab:close")
+
+
+class FakeHerdr:
+    def __init__(self, entries: list[dict]):
+        self.dir = tempfile.mkdtemp(prefix="ho-fake-")
+        self.bin = os.path.join(self.dir, "herdr")
+        with open(self.bin, "w", encoding="utf-8") as fh:
+            fh.write(FAKE_SRC)
+        os.chmod(self.bin, 0o755)
+        self.script = os.path.join(self.dir, "script.json")
+        with open(self.script, "w", encoding="utf-8") as fh:
+            json.dump(entries, fh)
+        self.log = os.path.join(self.dir, "calls.log")
+        open(self.log, "w").close()
+
+    def close(self) -> None:
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def env(self, **extra: str | None) -> dict:
+        env = {k: v for k, v in os.environ.items() if not k.startswith("HERDR_") and not k.startswith("FAKE_")}
+        env.update(BASE_ENV)
+        env["PATH"] = self.dir + os.pathsep + env.get("PATH", "")
+        env["HERDR_BIN_PATH"] = self.bin
+        env["FAKE_HERDR_SCRIPT"] = self.script
+        env["FAKE_HERDR_LOG"] = self.log
+        for key, value in extra.items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
+        return env
+
+    def calls(self) -> list[list[str]]:
+        with open(self.log, "r", encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
+
+
+def run(script: str, args: list[str], env: dict, timeout: float = 60) -> tuple[int, dict | None, str, str]:
+    proc = subprocess.run([sys.executable, str(SCRIPTS / script), *args], capture_output=True, text=True,
+                          env=env, timeout=timeout, check=False)
+    try:
+        parsed = json.loads(proc.stdout)
+    except ValueError:
+        parsed = None
+    return proc.returncode, parsed, proc.stdout, proc.stderr
+
+
+class PingServer:
+    """A one-method AF_UNIX server answering `ping` with a scripted response."""
+
+    def __init__(self, response: dict):
+        self.dir = tempfile.mkdtemp(prefix="ho-", dir="/tmp")
+        self.path = os.path.join(self.dir, "s")
+        self.response = response
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.bind(self.path)
+        self.sock.listen(4)
+        self.sock.settimeout(0.2)
+        self._stop = False
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        while not self._stop:
+            try:
+                conn, _ = self.sock.accept()
+            except socket.timeout:
+                continue
+            with conn:
+                data = b""
+                while not data.endswith(b"\n"):
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                req = json.loads(data.decode("utf-8") or "{}")
+                conn.sendall((json.dumps({"id": req.get("id"), "result": self.response}) + "\n").encode("utf-8"))
+
+    def close(self) -> None:
+        self._stop = True
+        self.thread.join(timeout=2)
+        self.sock.close()
+        shutil.rmtree(self.dir, ignore_errors=True)

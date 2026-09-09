@@ -6,6 +6,8 @@ Everything measured here was taken against `herdr 0.7.5` (Homebrew, Apache-2.0, 
 
 This was written against a conceptual brief that described herdr from the outside. The brief was directionally right about the architecture and wrong in specifics that matter to a caller, most damagingly about the state vocabulary. §7 lists every correction, because the brief's errors are the errors any model will make when reasoning about herdr from its name and shape rather than from its schema.
 
+2026-09-09: re-measured on `herdr 0.9.0` / protocol 22 by `_dev/plan/herdr-api-skill/REPORT-0.9.0.md`; the current constants live in `skills/herdr-ops/reference/contract-0.9.0.md` and win over this document where they differ. What moved: `done` persists until focus (§4.1 here matches it at turn end and the 0.7.5 `REPORT.md` read it as a turn-end flash); `agent read --source recent --lines 400` recovers a finished grok turn when idle (§4.11 says it cannot); `tab close` under an in-flight wait returns in ~0.5 s; `--no-session` is gone; `agent prompt --wait` now requires an observed working/blocked and is still not completion.
+
 | § | Holds |
 |---|---|
 | 0 | Operator card. The whole hot path, if you are wiring now |

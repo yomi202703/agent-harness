@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Fail closed unless the herdr client, server and socket all match the pin.
+
+Pin: herdr 0.9.0 / protocol 22 / endpoint_protocol_generation 1, measured
+2026-09-09 (`research/probes-0.9.0/cli/herdr-status.json`, `socket/ping.json`).
+Does not call `herdr --skill`; that prints the upstream skill, not a version.
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _common as C  # noqa: E402
+
+VERB = "pin_check"
+STATUS_TIMEOUT_S = 10
+SOCKET_TIMEOUT_S = 5
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="pin_check.py", description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--expect-version", default="0.9.0")
+    parser.add_argument("--expect-protocol", type=int, default=22)
+    parser.add_argument("--expect-generation", type=int, default=1)
+    args = parser.parse_args(argv)
+    C.require_herdr_env()
+
+    call = C.run_herdr(["status", "--json"], STATUS_TIMEOUT_S)
+    if call["exit"] != 0 or "client" not in call["json"]:
+        C.emit_error(VERB, "server_down", f"herdr status --json failed: {call['json']}")
+    client = call["json"].get("client") or {}
+    server = call["json"].get("server") or {}
+    if not server.get("running"):
+        C.emit_error(VERB, "server_down", f"server.running={server.get('running')!r}")
+
+    expected = {
+        "client.version": args.expect_version,
+        "client.protocol": args.expect_protocol,
+        "client.endpoint_protocol_generation": args.expect_generation,
+        "server.version": args.expect_version,
+        "server.protocol": args.expect_protocol,
+        "server.compatible": True,
+        "server.endpoint_compatible": True,
+        "server.restart_needed": False,
+    }
+    observed = {
+        "client.version": client.get("version"),
+        "client.protocol": client.get("protocol"),
+        "client.endpoint_protocol_generation": client.get("endpoint_protocol_generation"),
+        "server.version": server.get("version"),
+        "server.protocol": server.get("protocol"),
+        "server.compatible": server.get("compatible"),
+        "server.endpoint_compatible": server.get("endpoint_compatible"),
+        "server.restart_needed": server.get("restart_needed"),
+    }
+
+    try:
+        pong = C.socket_call("ping", {}, SOCKET_TIMEOUT_S)
+    except (OSError, ValueError) as exc:
+        C.emit_error(VERB, "socket_error", f"ping failed: {exc}")
+    result = pong.get("result") or {}
+    caps = result.get("capabilities") or {}
+    expected.update(
+        {
+            "ping.version": args.expect_version,
+            "ping.protocol": args.expect_protocol,
+            "ping.endpoint_protocol_generation": args.expect_generation,
+        }
+    )
+    observed.update(
+        {
+            "ping.version": result.get("version"),
+            "ping.protocol": result.get("protocol"),
+            "ping.endpoint_protocol_generation": caps.get("endpoint_protocol_generation"),
+        }
+    )
+
+    mismatches = [f"{k}: expected {expected[k]!r}, observed {observed[k]!r}" for k in expected if observed[k] != expected[k]]
+    if mismatches:
+        C.emit_error(VERB, "pin_mismatch", "; ".join(mismatches))
+    C.emit_result(
+        VERB,
+        {
+            "client": {
+                "version": client.get("version"),
+                "protocol": client.get("protocol"),
+                "endpoint_protocol_generation": client.get("endpoint_protocol_generation"),
+            },
+            "server": {"version": server.get("version"), "protocol": server.get("protocol")},
+            "ping": {
+                "version": result.get("version"),
+                "protocol": result.get("protocol"),
+                "endpoint_protocol_generation": caps.get("endpoint_protocol_generation"),
+            },
+        },
+    )
+
+
+if __name__ == "__main__":
+    main()

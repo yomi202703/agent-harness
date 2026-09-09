@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Live smoke: spawn, deliver, wait for the report, clean up, n times, on the real herdr.
+
+Uses only the six herdr-ops CLI scripts beside this file. Refuses to run
+unless `HERDR_OPS_LIVE=1` (exit 2) and `HERDR_ENV=1` (`not_in_herdr`). Writes
+`<out>/run-<n>/{brief.txt, ledger.json, <script>.json, report.md}` and
+`<out>/summary.json`; exit 0 only when every run passed all four stages and no
+created tab is left in the workspace.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _common as C  # noqa: E402
+
+VERB = "smoke_live"
+HERE = os.path.dirname(os.path.abspath(__file__))
+STAGES = ("pin_check", "budget", "spawn", "deliver", "wait_report", "cleanup")
+REPORT_TIMEOUT_MS = 180000
+STEP_TIMEOUT_S = 400
+
+
+def step(run_dir: str, script: str, args: list[str], record_as: str | None = None) -> dict:
+    """Run one herdr-ops script, save {"exit","stdout","elapsed_s"} as <run dir>/<script>.json."""
+    t0 = time.monotonic()
+    proc = subprocess.run(
+        [sys.executable, os.path.join(HERE, f"{script}.py"), *args],
+        capture_output=True, text=True, timeout=STEP_TIMEOUT_S, check=False,
+    )
+    try:
+        parsed = json.loads(proc.stdout)
+    except ValueError:
+        parsed = None
+    rec = {"exit": proc.returncode, "stdout": parsed, "elapsed_s": round(time.monotonic() - t0, 3)}
+    if proc.stderr.strip():
+        rec["stderr"] = proc.stderr[-2000:]
+    with open(os.path.join(run_dir, f"{record_as or script}.json"), "w", encoding="utf-8") as fh:
+        json.dump(rec, fh, indent=1)
+    return rec
+
+
+def code_of(rec: dict) -> str | None:
+    out = rec.get("stdout") or {}
+    err = out.get("error") if isinstance(out, dict) else None
+    return err.get("code") if isinstance(err, dict) else None
+
+
+def result_of(rec: dict) -> dict:
+    out = rec.get("stdout") or {}
+    return out.get("result") or {} if isinstance(out, dict) else {}
+
+
+def save_diagnostics(run_dir: str, target: str, name: str) -> None:
+    lines = []
+    for argv in (["agent", "explain", target, "--json"], ["agent", "read", target, "--source", "recent", "--lines", "400"]):
+        call = C.run_herdr(argv, 30)
+        lines.append(f"$ herdr {' '.join(argv)}\nexit={call['exit']}\n{call['stdout']}\n{call['stderr']}\n")
+    with open(os.path.join(run_dir, name), "w", encoding="utf-8") as fh:
+        fh.write("\n".join(lines))
+
+
+def write_summary(out: str, summary: dict) -> None:
+    tmp = os.path.join(out, "summary.json.tmp")
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(summary, fh, indent=1)
+        fh.write("\n")
+    os.replace(tmp, os.path.join(out, "summary.json"))
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="smoke_live.py", description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--runs", type=int, default=3)
+    args = parser.parse_args(argv)
+    C.require_herdr_env()
+    if os.environ.get("HERDR_OPS_LIVE") != "1":
+        C.emit_error(VERB, "not_live", "set HERDR_OPS_LIVE=1 to run the live smoke", exit_code=2)
+
+    out = os.path.abspath(args.out)
+    os.makedirs(out, exist_ok=True)
+    summary_path = os.path.join(out, "summary.json")
+    if os.path.exists(summary_path):
+        os.remove(summary_path)
+
+    # Step 0: a ledger left by an earlier smoke may still own tabs. Close them first.
+    for n in range(1, args.runs + 1):
+        run_dir = os.path.join(out, f"run-{n}")
+        stale = os.path.join(run_dir, "ledger.json")
+        if os.path.isfile(stale):
+            rec = step(run_dir, "cleanup", ["--created-file", stale], record_as="cleanup-stale")
+            if code_of(rec) == "close_failed":
+                C.emit_error(VERB, "stale_close_failed", f"run-{n}: {rec['stdout']}")
+    for n in range(1, args.runs + 1):
+        run_dir = os.path.join(out, f"run-{n}")
+        shutil.rmtree(run_dir, ignore_errors=True)
+        os.makedirs(run_dir)
+
+    summary = {
+        "herdr": None, "protocol": None, "orchestrator_tab": os.environ.get("HERDR_TAB_ID"),
+        "runs": args.runs, "spawn_ok": 0, "deliver_ok": 0, "report_ok": 0, "cleanup_ok": 0,
+        "leftover_tabs": [], "attempts": [], "prompts": [], "deliver_wait_s": [], "report_wait_s": [],
+    }
+    ledgers: list[str] = []
+
+    for n in range(1, args.runs + 1):
+        run_dir = os.path.join(out, f"run-{n}")
+        ledger = os.path.join(run_dir, "ledger.json")
+        report = os.path.join(run_dir, "report.md")
+        brief = os.path.join(run_dir, "brief.txt")
+        name = f"hosmoke{n}"
+        with open(brief, "w", encoding="utf-8") as fh:
+            fh.write(
+                f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
+                f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
+                "Then stop. Run no other command.\n"
+            )
+        ledgers.append(ledger)
+
+        pin = step(run_dir, "pin_check", [])
+        if pin["exit"] != 0:
+            C.emit_error(VERB, "pin_failed", f"run-{n}: {pin['stdout']}")
+        summary["herdr"] = result_of(pin).get("client", {}).get("version")
+        summary["protocol"] = result_of(pin).get("client", {}).get("protocol")
+
+        bud = step(run_dir, "budget", ["--created-file", ledger])
+        if bud["exit"] != 0:
+            C.emit_error(VERB, "budget_failed", f"run-{n}: {bud['stdout']}")
+
+        spawn_args = ["--kind", "grok", "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}"]
+        sp = step(run_dir, "spawn", spawn_args)
+        if code_of(sp) == "timeout":
+            # Alternative from the plan: close what the first try made, rebuild the run dir, retry once.
+            step(run_dir, "cleanup", ["--created-file", ledger], record_as="cleanup-retry")
+            shutil.rmtree(run_dir, ignore_errors=True)
+            os.makedirs(run_dir)
+            with open(brief, "w", encoding="utf-8") as fh:
+                fh.write(
+                    f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
+                    f"write `{report}.tmp` in that directory first, then rename it to `report.md`. "
+                    "Then stop. Run no other command.\n"
+                )
+            step(run_dir, "pin_check", [])
+            step(run_dir, "budget", ["--created-file", ledger])
+            sp = step(run_dir, "spawn", spawn_args)
+            if code_of(sp) == "timeout":
+                write_summary(out, summary)
+                C.emit_error(VERB, "spawn_timeout_twice", f"run-{n}: {sp['stdout']}")
+        if sp["exit"] != 0:
+            step(run_dir, "cleanup", ["--created-file", ledger])
+            write_summary(out, summary)
+            C.emit_error(VERB, "spawn_failed", f"run-{n}: {sp['stdout']}")
+        summary["spawn_ok"] += 1
+        summary["attempts"].append(result_of(sp).get("attempts"))
+
+        dl = step(run_dir, "deliver", ["--target", name, "--text-file", brief])
+        if dl["exit"] == 0:
+            summary["deliver_ok"] += 1
+            summary["prompts"].append(result_of(dl).get("prompts"))
+            summary["deliver_wait_s"].append(result_of(dl).get("wait_s"))
+            wr = step(run_dir, "wait_report", ["--target", name, "--report", report, "--created-file", ledger, "--timeout-ms", str(REPORT_TIMEOUT_MS)])
+            if wr["exit"] == 0:
+                summary["report_ok"] += 1
+                summary["report_wait_s"].append(round(result_of(wr).get("waited_ms", 0) / 1000, 3))
+            else:
+                save_diagnostics(run_dir, name, f"{code_of(wr) or 'wait_report-failed'}.txt")
+        else:
+            summary["prompts"].append(None)
+            summary["deliver_wait_s"].append(None)
+            save_diagnostics(run_dir, name, f"{code_of(dl) or 'deliver-failed'}.txt")
+            with open(os.path.join(run_dir, "wait_report.json"), "w", encoding="utf-8") as fh:
+                json.dump({"exit": None, "stdout": None, "elapsed_s": 0.0, "skipped": "deliver failed"}, fh)
+
+        cl = step(run_dir, "cleanup", ["--created-file", ledger])
+        if cl["exit"] == 0:
+            summary["cleanup_ok"] += 1
+
+    # Independent leftover check over the workspace, restricted to tabs these ledgers created.
+    made: set[str] = set()
+    for path in ledgers:
+        led = C.load_ledger(path) or {}
+        made |= {str(e.get("tab_id")) for e in led.get("created", [])}
+    listing = C.run_herdr(["tab", "list", "--workspace", os.environ.get("HERDR_WORKSPACE_ID", "")], 30)
+    live = {str(t.get("tab_id")) for t in ((listing["json"].get("result") or {}).get("tabs") or [])}
+    summary["leftover_tabs"] = sorted(made & live)
+    write_summary(out, summary)
+
+    ok = all(summary[k] == args.runs for k in ("spawn_ok", "deliver_ok", "report_ok", "cleanup_ok")) and not summary["leftover_tabs"]
+    if not ok:
+        C.emit_error(VERB, "smoke_failed", json.dumps(summary))
+    C.emit_result(VERB, summary)
+
+
+if __name__ == "__main__":
+    main()

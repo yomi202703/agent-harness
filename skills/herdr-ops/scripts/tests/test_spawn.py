@@ -1,0 +1,117 @@
+import json
+import os
+import tempfile
+import unittest
+
+from tests import fake_herdr as F
+
+BUSY = F.err("agent_pane_busy", "pane is busy", "cli:agent:start")
+
+
+class SpawnTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="ho-spawn-")
+        self.ledger = os.path.join(self.dir, "ledger.json")
+
+    def _fake(self, entries):
+        fake = F.FakeHerdr(entries)
+        self.addCleanup(fake.close)
+        return fake
+
+    def _spawn(self, fake, extra=()):
+        return F.run("spawn.py", ["--kind", "grok", "--name", "w1", "--created-file", self.ledger, *extra], fake.env())
+
+    def _ledger(self):
+        with open(self.ledger, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+
+    def test_spawn_busy_twice_then_ok(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["pane", "process-info", "--pane", "w8T:pV"], "stdout": F.process_info([F.PROC_ZSH]), "count": -1},
+            {"match": ["agent", "start", "w1"], "stdout": "", "stderr": BUSY, "exit": 1, "count": 2},
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+        ])
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["attempts"], 3)
+        self.assertEqual(out["result"]["tab_id"], "w8T:tR")
+        led = self._ledger()
+        self.assertEqual(len(led["created"]), 1)
+        self.assertTrue(led["created"][0]["started"])
+        start = [c for c in fake.calls() if c[:2] == ["agent", "start"]][0]
+        self.assertEqual(start[:7], ["agent", "start", "w1", "--kind", "grok", "--pane", "w8T:pV"])
+        self.assertIn("--", start)
+        self.assertEqual(start.count("--deny"), 16)
+
+    def test_spawn_busy_eight_times_timeout(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH]), "count": -1},
+            {"match": ["agent", "start", "w1"], "stdout": "", "stderr": BUSY, "exit": 1, "count": -1},
+        ])
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "timeout")
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["agent", "start"]]), 8)
+        led = self._ledger()
+        self.assertEqual(len(led["created"]), 1)
+        self.assertFalse(led["created"][0]["started"])
+        self.assertEqual(led["created"][0]["tab_id"], "w8T:tR")
+
+    def test_spawn_occupied(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start", "w1"], "stdout": "", "stderr": BUSY, "exit": 1, "count": -1},
+            {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_GROK]), "count": -1},
+        ])
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 1)
+        self.assertEqual(out["error"]["code"], "occupied")
+        led = self._ledger()
+        self.assertEqual(len(led["created"]), 1)
+        self.assertFalse(led["created"][0]["started"])
+
+    def test_spawn_shell_foreground_keeps_retrying(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start", "w1"], "stdout": "", "stderr": BUSY, "exit": 1, "count": 3},
+            {"match": ["pane", "process-info"], "stdout": F.process_info([F.PROC_ZSH]), "count": -1},
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+        ])
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out["result"]["attempts"], 4)
+        self.assertEqual(len([c for c in fake.calls() if c[:2] == ["pane", "process-info"]]), 3)
+
+    def test_spawn_focus_rejected(self):
+        fake = self._fake([])
+        code, _, _, _ = self._spawn(fake, ["--focus"])
+        self.assertEqual(code, 2)
+        self.assertEqual(fake.calls(), [])
+
+    def test_spawn_from_pane_rejected(self):
+        fake = self._fake([])
+        code, _, _, _ = self._spawn(fake, ["--from-pane", "x"])
+        self.assertEqual(code, 2)
+        self.assertEqual(fake.calls(), [])
+
+    def test_spawn_creates_ledger(self):
+        fake = self._fake([
+            {"match": ["tab", "create"], "stdout": F.tab_create()},
+            {"match": ["agent", "start", "w1"], "stdout": F.agent_start()},
+        ])
+        self.assertFalse(os.path.exists(self.ledger))
+        code, out, _, _ = self._spawn(fake)
+        self.assertEqual(code, 0, out)
+        led = self._ledger()
+        self.assertEqual(set(led), {"run_id", "started_at", "orchestrator_pane", "orchestrator_tab", "workspace", "created"})
+        self.assertEqual(led["workspace"], "w8T")
+        self.assertEqual(led["orchestrator_pane"], "w8T:p1")
+        entry = led["created"][0]
+        self.assertEqual(set(entry), {"tab_id", "pane_id", "name", "kind", "subagents", "started", "created_at"})
+        self.assertEqual((entry["tab_id"], entry["pane_id"], entry["name"], entry["kind"], entry["subagents"], entry["started"]),
+                         ("w8T:tR", "w8T:pV", "w1", "grok", False, True))
+        tab = [c for c in fake.calls() if c[:2] == ["tab", "create"]][0]
+        self.assertIn("--no-focus", tab)
+        self.assertNotIn("--focus", tab)

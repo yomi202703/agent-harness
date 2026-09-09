@@ -1,5 +1,11 @@
 # Active
 
+- P2: herdr-ops: measure grok resume on herdr once `herdr integration install grok` is named; until then `reference/contract-0.9.0.md` §8 records it as not installed and unmeasured [owner names it]
+- P2: herdr-ops: re-derive `harness/global/reference/herdr-manual.md` in full on 0.9.0; today only one paragraph points at `skills/herdr-ops/reference/contract-0.9.0.md` and §4.1/§4.11 still carry 0.7.5 claims the contract overrides [next herdr upgrade or a §4 claim found wrong in use]
+- P3: herdr-ops: measure dual-client per-client Done badges against CLI/API `done` (single client only so far; REPORT-0.9.0 §3.3) [second herdr client is ever attached]
+- P2: herdr-ops: smoke codex as a spawned kind (`spawn.py --kind codex`; `flags.py` has no codex deny list, sandbox is the containment) [first codex worker on herdr]
+- P2: herdr-ops: check whether clap accepts `workspace close --group` (docs/schema/skill list it, CLI `--help` omits it; mutating, so not executed) [owner names a group close]
+- P2: herdr-ops: rewrite grok-manual line 33's comment and the §4.6 1.0.5 withdrawal (`--json-schema` suppresses tools) from REPORT-0.9.0 §11's 1.0.24 measurement (n=3, `num_turns` 2, no suppression) [next grok-manual edit]
 - P2: exsource date window and primary-source chase (d-ah-20260909-002) on the first production wave after 2109be4: read `counts.before-since` / `counts.undated` per source, `gate.py check published_in_window`, the `web-chase.<source>.json` records against the pointers sent, the `no-terminal:` skip count, and how many `pointer-only` documents were replaced by an artefact [first production run].
 - P2: exsource hf-only run with `--since 2026-01-01` (owner: 「hfって2026年以前のはほぼ参考にならない」) to measure whether `sort=createdAt` without a range filter is enough; runs against the shared shelf, so it needs the owner's go [owner approval].
 - P2: exsource v2 candidate sources: none yet. The only shelf row with genre `candidate-source` is the dry run's `r-20260904-dry-api-probe-001` (`candidate-api` https://example.org/api, a fixture, not a site). Re-list from the shelf with `grep -l '"candidate-source"' rows/*.json` when a real run's `api-probe` lands one [a real run narrows to a site with an API].
