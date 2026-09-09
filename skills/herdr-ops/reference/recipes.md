@@ -2,8 +2,7 @@
 
 ## (a) Worker brief template
 
-The first sentence of every brief names the report file; the worker's only
-completion signal is that file appearing under its final name.
+The first sentence of every brief names the report file; the worker's only completion signal is that file appearing under its final name.
 
 ```
 Write your report to <abs path> by writing <abs path>.tmp in the same directory
@@ -14,15 +13,11 @@ then renaming it; that file is your only completion signal; do not run
 <task>
 ```
 
-`<abs path>` is absolute and already expanded: a `$TMPDIR` the worker's shell
-may expand differently is the measured cause of a worker that finishes its
-turn and writes nothing (`protocol_violation`). Keep a grok worker's request
-under the 200K token cliff (grok manual); herdr cannot observe it.
+`<abs path>` is absolute and already expanded; a `$TMPDIR` the worker's shell may expand differently yields a worker that finishes its turn and writes nothing (`protocol_violation`). Keep a grok worker's request under the 200K token cliff (grok manual); herdr cannot observe it.
 
 ## (b) Orchestrator order and the branch for each code
 
-`pin_check → budget → spawn → deliver → wait_report → cleanup`, one ledger per
-run (`--created-file`), `cleanup.py` always last even after a failure.
+One ledger per run (`--created-file`); `cleanup.py` runs last even after a failure. The branch for each code:
 
 | stage | code | what the orchestrator does |
 |---|---|---|

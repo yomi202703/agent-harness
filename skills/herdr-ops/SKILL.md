@@ -5,11 +5,7 @@ description: House operating procedure and enforcing scripts for spawning, promp
 
 # herdr-ops
 
-Six scripts that drive one worker agent on herdr from start to cleanup, and
-the operating rules they cannot enforce. Every number and error code here was
-measured on herdr 0.9.0 / protocol 22 on 2026-09-09; the evidence is
-`~/harness/agent-harness/_dev/plan/herdr-api-skill/REPORT-0.9.0.md` and the
-probe files beside it. The scripts refuse to run on any other version.
+Drive one worker agent on herdr from start to cleanup with the six scripts in `scripts/`, and keep the rules the scripts cannot enforce. Every number and error code here was measured on herdr 0.9.0 / protocol 22; the scripts refuse to run on any other version.
 
 ## Hot path
 
@@ -19,17 +15,14 @@ probe files beside it. The scripts refuse to run on any other version.
 - Never call `herdr server stop`, `herdr update`, `herdr server reload-config`, `herdr server update-agent-manifests`, `herdr integration install/uninstall`, `herdr machine add/remove`, `herdr workspace create/close`, or the socket method `command.invoke`. The grok worker gets the same list as `--deny` rules (`scripts/flags.py`); the sentence covers the shapes a pattern misses.
 - Close nothing you did not create. `scripts/cleanup.py` takes no ids: it closes only the tabs in the run ledger `scripts/spawn.py` wrote, and refuses the tab that carries `$HERDR_TAB_ID` even if the ledger names it.
 - `blocked` is a human's turn. `scripts/deliver.py` and `scripts/wait_report.py` return `blocked` and stop; show the owner `herdr agent explain <target>` and `herdr agent read <target> --source visible`, never answer the dialog with `send-keys`. Claude starts in auto mode on this machine, so a Claude worker will not reach `blocked` on Bash approval unless you cycle it off auto mode first (`shift+tab`).
-- Completion is the named report file, written tmp-then-rename by the worker. `agent prompt --wait`, `agent wait` and `agent read` are not completion: on 0.9.0 the report landed 2.6 s before `--wait` returned, and `done` on an unfocused pane persists until something focuses it.
+- Completion is the named report file, written tmp-then-rename by the worker. `agent prompt --wait`, `agent wait` and `agent read` are not completion: a report can land before `--wait` returns, and `done` on an unfocused pane persists until something focuses it.
 - If you wait for a settled state at all, pass `--until idle --until done --until blocked` together. `--until idle` alone hangs on an unfocused finished pane, which reports `done`, not `idle`.
 - Spawn only into a new tab (`tab create --no-focus`, then `agent start`). A pane split shares a tab with the orchestrator and `tab close` would take both down; `scripts/spawn.py` has no split option.
 - Recipe: `pin_check → budget → spawn → deliver → wait_report → cleanup`. Each script prints one JSON object on stdout (`{"id": "herdr-ops:<verb>", "result": ...}` or `{"id": ..., "error": {"code", "message"}}`); exit 0 is result, 1 is error, 2 is usage. Read stdout whole; never pipe herdr or these scripts through `head`.
 
 ## Recipe
 
-One grok worker, one report file, one ledger. Delegation defaults to grok
-(`--kind grok`); the argv after `agent start --` comes from `scripts/flags.py`
-and is pinned to `grok-4.6`, effort `high`, `--always-approve`, depth 0
-(`--disallowed-tools Agent`) and 16 `--deny` rules.
+One grok worker, one report file, one ledger. Delegation defaults to grok (`--kind grok`); the argv after `agent start --` comes from `scripts/flags.py` and is pinned to `grok-4.6`, effort `high`, `--always-approve`, depth 0 (`--disallowed-tools Agent`) and 16 `--deny` rules.
 
 ```bash
 S=~/.claude/skills/herdr-ops/scripts
@@ -43,11 +36,7 @@ python3 $S/wait_report.py --target w1 --report "$RUN/report.md" --created-file "
 python3 $S/cleanup.py     --created-file "$RUN/ledger.json"
 ```
 
-`--report` must be an absolute path (the script refuses a relative one with
-exit 2). Pass the same `--created-file` to `wait_report.py` so a worker
-spawned with `--allow-subagents` is not failed for going `idle` while its
-subagents run. Timeouts, poll and retry intervals are design defaults inside
-the scripts, not measurements; raise them per call with the `--*-ms` flags.
+`--report` must be an absolute path (the script refuses a relative one with exit 2). Pass the same `--created-file` to `wait_report.py` so a worker spawned with `--allow-subagents` is not failed for going `idle` while its subagents run. Timeouts, poll and retry intervals are design defaults inside the scripts, not measurements; raise them per call with the `--*-ms` flags.
 
 ## What the scripts refuse
 
@@ -60,14 +49,12 @@ the scripts, not measurements; raise them per call with the `--*-ms` flags.
 | `wait_report.py` | the report path exists as a regular file | `blocked`, `died` (`agent get` says `agent_not_found`), `protocol_violation` (`idle`/`done` held with no file), `timeout`, `error`; usage exit 2 `report_not_absolute` |
 | `cleanup.py` | every ledger tab is closed, already gone, or is this session's own tab | `close_failed` (ids and codes listed), `error` |
 
-Codes the orchestrator never sees: `agent_pane_busy` is retried inside
-`spawn.py` and comes back as `timeout` or `occupied`.
+Codes the orchestrator never sees: `agent_pane_busy` is retried inside `spawn.py` and comes back as `timeout` or `occupied`.
 
 ## What is judgment, not script
 
-- Whether the task belongs on herdr at all, on seats, or on a plain `grok -p` run. herdr buys a visible pane and a resumable interactive session; it does not buy structured output.
+- Whether the task belongs on herdr at all. herdr buys a visible pane and a resumable interactive session; it does not buy structured output.
 - What goes in the brief: the report path sentence from `reference/recipes.md`, the task, and nothing that asks the worker to touch herdr.
-- What to do on `blocked`: show the owner, never auto-approve.
 - Whether a `protocol_violation` worker (finished its turn, wrote no file) gets one re-prompt or is cleaned up.
 - When to re-measure: any `pin_mismatch`, any change in `herdr --skill | shasum -a 256` against the pin in `reference/contract-0.9.0.md`.
 
@@ -75,4 +62,4 @@ Codes the orchestrator never sees: `agent_pane_busy` is retried inside
 
 - `reference/contract-0.9.0.md`: states, error codes, timings and the traps as measured on 0.9.0, plus the upstream skill pin.
 - `reference/recipes.md`: the worker brief template, the orchestrator order with the branch for each error code, and the upgrade procedure.
-- `~/harness/agent-harness/harness/global/reference/herdr-manual.md`: the 0.7.5-era whole picture; §2 (state detection) and §4 (wiring traps) still describe the object model. Where it and `contract-0.9.0.md` differ, the contract wins.
+- `~/harness/agent-harness/harness/global/reference/herdr-manual.md`: the whole picture; §2 (state detection) and §4 (wiring traps) still describe the object model. Where it and `contract-0.9.0.md` differ, the contract wins.
