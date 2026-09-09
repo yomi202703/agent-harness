@@ -1,0 +1,19 @@
+# seats writing run over rika-chan's MEMORY.md: the rules that cite rika-chan-adk runs as their
+# evidence point at runs that no longer exist (d-ah-20260809-007). Each such rule is re-examined
+# against the live code it describes and re-pointed, rewritten, or dropped.
+lane = "seats-rikachan-2"
+owned_paths = ["skills/rika-chan/MEMORY.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "no-retired-run-citations"
+command = ["python3", "-c", "import sys,pathlib; t=pathlib.Path('skills/rika-chan/MEMORY.md').read_text(encoding='utf-8'); sys.exit(1 if 'rika-chan-adk' in t else 0)"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

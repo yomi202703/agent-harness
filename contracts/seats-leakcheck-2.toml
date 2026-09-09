@@ -1,0 +1,27 @@
+# seats writing run over leak-check: close the JSON-escaped HOMEPATH gap (SKILL.md known holes,
+# first entry): `{"root": "\/Users\/<name>\/x"}` carries no `/Users/` literal and passes. Detector
+# change in leak_scan.sh, an A/B pair in tests/ab_detectors.sh, and the entry leaves the hole list.
+lane = "seats-leakcheck-2"
+owned_paths = ["skills/leak-check/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "ab-detectors"
+command = ["sh", "skills/leak-check/tests/ab_detectors.sh"]
+
+[[acceptance]]
+name = "ab-scan"
+command = ["sh", "skills/leak-check/tests/ab_scan.sh"]
+
+[[acceptance]]
+name = "ab-prepush"
+command = ["sh", "skills/leak-check/tests/ab_prepush.sh"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

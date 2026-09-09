@@ -1,0 +1,21 @@
+# seats writing run over repo scripts, two TODO items: `harnessctl install` wires the global git
+# hook dispatcher (decisions/2026-07-23-global-git-hook-dispatcher; doctor already detects its
+# absence, f79633b); a blind-sweep run whose promoted classes all resolve `present` can record
+# its closure and finalize with those classes named open (scripts/class_closure.py,
+# scripts/evidence_state.py finalize).
+lane = "seats-scripts-2"
+owned_paths = ["scripts/harnessctl.py", "scripts/class_closure.py", "scripts/evidence_state.py", "scripts/blind_sweep.py", "tests/test_harnessctl.py", "tests/test_class_closure.py", "tests/test_evidence_state.py", "tests/test_e2e_blind_sweep.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "script-tests"
+command = ["python3", "-m", "unittest", "tests.test_harnessctl", "tests.test_class_closure", "tests.test_evidence_state", "tests.test_e2e_blind_sweep"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

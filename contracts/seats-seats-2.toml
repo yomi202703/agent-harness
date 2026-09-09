@@ -1,0 +1,21 @@
+# seats writing run over the seats skill, three TODO items: the write-run paragraph in SKILL.md
+# describes a bare worktree plus hand merge while this repository routes writing seats through
+# farm lanes (d-ah-20260906-005); the one-screen `uniq` column read 0.00 for every seat while
+# the pairs table showed Jaccard 0.33-1.0 (d-ah-20260812-001); verify_one raises TypeError on a
+# non-str root instead of returning unverifiable:root_unresolved like run_verification.
+lane = "seats-seats-2"
+owned_paths = ["skills/seats/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "skills/seats/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
