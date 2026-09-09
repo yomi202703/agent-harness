@@ -64,7 +64,15 @@ import sys
 RULES: list[tuple[str, re.Pattern[str], str]] = [
     (
         "powershell-encoded",
-        re.compile(r"-encodedcommand\b|(?:powershell|pwsh)\b[^\n]*?\s-enc\b", re.I),
+        # Unique prefixes of -EncodedCommand from -e up, anchored on
+        # powershell/pwsh so a bare `echo -e` or `ls -e` stays clean.
+        # `\\\n` is a bash line continuation; a bare newline is not.
+        re.compile(
+            r"-encodedcommand\b|"
+            r"(?:powershell|pwsh)\b(?:\\\n|[^\n])*?"
+            r"(?:[ \t]+|[ \t]*\\\n[ \t]*|['\"])"
+            r"-e(?:ncodedcommand|ncoded|nc|c)?\b",
+            re.I),
         "runs a base64-encoded PowerShell payload, so the command text is not readable",
     ),
     (
@@ -74,7 +82,25 @@ RULES: list[tuple[str, re.Pattern[str], str]] = [
     ),
     (
         "hidden-elevation",
-        re.compile(r"-verb\s+runas\b|-windowstyle\s+hidden\b", re.I),
+        # Unique prefixes of -WindowStyle from -w up, value Hidden / H / 1,
+        # and -Verb RunAs, including colon binding and a quoted value.
+        # Anchored on powershell/pwsh/Start-Process so `curl -w` stays clean.
+        # Residual (not a bug): a PowerShell variable or splat hides the
+        # trigger word from the command string, so these stay unmatched:
+        # $verb = 'RunAs'; Start-Process -FilePath x.exe -Verb $verb
+        # $ws = 'Hidden'; powershell -WindowStyle $ws -Command foo
+        # $p = @{FilePath='x.exe'; Verb='RunAs'}; Start-Process @p
+        re.compile(
+            r"(?:powershell|pwsh|start-process)\b(?:\\\n|[^\n])*?"
+            r"(?:"
+            r"-w(?:indowstyle|indowstyl|indowsty|indowst|indows|indow|"
+            r"indo|ind|in|i)?\b"
+            r"(?:[ \t]*:[ \t]*|[ \t]+|[ \t]*\\\n[ \t]*)['\"]?"
+            r"(?:h(?:idden)?|1)\b"
+            r"|"
+            r"-verb\b(?:[ \t]*:[ \t]*|[ \t]+|[ \t]*\\\n[ \t]*)['\"]?runas\b"
+            r")",
+            re.I),
         "elevates or hides the window, concealing the execution from the owner",
     ),
     (
