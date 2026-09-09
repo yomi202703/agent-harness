@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="smoke_live.py", description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--out", required=True)
     parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--kind", default="grok")
     args = parser.parse_args(argv)
     C.require_herdr_env()
     if os.environ.get("HERDR_OPS_LIVE") != "1":
@@ -103,7 +104,7 @@ def main(argv: list[str] | None = None) -> None:
         os.makedirs(run_dir)
 
     summary = {
-        "herdr": None, "protocol": None, "orchestrator_tab": os.environ.get("HERDR_TAB_ID"),
+        "herdr": None, "protocol": None, "kind": args.kind, "orchestrator_tab": os.environ.get("HERDR_TAB_ID"),
         "runs": args.runs, "spawn_ok": 0, "deliver_ok": 0, "report_ok": 0, "cleanup_ok": 0,
         "leftover_tabs": [], "attempts": [], "prompts": [], "deliver_wait_s": [], "report_wait_s": [],
     }
@@ -114,7 +115,7 @@ def main(argv: list[str] | None = None) -> None:
         ledger = os.path.join(run_dir, "ledger.json")
         report = os.path.join(run_dir, "report.md")
         brief = os.path.join(run_dir, "brief.txt")
-        name = f"hosmoke{n}"
+        name = f"hosmoke{n}" if args.kind == "grok" else f"ho{args.kind}{n}"
         with open(brief, "w", encoding="utf-8") as fh:
             fh.write(
                 f"Write exactly one line `HOSMOKE_{n}_OK <the value of your HERDR_PANE_ID>` to `{report}`: "
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> None:
         if bud["exit"] != 0:
             C.emit_error(VERB, "budget_failed", f"run-{n}: {bud['stdout']}")
 
-        spawn_args = ["--kind", "grok", "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}"]
+        spawn_args = ["--kind", args.kind, "--name", name, "--created-file", ledger, "--label", f"herdr-ops-smoke-{n}"]
         sp = step(run_dir, "spawn", spawn_args)
         if code_of(sp) == "timeout":
             # Alternative from the plan: close what the first try made, rebuild the run dir, retry once.

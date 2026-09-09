@@ -24,3 +24,9 @@ class FlagsTests(unittest.TestCase):
 
     def test_flags_claude_args_empty(self):
         self.assertEqual(flags.claude_args(), [])
+
+    def test_flags_codex_args_pinned(self):
+        a = flags.codex_args()
+        self.assertEqual(a, ["-m", "gpt-5.6-sol", "-c", "model_reasoning_effort=high"])
+        self.assertEqual(flags.args_for("codex", False), a)
+        self.assertEqual(flags.args_for("codex", True), a)

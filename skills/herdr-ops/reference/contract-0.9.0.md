@@ -4,7 +4,7 @@ Measured with grok CLI 1.0.24 and Claude Code 2.1.266 in the panes.
 
 Pinned: herdr 0.9.0 / protocol 22. Client and server compatible (`restart_needed: false`, `endpoint_compatible: true`). Socket `ping`: `endpoint_protocol_generation: 1`, `surface_interest`, `health_check`, plus `live_handoff` and `detached_server_daemon`.
 
-Sections: 1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 10 multi-client and machine, 11 grok 1.0.24 flags, 12 traps, upstream skill pin.
+Sections: 1 surface delta, 2 spawn, 3 turn end and `done`, 4 alt-screen reads, 5 `agent_blocked` and Claude detection, 6 delivery and `--wait`, 7 waits and events, 8 integrations, 9 codex worker, 10 multi-client and machine, 11 grok 1.0.24 flags, 12 traps, upstream skill pin.
 
 ## 1. Surface delta 20 → 22
 
@@ -103,6 +103,18 @@ Subscribe does not replay history (#1270): subscribing 4 s after a turn ended yi
 
 Grok resume is unmeasured until the owner names `herdr integration install grok`. Claude session identity works as screen + hook identity (state from screen).
 
+## 9. Codex worker
+
+`spawn.py --kind codex` (codex-cli 0.153.4, argv from `flags.codex_args()`: `-m gpt-5.6-sol -c model_reasoning_effort=high`, default sandbox and approval policy, cwd the orchestrator's cwd), same brief as the grok smoke, n=3:
+
+| run | spawn attempts | start_s | deliver wait_s | report wait_s | tab closed |
+|---|---|---|---|---|---|
+| 1 | 1 | 4.80 | 0.539 | 20.6 | `w8T:tZ` |
+| 2 | 1 | 3.97 | 0.533 | 12.3 | `w8T:t0` |
+| 3 | 1 | 3.88 | 0.629 | 15.5 | `w8T:t11` |
+
+No `blocked`, no trust prompt in the repo cwd, `leftover_tabs` `[]`. Each session's rollout records `model gpt-5.6-sol` and `reasoning_effort high`, so the pin reached the process. Codex has no deny flags: the sandbox is the containment, and `flags.codex_args()` carries no deny list.
+
 ## 10. Multi-client and machine
 
 Pane ids are server-scoped (`w<id>:p<n>`), not machine-scoped; two machines can both have `w1:p1`. Selecting a machine in the TUI does not retarget the CLI in an existing pane. `herdr machine list` is saved SSH profiles, not a pane inventory. A pane addresses itself from the `HERDR_*` set in SKILL.md's hot path.
@@ -158,7 +170,8 @@ The house does not pass `--permission-mode` to a herdr worker: the cancel path d
 - `--wait` as completion (vendor recipe). The new working/blocked gate does not make it a completion signal.
 - Zero-arg leaves execute; blast radius = server. `command.invoke` is a new blast-radius surface; do not call it.
 - Events dotted vs underscored; subscribe does not replay; `workspace.reordered` subscribe-only.
-- `workspace.move_block` socket-only. `workspace close --group` in docs/schema/skill, not in CLI `--help`.
+- `workspace.move_block` socket-only. `workspace close <id> --group` is accepted by the CLI parser (a parse error prints `usage: herdr workspace close <workspace_id> [--group]`; `--help` omits it) and maps to socket `workspace.close` `close_group: bool`; not executed.
+- The `<workspace_id>` positional of `workspace close` accepts a hyphen-leading token: `herdr workspace close --zzz` reached the server and returned `workspace_not_found`. A mutating leaf is never probed with an unknown flag; use `--help`, the schema, or a flag pair that cannot parse.
 - CLI `agent read` is text; `truncated` is socket-only.
 - Claude default auto mode, so `blocked` is not the default-permissions path. Bg shell no longer pins `working`.
 - Grok resume unmeasured until `integration install grok`.

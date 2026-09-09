@@ -10,6 +10,8 @@ from __future__ import annotations
 
 MODEL = "grok-4.6"
 EFFORT = "high"
+CODEX_MODEL = "gpt-5.6-sol"
+CODEX_EFFORT = "high"
 
 MEASURED_DENIES = [
     "Bash(herdr server *)",
@@ -46,6 +48,13 @@ def grok_args(allow_subagents: bool) -> list[str]:
     return args
 
 
+def codex_args() -> list[str]:
+    # Model and effort are pinned at the dispatch site, never left to
+    # ~/.codex/config.toml (d-ah-20260806-007). Codex has no deny flags; its
+    # sandbox is the containment.
+    return ["-m", CODEX_MODEL, "-c", f"model_reasoning_effort={CODEX_EFFORT}"]
+
+
 def claude_args() -> list[str]:
     # Claude's deny-flag equivalents at `agent start --` are unmeasured
     # (REPORT-0.9.0 Gaps); the observed default is auto mode. Nothing is
@@ -56,6 +65,8 @@ def claude_args() -> list[str]:
 def args_for(kind: str, allow_subagents: bool) -> list[str]:
     if kind == "grok":
         return grok_args(allow_subagents)
+    if kind == "codex":
+        return codex_args()
     if kind == "claude":
         return claude_args()
     return []
