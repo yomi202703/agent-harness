@@ -617,6 +617,65 @@ class LocalSubstituteTests(unittest.TestCase):
         self.assertIn("search", out)
         self.assertNotIn("codex exec", out)
 
+    def test_local_shelf_docs_include_published(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            shelf = Path(tmp) / "shelf"
+            rows = shelf / "rows"
+            rows.mkdir(parents=True)
+            row = {
+                "id": "fleet-ex-01",
+                "shelf": "knowledge",
+                "target": "ex-source-fleet",
+                "genre": ["horror"],
+                "class": "literature",
+                "grade": "B",
+                "claim": "A documented silhouette pipeline for horror creatures.",
+                "master": {"who": "Example Studio", "shipped": "Example title"},
+                "source-urls": ["https://example.com/a"],
+                "source-grades": ["B"],
+                "run": "import",
+                "wave": None,
+                "path": None,
+                "claimed-output": None,
+                "smoke": None,
+                "skip-reason": None,
+                "added": "2026-09-03",
+                "rank-at-adoption": None,
+                "explanation": None,
+                "candidate-api": None,
+            }
+            (rows / f"{row['id']}.json").write_text(
+                json.dumps(row, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            out = Path(tmp) / "out.json"
+            code, _stdout, err = _run(
+                [
+                    "--source",
+                    "shelf",
+                    "--brief",
+                    "/dev/null",
+                    "--shelf",
+                    str(shelf),
+                    "--classes",
+                    "literature",
+                    "--question",
+                    "silhouette pipeline",
+                    "--out",
+                    str(out),
+                    "--cwd",
+                    str(Path(tmp) / "scratch"),
+                ]
+            )
+            self.assertEqual(code, 0, err)
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertTrue(data["ok"], data)
+            self.assertIsNone(data["hole"])
+            docs = (data.get("payload") or {}).get("docs") or []
+            self.assertTrue(docs, data)
+            for doc in docs:
+                self.assertIn("published", doc)
+
 
 class AuthHoleTests(unittest.TestCase):
     def test_auth_skip_reason_zero_docs_is_hole(self) -> None:

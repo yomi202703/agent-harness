@@ -460,6 +460,174 @@ class CliErrorTests(unittest.TestCase):
         placed = json.loads((rd / "waves" / "01" / "queries.json").read_text(encoding="utf-8"))
         self.assertIsNone(placed["since"])
 
+    def test_status_prints_since_and_undated(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "stat",
+                "--genre",
+                "dry",
+                "--since",
+                "2026-04-01",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        code, out, err = _run(
+            ["status", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"run={run_id}", out)
+        self.assertIn("since=2026-04-01", out)
+        self.assertIn("undated=0", out)
+        rows = self.shelf / "rows"
+        dated = {
+            "id": f"{run_id}-literature-001",
+            "shelf": "knowledge",
+            "target": "dry",
+            "genre": ["dry"],
+            "class": "literature",
+            "grade": "A",
+            "claim": "dated row",
+            "master": None,
+            "source-urls": ["https://example.com/dated"],
+            "run": run_id,
+            "wave": 0,
+            "explanation": "dated",
+            "published": "2026-05-01",
+        }
+        undated = dict(dated)
+        undated["id"] = f"{run_id}-literature-002"
+        undated["claim"] = "undated row"
+        undated["source-urls"] = ["https://example.com/undated"]
+        undated["explanation"] = "undated"
+        undated["published"] = None
+        malformed = dict(dated)
+        malformed["id"] = f"{run_id}-literature-003"
+        malformed["claim"] = "malformed row"
+        malformed["source-urls"] = ["https://example.com/bad"]
+        malformed["explanation"] = "bad"
+        malformed["published"] = "not-a-date"
+        for row in (dated, undated, malformed):
+            (rows / f"{row['id']}.json").write_text(
+                json.dumps(row, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+            )
+        code, out, err = _run(
+            ["status", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("since=2026-04-01", out)
+        self.assertIn("undated=2", out)
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "stat-none",
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        none_id = out.strip()
+        code, out, err = _run(
+            ["status", "--shelf", str(self.shelf), "--run", none_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("since=none", out)
+        self.assertIn("undated=0", out)
+
+    def test_adopt_copies_published(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "adopub",
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        wp = rd / "waves" / "00"
+        _write(
+            wp / "new.json",
+            {
+                "wave": 0,
+                "docs": [
+                    {
+                        "key": "example.com/dated",
+                        "url": "https://example.com/dated",
+                        "title": "dated",
+                        "class": "literature",
+                        "grade": "A",
+                        "published": "2026-05-01",
+                        "master": {"who": "w", "shipped": "s"},
+                        "why": "because",
+                        "rank": 1,
+                    },
+                    {
+                        "key": "example.com/undated",
+                        "url": "https://example.com/undated",
+                        "title": "undated",
+                        "class": "literature",
+                        "grade": "B",
+                        "published": None,
+                        "master": {"who": "w", "shipped": "s"},
+                        "why": "because",
+                        "rank": 2,
+                    },
+                ],
+            },
+        )
+        _write(
+            rd / "ranking.json",
+            {
+                "updated": "2026-09-09T00:00:00Z",
+                "wave": 0,
+                "entries": [
+                    {"key": "example.com/dated", "status": "live", "rank": 1},
+                    {"key": "example.com/undated", "status": "live", "rank": 2},
+                ],
+            },
+        )
+        (wp / "explain.md").write_text(
+            "## 1. dated\n\nclaim: dated claim\n\nbody\n\n"
+            "## 2. undated\n\nclaim: undated claim\n\nbody\n",
+            encoding="utf-8",
+        )
+        code, out, err = _run(
+            ["adopt", "--shelf", str(self.shelf), "--run", run_id, "--wave", "00"],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        by_id = {}
+        for path in (self.shelf / "rows").glob("*.json"):
+            row = json.loads(path.read_text(encoding="utf-8"))
+            by_id[row["id"]] = row
+        self.assertEqual(len(by_id), 2, by_id)
+        pubs = {row.get("published") for row in by_id.values()}
+        self.assertEqual(pubs, {"2026-05-01", None})
+
     def test_queries_missing(self) -> None:
         code, out, err = _run(
             [

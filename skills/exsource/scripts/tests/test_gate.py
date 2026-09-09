@@ -434,6 +434,111 @@ class BlockFixtureTests(unittest.TestCase):
         self.assertIn("GATE BLOCK n=", out)
 
 
+class PublishedInWindowTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.run_id = "r-test-dry"
+        self.shelf = build_pass(Path(self.tmp.name), self.run_id)
+        self.rd = self.shelf / "runs" / self.run_id
+        self.row_path = self.shelf / "rows" / f"{self.run_id}-shelf-001.json"
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def _question(self, **over: Any) -> None:
+        path = self.rd / "question.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data.update(over)
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+    def _row(self, **over: Any) -> None:
+        row = json.loads(self.row_path.read_text(encoding="utf-8"))
+        row.update(over)
+        self.row_path.write_text(json.dumps(row, indent=2) + "\n", encoding="utf-8")
+
+    def _add_row(self, **over: Any) -> dict[str, Any]:
+        row = _knowledge_row(self.run_id, **over)
+        _write(self.shelf / "rows" / f"{row['id']}.json", row)
+        return row
+
+    def _check(self) -> tuple[int, str]:
+        code, out, err = _run(
+            [
+                "check",
+                "published_in_window",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                self.run_id,
+            ]
+        )
+        return code, out + err
+
+    def test_since_none_passes_with_undated_count(self) -> None:
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip(), "PASS published_in_window since none rows 1 undated 1")
+
+    def test_since_set_all_dated_in_window(self) -> None:
+        self._question(since="2026-04-01")
+        self._row(published="2026-04-01")
+        code, out = self._check()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.strip(), "PASS published_in_window since 2026-04-01 rows 1")
+
+    def test_since_set_undated_requires_decision(self) -> None:
+        self._question(since="2026-04-01")
+        self._row(published=None)
+        self._add_row(
+            id=f"{self.run_id}-literature-001",
+            **{"class": "literature"},
+        )
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(
+            out.strip(),
+            "REQUIRES_DECISION published_in_window since 2026-04-01 "
+            "undated 2 of 2 classes literature=1,shelf=1",
+        )
+        code, out, err = _run(
+            ["all", "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        self.assertEqual(code, 0, out + err)
+        self.assertTrue(
+            out.strip().splitlines()[-1].startswith("GATE PASS decisions=1"), out
+        )
+
+    def test_since_set_before_window_blocks(self) -> None:
+        self._question(since="2026-04-01")
+        self._row(id="z-old", published="2026-03-15")
+        self._add_row(id="a-old", published="2026-03-01", **{"class": "literature"})
+        self._add_row(id="undated-row", published=None)
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(
+            out.strip(),
+            "BLOCK published_in_window since 2026-04-01 before-window 2 a-old,z-old",
+        )
+        self.assertNotIn("REQUIRES_DECISION", out)
+        code, out, err = _run(
+            ["all", "--shelf", str(self.shelf), "--run", self.run_id]
+        )
+        self.assertEqual(code, 1, out + err)
+        self.assertIn("GATE BLOCK n=1", out)
+
+    def test_malformed_published_counts_as_undated(self) -> None:
+        self._question(since="2026-04-01")
+        self._row(published="not-a-date")
+        code, out = self._check()
+        self.assertEqual(code, 1, out)
+        self.assertEqual(
+            out.strip(),
+            "REQUIRES_DECISION published_in_window since 2026-04-01 "
+            "undated 1 of 1 classes shelf=1",
+        )
+        self.assertNotIn("before-window", out)
+
+
 class RowsExplainedLiveTests(unittest.TestCase):
     def test_section_required_when_not_dry(self) -> None:
         tmp = tempfile.TemporaryDirectory()

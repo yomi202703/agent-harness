@@ -54,6 +54,7 @@ CHECK_NAMES = (
     "stop_recorded",
     "rows_explained",
     "study_present",
+    "published_in_window",
 )
 
 
@@ -781,6 +782,56 @@ def check_study_present(shelf: Path, run_id: str) -> tuple[str, str]:
     return PASS, f"waves {checked}"
 
 
+PUBLISHED_YMD = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def is_published_ymd(value: Any) -> bool:
+    return isinstance(value, str) and PUBLISHED_YMD.fullmatch(value) is not None
+
+
+def published_window_stats(
+    shelf: Path, run_id: str
+) -> tuple[str | None, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return (since, rows, undated rows, before-window rows) for a run."""
+    rd = run_dir(shelf, run_id)
+    question = load_json_optional(rd / "question.json", {})
+    since_raw = question.get("since") if isinstance(question, dict) else None
+    since = since_raw if isinstance(since_raw, str) and since_raw else None
+    rows = rows_for_run(shelf, run_id)
+    undated: list[dict[str, Any]] = []
+    before: list[dict[str, Any]] = []
+    for row in rows:
+        pub = row.get("published")
+        if not is_published_ymd(pub):
+            undated.append(row)
+        elif since is not None and pub < since:
+            before.append(row)
+    return since, rows, undated, before
+
+
+def check_published_in_window(shelf: Path, run_id: str) -> tuple[str, str]:
+    since, rows, undated, before = published_window_stats(shelf, run_id)
+    n = len(rows)
+    m = len(undated)
+    k = len(before)
+    if since is None:
+        return PASS, f"since none rows {n} undated {m}"
+    if k:
+        ids = sorted(str(r.get("id") or "") for r in before)
+        shown = ",".join(ids[:10])
+        if len(ids) > 10:
+            shown += ",..."
+        return BLOCK, f"since {since} before-window {k} {shown}"
+    if m:
+        counts: dict[str, int] = {}
+        for row in undated:
+            klass = str(row.get("class") or "")
+            counts[klass] = counts.get(klass, 0) + 1
+        class_part = ",".join(f"{c}={counts[c]}" for c in sorted(counts))
+        return REQUIRES_DECISION, f"since {since} undated {m} of {n} classes {class_part}"
+    return PASS, f"since {since} rows {n}"
+
+
 CHECKS = {
     "class_coverage": check_class_coverage,
     "skip_log_complete": check_skip_log_complete,
@@ -794,6 +845,7 @@ CHECKS = {
     "stop_recorded": check_stop_recorded,
     "rows_explained": check_rows_explained,
     "study_present": check_study_present,
+    "published_in_window": check_published_in_window,
 }
 
 

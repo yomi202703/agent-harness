@@ -2145,6 +2145,7 @@ def cmd_adopt(args: argparse.Namespace) -> int:
             "rank-at-adoption": entry.get("rank"),
             "explanation": body or claim,
             "candidate-api": candidate_api,
+            "published": doc.get("published"),
         }
         if doc.get("origin-key"):
             row["origin-key"] = doc.get("origin-key")
@@ -2215,9 +2216,10 @@ def cmd_status(args: argparse.Namespace) -> int:
     zero = consecutive_zero(rd, last) if last >= 0 else 0
     stop = load_json_optional(rd / "stop.json", None)
     by = stop.get("by") if isinstance(stop, dict) else "none"
+    since, _rows, undated, _before = gate_mod.published_window_stats(shelf, args.run)
     print(
         f"run={args.run} waves={len(waves)} new={','.join(news) or '-'} "
-        f"zero-waves={zero} stop={by}"
+        f"zero-waves={zero} stop={by} since={since or 'none'} undated={len(undated)}"
     )
     return 0
 
