@@ -1,9 +1,12 @@
 import importlib.util
+import io
+import subprocess
 import sys
 import tempfile
 import unittest
 import json
 import os
+from contextlib import redirect_stdout
 from pathlib import Path
 
 
@@ -431,6 +434,77 @@ events = ["Stop"]
             harnessctl.SkillError, "does not support hook event"
         ):
             harnessctl.HarnessManager(self.repo, self.home, self.state)
+
+    def _gitconfig(self, hooks_path: str | None) -> Path:
+        gitconfig = self.root / "gitconfig-global"
+        gitconfig.write_text("", encoding="utf-8")
+        if hooks_path is not None:
+            subprocess.run(
+                [
+                    "git",
+                    "config",
+                    "--file",
+                    str(gitconfig),
+                    "core.hooksPath",
+                    hooks_path,
+                ],
+                check=True,
+                capture_output=True,
+            )
+        return gitconfig
+
+    def _doctor_source_only(self, gitconfig: Path) -> tuple[int, str]:
+        previous = os.environ.get("GIT_CONFIG_GLOBAL")
+        os.environ["GIT_CONFIG_GLOBAL"] = str(gitconfig)
+        argv = [
+            "--repo",
+            str(self.repo),
+            "--home",
+            str(self.home),
+            "--state-root",
+            str(self.state),
+            "--machine",
+            "default",
+            "doctor",
+            "--source-only",
+        ]
+        buf = io.StringIO()
+        try:
+            with redirect_stdout(buf):
+                code = harnessctl.main(argv)
+        finally:
+            if previous is None:
+                os.environ.pop("GIT_CONFIG_GLOBAL", None)
+            else:
+                os.environ["GIT_CONFIG_GLOBAL"] = previous
+        return code, buf.getvalue()
+
+    def test_doctor_hooks_ok_when_global_hooksPath_is_present(self):
+        hooks = self.root / "hooks"
+        hooks.mkdir()
+        for name in ("pre-commit", "pre-push"):
+            path = hooks / name
+            path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            path.chmod(0o755)
+        gitconfig = self._gitconfig(str(hooks))
+        code, out = self._doctor_source_only(gitconfig)
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"HOOKS ok {hooks}", out)
+        self.assertIn("SOURCE valid", out)
+
+    def test_doctor_hooks_missing_when_global_hooksPath_is_absent(self):
+        missing = self.root / "no-such-hooks"
+        gitconfig = self._gitconfig(str(missing))
+        code, out = self._doctor_source_only(gitconfig)
+        self.assertEqual(code, 1, out)
+        self.assertIn(f"HOOKS-MISSING {missing}", out)
+
+    def test_doctor_hooks_unset_when_global_hooksPath_is_unset(self):
+        gitconfig = self._gitconfig(None)
+        code, out = self._doctor_source_only(gitconfig)
+        self.assertEqual(code, 0, out)
+        self.assertIn("HOOKS unset", out)
+        self.assertIn("SOURCE valid", out)
 
     def test_opencode_probe_reads_existing_agents_skill_surface(self):
         executable = self.root / "bin" / "opencode"

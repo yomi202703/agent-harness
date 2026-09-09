@@ -50,7 +50,10 @@ def tracked_files(repo: Path) -> list[Path]:
         ).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
         raise Unevaluated(f"cannot list tracked files: {exc}") from exc
-    return [repo / p for p in out.split("\0") if p]
+    paths = [repo / p for p in out.split("\0") if p]
+    if not paths:
+        raise Unevaluated("git ls-files listed no tracked files")
+    return paths
 
 
 def registered_sources(repo: Path) -> dict[str, Path]:

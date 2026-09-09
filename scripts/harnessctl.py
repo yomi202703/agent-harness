@@ -1075,6 +1075,32 @@ def git_sync(repo: Path, action: str, dry_run: bool) -> list[str]:
     return [(result.stdout or result.stderr).strip() or "OK"]
 
 
+def global_hooks_report() -> tuple[bool, str]:
+    """Whether the configured global core.hooksPath is a usable dispatcher.
+
+    Unset is not this check's defect. A set path that is missing, or that
+    lacks executable pre-commit/pre-push, is: git then runs no hooks and
+    prints nothing (d-ah-20260806-014).
+    """
+    completed = subprocess.run(
+        ["git", "config", "--global", "core.hooksPath"],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    raw = (completed.stdout or "").strip()
+    if not raw:
+        return True, "HOOKS unset"
+    path = Path(os.path.expanduser(raw))
+    if not path.is_dir():
+        return False, f"HOOKS-MISSING {path}"
+    for hook in ("pre-commit", "pre-push"):
+        hook_path = path / hook
+        if not (hook_path.is_file() and os.access(hook_path, os.X_OK)):
+            return False, f"HOOKS-NOT-EXECUTABLE {hook_path}"
+    return True, f"HOOKS ok {path}"
+
+
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
     result.add_argument(
@@ -1162,9 +1188,11 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
+            hooks_ok, hooks_message = global_hooks_report()
+            print(hooks_message)
             if args.source_only:
                 print("SOURCE valid")
-                return 0
+                return 0 if hooks_ok else 1
             rows = manager.audit()
             counts: dict[str, int] = {}
             for row in rows:
@@ -1173,7 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
                 "AUDIT "
                 + " ".join(f"{key}={value}" for key, value in sorted(counts.items()))
             )
-            if any(row["status"] not in GOOD_STATUSES for row in rows):
+            if any(row["status"] not in GOOD_STATUSES for row in rows) or not hooks_ok:
                 return 1
         elif args.command == "probe":
             failures = manager.probe(

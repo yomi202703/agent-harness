@@ -163,6 +163,42 @@ targets = ["claude", "codex"]
         errors = self.manager.validate(["demo"])
         self.assertIn("skill-creator validation", " ".join(errors["demo"]))
 
+    def test_allowed_frontmatter_keys_pass(self):
+        skill = self.repo / "skills" / "demo" / "SKILL.md"
+        skill.write_text(
+            "---\n"
+            "name: demo\n"
+            "description: Demo skill for tests.\n"
+            "license: MIT\n"
+            "allowed-tools: Bash\n"
+            "metadata: owner=test\n"
+            "---\n\n# Demo\n",
+            encoding="utf-8",
+        )
+        self.assertNotIn("demo", self.manager.validate())
+
+    def test_unknown_frontmatter_key_is_rejected(self):
+        skill = self.repo / "skills" / "demo" / "SKILL.md"
+        skill.write_text(
+            "---\nname: demo\ndescription: Demo.\ncompatibility: claude\n---\n",
+            encoding="utf-8",
+        )
+        errors = self.manager.validate(["demo"])
+        self.assertIn("demo", errors)
+        self.assertTrue(
+            any(
+                "frontmatter key compatibility not allowed" in item
+                for item in errors["demo"]
+            )
+        )
+
+    def test_missing_frontmatter_description_is_rejected(self):
+        skill = self.repo / "skills" / "demo" / "SKILL.md"
+        skill.write_text("---\nname: demo\n---\n", encoding="utf-8")
+        errors = self.manager.validate(["demo"])
+        self.assertIn("demo", errors)
+        self.assertIn("frontmatter missing description", errors["demo"])
+
     def test_tilde_targets_resolve_against_supplied_home(self):
         (self.repo / "registry.toml").write_text(
             """version = 1

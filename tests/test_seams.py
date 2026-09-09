@@ -130,6 +130,24 @@ class SeamsTest(unittest.TestCase):
         code, out = self.run_seams()
         self.assertEqual(code, seams.EXIT_UNEVALUATED, out)
 
+    def test_empty_git_index_is_unevaluated_not_pass(self):
+        empty = Path(self.temp.name) / "empty"
+        empty.mkdir()
+        (empty / "registry.toml").write_text(
+            'version = 1\n\n[skills.demo]\nsource = "skills/demo"\n'
+            'targets = ["claude"]\n',
+            encoding="utf-8",
+        )
+        subprocess.run(
+            ["git", "init", "-q", str(empty)],
+            check=True,
+            capture_output=True,
+        )
+        code, lines = seams.run(empty.resolve())
+        out = "\n".join(lines)
+        self.assertEqual(code, seams.EXIT_UNEVALUATED, out)
+        self.assertIn("git ls-files listed no tracked files", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -74,12 +74,36 @@ def tree_hash(root: Path) -> str:
     return digest.hexdigest()
 
 
+ALLOWED_FRONTMATTER_KEYS = (
+    "name",
+    "description",
+    "license",
+    "allowed-tools",
+    "metadata",
+)
+
+
 def frontmatter_name(skill_file: Path) -> str | None:
     text = skill_file.read_text(encoding="utf-8")
     if not text.startswith("---"):
         return None
     match = re.search(r"(?m)^name:\s*['\"]?([a-z0-9-]+)['\"]?\s*$", text)
     return match.group(1) if match else None
+
+
+def frontmatter_keys(skill_file: Path) -> list[str] | None:
+    """Parse a flat `---` block as `key: value` lines. None if no frontmatter."""
+    text = skill_file.read_text(encoding="utf-8")
+    if not text.startswith("---"):
+        return None
+    keys: list[str] = []
+    for line in text.splitlines()[1:]:
+        if line.strip() == "---":
+            break
+        match = re.match(r"^([A-Za-z0-9_-]+):\s*", line)
+        if match:
+            keys.append(match.group(1))
+    return keys
 
 
 @dataclass(frozen=True)
@@ -155,6 +179,14 @@ class Manager:
         declared = frontmatter_name(skill_file)
         if declared != skill.name:
             errors.append(f"frontmatter name={declared!r}, expected {skill.name!r}")
+        keys = frontmatter_keys(skill_file)
+        if keys is not None:
+            allowed = ", ".join(ALLOWED_FRONTMATTER_KEYS)
+            for key in keys:
+                if key not in ALLOWED_FRONTMATTER_KEYS:
+                    errors.append(f"frontmatter key {key} not allowed (allowed: {allowed})")
+            if "description" not in keys:
+                errors.append("frontmatter missing description")
         validator = expand_path(
             "~/.codex/skills/.system/skill-creator/scripts/quick_validate.py"
         )
