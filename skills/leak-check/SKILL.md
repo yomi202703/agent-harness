@@ -19,7 +19,7 @@ description: >-
 
 - SECRET(fail): API key/token・sk-/ghp_/AKIA・PEM 秘密鍵・`api_key=/token=/password=` 形の代入。
 - EMAIL(fail): 個人 email。noreply / example.com / .invalid は除外。`git@host:path` 形の SSH remote URL は post-match で shape 判定して除外する(local part が厳密に `git` かつ一致した domain の直後が `:`。host を EMAIL_OK に足す形は取っていない ── docs/decisions/units/d-ah-20260726-004)。
-- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
+- HOMEPATH(fail): 絶対ホームパス `/Users/<名>`・`/home/<名>`・`C:\Users\<名>`。JSON で `\/Users\/<名>`・`\/home\/<名>` とエスケープされた絶対ホームも当たる。placeholder 名(victim/you/user…)と ellipsis は除外。`~` / `$HOME` へ相対化する。判定は unanchored match のあと path shape を post-match で分類する(単一文字 lookbehind ではない)。名前の切り出しは path の境界になり得る文字(introducer と閉じ括弧)で必ず止める ── 止めないと名前がその1文字を飲んで charset から外れ、`/etc/passwd` の行が丸ごと clean と読まれる(d-ah-20260730-042)。当たるのは絶対パスの根に付いた segment と、行内の flag 直結(`gcc -I/home/<名>` のように diff marker の位置ではない `-` に直結した形)・字下げ diff marker・redirect 先・`\\?\C:\Users\<名>` 形の extended-length prefix。`"$case_dir/home/config"`・`./home/config`・`foo/home/bar`・`$(pwd)/home/x` のように相対/展開の途中に現れる `home/<x>` は当たらない。
 - DENY(fail): ローカル denylist(実名・勤務先・顧客名など generic パターンで拾えない自分固有の語)。global(全 repo)と repo 直下の2スコープを合成する。
 - DATAFILE(warn): 追跡下の binary データ(xlsx/pdf/docx/zip/db 等・中身は未走査)。実データ・顧客データでないか人が確認。空テンプレ・合成 fixture なら通す。
 - DATAFILE_TEXT(warn): 追跡下の csv/tsv。実質テキストなので中身は全検出器に通した上で、ファイルそのものが実/顧客データでないかは人が確認する。確認済みの中身は `<repo root>/.leak-dataok` に `<path> <blob oid 先頭12桁以上>` の1行で宣言すると warn が消える(warn 行が現在の oid をそのまま提示する)。oid 固定なので中身が変われば warn が再点灯し、再確認して1行を書き直すのが再 ack。path だけの宣言・binary 側の宣言は受けない(GATE: error)── 前者は「いつの中身を確認したか」が消え、後者は走査しない class の変更を黙って通す穴になる。抑制は [DATAOK] の数で見え、何も抑制しない宣言は [STALE-DATAOK] で報告される。.leak-dataok は path と oid だけなので追跡してよい。
@@ -136,7 +136,6 @@ DATAFILE(warn)はこの規約の網 ── tracked に binary データが出た
 
 pass はこれらを検査した証明ではない。以下はいずれも実証済みで、いずれも取っていない範囲。優先順に:
 
-- HOMEPATH は JSON escape された絶対パスを見ない。`{"root": "\\/Users/<名>/x"}` の形は `/Users/` の literal を持たないので当たらない。
 - DATAFILE のうち binary(xlsx/pdf/docx/zip/db 等)の中身は読まない。csv/tsv は中身も検出器に通す(名指しは続ける ── 実/顧客データかは人が見る。d-ah-20260730-045)。xlsx の中身は parser が要るので未対応で、実在の追跡下 PII はそちら側にある。
 - submodule の中身は走査しない。`[UNSCANNED submodule]` として名指しはするが、親の pass は submodule について何も言っていない。
 - UTF-16 等の非 UTF-8 本文は検出器に当たらない(NUL 混じりで binary skip、または UTF-8 replace で pattern が崩れる)。
