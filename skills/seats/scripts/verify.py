@@ -229,8 +229,7 @@ def _verify_text_at(assertion, root):
     end = assertion.get("line_end")
     if end is None:
         end = start
-    # bool is a subclass of int; reject it so True is not line 1 (same
-    # discipline Task 4 applies to confidence).
+    # bool is a subclass of int; reject it so True is not line 1.
     if (not isinstance(start, int) or isinstance(start, bool)
             or not isinstance(end, int) or isinstance(end, bool)):
         return "malformed:missing_field_for_type", {}
@@ -1030,7 +1029,7 @@ def _verify_command_result(assertion, root, allowlist=None, seat_id=None,
     if expect_exit is None and contains is None:
         return "malformed:no_expectation", {}
     # expect_exit: True == 1 in Python, so a bool must not be an exit code.
-    # Same shape as confidence / count_relation value on this branch.
+    # Same shape as the count_relation value on this branch.
     if expect_exit is not None and (
             isinstance(expect_exit, bool) or not isinstance(expect_exit, int)):
         return "malformed:missing_field_for_type", {"expect_exit": expect_exit}

@@ -110,7 +110,7 @@ def test_findings_schema_allows_an_empty_result():
     assert schema["properties"]["findings"]["type"] == "array"
     item = schema["properties"]["findings"]["items"]
     assert set(item["required"]) == {
-        "assertion", "significance", "confidence", "kind",
+        "assertion", "significance", "kind",
     }
 
 
@@ -188,8 +188,7 @@ def test_write_failure_keeps_payload_in_returned_row(tmp_path):
     def runner_for(seat):
         return lambda prompt, schema, label, **kw: FakeResult(
             True,
-            {"findings": [{"assertion": None, "significance": "KEEP_ME",
-                           "confidence": 1, "kind": "k"}],
+            {"findings": [{"assertion": None, "significance": "KEEP_ME", "kind": "k"}],
              "bad": Bad()},
             None,
             label,
@@ -212,8 +211,7 @@ def test_write_failure_when_dest_path_is_a_directory(tmp_path):
 
     def runner_for(seat):
         return lambda prompt, schema, label, **kw: FakeResult(
-            True, {"findings": [{"assertion": None, "significance": "KEEP_ME",
-                                 "confidence": 1, "kind": "k"}]},
+            True, {"findings": [{"assertion": None, "significance": "KEEP_ME", "kind": "k"}]},
             None, label,
         )
 
@@ -611,7 +609,6 @@ def _good_finding(**overrides):
     base = {
         "assertion": None,
         "significance": "s",
-        "confidence": 1,
         "kind": "k",
     }
     base.update(overrides)
@@ -658,7 +655,7 @@ def test_findings_item_missing_required_keys_is_a_hole(tmp_path):
     assert "0" in rows[0]["error"]  # first item index
     assert any(
         f in err
-        for f in ("assertion", "significance", "kind", "confidence")
+        for f in ("assertion", "significance", "kind")
     )
 
 
@@ -939,7 +936,7 @@ def test_audit_fields_tokens_default_none_when_launcher_omits_them():
 
 def _finding(**over):
     base = {"assertion": None, "significance": "why it matters",
-            "confidence": 3, "kind": "gap"}
+            "kind": "gap"}
     base.update(over)
     return base
 
@@ -955,7 +952,7 @@ def test_v2_floor_accepts_a_flat_assertion_object():
 
 
 def test_v2_floor_requires_the_assertion_key_even_when_null():
-    bad = {"significance": "s", "confidence": 3, "kind": "k"}
+    bad = {"significance": "s", "kind": "k"}
     err = dispatch._payload_findings_error({"findings": [bad]})
     assert err is not None and "assertion" in err
 
@@ -983,14 +980,6 @@ def test_v2_floor_rejects_a_non_object_non_null_assertion():
         )
 
 
-def test_v2_floor_rejects_confidence_outside_one_to_five():
-    for bad in (0, 6, -1, 88):
-        err = dispatch._payload_findings_error(
-            {"findings": [_finding(confidence=bad)]})
-        assert err is not None, f"confidence {bad} should be refused"
-    assert dispatch._payload_findings_error(
-        {"findings": [_finding(confidence=True)]}) is not None
-
 
 def test_v2_floor_does_not_judge_assertion_contents():
     # A wrong type value and a missing per-type field are the verifier's
@@ -1012,7 +1001,7 @@ def test_v2_floor_still_accepts_the_empty_findings_list():
 
 
 def test_v1_finding_is_refused_by_the_v2_floor():
-    v1 = {"claim": "c", "evidence": "e", "confidence": 3, "kind": "k"}
+    v1 = {"claim": "c", "evidence": "e", "kind": "k"}
     assert dispatch._payload_findings_error({"findings": [v1]}) is not None
 
 
@@ -1093,12 +1082,10 @@ def test_end_to_end_run_produces_a_ledger_and_a_screen(tmp_path, monkeypatch,
                 {"findings": [
                     {"assertion": {"type": "text_at", "path": "target.py",
                                    "line": 1, "text": "MAX_INSPECT = 12"},
-                     "significance": "the cap is what the doc says",
-                     "confidence": 4, "kind": "attribution"},
+                     "significance": "the cap is what the doc says", "kind": "attribution"},
                     {"assertion": {"type": "text_at", "path": "target.py",
                                    "line": 1, "text": "MAX_INSPECT = 99"},
-                     "significance": "a claim that is simply false",
-                     "confidence": 4, "kind": "attribution"},
+                     "significance": "a claim that is simply false", "kind": "attribution"},
                 ]},
                 None, label, cost_usd=1.25,
                 tokens={"input_tokens": 1000, "cached_input_tokens": 0,
@@ -1315,21 +1302,16 @@ def test_main_header_counts_panel_verdicts_only(tmp_path, monkeypatch, capsys):
             return [_ok_row(
                 "refuter#0", runtime="opus",
                 findings=[
-                    {"assertion": None, "significance": "s0",
-                     "confidence": 3, "kind": "k"},
-                    {"assertion": None, "significance": "s1",
-                     "confidence": 3, "kind": "k"},
+                    {"assertion": None, "significance": "s0", "kind": "k"},
+                    {"assertion": None, "significance": "s1", "kind": "k"},
                 ],
             )]
         return [_ok_row(
             "baseline#0",
             findings=[
-                {"assertion": None, "significance": "b0",
-                 "confidence": 3, "kind": "k"},
-                {"assertion": None, "significance": "b1",
-                 "confidence": 3, "kind": "k"},
-                {"assertion": None, "significance": "b2",
-                 "confidence": 3, "kind": "k"},
+                {"assertion": None, "significance": "b0", "kind": "k"},
+                {"assertion": None, "significance": "b1", "kind": "k"},
+                {"assertion": None, "significance": "b2", "kind": "k"},
             ],
         )]
 
@@ -1479,15 +1461,13 @@ def test_main_baseline_verdicts_hold_only_baseline_keys(
             return [_ok_row(
                 "refuter#0", runtime="opus",
                 findings=[{
-                    "assertion": None, "significance": "s",
-                    "confidence": 3, "kind": "k",
+                    "assertion": None, "significance": "s", "kind": "k",
                 }],
             )]
         return [_ok_row(
             "baseline#0",
             findings=[{
-                "assertion": None, "significance": "b",
-                "confidence": 3, "kind": "k",
+                "assertion": None, "significance": "b", "kind": "k",
             }],
         )]
 
@@ -1836,7 +1816,7 @@ def test_main_writing_seat_false_claim_is_refuted_after_it_wrote(
             "type": "text_at", "path": "f.py", "line": 1,
             "text": "def totally_wrong():",
         },
-        "significance": "x", "evidence": "x", "confidence": 3, "kind": "x",
+        "significance": "x", "evidence": "x", "kind": "x",
     }
 
     def fake_run(seat_briefs, dest_dir, runner_for=None):
@@ -1884,7 +1864,7 @@ def test_main_run_root_edited_mid_run_is_tree_moved(tmp_path, monkeypatch):
             "type": "text_at", "path": "f.py", "line": 1,
             "text": "def totally_wrong():",
         },
-        "significance": "x", "evidence": "x", "confidence": 3, "kind": "x",
+        "significance": "x", "evidence": "x", "kind": "x",
     }
 
     def fake_run(seat_briefs, dest_dir, runner_for=None):
@@ -2001,7 +1981,7 @@ def test_main_dead_baseline_verifiable_comparison_is_na(
     findings = [
         {"assertion": {
             "type": "text_at", "path": f"k{i}.py", "line": 1, "text": "t",
-         }, "significance": "s", "confidence": 3, "kind": "k"}
+         }, "significance": "s", "kind": "k"}
         for i in range(10)
     ]
     calls = {"n": 0}
@@ -2069,15 +2049,15 @@ def test_main_verifiable_baseline_computes_wilson_and_metrics(
     panel_findings = [
         {"assertion": {
             "type": "text_at", "path": "a.py", "line": 1, "text": "x",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
         {"assertion": {
             "type": "text_at", "path": "b.py", "line": 1, "text": "y",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
     ]
     base_findings = [
         {"assertion": {
             "type": "text_at", "path": "a.py", "line": 1, "text": "x",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
     ]
     calls = {"n": 0}
 
@@ -2173,7 +2153,7 @@ def test_ledger_records_baseline_metrics_section(tmp_path, monkeypatch, capsys):
     panel_findings = [
         {"assertion": {
             "type": "text_at", "path": "a.py", "line": 1, "text": "x",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
     ]
     base_findings = list(panel_findings)
     calls = {"n": 0}
@@ -2238,12 +2218,12 @@ def test_main_baseline_unique_subj_counts_non_capable_panel_subjects(
     ref_findings = [
         {"assertion": {
             "type": "text_at", "path": "a.py", "line": 1, "text": "x",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
     ]
     ext_findings = [
         {"assertion": {
             "type": "text_at", "path": "shared.py", "line": 1, "text": "y",
-         }, "significance": "s", "confidence": 3, "kind": "k"},
+         }, "significance": "s", "kind": "k"},
     ]
     base_findings = list(ext_findings)
     calls = {"n": 0}
@@ -2319,7 +2299,6 @@ def test_ledger_write_round_trips_lone_surrogate_in_finding_text(tmp_path, monke
             "findings": [{
                 "assertion": None,
                 "significance": bad,
-                "confidence": 3,
                 "kind": "note",
             }],
         },
@@ -2505,3 +2484,29 @@ def test_an_uncaptured_environment_is_null_not_empty():
         holes=[], answer_key=None, baseline_row=None)
     assert "grok_environment" in record
     assert record["grok_environment"] is None
+
+
+def test_briefs_accept_continuation_cells_and_reject_bad_shapes(tmp_path):
+    import json as _json
+    p = tmp_path / "b.json"
+    p.write_text(_json.dumps([{"seat": "coldread", "brief": "q", "resume": "sid", "env": {"K": "1"}}]), encoding="utf-8")
+    spec = dispatch._load_briefs(str(p))
+    assert spec[0]["resume"] == "sid"
+    p.write_text(_json.dumps([{"seat": "coldread", "brief": "q", "env": {"K": 1}}]), encoding="utf-8")
+    with pytest.raises(ValueError):
+        dispatch._load_briefs(str(p))
+    assert dispatch._unpack_seat_brief(("s", "b"))[3] is None
+    assert dispatch._unpack_seat_brief(("s", "b", "/c", {"resume": "x"}))[3] == {"resume": "x"}
+
+
+def test_continuation_kwargs_follow_the_launcher_signature():
+    def grok_like(brief, schema, label, tools=None, cwd=None, permission="read", resume=None, env=None):
+        pass
+
+    def opus_like(brief, schema, label, tools=None, cwd=None, permission="read"):
+        pass
+
+    opts = {"resume": "sid", "env": {"K": "1"}}
+    assert dispatch._continuation_kwargs(grok_like, opts) == opts
+    assert dispatch._continuation_kwargs(opus_like, opts) == {}
+    assert dispatch._continuation_kwargs(grok_like, None) == {}

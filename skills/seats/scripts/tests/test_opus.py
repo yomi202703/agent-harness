@@ -448,3 +448,23 @@ def test_opus_worker_receipt_absent_stays_none():
     assert res.ok is True
     assert res.resolved_model is None
     assert res.resolved_model != opus.MODEL
+
+
+def test_build_command_resume_appends_flag_only_when_given():
+    schema = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+    base = opus.build_command("q", schema)
+    assert "--resume" not in base
+    cmd = opus.build_command("q", schema, resume="sess-1")
+    assert cmd[-2:] == ["--resume", "sess-1"]
+    assert cmd[:len(base)] == base
+
+
+def test_run_opus_worker_passes_resume_to_command():
+    schema = {"type": "object", "properties": {"x": {"type": "string"}}, "required": ["x"]}
+    seen = {}
+    def runner(cmd, timeout, cwd=None):
+        seen["cmd"] = cmd
+        return 0, json.dumps({"session_id": "sess-1", "structured_output": {"x": "y"}}), ""
+    r = opus.run_opus_worker("q", schema, "lbl", runner=runner, resume="sess-1")
+    assert r.ok and r.session_id == "sess-1"
+    assert "--resume" in seen["cmd"] and seen["cmd"][seen["cmd"].index("--resume") + 1] == "sess-1"

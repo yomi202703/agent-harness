@@ -55,10 +55,9 @@ PROBE_SCHEMA = {
                 "properties": {
                     "assertion": FLAT_ASSERTION,
                     "significance": {"type": "string"},
-                    "confidence": {"type": "integer"},
                     "kind": {"type": "string"},
                 },
-                "required": ["assertion", "significance", "confidence", "kind"],
+                "required": ["assertion", "significance", "kind"],
             },
         },
         "looked_at": {"type": "array", "items": {"type": "string"}},
@@ -69,7 +68,7 @@ PROBE_SCHEMA = {
 PROMPT = (
     "Return exactly one finding. Its assertion must have type "
     '"text_at", path "x.py", line 1, text "hello world", and null for every '
-    "other assertion field. significance: any sentence. confidence: 3. "
+    "other assertion field. significance: any sentence. "
     'kind: "probe".'
 )
 

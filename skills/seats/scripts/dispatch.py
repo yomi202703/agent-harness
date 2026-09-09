@@ -22,6 +22,7 @@ import argparse
 import concurrent.futures as cf
 import dataclasses
 import json
+import inspect
 import os
 import sys
 
@@ -88,10 +89,9 @@ FINDINGS_SCHEMA = {
                 "properties": {
                     "assertion": _ASSERTION,
                     "significance": {"type": "string"},
-                    "confidence": {"type": "integer"},
                     "kind": {"type": "string"},
                 },
-                "required": ["assertion", "significance", "confidence", "kind"],
+                "required": ["assertion", "significance", "kind"],
             },
         },
         "looked_at": {"type": "array", "items": {"type": "string"}},
@@ -99,8 +99,6 @@ FINDINGS_SCHEMA = {
     "required": ["findings"],
 }
 
-CONFIDENCE_MIN = 1
-CONFIDENCE_MAX = 5
 
 
 
@@ -267,9 +265,8 @@ def _payload_findings_error(payload):
 
     Deliberately narrow, and narrower than it looks. This checks that the
     payload is READABLE: findings is a list of objects, significance and kind
-    are non-empty strings, confidence is an integer in 1..5, and assertion is
-    present and is either null or an object with no keys outside
-    ASSERTION_FIELDS.
+    are non-empty strings, and assertion is present and is either null or an
+    object with no keys outside ASSERTION_FIELDS.
 
     It does not check that an assertion is well formed for its own type. A
     wrong `type` value or a text_at with no `path` is a malformed verdict --
@@ -308,20 +305,6 @@ def _payload_findings_error(payload):
                     f"findings[{index}]: field {field!r} must be a "
                     f"non-empty string, got {type(value).__name__}"
                 )
-        if "confidence" not in item:
-            return f"findings[{index}]: missing field 'confidence'"
-        conf = item["confidence"]
-        # bool is a subclass of int; reject it so True is not confidence 1.
-        if isinstance(conf, bool) or not isinstance(conf, int):
-            return (
-                f"findings[{index}]: field 'confidence' must be an "
-                f"integer, got {type(conf).__name__}"
-            )
-        if not CONFIDENCE_MIN <= conf <= CONFIDENCE_MAX:
-            return (
-                f"findings[{index}]: field 'confidence' must be "
-                f"{CONFIDENCE_MIN}..{CONFIDENCE_MAX}, got {conf}"
-            )
         if "assertion" not in item:
             return f"findings[{index}]: missing field 'assertion'"
         assertion = item["assertion"]
@@ -379,17 +362,35 @@ def _ensure_dest_dir(dest_dir):
 
 
 def _unpack_seat_brief(item):
-    """Accept (seat, brief) or (seat, brief, cwd); return the three-tuple."""
+    """Accept (seat, brief), (seat, brief, cwd) or (seat, brief, cwd, opts);
+    return the four-tuple. opts is a dict of continuation cells (resume, env)
+    or None."""
     if len(item) == 2:
         seat, brief = item
-        return seat, brief, None
+        return seat, brief, None, None
     if len(item) == 3:
         seat, brief, cwd = item
-        return seat, brief, cwd
+        return seat, brief, cwd, None
+    if len(item) == 4:
+        seat, brief, cwd, opts = item
+        return seat, brief, cwd, (opts or None)
     raise ValueError(
-        f"seat_briefs item must be (seat, brief) or (seat, brief, cwd), "
-        f"got length {len(item)}"
+        f"seat_briefs item must be (seat, brief), (seat, brief, cwd) or "
+        f"(seat, brief, cwd, opts), got length {len(item)}"
     )
+
+
+def _continuation_kwargs(launcher, opts):
+    """The subset of opts (resume, env) this launcher's signature accepts.
+    opus and codex launchers take neither today, so a resumed panel passes
+    them nothing rather than crashing the seat."""
+    if not opts:
+        return {}
+    try:
+        params = inspect.signature(launcher).parameters
+    except (TypeError, ValueError):
+        return {}
+    return {k: opts[k] for k in ("resume", "env") if opts.get(k) and k in params}
 
 
 def run(seat_briefs, dest_dir, runner_for=None):
@@ -419,7 +420,7 @@ def run(seat_briefs, dest_dir, runner_for=None):
     max_workers = _resolve_max_parallel()
     _ensure_dest_dir(dest_dir)
 
-    def job(index, seat, brief, cwd):
+    def job(index, seat, brief, cwd, opts=None):
         def go():
             # Instance id is unique even when the catalogue id repeats in a
             # panel or bake-off. Same ordinal _dest uses for the filename, so
@@ -428,10 +429,11 @@ def run(seat_briefs, dest_dir, runner_for=None):
             path = _dest(dest_dir, seat.id, index)
             try:
                 launcher = runner_for(seat)
+                extra = _continuation_kwargs(launcher, opts)
                 res = launcher(
                     brief, FINDINGS_SCHEMA, f"seats:{seat.id}",
                     tools=list(seat.tools), cwd=cwd,
-                    permission=seat.permission,
+                    permission=seat.permission, **extra,
                 )
                 if res.ok:
                     floor = _payload_findings_error(res.payload)
@@ -464,6 +466,9 @@ def run(seat_briefs, dest_dir, runner_for=None):
                         "written": False,
                     }
                     row.update(_audit_fields(res))
+                # Receipt: which session this seat continued, or None. A
+                # resumed seat that landed as a hole still records it.
+                row["resumed_from"] = extra.get("resume")
                 _try_persist(path, row)
             except Exception as exc:
                 row = _dead_row(
@@ -550,6 +555,15 @@ def _load_briefs(path):
                 f"briefs[{i}]: 'cwd' must be a string, "
                 f"got {type(row['cwd']).__name__}"
             )
+        # Optional continuation cells (rounds.py --resume). A launcher that
+        # does not accept them is passed neither; see job().
+        if "resume" in row and not isinstance(row["resume"], str):
+            raise ValueError(f"briefs[{i}]: 'resume' must be a session id string")
+        if "env" in row and not (
+            isinstance(row["env"], dict)
+            and all(isinstance(k, str) and isinstance(v, str) for k, v in row["env"].items())
+        ):
+            raise ValueError(f"briefs[{i}]: 'env' must be an object of string values")
     return spec
 
 
@@ -592,7 +606,7 @@ def grok_roots(seat_briefs, run_root=None, baseline_runtime=None):
     """
     roots = set()
     for item in seat_briefs:
-        seat, _brief, cwd = _unpack_seat_brief(item)
+        seat, _brief, cwd, _opts = _unpack_seat_brief(item)
         if seat.runtime == "grok" and cwd is not None:
             roots.add(os.path.abspath(cwd))
     if baseline_runtime == "grok" and run_root is not None:
@@ -845,10 +859,11 @@ def main(argv=None):
     # for the operator's invocation site (default --cwd . hides this).
     seat_briefs = []
     for seat, row, cwd in zip(chosen, spec, cwds):
-        if cwd is not None:
-            seat_briefs.append((seat, row["brief"], cwd))
-        else:
-            seat_briefs.append((seat, row["brief"], run_root))
+        opts = {k: row[k] for k in ("resume", "env") if k in row} or None
+        at = cwd if cwd is not None else run_root
+        # Three-tuple unless a continuation cell is present: the (seat, brief,
+        # cwd) contract stays what every existing caller and test expects.
+        seat_briefs.append((seat, row["brief"], at, opts) if opts else (seat, row["brief"], at))
 
     # Digest the answer key before any worker returns. A key that can be
     # edited once results are visible attests to nothing for the whole run.

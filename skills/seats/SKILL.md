@@ -175,12 +175,12 @@ Every seat returns the same shape, and the launcher enforces it:
 ```json
 {"findings": [{"assertion": {"type": "text_at", "path": "...", "line": 26,
                              "text": "..."},
-               "significance": "...", "confidence": 3, "kind": "..."}],
+               "significance": "...", "kind": "..."}],
  "looked_at": ["path", "..."]}
 ```
 
 `assertion` is required and may be `null`; `significance` and `kind` must be
-non-empty strings and `confidence` an integer 1..5, or the seat is a hole. An
+non-empty strings, or the seat is a hole. An
 assertion that is wrong for its own type is not a hole -- it is one
 `malformed` row in the ledger. `looked_at` is optional.
 
@@ -367,6 +367,41 @@ python3 $S/dispatch.py --briefs briefs.json --dest "$DEST" \
   --baseline common.txt --baseline-runtime grok
 ```
 
+## Rounds: the same seats until they return zero
+
+A reviewer loop is not a sequence of throwaway dispatches. The seats that opened it are kept, every landing is counted by a script, every finding gets a disposition before the next round, and the loop ends only when those same seats return `findings: []`. `scripts/rounds.py` is that ledger and `scripts/rounds_gate.py` is the Stop hook that refuses to let the session stop while the ledger says there is work. Both are mandatory for any loop longer than one dispatch (owner ruling 2026-09-02: eleven fresh generations were run at ~$12 each because the session read "converged when a fresh reviewer returns []" as "fresh reviewers are the test", and re-derived the same refuted claims seven times).
+
+```bash
+R=~/.claude/skills/seats/scripts/rounds.py
+python3 $R open --plan <path> --seats refuter,coldread,reach,citation --brief-file-for refuter=<f> ...   # once; registers the cwd
+python3 $R run                        # resume each grok and opus seat in its own session with the diff; digest brief for a runtime that cannot resume; dispatch, land, count — exit 1 while not zero
+python3 $R run --fresh                # every seat as a fresh process with base brief + digest (the pre-2026-09-02 form; for a runtime comparison, not for saving)
+python3 $R disposition --ids r1-refuter-0,r1-refuter-3 --as folded  --note "what changed"
+python3 $R disposition --ids r1-coldread-2             --as refuted --note "primary-source evidence"
+python3 $R count                      # the mandatory line: "round N: K findings (...) — NOT ZERO. DO NOT STOP" / "0 — converged"
+python3 $R status | pause --reason | resume | close --reason
+```
+
+- The count comes from the seat files, never from the session's reading of them. A hole (dead seat, malformed payload, missing seat) is never zero.
+- `run` refuses while any finding has no disposition, and refuses while a round is in flight. Dispositions are `folded` (the draft changed), `refuted` (evidence named), `owner` (design choice handed up). A note is required on every one.
+- A seat keeps its memory by being resumed, not by re-reading. From round 2 on, a grok or opus seat is continued in the session it opened (grok: `--resume <sid>`, grok manual §5.6; opus: `claude -p --resume <sid>`, measured 2026-09-02 to keep the session id and recall earlier turns, prompt cache warm) with a brief that carries only its own previous findings with their dispositions and the unified diff of the plan since its last read (`r<N-1>/plan.snapshot.md` is that read). A grok dispatch pins `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` so the CLI compacts the resumed context itself under the 200K cliff; opus has no such knob and none was needed at nine rounds. A seat whose runtime cannot resume (codex, unmeasured) gets the base brief plus the digest: older rounds collapse to counts, refuted items survive one line each so they are never re-raised, and the previous round is listed in full with its dispositions. Nothing else from the transcript reaches any seat; the ledger on disk stays append-only.
+- Measured before it became the default (2026-09-02, TDF audit, same four seats, same plan, both rounds landed in full):
+
+  | seat | round 3 fresh | round 4 resumed + compact 35 | round 5 resumed again | round 9 (all four resumed) |
+  |---|---|---|---|---|
+  | coldread (grok) | $3.92, input 192K, 2 findings | $1.63, input 246K, 1 | $0.83, input 42K, 0 | $1.17, 0 |
+  | reach (grok) | $2.26, input 167K, 1 | $0.98, input 114K, 2 | $0.74, input 52K, 0 | $0.65, 0 |
+  | citation (grok) | $9.36, input 375K, 2 | $1.46, input 113K, 1 | $0.83, input 54K, 0 | $1.34, 0 |
+  | refuter (opus; fresh through round 8, resumed from round 9) | $7.45, 3 | $8.28, 3 | $5.38, 5 | $1.09, cached input 1.10M, 0 |
+  | round total | $22.99 | $12.36 | $7.78 | $4.24 |
+
+  Rounds 6, 7 and 8 kept the round-5 shape (three grok seats resumed at $0.7 to $1.7 each, opus fresh at $7.16 to $8.29) and cost $10.76, $10.12 and $12.87; the fresh refuter was 60% or more of every one of those rounds. Round 9 was the first with the refuter resumed: $1.09 against $5.38 to $8.29 fresh, and it read the plan plus the five files the round-8 folds had touched before returning zero.
+
+  Findings held: in round 4 the three resumed seats converged independently on one real defect that the previous fold had introduced, and the refuter found three more; in round 5 the resumed seats returned zero on a diff that carried no new defect of their kind while the fresh refuter still found four that folded. In rounds 6 to 8 about half of what the fresh refuter raised were ripples of the previous fold (a stale clause the fold left behind, an import the fold forgot); grep the plan for every identifier a fold touches before dispatching the next round, or the refuter charges you for finding them. Each resumed session compacted exactly once per round (one checkpoint per session per round). The prompt cache is cold on resume (`cache_read` 0), so the saving is the re-reading the seat skips, not cache hits; a resumed brief that re-pastes the plan gives it back.
+- Converged = the seated reviewers return zero on a round with no holes. A fresh-seat probe after that is an owner-paid extra, not the criterion: the seats that opened the loop are expected to close it.
+- The gate (`rounds_gate.py`, wired in `~/.claude/settings.json` → `hooks.Stop`) reads the registry for the session's cwd and blocks the stop with the count line while findings lack a disposition, while the last count is not zero, or while a dispatched round died before landing. It is silent when no loop is registered, when a round is in flight, and after `pause`/`close`/convergence. Three consecutive blocks with no state change release one stop and re-arm — the loop-prevention the hook contract asks for, not an off switch. Silence the gate on purpose with `pause --reason`, never by editing the state.
+- State lives under `~/.claude/seats-rounds/<slug>/` (override `SEATS_ROUNDS_HOME`), outside every repo: findings quote the audited text and the audited text can quote real data.
+
 ## Ranking what comes back
 
 You are the ranker. Nothing downstream does this for you.
@@ -380,7 +415,7 @@ You are the ranker. Nothing downstream does this for you.
 - `significance` is never verified. A true but trivial assertion carrying an
   oversized significance is still possible and still yours to catch.
 - Report the holes by name. "11 of 12 seats returned" is the honest form.
-- If every seat agrees at high confidence, say so as a suspicion rather than as
+- If every seat agrees, say so as a suspicion rather than as
   a result. Then answer this before counting the agreement: was disagreement
   actually possible given what each seat was shown? If you cannot say yes, the
   unanimity measures the briefs, not the question.

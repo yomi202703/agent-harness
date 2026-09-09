@@ -6,7 +6,7 @@ Re-measure before trusting any of this against a newer CLI or ripgrep.
 ## a — flat assertion through codex exec
 
 Date: 2026-08-09. Result: pass. Exit: 0.
-Payload returned: {"findings": [{"assertion": {"type": "text_at", "path": "x.py", "line": 1, "line_end": null, "text": "hello world", "scope": null, "symbol": null, "pattern": null, "match": null, "relation": null, "value": null, "unit": null, "argv": null, "expect_exit": null, "expect_stream": null, "expect_contains": null}, "significance": "This is the requested probe finding.", "confidence": 3, "kind": "probe"}]}
+Payload returned: {"findings": [{"assertion": {"type": "text_at", "path": "x.py", "line": 1, "line_end": null, "text": "hello world", "scope": null, "symbol": null, "pattern": null, "match": null, "relation": null, "value": null, "unit": null, "argv": null, "expect_exit": null, "expect_stream": null, "expect_contains": null}, "significance": "This is the requested probe finding.", "kind": "probe"}]}
 
 ## b — pinned rg vs bare rg
 

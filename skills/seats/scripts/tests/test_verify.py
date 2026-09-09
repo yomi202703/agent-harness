@@ -1316,7 +1316,7 @@ def test_allowlisted_program_without_command_flags_refuses_flags_and_keeps_tree(
 def _row(seat, assertions, permission="read"):
     return {"seat": seat, "permission": permission, "ok": True,
             "payload": {"findings": [
-                {"assertion": x, "significance": "s", "confidence": 3,
+                {"assertion": x, "significance": "s",
                  "kind": "k"} for x in assertions]}}
 
 
@@ -1629,7 +1629,7 @@ def test_panel_of_three_refuters_keeps_six_distinct_verdict_keys(tmp_path):
     finding = {
         "assertion": a(type="text_at", path="f.py", line=1,
                        text="the needle line"),
-        "significance": "s", "confidence": 3, "kind": "k",
+        "significance": "s", "kind": "k",
     }
     payload = {"findings": [finding, finding]}
 
@@ -1666,7 +1666,7 @@ def test_bake_off_each_entrant_judged_against_its_own_tree(tmp_path):
     write(tree_b, "f.py", "other text\n")
     finding = {
         "assertion": a(type="text_at", path="f.py", line=1, text="claim text"),
-        "significance": "s", "confidence": 3, "kind": "k",
+        "significance": "s", "kind": "k",
     }
 
     def runner_for(seat):
@@ -1699,12 +1699,12 @@ def test_mixed_finding_counts_do_not_cross_attribute_across_instances(
     held = {
         "assertion": a(type="text_at", path="f.py", line=1,
                        text="the needle line"),
-        "significance": "s", "confidence": 3, "kind": "k",
+        "significance": "s", "kind": "k",
     }
     refuted = {
         "assertion": a(type="text_at", path="f.py", line=1,
                        text="not on the line"),
-        "significance": "s", "confidence": 3, "kind": "k",
+        "significance": "s", "kind": "k",
     }
 
     def runner_for(seat):

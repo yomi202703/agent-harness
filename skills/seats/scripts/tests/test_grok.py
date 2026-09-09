@@ -26,8 +26,12 @@ def test_command_pins_model_and_effort():
     assert cmd[0] == "grok"
     assert "-m" in cmd and cmd[cmd.index("-m") + 1] == "grok-4.6"
     assert "--effort" in cmd and cmd[cmd.index("--effort") + 1] == "high"
-    assert "--json-schema" in cmd
-    assert json.loads(cmd[cmd.index("--json-schema") + 1]) == VALID_SCHEMA
+    assert "--json-schema" not in cmd
+    assert cmd[cmd.index("--output-format") + 1] == "json"
+    # Schema rides in the prompt as the OUTPUT CONTRACT (grok-manual.md 4.6).
+    prompt_arg = cmd[cmd.index("-p") + 1]
+    assert "OUTPUT CONTRACT" in prompt_arg
+    assert json.dumps(VALID_SCHEMA) in prompt_arg
 
 
 def test_the_two_launchers_pin_the_same_model():
@@ -514,3 +518,76 @@ def test_every_record_has_the_same_keys_however_it_ended():
     ok = grok.inspect_environment(cwd="/r", runner=_inspect_runner())
     bad = grok.inspect_environment(cwd="/r", runner=_inspect_runner(code=1))
     assert set(ok) == set(bad)
+
+
+def test_single_turn_reply_from_tooled_seat_is_a_hole():
+    """Schema-suppression signature: payload valid, one turn, tools granted.
+
+    Measured 2026-08-24 on grok 1.0.5 (grok-manual.md 4.6): --json-schema
+    forced a first-turn structured reply, so blind seats returned valid empty
+    payloads. The launcher now refuses the signature itself, whatever the
+    cause: a tooled seat cannot have looked in a single turn.
+    """
+    envelope = {"text": json.dumps({"a": "yes"}), "num_turns": 1,
+                "stopReason": "EndTurn", "sessionId": "s-blind"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "seat", tools=["read"],
+                               runner=runner)
+    assert not res.ok
+    assert "single-turn" in res.error
+    assert res.session_id == "s-blind"
+
+
+def test_single_turn_reply_without_tools_is_accepted():
+    """No tools granted means a one-turn answer is the expected shape."""
+    envelope = {"text": json.dumps({"a": "yes"}), "num_turns": 1,
+                "stopReason": "EndTurn"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "seat", tools=None,
+                               runner=runner)
+    assert res.ok
+    assert res.payload == {"a": "yes"}
+
+
+def test_multi_turn_text_payload_parses_via_text_fallback():
+    """--output-format json envelope: payload is the last JSON object in text."""
+    envelope = {"text": "I looked around.\n" + json.dumps({"a": "found"}),
+                "num_turns": 7, "stopReason": "EndTurn"}
+
+    def runner(cmd, timeout):
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "seat", tools=["read"],
+                               runner=runner)
+    assert res.ok
+    assert res.payload == {"a": "found"}
+
+
+def test_resume_and_env_reach_the_runner_only_when_asked():
+    envelope = {"structuredOutput": {"a": "yes"}, "sessionId": "s-2", "total_cost_usd": 0.01}
+    seen = {}
+
+    def runner(cmd, timeout, cwd=None, env=None):
+        seen["cmd"] = cmd; seen["env"] = env
+        return 0, json.dumps(envelope), ""
+
+    res = grok.run_grok_worker("p", VALID_SCHEMA, "x", runner=runner, resume="s-1",
+                               env={"GROK_AUTO_COMPACT_THRESHOLD_PERCENT": "35"})
+    assert res.ok and res.session_id == "s-2"
+    assert seen["cmd"][seen["cmd"].index("--resume") + 1] == "s-1"
+    assert seen["env"] == {"GROK_AUTO_COMPACT_THRESHOLD_PERCENT": "35"}
+    # a two-argument runner (the injected-runner contract) is still called cleanly
+    seen.clear()
+
+    def old_runner(cmd, timeout):
+        seen["cmd"] = cmd
+        return 0, json.dumps(envelope), ""
+
+    assert grok.run_grok_worker("p", VALID_SCHEMA, "x", runner=old_runner).ok
+    assert "--resume" not in seen["cmd"]

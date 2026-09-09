@@ -1,0 +1,511 @@
+#!/usr/bin/env python3
+"""Round ledger for a reviewer loop: count what the seats returned, refuse to
+forget it, and keep the loop going until the same seats return zero.
+
+Why this exists (owner ruling 2026-09-02, TDF grill-plan audit): the main
+session ran 11 reviewer generations and did the round trip only once. It read
+"converged when a fresh reviewer returns []" as "fresh reviewers are the test",
+dropped each generation after one pass, and re-derived the same refuted claims
+seven times at ~$12 a generation. The skill text already said to keep the same
+reviewer in dialogue; nothing enforced it. This script is the enforcement:
+
+- every landing is counted by a script, never by the session's reading;
+- every finding must carry a disposition (folded / refuted / owner) before the
+  next round can be dispatched;
+- the next round goes to the SAME seats. A grok seat is resumed in its own
+  session (`--resume <sid>`, measured 2026-09-02) with a short brief: its own
+  previous findings with dispositions plus the unified diff of the plan since
+  its last read, and GROK_AUTO_COMPACT_THRESHOLD_PERCENT pinned so the CLI
+  compacts the resumed context itself before the 200K cliff. A seat whose
+  runtime cannot resume (codex, unmeasured) gets the base brief plus the history compacted
+  into it (the ledger stays append-only on disk, the brief carries a digest,
+  never the whole transcript). `--fresh` forces the digest form for all seats;
+- rounds_gate.py (a Stop hook) reads the same state and refuses to let the
+  session stop while a round has open findings or a non-zero last count.
+
+State lives outside any repo, under ~/.claude/seats-rounds/<slug>/, because
+findings quote the audited text and the audited text can quote real data.
+Nothing here calls a model except `run`, which shells out to dispatch.py.
+
+Commands (all print one machine-readable status line last):
+  open    --plan P --seats a,b,c --brief-file F [--brief-file-for seat=F]...
+  run     [--state DIR] [--fresh] [--compact-percent N] [--dispatch-arg ...]
+                                                   build briefs, dispatch, land, count
+  land    --dest DIR [--state DIR]                 import a dispatch that ran elsewhere
+  disposition --ids id[,id] --as folded|refuted|owner --note TEXT [--state DIR]
+  add-seat --seat S --brief-file F                 join a seat; counted from the next round
+  count   [--state DIR]                             exit 0 only when converged
+  status / pause --reason / resume / close --reason
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import hashlib
+import json
+import difflib
+import os
+import shutil
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+HOME_STATE = Path(os.environ.get("SEATS_ROUNDS_HOME") or Path.home() / ".claude" / "seats-rounds")
+REGISTRY = "registry.json"
+STATE_FILE = "rounds.json"
+DISPOSITIONS = ("folded", "refuted", "owner")
+DISPATCH = Path(__file__).resolve().parent / "dispatch.py"
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def slug_for(plan: Path) -> str:
+    h = hashlib.sha1(str(plan).encode("utf-8")).hexdigest()[:8]
+    stem = re.sub(r"[^\w.-]+", "-", plan.stem).strip("-") or "plan"  # \w keeps non-ASCII names readable
+    return stem[:40] + "-" + h
+
+
+def registry_path() -> Path:
+    return HOME_STATE / REGISTRY
+
+
+def load_registry() -> dict:
+    p = registry_path()
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def save_registry(reg: dict) -> None:
+    HOME_STATE.mkdir(parents=True, exist_ok=True)
+    registry_path().write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def resolve_state_dir(explicit: str | None, cwd: str | None = None) -> Path:
+    """Explicit --state wins; otherwise the registry entry whose cwd is this
+    directory or an ancestor of it. No match is an error, never a default."""
+    if explicit:
+        return Path(explicit).expanduser().resolve()
+    here = Path(cwd or os.getcwd()).resolve()
+    reg = load_registry()
+    best = None
+    for state_dir, meta in reg.items():
+        root = Path(meta.get("cwd", "")).resolve()
+        if root == here or root in here.parents:
+            if best is None or len(str(root)) > len(str(best[0])):
+                best = (root, state_dir)
+    if best is None:
+        raise SystemExit(f"no open seats-rounds loop registered for {here} (registry {registry_path()})")
+    return Path(best[1])
+
+
+def load_state(state_dir: Path) -> dict:
+    p = state_dir / STATE_FILE
+    if not p.exists():
+        raise SystemExit(f"no {STATE_FILE} in {state_dir}")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def save_state(state_dir: Path, st: dict) -> None:
+    tmp = state_dir / (STATE_FILE + ".tmp")
+    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, state_dir / STATE_FILE)
+
+
+# ---------------------------------------------------------------- counting
+
+def seat_base(seat_id: str) -> str:
+    """'refuter#0' -> 'refuter'. dispatch numbers seats per run; the loop keys on the role."""
+    return seat_id.split("#", 1)[0]
+
+
+def read_dest(dest: Path) -> dict:
+    """Read every per-seat JSON dispatch wrote into dest. A seat whose file is
+    missing or not ok is a hole; a hole is never a zero."""
+    seats: dict[str, dict] = {}
+    for f in sorted(dest.glob("[0-9][0-9]-*.json")):
+        j = json.loads(f.read_text(encoding="utf-8"))
+        base = seat_base(str(j.get("seat") or f.stem.split("-", 1)[1]))
+        payload = j.get("payload") if isinstance(j.get("payload"), dict) else None
+        ok = bool(j.get("ok")) and payload is not None and isinstance(payload.get("findings"), list)
+        findings = payload.get("findings", []) if ok else []
+        seats[base] = {
+            "file": f.name,
+            "seat_id": j.get("seat"),
+            "ok": ok,
+            "error": None if ok else (j.get("error") or "no findings list"),
+            "findings": len(findings),
+            "cost_usd": j.get("cost_usd"),
+            "runtime": j.get("runtime"),
+            "session_id": j.get("session_id"),
+            "resumed_from": j.get("resumed_from"),
+            "_items": findings,
+        }
+    return seats
+
+
+def items_from(round_n: int, seats: dict) -> list[dict]:
+    items = []
+    for base, info in seats.items():
+        for i, x in enumerate(info.pop("_items", [])):
+            a = x.get("assertion") if isinstance(x, dict) else None
+            a = a if isinstance(a, dict) else {}
+            items.append({
+                "id": f"r{round_n}-{base}-{i}",
+                "seat": base,
+                "path": a.get("path"),
+                "line": a.get("line"),
+                "text": a.get("text"),
+                "significance": (x.get("significance") if isinstance(x, dict) else None) or json.dumps(x, ensure_ascii=False)[:400],
+                "disposition": None,
+            })
+    return items
+
+
+def summarize(rnd: dict) -> dict:
+    seats = rnd["seats"]
+    holes = [s for s, v in seats.items() if not v["ok"]]
+    total = sum(v["findings"] for v in seats.values())
+    open_items = [it["id"] for it in rnd["items"] if it["disposition"] is None]
+    return {"total": total, "holes": holes, "open": len(open_items), "open_ids": open_items}
+
+
+def count_line(st: dict) -> tuple[str, bool]:
+    """The one line the session must read. Second value: converged."""
+    slug = st["slug"]
+    if not st["rounds"]:
+        return f"seats-rounds {slug}: no round landed yet — DO NOT STOP, run `rounds.py run`", False
+    rnd = st["rounds"][-1]
+    s = summarize(rnd)
+    per = ", ".join(f"{k}={'HOLE' if not v['ok'] else v['findings']}" for k, v in rnd["seats"].items())
+    joined_later = {e["seat"] for e in st.get("log", []) if e.get("event") == "add-seat" and int(e.get("from_round", 0)) > int(rnd["n"])}
+    expected = set(st["seats"]) - joined_later
+    missing = sorted(expected - set(rnd["seats"]))
+    if s["holes"] or missing:
+        return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings but holes {s['holes'] + missing} — a hole is not zero. DO NOT STOP", False)
+    if s["total"] == 0:
+        return f"seats-rounds {slug} round {rnd['n']}: 0 findings from all {len(rnd['seats'])} seats ({per}) — converged", True
+    return (f"seats-rounds {slug} round {rnd['n']}: {s['total']} findings ({per}), {s['open']} without disposition — NOT ZERO. DO NOT STOP", False)
+
+
+# ---------------------------------------------------------------- briefs
+
+def compact_history(st: dict, keep_full: int = 1) -> str:
+    """The digest a stateless seat gets instead of its transcript. Rounds older
+    than the last `keep_full` collapse to counts; the last one lists each
+    finding with its disposition. Refuted items always survive compaction as
+    one line each so a seat never re-raises what was already refuted."""
+    out = []
+    rounds = st["rounds"]
+    old, recent = rounds[:-keep_full] if keep_full else rounds, rounds[-keep_full:] if keep_full else []
+    refuted_lines = []
+    for r in old:
+        s = summarize(r)
+        d = {k: 0 for k in DISPOSITIONS}
+        for it in r["items"]:
+            if it["disposition"]:
+                d[it["disposition"]["as"]] += 1
+                if it["disposition"]["as"] == "refuted":
+                    refuted_lines.append(f"  - {it['id']} L{it['line']} {str(it['text'])[:80]!r}: {it['disposition']['note']}")
+        out.append(f"round {r['n']}: {s['total']} findings (folded {d['folded']}, refuted {d['refuted']}, owner {d['owner']})")
+    if refuted_lines:
+        out.append("refuted in earlier rounds (do not re-raise without new evidence):")
+        out.extend(refuted_lines)
+    for r in recent:
+        out.append(f"round {r['n']} (your previous pass), every finding and what was done with it:")
+        for it in r["items"]:
+            d = it["disposition"]
+            tag = f"{d['as'].upper()}: {d['note']}" if d else "OPEN (no disposition yet)"
+            out.append(f"  - {it['id']} L{it['line']} {str(it['text'])[:100]!r} → {tag}")
+    return "\n".join(out)
+
+
+RULES = (
+    "Rules for this pass: read the CURRENT plan file (line numbers moved; re-locate by text). "
+    "Do not re-report an item marked FOLDED unless the fold itself is wrong or incomplete — then say what is still wrong. "
+    "If you disagree with a REFUTED item, restate it with the evidence, or stay silent. "
+    "Report new items only where an executor would stop, guess, or act wrongly. "
+    "If nothing remains, return findings: []."
+)
+
+
+RESUMABLE = {"grok", "opus"}   # launchers whose build_command takes resume=<sid> (codex: not measured)
+
+RESUME_HEAD = (
+    "=== Round {n}: you are the same reviewer, resumed in your own session ===\n"
+    "Your previous findings and what happened to each are listed below, then a\n"
+    "unified diff of the plan since you last read it. Re-read only what the diff\n"
+    "touches (and anything it makes you doubt); do not re-read the whole plan\n"
+    "or the repo from scratch. Return findings in the same schema as before.\n"
+)
+
+
+def plan_diff(prev_snapshot: Path, plan: Path) -> str:
+    a = prev_snapshot.read_text(encoding="utf-8").splitlines(keepends=True)
+    b = plan.read_text(encoding="utf-8").splitlines(keepends=True)
+    d = "".join(difflib.unified_diff(a, b, fromfile="plan (your last read)", tofile="plan (now)", n=2))
+    return d or "(no change to the plan since your last read)\n"
+
+
+def seat_history(st: dict, seat: str, round_n: int) -> str:
+    prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
+    if not prev:
+        return "(no previous round)\n"
+    out = []
+    for it in prev[0]["items"]:
+        if it["seat"] != seat:
+            continue
+        d = it["disposition"] or {}
+        out.append(f"- {it['id']} L{it['line']}: {(it['text'] or '')[:100]} → {d.get('as')}: {d.get('note','')}")
+    return ("\n".join(out) + "\n") if out else "(you returned zero findings last round)\n"
+
+
+def build_briefs(st: dict, round_n: int, state_dir: Path | None = None,
+                 resume: bool = False, compact_percent: int | None = None) -> list[dict]:
+    """One brief per seat. Default: base brief + compacted history (a fresh
+    process). With resume=True a seat whose previous round recorded a session
+    id is continued in that session with a short brief: its own previous
+    findings with dispositions + the plan diff since the previous round's
+    snapshot. A seat with no session id (a hole, or a runtime not in
+    RESUMABLE) falls back to the
+    fresh form. compact_percent pins GROK_AUTO_COMPACT_THRESHOLD_PERCENT on
+    the resumed seat so grok compacts itself before the 200K cliff."""
+    hist = compact_history(st)
+    prev = [r for r in st["rounds"] if r["n"] == round_n - 1]
+    prev_seats = prev[0]["seats"] if prev else {}
+    snap = (state_dir / f"r{round_n - 1}" / "plan.snapshot.md") if state_dir else None
+    out = []
+    for seat in st["seats"]:
+        base = st["briefs"].get(seat) or st["briefs"].get("*")
+        if not base:
+            raise SystemExit(f"no base brief for seat {seat}")
+        ps = prev_seats.get(seat) or {}
+        # Only a runtime whose launcher takes `resume` is continued (grok and
+        # opus, both measured 2026-09-02); any other runtime records a session
+        # id its launcher ignores, and the short diff brief alone would
+        # under-brief a fresh process.
+        sid = ps.get("session_id") if (ps.get("ok") and ps.get("runtime") in RESUMABLE) else None
+        if resume and sid and round_n > 1:
+            diff = plan_diff(snap, Path(st["plan"])) if snap and snap.exists() else "(no snapshot of your last read; re-read the plan)\n"
+            text = (RESUME_HEAD.format(n=round_n)
+                    + "\n--- your previous findings ---\n" + seat_history(st, seat, round_n)
+                    + "\n--- plan diff ---\n" + diff + "\n" + RULES)
+            row = {"seat": seat, "brief": text, "resume": sid}
+            if compact_percent is not None and ps.get("runtime") == "grok":
+                row["env"] = {"GROK_AUTO_COMPACT_THRESHOLD_PERCENT": str(int(compact_percent))}
+            out.append(row)
+            continue
+        text = base
+        if round_n > 1:
+            text += f"\n\n=== Round {round_n} (same seat, append-only ledger) ===\n{hist}\n\n{RULES}"
+        out.append({"seat": seat, "brief": text})
+    return out
+
+
+# ---------------------------------------------------------------- commands
+
+def cmd_open(a) -> int:
+    plan = Path(a.plan).expanduser().resolve()
+    if not plan.exists():
+        raise SystemExit(f"plan not found: {plan}")
+    seats = [s.strip() for s in a.seats.split(",") if s.strip()]
+    briefs = {}
+    if a.brief_file:
+        briefs["*"] = Path(a.brief_file).read_text(encoding="utf-8")
+    for spec in a.brief_file_for or []:
+        seat, _, path = spec.partition("=")
+        briefs[seat] = Path(path).read_text(encoding="utf-8")
+    for s in seats:
+        if s not in briefs and "*" not in briefs:
+            raise SystemExit(f"seat {s} has no brief (--brief-file or --brief-file-for {s}=path)")
+    slug = slug_for(plan)
+    state_dir = HOME_STATE / slug
+    if (state_dir / STATE_FILE).exists() and not a.force:
+        raise SystemExit(f"loop already open at {state_dir} (use --force to re-open)")
+    state_dir.mkdir(parents=True, exist_ok=True)
+    cwd = str(Path(a.cwd or plan.parent).resolve())
+    st = {"slug": slug, "plan": str(plan), "cwd": cwd, "seats": seats, "briefs": briefs,
+          "status": "open", "opened": now(), "rounds": [], "in_flight": None,
+          "gate": {"blocks": 0, "fingerprint": None, "released": 0}, "log": []}
+    save_state(state_dir, st)
+    reg = load_registry()
+    reg[str(state_dir)] = {"cwd": cwd, "plan": str(plan), "opened": st["opened"]}
+    save_registry(reg)
+    print(f"opened {state_dir} for {plan} seats={seats}")
+    print(count_line(st)[0])
+    return 0
+
+
+def _land(st: dict, state_dir: Path, dest: Path, round_n: int | None) -> dict:
+    seats = read_dest(dest)
+    if not seats:
+        raise SystemExit(f"nothing to land in {dest}: no NN-<seat>.json files")
+    n = round_n or (len(st["rounds"]) + 1)
+    rnd = {"n": n, "dest": str(dest), "landed": now(), "seats": {}, "items": []}
+    items = items_from(n, seats)
+    rnd["seats"] = seats
+    rnd["items"] = items
+    # replace an in-flight placeholder for the same round, else append
+    st["rounds"] = [r for r in st["rounds"] if r["n"] != n] + [rnd]
+    st["rounds"].sort(key=lambda r: r["n"])
+    st["in_flight"] = None
+    line, converged = count_line(st)
+    if converged:
+        st["status"] = "converged"
+    st["log"].append({"at": now(), "event": "land", "round": n, "line": line})
+    save_state(state_dir, st)
+    return rnd
+
+
+def cmd_land(a) -> int:
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    _land(st, state_dir, Path(a.dest).expanduser().resolve(), a.round)
+    print(count_line(st)[0])
+    return 0 if count_line(st)[1] else 1
+
+
+def open_ids(st: dict) -> list[str]:
+    return [it["id"] for r in st["rounds"] for it in r["items"] if it["disposition"] is None]
+
+
+def cmd_run(a) -> int:
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    if st["status"] in ("closed", "converged"):
+        raise SystemExit(f"loop is {st['status']}; nothing to run")
+    if st["in_flight"]:
+        raise SystemExit(f"round {st['in_flight']['round']} is in flight (pid {st['in_flight']['pid']}); land it or wait")
+    pending = open_ids(st)
+    if pending:
+        raise SystemExit("cannot dispatch: findings without disposition: " + ", ".join(pending)
+                         + "\nrecord each with `rounds.py disposition --ids ... --as folded|refuted|owner --note ...`")
+    n = len(st["rounds"]) + 1
+    dest = state_dir / f"r{n}"
+    dest.mkdir(exist_ok=True)
+    briefs = build_briefs(st, n, state_dir=state_dir, resume=bool(getattr(a, "resume", False)),
+                          compact_percent=getattr(a, "compact_percent", None))
+    (dest / "briefs.json").write_text(json.dumps(briefs, ensure_ascii=False, indent=1), encoding="utf-8")
+    # Snapshot of the plan as this round's seats read it: the next resumed
+    # round diffs against it instead of re-reading the whole plan.
+    shutil.copyfile(st["plan"], dest / "plan.snapshot.md")
+    cmd = [sys.executable, str(DISPATCH), "--briefs", str(dest / "briefs.json"), "--dest", str(dest), "--cwd", st["cwd"]]
+    cmd += a.dispatch_arg or []
+    st["in_flight"] = {"round": n, "pid": os.getpid(), "started": now(), "dest": str(dest)}
+    st["log"].append({"at": now(), "event": "dispatch", "round": n, "cmd": cmd,
+                      "resumed": [b["seat"] for b in briefs if b.get("resume")]})
+    save_state(state_dir, st)
+    print(f"round {n}: dispatching {len(briefs)} seats → {dest}", flush=True)
+    log = (dest / "dispatch.log").open("w", encoding="utf-8")
+    rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT, cwd=st["cwd"])
+    log.close()
+    st = load_state(state_dir)
+    st["log"].append({"at": now(), "event": "dispatch-exit", "round": n, "rc": rc})
+    _land(st, state_dir, dest, n)
+    line, converged = count_line(st)
+    print(line)
+    return 0 if converged else 1
+
+
+def cmd_disposition(a) -> int:
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    ids = [i.strip() for i in a.ids.split(",") if i.strip()]
+    if a.as_ not in DISPOSITIONS:
+        raise SystemExit(f"--as must be one of {DISPOSITIONS}")
+    if not a.note.strip():
+        raise SystemExit("--note is required: say what changed (folded) or what evidence kills it (refuted)")
+    found = 0
+    for r in st["rounds"]:
+        for it in r["items"]:
+            if it["id"] in ids:
+                it["disposition"] = {"as": a.as_, "note": a.note.strip(), "at": now()}
+                found += 1
+    missing = set(ids) - {it["id"] for r in st["rounds"] for it in r["items"]}
+    if missing:
+        raise SystemExit(f"unknown finding ids: {sorted(missing)}")
+    st["log"].append({"at": now(), "event": "disposition", "ids": ids, "as": a.as_})
+    save_state(state_dir, st)
+    print(f"recorded {found} × {a.as_}; still open: {len(open_ids(st))}")
+    print(count_line(st)[0])
+    return 0
+
+
+def cmd_add_seat(a) -> int:
+    """Add a seat to an open loop without touching its rounds. The new seat is
+    counted from the next round; a round landed before it joined is not a hole for it."""
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    if a.seat in st["seats"]:
+        raise SystemExit(f"seat {a.seat} already in the loop")
+    st["seats"].append(a.seat)
+    st["briefs"][a.seat] = Path(a.brief_file).read_text(encoding="utf-8")
+    st["log"].append({"at": now(), "event": "add-seat", "seat": a.seat, "from_round": len(st["rounds"]) + 1})
+    save_state(state_dir, st)
+    print(f"added {a.seat}; seats now {st['seats']}")
+    return 0
+
+
+def cmd_count(a) -> int:
+    st = load_state(resolve_state_dir(a.state))
+    line, converged = count_line(st)
+    print(line)
+    return 0 if converged else 1
+
+
+def cmd_status(a) -> int:
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    print(f"state: {state_dir}\nplan: {st['plan']}\nstatus: {st['status']}  seats: {st['seats']}")
+    for r in st["rounds"]:
+        s = summarize(r)
+        print(f"  round {r['n']}: total {s['total']} holes {s['holes']} open {s['open']}  ({r['landed']})")
+    if st["in_flight"]:
+        print(f"  in flight: {st['in_flight']}")
+    print(count_line(st)[0])
+    return 0
+
+
+def _set_status(a, status: str) -> int:
+    state_dir = resolve_state_dir(a.state)
+    st = load_state(state_dir)
+    st["status"] = status
+    st["log"].append({"at": now(), "event": status, "reason": getattr(a, "reason", "") or ""})
+    save_state(state_dir, st)
+    if status == "closed":
+        reg = load_registry()
+        reg.pop(str(state_dir), None)
+        save_registry(reg)
+    print(f"{status}: {state_dir}")
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("open"); p.add_argument("--plan", required=True); p.add_argument("--seats", required=True)
+    p.add_argument("--brief-file"); p.add_argument("--brief-file-for", action="append", metavar="SEAT=PATH")
+    p.add_argument("--cwd"); p.add_argument("--force", action="store_true"); p.set_defaults(fn=cmd_open)
+    p = sub.add_parser("run"); p.add_argument("--state"); p.add_argument("--dispatch-arg", action="append")
+    p.add_argument("--resume", dest="resume", action="store_true", default=True, help="(default) continue each grok seat in its previous session; seats without a session id get the digest brief")
+    p.add_argument("--fresh", dest="resume", action="store_false", help="fresh process for every seat: base brief + compacted history (the pre-2026-09-02 form)")
+    p.add_argument("--compact-percent", type=int, default=35, help="GROK_AUTO_COMPACT_THRESHOLD_PERCENT for resumed seats (35 = 175K of 500K, under the 200K cliff)")
+    p.set_defaults(fn=cmd_run)
+    p = sub.add_parser("land"); p.add_argument("--state"); p.add_argument("--dest", required=True); p.add_argument("--round", type=int); p.set_defaults(fn=cmd_land)
+    p = sub.add_parser("disposition"); p.add_argument("--state"); p.add_argument("--ids", required=True)
+    p.add_argument("--as", dest="as_", required=True); p.add_argument("--note", required=True); p.set_defaults(fn=cmd_disposition)
+    p = sub.add_parser("add-seat"); p.add_argument("--state"); p.add_argument("--seat", required=True); p.add_argument("--brief-file", required=True); p.set_defaults(fn=cmd_add_seat)
+    p = sub.add_parser("count"); p.add_argument("--state"); p.set_defaults(fn=cmd_count)
+    p = sub.add_parser("status"); p.add_argument("--state"); p.set_defaults(fn=cmd_status)
+    for name in ("pause", "close"):
+        p = sub.add_parser(name); p.add_argument("--state"); p.add_argument("--reason", required=True)
+        p.set_defaults(fn=(lambda a, n=("paused" if name == "pause" else "closed"): _set_status(a, n)))
+    p = sub.add_parser("resume"); p.add_argument("--state"); p.set_defaults(fn=lambda a: _set_status(a, "open"))
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -20,7 +20,7 @@ def A(**fields):
 def row(seat, assertions, ok=True):
     return {"seat": seat, "ok": ok, "permission": "read",
             "payload": {"findings": [
-                {"assertion": x, "significance": "s", "confidence": 3,
+                {"assertion": x, "significance": "s",
                  "kind": "k"} for x in assertions]} if ok else None}
 
 
@@ -698,9 +698,9 @@ def test_accuracy_dead_row_contributes_nothing_even_with_findings():
         "payload": {
             "findings": [
                 {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
-                 "significance": "s", "confidence": 3, "kind": "k"},
+                 "significance": "s", "kind": "k"},
                 {"assertion": A(type="text_at", path="b.py", line=1, text="y"),
-                 "significance": "s", "confidence": 3, "kind": "k"},
+                 "significance": "s", "kind": "k"},
             ]
         },
     }
@@ -1153,7 +1153,7 @@ def test_screen_header_refuted_agrees_with_body_when_dead_row_has_verdict():
         "payload": {
             "findings": [
                 {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
-                 "significance": "s", "confidence": 3, "kind": "k"},
+                 "significance": "s", "kind": "k"},
             ]
         },
     }
@@ -1177,7 +1177,7 @@ def test_screen_landed_count_excludes_dead_seats():
         "payload": {
             "findings": [
                 {"assertion": A(type="text_at", path="a.py", line=1, text="x"),
-                 "significance": "s", "confidence": 3, "kind": "k"},
+                 "significance": "s", "kind": "k"},
             ]
         },
     }

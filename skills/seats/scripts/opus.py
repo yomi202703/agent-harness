@@ -90,8 +90,13 @@ def map_tools(tools):
     return mapped
 
 
-def build_command(prompt, schema, tools=None, model=MODEL):
+def build_command(prompt, schema, tools=None, model=MODEL, resume=None):
     """Build a claude -p command.
+
+    resume is a session id from an earlier run's envelope; `claude -p --resume
+    <sid>` continues that session (measured 2026-09-02: same session_id back,
+    earlier turns recalled, structured_output returned, prompt cache read).
+    It is a continuation path, never recovery of a failed run.
 
     tools is an iterable of abstract catalogue tokens. When present and
     non-empty, both --tools (comma-separated) and --allowedTools
@@ -116,12 +121,15 @@ def build_command(prompt, schema, tools=None, model=MODEL):
         cmd.extend(["--tools", ",".join(mapped)])
         cmd.extend(["--allowedTools", " ".join(mapped)])
     cmd.extend(["--json-schema", schema_json])
+    if resume:
+        cmd.extend(["--resume", str(resume)])
     return cmd
 
 
 def _subprocess_runner(cmd, timeout, cwd=None):
     proc = subprocess.run(
         cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
+        stdin=subprocess.DEVNULL,  # claude -p waits 3s for piped stdin otherwise
     )
     return proc.returncode, proc.stdout, proc.stderr
 
@@ -186,7 +194,7 @@ def _error_from_envelope(envelope):
 
 
 def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                    runner=None, cwd=None, permission="read"):
+                    runner=None, cwd=None, permission="read", resume=None):
     # permission is accepted and unused: dispatch passes it to every launcher
     # uniformly, and only grok has a measured deny-rule route (grok.py). Adding
     # claude deny flags here without measuring them would put an unverified
@@ -195,7 +203,7 @@ def run_opus_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
-    cmd = build_command(prompt, schema, tools=tools)
+    cmd = build_command(prompt, schema, tools=tools, resume=resume)
     try:
         code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
     except Exception as exc:

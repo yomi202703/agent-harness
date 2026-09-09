@@ -12,7 +12,12 @@ Passing no permission-mode flag is correct (d-ah-20260731-015).
 worker.py's own callers were unaffected: their workers only read. seats is
 not: execute, repro and implement run commands or write files.
 
-There is no resume path. Two reasons:
+Resume is opt-in since 2026-09-02 (`resume=<session id>` re-enters a grok
+session with `--resume`; measured that day on grok 1.0.13: the resumed
+run keeps the session id, recalls earlier turns, and returns the structured
+payload). It is a continuation path for a seat that finished a round, never
+a recovery path: a dead seat is still a hole. The original two reasons for
+having no recovery resume still hold:
 1. opus.py has none because resume recovers an interruption measured on grok,
    not on every CLI, and a dead seat is a hole until that interruption is
    measured here as something other than a hole.
@@ -35,10 +40,17 @@ library.
 Envelope parsing reuses worker.py's measured extract_payload and the
 structuredOutputError gate: a cancelled run can leave structuredOutput null
 while a schema-shaped placeholder sits in text and would otherwise read as a
-worker that searched and found nothing (reference/grok-json.md).
+worker that searched and found nothing (reference/grok-json.md). Since
+2026-08-24 the schema is delivered as a prompt-level OUTPUT CONTRACT with
+--output-format json rather than --json-schema (measured on 1.0.5: the flag
+suppresses tool use, grok-manual.md 4.6), so the success path parses the
+payload from the envelope's text field via extract_payload's existing
+fallback, the structuredOutputError gate stays for envelopes that still
+carry it, and a single-turn reply from a tooled seat is refused as a hole.
 """
 
 import inspect
+import os
 import json
 import subprocess
 
@@ -203,7 +215,7 @@ def deny_rules_for(permission):
 
 
 def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
-                  permission="read"):
+                  permission="read", resume=None):
     """Build a grok -p command with no --permission-mode flag.
 
     tools, when given, is an iterable of abstract catalogue tokens mapped to
@@ -219,12 +231,32 @@ def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
             "schema must be JSON serialisable "
             f"(argument 'schema'): {exc}"
         ) from exc
+    # The schema rides in the prompt, not in --json-schema. Measured
+    # 2026-08-24 on grok 1.0.5 (grok-manual.md 4.6): --json-schema forces the
+    # structured reply on the FIRST turn, before any tool call, so a seat
+    # that must read files returns a schema-shaped blank instead -- payload
+    # valid, looked_at empty, ~60 output tokens. Nine of ten schema-flag
+    # dispatches that day were that shape (three seats blind across two
+    # waves, six scouts, one canary that wrote "I need to search first"
+    # INTO the schema); the tenth returned findings and is the reason the
+    # single-turn guard in run_grok_worker exists rather than a version
+    # check. Under the prompt contract + --output-format json, nine of nine
+    # dispatches ran real multi-turn tool use the same day. Re-derive after
+    # a CLI upgrade; if --json-schema is fixed, the flag route is better
+    # (the CLI then owns the parse).
+    contract = (
+        "\n\nOUTPUT CONTRACT: the LAST thing in your reply must be exactly"
+        " one JSON object, no code fence, no prose after it, matching this"
+        " JSON Schema:\n" + schema_json + "\n"
+    )
     cmd = [
-        "grok", "-p", prompt,
+        "grok", "-p", prompt + contract,
         "-m", model,
         "--effort", effort,
-        "--json-schema", schema_json,
+        "--output-format", "json",
     ]
+    if resume:
+        cmd.extend(["--resume", str(resume)])
     mapped = map_tools(tools)
     if mapped:
         cmd.extend(["--tools", ",".join(mapped)])
@@ -234,14 +266,18 @@ def build_command(prompt, schema, tools=None, model=MODEL, effort=EFFORT,
     return cmd
 
 
-def _subprocess_runner(cmd, timeout, cwd=None):
+def _subprocess_runner(cmd, timeout, cwd=None, env=None):
+    # env is an overlay on the inherited environment, never a replacement:
+    # a bare env would strip PATH and the OAuth session grok reads from HOME.
+    full_env = dict(os.environ, **env) if env else None
     proc = subprocess.run(
         cmd, capture_output=True, text=True, timeout=timeout, cwd=cwd,
+        env=full_env,
     )
     return proc.returncode, proc.stdout, proc.stderr
 
 
-def _call_runner(runner, cmd, timeout, cwd=None):
+def _call_runner(runner, cmd, timeout, cwd=None, env=None):
     """Invoke runner; pass cwd only when the runner accepts it.
 
     Contract: injected runners are (cmd, timeout) -> (code, stdout, stderr).
@@ -254,11 +290,13 @@ def _call_runner(runner, cmd, timeout, cwd=None):
     except (TypeError, ValueError):
         return runner(cmd, timeout)
     params = sig.parameters
-    if "cwd" in params or any(
-        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
-    ):
-        return runner(cmd, timeout, cwd=cwd)
-    return runner(cmd, timeout)
+    var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+    kwargs = {}
+    if "cwd" in params or var_kw:
+        kwargs["cwd"] = cwd
+    if env and ("env" in params or var_kw):
+        kwargs["env"] = env
+    return runner(cmd, timeout, **kwargs)
 
 
 def _missing_required(payload, schema):
@@ -279,14 +317,17 @@ def _missing_required(payload, schema):
 
 
 def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
-                    runner=None, cwd=None, permission="read"):
+                    runner=None, cwd=None, permission="read", resume=None,
+                    env=None):
     # Validate schema before building or running: malformed schema is a
     # programming error (ValueError), not a dead-seat WorkerResult.
     runner = runner or _subprocess_runner
-    cmd = build_command(prompt, schema, tools=tools, permission=permission)
+    cmd = build_command(prompt, schema, tools=tools, permission=permission,
+                        resume=resume)
     denied = deny_rules_for(permission)
     try:
-        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd)
+        code, stdout, stderr = _call_runner(runner, cmd, timeout, cwd=cwd,
+                                            env=env)
     except Exception as exc:
         return WorkerResult(False, None, f"{type(exc).__name__}: {exc}", label,
                             deny_rules=denied)
@@ -342,6 +383,25 @@ def run_grok_worker(prompt, schema, label, tools=None, timeout=TIMEOUT,
     if missing:
         return WorkerResult(
             False, None, f"missing required keys: {', '.join(missing)}", label,
+            cost_usd=cost, invocations=1, session_id=session_id,
+            tokens=tokens, resolved_model=ran, deny_rules=denied,
+        )
+    # Blind-return guard. A seat granted tools cannot answer without using
+    # them: reading the material is at least one turn before the reply, so a
+    # single-turn structured reply from a tooled seat is a worker that never
+    # looked (the 2026-08-24 schema-suppression shape, and any future cause
+    # with the same signature). That is a hole, never a clean empty --
+    # "findings: []" stays a real answer, but only from a worker that ran.
+    # num_turns absent or non-int is treated as unknown and passes: synthetic
+    # envelopes in tests and degraded CLI shapes carry no turn count, and the
+    # guard exists to catch a measured pathology, not to invent one.
+    num_turns = envelope.get("num_turns")
+    if tools and isinstance(num_turns, int) and num_turns <= 1:
+        return WorkerResult(
+            False, None,
+            f"single-turn reply from a tooled seat (num_turns={num_turns}): "
+            "worker answered without looking - hole, not an empty finding "
+            "(grok-manual.md 4.6)", label,
             cost_usd=cost, invocations=1, session_id=session_id,
             tokens=tokens, resolved_model=ran, deny_rules=denied,
         )
