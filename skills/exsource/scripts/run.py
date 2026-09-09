@@ -50,6 +50,7 @@ EXPLAIN_HEAD = re.compile(r"^## (\d+)\.\s+(.*)$")
 sys.path.insert(0, str(SCRIPTS))
 import canon  # noqa: E402
 import dispatch as dispatch_mod  # noqa: E402
+import gate as gate_mod  # noqa: E402
 import shelf as shelf_mod  # noqa: E402
 
 
@@ -749,8 +750,12 @@ def write_study(
     """Skeleton study.<lang>.md from templates/study.md. Planner fills placeholders."""
     if wave_n == 0:
         return
-    docs = [d for d in docs if not d.get("seen-in-shelf-word-only")]
+    docs = gate_mod.study_docs(docs)
     if not docs:
+        print(
+            f"STUDY-NONE waves/{wave_name(wave_n)} all word-only",
+            file=sys.stderr,
+        )
         return
     qobj = load_json_optional(rd / "question.json", {})
     question = ""

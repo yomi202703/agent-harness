@@ -1740,6 +1740,27 @@ class StudyGuideTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertFalse((rd / "waves" / "00" / "study.en.md").is_file())
         self.assertNotIn("STUDY-EXISTS", err)
+        self.assertNotIn("STUDY-NONE", err)
+
+    def test_r15_rank_all_word_only_prints_study_none(self) -> None:
+        run_id, rd = self._new_run("r15none")
+        docs = [
+            {
+                "key": "example.com/word",
+                "url": "https://example.com/word",
+                "title": "word only",
+                "class": "shelf",
+                "grade": "B",
+                "source": "shelf",
+                "seen-in-shelf-word-only": True,
+                "rank": None,
+            }
+        ]
+        keys = self._seed_study_wave(rd, docs=docs)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        self.assertFalse((rd / "waves" / "01" / "study.en.md").is_file())
+        self.assertIn("STUDY-NONE waves/01 all word-only", err)
 
     def test_f17_qa_question_said_writes_tag(self) -> None:
         run_id, rd = self._new_run("f17q2")

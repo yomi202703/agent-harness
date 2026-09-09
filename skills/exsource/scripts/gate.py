@@ -678,6 +678,18 @@ def _run_lang(rd: Path) -> str:
     return shelf_mod.detect_lang(text)
 
 
+def is_word_only_doc(doc: Any) -> bool:
+    """Word-only shelf hits owe no study guide and are skipped by study_present."""
+    return isinstance(doc, dict) and bool(doc.get("seen-in-shelf-word-only"))
+
+
+def study_docs(docs: Any) -> list[dict[str, Any]]:
+    """Documents that still owe a study guide: drop every word-only shelf hit."""
+    if not isinstance(docs, list):
+        return []
+    return [d for d in docs if isinstance(d, dict) and not is_word_only_doc(d)]
+
+
 def _wave_has_new_docs(wave: Path) -> bool:
     path = wave / "new.json"
     if not path.is_file():
@@ -688,8 +700,7 @@ def _wave_has_new_docs(wave: Path) -> bool:
         return False
     if not isinstance(new, dict):
         return False
-    docs = new.get("docs")
-    return isinstance(docs, list) and len(docs) > 0
+    return bool(study_docs(new.get("docs")))
 
 
 def _study_filled_questions(text: str) -> int:
