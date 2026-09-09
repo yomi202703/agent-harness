@@ -1,0 +1,22 @@
+# seats writing run over the seats skill itself, three TODO items: the write-run paragraph in
+# SKILL.md still says to cut a bare worktree and merge in the main tree (the route in this repo is a
+# farm lane and harness/farm/integrate.sh, d-ah-20260906-005); verify_one raises TypeError out of
+# _scrub_root_from_text on a pathlib.Path root while run_verification refuses it cleanly; the
+# one-screen uniq column read 0.00 for five seats whose pairs table showed Jaccard 0.33-1.0
+# (d-ah-20260812-001). Seat work enters main through this lane only.
+lane = "seats-seats-2"
+owned_paths = ["skills/seats/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "seats-tests"
+command = ["python3", "-m", "pytest", "skills/seats/scripts/tests", "-q"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

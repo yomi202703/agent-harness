@@ -1,0 +1,18 @@
+# seats writing run, wave 12: SKILL.md step 2 lists the skips.json reasons and omits
+# `not-in-question-classes`, which wave 11 (d-ah-20260909-004) introduced. Doc-only wave.
+lane = "seats-exsource-12"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

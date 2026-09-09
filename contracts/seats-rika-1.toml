@@ -1,0 +1,15 @@
+# seats writing run over skills/rika-chan/MEMORY.md: the rules that cite rika-chan-adk runs as
+# evidence point at runs that no longer exist (d-ah-20260809-007). Each such rule is re-grounded on
+# code that still exists in this repo or marked as resting on retired evidence. Doc-only.
+lane = "seats-rika-1"
+owned_paths = ["skills/rika-chan/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

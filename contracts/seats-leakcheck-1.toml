@@ -1,0 +1,20 @@
+# seats writing run over leak-check: SKILL.md carries provenance a runtime doc must not
+# (13 date literals; lines 121 and 142 changed-from narratives of the shape
+# skills/rika-chan/reference/skill-shape.md forbids). The removed provenance is preserved in a
+# sidecar under the skill so the planner can move it to the decisions ledger.
+lane = "seats-leakcheck-1"
+owned_paths = ["skills/leak-check/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "leak-tests"
+command = ["python3", "-m", "unittest", "tests.test_leak_scan_email", "tests.test_leak_scan_homepath", "tests.test_leak_scan_vendored"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]

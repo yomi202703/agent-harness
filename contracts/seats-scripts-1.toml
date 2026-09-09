@@ -1,0 +1,20 @@
+# seats writing run over repo scripts, four TODO items: close the skill frontmatter key set
+# (skillctl checks only `name`); put a non-empty floor under seams.tracked_files; make a missing
+# global git hook dispatcher fail loudly in `harnessctl doctor` (d-ah-20260806-014); delete
+# harness/hooks/scope_guard.py and its test, dead since d-ah-20260809-007 with no caller.
+lane = "seats-scripts-1"
+owned_paths = ["scripts/skillctl.py", "scripts/seams.py", "scripts/harnessctl.py", "harness/hooks/scope_guard.py", "tests/test_seams.py", "tests/test_scope_guard.py", "tests/test_harnessctl.py", "tests/test_skillctl.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "script-tests"
+command = ["python3", "-m", "unittest", "tests.test_seams", "tests.test_harnessctl", "tests.test_skillctl"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
