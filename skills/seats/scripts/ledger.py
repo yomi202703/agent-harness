@@ -97,7 +97,9 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
     measured against. The baseline uses this to compare against the panel's
     subjects (spec §3.10). Panel seats leave it None so uniqueness is against
     the other panel seats only; the baseline must not dilute a panel seat's
-    unique_subject_rate.
+    unique_subject_rate. uniq is the share of a seat's subjects no other seat
+    named, so five readers of one small file legitimately all read 0.00 while
+    pairs still differ.
     """
     subjects_by_seat = {}
     # Per-type subject sets so unique_subject_rate can be reported overall
@@ -165,6 +167,9 @@ def seat_metrics(seat_rows, verdicts, seats, others_subjects=None):
                 for name in TYPE_BUCKETS:
                     others_by_type[name] |= by_type[name]
 
+        # uniq is the share of a seat's subjects no other seat named, so five
+        # readers of one small file legitimately all read 0.00 while pairs
+        # still differ.
         unique = data["subjects"] - others
         unique_by_type = {}
         for name in TYPE_BUCKETS:

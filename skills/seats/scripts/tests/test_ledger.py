@@ -138,6 +138,36 @@ def test_unique_subject_rate_counts_subjects_no_other_seat_touched():
     assert m["primary"]["unique_subject_rate"] == 0.0
 
 
+def test_unique_subject_rate_zero_when_every_subject_is_named_by_another():
+    """uniq is the share of a seat's subjects no other seat named.
+
+    Every subject of every seat is shared with some other seat, so every
+    unique_subject_rate is 0.0, while at least one pair's Jaccard is strictly
+    between 0 and 1 because the sets are not identical.
+    """
+    seats = {s.id: s for s in catalog.load()}
+    rows = [
+        row("enumerate", [
+            A(type="text_at", path="a.py", line=1, text="x"),
+            A(type="text_at", path="b.py", line=1, text="x"),
+        ]),
+        row("attacker", [
+            A(type="text_at", path="a.py", line=9, text="y"),
+            A(type="text_at", path="b.py", line=9, text="y"),
+        ]),
+        row("execute", [
+            A(type="text_at", path="a.py", line=2, text="z"),
+        ]),
+    ]
+    verdicts = {(r["seat"], i): V("held")
+                for r in rows for i, _ in enumerate(r["payload"]["findings"])}
+    m = ledger.seat_metrics(rows, verdicts, seats)
+    assert all(data["unique_subject_rate"] == 0.0 for data in m.values())
+    pairs = ledger.pair_metrics(rows, verdicts, m)
+    assert any(p["jaccard"] is not None and 0 < p["jaccard"] < 1
+               for p in pairs.values())
+
+
 def test_seat_metrics_reports_the_type_mix():
     seats = {s.id: s for s in catalog.load()}
     rows = [row("refuter", [

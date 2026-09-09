@@ -1,5 +1,6 @@
 import ast
 import os
+import pathlib
 
 import pytest
 
@@ -3543,3 +3544,34 @@ def test_an_unknown_match_mode_is_malformed(tmp_path):
         str(tmp_path))
     assert v.verdict == "malformed:bad_match"
     assert v.detail["match"] == "regex"
+
+
+def test_verify_one_pathlib_path_root_is_root_unresolved(tmp_path):
+    # A Path root used to raise TypeError out of _scrub_root_from_text on the
+    # rg-error path. The gate must fire before git_rev or any handler.
+    write(tmp_path, "f.py", "MAX_INSPECT = 12\n")
+    v = verify.verify_one(
+        a(type="text_at", path="f.py", line=1, text="MAX_INSPECT = 12"),
+        pathlib.Path(tmp_path))
+    assert v.verdict == "unverifiable:root_unresolved"
+    assert v.root == ""
+    assert v.checked_at_rev == "unknown"
+    assert v.detail["root"] == repr(pathlib.Path(tmp_path))
+
+
+def test_verify_one_none_and_empty_root_are_root_unresolved():
+    assertion = a(type="text_at", path="f.py", line=1, text="MAX_INSPECT = 12")
+    for root in (None, ""):
+        v = verify.verify_one(assertion, root)
+        assert v.verdict == "unverifiable:root_unresolved", root
+        assert v.root == ""
+        assert v.checked_at_rev == "unknown"
+        assert v.detail["root"] == repr(root)
+
+
+def test_verify_one_str_root_still_holds(tmp_path):
+    write(tmp_path, "plan.py", "x = 1\nMAX_INSPECT = 12\ny = 2\n")
+    v = verify.verify_one(
+        a(type="text_at", path="plan.py", line=2, text="MAX_INSPECT = 12"),
+        str(tmp_path))
+    assert v.verdict == "held"
