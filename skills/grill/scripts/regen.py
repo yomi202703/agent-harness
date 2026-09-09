@@ -2,8 +2,10 @@
 """Breed new questions from a recorded answer into the grill ledger.
 
 The breeder is grill's only question author: main records answers and sets
-dispositions; this script hands the slot table, the ledger and the fresh
-answer to a context-free external worker, vets every item the worker
+dispositions; this script hands the slot table, the owner's whole verbatim
+record, the ledger and the fresh answer to a context-free external worker
+(the record, not the slot digests, is what lets it widen the frame instead
+of only refining the last answer), vets every item the worker
 returns, and appends the survivors to the ledger. A zero-yield run is a
 complete run ── breeding is attempted every time, not harvested every time.
 
@@ -68,10 +70,13 @@ SCHEMA = {
     "additionalProperties": False,
 }
 
-PROMPT = """An owner just answered a question about a piece of work being framed. Breed the NEW questions this answer creates ── doubts that did not exist before the answer, or that the answer sharpens. Do not restate questions the ledger already carries. Do not evaluate the answer. Return zero questions when the answer settles more than it opens.
+PROMPT = """An owner just answered a question about a piece of work being framed. Breed the NEW questions this answer creates ── doubts that did not exist before the answer, or that the answer sharpens ── and, reading the answer against everything the owner has said so far, the doubts the frame as a whole still leaves open: what the answer did not touch, what no slot yet decides, what two of the owner's statements together imply but nobody has asked. Do not restate questions the ledger already carries. Do not evaluate the answer. Return zero questions when the answer settles more than it opens and the record leaves nothing undecided.
 
 The slot table (the frame so far, with its live questions):
 {table}
+
+Everything the owner has said so far, verbatim, oldest first (the slot values above are main's one-line digests of this record; where the two differ, the record is the source):
+{said}
 
 The full question ledger:
 {ledger}
@@ -84,12 +89,27 @@ Reply ONLY with JSON matching the schema, with 0..5 questions.
 """
 
 
+def said_record(state: dict) -> str:
+    """The owner's utterances, numbered, in the order they were said.
+
+    The breeder reads the whole record, not the slot digests alone: a
+    breeder that saw four one-line slots and the latest answer could only
+    refine that answer, and every question it bred narrowed the frame
+    (owner's finding, 2026-09-09). The record is what lets it ask about
+    what the frame has not yet decided.
+    """
+    said = state.get("said") or []
+    if not said:
+        return "(nothing on record yet)"
+    return "\n".join(f"{i}. {row['text']}" for i, row in enumerate(said, 1))
+
+
 def build_prompt(state: dict, born_from: str, answer: str) -> str:
     ledger_rows = state.get("questions", [])
     ledger = "\n".join(
         slots.question_line(row) for row in ledger_rows) or "(empty)"
     return PROMPT.format(
-        table=slots.render(state), ledger=ledger,
+        table=slots.render(state), said=said_record(state), ledger=ledger,
         born_from=born_from, answer=answer)
 
 

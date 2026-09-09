@@ -186,6 +186,34 @@ class RegenEnv(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(self.ledger()[0]["text"], "逆算の起点は何か")
 
+    def test_regen_prompt_carries_the_whole_record(self) -> None:
+        # The breeder reads every owner utterance, oldest first, not only
+        # the answer it is breeding from ── a breeder fed the latest answer
+        # alone can only narrow the frame.
+        self.run_slots("said", "first: the table is one sheet per site")
+        self.run_slots("said", "second: no manual entry after import")
+        self.run_slots("said", "third: はい。ただ列は後で増える")
+        proc = self.run_regen(
+            "constraint", "--from-said", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        prompt = json.loads(proc.stdout)["prompt"]
+        first = prompt.index("1. first: the table is one sheet per site")
+        second = prompt.index("2. second: no manual entry after import")
+        third = prompt.index("3. third: はい。ただ列は後で増える")
+        self.assertLess(first, second)
+        self.assertLess(second, third)
+        self.assertIn("Everything the owner has said so far", prompt)
+        self.assertIn("the frame as a whole still leaves open", prompt)
+        self.assertLess(prompt.index("Everything the owner has said"),
+                        prompt.index("The full question ledger"))
+
+    def test_regen_prompt_marks_an_empty_record(self) -> None:
+        proc = self.run_regen(
+            "outcome", "a typed answer", REGEN_SHOW_DISPATCH="1")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("(nothing on record yet)",
+                      json.loads(proc.stdout)["prompt"])
+
     def test_regen_from_said_needs_a_said_entry(self) -> None:
         proc = self.run_regen("outcome", "--from-said")
         self.assertEqual(proc.returncode, 1)

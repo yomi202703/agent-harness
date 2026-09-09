@@ -12,7 +12,7 @@ description: Owner-led requirement grilling ── fill the four-slot floor, bre
 - Filled is a floor, not a finish. Every answer breeds questions; the table carries them until each has a disposition.
 - Never propose closing. The gate reports the floor; only the owner ends a grill.
 - Digest your own doubts first ── look it up, default it; only a real split reaches the owner.
-- After any recorded answer, run scripts/regen.py ── it breeds the answer's new questions into the ledger; a zero-yield run is a complete run.
+- After any recorded answer, run scripts/regen.py ── it breeds the answer's new questions into the ledger, reading the answer against the owner's whole `said` record so it can also ask what the frame as a whole still leaves open; a zero-yield run is a complete run.
 - Main does not author or edit question text ── the breeder writes, the ledger carries, main only sets dispositions.
 - Questions come from the ledger, never from a fixed list.
 - Proper nouns come from the owner. A path, file name, date or backticked name in a slot value must appear in the owner's recorded words (`slots.py said`); `set` refuses one that does not, and `set --ask` records it with one script-authored question per name. A default that names a document the owner never named is where a frame misreads (measured 2026-09-06: a dated schedule file written into an outcome as its spine, 53 questions asked on top of it, the misread visible only when the deliverable was drawn).
