@@ -1,0 +1,22 @@
+# seats writing run, wave 9: date bounding, second half. Wave 8 put `since` on the run and
+# `published` on every worker document; this wave records `published` on adopted shelf
+# rows (row schema, adopt), adds the gate check `published_in_window` (undated rows are a
+# decision, rows before the window block), prints the window on `run.py status`, and
+# closes the wave-8 regression where `shelf.py search` emitted documents without
+# `published` so every local dispatch was a hole. Seat work enters main through this lane only.
+lane = "seats-exsource-9"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
