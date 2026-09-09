@@ -246,7 +246,16 @@ class SkillMdContractTests(unittest.TestCase):
 
     def test_r15_skill_md_names_study_none(self) -> None:
         self.assertIn("STUDY-NONE", self.text)
-        self.assertIn("`qa --drop-word-only`", self.text)
+        blob = self.text.replace("\n", " ")
+        marker = "`qa --drop-word-only`"
+        self.assertIn(marker, blob)
+        i = blob.index(marker)
+        start = blob.rfind(". ", 0, i)
+        start = 0 if start < 0 else start + 2
+        end = blob.find(". ", i)
+        sentence = blob[start:] if end < 0 else blob[start:end]
+        self.assertIn("`--continue`", sentence)
+        self.assertIn("`--stop`", sentence)
 
 
 class PassFixtureTests(unittest.TestCase):
