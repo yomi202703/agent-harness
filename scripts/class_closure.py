@@ -15,7 +15,7 @@ The separation this file exists to hold:
 - A closure resolves every promoted class exactly once: `fixed` demands that
   class's persisted passing zero-check; `present` and `preserve` stay open
   with a reason and are declared in the closure's `open` list, which is what
-  finalization reads to refuse a global verdict.
+  finalization reads to name them as open in the verdict.
 - No payload below finalization may carry the word "clean". Local statuses
   are spelled as themselves: closed_fixed, open_present, open_preserve,
   dismissed.
@@ -97,8 +97,7 @@ def record_closure(run: RunState, resolutions: dict) -> None:
     `resolutions`: {class_id: {"resolution": "fixed"|"present"|"preserve",
     "reason": str}}. `fixed` requires that class's persisted passing
     zero-check. `present`/`preserve` require a reason and are recorded in the
-    closure's `open` list; finalization refuses a global verdict while that
-    list is non-empty.
+    closure's `open` list; finalization names those classes as open.
     """
     promoted = _promoted(run)
     if set(resolutions) != set(promoted):

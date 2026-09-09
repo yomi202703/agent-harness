@@ -160,6 +160,59 @@ class E2E(unittest.TestCase):
         verdict = cli("finalize", str(root), "r1")
         self.assertTrue(verdict["clean"])
 
+    def test_cli_all_present_finalizes_naming_open(self):
+        root = self.root / "cli-present-state"
+        d = self.root / "payloads-present"
+        d.mkdir()
+
+        def cli(*args):
+            r = subprocess.run(
+                [sys.executable, str(SCRIPTS / "blind_sweep.py"), *args],
+                capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            return json.loads(r.stdout)
+
+        cli("init", str(root), "r1", str(self.target))
+        (d / "entries.json").write_text(json.dumps([{
+            "id": "S1", "path": "main.py",
+            "evidence": "from helper_gone import x: helper_gone does not exist"}]))
+        (d / "plan.json").write_text(json.dumps({
+            "lanes": {"code": ["main.py", "util.py"], "docs": ["README.md"]},
+            "skipped": {}}))
+        h = cli("catalog", str(root), "r1", str(d / "entries.json"), str(d / "plan.json"))
+        (d / "report-code.json").write_text(json.dumps({
+            "claimed_files": ["main.py", "util.py"],
+            "catalog_hash": h["catalog_hash"],
+            "findings": [{"finding_id": "F1",
+                          "occurrences": [{"path": "main.py",
+                                           "evidence": "line 1 imports helper_gone"}]}],
+            "stale_assessments": {
+                "S1": {"verdict": "implicated",
+                       "reason": "the import target is absent"}}}))
+        cli("report", str(root), "r1", "code", str(d / "report-code.json"))
+        (d / "report-docs.json").write_text(json.dumps({
+            "claimed_files": ["README.md"],
+            "catalog_hash": h["catalog_hash"],
+            "findings": [],
+            "stale_assessments": {
+                "S1": {"verdict": "not_implicated",
+                       "reason": "docs never reference helper_gone"}}}))
+        cli("report", str(root), "r1", "docs", str(d / "report-docs.json"))
+        (d / "classes.json").write_text(json.dumps([{
+            "class_id": "dead-import", "disposition": "promoted",
+            "mechanism": "import of a module that does not exist",
+            "occurrences": [{"lane": "code", "finding_id": "F1", "index": 0}],
+            "stale_refs": ["S1"]}]))
+        cli("synthesize", str(root), "r1", str(d / "classes.json"))
+        (d / "res.json").write_text(json.dumps({
+            "dead-import": {"resolution": "present",
+                            "reason": "helper_gone is still imported"}}))
+        cli("close", str(root), "r1", str(d / "res.json"))
+        verdict = cli("finalize", str(root), "r1")
+        text = json.dumps(verdict)
+        self.assertIn("dead-import", text)
+        self.assertIn("present", text)
+
 
 if __name__ == "__main__":
     unittest.main()

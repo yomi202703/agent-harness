@@ -2,12 +2,13 @@
 
 The clauses under attack: a failed zero-check is raised and never persisted; a
 subset scan proves nothing; fixed demands the class's own passing check;
-present/preserve stay open and block finalization; dismissals never survive a
+present/preserve stay open and the verdict names them; dismissals never survive a
 target change on their own authority; and no local status or payload says
 clean below finalization.
 """
 
 import importlib.util
+import json
 import sys
 import tempfile
 import unittest
@@ -153,19 +154,54 @@ class Base(unittest.TestCase):
 
     # -- global verdict separation ------------------------------------------
 
-    def test_present_blocks_finalization(self):
+    def test_all_present_run_finalizes_naming_open_classes(self):
         self.observe()
-        self.pass_check()  # zero_check kind must exist for the DAG order
         class_closure.record_closure(
             self.state, {"C1": {"resolution": "present", "reason": "owner must see it"}})
-        with self.assertRaises(DagViolation):
-            self.state.finalize()
+        verdict = self.state.finalize()
+        text = json.dumps(verdict)
+        self.assertIn("C1", text)
+        self.assertIn("present", text)
 
-    def test_preserve_blocks_finalization(self):
+    def test_preserve_run_finalizes_naming_open_classes(self):
         self.observe()
-        self.pass_check()
         class_closure.record_closure(
             self.state, {"C1": {"resolution": "preserve", "reason": "load-bearing"}})
+        verdict = self.state.finalize()
+        text = json.dumps(verdict)
+        self.assertIn("C1", text)
+        self.assertIn("preserve", text)
+
+    def test_mixed_fixed_present_without_zero_check_raises(self):
+        observation_dag.record_catalog(
+            self.state,
+            [{"id": "S1", "path": "a.py", "evidence": "import gone unresolved"}],
+            {"lanes": {"code": ["a.py", "b.py"]}, "skipped": {}})
+        cat = self.state.nodes("catalog")["catalog"]["payload"]
+        observation_dag.record_report(
+            self.state, "code", ["a.py", "b.py"], cat["catalog_hash"],
+            [{"finding_id": "F1", "occurrences": [{"path": "a.py", "evidence": "line 1"}]},
+             {"finding_id": "F2", "occurrences": [{"path": "b.py", "evidence": "line 1"}]}],
+            {"S1": {"verdict": "implicated", "reason": "referenced nowhere"}})
+        observation_dag.record_synthesis(self.state, [
+            {"class_id": "C1", "disposition": "promoted",
+             "mechanism": "dead import family",
+             "occurrences": [{"lane": "code", "finding_id": "F1", "index": 0}],
+             "stale_refs": ["S1"]},
+            {"class_id": "C2", "disposition": "promoted",
+             "mechanism": "other family",
+             "occurrences": [{"lane": "code", "finding_id": "F2", "index": 0}],
+             "stale_refs": []}])
+        with self.assertRaises(ObservationError):
+            class_closure.record_closure(
+                self.state,
+                {"C1": {"resolution": "fixed", "reason": "removed"},
+                 "C2": {"resolution": "present", "reason": "still there"}})
+
+    def test_unresolved_class_still_raises(self):
+        self.observe()
+        with self.assertRaises(ObservationError):
+            class_closure.record_closure(self.state, {})
         with self.assertRaises(DagViolation):
             self.state.finalize()
 
