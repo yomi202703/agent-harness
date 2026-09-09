@@ -2,7 +2,7 @@
 # ordinary PowerShell spellings a three-seat panel enumerated and executed against find_violation
 # (parameter-name prefixes, colon binding, quoted values, numeric/prefix enum values, a line
 # continuation before the flag). Widen the two rules to those spellings and pin each in the test.
-lane = "seats-execguard-2"
+lane = "seats-execguard-3"
 owned_paths = ["harness/hooks/exec_guard.py", "tests/test_exec_guard.py"]
 forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
 on_deviation = "stop_and_report"
