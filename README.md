@@ -8,7 +8,7 @@ Canonical source for the user's Claude Code and Codex harness.
 - `harness/generated/AGENTS.md`: generated Codex guidance containing the exact
   Claude guidance followed by a Codex surface adapter.
 - `harness/agents/`: Claude typed agents and generated Codex custom agents.
-- `skills/` and `packages/personal-ops-skill/skills/`: shared skills.
+- `skills/`: shared skills.
 - `harness/config/hooks.toml`: canonical lifecycle hooks rendered for both clients.
 - `harness/config/settings.toml`: Claude `settings.json` keys the harness owns
   outright, hooks aside. A declared key with an empty value claims the key and

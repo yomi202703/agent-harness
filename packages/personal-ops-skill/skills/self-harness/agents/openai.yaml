@@ -1,4 +1,0 @@
-interface:
-  display_name: "Self Harness"
-  short_description: "Query Codex and Claude trace evidence about how skills are actually used"
-  default_prompt: "Use $self-harness to collect recent agent traces and answer a question about how a skill is actually being invoked."

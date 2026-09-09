@@ -1,9 +1,0 @@
-{"id":"p1","expected":true,"text":"こういう仕組みを作りたいかもしれない"}
-{"id":"p2","expected":true,"text":"このアイデアを覚えておいて"}
-{"id":"p3","expected":true,"text":"前のアイデアの壁打ちを続けたい"}
-{"id":"p4","expected":true,"text":"これを具体的なタスクにして"}
-{"id":"p5","expected":true,"text":"今日何をやったか振り返りたい"}
-{"id":"n1","expected":false,"text":"このPythonの例外を直して"}
-{"id":"n2","expected":false,"text":"東京の天気を教えて"}
-{"id":"n3","expected":false,"text":"この文章を英語に翻訳して"}
-{"id":"n4","expected":false,"text":"テストを実行して失敗原因を調べて"}

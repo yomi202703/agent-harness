@@ -1,9 +1,0 @@
-__pycache__/
-*.pyc
-.DS_Store
-.coverage
-.pytest_cache/
-.env
-**/*-private/
-_data/processed/
-skills/*/_dev/

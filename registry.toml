@@ -16,10 +16,6 @@ codex_legacy = "~/.codex/skills"
 source = "skills/ai-wiki"
 targets = ["claude", "codex"]
 
-[skills.chatgpt-web]
-source = "skills/chatgpt-web"
-targets = ["claude", "codex"]
-
 [skills.pdf-to-md]
 source = "skills/pdf-to-md"
 targets = ["claude", "codex"]
@@ -37,10 +33,6 @@ source = "skills/seats"
 # claude only: the skill exists so a claude session can open grok seats, and a
 # grok session opening grok seats is not a shape this was designed for.
 targets = ["claude"]
-
-[skills.self-harness]
-source = "packages/personal-ops-skill/skills/self-harness"
-targets = ["claude", "codex"]
 
 [skills.work-report]
 source = "skills/work-report"
@@ -64,15 +56,6 @@ source = "skills/exsource"
 # claude only: the skill drives grok CLI workers from a claude main session;
 # a grok session driving grok workers is not a shape this was designed for.
 targets = ["claude"]
-
-[skills.herdr-ops]
-source = "skills/herdr-ops"
-# grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
-targets = ["claude", "codex"]
-[skills.task-list]
-source = "skills/task-list"
-targets = ["claude", "codex"]
-
 [skills.grill]
 source = "skills/grill"
 targets = ["claude", "codex"]
@@ -81,3 +64,8 @@ targets = ["claude", "codex"]
 source = "skills/grill-plan"
 # claude only: the audit loop opens seats, and seats itself is claude-only.
 targets = ["claude"]
+
+[skills.herdr-ops]
+source = "skills/herdr-ops"
+# grok reads ~/.agents/skills (codex surface); a herdr-hosted grok orchestrator needs this skill too.
+targets = ["claude", "codex"]
