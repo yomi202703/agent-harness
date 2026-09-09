@@ -1,0 +1,20 @@
+# seats writing run over the exec guard: the hidden-elevation and powershell-encoded rules miss the
+# ordinary PowerShell spellings a three-seat panel enumerated and executed against find_violation
+# (parameter-name prefixes, colon binding, quoted values, numeric/prefix enum values, a line
+# continuation before the flag). Widen the two rules to those spellings and pin each in the test.
+lane = "seats-execguard-2"
+owned_paths = ["harness/hooks/exec_guard.py", "tests/test_exec_guard.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exec-guard-tests"
+command = ["python3", "-m", "unittest", "tests.test_exec_guard"]
+
+[[acceptance]]
+name = "hook-tests"
+command = ["python3", "-m", "pytest", "tests", "-q", "-k", "exec_guard or hooks"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
