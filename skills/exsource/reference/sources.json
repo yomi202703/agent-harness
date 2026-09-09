@@ -27,6 +27,11 @@
         "en"
       ]
     },
+    "date": {
+      "operator": "search_query=(<terms>) AND submittedDate:[{since_arxiv} TO {today_arxiv}]&sortBy=submittedDate&sortOrder=descending",
+      "result-field": "published",
+      "note": "rows literature-003 (aRxiv), code-github-001 (aRxiv vignette), and the arxiv.py row of r-20260903 (key gh:lukasschwab/arxiv.py): date range goes inside search_query on export.arxiv.org/api/query; no since/until parameter. OpenAlex/Crossref filters (literature-001/002) are not on this row's route."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -65,6 +70,11 @@
       "langs": [
         "en"
       ]
+    },
+    "date": {
+      "operator": null,
+      "result-field": "created_utc",
+      "note": "operator null: the route is grok web_search site:reddit.com; official search has only t=hour|day|week|month|year|all and the timestamp: operator died in 2018 (rows community-reddit-001, -009, -010). Window is applied on created_utc after fetch (thread JSON, rows community-reddit-005, -010). Owner declined the OAuth API route on 2026-09-09."
     },
     "skip-reason": null,
     "deny": [
@@ -107,6 +117,11 @@
         "en"
       ]
     },
+    "date": {
+      "operator": "x_semantic_search(query=<q>, limit=20, from_date={since}, to_date={today})",
+      "result-field": "Timestamp",
+      "note": "from_date/to_date are YYYY-MM-DD only, per grok-manual §5.2 (harness/global/reference/grok-manual.md). x_keyword_search has no date argument (the X API v2 start_time/end_time, row literature-004, is not the worker's route). Send-shape template kept; operator is additive."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -145,6 +160,11 @@
       "langs": [
         "en"
       ]
+    },
+    "date": {
+      "operator": null,
+      "result-field": "commit.committer.date",
+      "note": "GitHub code search has no date qualifier and no sort (r-20260903 keys gh:github/docs/.../understanding-github-code-search-syntax.md and gh:cli/cli/pkg/cmd/search/code/code.go). result-field is commit.committer.date of gh api repos/<owner>/<repo>/commits?path=<file>&per_page=1 — last commit that touched the hit file (planner substitute, not a shelf finding; shelf establishes code search returns no date and repo hits carry created_at/pushed_at/updated_at, row gh:cli/cli/pkg/search/result.go). One extra gh api call per hit; repo pushed_at is not the file's date. gh search repos --updated maps to pushed: (row gh:cli/cli/pkg/cmd/search/repos/repos.go)."
     },
     "skip-reason": null,
     "deny": [
@@ -186,6 +206,11 @@
         "en"
       ]
     },
+    "date": {
+      "operator": "&publishedAfter={since}T00:00:00Z",
+      "result-field": "snippet.publishedAt",
+      "note": "rows video-youtube-001, -002, -003, -004; appended to the search.list request; keep order as-is, do not switch to order=date. yt-dlp fallback has no publishedAfter; its --dateafter filters after extraction on upload_date (row keyed gh:ytdl-org/youtube-dl/youtube_dl/options.py)."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -224,6 +249,11 @@
       "langs": [
         "zh"
       ]
+    },
+    "date": {
+      "operator": "&order=pubdate&pubtime_begin_s={since_unix}&pubtime_end_s={now_unix}",
+      "result-field": "pubdate",
+      "note": "on api.bilibili.com/x/web-interface/search/type. rows code-github-002 (Bilibili-Search-Filter, which forwards exactly these params) and the searxng bilibili engine row of r-20260903 (key gh:searxng/searxng/searx/engines/bilibili.py). Unofficial, undocumented by Bilibili. result-field pubdate is Unix seconds."
     },
     "skip-reason": null,
     "deny": [
@@ -264,6 +294,11 @@
         "en"
       ]
     },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "search has no date (rows itch-io-001, -006, -008). Search cards show no ISO date (itch-io-003); Game JSON has publishedAt (itch-io-002) but the web route does not receive it. When {days} <= 30 the worker may additionally read the browse feed /games/newest/last-30-days (itch-io-003, -004); otherwise documents are undated."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -301,6 +336,11 @@
       "langs": [
         "zh"
       ]
+    },
+    "date": {
+      "operator": "&tm={csdn_tm}",
+      "result-field": "create_time_str",
+      "note": "API takes a day-count tm; only 0/1/7/30 observed live (row chinese-csdn-001). {csdn_tm} is the smallest observed bucket that covers the window: 1 if days<=1, 7 if days<=7, 30 if days<=30, else 0 (unlimited). result-field create_time_str (rows chinese-csdn-001, -003, -004)."
     },
     "skip-reason": null,
     "deny": [
@@ -340,6 +380,11 @@
         "zh"
       ]
     },
+    "date": {
+      "operator": "&search_type={juejin_search_type}",
+      "result-field": "article_info.ctime",
+      "note": "search_type: 1 if days<=1, 2 if days<=7, 3 if days<=90, else 0 (rows chinese-juejin-001, -002, -003). result-field article_info.ctime Unix seconds as string (rows chinese-juejin-001, -004)."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -376,6 +421,11 @@
       "langs": [
         "zh"
       ]
+    },
+    "date": {
+      "operator": null,
+      "result-field": "created",
+      "note": "seven candidate params tried live, none honoured (row chinese-segmentfault-001). result-field created Unix seconds string (rows chinese-segmentfault-001, -004)."
     },
     "skip-reason": null,
     "deny": [
@@ -414,6 +464,11 @@
       "langs": [
         "zh"
       ]
+    },
+    "date": {
+      "operator": "&tsn=5&ft={since}&et={today}",
+      "result-field": "article.time",
+      "note": "on weixin.sogou.com/weixin?type=2 (rows chinese-wechat-mp-001 and the WechatSogou rows of r-20260903 keyed gh:chyroc/WechatSogou/wechatsogou/request.py and .../const.py: tsn 5 = custom range, ft<=et). result-field article.time Unix seconds parsed from timeConvert('...') on the result page (row chinese-wechat-mp-005). Baidu fallback gpc=stf={since_unix},{now_unix}|stftype=1 (searxng baidu.py row of r-20260903)."
     },
     "skip-reason": null,
     "deny": [
@@ -455,6 +510,11 @@
         "zh"
       ]
     },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "route is SERP plus reprint mirrors; unofficial search_v3 time_interval buckets exist (row chinese-zhihu-001 and the zhurl row of r-20260903 keyed gh:zly2006/zhurl/docs/apis/feeds-search-history.md) but direct access is 403. Buckets a_day|a_week|a_month|three_months|half_a_year|a_year for the day the route changes."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -494,6 +554,11 @@
         "ja"
       ]
     },
+    "date": {
+      "operator": "after:{since}",
+      "result-field": null,
+      "note": "Google operator (row web-general-001) prepended to each query text; whether grok's server-side web_search honours it is unmeasured. grok web_search returns no date; the worker reads a date from the page when the page states one, else null."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -532,6 +597,11 @@
         "en"
       ]
     },
+    "date": {
+      "operator": "&sort=createdAt&direction=-1",
+      "result-field": "createdAt",
+      "note": "on /api/models and /api/datasets; no range parameter. Hub API docs snapshot https://web.archive.org/web/20231117185512/https://huggingface.co/docs/hub/api shows createdAt; repos created before the field existed carry sentinel 2022-03-02T23:29:04.000Z, older than any plausible since, so it drops. Record is the hf dispatch payload of this run (runs/r-20260909-date-bounding/waves/01/dispatch/hf.json), not yet a shelf row."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -566,6 +636,11 @@
       "reason": "Wave 00 shelf.py search --genre search-methodology returned 67 rows including this import hit; grep and no model call is the right send. No ground to set cwd or change bind.",
       "template": "shelf.py search (grep, no model call. bind null)",
       "langs": []
+    },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "shelf rows carry added (adoption date), not a publish date; the window does not apply to the shelf wave in this revision."
     },
     "skip-reason": null,
     "deny": [
@@ -604,6 +679,11 @@
       "decided-by": null,
       "reason": null
     },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -640,6 +720,11 @@
       "canary": null,
       "decided-by": null,
       "reason": null
+    },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
     },
     "skip-reason": null,
     "deny": [
@@ -678,6 +763,11 @@
       "decided-by": null,
       "reason": null
     },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -714,6 +804,11 @@
       "decided-by": null,
       "reason": null
     },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
+    },
     "skip-reason": null,
     "deny": [
       "Bash(rm *)",
@@ -740,6 +835,7 @@
       "no verified method in route-registry"
     ],
     "send-shape": null,
+    "date": null,
     "skip-reason": "no verified method in route-registry; not in-registry",
     "deny": [
       "Bash(rm *)",
@@ -766,6 +862,7 @@
       "no verified method in route-registry"
     ],
     "send-shape": null,
+    "date": null,
     "skip-reason": "no verified method in route-registry; not in-registry",
     "deny": [
       "Bash(rm *)",
@@ -792,6 +889,7 @@
       "login wall; no verified method"
     ],
     "send-shape": null,
+    "date": null,
     "skip-reason": "route-registry 2026-08-24: method none, login wall. Log, do not invent a proxy.",
     "deny": [
       "Bash(rm *)",

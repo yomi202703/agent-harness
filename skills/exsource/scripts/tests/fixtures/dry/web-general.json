@@ -3,5 +3,5 @@
   "num_turns": 1,
   "total_cost_usd": 0.01,
   "sessionId": "fake-dry",
-  "text": "{\"source\": \"web-general\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/web-general/doc\", \"title\": \"web-general dry hit\", \"class\": \"web-general\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"web-general-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for web-general\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
+  "text": "{\"source\": \"web-general\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"https://web.archive.org/web/2026/https://example.com/web-general/doc\", \"title\": \"web-general dry hit\", \"class\": \"web-general\", \"grade\": \"C\", \"fetched\": true, \"master\": {\"who\": \"web-general-who\", \"shipped\": \"note\"}, \"why\": \"dry fixture for web-general\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null, \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 9, \"tools_list\": [\"web_search\"]}"
 }

@@ -128,6 +128,7 @@ def _payload() -> dict[str, Any]:
                 "needs-chase": False,
                 "lang": "en",
                 "api": None,
+                "published": None,
             }
         ],
         "rejected": [],

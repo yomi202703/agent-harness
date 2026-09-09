@@ -3,5 +3,5 @@
   "num_turns": 1,
   "total_cost_usd": 0.01,
   "sessionId": "fake-dry",
-  "text": "{\"source\": \"shelf\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"shelf:fleet-lit-01\", \"title\": \"Darkwood visibility cone\", \"class\": \"shelf\", \"grade\": \"B\", \"fetched\": true, \"master\": {\"who\": \"Acid Wizard Studio\", \"shipped\": \"Darkwood\"}, \"why\": \"shelf hit for dry run\", \"terminal-url\": \"https://www.gamedeveloper.com/design/how-i-darkwood-i-s-visibility-mechanics-create-a-new-kind-of-horror\", \"needs-chase\": false, \"lang\": \"en\", \"api\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 0, \"tools_list\": [\"web_search\"]}"
+  "text": "{\"source\": \"shelf\", \"question\": \"exsource dry run\", \"sent\": [], \"docs\": [{\"url\": \"shelf:fleet-lit-01\", \"title\": \"Darkwood visibility cone\", \"class\": \"shelf\", \"grade\": \"B\", \"fetched\": true, \"master\": {\"who\": \"Acid Wizard Studio\", \"shipped\": \"Darkwood\"}, \"why\": \"shelf hit for dry run\", \"terminal-url\": \"https://www.gamedeveloper.com/design/how-i-darkwood-i-s-visibility-mechanics-create-a-new-kind-of-horror\", \"needs-chase\": false, \"lang\": \"en\", \"api\": null, \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 0, \"tools_list\": [\"web_search\"]}"
 }

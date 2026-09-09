@@ -30,6 +30,10 @@ Owner question:
 
 {{focus}}
 
+## Date window
+
+{{date_window}}
+
 ## Languages
 
 {{langs}}

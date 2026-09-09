@@ -55,6 +55,7 @@ def _doc(**over: Any) -> dict[str, Any]:
         "needs-chase": True,
         "lang": "en",
         "api": None,
+        "published": None,
     }
     data.update(over)
     return data
