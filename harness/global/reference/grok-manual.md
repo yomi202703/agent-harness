@@ -2,7 +2,7 @@
 
 Read this before sizing a grok dispatch, before wiring one, and before reading a failed-looking run as a model failure. The common failure here is not grok returning bad work: it is a task sized to a prejudice, or a launch wired wrong and the wreckage read as incompetence.
 
-Everything measured here was taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cbcebe) [stable]`) on mac-main. Re-measure before trusting any of it against a newer build; §7 records what each claim rests on. Treat `~/.claude/skills/seats/reference/grok-json.md` as stale: it was taken on 0.2.112 and one of its constants has already moved (§4.1).
+Most wiring rows were taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cbcebe) [stable]`) on mac-main. This machine is now on 1.0.5 (`5115b46bc909`). Rows dated 2026-08-24 (`--json-schema` suppresses tools, §4.6) and 2026-08-25 (deny-prefix vocabulary, `inspect` flags, the single-turn hole, d-ah-20260825-003) are 1.0.5 measurements and supersede the 1.0.0 line they sit next to. Re-measure the rest before trusting it against a newer build; §7 records what each claim rests on. Treat `~/.claude/skills/seats/reference/grok-json.md` as stale: it was taken on 0.2.112 and one of its constants has already moved (§4.1).
 
 Model and CLI move on separate clocks, and 2026-08-12 moved only one of them. `grok-4.6` shipped and became the default while the CLI stayed on 1.0.0, so §4's wiring chapter carries over untouched and §2's benchmark reading does not. Re-measured on 4.6: the effort menu (§1, §7), the model list (§5.4), the billing label (§7), and the published benchmark table (§2). Everything else here was taken against 4.5 and is inherited on the argument that a post-training upgrade on an unchanged base does not move CLI-side behaviour. That is an argument, not a measurement.
 
@@ -26,27 +26,29 @@ Model and CLI move on separate clocks, and 2026-08-12 moved only one of them. `g
 If you are mid-task and dispatching now, this is the whole hot path. Everything below it is evidence for these lines.
 
 ```bash
-grok -p '<prompt>' -m grok-4.6 --effort high \
+grok -p '<prompt, ending in an OUTPUT CONTRACT that embeds the schema>' \
+  -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir,run_terminal_cmd" \
   --cwd /path/to/repo \
-  --json-schema '<schema>'
+  --output-format json    # NOT --json-schema while on 1.0.5 - see 4.6
 ```
 
 - Pin `-m grok-4.6 --effort high`. Never inherit from host config, and note that not pinning now silently means something different than it did before 2026-08-12: the default moved from 4.5 to 4.6 under every dispatch that left the model to the host.
 - The effort menu is per model, and the CLI validates it locally. `xhigh` exists on 4.6 and not on 4.5; `max` exists on neither and never did. A wrong level costs nothing - exit 1 before any API call, naming the allowed set. Stay on `high`: it is the model's own default and the level every published 4.6 figure was taken at (§2), so `xhigh` buys something unmeasured at an unmeasured price, and reasoning tokens bill as output. If you use it, treat the run as a probe and record what it cost (§9).
-- Read `structuredOutput`. Never `text`. If you must parse `text`, take the last JSON object.
+- On 1.0.5, never pass `--json-schema` to a dispatch that needs tools: it forces the structured reply on the first turn and suppresses every tool call, so the worker returns a schema-shaped blank that parses clean (§4.6). Put the schema in the prompt as an OUTPUT CONTRACT, pass `--output-format json`, and take the last JSON object from `text`. `--json-schema` stays right for tool-free jobs, and there `structuredOutput` is still the field to read - never `text`.
 - No `--permission-mode`. If a headless run must not stall on approval, the flag is `--always-approve`, and it approves everything - so bound `--tools` is the containment.
 - `--tools` takes filter names, not display names. `run_terminal_cmd`, not `run_terminal_command`. `web_search`/`web_fetch`, not `open_page`. One bad token silently voids the whole list and hands the worker 22 tools including `write` and the shell. `--disallowed-tools` has the same trap.
-- Canary by counting tools, never by asking whether it has a capability. Bound = your tokens + 2. 22 = voided. 32 = the flag never reached the CLI.
+- Canary by counting tools, never by asking whether it has a capability. Bound = your tokens + 2 for file/shell lists. A list that includes `web_search`/`web_fetch` also surfaces `open_page`, `open_page_with_find`, `search_tool`, and `use_tool` — measured `--tools web_search,web_fetch` → 6, not 4 (§4.3). 22 = voided. 32 = the flag never reached the CLI.
 - Depth 0 is `--disallowed-tools Agent`. `--no-subagents` does not work.
-- If something must not happen, write a deny rule - `--deny 'Bash(rm *)'`. Deny rules are repeatable, enforced, and beat `--always-approve`; a `--tools` allow-list is one typo from granting everything. Two traps, both measured (§4.3d): a **bare** prefix is never validated, so `--deny Wrrite` exits 0 and protects nothing, and a pattern rule blocks that shape only - a worker denied `Bash(rm *)` used `unlink`. Bare `Bash` removes the shell. Full flag list in §5.1.
-- Timeout is not a flag - wrap the process; 900s.
+- If something must not happen, write a deny rule - `--deny 'Bash(rm *)'`. Deny rules are repeatable, enforced, and beat `--always-approve`; a `--tools` allow-list is one typo from granting everything. Two traps, both measured (§4.3d): a **bare misspelled** prefix is never validated, so `--deny Wrrite` exits 0 and protects nothing, and a pattern rule blocks that shape only - a worker denied `Bash(rm *)` used `unlink`. Bare `Bash` removes the shell. A third trap landed on 1.0.5: `--deny NotebookEdit` (bare or parenthesised) exits 1 with `unsupported tool prefix: NotebookEdit` before any model call — it was a known prefix on 1.0.0. Spell-check the prefix set on the running CLI, not against this card. Full flag list in §5.1.
+- Timeout is not a flag - wrap the process; 900s (seats: 1800s).
+- A second pass over the same material is a resume, not a fresh process: `--resume <sid>` with `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=35` in the environment, and a brief that carries only the diff and the dispositions. Measured 2026-09-02 at roughly half to a fifth of the fresh cost with findings held (§5.6). The cache is cold across the gap, so the saving is the re-reading skipped, not cache hits.
 - Keep a request under 200K tokens. Crossing it doubles the rate - reportedly on the whole request, not the overage. The window is 500K, but only its first 200K is at list price (§7.1).
-- If the side effect did not happen, suspect a permission cancel - not the model. It can look like a fluent 7-second answer describing work it never did. Stopped after one turn → `--max-turns`. Triage in §6 before blaming grok.
+- If the side effect did not happen, suspect a permission cancel - not the model. It can look like a fluent 7-second answer describing work it never did. Stopped after one turn → `--max-turns`, or a search worker whose X/web calls are backend tools and do not increment `num_turns` (§4.3e, §4.6). Triage in §6 before blaming grok.
 - Size the task up, not down. 4.6 beats 4.5 on every benchmark its vendor publishes, ties the second-best frontier model on the general intelligence index, and leads on knowledge work. It also draws - `image_gen` has never failed a call here (294/294), though what it draws has failure modes (§3.2). Never assert it lacks a capability; enumerate its tools instead.
 - Two things that used to be on this card are gone, and their absence is the point. Terminal-shaped work is no longer where grok is strongest: on Terminal-Bench v3.0 it is last of four (§2). And the ~4× output-token advantage was a 4.5 figure that nobody has re-derived on 4.6, so it is a lead to re-measure, not a number to quote.
 - This machine is already in always-approve. `~/.grok/config.toml` sets it under `[ui]`, so a dispatch that passes no permission flag is still approving everything (§4.3d). And a deny rule committed to a repo is inert until the folder is trusted, silently - pass containment as `--deny` at the dispatch site, never as a file in the checkout (§4.3f).
-- Run `grok inspect` in the dispatch's own cwd before wiring anything. It costs no model call and prints what actually resolved: instruction files, MCP servers, hooks, skills, permission rules, and each compat cell's source. A bare run carries the owner's global CLAUDE.md, twelve of claude's hooks and claude's permission rules, and the rules cannot be switched off (§5.2b). This is the input side of the dispatch, and `--help` does not show it.
+- Run `grok inspect` in the dispatch's own cwd before wiring anything. It has no `--cwd` flag (`error: unexpected argument '--cwd'`, measured 1.0.5); `cd` first. It costs no model call and prints what actually resolved: instruction files, MCP servers, hooks, skills, permission rules, and each compat cell's source. A bare run carries the owner's global CLAUDE.md, twelve of claude's hooks and claude's permission rules, and the rules cannot be switched off (§5.2b). The `GROK_CLAUDE_*` twins do not strip grok-native user skills under `~/.agents/skills/` — `grill` and `task-list` still load as `user` with those twins off. This is the input side of the dispatch, and `--help` does not show it.
 
 Everything else - why each line is true, what breaks when it is ignored, and where the numbers came from - is below. §4 is the wiring chapter and prevents the most damage per line read.
 
@@ -62,7 +64,7 @@ From the global `Do it yourself` policy, restated so a dispatch site never has t
 | Effort | `high` | 4.6's menu is `low`, `medium`, `high`, `xhigh`; 4.5's is the same without `xhigh`; `max` is on neither. The menu is per model and enforced locally, so a wrong level exits 1 with the allowed set named, before billing anything. `high` is the default and the level every published figure was taken at (§2). |
 | `--permission-mode` | omit the flag entirely | See §4.2. If a headless run must not stall on approval, the flag for that is `--always-approve`, which is a different subsystem - pair it with a bound `--tools`. |
 | Depth 0 | `--disallowed-tools Agent` | Not `--no-subagents`, which is measured not to block spawning (§4.3c). |
-| Timeout | 900s | Not a CLI flag - wrap the process (`timeout 900 grok …`, or your runner's own timeout). `seats` applies it as a subprocess timeout. A long agentic run legitimately reaches it. |
+| Timeout | 900s (seats: 1800s) | Not a CLI flag - wrap the process (`timeout 900 grok …`, or your runner's own timeout). `seats` applies 1800s as a subprocess timeout (doubled from 900 on 2026-09-01; open-ended hunt seats were killed mid-reasoning at 900). A long agentic run legitimately reaches it. |
 | Structured output | `--json-schema '<schema>'` | Read the result from `structuredOutput`, never from `text`. Skip it only for a fire-and-forget job with no answer to parse, such as the image recipe in §5. |
 
 ---
@@ -148,6 +150,8 @@ Video generation failed with HTTP 400 Bad Request:
 ```
 
 The CLI tool exposes no `output.upload_url`, so on a Zero Data Retention tenancy the CLI video path cannot complete at all. That is a tenancy property. It says nothing about whether the model can animate, and it will not be fixed by prompting. If video is needed, the route is the HTTP API with an upload URL, which has never been exercised here (§9.11). `reference_to_video` has never been called.
+
+SUPERSEDED 2026-08-24: the block no longer reproduces. A minimal probe (image_gen of a test image, then image_to_video on it, grok 1.0.5, prompt-contract route) succeeded on both calls; the output was verified on disk, not from the worker's account of itself - a 6.04 s, 544x544 mp4 with a video and an audio stream, under the session's `videos/1.mp4` (the video twin of the §5 image path). Running tallies: `image_to_video` 1/3 lifetime, 1/1 since 2026-08-24. Whether the tenancy was reclassified or a newer CLI supplies the upload URL was not established - only that the CLI path now completes. `reference_to_video` remains never-called.
 
 Counts, and a warning about how to count. By event timestamp across all `events.jsonl`: `image_gen` 294 all-time - 2 on 07-26, 131 on 08-08, 123 on 08-09, 38 on 08-10. `image_edit` 15, every one of them on 2026-08-08. An earlier pass reported "243 in the 08-09..10 window, plus 3 edits" by filtering session files on mtime; a file touched on 08-09 carries 08-08 turns inside it, so that window bled. Filter media history by the timestamp on the event, never by the file's mtime.
 
@@ -252,7 +256,7 @@ grok carries two vocabularies for the same tool. The name `--tools` filters on i
 | `14-headless-mode.md` (`--tools` section) | `run_terminal_cmd` | yes |
 | `22-permissions-and-safety.md` (permission rules) | `Bash` | n/a - different subsystem |
 
-Measured. Each row is one `grok -p` run whose only task was to enumerate its own tools. "bound (n)" = exactly the requested tools plus the two always-resident ones. "VOID" = the full 22-tool default set came back.
+Measured. Each row is one `grok -p` run whose only task was to enumerate its own tools. "bound (n)" = the requested tools plus the always-resident set. For file/shell lists that is +2. For a list that includes `web_search` or `web_fetch`, four more names surface (`open_page`, `open_page_with_find`, `search_tool`, `use_tool`), so `--tools web_search,web_fetch` is bound (6) rather than (4) — re-measured 2026-08-25 on 1.0.5, and already visible in the 1.0.0 row `read_file,web_search,web_fetch` → bound (7) = 3 + 4. "VOID" = the 22-tool default set came back.
 
 | `--tools` value | Result |
 |---|---|
@@ -263,6 +267,7 @@ Measured. Each row is one `grok -p` run whose only task was to enumerate its own
 | `read_file,grep,list_dir,todo_write` | bound (6) |
 | `read_file,search_replace` | bound (4) |
 | `read_file,web_search,web_fetch` | bound (7) |
+| `web_search,web_fetch` (1.0.5, 2026-08-25) | bound (6): `web_search`, `web_fetch`, `open_page`, `open_page_with_find`, `search_tool`, `use_tool` |
 | `read_file,run_terminal_cmd` | bound (4) |
 | `read_file,run_terminal_command` | VOID (22) |
 | `read_file,open_page` | VOID (22) |
@@ -277,7 +282,7 @@ There are three distinct tool-count states, measured side by side in one cwd so 
 |---|---|---|
 | `--tools` absent entirely | 32 | every default tool, including `web_search`, `open_page`, `open_page_with_find`, the four `x_*` search tools, `spawn_subagent`, `kill_command_or_subagent`, `get_command_or_subagent_output` |
 | `--tools` present, one token invalid | 22 | the 32 minus those ten |
-| `--tools` present, all tokens valid | your tokens + 2 | bound |
+| `--tools` present, all tokens valid | your tokens + 2, or + 4 if the list includes web search/fetch | bound |
 
 So voiding is not "the full default set restored" - it is a third, distinct set. Say 22 and 32 precisely, because which one you got tells you whether your `--tools` string reached the CLI at all.
 
@@ -369,13 +374,23 @@ This changes what containment means here. The manual's earlier advice - that a b
 
 So a misspelled bare rule reads as containment and grants it, which is the same failure shape as `--tools` and the reason `deny` is only *safer*, not safe. Spell-check bare prefixes against behaviour, never against exit status - a launcher's test suite cannot catch this, only a run with a control beside it can.
 
-**The prefix set, enumerated for free.** Because the parenthesised form *is* validated, `--deny 'X(z)'` is an oracle that costs no model call: pair the candidate with a trailing `--deny 'Bash(unclosed'` and the CLI exits 1 before dispatch, reporting every bad rule in one `; `-joined message, so a bad prefix is never hidden by the malformed one. Run over seventeen candidates on 2026-08-14:
+**The prefix set, enumerated for free.** Because the parenthesised form *is* validated, `--deny 'X(z)'` is an oracle that costs no model call: pair the candidate with a trailing `--deny 'Bash(unclosed'` and the CLI exits 1 before dispatch, reporting every bad rule in one `; `-joined message, so a bad prefix is never hidden by the malformed one. Run over seventeen candidates on 2026-08-14 (1.0.0):
 
 | known | unknown |
 |---|---|
 | `Bash` `Write` `Edit` `Read` `Grep` `Glob` `WebFetch` `WebSearch` `NotebookEdit` | `Agent` `Task` `Subagent` `SpawnSubagent` `spawn_subagent` `TodoWrite` `Search` `Shell` |
 
-The vocabulary is claude's tool names, not grok's filter names: `--deny run_terminal_cmd` exits 0 and does nothing, while `--deny 'run_terminal_cmd(rm *)'` exits 1. `Bash` is the shell's prefix. **And there is no subagent prefix at all**, which is what §9.1 turns on.
+**Correction, 2026-08-25, grok 1.0.5 (`5115b46bc909`).** A third error class appeared, and one previously-known prefix moved into it. Re-run of the oracle (trailing `--deny 'Bash(unclosed'`) plus the bare form:
+
+| class | error | 1.0.5 members re-checked |
+|---|---|---|
+| known | only the trailing malformed `Bash` fires | `Bash` `Write` `Edit` `Read` `Grep` `WebFetch` `WebSearch` |
+| unknown | `unknown tool prefix: X` | `Agent` `TodoWrite` (same as 1.0.0) |
+| unsupported | `unsupported tool prefix: X` — **bare and parenthesised both exit 1** | `NotebookEdit` (was **known** on 1.0.0) |
+
+`--deny NotebookEdit` and `--deny 'NotebookEdit(x)'` both print `Error: --deny "NotebookEdit…": unsupported tool prefix: NotebookEdit` and never start a model call. Sixteen search workers in one fan-out died in 23 s on that one flag (d-ah-20260825-003). `--deny Write --deny Edit --deny Bash` still exits 0. `--deny Wrrite` still exits 0, so the 08-14 claim that a *misspelled* bare prefix is inert still holds — what moved is the vocabulary, not the fail-open. `Glob` from the 1.0.0 known set was not re-checked on 1.0.5. Re-run the oracle after any CLI point release; a prefix table in a file is what this row just falsified.
+
+The vocabulary is still claude's tool names, not grok's filter names: `--deny run_terminal_cmd` exits 0 and does nothing, while `--deny 'run_terminal_cmd(rm *)'` exits 1. `Bash` is the shell's prefix. **And there is no subagent prefix at all**, which is what §9.1 turns on.
 
 **A pattern-scoped rule blocks the shape, not the intent.** Measured the same day: under `--deny 'Bash(rm *)'` the worker announced "`rm` is blocked by a deny rule" and deleted the file with `unlink`. The rule bound and the file still died. Pattern rules stop the accidental path; bare `Bash` is what removes the shell (measured: file survived). Anything that must not happen to a worker that keeps its shell needs a boundary outside the permission system - the cwd, or a sandbox.
 
@@ -395,7 +410,7 @@ Consequences, all measured:
 
 - `~/.grok/logs/unified.jsonl` has zero entries for them. So does the session's `events.jsonl`. Neither `shell.tool.exec_done` nor `tool_completed` ever fires. Any audit built on those logs - including §4.0's volume table - is blind to this work.
 - The volume is not small. Across the last 30 days on this machine: 29,847 `x_search` and 7,240 `web_search` backend calls.
-- `num_turns` badly understates the work. One probe session returned `num_turns: 2` while its `chat_history` recorded 42 `backend_tool_call` entries. Do not size a run's effort or cost by turn count.
+- `num_turns` badly understates the work. One probe session returned `num_turns: 2` while its `chat_history` recorded 42 `backend_tool_call` entries. Do not size a run's effort or cost by turn count. The inverse, measured 2026-08-25 on 1.0.5: three X-search workers on the `--output-format json` contract route returned `num_turns: 1` with `num_searches` 14–18, `looked_at` full of real post URLs, and Engagement lines in the X-tool's own `Likes=… Views=…` form. Two of those posts re-fetched with `x_thread_fetch` matched the reported likes and views exactly. A launcher that treats `num_turns == 1` as "did not search" will discard real X work as a hole. Gate on whether `--json-schema` was actually on the command line (§4.6), on `looked_at` / cost / a sample re-fetch, not on turn count alone (d-ah-20260825-003).
 - Cost does not track tokens when these are in play. The X-tool probe worker used fewer tokens than another worker in every category - input, cache, output - and still cost 1.5× as much ($0.494 vs $0.324). Something is billed that the `usage` block does not report. When a run searches, read spend as a relative magnitude between dispatch shapes (§7.1) rather than as a figure derived from `usage`.
 
 ### 4.3f A repo's own deny rules do nothing until the folder is trusted
@@ -434,6 +449,26 @@ Consequence for wiring: containment that must hold has to be passed as `--deny` 
 - Inference aborts before the first token. 110 of 124 error-sessions went `loop_started` → `turn_ended outcome=error` with no assistant or tool events and no persisted message. Clustered on parallel batch jobs. Nothing about the task reached the model.
 - `web_fetch` refuses cross-host redirects and returns an error telling the model to call again with the redirect URL (82 files). Research steps stall on this; it is tool policy, not hallucination.
 - Concurrent grok processes contend on `auth.json.lock` with 45s/10s timeouts. A fan-out that looks hung at startup is usually this.
+
+---
+
+### 4.6 `--json-schema` suppresses tool use on 1.0.5
+
+Measured 2026-08-24, grok 1.0.5, ten schema-flag dispatches in one day's work. With `--json-schema` present the CLI forces the structured reply on the FIRST model turn, before any tool call. A worker whose task requires tools then returns a payload that satisfies every required key while having looked at nothing: the measured shape is `findings: []`, `looked_at: []`, ~60 output tokens, `num_turns` 1, exit 0, no `structuredOutputError`. Every layer of the envelope reads as a healthy worker that searched and found nothing - which is exactly the misreading the structured-output discipline exists to prevent.
+
+Nine of the ten were that shape: six research scouts in one wave, three seats across two seats-skill waves. The tenth (a backward-reasoning seat) produced interpretive findings, so the suppression is not perfectly deterministic - gate on the signature, not the version. The mechanism was proven with a canary: given a schema with a free-text field and a task requiring search, the worker wrote "I need to search first" INTO the schema field and stopped. It knew, and the flag answered anyway.
+
+The workaround, measured the same day at nine-of-nine with real multi-turn tool use (6-10 turns each): embed the schema in the prompt -
+
+```
+OUTPUT CONTRACT: the LAST thing in your reply must be exactly one JSON
+object, no code fence, no prose after it, matching this JSON Schema:
+<schema JSON>
+```
+
+- and pass `--output-format json` instead of `--json-schema`. The answer then lands in the envelope's `text` field: take the LAST balanced JSON object (§4.3b). Two costs, both accepted: the CLI no longer validates the shape (validate at the call site against the same schema), and `structuredOutputError` never fires (its cancelled-run protection must be replaced by checking that the work actually happened - §4.2). For tooled workers, `num_turns > 1` is a signature of the `--json-schema` suppression, not of the contract route: on 1.0.5 a worker that actually called X search can still report `num_turns: 1` (§4.3e). The seats launcher `grok.py` still refuses a single-turn reply from a tooled seat as a hole on that signature — that gate is now a known false positive for X/web workers that did not pass `--json-schema`. Confirm the flag was on the command line before calling the payload empty.
+
+`--json-schema` remains correct for a dispatch that needs no tools (classification, extraction from the prompt itself, the image recipe in §5): first-turn structured output is then the desired behaviour, and the CLI-side parse and `structuredOutputError` gate are worth keeping. Re-derive after any CLI upgrade: if a later build sequences tools before the constrained reply, the flag route is better than the contract route, because the CLI then owns the parse.
 
 ---
 
@@ -536,7 +571,7 @@ Dispatch
 | `--prompt-file <PATH>`, `--prompt-json <JSON>` | Same, from a file / as content blocks | help only |
 | `-m, --model <MODEL>` | Pin the model | measured - always pass `grok-4.6`; the default follows the vendor and moved once already |
 | `--reasoning-effort <EFFORT>` *(alias `--effort`)* | `low` \| `medium` \| `high` \| `xhigh` (4.6) | measured - the menu is per model and validated locally. 4.6 takes `xhigh`, 4.5 does not, neither takes `max`. A bad level exits 1 and prints the allowed set for that model |
-| `--json-schema <SCHEMA>` | Force structured output | measured - answer lands in `structuredOutput` |
+| `--json-schema <SCHEMA>` | Force structured output | measured - answer lands in `structuredOutput`. On 1.0.5 it also forces the reply onto the first turn, suppressing tool use - never combine with a task that needs tools (4.6) |
 | `--output-format <FMT>` | `plain` \| `json` \| `streaming-json` \| `streaming-messages-json` | help only. Note `--json-schema` alone already returns the JSON envelope; bare runs print plain text |
 | `--max-turns <N>` | Turn ceiling | measured - `limit=1` is a third of all turn-limit cancels (§4.5) |
 | `--cwd <CWD>` | Working directory | measured - also determines the session path (§5 image recipe) |
@@ -564,7 +599,7 @@ Session
 
 | Flag | Does | Status |
 |---|---|---|
-| `-r, --resume [<ID_OR_TITLE>]`, `-c, --continue` | Resume by id/title, or the most recent | help only |
+| `-r, --resume [<ID_OR_TITLE>]`, `-c, --continue` | Resume by id/title, or the most recent | measured 1.0.13 (2026-09-02, §5.6): `-p --resume <sid>` keeps the `sessionId`, recalls the earlier turns, returns `structuredOutput`. The prompt cache is cold across the gap (`cache_read_input_tokens` 0 on every resumed run measured) |
 | `--fork-session`, `-s, --session-id <UUID>` | Fork; name a new session's UUID | help only - `-s` is for new sessions, not resuming |
 | `-w, --worktree [<WT>]`, `--worktree-ref <REF>` | Run in a git worktree | help only |
 | `--restore-code` | Restore code state | help only |
@@ -660,6 +695,8 @@ The last row is the one to carry. With all five claude cells off, measured side 
 
 Turn cells off per dispatch with `GROK_<VENDOR>_<CELL>_ENABLED=false`, where VENDOR is `CLAUDE` or `CURSOR` and CELL is `SKILLS`, `RULES`, `AGENTS`, `MCPS` or `HOOKS`. Resolution is env, then `config.toml`, then the default of on, and `grok inspect` prints each cell's source as `(default)` or `(env)`, so the switch is verifiable without a run. Prefer the env twin to the config file: the twin scopes to one subprocess, the file changes every grok the owner runs. Codex's cells are reserved and inert, and `sessions` is staged with no consumer. The CLI's docs name only two of the ten twins, in `08-skills.md` and `07-mcp-servers.md`, and point at an environment-variable reference that does not list any of them; all five claude cells were measured to work.
 
+The twins do not strip grok-native user skills. Measured 2026-08-25 from `/tmp/desk-cool-sweep` with all ten `GROK_CLAUDE_*` / `GROK_CURSOR_*` cells off: claude-sourced skills print `[disabled]`, and `grill` plus `task-list` still load as `user` from `~/.agents/skills/` with no disabled tag. Bundled grok skills (`design`, `implement`, `review`, …) load too. A tool-free `--json-schema` worker dispatched from a grok session that has `grill` on the user surface will try to load grill instead of answering (the first `question.py` call of 2026-08-25 returned that sentence as `structuredOutput.question`). Isolation is a temp HOME that keeps `~/.grok` and does not create `.agents` (d-ah-20260825-002), not the compat twins.
+
 Three separate reasons this matters, and they want different answers:
 
 - What is sent. The instruction file goes to xAI ahead of every prompt, from any directory, whether or not the task has anything to do with it. `leak-check` does not reach this: it guards what leaves in a commit, not what leaves in a prompt.
@@ -700,7 +737,7 @@ A standing note on side-effect tools. The probe worker was told to list first, c
 
 `grok --help` prints its options, and above them 21 subcommands. This document was written from the options alone, which is how §5.2b's entire input channel went unrecorded: `--help` does not show what goes into a run, and `inspect` does. The ones that change something here:
 
-- `grok inspect` - everything that resolved for this directory, at no model call. Run it before wiring a dispatch (§5.2b).
+- `grok inspect` - everything that resolved for this directory, at no model call. Run it before wiring a dispatch (§5.2b). It has no `--cwd` flag on 1.0.5 (`error: unexpected argument '--cwd' found`); `cd` into the dispatch directory first. `--json`, `--debug`, `--debug-file`, `--leader-socket` are the options `--help` names.
 - `grok agent {stdio|headless|serve|leader}` - a second headless entry point, over JSON-RPC. It does not share `-p`'s flags at all; §5.5 is what it does share and what it does not.
 - `grok trace <SESSION_ID>` - uploads the session's trace to xAI by default. `--local` is the opt-out, not the opt-in. Read a session before tracing it, and pass `--local` unless upload is the intent.
 - `grok models` - the model list from the dispatch site, and the cheapest way to catch a default that moved. It now prints two: `grok-4.6 (default)` and `grok-4.5`. An earlier edition of this line recorded 4.5 as the only model available, which is how a one-line subcommand became the first thing to falsify this document. The context window and the effort menu still come from `~/.grok/models_cache.json` (§7).
@@ -731,6 +768,17 @@ The `initialize` response is worth reading once for its own sake - it costs no m
 
 There is no `--json-schema` equivalent, so the structured-output discipline of §4.4 does not apply here; a client reads `session/update` notifications and the `stopReason` on the prompt reply instead.
 
+### 5.6 Resuming a session and making it compact itself
+
+Measured on 1.0.13, 2026-09-02, five probes plus one production reviewer round (seats `rounds.py`, TDF audit round 4). Before this the `--resume` row above said "help only" and the seats skill treated a brief digest as the only compaction a stateless seat could have. Both are withdrawn.
+
+- `grok -p '<prompt>' --resume <sid> -m grok-4.6 --effort high --output-format json` continues the session: the envelope carries the same `sessionId`, the model recalls the earlier turns (asked to name a value it was shown in the first run, it did), and `structuredOutput` comes back as on a first run. Seat wiring: `skills/seats/scripts/grok.py build_command(..., resume=<sid>)`; the dispatcher accepts `resume` and `env` per brief row.
+- Resume is a continuation path, never recovery. The record of a cancelled or timed-out run is not made whole by resuming it; re-dispatch that.
+- The prompt cache does not survive the gap between runs. Every resumed run measured had `cache_read_input_tokens` 0 on its first call; the saving is in what the seat does not re-read, not in cache hits. Keep the resumed brief to the diff and the dispositions, and the seat re-reads only what the diff touches.
+- `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=<n>` (environment, per dispatch) moves the auto-compact point from the 80% default. The unit is percent of the 500K window, so 35 = 175K, under the 200K cliff of §7.1. Compaction fires between tool turns inside a run, not at the start of a resumed run: a 2% threshold on a 15K-token resumed session with no further tool turns did not compact, while 1% on a running probe produced six checkpoints and thrashed (re-read loop, timed out). At 35 the three resumed seats of the production round each compacted once, one to two minutes in, then finished. Evidence per session: `~/.grok/sessions/<url-encoded cwd>/<sid>/compaction_checkpoints/` (one `segment_NNN.md` per compaction) and `compaction/<uuid>.json`; open them by the session id, never by glob over the sessions directory.
+- Other knobs exist and are unmeasured: `GROK_COMPACTION_MODE`, `GROK_COMPACTION_DETAIL`, `GROK_COMPACTION_VERBATIM_INPUT`, `GROK_COMPACTION_WALL_CLOCK_SECS`, `GROK_CONFIG_PATH`; the ACP surface has `session/resume` and `session/prompt`. Do not quote them as working until someone measures them.
+- Cost, two production rounds (opus refuter fresh, three grok seats resumed with 35): in the first resumed round the seats cost 0.42×, 0.43× and 0.16× their previous fresh round (the largest went from 375K to 113K input tokens); in the second, resumed again, $0.74 to $0.83 each at 42K to 54K input. Finding quality held: the three resumed seats independently converged on the same real defect in the first diff and returned zero on the second. Per-seat table in the seats SKILL.md "Rounds" section. The opus refuter, resumed from the ninth round with `claude -p --resume <sid>` (no compaction knob needed), went from $5.38 to $8.29 fresh to $1.09; that seat had been 60% or more of every round's cost while fresh.
+
 ---
 
 ## 6. Reading a failure
@@ -748,11 +796,11 @@ Ordered by how often each cause actually fires (§4.0). Run it before attributin
 2. Did it stop after one short turn? Check `--max-turns` at the dispatch site. A third of all turn-limit cancels were `limit=1`.
 3. No assistant or tool events at all? Inference aborted before the first token (§4.5). Nothing reached the model. Re-run; suspect concurrency if it was a fan-out.
 4. Exit code non-zero? Harness or CLI, not the model. Read stderr.
-5. `structuredOutputError` non-empty? The CLI's own statement that no constrained output was produced - §4.4. Not a model judgment.
+5. `structuredOutputError` non-empty? The CLI's own statement that no constrained output was produced - §4.4. Not a model judgment. The inverse trap: a CLEAN structured payload from a tooled worker with `num_turns` 1 is §4.6 **only if `--json-schema` was on the command line**. On the contract route (`--output-format json`, schema in the prompt) the same envelope is a false hole for X/web workers (§4.3e). Empty-but-valid from a worker that needed tools, with `--json-schema` present, is the suppression, not a negative result.
 6. Envelope unparseable, or the answer looks like a placeholder? §4.3b - take the last JSON object, not the first. Check for a CLI upgrade that moved the shape.
 7. `stopReason` unexpected? §4.1. Surface it verbatim and gate on `structuredOutputError` instead of comparing against a whitelist.
 8. Did the work "not happen" despite a clean exit? §4.2(a) - look for a `--permission-mode` flag at the dispatch site, including inside `worker.py`.
-9. Did the agent not use a tool it should have - or use one it should not? §4.3. Count its tools: your tokens plus two means bound, 22 means voided.
+9. Did the agent not use a tool it should have - or use one it should not? §4.3. Count its tools: your tokens plus two means bound for file/shell lists, plus four if web search/fetch is in the list, 22 means voided.
 10. Only after all nine: read the payload as grok's actual answer, and check it against §3.1 before calling it a model failure.
 
 A dead worker is a hole in the result, never an empty finding list. Record it as a hole.
@@ -769,7 +817,7 @@ From `~/.grok/models_cache.json` (origin `https://cli-chat-proxy.grok.com/v1/mod
 | Context window | 500,000 - but only the first 200,000 bills at list price (§7.1). Second route: the ACP `initialize` reply reports `totalContextTokens: 500000` (§5.5) |
 | Reasoning efforts | 4.6: `xhigh`, `high`, `medium`, `low`. 4.5: `high`, `medium`, `low`. No `max` on either. Second route: the CLI's own validator rejects a bad level with the per-model allowed set (§1) |
 | Knowledge cutoff | 2026-02-01 (single source, secondary) |
-| Auto-compact threshold | 80% of context |
+| Auto-compact threshold | 80% of context = 400K, i.e. past the 200K cliff. Per-dispatch override: `GROK_AUTO_COMPACT_THRESHOLD_PERCENT=<n>` in the environment (measured 1.0.13, §5.6). Interactive `/compact` exists; there is no CLI flag |
 | Backend search | supported |
 | Laziness detector | disabled, `max_nudges_per_session: 0` |
 | API backend | `responses`, bearer auth |
@@ -885,14 +933,14 @@ Opened by 4.6, in the order they will cost:
 6. §4.4 predates 1.0.0 and has not been re-measured on it.
 
 6a. Of `grok agent`'s four transports only `stdio` has been measured (§5.5). `serve` binds a WebSocket port with a token that can come from `GROK_AGENT_SECRET` or be auto-generated to stdout, and it has a `--remote` proxy mode; `headless` dials an outbound relay; `leader` shares one backend across clients and ignores `--plugin-dir`. Nothing about their exposure, authentication or lifetime has been probed here.
-7. Parallel grok fan-out contends on `auth.json.lock` (45s/10s timeouts, empty lock-holder metadata assumed alive), and 110 of 124 error-sessions - clustered on parallel batch jobs - died before the first token. Concurrency limits on this machine are not characterised; treat large fan-outs as unproven.
+7. Parallel grok fan-out contends on `auth.json.lock` (45s/10s timeouts, empty lock-holder metadata assumed alive), and 110 of 124 error-sessions - clustered on parallel batch jobs - died before the first token. Concurrency limits on this machine are not characterised; treat large fan-outs as unproven. One data point, 2026-08-25, grok 1.0.5: sixteen `grok -p` search workers, `PARALLEL=5`, 1.5 s stagger, `--max-turns 28`, 900 s wrap, finished in 1062 s with 0 lock deaths and 0 pre-token aborts. The first attempt of the same sixteen died in 23 s on `--deny NotebookEdit` (§4.3d), which is a wiring abort, not lock contention. n=1 at width 5 does not close the item.
 8. grok hooks fail open by documented policy (crashed, timed-out or missing hooks allow the tool call). Do not use them as a security boundary.
 9. On macOS, sandbox `restrict_network` is a no-op for child processes - enforced on Linux only.
-10. Video is blocked by tenancy, and it is worth finding out whether that still holds. The two `image_to_video` calls on record (2026-07-26) died on `Zero Data Retention teams must provide output.upload_url` (§3.2). Nobody has retried since, and nobody has established whether the account is still ZDR-classed or whether a newer CLI passes an upload URL. `reference_to_video` has never been called at all. Until someone checks, "grok cannot do video" is a statement about this tenancy on that date, and must be written that way.
+10. RESOLVED 2026-08-24 (see §3.2): the video block no longer holds - `image_to_video` completed and the mp4 was verified on disk. The paragraph stands as history of why it went unprobed for a month. Original entry: video is blocked by tenancy, and it is worth finding out whether that still holds. The two `image_to_video` calls on record (2026-07-26) died on `Zero Data Retention teams must provide output.upload_url` (§3.2). Nobody has retried since, and nobody has established whether the account is still ZDR-classed or whether a newer CLI passes an upload URL. `reference_to_video` has never been called at all. Until someone checks, "grok cannot do video" is a statement about this tenancy on that date, and must be written that way.
 11. The xAI HTTP image API has never been called from here. `POST /v1/images/edits` with a reference image is vendor documentation only (§3.2). Do not cite it as a measured capability, and do not cite the CLI's two-argument `image_gen` as evidence the models lack reference input.
 12. Media volume: count by event timestamp, and name the log. `unified.jsonl` only spans 2026-08-09T18:03 → 2026-08-10T05:32, so its 82 is a slice, not a total; the session `events.jsonl` corpus gives 294 `image_gen` all-time. An earlier figure of "243 in the 08-09..10 window" was an artefact of filtering session files by mtime, which drags in the previous day's turns (§3.2). Any future history mining on this machine inherits that trap.
 13. Last-mile stops are still open (§3.1): seven of eight workers produced correct work and stopped before committing, but a codex smoke run failed at the same step, so it is not established as grok-specific. One candidate cause has now been ruled out - the system prompt's `<action_safety>` block does not suppress local commits, tested both bare and with explicit authorization (§5.2a). Next candidate: whether the stall was actually at `push`, which that block does name. 13a. The CLI's own docs cover 8 of its 32 tools. `01-getting-started.md` lists the file, shell, web and todo tools and omits the `x_*` family, all four media tools, the `scheduler_*` family, `monitor`, `workflow`, `use_tool` and `search_tool` entirely - and lists `memory_search`, which did not appear in any measured tool set. §§5.2–5.3 exist because of this. Anything a future build adds will be undocumented the same way; the discovery method is to call the tool and read the validation error.
-14. `--no-subagents` is a no-op (§4.3c) and `--disallowed-tools spawn_subagent` is another. A third joined them on 2026-08-14: `--deny Agent` is accepted on exit 0 and does nothing, because bare rule prefixes are never validated and the grammar has no subagent prefix (§4.3d, §9.1). Three shipped spellings that read as controls, and the fourth - `--disallowed-tools Agent` - is the only one that works. Worth reporting upstream; until then, anything on this machine claiming depth 0 through any of the three is not depth-limited, and any past run that relied on them should be re-read as depth-1. This is a general shape rather than three accidents: `--tools` fails open on a bad token, `--deny` fails open on a bare one, and neither says so. Assume a permission flag is inert until a control says otherwise.
+14. `--no-subagents` is a no-op (§4.3c) and `--disallowed-tools spawn_subagent` is another. A third joined them on 2026-08-14: `--deny Agent` is accepted on exit 0 and does nothing, because bare rule prefixes are never validated and the grammar has no subagent prefix (§4.3d, §9.1). Three shipped spellings that read as controls, and the fourth - `--disallowed-tools Agent` - is the only one that works. Worth reporting upstream; until then, anything on this machine claiming depth 0 through any of the three is not depth-limited, and any past run that relied on them should be re-read as depth-1. This is a general shape rather than three accidents: `--tools` fails open on a bad token, `--deny` fails open on a bare misspelling, and neither says so. The 1.0.5 exception is the other direction: `--deny NotebookEdit` now fails *closed* with `unsupported tool prefix` and aborts the dispatch (§4.3d). Assume a permission flag is inert until a control says otherwise, and assume a prefix table is stale until the oracle is re-run on the running CLI.
 15. Measured 2026-08-10: the meter reads 39% of the weekly pool, resetting Aug 15 15:50. The account is SuperGrok Heavy ($300/mo) on an OAuth session, so `total_cost_usd` is notional against a pool (§7.1). One day's local aggregate: 353 sessions, 428 turns, 2,019 model calls, 109.5M input (87.6% cache reads), 2.0M output, ~9.2h of API time, ~$70 by the CLI's own costUsdTicks against ~$87 from the published rate card - the rate card runs ~24% high here, and the CLI figure is the primary one. Heaviest directories: agent-harness-seats-v2 $21.29, veins $11.15. The meter is TUI-only (`/usage`, alias `/cost`); a headless `grok -p "/usage"` is read as plain text and burns turns.
 
     Still unknown: how a pool percentage maps to tokens on this tier, and what the server-side tools (§4.3e) add beyond the token figures. Subscriber reports on X (2026-05..08, anecdote, not measurement) describe one weekly pool shared across chat, Build, Imagine and Voice, with burn rate as by far the loudest complaint - one user measured 246,975,735 tokens as 100% of a $30 weekly pool, and several report draining it in hours. Two first-person accounts on the same day, same tier, both using Grok Build differ by roughly 100×: one could not make the plan last two days, the other hammered it all day and read 1%. On Heavy specifically, one subscriber reported a single day of coding emptying 100% of the weekly pool, and another logged 41% → 81% in 3h17m (Build 60 / Chat 18 / Imagine 3). Read all of it as evidence that burn is unpredictable, not as a rate - and note that the tier buys no protection from silent quota changes: several users report being cut days after upgrading.
