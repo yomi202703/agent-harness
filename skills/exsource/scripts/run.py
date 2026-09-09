@@ -1330,34 +1330,62 @@ def cmd_wave(args: argparse.Namespace) -> int:
         partner_id = row.get("chase")
         if not isinstance(partner_id, str) or not partner_id:
             continue
+        if effective_bind(row) == "local":
+            continue
         rec = rec_by_id.get(sid)
         if not (isinstance(rec, dict) and rec.get("ok") is True):
             continue
+        pointer_only = bool(row.get("pointer-only"))
+        shared = partner_id == "web-chase"
+        file_stem = f"{partner_id}.{sid}" if shared else partner_id
         pointers: list[dict[str, Any]] = []
-        for doc in payload_docs(rec):
-            if not doc.get("needs-chase"):
+        normalized: list[tuple[str, dict[str, Any]]] = []
+        for cand_sid, doc in candidates:
+            if cand_sid != sid:
+                normalized.append((cand_sid, doc))
                 continue
-            dest = doc.get("terminal-url") or doc.get("url")
-            if not dest:
+            item = dict(doc)
+            if pointer_only:
+                item["needs-chase"] = True
+            if not item.get("needs-chase"):
+                normalized.append((sid, item))
+                continue
+            url = item.get("url")
+            term = item.get("terminal-url")
+            url_key = (
+                canon.key(url) if isinstance(url, str) and url.strip() else ""
+            )
+            dest = term if isinstance(term, str) and term.strip() else None
+            dest_key = canon.key(dest) if dest else ""
+            if not dest_key or dest_key == url_key:
+                item["needs-chase"] = True
+                item["terminal-url"] = None
+                item["grade"] = cap_unchased_grade(item.get("grade"))
+                if pointer_only:
+                    item["pointer-only"] = True
+                normalized.append((sid, item))
+                skips.append(skip_entry(wave_n, sid, f"no-terminal: {url}"))
                 continue
             pointers.append(
                 {
                     "url": dest,
-                    "from-post": doc.get("url"),
-                    "why": doc.get("why") or "needs-chase",
+                    "from-post": url,
+                    "why": item.get("why") or "needs-chase",
                 }
             )
-        ppath = disp_dir / f"{partner_id}.pointers.json"
+            normalized.append((sid, item))
+        candidates = normalized
+        ppath = disp_dir / f"{file_stem}.pointers.json"
         write_json(ppath, pointers)
         if not pointers:
             continue
-        brief = disp_dir / f"{partner_id}.brief.md"
+        brief = disp_dir / f"{file_stem}.brief.md"
         render_brief(partner_id, qtext, focus, None, ppath, brief, since=since)
         chase_rec = run_dispatch(
             partner_id,
             brief,
-            disp_dir / f"{partner_id}.json",
-            disp_dir / "scratch" / partner_id,
+            disp_dir / f"{file_stem}.json",
+            disp_dir / "scratch" / file_stem,
             shelf,
             classes_csv,
             genre_csv,
@@ -1375,13 +1403,15 @@ def cmd_wave(args: argparse.Namespace) -> int:
                         by_key[ck] = d
         chase_ok = chase_rec.get("ok") is True
         if not chase_ok:
+            hole_text = chase_rec.get("hole") or "chase returned no docs"
+            reason = f"hole: {hole_text}"
+            if shared:
+                reason = f"{reason} (for {sid})"
             skips.append(
                 {
                     "wave": wave_n,
                     "class": partner_id,
-                    "reason": (
-                        f"hole: {chase_rec.get('hole') or 'chase returned no docs'}"
-                    ),
+                    "reason": reason,
                     "exit": chase_rec.get("exit"),
                     "seconds": chase_rec.get("seconds"),
                     "hole": chase_rec.get("hole"),
@@ -1392,15 +1422,24 @@ def cmd_wave(args: argparse.Namespace) -> int:
             if cand_sid != sid or not doc.get("needs-chase"):
                 replaced.append((cand_sid, doc))
                 continue
-            dest = doc.get("terminal-url") or doc.get("url")
+            dest = doc.get("terminal-url")
             dest_key = (
                 canon.key(dest) if isinstance(dest, str) and dest.strip() else ""
             )
-            chase_doc = by_key.get(dest_key) if dest_key else None
+            url = doc.get("url")
+            url_key = (
+                canon.key(url) if isinstance(url, str) and url.strip() else ""
+            )
+            if not dest_key or dest_key == url_key:
+                replaced.append((cand_sid, doc))
+                continue
+            chase_doc = by_key.get(dest_key)
             if chase_doc is None:
                 kept = dict(doc)
                 kept["needs-chase"] = True
                 kept["grade"] = cap_unchased_grade(kept.get("grade"))
+                if pointer_only:
+                    kept["pointer-only"] = True
                 replaced.append((sid, kept))
                 if chase_ok:
                     skips.append(skip_entry(wave_n, sid, f"chase-miss: {dest}"))
@@ -1506,6 +1545,8 @@ def cmd_wave(args: argparse.Namespace) -> int:
             keyed[-1]["origin-key"] = doc.get("origin-key")
         if doc.get("origin-class"):
             keyed[-1]["origin-class"] = doc.get("origin-class")
+        if doc.get("pointer-only"):
+            keyed[-1]["pointer-only"] = True
     new_docs = [
         d
         for d in keyed

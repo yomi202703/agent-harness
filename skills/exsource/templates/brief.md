@@ -46,6 +46,10 @@ Owner question:
 
 {{pointers}}
 
+## Primary source
+
+A document that reports, reviews, summarises or demonstrates someone else's artefact (a repository, model, dataset, paper, official documentation page, product page, talk slides) is a pointer: set `terminal-url` to that artefact's URL and `needs-chase` to true. A document that is itself the artefact sets `terminal-url` to null and `needs-chase` to false. Never write the document's own URL into `terminal-url`. A video is always a pointer: name the artefact it presents; if you cannot find one, set `terminal-url` to null and `needs-chase` to true.
+
 ## Withhold
 
 {{withhold}}

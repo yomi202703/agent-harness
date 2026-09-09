@@ -691,7 +691,21 @@ def dispatch(args: argparse.Namespace) -> int:
 
     try:
         if fake:
-            fake_path = Path(fake_dir) / f"{source_id}.json"
+            fake_root = Path(fake_dir)
+            fallback = fake_root / f"{source_id}.json"
+            out_name = Path(args.out).name
+            preferred = fake_root / out_name
+            # Per-source shared chase writes --out web-chase.<source-id>.json;
+            # prefer that file when present, else <source>.json.
+            if (
+                out_name
+                and out_name not in {"null", "/dev/null"}
+                and preferred != fallback
+                and preferred.is_file()
+            ):
+                fake_path = preferred
+            else:
+                fake_path = fallback
             argv = ["fake", str(fake_path)]
             if not fake_path.is_file():
                 hole = f"fake envelope missing {source_id}"

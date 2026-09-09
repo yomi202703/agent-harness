@@ -183,6 +183,24 @@ class ShowDispatchTests(unittest.TestCase):
             out,
         )
 
+    def test_web_chase_tools_are_web(self) -> None:
+        code, out, err = _run(
+            [
+                "--source",
+                "web-chase",
+                "--brief",
+                "/dev/null",
+                "--out",
+                "/dev/null",
+            ],
+            env={"EXSOURCE_SHOW_DISPATCH": "1"},
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn(
+            "--tools web_search,web_fetch,read_file,grep,list_dir",
+            out,
+        )
+
 
 class ArgvInspectTests(unittest.TestCase):
     def test_stub_exit_3(self) -> None:
@@ -321,6 +339,66 @@ class FakeEnvelopeTests(unittest.TestCase):
             self.assertEqual(code, 0, err)
             data = json.loads(out.read_text(encoding="utf-8"))
             self.assertEqual(data["payload"]["docs"][0]["api"], "https://example.org/api")
+
+    def test_fake_envelope_prefers_out_basename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            envdir = Path(tmp) / "env"
+            envdir.mkdir()
+            fallback = _envelope(_payload(source="web-chase", docs=[_doc(title="fallback")]))
+            preferred = _envelope(
+                _payload(source="web-chase", docs=[_doc(title="per-source")])
+            )
+            (envdir / "web-chase.json").write_text(
+                json.dumps(fallback, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+            (envdir / "web-chase.hf.json").write_text(
+                json.dumps(preferred, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+            out = Path(tmp) / "web-chase.hf.json"
+            code, _stdout, err = _run(
+                [
+                    "--source",
+                    "web-chase",
+                    "--brief",
+                    "/dev/null",
+                    "--out",
+                    str(out),
+                    "--cwd",
+                    str(Path(tmp) / "scratch"),
+                ],
+                env={"EXSOURCE_FAKE_ENVELOPE": str(envdir)},
+            )
+            self.assertEqual(code, 0, err)
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(data["payload"]["docs"][0]["title"], "per-source")
+            self.assertTrue(data["argv"][1].endswith("web-chase.hf.json"))
+
+    def test_fake_envelope_falls_back_to_source_id(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            envdir = Path(tmp) / "env"
+            envdir.mkdir()
+            fallback = _envelope(_payload(source="web-chase", docs=[_doc(title="fallback")]))
+            (envdir / "web-chase.json").write_text(
+                json.dumps(fallback, ensure_ascii=False) + "\n", encoding="utf-8"
+            )
+            out = Path(tmp) / "web-chase.hf.json"
+            code, _stdout, err = _run(
+                [
+                    "--source",
+                    "web-chase",
+                    "--brief",
+                    "/dev/null",
+                    "--out",
+                    str(out),
+                    "--cwd",
+                    str(Path(tmp) / "scratch"),
+                ],
+                env={"EXSOURCE_FAKE_ENVELOPE": str(envdir)},
+            )
+            self.assertEqual(code, 0, err)
+            data = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(data["payload"]["docs"][0]["title"], "fallback")
+            self.assertTrue(data["argv"][1].endswith("web-chase.json"))
 
     def test_missing_fake_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

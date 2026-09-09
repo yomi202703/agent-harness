@@ -1868,6 +1868,242 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         self.assertNotIn("origin-class", doc)
         self.assertEqual(doc["url"], "https://arxiv.org/abs/2301.12345")
 
+    def test_web_chase_hf_pointer_keeps_origin_class(self) -> None:
+        run_id, rd = self._new_run("webchasehf")
+        self._skip_to_wave1(rd, ["hf"])
+        dest = "https://github.com/ex/hf-repo"
+        pointer = "https://huggingface.co/ex/model"
+        _write_env(
+            self.envdir,
+            "hf",
+            [
+                _payload_doc(
+                    url=pointer,
+                    **{
+                        "class": "hf",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "hf pointer",
+                        "grade": "C",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "web-chase.hf",
+            [
+                _payload_doc(
+                    url=dest,
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "chased repo",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        chase_out = rd / "waves" / "01" / "dispatch" / "web-chase.hf.json"
+        self.assertTrue(chase_out.is_file(), "shared chase was not dispatched per source")
+        self.assertFalse((rd / "waves" / "01" / "dispatch" / "web-chase.json").is_file())
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = [d for d in new["docs"] if d.get("source") == "hf"]
+        self.assertEqual(len(docs), 1, new)
+        doc = docs[0]
+        self.assertEqual(doc["class"], "code-github")
+        self.assertEqual(doc["origin-class"], "hf")
+        self.assertEqual(doc["origin-key"], run.canon.key(pointer))
+        self.assertEqual(doc["grade"], "B")
+        self.assertNotIn("pointer-only", doc)
+
+    def test_web_chase_two_sources_get_separate_records(self) -> None:
+        run_id, rd = self._new_run("webchasetwo")
+        self._skip_to_wave1(rd, ["hf", "literature"])
+        _write_env(
+            self.envdir,
+            "hf",
+            [
+                _payload_doc(
+                    url="https://huggingface.co/ex/a",
+                    **{
+                        "class": "hf",
+                        "needs-chase": True,
+                        "terminal-url": "https://github.com/ex/a",
+                        "title": "hf pointer",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "literature",
+            [
+                _payload_doc(
+                    url="https://arxiv.org/abs/2301.1",
+                    **{
+                        "class": "literature",
+                        "needs-chase": True,
+                        "terminal-url": "https://github.com/ex/b",
+                        "title": "paper pointer",
+                    },
+                )
+            ],
+        )
+        _write_env(self.envdir, "web-chase.hf", [])
+        _write_env(self.envdir, "web-chase.literature", [])
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        self.assertTrue((disp / "web-chase.hf.json").is_file())
+        self.assertTrue((disp / "web-chase.literature.json").is_file())
+        self.assertFalse((disp / "web-chase.json").is_file())
+
+    def test_same_terminal_url_is_not_chased(self) -> None:
+        run_id, rd = self._new_run("noterm")
+        self._skip_to_wave1(rd, ["hf"])
+        url = "https://huggingface.co/ex/self"
+        _write_env(
+            self.envdir,
+            "hf",
+            [
+                _payload_doc(
+                    url=url,
+                    **{
+                        "class": "hf",
+                        "needs-chase": True,
+                        "terminal-url": url,
+                        "title": "self pointer",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        _write_env(self.envdir, "web-chase.hf", [])
+        _write_env(self.envdir, "web-chase", [])
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        self.assertFalse((disp / "web-chase.hf.json").is_file())
+        self.assertFalse((disp / "web-chase.json").is_file())
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc["grade"], "C")
+        self.assertTrue(doc.get("needs-chase"))
+        self.assertIsNone(doc.get("terminal-url"))
+        skips = json.loads((rd / "skips.json").read_text(encoding="utf-8"))
+        reasons = [s.get("reason") for s in skips if s.get("wave") == 1]
+        self.assertTrue(
+            any(isinstance(r, str) and r.startswith(f"no-terminal: {url}") for r in reasons),
+            reasons,
+        )
+
+    def test_pointer_only_video_without_terminal_stays_c(self) -> None:
+        run_id, rd = self._new_run("ytptr")
+        self._skip_to_wave1(rd, ["video-youtube"])
+        url = "https://www.youtube.com/watch?v=abc123"
+        _write_env(
+            self.envdir,
+            "video-youtube",
+            [
+                _payload_doc(
+                    url=url,
+                    **{
+                        "class": "video-youtube",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "a video",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        self.assertFalse((disp / "web-chase.video-youtube.json").is_file())
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(new["docs"]), 1, new)
+        doc = new["docs"][0]
+        self.assertEqual(doc["grade"], "C")
+        self.assertTrue(doc.get("needs-chase"))
+        self.assertTrue(doc.get("pointer-only"))
+        skips = json.loads((rd / "skips.json").read_text(encoding="utf-8"))
+        reasons = [s.get("reason") for s in skips if s.get("wave") == 1]
+        self.assertTrue(
+            any(isinstance(r, str) and r.startswith("no-terminal:") for r in reasons),
+            reasons,
+        )
+
+    def test_pointer_only_video_replaced_by_chased_artefact(self) -> None:
+        run_id, rd = self._new_run("ytchase")
+        self._skip_to_wave1(rd, ["video-youtube"])
+        dest = "https://github.com/ex/from-video"
+        pointer = "https://www.youtube.com/watch?v=xyz789"
+        _write_env(
+            self.envdir,
+            "video-youtube",
+            [
+                _payload_doc(
+                    url=pointer,
+                    **{
+                        "class": "video-youtube",
+                        "needs-chase": False,
+                        "terminal-url": dest,
+                        "title": "a video pointer",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "web-chase.video-youtube",
+            [
+                _payload_doc(
+                    url=dest,
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "repo from video",
+                        "grade": "A",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        chase_out = rd / "waves" / "01" / "dispatch" / "web-chase.video-youtube.json"
+        self.assertTrue(chase_out.is_file())
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = [d for d in new["docs"] if d.get("source") == "video-youtube"]
+        self.assertEqual(len(docs), 1, new)
+        doc = docs[0]
+        self.assertEqual(doc["class"], "code-github")
+        self.assertEqual(doc["grade"], "A")
+        self.assertEqual(doc["origin-class"], "video-youtube")
+        self.assertNotIn("pointer-only", doc)
+
 
 class StudyGuideTests(unittest.TestCase):
     """F17: rank writes study.<lang>.md; qa records [Qn]."""

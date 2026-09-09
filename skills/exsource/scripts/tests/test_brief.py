@@ -85,6 +85,25 @@ class RenderTests(unittest.TestCase):
         self.assertIn("STUB", err)
         self.assertFalse((self.dir / "x.md").exists())
 
+    def test_primary_source_section_before_withhold(self) -> None:
+        out = self.dir / "literature.md"
+        code, _stdout, err = _run(
+            [
+                "render",
+                "--source",
+                "literature",
+                "--question",
+                "q",
+                "--out",
+                str(out),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("## Primary source", text)
+        self.assertLess(text.find("## Primary source"), text.find("## Withhold"))
+        self.assertIn("Never write the document's own URL into `terminal-url`.", text)
+
     def test_partner_requires_pointers(self) -> None:
         code, _stdout, err = _run(
             [
@@ -99,6 +118,56 @@ class RenderTests(unittest.TestCase):
         )
         self.assertEqual(code, 2)
         self.assertIn("POINTERS-REQUIRED", err)
+
+    def test_web_chase_requires_pointers(self) -> None:
+        code, _stdout, err = _run(
+            [
+                "render",
+                "--source",
+                "web-chase",
+                "--question",
+                "q",
+                "--out",
+                str(self.dir / "x.md"),
+            ]
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("POINTERS-REQUIRED", err)
+
+    def test_web_chase_renders_with_pointers(self) -> None:
+        pointers = self.dir / "pointers.json"
+        pointers.write_text(
+            json.dumps(
+                [
+                    {
+                        "url": "https://github.com/ex/repo",
+                        "from-post": "https://huggingface.co/ex/model",
+                        "why": "named repo",
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        out = self.dir / "chase.md"
+        code, _stdout, err = _run(
+            [
+                "render",
+                "--source",
+                "web-chase",
+                "--question",
+                "q",
+                "--pointers",
+                str(pointers),
+                "--out",
+                str(out),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("https://github.com/ex/repo", text)
+        self.assertIn("do not re-run the originating search", text)
+        self.assertIn("## Primary source", text)
+        self.assertLess(text.find("## Primary source"), text.find("## Withhold"))
 
     def test_partner_renders_pointers_and_fixed_template(self) -> None:
         pointers = self.dir / "pointers.json"
