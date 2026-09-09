@@ -47,7 +47,7 @@
     "ceiling": "C",
     "raise": "fetch-raises-to-B",
     "wayback": "first",
-    "chase-partner": false,
+    "chase-partner": true,
     "chase": "community-reddit-chase",
     "do-not-invent": "Do not start at live www 403",
     "failure-modes": [
@@ -206,7 +206,7 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
     "chase": "video-bilibili-chase",
     "do-not-invent": "Do not curl bare (no Referer → 412); keywords answered with code -412 (banned, either language) go to rejected, never Wayback",
     "failure-modes": [

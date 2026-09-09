@@ -166,6 +166,15 @@ class WaybackAndProjectKeyTests(unittest.TestCase):
             "example.com/foo",
         )
 
+    def test_r1_wayback_in_query_does_not_unwrap(self) -> None:
+        url = (
+            "https://example.com/cite?u=https://web.archive.org/web/"
+            "20240101120000/https://github.com/x/y"
+        )
+        key = canon.key(url)
+        self.assertTrue(key.startswith("example.com"), key)
+        self.assertNotEqual(key, "gh:x/y")
+
 
 if __name__ == "__main__":
     unittest.main()

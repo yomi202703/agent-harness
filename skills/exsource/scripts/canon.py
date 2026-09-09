@@ -12,7 +12,7 @@ YT_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 BV_ID = re.compile(r"^BV[0-9A-Za-z]+$")
 STATUS_ID = re.compile(r"^\d+$")
 WAYBACK_PREFIX = re.compile(
-    r"(?:https?://)?(?:www\.)?web\.archive\.org/web/\d+(?:id_|im_)?/",
+    r"^(?:https?://)?(?:www\.)?web\.archive\.org/web/\d+(?:id_|im_)?/",
     re.I,
 )
 KEY_PREFIX = re.compile(r"^(gh|hf|arxiv|yt|bili|x|shelf):", re.I)
@@ -163,7 +163,7 @@ def _unwrap_wayback(url: str) -> str:
     """
     raw = (url or "").strip()
     for _ in range(8):
-        m = WAYBACK_PREFIX.search(raw)
+        m = WAYBACK_PREFIX.match(raw)
         if not m:
             return raw
         orig = raw[m.end() :]

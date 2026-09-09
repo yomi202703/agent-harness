@@ -6,7 +6,7 @@ chinese-wechat-mp active web false
 chinese-xiaohongshu stub null false
 chinese-zhihu active web false
 code-github active shell false
-community-reddit active web false
+community-reddit active web true
 community-reddit-chase partner web false
 community-x active x true
 community-x-chase partner web false
@@ -15,7 +15,7 @@ hf active shell false
 itch-io active web false
 literature active web false
 shelf active local false
-video-bilibili active shell false
+video-bilibili active shell true
 video-bilibili-chase partner web false
 video-youtube active shell false
 web-general active web false

@@ -868,6 +868,40 @@ class ClassAndWordOnlyAndStopTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("NO-WORD-ONLY", err)
 
+    def test_r12_drop_word_only_not_live_without_ranking(self) -> None:
+        run_id, rd = self._new_run("r12nl")
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {
+                "wave": 0,
+                "docs": [
+                    {
+                        "key": "fleet-word-01",
+                        "url": "shelf:fleet-word-01",
+                        "class": "shelf",
+                        "grade": "B",
+                        "seen-in-shelf-word-only": True,
+                    }
+                ],
+                "counts": {"returned": 1, "deduped": 1, "new": 1},
+            },
+        )
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--drop-word-only",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("NOT-LIVE", err)
+
     def test_f18_stop_by_planner_writes_and_gate_passes(self) -> None:
         run_id, rd = self._new_run("f18stop")
         code, _out, err = _run(
@@ -1113,6 +1147,214 @@ class ProjectDedupeAndChaseTests(unittest.TestCase):
         self.assertEqual(len(unmarked), 1, docs)
         self.assertEqual(marked[0]["same-project"], unmarked[0]["key"])
 
+    def _prepare_wave(self, rd: Path, wave: int, classes: list[str]) -> None:
+        prev = wave - 1
+        prev_new = rd / "waves" / f"{prev:02d}" / "new.json"
+        if not prev_new.is_file():
+            _write(
+                prev_new,
+                {
+                    "wave": prev,
+                    "docs": [],
+                    "counts": {"returned": 0, "deduped": 0, "new": 0},
+                },
+            )
+        _write(
+            rd / "waves" / f"{prev:02d}" / "next.json",
+            {
+                "wave": wave,
+                "classes": classes,
+                "focus": "",
+                "site": None,
+                "probe-sites": [],
+                "queries-hint": [],
+            },
+        )
+        qpath = Path(self.tmp.name) / f"q-{rd.name}-{wave:02d}.json"
+        _write(
+            qpath,
+            {
+                "wave": wave,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, _out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                rd.name,
+                "--wave",
+                f"{wave:02d}",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+
+    def test_r2_later_wave_file_stays_with_same_project(self) -> None:
+        run_id, rd = self._new_run("r2proj")
+        self._skip_to_wave1(rd, ["code-github"])
+        _write_env(
+            self.envdir,
+            "code-github",
+            [
+                _payload_doc(
+                    url="https://github.com/x/y",
+                    **{"class": "code-github", "title": "repo root", "grade": "B"},
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self._prepare_wave(rd, 2, ["code-github"])
+        _write_env(
+            self.envdir,
+            "code-github",
+            [
+                _payload_doc(
+                    url="https://github.com/x/y/blob/main/README.md",
+                    **{"class": "code-github", "title": "readme", "grade": "B"},
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "02" / "new.json").read_text(encoding="utf-8"))
+        docs = new["docs"]
+        self.assertEqual(len(docs), 1, docs)
+        self.assertEqual(docs[0]["key"], "gh:x/y/README.md")
+        self.assertEqual(docs[0]["same-project"], "gh:x/y")
+
+    def test_r2_url_dup_of_known_ignores_project_key(self) -> None:
+        doc = {
+            "key": "gh:x/y/README.md",
+            "url": "https://github.com/x/y/blob/main/README.md",
+            "terminal-url": None,
+        }
+        prior = {"gh:x/y"}
+        prior_fps = {"gh:x/y"}
+        self.assertFalse(
+            run.url_dup_of_known(doc, "gh:x/y/README.md", prior, prior_fps, {})
+        )
+
+    def test_r3_chase_merges_wayback_copy_by_key(self) -> None:
+        run_id, rd = self._new_run("r3wb")
+        self._skip_to_wave1(rd, ["community-reddit"])
+        dest = "https://github.com/ex/repo"
+        pointer = "https://www.reddit.com/r/x/comments/abc/t/"
+        wrapped = (
+            "https://web.archive.org/web/20240101120000/https://github.com/ex/repo"
+        )
+        _write_env(
+            self.envdir,
+            "community-reddit",
+            [
+                _payload_doc(
+                    url=pointer,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "reddit pointer",
+                        "grade": "C",
+                    },
+                )
+            ],
+        )
+        _write_env(
+            self.envdir,
+            "community-reddit-chase",
+            [
+                _payload_doc(
+                    url=wrapped,
+                    **{
+                        "class": "code-github",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "chased repo",
+                        "grade": "B",
+                    },
+                )
+            ],
+        )
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        docs = [d for d in new["docs"] if d.get("source") == "community-reddit"]
+        self.assertEqual(len(docs), 1, new)
+        doc = docs[0]
+        self.assertEqual(doc["class"], "code-github")
+        self.assertEqual(doc["origin-class"], "community-reddit")
+        self.assertEqual(doc["origin-key"], run.canon.key(pointer))
+        self.assertEqual(doc["key"], "gh:ex/repo")
+
+    def test_r4_only_pointers_are_chased(self) -> None:
+        run_id, rd = self._new_run("r4ptr")
+        self._skip_to_wave1(rd, ["community-reddit"])
+        dest = "https://github.com/ex/missing"
+        thread = "https://www.reddit.com/r/x/comments/thread/t/"
+        pointer = "https://www.reddit.com/r/x/comments/ptr/t/"
+        _write_env(
+            self.envdir,
+            "community-reddit",
+            [
+                _payload_doc(
+                    url=thread,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": False,
+                        "terminal-url": None,
+                        "title": "a thread",
+                        "grade": "B",
+                    },
+                ),
+                _payload_doc(
+                    url=pointer,
+                    **{
+                        "class": "community-reddit",
+                        "needs-chase": True,
+                        "terminal-url": dest,
+                        "title": "reddit pointer",
+                        "grade": "B",
+                    },
+                ),
+            ],
+        )
+        _write_env(self.envdir, "community-reddit-chase", [])
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        new = json.loads((rd / "waves" / "01" / "new.json").read_text(encoding="utf-8"))
+        by_url = {d["url"]: d for d in new["docs"]}
+        self.assertIn(thread, by_url)
+        self.assertIn(pointer, by_url)
+        kept = by_url[thread]
+        self.assertEqual(kept["grade"], "B")
+        self.assertNotIn("needs-chase", kept)
+        capped = by_url[pointer]
+        self.assertEqual(capped["grade"], "C")
+        self.assertTrue(capped.get("needs-chase"))
+
+    def test_r5_chase_loop_has_no_used_set(self) -> None:
+        text = Path(run.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("used = set()", text)
+
     def test_f19_reddit_chase_keeps_origin_and_adopt_writes_origin_key(self) -> None:
         run_id, rd = self._new_run("f19reddit")
         self._skip_to_wave1(rd, ["community-reddit"])
@@ -1266,65 +1508,79 @@ class StudyGuideTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         return out.strip(), self.shelf / "runs" / out.strip()
 
-    def _seed_study_wave(self, rd: Path) -> list[str]:
-        docs = [
-            {
-                "key": "gh:x/y",
-                "url": "https://github.com/x/y",
-                "title": "repo",
-                "class": "code-github",
-                "grade": "B",
-                "source": "code-github",
-                "rank": None,
-            },
-            {
-                "key": "gh:x/y/README.md",
-                "url": "https://github.com/x/y/blob/main/README.md",
-                "title": "readme",
-                "class": "code-github",
-                "grade": "B",
-                "source": "code-github",
-                "same-project": "gh:x/y",
-                "rank": None,
-            },
-            {
-                "key": "hf:a/b",
-                "url": "https://huggingface.co/a/b",
-                "title": "model",
-                "class": "hf",
-                "grade": "A",
-                "source": "hf",
-                "rank": None,
-            },
-            {
-                "key": "x:123",
-                "url": "https://x.com/u/status/123",
-                "title": "x post",
-                "class": "community-x",
-                "origin-class": "community-x",
-                "origin-key": "x:123",
-                "grade": "C",
-                "source": "community-x",
-                "rank": None,
-            },
-        ]
-        wp = rd / "waves" / "00"
+    def _seed_study_wave(
+        self, rd: Path, wave: int = 1, docs: list[dict[str, Any]] | None = None
+    ) -> list[str]:
+        if docs is None:
+            docs = [
+                {
+                    "key": "gh:x/y",
+                    "url": "https://github.com/x/y",
+                    "title": "repo",
+                    "class": "code-github",
+                    "grade": "B",
+                    "source": "code-github",
+                    "rank": None,
+                },
+                {
+                    "key": "gh:x/y/README.md",
+                    "url": "https://github.com/x/y/blob/main/README.md",
+                    "title": "readme",
+                    "class": "code-github",
+                    "grade": "B",
+                    "source": "code-github",
+                    "same-project": "gh:x/y",
+                    "rank": None,
+                },
+                {
+                    "key": "hf:a/b",
+                    "url": "https://huggingface.co/a/b",
+                    "title": "model",
+                    "class": "hf",
+                    "grade": "A",
+                    "source": "hf",
+                    "rank": None,
+                },
+                {
+                    "key": "x:123",
+                    "url": "https://x.com/u/status/123",
+                    "title": "x post",
+                    "class": "community-x",
+                    "origin-class": "community-x",
+                    "origin-key": "x:123",
+                    "grade": "C",
+                    "source": "community-x",
+                    "rank": None,
+                },
+            ]
+        wp = rd / "waves" / f"{wave:02d}"
         _write(
             wp / "new.json",
             {
-                "wave": 0,
+                "wave": wave,
                 "docs": docs,
-                "counts": {"returned": 4, "deduped": 4, "new": 4},
+                "counts": {
+                    "returned": len(docs),
+                    "deduped": len(docs),
+                    "new": len(docs),
+                },
             },
         )
-        for sid in ("code-github", "hf", "community-x"):
+        for sid in {str(d.get("source") or "") for d in docs if d.get("source")}:
             _write(
                 wp / "dispatch" / f"{sid}.json",
                 {"source": sid, "ok": True, "payload": {"docs": []}},
             )
         return [d["key"] for d in docs]
 
-    def _rank(self, run_id: str, rd: Path, keys: list[str], extra: list[str] | None = None) -> tuple[int, str, str]:
+    def _rank(
+        self,
+        run_id: str,
+        rd: Path,
+        keys: list[str],
+        extra: list[str] | None = None,
+        wave: int = 1,
+    ) -> tuple[int, str, str]:
         order = Path(self.tmp.name) / "order.json"
         _write(order, keys)
         argv = [
@@ -1334,7 +1590,7 @@ class StudyGuideTests(unittest.TestCase):
             "--run",
             run_id,
             "--wave",
-            "00",
+            f"{wave:02d}",
             "--order",
             str(order),
         ]
@@ -1347,10 +1603,10 @@ class StudyGuideTests(unittest.TestCase):
         keys = self._seed_study_wave(rd)
         code, _out, err = self._rank(run_id, rd, keys)
         self.assertEqual(code, 0, err)
-        study = rd / "waves" / "00" / "study.en.md"
+        study = rd / "waves" / "01" / "study.en.md"
         self.assertTrue(study.is_file(), study)
         text = study.read_text(encoding="utf-8")
-        self.assertIn("# 第 00 波 ── study guide(新規 4 件を project 単位で)", text)
+        self.assertIn("# 第 01 波 ── study guide(新規 4 件を project 単位で)", text)
         self.assertIn("何を調べたか: exsource dry run", text)
         self.assertIn("この波で聞いた source: code-github,community-x,hf", text)
         self.assertIn("判断基準(平文で): {{criteria}}", text)
@@ -1369,13 +1625,14 @@ class StudyGuideTests(unittest.TestCase):
         self.assertIn("Q2: {{q2}}", text)
         self.assertIn("Q3: {{q3}}", text)
         self.assertIn("Q4: {{q4}}", text)
+        self.assertIn("--question", text)
 
     def test_f17_rank_study_exists_leaves_file(self) -> None:
         run_id, rd = self._new_run("f17exists")
         keys = self._seed_study_wave(rd)
         code, _out, err = self._rank(run_id, rd, keys)
         self.assertEqual(code, 0, err)
-        study = rd / "waves" / "00" / "study.en.md"
+        study = rd / "waves" / "01" / "study.en.md"
         study.write_text(study.read_text(encoding="utf-8") + "\nPLANNER-FILL\n", encoding="utf-8")
         code, _out, err = self._rank(run_id, rd, keys)
         self.assertEqual(code, 0, err)
@@ -1388,7 +1645,7 @@ class StudyGuideTests(unittest.TestCase):
         keys = self._seed_study_wave(rd)
         code, _out, err = self._rank(run_id, rd, keys)
         self.assertEqual(code, 0, err)
-        study = rd / "waves" / "00" / "study.en.md"
+        study = rd / "waves" / "01" / "study.en.md"
         study.write_text(study.read_text(encoding="utf-8") + "\nPLANNER-FILL\n", encoding="utf-8")
         code, _out, err = self._rank(run_id, rd, keys, extra=["--restudy"])
         self.assertEqual(code, 0, err)
@@ -1402,9 +1659,87 @@ class StudyGuideTests(unittest.TestCase):
         run_id, rd = self._new_run("f17zero")
         wp = rd / "waves" / "00"
         _write(wp / "new.json", {"wave": 0, "docs": [], "counts": {"new": 0}})
-        code, _out, err = self._rank(run_id, rd, [])
+        code, _out, err = self._rank(run_id, rd, [], wave=0)
         self.assertEqual(code, 0, err)
         self.assertFalse((wp / "study.en.md").is_file())
+
+    def test_r7_chased_doc_in_project_not_sns(self) -> None:
+        run_id, rd = self._new_run("r7sns")
+        docs = [
+            {
+                "key": "gh:ex/repo",
+                "url": "https://github.com/ex/repo",
+                "title": "chased repo",
+                "class": "code-github",
+                "origin-class": "community-reddit",
+                "origin-key": "reddit.com/r/x/comments/abc/t",
+                "grade": "B",
+                "source": "community-reddit",
+                "rank": None,
+            }
+        ]
+        keys = self._seed_study_wave(rd, docs=docs)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        text = (rd / "waves" / "01" / "study.en.md").read_text(encoding="utf-8")
+        self.assertIn("## 節 1: gh:ex/repo", text)
+        self.assertIn(
+            "含まれる文書: gh:ex/repo (origin reddit.com/r/x/comments/abc/t)",
+            text,
+        )
+        sns_at = text.find("## SNS")
+        self.assertGreater(sns_at, 0, text)
+        self.assertNotIn("gh:ex/repo", text[sns_at:])
+        self.assertNotIn("community-reddit", text[sns_at:])
+
+    def test_r8_word_only_docs_omitted_from_study(self) -> None:
+        run_id, rd = self._new_run("r8word")
+        docs = [
+            {
+                "key": "gh:x/y",
+                "url": "https://github.com/x/y",
+                "title": "repo",
+                "class": "code-github",
+                "grade": "B",
+                "source": "code-github",
+                "rank": None,
+            },
+            {
+                "key": "example.com/word",
+                "url": "https://example.com/word",
+                "title": "word only",
+                "class": "shelf",
+                "grade": "B",
+                "source": "shelf",
+                "seen-in-shelf-word-only": True,
+                "rank": None,
+            },
+        ]
+        keys = self._seed_study_wave(rd, docs=docs)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        text = (rd / "waves" / "01" / "study.en.md").read_text(encoding="utf-8")
+        self.assertIn("# 第 01 波 ── study guide(新規 1 件を project 単位で)", text)
+        self.assertIn("## 節 1: gh:x/y", text)
+        self.assertNotIn("example.com/word", text)
+        self.assertNotIn("## 節 2:", text)
+
+    def test_r9_study_file_names_question_flag(self) -> None:
+        run_id, rd = self._new_run("r9qflag")
+        keys = self._seed_study_wave(rd)
+        code, _out, err = self._rank(run_id, rd, keys)
+        self.assertEqual(code, 0, err)
+        text = (rd / "waves" / "01" / "study.en.md").read_text(encoding="utf-8")
+        self.assertIn("--question", text)
+        self.assertIn("run.py qa --note --said --question Qn", text)
+
+    def test_r13_rank_wave_00_writes_no_study(self) -> None:
+        run_id, rd = self._new_run("r13w0")
+        keys = self._seed_study_wave(rd, wave=0)
+        code, _out, err = self._rank(run_id, rd, keys, wave=0)
+        self.assertEqual(code, 0, err)
+        self.assertFalse((rd / "waves" / "00" / "study.en.md").is_file())
+        self.assertNotIn("STUDY-EXISTS", err)
 
     def test_f17_qa_question_said_writes_tag(self) -> None:
         run_id, rd = self._new_run("f17q2")
