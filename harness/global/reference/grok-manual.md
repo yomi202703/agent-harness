@@ -2,7 +2,7 @@
 
 Read this before sizing a grok dispatch, before wiring one, and before reading a failed-looking run as a model failure. The common failure here is not grok returning bad work: it is a task sized to a prejudice, or a launch wired wrong and the wreckage read as incompetence.
 
-Most wiring rows were taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cbcebe) [stable]`) on mac-main. This machine is now on 1.0.5 (`5115b46bc909`). Rows dated 2026-08-24 (`--json-schema` suppresses tools, §4.6) and 2026-08-25 (deny-prefix vocabulary, `inspect` flags, the single-turn hole, d-ah-20260825-003) are 1.0.5 measurements and supersede the 1.0.0 line they sit next to. Re-measure the rest before trusting it against a newer build; §7 records what each claim rests on. Treat `~/.claude/skills/seats/reference/grok-json.md` as stale: it was taken on 0.2.112 and one of its constants has already moved (§4.1).
+Most wiring rows were taken against grok CLI 1.0.0 (`grok 1.0.0 (3cd0d0cbcebe) [stable]`) on mac-main. This machine is now on 1.0.5 (`5115b46bc909`). Rows dated 2026-08-24 (`--json-schema` suppresses tools, §4.6; re-measured on 1.0.24 in d-ah-20260910-005 and still nondeterministic) and 2026-08-25 (deny-prefix vocabulary, `inspect` flags, the single-turn hole, d-ah-20260825-003) are 1.0.5 measurements and supersede the 1.0.0 line they sit next to. Re-measure the rest before trusting it against a newer build; §7 records what each claim rests on. Treat `~/.claude/skills/seats/reference/grok-json.md` as stale: it was taken on 0.2.112 and one of its constants has already moved (§4.1).
 
 Model and CLI move on separate clocks, and 2026-08-12 moved only one of them. `grok-4.6` shipped and became the default while the CLI stayed on 1.0.0, so §4's wiring chapter carries over untouched and §2's benchmark reading does not. Re-measured on 4.6: the effort menu (§1, §7), the model list (§5.4), the billing label (§7), and the published benchmark table (§2). Everything else here was taken against 4.5 and is inherited on the argument that a post-training upgrade on an unchanged base does not move CLI-side behaviour. That is an argument, not a measurement.
 
@@ -30,12 +30,12 @@ grok -p '<prompt, ending in an OUTPUT CONTRACT that embeds the schema>' \
   -m grok-4.6 --effort high \
   --tools "read_file,grep,list_dir,run_terminal_cmd" \
   --cwd /path/to/repo \
-  --output-format json    # NOT --json-schema while on 1.0.5 - see 4.6
+  --output-format json    # NOT --json-schema on a tooled dispatch: 1.0.5 always blind, 1.0.24 3 of 6 blind - see 4.6
 ```
 
 - Pin `-m grok-4.6 --effort high`. Never inherit from host config, and note that not pinning now silently means something different than it did before 2026-08-12: the default moved from 4.5 to 4.6 under every dispatch that left the model to the host.
 - The effort menu is per model, and the CLI validates it locally. `xhigh` exists on 4.6 and not on 4.5; `max` exists on neither and never did. A wrong level costs nothing - exit 1 before any API call, naming the allowed set. Stay on `high`: it is the model's own default and the level every published 4.6 figure was taken at (§2), so `xhigh` buys something unmeasured at an unmeasured price, and reasoning tokens bill as output. If you use it, treat the run as a probe and record what it cost (§9).
-- On 1.0.5, never pass `--json-schema` to a dispatch that needs tools: it forces the structured reply on the first turn and suppresses every tool call, so the worker returns a schema-shaped blank that parses clean (§4.6). Put the schema in the prompt as an OUTPUT CONTRACT, pass `--output-format json`, and take the last JSON object from `text`. `--json-schema` stays right for tool-free jobs, and there `structuredOutput` is still the field to read - never `text`.
+- Never pass `--json-schema` to a dispatch that needs tools. On 1.0.5 it forced the structured reply on the first turn and suppressed every tool call; on 1.0.24 it does so in 3 of 6 dispatches (d-ah-20260910-005), so the worker may return a schema-shaped blank that parses clean, and the same command line may work on the next run (§4.6). Put the schema in the prompt as an OUTPUT CONTRACT, pass `--output-format json`, and take the last JSON object from `text`. `--json-schema` stays right for tool-free jobs, and there `structuredOutput` is still the field to read - never `text`.
 - No `--permission-mode`. If a headless run must not stall on approval, the flag is `--always-approve`, and it approves everything - so bound `--tools` is the containment.
 - `--tools` takes filter names, not display names. `run_terminal_cmd`, not `run_terminal_command`. `web_search`/`web_fetch`, not `open_page`. One bad token silently voids the whole list and hands the worker 22 tools including `write` and the shell. `--disallowed-tools` has the same trap.
 - Canary by counting tools, never by asking whether it has a capability. Bound = your tokens + 2 for file/shell lists. A list that includes `web_search`/`web_fetch` also surfaces `open_page`, `open_page_with_find`, `search_tool`, and `use_tool` — measured `--tools web_search,web_fetch` → 6, not 4 (§4.3). 22 = voided. 32 = the flag never reached the CLI.
@@ -452,11 +452,13 @@ Consequence for wiring: containment that must hold has to be passed as `--deny` 
 
 ---
 
-### 4.6 `--json-schema` suppresses tool use on 1.0.5
+### 4.6 `--json-schema` suppresses tool use (1.0.5 always, 1.0.24 nondeterministically)
 
 Measured 2026-08-24, grok 1.0.5, ten schema-flag dispatches in one day's work. With `--json-schema` present the CLI forces the structured reply on the FIRST model turn, before any tool call. A worker whose task requires tools then returns a payload that satisfies every required key while having looked at nothing: the measured shape is `findings: []`, `looked_at: []`, ~60 output tokens, `num_turns` 1, exit 0, no `structuredOutputError`. Every layer of the envelope reads as a healthy worker that searched and found nothing - which is exactly the misreading the structured-output discipline exists to prevent.
 
-Nine of the ten were that shape: six research scouts in one wave, three seats across two seats-skill waves. The tenth (a backward-reasoning seat) produced interpretive findings, so the suppression is not perfectly deterministic - gate on the signature, not the version. The mechanism was proven with a canary: given a schema with a free-text field and a task requiring search, the worker wrote "I need to search first" INTO the schema field and stopped. It knew, and the flag answered anyway.
+Nine of the ten were that shape: six research scouts in one wave, three seats across two seats-skill waves. The tenth (a backward-reasoning seat) produced interpretive findings, so the suppression is not perfectly deterministic - gate on the signature, not the version.
+
+Re-measured 2026-09-10 on grok 1.0.24 (`68e414c661e3`), six `grok -p` dispatches whose task was to read a marker file and return its token through `--json-schema`, `--tools read_file` (n=3) and `--tools read_file,run_terminal_cmd` with a `tool_called` field (n=3): 3 of 6 returned without any tool call (`num_turns` 1, `structuredOutput.token` a placeholder or a sentence announcing the read), 3 of 6 read the file (`num_turns` 2, token matched). REPORT-0.9.0 §11a had measured 0 of 3 blind the day before on the same build and withdrawn this section; that withdrawal is itself withdrawn (d-ah-20260910-005). On 1.0.24 the flag is a coin toss for a tooled worker, and the rule below stands unchanged: schema in the prompt, `--output-format json`, gate on the signature. The mechanism was proven with a canary: given a schema with a free-text field and a task requiring search, the worker wrote "I need to search first" INTO the schema field and stopped. It knew, and the flag answered anyway.
 
 The workaround, measured the same day at nine-of-nine with real multi-turn tool use (6-10 turns each): embed the schema in the prompt -
 
@@ -571,7 +573,7 @@ Dispatch
 | `--prompt-file <PATH>`, `--prompt-json <JSON>` | Same, from a file / as content blocks | help only |
 | `-m, --model <MODEL>` | Pin the model | measured - always pass `grok-4.6`; the default follows the vendor and moved once already |
 | `--reasoning-effort <EFFORT>` *(alias `--effort`)* | `low` \| `medium` \| `high` \| `xhigh` (4.6) | measured - the menu is per model and validated locally. 4.6 takes `xhigh`, 4.5 does not, neither takes `max`. A bad level exits 1 and prints the allowed set for that model |
-| `--json-schema <SCHEMA>` | Force structured output | measured - answer lands in `structuredOutput`. On 1.0.5 it also forces the reply onto the first turn, suppressing tool use - never combine with a task that needs tools (4.6) |
+| `--json-schema <SCHEMA>` | Force structured output | measured - answer lands in `structuredOutput`. On 1.0.5 it also forced the reply onto the first turn, suppressing tool use; on 1.0.24 it does so in 3 of 6 dispatches - never combine with a task that needs tools (4.6) |
 | `--output-format <FMT>` | `plain` \| `json` \| `streaming-json` \| `streaming-messages-json` | help only. Note `--json-schema` alone already returns the JSON envelope; bare runs print plain text |
 | `--max-turns <N>` | Turn ceiling | measured - `limit=1` is a third of all turn-limit cancels (§4.5) |
 | `--cwd <CWD>` | Working directory | measured - also determines the session path (§5 image recipe) |
