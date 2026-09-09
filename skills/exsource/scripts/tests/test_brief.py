@@ -443,3 +443,41 @@ class DateWindowTests(unittest.TestCase):
         self.assertEqual(code, 0, err)
         text = out.read_text(encoding="utf-8")
         self.assertIn(brief.NONE_WINDOW, text)
+
+    def test_hf_since_rewrites_sort_downloads(self) -> None:
+        out = self.dir / "hf.md"
+        with patch.object(brief, "utc_now", return_value=self.now):
+            code, _stdout, err = _run(
+                [
+                    "render",
+                    "--source",
+                    "hf",
+                    "--question",
+                    "q",
+                    "--since",
+                    "2026-01-01",
+                    "--out",
+                    str(out),
+                ]
+            )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("sort=createdAt&direction=-1", text)
+        self.assertNotIn("sort=downloads", text)
+
+    def test_hf_without_since_keeps_sort_downloads(self) -> None:
+        out = self.dir / "hf.md"
+        code, _stdout, err = _run(
+            [
+                "render",
+                "--source",
+                "hf",
+                "--question",
+                "q",
+                "--out",
+                str(out),
+            ]
+        )
+        self.assertEqual(code, 0, err)
+        text = out.read_text(encoding="utf-8")
+        self.assertIn("sort=downloads", text)

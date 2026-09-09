@@ -131,6 +131,27 @@ class CanonKeyTests(unittest.TestCase):
             "hf:davanstrien/hub-semantic-search-mcp",
         )
 
+    def test_hf_docs_trailing_md_same_key(self) -> None:
+        bare = "https://huggingface.co/docs/huggingface_hub/en/guides/search"
+        md = "https://huggingface.co/docs/huggingface_hub/en/guides/search.md"
+        self.assertEqual(canon.key(bare), canon.key(md))
+        self.assertEqual(
+            canon.key(bare),
+            "huggingface.co/docs/huggingface_hub/en/guides/search",
+        )
+        self.assertEqual(
+            canon.key("https://huggingface.co/docs/hub/en/api.md"),
+            canon.key("https://huggingface.co/docs/hub/en/api"),
+        )
+        self.assertEqual(
+            canon.key("https://huggingface.co/org/name/blob/main/README.md"),
+            "hf:org/name/README.md",
+        )
+        self.assertEqual(
+            canon.key("https://example.com/guides/search.md"),
+            "example.com/guides/search.md",
+        )
+
 
 class WaybackAndProjectKeyTests(unittest.TestCase):
     """F12: Wayback unwraps to the original; project_key folds a document to its project."""

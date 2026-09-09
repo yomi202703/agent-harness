@@ -628,6 +628,99 @@ class CliErrorTests(unittest.TestCase):
         pubs = {row.get("published") for row in by_id.values()}
         self.assertEqual(pubs, {"2026-05-01", None})
 
+    def test_adopt_normalises_iso_published(self) -> None:
+        code, out, err = _run(
+            [
+                "new",
+                "--shelf",
+                str(self.shelf),
+                "--question",
+                QUESTION,
+                "--target",
+                "adoiso",
+                "--genre",
+                "dry",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        run_id = out.strip()
+        rd = self.shelf / "runs" / run_id
+        wp = rd / "waves" / "00"
+        _write(
+            wp / "new.json",
+            {
+                "wave": 0,
+                "docs": [
+                    {
+                        "key": "example.com/iso",
+                        "url": "https://example.com/iso",
+                        "title": "iso",
+                        "class": "literature",
+                        "grade": "A",
+                        "published": "2026-07-18T10:26:09.000Z",
+                        "master": {"who": "w", "shipped": "s"},
+                        "why": "because",
+                        "rank": 1,
+                    },
+                    {
+                        "key": "example.com/null",
+                        "url": "https://example.com/null",
+                        "title": "null",
+                        "class": "literature",
+                        "grade": "B",
+                        "published": None,
+                        "master": {"who": "w", "shipped": "s"},
+                        "why": "because",
+                        "rank": 2,
+                    },
+                    {
+                        "key": "example.com/bad",
+                        "url": "https://example.com/bad",
+                        "title": "bad",
+                        "class": "literature",
+                        "grade": "A",
+                        "published": "not-a-date",
+                        "master": {"who": "w", "shipped": "s"},
+                        "why": "because",
+                        "rank": 3,
+                    },
+                ],
+            },
+        )
+        _write(
+            rd / "ranking.json",
+            {
+                "updated": "2026-09-09T00:00:00Z",
+                "wave": 0,
+                "entries": [
+                    {"key": "example.com/iso", "status": "live", "rank": 1},
+                    {"key": "example.com/null", "status": "live", "rank": 2},
+                    {"key": "example.com/bad", "status": "live", "rank": 3},
+                ],
+            },
+        )
+        (wp / "explain.md").write_text(
+            "## 1. iso\n\nclaim: iso claim\n\nbody\n\n"
+            "## 2. null\n\nclaim: null claim\n\nbody\n\n"
+            "## 3. bad\n\nclaim: bad claim\n\nbody\n",
+            encoding="utf-8",
+        )
+        code, out, err = _run(
+            ["adopt", "--shelf", str(self.shelf), "--run", run_id, "--wave", "00"],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        self.assertIn("PUBLISHED-UNPARSEABLE example.com/bad not-a-date", err)
+        by_key = {}
+        for path in (self.shelf / "rows").glob("*.json"):
+            row = json.loads(path.read_text(encoding="utf-8"))
+            by_key[row["source-urls"][0]] = row
+        self.assertEqual(len(by_key), 3, by_key)
+        self.assertEqual(by_key["https://example.com/iso"]["published"], "2026-07-18")
+        self.assertIsNone(by_key["https://example.com/null"]["published"])
+        self.assertIsNone(by_key["https://example.com/bad"]["published"])
+
     def test_queries_missing(self) -> None:
         code, out, err = _run(
             [
@@ -1367,6 +1460,106 @@ class ClassAndWordOnlyAndStopTests(unittest.TestCase):
         self.assertIn("keep going", qa)
         self.assertIn("\n[owner]\n[note]\n", qa)
         self.assertNotIn("\n[planner]\n", qa)
+
+    def _advance_to_wave1(self, rd: Path) -> None:
+        _write(
+            rd / "waves" / "00" / "new.json",
+            {"wave": 0, "docs": [], "counts": {"returned": 0, "deduped": 0, "new": 0}},
+        )
+        qpath = Path(self.tmp.name) / f"q-{rd.name}.json"
+        _write(
+            qpath,
+            {
+                "wave": 1,
+                "shared": [{"text": QUESTION, "lang": "en"}],
+                "per-class": {},
+                "focus": "",
+            },
+        )
+        code, _out, err = _run(
+            [
+                "queries",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                rd.name,
+                "--wave",
+                "01",
+                "--file",
+                str(qpath),
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+
+    def test_question_classes_narrow_wave_01(self) -> None:
+        run_id, rd = self._new_run("qcls", classes="hf,shelf")
+        self._advance_to_wave1(rd)
+        _write_env(self.envdir, "hf", [])
+        _write_env(self.envdir, "shelf", [])
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        self.assertTrue((disp / "hf.json").is_file(), "hf was not dispatched")
+        self.assertTrue((disp / "shelf.json").is_file(), "shelf was not dispatched")
+        active = set(run.active_ids())
+        for sid in active:
+            path = disp / f"{sid}.json"
+            if sid in ("hf", "shelf"):
+                self.assertTrue(path.is_file(), sid)
+            else:
+                self.assertFalse(path.is_file(), sid)
+        skips = json.loads((rd / "skips.json").read_text(encoding="utf-8"))
+        wave1 = [s for s in skips if s.get("wave") == 1]
+        by_class = {s["class"]: s["reason"] for s in wave1}
+        for sid in active - {"hf", "shelf"}:
+            self.assertEqual(by_class.get(sid), "not-in-question-classes", sid)
+        self.assertNotIn("hf", by_class)
+        self.assertNotIn("shelf", by_class)
+
+    def test_qa_continue_writes_question_classes(self) -> None:
+        run_id, rd = self._new_run("qcont", classes="hf,shelf")
+        code, _out, err = _run(
+            [
+                "qa",
+                "--shelf",
+                str(self.shelf),
+                "--run",
+                run_id,
+                "--wave",
+                "00",
+                "--continue",
+            ],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        nxt = json.loads((rd / "waves" / "00" / "next.json").read_text(encoding="utf-8"))
+        self.assertEqual(nxt["classes"], ["hf", "shelf"])
+
+    def test_question_without_classes_dispatches_all_active(self) -> None:
+        run_id, rd = self._new_run("qall")
+        question = json.loads((rd / "question.json").read_text(encoding="utf-8"))
+        question.pop("classes", None)
+        _write(rd / "question.json", question)
+        self._advance_to_wave1(rd)
+        for sid in run.active_ids():
+            _write_env(self.envdir, sid, [])
+        code, _out, err = _run(
+            ["wave", "--shelf", str(self.shelf), "--run", run_id],
+            self.env,
+        )
+        self.assertEqual(code, 0, err)
+        disp = rd / "waves" / "01" / "dispatch"
+        for sid in run.active_ids():
+            self.assertTrue((disp / f"{sid}.json").is_file(), sid)
+        skips = json.loads((rd / "skips.json").read_text(encoding="utf-8"))
+        wave1 = [s for s in skips if s.get("wave") == 1]
+        reasons = {s["class"]: s["reason"] for s in wave1}
+        for sid in run.active_ids():
+            self.assertNotEqual(reasons.get(sid), "not-in-question-classes", sid)
 
 
 class ProjectDedupeAndChaseTests(unittest.TestCase):

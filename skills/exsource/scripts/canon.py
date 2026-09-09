@@ -160,6 +160,20 @@ def _hf_key(host: str, path: str) -> str | None:
     return f"hf:{org}/{name}" + (f"/{tail}" if tail else "")
 
 
+def _strip_hf_docs_md(host: str, path: str) -> str:
+    """huggingface.co/hf.co docs pages are served with and without a trailing .md."""
+    if host not in ("huggingface.co", "hf.co"):
+        return path
+    parts = [p for p in path.split("/") if p]
+    if not parts or parts[0] != "docs":
+        return path
+    last = parts[-1]
+    if last.endswith(".md"):
+        parts[-1] = last[: -len(".md")]
+        return "/" + "/".join(parts)
+    return path
+
+
 def _arxiv_key(host: str, path: str) -> str | None:
     if host not in ("arxiv.org", "export.arxiv.org", "www.arxiv.org"):
         return None
@@ -229,6 +243,7 @@ def key(url: str) -> str:
     hf = _hf_key(host, path)
     if hf:
         return hf
+    path = _strip_hf_docs_md(host, path)
     q = ""
     if query:
         q = "?" + "&".join(

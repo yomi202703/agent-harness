@@ -39,6 +39,11 @@ WINDOW_RULE = (
     'reason "before since <date>". When the source gives no machine-readable '
     "date, set published to null and say so in why."
 )
+SORT_REWRITE_RE = re.compile(r"&sort=\w+(?:&direction=-?1)?")
+
+
+def rewrite_sort_operator(text: str, operator: str) -> str:
+    return SORT_REWRITE_RE.sub(operator, text)
 
 
 def load_json(path: Path) -> Any:
@@ -268,11 +273,22 @@ def render(
     send = row.get("send-shape")
     if send is not None and not isinstance(send, dict):
         send = None
+    route = str(row.get("route") or "")
+    if since:
+        date = row.get("date") if isinstance(row.get("date"), dict) else {}
+        operator = date.get("operator") if isinstance(date, dict) else None
+        if isinstance(operator, str) and operator.startswith("&sort="):
+            route = rewrite_sort_operator(route, operator)
+            if isinstance(send, dict) and send.get("template"):
+                send = dict(send)
+                send["template"] = rewrite_sort_operator(
+                    str(send.get("template") or ""), operator
+                )
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
     contract = json.dumps(load_json(CONTRACT_PATH), ensure_ascii=False, indent=2)
     slots = {
         "source_id": source_id,
-        "route": str(row.get("route") or ""),
+        "route": route,
         "ceiling": "" if row.get("ceiling") is None else str(row.get("ceiling")),
         "raise": "" if row.get("raise") is None else str(row.get("raise")),
         "wayback": "" if row.get("wayback") is None else str(row.get("wayback")),
