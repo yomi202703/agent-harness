@@ -23,7 +23,7 @@ DATE_KEYS = {"operator", "result-field", "note"}
 class SourcesDateTests(unittest.TestCase):
     def test_date_shape_and_placeholders(self) -> None:
         rows = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
-        self.assertEqual(len(rows), 22)
+        self.assertEqual(len(rows), 23)
         for row in rows:
             sid = row["id"]
             status = row.get("status")
@@ -50,6 +50,19 @@ class SourcesDateTests(unittest.TestCase):
                 self.assertIsNone(date, sid)
             else:
                 self.fail(f"{sid} unexpected status {status!r}")
+
+    def test_active_chase_and_pointer_only(self) -> None:
+        rows = json.loads(SOURCES_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), 23)
+        pointer_only = []
+        for row in rows:
+            sid = row["id"]
+            self.assertIsInstance(row.get("pointer-only"), bool, sid)
+            if row.get("pointer-only"):
+                pointer_only.append(sid)
+            if row.get("status") == "active":
+                self.assertTrue(row.get("chase"), sid)
+        self.assertEqual(pointer_only, ["video-youtube", "video-bilibili"])
 
 
 if __name__ == "__main__":

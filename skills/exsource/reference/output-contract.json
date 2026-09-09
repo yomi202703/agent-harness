@@ -65,8 +65,14 @@
             }
           },
           "why": { "type": "string" },
-          "terminal-url": { "type": ["string", "null"] },
-          "needs-chase": { "type": "boolean" },
+          "terminal-url": {
+            "type": ["string", "null"],
+            "description": "URL of the primary artefact this document reports, reviews, summarises or demonstrates, or null when the document is itself the artefact; never the document's own URL."
+          },
+          "needs-chase": {
+            "type": "boolean",
+            "description": "True when this document is a pointer to someone else's artefact (always true for a video, including a video that names no artefact), false when the document is itself the artefact."
+          },
           "lang": { "type": "string" },
           "api": { "type": ["string", "null"] },
           "published": { "type": ["string", "null"] }

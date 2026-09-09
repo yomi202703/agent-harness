@@ -9,7 +9,9 @@
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent JSTOR",
     "failure-modes": [
       "claiming grade A from the arxiv route (registry ceiling B)",
@@ -54,6 +56,7 @@
     "wayback": "first",
     "chase-partner": true,
     "chase": "community-reddit-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not start at live www 403",
     "failure-modes": [
       "starting at live www 403 then Wayback only after failure",
@@ -98,6 +101,7 @@
     "wayback": "global",
     "chase-partner": true,
     "chase": "community-x-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not name x_keyword_search in --tools; do not web_fetch or shell on this bind",
     "failure-modes": [
       "naming x_keyword_search in --tools (voids the allow-list)",
@@ -142,7 +146,9 @@
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Repo-list SERP is not the finding; do not glob dot-directories",
     "failure-modes": [
       "adopting gh search repos / star-ranked README as the finding",
@@ -187,7 +193,9 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": true,
     "do-not-invent": "Do not invent a YouTube API beyond Data API v3 search.list / videos.list; never print the key",
     "failure-modes": [
       "inventing a YouTube API",
@@ -233,6 +241,7 @@
     "wayback": "global",
     "chase-partner": true,
     "chase": "video-bilibili-chase",
+    "pointer-only": true,
     "do-not-invent": "Do not curl bare (no Referer → 412); keywords answered with code -412 (banned, either language) go to rejected, never Wayback",
     "failure-modes": [
       "bare curl without Referer returns HTTP 412 (work/g0-video-bilibili-account.json, work/c5-video-bilibili-account.json, work/f1-video-bilibili-account.json)",
@@ -275,7 +284,9 @@
     "ceiling": null,
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent an itch API",
     "failure-modes": [
       "inventing an itch API",
@@ -319,7 +330,9 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent auth",
     "failure-modes": [
       "inventing auth",
@@ -362,7 +375,9 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent auth",
     "failure-modes": [
       "inventing auth",
@@ -405,7 +420,9 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent auth",
     "failure-modes": [
       "inventing auth"
@@ -447,7 +464,9 @@
     "ceiling": "B",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent a WeChat login or cookie path",
     "failure-modes": [
       "inventing a WeChat login or cookie path",
@@ -490,7 +509,9 @@
     "ceiling": "C",
     "raise": "fetch-raises-to-B",
     "wayback": "first",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not invent a zse-ck bypass or login",
     "failure-modes": [
       "direct 403 zse-ck",
@@ -535,7 +556,9 @@
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not adopt a SERP snippet as the finding",
     "failure-modes": [
       "adopting a SERP snippet as the finding"
@@ -579,7 +602,9 @@
     "ceiling": "A",
     "raise": null,
     "wayback": "global",
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not download weights; do not invent an auth token path",
     "failure-modes": [
       "downloading weights",
@@ -622,7 +647,9 @@
     "ceiling": null,
     "raise": null,
     "wayback": null,
-    "chase-partner": false,
+    "chase-partner": true,
+    "chase": "web-chase",
+    "pointer-only": false,
     "do-not-invent": "Do not re-grade a shelf row",
     "failure-modes": [
       "re-grading a shelf row"
@@ -663,6 +690,7 @@
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not re-search X; do not invent a destination that was not in the post",
     "failure-modes": [
       "re-searching X on the chase bind",
@@ -705,6 +733,7 @@
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not re-search reddit; do not invent a destination that was not in the post",
     "failure-modes": [
       "re-searching reddit on the chase bind",
@@ -747,6 +776,7 @@
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not re-search bilibili; do not invent a destination that was not in the post",
     "failure-modes": [
       "re-searching bilibili on the chase bind",
@@ -756,6 +786,49 @@
     "send-shape": {
       "variant": "fixed",
       "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; write each doc's url exactly as the pointer url you were given; do not search bilibili again",
+      "langs": [],
+      "bind": null,
+      "cwd": null,
+      "canary": null,
+      "decided-by": null,
+      "reason": null
+    },
+    "date": {
+      "operator": null,
+      "result-field": null,
+      "note": "they fetch pointers; they still fill published on each document from the terminal page when it states a date."
+    },
+    "skip-reason": null,
+    "deny": [
+      "Bash(rm *)",
+      "Bash(git push *)",
+      "Bash(git commit *)",
+      "Bash(mv *)",
+      "Write",
+      "Edit"
+    ]
+  },
+  {
+    "id": "web-chase",
+    "status": "partner",
+    "bind": "web",
+    "canary": 9,
+    "canary-note": null,
+    "route": "Consumes destination URLs from any source's needs-chase pointers when that source has no chase partner of its own. Fetch the terminal artifact (max-attempts 3 -> Wayback -> skip-reason) and grade by the terminal class (code-github / video-* / itch-io / literature / hf / web-general). When a pointer destination is itself a video, post or article page, identify the artefact it presents (repository, model, paper, official docs, talk material), fetch that, and return it with the pointer url as from-post; return no doc for a pointer whose artefact cannot be found. Do not re-run the originating search",
+    "ceiling": null,
+    "raise": null,
+    "wayback": "global",
+    "chase-partner": false,
+    "pointer-only": false,
+    "do-not-invent": "Do not re-run the originating search; do not invent a destination that was not in the pointer",
+    "failure-modes": [
+      "re-running the originating search on the chase bind",
+      "inventing a destination that was not in the pointer",
+      "returning the pointer page itself instead of the artefact it names"
+    ],
+    "send-shape": {
+      "variant": "fixed",
+      "template": "Fetch each pointer's destination URL (max-attempts 3, then Wayback, then skip-reason); grade by the terminal class; when that destination is itself a video, post or article page, identify the artefact it presents (repository, model, paper, official docs, talk material), fetch that, and return it with the pointer url as from-post; return no doc for a pointer whose artefact cannot be found; do not re-run the originating search",
       "langs": [],
       "bind": null,
       "cwd": null,
@@ -789,6 +862,7 @@
     "raise": null,
     "wayback": "global",
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "Do not invent an API that no fetched page or endpoint shows; do not guess auth",
     "failure-modes": [
       "inventing an API no fetched page or endpoint shows",
@@ -830,6 +904,7 @@
     "raise": null,
     "wayback": null,
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "no verified method in route-registry; not in-registry",
     "failure-modes": [
       "no verified method in route-registry"
@@ -857,6 +932,7 @@
     "raise": null,
     "wayback": null,
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "no verified method in route-registry; not in-registry",
     "failure-modes": [
       "no verified method in route-registry"
@@ -884,6 +960,7 @@
     "raise": null,
     "wayback": null,
     "chase-partner": false,
+    "pointer-only": false,
     "do-not-invent": "route-registry 2026-08-24: method none, login wall. Log, do not invent a proxy.",
     "failure-modes": [
       "login wall; no verified method"
