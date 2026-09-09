@@ -1,0 +1,25 @@
+# seats writing run, wave 10: primary-source chase. Measured on shelf run
+# r-20260909-agent-memory-staleness: chase partners exist only for reddit, X and bilibili,
+# so 49 needs-chase pointers from the other sources were never followed, and video rows
+# wrote their own URL into terminal-url. This wave defines terminal-url / needs-chase in
+# the brief and contract, adds one shared partner row `web-chase` that every active source
+# without a dedicated partner chases through (per-source pointer/brief/record files), refuses
+# a pointer whose destination is itself (grade capped, `no-terminal:` skip), and marks the
+# video classes pointer-only (owner ruling: a video is a pointer, the skill adopts the
+# artefact it names). Seat work enters main through this lane only.
+lane = "seats-exsource-10"
+owned_paths = ["skills/exsource/**"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
