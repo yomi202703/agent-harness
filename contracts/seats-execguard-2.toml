@@ -9,7 +9,7 @@ on_deviation = "stop_and_report"
 
 [[acceptance]]
 name = "exec-guard-tests"
-command = ["python3", "-m", "unittest", "tests.test_exec_guard"]
+command = ["python3", "-m", "pytest", "tests/test_exec_guard.py", "-q"]
 
 [[acceptance]]
 name = "hook-tests"
