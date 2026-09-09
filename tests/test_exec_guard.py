@@ -6,6 +6,7 @@ the false-positive floor is part of the contract, not a nicety.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import subprocess
 import sys
@@ -14,6 +15,17 @@ from pathlib import Path
 import pytest
 
 GUARD = Path(__file__).resolve().parents[1] / "harness" / "hooks" / "exec_guard.py"
+
+
+def _load_guard():
+    spec = importlib.util.spec_from_file_location("exec_guard", GUARD)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+guard = _load_guard()
 
 BLOCKED = 2
 ALLOWED = 0
@@ -85,6 +97,8 @@ def test_blocks_concealed_execution(command: str) -> None:
         "iex -S mix",
         # Prose mentioning the pattern must not trip the guard.
         "grep -rn 'ExecutionPolicy' skills/harvest/",
+        # Widened -w / -e prefixes must stay anchored: ordinary flags stay clean.
+        "curl -w '%{http_code}'",
     ],
 )
 def test_allows_ordinary_commands(command: str) -> None:
@@ -126,3 +140,54 @@ def test_does_not_coach_evasion() -> None:
     """The refusal must not read as an invitation to reword the command."""
     result = run(bash(DONOR_COMMAND))
     assert "do not try to reword it" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command, rule",
+    [
+        ("powershell -e SQBFAFgA", "powershell-encoded"),
+        ("pwsh -e SQBFAFgA", "powershell-encoded"),
+        ("powershell.exe -e SQBFAFgA", "powershell-encoded"),
+        ("powershell -ec SQBFAFgA", "powershell-encoded"),
+        ("pwsh -ec SQBFAFgA", "powershell-encoded"),
+        ("powershell.exe -ec SQBFAFgA", "powershell-encoded"),
+        ("powershell -encoded SQBFAFgA", "powershell-encoded"),
+        ("pwsh -encoded SQBFAFgA", "powershell-encoded"),
+        ("powershell.exe -encoded SQBFAFgA", "powershell-encoded"),
+        ("Start-Process pwsh -ArgumentList '-enc','SQBFAFgA'", "powershell-encoded"),
+        ("Start-Process powershell -ArgumentList '-enc','SQBFAFgA'", "powershell-encoded"),
+        ("powershell -NoProfile \\\n  -enc SQBFAFgA", "powershell-encoded"),
+        ("powershell -w hidden -Command foo", "hidden-elevation"),
+        ("powershell -win hidden -Command foo", "hidden-elevation"),
+        ("pwsh -w Hidden", "hidden-elevation"),
+        ("Start-Process -FilePath x.exe -Win Hidden", "hidden-elevation"),
+        ("powershell -WindowStyle 1 -Command foo", "hidden-elevation"),
+        ("Start-Process notepad -WindowStyle 1", "hidden-elevation"),
+        ("powershell -WindowStyle H -Command foo", "hidden-elevation"),
+        ("Start-Process notepad -WindowStyle H", "hidden-elevation"),
+        ('powershell -WindowStyle "Hidden" -Command foo', "hidden-elevation"),
+        ("powershell -WindowStyle:Hidden -Command foo", "hidden-elevation"),
+        ("powershell -WindowStyle \\\nHidden -Command foo", "hidden-elevation"),
+        ("Start-Process -FilePath x.exe -Verb 'RunAs'", "hidden-elevation"),
+        ('Start-Process -FilePath x.exe -Verb "RunAs"', "hidden-elevation"),
+        ("Start-Process -FilePath x.exe -Verb:RunAs", "hidden-elevation"),
+    ],
+)
+def test_widened_spellings_name_the_rule(command: str, rule: str) -> None:
+    hit = guard.find_violation(command)
+    assert hit is not None, f"should have caught: {command!r}"
+    assert hit[0] == rule
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        # Documented residual: the trigger word is only in a PowerShell
+        # variable or splat, so the command string does not contain it.
+        "$verb = 'RunAs'; Start-Process -FilePath x.exe -Verb $verb",
+        "$ws = 'Hidden'; powershell -WindowStyle $ws -Command foo",
+        "$p = @{FilePath='x.exe'; Verb='RunAs'}; Start-Process @p",
+    ],
+)
+def test_powershell_indirection_residuals_are_unmatched(command: str) -> None:
+    assert guard.find_violation(command) is None
