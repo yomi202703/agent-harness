@@ -1,0 +1,15 @@
+# seats writing run: rika-chan MEMORY.md recurrence appends after the
+# 2026-09-10 sweep over skills/exsource (ah-20260910b). Two existing rules
+# get a recurrence count and the latest situation; no new section.
+lane = "rika-memory-1"
+owned_paths = ["skills/rika-chan/MEMORY.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml", "skills/exsource/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
