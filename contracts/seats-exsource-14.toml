@@ -1,0 +1,21 @@
+# seats writing run: correct the community-x canary in the exsource source
+# table. grok's CLI tool inventory gained `send_feedback`, so the x row's
+# recorded 26 (the voided 22-set plus the four x_* tools, grok-manual 5.2)
+# is now 27 and every X dispatch is refused as a hole with its payload
+# discarded. Data fix plus the note that says why this row drifts.
+lane = "seats-exsource-14"
+owned_paths = ["skills/exsource/reference/sources.json", "skills/exsource/SKILL.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml", "skills/exsource/scripts/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
