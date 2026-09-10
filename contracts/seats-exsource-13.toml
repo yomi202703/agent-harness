@@ -1,0 +1,20 @@
+# seats writing run, wave 13: rika-chan blind-sweep ah-20260910b over skills/exsource
+# promoted five classes (orphan helpers, superseded constant, subject-less test,
+# unread fixture, SKILL.md narrower than code); this lane closes them and brings
+# rika-chan's MEMORY.md primitive note to what finalize does now.
+lane = "seats-exsource-13"
+owned_paths = ["skills/exsource/**", "skills/rika-chan/MEMORY.md"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
