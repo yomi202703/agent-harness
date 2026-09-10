@@ -1,0 +1,23 @@
+# seats writing run: the chase phase of run.py cmd_wave dispatches its partner
+# workers one at a time while the search phase runs four at once. Measured in
+# shelf run r-20260910-repo-hygiene wave 01: four chase dispatches, each
+# starting at the exact second the previous one ended, 16 minutes of a
+# 32-minute wave. Put the chase dispatches on the same pool the search phase
+# uses, at the same EXSOURCE_PARALLEL, without changing what the wave writes.
+lane = "seats-exsource-15"
+owned_paths = ["skills/exsource/scripts/run.py", "skills/exsource/scripts/tests/test_run.py"]
+forbidden_paths = ["docs/decisions/**", "contracts/**", "harness/farm/lanes.jsonl", "registry.toml", "skills/exsource/reference/**"]
+test_paths = ["skills/exsource/scripts/tests/**"]
+on_deviation = "stop_and_report"
+
+[[acceptance]]
+name = "exsource-tests"
+command = ["python3", "-m", "unittest", "discover", "-s", "skills/exsource/scripts/tests"]
+
+[[acceptance]]
+name = "skills-valid"
+command = ["python3", "scripts/skillctl.py", "validate", "--all"]
+
+[[acceptance]]
+name = "render-check"
+command = ["python3", "scripts/render_harness.py", "--check"]
