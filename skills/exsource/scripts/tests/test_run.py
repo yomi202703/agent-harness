@@ -711,7 +711,7 @@ class CliErrorTests(unittest.TestCase):
             self.env,
         )
         self.assertEqual(code, 0, err)
-        self.assertIn("PUBLISHED-UNPARSEABLE example.com/bad not-a-date", err)
+        self.assertIn("PUBLISHED-UNPARSEABLE literature example.com/bad not-a-date", err)
         by_key = {}
         for path in (self.shelf / "rows").glob("*.json"):
             row = json.loads(path.read_text(encoding="utf-8"))
