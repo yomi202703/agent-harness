@@ -33,10 +33,6 @@ FETCH_UA = (
 )
 PROBE_CACHE = "gate-probe.json"   # under runs/<run-id>/; keeps the count stable between runs
 PROBE_TTL_DAYS = 7
-# HTTP answers that mean "reachable but not for this client": the page is
-# there for a person, so the row's evidence is not gone. Reported as
-# REQUIRES_DECISION, never BLOCK.
-BOT_BLOCKED_CODES = {401, 403, 405, 406, 407, 409, 418, 421, 422, 423, 425, 429}
 STUDY_MAX_QUESTIONS = 4
 STUDY_Q = re.compile(r"^Q[1-9]:\s*(.*)$")
 STUDY_PLACEHOLDER = re.compile(r"^\{\{[A-Za-z0-9_]+\}\}$")
@@ -77,10 +73,6 @@ def load_sources() -> list[dict[str, Any]]:
 
 def active_ids() -> list[str]:
     return [r["id"] for r in load_sources() if r.get("status") == "active"]
-
-
-def stub_ids() -> list[str]:
-    return [r["id"] for r in load_sources() if r.get("status") == "stub"]
 
 
 def active_stub_ids() -> list[str]:

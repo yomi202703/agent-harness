@@ -1,7 +1,0 @@
-{
-  "stopReason": "end_turn",
-  "num_turns": 1,
-  "total_cost_usd": 0.01,
-  "sessionId": "sess-1",
-  "text": "{\"source\": \"shelf\", \"question\": \"q\", \"sent\": [], \"docs\": [{\"url\": \"https://example.com/a\", \"title\": \"t\", \"class\": \"shelf\", \"grade\": \"B\", \"fetched\": true, \"master\": {\"who\": \"x\", \"shipped\": \"y\"}, \"why\": \"because\", \"terminal-url\": null, \"needs-chase\": false, \"lang\": \"en\", \"api\": null, \"published\": null}], \"rejected\": [], \"skip-reason\": null, \"tools_count\": 0, \"tools_list\": []}"
-}

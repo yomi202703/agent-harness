@@ -429,16 +429,6 @@ class IntakeFixTests(unittest.TestCase):
         self.assertLess(len(out.splitlines()), 80)
         self.assertIn("lines omitted", out)
 
-    def test_f9_say_index_ignores_say_input(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp)
-            (out / "say-input.md").write_text("owner", encoding="utf-8")
-            k = len(list(out.glob("say-[0-9][0-9].md"))) + 1
-            self.assertEqual(k, 1)
-            (out / "say-01.md").write_text("one", encoding="utf-8")
-            k = len(list(out.glob("say-[0-9][0-9].md"))) + 1
-            self.assertEqual(k, 2)
-
     def test_f10_said_round_trip(self) -> None:
         run_id, rd = self._new_run("f10")
         said = "「go」 and a slash / plus 日本語"

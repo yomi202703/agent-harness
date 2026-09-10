@@ -142,10 +142,6 @@ def resolve_class(
     return klass, worker
 
 
-def stub_rows() -> list[dict[str, Any]]:
-    return [r for r in load_sources() if r.get("status") == "stub"]
-
-
 def find_source(source_id: str) -> dict[str, Any] | None:
     for row in load_sources():
         if row.get("id") == source_id:
@@ -2194,7 +2190,10 @@ def cmd_adopt(args: argparse.Namespace) -> int:
         pub = doc.get("published")
         pub_date, pub_unparseable = parse_published(pub)
         if pub_unparseable:
-            print(f"PUBLISHED-UNPARSEABLE {key} {pub}", file=sys.stderr)
+            print(
+                f"PUBLISHED-UNPARSEABLE {doc.get('class') or 'unknown'} {key} {pub}",
+                file=sys.stderr,
+            )
             published = None
         elif pub_date is None:
             published = None
