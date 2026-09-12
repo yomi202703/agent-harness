@@ -1202,6 +1202,38 @@ def _run_jobs(jobs: list[dict[str, Any]], parallel: int) -> list[dict[str, Any]]
     return [r for r in results if r is not None]
 
 
+def _chase_dispatch(job: dict[str, Any]) -> dict[str, Any]:
+    """Chase path: run_dispatch only. No codex substitute, no canary writeback."""
+    return run_dispatch(
+        job["partner_id"],
+        job["brief"],
+        job["out"],
+        job["cwd"],
+        job["shelf"],
+        job["classes_csv"],
+        job["genre_csv"],
+        job["question"],
+        None,
+    )
+
+
+def _run_chase_jobs(jobs: list[dict[str, Any]], parallel: int) -> list[dict[str, Any]]:
+    if not jobs:
+        return []
+    if parallel <= 1:
+        return [_chase_dispatch(job) for job in jobs]
+    results: list[dict[str, Any] | None] = [None] * len(jobs)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=parallel) as pool:
+        futs: list[concurrent.futures.Future[dict[str, Any]]] = []
+        for i, job in enumerate(jobs):
+            if i:
+                time.sleep(STAGGER_S)
+            futs.append(pool.submit(_chase_dispatch, job))
+        for i, fut in enumerate(futs):
+            results[i] = fut.result()
+    return [r for r in results if r is not None]
+
+
 def cmd_wave(args: argparse.Namespace) -> int:
     shelf = Path(os.path.expanduser(args.shelf))
     rd = run_dir(shelf, args.run)
@@ -1346,6 +1378,9 @@ def cmd_wave(args: argparse.Namespace) -> int:
             reason = f"hole: {hole}"
         skips.append(skip_entry(wave_n, sid, reason))
 
+    # Hold each row's no-terminal skips and flush them at the start of that
+    # row's post-dispatch rewrite so skips.json order matches the old loop.
+    chase_prep: list[dict[str, Any]] = []
     for row in to_dispatch:
         sid = row["id"]
         partner_id = row.get("chase")
@@ -1361,6 +1396,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
         file_stem = f"{partner_id}.{sid}" if shared else partner_id
         pointers: list[dict[str, Any]] = []
         normalized: list[tuple[str, dict[str, Any]]] = []
+        held_skips: list[dict[str, Any]] = []
         for cand_sid, doc in candidates:
             if cand_sid != sid:
                 normalized.append((cand_sid, doc))
@@ -1385,7 +1421,7 @@ def cmd_wave(args: argparse.Namespace) -> int:
                 if pointer_only:
                     item["pointer-only"] = True
                 normalized.append((sid, item))
-                skips.append(skip_entry(wave_n, sid, f"no-terminal: {url}"))
+                held_skips.append(skip_entry(wave_n, sid, f"no-terminal: {url}"))
                 continue
             pointers.append(
                 {
@@ -1398,21 +1434,53 @@ def cmd_wave(args: argparse.Namespace) -> int:
         candidates = normalized
         ppath = disp_dir / f"{file_stem}.pointers.json"
         write_json(ppath, pointers)
-        if not pointers:
-            continue
-        brief = disp_dir / f"{file_stem}.brief.md"
-        render_brief(partner_id, qtext, focus, None, ppath, brief, since=since)
-        chase_rec = run_dispatch(
-            partner_id,
-            brief,
-            disp_dir / f"{file_stem}.json",
-            disp_dir / "scratch" / file_stem,
-            shelf,
-            classes_csv,
-            genre_csv,
-            qtext,
-            None,
+        brief = None
+        if pointers:
+            brief = disp_dir / f"{file_stem}.brief.md"
+            render_brief(partner_id, qtext, focus, None, ppath, brief, since=since)
+        chase_prep.append(
+            {
+                "sid": sid,
+                "partner_id": partner_id,
+                "shared": shared,
+                "pointer_only": pointer_only,
+                "file_stem": file_stem,
+                "pointers": pointers,
+                "brief": brief,
+                "held_skips": held_skips,
+            }
         )
+
+    chase_jobs: list[dict[str, Any]] = []
+    chase_job_preps: list[dict[str, Any]] = []
+    for prep in chase_prep:
+        if not prep["pointers"]:
+            continue
+        chase_jobs.append(
+            {
+                "partner_id": prep["partner_id"],
+                "brief": prep["brief"],
+                "out": disp_dir / f"{prep['file_stem']}.json",
+                "cwd": disp_dir / "scratch" / prep["file_stem"],
+                "shelf": shelf,
+                "classes_csv": classes_csv,
+                "genre_csv": genre_csv,
+                "question": qtext,
+            }
+        )
+        chase_job_preps.append(prep)
+    for prep, rec in zip(chase_job_preps, _run_chase_jobs(chase_jobs, parallel)):
+        prep["chase_rec"] = rec
+
+    for prep in chase_prep:
+        skips.extend(prep["held_skips"])
+        if not prep["pointers"]:
+            continue
+        sid = prep["sid"]
+        partner_id = prep["partner_id"]
+        shared = prep["shared"]
+        pointer_only = prep["pointer_only"]
+        chase_rec = prep["chase_rec"]
         chase_docs = payload_docs(chase_rec)
         by_key: dict[str, dict[str, Any]] = {}
         for d in chase_docs:
